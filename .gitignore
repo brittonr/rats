@@ -1,0 +1,17 @@
+.pi/
+target/
+result*
+.direnv/
+coverage/
+doc/
+.idea/
+.vscode/
+*.swp
+*.swo
+*.redb
+*.sock
+data/
+
+.local-history/
+**/.agent/review-metrics.jsonl
+rustc-ice-*.txt
