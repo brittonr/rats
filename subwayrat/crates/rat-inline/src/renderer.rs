@@ -225,7 +225,11 @@ impl InlineRenderer {
         let heights: Vec<u16> = self.widgets.iter().map(|w| w.height(self.width)).collect();
 
         let scroll_offset = self.claimed_rows.saturating_sub(viewport_height);
-        let committed = inline::compute_commits(&heights, viewport_height, scroll_offset);
+        let viewport = inline::CommitViewport {
+            viewport_height,
+            scroll_offset,
+        };
+        let committed = inline::compute_commits(&heights, viewport);
 
         if committed.is_empty() {
             return;

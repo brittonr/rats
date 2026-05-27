@@ -71,8 +71,8 @@ impl ViewTree {
 
     /// Returns the number of nodes in the tree.
     #[must_use]
-    pub fn len(&self) -> u64 {
-        self.nodes.len() as u64
+    pub fn len(&self) -> usize {
+        self.nodes.len()
     }
 
     /// Returns `true` when the tree contains no nodes.
@@ -198,7 +198,7 @@ pub struct CommitViewport {
 /// This is a pure function — the backend supplies the actual viewport
 /// height from the terminal.
 #[must_use]
-pub fn compute_commits(node_heights: &[u16], viewport: CommitViewport) -> Vec<u64> {
+pub fn compute_commits(node_heights: &[u16], viewport: CommitViewport) -> Vec<usize> {
     let CommitViewport {
         viewport_height,
         scroll_offset,
@@ -218,7 +218,7 @@ pub fn compute_commits(node_heights: &[u16], viewport: CommitViewport) -> Vec<u6
     for (i, &h) in node_heights.iter().enumerate() {
         let node_bottom = y.saturating_add(h);
         if node_bottom <= scroll_offset {
-            committed.push(i as u64);
+            committed.push(i);
         } else {
             break; // nodes are stacked, so once we're in the viewport, stop
         }
