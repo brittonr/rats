@@ -45,10 +45,10 @@
 
 ## 6. Status Bar
 
-- [ ] 6.1 Implement `StatusBar` struct with builder methods for left/center/right `Vec<Span>` and background style
-- [ ] 6.2 Implement render function — left-align left segment, center center segment, right-align right segment, fill background
-- [ ] 6.3 Implement center truncation logic when left + right exceed available space
-- [ ] 6.4 Tests: three-segment layout, center truncation, empty segments, background fill
+- [x] 6.1 Implement `StatusBar` struct with builder methods for left/center/right `Vec<Span>` and background style
+- [x] 6.2 Implement render function — left-align left segment, center center segment, right-align right segment, fill background
+- [x] 6.3 Implement center truncation logic when left + right exceed available space
+- [x] 6.4 Tests: three-segment layout, center truncation, empty segments, background fill
 
 ## 7. Breadcrumb
 

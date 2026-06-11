@@ -37,6 +37,7 @@ pub mod context_menu;
 pub mod menu_bar;
 pub mod menu_item;
 pub mod overlay;
+pub mod status_bar;
 pub mod title_bar;
 pub mod toolbar;
 
@@ -54,6 +55,7 @@ pub use overlay::{
     OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, compute_overlay_layout,
     overlay_frame,
 };
+pub use status_bar::{StatusBar, StatusBarLayout, compute_status_bar_layout, render_status_bar};
 pub use title_bar::{
     TitleAlignment, TitleBarIndicatorLayout, TitleBarLayout, TitleBarModel, TitleBarStyle,
     compute_title_bar_layout, render_title_bar,
