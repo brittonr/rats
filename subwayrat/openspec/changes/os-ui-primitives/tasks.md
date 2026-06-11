@@ -28,10 +28,10 @@
 
 ## 4. Context Menu
 
-- [ ] 4.1 Define `ContextMenuModel` struct (items, anchor position, visible flag, menu nav state)
-- [ ] 4.2 Implement show/dismiss, navigation (delegates to MenuNav), activate
-- [ ] 4.3 Implement context menu render function — positioned floating box with Clear, viewport-boundary repositioning
-- [ ] 4.4 Tests: repositioning when overflowing right edge, bottom edge, dismiss clears submenu stack
+- [x] 4.1 Define `ContextMenuModel` struct (items, anchor position, visible flag, menu nav state)
+- [x] 4.2 Implement show/dismiss, navigation (delegates to MenuNav), activate
+- [x] 4.3 Implement context menu render function — positioned floating box with Clear, viewport-boundary repositioning
+- [x] 4.4 Tests: repositioning when overflowing right edge, bottom edge, dismiss clears submenu stack
 
 ## 5. Toolbar
 
