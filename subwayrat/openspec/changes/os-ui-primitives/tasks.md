@@ -88,6 +88,6 @@
 
 ## 11. Integration
 
-- [ ] 11.1 Verify `cargo check` passes for rat-chrome and the workspace
-- [ ] 11.2 Verify `cargo test` passes for rat-chrome
-- [ ] 11.3 Add crate-level doc comments with overview and per-module usage examples
+- [x] 11.1 Verify `cargo check` passes for rat-chrome and the workspace
+- [x] 11.2 Verify `cargo test` passes for rat-chrome
+- [x] 11.3 Add crate-level doc comments with overview and per-module usage examples

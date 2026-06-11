@@ -1,17 +1,27 @@
 //! Structural chrome primitives for ratatui.
 //!
-//! `rat-chrome` provides small pure models plus rendering shells for OS-style
-//! chrome: overlay frames, title bars, and shared menu item navigation. Overlay
-//! frames compute popup rects and return inner content rects for caller-owned
-//! body widgets.
+//! `rat-chrome` provides pure state models plus thin rendering shells for
+//! OS-style and IDE-style application chrome. Components compute layout data
+//! first, render second, and return child/content `Rect`s when callers need to
+//! draw their own body widgets.
 //!
-//! # Example
+//! # Components
+//!
+//! - [`overlay`]: centered/anchored popup frames with optional backdrop dimming.
+//! - [`title_bar`]: label alignment plus right-aligned indicator focus.
+//! - [`menu_item`], [`menu_bar`], [`context_menu`]: shared menu items,
+//!   keyboard navigation, top menu bars, dropdowns, and context popups.
+//! - [`toolbar`]: button/toggle toolbars with overflow scrolling.
+//! - [`status_bar`]: left/center/right non-interactive status segments.
+//! - [`breadcrumb`]: path segments with active selection and left truncation.
+//! - [`tooltip`]: wrapped floating help text with vertical flipping.
+//! - [`split_pane`]: left/right or top/bottom child-region computation.
+//! - [`dialog`]: modal frame composition returning a content rect.
+//!
+//! # Overlay frame
 //!
 //! ```rust,ignore
-//! use rat_chrome::{
-//!     OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, overlay_frame,
-//! };
-//!
+//! use rat_chrome::{OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, overlay_frame};
 //! # use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 //! # fn draw(frame: &mut Frame, area: Rect) {
 //! let model = OverlayModel::default()
@@ -20,18 +30,41 @@
 //!     .with_height(OverlaySize::Fixed(8))
 //!     .with_title(" Overlay ")
 //!     .with_backdrop(true);
-//!
 //! let layout = overlay_frame(frame, area, &model, &OverlayStyle::default());
 //! frame.render_widget(Paragraph::new("Body content"), layout.inner);
 //! # }
 //! ```
 //!
+//! # Menu bar and context menu
+//!
+//! ```rust,ignore
+//! use rat_chrome::{MenuBarModel, MenuItem, MenuBarStyle, render_menu_bar};
+//! # use ratatui::{Frame, layout::Rect};
+//! # fn draw(frame: &mut Frame, area: Rect) {
+//! let mut menu = MenuBarModel::from_menus([("File", vec![MenuItem::action("Open")])]);
+//! menu.open();
+//! render_menu_bar(frame, area, &menu, &MenuBarStyle::default());
+//! # }
+//! ```
+//!
+//! # Split pane and dialog content
+//!
+//! ```rust,ignore
+//! use rat_chrome::{DialogModel, DialogSize, DialogStyle, render_dialog_frame};
+//! # use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+//! # fn draw(frame: &mut Frame, area: Rect) {
+//! let dialog = DialogModel::new("Confirm", ["Ok", "Cancel"])
+//!     .with_size(DialogSize::Fixed { width: 40, height: 10 })
+//!     .with_dim(true);
+//! let layout = render_dialog_frame(frame, area, &dialog, &DialogStyle::default());
+//! frame.render_widget(Paragraph::new("Dialog body"), layout.content);
+//! # }
+//! ```
+//!
 //! Intended migration targets in this workspace include duplicated popup code
 //! in `rat-widgets`, `rat-branches`, `rat-leaderkey`, `rat-streaming`, and
-//! `rat-capture`.
-//!
-//! Deferred for follow-up changes: animation, hit testing, and broader popup
-//! refactors.
+//! `rat-capture`. Deferred follow-ups: animation, hit testing, mouse routing,
+//! and broader popup refactors.
 
 pub mod breadcrumb;
 pub mod context_menu;
