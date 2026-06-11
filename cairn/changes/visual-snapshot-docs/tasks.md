@@ -15,3 +15,7 @@
 ## Phase 3: Publication docs
 
 - [ ] [serial] r[snapshot_docs.publication] Document how maintainers regenerate, review, and verify visual snapshot docs.
+
+## Drain Blocker
+
+Blocked pending documentation artifact policy decisions. Next best step: approve generated docs output paths, snapshot artifact storage, manifest review policy, and whether Meteorite/web snapshots require a browser-backed renderer or start as DOM/CSS evidence only.

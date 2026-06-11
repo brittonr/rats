@@ -14,3 +14,7 @@
 ## Phase 3: Showcase and docs
 
 - [ ] [serial] r[terminal_ide_kit.showcase] Add a showcase flow demonstrating tree navigation, command execution, split panels, diff view, markdown preview, and status updates.
+
+## Drain Blocker
+
+Blocked pending product/API scope decisions for the optional IDE kit. Next best step: choose whether this lands as a new `rat-ide` integration crate, a `rat-showcase` module, or documentation-only composition examples, and approve the adapter trait boundaries for project tree, buffers, diagnostics, and previews.

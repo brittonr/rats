@@ -15,3 +15,7 @@
 
 - [ ] [serial] r[theme_tokens.showcase] Add side-by-side TUI and Meteorite theme previews.
 - [ ] [serial] r[theme_tokens.showcase.scenario] Document how applications add custom themes through the Nickel schema and export step.
+
+## Drain Blocker
+
+Blocked pending theme pipeline ownership decisions. This change needs approval for the Nickel source path, generated Rust/CSS artifact locations, freshness check command, and whether theme generation belongs at the workspace root or inside Meteorite/Subwayrat crates. Next best step: approve the theme schema/export layout.

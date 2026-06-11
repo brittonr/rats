@@ -14,3 +14,7 @@
 ## Phase 3: Coverage report
 
 - [ ] [serial] r[showcase_fixtures.coverage] Add a fixture coverage summary for shared, TUI-only, and Meteorite-only examples.
+
+## Drain Blocker
+
+Blocked pending a fixture source-of-truth decision for shared examples. Next best step: approve whether fixtures are authored as typed Nickel source with generated Rust data, or as Rust-owned fixtures inside `ratcore`/showcase crates.

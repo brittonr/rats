@@ -15,3 +15,7 @@
 
 - [ ] [serial] r[interaction_replay.adoption] Add replay fixtures for spreadsheet, nodegraph, tree, chrome menu, and leader-key interactions.
 - [ ] [serial] r[interaction_replay.adoption.scenario] Document how new widgets add replay coverage.
+
+## Drain Blocker
+
+Blocked pending a fixture/evidence decision: replay snapshots require a stable fixture storage format plus a BLAKE3-backed artifact manifest and workspace dependency policy. Next best step: approve the replay fixture schema location and whether BLAKE3 is added to `ratcore` or kept in a renderer/test harness crate.

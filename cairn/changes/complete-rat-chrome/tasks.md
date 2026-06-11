@@ -15,3 +15,7 @@
 
 - [ ] [serial] r[chrome_primitives.composition] Add showcase examples that compose `rat-chrome` around existing widgets.
 - [ ] [serial] r[chrome_primitives.composition.scenario] Document migration targets for duplicated popup/chrome code in other Subwayrat crates.
+
+## Drain Blocker
+
+Blocked pending a product/API decision on whether `rat-chrome` should land as the full broad ratatui rendering surface in one slice or be split into smaller slices that first consume the new `ratcore` action, focus, viewport, and docking primitives. Next best step: approve a narrow first primitive set such as title bar, status bar, and split pane, or explicitly approve the full crate API.

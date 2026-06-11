@@ -14,3 +14,7 @@
 ## Phase 3: Showcase
 
 - [ ] [serial] r[knowledge_kit.showcase] Add a showcase workspace demonstrating the full knowledge workflow kit.
+
+## Drain Blocker
+
+Blocked pending product/storage decisions for the knowledge kit. Next best step: approve normalized document, heading, capture, tag, backlink, agenda, and graph adapter semantics, including whether capture commits may perform filesystem writes or remain application-owned only.
