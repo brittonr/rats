@@ -35,6 +35,7 @@
 
 pub mod breadcrumb;
 pub mod context_menu;
+pub mod dialog;
 pub mod menu_bar;
 pub mod menu_item;
 pub mod overlay;
@@ -51,6 +52,9 @@ pub use breadcrumb::{
 pub use context_menu::{
     ContextMenuAnchor, ContextMenuModel, compute_context_menu_area, render_context_menu,
     render_context_menu_with_min_width,
+};
+pub use dialog::{
+    DialogLayout, DialogModel, DialogSize, DialogStyle, compute_dialog_layout, render_dialog_frame,
 };
 pub use menu_bar::{
     DropdownLayout, DropdownRowLayout, DropdownStyle, MenuBarLayout, MenuBarModel, MenuBarStyle,

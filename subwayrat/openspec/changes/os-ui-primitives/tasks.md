@@ -79,12 +79,12 @@
 
 ## 10. Dialog Frame
 
-- [ ] 10.1 Define `DialogModel` struct (title, buttons vec, focused button index, size config, dimming flag)
-- [ ] 10.2 Implement button focus navigation (move_left, move_right, clamped), activate returns (index, label)
-- [ ] 10.3 Define `DialogStyle` struct with builder (border, title style, button styles, dim style)
-- [ ] 10.4 Implement dialog size computation (fixed or percentage of viewport)
-- [ ] 10.5 Implement dialog render function — dim viewport (optional), centered border, title bar row, button row, return content Rect
-- [ ] 10.6 Tests: centering computation, content rect dimensions, button focus navigation, dimming on/off
+- [x] 10.1 Define `DialogModel` struct (title, buttons vec, focused button index, size config, dimming flag)
+- [x] 10.2 Implement button focus navigation (move_left, move_right, clamped), activate returns (index, label)
+- [x] 10.3 Define `DialogStyle` struct with builder (border, title style, button styles, dim style)
+- [x] 10.4 Implement dialog size computation (fixed or percentage of viewport)
+- [x] 10.5 Implement dialog render function — dim viewport (optional), centered border, title bar row, button row, return content Rect
+- [x] 10.6 Tests: centering computation, content rect dimensions, button focus navigation, dimming on/off
 
 ## 11. Integration
 
