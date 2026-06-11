@@ -33,10 +33,16 @@
 //! Deferred for follow-up changes: animation, hit testing, and broader popup
 //! refactors.
 
+pub mod menu_bar;
 pub mod menu_item;
 pub mod overlay;
 pub mod title_bar;
 
+pub use menu_bar::{
+    DropdownLayout, DropdownRowLayout, DropdownStyle, MenuBarLayout, MenuBarModel, MenuBarStyle,
+    MenuLabelLayout, compute_dropdown_layout, compute_dropdown_width, compute_menu_bar_layout,
+    dropdown_area_below, render_dropdown, render_menu_bar,
+};
 pub use menu_item::{MenuItem, MenuNav};
 pub use overlay::{
     OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, compute_overlay_layout,

@@ -15,16 +15,16 @@
 
 ## 3. Menu System
 
-- [ ] 3.1 Define `MenuBarModel` struct (top-level labels, active index, open state, dropdown items per menu)
-- [ ] 3.2 Implement menu bar navigation: move_left, move_right, open, close, switch while open
-- [ ] 3.3 Implement `MenuNav` shared navigation: move_up/move_down through items skipping separators and disabled, wrapping at boundaries
-- [ ] 3.4 Implement submenu enter/leave tracking (open submenu path as a stack of indices)
-- [ ] 3.5 Implement activate: return selected item label, close menu
-- [ ] 3.6 Define `MenuBarStyle` and `DropdownStyle` structs with builders
-- [ ] 3.7 Implement menu bar render function — horizontal label row with active highlight
-- [ ] 3.8 Implement dropdown render function — bordered item list with accelerator hints, separator lines, submenu indicators, disabled dimming
-- [ ] 3.9 Implement dropdown width computation (max of content width and minimum)
-- [ ] 3.10 Tests: navigation skips disabled/separators, wrapping, submenu open/close, activate returns correct item, width computation
+- [x] 3.1 Define `MenuBarModel` struct (top-level labels, active index, open state, dropdown items per menu)
+- [x] 3.2 Implement menu bar navigation: move_left, move_right, open, close, switch while open
+- [x] 3.3 Implement `MenuNav` shared navigation: move_up/move_down through items skipping separators and disabled, wrapping at boundaries
+- [x] 3.4 Implement submenu enter/leave tracking (open submenu path as a stack of indices)
+- [x] 3.5 Implement activate: return selected item label, close menu
+- [x] 3.6 Define `MenuBarStyle` and `DropdownStyle` structs with builders
+- [x] 3.7 Implement menu bar render function — horizontal label row with active highlight
+- [x] 3.8 Implement dropdown render function — bordered item list with accelerator hints, separator lines, submenu indicators, disabled dimming
+- [x] 3.9 Implement dropdown width computation (max of content width and minimum)
+- [x] 3.10 Tests: navigation skips disabled/separators, wrapping, submenu open/close, activate returns correct item, width computation
 
 ## 4. Context Menu
 
