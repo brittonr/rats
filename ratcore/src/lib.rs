@@ -12,3 +12,4 @@ pub mod fuzzy;
 pub mod inline;
 pub mod leaderkey;
 pub mod tree;
+pub mod viewport;
