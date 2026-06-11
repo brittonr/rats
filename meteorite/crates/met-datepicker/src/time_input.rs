@@ -33,7 +33,7 @@ pub fn TimeInput(props: TimeInputProps) -> Element {
     });
 
     let emit = {
-        let on_change = props.on_change.clone();
+        let on_change = props.on_change;
         move |h: u8, m: u8| {
             if let Some(ref handler) = on_change {
                 handler.call((h, m));
@@ -51,14 +51,11 @@ pub fn TimeInput(props: TimeInputProps) -> Element {
                 min: "0",
                 max: "23",
                 value: "{hours:02}",
-                oninput: {
-                    let emit = emit.clone();
-                    move |evt: FormEvent| {
-                        if let Ok(h) = evt.value().parse::<u8>() {
-                            let h = h.min(23);
-                            hours.set(h);
-                            emit(h, *minutes.read());
-                        }
+                oninput: move |evt: FormEvent| {
+                    if let Ok(h) = evt.value().parse::<u8>() {
+                        let h = h.min(23);
+                        hours.set(h);
+                        emit(h, *minutes.read());
                     }
                 },
             }
@@ -69,14 +66,11 @@ pub fn TimeInput(props: TimeInputProps) -> Element {
                 min: "0",
                 max: "59",
                 value: "{minutes:02}",
-                oninput: {
-                    let emit = emit.clone();
-                    move |evt: FormEvent| {
-                        if let Ok(m) = evt.value().parse::<u8>() {
-                            let m = m.min(59);
-                            minutes.set(m);
-                            emit(*hours.read(), m);
-                        }
+                oninput: move |evt: FormEvent| {
+                    if let Ok(m) = evt.value().parse::<u8>() {
+                        let m = m.min(59);
+                        minutes.set(m);
+                        emit(*hours.read(), m);
                     }
                 },
             }

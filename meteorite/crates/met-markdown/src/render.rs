@@ -2,7 +2,9 @@
 
 use dioxus::prelude::*;
 
-use crate::parse::{Block, Inline, parse_markdown};
+use crate::parse::Block;
+use crate::parse::Inline;
+use crate::parse::parse_markdown;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct MarkdownProps {
@@ -53,10 +55,7 @@ fn render_block(block: &Block) -> Element {
             }
         }
         Block::CodeBlock { language, code } => {
-            let lang_class = language
-                .as_ref()
-                .map(|l| format!("language-{l}"))
-                .unwrap_or_default();
+            let lang_class = language.as_ref().map(|l| format!("language-{l}")).unwrap_or_default();
             let code = code.clone();
             rsx! {
                 pre { class: "met-md-pre",

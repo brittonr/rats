@@ -1,8 +1,10 @@
 //! Functional core: layout tree node types
 
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::str::FromStr;
+
+use serde::Deserialize;
+use serde::Serialize;
 use uuid::Uuid;
 
 /// Tiger Style: Fixed limit on recursion depth to prevent stack overflow.
@@ -242,12 +244,10 @@ impl LayoutNode {
         }
 
         match self {
-            LayoutNode::Split { first, second, .. } => first
-                .find_node(target_id)
-                .or_else(|| second.find_node(target_id)),
-            LayoutNode::Container { children, .. } => {
-                children.iter().find_map(|child| child.find_node(target_id))
+            LayoutNode::Split { first, second, .. } => {
+                first.find_node(target_id).or_else(|| second.find_node(target_id))
             }
+            LayoutNode::Container { children, .. } => children.iter().find_map(|child| child.find_node(target_id)),
             _ => None,
         }
     }
@@ -266,9 +266,9 @@ impl LayoutNode {
                     second.find_node_mut(target_id)
                 }
             }
-            LayoutNode::Container { children, .. } => children
-                .iter_mut()
-                .find_map(|child| child.find_node_mut(target_id)),
+            LayoutNode::Container { children, .. } => {
+                children.iter_mut().find_map(|child| child.find_node_mut(target_id))
+            }
             _ => None,
         }
     }
@@ -276,12 +276,8 @@ impl LayoutNode {
     /// Count the number of splits in the tree
     pub fn count_splits(&self) -> u32 {
         match self {
-            LayoutNode::Split { first, second, .. } => {
-                1 + first.count_splits() + second.count_splits()
-            }
-            LayoutNode::Container { children, .. } => {
-                children.iter().map(|child| child.count_splits()).sum()
-            }
+            LayoutNode::Split { first, second, .. } => 1 + first.count_splits() + second.count_splits(),
+            LayoutNode::Container { children, .. } => children.iter().map(|child| child.count_splits()).sum(),
             LayoutNode::Zone { .. } => 0,
         }
     }
@@ -290,9 +286,7 @@ impl LayoutNode {
     pub fn get_first_split_ratio(&self) -> Option<f32> {
         match self {
             LayoutNode::Split { ratio, .. } => Some(*ratio),
-            LayoutNode::Container { children, .. } => children
-                .iter()
-                .find_map(|child| child.get_first_split_ratio()),
+            LayoutNode::Container { children, .. } => children.iter().find_map(|child| child.get_first_split_ratio()),
             LayoutNode::Zone { .. } => None,
         }
     }
@@ -354,10 +348,7 @@ impl LayoutNode {
     /// Tiger Style: Add depth parameter to track and limit recursion.
     fn collect_zone_ids_recursive(&self, ids: &mut Vec<NodeId>, depth: u32) {
         // Tiger Style: Assert bounded recursion to prevent stack overflow.
-        assert!(
-            depth < MAX_NODE_DEPTH,
-            "Node recursion depth {depth} exceeds maximum {MAX_NODE_DEPTH}"
-        );
+        assert!(depth < MAX_NODE_DEPTH, "Node recursion depth {depth} exceeds maximum {MAX_NODE_DEPTH}");
 
         match self {
             LayoutNode::Zone { id, .. } => {
@@ -379,12 +370,8 @@ impl LayoutNode {
     pub fn count_nodes(&self) -> u32 {
         match self {
             LayoutNode::Zone { .. } => 1,
-            LayoutNode::Split { first, second, .. } => {
-                1 + first.count_nodes() + second.count_nodes()
-            }
-            LayoutNode::Container { children, .. } => {
-                1 + children.iter().map(|c| c.count_nodes()).sum::<u32>()
-            }
+            LayoutNode::Split { first, second, .. } => 1 + first.count_nodes() + second.count_nodes(),
+            LayoutNode::Container { children, .. } => 1 + children.iter().map(|c| c.count_nodes()).sum::<u32>(),
         }
     }
 }

@@ -1,6 +1,8 @@
 use dioxus::prelude::*;
 
-use crate::column::{Column, SortDirection, SortState};
+use crate::column::Column;
+use crate::column::SortDirection;
+use crate::column::SortState;
 
 /// Cell edit event: (row_index, column_key, new_value).
 #[derive(Debug, Clone)]
@@ -61,7 +63,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                             let key = col.key.clone();
                             let label = col.label.clone();
                             let sortable = col.sortable;
-                            let on_sort = props.on_sort.clone();
+                            let on_sort = props.on_sort;
                             let current_sort = props.sort.clone();
 
                             let is_sorted = current_sort.as_ref().map(|s| s.column_key == key).unwrap_or(false);
@@ -80,16 +82,14 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                     class: "{th_class}",
                                     style: "{style}",
                                     onclick: move |_| {
-                                        if sortable {
-                                            if let Some(ref handler) = on_sort {
-                                                let dir = sort_dir
-                                                    .map(|d| d.toggle())
-                                                    .unwrap_or(SortDirection::Ascending);
-                                                handler.call(SortState {
-                                                    column_key: key.clone(),
-                                                    direction: dir,
-                                                });
-                                            }
+                                        if sortable && let Some(handler) = on_sort {
+                                            let dir = sort_dir
+                                                .map(|d| d.toggle())
+                                                .unwrap_or(SortDirection::Ascending);
+                                            handler.call(SortState {
+                                                column_key: key.clone(),
+                                                direction: dir,
+                                            });
                                         }
                                     },
                                     span { "{label}" }
@@ -115,7 +115,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                         let mut row_class = String::from("met-table-row");
                         if is_selected { row_class.push_str(" met-table-row-selected"); }
 
-                        let on_row_click = props.on_row_click.clone();
+                        let on_row_click = props.on_row_click;
 
                         rsx! {
                             tr {
@@ -136,7 +136,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                         let col_editable = props.columns.get(ci).map(|c| c.editable).unwrap_or(false);
                                         let col_key = props.columns.get(ci).map(|c| c.key.clone()).unwrap_or_default();
                                         let is_editing = *editing.read() == Some((ri, ci));
-                                        let on_cell_edit = props.on_cell_edit.clone();
+                                        let on_cell_edit = props.on_cell_edit;
 
                                         if is_editing && col_editable {
                                             rsx! {
@@ -156,7 +156,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                         },
                                                         oninput: {
                                                             let col_key = col_key.clone();
-                                                            let on_edit = on_cell_edit.clone();
+                                                            let on_edit = on_cell_edit;
                                                             move |evt: FormEvent| {
                                                                 if let Some(ref h) = on_edit {
                                                                     h.call(CellEdit {

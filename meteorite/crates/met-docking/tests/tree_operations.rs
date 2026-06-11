@@ -1,4 +1,5 @@
-use met_docking::flexible_layout::{LayoutTree, SplitDirection};
+use met_docking::flexible_layout::LayoutTree;
+use met_docking::flexible_layout::SplitDirection;
 
 #[test]
 fn new_tree_has_single_root_zone() {
@@ -13,9 +14,7 @@ fn split_zone_creates_two_children() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
 
-    let new_zone_id = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, 0.5, false)
-        .expect("split should succeed");
+    let new_zone_id = tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false).expect("split should succeed");
 
     let zones = tree.get_all_zone_ids();
     assert_eq!(zones.len(), 2, "split should produce two zones");
@@ -57,15 +56,11 @@ fn merge_zones_restores_single_zone() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // Split
-    let new_zone_id = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, 0.5, false)
-        .expect("split should succeed");
+    let new_zone_id = tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false).expect("split should succeed");
     assert_eq!(tree.get_all_zone_ids().len(), 2);
 
     // Merge
-    let merged_id = tree
-        .merge_zones(&root_id, &new_zone_id)
-        .expect("merge should succeed");
+    let merged_id = tree.merge_zones(&root_id, &new_zone_id).expect("merge should succeed");
 
     let zones = tree.get_all_zone_ids();
     assert_eq!(zones.len(), 1, "merge should leave one zone");
@@ -83,15 +78,14 @@ fn swap_zones_exchanges_content() {
     tree.add_panel_to_zone(&root_id, "panel_b".to_string()).unwrap();
 
     // Split to create second zone
-    let new_zone_id = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, 0.5, false)
-        .expect("split should succeed");
+    let new_zone_id = tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false).expect("split should succeed");
 
     // Add panels to new zone
     tree.add_panel_to_zone(&new_zone_id, "panel_c".to_string()).unwrap();
 
     // Use the operation executor to swap
-    use met_docking::flexible_layout::{LayoutOperation, LayoutOperationExecutor};
+    use met_docking::flexible_layout::LayoutOperation;
+    use met_docking::flexible_layout::LayoutOperationExecutor;
     let mut executor = LayoutOperationExecutor::new();
     executor
         .execute(
@@ -104,20 +98,8 @@ fn swap_zones_exchanges_content() {
         .expect("swap should succeed");
 
     // After swap, root zone should have panel_c, new zone should have panel_a and panel_b
-    let root_panels = tree
-        .find_zone(&root_id)
-        .unwrap()
-        .zone_content()
-        .unwrap()
-        .panels
-        .clone();
-    let new_panels = tree
-        .find_zone(&new_zone_id)
-        .unwrap()
-        .zone_content()
-        .unwrap()
-        .panels
-        .clone();
+    let root_panels = tree.find_zone(&root_id).unwrap().zone_content().unwrap().panels.clone();
+    let new_panels = tree.find_zone(&new_zone_id).unwrap().zone_content().unwrap().panels.clone();
 
     assert_eq!(root_panels, vec!["panel_c"]);
     assert!(new_panels.contains(&"panel_a".to_string()));
@@ -129,8 +111,7 @@ fn add_panel_to_zone() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
 
-    tree.add_panel_to_zone(&root_id, "test_panel".to_string())
-        .expect("add panel should succeed");
+    tree.add_panel_to_zone(&root_id, "test_panel".to_string()).expect("add panel should succeed");
 
     let content = tree.find_zone(&root_id).unwrap().zone_content().unwrap();
     assert!(content.panels.contains(&"test_panel".to_string()));
@@ -161,12 +142,9 @@ fn move_panel_between_zones() {
 
     tree.add_panel_to_zone(&root_id, "movable".to_string()).unwrap();
 
-    let new_zone_id = tree
-        .split_zone(&root_id, SplitDirection::Vertical, 0.5, false)
-        .expect("split should succeed");
+    let new_zone_id = tree.split_zone(&root_id, SplitDirection::Vertical, 0.5, false).expect("split should succeed");
 
-    tree.move_panel("movable", &new_zone_id, None)
-        .expect("move should succeed");
+    tree.move_panel("movable", &new_zone_id, None).expect("move should succeed");
 
     // Panel should be in new zone, not old zone
     let root_content = tree.find_zone(&root_id).unwrap().zone_content().unwrap();
@@ -203,12 +181,7 @@ fn deeply_nested_split_up_to_depth_limit() {
         // Always split the last zone to increase depth linearly
         let target = zones.last().unwrap().clone();
         let result = tree.split_zone(&target, SplitDirection::Horizontal, 0.5, false);
-        assert!(
-            result.is_ok(),
-            "split at depth {} should succeed, got {:?}",
-            i,
-            result.err()
-        );
+        assert!(result.is_ok(), "split at depth {} should succeed, got {:?}", i, result.err());
     }
 
     // Tree should have 21 zones (1 initial + 20 splits, each adding 1)
@@ -239,9 +212,7 @@ fn cache_consistency_after_operations() {
     tree.add_panel_to_zone(&root_id, "p2".to_string()).unwrap();
 
     // Split
-    let zone2 = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, 0.5, false)
-        .unwrap();
+    let zone2 = tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false).unwrap();
 
     // Move panel
     tree.move_panel("p2", &zone2, None).unwrap();

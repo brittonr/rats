@@ -5,7 +5,8 @@
 //! - [`CacheStats`] — immutable snapshot for reporting and analysis
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
 /// Live atomic counters for cache operations.
 ///
@@ -36,8 +37,7 @@ impl CacheStatistics {
 
     pub fn record_hit(&self, time_saved_ms: u64) {
         self.total_hits.fetch_add(1, Ordering::Relaxed);
-        self.time_saved_ms
-            .fetch_add(time_saved_ms, Ordering::Relaxed);
+        self.time_saved_ms.fetch_add(time_saved_ms, Ordering::Relaxed);
     }
 
     pub fn record_miss(&self) {

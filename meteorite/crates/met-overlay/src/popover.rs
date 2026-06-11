@@ -1,8 +1,8 @@
 //! Themed popover wrapping `dioxus_primitives::popover`.
 
-pub use dioxus_primitives::popover::{PopoverContent, PopoverTrigger};
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::popover::PopoverContent;
+pub use dioxus_primitives::popover::PopoverTrigger;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct PopoverProps {

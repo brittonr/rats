@@ -1,4 +1,7 @@
-use met_core::{Palette, Theme, Tokens, Variant};
+use met_core::Palette;
+use met_core::Theme;
+use met_core::Tokens;
+use met_core::Variant;
 
 #[test]
 fn dark_and_light_presets_differ() {
@@ -14,12 +17,26 @@ fn dark_and_light_presets_differ() {
 fn to_css_vars_contains_all_builtin_vars() {
     let css = Theme::dark().to_css_vars();
     let expected = [
-        "--met-bg", "--met-fg", "--met-primary", "--met-secondary",
-        "--met-success", "--met-warning", "--met-danger", "--met-muted",
-        "--met-border", "--met-radius-sm", "--met-radius-md", "--met-radius-lg",
-        "--met-font-sm", "--met-font-md", "--met-font-lg",
-        "--met-space-xs", "--met-space-sm", "--met-space-md",
-        "--met-space-lg", "--met-space-xl",
+        "--met-bg",
+        "--met-fg",
+        "--met-primary",
+        "--met-secondary",
+        "--met-success",
+        "--met-warning",
+        "--met-danger",
+        "--met-muted",
+        "--met-border",
+        "--met-radius-sm",
+        "--met-radius-md",
+        "--met-radius-lg",
+        "--met-font-sm",
+        "--met-font-md",
+        "--met-font-lg",
+        "--met-space-xs",
+        "--met-space-sm",
+        "--met-space-md",
+        "--met-space-lg",
+        "--met-space-xl",
     ];
     for var in expected {
         assert!(css.contains(var), "missing CSS var: {var}");
@@ -28,10 +45,7 @@ fn to_css_vars_contains_all_builtin_vars() {
 
 #[test]
 fn extra_palette_colors_emit_var_and_class() {
-    let theme = Theme::builder("test")
-        .extra_color("brand", "#ff6600")
-        .extra_color("accent", "#9333ea")
-        .build();
+    let theme = Theme::builder("test").extra_color("brand", "#ff6600").extra_color("accent", "#9333ea").build();
     let css = theme.to_css_vars();
 
     // Variables
@@ -96,9 +110,7 @@ fn variant_color_resolves_builtin() {
 
 #[test]
 fn variant_color_resolves_custom() {
-    let theme = Theme::builder("test")
-        .extra_color("brand", "#ff6600")
-        .build();
+    let theme = Theme::builder("test").extra_color("brand", "#ff6600").build();
 
     assert_eq!(theme.variant_color(&Variant::Custom("brand".into())), "#ff6600");
     // Unknown custom falls back to fg

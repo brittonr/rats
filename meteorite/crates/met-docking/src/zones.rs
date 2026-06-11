@@ -2,8 +2,11 @@
 //!
 //! This module handles dock zones where panels can be placed and managed.
 
-use super::position::{DockPosition, DockSize};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
+
+use super::position::DockPosition;
+use super::position::DockSize;
 
 /// A zone where panels can be docked
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -86,13 +89,10 @@ impl DockZone {
 
     /// Get index of panel in zone
     pub fn get_panel_index(&self, panel_id: &str) -> Option<u32> {
-        self.panels
-            .iter()
-            .position(|p| p == panel_id)
-            .map(|index| {
-                debug_assert!(index <= u32::MAX as usize);
-                index as u32
-            })
+        self.panels.iter().position(|p| p == panel_id).map(|index| {
+            debug_assert!(index <= u32::MAX as usize);
+            index as u32
+        })
     }
 
     /// Insert panel at specific index

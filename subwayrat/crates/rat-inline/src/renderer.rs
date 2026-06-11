@@ -238,7 +238,8 @@ impl InlineRenderer {
         // Fire callbacks for committed nodes.
         if let Some(ref mut callback) = self.on_commit {
             for &idx in &committed {
-                if let Some(ref key) = self.tree.nodes[idx].key {
+                let index = committed_index_to_usize(idx);
+                if let Some(ref key) = self.tree.nodes[index].key {
                     callback(key);
                 }
             }
@@ -246,8 +247,9 @@ impl InlineRenderer {
 
         // Remove committed nodes (in reverse to preserve indices).
         for &idx in committed.iter().rev() {
-            self.tree.nodes.remove(idx);
-            self.widgets.remove(idx);
+            let index = committed_index_to_usize(idx);
+            self.tree.nodes.remove(index);
+            self.widgets.remove(index);
         }
     }
 
@@ -258,8 +260,12 @@ impl InlineRenderer {
 
     /// Number of nodes in the current view tree.
     pub fn node_count(&self) -> usize {
-        self.tree.len()
+        self.tree.nodes.len()
     }
+}
+
+fn committed_index_to_usize(index: u64) -> usize {
+    usize::try_from(index).expect("committed node index must fit usize")
 }
 
 /// Write a styled cell's content as ANSI escape sequences.

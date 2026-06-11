@@ -54,6 +54,5 @@
 mod overlay;
 
 pub use overlay::LeaderKeyOverlay;
-
 // Re-export everything from ratcore so consumers don't need a direct dep.
 pub use ratcore::leaderkey::*;

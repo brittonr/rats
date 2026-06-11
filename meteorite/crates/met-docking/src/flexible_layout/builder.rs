@@ -1,7 +1,11 @@
 //! Functional core: layout tree builder API
-use super::node::{LayoutNode, NodeId, SplitDirection, ZoneContent};
-use super::tree::LayoutTree;
 use std::collections::HashMap;
+
+use super::node::LayoutNode;
+use super::node::NodeId;
+use super::node::SplitDirection;
+use super::node::ZoneContent;
+use super::tree::LayoutTree;
 
 /// Builder for creating layout trees
 pub struct LayoutBuilder {
@@ -131,9 +135,7 @@ impl SplitBuilder {
 
     /// Build the first child
     pub fn first<F>(mut self, builder_fn: F) -> Self
-    where
-        F: FnOnce(LayoutBuilder) -> LayoutBuilder,
-    {
+    where F: FnOnce(LayoutBuilder) -> LayoutBuilder {
         let child_builder = builder_fn(LayoutBuilder::new());
         if let Ok(tree) = child_builder.build() {
             self.first = Some(Box::new(tree.root().clone()));
@@ -143,9 +145,7 @@ impl SplitBuilder {
 
     /// Build the second child
     pub fn second<F>(mut self, builder_fn: F) -> Self
-    where
-        F: FnOnce(LayoutBuilder) -> LayoutBuilder,
-    {
+    where F: FnOnce(LayoutBuilder) -> LayoutBuilder {
         let child_builder = builder_fn(LayoutBuilder::new());
         if let Ok(tree) = child_builder.build() {
             self.second = Some(Box::new(tree.root().clone()));
@@ -252,11 +252,7 @@ impl LayoutBuilder {
                 zone.build()
             })
             .build()
-            .map_err(|e| {
-                BuilderError::InvalidConfiguration(format!(
-                    "Failed to build inner center/right split: {e}"
-                ))
-            })?
+            .map_err(|e| BuilderError::InvalidConfiguration(format!("Failed to build inner center/right split: {e}")))?
             .build()?;
 
         Self::new()
@@ -292,10 +288,7 @@ impl LayoutBuilder {
             .ratio(0.02) // 2% for menu bar, 98% for main content
             .first(|b| {
                 // Menu bar zone at the top
-                b.zone("menu_zone")
-                    .add_panel("menu_bar")
-                    .with_metadata("legacy_name", "menu_zone")
-                    .build()
+                b.zone("menu_zone").add_panel("menu_bar").with_metadata("legacy_name", "menu_zone").build()
             })
             .second(|_b| {
                 let mut builder = LayoutBuilder::new();
@@ -315,12 +308,7 @@ impl LayoutBuilder {
         Self::new()
             .split_vertical()
             .ratio(0.4) // 40% nodes, 60% validation results
-            .first(|b| {
-                b.zone("left_top")
-                    .add_panel("nodes_panel")
-                    .with_metadata("legacy_name", "left_top")
-                    .build()
-            })
+            .first(|b| b.zone("left_top").add_panel("nodes_panel").with_metadata("legacy_name", "left_top").build())
             .second(|b| {
                 b.zone("left_middle")
                     .add_panel("validation_results_panel")
@@ -328,9 +316,7 @@ impl LayoutBuilder {
                     .build()
             })
             .build()
-            .map_err(|e| {
-                BuilderError::InvalidConfiguration(format!("Failed to build left sidebar: {e}"))
-            })?
+            .map_err(|e| BuilderError::InvalidConfiguration(format!("Failed to build left sidebar: {e}")))?
             .build()
     }
 
@@ -356,16 +342,12 @@ impl LayoutBuilder {
                     .build()
             })
             .build()
-            .map_err(|e| {
-                BuilderError::InvalidConfiguration(format!("Failed to build right sidebar: {e}"))
-            })?
+            .map_err(|e| BuilderError::InvalidConfiguration(format!("Failed to build right sidebar: {e}")))?
             .build()
     }
 
     /// Build the center and right split structure
-    fn default_seaglass_layout_center_right(
-        right_sidebar: LayoutTree,
-    ) -> Result<LayoutTree, BuilderError> {
+    fn default_seaglass_layout_center_right(right_sidebar: LayoutTree) -> Result<LayoutTree, BuilderError> {
         Self::new()
             .split_horizontal()
             .ratio(0.7) // 70% center, 30% right sidebar
@@ -383,11 +365,7 @@ impl LayoutBuilder {
                 builder
             })
             .build()
-            .map_err(|e| {
-                BuilderError::InvalidConfiguration(format!(
-                    "Failed to build center/right split: {e}"
-                ))
-            })?
+            .map_err(|e| BuilderError::InvalidConfiguration(format!("Failed to build center/right split: {e}")))?
             .build()
     }
 
@@ -410,11 +388,7 @@ impl LayoutBuilder {
                 builder
             })
             .build()
-            .map_err(|e| {
-                BuilderError::InvalidConfiguration(format!(
-                    "Failed to build main content area: {e}"
-                ))
-            })?
+            .map_err(|e| BuilderError::InvalidConfiguration(format!("Failed to build main content area: {e}")))?
             .build()
     }
 }

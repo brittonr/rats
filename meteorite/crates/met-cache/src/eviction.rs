@@ -12,8 +12,11 @@
 //! The raw score is multiplied by priority and tier modifiers. Lower scores
 //! are evicted first.
 
-use super::entry::{CacheEntry, CachePriority, CacheTier};
 use web_time::Instant;
+
+use super::entry::CacheEntry;
+use super::entry::CachePriority;
+use super::entry::CacheTier;
 
 /// Eviction policy weights.
 ///
@@ -42,14 +45,8 @@ impl Default for EvictionPolicy {
             size_weight: 0.1,
             min_age_seconds: 60,
         };
-        let sum = policy.recency_weight
-            + policy.frequency_weight
-            + policy.cost_weight
-            + policy.size_weight;
-        debug_assert!(
-            (sum - 1.0).abs() < 0.01,
-            "EvictionPolicy weights must sum to 1.0, got {sum}"
-        );
+        let sum = policy.recency_weight + policy.frequency_weight + policy.cost_weight + policy.size_weight;
+        debug_assert!((sum - 1.0).abs() < 0.01, "EvictionPolicy weights must sum to 1.0, got {sum}");
         policy
     }
 }
@@ -99,11 +96,7 @@ impl TierThresholds {
 /// **Lower scores are evicted first.** The score combines four weighted
 /// factors (recency, frequency, cost, size) multiplied by priority and
 /// tier modifiers.
-pub fn calculate_eviction_score<V: Clone>(
-    policy: &EvictionPolicy,
-    entry: &CacheEntry<V>,
-    now: Instant,
-) -> f64 {
+pub fn calculate_eviction_score<V: Clone>(policy: &EvictionPolicy, entry: &CacheEntry<V>, now: Instant) -> f64 {
     let age_seconds = now.duration_since(entry.last_access).as_secs() as f64;
     let recency_score = 1.0 / (1.0 + age_seconds / 3600.0);
 

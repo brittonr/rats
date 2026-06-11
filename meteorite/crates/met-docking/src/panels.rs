@@ -2,8 +2,10 @@
 //!
 //! This module handles panel configuration and floating panel state.
 
+use serde::Deserialize;
+use serde::Serialize;
+
 use super::position::DockPosition;
-use serde::{Deserialize, Serialize};
 
 /// Configuration for a panel
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

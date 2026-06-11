@@ -1,5 +1,7 @@
 //! Command palette Dioxus component.
 
+use std::cmp::Reverse;
+
 use dioxus::prelude::*;
 
 use crate::fuzzy::FuzzyScoreInput;
@@ -78,7 +80,7 @@ fn score_items(items: &[PaletteItem], query: &str) -> Vec<Scored> {
         })
         .collect();
 
-    scored.sort_by(|a, b| b.score.cmp(&a.score));
+    scored.sort_by_key(|scored| Reverse(scored.score));
     scored
 }
 
@@ -147,8 +149,8 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
                     },
                     onkeydown: {
                         let items = props.items.clone();
-                        let on_select = props.on_select.clone();
-                        let on_close = props.on_close.clone();
+                        let on_select = props.on_select;
+                        let on_close = props.on_close;
                         move |evt: KeyboardEvent| {
                             match evt.key() {
                                 Key::Escape => {
@@ -199,7 +201,7 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
                             let match_set: std::collections::BTreeSet<usize> =
                                 scored.positions.iter().copied().collect();
 
-                            let on_select = props.on_select.clone();
+                            let on_select = props.on_select;
                             let icon = item.icon.clone();
                             let shortcut = item.shortcut.clone();
 

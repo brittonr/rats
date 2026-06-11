@@ -4,14 +4,22 @@
 //! multi-factor eviction, tier classification, access prediction, and optional
 //! adaptive sizing via a memory pressure callback.
 
-use super::entry::{CacheEntry, CachePriority, CacheTier};
-use super::eviction::{calculate_eviction_score, EvictionPolicy, TierThresholds};
-use super::predictor::AccessPredictor;
-use super::statistics::{CacheStatistics, CacheStats};
-use crate::MemoryPressure;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+
 use web_time::Instant;
+
+use super::entry::CacheEntry;
+use super::entry::CachePriority;
+use super::entry::CacheTier;
+use super::eviction::EvictionPolicy;
+use super::eviction::TierThresholds;
+use super::eviction::calculate_eviction_score;
+use super::predictor::AccessPredictor;
+use super::statistics::CacheStatistics;
+use super::statistics::CacheStats;
+use crate::MemoryPressure;
 
 /// Maximum number of entries (hard bound regardless of byte budget).
 pub const MAX_CACHE_ENTRIES: u32 = 10_000;
@@ -154,8 +162,7 @@ impl<V: Clone> TieredCache<V> {
 
         let entry = CacheEntry::new(data, size_bytes, computation_cost_ms, priority, now);
         self.entries.insert(key, entry);
-        self.current_size_bytes
-            .fetch_add(size_bytes, Ordering::Relaxed);
+        self.current_size_bytes.fetch_add(size_bytes, Ordering::Relaxed);
 
         // Tiger Style: Postcondition assertions
         debug_assert!(self.current_size_bytes() >= initial_size, "current size should not decrease");
@@ -253,16 +260,9 @@ impl<V: Clone> TieredCache<V> {
         let mut candidates: Vec<(String, f64, u64)> = self
             .entries
             .iter()
-            .filter(|(_, entry)| {
-                now.duration_since(entry.created_at).as_secs()
-                    >= self.eviction_policy.min_age_seconds
-            })
+            .filter(|(_, entry)| now.duration_since(entry.created_at).as_secs() >= self.eviction_policy.min_age_seconds)
             .map(|(key, entry)| {
-                (
-                    key.clone(),
-                    calculate_eviction_score(&self.eviction_policy, entry, now),
-                    entry.size_bytes,
-                )
+                (key.clone(), calculate_eviction_score(&self.eviction_policy, entry, now), entry.size_bytes)
             })
             .collect();
 
@@ -284,12 +284,13 @@ impl<V: Clone> TieredCache<V> {
 
         // Tiger Style: Postcondition assertions
         debug_assert!(self.entries.len() <= initial_entries, "entry count should not increase during eviction");
-        debug_assert!(freed == 0 || self.current_size_bytes() < current_size, "size should decrease if entries were freed");
+        debug_assert!(
+            freed == 0 || self.current_size_bytes() < current_size,
+            "size should decrease if entries were freed"
+        );
 
         if freed < needed_bytes {
-            Err(format!(
-                "Could not free enough space. Needed: {needed_bytes}, Freed: {freed}"
-            ))
+            Err(format!("Could not free enough space. Needed: {needed_bytes}, Freed: {freed}"))
         } else {
             Ok(())
         }
@@ -302,16 +303,11 @@ impl<V: Clone> TieredCache<V> {
         let initial_count = self.entries.len();
         let initial_size = self.current_size_bytes();
 
-        let oldest_key = self
-            .entries
-            .iter()
-            .min_by_key(|(_, entry)| entry.last_access)
-            .map(|(key, _)| key.clone());
+        let oldest_key = self.entries.iter().min_by_key(|(_, entry)| entry.last_access).map(|(key, _)| key.clone());
 
         if let Some(key) = oldest_key {
             if let Some(entry) = self.entries.remove(&key) {
-                self.current_size_bytes
-                    .fetch_sub(entry.size_bytes, Ordering::Relaxed);
+                self.current_size_bytes.fetch_sub(entry.size_bytes, Ordering::Relaxed);
                 self.stats.record_eviction();
 
                 // Tiger Style: Postcondition assertions
@@ -341,9 +337,7 @@ impl<V: Clone> TieredCache<V> {
         let new_max = match pressure {
             MemoryPressure::Low => current_max.saturating_add(current_max / 10),
             MemoryPressure::Medium => current_max,
-            MemoryPressure::High => current_max
-                .saturating_sub(current_max / 10)
-                .max(MIN_CACHE_SIZE),
+            MemoryPressure::High => current_max.saturating_sub(current_max / 10).max(MIN_CACHE_SIZE),
             MemoryPressure::Critical => (current_max / 2).max(MIN_CACHE_SIZE),
         };
 
@@ -373,7 +367,11 @@ impl<V: Clone> TieredCache<V> {
 
         // Tiger Style: Postcondition assertions
         let total_distributed: u32 = distribution.values().sum();
-        debug_assert_eq!(total_distributed, self.entries.len() as u32, "all entries should be distributed across tiers");
+        debug_assert_eq!(
+            total_distributed,
+            self.entries.len() as u32,
+            "all entries should be distributed across tiers"
+        );
 
         distribution
     }
@@ -398,14 +396,15 @@ impl<V: Clone> TieredCache<V> {
         // Tiger Style: Precondition assertions
         debug_assert!(self.entries.len() <= MAX_CACHE_ENTRIES as usize, "entries count exceeds maximum");
 
-        let total_value: f64 = self
-            .entries
-            .values()
-            .map(|e| e.computation_cost_ms as f64 * e.access_count as f64)
-            .sum();
+        let total_value: f64 =
+            self.entries.values().map(|e| e.computation_cost_ms as f64 * e.access_count as f64).sum();
 
         let total_bytes = self.current_size_bytes.load(Ordering::Relaxed) as f64;
-        let efficiency = if total_bytes > 0.0 { total_value / total_bytes } else { 0.0 };
+        let efficiency = if total_bytes > 0.0 {
+            total_value / total_bytes
+        } else {
+            0.0
+        };
 
         // Tiger Style: Postcondition assertions
         debug_assert!(efficiency >= 0.0, "efficiency should be non-negative");

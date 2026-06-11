@@ -3,15 +3,17 @@
 //! This module provides a preset system for saving and loading common layout configurations,
 //! as well as a builder API for creating custom layouts programmatically.
 
-use super::{
-    layout::DockingLayout,
-    panels::PanelConfig,
-    position::{DockPosition, DockSize},
-    zones::DockZone,
-};
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+use serde::Deserialize;
+use serde::Serialize;
 use thiserror::Error;
+
+use super::layout::DockingLayout;
+use super::panels::PanelConfig;
+use super::position::DockPosition;
+use super::position::DockSize;
+use super::zones::DockZone;
 
 /// Errors that can occur when working with presets
 #[derive(Error, Debug)]
@@ -211,9 +213,7 @@ impl PresetRegistry {
                 preset.metadata.modified_at = now;
                 Ok(())
             }
-            None => Err(PresetError::PresetNotFound {
-                name: id.to_string(),
-            }),
+            None => Err(PresetError::PresetNotFound { name: id.to_string() }),
         }
     }
 
@@ -235,19 +235,13 @@ impl PresetRegistry {
                 self.presets.remove(id);
                 Ok(())
             }
-            None => Err(PresetError::PresetNotFound {
-                name: id.to_string(),
-            }),
+            None => Err(PresetError::PresetNotFound { name: id.to_string() }),
         }
     }
 
     /// Export presets to JSON
     pub fn export(&self) -> Result<String, PresetError> {
-        let custom_presets: HashMap<_, _> = self
-            .presets
-            .iter()
-            .filter(|(_, preset)| !preset.is_system)
-            .collect();
+        let custom_presets: HashMap<_, _> = self.presets.iter().filter(|(_, preset)| !preset.is_system).collect();
 
         serde_json::to_string_pretty(&custom_presets).map_err(PresetError::SerializationError)
     }
@@ -295,8 +289,7 @@ impl LayoutBuilder {
 
     /// Add a zone to the layout
     pub fn add_zone(mut self, id: &str, position: DockPosition, size: DockSize) -> Self {
-        self.zones
-            .insert(id.to_string(), DockZone::new(position, size));
+        self.zones.insert(id.to_string(), DockZone::new(position, size));
         self
     }
 
@@ -311,8 +304,7 @@ impl LayoutBuilder {
         min_height: f32,
     ) -> Self {
         let size = DockSize::with_constraints(width, height, min_width, min_height, None, None);
-        self.zones
-            .insert(id.to_string(), DockZone::new(position, size));
+        self.zones.insert(id.to_string(), DockZone::new(position, size));
         self
     }
 
@@ -362,35 +354,14 @@ fn create_default_layout_zones(builder: LayoutBuilder) -> LayoutBuilder {
     builder
         // Left sidebar - 20% width
         .add_zone_with_constraints("left", DockPosition::Left, 20.0, 60.0, 10.0, 30.0)
-        .add_zone_with_constraints(
-            "left_bottom",
-            DockPosition::LeftBottom,
-            20.0,
-            40.0,
-            10.0,
-            20.0,
-        )
+        .add_zone_with_constraints("left_bottom", DockPosition::LeftBottom, 20.0, 40.0, 10.0, 20.0)
         // Right sidebar - 25% width
         .add_zone_with_constraints("right", DockPosition::Right, 25.0, 100.0, 15.0, 100.0)
         // Center area - remaining space
         .add_zone_with_constraints("center", DockPosition::Center, 55.0, 70.0, 30.0, 30.0)
         // Bottom area - 30% height, split 50/50
-        .add_zone_with_constraints(
-            "bottom_left",
-            DockPosition::BottomLeft,
-            50.0,
-            30.0,
-            25.0,
-            15.0,
-        )
-        .add_zone_with_constraints(
-            "bottom_right",
-            DockPosition::BottomRight,
-            50.0,
-            30.0,
-            25.0,
-            15.0,
-        )
+        .add_zone_with_constraints("bottom_left", DockPosition::BottomLeft, 50.0, 30.0, 25.0, 15.0)
+        .add_zone_with_constraints("bottom_right", DockPosition::BottomRight, 50.0, 30.0, 25.0, 15.0)
 }
 
 /// Add panels to their respective zones

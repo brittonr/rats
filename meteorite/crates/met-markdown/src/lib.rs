@@ -17,5 +17,7 @@
 pub mod parse;
 pub mod render;
 
+pub use parse::Block;
+pub use parse::Inline;
+pub use parse::parse_markdown;
 pub use render::Markdown;
-pub use parse::{Block, Inline, parse_markdown};

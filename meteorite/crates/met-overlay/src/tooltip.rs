@@ -1,8 +1,8 @@
 //! Themed tooltip wrapping `dioxus_primitives::tooltip`.
 
-pub use dioxus_primitives::tooltip::{TooltipContent, TooltipTrigger};
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::tooltip::TooltipContent;
+pub use dioxus_primitives::tooltip::TooltipTrigger;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct TooltipProps {

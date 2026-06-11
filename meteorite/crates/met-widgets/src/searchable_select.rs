@@ -152,11 +152,7 @@ fn filter_options(options: &[String], term: &str) -> Vec<String> {
         return options.to_vec();
     }
     let lower = term.to_lowercase();
-    options
-        .iter()
-        .filter(|o| o.to_lowercase().contains(&lower))
-        .cloned()
-        .collect()
+    options.iter().filter(|o| o.to_lowercase().contains(&lower)).cloned().collect()
 }
 
 #[cfg(test)]

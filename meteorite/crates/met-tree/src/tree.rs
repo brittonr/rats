@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 
 use dioxus::prelude::*;
 
-use crate::model::{TreeItem, compute_visible_rows};
+use crate::model::TreeItem;
+use crate::model::compute_visible_rows;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct TreeProps {
@@ -62,8 +63,8 @@ pub fn Tree(props: TreeProps) -> Element {
 
                     let toggle_id = row_id.clone();
                     let select_id = row_id.clone();
-                    let on_select = props.on_select.clone();
-                    let on_toggle = props.on_toggle.clone();
+                    let on_select = props.on_select;
+                    let on_toggle = props.on_toggle;
                     let ext_expanded = props.expanded.clone();
                     let current_expanded = expanded.clone();
 
@@ -77,8 +78,8 @@ pub fn Tree(props: TreeProps) -> Element {
                             onkeydown: {
                                 let tid = toggle_id.clone();
                                 let sid = select_id.clone();
-                                let on_sel = on_select.clone();
-                                let on_tog = on_toggle.clone();
+                                let on_sel = on_select;
+                                let on_tog = on_toggle;
                                 let ext_exp = ext_expanded.clone();
                                 let cur_exp = current_expanded.clone();
                                 move |evt: KeyboardEvent| {
@@ -147,7 +148,7 @@ pub fn Tree(props: TreeProps) -> Element {
                                     class: "met-tree-toggle",
                                     onclick: {
                                         let tid2 = toggle_id.clone();
-                                        let on_tog2 = on_toggle.clone();
+                                        let on_tog2 = on_toggle;
                                         let ext_exp2 = ext_expanded.clone();
                                         let cur_exp2 = current_expanded.clone();
                                         move |evt: MouseEvent| {
@@ -174,7 +175,7 @@ pub fn Tree(props: TreeProps) -> Element {
                                 class: "met-tree-label",
                                 onclick: {
                                     let sid2 = select_id.clone();
-                                    let on_sel2 = on_select.clone();
+                                    let on_sel2 = on_select;
                                     move |_| {
                                         if let Some(ref h) = on_sel2 { h.call(sid2.clone()); }
                                     }

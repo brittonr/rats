@@ -1,10 +1,9 @@
 //! Themed context menu wrapping `dioxus_primitives::context_menu`.
 
-pub use dioxus_primitives::context_menu::{
-    ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
-};
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::context_menu::ContextMenuContent;
+pub use dioxus_primitives::context_menu::ContextMenuItem;
+pub use dioxus_primitives::context_menu::ContextMenuTrigger;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct ContextMenuProps {

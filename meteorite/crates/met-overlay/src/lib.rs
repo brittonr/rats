@@ -13,5 +13,7 @@ pub use context_menu::ContextMenu;
 pub use dialog::Dialog;
 pub use modal::Modal;
 pub use popover::Popover;
-pub use shortcuts::{Shortcut, ShortcutSection, ShortcutsOverlay};
+pub use shortcuts::Shortcut;
+pub use shortcuts::ShortcutSection;
+pub use shortcuts::ShortcutsOverlay;
 pub use tooltip::Tooltip;

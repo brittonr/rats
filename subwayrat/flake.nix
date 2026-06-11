@@ -22,6 +22,9 @@
         ws = unit2nix.lib.${system}.buildFromUnitGraphAuto {
           inherit pkgs;
           src = ./.;
+          externalSources = {
+            "../ratcore" = ../ratcore;
+          };
         };
       in
       {
@@ -29,7 +32,8 @@
           default = ws.workspaceMembers."rat-showcase".build;
           rat-showcase = ws.workspaceMembers."rat-showcase".build;
           all = ws.allWorkspaceMembers;
-        } // builtins.mapAttrs (_: m: m.build) ws.workspaceMembers;
+        }
+        // builtins.mapAttrs (_: m: m.build) ws.workspaceMembers;
 
         devShells.default = pkgs.mkShell {
           inputsFrom = [ ws.workspaceMembers."rat-showcase".build ];

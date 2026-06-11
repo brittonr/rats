@@ -1,8 +1,13 @@
 //! Functional core: legacy layout migration helpers
 
-use super::{FlexibleLayoutAdapter, IntegrationError, LayoutBuilder, LayoutTree, LegacyZoneState};
-use crate::DockingLayout;
 use std::collections::HashMap;
+
+use super::FlexibleLayoutAdapter;
+use super::IntegrationError;
+use super::LayoutBuilder;
+use super::LayoutTree;
+use super::LegacyZoneState;
+use crate::DockingLayout;
 
 /// Migration helper for converting legacy layouts
 pub struct LayoutMigration;
@@ -75,9 +80,8 @@ impl LayoutMigration {
     /// Migrate a serialized layout
     pub fn migrate_serialized(old_layout_json: &str) -> Result<String, IntegrationError> {
         // Parse old layout
-        let old_layout: DockingLayout = serde_json::from_str(old_layout_json).map_err(|e| {
-            IntegrationError::InvalidMapping(format!("Failed to parse old layout: {e}"))
-        })?;
+        let old_layout: DockingLayout = serde_json::from_str(old_layout_json)
+            .map_err(|e| IntegrationError::InvalidMapping(format!("Failed to parse old layout: {e}")))?;
 
         // Convert to legacy state
         let legacy_state = Self::from_docking_layout(&old_layout);
@@ -86,9 +90,8 @@ impl LayoutMigration {
         let adapter = FlexibleLayoutAdapter::from_legacy(&legacy_state)?;
 
         // Serialize the tree
-        serde_json::to_string(&adapter.tree).map_err(|e| {
-            IntegrationError::InvalidMapping(format!("Failed to serialize new layout: {e}"))
-        })
+        serde_json::to_string(&adapter.tree)
+            .map_err(|e| IntegrationError::InvalidMapping(format!("Failed to serialize new layout: {e}")))
     }
 
     /// Get default panel assignments for zones
@@ -100,27 +103,15 @@ impl LayoutMigration {
 
         // Left sidebar zones (3 zones)
         assignments.insert("left_top".to_string(), vec!["nodes_panel".to_string()]);
-        assignments.insert(
-            "left_middle".to_string(),
-            vec!["validation_results_panel".to_string()],
-        );
+        assignments.insert("left_middle".to_string(), vec!["validation_results_panel".to_string()]);
         assignments.insert("left_bottom".to_string(), vec![]); // Empty zone for future use
 
         // Center zone panels (main table view)
-        assignments.insert(
-            "center".to_string(),
-            vec!["main_content".to_string(), "flow_view".to_string()],
-        );
+        assignments.insert("center".to_string(), vec!["main_content".to_string(), "flow_view".to_string()]);
 
         // Right sidebar zones (3 zones)
-        assignments.insert(
-            "right_top".to_string(),
-            vec!["transformations_panel".to_string()],
-        );
-        assignments.insert(
-            "right_middle".to_string(),
-            vec!["validation_rules_panel".to_string()],
-        );
+        assignments.insert("right_top".to_string(), vec!["transformations_panel".to_string()]);
+        assignments.insert("right_middle".to_string(), vec!["validation_rules_panel".to_string()]);
         assignments.insert("right_bottom".to_string(), vec![]); // Empty zone for future use
 
         assignments
@@ -131,8 +122,8 @@ impl LayoutMigration {
         panel_arrangement: HashMap<String, Vec<String>>,
     ) -> Result<LayoutTree, IntegrationError> {
         // Start with default structure
-        let mut tree = LayoutBuilder::default_seaglass_layout()
-            .map_err(|e| IntegrationError::InvalidMapping(e.to_string()))?;
+        let mut tree =
+            LayoutBuilder::default_seaglass_layout().map_err(|e| IntegrationError::InvalidMapping(e.to_string()))?;
 
         // Add panels to zones
         for (zone_name, panels) in panel_arrangement {
@@ -150,12 +141,11 @@ impl LayoutMigration {
 /// Helper function to find zone by legacy name
 fn find_zone_by_legacy_name(tree: &LayoutTree, legacy_name: &str) -> Option<super::NodeId> {
     for zone_id in tree.get_all_zone_ids() {
-        if let Some(zone) = tree.find_zone(&zone_id) {
-            if let Some(content) = zone.zone_content() {
-                if content.metadata.get("legacy_name") == Some(&legacy_name.to_string()) {
-                    return Some(zone_id);
-                }
-            }
+        if let Some(zone) = tree.find_zone(&zone_id)
+            && let Some(content) = zone.zone_content()
+            && content.metadata.get("legacy_name").map(String::as_str) == Some(legacy_name)
+        {
+            return Some(zone_id);
         }
     }
     None

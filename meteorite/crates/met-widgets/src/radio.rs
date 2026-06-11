@@ -1,9 +1,9 @@
 //! Radio button group wrapping `dioxus_primitives::radio_group`.
 
 use dioxus::prelude::*;
+pub use dioxus_primitives::radio_group::RadioGroup as PrimitiveRadioGroup;
+pub use dioxus_primitives::radio_group::RadioItem;
 use met_core::Size;
-
-pub use dioxus_primitives::radio_group::{RadioGroup as PrimitiveRadioGroup, RadioItem};
 
 /// Orientation of the radio group layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

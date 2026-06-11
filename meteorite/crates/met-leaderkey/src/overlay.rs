@@ -1,7 +1,9 @@
 //! Dioxus rendering for the leader key popup.
 
 use dioxus::prelude::*;
-use ratcore::leaderkey::{LeaderAction, LeaderMenu, MenuInput};
+use ratcore::leaderkey::LeaderAction;
+use ratcore::leaderkey::LeaderMenu;
+use ratcore::leaderkey::MenuInput;
 
 /// Convert a Dioxus `Key` into a `MenuInput`.
 fn key_to_input(key: &Key) -> MenuInput {
@@ -38,9 +40,7 @@ pub struct LeaderKeyOverlayProps<A: Clone + PartialEq + 'static> {
 /// Captures keyboard events when visible. Calls `on_action` or
 /// `on_command` when an item is selected.
 #[component]
-pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(
-    props: LeaderKeyOverlayProps<A>,
-) -> Element {
+pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(props: LeaderKeyOverlayProps<A>) -> Element {
     let mut menu = props.menu;
 
     if !menu.read().visible {
@@ -55,8 +55,7 @@ pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(
             def.items
                 .iter()
                 .map(|item| {
-                    let is_submenu =
-                        matches!(item.action, ratcore::leaderkey::LeaderAction::Submenu(_));
+                    let is_submenu = matches!(item.action, ratcore::leaderkey::LeaderAction::Submenu(_));
                     (item.key, item.label.clone(), is_submenu)
                 })
                 .collect()
@@ -87,11 +86,8 @@ pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(
                 let result = menu.write().handle_input(input);
 
                 if let Some(action) = result {
-                    match &action {
-                        LeaderAction::Command(cmd) => {
-                            props.on_command.call(cmd.clone());
-                        }
-                        _ => {}
+                    if let LeaderAction::Command(cmd) = &action {
+                        props.on_command.call(cmd.clone());
                     }
                     props.on_action.call(action);
                 }
@@ -123,11 +119,8 @@ pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(
                                 move |_| {
                                     let result = menu.write().handle_char(key);
                                     if let Some(action) = result {
-                                        match &action {
-                                            LeaderAction::Command(cmd) => {
-                                                props.on_command.call(cmd.clone());
-                                            }
-                                            _ => {}
+                                        if let LeaderAction::Command(cmd) = &action {
+                                            props.on_command.call(cmd.clone());
                                         }
                                         props.on_action.call(action);
                                     }

@@ -271,7 +271,7 @@ impl Theme {
         css.push_str("\n}\n");
 
         // Extra palette colors → variant classes
-        for (key, _) in &p.extra {
+        for key in p.extra.keys() {
             css.push_str(&format!(
                 ".met-{key} {{ --_c: var(--met-{key}); --_bg: color-mix(in srgb, var(--met-{key}) 15%, transparent); }}\n"
             ));
@@ -290,12 +290,9 @@ impl Theme {
             crate::Variant::Warning => &self.palette.warning,
             crate::Variant::Danger => &self.palette.danger,
             crate::Variant::Ghost => "transparent",
-            crate::Variant::Custom(name) => self
-                .palette
-                .extra
-                .get(name.as_str())
-                .map(|s| s.as_str())
-                .unwrap_or(&self.palette.fg),
+            crate::Variant::Custom(name) => {
+                self.palette.extra.get(name.as_str()).map(|s| s.as_str()).unwrap_or(&self.palette.fg)
+            }
         }
     }
 }

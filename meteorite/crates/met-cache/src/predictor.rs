@@ -54,25 +54,17 @@ impl AccessPredictor {
     pub fn record_access(&mut self, from: Option<&str>, to: &str) {
         let Some(from_key) = from else { return };
 
-        if !self.patterns.contains_key(from_key)
-            && self.patterns.len() >= MAX_PREDICTOR_PATTERNS as usize
-        {
+        if !self.patterns.contains_key(from_key) && self.patterns.len() >= MAX_PREDICTOR_PATTERNS as usize {
             return;
         }
 
-        let transitions = self
-            .patterns
-            .entry(from_key.to_string())
-            .or_insert_with(|| HashMap::with_capacity(16));
+        let transitions = self.patterns.entry(from_key.to_string()).or_insert_with(|| HashMap::with_capacity(16));
 
-        if !transitions.contains_key(to)
-            && transitions.len() >= MAX_TRANSITIONS_PER_KEY as usize
-        {
+        if !transitions.contains_key(to) && transitions.len() >= MAX_TRANSITIONS_PER_KEY as usize {
             return;
         }
 
-        *transitions.entry(to.to_string()).or_insert(0) =
-            transitions.get(to).copied().unwrap_or(0).saturating_add(1);
+        *transitions.entry(to.to_string()).or_insert(0) = transitions.get(to).copied().unwrap_or(0).saturating_add(1);
     }
 
     /// Predict the next likely keys given `current`.

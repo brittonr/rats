@@ -1,6 +1,10 @@
 //! Themed toast notifications wrapping `dioxus_primitives::toast`.
 
-pub use dioxus_primitives::toast::{ToastOptions, ToastProvider, ToastType, Toasts, use_toast};
+pub use dioxus_primitives::toast::ToastOptions;
+pub use dioxus_primitives::toast::ToastProvider;
+pub use dioxus_primitives::toast::ToastType;
+pub use dioxus_primitives::toast::Toasts;
+pub use dioxus_primitives::toast::use_toast;
 
 // Re-export the primitives directly — the styling is handled via CSS
 // on the `data-type` attribute that the primitive already emits.

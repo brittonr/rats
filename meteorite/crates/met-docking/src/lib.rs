@@ -23,11 +23,16 @@ pub mod presets;
 pub mod zones;
 
 // Re-export commonly used types for convenience
-pub use drag_drop::{DragState, DropResult, DropTarget, DropZone};
+pub use drag_drop::DragState;
+pub use drag_drop::DropResult;
+pub use drag_drop::DropTarget;
+pub use drag_drop::DropZone;
 pub use layout::DockingLayout;
-pub use panels::{FloatingPanel, PanelConfig, PanelState};
-pub use position::{DockPosition, DockSize};
-pub use zones::DockZone;
-
+pub use panels::FloatingPanel;
+pub use panels::PanelConfig;
+pub use panels::PanelState;
+pub use position::DockPosition;
+pub use position::DockSize;
 // Re-export preset system types
 pub use presets::{LayoutBuilder, LayoutPreset, PresetError, PresetMetadata, PresetRegistry};
+pub use zones::DockZone;

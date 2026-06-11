@@ -4,9 +4,12 @@
 //! provides the Dioxus-friendly String-based API; a private adapter bridges
 //! it to ratcore's `TreeData` trait.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 
-use ratcore::tree::{self as rc, TreeData};
+use ratcore::tree::TreeData;
+use ratcore::tree::{self as rc};
 
 /// A single node in the tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,36 +60,34 @@ pub struct VisibleRow {
 
 struct TreeItemsAdapter {
     items: Vec<TreeItem>,
-    roots: Vec<usize>,
-    children: BTreeMap<usize, Vec<usize>>,
-    id_to_idx: HashMap<String, usize>,
-    parent_idx: Vec<Option<usize>>,
+    roots: Vec<rc::NodeId>,
+    children: BTreeMap<rc::NodeId, Vec<rc::NodeId>>,
+    id_to_node: HashMap<String, rc::NodeId>,
+    parent_node: Vec<Option<rc::NodeId>>,
 }
 
 impl TreeItemsAdapter {
     fn new(items: &[TreeItem]) -> Self {
-        let id_to_idx: HashMap<String, usize> = items
-            .iter()
-            .enumerate()
-            .map(|(i, item)| (item.id.clone(), i))
-            .collect();
+        let id_to_node: HashMap<String, rc::NodeId> =
+            items.iter().enumerate().map(|(index, item)| (item.id.clone(), node_id_from_index(index))).collect();
 
         let mut roots = Vec::new();
-        let mut children: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        let mut parent_idx = vec![None; items.len()];
+        let mut children: BTreeMap<rc::NodeId, Vec<rc::NodeId>> = BTreeMap::new();
+        let mut parent_node = vec![None; items.len()];
 
-        for (i, item) in items.iter().enumerate() {
-            match item.parent_id.as_ref().and_then(|pid| id_to_idx.get(pid.as_str())) {
-                Some(&pidx) => {
-                    children.entry(pidx).or_default().push(i);
-                    parent_idx[i] = Some(pidx);
+        for (index, item) in items.iter().enumerate() {
+            let node = node_id_from_index(index);
+            match item.parent_id.as_ref().and_then(|pid| id_to_node.get(pid.as_str())) {
+                Some(&parent) => {
+                    children.entry(parent).or_default().push(node);
+                    parent_node[index] = Some(parent);
                 }
                 None if item.parent_id.is_none() => {
-                    roots.push(i);
+                    roots.push(node);
                 }
                 None => {
                     // Parent ID given but not found — treat as root.
-                    roots.push(i);
+                    roots.push(node);
                 }
             }
         }
@@ -95,8 +96,8 @@ impl TreeItemsAdapter {
             items: items.to_vec(),
             roots,
             children,
-            id_to_idx,
-            parent_idx,
+            id_to_node,
+            parent_node,
         }
     }
 }
@@ -106,29 +107,37 @@ impl TreeData for TreeItemsAdapter {
         self.roots.len()
     }
 
-    fn root(&self, index: usize) -> usize {
+    fn root(&self, index: usize) -> rc::NodeId {
         self.roots[index]
     }
 
-    fn child_count(&self, node: usize) -> usize {
-        self.children.get(&node).map(|v| v.len()).unwrap_or(0)
+    fn child_count(&self, node: rc::NodeId) -> usize {
+        self.children.get(&node).map_or(0, Vec::len)
     }
 
-    fn child(&self, node: usize, index: usize) -> usize {
+    fn child(&self, node: rc::NodeId, index: usize) -> rc::NodeId {
         self.children[&node][index]
     }
 
-    fn node_label(&self, node: usize) -> &str {
-        &self.items[node].label
+    fn node_label(&self, node: rc::NodeId) -> &str {
+        &self.items[index_from_node_id(node)].label
     }
 
-    fn node_icon(&self, node: usize) -> Option<&str> {
-        self.items[node].icon.as_deref()
+    fn node_icon(&self, node: rc::NodeId) -> Option<&str> {
+        self.items[index_from_node_id(node)].icon.as_deref()
     }
 
-    fn parent(&self, node: usize) -> Option<usize> {
-        self.parent_idx[node]
+    fn parent(&self, node: rc::NodeId) -> Option<rc::NodeId> {
+        self.parent_node[index_from_node_id(node)]
     }
+}
+
+fn node_id_from_index(index: usize) -> rc::NodeId {
+    rc::NodeId::try_from(index).expect("tree item index exceeds ratcore NodeId range")
+}
+
+fn index_from_node_id(node: rc::NodeId) -> usize {
+    usize::try_from(node).expect("ratcore NodeId must fit usize")
 }
 
 /// Build the flat visible-row list from items + expanded set.
@@ -137,18 +146,16 @@ impl TreeData for TreeItemsAdapter {
 pub fn compute_visible_rows(items: &[TreeItem], expanded: &BTreeSet<String>) -> Vec<VisibleRow> {
     let adapter = TreeItemsAdapter::new(items);
 
-    // Convert String expanded set → usize expanded set.
-    let expanded_idx: BTreeSet<usize> = expanded
-        .iter()
-        .filter_map(|id| adapter.id_to_idx.get(id.as_str()).copied())
-        .collect();
+    // Convert String expanded set → ratcore node id expanded set.
+    let expanded_nodes: BTreeSet<rc::NodeId> =
+        expanded.iter().filter_map(|id| adapter.id_to_node.get(id.as_str()).copied()).collect();
 
-    let rc_rows = rc::compute_visible_rows(&adapter, &expanded_idx);
+    let rc_rows = rc::compute_visible_rows(&adapter, &expanded_nodes);
 
     rc_rows
         .into_iter()
         .map(|r| {
-            let item = &adapter.items[r.node_id];
+            let item = &adapter.items[index_from_node_id(r.node_id)];
             VisibleRow {
                 id: item.id.clone(),
                 label: item.label.clone(),
@@ -222,10 +229,7 @@ mod tests {
 
     #[test]
     fn multiple_roots() {
-        let items = vec![
-            TreeItem::new("a", "Alpha"),
-            TreeItem::new("b", "Beta"),
-        ];
+        let items = vec![TreeItem::new("a", "Alpha"), TreeItem::new("b", "Beta")];
         let rows = compute_visible_rows(&items, &BTreeSet::new());
         assert_eq!(rows.len(), 2);
         assert!(!rows[0].is_last_sibling);

@@ -2,7 +2,8 @@
 //!
 //! This module contains core types for defining dock positions and sizing constraints.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 /// Position where a panel can be docked
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]

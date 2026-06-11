@@ -3,9 +3,10 @@
 //! Re-exports the primitive sub-components directly and adds a
 //! convenience `met-tabs` CSS class to the root.
 
-pub use dioxus_primitives::tabs::{TabContent, TabList, TabTrigger};
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::tabs::TabContent;
+pub use dioxus_primitives::tabs::TabList;
+pub use dioxus_primitives::tabs::TabTrigger;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct TabsProps {

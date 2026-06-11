@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
-use met_core::{Size, Variant};
+use met_core::Size;
+use met_core::Variant;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct CardProps {
@@ -25,13 +26,7 @@ pub fn Card(props: CardProps) -> Element {
     } else {
         ""
     };
-    let class = format!(
-        "met-card {} {} {} {}",
-        props.variant.class(),
-        props.padding.class(),
-        hover,
-        props.class
-    );
+    let class = format!("met-card {} {} {} {}", props.variant.class(), props.padding.class(), hover, props.class);
 
     rsx! {
         div {

@@ -1,22 +1,64 @@
 use dioxus::prelude::*;
-use met_core::{Size, Theme, ThemeProvider, Variant, use_theme_signal};
-use met_layout::{HStack, VStack};
-use met_overlay::{
-    context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger},
-    dialog::{Dialog, DialogContent, DialogDescription, DialogTitle},
-    popover::{Popover, PopoverContent, PopoverTrigger},
-    toast::{ToastProvider, ToastType, use_toast},
-    tooltip::{Tooltip, TooltipContent, TooltipTrigger},
-};
-use met_widgets::{
-    Alert, Badge, Button, Card, CardBody, CardFooter, CardHeader, Checkbox, CheckboxState,
-    ContentLoader, Divider, FormField, Icon, IconName, InputType, Loader, LoaderType, Progress,
-    Select, Slider, Spinner, Switch, Tabs, ValidationState,
-    form::{FormCheckbox, FormGroup, FormInput, FormLabel},
-    loader::SkeletonLoader,
-    select::{SelectList, SelectOption, SelectTrigger, SelectValue},
-    tabs::{TabContent, TabList, TabTrigger},
-};
+use met_core::Size;
+use met_core::Theme;
+use met_core::ThemeProvider;
+use met_core::Variant;
+use met_core::use_theme_signal;
+use met_layout::HStack;
+use met_layout::VStack;
+use met_overlay::context_menu::ContextMenu;
+use met_overlay::context_menu::ContextMenuContent;
+use met_overlay::context_menu::ContextMenuItem;
+use met_overlay::context_menu::ContextMenuTrigger;
+use met_overlay::dialog::Dialog;
+use met_overlay::dialog::DialogContent;
+use met_overlay::dialog::DialogDescription;
+use met_overlay::dialog::DialogTitle;
+use met_overlay::popover::Popover;
+use met_overlay::popover::PopoverContent;
+use met_overlay::popover::PopoverTrigger;
+use met_overlay::toast::ToastProvider;
+use met_overlay::toast::ToastType;
+use met_overlay::toast::use_toast;
+use met_overlay::tooltip::Tooltip;
+use met_overlay::tooltip::TooltipContent;
+use met_overlay::tooltip::TooltipTrigger;
+use met_widgets::Alert;
+use met_widgets::Badge;
+use met_widgets::Button;
+use met_widgets::Card;
+use met_widgets::CardBody;
+use met_widgets::CardFooter;
+use met_widgets::CardHeader;
+use met_widgets::Checkbox;
+use met_widgets::CheckboxState;
+use met_widgets::ContentLoader;
+use met_widgets::Divider;
+use met_widgets::FormField;
+use met_widgets::Icon;
+use met_widgets::IconName;
+use met_widgets::InputType;
+use met_widgets::Loader;
+use met_widgets::LoaderType;
+use met_widgets::Progress;
+use met_widgets::Select;
+use met_widgets::Slider;
+use met_widgets::Spinner;
+use met_widgets::Switch;
+use met_widgets::Tabs;
+use met_widgets::ValidationState;
+use met_widgets::form::FormCheckbox;
+use met_widgets::form::FormGroup;
+use met_widgets::form::FormInput;
+use met_widgets::form::FormLabel;
+use met_widgets::loader::SkeletonLoader;
+use met_widgets::select::SelectList;
+use met_widgets::select::SelectOption;
+use met_widgets::select::SelectTrigger;
+use met_widgets::select::SelectValue;
+use met_widgets::tabs::TabContent;
+use met_widgets::tabs::TabList;
+use met_widgets::tabs::TabTrigger;
 
 fn main() {
     dioxus::launch(app);
@@ -206,11 +248,21 @@ fn CardDemo() -> Element {
 #[component]
 fn IconDemo() -> Element {
     let icons = [
-        IconName::Search, IconName::Settings, IconName::Home,
-        IconName::Edit, IconName::Delete, IconName::Save,
-        IconName::Check, IconName::Close, IconName::Download,
-        IconName::Upload, IconName::Eye, IconName::Filter,
-        IconName::Play, IconName::Pause, IconName::Refresh,
+        IconName::Search,
+        IconName::Settings,
+        IconName::Home,
+        IconName::Edit,
+        IconName::Delete,
+        IconName::Save,
+        IconName::Check,
+        IconName::Close,
+        IconName::Download,
+        IconName::Upload,
+        IconName::Eye,
+        IconName::Filter,
+        IconName::Play,
+        IconName::Pause,
+        IconName::Refresh,
     ];
 
     rsx! {
@@ -265,7 +317,7 @@ fn FormControlsDemo() -> Element {
 
 #[component]
 fn FormFieldDemo() -> Element {
-    let mut name = use_signal(|| String::new());
+    let mut name = use_signal(String::new);
     let mut email = use_signal(|| "bad-email".to_string());
 
     rsx! {
@@ -321,8 +373,8 @@ fn CheckboxSwitchDemo() -> Element {
 fn SliderDemo() -> Element {
     rsx! {
         VStack {
-            Slider { default_value: met_widgets::SliderValue::Single(40.0), min: 0.0, max: 100.0 }
-            Slider { default_value: met_widgets::SliderValue::Single(75.0), min: 0.0, max: 100.0, step: 25.0 }
+            Slider { default_value: 40.0, min: 0.0, max: 100.0 }
+            Slider { default_value: 75.0, min: 0.0, max: 100.0, step: 25.0 }
         }
     }
 }

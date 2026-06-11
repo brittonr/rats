@@ -2,7 +2,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::process::Command;
 
-const SHOWCASE_BINARY: &str = env!("CARGO_BIN_EXE_showcase");
+const SHOWCASE_BINARY: &str = env!("CARGO_BIN_EXE_rat-showcase");
 const EXPORT_TYPST_ARG: &str = "--export-typst";
 const HELP_ARG: &str = "--help";
 const TYPST_BINARY: &str = "typst";

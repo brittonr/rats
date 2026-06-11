@@ -3,13 +3,15 @@
 //! This module provides utilities for converting between the old fixed-zone
 //! layout system and the new flexible tree-based layout system.
 
-use super::{
-    builder::LayoutBuilder,
-    node::{NodeId, ZoneContent},
-    tree::{LayoutTree, TreeError},
-};
 use std::collections::HashMap;
+
 use thiserror::Error;
+
+use super::builder::LayoutBuilder;
+use super::node::NodeId;
+use super::node::ZoneContent;
+use super::tree::LayoutTree;
+use super::tree::TreeError;
 
 /// Errors that can occur during integration
 #[derive(Error, Debug)]
@@ -72,8 +74,8 @@ impl LegacyZoneState {
 /// Convert a legacy zone state to a flexible LayoutTree
 pub fn convert_legacy_state(legacy: &LegacyZoneState) -> Result<LayoutTree, IntegrationError> {
     // Create the default layout
-    let mut tree = LayoutBuilder::default_seaglass_layout()
-        .map_err(|e| IntegrationError::InvalidMapping(e.to_string()))?;
+    let mut tree =
+        LayoutBuilder::default_seaglass_layout().map_err(|e| IntegrationError::InvalidMapping(e.to_string()))?;
 
     // Migrate panels to their zones
     for (zone_name, panels) in &legacy.zone_panels {
@@ -98,12 +100,11 @@ pub fn convert_legacy_state(legacy: &LegacyZoneState) -> Result<LayoutTree, Inte
 /// Find zone by legacy name in tree
 fn find_zone_by_legacy_name(tree: &LayoutTree, legacy_name: &str) -> Option<NodeId> {
     for zone_id in tree.get_all_zone_ids() {
-        if let Some(zone) = tree.find_zone(&zone_id) {
-            if let Some(content) = zone.zone_content() {
-                if content.metadata.get("legacy_name") == Some(&legacy_name.to_string()) {
-                    return Some(zone_id);
-                }
-            }
+        if let Some(zone) = tree.find_zone(&zone_id)
+            && let Some(content) = zone.zone_content()
+            && content.metadata.get("legacy_name").map(String::as_str) == Some(legacy_name)
+        {
+            return Some(zone_id);
         }
     }
     None
@@ -127,8 +128,8 @@ pub struct FlexibleLayoutAdapter {
 impl FlexibleLayoutAdapter {
     /// Create a new adapter with default Seaglass layout
     pub fn new() -> Result<Self, IntegrationError> {
-        let tree = LayoutBuilder::default_seaglass_layout()
-            .map_err(|e| IntegrationError::InvalidMapping(e.to_string()))?;
+        let tree =
+            LayoutBuilder::default_seaglass_layout().map_err(|e| IntegrationError::InvalidMapping(e.to_string()))?;
 
         let mut adapter = Self {
             tree,
@@ -166,14 +167,12 @@ impl FlexibleLayoutAdapter {
         self.node_to_legacy.clear();
 
         for zone_id in self.tree.get_all_zone_ids() {
-            if let Some(zone) = self.tree.find_zone(&zone_id) {
-                if let Some(content) = zone.zone_content() {
-                    if let Some(legacy_name) = content.metadata.get("legacy_name") {
-                        self.legacy_mappings
-                            .insert(legacy_name.clone(), zone_id.clone());
-                        self.node_to_legacy.insert(zone_id, legacy_name.clone());
-                    }
-                }
+            if let Some(zone) = self.tree.find_zone(&zone_id)
+                && let Some(content) = zone.zone_content()
+                && let Some(legacy_name) = content.metadata.get("legacy_name")
+            {
+                self.legacy_mappings.insert(legacy_name.clone(), zone_id.clone());
+                self.node_to_legacy.insert(zone_id, legacy_name.clone());
             }
         }
     }
@@ -219,11 +218,9 @@ impl FlexibleLayoutAdapter {
 
             // Add at specified index or append
             if let Some(idx) = insert_index {
-                self.tree
-                    .add_panel_to_zone_at(&zone_id, panel_id.to_string(), idx)?;
+                self.tree.add_panel_to_zone_at(&zone_id, panel_id.to_string(), idx)?;
             } else {
-                self.tree
-                    .add_panel_to_zone(&zone_id, panel_id.to_string())?;
+                self.tree.add_panel_to_zone(&zone_id, panel_id.to_string())?;
             }
             return Ok(());
         }
@@ -267,11 +264,7 @@ impl FlexibleLayoutAdapter {
     }
 
     /// Add panel to zone by legacy name
-    pub fn add_panel_to_zone(
-        &mut self,
-        legacy_name: &str,
-        panel_id: String,
-    ) -> Result<(), IntegrationError> {
+    pub fn add_panel_to_zone(&mut self, legacy_name: &str, panel_id: String) -> Result<(), IntegrationError> {
         let zone_id = self
             .get_zone_id(legacy_name)
             .cloned()
@@ -300,11 +293,7 @@ impl FlexibleLayoutAdapter {
     }
 
     /// Set active panel by legacy zone name
-    pub fn set_active_panel(
-        &mut self,
-        legacy_name: &str,
-        panel_id: Option<String>,
-    ) -> Result<(), IntegrationError> {
+    pub fn set_active_panel(&mut self, legacy_name: &str, panel_id: Option<String>) -> Result<(), IntegrationError> {
         let zone_id = self
             .get_zone_id(legacy_name)
             .cloned()

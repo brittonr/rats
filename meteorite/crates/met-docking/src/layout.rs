@@ -2,15 +2,18 @@
 //!
 //! This module contains the core DockingLayout struct and its operations.
 
-use super::{
-    drag_drop::DropResult,
-    panels::{FloatingPanel, PanelConfig},
-    position::{DockPosition, DockSize},
-    zones::DockZone,
-};
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+use serde::Deserialize;
+use serde::Serialize;
 use thiserror::Error;
+
+use super::drag_drop::DropResult;
+use super::panels::FloatingPanel;
+use super::panels::PanelConfig;
+use super::position::DockPosition;
+use super::position::DockSize;
+use super::zones::DockZone;
 
 /// Errors that can occur during docking layout operations
 #[derive(Error, Debug)]
@@ -258,9 +261,7 @@ impl DockingLayout {
         insert_index: Option<usize>,
     ) -> Result<DropResult, DockingLayoutError> {
         if let (Some(zone), Some(index)) = (self.zones.get_mut(zone_id), insert_index) {
-            let current_index = zone
-                .get_panel_index(panel_id)
-                .ok_or(DockingLayoutError::PanelNotInZone)?;
+            let current_index = zone.get_panel_index(panel_id).ok_or(DockingLayoutError::PanelNotInZone)?;
 
             debug_assert!(index <= u32::MAX as usize);
             if zone.move_panel(panel_id, index as u32) {
@@ -350,11 +351,7 @@ impl DockingLayout {
     }
 
     /// Set the active panel in a zone
-    pub fn set_active_panel(
-        &mut self,
-        zone_id: &str,
-        panel_id: &str,
-    ) -> Result<(), DockingLayoutError> {
+    pub fn set_active_panel(&mut self, zone_id: &str, panel_id: &str) -> Result<(), DockingLayoutError> {
         if let Some(zone) = self.zones.get_mut(zone_id) {
             if zone.set_active_panel(panel_id.to_string()) {
                 Ok(())
@@ -372,25 +369,19 @@ impl DockingLayout {
     }
 
     /// Float a panel from a zone
-    pub fn float_panel(
-        &mut self,
-        panel_id: &str,
-        x: f32,
-        y: f32,
-    ) -> Result<DropResult, DockingLayoutError> {
+    pub fn float_panel(&mut self, panel_id: &str, x: f32, y: f32) -> Result<DropResult, DockingLayoutError> {
         let source_zone_id = self.find_panel_zone(panel_id);
 
         // Remove from zone if found
-        if let Some(zone_id) = &source_zone_id {
-            if let Some(zone) = self.zones.get_mut(zone_id) {
-                zone.remove_panel(panel_id);
-            }
+        if let Some(zone_id) = &source_zone_id
+            && let Some(zone) = self.zones.get_mut(zone_id)
+        {
+            zone.remove_panel(panel_id);
         }
 
         // Create floating panel
         let floating_panel = FloatingPanel::new(panel_id, x, y, 300.0, 200.0);
-        self.floating_panels
-            .insert(panel_id.to_string(), floating_panel);
+        self.floating_panels.insert(panel_id.to_string(), floating_panel);
 
         Ok(DropResult::Float {
             panel_id: panel_id.to_string(),

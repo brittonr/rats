@@ -1,6 +1,7 @@
 //! Functional core: flexible layout sizing constraints
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 /// Size constraints for a layout node
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,13 +79,7 @@ impl SizeConstraints {
     }
 
     /// Apply constraints to a proposed size
-    pub fn constrain(
-        &self,
-        width: f32,
-        height: f32,
-        parent_width: f32,
-        parent_height: f32,
-    ) -> (f32, f32) {
+    pub fn constrain(&self, width: f32, height: f32, parent_width: f32, parent_height: f32) -> (f32, f32) {
         let mut final_width = width;
         let mut final_height = height;
 

@@ -18,15 +18,16 @@
     };
   };
 
-  outputs = {
-    self,
-    crane,
-    flake-utils,
-    nixpkgs,
-    rust-overlay,
-    tigerstyle,
-    ...
-  }:
+  outputs =
+    {
+      self,
+      crane,
+      flake-utils,
+      nixpkgs,
+      rust-overlay,
+      tigerstyle,
+      ...
+    }:
     flake-utils.lib.eachDefaultSystem (
       system:
       let
@@ -88,8 +89,9 @@
 
           tigerstyle = tigerstyle.lib.mkConsumerCheck {
             inherit system;
-            src = ./.;
-            cargoLock = ./Cargo.lock;
+            src = ../.;
+            cargoLock = ../Cargo.lock;
+            packages = [ "ratcore" ];
           };
         };
 

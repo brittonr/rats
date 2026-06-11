@@ -1,7 +1,11 @@
-use met_docking::flexible_layout::{
-    ContainerLayout, LayoutNode, LayoutRenderer, LayoutTree, NodeId, Rect, SplitDirection,
-    ZoneContent,
-};
+use met_docking::flexible_layout::ContainerLayout;
+use met_docking::flexible_layout::LayoutNode;
+use met_docking::flexible_layout::LayoutRenderer;
+use met_docking::flexible_layout::LayoutTree;
+use met_docking::flexible_layout::NodeId;
+use met_docking::flexible_layout::Rect;
+use met_docking::flexible_layout::SplitDirection;
+use met_docking::flexible_layout::ZoneContent;
 use met_docking::flexible_layout::operations::LayoutPreset;
 
 fn make_bounds() -> Rect {
@@ -30,8 +34,7 @@ fn render_single_zone_fills_bounds() {
 fn render_horizontal_split_produces_two_rects() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false)
-        .unwrap();
+    tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false).unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let layout = renderer.render(make_bounds());
@@ -49,8 +52,7 @@ fn render_horizontal_split_produces_two_rects() {
 fn render_vertical_split_produces_two_rects() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    tree.split_zone(&root_id, SplitDirection::Vertical, 0.5, false)
-        .unwrap();
+    tree.split_zone(&root_id, SplitDirection::Vertical, 0.5, false).unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let layout = renderer.render(make_bounds());
@@ -69,13 +71,10 @@ fn render_nested_splits() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // First split horizontally
-    let zone2 = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, 0.5, false)
-        .unwrap();
+    let zone2 = tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false).unwrap();
 
     // Then split the second zone vertically
-    tree.split_zone(&zone2, SplitDirection::Vertical, 0.5, false)
-        .unwrap();
+    tree.split_zone(&zone2, SplitDirection::Vertical, 0.5, false).unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let bounds = make_bounds();
@@ -106,8 +105,7 @@ fn render_nested_splits() {
 fn split_handles_positioned_between_zones() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false)
-        .unwrap();
+    tree.split_zone(&root_id, SplitDirection::Horizontal, 0.5, false).unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let bounds = make_bounds();
@@ -144,16 +142,8 @@ fn rects_within_bounds() {
     let layout = renderer.render(bounds);
 
     for (zone_id, rect) in &layout.zone_rects {
-        assert!(
-            rect.x >= 0.0,
-            "zone {:?}: x ({}) should be >= 0",
-            zone_id, rect.x
-        );
-        assert!(
-            rect.y >= 0.0,
-            "zone {:?}: y ({}) should be >= 0",
-            zone_id, rect.y
-        );
+        assert!(rect.x >= 0.0, "zone {:?}: x ({}) should be >= 0", zone_id, rect.x);
+        assert!(rect.y >= 0.0, "zone {:?}: y ({}) should be >= 0", zone_id, rect.y);
         assert!(
             rect.x + rect.width <= bounds.width + 0.01,
             "zone {:?}: right edge ({}) exceeds bounds width ({})",
@@ -193,11 +183,7 @@ fn rects_do_not_overlap() {
             let x_overlap = a.x < b.x + b.width && b.x < a.x + a.width;
             let y_overlap = a.y < b.y + b.height && b.y < a.y + a.height;
 
-            assert!(
-                !(x_overlap && y_overlap),
-                "Zones {:?} and {:?} overlap: {:?} vs {:?}",
-                id_a, id_b, a, b
-            );
+            assert!(!(x_overlap && y_overlap), "Zones {:?} and {:?} overlap: {:?} vs {:?}", id_a, id_b, a, b);
         }
     }
 }
@@ -246,8 +232,7 @@ fn container_tabs_render_single_active() {
 fn split_handle_stores_parent_bounds() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    tree.split_zone(&root_id, SplitDirection::Horizontal, 0.3, false)
-        .unwrap();
+    tree.split_zone(&root_id, SplitDirection::Horizontal, 0.3, false).unwrap();
 
     let bounds = Rect::new(0.0, 0.0, 1280.0, 800.0);
     let renderer = LayoutRenderer::new(&tree);
@@ -257,22 +242,10 @@ fn split_handle_stores_parent_bounds() {
     let handle = &layout.split_handles[0];
 
     // Root-level split: parent bounds should be the full viewport
-    assert!(
-        (handle.parent_bounds.x - bounds.x).abs() < 0.01,
-        "parent x should match bounds"
-    );
-    assert!(
-        (handle.parent_bounds.y - bounds.y).abs() < 0.01,
-        "parent y should match bounds"
-    );
-    assert!(
-        (handle.parent_bounds.width - bounds.width).abs() < 0.01,
-        "parent width should match bounds"
-    );
-    assert!(
-        (handle.parent_bounds.height - bounds.height).abs() < 0.01,
-        "parent height should match bounds"
-    );
+    assert!((handle.parent_bounds.x - bounds.x).abs() < 0.01, "parent x should match bounds");
+    assert!((handle.parent_bounds.y - bounds.y).abs() < 0.01, "parent y should match bounds");
+    assert!((handle.parent_bounds.width - bounds.width).abs() < 0.01, "parent width should match bounds");
+    assert!((handle.parent_bounds.height - bounds.height).abs() < 0.01, "parent height should match bounds");
 }
 
 #[test]
@@ -281,13 +254,10 @@ fn nested_split_parent_bounds_differ_from_viewport() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // Split horizontally: 30% left, 70% right
-    let right_zone = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, 0.3, false)
-        .unwrap();
+    let right_zone = tree.split_zone(&root_id, SplitDirection::Horizontal, 0.3, false).unwrap();
 
     // Split the right zone vertically: 40% top, 60% bottom
-    tree.split_zone(&right_zone, SplitDirection::Vertical, 0.4, false)
-        .unwrap();
+    tree.split_zone(&right_zone, SplitDirection::Vertical, 0.4, false).unwrap();
 
     let bounds = Rect::new(0.0, 0.0, 1280.0, 800.0);
     let renderer = LayoutRenderer::new(&tree);
@@ -333,24 +303,13 @@ fn resize_all_handles_preserves_zone_count() {
     }
 
     let zone_count_after = tree.get_all_zone_ids().len();
-    assert_eq!(
-        zone_count_before, zone_count_after,
-        "resizing splits should never add or remove zones"
-    );
+    assert_eq!(zone_count_before, zone_count_after, "resizing splits should never add or remove zones");
 
     // Re-render and verify all zones have positive dimensions
     let layout_after = LayoutRenderer::new(&tree).render(bounds);
     for (zone_id, rect) in &layout_after.zone_rects {
-        assert!(
-            rect.width > 0.0,
-            "zone {} has zero width after resize",
-            zone_id.0
-        );
-        assert!(
-            rect.height > 0.0,
-            "zone {} has zero height after resize",
-            zone_id.0
-        );
+        assert!(rect.width > 0.0, "zone {} has zero width after resize", zone_id.0);
+        assert!(rect.height > 0.0, "zone {} has zero height after resize", zone_id.0);
     }
 }
 
@@ -378,19 +337,11 @@ fn render_is_idempotent_after_resize() {
             .zone_rects
             .get(zone_id)
             .unwrap_or_else(|| panic!("zone {:?} missing from second render", zone_id));
-        assert_eq!(
-            rect_a, rect_b,
-            "zone {:?}: two renders of the same tree must produce identical rects",
-            zone_id
-        );
+        assert_eq!(rect_a, rect_b, "zone {:?}: two renders of the same tree must produce identical rects", zone_id);
     }
 
     // Split handle positions must also be identical
-    assert_eq!(
-        layout_a.split_handles.len(),
-        layout_b.split_handles.len(),
-        "handle count must match"
-    );
+    assert_eq!(layout_a.split_handles.len(), layout_b.split_handles.len(), "handle count must match");
     for (ha, hb) in layout_a.split_handles.iter().zip(layout_b.split_handles.iter()) {
         assert_eq!(ha.rect, hb.rect, "handle {:?} rects must match", ha.id);
     }
@@ -402,16 +353,11 @@ fn parent_relative_ratio_differs_from_viewport_ratio() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // Vertical split: 10% top (like menu), 90% bottom
-    let bottom = tree
-        .split_zone(&root_id, SplitDirection::Vertical, 0.1, false)
-        .unwrap();
+    let bottom = tree.split_zone(&root_id, SplitDirection::Vertical, 0.1, false).unwrap();
     // Horizontal split on bottom: 20% left, 80% right
-    let right = tree
-        .split_zone(&bottom, SplitDirection::Horizontal, 0.2, false)
-        .unwrap();
+    let right = tree.split_zone(&bottom, SplitDirection::Horizontal, 0.2, false).unwrap();
     // Vertical split on right: 50% top, 50% bottom
-    tree.split_zone(&right, SplitDirection::Vertical, 0.5, false)
-        .unwrap();
+    tree.split_zone(&right, SplitDirection::Vertical, 0.5, false).unwrap();
 
     let bounds = Rect::new(0.0, 0.0, 1280.0, 800.0);
     let renderer = LayoutRenderer::new(&tree);
@@ -429,9 +375,8 @@ fn parent_relative_ratio_differs_from_viewport_ratio() {
     let mouse_y = deep_v_handle.rect.y + 5.0;
 
     // Correct ratio: relative to parent bounds
-    let correct_ratio = ((mouse_y - deep_v_handle.parent_bounds.y)
-        / deep_v_handle.parent_bounds.height)
-        .clamp(0.1, 0.9);
+    let correct_ratio =
+        ((mouse_y - deep_v_handle.parent_bounds.y) / deep_v_handle.parent_bounds.height).clamp(0.1, 0.9);
 
     // Wrong ratio: relative to viewport (the old bug)
     let wrong_ratio = (mouse_y / bounds.height).clamp(0.1, 0.9);

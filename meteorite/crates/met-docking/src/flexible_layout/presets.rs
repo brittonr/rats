@@ -1,9 +1,14 @@
 //! Functional core: predefined layout presets
 
-use super::{BuilderError, LayoutBuilder, LayoutTree};
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::RwLock;
+
+use serde::Deserialize;
+use serde::Serialize;
+
+use super::BuilderError;
+use super::LayoutBuilder;
+use super::LayoutTree;
 
 /// Available layout presets
 #[derive(Debug, Clone)]
@@ -120,21 +125,12 @@ fn build_focus_layout() -> Result<LayoutTree, BuilderError> {
         .first(|b| {
             b.split_vertical()
                 .ratio(0.85) // 85% main, 15% bottom
-                .first(|b| {
-                    b.zone("main")
-                        .add_panel("flow_panel")
-                        .with_metadata("focus", "true")
-                        .build()
-                })
+                .first(|b| b.zone("main").add_panel("flow_panel").with_metadata("focus", "true").build())
                 .second(|b| b.zone("bottom").add_panel("table_tabs_panel").build())
                 .build()
                 .unwrap_or_else(|_| LayoutBuilder::new())
         })
-        .second(|b| {
-            b.zone("sidebar")
-                .add_panel("validation_results_panel")
-                .build()
-        })
+        .second(|b| b.zone("sidebar").add_panel("validation_results_panel").build())
         .build()?
         .build()
 }
@@ -155,16 +151,8 @@ fn build_split_layout() -> Result<LayoutTree, BuilderError> {
         .second(|b| {
             b.split_vertical()
                 .ratio(0.7) // 70% top, 30% bottom
-                .first(|b| {
-                    b.zone("right_main")
-                        .add_panel("flow_panel_secondary")
-                        .build()
-                })
-                .second(|b| {
-                    b.zone("right_bottom")
-                        .add_panel("table_tabs_panel_secondary")
-                        .build()
-                })
+                .first(|b| b.zone("right_main").add_panel("flow_panel_secondary").build())
+                .second(|b| b.zone("right_bottom").add_panel("table_tabs_panel_secondary").build())
                 .build()
                 .unwrap_or_else(|_| LayoutBuilder::new())
         })
@@ -184,11 +172,7 @@ fn build_debug_layout() -> Result<LayoutTree, BuilderError> {
                 .second(|b| {
                     b.split_vertical()
                         .ratio(0.5)
-                        .first(|b| {
-                            b.zone("debug_validation")
-                                .add_panel("validation_results_panel")
-                                .build()
-                        })
+                        .first(|b| b.zone("debug_validation").add_panel("validation_results_panel").build())
                         .second(|b| b.zone("debug_errors").add_panel("error_panel").build())
                         .build()
                         .unwrap_or_else(|_| LayoutBuilder::new())
@@ -315,63 +299,37 @@ impl PresetStorage {
 
     /// Load a custom preset from in-memory cache
     pub fn load_preset(&self, name: &str) -> Option<LayoutTree> {
-        self.presets
-            .read()
-            .ok()
-            .and_then(|presets| presets.get(name).map(|p| p.layout.clone()))
+        self.presets.read().ok().and_then(|presets| presets.get(name).map(|p| p.layout.clone()))
     }
 
     /// Load full preset data
     pub fn load_preset_data(&self, name: &str) -> Option<CustomPresetData> {
-        self.presets
-            .read()
-            .ok()
-            .and_then(|presets| presets.get(name).cloned())
+        self.presets.read().ok().and_then(|presets| presets.get(name).cloned())
     }
 
     /// List all custom preset names
     pub fn list_presets(&self) -> Vec<String> {
-        self.presets
-            .read()
-            .ok()
-            .map(|presets| presets.keys().cloned().collect())
-            .unwrap_or_default()
+        self.presets.read().ok().map(|presets| presets.keys().cloned().collect()).unwrap_or_default()
     }
 
     /// List all custom presets with metadata
     pub fn list_preset_infos(&self) -> Vec<CustomPresetData> {
-        self.presets
-            .read()
-            .ok()
-            .map(|presets| presets.values().cloned().collect())
-            .unwrap_or_default()
+        self.presets.read().ok().map(|presets| presets.values().cloned().collect()).unwrap_or_default()
     }
 
     /// Delete a custom preset from in-memory cache
     pub fn delete_preset(&self, name: &str) -> bool {
-        self.presets
-            .write()
-            .ok()
-            .map(|mut presets| presets.remove(name).is_some())
-            .unwrap_or(false)
+        self.presets.write().ok().map(|mut presets| presets.remove(name).is_some()).unwrap_or(false)
     }
 
     /// Check if a preset exists
     pub fn has_preset(&self, name: &str) -> bool {
-        self.presets
-            .read()
-            .ok()
-            .map(|presets| presets.contains_key(name))
-            .unwrap_or(false)
+        self.presets.read().ok().map(|presets| presets.contains_key(name)).unwrap_or(false)
     }
 
     /// Get preset count
     pub fn count(&self) -> usize {
-        self.presets
-            .read()
-            .ok()
-            .map(|presets| presets.len())
-            .unwrap_or(0)
+        self.presets.read().ok().map(|presets| presets.len()).unwrap_or(0)
     }
 
     /// Clear all presets from cache (doesn't affect storage)
@@ -383,10 +341,7 @@ impl PresetStorage {
 
     /// Export all presets as JSON for backup
     pub fn export_all_as_json(&self) -> Result<String, String> {
-        let presets = self
-            .presets
-            .read()
-            .map_err(|e| format!("Failed to read presets: {e}"))?;
+        let presets = self.presets.read().map_err(|e| format!("Failed to read presets: {e}"))?;
 
         let data: Vec<&CustomPresetData> = presets.values().collect();
         serde_json::to_string_pretty(&data).map_err(|e| format!("JSON serialization error: {e}"))
@@ -394,14 +349,10 @@ impl PresetStorage {
 
     /// Import presets from JSON backup
     pub fn import_from_json(&self, json: &str) -> Result<usize, String> {
-        let data: Vec<CustomPresetData> =
-            serde_json::from_str(json).map_err(|e| format!("JSON parse error: {e}"))?;
+        let data: Vec<CustomPresetData> = serde_json::from_str(json).map_err(|e| format!("JSON parse error: {e}"))?;
 
         let count = data.len();
-        let mut presets = self
-            .presets
-            .write()
-            .map_err(|e| format!("Failed to write presets: {e}"))?;
+        let mut presets = self.presets.write().map_err(|e| format!("Failed to write presets: {e}"))?;
 
         for preset in data {
             presets.insert(preset.name.clone(), preset);

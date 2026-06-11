@@ -2,16 +2,15 @@
 //!
 //! `met-cache` is a generic in-memory caching library that provides:
 //!
-//! - **Multi-factor eviction scoring** — weighted combination of recency, frequency,
-//!   computation cost, and entry size determines what gets evicted first
-//! - **Hot/Warm/Cold tiering** — entries are classified by access patterns and
-//!   tier status influences eviction priority
-//! - **Access pattern prediction** — Markov chain predictor learns key transition
-//!   patterns for prefetch hints
-//! - **Adaptive sizing** — optional memory pressure callback lets the cache grow
-//!   or shrink based on system conditions
-//! - **Comprehensive statistics** — atomic hit/miss/eviction counters with
-//!   optimization suggestions
+//! - **Multi-factor eviction scoring** — weighted combination of recency, frequency, computation
+//!   cost, and entry size determines what gets evicted first
+//! - **Hot/Warm/Cold tiering** — entries are classified by access patterns and tier status
+//!   influences eviction priority
+//! - **Access pattern prediction** — Markov chain predictor learns key transition patterns for
+//!   prefetch hints
+//! - **Adaptive sizing** — optional memory pressure callback lets the cache grow or shrink based on
+//!   system conditions
+//! - **Comprehensive statistics** — atomic hit/miss/eviction counters with optimization suggestions
 //!
 //! The cache is generic over the value type `V: Clone`. Keys are `String`.
 //!
@@ -56,11 +55,20 @@ pub mod eviction;
 pub mod predictor;
 pub mod statistics;
 
-pub use cache::{TieredCache, MAX_CACHE_ENTRIES};
-pub use entry::{CacheEntry, CachePriority, CacheTier, MAX_ACCESS_PATTERN_HISTORY};
-pub use eviction::{calculate_eviction_score, EvictionPolicy, TierThresholds};
-pub use predictor::{AccessPredictor, MAX_PREDICTOR_PATTERNS, MAX_TRANSITIONS_PER_KEY};
-pub use statistics::{CacheStatistics, CacheStats};
+pub use cache::MAX_CACHE_ENTRIES;
+pub use cache::TieredCache;
+pub use entry::CacheEntry;
+pub use entry::CachePriority;
+pub use entry::CacheTier;
+pub use entry::MAX_ACCESS_PATTERN_HISTORY;
+pub use eviction::EvictionPolicy;
+pub use eviction::TierThresholds;
+pub use eviction::calculate_eviction_score;
+pub use predictor::AccessPredictor;
+pub use predictor::MAX_PREDICTOR_PATTERNS;
+pub use predictor::MAX_TRANSITIONS_PER_KEY;
+pub use statistics::CacheStatistics;
+pub use statistics::CacheStats;
 
 /// Memory pressure levels for adaptive cache sizing.
 ///

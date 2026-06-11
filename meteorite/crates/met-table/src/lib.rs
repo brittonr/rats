@@ -4,5 +4,7 @@
 pub mod column;
 pub mod table;
 
-pub use column::{Column, SortDirection, SortState};
+pub use column::Column;
+pub use column::SortDirection;
+pub use column::SortState;
 pub use table::DataTable;

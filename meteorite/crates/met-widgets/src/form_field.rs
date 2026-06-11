@@ -133,8 +133,8 @@ fn build_input_classes(props: &FormFieldProps) -> String {
 }
 
 fn render_input(props: &FormFieldProps, class: &str) -> Element {
-    let on_change = props.on_change.clone();
-    let on_enter = props.on_enter.clone();
+    let on_change = props.on_change;
+    let on_enter = props.on_enter;
     let disabled = props.disabled;
     let placeholder = props.placeholder.clone().unwrap_or_default();
     let value = props.value.clone();
@@ -150,8 +150,8 @@ fn render_input(props: &FormFieldProps, class: &str) -> Element {
                 disabled: disabled,
                 oninput: move |e| on_change.call(e.value()),
                 onkeypress: move |e| {
-                    if e.key() == Key::Enter {
-                        if let Some(h) = &on_enter { h.call(()); }
+                    if e.key() == Key::Enter && let Some(h) = &on_enter {
+                        h.call(());
                     }
                 },
             }
@@ -168,8 +168,8 @@ fn render_input(props: &FormFieldProps, class: &str) -> Element {
                 step: step.map(|v| v.to_string()),
                 oninput: move |e| on_change.call(e.value()),
                 onkeypress: move |e| {
-                    if e.key() == Key::Enter {
-                        if let Some(h) = &on_enter { h.call(()); }
+                    if e.key() == Key::Enter && let Some(h) = &on_enter {
+                        h.call(());
                     }
                 },
             }

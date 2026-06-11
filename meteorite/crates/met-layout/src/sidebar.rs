@@ -15,7 +15,11 @@ pub struct SidebarProps {
 #[component]
 pub fn Sidebar(props: SidebarProps) -> Element {
     let collapsed = if props.collapsed { "met-sidebar-collapsed" } else { "" };
-    let w = if props.collapsed { "0px".to_string() } else { props.width.clone() };
+    let w = if props.collapsed {
+        "0px".to_string()
+    } else {
+        props.width.clone()
+    };
 
     rsx! {
         aside {

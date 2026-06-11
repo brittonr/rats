@@ -1,8 +1,9 @@
 //! Themed dialog wrapping `dioxus_primitives::dialog`.
 
-pub use dioxus_primitives::dialog::{DialogContent, DialogDescription, DialogTitle};
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::dialog::DialogContent;
+pub use dioxus_primitives::dialog::DialogDescription;
+pub use dioxus_primitives::dialog::DialogTitle;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct DialogProps {

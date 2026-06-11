@@ -1,8 +1,7 @@
 //! Themed checkbox wrapping `dioxus_primitives::checkbox`.
 
-pub use dioxus_primitives::checkbox::CheckboxState;
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::checkbox::CheckboxState;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct CheckboxProps {

@@ -10,4 +10,5 @@ pub use container::Container;
 pub use grid::Grid;
 pub use sidebar::Sidebar;
 pub use split::Split;
-pub use stack::{HStack, VStack};
+pub use stack::HStack;
+pub use stack::VStack;

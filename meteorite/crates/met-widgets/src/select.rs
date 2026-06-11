@@ -1,17 +1,19 @@
 //! Themed select wrapping `dioxus_primitives::select`.
 
-pub use dioxus_primitives::select::{
-    SelectGroup, SelectGroupLabel, SelectItemIndicator, SelectList, SelectOption, SelectTrigger,
-    SelectValue,
-};
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::select::SelectGroup;
+pub use dioxus_primitives::select::SelectGroupLabel;
+pub use dioxus_primitives::select::SelectItemIndicator;
+pub use dioxus_primitives::select::SelectList;
+pub use dioxus_primitives::select::SelectOption;
+pub use dioxus_primitives::select::SelectTrigger;
+pub use dioxus_primitives::select::SelectValue;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct SelectProps {
     /// Controlled value
     #[props(default)]
-    pub value: ReadSignal<Option<Option<String>>>,
+    pub value: Option<ReadSignal<Option<String>>>,
     /// Default value when uncontrolled
     #[props(default)]
     pub default_value: Option<String>,
@@ -38,7 +40,6 @@ pub fn Select(props: SelectProps) -> Element {
             default_value: props.default_value,
             on_value_change: props.on_value_change,
             disabled: props.disabled,
-            placeholder: props.placeholder,
             {props.children}
         }
     }

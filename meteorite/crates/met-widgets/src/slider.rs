@@ -1,15 +1,15 @@
 //! Themed slider wrapping `dioxus_primitives::slider`.
 
-pub use dioxus_primitives::slider::SliderValue;
-
 use dioxus::prelude::*;
+
+pub type SliderValue = f64;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct SliderProps {
     /// Controlled value
     pub value: ReadSignal<Option<SliderValue>>,
     /// Default value when uncontrolled
-    #[props(default = SliderValue::Single(0.0))]
+    #[props(default = 0.0)]
     pub default_value: SliderValue,
     #[props(default = 0.0)]
     pub min: f64,

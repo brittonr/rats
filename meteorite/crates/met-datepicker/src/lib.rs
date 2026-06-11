@@ -14,8 +14,8 @@
 //! ```
 
 pub mod calendar;
-pub mod time_input;
 pub mod datepicker;
+pub mod time_input;
 
 pub use calendar::CalDate;
 pub use datepicker::DatePicker;

@@ -5,8 +5,10 @@
 //! - [`CacheTier`] — Hot/Warm/Cold classification
 //! - [`CachePriority`] — user-defined priority levels
 
-use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+
+use serde::Deserialize;
+use serde::Serialize;
 use web_time::Instant;
 
 /// Maximum number of access timestamps tracked per entry.
@@ -65,13 +67,7 @@ pub struct CacheEntry<V: Clone> {
 
 impl<V: Clone> CacheEntry<V> {
     /// Create a new entry. Starts in the [`CacheTier::Hot`] tier.
-    pub fn new(
-        data: V,
-        size_bytes: u64,
-        computation_cost_ms: u64,
-        priority: CachePriority,
-        now: Instant,
-    ) -> Self {
+    pub fn new(data: V, size_bytes: u64, computation_cost_ms: u64, priority: CachePriority, now: Instant) -> Self {
         Self {
             data,
             size_bytes,

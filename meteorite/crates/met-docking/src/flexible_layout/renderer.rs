@@ -3,13 +3,17 @@
 //! This module provides utilities for rendering the flexible layout tree
 //! into UI components, calculating positions and sizes.
 
-use super::{
-    constraints::LayoutConstraints,
-    node::{ContainerLayout, LayoutNode, NodeId, SplitDirection},
-    tree::LayoutTree,
-};
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+use serde::Deserialize;
+use serde::Serialize;
+
+use super::constraints::LayoutConstraints;
+use super::node::ContainerLayout;
+use super::node::LayoutNode;
+use super::node::NodeId;
+use super::node::SplitDirection;
+use super::tree::LayoutTree;
 
 /// Represents a rectangular area
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -23,12 +27,7 @@ pub struct Rect {
 impl Rect {
     /// Create a new rectangle
     pub fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
-        Self {
-            x,
-            y,
-            width,
-            height,
-        }
+        Self { x, y, width, height }
     }
 
     /// Split horizontally at the given ratio
@@ -57,12 +56,7 @@ impl Rect {
 
     /// Apply padding to the rectangle
     pub fn with_padding(&self, padding: f32) -> Rect {
-        Rect::new(
-            self.x + padding,
-            self.y + padding,
-            self.width - 2.0 * padding,
-            self.height - 2.0 * padding,
-        )
+        Rect::new(self.x + padding, self.y + padding, self.width - 2.0 * padding, self.height - 2.0 * padding)
     }
 }
 
@@ -155,9 +149,7 @@ impl<'a> LayoutRenderer<'a> {
             } => {
                 self.render_node_split(id, *direction, *ratio, (first, second), bounds, layout);
             }
-            LayoutNode::Zone {
-                id, constraints, ..
-            } => {
+            LayoutNode::Zone { id, constraints, .. } => {
                 self.render_node_zone(id, constraints, bounds, layout);
             }
             LayoutNode::Container {
@@ -166,14 +158,7 @@ impl<'a> LayoutRenderer<'a> {
                 children,
                 active_child,
             } => {
-                self.render_node_container(
-                    id,
-                    *container_layout,
-                    children,
-                    *active_child,
-                    bounds,
-                    layout,
-                );
+                self.render_node_container(id, *container_layout, children, *active_child, bounds, layout);
             }
         }
     }
@@ -232,12 +217,7 @@ impl<'a> LayoutRenderer<'a> {
         if let Some(size_constraints) = constraints {
             let parent_width = bounds.width;
             let parent_height = bounds.height;
-            let (_, _) = size_constraints.constrain(
-                zone_rect.width,
-                zone_rect.height,
-                parent_width,
-                parent_height,
-            );
+            let (_, _) = size_constraints.constrain(zone_rect.width, zone_rect.height, parent_width, parent_height);
             // Could add violation tracking here if needed
         }
 
@@ -279,15 +259,12 @@ impl<'a> LayoutRenderer<'a> {
             })
             .collect();
 
-        layout.containers.insert(
-            id.clone(),
-            ContainerInfo {
-                id: id.clone(),
-                container_layout,
-                active_child,
-                child_zones,
-            },
-        );
+        layout.containers.insert(id.clone(), ContainerInfo {
+            id: id.clone(),
+            container_layout,
+            active_child,
+            child_zones,
+        });
     }
 
     /// Render tabs layout showing only the active child
@@ -298,28 +275,18 @@ impl<'a> LayoutRenderer<'a> {
         bounds: Rect,
         layout: &mut RenderedLayout,
     ) {
-        if let Some(active) = active_child {
-            if let Some(child) = children.get(active) {
-                self.render_node(child, bounds, layout);
-            }
+        if let Some(active) = active_child
+            && let Some(child) = children.get(active)
+        {
+            self.render_node(child, bounds, layout);
         }
     }
 
     /// Render stack layout showing all children vertically
-    fn render_node_container_stack(
-        &self,
-        children: &[LayoutNode],
-        bounds: Rect,
-        layout: &mut RenderedLayout,
-    ) {
+    fn render_node_container_stack(&self, children: &[LayoutNode], bounds: Rect, layout: &mut RenderedLayout) {
         let child_height = bounds.height / children.len() as f32;
         for (i, child) in children.iter().enumerate() {
-            let child_rect = Rect::new(
-                bounds.x,
-                bounds.y + (i as f32 * child_height),
-                bounds.width,
-                child_height,
-            );
+            let child_rect = Rect::new(bounds.x, bounds.y + (i as f32 * child_height), bounds.width, child_height);
             self.render_node(child, child_rect, layout);
         }
     }
@@ -351,12 +318,7 @@ impl<'a> LayoutRenderer<'a> {
     }
 
     /// Calculate the rectangle for a split handle
-    fn calculate_split_handle_rect(
-        &self,
-        bounds: Rect,
-        direction: SplitDirection,
-        ratio: f32,
-    ) -> Rect {
+    fn calculate_split_handle_rect(&self, bounds: Rect, direction: SplitDirection, ratio: f32) -> Rect {
         const HANDLE_SIZE: f32 = 12.0; // Increased for better usability across platforms
 
         match direction {
@@ -375,11 +337,7 @@ impl<'a> LayoutRenderer<'a> {
 /// Find which zone contains a point
 pub fn find_zone_at_point(layout: &RenderedLayout, point_x: f32, point_y: f32) -> Option<NodeId> {
     for (zone_id, rect) in &layout.zone_rects {
-        if point_x >= rect.x
-            && point_x <= rect.x + rect.width
-            && point_y >= rect.y
-            && point_y <= rect.y + rect.height
-        {
+        if point_x >= rect.x && point_x <= rect.x + rect.width && point_y >= rect.y && point_y <= rect.y + rect.height {
             return Some(zone_id.clone());
         }
     }
@@ -397,10 +355,7 @@ fn rect_contains_point(rect: &Rect, x: f32, y: f32) -> bool {
 }
 
 pub fn find_split_at_point(layout: &RenderedLayout, x: f32, y: f32) -> Option<&SplitHandle> {
-    layout
-        .split_handles
-        .iter()
-        .find(|&handle| rect_contains_point(&handle.rect, x, y))
+    layout.split_handles.iter().find(|&handle| rect_contains_point(&handle.rect, x, y))
 }
 
 /// Calculate new split ratio based on mouse position

@@ -3,12 +3,15 @@
 //! This module defines high-level operations that can be performed on the layout tree,
 //! providing a command pattern for layout manipulation.
 
-use super::{
-    node::{ContainerLayout, NodeId, SplitDirection},
-    tree::{LayoutTree, TreeError},
-};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 use thiserror::Error;
+
+use super::node::ContainerLayout;
+use super::node::NodeId;
+use super::node::SplitDirection;
+use super::tree::LayoutTree;
+use super::tree::TreeError;
 
 /// Errors that can occur during layout operations
 #[derive(Error, Debug)]
@@ -72,10 +75,7 @@ pub enum LayoutOperation {
     FloatPanel { panel_id: String },
 
     /// Dock a floating panel
-    DockPanel {
-        panel_id: String,
-        target_zone_id: NodeId,
-    },
+    DockPanel { panel_id: String, target_zone_id: NodeId },
 
     /// Set active panel in a zone
     SetActivePanel { zone_id: NodeId, panel_id: String },
@@ -173,11 +173,7 @@ impl LayoutOperationExecutor {
     }
 
     /// Execute an operation
-    pub fn execute(
-        &mut self,
-        operation: LayoutOperation,
-        tree: &mut LayoutTree,
-    ) -> OperationResult<()> {
+    pub fn execute(&mut self, operation: LayoutOperation, tree: &mut LayoutTree) -> OperationResult<()> {
         // Save current state for undo
         let previous_state = tree.clone();
 
@@ -212,10 +208,7 @@ impl LayoutOperationExecutor {
                 tree.remove_panel(panel_id)?;
             }
 
-            LayoutOperation::ResizeSplit {
-                split_id,
-                new_ratio,
-            } => {
+            LayoutOperation::ResizeSplit { split_id, new_ratio } => {
                 tree.update_split_ratio(split_id, *new_ratio)?;
             }
 
@@ -268,8 +261,7 @@ impl LayoutOperationExecutor {
 
     /// Undo the last operation
     pub fn undo(&mut self, tree: &mut LayoutTree) -> OperationResult<()> {
-        let (operation, previous_state) =
-            self.undo_stack.pop().ok_or(OperationError::NothingToUndo)?;
+        let (operation, previous_state) = self.undo_stack.pop().ok_or(OperationError::NothingToUndo)?;
 
         let current_state = tree.clone();
         *tree = previous_state;
@@ -326,14 +318,12 @@ impl LayoutOperationExecutor {
                     // Use the existing split_zone method, which handles all the complexity
                     tree.split_zone(parent_id, *direction, *ratio, *new_zone_first)?;
 
-                    // The split_zone method returns the new zone ID, but we want to use our specified ID
-                    // For now, we'll accept the auto-generated ID from split_zone
-                    // In the future, we could enhance split_zone to accept a custom ID
+                    // The split_zone method returns the new zone ID, but we want to use our
+                    // specified ID For now, we'll accept the auto-generated ID
+                    // from split_zone In the future, we could enhance
+                    // split_zone to accept a custom ID
                 } else {
-                    return Err(OperationError::InvalidTarget(format!(
-                        "Parent {} is not a zone",
-                        parent_id.0
-                    )));
+                    return Err(OperationError::InvalidTarget(format!("Parent {} is not a zone", parent_id.0)));
                 }
             }
 
@@ -350,12 +340,7 @@ impl LayoutOperationExecutor {
     }
 
     /// Swap two zones (helper method)
-    fn swap_zones(
-        &self,
-        tree: &mut LayoutTree,
-        zone_a: &NodeId,
-        zone_b: &NodeId,
-    ) -> OperationResult<()> {
+    fn swap_zones(&self, tree: &mut LayoutTree, zone_a: &NodeId, zone_b: &NodeId) -> OperationResult<()> {
         // Get panels from both zones
         let zone_a_node = tree
             .find_zone(zone_a)
@@ -364,14 +349,8 @@ impl LayoutOperationExecutor {
             .find_zone(zone_b)
             .ok_or_else(|| OperationError::InvalidTarget(format!("Zone {} not found", zone_b.0)))?;
 
-        let panels_a = zone_a_node
-            .zone_content()
-            .map(|c| c.panels.clone())
-            .unwrap_or_default();
-        let panels_b = zone_b_node
-            .zone_content()
-            .map(|c| c.panels.clone())
-            .unwrap_or_default();
+        let panels_a = zone_a_node.zone_content().map(|c| c.panels.clone()).unwrap_or_default();
+        let panels_b = zone_b_node.zone_content().map(|c| c.panels.clone()).unwrap_or_default();
 
         // Remove all panels from both zones
         for panel in &panels_a {
@@ -436,20 +415,14 @@ impl LayoutTree {
                     .iter()
                     .find(|z| z != &&root_id)
                     .expect("split_zone created at least one new zone besides root");
-                tree.split_zone(
-                    center_zone,
-                    SplitDirection::Horizontal,
-                    1.0 - right_ratio,
-                    false,
-                )?;
+                tree.split_zone(center_zone, SplitDirection::Horizontal, 1.0 - right_ratio, false)?;
 
                 Ok(tree)
             }
 
             LayoutPreset::Seaglass => {
                 use crate::flexible_layout::builder::LayoutBuilder;
-                LayoutBuilder::default_seaglass_layout()
-                    .map_err(|e| OperationError::InvalidTarget(e.to_string()))
+                LayoutBuilder::default_seaglass_layout().map_err(|e| OperationError::InvalidTarget(e.to_string()))
             }
         }
     }
@@ -473,19 +446,11 @@ pub struct LayoutOperationBuilder {
 impl LayoutOperationBuilder {
     /// Create a new operation builder
     pub fn new() -> Self {
-        Self {
-            operations: Vec::new(),
-        }
+        Self { operations: Vec::new() }
     }
 
     /// Add a split zone operation
-    pub fn split_zone(
-        mut self,
-        zone_id: NodeId,
-        direction: SplitDirection,
-        ratio: f32,
-        new_zone_first: bool,
-    ) -> Self {
+    pub fn split_zone(mut self, zone_id: NodeId, direction: SplitDirection, ratio: f32, new_zone_first: bool) -> Self {
         self.operations.push(LayoutOperation::SplitZone {
             zone_id,
             direction,
@@ -506,12 +471,7 @@ impl LayoutOperationBuilder {
     }
 
     /// Add a move panel operation at a specific index
-    pub fn move_panel_at(
-        mut self,
-        panel_id: String,
-        target_zone_id: NodeId,
-        insert_index: usize,
-    ) -> Self {
+    pub fn move_panel_at(mut self, panel_id: String, target_zone_id: NodeId, insert_index: usize) -> Self {
         self.operations.push(LayoutOperation::MovePanel {
             panel_id,
             target_zone_id,
@@ -522,10 +482,7 @@ impl LayoutOperationBuilder {
 
     /// Add a resize split operation
     pub fn resize_split(mut self, split_id: NodeId, new_ratio: f32) -> Self {
-        self.operations.push(LayoutOperation::ResizeSplit {
-            split_id,
-            new_ratio,
-        });
+        self.operations.push(LayoutOperation::ResizeSplit { split_id, new_ratio });
         self
     }
 

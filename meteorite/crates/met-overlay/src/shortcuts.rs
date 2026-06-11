@@ -117,38 +117,26 @@ pub fn ShortcutsOverlay(props: ShortcutsOverlayProps) -> Element {
 /// Default shortcut sections (generic editing shortcuts).
 pub fn default_sections() -> Vec<ShortcutSection> {
     vec![
-        ShortcutSection::new(
-            "Navigation",
-            vec![
-                Shortcut::new("Arrow Keys", "Move selection"),
-                Shortcut::new("Home / End", "Start / end of row"),
-                Shortcut::new("Page Up / Down", "Jump 10 rows"),
-                Shortcut::new("Ctrl+Home / End", "First / last cell"),
-            ],
-        ),
-        ShortcutSection::new(
-            "Selection",
-            vec![
-                Shortcut::new("Enter", "Select"),
-                Shortcut::new("Escape", "Cancel / clear"),
-                Shortcut::new("Ctrl+A", "Select all"),
-            ],
-        ),
-        ShortcutSection::new(
-            "Clipboard",
-            vec![
-                Shortcut::new("Ctrl+C", "Copy"),
-                Shortcut::new("Ctrl+V", "Paste"),
-                Shortcut::new("Ctrl+X", "Cut"),
-            ],
-        ),
-        ShortcutSection::new(
-            "Search",
-            vec![
-                Shortcut::new("Ctrl+F", "Open search"),
-                Shortcut::new("F3", "Next result"),
-                Shortcut::new("Shift+F3", "Previous result"),
-            ],
-        ),
+        ShortcutSection::new("Navigation", vec![
+            Shortcut::new("Arrow Keys", "Move selection"),
+            Shortcut::new("Home / End", "Start / end of row"),
+            Shortcut::new("Page Up / Down", "Jump 10 rows"),
+            Shortcut::new("Ctrl+Home / End", "First / last cell"),
+        ]),
+        ShortcutSection::new("Selection", vec![
+            Shortcut::new("Enter", "Select"),
+            Shortcut::new("Escape", "Cancel / clear"),
+            Shortcut::new("Ctrl+A", "Select all"),
+        ]),
+        ShortcutSection::new("Clipboard", vec![
+            Shortcut::new("Ctrl+C", "Copy"),
+            Shortcut::new("Ctrl+V", "Paste"),
+            Shortcut::new("Ctrl+X", "Cut"),
+        ]),
+        ShortcutSection::new("Search", vec![
+            Shortcut::new("Ctrl+F", "Open search"),
+            Shortcut::new("F3", "Next result"),
+            Shortcut::new("Shift+F3", "Previous result"),
+        ]),
     ]
 }

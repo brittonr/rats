@@ -17,13 +17,7 @@ pub struct DragState {
 
 impl DragState {
     /// Create a new drag state
-    pub fn new(
-        panel_id: impl Into<String>,
-        start_x: f32,
-        start_y: f32,
-        offset_x: f32,
-        offset_y: f32,
-    ) -> Self {
+    pub fn new(panel_id: impl Into<String>, start_x: f32, start_y: f32, offset_x: f32, offset_y: f32) -> Self {
         Self {
             panel_id: panel_id.into(),
             start_x,
@@ -107,14 +101,7 @@ pub struct DropZone {
 
 impl DropZone {
     /// Create a new drop zone
-    pub fn new(
-        zone_id: impl Into<String>,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        position: DockPosition,
-    ) -> Self {
+    pub fn new(zone_id: impl Into<String>, x: f32, y: f32, width: f32, height: f32, position: DockPosition) -> Self {
         Self {
             zone_id: zone_id.into(),
             x,

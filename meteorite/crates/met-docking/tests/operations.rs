@@ -1,6 +1,7 @@
-use met_docking::flexible_layout::{
-    LayoutOperation, LayoutOperationExecutor, LayoutTree, SplitDirection,
-};
+use met_docking::flexible_layout::LayoutOperation;
+use met_docking::flexible_layout::LayoutOperationExecutor;
+use met_docking::flexible_layout::LayoutTree;
+use met_docking::flexible_layout::SplitDirection;
 
 #[test]
 fn execute_split_operation() {
@@ -86,11 +87,7 @@ fn undo_restores_previous_state() {
 
     // Undo
     executor.undo(&mut tree).expect("undo should succeed");
-    assert_eq!(
-        tree.get_all_zone_ids().len(),
-        original_zones,
-        "undo should restore original zone count"
-    );
+    assert_eq!(tree.get_all_zone_ids().len(), original_zones, "undo should restore original zone count");
     assert!(tree.root().is_zone(), "root should be a zone after undo");
 }
 
@@ -185,10 +182,7 @@ fn multiple_operations_undo_in_order() {
 
     executor.undo(&mut tree).unwrap(); // undo add panel
     let root_content = tree.find_zone(&root_id).unwrap().zone_content().unwrap();
-    assert!(
-        !root_content.panels.contains(&"panel1".to_string()),
-        "panel should be removed after undo"
-    );
+    assert!(!root_content.panels.contains(&"panel1".to_string()), "panel should be removed after undo");
 
     executor.undo(&mut tree).unwrap(); // undo split #1
     assert_eq!(tree.get_all_zone_ids().len(), 1);

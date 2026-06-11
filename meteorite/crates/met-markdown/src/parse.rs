@@ -58,8 +58,8 @@ pub fn parse_markdown(input: &str) -> Vec<Block> {
         }
 
         // Fenced code block.
-        if trimmed.starts_with("```") {
-            let lang = trimmed[3..].trim();
+        if let Some(fence_suffix) = trimmed.strip_prefix("```") {
+            let lang = fence_suffix.trim();
             let language = if lang.is_empty() { None } else { Some(lang.to_string()) };
             let mut code_lines = Vec::new();
             i += 1;
@@ -83,8 +83,8 @@ pub fn parse_markdown(input: &str) -> Vec<Block> {
             let mut quote_lines = Vec::new();
             while i < lines.len() {
                 let l = lines[i].trim();
-                if l.starts_with("> ") {
-                    quote_lines.push(&l[2..]);
+                if let Some(quote_line) = l.strip_prefix("> ") {
+                    quote_lines.push(quote_line);
                 } else if l == ">" {
                     quote_lines.push("");
                 } else {
@@ -165,7 +165,7 @@ pub fn parse_markdown(input: &str) -> Vec<Block> {
 fn try_heading(line: &str) -> Option<Block> {
     let trimmed = line.trim_start();
     let level = trimmed.bytes().take_while(|&b| b == b'#').count();
-    if level >= 1 && level <= 6 && trimmed.as_bytes().get(level) == Some(&b' ') {
+    if (1..=6).contains(&level) && trimmed.as_bytes().get(level) == Some(&b' ') {
         let text = &trimmed[level + 1..];
         Some(Block::Heading {
             level: level as u8,
@@ -205,33 +205,35 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
 
     while i < chars.len() {
         // Image: ![alt](url)
-        if chars[i] == '!' && i + 1 < chars.len() && chars[i + 1] == '[' {
-            if let Some((alt, url, end)) = try_link_or_image(&chars, i + 1) {
-                flush_text(&mut buf, &mut result);
-                result.push(Inline::Image { alt, url });
-                i = end;
-                continue;
-            }
+        if chars[i] == '!'
+            && i + 1 < chars.len()
+            && chars[i + 1] == '['
+            && let Some((alt, url, end)) = try_link_or_image(&chars, i + 1)
+        {
+            flush_text(&mut buf, &mut result);
+            result.push(Inline::Image { alt, url });
+            i = end;
+            continue;
         }
 
         // Link: [text](url)
-        if chars[i] == '[' {
-            if let Some((text, url, end)) = try_link_or_image(&chars, i) {
-                flush_text(&mut buf, &mut result);
-                result.push(Inline::Link { text, url });
-                i = end;
-                continue;
-            }
+        if chars[i] == '['
+            && let Some((text, url, end)) = try_link_or_image(&chars, i)
+        {
+            flush_text(&mut buf, &mut result);
+            result.push(Inline::Link { text, url });
+            i = end;
+            continue;
         }
 
         // Inline code: `...`
-        if chars[i] == '`' {
-            if let Some((code, end)) = try_backtick(&chars, i) {
-                flush_text(&mut buf, &mut result);
-                result.push(Inline::Code(code));
-                i = end;
-                continue;
-            }
+        if chars[i] == '`'
+            && let Some((code, end)) = try_backtick(&chars, i)
+        {
+            flush_text(&mut buf, &mut result);
+            result.push(Inline::Code(code));
+            i = end;
+            continue;
         }
 
         // Bold-italic: ***...*** or ___...___
@@ -250,10 +252,7 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
         }
 
         // Bold: **...** or __...__
-        if i + 1 < chars.len()
-            && chars[i] == chars[i + 1]
-            && (chars[i] == '*' || chars[i] == '_')
-        {
+        if i + 1 < chars.len() && chars[i] == chars[i + 1] && (chars[i] == '*' || chars[i] == '_') {
             let marker = chars[i];
             if let Some((inner, end)) = try_delimited(&chars, i + 2, marker, 2) {
                 flush_text(&mut buf, &mut result);

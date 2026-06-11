@@ -99,7 +99,7 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                         if is_today { cell_class.push_str(" met-datepicker-day-today"); }
                         if is_weekend { cell_class.push_str(" met-datepicker-day-weekend"); }
 
-                        let on_change = props.on_change.clone();
+                        let on_change = props.on_change;
 
                         rsx! {
                             button {

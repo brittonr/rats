@@ -1,8 +1,7 @@
 //! Themed progress bar wrapping `dioxus_primitives::progress`.
 
-pub use dioxus_primitives::progress::ProgressIndicator;
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::progress::ProgressIndicator;
 use met_core::Variant;
 
 #[derive(Props, Clone, PartialEq)]

@@ -1,10 +1,10 @@
 //! Accordion (collapsible sections) wrapping `dioxus_primitives::accordion`.
 
 use dioxus::prelude::*;
-
-pub use dioxus_primitives::accordion::{
-    Accordion as PrimitiveAccordion, AccordionContent, AccordionItem, AccordionTrigger,
-};
+pub use dioxus_primitives::accordion::Accordion as PrimitiveAccordion;
+pub use dioxus_primitives::accordion::AccordionContent;
+pub use dioxus_primitives::accordion::AccordionItem;
+pub use dioxus_primitives::accordion::AccordionTrigger;
 
 /// Data for a single accordion section.
 #[derive(Clone, PartialEq)]

@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
-use met_core::{Size, Variant};
+use met_core::Size;
+use met_core::Variant;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct SpinnerProps {
@@ -20,13 +21,7 @@ pub struct SpinnerProps {
 #[component]
 pub fn Spinner(props: SpinnerProps) -> Element {
     let center = if props.centered { "met-spinner-centered" } else { "" };
-    let class = format!(
-        "met-spinner {} {} {} {}",
-        props.size.class(),
-        props.variant.class(),
-        center,
-        props.class
-    );
+    let class = format!("met-spinner {} {} {} {}", props.size.class(), props.variant.class(), center, props.class);
 
     rsx! {
         div { class: "{class}", role: "status",

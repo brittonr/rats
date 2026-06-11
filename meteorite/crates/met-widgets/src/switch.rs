@@ -1,8 +1,7 @@
 //! Themed switch wrapping `dioxus_primitives::switch`.
 
-pub use dioxus_primitives::switch::SwitchThumb;
-
 use dioxus::prelude::*;
+pub use dioxus_primitives::switch::SwitchThumb;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct SwitchProps {

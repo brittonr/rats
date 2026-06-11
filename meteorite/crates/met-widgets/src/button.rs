@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
-use met_core::{Size, Variant};
+use met_core::Size;
+use met_core::Variant;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct ButtonProps {
@@ -19,12 +20,7 @@ pub struct ButtonProps {
 
 #[component]
 pub fn Button(props: ButtonProps) -> Element {
-    let class = format!(
-        "met-btn {} {} {}",
-        props.variant.class(),
-        props.size.class(),
-        props.class
-    );
+    let class = format!("met-btn {} {} {}", props.variant.class(), props.size.class(), props.class);
 
     rsx! {
         button {

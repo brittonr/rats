@@ -1,8 +1,8 @@
 //! Convenience alias: `Modal` is a dialog that is always modal.
 
 use dioxus::prelude::*;
-
-pub use dioxus_primitives::dialog::{DialogContent as ModalContent, DialogTitle as ModalTitle};
+pub use dioxus_primitives::dialog::DialogContent as ModalContent;
+pub use dioxus_primitives::dialog::DialogTitle as ModalTitle;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct ModalProps {
