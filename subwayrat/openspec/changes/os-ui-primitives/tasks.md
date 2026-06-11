@@ -1,17 +1,17 @@
 ## 1. Crate Scaffolding
 
-- [ ] 1.1 Create `crates/rat-chrome/Cargo.toml` with deps: ratatui (workspace), unicode-width (workspace); edition 2024, MIT
-- [ ] 1.2 Add `crates/rat-chrome` to workspace `Cargo.toml` members
-- [ ] 1.3 Create `src/lib.rs` with module declarations and public re-exports
-- [ ] 1.4 Create shared `MenuItem` enum and `MenuNav` helper in `src/menu_item.rs`
+- [x] 1.1 Create `crates/rat-chrome/Cargo.toml` with deps: ratatui (workspace), unicode-width (workspace); edition 2024, MIT
+- [x] 1.2 Add `crates/rat-chrome` to workspace `Cargo.toml` members
+- [x] 1.3 Create `src/lib.rs` with module declarations and public re-exports
+- [x] 1.4 Create shared `MenuItem` enum and `MenuNav` helper in `src/menu_item.rs`
 
 ## 2. Title Bar
 
-- [ ] 2.1 Define `TitleBarModel` struct (label, alignment, indicators vec, focused indicator index)
-- [ ] 2.2 Implement indicator focus navigation (move_left, move_right, clear_focus)
-- [ ] 2.3 Define `TitleBarStyle` struct with builder methods (background, label, indicator, focused indicator styles)
-- [ ] 2.4 Implement title bar render function — label with truncation/alignment, indicators right-aligned with gap
-- [ ] 2.5 Tests: label truncation, center alignment with indicators, focus movement, boundary clamping
+- [x] 2.1 Define `TitleBarModel` struct (label, alignment, indicators vec, focused indicator index)
+- [x] 2.2 Implement indicator focus navigation (move_left, move_right, clear_focus)
+- [x] 2.3 Define `TitleBarStyle` struct with builder methods (background, label, indicator, focused indicator styles)
+- [x] 2.4 Implement title bar render function — label with truncation/alignment, indicators right-aligned with gap
+- [x] 2.5 Tests: label truncation, center alignment with indicators, focus movement, boundary clamping
 
 ## 3. Menu System
 

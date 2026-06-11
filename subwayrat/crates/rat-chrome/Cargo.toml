@@ -7,3 +7,4 @@ description = "Overlay and frame chrome primitives for ratatui"
 
 [dependencies]
 ratatui = { workspace = true }
+unicode-width = { workspace = true }

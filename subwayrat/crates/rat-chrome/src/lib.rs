@@ -1,8 +1,9 @@
 //! Structural chrome primitives for ratatui.
 //!
-//! `rat-chrome` starts with a small overlay frame primitive that computes a
-//! popup rect from a viewport, renders optional backdrop + chrome, and returns
-//! the inner content rect for caller-owned body widgets.
+//! `rat-chrome` provides small pure models plus rendering shells for OS-style
+//! chrome: overlay frames, title bars, and shared menu item navigation. Overlay
+//! frames compute popup rects and return inner content rects for caller-owned
+//! body widgets.
 //!
 //! # Example
 //!
@@ -32,9 +33,16 @@
 //! Deferred for follow-up changes: animation, hit testing, and broader popup
 //! refactors.
 
+pub mod menu_item;
 pub mod overlay;
+pub mod title_bar;
 
+pub use menu_item::{MenuItem, MenuNav};
 pub use overlay::{
     OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, compute_overlay_layout,
     overlay_frame,
+};
+pub use title_bar::{
+    TitleAlignment, TitleBarIndicatorLayout, TitleBarLayout, TitleBarModel, TitleBarStyle,
+    compute_title_bar_layout, render_title_bar,
 };
