@@ -35,13 +35,13 @@
 
 ## 5. Toolbar
 
-- [ ] 5.1 Define `ToolbarItem` enum (Button, Toggle, Separator) with icon/label fields
-- [ ] 5.2 Define `ToolbarModel` struct (items, focused index, toggle states, orientation)
-- [ ] 5.3 Implement focus navigation (skip separators), activate (return index, toggle state change)
-- [ ] 5.4 Define `ToolbarStyle` struct with builder methods
-- [ ] 5.5 Implement toolbar render function — items along primary axis with gap, separator rendering, overflow indicator
-- [ ] 5.6 Implement overflow scrolling (visible window shifts when focus moves into overflow)
-- [ ] 5.7 Tests: focus skips separators, toggle state change, overflow indicator appears, scroll on focus
+- [x] 5.1 Define `ToolbarItem` enum (Button, Toggle, Separator) with icon/label fields
+- [x] 5.2 Define `ToolbarModel` struct (items, focused index, toggle states, orientation)
+- [x] 5.3 Implement focus navigation (skip separators), activate (return index, toggle state change)
+- [x] 5.4 Define `ToolbarStyle` struct with builder methods
+- [x] 5.5 Implement toolbar render function — items along primary axis with gap, separator rendering, overflow indicator
+- [x] 5.6 Implement overflow scrolling (visible window shifts when focus moves into overflow)
+- [x] 5.7 Tests: focus skips separators, toggle state change, overflow indicator appears, scroll on focus
 
 ## 6. Status Bar
 

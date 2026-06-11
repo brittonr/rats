@@ -38,6 +38,7 @@ pub mod menu_bar;
 pub mod menu_item;
 pub mod overlay;
 pub mod title_bar;
+pub mod toolbar;
 
 pub use context_menu::{
     ContextMenuAnchor, ContextMenuModel, compute_context_menu_area, render_context_menu,
@@ -56,4 +57,8 @@ pub use overlay::{
 pub use title_bar::{
     TitleAlignment, TitleBarIndicatorLayout, TitleBarLayout, TitleBarModel, TitleBarStyle,
     compute_title_bar_layout, render_title_bar,
+};
+pub use toolbar::{
+    ToolbarActivation, ToolbarItem, ToolbarItemLayout, ToolbarLayout, ToolbarModel,
+    ToolbarOrientation, ToolbarStyle, render_toolbar,
 };
