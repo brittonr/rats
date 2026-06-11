@@ -6,6 +6,7 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 #![allow(clippy::module_name_repetitions)]
 
+pub mod action_registry;
 pub mod caldate;
 pub mod fuzzy;
 pub mod inline;

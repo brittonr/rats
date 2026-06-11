@@ -1,0 +1,16 @@
+## Phase 1: Core viewport model
+
+- [ ] [serial] r[viewport_core.state] Define cursor, scroll offset, visible range, anchor, and selection types in `ratcore::viewport`.
+- [ ] [serial] r[viewport_core.navigation] Implement deterministic movement, paging, clamping, and scroll anchoring.
+- [ ] [parallel] r[viewport_core.state.scenario] Add positive tests for empty, single-item, normal, and oversized viewport states.
+- [ ] [parallel] r[viewport_core.navigation.scenario] Add negative tests for malformed ranges, impossible geometry, and item-count shrinkage.
+
+## Phase 2: Widget adoption
+
+- [ ] [serial] r[viewport_core.adapters] Add adapters for list, table, tree, fuzzy, and command-palette style widgets.
+- [ ] [parallel] r[viewport_core.adapters.scenario] Add positive renderer tests proving stable visible ranges across TUI and Meteorite adapters.
+- [ ] [parallel] r[viewport_core.navigation.scenario] Add negative adapter tests for disabled movement, stale selection, and zero-sized viewport inputs.
+
+## Phase 3: Migration docs
+
+- [ ] [serial] r[viewport_core.adapters] Document compatibility wrappers for existing widget state types.
