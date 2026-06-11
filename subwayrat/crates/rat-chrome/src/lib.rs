@@ -41,6 +41,7 @@ pub mod overlay;
 pub mod status_bar;
 pub mod title_bar;
 pub mod toolbar;
+pub mod tooltip;
 
 pub use breadcrumb::{
     BreadcrumbLayout, BreadcrumbModel, BreadcrumbSegmentLayout, BreadcrumbStyle,
@@ -68,4 +69,8 @@ pub use title_bar::{
 pub use toolbar::{
     ToolbarActivation, ToolbarItem, ToolbarItemLayout, ToolbarLayout, ToolbarModel,
     ToolbarOrientation, ToolbarStyle, render_toolbar,
+};
+pub use tooltip::{
+    Tooltip, TooltipAnchor, TooltipBorder, TooltipLayout, TooltipStyle, compute_tooltip_layout,
+    render_tooltip,
 };

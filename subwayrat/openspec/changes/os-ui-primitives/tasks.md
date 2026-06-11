@@ -61,11 +61,11 @@
 
 ## 8. Tooltip
 
-- [ ] 8.1 Implement `Tooltip` struct with builder methods (anchor, content, max_width, border type, styles)
-- [ ] 8.2 Implement vertical flip logic (render above anchor when below would overflow viewport)
-- [ ] 8.3 Implement width computation from content, line wrapping at max_width
-- [ ] 8.4 Implement tooltip render function — Clear + border + content text
-- [ ] 8.5 Tests: vertical flip, width from content, max width wrapping, no border mode
+- [x] 8.1 Implement `Tooltip` struct with builder methods (anchor, content, max_width, border type, styles)
+- [x] 8.2 Implement vertical flip logic (render above anchor when below would overflow viewport)
+- [x] 8.3 Implement width computation from content, line wrapping at max_width
+- [x] 8.4 Implement tooltip render function — Clear + border + content text
+- [x] 8.5 Tests: vertical flip, width from content, max width wrapping, no border mode
 
 ## 9. Split Pane
 
