@@ -23,7 +23,6 @@ const DROPDOWN_ACCEL_GAP: usize = 2;
 const DROPDOWN_SUBMENU_MARKER_GAP: usize = 1;
 const DROPDOWN_SUBMENU_MARKER: &str = "›";
 const DROPDOWN_SEPARATOR: &str = "─";
-const DEFAULT_DROPDOWN_MIN_WIDTH: u16 = 8;
 const ELLIPSIS: &str = "…";
 const ELLIPSIS_WIDTH: usize = 1;
 
@@ -841,6 +840,7 @@ mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
+    const DEFAULT_DROPDOWN_MIN_WIDTH: u16 = 8;
     const MENU_BAR_WIDTH: u16 = 32;
     const MENU_BAR_RENDER_HEIGHT: u16 = 1;
     const MENU_FILE_INDEX: usize = 0;

@@ -12,7 +12,6 @@ use ratatui::widgets::{Block, Borders, Clear};
 
 const DEFAULT_DIALOG_PERCENT: u16 = 50;
 const MAX_PERCENT: u16 = 100;
-const BORDER_SIZE: u16 = 2;
 const TITLE_ROW_HEIGHT: u16 = 1;
 const BUTTON_ROW_HEIGHT: u16 = 1;
 const BUTTON_PADDING_TEXT: &str = " ";
@@ -409,6 +408,7 @@ mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
+    const TEST_BORDER_SIZE: u16 = 2;
     const VIEWPORT_X: u16 = 0;
     const VIEWPORT_Y: u16 = 0;
     const VIEWPORT_WIDTH: u16 = 80;
@@ -420,9 +420,9 @@ mod tests {
     const INNER_X: u16 = CENTERED_X + 1;
     const TITLE_Y: u16 = CENTERED_Y + 1;
     const CONTENT_Y: u16 = TITLE_Y + 1;
-    const CONTENT_WIDTH: u16 = FIXED_WIDTH - BORDER_SIZE;
+    const CONTENT_WIDTH: u16 = FIXED_WIDTH - TEST_BORDER_SIZE;
     const CONTENT_HEIGHT: u16 = 6;
-    const BUTTON_ROW_Y: u16 = CENTERED_Y + FIXED_HEIGHT - BORDER_SIZE;
+    const BUTTON_ROW_Y: u16 = CENTERED_Y + FIXED_HEIGHT - TEST_BORDER_SIZE;
     const FIRST_BUTTON_INDEX: usize = 0;
     const SECOND_BUTTON_INDEX: usize = 1;
     const DIM_CHECK_X: u16 = 0;

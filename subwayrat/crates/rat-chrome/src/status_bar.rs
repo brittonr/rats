@@ -7,7 +7,7 @@
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 const STATUS_BAR_HEIGHT: u16 = 1;
@@ -155,6 +155,7 @@ mod tests {
     use super::*;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
+    use ratatui::style::Color;
 
     const AREA_X: u16 = 0;
     const AREA_Y: u16 = 0;
