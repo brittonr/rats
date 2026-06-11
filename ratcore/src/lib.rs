@@ -11,5 +11,6 @@ pub mod caldate;
 pub mod fuzzy;
 pub mod inline;
 pub mod leaderkey;
+pub mod query;
 pub mod tree;
 pub mod viewport;
