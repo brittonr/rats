@@ -69,13 +69,13 @@
 
 ## 9. Split Pane
 
-- [ ] 9.1 Define `DividerPos` enum (Ratio, FromStart, FromEnd)
-- [ ] 9.2 Define `SplitPaneModel` struct (divider pos, orientation, min_first, min_second)
-- [ ] 9.3 Implement divider position computation — convert all DividerPos variants to absolute cell offsets, apply min constraints
-- [ ] 9.4 Implement move_divider(delta) with clamping
-- [ ] 9.5 Define `SplitPaneStyle` struct with builder (divider character, divider style)
-- [ ] 9.6 Implement split pane render function — divider line, Clear not needed, return SplitRegions { first, second }
-- [ ] 9.7 Tests: ratio computation, fixed from start/end, min size clamping, both minimums conflict, move clamped
+- [x] 9.1 Define `DividerPos` enum (Ratio, FromStart, FromEnd)
+- [x] 9.2 Define `SplitPaneModel` struct (divider pos, orientation, min_first, min_second)
+- [x] 9.3 Implement divider position computation — convert all DividerPos variants to absolute cell offsets, apply min constraints
+- [x] 9.4 Implement move_divider(delta) with clamping
+- [x] 9.5 Define `SplitPaneStyle` struct with builder (divider character, divider style)
+- [x] 9.6 Implement split pane render function — divider line, Clear not needed, return SplitRegions { first, second }
+- [x] 9.7 Tests: ratio computation, fixed from start/end, min size clamping, both minimums conflict, move clamped
 
 ## 10. Dialog Frame
 

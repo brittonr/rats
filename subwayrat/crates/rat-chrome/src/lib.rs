@@ -38,6 +38,7 @@ pub mod context_menu;
 pub mod menu_bar;
 pub mod menu_item;
 pub mod overlay;
+pub mod split_pane;
 pub mod status_bar;
 pub mod title_bar;
 pub mod toolbar;
@@ -60,6 +61,10 @@ pub use menu_item::{MenuItem, MenuNav};
 pub use overlay::{
     OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, compute_overlay_layout,
     overlay_frame,
+};
+pub use split_pane::{
+    DividerPos, SplitOrientation, SplitPaneModel, SplitPaneStyle, SplitRegions,
+    compute_split_regions, render_split_pane,
 };
 pub use status_bar::{StatusBar, StatusBarLayout, compute_status_bar_layout, render_status_bar};
 pub use title_bar::{
