@@ -52,12 +52,12 @@
 
 ## 7. Breadcrumb
 
-- [ ] 7.1 Define `BreadcrumbModel` struct (segments vec, active index, separator char)
-- [ ] 7.2 Implement navigation (move_left, move_right, clamped), select returns (index, label)
-- [ ] 7.3 Implement left-truncation logic (drop leading segments, prepend ellipsis when total exceeds width)
-- [ ] 7.4 Define `BreadcrumbStyle` struct with builder methods
-- [ ] 7.5 Implement breadcrumb render function — segments with separators, active segment highlight, truncation
-- [ ] 7.6 Tests: truncation from left, single oversized segment, navigation clamping, select return value
+- [x] 7.1 Define `BreadcrumbModel` struct (segments vec, active index, separator char)
+- [x] 7.2 Implement navigation (move_left, move_right, clamped), select returns (index, label)
+- [x] 7.3 Implement left-truncation logic (drop leading segments, prepend ellipsis when total exceeds width)
+- [x] 7.4 Define `BreadcrumbStyle` struct with builder methods
+- [x] 7.5 Implement breadcrumb render function — segments with separators, active segment highlight, truncation
+- [x] 7.6 Tests: truncation from left, single oversized segment, navigation clamping, select return value
 
 ## 8. Tooltip
 

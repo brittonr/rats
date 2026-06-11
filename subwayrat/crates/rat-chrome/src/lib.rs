@@ -33,6 +33,7 @@
 //! Deferred for follow-up changes: animation, hit testing, and broader popup
 //! refactors.
 
+pub mod breadcrumb;
 pub mod context_menu;
 pub mod menu_bar;
 pub mod menu_item;
@@ -41,6 +42,10 @@ pub mod status_bar;
 pub mod title_bar;
 pub mod toolbar;
 
+pub use breadcrumb::{
+    BreadcrumbLayout, BreadcrumbModel, BreadcrumbSegmentLayout, BreadcrumbStyle,
+    compute_breadcrumb_layout, render_breadcrumb,
+};
 pub use context_menu::{
     ContextMenuAnchor, ContextMenuModel, compute_context_menu_area, render_context_menu,
     render_context_menu_with_min_width,
