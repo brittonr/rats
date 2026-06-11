@@ -8,6 +8,7 @@
 
 pub mod action_registry;
 pub mod caldate;
+pub mod docking;
 pub mod focus;
 pub mod fuzzy;
 pub mod inline;
