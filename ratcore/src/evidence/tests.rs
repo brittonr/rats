@@ -1,0 +1,181 @@
+use super::*;
+
+const TARGET_EDITOR: &str = "editor";
+const TARGET_TREE: &str = "tree";
+const ACTION_SAVE: &str = "save";
+const ACTION_DISABLED: &str = "disabled";
+const SNAPSHOT_RENDER: &str = "render";
+
+#[derive(Clone)]
+struct DemoTarget {
+    focus: String,
+    text: String,
+    width: u16,
+    height: u16,
+}
+
+impl DemoTarget {
+    fn new() -> Self {
+        Self {
+            focus: TARGET_EDITOR.to_string(),
+            text: String::new(),
+            width: 10,
+            height: 4,
+        }
+    }
+}
+
+impl ReplayTarget for DemoTarget {
+    fn focus_targets(&self) -> std::collections::BTreeSet<String> {
+        [TARGET_EDITOR.to_string(), TARGET_TREE.to_string()]
+            .into_iter()
+            .collect()
+    }
+
+    fn focused_target(&self) -> Option<String> {
+        Some(self.focus.clone())
+    }
+
+    fn bounds(&self) -> (u16, u16) {
+        (self.width, self.height)
+    }
+
+    fn action_enabled(&self, action_id: &str) -> bool {
+        action_id == ACTION_SAVE
+    }
+
+    fn apply_event(&mut self, event: &ReplayEvent) {
+        match event {
+            ReplayEvent::Text { value, .. } => self.text.push_str(value),
+            ReplayEvent::Key { key, .. } if key == "Tab" => self.focus = TARGET_TREE.to_string(),
+            ReplayEvent::Resize { width, height } => {
+                self.width = *width;
+                self.height = *height;
+            }
+            ReplayEvent::Command { action_id } if action_id == ACTION_SAVE => {
+                self.text.push('!');
+            }
+            _ => {}
+        }
+    }
+
+    fn snapshot_state(&self) -> std::collections::BTreeMap<String, String> {
+        std::collections::BTreeMap::from([
+            ("focus".to_string(), self.focus.clone()),
+            ("text".to_string(), self.text.clone()),
+            (
+                "size".to_string(),
+                format!("{}x{}", self.width, self.height),
+            ),
+        ])
+    }
+
+    fn snapshot_bytes(&self, label: &str) -> Option<Vec<u8>> {
+        (label == SNAPSHOT_RENDER).then(|| format!("render:{}", self.text).into_bytes())
+    }
+}
+
+#[test]
+fn replays_valid_script_and_hashes_snapshots() {
+    let mut target = DemoTarget::new();
+    let expected_render = blake3_hex(b"render:hi!");
+    let script = ReplayScript::new(ReplayMetadata::new("case", "case", "demo"))
+        .with_event(ReplayEvent::Text {
+            target: TARGET_EDITOR.to_string(),
+            value: "hi".to_string(),
+        })
+        .with_event(ReplayEvent::Command {
+            action_id: ACTION_SAVE.to_string(),
+        })
+        .with_assertion(ReplayAssertion::new("text", "hi!"))
+        .with_snapshot(ReplaySnapshotExpectation::new(
+            SNAPSHOT_RENDER,
+            expected_render,
+        ));
+
+    let outcome = run_replay(&script, &mut target);
+
+    assert!(outcome.is_success());
+    assert_eq!(outcome.state.get("text"), Some(&"hi!".to_string()));
+    assert_eq!(outcome.snapshots.len(), 2);
+}
+
+#[test]
+fn rejects_malformed_script_before_mutation() {
+    let mut target = DemoTarget::new();
+    let script = ReplayScript::new(ReplayMetadata::new("bad", "", "demo"))
+        .with_event(ReplayEvent::Unsupported {
+            kind: "browser-pointer".to_string(),
+        })
+        .with_event(ReplayEvent::Text {
+            target: TARGET_EDITOR.to_string(),
+            value: String::new(),
+        });
+
+    let outcome = run_replay(&script, &mut target);
+
+    assert_eq!(outcome.issues.len(), 3);
+    assert_eq!(outcome.state.get("text"), Some(&String::new()));
+}
+
+#[test]
+fn reports_stale_focus_disabled_action_and_bounds() {
+    let mut target = DemoTarget::new();
+    let script = ReplayScript::new(ReplayMetadata::new("bad", "bad", "demo"))
+        .with_event(ReplayEvent::Key {
+            target: TARGET_TREE.to_string(),
+            key: "Enter".to_string(),
+        })
+        .with_event(ReplayEvent::Command {
+            action_id: ACTION_DISABLED.to_string(),
+        })
+        .with_event(ReplayEvent::Mouse {
+            target: TARGET_EDITOR.to_string(),
+            x: 99,
+            y: 99,
+        });
+
+    let outcome = run_replay(&script, &mut target);
+
+    assert!(
+        outcome
+            .issues
+            .iter()
+            .any(|issue| issue.code == ReplayIssueCode::StaleFocus)
+    );
+    assert!(
+        outcome
+            .issues
+            .iter()
+            .any(|issue| issue.code == ReplayIssueCode::DisabledAction)
+    );
+    assert!(
+        outcome
+            .issues
+            .iter()
+            .any(|issue| issue.code == ReplayIssueCode::OutOfBoundsMouse)
+    );
+}
+
+#[test]
+fn reports_assertion_and_snapshot_mismatch() {
+    let mut target = DemoTarget::new();
+    let script = ReplayScript::new(ReplayMetadata::new("bad", "bad", "demo"))
+        .with_assertion(ReplayAssertion::new("text", "expected"))
+        .with_snapshot(ReplaySnapshotExpectation::new("state", "not-a-hash"));
+
+    let outcome = run_replay(&script, &mut target);
+
+    assert!(
+        outcome
+            .issues
+            .iter()
+            .any(|issue| issue.code == ReplayIssueCode::AssertionMismatch)
+    );
+    assert!(
+        outcome
+            .issues
+            .iter()
+            .any(|issue| issue.code == ReplayIssueCode::SnapshotMismatch)
+    );
+}
