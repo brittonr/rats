@@ -557,9 +557,10 @@ pub struct ShortcutHelpEntryProjection {
 /// Builds a deterministic action registry snapshot.
 #[must_use]
 pub fn build_registry(actions: Vec<ActionDescriptor>) -> ActionRegistryBuild {
+    let action_count = actions.len();
     let duplicate_ids = duplicate_ids(&actions);
-    let mut issues = Vec::new();
-    let mut valid_actions = Vec::new();
+    let mut issues = Vec::with_capacity(action_count);
+    let mut valid_actions = Vec::with_capacity(action_count);
 
     for action in actions {
         let mut action_issues = validate_descriptor(&action);
@@ -725,15 +726,17 @@ fn shortcut_conflicts(
             .push(action.id.clone());
     }
 
-    let mut issues = Vec::new();
-    let mut blocked = std::collections::BTreeMap::new();
-    for (shortcut, action_ids) in by_shortcut {
-        if action_ids.len() <= 1 {
-            continue;
-        }
-        for action_id in &action_ids {
-            blocked.insert(action_id.clone(), BLOCKED_CONFLICT_REASON.to_string());
-        }
+    let conflicts: Vec<(ShortcutConflictKey, Vec<String>)> = by_shortcut
+        .into_iter()
+        .filter(|(_shortcut, action_ids)| action_ids.len() > 1)
+        .collect();
+    let blocked = conflicts
+        .iter()
+        .flat_map(|(_shortcut, action_ids)| action_ids.iter())
+        .map(|action_id| (action_id.clone(), BLOCKED_CONFLICT_REASON.to_string()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut issues = Vec::with_capacity(conflicts.len());
+    for (shortcut, action_ids) in conflicts {
         issues.push(ActionRegistryIssue::multi_action_issue(
             ActionRegistryIssueCode::ShortcutConflict,
             action_ids,

@@ -506,7 +506,11 @@ impl DockLayout {
     pub fn project_regions(&self, area: DockRect) -> std::collections::BTreeMap<PanelId, DockRect> {
         let mut regions = std::collections::BTreeMap::new();
         self.root.project_regions(area, &mut regions);
+        let floating_region_bound = regions.len().saturating_add(self.floating.len());
         for floating in &self.floating {
+            if regions.len() >= floating_region_bound {
+                break;
+            }
             regions.insert(floating.panel.clone(), floating.rect);
         }
         regions

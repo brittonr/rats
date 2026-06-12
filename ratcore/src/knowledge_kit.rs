@@ -372,7 +372,7 @@ fn document_id_set(documents: &[KnowledgeDocument]) -> std::collections::BTreeSe
 
 fn duplicate_document_issues(documents: &[KnowledgeDocument]) -> Vec<KnowledgeIssue> {
     let mut seen = std::collections::BTreeSet::new();
-    let mut issues = Vec::new();
+    let mut issues = Vec::with_capacity(documents.len());
     for document in documents {
         if !seen.insert(document.id.clone()) {
             issues.push(KnowledgeIssue::new(

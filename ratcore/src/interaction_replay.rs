@@ -17,6 +17,7 @@ const FIELD_EVENT_TEXT: &str = "event.text";
 const FIELD_MOUSE_BOUNDS: &str = "event.mouse";
 const FIELD_ACTION: &str = "event.action";
 const FIELD_ASSERTION: &str = "assertion";
+const STATE_ENTRY_SEPARATOR_BYTES: usize = 2;
 
 /// Logical input event in a renderer-neutral replay script.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -312,7 +313,8 @@ pub fn blake3_hex(bytes: &[u8]) -> String {
 }
 
 fn validate_script(script: &ReplayScript) -> Vec<ReplayIssue> {
-    let mut issues = Vec::new();
+    let issue_bound = script.events.len().saturating_add(1);
+    let mut issues = Vec::with_capacity(issue_bound);
     if script.metadata.name.trim().is_empty() {
         issues.push(ReplayIssue::new(
             ReplayIssueCode::MissingMetadata,
@@ -405,7 +407,7 @@ fn validate_assertions(
     assertions: &[ReplayAssertion],
     state: &std::collections::BTreeMap<String, String>,
 ) -> Vec<ReplayIssue> {
-    let mut issues = Vec::new();
+    let mut issues = Vec::with_capacity(assertions.len());
     for assertion in assertions {
         if state.get(&assertion.key) != Some(&assertion.expected) {
             issues.push(ReplayIssue::new(
@@ -426,7 +428,9 @@ fn snapshot_hashes<T: ReplayTarget>(
     target: &T,
     state_hash: &str,
 ) -> Vec<ReplaySnapshotExpectation> {
-    let mut snapshots = vec![ReplaySnapshotExpectation::new("state", state_hash)];
+    let snapshot_bound = script.snapshots.len().saturating_add(1);
+    let mut snapshots = Vec::with_capacity(snapshot_bound);
+    snapshots.push(ReplaySnapshotExpectation::new("state", state_hash));
     for expectation in &script.snapshots {
         if expectation.label == "state" {
             continue;
@@ -445,7 +449,7 @@ fn validate_snapshots(
     expected: &[ReplaySnapshotExpectation],
     actual: &[ReplaySnapshotExpectation],
 ) -> Vec<ReplayIssue> {
-    let mut issues = Vec::new();
+    let mut issues = Vec::with_capacity(expected.len());
     for expectation in expected {
         let actual_hash = actual
             .iter()
@@ -463,7 +467,15 @@ fn validate_snapshots(
 }
 
 fn state_snapshot_hash(state: &std::collections::BTreeMap<String, String>) -> String {
-    let mut bytes = Vec::new();
+    let byte_capacity_bytes = state
+        .iter()
+        .map(|(key, value)| {
+            key.len()
+                .saturating_add(value.len())
+                .saturating_add(STATE_ENTRY_SEPARATOR_BYTES)
+        })
+        .sum();
+    let mut bytes = Vec::with_capacity(byte_capacity_bytes);
     for (key, value) in state {
         bytes.extend_from_slice(key.as_bytes());
         bytes.push(b'=');

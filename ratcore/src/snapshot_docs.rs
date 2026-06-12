@@ -216,7 +216,7 @@ pub fn validate_snapshot_manifest(
         .iter()
         .map(|artifact| (artifact.path.clone(), artifact.bytes.as_slice()))
         .collect::<std::collections::BTreeMap<_, _>>();
-    let mut issues = Vec::new();
+    let mut issues = Vec::with_capacity(entries.len());
     let mut ids = std::collections::BTreeSet::new();
     for entry in entries {
         let identity = format!("{}:{}", entry.fixture_id, entry.renderer);

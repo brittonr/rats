@@ -475,7 +475,7 @@ pub fn evaluate_records<R: QueryRecord>(
     records: &[R],
 ) -> Result<QueryEvaluation, QueryError> {
     validate_query(schema, query)?;
-    let mut rows = Vec::new();
+    let mut rows = Vec::with_capacity(records.len());
     for (index, record) in records.iter().enumerate() {
         if !predicate_matches(record, &query.predicate) {
             continue;
@@ -820,20 +820,20 @@ fn collect_facets<R: QueryRecord>(
     records: &[R],
     facet_fields: &[String],
 ) -> std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>> {
-    let mut facets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>> =
-        std::collections::BTreeMap::new();
-    for field in facet_fields {
-        let mut counts = std::collections::BTreeMap::new();
-        for row in rows {
-            if let Some(value) = records[row.index].get_value(field) {
-                for facet_value in value.facet_values() {
-                    *counts.entry(facet_value).or_insert(0) += 1;
+    facet_fields
+        .iter()
+        .map(|field| {
+            let mut counts = std::collections::BTreeMap::new();
+            for row in rows {
+                if let Some(value) = records[row.index].get_value(field) {
+                    for facet_value in value.facet_values() {
+                        *counts.entry(facet_value).or_insert(0) += 1;
+                    }
                 }
             }
-        }
-        facets.insert(field.clone(), counts);
-    }
-    facets
+            (field.clone(), counts)
+        })
+        .collect()
 }
 
 #[cfg(test)]

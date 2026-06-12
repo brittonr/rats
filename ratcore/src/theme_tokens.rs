@@ -83,7 +83,7 @@ pub fn validate_generated_themes() -> ThemeValidationReport {
 pub fn validate_theme_presets(
     presets: &[crate::generated_theme_tokens::GeneratedThemePreset],
 ) -> ThemeValidationReport {
-    let mut issues = Vec::new();
+    let mut issues = Vec::with_capacity(presets.len());
     let mut variants = std::collections::BTreeSet::new();
     for preset in presets {
         if !variants.insert(preset.variant) {
@@ -129,7 +129,11 @@ fn token_issues(preset: &crate::generated_theme_tokens::GeneratedThemePreset) ->
         .iter()
         .map(|color| color.role)
         .collect::<std::collections::BTreeSet<_>>();
-    let mut issues = Vec::new();
+    let issue_bound = REQUIRED_ROLES
+        .len()
+        .saturating_add(preset.colors.len())
+        .saturating_add(1);
+    let mut issues = Vec::with_capacity(issue_bound);
     for required in REQUIRED_ROLES {
         if !roles.contains(required) {
             issues.push(ThemeIssue::new(

@@ -299,7 +299,7 @@ pub fn fixtures_for_renderer(
 }
 
 fn fixture_issues(fixtures: &[ShowcaseFixture]) -> Vec<FixtureIssue> {
-    let mut issues = Vec::new();
+    let mut issues = Vec::with_capacity(fixtures.len());
     let mut ids = std::collections::BTreeSet::new();
     for fixture in fixtures {
         if !ids.insert(fixture.id.clone()) {
@@ -315,7 +315,12 @@ fn fixture_issues(fixtures: &[ShowcaseFixture]) -> Vec<FixtureIssue> {
 }
 
 fn single_fixture_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
-    let mut issues = Vec::new();
+    let issue_bound = fixture
+        .states
+        .len()
+        .saturating_add(fixture.renderers.len())
+        .saturating_add(1);
+    let mut issues = Vec::with_capacity(issue_bound);
     if fixture.id.trim().is_empty() || fixture.title.trim().is_empty() {
         issues.push(FixtureIssue::new(
             FixtureIssueCode::MalformedFixture,
@@ -354,7 +359,8 @@ fn single_fixture_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
 }
 
 fn renderer_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
-    let mut issues = Vec::new();
+    let issue_bound = fixture.renderers.len().saturating_add(1);
+    let mut issues = Vec::with_capacity(issue_bound);
     if fixture.renderers.is_empty() {
         issues.push(FixtureIssue::new(
             FixtureIssueCode::UnsupportedRenderer,
