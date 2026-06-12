@@ -5,13 +5,6 @@
 //! pure data plumbing; renderer crates own ratatui drawing and applications own
 //! project data, editor buffers, diagnostics, previews, and task output.
 
-use std::collections::BTreeMap;
-
-use crate::action_registry::{
-    ActionDescriptor, ActionRegistryBuild, CommandPaletteItemProjection, KeymapBindingProjection,
-    LeaderEntryProjection, MenuItemProjection, build_registry,
-};
-
 const DEFAULT_WIDTH: u16 = 120;
 const DEFAULT_HEIGHT: u16 = 40;
 const NAVIGATION_WIDTH: u16 = 28;
@@ -177,15 +170,15 @@ impl IdeIssue {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdeCommandSurfaces {
     /// Keymap bindings.
-    pub keymap: Vec<KeymapBindingProjection>,
+    pub keymap: Vec<crate::action_registry::KeymapBindingProjection>,
     /// Leader-key entries.
-    pub leader: Vec<LeaderEntryProjection>,
+    pub leader: Vec<crate::action_registry::LeaderEntryProjection>,
     /// Command palette entries.
-    pub palette: Vec<CommandPaletteItemProjection>,
+    pub palette: Vec<crate::action_registry::CommandPaletteItemProjection>,
     /// Menu entries.
-    pub menu: Vec<MenuItemProjection>,
+    pub menu: Vec<crate::action_registry::MenuItemProjection>,
     /// Shortcut help labels by action ID.
-    pub help: BTreeMap<String, String>,
+    pub help: std::collections::BTreeMap<String, String>,
 }
 
 /// Validated shell model.
@@ -212,10 +205,10 @@ impl IdeShellModel {
 pub fn build_ide_shell(
     config: &IdeShellConfig,
     adapters: &IdeAdapterSet,
-    actions: Vec<ActionDescriptor>,
+    actions: Vec<crate::action_registry::ActionDescriptor>,
 ) -> IdeShellModel {
     let regions = compute_ide_regions(config);
-    let registry = build_registry(actions);
+    let registry = crate::action_registry::build_registry(actions);
     let mut issues = validate_ide_shell(config, adapters, &regions);
     issues.extend(registry_issues(&registry));
     let commands = command_surfaces(&registry);
@@ -229,7 +222,11 @@ pub fn build_ide_shell(
 /// Computes stable shell regions for a viewport.
 #[must_use]
 pub fn compute_ide_regions(config: &IdeShellConfig) -> IdeShellRegions {
-    let usable_height = config.height.saturating_sub(COMMAND_HEIGHT + STATUS_HEIGHT);
+    let chrome_height = COMMAND_HEIGHT.saturating_add(STATUS_HEIGHT);
+    assert!(chrome_height >= COMMAND_HEIGHT);
+    assert!(chrome_height >= STATUS_HEIGHT);
+
+    let usable_height = config.height.saturating_sub(chrome_height);
     let navigation_width = if config.navigation_visible {
         NAVIGATION_WIDTH.min(config.width)
     } else {
@@ -306,7 +303,7 @@ fn adapter_issues(adapters: &IdeAdapterSet) -> Vec<IdeIssue> {
     .collect()
 }
 
-fn registry_issues(registry: &ActionRegistryBuild) -> Vec<IdeIssue> {
+fn registry_issues(registry: &crate::action_registry::ActionRegistryBuild) -> Vec<IdeIssue> {
     registry
         .issues
         .iter()
@@ -320,7 +317,7 @@ fn registry_issues(registry: &ActionRegistryBuild) -> Vec<IdeIssue> {
         .collect()
 }
 
-fn command_surfaces(registry: &ActionRegistryBuild) -> IdeCommandSurfaces {
+fn command_surfaces(registry: &crate::action_registry::ActionRegistryBuild) -> IdeCommandSurfaces {
     let keymap = registry.snapshot.keymap_bindings();
     let help = keymap
         .iter()
@@ -347,7 +344,6 @@ fn shortcut_label(modifiers: &[String], key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action_registry::{ActionShortcut, ActionSource};
 
     const ACTION_OPEN: &str = "file.open";
     const ACTION_SAVE: &str = "file.save";
@@ -424,10 +420,17 @@ mod tests {
         assert_issue(&model, IdeIssueCode::ActionRegistryIssue);
     }
 
-    fn default_action(id: &str, label: &str) -> ActionDescriptor {
-        ActionDescriptor::new(id, label, ActionSource::new("builtin"))
-            .with_category("file")
-            .with_shortcut(ActionShortcut::global("s", vec!["Ctrl".to_string()]))
+    fn default_action(id: &str, label: &str) -> crate::action_registry::ActionDescriptor {
+        crate::action_registry::ActionDescriptor::new(
+            id,
+            label,
+            crate::action_registry::ActionSource::new("builtin"),
+        )
+        .with_category("file")
+        .with_shortcut(crate::action_registry::ActionShortcut::global(
+            "s",
+            vec!["Ctrl".to_string()],
+        ))
     }
 
     fn assert_issue(model: &IdeShellModel, code: IdeIssueCode) {
