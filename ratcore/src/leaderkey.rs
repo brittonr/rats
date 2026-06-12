@@ -51,8 +51,6 @@
 //! assert_eq!(menu.handle_char('s'), Some(LeaderAction::Action(Act::Save)));
 //! ```
 
-use std::collections::{HashMap, HashSet};
-
 // ═══════════════════════════════════════════════════════════════════
 // Priority constants
 // ═══════════════════════════════════════════════════════════════════
@@ -134,7 +132,7 @@ pub trait MenuContributor<A> {
 }
 
 /// Set of `(key, placement)` pairs to exclude from the built menu.
-pub type HiddenSet = HashSet<(char, MenuPlacement)>;
+pub type HiddenSet = std::collections::HashSet<(char, MenuPlacement)>;
 
 // ═══════════════════════════════════════════════════════════════════
 // Conflicts
@@ -329,7 +327,7 @@ pub type BuildResult<A> = (LeaderMenu<A>, Vec<Conflict>);
 
 type GroupedMenuItems<A> = (
     Vec<MenuContribution<A>>,
-    HashMap<String, Vec<MenuContribution<A>>>,
+    std::collections::HashMap<String, Vec<MenuContribution<A>>>,
 );
 
 /// Build a leader menu from contributors.
@@ -346,12 +344,12 @@ pub fn build<A: Clone>(
 }
 
 fn group_contributions<A>(
-    seen: HashMap<(char, MenuPlacement), MenuContribution<A>>,
+    seen: std::collections::HashMap<(char, MenuPlacement), MenuContribution<A>>,
 ) -> GroupedMenuItems<A> {
     let grouped_item_count = seen.len();
     let mut root_items = Vec::with_capacity(grouped_item_count);
-    let mut submenu_items: HashMap<String, Vec<MenuContribution<A>>> =
-        HashMap::with_capacity(grouped_item_count);
+    let mut submenu_items: std::collections::HashMap<String, Vec<MenuContribution<A>>> =
+        std::collections::HashMap::with_capacity(grouped_item_count);
 
     for ((_, placement), item) in seen {
         match placement {
@@ -379,7 +377,7 @@ fn menu_items_from_contributions<A>(items: Vec<MenuContribution<A>>) -> Vec<Lead
 }
 
 fn build_submenus<A>(
-    submenu_items: HashMap<String, Vec<MenuContribution<A>>>,
+    submenu_items: std::collections::HashMap<String, Vec<MenuContribution<A>>>,
 ) -> Vec<LeaderMenuDef<A>> {
     let mut submenus = Vec::with_capacity(submenu_items.len());
     for (name, mut items) in submenu_items {
@@ -411,8 +409,8 @@ pub fn build_from_items<A: Clone>(
     debug_assert!(all_items.len() <= contribution_count);
 
     // Deduplicate by (key, placement) — last writer wins.
-    let mut seen: HashMap<(char, MenuPlacement), MenuContribution<A>> =
-        HashMap::with_capacity(contribution_count);
+    let mut seen: std::collections::HashMap<(char, MenuPlacement), MenuContribution<A>> =
+        std::collections::HashMap::with_capacity(contribution_count);
     for item in all_items {
         let slot = (item.key, item.placement.clone());
         if let Some(existing) = seen.get(&slot) {
@@ -501,7 +499,7 @@ mod tests {
     }
 
     fn empty_hidden() -> HiddenSet {
-        HashSet::new()
+        std::collections::HashSet::new()
     }
 
     // -- state machine tests --
@@ -687,7 +685,7 @@ mod tests {
                 contrib('b', "hide", LeaderAction::Action(Act::Open)),
             ],
         };
-        let mut hidden = HashSet::new();
+        let mut hidden = std::collections::HashSet::new();
         hidden.insert(('b', MenuPlacement::Root));
         let (menu, _) = build(&[&c], &hidden);
         assert_eq!(menu.root_def().items.len(), 1);

@@ -4,8 +4,6 @@
 //! Renderer-specific showcases can project the same fixture data into their own
 //! presentation shells and report unsupported capabilities explicitly.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 const SUPPORTED_FAMILIES: &[&str] = &[
     "action-registry",
     "chrome",
@@ -302,7 +300,7 @@ pub fn fixtures_for_renderer(
 
 fn fixture_issues(fixtures: &[ShowcaseFixture]) -> Vec<FixtureIssue> {
     let mut issues = Vec::new();
-    let mut ids = BTreeSet::new();
+    let mut ids = std::collections::BTreeSet::new();
     for fixture in fixtures {
         if !ids.insert(fixture.id.clone()) {
             issues.push(FixtureIssue::new(
@@ -364,7 +362,7 @@ fn renderer_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
             "fixture must declare renderer support",
         ));
     }
-    let mut seen = BTreeSet::new();
+    let mut seen = std::collections::BTreeSet::new();
     for support in &fixture.renderers {
         if !seen.insert(support.renderer) {
             issues.push(FixtureIssue::new(
@@ -396,7 +394,7 @@ fn coverage_entry(fixture: &ShowcaseFixture) -> FixtureCoverageEntry {
         .renderers
         .iter()
         .map(|entry| (entry.renderer, entry))
-        .collect::<BTreeMap<_, _>>();
+        .collect::<std::collections::BTreeMap<_, _>>();
     let tui = support
         .get(&ShowcaseRenderer::Subwayrat)
         .is_some_and(|entry| entry.supported);
@@ -416,7 +414,9 @@ fn coverage_entry(fixture: &ShowcaseFixture) -> FixtureCoverageEntry {
     }
 }
 
-fn coverage_gaps(support: &BTreeMap<ShowcaseRenderer, &RendererSupport>) -> Vec<String> {
+fn coverage_gaps(
+    support: &std::collections::BTreeMap<ShowcaseRenderer, &RendererSupport>,
+) -> Vec<String> {
     [ShowcaseRenderer::Subwayrat, ShowcaseRenderer::Meteorite]
         .into_iter()
         .filter_map(|renderer| match support.get(&renderer) {

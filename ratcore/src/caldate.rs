@@ -3,8 +3,6 @@
 //! Zero-dependency date helpers: weekday calculation, leap year handling,
 //! and day or month arithmetic with clamping.
 
-use std::fmt;
-
 const DAYS_PER_WEEK: i32 = 7;
 const WEEKDAY_MONDAY_OFFSET: i32 = 6;
 const LEAP_YEAR_DIVISOR: i32 = 4;
@@ -228,8 +226,8 @@ impl CalDate {
     }
 }
 
-impl fmt::Display for CalDate {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl std::fmt::Display for CalDate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
     }
 }

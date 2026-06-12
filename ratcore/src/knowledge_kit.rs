@@ -5,8 +5,6 @@
 //! deterministic validation only; applications remain responsible for storage,
 //! commits, indexing, and filesystem writes.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 const PANEL_OUTLINE: &str = "outline";
 const PANEL_CAPTURE: &str = "capture";
 const PANEL_TAGS: &str = "tags";
@@ -284,17 +282,17 @@ pub struct KnowledgePanels {
     /// Capture target labels that are writable.
     pub capture_targets: Vec<String>,
     /// Tag labels mapped to document IDs.
-    pub tags: BTreeMap<String, Vec<String>>,
+    pub tags: std::collections::BTreeMap<String, Vec<String>>,
     /// Backlink target IDs mapped to source IDs.
-    pub backlinks: BTreeMap<String, Vec<String>>,
+    pub backlinks: std::collections::BTreeMap<String, Vec<String>>,
     /// Agenda item labels.
     pub agenda: Vec<String>,
     /// Markdown preview bodies by document ID.
-    pub markdown: BTreeMap<String, String>,
+    pub markdown: std::collections::BTreeMap<String, String>,
     /// Search records by document ID.
-    pub search: BTreeMap<String, String>,
+    pub search: std::collections::BTreeMap<String, String>,
     /// Graph adjacency by source ID.
-    pub graph: BTreeMap<String, Vec<String>>,
+    pub graph: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 impl KnowledgePanels {
@@ -365,7 +363,7 @@ fn validate_workspace(input: &KnowledgeWorkspaceInput) -> Vec<KnowledgeIssue> {
     issues
 }
 
-fn document_id_set(documents: &[KnowledgeDocument]) -> BTreeSet<String> {
+fn document_id_set(documents: &[KnowledgeDocument]) -> std::collections::BTreeSet<String> {
     documents
         .iter()
         .map(|document| document.id.clone())
@@ -373,7 +371,7 @@ fn document_id_set(documents: &[KnowledgeDocument]) -> BTreeSet<String> {
 }
 
 fn duplicate_document_issues(documents: &[KnowledgeDocument]) -> Vec<KnowledgeIssue> {
-    let mut seen = BTreeSet::new();
+    let mut seen = std::collections::BTreeSet::new();
     let mut issues = Vec::new();
     for document in documents {
         if !seen.insert(document.id.clone()) {
@@ -389,7 +387,7 @@ fn duplicate_document_issues(documents: &[KnowledgeDocument]) -> Vec<KnowledgeIs
 
 fn heading_issues(
     headings: &[KnowledgeHeading],
-    document_ids: &BTreeSet<String>,
+    document_ids: &std::collections::BTreeSet<String>,
 ) -> Vec<KnowledgeIssue> {
     headings
         .iter()
@@ -408,7 +406,10 @@ fn heading_issues(
         .collect()
 }
 
-fn tag_issues(tags: &[KnowledgeTag], document_ids: &BTreeSet<String>) -> Vec<KnowledgeIssue> {
+fn tag_issues(
+    tags: &[KnowledgeTag],
+    document_ids: &std::collections::BTreeSet<String>,
+) -> Vec<KnowledgeIssue> {
     tags.iter()
         .filter(|tag| {
             !tag.label.starts_with(TAG_PREFIX) || !document_ids.contains(&tag.document_id)
@@ -425,7 +426,7 @@ fn tag_issues(tags: &[KnowledgeTag], document_ids: &BTreeSet<String>) -> Vec<Kno
 
 fn backlink_issues(
     backlinks: &[KnowledgeBacklink],
-    document_ids: &BTreeSet<String>,
+    document_ids: &std::collections::BTreeSet<String>,
 ) -> Vec<KnowledgeIssue> {
     backlinks
         .iter()
@@ -444,7 +445,7 @@ fn backlink_issues(
 
 fn agenda_issues(
     agenda: &[KnowledgeAgendaItem],
-    document_ids: &BTreeSet<String>,
+    document_ids: &std::collections::BTreeSet<String>,
 ) -> Vec<KnowledgeIssue> {
     agenda
         .iter()
@@ -485,7 +486,7 @@ fn build_panels(input: &KnowledgeWorkspaceInput) -> KnowledgePanels {
         .documents
         .iter()
         .map(|document| (document.id.clone(), document.title.clone()))
-        .collect::<BTreeMap<_, _>>();
+        .collect::<std::collections::BTreeMap<_, _>>();
     KnowledgePanels {
         outline: input
             .headings
@@ -537,11 +538,12 @@ fn build_panels(input: &KnowledgeWorkspaceInput) -> KnowledgePanels {
     }
 }
 
-fn group_pairs<I>(pairs: I) -> BTreeMap<String, Vec<String>>
+fn group_pairs<I>(pairs: I) -> std::collections::BTreeMap<String, Vec<String>>
 where
     I: IntoIterator<Item = (String, String)>,
 {
-    let mut grouped: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut grouped: std::collections::BTreeMap<String, Vec<String>> =
+        std::collections::BTreeMap::new();
     for (key, value) in pairs {
         grouped.entry(key).or_default().push(value);
     }

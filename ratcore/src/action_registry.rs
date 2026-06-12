@@ -32,8 +32,6 @@
 //! feed the resulting snapshot into each renderer projection instead of copying
 //! labels, shortcuts, and enablement decisions by hand.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 const DEFAULT_CATEGORY: &str = "general";
 const DEFAULT_SHORTCUT_SCOPE: &str = "global";
 const DISPLAY_SEPARATOR: &str = "+";
@@ -314,7 +312,7 @@ impl ActionRegistryBuild {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionRegistrySnapshot {
     actions: Vec<ActionDescriptor>,
-    blocked_reasons: BTreeMap<String, String>,
+    blocked_reasons: std::collections::BTreeMap<String, String>,
 }
 
 impl ActionRegistrySnapshot {
@@ -429,7 +427,8 @@ impl ActionRegistrySnapshot {
     /// Projects shortcut help entries grouped by category.
     #[must_use]
     pub fn shortcut_help_sections(&self) -> Vec<ShortcutHelpSectionProjection> {
-        let mut grouped: BTreeMap<String, Vec<ShortcutHelpEntryProjection>> = BTreeMap::new();
+        let mut grouped: std::collections::BTreeMap<String, Vec<ShortcutHelpEntryProjection>> =
+            std::collections::BTreeMap::new();
         for action in &self.actions {
             let Some(shortcut) = &action.shortcut else {
                 continue;
@@ -605,9 +604,9 @@ pub fn build_registry(actions: Vec<ActionDescriptor>) -> ActionRegistryBuild {
     }
 }
 
-fn duplicate_ids(actions: &[ActionDescriptor]) -> BTreeSet<String> {
-    let mut seen = BTreeSet::new();
-    let mut duplicates = BTreeSet::new();
+fn duplicate_ids(actions: &[ActionDescriptor]) -> std::collections::BTreeSet<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut duplicates = std::collections::BTreeSet::new();
     for action in actions {
         let id = action.id.trim().to_string();
         if id.is_empty() {
@@ -707,8 +706,12 @@ fn push_if_empty(issues: &mut Vec<ActionRegistryIssue>, value: &str, issue: Acti
 
 fn shortcut_conflicts(
     actions: &[ActionDescriptor],
-) -> (Vec<ActionRegistryIssue>, BTreeMap<String, String>) {
-    let mut by_shortcut: BTreeMap<ShortcutConflictKey, Vec<String>> = BTreeMap::new();
+) -> (
+    Vec<ActionRegistryIssue>,
+    std::collections::BTreeMap<String, String>,
+) {
+    let mut by_shortcut: std::collections::BTreeMap<ShortcutConflictKey, Vec<String>> =
+        std::collections::BTreeMap::new();
     for action in actions {
         if !action.enablement.is_enabled() {
             continue;
@@ -723,7 +726,7 @@ fn shortcut_conflicts(
     }
 
     let mut issues = Vec::new();
-    let mut blocked = BTreeMap::new();
+    let mut blocked = std::collections::BTreeMap::new();
     for (shortcut, action_ids) in by_shortcut {
         if action_ids.len() <= 1 {
             continue;
@@ -871,7 +874,7 @@ mod tests {
             .issues
             .iter()
             .map(|issue| issue.code)
-            .collect::<BTreeSet<_>>();
+            .collect::<std::collections::BTreeSet<_>>();
         assert!(codes.contains(&ActionRegistryIssueCode::EmptyId));
         assert!(codes.contains(&ActionRegistryIssueCode::EmptyLabel));
         assert!(codes.contains(&ActionRegistryIssueCode::EmptyCategory));

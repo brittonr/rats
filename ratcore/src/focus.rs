@@ -18,8 +18,6 @@
 //! assert_eq!(graph.tui_projection().unwrap().status_text, "Button: Save");
 //! ```
 
-use std::collections::{BTreeMap, BTreeSet};
-
 const ROOT_SCOPE_ID: &str = "root";
 const ROLE_BUTTON: &str = "Button";
 const ROLE_MENU_ITEM: &str = "Menu item";
@@ -295,8 +293,8 @@ pub struct FocusTransition {
 /// Pure focus graph.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FocusGraph {
-    scopes: BTreeMap<String, FocusScope>,
-    nodes: BTreeMap<String, FocusNode>,
+    scopes: std::collections::BTreeMap<String, FocusScope>,
+    nodes: std::collections::BTreeMap<String, FocusNode>,
     order: Vec<String>,
     active: Option<String>,
     modal_scope: Option<String>,
@@ -646,7 +644,7 @@ impl FocusGraph {
         if ancestor == child {
             return true;
         }
-        let mut seen = BTreeSet::new();
+        let mut seen = std::collections::BTreeSet::new();
         let mut cursor = Some(child.to_string());
         while let Some(scope_id) = cursor.as_ref() {
             if !seen.insert(scope_id.clone()) {

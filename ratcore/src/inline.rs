@@ -8,9 +8,6 @@
 //! then by position + type (fast path for static layouts). Matched nodes
 //! preserve their opaque state blob across rebuilds.
 
-use std::any::{Any, TypeId};
-use std::collections::HashMap;
-
 // ── Types ────────────────────────────────────────────────────────────────────
 
 /// A string key for stable node identity across rebuilds.
@@ -35,9 +32,9 @@ pub struct ViewNode {
     /// Optional key for stable identity across rebuilds.
     pub key: Option<NodeKey>,
     /// Type discriminant — used for positional matching when no key is set.
-    pub type_tag: TypeId,
+    pub type_tag: std::any::TypeId,
     /// Opaque state preserved across reconciliation. `None` for new nodes.
-    pub state: Option<Box<dyn Any>>,
+    pub state: Option<Box<dyn std::any::Any>>,
 }
 
 impl std::fmt::Debug for ViewNode {
@@ -105,7 +102,8 @@ pub struct ReconcileResult {
 #[must_use]
 pub fn reconcile(mut old: Vec<ViewNode>, new: Vec<ViewNode>) -> ReconcileResult {
     // Build index of keyed old nodes: key -> position in old vec.
-    let mut old_by_key: HashMap<NodeKey, usize> = HashMap::with_capacity(old.len());
+    let mut old_by_key: std::collections::HashMap<NodeKey, usize> =
+        std::collections::HashMap::with_capacity(old.len());
     for (i, node) in old.iter().enumerate() {
         if let Some(ref key) = node.key {
             old_by_key.insert(key.clone(), i);
@@ -136,7 +134,8 @@ pub fn reconcile(mut old: Vec<ViewNode>, new: Vec<ViewNode>) -> ReconcileResult 
     // Pass 2: match remaining unkeyed nodes by position + type.
     // Build a list of unconsumed old nodes grouped by type for positional matching.
     // We iterate unconsumed old nodes in order, tracking position per type.
-    let mut positional_queues: HashMap<TypeId, Vec<usize>> = HashMap::new();
+    let mut positional_queues: std::collections::HashMap<std::any::TypeId, Vec<usize>> =
+        std::collections::HashMap::new();
     for (i, node) in old.iter().enumerate() {
         if !old_consumed[i] && node.key.is_none() {
             positional_queues.entry(node.type_tag).or_default().push(i);
@@ -240,7 +239,7 @@ mod tests {
     fn node<T: 'static>(key: Option<&str>) -> ViewNode {
         ViewNode {
             key: key.map(|k| NodeKey(k.to_string())),
-            type_tag: TypeId::of::<T>(),
+            type_tag: std::any::TypeId::of::<T>(),
             state: None,
         }
     }
@@ -249,7 +248,7 @@ mod tests {
     fn node_with_state<T: 'static>(key: Option<&str>, state: u64) -> ViewNode {
         ViewNode {
             key: key.map(|k| NodeKey(k.to_string())),
-            type_tag: TypeId::of::<T>(),
+            type_tag: std::any::TypeId::of::<T>(),
             state: Some(Box::new(state)),
         }
     }

@@ -35,8 +35,6 @@
 //! assert!(regions.contains_key("sidebar"));
 //! ```
 
-use std::collections::{BTreeMap, BTreeSet};
-
 const CURRENT_LAYOUT_VERSION: u16 = 1;
 const DEFAULT_FLOAT_X: u16 = 0;
 const DEFAULT_FLOAT_Y: u16 = 0;
@@ -257,7 +255,11 @@ impl DockNode {
         }
     }
 
-    fn project_regions(&self, area: DockRect, regions: &mut BTreeMap<PanelId, DockRect>) {
+    fn project_regions(
+        &self,
+        area: DockRect,
+        regions: &mut std::collections::BTreeMap<PanelId, DockRect>,
+    ) {
         match self {
             Self::Leaf(panel) => {
                 regions.insert(panel.clone(), area);
@@ -327,7 +329,7 @@ pub struct DockLayout {
     /// Focused panel.
     pub focus: Option<PanelId>,
     /// Panel constraints.
-    pub constraints: BTreeMap<PanelId, PanelConstraints>,
+    pub constraints: std::collections::BTreeMap<PanelId, PanelConstraints>,
 }
 
 impl DockLayout {
@@ -340,7 +342,7 @@ impl DockLayout {
             root: DockNode::leaf(panel.clone()),
             floating: Vec::new(),
             focus: Some(panel),
-            constraints: BTreeMap::new(),
+            constraints: std::collections::BTreeMap::new(),
         }
     }
 
@@ -477,7 +479,7 @@ impl DockLayout {
     pub fn validate(&self) -> Result<(), DockingError> {
         validate_node(&self.root)?;
         let panels = self.panel_ids();
-        let unique = panels.iter().collect::<BTreeSet<_>>();
+        let unique = panels.iter().collect::<std::collections::BTreeSet<_>>();
         if unique.len() != panels.len() {
             return Err(DockingError::DuplicatePanel(
                 "duplicate panel id".to_string(),
@@ -501,8 +503,8 @@ impl DockLayout {
 
     /// Projects logical panel rectangles for a viewport.
     #[must_use]
-    pub fn project_regions(&self, area: DockRect) -> BTreeMap<PanelId, DockRect> {
-        let mut regions = BTreeMap::new();
+    pub fn project_regions(&self, area: DockRect) -> std::collections::BTreeMap<PanelId, DockRect> {
+        let mut regions = std::collections::BTreeMap::new();
         self.root.project_regions(area, &mut regions);
         for floating in &self.floating {
             regions.insert(floating.panel.clone(), floating.rect);
@@ -535,7 +537,7 @@ pub struct DockLayoutSnapshot {
     /// Focused panel.
     pub focus: Option<PanelId>,
     /// Panel constraints.
-    pub constraints: BTreeMap<PanelId, PanelConstraints>,
+    pub constraints: std::collections::BTreeMap<PanelId, PanelConstraints>,
 }
 
 /// Renderer producing a docking intent.

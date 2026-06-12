@@ -4,8 +4,6 @@
 //! adapter for parent-pointer data. Visible row computation flattens the tree
 //! into a list based on expand/collapse state.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 /// Stable identifier for a node in the tree.
 pub type NodeId = u32;
 
@@ -61,7 +59,10 @@ pub struct VisibleRow {
 ///
 /// Nodes whose parent is collapsed are excluded. The walk is depth-first.
 #[must_use]
-pub fn compute_visible_rows(data: &dyn TreeData, expanded: &BTreeSet<NodeId>) -> Vec<VisibleRow> {
+pub fn compute_visible_rows(
+    data: &dyn TreeData,
+    expanded: &std::collections::BTreeSet<NodeId>,
+) -> Vec<VisibleRow> {
     let mut walker = VisibleRowWalker::new(data, expanded);
     let root_count = walker.data.root_count();
     for index in 0..root_count {
@@ -74,12 +75,12 @@ pub fn compute_visible_rows(data: &dyn TreeData, expanded: &BTreeSet<NodeId>) ->
 
 struct VisibleRowWalker<'a> {
     data: &'a dyn TreeData,
-    expanded: &'a BTreeSet<NodeId>,
+    expanded: &'a std::collections::BTreeSet<NodeId>,
     rows: Vec<VisibleRow>,
 }
 
 impl<'a> VisibleRowWalker<'a> {
-    fn new(data: &'a dyn TreeData, expanded: &'a BTreeSet<NodeId>) -> Self {
+    fn new(data: &'a dyn TreeData, expanded: &'a std::collections::BTreeSet<NodeId>) -> Self {
         Self {
             data,
             expanded,
@@ -132,12 +133,12 @@ impl<'a> VisibleRowWalker<'a> {
 
 /// A simple tree built from flat `(id, parent_id, label)` data.
 ///
-/// Stores children per node in a `BTreeMap` for deterministic order.
+/// Stores children per node in a `std::collections::BTreeMap` for deterministic order.
 pub struct SimpleTree {
     roots: Vec<NodeId>,
-    children: BTreeMap<NodeId, Vec<NodeId>>,
-    parents: BTreeMap<NodeId, NodeId>,
-    labels: BTreeMap<NodeId, String>,
+    children: std::collections::BTreeMap<NodeId, Vec<NodeId>>,
+    parents: std::collections::BTreeMap<NodeId, NodeId>,
+    labels: std::collections::BTreeMap<NodeId, String>,
 }
 
 impl SimpleTree {
@@ -149,7 +150,8 @@ impl SimpleTree {
     pub fn new(entries: Vec<(NodeId, Option<NodeId>, String)>) -> Self {
         let entry_count = entries.len();
         let mut roots = Vec::with_capacity(entry_count);
-        let mut children: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
+        let mut children: std::collections::BTreeMap<NodeId, Vec<NodeId>> =
+            std::collections::BTreeMap::new();
         let parents = entries
             .iter()
             .filter_map(|(id, parent_id, _label)| parent_id.map(|pid| (*id, pid)))
@@ -283,7 +285,7 @@ mod tests {
     #[test]
     fn visible_rows_all_collapsed() {
         let tree = sample_tree();
-        let expanded = BTreeSet::new();
+        let expanded = std::collections::BTreeSet::new();
         let rows = compute_visible_rows(&tree, &expanded);
 
         assert_eq!(rows.len(), 1);
@@ -297,7 +299,7 @@ mod tests {
     #[test]
     fn visible_rows_expand_root() {
         let tree = sample_tree();
-        let expanded = BTreeSet::from([0]);
+        let expanded = std::collections::BTreeSet::from([0]);
         let rows = compute_visible_rows(&tree, &expanded);
 
         assert_eq!(rows.len(), 3);
@@ -315,7 +317,7 @@ mod tests {
     #[test]
     fn visible_rows_nested_expand() {
         let tree = sample_tree();
-        let expanded = BTreeSet::from([0, 1]);
+        let expanded = std::collections::BTreeSet::from([0, 1]);
         let rows = compute_visible_rows(&tree, &expanded);
 
         assert_eq!(rows.len(), 5);
@@ -336,11 +338,11 @@ mod tests {
     fn visible_rows_collapse_hides_descendants() {
         let tree = sample_tree();
 
-        let expanded_all = BTreeSet::from([0, 1, 2]);
+        let expanded_all = std::collections::BTreeSet::from([0, 1, 2]);
         let rows_all = compute_visible_rows(&tree, &expanded_all);
         assert_eq!(rows_all.len(), 6);
 
-        let expanded_partial = BTreeSet::from([0, 2]);
+        let expanded_partial = std::collections::BTreeSet::from([0, 2]);
         let rows_partial = compute_visible_rows(&tree, &expanded_partial);
         assert_eq!(rows_partial.len(), 4);
         let ids: Vec<NodeId> = rows_partial.iter().map(|r| r.node_id).collect();
@@ -350,7 +352,7 @@ mod tests {
     #[test]
     fn visible_rows_multiple_roots() {
         let tree = SimpleTree::new(vec![(0, None, "r1".into()), (1, None, "r2".into())]);
-        let rows = compute_visible_rows(&tree, &BTreeSet::new());
+        let rows = compute_visible_rows(&tree, &std::collections::BTreeSet::new());
         assert_eq!(rows.len(), 2);
         assert!(!rows[0].is_last_sibling);
         assert!(rows[1].is_last_sibling);
@@ -359,16 +361,16 @@ mod tests {
     #[test]
     fn visible_rows_empty_tree() {
         let tree = SimpleTree::new(vec![]);
-        let rows = compute_visible_rows(&tree, &BTreeSet::new());
+        let rows = compute_visible_rows(&tree, &std::collections::BTreeSet::new());
         assert!(rows.is_empty());
     }
 
     #[test]
     fn visible_rows_expand_leaf_is_noop() {
         let tree = sample_tree();
-        let expanded = BTreeSet::from([0, 1, 3]);
+        let expanded = std::collections::BTreeSet::from([0, 1, 3]);
         let rows = compute_visible_rows(&tree, &expanded);
-        let expected = BTreeSet::from([0, 1]);
+        let expected = std::collections::BTreeSet::from([0, 1]);
         let rows_expected = compute_visible_rows(&tree, &expected);
         assert_eq!(rows.len(), rows_expected.len());
     }
@@ -376,7 +378,7 @@ mod tests {
     #[test]
     fn ancestors_last_tracking() {
         let tree = sample_tree();
-        let expanded = BTreeSet::from([0, 1]);
+        let expanded = std::collections::BTreeSet::from([0, 1]);
         let rows = compute_visible_rows(&tree, &expanded);
 
         assert!(rows[0].ancestors_last.is_empty());

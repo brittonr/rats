@@ -5,8 +5,6 @@
 //! can translate their input events into [`ReplayEvent`] values, then use a
 //! [`ReplayTarget`] implementation to exercise pure model transitions.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 const EVENT_KIND_KEY: &str = "key";
 const EVENT_KIND_MOUSE: &str = "mouse";
 const EVENT_KIND_RESIZE: &str = "resize";
@@ -240,7 +238,7 @@ impl ReplayIssue {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplayReport {
     /// Final deterministic model state.
-    pub state: BTreeMap<String, String>,
+    pub state: std::collections::BTreeMap<String, String>,
     /// BLAKE3 hash of the final state snapshot.
     pub state_hash: String,
     /// Snapshot hashes emitted by the run.
@@ -260,7 +258,7 @@ impl ReplayReport {
 /// Pure adapter implemented by model-specific replay harnesses.
 pub trait ReplayTarget {
     /// Returns currently focusable target IDs.
-    fn focus_targets(&self) -> BTreeSet<String>;
+    fn focus_targets(&self) -> std::collections::BTreeSet<String>;
     /// Returns the active focus target ID.
     fn focused_target(&self) -> Option<String>;
     /// Returns viewport or logical input bounds.
@@ -270,7 +268,7 @@ pub trait ReplayTarget {
     /// Applies a valid event to the model.
     fn apply_event(&mut self, event: &ReplayEvent);
     /// Returns deterministic final state key/value pairs.
-    fn snapshot_state(&self) -> BTreeMap<String, String>;
+    fn snapshot_state(&self) -> std::collections::BTreeMap<String, String>;
     /// Returns optional renderer or artifact snapshot bytes by label.
     fn snapshot_bytes(&self, _label: &str) -> Option<Vec<u8>> {
         None
@@ -405,7 +403,7 @@ fn validate_focused_target<T: ReplayTarget>(event_target: &str, target: &T) -> V
 
 fn validate_assertions(
     assertions: &[ReplayAssertion],
-    state: &BTreeMap<String, String>,
+    state: &std::collections::BTreeMap<String, String>,
 ) -> Vec<ReplayIssue> {
     let mut issues = Vec::new();
     for assertion in assertions {
@@ -464,7 +462,7 @@ fn validate_snapshots(
     issues
 }
 
-fn state_snapshot_hash(state: &BTreeMap<String, String>) -> String {
+fn state_snapshot_hash(state: &std::collections::BTreeMap<String, String>) -> String {
     let mut bytes = Vec::new();
     for (key, value) in state {
         bytes.extend_from_slice(key.as_bytes());
@@ -505,7 +503,7 @@ mod tests {
     }
 
     impl ReplayTarget for DemoTarget {
-        fn focus_targets(&self) -> BTreeSet<String> {
+        fn focus_targets(&self) -> std::collections::BTreeSet<String> {
             [TARGET_EDITOR.to_string(), TARGET_TREE.to_string()]
                 .into_iter()
                 .collect()
@@ -540,8 +538,8 @@ mod tests {
             }
         }
 
-        fn snapshot_state(&self) -> BTreeMap<String, String> {
-            BTreeMap::from([
+        fn snapshot_state(&self) -> std::collections::BTreeMap<String, String> {
+            std::collections::BTreeMap::from([
                 ("focus".to_string(), self.focus.clone()),
                 ("text".to_string(), self.text.clone()),
                 (
