@@ -663,38 +663,50 @@ fn validate_descriptor(action: &ActionDescriptor) -> Vec<ActionRegistryIssue> {
         ),
     );
     if let Some(shortcut) = &action.shortcut {
+        issues.extend(validate_shortcut(action, shortcut));
+    }
+    issues
+}
+
+fn validate_shortcut(
+    action: &ActionDescriptor,
+    shortcut: &ActionShortcut,
+) -> Vec<ActionRegistryIssue> {
+    let issue_bound = shortcut.modifiers.len().saturating_add(2);
+    let mut issues = Vec::with_capacity(issue_bound);
+    debug_assert!(issues.capacity() >= issue_bound);
+    debug_assert!(shortcut.modifiers.len() <= issue_bound);
+    push_if_empty(
+        &mut issues,
+        shortcut.scope.trim(),
+        ActionRegistryIssue::field_issue(
+            ActionRegistryIssueCode::EmptyShortcutScope,
+            action.id.clone(),
+            FIELD_SHORTCUT_SCOPE,
+            "shortcut scope must not be empty",
+        ),
+    );
+    push_if_empty(
+        &mut issues,
+        shortcut.key.trim(),
+        ActionRegistryIssue::field_issue(
+            ActionRegistryIssueCode::EmptyShortcutKey,
+            action.id.clone(),
+            FIELD_SHORTCUT_KEY,
+            "shortcut key must not be empty",
+        ),
+    );
+    for modifier in &shortcut.modifiers {
         push_if_empty(
             &mut issues,
-            shortcut.scope.trim(),
+            modifier.trim(),
             ActionRegistryIssue::field_issue(
-                ActionRegistryIssueCode::EmptyShortcutScope,
+                ActionRegistryIssueCode::EmptyShortcutModifier,
                 action.id.clone(),
-                FIELD_SHORTCUT_SCOPE,
-                "shortcut scope must not be empty",
+                FIELD_SHORTCUT_MODIFIER,
+                "shortcut modifier must not be empty",
             ),
         );
-        push_if_empty(
-            &mut issues,
-            shortcut.key.trim(),
-            ActionRegistryIssue::field_issue(
-                ActionRegistryIssueCode::EmptyShortcutKey,
-                action.id.clone(),
-                FIELD_SHORTCUT_KEY,
-                "shortcut key must not be empty",
-            ),
-        );
-        for modifier in &shortcut.modifiers {
-            push_if_empty(
-                &mut issues,
-                modifier.trim(),
-                ActionRegistryIssue::field_issue(
-                    ActionRegistryIssueCode::EmptyShortcutModifier,
-                    action.id.clone(),
-                    FIELD_SHORTCUT_MODIFIER,
-                    "shortcut modifier must not be empty",
-                ),
-            );
-        }
     }
     issues
 }

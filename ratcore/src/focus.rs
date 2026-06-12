@@ -707,6 +707,8 @@ fn next_index(current_index: Option<usize>, len: usize, direction: Direction) ->
     let Some(index) = current_index else {
         return 0;
     };
+    debug_assert!(len > 0);
+    debug_assert!(len.saturating_sub(1) < len);
     match direction {
         Direction::Next => match index.saturating_add(1).checked_rem(len) {
             Some(next) => next,

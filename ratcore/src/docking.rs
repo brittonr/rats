@@ -646,24 +646,29 @@ pub enum DockingError {
 }
 
 fn validate_node(node: &DockNode) -> Result<(), DockingError> {
-    match node {
-        DockNode::Leaf(panel) => {
-            if panel.is_empty() {
-                return Err(DockingError::UnknownPanel(panel.clone()));
+    let mut pending = Vec::with_capacity(1);
+    pending.push(node);
+    debug_assert_eq!(pending.len(), 1);
+    debug_assert!(pending.capacity() >= pending.len());
+    while let Some(current) = pending.pop() {
+        match current {
+            DockNode::Leaf(panel) => {
+                if panel.is_empty() {
+                    return Err(DockingError::UnknownPanel(panel.clone()));
+                }
             }
-            Ok(())
-        }
-        DockNode::Split { first, second, .. } => {
-            validate_node(first)?;
-            validate_node(second)
-        }
-        DockNode::Tabs { panels, active } => {
-            if panels.is_empty() || !panels.iter().any(|panel| panel == active) {
-                return Err(DockingError::InvalidTabs(active.clone()));
+            DockNode::Split { first, second, .. } => {
+                pending.push(first);
+                pending.push(second);
             }
-            Ok(())
+            DockNode::Tabs { panels, active } => {
+                if panels.is_empty() || !panels.iter().any(|panel| panel == active) {
+                    return Err(DockingError::InvalidTabs(active.clone()));
+                }
+            }
         }
     }
+    Ok(())
 }
 
 fn split_area(area: DockRect, axis: DockAxis, ratio: SplitRatio) -> (DockRect, DockRect) {
