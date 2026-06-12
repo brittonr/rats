@@ -8,6 +8,8 @@
 
 #[path = "action/registry.rs"]
 pub mod action_registry;
+#[path = "adapter/core.rs"]
+mod adapter_core;
 #[path = "calendar/date.rs"]
 pub mod caldate;
 pub mod docking;
@@ -19,8 +21,10 @@ pub mod generated_theme_tokens;
 pub mod inline;
 #[path = "interaction/replay.rs"]
 pub mod interaction_replay;
-#[path = "knowledge/kit.rs"]
-pub mod knowledge_kit;
+/// Renderer-neutral knowledge workflow adapter core.
+pub mod knowledge_kit {
+    pub use crate::adapter_core::*;
+}
 pub mod leaderkey;
 pub mod query;
 #[path = "showcase/fixtures.rs"]
