@@ -91,6 +91,26 @@ impl SnapshotArtifact {
     }
 }
 
+/// Generated component documentation page metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeneratedComponentPage {
+    /// Fixture ID documented by the page.
+    pub fixture_id: String,
+    /// Generated page path or stable target.
+    pub path: String,
+}
+
+impl GeneratedComponentPage {
+    /// Creates generated component page metadata.
+    #[must_use]
+    pub fn new(fixture_id: impl Into<String>, path: impl Into<String>) -> Self {
+        Self {
+            fixture_id: fixture_id.into(),
+            path: path.into(),
+        }
+    }
+}
+
 /// Component documentation source derived from fixtures.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComponentDocSource {
@@ -166,6 +186,10 @@ pub enum SnapshotIssueCode {
     StaleHash,
     /// Documentation source is incomplete.
     MissingSnippet,
+    /// Parity baseline support lacks a generated component page.
+    MissingDocPage,
+    /// Parity baseline support lacks a snapshot manifest entry.
+    MissingManifestEntry,
 }
 
 /// Deterministic snapshot validation issue.
@@ -262,6 +286,62 @@ pub fn validate_snapshot_manifest(
         }
     }
     SnapshotValidationReport { issues }
+}
+
+/// Validates snapshot documentation evidence required by fixture parity rows.
+#[must_use]
+pub fn validate_parity_manifest_gate(
+    rows: &[crate::showcase_fixtures::FixtureParityRow],
+    entries: &[SnapshotManifestEntry],
+    pages: &[GeneratedComponentPage],
+    artifacts: &[SnapshotArtifact],
+) -> SnapshotValidationReport {
+    let fixture_ids = rows
+        .iter()
+        .map(|row| row.fixture_id.clone())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut issues = validate_snapshot_manifest(entries, &fixture_ids, artifacts).issues;
+    let page_index = pages
+        .iter()
+        .map(|page| ((page.fixture_id.as_str(), page.path.as_str()), page))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let entry_index = entries
+        .iter()
+        .map(|entry| ((entry.fixture_id.as_str(), entry.renderer.as_str()), entry))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    for row in rows {
+        for renderer in row.renderers.iter().filter(|renderer| renderer.supported) {
+            let snapshot_renderer = snapshot_renderer_label(renderer.renderer);
+            if !page_index
+                .contains_key(&(row.fixture_id.as_str(), row.documentation_target.as_str()))
+            {
+                issues.push(SnapshotIssue::new(
+                    SnapshotIssueCode::MissingDocPage,
+                    row.documentation_target.clone(),
+                    format!(
+                        "fixture `{}` lacks generated documentation for `{}`",
+                        row.fixture_id,
+                        renderer.renderer.label()
+                    ),
+                ));
+            }
+            if !entry_index.contains_key(&(row.fixture_id.as_str(), snapshot_renderer)) {
+                issues.push(SnapshotIssue::new(
+                    SnapshotIssueCode::MissingManifestEntry,
+                    format!("{}:{snapshot_renderer}", row.fixture_id),
+                    "fixture parity row lacks snapshot manifest evidence",
+                ));
+            }
+        }
+    }
+    SnapshotValidationReport { issues }
+}
+
+fn snapshot_renderer_label(renderer: crate::showcase_fixtures::ShowcaseRenderer) -> &'static str {
+    match renderer {
+        crate::showcase_fixtures::ShowcaseRenderer::Subwayrat => "subwayrat-typst",
+        crate::showcase_fixtures::ShowcaseRenderer::Meteorite => "meteorite-dom",
+    }
 }
 
 #[cfg(test)]

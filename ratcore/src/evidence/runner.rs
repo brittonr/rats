@@ -6,8 +6,10 @@ pub fn run_replay<T: ReplayTarget>(script: &ReplayScript, target: &mut T) -> Rep
     let mut issues = validate_script(script);
 
     if issues.is_empty() {
-        for event in &script.events {
-            let event_issues = validate_event_against_target(event, target);
+        for (event_index, event) in script.events.iter().enumerate() {
+            let event_step = event_index.saturating_add(1);
+            let mut event_issues = validate_event_against_target(event, target, event_step);
+            event_issues.extend(target.validate_event(event));
             if event_issues.is_empty() {
                 target.apply_event(event);
             } else {
@@ -71,6 +73,7 @@ fn validate_script(script: &ReplayScript) -> Vec<ReplayIssue> {
 fn validate_event_against_target<T: ReplayTarget>(
     event: &ReplayEvent,
     target: &T,
+    event_step: usize,
 ) -> Vec<ReplayIssue> {
     match event {
         ReplayEvent::Key {
@@ -80,31 +83,46 @@ fn validate_event_against_target<T: ReplayTarget>(
         | ReplayEvent::Text {
             target: event_target,
             ..
-        } => validate_focused_target(event_target, target),
+        } => validate_focused_target(event_target, target, event_step),
         ReplayEvent::Mouse {
             target: event_target,
             x,
             y,
         } => {
-            let mut issues = validate_focused_target(event_target, target);
+            let mut issues = validate_focused_target(event_target, target, event_step);
             let (width, height) = target.bounds();
             if *x >= width || *y >= height {
                 issues.push(ReplayIssue::new(
                     ReplayIssueCode::OutOfBoundsMouse,
-                    FIELD_MOUSE_BOUNDS,
-                    format!("mouse coordinates ({x}, {y}) exceed bounds {width}x{height}"),
+                    event_field(event_step, FIELD_MOUSE_BOUNDS),
+                    format!(
+                        "step {event_step}: mouse coordinates ({x}, {y}) exceed bounds {width}x{height}"
+                    ),
                 ));
             }
             issues
         }
         ReplayEvent::Command { action_id } => {
-            if target.action_enabled(action_id) {
+            let surface = target
+                .focused_target()
+                .unwrap_or_else(|| "unfocused".to_string());
+            if !target.action_known(action_id) {
+                vec![ReplayIssue::new(
+                    ReplayIssueCode::UnknownCommand,
+                    event_field(event_step, FIELD_ACTION),
+                    format!(
+                        "step {event_step}: action `{action_id}` is unknown for surface `{surface}`"
+                    ),
+                )]
+            } else if target.action_enabled(action_id) {
                 Vec::new()
             } else {
                 vec![ReplayIssue::new(
                     ReplayIssueCode::DisabledAction,
-                    FIELD_ACTION,
-                    format!("action `{action_id}` is disabled"),
+                    event_field(event_step, FIELD_ACTION),
+                    format!(
+                        "step {event_step}: action `{action_id}` is disabled for surface `{surface}` (disabled state)"
+                    ),
                 )]
             }
         }
@@ -112,12 +130,16 @@ fn validate_event_against_target<T: ReplayTarget>(
     }
 }
 
-fn validate_focused_target<T: ReplayTarget>(event_target: &str, target: &T) -> Vec<ReplayIssue> {
+fn validate_focused_target<T: ReplayTarget>(
+    event_target: &str,
+    target: &T,
+    event_step: usize,
+) -> Vec<ReplayIssue> {
     if !target.focus_targets().contains(event_target) {
         return vec![ReplayIssue::new(
             ReplayIssueCode::StaleFocus,
-            FIELD_EVENT_TARGET,
-            format!("target `{event_target}` is not focusable"),
+            event_field(event_step, FIELD_EVENT_TARGET),
+            format!("step {event_step}: target `{event_target}` is not focusable"),
         )];
     }
     if target.focused_target().as_deref() == Some(event_target) {
@@ -125,8 +147,8 @@ fn validate_focused_target<T: ReplayTarget>(event_target: &str, target: &T) -> V
     } else {
         vec![ReplayIssue::new(
             ReplayIssueCode::StaleFocus,
-            FIELD_EVENT_TARGET,
-            format!("target `{event_target}` does not own focus"),
+            event_field(event_step, FIELD_EVENT_TARGET),
+            format!("step {event_step}: target `{event_target}` does not own focus"),
         )]
     }
 }
@@ -194,7 +216,9 @@ fn validate_snapshots(
     issues
 }
 
-fn state_snapshot_hash(state: &std::collections::BTreeMap<String, String>) -> String {
+/// Computes the deterministic BLAKE3 hash for state snapshot key/value pairs.
+#[must_use]
+pub fn state_snapshot_hash(state: &std::collections::BTreeMap<String, String>) -> String {
     let byte_capacity_bytes = state
         .iter()
         .map(|(key, value)| {
@@ -211,4 +235,8 @@ fn state_snapshot_hash(state: &std::collections::BTreeMap<String, String>) -> St
         bytes.push(b'\n');
     }
     blake3_hex(&bytes)
+}
+
+fn event_field(event_step: usize, field: &str) -> String {
+    format!("event[{event_step}].{field}")
 }

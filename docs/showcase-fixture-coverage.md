@@ -1,12 +1,12 @@
 # Showcase fixture coverage
 
-Shared fixtures are renderer-neutral examples that can be projected into Subwayrat and Meteorite showcases.
+Shared fixtures are renderer-neutral examples that can be projected into Subwayrat and Meteorite showcases. The parity baseline is release-facing: every row must name the fixture, family, renderer support, generated documentation target, snapshot evidence status, and any unsupported reason.
 
-| Fixture | Family | Subwayrat | Meteorite | Status |
-| --- | --- | --- | --- | --- |
-| `dialog.basic` | dialog | supported | supported | shared |
-| `chrome.shell` | chrome | supported | supported | shared |
-| `knowledge.workflow` | knowledge | supported | pending | TUI-only until Meteorite graph/agenda panels are wired |
-| `theme.tokens` | theme | supported | supported | shared |
+| Fixture | Family | Subwayrat | Meteorite | Docs target | Snapshot evidence | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| `dialog.basic` | dialog | supported | supported | `docs/generated/components/dialog-basic.md` | `subwayrat-typst`, `meteorite-dom` | shared |
+| `chrome.shell` | chrome | supported | supported | `docs/generated/components/chrome-shell.md` | pending artifacts | shared baseline candidate |
+| `knowledge.workflow` | knowledge | supported | unsupported: Meteorite graph/agenda panels pending | `docs/knowledge-app-kit-showcase.md` | TUI evidence only | TUI-only with explicit gap |
+| `theme.tokens` | theme | supported | supported | `docs/theme-token-previews.md` | theme preview matrix | shared |
 
-Validation rules reject duplicate fixture IDs, missing state definitions, malformed data keys, unsupported component families, and unsupported renderer declarations without reasons. Renderer-specific showcases should load only supported fixtures while still surfacing validation diagnostics from the full set.
+Validation rules reject duplicate fixture IDs, missing state definitions, malformed data keys, unsupported component families, duplicate parity rows, stale family/support rows, missing renderer labels, missing documentation targets, unknown fixture IDs, and unsupported renderer declarations without reasons. Renderer-specific showcases should load only supported fixtures while still surfacing validation diagnostics from the full set.

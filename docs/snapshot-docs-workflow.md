@@ -20,3 +20,13 @@ Review these changes together:
 - validation output from the snapshot manifest checker.
 
 Snapshot validation must report stale hashes, missing artifacts, duplicate IDs, unsupported renderers, and missing snippets without rewriting files implicitly.
+
+## Parity gate
+
+The parity manifest gate validates every supported row from the showcase fixture parity baseline. A supported renderer must have:
+
+- a generated component page matching the row's documentation target;
+- a snapshot manifest entry for the renderer adapter (`subwayrat-typst` for Subwayrat, `meteorite-dom` for Meteorite);
+- a present artifact whose BLAKE3 hash matches the manifest.
+
+Unsupported renderers remain visible in the parity matrix with an explicit reason instead of requiring generated evidence.

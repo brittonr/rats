@@ -202,12 +202,18 @@ pub enum ReplayIssueCode {
     UnsupportedEvent,
     /// Event target does not match the target's current focus owner.
     StaleFocus,
+    /// A command action is unknown to the target.
+    UnknownCommand,
     /// A command action is disabled.
     DisabledAction,
     /// Mouse coordinates exceed the target bounds.
     OutOfBoundsMouse,
+    /// Keyboard movement cannot move past a boundary.
+    OutOfBoundsMovement,
     /// Text event is empty.
     EmptyText,
+    /// Text event contains malformed input for the target.
+    MalformedText,
     /// Expected assertion does not match final state.
     AssertionMismatch,
     /// Snapshot hash does not match expected evidence.
@@ -226,10 +232,10 @@ pub struct ReplayIssue {
 }
 
 impl ReplayIssue {
-    fn new(code: ReplayIssueCode, field: &str, message: impl Into<String>) -> Self {
+    fn new(code: ReplayIssueCode, field: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             code,
-            field: field.to_string(),
+            field: field.into(),
             message: message.into(),
         }
     }
@@ -264,8 +270,16 @@ pub trait ReplayTarget {
     fn focused_target(&self) -> Option<String>;
     /// Returns viewport or logical input bounds.
     fn bounds(&self) -> (u16, u16);
+    /// Returns true when an action is known to the target.
+    fn action_known(&self, action_id: &str) -> bool {
+        self.action_enabled(action_id)
+    }
     /// Returns true when an action is enabled.
     fn action_enabled(&self, action_id: &str) -> bool;
+    /// Returns target-specific event diagnostics before mutation.
+    fn validate_event(&self, _event: &ReplayEvent) -> Vec<ReplayIssue> {
+        Vec::new()
+    }
     /// Applies a valid event to the model.
     fn apply_event(&mut self, event: &ReplayEvent);
     /// Returns deterministic final state key/value pairs.
@@ -277,7 +291,12 @@ pub trait ReplayTarget {
 }
 
 mod runner;
-pub use runner::{blake3_hex, run_replay};
+pub use runner::{blake3_hex, run_replay, state_snapshot_hash};
+mod widgets;
+pub use widgets::{
+    CommandPaletteReplayTarget, ReplayCommandAction, ReplayTreeNode, TreeReplayTarget,
+    command_palette_replay_script, tree_navigation_replay_script,
+};
 
 #[cfg(test)]
 #[path = "tests.rs"]

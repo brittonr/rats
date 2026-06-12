@@ -60,6 +60,57 @@ fn unsupported_fixture_is_reported_in_coverage() {
     assert_eq!(outcome.coverage[0].gaps.len(), 1);
 }
 
+#[test]
+fn valid_parity_baseline_names_renderer_evidence() {
+    let row = parity_row();
+
+    let outcome = validate_fixture_parity_baseline(&[row], &[valid_fixture()]);
+
+    assert!(outcome.is_valid());
+    assert_eq!(outcome.rows[0].fixture_id, FIXTURE_ID);
+    assert_eq!(outcome.rows[0].renderers.len(), 2);
+}
+
+#[test]
+fn parity_baseline_rejects_stale_unknown_and_unreasoned_rows() {
+    let stale_row = FixtureParityRow::new(FIXTURE_ID, "chrome", "").with_renderer(
+        FixtureParityRenderer::supported(
+            ShowcaseRenderer::Subwayrat,
+            FixtureParityEvidenceStatus::Complete,
+        ),
+    );
+    let unknown_row = FixtureParityRow::new("missing", "dialog", "docs/missing.md")
+        .with_renderer(FixtureParityRenderer::unsupported(
+            ShowcaseRenderer::Subwayrat,
+            "not implemented",
+        ))
+        .with_renderer(FixtureParityRenderer {
+            renderer: ShowcaseRenderer::Meteorite,
+            supported: false,
+            evidence: FixtureParityEvidenceStatus::Unsupported,
+            unsupported_reason: Some(String::new()),
+        });
+
+    let outcome = validate_fixture_parity_baseline(
+        &[stale_row.clone(), stale_row, unknown_row],
+        &[valid_fixture()],
+    );
+
+    assert!(!outcome.is_valid());
+    assert_issue_in(&outcome.issues, FixtureIssueCode::ParityDuplicateRow);
+    assert_issue_in(&outcome.issues, FixtureIssueCode::ParityMissingRenderer);
+    assert_issue_in(
+        &outcome.issues,
+        FixtureIssueCode::ParityMissingUnsupportedReason,
+    );
+    assert_issue_in(&outcome.issues, FixtureIssueCode::ParityUnknownFixture);
+    assert_issue_in(&outcome.issues, FixtureIssueCode::ParityStaleCoverage);
+    assert_issue_in(
+        &outcome.issues,
+        FixtureIssueCode::ParityMissingDocumentationTarget,
+    );
+}
+
 fn valid_fixture() -> ShowcaseFixture {
     ShowcaseFixture::new(FIXTURE_ID, "dialog", "Basic dialog")
         .with_state(
@@ -71,6 +122,26 @@ fn valid_fixture() -> ShowcaseFixture {
         .with_renderer(RendererSupport::supported(ShowcaseRenderer::Meteorite))
 }
 
+fn parity_row() -> FixtureParityRow {
+    FixtureParityRow::new(
+        FIXTURE_ID,
+        "dialog",
+        "docs/generated/components/dialog-basic.md",
+    )
+    .with_renderer(FixtureParityRenderer::supported(
+        ShowcaseRenderer::Subwayrat,
+        FixtureParityEvidenceStatus::Complete,
+    ))
+    .with_renderer(FixtureParityRenderer::supported(
+        ShowcaseRenderer::Meteorite,
+        FixtureParityEvidenceStatus::Complete,
+    ))
+}
+
 fn assert_issue(report: &FixtureSetReport, code: FixtureIssueCode) {
-    assert!(report.issues.iter().any(|issue| issue.code == code));
+    assert_issue_in(&report.issues, code);
+}
+
+fn assert_issue_in(issues: &[FixtureIssue], code: FixtureIssueCode) {
+    assert!(issues.iter().any(|issue| issue.code == code));
 }

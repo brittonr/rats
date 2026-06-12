@@ -29,6 +29,46 @@ pub fn fixtures_for_renderer(
     (matching_fixtures, outcome.issues)
 }
 
+/// Validates a release-facing cross-renderer fixture parity baseline.
+#[must_use]
+pub fn validate_fixture_parity_baseline(
+    rows: &[FixtureParityRow],
+    fixtures: &[ShowcaseFixture],
+) -> FixtureParityReport {
+    let fixture_report = validate_showcase_fixtures(fixtures);
+    let fixture_map = fixtures
+        .iter()
+        .map(|fixture| (fixture.id.as_str(), fixture))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let rejected_fixture_ids = fixture_report
+        .issues
+        .iter()
+        .map(|issue| issue.subject.as_str())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut issues = Vec::with_capacity(rows.len().saturating_add(fixture_report.issues.len()));
+    let mut seen_rows = std::collections::BTreeSet::new();
+    for row in rows {
+        if !seen_rows.insert(row.fixture_id.clone()) {
+            issues.push(FixtureIssue::new(
+                FixtureIssueCode::ParityDuplicateRow,
+                row.fixture_id.clone(),
+                "duplicate fixture parity row",
+            ));
+        }
+        issues.extend(single_parity_row_issues(
+            row,
+            fixture_map.get(row.fixture_id.as_str()).copied(),
+            &rejected_fixture_ids,
+        ));
+    }
+    let mut sorted_rows = rows.to_vec();
+    sorted_rows.sort_by(|left, right| left.fixture_id.cmp(&right.fixture_id));
+    FixtureParityReport {
+        issues,
+        rows: sorted_rows,
+    }
+}
+
 fn fixture_issues(fixtures: &[ShowcaseFixture]) -> Vec<FixtureIssue> {
     let mut issues = Vec::with_capacity(fixtures.len());
     let mut ids = std::collections::BTreeSet::new();
@@ -41,6 +81,114 @@ fn fixture_issues(fixtures: &[ShowcaseFixture]) -> Vec<FixtureIssue> {
             ));
         }
         issues.extend(single_fixture_issues(fixture));
+    }
+    issues
+}
+
+fn single_parity_row_issues(
+    row: &FixtureParityRow,
+    fixture: Option<&ShowcaseFixture>,
+    rejected_fixture_ids: &std::collections::BTreeSet<&str>,
+) -> Vec<FixtureIssue> {
+    let issue_bound = row.renderers.len().saturating_add(1);
+    let mut issues = Vec::with_capacity(issue_bound);
+    debug_assert!(issues.capacity() >= issue_bound);
+    if row.documentation_target.trim().is_empty() {
+        issues.push(FixtureIssue::new(
+            FixtureIssueCode::ParityMissingDocumentationTarget,
+            row.fixture_id.clone(),
+            "fixture parity row requires a generated documentation target",
+        ));
+    }
+    match fixture {
+        Some(fixture) if rejected_fixture_ids.contains(fixture.id.as_str()) => {
+            issues.push(FixtureIssue::new(
+                FixtureIssueCode::ParityRejectedFixture,
+                row.fixture_id.clone(),
+                "fixture parity row references a fixture rejected by catalog validation",
+            ));
+        }
+        Some(fixture) => issues.extend(parity_staleness_issues(row, fixture)),
+        None => issues.push(FixtureIssue::new(
+            FixtureIssueCode::ParityUnknownFixture,
+            row.fixture_id.clone(),
+            "fixture parity row references an unknown fixture",
+        )),
+    }
+    issues.extend(parity_renderer_issues(row));
+    issues
+}
+
+fn parity_renderer_issues(row: &FixtureParityRow) -> Vec<FixtureIssue> {
+    let mut issues = Vec::with_capacity(row.renderers.len().saturating_add(1));
+    let renderer_map = row
+        .renderers
+        .iter()
+        .map(|entry| (entry.renderer, entry))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    debug_assert!(renderer_map.len() <= row.renderers.len());
+    for renderer in [ShowcaseRenderer::Subwayrat, ShowcaseRenderer::Meteorite] {
+        if !renderer_map.contains_key(&renderer) {
+            issues.push(FixtureIssue::new(
+                FixtureIssueCode::ParityMissingRenderer,
+                row.fixture_id.clone(),
+                format!(
+                    "fixture parity row is missing `{}` renderer metadata",
+                    renderer.label()
+                ),
+            ));
+        }
+    }
+    for entry in &row.renderers {
+        if !entry.supported
+            && entry
+                .unsupported_reason
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .is_empty()
+        {
+            issues.push(FixtureIssue::new(
+                FixtureIssueCode::ParityMissingUnsupportedReason,
+                row.fixture_id.clone(),
+                format!(
+                    "unsupported `{}` parity renderer requires a reason",
+                    entry.renderer.label()
+                ),
+            ));
+        }
+    }
+    issues
+}
+
+fn parity_staleness_issues(row: &FixtureParityRow, fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
+    let mut issues = Vec::with_capacity(row.renderers.len().saturating_add(1));
+    if row.family != fixture.family {
+        issues.push(FixtureIssue::new(
+            FixtureIssueCode::ParityStaleCoverage,
+            row.fixture_id.clone(),
+            format!(
+                "fixture parity family `{}` does not match catalog family `{}`",
+                row.family, fixture.family
+            ),
+        ));
+    }
+    let fixture_renderers = fixture
+        .renderers
+        .iter()
+        .map(|entry| (entry.renderer, entry.supported))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    for parity_renderer in &row.renderers {
+        if fixture_renderers.get(&parity_renderer.renderer) != Some(&parity_renderer.supported) {
+            issues.push(FixtureIssue::new(
+                FixtureIssueCode::ParityStaleCoverage,
+                row.fixture_id.clone(),
+                format!(
+                    "fixture parity renderer `{}` no longer matches catalog coverage",
+                    parity_renderer.renderer.label()
+                ),
+            ));
+        }
     }
     issues
 }

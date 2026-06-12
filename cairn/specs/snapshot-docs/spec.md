@@ -50,3 +50,12 @@ r[snapshot_docs.publication.scenario]
 - GIVEN a maintainer intentionally updates component visuals or fixture metadata
 - WHEN they regenerate snapshot docs
 - THEN the documented workflow explains which manifests, artifacts, hashes, and generated pages must be reviewed before committing.
+
+### Requirement: Parity manifest gate
+r[snapshot_docs.parity_manifest_gate] The system SHALL verify that every fixture in the parity baseline has generated documentation and snapshot manifest entries for each supported renderer, including BLAKE3 artifact hashes and deterministic diagnostics for missing or stale evidence.
+
+#### Scenario: Supported parity row has evidence
+r[snapshot_docs.parity_manifest_gate.scenario]
+- GIVEN a parity baseline row marks a fixture as supported by a renderer
+- WHEN snapshot documentation validation runs
+- THEN the validator requires a generated component page and a matching snapshot manifest entry with a fresh BLAKE3 artifact hash for that renderer.

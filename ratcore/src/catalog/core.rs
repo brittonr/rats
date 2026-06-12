@@ -15,7 +15,9 @@ const SUPPORTED_FAMILIES: &[&str] = &[
 ];
 
 mod validation;
-pub use validation::{fixtures_for_renderer, validate_showcase_fixtures};
+pub use validation::{
+    fixtures_for_renderer, validate_fixture_parity_baseline, validate_showcase_fixtures,
+};
 
 /// Renderer label supported by shared showcase fixtures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -208,6 +210,20 @@ pub enum FixtureIssueCode {
     InvalidStateData,
     /// Renderer metadata is missing or duplicated.
     UnsupportedRenderer,
+    /// Parity baseline row is duplicated.
+    ParityDuplicateRow,
+    /// Parity baseline row is missing required renderer metadata.
+    ParityMissingRenderer,
+    /// Parity baseline unsupported renderer lacks a reason.
+    ParityMissingUnsupportedReason,
+    /// Parity baseline references an unknown fixture.
+    ParityUnknownFixture,
+    /// Parity baseline references a fixture rejected by catalog validation.
+    ParityRejectedFixture,
+    /// Parity baseline no longer matches fixture coverage.
+    ParityStaleCoverage,
+    /// Parity baseline row is missing a generated documentation target.
+    ParityMissingDocumentationTarget,
 }
 
 /// Deterministic fixture validation issue.
@@ -266,6 +282,108 @@ pub struct FixtureSetReport {
 
 impl FixtureSetReport {
     /// Returns true when no validation issues were found.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.issues.is_empty()
+    }
+}
+
+/// Snapshot evidence status for a renderer in the parity baseline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FixtureParityEvidenceStatus {
+    /// Required docs and snapshot evidence are expected to exist.
+    Complete,
+    /// Evidence is not present yet and must be reported by validation gates.
+    Missing,
+    /// Evidence is intentionally unsupported for this renderer.
+    Unsupported,
+}
+
+/// Renderer-specific parity status for a fixture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixtureParityRenderer {
+    /// Renderer label.
+    pub renderer: ShowcaseRenderer,
+    /// Whether the renderer supports this fixture.
+    pub supported: bool,
+    /// Snapshot/documentation evidence status for this renderer.
+    pub evidence: FixtureParityEvidenceStatus,
+    /// Required reason when unsupported.
+    pub unsupported_reason: Option<String>,
+}
+
+impl FixtureParityRenderer {
+    /// Marks a renderer as supported in the parity baseline.
+    #[must_use]
+    pub fn supported(renderer: ShowcaseRenderer, evidence: FixtureParityEvidenceStatus) -> Self {
+        Self {
+            renderer,
+            supported: true,
+            evidence,
+            unsupported_reason: None,
+        }
+    }
+
+    /// Marks a renderer as unsupported in the parity baseline.
+    #[must_use]
+    pub fn unsupported(renderer: ShowcaseRenderer, reason: impl Into<String>) -> Self {
+        Self {
+            renderer,
+            supported: false,
+            evidence: FixtureParityEvidenceStatus::Unsupported,
+            unsupported_reason: Some(reason.into()),
+        }
+    }
+}
+
+/// Release-facing cross-renderer fixture parity row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixtureParityRow {
+    /// Fixture ID.
+    pub fixture_id: String,
+    /// Component family label expected for the fixture.
+    pub family: String,
+    /// Generated documentation page path or stable target.
+    pub documentation_target: String,
+    /// Renderer support and evidence statuses.
+    pub renderers: Vec<FixtureParityRenderer>,
+}
+
+impl FixtureParityRow {
+    /// Creates a parity baseline row.
+    #[must_use]
+    pub fn new(
+        fixture_id: impl Into<String>,
+        family: impl Into<String>,
+        documentation_target: impl Into<String>,
+    ) -> Self {
+        Self {
+            fixture_id: fixture_id.into(),
+            family: family.into(),
+            documentation_target: documentation_target.into(),
+            renderers: Vec::new(),
+        }
+    }
+
+    /// Adds renderer parity metadata.
+    #[must_use]
+    pub fn with_renderer(mut self, renderer: FixtureParityRenderer) -> Self {
+        self.renderers.push(renderer);
+        self
+    }
+}
+
+/// Validation result for a cross-renderer fixture parity baseline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixtureParityReport {
+    /// Deterministic validation issues.
+    pub issues: Vec<FixtureIssue>,
+    /// Baseline rows sorted by fixture ID.
+    pub rows: Vec<FixtureParityRow>,
+}
+
+impl FixtureParityReport {
+    /// Returns true when no parity validation issues were found.
     #[must_use]
     pub fn is_valid(&self) -> bool {
         self.issues.is_empty()
