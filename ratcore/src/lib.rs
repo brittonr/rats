@@ -27,12 +27,16 @@ pub mod knowledge_kit {
 }
 pub mod leaderkey;
 pub mod query;
+#[path = "shell/model.rs"]
+mod shell_model;
 #[path = "showcase/fixtures.rs"]
 pub mod showcase_fixtures;
 #[path = "snapshot/docs.rs"]
 pub mod snapshot_docs;
-#[path = "terminal/ide/kit.rs"]
-pub mod terminal_ide_kit;
+/// Renderer-neutral terminal IDE shell model.
+pub mod terminal_ide_kit {
+    pub use crate::shell_model::*;
+}
 #[path = "theme/tokens.rs"]
 pub mod theme_tokens;
 #[path = "hierarchy/tree.rs"]
