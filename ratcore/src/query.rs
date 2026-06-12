@@ -637,38 +637,47 @@ fn default_operators(value_type: FieldType) -> std::collections::BTreeSet<QueryO
 }
 
 fn validate_predicate(schema: &QuerySchema, predicate: &Predicate) -> Result<(), QueryError> {
-    match predicate {
-        Predicate::Always => Ok(()),
-        Predicate::Field {
-            field,
-            operator,
-            value,
-        } => {
-            let spec = require_field(schema, field)?;
-            if !spec.operators.contains(operator) {
-                return Err(QueryError::new(
-                    QueryErrorCode::UnsupportedOperator,
-                    field,
-                    "operator is not supported by field",
-                ));
-            }
-            if spec.value_type != value.field_type() {
-                return Err(QueryError::new(
-                    QueryErrorCode::TypeMismatch,
-                    field,
-                    "predicate value type does not match field type",
-                ));
-            }
-            Ok(())
+    let mut pending = Vec::with_capacity(1);
+    pending.push(predicate);
+    debug_assert_eq!(pending.len(), 1);
+    debug_assert!(pending.capacity() >= pending.len());
+    while let Some(current) = pending.pop() {
+        match current {
+            Predicate::Always => {}
+            Predicate::Field {
+                field,
+                operator,
+                value,
+            } => validate_field_predicate(schema, field, *operator, value)?,
+            Predicate::And(children) | Predicate::Or(children) => pending.extend(children.iter()),
+            Predicate::Not(child) => pending.push(child),
         }
-        Predicate::And(children) | Predicate::Or(children) => {
-            for child in children {
-                validate_predicate(schema, child)?;
-            }
-            Ok(())
-        }
-        Predicate::Not(child) => validate_predicate(schema, child),
     }
+    Ok(())
+}
+
+fn validate_field_predicate(
+    schema: &QuerySchema,
+    field: &str,
+    operator: QueryOperator,
+    value: &QueryValue,
+) -> Result<(), QueryError> {
+    let spec = require_field(schema, field)?;
+    if !spec.operators.contains(&operator) {
+        return Err(QueryError::new(
+            QueryErrorCode::UnsupportedOperator,
+            field,
+            "operator is not supported by field",
+        ));
+    }
+    if spec.value_type != value.field_type() {
+        return Err(QueryError::new(
+            QueryErrorCode::TypeMismatch,
+            field,
+            "predicate value type does not match field type",
+        ));
+    }
+    Ok(())
 }
 
 fn require_field<'a>(schema: &'a QuerySchema, field: &str) -> Result<&'a FieldSpec, QueryError> {
