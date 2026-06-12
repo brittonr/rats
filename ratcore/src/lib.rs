@@ -7,7 +7,11 @@
 #![allow(clippy::module_name_repetitions)]
 
 #[path = "action/registry.rs"]
-pub mod action_registry;
+mod nexus_core;
+/// Renderer-neutral action registry and projection helpers.
+pub mod action_registry {
+    pub use crate::nexus_core::*;
+}
 #[path = "adapter/core.rs"]
 mod adapter_core;
 #[path = "arrange/core.rs"]
