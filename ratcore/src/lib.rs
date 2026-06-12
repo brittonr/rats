@@ -6,20 +6,31 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 #![allow(clippy::module_name_repetitions)]
 
+#[path = "action/registry.rs"]
 pub mod action_registry;
+#[path = "calendar/date.rs"]
 pub mod caldate;
 pub mod docking;
 pub mod focus;
+#[path = "search/fuzzy.rs"]
 pub mod fuzzy;
+#[path = "generated/theme/tokens.rs"]
 pub mod generated_theme_tokens;
 pub mod inline;
+#[path = "interaction/replay.rs"]
 pub mod interaction_replay;
+#[path = "knowledge/kit.rs"]
 pub mod knowledge_kit;
 pub mod leaderkey;
 pub mod query;
+#[path = "showcase/fixtures.rs"]
 pub mod showcase_fixtures;
+#[path = "snapshot/docs.rs"]
 pub mod snapshot_docs;
+#[path = "terminal/ide/kit.rs"]
 pub mod terminal_ide_kit;
+#[path = "theme/tokens.rs"]
 pub mod theme_tokens;
+#[path = "hierarchy/tree.rs"]
 pub mod tree;
 pub mod viewport;
