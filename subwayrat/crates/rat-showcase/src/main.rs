@@ -197,6 +197,20 @@ const TERMINAL_IDE_CTRL_MODIFIER: &str = "Ctrl";
 const TERMINAL_IDE_DISABLED_REASON: &str = "requires release evidence";
 const TERMINAL_IDE_READY_STATUS: &str = "ready";
 const TERMINAL_IDE_FALLBACK_STATUS: &str = "fallback";
+const TERMINAL_IDE_TASK_IDLE_STATUS: &str = "task idle";
+const TERMINAL_IDE_TASK_TESTS_PASSED_STATUS: &str = "focused tests passed";
+const TERMINAL_IDE_COMMAND_PALETTE_STATUS: &str = "command palette focused";
+const TERMINAL_IDE_PREVIEW_VISIBLE_STATUS: &str = "preview visible";
+const TERMINAL_IDE_PREVIEW_HIDDEN_STATUS: &str = "preview hidden";
+const TERMINAL_IDE_NO_COMMAND_STATUS: &str = "no command selected";
+const TERMINAL_IDE_DISABLED_COMMAND_PREFIX: &str = "command disabled";
+const TERMINAL_IDE_SELECTED_PROJECT_PREFIX: &str = "selected";
+const TERMINAL_IDE_OPENED_PROJECT_PREFIX: &str = "opened";
+const TERMINAL_IDE_DEFAULT_DISABLED_REASON: &str = "unavailable";
+const TERMINAL_IDE_UNKNOWN_PROJECT_LABEL: &str = "unknown";
+const TERMINAL_IDE_INITIAL_COMMAND_INDEX: usize = 0;
+const TERMINAL_IDE_PALETTE_CHAR: char = 'p';
+const TERMINAL_IDE_PREVIEW_CHAR: char = 'm';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct TerminalIdeShowcaseModel {
@@ -220,6 +234,324 @@ impl TerminalIdeShowcaseModel {
         } else {
             TERMINAL_IDE_FALLBACK_STATUS
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TerminalIdeShowcaseState {
+    focus: TerminalIdePanel,
+    selected_project: TerminalIdeProjectId,
+    preview_visible: bool,
+    selected_command: usize,
+    task_status: String,
+}
+
+impl Default for TerminalIdeShowcaseState {
+    fn default() -> Self {
+        Self {
+            focus: TerminalIdePanel::Project,
+            selected_project: TERMINAL_IDE_PROJECT_MAIN_ID,
+            preview_visible: true,
+            selected_command: TERMINAL_IDE_INITIAL_COMMAND_INDEX,
+            task_status: TERMINAL_IDE_TASK_IDLE_STATUS.to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TerminalIdePanel {
+    Project,
+    Editor,
+    Preview,
+    Commands,
+    Diagnostics,
+}
+
+impl TerminalIdePanel {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Project => "project",
+            Self::Editor => "editor",
+            Self::Preview => "preview",
+            Self::Commands => "commands",
+            Self::Diagnostics => "diagnostics",
+        }
+    }
+}
+
+const TERMINAL_IDE_PANEL_COUNT: usize = 5;
+const TERMINAL_IDE_PANEL_ORDER: [TerminalIdePanel; TERMINAL_IDE_PANEL_COUNT] = [
+    TerminalIdePanel::Project,
+    TerminalIdePanel::Editor,
+    TerminalIdePanel::Preview,
+    TerminalIdePanel::Commands,
+    TerminalIdePanel::Diagnostics,
+];
+const TERMINAL_IDE_VISIBLE_PROJECT_COUNT: usize = 7;
+const TERMINAL_IDE_VISIBLE_PROJECT_IDS: [TerminalIdeProjectId; TERMINAL_IDE_VISIBLE_PROJECT_COUNT] = [
+    TERMINAL_IDE_PROJECT_ROOT_ID,
+    TERMINAL_IDE_PROJECT_SRC_ID,
+    TERMINAL_IDE_PROJECT_MAIN_ID,
+    TERMINAL_IDE_PROJECT_TESTS_ID,
+    TERMINAL_IDE_PROJECT_DOCS_ID,
+    TERMINAL_IDE_PROJECT_README_ID,
+    TERMINAL_IDE_PROJECT_REPLAY_ID,
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TerminalIdeInteraction {
+    FocusNext,
+    FocusPrevious,
+    ProjectUp,
+    ProjectDown,
+    TogglePreview,
+    OpenCommandPalette,
+    SelectPreviousCommand,
+    SelectNextCommand,
+    InvokeSelectedCommand,
+    RunFocusedTests,
+}
+
+fn apply_terminal_ide_action(
+    state: &TerminalIdeShowcaseState,
+    model: &TerminalIdeShowcaseModel,
+    action: TerminalIdeInteraction,
+) -> TerminalIdeShowcaseState {
+    let mut next = state.clone();
+    match action {
+        TerminalIdeInteraction::FocusNext => {
+            next.focus = terminal_ide_next_panel(next.focus);
+        }
+        TerminalIdeInteraction::FocusPrevious => {
+            next.focus = terminal_ide_previous_panel(next.focus);
+        }
+        TerminalIdeInteraction::ProjectUp => {
+            next.focus = TerminalIdePanel::Project;
+            next.selected_project = terminal_ide_move_project(next.selected_project, false);
+            next.task_status = terminal_ide_selected_project_status(model, next.selected_project);
+        }
+        TerminalIdeInteraction::ProjectDown => {
+            next.focus = TerminalIdePanel::Project;
+            next.selected_project = terminal_ide_move_project(next.selected_project, true);
+            next.task_status = terminal_ide_selected_project_status(model, next.selected_project);
+        }
+        TerminalIdeInteraction::TogglePreview => {
+            next.preview_visible = !next.preview_visible;
+            next.focus = TerminalIdePanel::Preview;
+            next.task_status = terminal_ide_preview_status(next.preview_visible).to_string();
+        }
+        TerminalIdeInteraction::OpenCommandPalette => {
+            next.focus = TerminalIdePanel::Commands;
+            if let Some(index) = terminal_ide_action_index(model, TERMINAL_IDE_PALETTE_ACTION) {
+                next.selected_command = index;
+            }
+            next.task_status = TERMINAL_IDE_COMMAND_PALETTE_STATUS.to_string();
+        }
+        TerminalIdeInteraction::SelectPreviousCommand => {
+            next.focus = TerminalIdePanel::Commands;
+            next.selected_command = terminal_ide_move_command(
+                next.selected_command,
+                model.shell.commands.palette.len(),
+                false,
+            );
+        }
+        TerminalIdeInteraction::SelectNextCommand => {
+            next.focus = TerminalIdePanel::Commands;
+            next.selected_command = terminal_ide_move_command(
+                next.selected_command,
+                model.shell.commands.palette.len(),
+                true,
+            );
+        }
+        TerminalIdeInteraction::InvokeSelectedCommand => {
+            next = terminal_ide_invoke_selected_command(next, model);
+        }
+        TerminalIdeInteraction::RunFocusedTests => {
+            next.focus = TerminalIdePanel::Diagnostics;
+            next.task_status = TERMINAL_IDE_TASK_TESTS_PASSED_STATUS.to_string();
+        }
+    }
+    next
+}
+
+fn terminal_ide_next_panel(panel: TerminalIdePanel) -> TerminalIdePanel {
+    let index = terminal_ide_panel_index(panel);
+    TERMINAL_IDE_PANEL_ORDER[(index + 1) % TERMINAL_IDE_PANEL_COUNT]
+}
+
+fn terminal_ide_previous_panel(panel: TerminalIdePanel) -> TerminalIdePanel {
+    let index = terminal_ide_panel_index(panel);
+    let previous = if index == 0 {
+        TERMINAL_IDE_PANEL_COUNT - 1
+    } else {
+        index - 1
+    };
+    TERMINAL_IDE_PANEL_ORDER[previous]
+}
+
+fn terminal_ide_panel_index(panel: TerminalIdePanel) -> usize {
+    TERMINAL_IDE_PANEL_ORDER
+        .iter()
+        .position(|candidate| *candidate == panel)
+        .unwrap_or(0)
+}
+
+fn terminal_ide_move_project(
+    selected: TerminalIdeProjectId,
+    forward: bool,
+) -> TerminalIdeProjectId {
+    let position = TERMINAL_IDE_VISIBLE_PROJECT_IDS
+        .iter()
+        .position(|project| *project == selected)
+        .unwrap_or(0);
+    let next = if forward {
+        (position + 1).min(TERMINAL_IDE_VISIBLE_PROJECT_COUNT - 1)
+    } else {
+        position.saturating_sub(1)
+    };
+    TERMINAL_IDE_VISIBLE_PROJECT_IDS[next]
+}
+
+fn terminal_ide_move_command(selected: usize, command_count: usize, forward: bool) -> usize {
+    if command_count == 0 {
+        return TERMINAL_IDE_INITIAL_COMMAND_INDEX;
+    }
+    let last = command_count - 1;
+    let current = selected.min(last);
+    if forward {
+        (current + 1).min(last)
+    } else {
+        current.saturating_sub(1)
+    }
+}
+
+fn terminal_ide_invoke_selected_command(
+    mut state: TerminalIdeShowcaseState,
+    model: &TerminalIdeShowcaseModel,
+) -> TerminalIdeShowcaseState {
+    let Some(command) = terminal_ide_selected_command(model, &state).cloned() else {
+        state.task_status = TERMINAL_IDE_NO_COMMAND_STATUS.to_string();
+        return state;
+    };
+
+    if !command.enabled {
+        let reason = command
+            .disabled_reason
+            .as_deref()
+            .unwrap_or(TERMINAL_IDE_DEFAULT_DISABLED_REASON);
+        state.task_status = format!("{TERMINAL_IDE_DISABLED_COMMAND_PREFIX}: {reason}");
+        state.focus = TerminalIdePanel::Diagnostics;
+        return state;
+    }
+
+    match command.action_id.as_str() {
+        TERMINAL_IDE_OPEN_ACTION => {
+            state.focus = TerminalIdePanel::Editor;
+            state.task_status = format!(
+                "{TERMINAL_IDE_OPENED_PROJECT_PREFIX} {}",
+                terminal_ide_project_label(model, state.selected_project),
+            );
+        }
+        TERMINAL_IDE_PALETTE_ACTION => {
+            state.focus = TerminalIdePanel::Commands;
+            state.task_status = TERMINAL_IDE_COMMAND_PALETTE_STATUS.to_string();
+        }
+        TERMINAL_IDE_TEST_ACTION => {
+            state.focus = TerminalIdePanel::Diagnostics;
+            state.task_status = TERMINAL_IDE_TASK_TESTS_PASSED_STATUS.to_string();
+        }
+        TERMINAL_IDE_PREVIEW_ACTION => {
+            state.preview_visible = !state.preview_visible;
+            state.focus = TerminalIdePanel::Preview;
+            state.task_status = terminal_ide_preview_status(state.preview_visible).to_string();
+        }
+        _ => {
+            state.task_status = command.label;
+        }
+    }
+    state
+}
+
+fn terminal_ide_action_index(model: &TerminalIdeShowcaseModel, action_id: &str) -> Option<usize> {
+    model
+        .shell
+        .commands
+        .palette
+        .iter()
+        .position(|item| item.action_id == action_id)
+}
+
+fn terminal_ide_selected_command<'a>(
+    model: &'a TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) -> Option<&'a ratcore::action_registry::CommandPaletteItemProjection> {
+    model.shell.commands.palette.get(state.selected_command)
+}
+
+fn terminal_ide_project_label(
+    model: &TerminalIdeShowcaseModel,
+    project_id: TerminalIdeProjectId,
+) -> String {
+    model
+        .project_entries
+        .iter()
+        .find(|(id, _, _)| *id == project_id)
+        .map(|(_, _, label)| label.clone())
+        .unwrap_or_else(|| TERMINAL_IDE_UNKNOWN_PROJECT_LABEL.to_string())
+}
+
+fn terminal_ide_selected_project_status(
+    model: &TerminalIdeShowcaseModel,
+    project_id: TerminalIdeProjectId,
+) -> String {
+    format!(
+        "{TERMINAL_IDE_SELECTED_PROJECT_PREFIX} {}",
+        terminal_ide_project_label(model, project_id),
+    )
+}
+
+fn terminal_ide_preview_status(preview_visible: bool) -> &'static str {
+    if preview_visible {
+        TERMINAL_IDE_PREVIEW_VISIBLE_STATUS
+    } else {
+        TERMINAL_IDE_PREVIEW_HIDDEN_STATUS
+    }
+}
+
+fn terminal_ide_key_interaction(
+    focus: TerminalIdePanel,
+    code: KeyCode,
+    modifiers: KeyModifiers,
+) -> Option<TerminalIdeInteraction> {
+    if modifiers.contains(KeyModifiers::CONTROL) {
+        return match code {
+            KeyCode::Char(TERMINAL_IDE_PALETTE_CHAR) => {
+                Some(TerminalIdeInteraction::OpenCommandPalette)
+            }
+            KeyCode::Char(TERMINAL_IDE_PREVIEW_CHAR) => Some(TerminalIdeInteraction::TogglePreview),
+            KeyCode::Enter => Some(TerminalIdeInteraction::RunFocusedTests),
+            _ => None,
+        };
+    }
+
+    match code {
+        KeyCode::Tab if modifiers.contains(KeyModifiers::SHIFT) => {
+            Some(TerminalIdeInteraction::FocusPrevious)
+        }
+        KeyCode::Tab => Some(TerminalIdeInteraction::FocusNext),
+        KeyCode::BackTab => Some(TerminalIdeInteraction::FocusPrevious),
+        KeyCode::Left => Some(TerminalIdeInteraction::FocusPrevious),
+        KeyCode::Right => Some(TerminalIdeInteraction::FocusNext),
+        KeyCode::Up if focus == TerminalIdePanel::Commands => {
+            Some(TerminalIdeInteraction::SelectPreviousCommand)
+        }
+        KeyCode::Down if focus == TerminalIdePanel::Commands => {
+            Some(TerminalIdeInteraction::SelectNextCommand)
+        }
+        KeyCode::Up => Some(TerminalIdeInteraction::ProjectUp),
+        KeyCode::Down => Some(TerminalIdeInteraction::ProjectDown),
+        KeyCode::Enter => Some(TerminalIdeInteraction::InvokeSelectedCommand),
+        _ => None,
     }
 }
 
@@ -479,6 +811,9 @@ struct App {
     // DatePicker tab
     calendar_state: CalendarGridState,
     time_state: TimeInputState,
+
+    // Terminal IDE tab
+    terminal_ide_state: TerminalIdeShowcaseState,
 
     // Misc tab
     last_key: String,
@@ -862,6 +1197,7 @@ impl App {
             agenda_items,
             calendar_state,
             time_state,
+            terminal_ide_state: TerminalIdeShowcaseState::default(),
             last_key: String::new(),
         }
     }
@@ -922,19 +1258,20 @@ impl App {
 
     fn focusable_count(&self) -> usize {
         match self.tab_bar.active_index() {
-            0 => 4,                // slider, loader, scrollable list, grid
-            1 => 2,                // text input, select list
-            2 => 1,                // data table
-            3 => 1,                // spreadsheet
-            4 => 0,                // markdown (read-only)
-            5 => 1,                // editor
-            6 => 3,                // confirm, input dialog, tree view
-            7 => 1,                // rat-tree
-            8 => 0,                // tiler (has own nav)
-            9 => 1,                // outline
-            10 => 1,               // agenda
-            11 => 2,               // datepicker (calendar, time)
-            12 => 0,               // misc (read-only)
+            0 => 4,  // slider, loader, scrollable list, grid
+            1 => 2,  // text input, select list
+            2 => 1,  // data table
+            3 => 1,  // spreadsheet
+            4 => 0,  // markdown (read-only)
+            5 => 1,  // editor
+            6 => 3,  // confirm, input dialog, tree view
+            7 => 1,  // rat-tree
+            8 => 0,  // tiler (has own nav)
+            9 => 1,  // outline
+            10 => 1, // agenda
+            11 => 2, // datepicker (calendar, time)
+            12 => 0, // misc (read-only)
+            TERMINAL_IDE_TAB_INDEX => TERMINAL_IDE_PANEL_COUNT,
             CHROME_TAB_INDEX => 0, // chrome (read-only)
             _ => 0,
         }
@@ -973,6 +1310,12 @@ impl App {
                 }
                 _ => {}
             }
+        }
+
+        if self.tab_bar.active_index() == TERMINAL_IDE_TAB_INDEX
+            && self.handle_terminal_ide_key(code, modifiers)
+        {
+            return;
         }
 
         match code {
@@ -1020,8 +1363,26 @@ impl App {
             9 => self.handle_outline_key(code),
             10 => self.handle_agenda_key(code),
             11 => self.handle_datepicker_key(code),
+            TERMINAL_IDE_TAB_INDEX => {
+                self.handle_terminal_ide_key(code, modifiers);
+            }
             _ => {}
         }
+    }
+
+    fn handle_terminal_ide_key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        let model = build_terminal_ide_showcase_model(
+            IdeShellConfig::default(),
+            IdeAdapterSet::all_available(),
+        );
+        let interaction =
+            terminal_ide_key_interaction(self.terminal_ide_state.focus, code, modifiers);
+        let Some(interaction) = interaction else {
+            return false;
+        };
+        self.terminal_ide_state =
+            apply_terminal_ide_action(&self.terminal_ide_state, &model, interaction);
+        true
     }
 
     fn handle_widgets_key(&mut self, code: KeyCode) {
@@ -1546,7 +1907,9 @@ fn draw(frame: &mut Frame, app: &mut App) {
         10 => draw_agenda_tab(frame, content_area, app),
         11 => draw_datepicker_tab(frame, content_area, app),
         12 => draw_misc_tab(frame, content_area, app),
-        TERMINAL_IDE_TAB_INDEX => draw_terminal_ide_tab(frame, content_area),
+        TERMINAL_IDE_TAB_INDEX => {
+            draw_terminal_ide_tab(frame, content_area, &app.terminal_ide_state)
+        }
         CHROME_TAB_INDEX => draw_chrome_tab(frame, content_area, app),
         _ => {}
     }
@@ -2774,7 +3137,7 @@ fn draw_misc_tab(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(overlay_body, layout.inner);
 }
 
-fn draw_terminal_ide_tab(frame: &mut Frame, area: Rect) {
+fn draw_terminal_ide_tab(frame: &mut Frame, area: Rect, state: &TerminalIdeShowcaseState) {
     if area.width == 0 || area.height == 0 {
         return;
     }
@@ -2786,36 +3149,46 @@ fn draw_terminal_ide_tab(frame: &mut Frame, area: Rect) {
         frame,
         terminal_ide_rect(area, model.shell.regions.navigation),
         &model,
+        state,
     );
     draw_terminal_ide_main(
         frame,
         terminal_ide_rect(area, model.shell.regions.main),
         &model,
+        state,
     );
     draw_terminal_ide_auxiliary(
         frame,
         terminal_ide_rect(area, model.shell.regions.auxiliary),
         &model,
+        state,
     );
     draw_terminal_ide_command(
         frame,
         terminal_ide_rect(area, model.shell.regions.command),
         &model,
+        state,
     );
     draw_terminal_ide_status(
         frame,
         terminal_ide_rect(area, model.shell.regions.status),
         &model,
+        state,
     );
 }
 
-fn draw_terminal_ide_project(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_project(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     if area.width == 0 || area.height == 0 {
         return;
     }
 
     let tree = SimpleTree::new(model.project_entries.clone());
-    let mut state = terminal_ide_tree_state(&tree);
+    let mut tree_state = terminal_ide_tree_state(&tree, state.selected_project);
     let block = Block::default()
         .title(Span::styled(
             " Project ",
@@ -2824,14 +3197,22 @@ fn draw_terminal_ide_project(frame: &mut Frame, area: Rect, model: &TerminalIdeS
                 .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(CHROME_BORDER));
+        .border_style(terminal_ide_panel_border(
+            state.focus == TerminalIdePanel::Project,
+            CHROME_ACCENT,
+        ));
     let widget = RatTree::new(&tree)
         .style(RatTreeStyle::default())
         .block(block);
-    frame.render_stateful_widget(widget, area, &mut state);
+    frame.render_stateful_widget(widget, area, &mut tree_state);
 }
 
-fn draw_terminal_ide_main(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_main(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     if area.width == 0 || area.height == 0 {
         return;
     }
@@ -2844,20 +3225,31 @@ fn draw_terminal_ide_main(frame: &mut Frame, area: Rect, model: &TerminalIdeShow
         ])
         .split(area);
 
-    draw_terminal_ide_editor(frame, rows[0], model);
-    draw_terminal_ide_diff(frame, rows[1], model);
+    draw_terminal_ide_editor(frame, rows[0], model, state);
+    draw_terminal_ide_diff(frame, rows[1], model, state);
 }
 
-fn draw_terminal_ide_editor(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_editor(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     let block = Block::default()
         .title(Span::styled(
-            " Editor · src/main.rs ",
+            format!(
+                " Editor · {} ",
+                terminal_ide_project_label(model, state.selected_project),
+            ),
             Style::default()
                 .fg(CHROME_PRIMARY)
                 .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(CHROME_PRIMARY));
+        .border_style(terminal_ide_panel_border(
+            state.focus == TerminalIdePanel::Editor,
+            CHROME_PRIMARY,
+        ));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let lines = model
@@ -2868,7 +3260,12 @@ fn draw_terminal_ide_editor(frame: &mut Frame, area: Rect, model: &TerminalIdeSh
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
-fn draw_terminal_ide_diff(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_diff(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     let block = Block::default()
         .title(Span::styled(
             " Diff ",
@@ -2877,7 +3274,10 @@ fn draw_terminal_ide_diff(frame: &mut Frame, area: Rect, model: &TerminalIdeShow
                 .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(CHROME_BORDER));
+        .border_style(terminal_ide_panel_border(
+            state.focus == TerminalIdePanel::Editor,
+            CHROME_WARNING,
+        ));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let lines = model
@@ -2888,7 +3288,12 @@ fn draw_terminal_ide_diff(frame: &mut Frame, area: Rect, model: &TerminalIdeShow
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
-fn draw_terminal_ide_auxiliary(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_auxiliary(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     if area.width == 0 || area.height == 0 {
         return;
     }
@@ -2901,11 +3306,16 @@ fn draw_terminal_ide_auxiliary(frame: &mut Frame, area: Rect, model: &TerminalId
         ])
         .split(area);
 
-    draw_terminal_ide_preview(frame, rows[0], model);
-    draw_terminal_ide_diagnostics(frame, rows[1], model);
+    draw_terminal_ide_preview(frame, rows[0], model, state);
+    draw_terminal_ide_diagnostics(frame, rows[1], model, state);
 }
 
-fn draw_terminal_ide_preview(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_preview(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     let block = Block::default()
         .title(Span::styled(
             " Markdown Preview ",
@@ -2914,15 +3324,33 @@ fn draw_terminal_ide_preview(frame: &mut Frame, area: Rect, model: &TerminalIdeS
                 .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(CHROME_BORDER));
+        .border_style(terminal_ide_panel_border(
+            state.focus == TerminalIdePanel::Preview,
+            CHROME_SUCCESS,
+        ));
     let inner = block.inner(area);
     frame.render_widget(block, area);
+
+    if !state.preview_visible {
+        let hidden = Paragraph::new(Line::from(Span::styled(
+            "Preview hidden — press Ctrl+m to show it.",
+            Style::default().fg(CHROME_MUTED),
+        )));
+        frame.render_widget(hidden, inner);
+        return;
+    }
+
     let style = MarkdownStyle::from_base(Style::default().fg(CHROME_TEXT));
     let lines = render_markdown(&model.preview_markdown, &style, &PlainHighlighter);
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
-fn draw_terminal_ide_diagnostics(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_diagnostics(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     let block = Block::default()
         .title(Span::styled(
             " Diagnostics + Tasks ",
@@ -2931,25 +3359,28 @@ fn draw_terminal_ide_diagnostics(frame: &mut Frame, area: Rect, model: &Terminal
                 .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(CHROME_BORDER));
+        .border_style(terminal_ide_panel_border(
+            state.focus == TerminalIdePanel::Diagnostics,
+            CHROME_ERROR,
+        ));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let mut lines = model
-        .shell
-        .issues
-        .iter()
-        .map(|issue| {
-            Line::from(vec![
-                Span::styled("! ", Style::default().fg(CHROME_ERROR)),
-                Span::styled(issue.subject.clone(), Style::default().fg(CHROME_ACCENT)),
-                Span::styled(": ", Style::default().fg(CHROME_MUTED)),
-                Span::styled(issue.message.clone(), Style::default().fg(CHROME_TEXT)),
-            ])
-        })
-        .collect::<Vec<_>>();
+    let mut lines = vec![Line::from(vec![
+        Span::styled("status: ", Style::default().fg(CHROME_PRIMARY)),
+        Span::styled(state.task_status.clone(), Style::default().fg(CHROME_TEXT)),
+    ])];
 
-    if lines.is_empty() {
+    lines.extend(model.shell.issues.iter().map(|issue| {
+        Line::from(vec![
+            Span::styled("! ", Style::default().fg(CHROME_ERROR)),
+            Span::styled(issue.subject.clone(), Style::default().fg(CHROME_ACCENT)),
+            Span::styled(": ", Style::default().fg(CHROME_MUTED)),
+            Span::styled(issue.message.clone(), Style::default().fg(CHROME_TEXT)),
+        ])
+    }));
+
+    if model.shell.issues.is_empty() {
         lines.push(Line::from(Span::styled(
             "✓ adapters available; no shell diagnostics",
             Style::default().fg(CHROME_SUCCESS),
@@ -2966,7 +3397,12 @@ fn draw_terminal_ide_diagnostics(frame: &mut Frame, area: Rect, model: &Terminal
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
-fn draw_terminal_ide_command(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_command(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     let block = Block::default()
         .title(Span::styled(
             " Shared Commands ",
@@ -2975,7 +3411,10 @@ fn draw_terminal_ide_command(frame: &mut Frame, area: Rect, model: &TerminalIdeS
                 .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(CHROME_BORDER));
+        .border_style(terminal_ide_panel_border(
+            state.focus == TerminalIdePanel::Commands,
+            CHROME_ACCENT,
+        ));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let lines = model
@@ -2983,49 +3422,49 @@ fn draw_terminal_ide_command(frame: &mut Frame, area: Rect, model: &TerminalIdeS
         .commands
         .palette
         .iter()
-        .map(|item| {
-            let shortcut = item.shortcut_label.as_deref().unwrap_or("—");
-            let state = if item.enabled { "enabled" } else { "disabled" };
-            Line::from(vec![
-                Span::styled(
-                    format!("{shortcut:<10}"),
-                    Style::default().fg(CHROME_PRIMARY),
-                ),
-                Span::styled(
-                    format!("{:<18}", item.label),
-                    Style::default().fg(CHROME_TEXT),
-                ),
-                Span::styled(
-                    format!("{} · {state}", item.category),
-                    Style::default().fg(CHROME_MUTED),
-                ),
-            ])
-        })
+        .enumerate()
+        .map(|(index, item)| terminal_ide_command_line(index, item, state.selected_command))
         .collect::<Vec<_>>();
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-fn draw_terminal_ide_status(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+fn draw_terminal_ide_status(
+    frame: &mut Frame,
+    area: Rect,
+    model: &TerminalIdeShowcaseModel,
+    state: &TerminalIdeShowcaseState,
+) {
     let issue_count = model.shell.issues.len();
     let palette_count = model.shell.commands.palette.len();
     let status = StatusBar::new()
         .with_left(vec![
             Span::styled(" Terminal IDE ", Style::default().fg(CHROME_ACCENT)),
             Span::styled(model.status_label(), Style::default().fg(CHROME_SUCCESS)),
+            Span::styled(
+                format!(" · {} ", state.focus.label()),
+                Style::default().fg(CHROME_PRIMARY),
+            ),
         ])
         .with_center(vec![Span::styled(
-            format!("{palette_count} actions · {issue_count} diagnostics"),
+            format!(
+                "{} · {} actions · {issue_count} diagnostics",
+                terminal_ide_project_label(model, state.selected_project),
+                palette_count,
+            ),
             Style::default().fg(CHROME_MUTED),
         )])
         .with_right(vec![Span::styled(
-            "ratcore adapters",
+            state.task_status.clone(),
             Style::default().fg(CHROME_TEXT),
         )])
         .with_background(Style::default().bg(CHROME_DIM_BG));
     render_status_bar(frame, area, &status);
 }
 
-fn terminal_ide_tree_state(tree: &SimpleTree) -> RatTreeState {
+fn terminal_ide_tree_state(
+    tree: &SimpleTree,
+    selected_project: TerminalIdeProjectId,
+) -> RatTreeState {
     let mut state = RatTreeState::new(tree);
     state.expanded.extend([
         TERMINAL_IDE_PROJECT_ROOT_ID,
@@ -3036,11 +3475,51 @@ fn terminal_ide_tree_state(tree: &SimpleTree) -> RatTreeState {
     if let Some(position) = state
         .visible_rows
         .iter()
-        .position(|row| row.node_id == TERMINAL_IDE_PROJECT_MAIN_ID)
+        .position(|row| row.node_id == selected_project)
     {
         state.cursor = position;
     }
     state
+}
+
+fn terminal_ide_panel_border(active: bool, color: Color) -> Style {
+    if active {
+        Style::default().fg(color).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(CHROME_BORDER)
+    }
+}
+
+fn terminal_ide_command_line(
+    index: usize,
+    item: &ratcore::action_registry::CommandPaletteItemProjection,
+    selected_command: usize,
+) -> Line<'static> {
+    let shortcut = item.shortcut_label.as_deref().unwrap_or("—");
+    let state = if item.enabled { "enabled" } else { "disabled" };
+    let selected = index == selected_command;
+    let marker = if selected { "▸ " } else { "  " };
+    let label_style = if selected {
+        Style::default()
+            .fg(CHROME_ACCENT)
+            .add_modifier(Modifier::BOLD)
+    } else if item.enabled {
+        Style::default().fg(CHROME_TEXT)
+    } else {
+        Style::default().fg(CHROME_DISABLED)
+    };
+    Line::from(vec![
+        Span::styled(marker, Style::default().fg(CHROME_PRIMARY)),
+        Span::styled(
+            format!("{shortcut:<10}"),
+            Style::default().fg(CHROME_PRIMARY),
+        ),
+        Span::styled(format!("{:<18}", item.label), label_style),
+        Span::styled(
+            format!("{} · {state}", item.category),
+            Style::default().fg(CHROME_MUTED),
+        ),
+    ])
 }
 
 fn terminal_ide_diff_line(line: &TerminalIdeDiffLine) -> Line<'static> {
@@ -3932,9 +4411,93 @@ mod tests {
     }
 
     #[test]
+    fn terminal_ide_reducer_navigates_project_and_toggles_preview() {
+        let model = terminal_ide_test_model();
+        let state = TerminalIdeShowcaseState::default();
+
+        let moved = apply_terminal_ide_action(&state, &model, TerminalIdeInteraction::ProjectDown);
+        assert_eq!(moved.focus, TerminalIdePanel::Project);
+        assert_eq!(moved.selected_project, TERMINAL_IDE_PROJECT_TESTS_ID);
+        assert!(moved.task_status.contains("tests/export_typst.rs"));
+
+        let hidden =
+            apply_terminal_ide_action(&moved, &model, TerminalIdeInteraction::TogglePreview);
+        assert_eq!(hidden.focus, TerminalIdePanel::Preview);
+        assert!(!hidden.preview_visible);
+        assert_eq!(hidden.task_status, TERMINAL_IDE_PREVIEW_HIDDEN_STATUS);
+    }
+
+    #[test]
+    fn terminal_ide_reducer_blocks_disabled_command() {
+        let model = terminal_ide_test_model();
+        let disabled_index = terminal_ide_action_index(&model, TERMINAL_IDE_DISABLED_ACTION)
+            .expect("disabled action exists");
+        let state = TerminalIdeShowcaseState {
+            selected_command: disabled_index,
+            ..TerminalIdeShowcaseState::default()
+        };
+
+        let next = apply_terminal_ide_action(
+            &state,
+            &model,
+            TerminalIdeInteraction::InvokeSelectedCommand,
+        );
+
+        assert_eq!(next.focus, TerminalIdePanel::Diagnostics);
+        assert_eq!(next.selected_command, disabled_index);
+        assert_eq!(
+            next.task_status,
+            format!("{TERMINAL_IDE_DISABLED_COMMAND_PREFIX}: {TERMINAL_IDE_DISABLED_REASON}"),
+        );
+    }
+
+    #[test]
+    fn terminal_ide_keymap_projects_keys_to_reducer_actions() {
+        assert_eq!(
+            terminal_ide_key_interaction(
+                TerminalIdePanel::Project,
+                KeyCode::Char(TERMINAL_IDE_PALETTE_CHAR),
+                KeyModifiers::CONTROL,
+            ),
+            Some(TerminalIdeInteraction::OpenCommandPalette),
+        );
+        assert_eq!(
+            terminal_ide_key_interaction(
+                TerminalIdePanel::Project,
+                KeyCode::Tab,
+                KeyModifiers::SHIFT,
+            ),
+            Some(TerminalIdeInteraction::FocusPrevious),
+        );
+        assert_eq!(
+            terminal_ide_key_interaction(
+                TerminalIdePanel::Commands,
+                KeyCode::Down,
+                KeyModifiers::empty(),
+            ),
+            Some(TerminalIdeInteraction::SelectNextCommand),
+        );
+        assert_eq!(
+            terminal_ide_key_interaction(
+                TerminalIdePanel::Project,
+                KeyCode::Esc,
+                KeyModifiers::empty(),
+            ),
+            None,
+        );
+    }
+
+    #[test]
     fn terminal_ide_tab_is_discoverable() {
         assert_eq!(TABS[TERMINAL_IDE_TAB_INDEX], "Terminal IDE");
         assert_eq!(TABS[CHROME_TAB_INDEX], "Chrome");
+    }
+
+    fn terminal_ide_test_model() -> TerminalIdeShowcaseModel {
+        build_terminal_ide_showcase_model(
+            terminal_ide_showcase_config(TERMINAL_IDE_TEST_WIDTH, TERMINAL_IDE_TEST_HEIGHT),
+            IdeAdapterSet::all_available(),
+        )
     }
 }
 
