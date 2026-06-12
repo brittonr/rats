@@ -3214,6 +3214,7 @@ dependencies = [
 name = "rat-branches"
 version = "0.1.0"
 dependencies = [
+ "rat-chrome",
  "ratatui",
 ]
 
@@ -3313,6 +3314,7 @@ dependencies = [
 name = "rat-leaderkey"
 version = "0.1.0"
 dependencies = [
+ "rat-chrome",
  "ratatui",
  "ratcore",
 ]
@@ -3405,6 +3407,7 @@ dependencies = [
 name = "rat-streaming"
 version = "0.1.0"
 dependencies = [
+ "rat-chrome",
  "rat-inline",
  "ratatui",
 ]
