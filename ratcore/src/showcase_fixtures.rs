@@ -284,18 +284,18 @@ pub fn fixtures_for_renderer(
     fixtures: &[ShowcaseFixture],
     renderer: ShowcaseRenderer,
 ) -> (Vec<ShowcaseFixture>, Vec<FixtureIssue>) {
-    let report = validate_showcase_fixtures(fixtures);
-    let supported = fixtures
+    let outcome = validate_showcase_fixtures(fixtures);
+    let matching_fixtures = fixtures
         .iter()
         .filter(|fixture| {
             fixture
                 .renderers
                 .iter()
-                .any(|support| support.renderer == renderer && support.supported)
+                .any(|entry| entry.renderer == renderer && entry.supported)
         })
         .cloned()
         .collect();
-    (supported, report.issues)
+    (matching_fixtures, outcome.issues)
 }
 
 fn fixture_issues(fixtures: &[ShowcaseFixture]) -> Vec<FixtureIssue> {
@@ -396,15 +396,15 @@ fn renderer_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
 }
 
 fn coverage_entry(fixture: &ShowcaseFixture) -> FixtureCoverageEntry {
-    let support = fixture
+    let renderer_entries = fixture
         .renderers
         .iter()
         .map(|entry| (entry.renderer, entry))
         .collect::<std::collections::BTreeMap<_, _>>();
-    let tui = support
+    let tui = renderer_entries
         .get(&ShowcaseRenderer::Subwayrat)
         .is_some_and(|entry| entry.supported);
-    let meteorite = support
+    let meteorite = renderer_entries
         .get(&ShowcaseRenderer::Meteorite)
         .is_some_and(|entry| entry.supported);
     let kind = match (tui, meteorite) {
@@ -416,7 +416,7 @@ fn coverage_entry(fixture: &ShowcaseFixture) -> FixtureCoverageEntry {
     FixtureCoverageEntry {
         fixture_id: fixture.id.clone(),
         kind,
-        gaps: coverage_gaps(&support),
+        gaps: coverage_gaps(&renderer_entries),
     }
 }
 
@@ -450,11 +450,11 @@ mod tests {
     fn valid_shared_fixture_reports_shared_coverage() {
         let fixtures = vec![valid_fixture()];
 
-        let report = validate_showcase_fixtures(&fixtures);
+        let outcome = validate_showcase_fixtures(&fixtures);
 
-        assert!(report.is_valid());
-        assert_eq!(report.coverage[0].kind, FixtureCoverageKind::Shared);
-        assert!(report.coverage[0].gaps.is_empty());
+        assert!(outcome.is_valid());
+        assert_eq!(outcome.coverage[0].kind, FixtureCoverageKind::Shared);
+        assert!(outcome.coverage[0].gaps.is_empty());
     }
 
     #[test]
@@ -479,13 +479,13 @@ mod tests {
                 )),
         ];
 
-        let report = validate_showcase_fixtures(&fixtures);
+        let outcome = validate_showcase_fixtures(&fixtures);
 
-        assert_issue(&report, FixtureIssueCode::DuplicateFixtureId);
-        assert_issue(&report, FixtureIssueCode::MalformedFixture);
-        assert_issue(&report, FixtureIssueCode::UnsupportedFamily);
-        assert_issue(&report, FixtureIssueCode::InvalidStateData);
-        assert_issue(&report, FixtureIssueCode::UnsupportedRenderer);
+        assert_issue(&outcome, FixtureIssueCode::DuplicateFixtureId);
+        assert_issue(&outcome, FixtureIssueCode::MalformedFixture);
+        assert_issue(&outcome, FixtureIssueCode::UnsupportedFamily);
+        assert_issue(&outcome, FixtureIssueCode::InvalidStateData);
+        assert_issue(&outcome, FixtureIssueCode::UnsupportedRenderer);
     }
 
     #[test]
@@ -498,10 +498,10 @@ mod tests {
             ))
             .with_renderer(RendererSupport::supported(ShowcaseRenderer::Meteorite));
 
-        let report = validate_showcase_fixtures(&[fixture]);
+        let outcome = validate_showcase_fixtures(&[fixture]);
 
-        assert_eq!(report.coverage[0].kind, FixtureCoverageKind::MeteoriteOnly);
-        assert_eq!(report.coverage[0].gaps.len(), 1);
+        assert_eq!(outcome.coverage[0].kind, FixtureCoverageKind::MeteoriteOnly);
+        assert_eq!(outcome.coverage[0].gaps.len(), 1);
     }
 
     fn valid_fixture() -> ShowcaseFixture {

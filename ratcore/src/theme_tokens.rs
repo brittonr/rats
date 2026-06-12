@@ -189,9 +189,9 @@ mod tests {
 
     #[test]
     fn generated_presets_validate() {
-        let validation_report = validate_generated_themes();
+        let outcome = validate_generated_themes();
 
-        assert!(validation_report.is_valid());
+        assert!(outcome.is_valid());
         assert!(
             semantic_role_names(&crate::generated_theme_tokens::GENERATED_THEME_PRESETS[0])
                 .contains(&"primary")
@@ -227,12 +227,12 @@ mod tests {
             },
         ];
 
-        let validation_report = validate_theme_presets(presets);
+        let outcome = validate_theme_presets(presets);
 
-        assert_issue(&validation_report, ThemeIssueCode::MissingToken);
-        assert_issue(&validation_report, ThemeIssueCode::InvalidColor);
-        assert_issue(&validation_report, ThemeIssueCode::DuplicateVariant);
-        assert_issue(&validation_report, ThemeIssueCode::StaleGeneratedOutput);
+        assert_issue(&outcome, ThemeIssueCode::MissingToken);
+        assert_issue(&outcome, ThemeIssueCode::InvalidColor);
+        assert_issue(&outcome, ThemeIssueCode::DuplicateVariant);
+        assert_issue(&outcome, ThemeIssueCode::StaleGeneratedOutput);
     }
 
     #[test]
@@ -244,12 +244,9 @@ mod tests {
             css: ":root[data-rats-theme=\"empty\"] {\n}\n",
         }];
 
-        let validation_report = validate_theme_presets(presets);
+        let outcome = validate_theme_presets(presets);
 
-        assert_issue(
-            &validation_report,
-            ThemeIssueCode::UnsupportedRendererMapping,
-        );
+        assert_issue(&outcome, ThemeIssueCode::UnsupportedRendererMapping);
     }
 
     fn assert_issue(report: &ThemeValidationReport, code: ThemeIssueCode) {

@@ -559,9 +559,9 @@ mod tests {
         assert_eq!(single.visible_range(), VisibleRange::new(0, 1));
         let normal = ViewportState::new(NORMAL_COUNT, VIEWPORT_SMALL).unwrap();
         assert_eq!(normal.visible_range(), VisibleRange::new(0, VIEWPORT_SMALL));
-        let oversized = ViewportState::new(NORMAL_COUNT, VIEWPORT_LARGE).unwrap();
+        let too_large = ViewportState::new(NORMAL_COUNT, VIEWPORT_LARGE).unwrap();
         assert_eq!(
-            oversized.visible_range(),
+            too_large.visible_range(),
             VisibleRange::new(0, NORMAL_COUNT)
         );
     }

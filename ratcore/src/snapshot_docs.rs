@@ -344,9 +344,9 @@ mod tests {
         let fixtures = std::collections::BTreeSet::from([FIXTURE.to_string()]);
         let artifacts = vec![SnapshotArtifact::new(ARTIFACT_PATH, ARTIFACT)];
 
-        let validation_report = validate_snapshot_manifest(&[entry], &fixtures, &artifacts);
+        let outcome = validate_snapshot_manifest(&[entry], &fixtures, &artifacts);
 
-        assert!(validation_report.is_valid());
+        assert!(outcome.is_valid());
     }
 
     #[test]
@@ -354,7 +354,7 @@ mod tests {
         let mut stale = sample_entry();
         stale.blake3 = "stale".to_string();
         let duplicate = stale.clone();
-        let unsupported_renderer = SnapshotManifestEntry {
+        let invalid_renderer_entry = SnapshotManifestEntry {
             fixture_id: "missing".to_string(),
             renderer: "browser".to_string(),
             artifact_path: "missing.png".to_string(),
@@ -363,17 +363,17 @@ mod tests {
         let fixtures = std::collections::BTreeSet::from([FIXTURE.to_string()]);
         let artifacts = vec![SnapshotArtifact::new(ARTIFACT_PATH, ARTIFACT)];
 
-        let validation_report = validate_snapshot_manifest(
-            &[stale, duplicate, unsupported_renderer],
+        let outcome = validate_snapshot_manifest(
+            &[stale, duplicate, invalid_renderer_entry],
             &fixtures,
             &artifacts,
         );
 
-        assert_issue(&validation_report, SnapshotIssueCode::DuplicateId);
-        assert_issue(&validation_report, SnapshotIssueCode::MissingFixture);
-        assert_issue(&validation_report, SnapshotIssueCode::MissingArtifact);
-        assert_issue(&validation_report, SnapshotIssueCode::UnsupportedRenderer);
-        assert_issue(&validation_report, SnapshotIssueCode::StaleHash);
+        assert_issue(&outcome, SnapshotIssueCode::DuplicateId);
+        assert_issue(&outcome, SnapshotIssueCode::MissingFixture);
+        assert_issue(&outcome, SnapshotIssueCode::MissingArtifact);
+        assert_issue(&outcome, SnapshotIssueCode::UnsupportedRenderer);
+        assert_issue(&outcome, SnapshotIssueCode::StaleHash);
     }
 
     #[test]

@@ -584,11 +584,11 @@ mod tests {
                 expected_render,
             ));
 
-        let report = run_replay(&script, &mut target);
+        let outcome = run_replay(&script, &mut target);
 
-        assert!(report.is_success());
-        assert_eq!(report.state.get("text"), Some(&"hi!".to_string()));
-        assert_eq!(report.snapshots.len(), 2);
+        assert!(outcome.is_success());
+        assert_eq!(outcome.state.get("text"), Some(&"hi!".to_string()));
+        assert_eq!(outcome.snapshots.len(), 2);
     }
 
     #[test]
@@ -603,10 +603,10 @@ mod tests {
                 value: String::new(),
             });
 
-        let report = run_replay(&script, &mut target);
+        let outcome = run_replay(&script, &mut target);
 
-        assert_eq!(report.issues.len(), 3);
-        assert_eq!(report.state.get("text"), Some(&String::new()));
+        assert_eq!(outcome.issues.len(), 3);
+        assert_eq!(outcome.state.get("text"), Some(&String::new()));
     }
 
     #[test]
@@ -626,22 +626,22 @@ mod tests {
                 y: 99,
             });
 
-        let report = run_replay(&script, &mut target);
+        let outcome = run_replay(&script, &mut target);
 
         assert!(
-            report
+            outcome
                 .issues
                 .iter()
                 .any(|issue| issue.code == ReplayIssueCode::StaleFocus)
         );
         assert!(
-            report
+            outcome
                 .issues
                 .iter()
                 .any(|issue| issue.code == ReplayIssueCode::DisabledAction)
         );
         assert!(
-            report
+            outcome
                 .issues
                 .iter()
                 .any(|issue| issue.code == ReplayIssueCode::OutOfBoundsMouse)
@@ -655,16 +655,16 @@ mod tests {
             .with_assertion(ReplayAssertion::new("text", "expected"))
             .with_snapshot(ReplaySnapshotExpectation::new("state", "not-a-hash"));
 
-        let report = run_replay(&script, &mut target);
+        let outcome = run_replay(&script, &mut target);
 
         assert!(
-            report
+            outcome
                 .issues
                 .iter()
                 .any(|issue| issue.code == ReplayIssueCode::AssertionMismatch)
         );
         assert!(
-            report
+            outcome
                 .issues
                 .iter()
                 .any(|issue| issue.code == ReplayIssueCode::SnapshotMismatch)
