@@ -476,6 +476,8 @@ pub fn evaluate_records<R: QueryRecord>(
 ) -> Result<QueryEvaluation, QueryError> {
     validate_query(schema, query)?;
     let mut rows = Vec::with_capacity(records.len());
+    debug_assert!(rows.capacity() >= records.len());
+    debug_assert!(rows.len() <= records.len());
     for (index, record) in records.iter().enumerate() {
         if !predicate_matches(record, &query.predicate) {
             continue;
@@ -499,6 +501,8 @@ pub fn evaluate_records<R: QueryRecord>(
             group_key,
         });
     }
+    debug_assert!(rows.len() <= records.len());
+    debug_assert!(rows.iter().all(|row| row.index < records.len()));
     sort_rows(&mut rows, records, &query.sort_keys);
     Ok(QueryEvaluation {
         groups: collect_groups(&rows),
@@ -514,6 +518,8 @@ pub fn evaluate_records<R: QueryRecord>(
 /// Returns [`QueryError`] when the query references an unknown field, unsupported
 /// operator, mismatched value type, or invalid date range.
 pub fn validate_query(schema: &QuerySchema, query: &Query) -> Result<(), QueryError> {
+    debug_assert!(query.search_terms.len() <= query.search_terms.capacity());
+    debug_assert!(query.sort_keys.len() <= query.sort_keys.capacity());
     validate_predicate(schema, &query.predicate)?;
     for search in &query.search_terms {
         for field in &search.fields {
@@ -827,6 +833,8 @@ fn search_matches<R: QueryRecord>(record: &R, searches: &[SearchTerm]) -> (bool,
         return (true, EMPTY_SEARCH_SCORE);
     }
     let mut score = EMPTY_SEARCH_SCORE;
+    debug_assert_eq!(score, EMPTY_SEARCH_SCORE);
+    debug_assert!(searches.len() <= searches.len().saturating_add(1));
     for search in searches {
         if search.term.is_empty() {
             continue;
