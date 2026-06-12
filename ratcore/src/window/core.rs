@@ -20,15 +20,15 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VisibleRange {
     /// First visible item index.
-    pub start: usize,
+    pub start: u32,
     /// One-past-last visible item index.
-    pub end: usize,
+    pub end: u32,
 }
 
 impl VisibleRange {
     /// Creates a visible range when bounds are ordered.
     #[must_use]
-    pub fn new(start: usize, end: usize) -> Self {
+    pub fn new(start: u32, end: u32) -> Self {
         debug_assert!(start <= end);
         Self { start, end }
     }
@@ -41,7 +41,7 @@ impl VisibleRange {
 
     /// Returns true when `index` is inside the half-open range.
     #[must_use]
-    pub fn contains(self, index: usize) -> bool {
+    pub fn contains(self, index: u32) -> bool {
         self.start <= index && index < self.end
     }
 }
@@ -50,9 +50,9 @@ impl VisibleRange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SelectionRange {
     /// Fixed selection anchor.
-    pub anchor: usize,
+    pub anchor: u32,
     /// Moving selection focus.
-    pub focus: usize,
+    pub focus: u32,
 }
 
 impl SelectionRange {
@@ -62,7 +62,7 @@ impl SelectionRange {
     ///
     /// Returns [`ViewportError::SelectionOutOfBounds`] when either endpoint is
     /// outside the collection.
-    pub fn new(anchor: usize, focus: usize, item_count: usize) -> Result<Self, ViewportError> {
+    pub fn new(anchor: u32, focus: u32, item_count: u32) -> Result<Self, ViewportError> {
         if anchor >= item_count {
             return Err(ViewportError::SelectionOutOfBounds { index: anchor });
         }
@@ -80,7 +80,7 @@ impl SelectionRange {
         VisibleRange::new(start, end)
     }
 
-    fn clamp(self, item_count: usize) -> Option<Self> {
+    fn clamp(self, item_count: u32) -> Option<Self> {
         if item_count == 0 {
             return None;
         }
@@ -108,7 +108,7 @@ pub enum Movement {
     /// Move one page toward the end.
     PageDown,
     /// Move by an arbitrary signed delta.
-    Delta(isize),
+    Delta(i32),
 }
 
 /// Navigation request from a renderer adapter.
@@ -152,22 +152,22 @@ pub enum ViewportError {
     /// Cursor index is outside the item collection.
     CursorOutOfBounds {
         /// Invalid cursor index.
-        index: usize,
+        index: u32,
     },
     /// Scroll offset is outside the item collection.
     ScrollOutOfBounds {
         /// Invalid scroll offset.
-        offset: usize,
+        offset: u32,
     },
     /// Anchor index is outside the item collection.
     AnchorOutOfBounds {
         /// Invalid anchor index.
-        index: usize,
+        index: u32,
     },
     /// Selection endpoint is outside the item collection.
     SelectionOutOfBounds {
         /// Invalid selection endpoint.
-        index: usize,
+        index: u32,
     },
     /// The owning renderer widget rejected movement because it is disabled.
     DisabledMovement,
@@ -177,15 +177,15 @@ pub enum ViewportError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ViewportParts {
     /// Number of logical items.
-    pub item_count: usize,
+    pub item_count: u32,
     /// Logical viewport extent supplied by renderer-owned measurement.
-    pub viewport_extent: usize,
+    pub viewport_extent: u32,
     /// Cursor index supplied by widget state.
-    pub cursor: usize,
+    pub cursor: u32,
     /// Scroll offset supplied by widget state.
-    pub scroll_offset: usize,
+    pub scroll_offset: u32,
     /// Optional selection anchor supplied by widget state.
-    pub anchor: Option<usize>,
+    pub anchor: Option<u32>,
     /// Optional selection supplied by widget state.
     pub selection: Option<SelectionRange>,
 }
@@ -193,11 +193,11 @@ pub struct ViewportParts {
 /// Pure viewport state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewportState {
-    item_count: usize,
-    viewport_extent: usize,
-    cursor: usize,
-    scroll_offset: usize,
-    anchor: Option<usize>,
+    item_count: u32,
+    viewport_extent: u32,
+    cursor: u32,
+    scroll_offset: u32,
+    anchor: Option<u32>,
     selection: Option<SelectionRange>,
 }
 
@@ -207,7 +207,7 @@ impl ViewportState {
     /// # Errors
     ///
     /// Returns [`ViewportError::ZeroViewportExtent`] when `viewport_extent` is zero.
-    pub fn new(item_count: usize, viewport_extent: usize) -> Result<Self, ViewportError> {
+    pub fn new(item_count: u32, viewport_extent: u32) -> Result<Self, ViewportError> {
         if viewport_extent == 0 {
             return Err(ViewportError::ZeroViewportExtent);
         }
@@ -278,31 +278,31 @@ impl ViewportState {
 
     /// Returns the item count.
     #[must_use]
-    pub fn item_count(&self) -> usize {
+    pub fn item_count(&self) -> u32 {
         self.item_count
     }
 
     /// Returns the viewport extent in logical rows/items.
     #[must_use]
-    pub fn viewport_extent(&self) -> usize {
+    pub fn viewport_extent(&self) -> u32 {
         self.viewport_extent
     }
 
     /// Returns the cursor index.
     #[must_use]
-    pub fn cursor(&self) -> usize {
+    pub fn cursor(&self) -> u32 {
         self.cursor
     }
 
     /// Returns the scroll offset.
     #[must_use]
-    pub fn scroll_offset(&self) -> usize {
+    pub fn scroll_offset(&self) -> u32 {
         self.scroll_offset
     }
 
     /// Returns the optional anchor index.
     #[must_use]
-    pub fn anchor(&self) -> Option<usize> {
+    pub fn anchor(&self) -> Option<u32> {
         self.anchor
     }
 
@@ -389,7 +389,7 @@ impl ViewportState {
 
     /// Clamps state after the backing collection changes size.
     #[must_use]
-    pub fn clamp_to_item_count(mut self, item_count: usize) -> Self {
+    pub fn clamp_to_item_count(mut self, item_count: u32) -> Self {
         self.item_count = item_count;
         if item_count == 0 {
             self.cursor = 0;
@@ -408,7 +408,7 @@ impl ViewportState {
         self.with_cursor_visible()
     }
 
-    fn moved_cursor(&self, movement: Movement) -> usize {
+    fn moved_cursor(&self, movement: Movement) -> u32 {
         if self.item_count == 0 {
             return 0;
         }
@@ -454,15 +454,15 @@ pub struct ViewportAdapterInput {
     /// Widget family consuming the projection.
     pub widget: WidgetViewportKind,
     /// Number of logical items.
-    pub item_count: usize,
+    pub item_count: u32,
     /// Logical viewport extent supplied by renderer-owned measurement.
-    pub viewport_extent: usize,
+    pub viewport_extent: u32,
     /// Cursor index supplied by widget state.
-    pub cursor: usize,
+    pub cursor: u32,
     /// Scroll offset supplied by widget state.
-    pub scroll_offset: usize,
+    pub scroll_offset: u32,
     /// Optional selection anchor supplied by widget state.
-    pub anchor: Option<usize>,
+    pub anchor: Option<u32>,
     /// Optional selection supplied by widget state.
     pub selection: Option<SelectionRange>,
 }
@@ -494,9 +494,9 @@ pub struct ViewportAdapterProjection {
     /// Widget family consuming the projection.
     pub widget: WidgetViewportKind,
     /// Cursor index after validation/navigation.
-    pub cursor: usize,
+    pub cursor: u32,
     /// Scroll offset after validation/navigation.
-    pub scroll_offset: usize,
+    pub scroll_offset: u32,
     /// Visible item range after validation/navigation.
     pub visible: VisibleRange,
     /// Optional normalized selection range.
@@ -525,7 +525,7 @@ pub fn project_viewport(
     })
 }
 
-fn apply_delta(cursor: usize, delta: isize, last: usize) -> usize {
+fn apply_delta(cursor: u32, delta: i32, last: u32) -> u32 {
     if delta.is_negative() {
         cursor.saturating_sub(delta.unsigned_abs())
     } else {
@@ -537,19 +537,19 @@ fn apply_delta(cursor: usize, delta: isize, last: usize) -> usize {
 mod tests {
     use super::*;
 
-    const EMPTY_COUNT: usize = 0;
-    const SINGLE_COUNT: usize = 1;
-    const NORMAL_COUNT: usize = 10;
-    const SHRUNK_COUNT: usize = 3;
-    const VIEWPORT_SMALL: usize = 4;
-    const VIEWPORT_LARGE: usize = 20;
-    const START_INDEX: usize = 0;
-    const SECOND_INDEX: usize = 1;
-    const THIRD_INDEX: usize = 2;
-    const FIFTH_INDEX: usize = 4;
-    const SIXTH_INDEX: usize = 5;
-    const LAST_NORMAL_INDEX: usize = 9;
-    const OUT_OF_BOUNDS_INDEX: usize = 99;
+    const EMPTY_COUNT: u32 = 0;
+    const SINGLE_COUNT: u32 = 1;
+    const NORMAL_COUNT: u32 = 10;
+    const SHRUNK_COUNT: u32 = 3;
+    const VIEWPORT_SMALL: u32 = 4;
+    const VIEWPORT_LARGE: u32 = 20;
+    const START_INDEX: u32 = 0;
+    const SECOND_INDEX: u32 = 1;
+    const THIRD_INDEX: u32 = 2;
+    const FIFTH_INDEX: u32 = 4;
+    const SIXTH_INDEX: u32 = 5;
+    const LAST_NORMAL_INDEX: u32 = 9;
+    const OUT_OF_BOUNDS_INDEX: u32 = 99;
 
     #[test]
     fn visible_range_handles_empty_single_normal_and_oversized() {
