@@ -10,11 +10,24 @@ The root `Cargo.toml` is the unified Cargo workspace entrypoint. The old per-pro
 
 ## Useful commands
 
+The root workspace is the normal validation entrypoint. When host `cargo` is unavailable, use the root-owned wrapper; it selects the working Nix devshell for each focused package check and fails explicitly for unsupported labels.
+
+```bash
+./tools/check-workspace.sh ratcore
+./tools/check-workspace.sh met-showcase
+./tools/check-workspace.sh rat-showcase
+./tools/check-workspace.sh all
+```
+
+Direct Cargo commands still work inside a shell that provides the Rust toolchain:
+
 ```bash
 cargo metadata --locked --no-deps --format-version 1
 cargo check -p ratcore -p rat-fuzzy -p met-command-palette
 cargo test -p met-command-palette
 ```
+
+Known validation note: root `cargo check -p rat-showcase` can currently emit `extern location ... does not exist` diagnostics for `rat-datepicker` / `rat-outline` while returning success. The wrapper treats that diagnostic as a failed `rat-showcase` check so the blocker is visible instead of silently passing. See `docs/workspace-validation.md` for current details.
 
 ## Showcases
 
