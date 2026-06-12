@@ -31,9 +31,6 @@
 //! assert_eq!(result.rows.len(), 1);
 //! ```
 
-use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
-
 const EMPTY_SEARCH_SCORE: u16 = 0;
 const FIELD_MATCH_SCORE: u16 = 1;
 const DEFAULT_GROUP_KEY: &str = "";
@@ -139,7 +136,7 @@ pub struct FieldSpec {
     /// Field value type.
     pub value_type: FieldType,
     /// Operators supported by the field.
-    pub operators: BTreeSet<QueryOperator>,
+    pub operators: std::collections::BTreeSet<QueryOperator>,
 }
 
 impl FieldSpec {
@@ -155,7 +152,7 @@ impl FieldSpec {
 
     /// Overrides supported operators.
     #[must_use]
-    pub fn with_operators(mut self, operators: BTreeSet<QueryOperator>) -> Self {
+    pub fn with_operators(mut self, operators: std::collections::BTreeSet<QueryOperator>) -> Self {
         self.operators = operators;
         self
     }
@@ -164,7 +161,7 @@ impl FieldSpec {
 /// Query schema for a data source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuerySchema {
-    fields: BTreeMap<String, FieldSpec>,
+    fields: std::collections::BTreeMap<String, FieldSpec>,
 }
 
 impl QuerySchema {
@@ -402,7 +399,7 @@ pub trait QueryRecord {
     fn get_value(&self, field: &str) -> Option<&QueryValue>;
 }
 
-impl QueryRecord for BTreeMap<String, QueryValue> {
+impl QueryRecord for std::collections::BTreeMap<String, QueryValue> {
     fn get_value(&self, field: &str) -> Option<&QueryValue> {
         self.get(field)
     }
@@ -427,9 +424,9 @@ pub struct QueryEvaluation {
     /// Matching rows in deterministic output order.
     pub rows: Vec<QueryRow>,
     /// Group key to original record indices.
-    pub groups: BTreeMap<String, Vec<usize>>,
+    pub groups: std::collections::BTreeMap<String, Vec<usize>>,
     /// Facet field to facet value counts.
-    pub facets: BTreeMap<String, BTreeMap<String, usize>>,
+    pub facets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>>,
 }
 
 /// Query error code.
@@ -615,7 +612,7 @@ pub fn surface_schema(surface: QuerySurface) -> QuerySchema {
     }
 }
 
-fn default_operators(value_type: FieldType) -> BTreeSet<QueryOperator> {
+fn default_operators(value_type: FieldType) -> std::collections::BTreeSet<QueryOperator> {
     match value_type {
         FieldType::Text | FieldType::Tags => [
             QueryOperator::Equals,
@@ -764,7 +761,7 @@ fn search_matches<R: QueryRecord>(record: &R, searches: &[SearchTerm]) -> (bool,
 }
 
 fn matched_fields<R: QueryRecord>(record: &R, searches: &[SearchTerm]) -> Vec<String> {
-    let mut fields = BTreeSet::new();
+    let mut fields = std::collections::BTreeSet::new();
     for search in searches {
         if search.term.is_empty() {
             continue;
@@ -791,7 +788,7 @@ fn sort_rows<R: QueryRecord>(rows: &mut [QueryRow], records: &[R], sort_keys: &[
                 SortDirection::Ascending => ordering,
                 SortDirection::Descending => ordering.reverse(),
             };
-            if ordering != Ordering::Equal {
+            if ordering != std::cmp::Ordering::Equal {
                 return ordering;
             }
         }
@@ -807,8 +804,9 @@ fn group_key_for_value(value: &QueryValue) -> String {
         .unwrap_or_else(|| DEFAULT_GROUP_KEY.to_string())
 }
 
-fn collect_groups(rows: &[QueryRow]) -> BTreeMap<String, Vec<usize>> {
-    let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+fn collect_groups(rows: &[QueryRow]) -> std::collections::BTreeMap<String, Vec<usize>> {
+    let mut groups: std::collections::BTreeMap<String, Vec<usize>> =
+        std::collections::BTreeMap::new();
     for row in rows {
         if let Some(group_key) = &row.group_key {
             groups.entry(group_key.clone()).or_default().push(row.index);
@@ -821,10 +819,11 @@ fn collect_facets<R: QueryRecord>(
     rows: &[QueryRow],
     records: &[R],
     facet_fields: &[String],
-) -> BTreeMap<String, BTreeMap<String, usize>> {
-    let mut facets: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+) -> std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>> {
+    let mut facets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>> =
+        std::collections::BTreeMap::new();
     for field in facet_fields {
-        let mut counts = BTreeMap::new();
+        let mut counts = std::collections::BTreeMap::new();
         for row in rows {
             if let Some(value) = records[row.index].get_value(field) {
                 for facet_value in value.facet_values() {
@@ -876,8 +875,8 @@ mod tests {
         date: i32,
         priority: i64,
         done: bool,
-    ) -> BTreeMap<String, QueryValue> {
-        let mut row = BTreeMap::new();
+    ) -> std::collections::BTreeMap<String, QueryValue> {
+        let mut row = std::collections::BTreeMap::new();
         row.insert(FIELD_TITLE.to_string(), QueryValue::Text(title.to_string()));
         row.insert(
             FIELD_TAGS.to_string(),
@@ -889,7 +888,7 @@ mod tests {
         row
     }
 
-    fn records() -> Vec<BTreeMap<String, QueryValue>> {
+    fn records() -> Vec<std::collections::BTreeMap<String, QueryValue>> {
         vec![
             row(
                 "Ship command palette",
