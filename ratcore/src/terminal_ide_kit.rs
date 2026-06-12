@@ -353,7 +353,7 @@ mod tests {
         let model = build_ide_shell(
             &IdeShellConfig::default(),
             &IdeAdapterSet::all_available(),
-            vec![default_action(ACTION_OPEN, "Open")],
+            vec![default_action((ACTION_OPEN, "Open"))],
         );
 
         assert!(model.is_valid());
@@ -368,7 +368,7 @@ mod tests {
         let model = build_ide_shell(
             &IdeShellConfig::default(),
             &IdeAdapterSet::all_available(),
-            vec![default_action(ACTION_SAVE, "Save")],
+            vec![default_action((ACTION_SAVE, "Save"))],
         );
 
         assert_eq!(model.commands.keymap[0].action_id, ACTION_SAVE);
@@ -407,8 +407,8 @@ mod tests {
     #[test]
     fn shortcut_conflicts_surface_as_action_issues() {
         let actions = vec![
-            default_action(ACTION_OPEN, "Open"),
-            default_action(ACTION_SAVE, "Save"),
+            default_action((ACTION_OPEN, "Open")),
+            default_action((ACTION_SAVE, "Save")),
         ];
 
         let model = build_ide_shell(
@@ -420,7 +420,8 @@ mod tests {
         assert_issue(&model, IdeIssueCode::ActionRegistryIssue);
     }
 
-    fn default_action(id: &str, label: &str) -> crate::action_registry::ActionDescriptor {
+    fn default_action(action: (&str, &str)) -> crate::action_registry::ActionDescriptor {
+        let (id, label) = action;
         crate::action_registry::ActionDescriptor::new(
             id,
             label,

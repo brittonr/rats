@@ -401,13 +401,13 @@ fn coverage_entry(fixture: &ShowcaseFixture) -> FixtureCoverageEntry {
         .iter()
         .map(|entry| (entry.renderer, entry))
         .collect::<std::collections::BTreeMap<_, _>>();
-    let tui = renderer_entries
+    let has_tui_renderer = renderer_entries
         .get(&ShowcaseRenderer::Subwayrat)
         .is_some_and(|entry| entry.supported);
-    let meteorite = renderer_entries
+    let has_meteorite_renderer = renderer_entries
         .get(&ShowcaseRenderer::Meteorite)
         .is_some_and(|entry| entry.supported);
-    let kind = match (tui, meteorite) {
+    let kind = match (has_tui_renderer, has_meteorite_renderer) {
         (true, true) => FixtureCoverageKind::Shared,
         (true, false) => FixtureCoverageKind::TuiOnly,
         (false, true) => FixtureCoverageKind::MeteoriteOnly,

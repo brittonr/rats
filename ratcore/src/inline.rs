@@ -398,17 +398,16 @@ mod tests {
 
     // ── Commit tracking tests ────────────────────────────────────────────
 
-    fn viewport(viewport_height: u16, scroll_offset: u16) -> CommitViewport {
-        CommitViewport {
-            viewport_height,
-            scroll_offset,
-        }
-    }
-
     #[test]
     fn no_commits_when_content_fits() {
         let heights = [5, 5, 5];
-        let commits = compute_commits(&heights, viewport(20, 0));
+        let commits = compute_commits(
+            &heights,
+            CommitViewport {
+                viewport_height: 20,
+                scroll_offset: 0,
+            },
+        );
         assert!(commits.is_empty());
     }
 
@@ -417,7 +416,13 @@ mod tests {
         // 4 nodes of 5 rows each = 20 total.
         // viewport = 10, scroll_offset = 10 means first 10 rows scrolled off.
         let heights = [5, 5, 5, 5];
-        let commits = compute_commits(&heights, viewport(10, 10));
+        let commits = compute_commits(
+            &heights,
+            CommitViewport {
+                viewport_height: 10,
+                scroll_offset: 10,
+            },
+        );
         assert_eq!(commits, vec![0, 1]);
     }
 
@@ -427,14 +432,26 @@ mod tests {
         // Node 0 bottom = 5 <= 7 → committed.
         // Node 1 bottom = 10 > 7 → not committed (partially visible).
         let heights = [5, 5, 5];
-        let commits = compute_commits(&heights, viewport(8, 7));
+        let commits = compute_commits(
+            &heights,
+            CommitViewport {
+                viewport_height: 8,
+                scroll_offset: 7,
+            },
+        );
         assert_eq!(commits, vec![0]);
     }
 
     #[test]
     fn no_commits_at_zero_scroll() {
         let heights = [5, 5, 5, 5];
-        let commits = compute_commits(&heights, viewport(10, 0));
+        let commits = compute_commits(
+            &heights,
+            CommitViewport {
+                viewport_height: 10,
+                scroll_offset: 0,
+            },
+        );
         assert!(commits.is_empty());
     }
 
@@ -442,14 +459,26 @@ mod tests {
     fn all_nodes_committed() {
         let heights = [3, 3, 3];
         // total = 9, viewport = 5, scroll_offset = 9 → all above viewport.
-        let commits = compute_commits(&heights, viewport(5, 9));
+        let commits = compute_commits(
+            &heights,
+            CommitViewport {
+                viewport_height: 5,
+                scroll_offset: 9,
+            },
+        );
         assert_eq!(commits, vec![0, 1, 2]);
     }
 
     #[test]
     fn empty_heights() {
         let heights: [u16; 0] = [];
-        let commits = compute_commits(&heights, viewport(10, 0));
+        let commits = compute_commits(
+            &heights,
+            CommitViewport {
+                viewport_height: 10,
+                scroll_offset: 0,
+            },
+        );
         assert!(commits.is_empty());
     }
 }

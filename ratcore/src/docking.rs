@@ -84,8 +84,16 @@ impl SplitRatio {
     fn first_len(self, total: u16) -> u16 {
         let numerator = u32::from(self.numerator);
         let denominator = u32::from(self.denominator);
-        let total = u32::from(total);
-        u16::try_from(total.saturating_mul(numerator) / denominator).unwrap_or(u16::MAX)
+        let total_len = u32::from(total);
+        let scaled_len = total_len.saturating_mul(numerator);
+        let Some(first_len) = scaled_len.checked_div(denominator) else {
+            return 0;
+        };
+        let capped_len = first_len.min(total_len);
+        let Ok(value) = u16::try_from(capped_len) else {
+            return total;
+        };
+        value
     }
 }
 
@@ -183,9 +191,9 @@ impl DockNode {
         }
     }
 
-    fn collect_panels(&self, panels: &mut Vec<PanelId>) {
+    fn collect_panels(&self, panels: &mut impl Extend<PanelId>) {
         match self {
-            Self::Leaf(id) => panels.push(id.clone()),
+            Self::Leaf(id) => panels.extend(std::iter::once(id.clone())),
             Self::Split { first, second, .. } => {
                 first.collect_panels(panels);
                 second.collect_panels(panels);

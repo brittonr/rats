@@ -743,17 +743,17 @@ fn search_matches<R: QueryRecord>(record: &R, searches: &[SearchTerm]) -> (bool,
         if search.term.is_empty() {
             continue;
         }
-        let mut term_matched = false;
+        let mut has_term_match = false;
         for field in &search.fields {
             if record
                 .get_value(field)
                 .is_some_and(|value| value.text_contains(&search.term))
             {
-                term_matched = true;
+                has_term_match = true;
                 score = score.saturating_add(FIELD_MATCH_SCORE);
             }
         }
-        if !term_matched {
+        if !has_term_match {
             return (false, score);
         }
     }

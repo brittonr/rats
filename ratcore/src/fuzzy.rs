@@ -128,15 +128,16 @@ pub fn fuzzy_score(input: FuzzyScoreInput<'_>) -> Option<ScoredMatch> {
 mod tests {
     use super::*;
 
-    fn score(text: &str, query: &str) -> Option<ScoredMatch> {
+    fn score(input: (&str, &str)) -> Option<ScoredMatch> {
+        let (text, query) = input;
         fuzzy_score(FuzzyScoreInput { text, query })
     }
 
     #[test]
     fn exact_prefix_highest() {
-        let prefix = score("Ship docs", "ship").unwrap();
-        let mid_word = score("Worship plan", "ship").unwrap();
-        let suffix = score("Flagship", "ship").unwrap();
+        let prefix = score(("Ship docs", "ship")).unwrap();
+        let mid_word = score(("Worship plan", "ship")).unwrap();
+        let suffix = score(("Flagship", "ship")).unwrap();
         assert!(
             prefix.score > mid_word.score,
             "prefix {} > mid-word {}",
@@ -153,31 +154,31 @@ mod tests {
 
     #[test]
     fn no_match_returns_none() {
-        assert!(score("hello", "xyz").is_none());
+        assert!(score(("hello", "xyz")).is_none());
     }
 
     #[test]
     fn empty_query_matches_all() {
-        let scored_match = score("anything", "").unwrap();
+        let scored_match = score(("anything", "")).unwrap();
         assert_eq!(scored_match.score, 0);
         assert!(scored_match.positions.is_empty());
     }
 
     #[test]
     fn consecutive_beats_scattered() {
-        let consecutive = score("abcdef", "abc").unwrap();
-        let scattered = score("a_b_c_def", "abc").unwrap();
+        let consecutive = score(("abcdef", "abc")).unwrap();
+        let scattered = score(("a_b_c_def", "abc")).unwrap();
         assert!(consecutive.score > scattered.score);
     }
 
     #[test]
     fn case_insensitive() {
-        assert!(score("Ship Docs", "sd").is_some());
+        assert!(score(("Ship Docs", "sd")).is_some());
     }
 
     #[test]
     fn positions_tracked() {
-        let scored_match = score("Ship docs", "sd").unwrap();
+        let scored_match = score(("Ship docs", "sd")).unwrap();
         assert_eq!(scored_match.positions.len(), 2);
         assert_eq!(scored_match.positions[0], 0);
         assert_eq!(scored_match.positions[1], 5);

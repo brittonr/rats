@@ -701,11 +701,17 @@ enum Direction {
 }
 
 fn next_index(current_index: Option<usize>, len: usize, direction: Direction) -> usize {
+    if len == 0 {
+        return 0;
+    }
     let Some(index) = current_index else {
         return 0;
     };
     match direction {
-        Direction::Next => index.saturating_add(1) % len,
+        Direction::Next => match index.saturating_add(1).checked_rem(len) {
+            Some(next) => next,
+            None => 0,
+        },
         Direction::Previous => {
             if index == 0 {
                 len.saturating_sub(1)

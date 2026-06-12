@@ -295,9 +295,24 @@ pub fn generate_component_page(
         page.push_str(&entry.blake3);
         page.push_str("`\n");
     }
-    push_section(&mut page, "States", &source.states);
-    push_section(&mut page, "Controls", &source.controls);
-    push_section(&mut page, "Edge cases", &source.edge_cases);
+    page.push_str("\n## States\n\n");
+    for row in &source.states {
+        page.push_str("- ");
+        page.push_str(row);
+        page.push('\n');
+    }
+    page.push_str("\n## Controls\n\n");
+    for row in &source.controls {
+        page.push_str("- ");
+        page.push_str(row);
+        page.push('\n');
+    }
+    page.push_str("\n## Edge cases\n\n");
+    for row in &source.edge_cases {
+        page.push_str("- ");
+        page.push_str(row);
+        page.push('\n');
+    }
     page.push_str("\n## Snippets\n\n");
     for snippet in &source.snippets {
         page.push_str("```rust\n");
@@ -317,17 +332,6 @@ pub fn publication_checklist() -> Vec<&'static str> {
         "run snapshot manifest validation",
         "commit fixture, artifact, manifest, and docs changes together",
     ]
-}
-
-fn push_section(page: &mut String, title: &str, rows: &[String]) {
-    page.push_str("\n## ");
-    page.push_str(title);
-    page.push_str("\n\n");
-    for row in rows {
-        page.push_str("- ");
-        page.push_str(row);
-        page.push('\n');
-    }
 }
 
 #[cfg(test)]

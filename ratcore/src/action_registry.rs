@@ -699,9 +699,13 @@ fn validate_descriptor(action: &ActionDescriptor) -> Vec<ActionRegistryIssue> {
     issues
 }
 
-fn push_if_empty(issues: &mut Vec<ActionRegistryIssue>, value: &str, issue: ActionRegistryIssue) {
+fn push_if_empty(
+    issues: &mut impl Extend<ActionRegistryIssue>,
+    value: &str,
+    issue: ActionRegistryIssue,
+) {
     if value.is_empty() {
-        issues.push(issue);
+        issues.extend(std::iter::once(issue));
     }
 }
 
