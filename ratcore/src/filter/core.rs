@@ -1073,7 +1073,7 @@ mod tests {
     }
 
     #[test]
-    fn adapter_surface_schemas_share_filter_semantics() {
+    fn adapter_schemas_share_predicate_semantics() {
         let query = Query::new().with_predicate(Predicate::field(
             FIELD_TAGS,
             QueryOperator::Contains,

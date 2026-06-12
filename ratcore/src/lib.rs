@@ -10,11 +10,16 @@
 pub mod action_registry;
 #[path = "adapter/core.rs"]
 mod adapter_core;
+#[path = "arrange/core.rs"]
+mod arrange_core;
 #[path = "attention/core.rs"]
 mod attention_core;
 #[path = "calendar/date.rs"]
 pub mod caldate;
-pub mod docking;
+/// Renderer-neutral docking and panel layout core.
+pub mod docking {
+    pub use crate::arrange_core::*;
+}
 /// Renderer-neutral focus graph and accessibility metadata.
 pub mod focus {
     pub use crate::attention_core::*;
@@ -75,4 +80,9 @@ mod hierarchy_core;
 pub mod tree {
     pub use crate::hierarchy_core::*;
 }
-pub mod viewport;
+#[path = "window/core.rs"]
+mod window_core;
+/// Renderer-neutral viewport, cursor, and selection logic.
+pub mod viewport {
+    pub use crate::window_core::*;
+}

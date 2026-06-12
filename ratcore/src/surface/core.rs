@@ -405,7 +405,7 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_conflicts_surface_as_action_issues() {
+    fn shortcut_conflicts_project_as_action_issues() {
         let actions = vec![
             default_action((ACTION_OPEN, "Open")),
             default_action((ACTION_SAVE, "Save")),
