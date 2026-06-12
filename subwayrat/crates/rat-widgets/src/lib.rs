@@ -7,6 +7,7 @@ pub mod input;
 pub mod loader;
 pub mod notification;
 pub mod path_complete;
+mod popup_chrome;
 pub mod progress_bar;
 pub mod scroll;
 pub mod scrollable_list;

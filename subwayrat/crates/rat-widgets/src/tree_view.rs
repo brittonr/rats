@@ -1,16 +1,20 @@
 //! Tree view for session navigation
 
+use rat_chrome::overlay_frame;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
-use ratatui::text::Line;
-use ratatui::text::Span;
-use ratatui::widgets::Block;
-use ratatui::widgets::Borders;
-use ratatui::widgets::Clear;
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use crate::popup_chrome::{
+    POPUP_MARGIN, centered_overlay_model, clamped_axis, themed_overlay_style, title,
+};
 use crate::theme::WidgetTheme;
+
+const TREE_VIEW_WIDTH: u16 = 50;
+const TREE_VIEW_HEIGHT: u16 = 20;
+const TREE_INDENT: &str = "  ";
 
 #[derive(Debug, Clone)]
 pub struct TreeNode {
@@ -99,40 +103,22 @@ impl TreeView {
             return;
         }
 
-        let width = 50.min(area.width.saturating_sub(4));
-        let height = 20.min(area.height.saturating_sub(4));
-        let x = (area.width.saturating_sub(width)) / 2;
-        let y = (area.height.saturating_sub(height)) / 2;
-        let popup = Rect::new(x, y, width, height);
+        let model = tree_overlay_model(area, &self.title);
+        let theme = WidgetTheme::default();
+        let style = themed_overlay_style(&theme, Color::Blue);
+        let layout = overlay_frame(frame, area, &model, &style);
 
-        frame.render_widget(Clear, popup);
-        let block = Block::default()
-            .title(format!(" {} ", self.title))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(ratatui::style::Color::Blue));
+        if layout.inner.width == 0 || layout.inner.height == 0 {
+            return;
+        }
 
-        let inner = block.inner(popup);
-        frame.render_widget(block, popup);
-
-        let lines: Vec<Line> = self
-            .model
-            .flat_cache
-            .iter()
-            .enumerate()
-            .map(|(i, (label, _, depth))| {
-                let indent = "  ".repeat(*depth);
-                let style = if i == self.model.selected {
-                    Style::default()
-                        .bg(ratatui::style::Color::DarkGray)
-                        .add_modifier(ratatui::style::Modifier::BOLD)
-                } else {
-                    Style::default()
-                };
-                Line::from(Span::styled(format!("{}{}", indent, label), style))
-            })
-            .collect();
-
-        frame.render_widget(Paragraph::new(lines), inner);
+        let selected_style = Style::default()
+            .bg(Color::DarkGray)
+            .add_modifier(Modifier::BOLD);
+        frame.render_widget(
+            Paragraph::new(tree_lines(&self.model, selected_style, Style::default())),
+            layout.inner,
+        );
     }
 
     pub fn render_themed(&self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
@@ -140,37 +126,162 @@ impl TreeView {
             return;
         }
 
-        let width = 50.min(area.width.saturating_sub(4));
-        let height = 20.min(area.height.saturating_sub(4));
-        let x = (area.width.saturating_sub(width)) / 2;
-        let y = (area.height.saturating_sub(height)) / 2;
-        let popup = Rect::new(x, y, width, height);
+        let model = tree_overlay_model(area, &self.title);
+        let style = themed_overlay_style(theme, theme.primary);
+        let layout = overlay_frame(frame, area, &model, &style);
 
-        frame.render_widget(Clear, popup);
-        let block = Block::default()
-            .title(format!(" {} ", self.title))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(theme.primary));
+        if layout.inner.width == 0 || layout.inner.height == 0 {
+            return;
+        }
 
-        let inner = block.inner(popup);
-        frame.render_widget(block, popup);
+        frame.render_widget(
+            Paragraph::new(tree_lines(
+                &self.model,
+                theme.highlight_style(),
+                Style::default(),
+            )),
+            layout.inner,
+        );
+    }
+}
 
-        let lines: Vec<Line> = self
-            .model
-            .flat_cache
-            .iter()
-            .enumerate()
-            .map(|(i, (label, _, depth))| {
-                let indent = "  ".repeat(*depth);
-                let style = if i == self.model.selected {
-                    theme.highlight_style()
-                } else {
-                    Style::default()
-                };
-                Line::from(Span::styled(format!("{}{}", indent, label), style))
+fn tree_overlay_model(area: Rect, title_text: &str) -> rat_chrome::OverlayModel {
+    let width = clamped_axis(area.width, TREE_VIEW_WIDTH, POPUP_MARGIN);
+    let height = clamped_axis(area.height, TREE_VIEW_HEIGHT, POPUP_MARGIN);
+
+    centered_overlay_model(width, height, title(title_text))
+}
+
+fn tree_lines(
+    model: &TreeViewModel,
+    selected_style: Style,
+    normal_style: Style,
+) -> Vec<Line<'static>> {
+    model
+        .flat_cache
+        .iter()
+        .enumerate()
+        .map(|(index, (label, _, depth))| {
+            let indent = TREE_INDENT.repeat(*depth);
+            let style = if index == model.selected {
+                selected_style
+            } else {
+                normal_style
+            };
+            Line::from(Span::styled(format!("{indent}{label}"), style))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rat_chrome::compute_overlay_layout;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
+    use ratatui::text::Line;
+
+    const VIEWPORT_WIDTH: u16 = 70;
+    const VIEWPORT_HEIGHT: u16 = 18;
+    const TINY_VIEWPORT_WIDTH: u16 = 1;
+    const TINY_VIEWPORT_HEIGHT: u16 = 1;
+    const BACKGROUND_CELL: &str = "x";
+    const TREE_TITLE: &str = "Tree";
+    const ROOT_LABEL: &str = "Root";
+    const ROOT_ID: &str = "root";
+
+    #[test]
+    fn visible_tree_view_uses_chrome_and_renders_root() {
+        let mut tree = sample_tree();
+        tree.model.visible = true;
+
+        let buffer = render_tree(&tree, viewport());
+        let layout = tree_layout(viewport(), &tree);
+
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Blue);
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "R");
+        assert!(
+            buffer[(layout.inner.x, layout.inner.y)]
+                .modifier
+                .contains(Modifier::BOLD)
+        );
+    }
+
+    #[test]
+    fn hidden_tree_view_is_noop() {
+        let tree = sample_tree();
+
+        let expected = render_background(viewport());
+        let actual = render_tree(&tree, viewport());
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn tiny_tree_view_area_does_not_panic() {
+        let mut tree = sample_tree();
+        tree.model.visible = true;
+
+        let buffer = render_tree(&tree, tiny_viewport());
+
+        assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
+        assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    fn sample_tree() -> TreeView {
+        TreeView::new(
+            TREE_TITLE,
+            vec![TreeNode {
+                label: ROOT_LABEL.to_string(),
+                id: ROOT_ID.to_string(),
+                children: Vec::new(),
+                expanded: true,
+                depth: 0,
+            }],
+        )
+    }
+
+    fn render_tree(tree: &TreeView, viewport: Rect) -> Buffer {
+        let backend = TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+                tree.render(frame, area);
             })
-            .collect();
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
 
-        frame.render_widget(Paragraph::new(lines), inner);
+    fn render_background(viewport: Rect) -> Buffer {
+        let backend = TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_test_background(frame: &mut Frame, area: Rect) {
+        let line = Line::from(BACKGROUND_CELL.repeat(usize::from(area.width)));
+        let rows = vec![line; usize::from(area.height)];
+        frame.render_widget(Paragraph::new(rows), area);
+    }
+
+    fn tree_layout(viewport: Rect, tree: &TreeView) -> rat_chrome::OverlayLayout {
+        compute_overlay_layout(viewport, &tree_overlay_model(viewport, &tree.title))
+    }
+
+    fn viewport() -> Rect {
+        Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+    }
+
+    fn tiny_viewport() -> Rect {
+        Rect::new(0, 0, TINY_VIEWPORT_WIDTH, TINY_VIEWPORT_HEIGHT)
     }
 }

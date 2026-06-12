@@ -4,6 +4,7 @@
 //! unique blocks from each branch in a split-pane layout. Provides
 //! navigation and actions.
 
+use rat_chrome::overlay_frame;
 use ratatui::Frame;
 use ratatui::layout::Constraint;
 use ratatui::layout::Direction;
@@ -16,11 +17,18 @@ use ratatui::text::Line;
 use ratatui::text::Span;
 use ratatui::widgets::Block;
 use ratatui::widgets::Borders;
-use ratatui::widgets::Clear;
 use ratatui::widgets::Paragraph;
 use ratatui::widgets::Wrap;
 
+use crate::chrome::{centered_overlay_model, overlay_style, percent_axis};
 use crate::compare::{BranchComparison, CompareBlock};
+
+const COMPARE_SIZE_PERCENT: u16 = 80;
+const MIN_COMPARE_WIDTH: u16 = 50;
+const MIN_COMPARE_HEIGHT: u16 = 15;
+const MIN_COMPARE_INNER_WIDTH: u16 = 10;
+const MIN_COMPARE_INNER_HEIGHT: u16 = 5;
+const DIVERGENCE_INFO_HEIGHT: u16 = 2;
 
 /// Pure data model for branch comparison overlay state
 #[derive(Debug, Default)]
@@ -151,38 +159,16 @@ impl BranchCompareView {
             None => return,
         };
 
-        // Size: 80% width, 80% height, centered
-        let width = (area.width * 80 / 100)
-            .max(50)
-            .min(area.width.saturating_sub(4));
-        let height = (area.height * 80 / 100)
-            .max(15)
-            .min(area.height.saturating_sub(4));
-        let x = (area.width.saturating_sub(width)) / 2;
-        let y = (area.height.saturating_sub(height)) / 2;
-        let popup_area = Rect::new(x, y, width, height);
+        let model = compare_overlay_model(area);
+        let style = overlay_style(Color::Cyan, Color::Cyan);
+        let layout = overlay_frame(frame, area, &model, &style);
+        let inner = layout.inner;
 
-        frame.render_widget(Clear, popup_area);
-
-        let outer = Block::default()
-            .title(Span::styled(
-                " Branch Comparison ",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            ))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan));
-
-        let inner = outer.inner(popup_area);
-        frame.render_widget(outer, popup_area);
-
-        if inner.height < 5 || inner.width < 10 {
+        if inner.height < MIN_COMPARE_INNER_HEIGHT || inner.width < MIN_COMPARE_INNER_WIDTH {
             return;
         }
 
-        // Top: divergence info (2 lines)
-        let div_area = Rect::new(inner.x, inner.y, inner.width, 2);
+        let div_area = Rect::new(inner.x, inner.y, inner.width, DIVERGENCE_INFO_HEIGHT);
         let div_lines = vec![
             Line::from(vec![
                 Span::styled(" Diverges at: ", Style::default().fg(Color::DarkGray)),
@@ -207,8 +193,12 @@ impl BranchCompareView {
             div_area,
         );
 
-        // Split remaining area into two panes
-        let pane_area = Rect::new(inner.x, inner.y + 2, inner.width, inner.height - 2);
+        let pane_area = Rect::new(
+            inner.x,
+            inner.y.saturating_add(DIVERGENCE_INFO_HEIGHT),
+            inner.width,
+            inner.height.saturating_sub(DIVERGENCE_INFO_HEIGHT),
+        );
         let panes = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
@@ -233,6 +223,14 @@ impl BranchCompareView {
             panes[1],
         );
     }
+}
+
+fn compare_overlay_model(area: Rect) -> rat_chrome::OverlayModel {
+    centered_overlay_model(
+        percent_axis(area.width, COMPARE_SIZE_PERCENT, MIN_COMPARE_WIDTH),
+        percent_axis(area.height, COMPARE_SIZE_PERCENT, MIN_COMPARE_HEIGHT),
+        " Branch Comparison ",
+    )
 }
 
 /// Render one pane of the comparison
@@ -422,5 +420,88 @@ mod tests {
         assert!(!view.model.right_focused);
         assert_eq!(view.model.scroll_a, 0);
         assert_eq!(view.model.scroll_b, 0);
+    }
+
+    const VIEWPORT_WIDTH: u16 = 100;
+    const VIEWPORT_HEIGHT: u16 = 30;
+    const TINY_VIEWPORT_WIDTH: u16 = 1;
+    const TINY_VIEWPORT_HEIGHT: u16 = 1;
+    const BACKGROUND_CELL: &str = "x";
+    const DIVERGENCE_LABEL_OFFSET: u16 = 1;
+
+    #[test]
+    fn visible_compare_view_uses_chrome_and_renders_divergence() {
+        let mut view = BranchCompareView::new();
+        view.open(make_comparison());
+
+        let buffer = render_compare(&view, viewport());
+        let layout =
+            rat_chrome::compute_overlay_layout(viewport(), &compare_overlay_model(viewport()));
+        let label_x = layout.inner.x + DIVERGENCE_LABEL_OFFSET;
+
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Cyan);
+        assert_eq!(buffer[(label_x, layout.inner.y)].symbol(), "D");
+    }
+
+    #[test]
+    fn hidden_compare_view_is_noop() {
+        let view = BranchCompareView::new();
+
+        let expected = render_background(viewport());
+        let actual = render_compare(&view, viewport());
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn tiny_compare_view_area_does_not_panic() {
+        let mut view = BranchCompareView::new();
+        view.open(make_comparison());
+
+        let buffer = render_compare(&view, tiny_viewport());
+
+        assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
+        assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    fn render_compare(view: &BranchCompareView, viewport: Rect) -> ratatui::buffer::Buffer {
+        let backend =
+            ratatui::backend::TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+                view.render(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_background(viewport: Rect) -> ratatui::buffer::Buffer {
+        let backend =
+            ratatui::backend::TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_test_background(frame: &mut Frame, area: Rect) {
+        let line = Line::from(BACKGROUND_CELL.repeat(usize::from(area.width)));
+        let rows = vec![line; usize::from(area.height)];
+        frame.render_widget(Paragraph::new(rows), area);
+    }
+
+    fn viewport() -> Rect {
+        Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+    }
+
+    fn tiny_viewport() -> Rect {
+        Rect::new(0, 0, TINY_VIEWPORT_WIDTH, TINY_VIEWPORT_HEIGHT)
     }
 }

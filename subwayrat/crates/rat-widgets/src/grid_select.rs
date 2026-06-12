@@ -1,12 +1,22 @@
 //! Grid selection dialog with 2D navigation.
 
+use rat_chrome::overlay_frame;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::Paragraph;
 
+use crate::popup_chrome::{
+    POPUP_MARGIN, centered_overlay_model, clamped_axis, themed_overlay_style, title, usize_to_u16,
+};
 use crate::theme::WidgetTheme;
+
+const GRID_CELL_WIDTH: u16 = 20;
+const GRID_BORDER_COLUMNS: u16 = 2;
+const GRID_BORDER_ROWS: u16 = 2;
+const EMPTY_GRID_WIDTH: u16 = 30;
+const EMPTY_GRID_HEIGHT: u16 = 3;
 
 #[derive(Debug, Clone)]
 pub struct GridItem {
@@ -142,58 +152,33 @@ impl GridSelect {
             return;
         }
 
-        // Calculate popup dimensions
-        let rows = self.model.items.len().div_ceil(self.model.columns);
-        let cell_width = 20; // Fixed cell width for simplicity
-        let popup_width = (self.model.columns * cell_width + self.model.columns - 1 + 2) as u16; // +2 for borders
-        let popup_height = (rows + 2) as u16; // +2 for borders
+        let model = grid_overlay_model(
+            area,
+            &self.title,
+            self.model.items.len(),
+            self.model.columns,
+        );
+        let style = themed_overlay_style(theme, theme.primary);
+        let layout = overlay_frame(frame, area, &model, &style);
 
-        // Clamp to area size
-        let width = popup_width.min(area.width.saturating_sub(4));
-        let height = popup_height.min(area.height.saturating_sub(4));
-
-        // Center popup
-        let x = area.x + (area.width.saturating_sub(width)) / 2;
-        let y = area.y + (area.height.saturating_sub(height)) / 2;
-        let popup = Rect::new(x, y, width, height);
-
-        frame.render_widget(Clear, popup);
-
-        let block = Block::default()
-            .title(format!(" {} ", self.title))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(theme.primary));
-
-        let inner = block.inner(popup);
-        frame.render_widget(block, popup);
-
-        if inner.width == 0 || inner.height == 0 {
+        if layout.inner.width == 0 || layout.inner.height == 0 {
             return;
         }
 
-        // Create grid layout
-        self.render_grid(frame, inner, theme);
+        self.render_grid(frame, layout.inner, theme);
     }
 
     fn render_empty(&self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
-        let width = 30.min(area.width.saturating_sub(4));
-        let height = 3;
-        let x = area.x + (area.width.saturating_sub(width)) / 2;
-        let y = area.y + (area.height.saturating_sub(height)) / 2;
-        let popup = Rect::new(x, y, width, height);
+        let model = empty_grid_overlay_model(area, &self.title);
+        let style = themed_overlay_style(theme, theme.primary);
+        let layout = overlay_frame(frame, area, &model, &style);
 
-        frame.render_widget(Clear, popup);
-
-        let block = Block::default()
-            .title(format!(" {} ", self.title))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(theme.primary));
-
-        let inner = block.inner(popup);
-        frame.render_widget(block, popup);
+        if layout.inner.width == 0 || layout.inner.height == 0 {
+            return;
+        }
 
         let line = Line::from(Span::styled("(empty)", theme.text_muted));
-        frame.render_widget(Paragraph::new(line), inner);
+        frame.render_widget(Paragraph::new(line), layout.inner);
     }
 
     fn render_grid(&self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
@@ -284,6 +269,31 @@ impl GridSelect {
         let line = Line::from(spans);
         frame.render_widget(Paragraph::new(line), area);
     }
+}
+
+fn grid_overlay_model(
+    area: Rect,
+    title_text: &str,
+    item_count: usize,
+    columns: usize,
+) -> rat_chrome::OverlayModel {
+    let rows = item_count.div_ceil(columns.max(1));
+    let content_columns = columns
+        .saturating_mul(usize::from(GRID_CELL_WIDTH))
+        .saturating_add(columns.saturating_sub(1));
+    let preferred_width = usize_to_u16(content_columns).saturating_add(GRID_BORDER_COLUMNS);
+    let preferred_height = usize_to_u16(rows).saturating_add(GRID_BORDER_ROWS);
+    let width = clamped_axis(area.width, preferred_width, POPUP_MARGIN);
+    let height = clamped_axis(area.height, preferred_height, POPUP_MARGIN);
+
+    centered_overlay_model(width, height, title(title_text))
+}
+
+fn empty_grid_overlay_model(area: Rect, title_text: &str) -> rat_chrome::OverlayModel {
+    let width = clamped_axis(area.width, EMPTY_GRID_WIDTH, POPUP_MARGIN);
+    let height = EMPTY_GRID_HEIGHT.min(area.height);
+
+    centered_overlay_model(width, height, title(title_text))
 }
 
 #[cfg(test)]
@@ -518,5 +528,128 @@ mod tests {
         // Left to 3
         grid.move_left();
         assert_eq!(grid.model.selected, 3);
+    }
+
+    const VIEWPORT_WIDTH: u16 = 80;
+    const VIEWPORT_HEIGHT: u16 = 16;
+    const TINY_VIEWPORT_WIDTH: u16 = 1;
+    const TINY_VIEWPORT_HEIGHT: u16 = 1;
+    const BACKGROUND_CELL: &str = "x";
+    const GRID_TITLE: &str = "Grid";
+
+    #[test]
+    fn visible_grid_select_uses_chrome_and_renders_selected_cell() {
+        let grid = sample_grid();
+
+        let buffer = render_grid_select(&grid, viewport());
+        let layout = grid_layout(viewport(), &grid);
+
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Blue);
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "A");
+        assert!(
+            buffer[(layout.inner.x, layout.inner.y)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD)
+        );
+    }
+
+    #[test]
+    fn empty_grid_select_reports_empty_inside_chrome() {
+        let grid = GridSelect::new(GRID_TITLE, Vec::new(), 2);
+
+        let buffer = render_grid_select(&grid, viewport());
+        let layout = empty_grid_layout(viewport(), &grid);
+
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "(");
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].fg, Color::DarkGray);
+    }
+
+    #[test]
+    fn hidden_grid_select_is_noop() {
+        let mut grid = sample_grid();
+        grid.model.visible = false;
+
+        let expected = render_background(viewport());
+        let actual = render_grid_select(&grid, viewport());
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn tiny_grid_select_area_does_not_panic() {
+        let grid = sample_grid();
+
+        let buffer = render_grid_select(&grid, tiny_viewport());
+
+        assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
+        assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    fn sample_grid() -> GridSelect {
+        GridSelect::new(
+            GRID_TITLE,
+            vec![GridItem::new("Alpha"), GridItem::new("Beta")],
+            2,
+        )
+    }
+
+    fn render_grid_select(grid: &GridSelect, viewport: Rect) -> ratatui::buffer::Buffer {
+        let backend =
+            ratatui::backend::TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+                grid.render(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_background(viewport: Rect) -> ratatui::buffer::Buffer {
+        let backend =
+            ratatui::backend::TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_test_background(frame: &mut Frame, area: Rect) {
+        let line = Line::from(BACKGROUND_CELL.repeat(usize::from(area.width)));
+        let rows = vec![line; usize::from(area.height)];
+        frame.render_widget(Paragraph::new(rows), area);
+    }
+
+    fn grid_layout(viewport: Rect, grid: &GridSelect) -> rat_chrome::OverlayLayout {
+        rat_chrome::compute_overlay_layout(
+            viewport,
+            &grid_overlay_model(
+                viewport,
+                &grid.title,
+                grid.model.items.len(),
+                grid.model.columns,
+            ),
+        )
+    }
+
+    fn empty_grid_layout(viewport: Rect, grid: &GridSelect) -> rat_chrome::OverlayLayout {
+        rat_chrome::compute_overlay_layout(
+            viewport,
+            &empty_grid_overlay_model(viewport, &grid.title),
+        )
+    }
+
+    fn viewport() -> Rect {
+        Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+    }
+
+    fn tiny_viewport() -> Rect {
+        Rect::new(0, 0, TINY_VIEWPORT_WIDTH, TINY_VIEWPORT_HEIGHT)
     }
 }

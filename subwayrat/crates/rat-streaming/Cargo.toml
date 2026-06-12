@@ -6,6 +6,7 @@ license.workspace = true
 description = "Streaming output buffer with head/tail truncation and incremental search for ratatui"
 
 [dependencies]
+rat-chrome = { path = "../rat-chrome" }
 ratatui = { workspace = true }
 
 # Optional inline rendering support

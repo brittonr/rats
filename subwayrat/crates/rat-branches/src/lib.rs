@@ -4,6 +4,7 @@
 //! and TUI components for working with tree-like data structures, extracted
 //! from clankers-tui's conversation branch system.
 
+mod chrome;
 pub mod compare;
 pub mod compare_view;
 pub mod switcher;

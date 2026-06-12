@@ -3,6 +3,7 @@
 //! Provides a type-ahead filtered list picker for tree nodes, suitable for
 //! branch switching or general node selection scenarios.
 
+use rat_chrome::overlay_frame;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
@@ -10,13 +11,18 @@ use ratatui::style::Modifier;
 use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::text::Span;
-use ratatui::widgets::Block;
-use ratatui::widgets::Borders;
-use ratatui::widgets::Clear;
 use ratatui::widgets::Paragraph;
 use ratatui::widgets::Wrap;
 
+use crate::chrome::{centered_overlay_model, clamped_axis, overlay_style};
 use crate::tree::{TreeNode, find_leaves, walk_to_root};
+
+const SWITCHER_WIDTH: u16 = 60;
+const SWITCHER_HEIGHT: u16 = 16;
+const MIN_SWITCHER_INNER_WIDTH: u16 = 4;
+const MIN_SWITCHER_INNER_HEIGHT: u16 = 2;
+const FILTER_HEIGHT: u16 = 1;
+const ENTRY_VISUAL_HEIGHT: usize = 2;
 
 /// An item for the switcher overlay
 #[derive(Debug, Clone)]
@@ -216,28 +222,12 @@ impl NodeSwitcher {
             return;
         }
 
-        let width = 60.min(area.width.saturating_sub(4));
-        let height = 16.min(area.height.saturating_sub(4));
-        let x = (area.width.saturating_sub(width)) / 2;
-        let y = (area.height.saturating_sub(height)) / 2;
-        let popup_area = Rect::new(x, y, width, height);
+        let model = switcher_overlay_model(area);
+        let style = overlay_style(Color::Cyan, Color::Cyan);
+        let layout = overlay_frame(frame, area, &model, &style);
+        let inner = layout.inner;
 
-        frame.render_widget(Clear, popup_area);
-
-        let block = Block::default()
-            .title(Span::styled(
-                " Switch Node ",
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            ))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan));
-
-        let inner = block.inner(popup_area);
-        frame.render_widget(block, popup_area);
-
-        if inner.height < 2 || inner.width < 4 {
+        if inner.height < MIN_SWITCHER_INNER_HEIGHT || inner.width < MIN_SWITCHER_INNER_WIDTH {
             return;
         }
 
@@ -253,11 +243,16 @@ impl NodeSwitcher {
             ),
         ]);
 
-        let filter_area = Rect::new(inner.x, inner.y, inner.width, 1);
+        let filter_area = Rect::new(inner.x, inner.y, inner.width, FILTER_HEIGHT);
         frame.render_widget(Paragraph::new(filter_line), filter_area);
 
         // Item list
-        let list_area = Rect::new(inner.x, inner.y + 1, inner.width, inner.height - 1);
+        let list_area = Rect::new(
+            inner.x,
+            inner.y.saturating_add(FILTER_HEIGHT),
+            inner.width,
+            inner.height.saturating_sub(FILTER_HEIGHT),
+        );
         let filtered = self.model.filtered_items();
 
         let mut lines = Vec::new();
@@ -326,8 +321,8 @@ impl NodeSwitcher {
         }
 
         // Scroll to keep selected visible
-        let visible_height = list_area.height as usize;
-        let selected_visual = self.model.selected * 2; // 2 lines per entry
+        let visible_height = usize::from(list_area.height);
+        let selected_visual = self.model.selected.saturating_mul(ENTRY_VISUAL_HEIGHT);
         let scroll = if selected_visual >= visible_height {
             (selected_visual - visible_height / 2) as u16
         } else {
@@ -341,6 +336,14 @@ impl NodeSwitcher {
             list_area,
         );
     }
+}
+
+fn switcher_overlay_model(area: Rect) -> rat_chrome::OverlayModel {
+    centered_overlay_model(
+        clamped_axis(area.width, SWITCHER_WIDTH),
+        clamped_axis(area.height, SWITCHER_HEIGHT),
+        " Switch Node ",
+    )
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -499,5 +502,96 @@ mod tests {
     fn empty_switcher_selected_is_none() {
         let switcher = NodeSwitcher::new();
         assert!(switcher.selected_node_id().is_none());
+    }
+
+    const VIEWPORT_WIDTH: u16 = 80;
+    const VIEWPORT_HEIGHT: u16 = 20;
+    const TINY_VIEWPORT_WIDTH: u16 = 1;
+    const TINY_VIEWPORT_HEIGHT: u16 = 1;
+    const BACKGROUND_CELL: &str = "x";
+    const FILTER_LABEL_OFFSET: u16 = 1;
+
+    #[test]
+    fn visible_switcher_uses_chrome_and_renders_filter() {
+        let switcher = open_switcher();
+
+        let buffer = render_switcher(&switcher, viewport());
+        let layout =
+            rat_chrome::compute_overlay_layout(viewport(), &switcher_overlay_model(viewport()));
+        let filter_x = layout.inner.x + FILTER_LABEL_OFFSET;
+
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Cyan);
+        assert_eq!(buffer[(filter_x, layout.inner.y)].symbol(), "F");
+    }
+
+    #[test]
+    fn hidden_switcher_is_noop() {
+        let switcher = NodeSwitcher::new();
+
+        let expected = render_background(viewport());
+        let actual = render_switcher(&switcher, viewport());
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn tiny_switcher_area_does_not_panic() {
+        let switcher = open_switcher();
+
+        let buffer = render_switcher(&switcher, tiny_viewport());
+
+        assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
+        assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    fn open_switcher() -> NodeSwitcher {
+        let nodes = vec![
+            TestNode::new(0, "root", None),
+            TestNode::new(1, "alpha", Some(0)),
+        ];
+        let mut switcher = NodeSwitcher::new();
+        switcher.open(&nodes, node_to_item);
+        switcher
+    }
+
+    fn render_switcher(switcher: &NodeSwitcher, viewport: Rect) -> ratatui::buffer::Buffer {
+        let backend =
+            ratatui::backend::TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+                switcher.render(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_background(viewport: Rect) -> ratatui::buffer::Buffer {
+        let backend =
+            ratatui::backend::TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_test_background(frame: &mut Frame, area: Rect) {
+        let line = Line::from(BACKGROUND_CELL.repeat(usize::from(area.width)));
+        let rows = vec![line; usize::from(area.height)];
+        frame.render_widget(Paragraph::new(rows), area);
+    }
+
+    fn viewport() -> Rect {
+        Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+    }
+
+    fn tiny_viewport() -> Rect {
+        Rect::new(0, 0, TINY_VIEWPORT_WIDTH, TINY_VIEWPORT_HEIGHT)
     }
 }

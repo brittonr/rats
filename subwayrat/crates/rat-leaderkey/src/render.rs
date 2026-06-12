@@ -1,14 +1,30 @@
 //! Rendering logic for the leader menu overlay.
 
+use rat_chrome::{OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, overlay_frame};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::Paragraph;
 
 use ratcore::leaderkey::LeaderAction;
 
 use crate::state::LeaderMenu;
+
+const POPUP_MARGIN: u16 = 4;
+const BORDER_COLUMNS: u16 = 2;
+const MENU_BODY_PADDING_COLUMNS: u16 = 2;
+const MENU_EXTRA_ROWS: u16 = 4;
+const LABEL_PREFIX_COLUMNS: u16 = 5;
+const SUBMENU_SUFFIX_COLUMNS: u16 = 1;
+const MIN_LABEL_WIDTH: u16 = 10;
+const ROOT_TITLE: &str = " Space ";
+const BREADCRUMB_TITLE_PREFIX: &str = " Space › ";
+const BREADCRUMB_TITLE_SUFFIX: &str = " ";
+const BREADCRUMB_SEPARATOR: &str = " › ";
+const SUBMENU_SUFFIX: &str = "…";
+const ROOT_HINT: &str = "esc close";
+const SUBMENU_HINT: &str = "esc back";
 
 impl<A> LeaderMenu<A> {
     /// Render the leader menu overlay.
@@ -21,93 +37,239 @@ impl<A> LeaderMenu<A> {
         }
 
         let current = match self.current() {
-            Some(m) => m,
+            Some(menu) => menu,
             None => return,
         };
 
-        // Calculate popup dimensions.
-        let item_count = current.items.len() as u16;
-        let max_label_w = current
-            .items
-            .iter()
-            .map(|i| {
-                let suffix = u16::from(matches!(i.action, LeaderAction::Submenu(_)));
-                5 + i.label.len() as u16 + suffix
-            })
-            .max()
-            .unwrap_or(10);
-        let content_width = max_label_w + 2;
-        let width = (content_width + 2).min(area.width.saturating_sub(4));
-        let height = (item_count + 4).min(area.height.saturating_sub(4));
+        let title = leader_title(self.breadcrumb());
+        let model = leader_overlay_model(area, &title, current);
+        let style = leader_overlay_style();
+        let layout = overlay_frame(frame, area, &model, &style);
 
-        // Center the popup.
-        let x = (area.width.saturating_sub(width)) / 2;
-        let y = (area.height.saturating_sub(height)) / 2;
-        let popup_area = Rect::new(x, y, width, height);
-
-        frame.render_widget(Clear, popup_area);
-
-        // Title with breadcrumb trail.
-        let breadcrumb = self.breadcrumb();
-        let title = if breadcrumb.is_empty() {
-            " Space ".to_string()
-        } else {
-            format!(" Space › {} ", breadcrumb.join(" › "))
-        };
-
-        let block = Block::default()
-            .title(Span::styled(
-                title,
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            ))
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::DarkGray));
-
-        let inner = block.inner(popup_area);
-        frame.render_widget(block, popup_area);
-
-        if inner.height == 0 || inner.width == 0 {
+        if layout.inner.height == 0 || layout.inner.width == 0 {
             return;
         }
 
-        // Menu items.
-        let mut lines: Vec<Line> = Vec::new();
+        let paragraph = Paragraph::new(leader_lines(current, self.inner.depth()));
+        frame.render_widget(paragraph, layout.inner);
+    }
+}
 
-        for item in &current.items {
-            let is_submenu = matches!(item.action, LeaderAction::Submenu(_));
-            let suffix = if is_submenu { "…" } else { "" };
+fn leader_overlay_model<A>(
+    area: Rect,
+    title: &str,
+    current: &ratcore::leaderkey::LeaderMenuDef<A>,
+) -> OverlayModel {
+    let content_width = leader_content_width(current);
+    let width = content_width
+        .saturating_add(BORDER_COLUMNS)
+        .min(area.width.saturating_sub(POPUP_MARGIN));
+    let height = usize_to_u16(current.items.len())
+        .saturating_add(MENU_EXTRA_ROWS)
+        .min(area.height.saturating_sub(POPUP_MARGIN));
 
-            lines.push(Line::from(vec![
-                Span::raw("  "),
-                Span::styled(
-                    item.key.to_string(),
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::raw("  "),
-                Span::styled(
-                    format!("{}{}", item.label, suffix),
-                    Style::default().fg(Color::White),
-                ),
-            ]));
-        }
+    OverlayModel::default()
+        .with_anchor(OverlayAnchor::Center)
+        .with_width(OverlaySize::Fixed(width))
+        .with_height(OverlaySize::Fixed(height))
+        .with_clear(true)
+        .with_title(title.to_owned())
+}
 
-        // Spacer + hint.
-        lines.push(Line::from(""));
-        let hint = if self.inner.depth() > 0 {
-            "esc back"
-        } else {
-            "esc close"
-        };
+fn leader_overlay_style() -> OverlayStyle {
+    OverlayStyle::default()
+        .with_border(Style::default().fg(Color::DarkGray))
+        .with_title(
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
+        )
+        .with_fill(Style::default())
+}
+
+fn leader_content_width<A>(current: &ratcore::leaderkey::LeaderMenuDef<A>) -> u16 {
+    current
+        .items
+        .iter()
+        .map(|item| {
+            let suffix = if matches!(item.action, LeaderAction::Submenu(_)) {
+                SUBMENU_SUFFIX_COLUMNS
+            } else {
+                0
+            };
+            LABEL_PREFIX_COLUMNS
+                .saturating_add(usize_to_u16(item.label.chars().count()))
+                .saturating_add(suffix)
+        })
+        .max()
+        .unwrap_or(MIN_LABEL_WIDTH)
+        .saturating_add(MENU_BODY_PADDING_COLUMNS)
+}
+
+fn leader_title(breadcrumb: &[String]) -> String {
+    if breadcrumb.is_empty() {
+        ROOT_TITLE.to_string()
+    } else {
+        format!(
+            "{BREADCRUMB_TITLE_PREFIX}{}{BREADCRUMB_TITLE_SUFFIX}",
+            breadcrumb.join(BREADCRUMB_SEPARATOR)
+        )
+    }
+}
+
+fn leader_lines<A>(current: &ratcore::leaderkey::LeaderMenuDef<A>, depth: u64) -> Vec<Line<'_>> {
+    let mut lines: Vec<Line> = Vec::new();
+
+    for item in &current.items {
+        let is_submenu = matches!(item.action, LeaderAction::Submenu(_));
+        let suffix = if is_submenu { SUBMENU_SUFFIX } else { "" };
+
         lines.push(Line::from(vec![
             Span::raw("  "),
-            Span::styled(hint, Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                item.key.to_string(),
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("  "),
+            Span::styled(
+                format!("{}{}", item.label, suffix),
+                Style::default().fg(Color::White),
+            ),
         ]));
+    }
 
-        let paragraph = Paragraph::new(lines);
-        frame.render_widget(paragraph, inner);
+    lines.push(Line::from(""));
+    let hint = if depth > 0 { SUBMENU_HINT } else { ROOT_HINT };
+    lines.push(Line::from(vec![
+        Span::raw("  "),
+        Span::styled(hint, Style::default().fg(Color::DarkGray)),
+    ]));
+
+    lines
+}
+
+fn usize_to_u16(value: usize) -> u16 {
+    value.min(usize::from(u16::MAX)) as u16
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rat_chrome::compute_overlay_layout;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
+    use ratatui::text::Line;
+    use ratcore::leaderkey::{LeaderMenuDef, LeaderMenuItem};
+
+    const VIEWPORT_WIDTH: u16 = 50;
+    const VIEWPORT_HEIGHT: u16 = 14;
+    const TINY_VIEWPORT_WIDTH: u16 = 1;
+    const TINY_VIEWPORT_HEIGHT: u16 = 1;
+    const BACKGROUND_CELL: &str = "x";
+
+    #[derive(Clone)]
+    enum Action {
+        Save,
+    }
+
+    #[test]
+    fn visible_leader_menu_uses_chrome_and_renders_item() {
+        let mut menu = sample_menu();
+        menu.open();
+
+        let buffer = render_menu(&menu, viewport());
+        let current = menu.current().unwrap();
+        let title = leader_title(menu.breadcrumb());
+        let layout = leader_layout(viewport(), &title, current);
+
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::DarkGray);
+        assert_eq!(
+            buffer[(layout.inner.x + MENU_BODY_PADDING_COLUMNS, layout.inner.y)].symbol(),
+            "s"
+        );
+    }
+
+    #[test]
+    fn hidden_leader_menu_is_noop() {
+        let menu = sample_menu();
+
+        let expected = render_background(viewport());
+        let actual = render_menu(&menu, viewport());
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn tiny_leader_menu_area_does_not_panic() {
+        let mut menu = sample_menu();
+        menu.open();
+
+        let buffer = render_menu(&menu, tiny_viewport());
+
+        assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
+        assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    fn sample_menu() -> LeaderMenu<Action> {
+        let root = LeaderMenuDef {
+            label: "Leader".into(),
+            items: vec![LeaderMenuItem {
+                key: 's',
+                label: "save".into(),
+                action: LeaderAction::Action(Action::Save),
+            }],
+        };
+        let core = ratcore::leaderkey::LeaderMenu::test_from_parts(root, Vec::new());
+        LeaderMenu::from_core(core)
+    }
+
+    fn render_menu(menu: &LeaderMenu<Action>, viewport: Rect) -> Buffer {
+        let backend = TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+                menu.render(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_background(viewport: Rect) -> Buffer {
+        let backend = TestBackend::new(viewport.width.max(1), viewport.height.max(1));
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_test_background(frame, area);
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn render_test_background(frame: &mut Frame, area: Rect) {
+        let line = Line::from(BACKGROUND_CELL.repeat(usize::from(area.width)));
+        let rows = vec![line; usize::from(area.height)];
+        frame.render_widget(Paragraph::new(rows), area);
+    }
+
+    fn leader_layout<A>(
+        viewport: Rect,
+        title: &str,
+        current: &ratcore::leaderkey::LeaderMenuDef<A>,
+    ) -> rat_chrome::OverlayLayout {
+        compute_overlay_layout(viewport, &leader_overlay_model(viewport, title, current))
+    }
+
+    fn viewport() -> Rect {
+        Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+    }
+
+    fn tiny_viewport() -> Rect {
+        Rect::new(0, 0, TINY_VIEWPORT_WIDTH, TINY_VIEWPORT_HEIGHT)
     }
 }
