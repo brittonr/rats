@@ -6,8 +6,8 @@ Snapshot documentation is generated evidence from fixture metadata and renderer 
 
 1. Render supported Subwayrat fixtures through the `rat-typst` terminal renderer.
 2. Render supported Meteorite fixtures through the DOM/CSS evidence adapter until a browser-backed renderer is approved.
-3. Rebuild snapshot manifests with BLAKE3 artifact hashes.
-4. Regenerate component pages from fixture states, controls, edge cases, snippets, and artifact references.
+3. Rebuild `docs/generated/snapshot-manifest.md` with BLAKE3 artifact hashes.
+4. Regenerate component pages under `docs/generated/components/` from fixture states, controls, edge cases, snippets, and artifact references.
 
 ## Review
 

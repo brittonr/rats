@@ -5,6 +5,8 @@ Rats theme tokens are authored in `themes/rats-theme-tokens.ncl` and projected i
 - Rust token data: `ratcore/src/generated/theme/tokens.rs`
 - Meteorite CSS custom properties: generated from the same semantic presets
 - Subwayrat ratatui style data: generated from the same semantic presets
+- Generated snapshot page: `docs/generated/components/theme-tokens.md`
+- BLAKE3 manifest rows: `docs/generated/snapshot-manifest.md`
 
 Built-in presets currently cover:
 

@@ -10,6 +10,18 @@ const TUI_SNAPSHOT_WIDTH: u16 = 80;
 const TUI_SNAPSHOT_HEIGHT: u16 = 24;
 const WEB_SNAPSHOT_WIDTH: u16 = 640;
 const WEB_SNAPSHOT_HEIGHT: u16 = 480;
+const EXPECTED_BASELINE_ENTRY_COUNT: usize = 6;
+const SNAPSHOT_MANIFEST_DOC: &str = "docs/generated/snapshot-manifest.md";
+const DIALOG_DOC: &str = "docs/generated/components/dialog-basic.md";
+const CHROME_DOC: &str = "docs/generated/components/chrome-shell.md";
+const THEME_DOC: &str = "docs/generated/components/theme-tokens.md";
+const CHECKED_IN_MANIFEST: &str = include_str!("../../../docs/generated/snapshot-manifest.md");
+const CHECKED_IN_DIALOG_DOC: &str =
+    include_str!("../../../docs/generated/components/dialog-basic.md");
+const CHECKED_IN_CHROME_DOC: &str =
+    include_str!("../../../docs/generated/components/chrome-shell.md");
+const CHECKED_IN_THEME_DOC: &str =
+    include_str!("../../../docs/generated/components/theme-tokens.md");
 
 #[test]
 fn manifest_validates_with_matching_artifact_hash() {
@@ -111,6 +123,114 @@ fn parity_manifest_gate_rejects_missing_page_missing_entry_and_stale_hash() {
     assert_issue(&outcome, SnapshotIssueCode::StaleHash);
 }
 
+#[test]
+fn built_in_snapshot_manifest_validates_real_artifacts() {
+    let entries = built_in_snapshot_manifest_entries();
+    let fixtures = built_in_snapshot_fixture_ids();
+    let artifacts = built_in_snapshot_artifacts();
+
+    let outcome = validate_snapshot_manifest(&entries, &fixtures, &artifacts);
+
+    assert!(outcome.is_valid());
+    assert_eq!(entries.len(), EXPECTED_BASELINE_ENTRY_COUNT);
+    assert!(entries.iter().any(|entry| {
+        entry.fixture_id == "chrome.shell" && entry.renderer == "subwayrat-typst"
+    }));
+    assert!(
+        entries.iter().any(|entry| {
+            entry.fixture_id == "theme.tokens" && entry.renderer == "meteorite-dom"
+        })
+    );
+}
+
+#[test]
+fn built_in_shared_snapshot_parity_gate_accepts_real_baselines() {
+    let rows = built_in_snapshot_parity_rows();
+    let entries = built_in_snapshot_manifest_entries();
+    let pages = built_in_component_pages();
+    let artifacts = built_in_snapshot_artifacts();
+
+    let outcome = validate_parity_manifest_gate(&rows, &entries, &pages, &artifacts);
+
+    assert!(outcome.is_valid());
+}
+
+#[test]
+fn built_in_snapshot_manifest_rejects_stale_artifact_bytes() {
+    let entries = built_in_snapshot_manifest_entries();
+    let fixtures = built_in_snapshot_fixture_ids();
+    let mut artifacts = built_in_snapshot_artifacts();
+    if let Some(first) = artifacts.first_mut() {
+        first.bytes.push(b'!');
+    }
+
+    let outcome = validate_snapshot_manifest(&entries, &fixtures, &artifacts);
+
+    assert!(!outcome.is_valid());
+    assert_issue(&outcome, SnapshotIssueCode::StaleHash);
+}
+
+#[test]
+fn checked_in_snapshot_artifacts_match_built_in_generation() {
+    let artifacts = built_in_snapshot_artifacts();
+
+    assert_artifact_bytes(
+        &artifacts,
+        "docs/generated/snapshots/dialog-basic.subwayrat.typ",
+        include_bytes!("../../../docs/generated/snapshots/dialog-basic.subwayrat.typ"),
+    );
+    assert_artifact_bytes(
+        &artifacts,
+        "docs/generated/snapshots/dialog-basic.meteorite.html",
+        include_bytes!("../../../docs/generated/snapshots/dialog-basic.meteorite.html"),
+    );
+    assert_artifact_bytes(
+        &artifacts,
+        "docs/generated/snapshots/chrome-shell.subwayrat.typ",
+        include_bytes!("../../../docs/generated/snapshots/chrome-shell.subwayrat.typ"),
+    );
+    assert_artifact_bytes(
+        &artifacts,
+        "docs/generated/snapshots/chrome-shell.meteorite.html",
+        include_bytes!("../../../docs/generated/snapshots/chrome-shell.meteorite.html"),
+    );
+    assert_artifact_bytes(
+        &artifacts,
+        "docs/generated/snapshots/theme-tokens.subwayrat.typ",
+        include_bytes!("../../../docs/generated/snapshots/theme-tokens.subwayrat.typ"),
+    );
+    assert_artifact_bytes(
+        &artifacts,
+        "docs/generated/snapshots/theme-tokens.meteorite.html",
+        include_bytes!("../../../docs/generated/snapshots/theme-tokens.meteorite.html"),
+    );
+}
+
+#[test]
+fn generated_manifest_and_component_pages_match_checked_in_docs() {
+    let entries = built_in_snapshot_manifest_entries();
+    let manifest = generate_snapshot_manifest_page(&entries);
+    let manifest_report =
+        validate_generated_document(SNAPSHOT_MANIFEST_DOC, &manifest, CHECKED_IN_MANIFEST);
+
+    assert!(manifest_report.is_valid());
+    assert_generated_document(DIALOG_DOC, CHECKED_IN_DIALOG_DOC);
+    assert_generated_document(CHROME_DOC, CHECKED_IN_CHROME_DOC);
+    assert_generated_document(THEME_DOC, CHECKED_IN_THEME_DOC);
+}
+
+#[test]
+fn generated_document_validation_rejects_stale_bytes() {
+    let entries = built_in_snapshot_manifest_entries();
+    let manifest = generate_snapshot_manifest_page(&entries);
+    let stale_manifest = manifest.replace("snapshot-docs-v1", "snapshot-docs-v0");
+
+    let outcome = validate_generated_document(SNAPSHOT_MANIFEST_DOC, &manifest, &stale_manifest);
+
+    assert!(!outcome.is_valid());
+    assert_issue(&outcome, SnapshotIssueCode::StaleGeneratedDoc);
+}
+
 fn sample_entry() -> SnapshotManifestEntry {
     SnapshotManifestEntry::new(
         FIXTURE,
@@ -145,4 +265,25 @@ fn parity_row() -> crate::showcase_fixtures::FixtureParityRow {
 
 fn assert_issue(report: &SnapshotValidationReport, code: SnapshotIssueCode) {
     assert!(report.issues.iter().any(|issue| issue.code == code));
+}
+
+fn assert_artifact_bytes(artifacts: &[SnapshotArtifact], path: &str, expected: &[u8]) {
+    let artifact = artifacts
+        .iter()
+        .find(|entry| entry.path == path)
+        .expect("artifact path exists");
+
+    assert_eq!(artifact.bytes.as_slice(), expected);
+}
+
+fn assert_generated_document(path: &str, checked_in: &str) {
+    let documents = built_in_generated_component_documents();
+    let document = documents
+        .iter()
+        .find(|candidate| candidate.page.path == path)
+        .expect("generated component document exists");
+    let report = validate_generated_document(path, &document.content, checked_in);
+
+    assert!(document.issues.is_empty());
+    assert!(report.is_valid());
 }

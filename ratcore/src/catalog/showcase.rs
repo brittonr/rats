@@ -11,7 +11,7 @@ const FAMILY_THEME: &str = "theme";
 const DOC_DIALOG_BASIC: &str = "docs/generated/components/dialog-basic.md";
 const DOC_CHROME_SHELL: &str = "docs/generated/components/chrome-shell.md";
 const DOC_KNOWLEDGE_WORKFLOW: &str = "docs/knowledge-app-kit-showcase.md";
-const DOC_THEME_TOKENS: &str = "docs/theme-token-previews.md";
+const DOC_THEME_TOKENS: &str = "docs/generated/components/theme-tokens.md";
 const REASON_METEORITE_KNOWLEDGE_PENDING: &str = "Meteorite graph/agenda panels pending";
 const STATUS_SHARED: &str = "shared";
 const STATUS_TUI_ONLY: &str = "tui-only";
@@ -83,15 +83,7 @@ pub fn built_in_showcase_fixtures() -> Vec<ShowcaseFixture> {
 pub fn built_in_fixture_parity_rows() -> Vec<FixtureParityRow> {
     vec![
         shared_parity_row(FIXTURE_DIALOG_BASIC, FAMILY_DIALOG, DOC_DIALOG_BASIC),
-        FixtureParityRow::new(FIXTURE_CHROME_SHELL, FAMILY_CHROME, DOC_CHROME_SHELL)
-            .with_renderer(FixtureParityRenderer::supported(
-                ShowcaseRenderer::Subwayrat,
-                FixtureParityEvidenceStatus::Missing,
-            ))
-            .with_renderer(FixtureParityRenderer::supported(
-                ShowcaseRenderer::Meteorite,
-                FixtureParityEvidenceStatus::Missing,
-            )),
+        shared_parity_row(FIXTURE_CHROME_SHELL, FAMILY_CHROME, DOC_CHROME_SHELL),
         FixtureParityRow::new(
             FIXTURE_KNOWLEDGE_WORKFLOW,
             FAMILY_KNOWLEDGE,
@@ -238,7 +230,8 @@ mod tests {
                 .rows
                 .iter()
                 .any(|row| row.fixture_id == FIXTURE_CHROME_SHELL
-                    && row.subwayrat.contains(STATUS_EVIDENCE_MISSING))
+                    && row.subwayrat.contains(STATUS_EVIDENCE_COMPLETE)
+                    && row.meteorite.contains(STATUS_EVIDENCE_COMPLETE))
         );
     }
 

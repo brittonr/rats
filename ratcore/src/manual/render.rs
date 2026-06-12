@@ -1,5 +1,44 @@
 use super::*;
 
+/// Generates a deterministic Markdown snapshot manifest page.
+#[must_use]
+pub fn generate_snapshot_manifest_page(entries: &[SnapshotManifestEntry]) -> String {
+    let mut sorted_entries = entries.iter().collect::<Vec<_>>();
+    sorted_entries.sort_by(|left, right| {
+        left.fixture_id
+            .cmp(&right.fixture_id)
+            .then_with(|| left.renderer.cmp(&right.renderer))
+            .then_with(|| left.artifact_path.cmp(&right.artifact_path))
+    });
+    let mut page = String::new();
+    page.push_str(GENERATED_COMMENT);
+    page.push_str("\n# Snapshot manifest\n\n");
+    page.push_str(
+        "| Fixture | Renderer | Artifact | Size | BLAKE3 | Generator | Source fixture |\n",
+    );
+    page.push_str("| --- | --- | --- | --- | --- | --- | --- |\n");
+    for entry in sorted_entries {
+        page.push_str("| `");
+        page.push_str(&entry.fixture_id);
+        page.push_str("` | `");
+        page.push_str(&entry.renderer);
+        page.push_str("` | `");
+        page.push_str(&entry.artifact_path);
+        page.push_str("` | ");
+        page.push_str(&entry.size.width.to_string());
+        page.push('x');
+        page.push_str(&entry.size.height.to_string());
+        page.push_str(" | `");
+        page.push_str(&entry.blake3);
+        page.push_str("` | `");
+        page.push_str(&entry.generator);
+        page.push_str("` | `");
+        page.push_str(&entry.source_fixture);
+        page.push_str("` |\n");
+    }
+    page
+}
+
 /// Generates a deterministic Markdown component page from fixtures and snapshots.
 #[must_use]
 pub fn generate_component_page(

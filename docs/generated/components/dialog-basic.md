@@ -3,7 +3,8 @@
 
 ## Snapshots
 
-- `subwayrat-typst` `snapshots/dialog-basic.typ` 80x24 `evidence-hash-recorded-in-manifest`
+- `subwayrat-typst` `docs/generated/snapshots/dialog-basic.subwayrat.typ` 80x24 `27cf9e75e18f7c81cca125491139ac7ae35faf3d027c8282589b82d6e167d933`
+- `meteorite-dom` `docs/generated/snapshots/dialog-basic.meteorite.html` 640x480 `90bd31e3134e37eaca03fde7b7a56d232d16fca395f7e96184fb9ea84aa7d677`
 
 ## States
 
