@@ -690,24 +690,103 @@ fn require_field<'a>(schema: &'a QuerySchema, field: &str) -> Result<&'a FieldSp
     })
 }
 
-fn predicate_matches<R: QueryRecord>(record: &R, predicate: &Predicate) -> bool {
-    match predicate {
-        Predicate::Always => true,
-        Predicate::Field {
-            field,
-            operator,
-            value,
-        } => record
-            .get_value(field)
-            .is_some_and(|actual| operator_matches(actual, *operator, value)),
-        Predicate::And(children) => children
-            .iter()
-            .all(|child| predicate_matches(record, child)),
-        Predicate::Or(children) => children
-            .iter()
-            .any(|child| predicate_matches(record, child)),
-        Predicate::Not(child) => !predicate_matches(record, child),
+enum PredicateEvalFrame<'a> {
+    Evaluate(&'a Predicate),
+    ApplyNot,
+    ApplyAnd(usize),
+    ApplyOr(usize),
+}
+
+struct PredicateEvalState<'a> {
+    frames: Vec<PredicateEvalFrame<'a>>,
+    results: Vec<bool>,
+}
+
+impl<'a> PredicateEvalState<'a> {
+    fn new(predicate: &'a Predicate) -> Self {
+        let mut frames = Vec::with_capacity(1);
+        frames.push(PredicateEvalFrame::Evaluate(predicate));
+        let results = Vec::with_capacity(1);
+        debug_assert_eq!(frames.len(), 1);
+        debug_assert!(results.capacity() >= results.len());
+        Self { frames, results }
     }
+
+    fn evaluate<R: QueryRecord>(&mut self, record: &R) {
+        while let Some(frame) = self.frames.pop() {
+            match frame {
+                PredicateEvalFrame::Evaluate(current) => self.push_eval_frame(current, record),
+                PredicateEvalFrame::ApplyNot => self.apply_not(),
+                PredicateEvalFrame::ApplyAnd(child_count) => self.fold_results(child_count, true),
+                PredicateEvalFrame::ApplyOr(child_count) => self.fold_results(child_count, false),
+            }
+        }
+    }
+
+    fn finish(&self) -> bool {
+        matches!(self.results.as_slice(), [true])
+    }
+
+    fn push_eval_frame<R: QueryRecord>(&mut self, predicate: &'a Predicate, record: &R) {
+        debug_assert!(self.frames.len() <= self.frames.capacity());
+        debug_assert!(self.results.len() <= self.results.capacity());
+        match predicate {
+            Predicate::Always => self.results.push(true),
+            Predicate::Field {
+                field,
+                operator,
+                value,
+            } => self.results.push(
+                record
+                    .get_value(field)
+                    .is_some_and(|actual| operator_matches(actual, *operator, value)),
+            ),
+            Predicate::And(children) => {
+                self.frames
+                    .push(PredicateEvalFrame::ApplyAnd(children.len()));
+                self.frames
+                    .extend(children.iter().rev().map(PredicateEvalFrame::Evaluate));
+            }
+            Predicate::Or(children) => {
+                self.frames
+                    .push(PredicateEvalFrame::ApplyOr(children.len()));
+                self.frames
+                    .extend(children.iter().rev().map(PredicateEvalFrame::Evaluate));
+            }
+            Predicate::Not(child) => {
+                self.frames.push(PredicateEvalFrame::ApplyNot);
+                self.frames.push(PredicateEvalFrame::Evaluate(child));
+            }
+        }
+    }
+
+    fn apply_not(&mut self) {
+        let Some(value) = self.results.pop() else {
+            return;
+        };
+        self.results.push(!value);
+    }
+
+    fn fold_results(&mut self, child_count: usize, identity: bool) {
+        let mut has_folded_match = identity;
+        for _ in 0..child_count {
+            let Some(value) = self.results.pop() else {
+                return;
+            };
+            has_folded_match = if identity {
+                has_folded_match && value
+            } else {
+                has_folded_match || value
+            };
+        }
+        self.results.push(has_folded_match);
+    }
+}
+
+fn predicate_matches<R: QueryRecord>(record: &R, predicate: &Predicate) -> bool {
+    let mut state = PredicateEvalState::new(predicate);
+    state.evaluate(record);
+    state.finish()
 }
 
 fn operator_matches(actual: &QueryValue, operator: QueryOperator, expected: &QueryValue) -> bool {
