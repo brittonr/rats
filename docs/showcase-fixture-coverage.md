@@ -1,6 +1,6 @@
 # Showcase fixture coverage
 
-Shared fixtures are renderer-neutral examples that can be projected into Subwayrat and Meteorite showcases. The parity baseline is release-facing: every row must name the fixture, family, renderer support, generated documentation target, snapshot evidence status, and any unsupported reason.
+Shared fixtures are renderer-neutral examples that can be projected into Subwayrat and Meteorite showcases. The parity baseline is release-facing and visible in the `rat-showcase` `Parity` tab plus the `met-showcase` `Fixture Parity` section. Every row must name the fixture, family, renderer support, generated documentation target, snapshot evidence status, and any unsupported reason.
 
 | Fixture | Family | Subwayrat | Meteorite | Docs target | Snapshot evidence | Status |
 | --- | --- | --- | --- | --- | --- | --- |

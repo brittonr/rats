@@ -14,3 +14,4 @@ met-layout = { workspace = true }
 met-hooks = { workspace = true }
 met-table = { workspace = true }
 met-overlay = { workspace = true }
+ratcore = { workspace = true }

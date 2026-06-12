@@ -59,6 +59,7 @@ use met_widgets::select::SelectValue;
 use met_widgets::tabs::TabContent;
 use met_widgets::tabs::TabList;
 use met_widgets::tabs::TabTrigger;
+use ratcore::showcase_fixtures::built_in_fixture_parity_summary;
 
 fn main() {
     dioxus::launch(app);
@@ -156,8 +157,44 @@ fn Showcase() -> Element {
             SectionDivider { title: "Divider" }
             DividerDemo {}
 
+            SectionDivider { title: "Fixture Parity" }
+            FixtureParityDemo {}
+
             div { style: "height: var(--met-space-xl);" }
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ParitySectionRow {
+    fixture_id: String,
+    family: String,
+    subwayrat: String,
+    meteorite: String,
+    docs: String,
+    status: String,
+}
+
+fn fixture_parity_section_rows() -> Vec<ParitySectionRow> {
+    built_in_fixture_parity_summary()
+        .rows
+        .into_iter()
+        .map(|row| ParitySectionRow {
+            fixture_id: row.fixture_id,
+            family: row.family,
+            subwayrat: row.subwayrat,
+            meteorite: row.meteorite,
+            docs: row.documentation_target,
+            status: row.status,
+        })
+        .collect()
+}
+
+fn fixture_parity_status_text() -> &'static str {
+    if built_in_fixture_parity_summary().is_valid() {
+        "Parity baseline validates"
+    } else {
+        "Parity baseline has diagnostics"
     }
 }
 
@@ -568,5 +605,56 @@ fn DividerDemo() -> Element {
                 span { "Right" }
             }
         }
+    }
+}
+
+#[component]
+fn FixtureParityDemo() -> Element {
+    let rows = fixture_parity_section_rows();
+
+    rsx! {
+        VStack {
+            Alert { title: "Shared fixture coverage".to_string(),
+                "{fixture_parity_status_text()}: Subwayrat and Meteorite render the same parity facts with renderer-owned presentation."
+            }
+            for row in rows {
+                Card { hoverable: true,
+                    CardHeader {
+                        HStack { gap: "var(--met-space-sm)".to_string(),
+                            strong { "{row.fixture_id}" }
+                            Badge { variant: Variant::Primary, "{row.family}" }
+                            Badge { "{row.status}" }
+                        }
+                    }
+                    CardBody {
+                        VStack {
+                            span { "Subwayrat: {row.subwayrat}" }
+                            span { "Meteorite: {row.meteorite}" }
+                            code { "Docs: {row.docs}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fixture_parity_section_exposes_shared_rows() {
+        let rows = fixture_parity_section_rows();
+
+        assert!(rows.iter().any(|row| row.fixture_id == "dialog.basic"));
+        assert!(rows.iter().any(|row| row.subwayrat.contains("supported")));
+        assert!(rows.iter().any(|row| row.meteorite.contains("supported")));
+        assert!(rows.iter().any(|row| row.docs.contains("docs/")));
+    }
+
+    #[test]
+    fn fixture_parity_section_reports_valid_baseline() {
+        assert_eq!(fixture_parity_status_text(), "Parity baseline validates");
     }
 }

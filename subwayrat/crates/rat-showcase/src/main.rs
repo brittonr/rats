@@ -60,6 +60,7 @@ use rat_tree::{
 };
 use rat_typst::{TypstExportOptions, render_to_typst_with};
 use ratcore::action_registry::{ActionDescriptor, ActionEnablement, ActionShortcut, ActionSource};
+use ratcore::showcase_fixtures::{FixtureParitySummary, built_in_fixture_parity_summary};
 #[cfg(test)]
 use ratcore::terminal_ide_kit::IdeIssueCode;
 use ratcore::terminal_ide_kit::{
@@ -98,6 +99,7 @@ const TABS: &[&str] = &[
     "Agenda",
     "DatePick",
     "Misc",
+    "Parity",
     "Terminal IDE",
     "Chrome",
 ];
@@ -117,11 +119,16 @@ const EXPORT_HELP_ARG: &str = "--help";
 const DEFAULT_TYPST_EXPORT_PATH: &str = "showcase.typ";
 const SHOWCASE_EXPORT_WIDTH: u16 = 120;
 const SHOWCASE_EXPORT_HEIGHT: u16 = 36;
+const PARITY_TAB_TITLE: &str = "Fixture Parity";
+const PARITY_STATUS_OK: &str = "valid";
+const PARITY_STATUS_ISSUES: &str = "diagnostics";
 
 const LAST_TAB_OFFSET: usize = 1;
 const TERMINAL_IDE_TAB_OFFSET_FROM_END: usize = 2;
+const PARITY_TAB_OFFSET_FROM_END: usize = 3;
 const CHROME_TAB_INDEX: usize = TABS.len() - LAST_TAB_OFFSET;
 const TERMINAL_IDE_TAB_INDEX: usize = TABS.len() - TERMINAL_IDE_TAB_OFFSET_FROM_END;
+const PARITY_TAB_INDEX: usize = TABS.len() - PARITY_TAB_OFFSET_FROM_END;
 const CHROME_HEADER_HEIGHT: u16 = 3;
 const CHROME_TOP_ROW_HEIGHT: u16 = 10;
 const CHROME_MIDDLE_ROW_HEIGHT: u16 = 9;
@@ -1271,6 +1278,7 @@ impl App {
             10 => 1, // agenda
             11 => 2, // datepicker (calendar, time)
             12 => 0, // misc (read-only)
+            PARITY_TAB_INDEX => 0,
             TERMINAL_IDE_TAB_INDEX => TERMINAL_IDE_PANEL_COUNT,
             CHROME_TAB_INDEX => 0, // chrome (read-only)
             _ => 0,
@@ -1907,6 +1915,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
         10 => draw_agenda_tab(frame, content_area, app),
         11 => draw_datepicker_tab(frame, content_area, app),
         12 => draw_misc_tab(frame, content_area, app),
+        PARITY_TAB_INDEX => draw_parity_tab(frame, content_area),
         TERMINAL_IDE_TAB_INDEX => {
             draw_terminal_ide_tab(frame, content_area, &app.terminal_ide_state)
         }
@@ -2772,6 +2781,62 @@ fn draw_datepicker_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         ]),
     ]);
     frame.render_widget(info, info_inner);
+}
+
+fn draw_parity_tab(frame: &mut Frame, area: Rect) {
+    let summary = built_in_fixture_parity_summary();
+    let text = parity_showcase_lines(&summary).join("\n");
+    let block = Block::default()
+        .title(Span::styled(
+            PARITY_TAB_TITLE,
+            Style::default()
+                .fg(CHROME_ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(CHROME_BORDER));
+    frame.render_widget(
+        Paragraph::new(text)
+            .block(block)
+            .style(Style::default().fg(CHROME_TEXT))
+            .wrap(Wrap { trim: false }),
+        area,
+    );
+}
+
+fn parity_showcase_lines(summary: &FixtureParitySummary) -> Vec<String> {
+    let mut lines = vec![
+        format!(
+            "Status: {}",
+            if summary.is_valid() {
+                PARITY_STATUS_OK
+            } else {
+                PARITY_STATUS_ISSUES
+            }
+        ),
+        "".to_string(),
+        "Fixture parity rows".to_string(),
+    ];
+    for row in &summary.rows {
+        lines.push(format!(
+            "• {} [{}] — {}",
+            row.fixture_id, row.family, row.status
+        ));
+        lines.push(format!("  Subwayrat: {}", row.subwayrat));
+        lines.push(format!("  Meteorite: {}", row.meteorite));
+        lines.push(format!("  Docs: {}", row.documentation_target));
+    }
+    if !summary.issues.is_empty() {
+        lines.push("".to_string());
+        lines.push("Diagnostics".to_string());
+        lines.extend(
+            summary
+                .issues
+                .iter()
+                .map(|issue| format!("• {:?}: {} — {}", issue.code, issue.subject, issue.message)),
+        );
+    }
+    lines
 }
 
 fn draw_misc_tab(frame: &mut Frame, area: Rect, app: &App) {
@@ -4323,7 +4388,7 @@ fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> io::Result<St
 
 fn print_usage() {
     println!("Usage: showcase [{EXPORT_TYPST_ARG} [output.typ]]");
-    println!("Tabs include: Terminal IDE, Chrome, widgets, data, and docs examples");
+    println!("Tabs include: Parity, Terminal IDE, Chrome, widgets, data, and docs examples");
 }
 
 fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
@@ -4489,8 +4554,25 @@ mod tests {
 
     #[test]
     fn terminal_ide_tab_is_discoverable() {
+        assert_eq!(TABS[PARITY_TAB_INDEX], "Parity");
         assert_eq!(TABS[TERMINAL_IDE_TAB_INDEX], "Terminal IDE");
         assert_eq!(TABS[CHROME_TAB_INDEX], "Chrome");
+    }
+
+    #[test]
+    fn parity_tab_lines_show_shared_fixture_status() {
+        let summary = built_in_fixture_parity_summary();
+
+        let lines = parity_showcase_lines(&summary);
+
+        assert!(lines.iter().any(|line| line.contains("dialog.basic")));
+        assert!(lines.iter().any(|line| line.contains("Subwayrat")));
+        assert!(lines.iter().any(|line| line.contains("Meteorite")));
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("docs/generated/components/dialog-basic.md"))
+        );
     }
 
     fn terminal_ide_test_model() -> TerminalIdeShowcaseModel {
