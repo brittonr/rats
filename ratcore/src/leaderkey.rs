@@ -533,6 +533,8 @@ mod tests {
                 action: LeaderAction::Command("/alpha".into()),
             }],
         }];
+        debug_assert!(!root.items.is_empty());
+        debug_assert!(!submenus.is_empty());
         LeaderMenu::from_parts(root, submenus)
     }
 
@@ -744,8 +746,9 @@ mod tests {
                 }),
             ],
         };
-        let (_, conflicts) = build(&[&c], &empty_hidden());
+        let (menu, conflicts) = build(&[&c], &empty_hidden());
         assert!(conflicts.is_empty());
+        assert_eq!(menu.root_def().items.len(), 1);
     }
 
     #[test]

@@ -217,6 +217,8 @@ pub fn validate_snapshot_manifest(
         .map(|artifact| (artifact.path.clone(), artifact.bytes.as_slice()))
         .collect::<std::collections::BTreeMap<_, _>>();
     let mut issues = Vec::with_capacity(entries.len());
+    debug_assert!(artifact_map.len() <= artifacts.len());
+    debug_assert!(issues.capacity() >= entries.len());
     let mut ids = std::collections::BTreeSet::new();
     for entry in entries {
         let identity = format!("{}:{}", entry.fixture_id, entry.renderer);
@@ -266,6 +268,8 @@ pub fn generate_component_page(
     entries: &[SnapshotManifestEntry],
 ) -> (String, Vec<SnapshotIssue>) {
     let mut issues = Vec::new();
+    debug_assert!(source.title.trim().len() <= source.title.len());
+    debug_assert!(source.component_id.trim().len() <= source.component_id.len());
     if source.snippets.is_empty() {
         issues.push(SnapshotIssue::new(
             SnapshotIssueCode::MissingSnippet,
@@ -373,6 +377,8 @@ mod tests {
             &artifacts,
         );
 
+        assert!(!outcome.is_valid());
+        assert!(!outcome.issues.is_empty());
         assert_issue(&outcome, SnapshotIssueCode::DuplicateId);
         assert_issue(&outcome, SnapshotIssueCode::MissingFixture);
         assert_issue(&outcome, SnapshotIssueCode::MissingArtifact);

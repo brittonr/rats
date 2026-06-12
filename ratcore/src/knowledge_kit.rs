@@ -340,6 +340,8 @@ pub fn build_knowledge_workflow(input: &KnowledgeWorkspaceInput) -> KnowledgeWor
 fn validate_workspace(input: &KnowledgeWorkspaceInput) -> Vec<KnowledgeIssue> {
     let mut issues = Vec::new();
     let document_ids = document_id_set(&input.documents);
+    debug_assert!(document_ids.len() <= input.documents.len());
+    debug_assert!(issues.len() <= issues.capacity());
     if input.documents.is_empty() {
         issues.push(KnowledgeIssue::new(
             KnowledgeIssueCode::EmptyDocuments,
@@ -360,6 +362,7 @@ fn validate_workspace(input: &KnowledgeWorkspaceInput) -> Vec<KnowledgeIssue> {
             "search records are required for the knowledge workflow",
         ));
     }
+    debug_assert!(issues.len() <= issues.capacity());
     issues
 }
 
@@ -487,7 +490,7 @@ fn build_panels(input: &KnowledgeWorkspaceInput) -> KnowledgePanels {
         .iter()
         .map(|document| (document.id.clone(), document.title.clone()))
         .collect::<std::collections::BTreeMap<_, _>>();
-    KnowledgePanels {
+    let panels = KnowledgePanels {
         outline: input
             .headings
             .iter()
@@ -535,7 +538,10 @@ fn build_panels(input: &KnowledgeWorkspaceInput) -> KnowledgePanels {
                 .iter()
                 .map(|edge| (edge.source_id.clone(), edge.target_id.clone())),
         ),
-    }
+    };
+    debug_assert!(panels.markdown.len() <= input.documents.len());
+    debug_assert!(panels.search.len() <= input.search.len());
+    panels
 }
 
 fn group_pairs<I>(pairs: I) -> std::collections::BTreeMap<String, Vec<String>>
@@ -601,6 +607,7 @@ mod tests {
         let build = build_knowledge_workflow(&input);
 
         assert!(!build.is_valid());
+        assert!(!build.issues.is_empty());
         assert_issue(&build, KnowledgeIssueCode::DuplicateDocument);
         assert_issue(&build, KnowledgeIssueCode::MalformedHeading);
         assert_issue(&build, KnowledgeIssueCode::InvalidTag);

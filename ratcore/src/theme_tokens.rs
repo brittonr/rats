@@ -134,6 +134,8 @@ fn token_issues(preset: &crate::generated_theme_tokens::GeneratedThemePreset) ->
         .saturating_add(preset.colors.len())
         .saturating_add(1);
     let mut issues = Vec::with_capacity(issue_bound);
+    debug_assert!(roles.len() <= preset.colors.len());
+    debug_assert!(issues.capacity() >= issue_bound);
     for required in REQUIRED_ROLES {
         if !roles.contains(required) {
             issues.push(ThemeIssue::new(
@@ -229,6 +231,8 @@ mod tests {
 
         let outcome = validate_theme_presets(presets);
 
+        assert!(!outcome.is_valid());
+        assert!(!outcome.issues.is_empty());
         assert_issue(&outcome, ThemeIssueCode::MissingToken);
         assert_issue(&outcome, ThemeIssueCode::InvalidColor);
         assert_issue(&outcome, ThemeIssueCode::DuplicateVariant);

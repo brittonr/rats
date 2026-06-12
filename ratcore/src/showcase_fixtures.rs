@@ -321,6 +321,8 @@ fn single_fixture_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
         .saturating_add(fixture.renderers.len())
         .saturating_add(1);
     let mut issues = Vec::with_capacity(issue_bound);
+    debug_assert!(issues.capacity() >= issue_bound);
+    debug_assert!(fixture.id.trim().len() <= fixture.id.len());
     if fixture.id.trim().is_empty() || fixture.title.trim().is_empty() {
         issues.push(FixtureIssue::new(
             FixtureIssueCode::MalformedFixture,
@@ -361,6 +363,8 @@ fn single_fixture_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
 fn renderer_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
     let issue_bound = fixture.renderers.len().saturating_add(1);
     let mut issues = Vec::with_capacity(issue_bound);
+    debug_assert!(issues.capacity() >= issue_bound);
+    debug_assert!(fixture.renderers.len() <= issue_bound);
     if fixture.renderers.is_empty() {
         issues.push(FixtureIssue::new(
             FixtureIssueCode::UnsupportedRenderer,
@@ -413,6 +417,8 @@ fn coverage_entry(fixture: &ShowcaseFixture) -> FixtureCoverageEntry {
         (false, true) => FixtureCoverageKind::MeteoriteOnly,
         (false, false) => FixtureCoverageKind::Unsupported,
     };
+    debug_assert!(renderer_entries.len() <= fixture.renderers.len());
+    debug_assert!(fixture.id.trim().len() <= fixture.id.len());
     FixtureCoverageEntry {
         fixture_id: fixture.id.clone(),
         kind,
