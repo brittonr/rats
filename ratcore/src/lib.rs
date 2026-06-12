@@ -10,35 +10,69 @@
 pub mod action_registry;
 #[path = "adapter/core.rs"]
 mod adapter_core;
+#[path = "attention/core.rs"]
+mod attention_core;
 #[path = "calendar/date.rs"]
 pub mod caldate;
 pub mod docking;
-pub mod focus;
-#[path = "search/fuzzy.rs"]
-pub mod fuzzy;
+/// Renderer-neutral focus graph and accessibility metadata.
+pub mod focus {
+    pub use crate::attention_core::*;
+}
+#[path = "search/core.rs"]
+mod search_core;
+/// Framework-neutral fuzzy scoring helpers.
+pub mod fuzzy {
+    pub use crate::search_core::*;
+}
+#[path = "evidence/core.rs"]
+mod evidence_core;
 #[path = "generated/theme/tokens.rs"]
 pub mod generated_theme_tokens;
 pub mod inline;
-#[path = "interaction/replay.rs"]
-pub mod interaction_replay;
+/// Renderer-neutral interaction replay scripts and deterministic runner.
+pub mod interaction_replay {
+    pub use crate::evidence_core::*;
+}
 /// Renderer-neutral knowledge workflow adapter core.
 pub mod knowledge_kit {
     pub use crate::adapter_core::*;
 }
+#[path = "filter/core.rs"]
+mod filter_core;
 pub mod leaderkey;
-pub mod query;
-#[path = "shell/model.rs"]
-mod shell_model;
-#[path = "showcase/fixtures.rs"]
-pub mod showcase_fixtures;
-#[path = "snapshot/docs.rs"]
-pub mod snapshot_docs;
+/// Query schemas, predicates, facets, and evaluation helpers.
+pub mod query {
+    pub use crate::filter_core::*;
+}
+#[path = "catalog/core.rs"]
+mod catalog_core;
+#[path = "surface/core.rs"]
+mod surface_core;
+/// Showcase fixture validation and renderer coverage models.
+pub mod showcase_fixtures {
+    pub use crate::catalog_core::*;
+}
+#[path = "manual/core.rs"]
+mod manual_core;
+/// Snapshot manifest validation and generated component documentation helpers.
+pub mod snapshot_docs {
+    pub use crate::manual_core::*;
+}
 /// Renderer-neutral terminal IDE shell model.
 pub mod terminal_ide_kit {
-    pub use crate::shell_model::*;
+    pub use crate::surface_core::*;
 }
-#[path = "theme/tokens.rs"]
-pub mod theme_tokens;
-#[path = "hierarchy/tree.rs"]
-pub mod tree;
+#[path = "palette/core.rs"]
+mod palette_core;
+/// Theme token validation and CSS export helpers.
+pub mod theme_tokens {
+    pub use crate::palette_core::*;
+}
+#[path = "hierarchy/core.rs"]
+mod hierarchy_core;
+/// Tree flattening and visibility helpers.
+pub mod tree {
+    pub use crate::hierarchy_core::*;
+}
 pub mod viewport;
