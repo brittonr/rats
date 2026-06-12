@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TARGET_ROOT="$ROOT/target/workspace-validation"
+TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 EX_USAGE=64
 EX_DATAERR=65
 
@@ -29,7 +29,11 @@ run_cargo() {
   set +e
   (
     cd "$workdir"
-    CARGO_TARGET_DIR="$TARGET_ROOT" nix develop "$shell_path" -c cargo "$@"
+    nix develop "$shell_path" -c env \
+      CARGO_TARGET_DIR="$TARGET_ROOT" \
+      RUSTC_WRAPPER= \
+      RUSTC_WORKSPACE_WRAPPER= \
+      cargo "$@"
   ) 2>&1 | tee "$log_file"
   cargo_status="${PIPESTATUS[0]}"
   set -e
@@ -39,7 +43,7 @@ run_cargo() {
   fi
   if grep -q 'error: extern location .* does not exist' "$log_file"; then
     echo "cargo emitted missing extern-location diagnostics despite a zero exit: cargo $*" >&2
-    echo "clear or change CARGO_TARGET_DIR, then rerun; if it persists, treat the package check as blocked" >&2
+    echo "workspace validation clears inherited rustc wrappers; treat this as a package check failure" >&2
     return "$EX_DATAERR"
   fi
 }

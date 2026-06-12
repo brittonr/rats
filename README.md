@@ -27,7 +27,7 @@ cargo check -p ratcore -p rat-fuzzy -p met-command-palette
 cargo test -p met-command-palette
 ```
 
-Known validation note: root `cargo check -p rat-showcase` can currently emit `extern location ... does not exist` diagnostics for `rat-datepicker` / `rat-outline` while returning success. The wrapper treats that diagnostic as a failed `rat-showcase` check so the blocker is visible instead of silently passing. See `docs/workspace-validation.md` for current details.
+Validation note: the root wrapper uses a rustc-wrapper-free target directory and clears inherited rustc wrapper settings before package checks, which avoids the devshell sccache artifact issue that previously blocked `rat-showcase`. It still treats any `extern location ... does not exist` diagnostic as a failed check instead of silently passing. See `docs/workspace-validation.md` for current details.
 
 ## Showcases
 
