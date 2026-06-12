@@ -295,7 +295,9 @@ pub fn run_replay<T: ReplayTarget>(script: &ReplayScript, target: &mut T) -> Rep
     let state = target.snapshot_state();
     issues.extend(validate_assertions(&script.assertions, &state));
     let state_hash = state_snapshot_hash(&state);
+    debug_assert!(!state_hash.is_empty());
     let snapshots = snapshot_hashes(script, target, &state_hash);
+    debug_assert!(snapshots.iter().any(|snapshot| snapshot.label == "state"));
     issues.extend(validate_snapshots(&script.snapshots, &snapshots));
 
     ReplayReport {
@@ -315,6 +317,8 @@ pub fn blake3_hex(bytes: &[u8]) -> String {
 fn validate_script(script: &ReplayScript) -> Vec<ReplayIssue> {
     let issue_bound = script.events.len().saturating_add(1);
     let mut issues = Vec::with_capacity(issue_bound);
+    debug_assert!(issues.capacity() >= issue_bound);
+    debug_assert!(script.metadata.name.trim().len() <= script.metadata.name.len());
     if script.metadata.name.trim().is_empty() {
         issues.push(ReplayIssue::new(
             ReplayIssueCode::MissingMetadata,
