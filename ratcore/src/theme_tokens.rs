@@ -6,10 +6,6 @@
 //! completeness, color syntax, variant uniqueness, renderer mappings, and
 //! generated artifact freshness.
 
-use std::collections::BTreeSet;
-
-use crate::generated_theme_tokens::{GENERATED_THEME_PRESETS, GeneratedThemePreset};
-
 const REQUIRED_ROLES: &[&str] = &[
     "primary",
     "secondary",
@@ -79,14 +75,16 @@ impl ThemeValidationReport {
 /// Validates the checked-in generated theme presets.
 #[must_use]
 pub fn validate_generated_themes() -> ThemeValidationReport {
-    validate_theme_presets(GENERATED_THEME_PRESETS)
+    validate_theme_presets(crate::generated_theme_tokens::GENERATED_THEME_PRESETS)
 }
 
 /// Validates generated theme presets.
 #[must_use]
-pub fn validate_theme_presets(presets: &[GeneratedThemePreset]) -> ThemeValidationReport {
+pub fn validate_theme_presets(
+    presets: &[crate::generated_theme_tokens::GeneratedThemePreset],
+) -> ThemeValidationReport {
     let mut issues = Vec::new();
-    let mut variants = BTreeSet::new();
+    let mut variants = std::collections::BTreeSet::new();
     for preset in presets {
         if !variants.insert(preset.variant) {
             issues.push(ThemeIssue::new(
@@ -103,7 +101,7 @@ pub fn validate_theme_presets(presets: &[GeneratedThemePreset]) -> ThemeValidati
 
 /// Exports a CSS custom property block for a generated theme preset.
 #[must_use]
-pub fn export_css(preset: &GeneratedThemePreset) -> String {
+pub fn export_css(preset: &crate::generated_theme_tokens::GeneratedThemePreset) -> String {
     let mut css = format!(":root[data-rats-theme=\"{}\"] {{\n", preset.name);
     for color in preset.colors {
         css.push_str("  ");
@@ -119,16 +117,18 @@ pub fn export_css(preset: &GeneratedThemePreset) -> String {
 
 /// Exports renderer-neutral role names preserved across ratatui and Meteorite.
 #[must_use]
-pub fn semantic_role_names(preset: &GeneratedThemePreset) -> Vec<&'static str> {
+pub fn semantic_role_names(
+    preset: &crate::generated_theme_tokens::GeneratedThemePreset,
+) -> Vec<&'static str> {
     preset.colors.iter().map(|color| color.role).collect()
 }
 
-fn token_issues(preset: &GeneratedThemePreset) -> Vec<ThemeIssue> {
+fn token_issues(preset: &crate::generated_theme_tokens::GeneratedThemePreset) -> Vec<ThemeIssue> {
     let roles = preset
         .colors
         .iter()
         .map(|color| color.role)
-        .collect::<BTreeSet<_>>();
+        .collect::<std::collections::BTreeSet<_>>();
     let mut issues = Vec::new();
     for required in REQUIRED_ROLES {
         if !roles.contains(required) {
@@ -158,7 +158,9 @@ fn token_issues(preset: &GeneratedThemePreset) -> Vec<ThemeIssue> {
     issues
 }
 
-fn css_freshness_issues(preset: &GeneratedThemePreset) -> Vec<ThemeIssue> {
+fn css_freshness_issues(
+    preset: &crate::generated_theme_tokens::GeneratedThemePreset,
+) -> Vec<ThemeIssue> {
     let expected = export_css(preset);
     if expected == preset.css {
         Vec::new()
@@ -180,19 +182,21 @@ fn is_hex_color(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generated_theme_tokens::{GeneratedColorToken, RATS_LIGHT_COLORS, RATS_LIGHT_CSS};
 
     #[test]
     fn generated_presets_validate() {
-        let report = validate_generated_themes();
+        let validation_report = validate_generated_themes();
 
-        assert!(report.is_valid());
-        assert!(semantic_role_names(&GENERATED_THEME_PRESETS[0]).contains(&"primary"));
+        assert!(validation_report.is_valid());
+        assert!(
+            semantic_role_names(&crate::generated_theme_tokens::GENERATED_THEME_PRESETS[0])
+                .contains(&"primary")
+        );
     }
 
     #[test]
     fn css_export_preserves_semantic_roles() {
-        let css = export_css(&GENERATED_THEME_PRESETS[0]);
+        let css = export_css(&crate::generated_theme_tokens::GENERATED_THEME_PRESETS[0]);
 
         assert!(css.contains("--rats-primary"));
         assert!(css.contains("--rats-warning"));
@@ -200,45 +204,48 @@ mod tests {
 
     #[test]
     fn invalid_theme_reports_missing_bad_color_duplicate_and_stale() {
-        let bad_colors = &[GeneratedColorToken {
+        let bad_colors = &[crate::generated_theme_tokens::GeneratedColorToken {
             role: "primary",
             hex: "blue",
         }];
         let presets = &[
-            GeneratedThemePreset {
+            crate::generated_theme_tokens::GeneratedThemePreset {
                 name: "bad",
                 variant: "dark",
                 colors: bad_colors,
                 css: "stale",
             },
-            GeneratedThemePreset {
+            crate::generated_theme_tokens::GeneratedThemePreset {
                 name: "duplicate",
                 variant: "dark",
-                colors: RATS_LIGHT_COLORS,
-                css: RATS_LIGHT_CSS,
+                colors: crate::generated_theme_tokens::RATS_LIGHT_COLORS,
+                css: crate::generated_theme_tokens::RATS_LIGHT_CSS,
             },
         ];
 
-        let report = validate_theme_presets(presets);
+        let validation_report = validate_theme_presets(presets);
 
-        assert_issue(&report, ThemeIssueCode::MissingToken);
-        assert_issue(&report, ThemeIssueCode::InvalidColor);
-        assert_issue(&report, ThemeIssueCode::DuplicateVariant);
-        assert_issue(&report, ThemeIssueCode::StaleGeneratedOutput);
+        assert_issue(&validation_report, ThemeIssueCode::MissingToken);
+        assert_issue(&validation_report, ThemeIssueCode::InvalidColor);
+        assert_issue(&validation_report, ThemeIssueCode::DuplicateVariant);
+        assert_issue(&validation_report, ThemeIssueCode::StaleGeneratedOutput);
     }
 
     #[test]
     fn empty_renderer_projection_is_rejected() {
-        let presets = &[GeneratedThemePreset {
+        let presets = &[crate::generated_theme_tokens::GeneratedThemePreset {
             name: "empty",
             variant: "empty",
             colors: &[],
             css: ":root[data-rats-theme=\"empty\"] {\n}\n",
         }];
 
-        let report = validate_theme_presets(presets);
+        let validation_report = validate_theme_presets(presets);
 
-        assert_issue(&report, ThemeIssueCode::UnsupportedRendererMapping);
+        assert_issue(
+            &validation_report,
+            ThemeIssueCode::UnsupportedRendererMapping,
+        );
     }
 
     fn assert_issue(report: &ThemeValidationReport, code: ThemeIssueCode) {
