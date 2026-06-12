@@ -561,6 +561,8 @@ pub fn build_registry(actions: Vec<ActionDescriptor>) -> ActionRegistryBuild {
     let duplicate_ids = duplicate_ids(&actions);
     let mut issues = Vec::with_capacity(action_count);
     let mut valid_actions = Vec::with_capacity(action_count);
+    debug_assert!(issues.capacity() >= action_count);
+    debug_assert!(valid_actions.capacity() >= action_count);
 
     for action in actions {
         let mut action_issues = validate_descriptor(&action);
@@ -585,6 +587,9 @@ pub fn build_registry(actions: Vec<ActionDescriptor>) -> ActionRegistryBuild {
             .then_with(|| left.label.cmp(&right.label))
             .then_with(|| left.id.cmp(&right.id))
     });
+
+    debug_assert!(valid_actions.len() <= action_count);
+    debug_assert!(issues.len() <= issues.capacity());
 
     let (shortcut_issues, blocked_reasons) = shortcut_conflicts(&valid_actions);
     issues.extend(shortcut_issues);
@@ -621,6 +626,8 @@ fn duplicate_ids(actions: &[ActionDescriptor]) -> std::collections::BTreeSet<Str
 }
 
 fn validate_descriptor(action: &ActionDescriptor) -> Vec<ActionRegistryIssue> {
+    debug_assert!(action.id.trim().len() <= action.id.len());
+    debug_assert!(action.label.trim().len() <= action.label.len());
     let mut issues = Vec::new();
     push_if_empty(
         &mut issues,
@@ -742,6 +749,13 @@ fn shortcut_conflicts(
             .push(action.id.clone());
     }
 
+    debug_assert!(by_shortcut.len() <= actions.len());
+    debug_assert!(
+        by_shortcut
+            .values()
+            .all(|action_ids| !action_ids.is_empty())
+    );
+
     let conflicts: Vec<(ShortcutConflictKey, Vec<String>)> = by_shortcut
         .into_iter()
         .filter(|(_shortcut, action_ids)| action_ids.len() > 1)
@@ -752,6 +766,8 @@ fn shortcut_conflicts(
         .map(|action_id| (action_id.clone(), BLOCKED_CONFLICT_REASON.to_string()))
         .collect::<std::collections::BTreeMap<_, _>>();
     let mut issues = Vec::with_capacity(conflicts.len());
+    debug_assert!(issues.capacity() >= conflicts.len());
+    debug_assert!(blocked.len() >= conflicts.len());
     for (shortcut, action_ids) in conflicts {
         issues.push(ActionRegistryIssue::multi_action_issue(
             ActionRegistryIssueCode::ShortcutConflict,
