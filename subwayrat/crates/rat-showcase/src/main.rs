@@ -59,6 +59,12 @@ use rat_tree::{
     TreeStyle as RatTreeStyle, default_keymap,
 };
 use rat_typst::{TypstExportOptions, render_to_typst_with};
+use ratcore::action_registry::{ActionDescriptor, ActionEnablement, ActionShortcut, ActionSource};
+#[cfg(test)]
+use ratcore::terminal_ide_kit::IdeIssueCode;
+use ratcore::terminal_ide_kit::{
+    IdeAdapterSet, IdeRect, IdeShellConfig, IdeShellModel, build_ide_shell,
+};
 
 use rat_agenda::{
     Action as AgendaAction, Agenda, AgendaItem, AgendaState, AgendaStyle, Date, Time, ViewMode,
@@ -92,6 +98,7 @@ const TABS: &[&str] = &[
     "Agenda",
     "DatePick",
     "Misc",
+    "Terminal IDE",
     "Chrome",
 ];
 
@@ -111,7 +118,10 @@ const DEFAULT_TYPST_EXPORT_PATH: &str = "showcase.typ";
 const SHOWCASE_EXPORT_WIDTH: u16 = 120;
 const SHOWCASE_EXPORT_HEIGHT: u16 = 36;
 
-const CHROME_TAB_INDEX: usize = TABS.len() - 1;
+const LAST_TAB_OFFSET: usize = 1;
+const TERMINAL_IDE_TAB_OFFSET_FROM_END: usize = 2;
+const CHROME_TAB_INDEX: usize = TABS.len() - LAST_TAB_OFFSET;
+const TERMINAL_IDE_TAB_INDEX: usize = TABS.len() - TERMINAL_IDE_TAB_OFFSET_FROM_END;
 const CHROME_HEADER_HEIGHT: u16 = 3;
 const CHROME_TOP_ROW_HEIGHT: u16 = 10;
 const CHROME_MIDDLE_ROW_HEIGHT: u16 = 9;
@@ -154,6 +164,247 @@ const CHROME_BORDER: Color = Color::Rgb(60, 60, 60);
 const CHROME_PANEL_BG: Color = Color::Rgb(18, 22, 30);
 const CHROME_FILL_BG: Color = Color::Rgb(28, 32, 44);
 const CHROME_DIM_BG: Color = Color::Rgb(14, 17, 24);
+
+const TERMINAL_IDE_MAIN_EDITOR_PERCENT: u16 = 58;
+const TERMINAL_IDE_MAIN_DIFF_PERCENT: u16 = 42;
+const TERMINAL_IDE_PREVIEW_PERCENT: u16 = 62;
+const TERMINAL_IDE_DIAGNOSTICS_PERCENT: u16 = 38;
+type TerminalIdeProjectId = u32;
+
+const TERMINAL_IDE_PROJECT_ROOT_ID: TerminalIdeProjectId = 0;
+const TERMINAL_IDE_PROJECT_SRC_ID: TerminalIdeProjectId = 1;
+const TERMINAL_IDE_PROJECT_MAIN_ID: TerminalIdeProjectId = 2;
+const TERMINAL_IDE_PROJECT_DOCS_ID: TerminalIdeProjectId = 3;
+const TERMINAL_IDE_PROJECT_README_ID: TerminalIdeProjectId = 4;
+const TERMINAL_IDE_PROJECT_TESTS_ID: TerminalIdeProjectId = 5;
+const TERMINAL_IDE_PROJECT_REPLAY_ID: TerminalIdeProjectId = 6;
+const TERMINAL_IDE_ACTION_SOURCE: &str = "terminal-ide-showcase";
+const TERMINAL_IDE_OPEN_ACTION: &str = "terminal.open-file";
+const TERMINAL_IDE_PALETTE_ACTION: &str = "terminal.command-palette";
+const TERMINAL_IDE_TEST_ACTION: &str = "terminal.run-tests";
+const TERMINAL_IDE_PREVIEW_ACTION: &str = "terminal.toggle-preview";
+const TERMINAL_IDE_DISABLED_ACTION: &str = "terminal.publish-docs";
+const TERMINAL_IDE_FILE_CATEGORY: &str = "file";
+const TERMINAL_IDE_COMMAND_CATEGORY: &str = "command";
+const TERMINAL_IDE_TASK_CATEGORY: &str = "task";
+const TERMINAL_IDE_VIEW_CATEGORY: &str = "view";
+const TERMINAL_IDE_DOCS_CATEGORY: &str = "docs";
+const TERMINAL_IDE_OPEN_KEY: &str = "o";
+const TERMINAL_IDE_PALETTE_KEY: &str = "p";
+const TERMINAL_IDE_TEST_KEY: &str = "Enter";
+const TERMINAL_IDE_PREVIEW_KEY: &str = "m";
+const TERMINAL_IDE_CTRL_MODIFIER: &str = "Ctrl";
+const TERMINAL_IDE_DISABLED_REASON: &str = "requires release evidence";
+const TERMINAL_IDE_READY_STATUS: &str = "ready";
+const TERMINAL_IDE_FALLBACK_STATUS: &str = "fallback";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TerminalIdeShowcaseModel {
+    shell: IdeShellModel,
+    project_entries: Vec<(TerminalIdeProjectId, Option<TerminalIdeProjectId>, String)>,
+    editor_lines: Vec<String>,
+    preview_markdown: String,
+    diff_lines: Vec<TerminalIdeDiffLine>,
+    task_output: Vec<String>,
+}
+
+impl TerminalIdeShowcaseModel {
+    #[cfg(test)]
+    fn has_issue(&self, code: IdeIssueCode) -> bool {
+        self.shell.issues.iter().any(|issue| issue.code == code)
+    }
+
+    fn status_label(&self) -> &'static str {
+        if self.shell.is_valid() {
+            TERMINAL_IDE_READY_STATUS
+        } else {
+            TERMINAL_IDE_FALLBACK_STATUS
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TerminalIdeDiffLine {
+    kind: TerminalIdeDiffKind,
+    text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TerminalIdeDiffKind {
+    Header,
+    Context,
+    Added,
+    Removed,
+}
+
+fn build_terminal_ide_showcase_model(
+    config: IdeShellConfig,
+    adapters: IdeAdapterSet,
+) -> TerminalIdeShowcaseModel {
+    let shell = build_ide_shell(&config, &adapters, terminal_ide_showcase_actions());
+    TerminalIdeShowcaseModel {
+        shell,
+        project_entries: terminal_ide_project_entries(),
+        editor_lines: terminal_ide_editor_lines(),
+        preview_markdown: terminal_ide_preview_markdown(),
+        diff_lines: terminal_ide_diff_lines(),
+        task_output: terminal_ide_task_output(),
+    }
+}
+
+fn terminal_ide_showcase_config(width: u16, height: u16) -> IdeShellConfig {
+    IdeShellConfig {
+        width,
+        height,
+        ..IdeShellConfig::default()
+    }
+}
+
+fn terminal_ide_showcase_actions() -> Vec<ActionDescriptor> {
+    vec![
+        ActionDescriptor::new(
+            TERMINAL_IDE_OPEN_ACTION,
+            "Open file",
+            terminal_ide_action_source(),
+        )
+        .with_description("Open the selected project file")
+        .with_category(TERMINAL_IDE_FILE_CATEGORY)
+        .with_shortcut(terminal_ide_shortcut(TERMINAL_IDE_OPEN_KEY)),
+        ActionDescriptor::new(
+            TERMINAL_IDE_PALETTE_ACTION,
+            "Command palette",
+            terminal_ide_action_source(),
+        )
+        .with_description("Search every registered IDE action")
+        .with_category(TERMINAL_IDE_COMMAND_CATEGORY)
+        .with_shortcut(terminal_ide_shortcut(TERMINAL_IDE_PALETTE_KEY)),
+        ActionDescriptor::new(
+            TERMINAL_IDE_TEST_ACTION,
+            "Run focused tests",
+            terminal_ide_action_source(),
+        )
+        .with_description("Run the selected package test target")
+        .with_category(TERMINAL_IDE_TASK_CATEGORY)
+        .with_shortcut(terminal_ide_shortcut(TERMINAL_IDE_TEST_KEY)),
+        ActionDescriptor::new(
+            TERMINAL_IDE_PREVIEW_ACTION,
+            "Toggle preview",
+            terminal_ide_action_source(),
+        )
+        .with_description("Show or hide the markdown preview panel")
+        .with_category(TERMINAL_IDE_VIEW_CATEGORY)
+        .with_shortcut(terminal_ide_shortcut(TERMINAL_IDE_PREVIEW_KEY)),
+        ActionDescriptor::new(
+            TERMINAL_IDE_DISABLED_ACTION,
+            "Publish docs",
+            terminal_ide_action_source(),
+        )
+        .with_description("Publish snapshot-backed documentation")
+        .with_category(TERMINAL_IDE_DOCS_CATEGORY)
+        .with_enablement(ActionEnablement::Disabled {
+            reason: TERMINAL_IDE_DISABLED_REASON.to_string(),
+        }),
+    ]
+}
+
+fn terminal_ide_action_source() -> ActionSource {
+    ActionSource::new(TERMINAL_IDE_ACTION_SOURCE)
+}
+
+fn terminal_ide_shortcut(key: &str) -> ActionShortcut {
+    ActionShortcut::global(key, vec![TERMINAL_IDE_CTRL_MODIFIER.to_string()])
+}
+
+fn terminal_ide_project_entries()
+-> Vec<(TerminalIdeProjectId, Option<TerminalIdeProjectId>, String)> {
+    vec![
+        (TERMINAL_IDE_PROJECT_ROOT_ID, None, "rats/".to_string()),
+        (
+            TERMINAL_IDE_PROJECT_SRC_ID,
+            Some(TERMINAL_IDE_PROJECT_ROOT_ID),
+            "subwayrat/crates/rat-showcase".to_string(),
+        ),
+        (
+            TERMINAL_IDE_PROJECT_MAIN_ID,
+            Some(TERMINAL_IDE_PROJECT_SRC_ID),
+            "src/main.rs".to_string(),
+        ),
+        (
+            TERMINAL_IDE_PROJECT_DOCS_ID,
+            Some(TERMINAL_IDE_PROJECT_ROOT_ID),
+            "docs/".to_string(),
+        ),
+        (
+            TERMINAL_IDE_PROJECT_README_ID,
+            Some(TERMINAL_IDE_PROJECT_DOCS_ID),
+            "terminal-ide-kit-showcase.md".to_string(),
+        ),
+        (
+            TERMINAL_IDE_PROJECT_TESTS_ID,
+            Some(TERMINAL_IDE_PROJECT_SRC_ID),
+            "tests/export_typst.rs".to_string(),
+        ),
+        (
+            TERMINAL_IDE_PROJECT_REPLAY_ID,
+            Some(TERMINAL_IDE_PROJECT_DOCS_ID),
+            "interaction-replay-fixtures.md".to_string(),
+        ),
+    ]
+}
+
+fn terminal_ide_editor_lines() -> Vec<String> {
+    [
+        "pub fn render_shell(adapters: &dyn IdeDataAdapters) {",
+        "    let model = build_ide_shell(config, adapters.adapter_set(), actions);",
+        "    assert!(model.regions.main.width > 0);",
+        "    draw_panels(model);",
+        "}",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect()
+}
+
+fn terminal_ide_preview_markdown() -> String {
+    [
+        "# Terminal IDE Kit",
+        "",
+        "- project tree supplied by the app",
+        "- command metadata from `ratcore`",
+        "- preview and diagnostics stay adapter-backed",
+    ]
+    .join("\n")
+}
+
+fn terminal_ide_diff_lines() -> Vec<TerminalIdeDiffLine> {
+    [
+        (TerminalIdeDiffKind::Header, "@@ terminal-ide-kit @@"),
+        (TerminalIdeDiffKind::Context, " shell: chrome + panels"),
+        (TerminalIdeDiffKind::Added, "+ preview: markdown snapshot"),
+        (
+            TerminalIdeDiffKind::Added,
+            "+ task: cargo test -p ratcore terminal_ide_kit",
+        ),
+        (TerminalIdeDiffKind::Removed, "- copied command labels"),
+    ]
+    .into_iter()
+    .map(|(kind, text)| TerminalIdeDiffLine {
+        kind,
+        text: text.to_string(),
+    })
+    .collect()
+}
+
+fn terminal_ide_task_output() -> Vec<String> {
+    [
+        "ratcore::terminal_ide_kit ... ok",
+        "rat-showcase::terminal_ide ... ok",
+        "diagnostics: no missing adapters",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect()
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum StartupMode {
@@ -1295,6 +1546,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
         10 => draw_agenda_tab(frame, content_area, app),
         11 => draw_datepicker_tab(frame, content_area, app),
         12 => draw_misc_tab(frame, content_area, app),
+        TERMINAL_IDE_TAB_INDEX => draw_terminal_ide_tab(frame, content_area),
         CHROME_TAB_INDEX => draw_chrome_tab(frame, content_area, app),
         _ => {}
     }
@@ -2522,6 +2774,294 @@ fn draw_misc_tab(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(overlay_body, layout.inner);
 }
 
+fn draw_terminal_ide_tab(frame: &mut Frame, area: Rect) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+
+    let config = terminal_ide_showcase_config(area.width, area.height);
+    let model = build_terminal_ide_showcase_model(config, IdeAdapterSet::all_available());
+
+    draw_terminal_ide_project(
+        frame,
+        terminal_ide_rect(area, model.shell.regions.navigation),
+        &model,
+    );
+    draw_terminal_ide_main(
+        frame,
+        terminal_ide_rect(area, model.shell.regions.main),
+        &model,
+    );
+    draw_terminal_ide_auxiliary(
+        frame,
+        terminal_ide_rect(area, model.shell.regions.auxiliary),
+        &model,
+    );
+    draw_terminal_ide_command(
+        frame,
+        terminal_ide_rect(area, model.shell.regions.command),
+        &model,
+    );
+    draw_terminal_ide_status(
+        frame,
+        terminal_ide_rect(area, model.shell.regions.status),
+        &model,
+    );
+}
+
+fn draw_terminal_ide_project(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+
+    let tree = SimpleTree::new(model.project_entries.clone());
+    let mut state = terminal_ide_tree_state(&tree);
+    let block = Block::default()
+        .title(Span::styled(
+            " Project ",
+            Style::default()
+                .fg(CHROME_ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(CHROME_BORDER));
+    let widget = RatTree::new(&tree)
+        .style(RatTreeStyle::default())
+        .block(block);
+    frame.render_stateful_widget(widget, area, &mut state);
+}
+
+fn draw_terminal_ide_main(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage(TERMINAL_IDE_MAIN_EDITOR_PERCENT),
+            Constraint::Percentage(TERMINAL_IDE_MAIN_DIFF_PERCENT),
+        ])
+        .split(area);
+
+    draw_terminal_ide_editor(frame, rows[0], model);
+    draw_terminal_ide_diff(frame, rows[1], model);
+}
+
+fn draw_terminal_ide_editor(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    let block = Block::default()
+        .title(Span::styled(
+            " Editor · src/main.rs ",
+            Style::default()
+                .fg(CHROME_PRIMARY)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(CHROME_PRIMARY));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let lines = model
+        .editor_lines
+        .iter()
+        .map(|line| Line::from(Span::styled(line.clone(), Style::default().fg(CHROME_TEXT))))
+        .collect::<Vec<_>>();
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+fn draw_terminal_ide_diff(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    let block = Block::default()
+        .title(Span::styled(
+            " Diff ",
+            Style::default()
+                .fg(CHROME_WARNING)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(CHROME_BORDER));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let lines = model
+        .diff_lines
+        .iter()
+        .map(terminal_ide_diff_line)
+        .collect::<Vec<_>>();
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+fn draw_terminal_ide_auxiliary(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage(TERMINAL_IDE_PREVIEW_PERCENT),
+            Constraint::Percentage(TERMINAL_IDE_DIAGNOSTICS_PERCENT),
+        ])
+        .split(area);
+
+    draw_terminal_ide_preview(frame, rows[0], model);
+    draw_terminal_ide_diagnostics(frame, rows[1], model);
+}
+
+fn draw_terminal_ide_preview(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    let block = Block::default()
+        .title(Span::styled(
+            " Markdown Preview ",
+            Style::default()
+                .fg(CHROME_SUCCESS)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(CHROME_BORDER));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let style = MarkdownStyle::from_base(Style::default().fg(CHROME_TEXT));
+    let lines = render_markdown(&model.preview_markdown, &style, &PlainHighlighter);
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+fn draw_terminal_ide_diagnostics(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    let block = Block::default()
+        .title(Span::styled(
+            " Diagnostics + Tasks ",
+            Style::default()
+                .fg(CHROME_ERROR)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(CHROME_BORDER));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let mut lines = model
+        .shell
+        .issues
+        .iter()
+        .map(|issue| {
+            Line::from(vec![
+                Span::styled("! ", Style::default().fg(CHROME_ERROR)),
+                Span::styled(issue.subject.clone(), Style::default().fg(CHROME_ACCENT)),
+                Span::styled(": ", Style::default().fg(CHROME_MUTED)),
+                Span::styled(issue.message.clone(), Style::default().fg(CHROME_TEXT)),
+            ])
+        })
+        .collect::<Vec<_>>();
+
+    if lines.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "✓ adapters available; no shell diagnostics",
+            Style::default().fg(CHROME_SUCCESS),
+        )));
+    }
+
+    lines.extend(model.task_output.iter().map(|task| {
+        Line::from(vec![
+            Span::styled("$ ", Style::default().fg(CHROME_PRIMARY)),
+            Span::styled(task.clone(), Style::default().fg(CHROME_TEXT)),
+        ])
+    }));
+
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+fn draw_terminal_ide_command(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    let block = Block::default()
+        .title(Span::styled(
+            " Shared Commands ",
+            Style::default()
+                .fg(CHROME_ACCENT)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(CHROME_BORDER));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let lines = model
+        .shell
+        .commands
+        .palette
+        .iter()
+        .map(|item| {
+            let shortcut = item.shortcut_label.as_deref().unwrap_or("—");
+            let state = if item.enabled { "enabled" } else { "disabled" };
+            Line::from(vec![
+                Span::styled(
+                    format!("{shortcut:<10}"),
+                    Style::default().fg(CHROME_PRIMARY),
+                ),
+                Span::styled(
+                    format!("{:<18}", item.label),
+                    Style::default().fg(CHROME_TEXT),
+                ),
+                Span::styled(
+                    format!("{} · {state}", item.category),
+                    Style::default().fg(CHROME_MUTED),
+                ),
+            ])
+        })
+        .collect::<Vec<_>>();
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+fn draw_terminal_ide_status(frame: &mut Frame, area: Rect, model: &TerminalIdeShowcaseModel) {
+    let issue_count = model.shell.issues.len();
+    let palette_count = model.shell.commands.palette.len();
+    let status = StatusBar::new()
+        .with_left(vec![
+            Span::styled(" Terminal IDE ", Style::default().fg(CHROME_ACCENT)),
+            Span::styled(model.status_label(), Style::default().fg(CHROME_SUCCESS)),
+        ])
+        .with_center(vec![Span::styled(
+            format!("{palette_count} actions · {issue_count} diagnostics"),
+            Style::default().fg(CHROME_MUTED),
+        )])
+        .with_right(vec![Span::styled(
+            "ratcore adapters",
+            Style::default().fg(CHROME_TEXT),
+        )])
+        .with_background(Style::default().bg(CHROME_DIM_BG));
+    render_status_bar(frame, area, &status);
+}
+
+fn terminal_ide_tree_state(tree: &SimpleTree) -> RatTreeState {
+    let mut state = RatTreeState::new(tree);
+    state.expanded.extend([
+        TERMINAL_IDE_PROJECT_ROOT_ID,
+        TERMINAL_IDE_PROJECT_SRC_ID,
+        TERMINAL_IDE_PROJECT_DOCS_ID,
+    ]);
+    state.recompute(tree);
+    if let Some(position) = state
+        .visible_rows
+        .iter()
+        .position(|row| row.node_id == TERMINAL_IDE_PROJECT_MAIN_ID)
+    {
+        state.cursor = position;
+    }
+    state
+}
+
+fn terminal_ide_diff_line(line: &TerminalIdeDiffLine) -> Line<'static> {
+    let style = match line.kind {
+        TerminalIdeDiffKind::Header => Style::default().fg(CHROME_ACCENT),
+        TerminalIdeDiffKind::Context => Style::default().fg(CHROME_MUTED),
+        TerminalIdeDiffKind::Added => Style::default().fg(CHROME_SUCCESS),
+        TerminalIdeDiffKind::Removed => Style::default().fg(CHROME_ERROR),
+    };
+    Line::from(Span::styled(line.text.clone(), style))
+}
+
+fn terminal_ide_rect(origin: Rect, rect: IdeRect) -> Rect {
+    Rect::new(
+        origin.x.saturating_add(rect.x),
+        origin.y.saturating_add(rect.y),
+        rect.width,
+        rect.height,
+    )
+}
+
 fn draw_chrome_tab(frame: &mut Frame, area: Rect, _app: &App) {
     if area.width == 0 || area.height == 0 {
         return;
@@ -3304,6 +3844,7 @@ fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> io::Result<St
 
 fn print_usage() {
     println!("Usage: showcase [{EXPORT_TYPST_ARG} [output.typ]]");
+    println!("Tabs include: Terminal IDE, Chrome, widgets, data, and docs examples");
 }
 
 fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
@@ -3330,6 +3871,70 @@ fn maybe_export_typst_from_args() -> io::Result<bool> {
             export_showcase_typst(output_path)?;
             Ok(true)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TERMINAL_IDE_TEST_WIDTH: u16 = 120;
+    const TERMINAL_IDE_TEST_HEIGHT: u16 = 36;
+
+    #[test]
+    fn terminal_ide_showcase_model_uses_complete_adapters() {
+        let model = build_terminal_ide_showcase_model(
+            terminal_ide_showcase_config(TERMINAL_IDE_TEST_WIDTH, TERMINAL_IDE_TEST_HEIGHT),
+            IdeAdapterSet::all_available(),
+        );
+
+        assert!(model.shell.is_valid());
+        assert_eq!(model.status_label(), TERMINAL_IDE_READY_STATUS);
+        assert!(
+            model
+                .project_entries
+                .iter()
+                .any(|(_, _, label)| label == "src/main.rs")
+        );
+        assert!(
+            model
+                .shell
+                .commands
+                .palette
+                .iter()
+                .any(|item| item.action_id == TERMINAL_IDE_OPEN_ACTION)
+        );
+        assert!(
+            model
+                .diff_lines
+                .iter()
+                .any(|line| line.kind == TerminalIdeDiffKind::Added)
+        );
+    }
+
+    #[test]
+    fn terminal_ide_showcase_model_reports_missing_adapters() {
+        let adapters = IdeAdapterSet {
+            project_tree: false,
+            buffers: true,
+            diagnostics: false,
+            preview: true,
+            tasks: true,
+        };
+        let model = build_terminal_ide_showcase_model(
+            terminal_ide_showcase_config(TERMINAL_IDE_TEST_WIDTH, TERMINAL_IDE_TEST_HEIGHT),
+            adapters,
+        );
+
+        assert!(!model.shell.is_valid());
+        assert_eq!(model.status_label(), TERMINAL_IDE_FALLBACK_STATUS);
+        assert!(model.has_issue(IdeIssueCode::MissingAdapter));
+    }
+
+    #[test]
+    fn terminal_ide_tab_is_discoverable() {
+        assert_eq!(TABS[TERMINAL_IDE_TAB_INDEX], "Terminal IDE");
+        assert_eq!(TABS[CHROME_TAB_INDEX], "Chrome");
     }
 }
 

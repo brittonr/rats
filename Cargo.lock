@@ -3430,6 +3430,7 @@ dependencies = [
  "rat-typst",
  "rat-widgets",
  "ratatui",
+ "ratcore",
 ]
 
 [[package]]

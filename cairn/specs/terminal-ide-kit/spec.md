@@ -50,3 +50,12 @@ r[terminal_ide_kit.showcase.scenario]
 - GIVEN the showcase terminal IDE flow is launched
 - WHEN the operator navigates files, invokes commands, opens panels, and views previews
 - THEN the flow demonstrates the integrated shell using reusable Rats components.
+
+### Requirement: Thin terminal IDE showcase shell
+r[terminal_ide_kit.showcase.thin_shell] The system SHOULD expose a `Terminal IDE` showcase tab that renders a deterministic sample shell from `ratcore::terminal_ide_kit`, including navigation, main content, auxiliary preview, command metadata, diagnostics, and status regions.
+
+#### Scenario: Showcase tab displays integrated shell
+r[terminal_ide_kit.showcase.thin_shell.scenario]
+- GIVEN the Subwayrat showcase renders the `Terminal IDE` tab
+- WHEN the sample shell model is built from complete adapters and shared actions
+- THEN the tab displays the integrated terminal IDE shell using reusable Rats components without owning application data.
