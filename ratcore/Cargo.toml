@@ -6,3 +6,4 @@ license = "MIT"
 description = "Pure-logic modules shared between meteorite and subwayrat"
 
 [dependencies]
+blake3 = { workspace = true }

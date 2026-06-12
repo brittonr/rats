@@ -21,6 +21,7 @@ cargo_check_args = ["--all-targets"]
 
 [workspace.dependencies]
 base64 = "0.22"
+blake3 = "1.8.5"
 dioxus = "0.7.3"
 dioxus-primitives = { git = "https://github.com/DioxusLabs/components.git" }
 ratatui = "0.30"

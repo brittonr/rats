@@ -1,0 +1,43 @@
+# Showcase Fixtures Specification
+
+## Purpose
+
+Defines the `showcase-fixtures` capability.
+
+## Requirements
+
+### Requirement: Shared showcase fixture schema
+r[showcase_fixtures.schema] The system MUST define renderer-neutral showcase fixtures that describe component examples, input data, state variants, interaction controls, and expected renderer capabilities.
+
+#### Scenario: Shared fixture describes a component state matrix
+r[showcase_fixtures.schema.scenario]
+- GIVEN a component with multiple visual or interactive states
+- WHEN a shared showcase fixture is authored
+- THEN the fixture records stable example IDs, state labels, input data, controls, and renderer support metadata without embedding renderer-specific code.
+
+### Requirement: Showcase fixture renderer support
+r[showcase_fixtures.renderer_support] The system SHALL allow `rat-showcase` and `met-showcase` to render supported shared fixtures while preserving renderer-specific presentation details.
+
+#### Scenario: Both showcases render a shared fixture
+r[showcase_fixtures.renderer_support.scenario]
+- GIVEN a fixture marked as supported by both Subwayrat and Meteorite
+- WHEN each showcase loads generated fixture data
+- THEN both showcases render the same logical example, state names, and control descriptions through their own renderer shell.
+
+### Requirement: Fixture validation diagnostics
+r[showcase_fixtures.validation] The system MUST reject duplicate fixture IDs, malformed inputs, missing state definitions, and unsupported renderer declarations with deterministic diagnostics.
+
+#### Scenario: Unsupported fixture does not disappear silently
+r[showcase_fixtures.validation.scenario]
+- GIVEN a fixture references a component family or renderer capability that is not implemented
+- WHEN fixtures are validated or loaded
+- THEN the system reports the unsupported fixture and reason instead of silently omitting it from coverage.
+
+### Requirement: Showcase fixture coverage summary
+r[showcase_fixtures.coverage] The system SHOULD publish a coverage summary that distinguishes shared, TUI-only, Meteorite-only, and unsupported showcase fixtures.
+
+#### Scenario: Coverage highlights renderer gaps
+r[showcase_fixtures.coverage.scenario]
+- GIVEN the showcase fixture set contains shared and renderer-specific examples
+- WHEN the coverage summary is generated
+- THEN it lists each fixture's renderer support status and identifies missing implementations that block parity.
