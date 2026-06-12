@@ -3,7 +3,7 @@
     "cairn": {
       "inputs": {
         "nixpkgs": [
-          "tigerstyle",
+          "octet",
           "nixpkgs"
         ],
         "slotcar": "slotcar"
@@ -154,39 +154,51 @@
         "type": "github"
       }
     },
+    "octet": {
+      "inputs": {
+        "cairn": "cairn",
+        "crane": [
+          "crane"
+        ],
+        "dylint-src": "dylint-src_2",
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "rust-overlay": [
+          "rust-overlay"
+        ]
+      },
+      "locked": {
+        "lastModified": 1781193830,
+        "narHash": "sha256-p+26Q3wNi163zp4pHLiL0GzHVVazoL+RWLAsmlbIvio=",
+        "ref": "main",
+        "rev": "6ea8e9224b2466fd2f617bccddb08c02acfee174",
+        "revCount": 341,
+        "type": "git",
+        "url": "ssh://git@github.com/OnixResearch/octet.git"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "ssh://git@github.com/OnixResearch/octet.git"
+      }
+    },
     "root": {
       "inputs": {
         "crane": "crane",
         "flake-utils": "flake-utils",
         "nixpkgs": "nixpkgs",
-        "rust-overlay": "rust-overlay",
-        "tigerstyle": "tigerstyle"
+        "octet": "octet",
+        "rust-overlay": "rust-overlay_2"
       }
     },
     "rust-overlay": {
       "inputs": {
         "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1781147846,
-        "narHash": "sha256-hBdiQYd40xRtBWBiXHUxuQYWmJBiK19YO1FiYgrmEo0=",
-        "owner": "oxalica",
-        "repo": "rust-overlay",
-        "rev": "107c334f141854f563f8adf1db781dc453d92639",
-        "type": "github"
-      },
-      "original": {
-        "owner": "oxalica",
-        "repo": "rust-overlay",
-        "type": "github"
-      }
-    },
-    "rust-overlay_2": {
-      "inputs": {
-        "nixpkgs": [
-          "tigerstyle",
+          "octet",
           "cairn",
           "slotcar",
           "nixpkgs"
@@ -206,13 +218,33 @@
         "type": "github"
       }
     },
+    "rust-overlay_2": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1781147846,
+        "narHash": "sha256-hBdiQYd40xRtBWBiXHUxuQYWmJBiK19YO1FiYgrmEo0=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "107c334f141854f563f8adf1db781dc453d92639",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
     "slotcar": {
       "inputs": {
         "crane": "crane_2",
         "dylint-src": "dylint-src",
         "flake-utils": "flake-utils_2",
         "nixpkgs": "nixpkgs_2",
-        "rust-overlay": "rust-overlay_2"
+        "rust-overlay": "rust-overlay"
       },
       "locked": {
         "lastModified": 1778903772,
@@ -256,38 +288,6 @@
         "owner": "nix-systems",
         "repo": "default",
         "type": "github"
-      }
-    },
-    "tigerstyle": {
-      "inputs": {
-        "cairn": "cairn",
-        "crane": [
-          "crane"
-        ],
-        "dylint-src": "dylint-src_2",
-        "flake-utils": [
-          "flake-utils"
-        ],
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "rust-overlay": [
-          "rust-overlay"
-        ]
-      },
-      "locked": {
-        "lastModified": 1781193830,
-        "narHash": "sha256-p+26Q3wNi163zp4pHLiL0GzHVVazoL+RWLAsmlbIvio=",
-        "ref": "main",
-        "rev": "6ea8e9224b2466fd2f617bccddb08c02acfee174",
-        "revCount": 341,
-        "type": "git",
-        "url": "ssh://git@github.com/brittonr/tigerstyle-rs.git"
-      },
-      "original": {
-        "ref": "main",
-        "type": "git",
-        "url": "ssh://git@github.com/brittonr/tigerstyle-rs.git"
       }
     }
   },

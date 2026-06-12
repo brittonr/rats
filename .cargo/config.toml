@@ -1,2 +1,7 @@
+[env]
+# Octet's deny-all mode is enforced through the Dylint driver; Cargo check does
+# not accept rustc lint flags directly on the `cargo check` command line.
+DYLINT_RUSTFLAGS = { value = "-D unknown_lints -D compound_assertion -D function_length -D acronym_style -D numeric_units -D magic_number -D excessive_file_length -D module_file_count -D underscore_in_module_filename -D non_trait_imports -D renamed_imports -D path_segment_repetition -D unbounded_loop -D compound_condition -D verified_purity -D unjustified_allow -D nested_conditionals -D assertion_density -D multi_lock_ordering -D explicit_defaults -D unbounded_channel -D unbounded_collection_growth -D sentinel_fallback -D usize_in_public_api -D borrowed_argument_types -D deref_polymorphism -D clone_then_borrow -D too_many_parameters -D negated_predicate -D bool_naming -D ignored_result -D drop_must_use -D fallible_int_fallback -D unchecked_narrowing -D unchecked_division -D contradictory_time -D ambient_clock -D catch_all_on_enum -D platform_dependent_cast -D float_for_currency -D ambiguous_params -D raw_arithmetic_overflow -D no_unwrap -D no_panic -D public_unsafe_api -D no_todo -D unjustified_no_todo_allow -D no_recursion", force = true }
+
 [net]
 git-fetch-with-cli = true

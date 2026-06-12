@@ -9,8 +9,8 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    tigerstyle = {
-      url = "git+ssh://git@github.com/brittonr/tigerstyle-rs.git?ref=main";
+    octet = {
+      url = "git+ssh://git@github.com/OnixResearch/octet.git?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.crane.follows = "crane";
       inputs.flake-utils.follows = "flake-utils";
@@ -25,7 +25,7 @@
       flake-utils,
       nixpkgs,
       rust-overlay,
-      tigerstyle,
+      octet,
       ...
     }:
     flake-utils.lib.eachDefaultSystem (
@@ -87,7 +87,7 @@
             src = fmtSrc;
           };
 
-          tigerstyle = tigerstyle.lib.mkConsumerCheck {
+          octet = octet.lib.mkConsumerCheck {
             inherit system;
             src = ../.;
             cargoLock = ../Cargo.lock;
@@ -100,7 +100,7 @@
           packages = [
             pkgs.gcc
             rustToolchain
-            tigerstyle.packages.${system}.cargo-tigerstyle
+            octet.packages.${system}.cargo-octet
           ];
         };
       }

@@ -14,3 +14,4 @@
 - Keep `ratcore` as a path dependency in workspace manifests; do not reintroduce the old SSH git dependency inside `subwayrat`.
 - The subdirectories still carry their original flake/workspace files for local compatibility, but the root `Cargo.toml` is the unified workspace entrypoint.
 - Root `cargo fmt --check` currently reports pre-existing meteorite formatting diffs; use package-scoped fmt checks for touched crates unless intentionally normalizing meteorite formatting.
+- Root Octet config lives in `dylint.toml`; `.cargo/config.toml` supplies `DYLINT_RUSTFLAGS` so Octet lints are promoted to deny during `cargo-octet` runs.
