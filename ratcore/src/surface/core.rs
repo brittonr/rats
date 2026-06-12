@@ -14,6 +14,9 @@ const STATUS_HEIGHT: u16 = 1;
 const MIN_MAIN_WIDTH: u16 = 10;
 const MIN_MAIN_HEIGHT: u16 = 5;
 
+mod commands;
+pub use commands::IdeCommandSurfaces;
+
 /// Deterministic rectangle used by the IDE shell core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct IdeRect {
@@ -166,21 +169,6 @@ impl IdeIssue {
     }
 }
 
-/// Projected command data for IDE command surfaces.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IdeCommandSurfaces {
-    /// Keymap bindings.
-    pub keymap: Vec<crate::action_registry::KeymapBindingProjection>,
-    /// Leader-key entries.
-    pub leader: Vec<crate::action_registry::LeaderEntryProjection>,
-    /// Command palette entries.
-    pub palette: Vec<crate::action_registry::CommandPaletteItemProjection>,
-    /// Menu entries.
-    pub menu: Vec<crate::action_registry::MenuItemProjection>,
-    /// Shortcut help labels by action ID.
-    pub help: std::collections::BTreeMap<String, String>,
-}
-
 /// Validated shell model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdeShellModel {
@@ -210,8 +198,8 @@ pub fn build_ide_shell(
     let regions = compute_ide_regions(config);
     let registry = crate::action_registry::build_registry(actions);
     let mut issues = validate_ide_shell(config, adapters, &regions);
-    issues.extend(registry_issues(&registry));
-    let commands = command_surfaces(&registry);
+    issues.extend(commands::registry_issues(&registry));
+    let commands = commands::command_surfaces(&registry);
     IdeShellModel {
         regions,
         commands,
@@ -303,138 +291,6 @@ fn adapter_issues(adapters: &IdeAdapterSet) -> Vec<IdeIssue> {
     .collect()
 }
 
-fn registry_issues(registry: &crate::action_registry::ActionRegistryBuild) -> Vec<IdeIssue> {
-    registry
-        .issues
-        .iter()
-        .map(|issue| {
-            IdeIssue::new(
-                IdeIssueCode::ActionRegistryIssue,
-                issue.field.clone().unwrap_or_else(|| "action".to_string()),
-                issue.message.clone(),
-            )
-        })
-        .collect()
-}
-
-fn command_surfaces(registry: &crate::action_registry::ActionRegistryBuild) -> IdeCommandSurfaces {
-    let keymap = registry.snapshot.keymap_bindings();
-    let help = keymap
-        .iter()
-        .map(|binding| {
-            let shortcut = shortcut_label(&binding.modifiers, &binding.key);
-            (binding.action_id.clone(), shortcut)
-        })
-        .collect();
-    IdeCommandSurfaces {
-        keymap,
-        leader: registry.snapshot.leader_entries(),
-        palette: registry.snapshot.command_palette_items(),
-        menu: registry.snapshot.menu_items(),
-        help,
-    }
-}
-
-fn shortcut_label(modifiers: &[String], key: &str) -> String {
-    let mut parts = modifiers.to_vec();
-    parts.push(key.to_string());
-    parts.join("+")
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ACTION_OPEN: &str = "file.open";
-    const ACTION_SAVE: &str = "file.save";
-
-    #[test]
-    fn default_shell_starts_with_stable_regions() {
-        let model = build_ide_shell(
-            &IdeShellConfig::default(),
-            &IdeAdapterSet::all_available(),
-            vec![default_action((ACTION_OPEN, "Open"))],
-        );
-
-        assert!(model.is_valid());
-        assert_eq!(model.regions.navigation.width, NAVIGATION_WIDTH);
-        assert_eq!(model.regions.auxiliary.width, AUXILIARY_WIDTH);
-        assert!(model.regions.main.width >= MIN_MAIN_WIDTH);
-        assert_eq!(model.regions.status.height, STATUS_HEIGHT);
-    }
-
-    #[test]
-    fn one_action_projects_to_all_command_surfaces() {
-        let model = build_ide_shell(
-            &IdeShellConfig::default(),
-            &IdeAdapterSet::all_available(),
-            vec![default_action((ACTION_SAVE, "Save"))],
-        );
-
-        assert_eq!(model.commands.keymap[0].action_id, ACTION_SAVE);
-        assert_eq!(model.commands.leader[0].action_id, ACTION_SAVE);
-        assert_eq!(model.commands.palette[0].action_id, ACTION_SAVE);
-        assert_eq!(model.commands.menu[0].action_id, ACTION_SAVE);
-        assert_eq!(
-            model.commands.help.get(ACTION_SAVE),
-            Some(&"Ctrl+s".to_string())
-        );
-    }
-
-    #[test]
-    fn missing_adapters_and_bad_layout_report_diagnostics() {
-        let config = IdeShellConfig {
-            width: 20,
-            height: 6,
-            persisted_layout_version: Some(99),
-            ..IdeShellConfig::default()
-        };
-        let adapters = IdeAdapterSet {
-            project_tree: false,
-            buffers: false,
-            diagnostics: true,
-            preview: true,
-            tasks: true,
-        };
-
-        let model = build_ide_shell(&config, &adapters, Vec::new());
-
-        assert_issue(&model, IdeIssueCode::MissingAdapter);
-        assert_issue(&model, IdeIssueCode::LayoutRestoreFailed);
-        assert_issue(&model, IdeIssueCode::LayoutTooSmall);
-    }
-
-    #[test]
-    fn shortcut_conflicts_project_as_action_issues() {
-        let actions = vec![
-            default_action((ACTION_OPEN, "Open")),
-            default_action((ACTION_SAVE, "Save")),
-        ];
-
-        let model = build_ide_shell(
-            &IdeShellConfig::default(),
-            &IdeAdapterSet::all_available(),
-            actions,
-        );
-
-        assert_issue(&model, IdeIssueCode::ActionRegistryIssue);
-    }
-
-    fn default_action(action: (&str, &str)) -> crate::action_registry::ActionDescriptor {
-        let (id, label) = action;
-        crate::action_registry::ActionDescriptor::new(
-            id,
-            label,
-            crate::action_registry::ActionSource::new("builtin"),
-        )
-        .with_category("file")
-        .with_shortcut(crate::action_registry::ActionShortcut::global(
-            "s",
-            vec!["Ctrl".to_string()],
-        ))
-    }
-
-    fn assert_issue(model: &IdeShellModel, code: IdeIssueCode) {
-        assert!(model.issues.iter().any(|issue| issue.code == code));
-    }
-}
+#[path = "tests.rs"]
+mod tests;
