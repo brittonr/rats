@@ -1,8 +1,11 @@
 //! Reusable spinner presets and animation state.
 
-use core::time::Duration;
-
-const DEFAULT_INTERVAL_MS: u64 = 80;
+const DOTS_INTERVAL_MS: u64 = 80;
+const LINE_INTERVAL_MS: u64 = 120;
+const PULSE_INTERVAL_MS: u64 = 100;
+const ARROW_INTERVAL_MS: u64 = 90;
+const BOUNCE_INTERVAL_MS: u64 = 110;
+const DEFAULT_INTERVAL_MS: u64 = DOTS_INTERVAL_MS;
 const DOTS_FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const LINE_FRAMES: &[&str] = &["-", "\\", "|", "/"];
 const PULSE_FRAMES: &[&str] = &["∙∙∙", "●∙∙", "∙●∙", "∙∙●"];
@@ -12,7 +15,7 @@ const BOUNCE_FRAMES: &[&str] = &["⠁", "⠂", "⠄", "⠂"];
 #[derive(Debug, Clone)]
 pub struct SpinnerSpec<'a> {
     frames: SpinnerFrames<'a>,
-    interval: Duration,
+    interval: core::time::Duration,
     reversed: bool,
 }
 
@@ -69,12 +72,12 @@ impl<'a> SpinnerSpec<'a> {
     pub fn custom(frames: &'a [&'a str]) -> Self {
         Self {
             frames: SpinnerFrames::Custom(frames),
-            interval: Duration::from_millis(DEFAULT_INTERVAL_MS),
+            interval: core::time::Duration::from_millis(DEFAULT_INTERVAL_MS),
             reversed: false,
         }
     }
 
-    pub fn with_interval(mut self, interval: Duration) -> Self {
+    pub fn with_interval(mut self, interval: core::time::Duration) -> Self {
         self.interval = normalize_interval(interval);
         self
     }
@@ -84,7 +87,7 @@ impl<'a> SpinnerSpec<'a> {
         self
     }
 
-    pub fn interval(&self) -> Duration {
+    pub fn interval(&self) -> core::time::Duration {
         self.interval
     }
 
@@ -124,13 +127,13 @@ impl SpinnerPreset {
         }
     }
 
-    pub fn default_interval(self) -> Duration {
+    pub fn default_interval(self) -> core::time::Duration {
         match self {
-            Self::Dots => Duration::from_millis(80),
-            Self::Line => Duration::from_millis(120),
-            Self::Pulse => Duration::from_millis(100),
-            Self::Arrow => Duration::from_millis(90),
-            Self::Bounce => Duration::from_millis(110),
+            Self::Dots => core::time::Duration::from_millis(DOTS_INTERVAL_MS),
+            Self::Line => core::time::Duration::from_millis(LINE_INTERVAL_MS),
+            Self::Pulse => core::time::Duration::from_millis(PULSE_INTERVAL_MS),
+            Self::Arrow => core::time::Duration::from_millis(ARROW_INTERVAL_MS),
+            Self::Bounce => core::time::Duration::from_millis(BOUNCE_INTERVAL_MS),
         }
     }
 
@@ -155,22 +158,31 @@ impl SpinnerState {
         if len == 0 {
             return;
         }
-        self.frame = (self.frame + 1) % len;
+        self.frame = next_frame_index(FrameIndex(self.frame), FrameCount(len));
     }
 
-    pub fn advance(&mut self, spinner: &SpinnerSpec<'_>, delta: Duration) {
-        let len = spinner.frames().len();
-        if len == 0 {
+    pub fn advance(&mut self, spinner: &SpinnerSpec<'_>, delta: core::time::Duration) {
+        let frame_count = spinner.frames().len();
+        if frame_count == 0 {
             return;
         }
 
-        let interval_ms = spinner.interval().as_millis().max(1);
-        self.elapsed_ms += delta.as_millis();
-        let steps = self.elapsed_ms / interval_ms;
-        self.elapsed_ms %= interval_ms;
+        let interval_ms = nonzero_interval_ms(spinner.interval());
+        if interval_ms == 0 {
+            return;
+        }
+
+        self.elapsed_ms = self.elapsed_ms.saturating_add(delta.as_millis());
+        let elapsed = U128Division {
+            value: self.elapsed_ms,
+            divisor: interval_ms,
+        };
+        let steps = checked_quotient_u128(elapsed);
+        self.elapsed_ms = checked_remainder_u128(elapsed);
 
         if steps > 0 {
-            self.frame = (self.frame + (steps as usize % len)) % len;
+            self.frame =
+                advance_frame_index(FrameIndex(self.frame), steps, FrameCount(frame_count));
         }
     }
 
@@ -181,86 +193,108 @@ impl SpinnerState {
 
     pub fn current_frame<'a>(&self, spinner: &'a SpinnerSpec<'a>) -> &'a str {
         let frames = spinner.frames();
-        if frames.is_empty() {
+        let frame_count = frames.len();
+        if frame_count == 0 {
             return "";
         }
 
+        let frame_position = checked_remainder_usize(UsizeDivision {
+            value: self.frame,
+            divisor: frame_count,
+        });
         let idx = if spinner.is_reversed() {
-            frames.len() - 1 - (self.frame % frames.len())
+            frame_count.saturating_sub(1).saturating_sub(frame_position)
         } else {
-            self.frame % frames.len()
+            frame_position
         };
         frames[idx]
     }
 }
 
-fn normalize_interval(interval: Duration) -> Duration {
-    Duration::from_millis(interval.as_millis().max(1).min(u64::MAX as u128) as u64)
+fn normalize_interval(interval: core::time::Duration) -> core::time::Duration {
+    let bounded_ms = interval.as_millis().max(1).min(u128::from(u64::MAX));
+    let millis = match u64::try_from(bounded_ms) {
+        Ok(value) => value,
+        Err(_) => u64::MAX,
+    };
+    core::time::Duration::from_millis(millis)
+}
+
+fn nonzero_interval_ms(interval: core::time::Duration) -> u128 {
+    interval.as_millis().max(1)
+}
+
+#[derive(Clone, Copy)]
+struct FrameIndex(usize);
+
+#[derive(Clone, Copy)]
+struct FrameCount(usize);
+
+#[derive(Clone, Copy)]
+struct U128Division {
+    value: u128,
+    divisor: u128,
+}
+
+#[derive(Clone, Copy)]
+struct UsizeDivision {
+    value: usize,
+    divisor: usize,
+}
+
+fn checked_quotient_u128(input: U128Division) -> u128 {
+    match input.value.checked_div(input.divisor) {
+        Some(result) => result,
+        None => 0,
+    }
+}
+
+fn checked_remainder_u128(input: U128Division) -> u128 {
+    match input.value.checked_rem(input.divisor) {
+        Some(result) => result,
+        None => 0,
+    }
+}
+
+fn checked_remainder_usize(input: UsizeDivision) -> usize {
+    match input.value.checked_rem(input.divisor) {
+        Some(result) => result,
+        None => 0,
+    }
+}
+
+fn bounded_step_offset(steps: u128, frame_count: FrameCount) -> usize {
+    let frame_count_u128 = match u128::try_from(frame_count.0) {
+        Ok(value) => value,
+        Err(_) => u128::MAX,
+    };
+    let bounded_position = checked_remainder_u128(U128Division {
+        value: steps,
+        divisor: frame_count_u128,
+    });
+
+    match usize::try_from(bounded_position) {
+        Ok(value) => value,
+        Err(_) => 0,
+    }
+}
+
+fn next_frame_index(frame: FrameIndex, frame_count: FrameCount) -> usize {
+    checked_remainder_usize(UsizeDivision {
+        value: frame.0.saturating_add(1),
+        divisor: frame_count.0,
+    })
+}
+
+fn advance_frame_index(frame: FrameIndex, steps: u128, frame_count: FrameCount) -> usize {
+    let advanced = frame
+        .0
+        .saturating_add(bounded_step_offset(steps, frame_count));
+    checked_remainder_usize(UsizeDivision {
+        value: advanced,
+        divisor: frame_count.0,
+    })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preset_defaults_match_expected_intervals() {
-        let dots = SpinnerSpec::dots();
-        let pulse = SpinnerSpec::pulse();
-
-        assert_eq!(dots.interval(), Duration::from_millis(80));
-        assert_eq!(pulse.interval(), Duration::from_millis(100));
-        assert_eq!(dots.frames()[0], "⠋");
-        assert_eq!(pulse.frames()[0], "∙∙∙");
-    }
-
-    #[test]
-    fn tick_cycles_custom_frames() {
-        let frames = &["a", "b", "c"];
-        let spec = SpinnerSpec::custom(frames);
-        let mut state = SpinnerState::new();
-
-        assert_eq!(state.current_frame(&spec), "a");
-        state.tick(&spec);
-        assert_eq!(state.current_frame(&spec), "b");
-        state.tick(&spec);
-        assert_eq!(state.current_frame(&spec), "c");
-        state.tick(&spec);
-        assert_eq!(state.current_frame(&spec), "a");
-    }
-
-    #[test]
-    fn reverse_reads_frames_from_end() {
-        let frames = &["a", "b", "c"];
-        let spec = SpinnerSpec::custom(frames).with_reversed(true);
-        let mut state = SpinnerState::new();
-
-        assert_eq!(state.current_frame(&spec), "c");
-        state.tick(&spec);
-        assert_eq!(state.current_frame(&spec), "b");
-        state.tick(&spec);
-        assert_eq!(state.current_frame(&spec), "a");
-    }
-
-    #[test]
-    fn advance_respects_interval() {
-        let spec = SpinnerSpec::line().with_interval(Duration::from_millis(100));
-        let mut state = SpinnerState::new();
-
-        state.advance(&spec, Duration::from_millis(99));
-        assert_eq!(state.current_frame(&spec), "-");
-        state.advance(&spec, Duration::from_millis(1));
-        assert_eq!(state.current_frame(&spec), "\\");
-        state.advance(&spec, Duration::from_millis(250));
-        assert_eq!(state.current_frame(&spec), "/");
-    }
-
-    #[test]
-    fn empty_custom_spinner_is_safe() {
-        let spec = SpinnerSpec::custom(&[]);
-        let mut state = SpinnerState::new();
-
-        state.tick(&spec);
-        state.advance(&spec, Duration::from_millis(10));
-        assert_eq!(state.current_frame(&spec), "");
-    }
-}
+mod tests;
