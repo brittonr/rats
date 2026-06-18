@@ -1,0 +1,43 @@
+# Renderer parity matrix
+
+This matrix compares Subwayrat, Meteorite, and shared Ratcore ownership at feature-family level. It is roadmap evidence: a row can justify shared core extraction, renderer adapter work, showcase evidence, documentation cleanup, or an explicit divergence decision.
+
+Status vocabulary:
+
+- `complete`: implemented and backed by cited evidence;
+- `partial`: present but missing coverage, polish, or one renderer surface;
+- `missing`: not implemented yet;
+- `unsupported`: intentionally unavailable for that renderer, with a reason;
+- `divergent`: intentionally different semantics, with a reason and next action.
+
+| Feature ID | Family | Core owner | Subwayrat status | Subwayrat evidence | Meteorite status | Meteorite evidence | Unsupported / divergent reason | Next action |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `showcase.fixtures.shared` | Fixtures | `ratcore::showcase_fixtures` | complete | `docs/showcase-fixture-coverage.md`; `rat-showcase` Parity tab | complete | `docs/showcase-fixture-coverage.md`; `met-showcase` Fixture Parity section |  | Keep parity baseline fresh when fixture rows change. |
+| `workspace.validation.profiles` | Workspace validation | `tools/check-workspace.sh` | complete | `docs/workspace-validation.md`; `./tools/check-workspace.sh all` | complete | `docs/workspace-validation.md`; `./tools/check-workspace.sh all` |  | Keep profile matrix and receipts aligned with wrapper help. |
+| `ratcore.invariant.catalog` | Shared core invariants | `ratcore` | complete | `docs/ratcore-invariants.md`; `./tools/check-workspace.sh ratcore` | complete | `docs/ratcore-invariants.md`; `./tools/check-workspace.sh ratcore` |  | Add invariant IDs before moving more renderer logic into Ratcore. |
+| `chrome.overlay.shell` | Chrome overlays | `rat-chrome` | complete | `docs/popup-overlay-migration.md`; `cargo check -p rat-showcase` evidence in archived migration | partial | `docs/popup-overlay-migration.md` records unsupported or pending overlay surfaces | Meteorite has web-native overlay primitives; parity means shared semantics, not identical chrome rendering. | Add Meteorite adapter/evidence rows only where shared overlay semantics are useful. |
+| `terminal.ide.shell` | Terminal IDE kit | `ratcore::terminal_ide_kit` | complete | `docs/terminal-ide-kit-showcase.md`; `rat-showcase` Terminal IDE tab | missing | accepted spec notes no Meteorite shell projection yet | Meteorite needs a web-owned shell projection before parity can be claimed. | Create a Meteorite terminal/workspace shell slice or mark explicit divergence. |
+| `typst.export` | Documentation export | `rat-showcase` | complete | `cargo run -p rat-showcase -- --export-typst showcase.typ` evidence in `docs/rat-showcase-shell.md` | unsupported |  | Typst export is terminal-showcase documentation output; Meteorite uses web rendering/docs instead. | Keep unsupported reason visible; add web snapshot export under a separate feature ID if needed. |
+| `cache.tiered` | Runtime cache | `met-cache` | unsupported |  | partial | `meteorite/crates/met-cache`; Octet debt tracked in `docs/workspace-validation.md` | Subwayrat currently has no shared cache consumer; Meteorite owns runtime cache semantics. | Decide whether any cache policy belongs in Ratcore before adding a Subwayrat row. |
+
+## Validation
+
+The pure validator lives in `ratcore::renderer_parity` and enforces the row contract:
+
+- duplicate feature IDs are rejected;
+- missing `subwayrat` or `meteorite` renderer entries are rejected;
+- unknown statuses are rejected;
+- `complete` renderer statuses require evidence;
+- `unsupported` and `divergent` statuses require reasons;
+- rows with parity gaps require a next action.
+
+Positive coverage validates a complete shared row with evidence. Negative coverage validates duplicate feature IDs, missing evidence, unknown statuses, missing unsupported/divergent reasons, missing renderer labels, and missing next actions.
+
+Evidence for this slice:
+
+```bash
+./tools/check-workspace.sh ratcore
+./tools/check-workspace.sh quality
+```
+
+Both checks passed after adding the pure `ratcore::renderer_parity` validator and matrix rows.

@@ -1,0 +1,36 @@
+# Renderer Parity Matrix Specification
+
+## Purpose
+
+Defines a deterministic cross-renderer feature parity matrix for choosing future Subwayrat, Meteorite, and Ratcore work.
+
+## Requirements
+
+### Requirement: Renderer parity matrix schema
+r[renderer_parity_matrix.schema] The system MUST define a deterministic matrix schema with stable feature ID, feature family, shared core owner, Subwayrat status, Meteorite status, evidence links, unsupported or divergent reason, and next action.
+
+#### Scenario: Feature gap has a single visible row
+r[renderer_parity_matrix.schema.scenario]
+- GIVEN a feature exists in one renderer, both renderers, neither renderer, or intentionally differs between renderers
+- WHEN the parity matrix is authored
+- THEN one stable row records the feature family, renderer statuses, shared core owner, evidence, unsupported or divergent reason, and next action.
+
+### Requirement: Renderer parity validation
+r[renderer_parity_matrix.validation] The system MUST reject parity matrix rows with duplicate feature IDs, unknown statuses, missing renderer labels, complete statuses without evidence, unsupported or divergent statuses without reasons, and missing next actions for gaps.
+
+#### Scenario: Malformed parity row fails deterministically
+r[renderer_parity_matrix.validation.scenario]
+- GIVEN a parity matrix row marks Meteorite support as unsupported without a reason or marks Subwayrat support as complete without evidence
+- WHEN matrix validation runs
+- THEN validation fails with deterministic diagnostics naming the feature ID, renderer label, missing field, and invalid status relationship.
+
+### Requirement: Renderer parity publication
+r[renderer_parity_matrix.publication] The system SHOULD publish the validated parity matrix as roadmap evidence that distinguishes shared, Subwayrat-only, Meteorite-only, missing, blocked, and intentionally divergent work.
+
+#### Scenario: Maintainer chooses next work from parity evidence
+r[renderer_parity_matrix.publication.scenario]
+- GIVEN the validated parity matrix is available in repository documentation
+- WHEN a maintainer chooses the next implementation or cleanup slice
+- THEN they can identify whether the slice needs shared core extraction, renderer adapter work, showcase evidence, documentation, or an explicit divergence decision.
+
+

@@ -72,6 +72,12 @@ pub mod snapshot_docs {
 pub mod terminal_ide_kit {
     pub use crate::surface_core::*;
 }
+#[path = "renderer/parity.rs"]
+mod parity_core;
+/// Cross-renderer feature parity matrix validation.
+pub mod renderer_parity {
+    pub use crate::parity_core::*;
+}
 #[path = "palette/core.rs"]
 mod palette_core;
 /// Theme token validation and CSS export helpers.
