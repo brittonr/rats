@@ -27,12 +27,15 @@ cargo check -p ratcore -p rat-fuzzy -p met-command-palette
 cargo test -p met-command-palette
 ```
 
-Install the Octet pre-commit hook once per clone:
+Install the Octet pre-commit hook once per clone and use the repo wrapper when `pre-commit` is not on the direct shell path:
 
 ```bash
 pre-commit install
 pre-commit run octet --all-files
+bash ./tools/pre-commit-octet.sh
 ```
+
+Quality-drain evidence is recorded in `docs/workspace-validation.md` with package slice, baseline findings, positive/negative checks, post-change command results, and remaining blockers.
 
 Validation note: the root wrapper uses a rustc-wrapper-free target directory and clears inherited rustc wrapper settings before package checks, which avoids the devshell sccache artifact issue that previously blocked `rat-showcase`. It still treats any `extern location ... does not exist` diagnostic as a failed check instead of silently passing. See `docs/workspace-validation.md` for current details.
 
