@@ -71,3 +71,15 @@ bash ./tools/pre-commit-octet.sh
 | Ratcore formatting profile | Passed | `./tools/check-workspace.sh ratcore-format` emits a validation receipt for `cargo fmt --check -p ratcore`. |
 | Hygiene profile and self-test | Passed | `./tools/check-workspace-hygiene.sh --self-test` covers positive and negative fixtures; `./tools/check-workspace.sh hygiene` emits a workspace receipt. |
 | Quality profile | Passed | `./tools/check-workspace.sh quality` accepts the current Octet stable-ID baseline and emits a workspace receipt. |
+
+## Workspace stabilization evidence
+
+| Profile | Baseline / post-change result | Evidence and blocker status |
+| --- | --- | --- |
+| Command matrix inventory | Passed | README, `tools/check-workspace.sh --help`, and this document all list the same supported profiles and exact command expansions. |
+| Safe aggregate gate | Passed | `./tools/check-workspace.sh all` ran `metadata`, `ratcore`, `met-showcase`, `rat-showcase`, and `hygiene` successfully. |
+| Lockfile freshness | Updated | The Meteorite showcase check refreshed `meteorite/Cargo.lock` so `met-docking` records its current `ratcore` path dependency. |
+| Formatting status | Passed for focused gate | `./tools/check-workspace.sh ratcore-format` passed. Root-wide formatting remains intentionally deferred because the repository has pre-existing Meteorite formatting drift; use package-scoped format checks unless a dedicated normalization change owns the churn. |
+| Unsupported label diagnostic | Passed | `./tools/check-workspace.sh unsupported-quality-target` failed closed with `requested profile=unsupported-quality-target` and supported alternatives. |
+| Missing prerequisite diagnostic | Passed | `metadata` with `nix` hidden failed closed with `missing prerequisite: nix; requested profile=metadata scope=workspace`. |
+| Static quality baseline | Passed | `./tools/check-workspace.sh quality` accepted the current Octet stable-ID baseline; package-specific Octet debt remains tracked by stable IDs rather than broad cleanup churn. |
