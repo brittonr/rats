@@ -90,3 +90,7 @@ mod window_core;
 pub mod viewport {
     pub use crate::window_core::*;
 }
+#[cfg(test)]
+mod invariant {
+    mod tests;
+}
