@@ -10,8 +10,10 @@ pub fn generate_snapshot_manifest_page(entries: &[SnapshotManifestEntry]) -> Str
             .then_with(|| left.renderer.cmp(&right.renderer))
             .then_with(|| left.artifact_path.cmp(&right.artifact_path))
     });
+    debug_assert_eq!(sorted_entries.len(), entries.len());
+    debug_assert!(sorted_entries.len() <= entries.len());
     let mut page = String::new();
-    page.push_str(GENERATED_COMMENT);
+    page.push_str(super::fixtures::GENERATED_COMMENT);
     page.push_str("\n# Snapshot manifest\n\n");
     page.push_str(
         "| Fixture | Renderer | Artifact | Size | BLAKE3 | Generator | Source fixture |\n",
@@ -56,7 +58,7 @@ pub fn generate_component_page(
         ));
     }
     let mut page = String::new();
-    page.push_str(GENERATED_COMMENT);
+    page.push_str(super::fixtures::GENERATED_COMMENT);
     page.push('\n');
     page.push_str("# ");
     page.push_str(&source.title);

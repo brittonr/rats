@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: octet
+        name: Octet lint gate
+        entry: bash tools/pre-commit-octet.sh
+        language: system
+        pass_filenames: false
+        files: ^(Cargo\.toml|Cargo\.lock|dylint\.toml|\.cargo/config\.toml|ratcore/|subwayrat/|meteorite/)

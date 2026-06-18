@@ -1,5 +1,9 @@
 use super::*;
 
+mod doc {
+    pub(super) mod assertions;
+}
+
 const FIXTURE: &str = "dialog.basic";
 const ARTIFACT_PATH: &str = "snapshots/dialog.typ";
 const METEORITE_ARTIFACT_PATH: &str = "snapshots/dialog.html";
@@ -74,7 +78,7 @@ fn generator_emits_fixture_backed_page() {
     let (page, issues) = generate_component_page(&source, &[sample_entry()]);
 
     assert!(issues.is_empty());
-    assert!(page.contains(GENERATED_COMMENT));
+    assert!(page.contains(super::fixtures::GENERATED_COMMENT));
     assert!(page.contains(ARTIFACT_PATH));
     assert!(page.contains("tiny viewport"));
 }
@@ -174,6 +178,8 @@ fn built_in_snapshot_manifest_rejects_stale_artifact_bytes() {
 fn checked_in_snapshot_artifacts_match_built_in_generation() {
     let artifacts = built_in_snapshot_artifacts();
 
+    assert_eq!(artifacts.len(), EXPECTED_BASELINE_ENTRY_COUNT);
+    assert!(artifacts.iter().all(|artifact| !artifact.bytes.is_empty()));
     assert_artifact_bytes(
         &artifacts,
         "docs/generated/snapshots/dialog-basic.subwayrat.typ",
@@ -210,13 +216,26 @@ fn checked_in_snapshot_artifacts_match_built_in_generation() {
 fn generated_manifest_and_component_pages_match_checked_in_docs() {
     let entries = built_in_snapshot_manifest_entries();
     let manifest = generate_snapshot_manifest_page(&entries);
-    let manifest_report =
-        validate_generated_document(SNAPSHOT_MANIFEST_DOC, &manifest, CHECKED_IN_MANIFEST);
+    let manifest_status = validate_generated_document(GeneratedDocumentCheck {
+        subject: SNAPSHOT_MANIFEST_DOC.to_string(),
+        expected: &manifest,
+        checked_in: CHECKED_IN_MANIFEST,
+    });
 
-    assert!(manifest_report.is_valid());
-    assert_generated_document(DIALOG_DOC, CHECKED_IN_DIALOG_DOC);
-    assert_generated_document(CHROME_DOC, CHECKED_IN_CHROME_DOC);
-    assert_generated_document(THEME_DOC, CHECKED_IN_THEME_DOC);
+    assert!(manifest_status.is_valid());
+    assert!(manifest.contains("# Snapshot manifest"));
+    doc::assertions::assert_generated_document(doc::assertions::ExpectedGeneratedDocument {
+        path: DIALOG_DOC,
+        checked_in: CHECKED_IN_DIALOG_DOC,
+    });
+    doc::assertions::assert_generated_document(doc::assertions::ExpectedGeneratedDocument {
+        path: CHROME_DOC,
+        checked_in: CHECKED_IN_CHROME_DOC,
+    });
+    doc::assertions::assert_generated_document(doc::assertions::ExpectedGeneratedDocument {
+        path: THEME_DOC,
+        checked_in: CHECKED_IN_THEME_DOC,
+    });
 }
 
 #[test]
@@ -225,7 +244,11 @@ fn generated_document_validation_rejects_stale_bytes() {
     let manifest = generate_snapshot_manifest_page(&entries);
     let stale_manifest = manifest.replace("snapshot-docs-v1", "snapshot-docs-v0");
 
-    let outcome = validate_generated_document(SNAPSHOT_MANIFEST_DOC, &manifest, &stale_manifest);
+    let outcome = validate_generated_document(GeneratedDocumentCheck {
+        subject: SNAPSHOT_MANIFEST_DOC.to_string(),
+        expected: &manifest,
+        checked_in: &stale_manifest,
+    });
 
     assert!(!outcome.is_valid());
     assert_issue(&outcome, SnapshotIssueCode::StaleGeneratedDoc);
@@ -274,16 +297,4 @@ fn assert_artifact_bytes(artifacts: &[SnapshotArtifact], path: &str, expected: &
         .expect("artifact path exists");
 
     assert_eq!(artifact.bytes.as_slice(), expected);
-}
-
-fn assert_generated_document(path: &str, checked_in: &str) {
-    let documents = built_in_generated_component_documents();
-    let document = documents
-        .iter()
-        .find(|candidate| candidate.page.path == path)
-        .expect("generated component document exists");
-    let report = validate_generated_document(path, &document.content, checked_in);
-
-    assert!(document.issues.is_empty());
-    assert!(report.is_valid());
 }
