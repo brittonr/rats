@@ -2788,7 +2788,20 @@ fn parity_showcase_lines(summary: &FixtureParitySummary) -> Vec<String> {
         lines.push(format!("  Meteorite: {}", row.meteorite));
         lines.push(format!("  Docs: {}", row.documentation_target));
     }
-    if !summary.issues.is_empty() {
+    if !summary.edge_states.is_empty() {
+        lines.push("".to_string());
+        lines.push("Edge states".to_string());
+        for state in &summary.edge_states {
+            lines.push(format!(
+                "• {} :: {} [{}] — {}",
+                state.fixture_id, state.state_id, state.kind, state.label
+            ));
+            lines.push(format!("  Subwayrat: {}", state.subwayrat));
+            lines.push(format!("  Meteorite: {}", state.meteorite));
+            lines.push(format!("  Diagnostics: {}", state.diagnostics));
+        }
+    }
+    if !summary.issues.is_empty() || !summary.edge_issues.is_empty() {
         lines.push("".to_string());
         lines.push("Diagnostics".to_string());
         lines.extend(
@@ -2797,6 +2810,12 @@ fn parity_showcase_lines(summary: &FixtureParitySummary) -> Vec<String> {
                 .iter()
                 .map(|issue| format!("• {:?}: {} — {}", issue.code, issue.subject, issue.message)),
         );
+        lines.extend(summary.edge_issues.iter().map(|issue| {
+            format!(
+                "• edge {:?}: {} / {} — {}",
+                issue.code, issue.fixture_id, issue.subject, issue.message
+            )
+        }));
     }
     lines
 }
@@ -4540,6 +4559,9 @@ mod tests {
                 .iter()
                 .any(|line| line.contains("docs/generated/components/dialog-basic.md"))
         );
+        assert!(lines.iter().any(|line| line.contains("Edge states")));
+        assert!(lines.iter().any(|line| line.contains("invalid-input")));
+        assert!(lines.iter().any(|line| line.contains("responsive layout")));
     }
 
     fn terminal_ide_test_model() -> TerminalIdeShowcaseModel {

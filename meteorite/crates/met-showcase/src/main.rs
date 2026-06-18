@@ -179,6 +179,17 @@ struct ParitySectionRow {
     status: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct EdgeSectionRow {
+    fixture_id: String,
+    state_id: String,
+    label: String,
+    kind: String,
+    subwayrat: String,
+    meteorite: String,
+    diagnostics: String,
+}
+
 fn fixture_parity_section_rows() -> Vec<ParitySectionRow> {
     ratcore::showcase_fixtures::built_in_fixture_parity_summary()
         .rows
@@ -190,6 +201,22 @@ fn fixture_parity_section_rows() -> Vec<ParitySectionRow> {
             meteorite: row.meteorite,
             docs: row.documentation_target,
             status: row.status,
+        })
+        .collect()
+}
+
+fn fixture_edge_section_rows() -> Vec<EdgeSectionRow> {
+    ratcore::showcase_fixtures::built_in_fixture_parity_summary()
+        .edge_states
+        .into_iter()
+        .map(|row| EdgeSectionRow {
+            fixture_id: row.fixture_id,
+            state_id: row.state_id,
+            label: row.label,
+            kind: row.kind,
+            subwayrat: row.subwayrat,
+            meteorite: row.meteorite,
+            diagnostics: row.diagnostics,
         })
         .collect()
 }
@@ -655,6 +682,7 @@ fn KnowledgeWorkflowDemo() -> Element {
 #[component]
 fn FixtureParityDemo() -> Element {
     let rows = fixture_parity_section_rows();
+    let edge_rows = fixture_edge_section_rows();
 
     rsx! {
         VStack {
@@ -679,6 +707,25 @@ fn FixtureParityDemo() -> Element {
                     }
                 }
             }
+            SectionDivider { title: "Edge States" }
+            for row in edge_rows {
+                Card { hoverable: true,
+                    CardHeader {
+                        HStack { gap: "var(--met-space-sm)".to_string(),
+                            strong { "{row.fixture_id}::{row.state_id}" }
+                            Badge { variant: Variant::Warning, "{row.kind}" }
+                            Badge { "{row.label}" }
+                        }
+                    }
+                    CardBody {
+                        VStack {
+                            span { "Subwayrat: {row.subwayrat}" }
+                            span { "Meteorite: {row.meteorite}" }
+                            code { "Diagnostics: {row.diagnostics}" }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -695,6 +742,15 @@ mod tests {
         assert!(rows.iter().any(|row| row.subwayrat.contains("supported")));
         assert!(rows.iter().any(|row| row.meteorite.contains("supported")));
         assert!(rows.iter().any(|row| row.docs.contains("docs/")));
+    }
+
+    #[test]
+    fn fixture_edge_section_exposes_diagnostic_rows() {
+        let rows = fixture_edge_section_rows();
+
+        assert!(rows.iter().any(|row| row.state_id == "invalid-input"));
+        assert!(rows.iter().any(|row| row.diagnostics.contains("rejected")));
+        assert!(rows.iter().any(|row| row.meteorite.contains("responsive layout")));
     }
 
     #[test]

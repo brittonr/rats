@@ -36,7 +36,7 @@ The first implementation slice validates the shared catalog contract without cha
 
 Renderer smoke evidence remains explicit:
 
-- `rat-showcase` and `met-showcase` checks passed after the shared edge-case catalog was added, so existing fixture parity surfaces still compile/test.
-- `rat-showcase` and `met-showcase` already expose the shared fixture parity surface named in `docs/showcase-fixture-coverage.md`.
-- This slice keeps edge states renderer-neutral and records unsupported reasons in catalog data; a follow-up renderer slice should project the selected edge states into screenshots or interactive tabs.
+- `rat-showcase` and `met-showcase` checks passed after the shared edge-case display rows were added to their fixture parity surfaces.
+- `rat-showcase` now renders an `Edge states` section in the Parity tab, including `invalid-input` diagnostics and the Meteorite responsive-layout unsupported reason.
+- `met-showcase` now renders an `Edge States` section in the Fixture Parity area from the same Ratcore rows.
 - Invalid or malformed edge states fail closed in Ratcore before rendering, so renderer shells do not silently omit them.

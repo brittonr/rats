@@ -198,6 +198,10 @@ impl Report {
 
 mod checks;
 pub use checks::validate;
+mod projection;
+pub use projection::{
+    EdgeDisplay, EdgeDisplayRow, build_edge_display, built_in_edge_display, built_in_edge_fixtures,
+};
 
 #[cfg(test)]
 #[path = "cases/tests.rs"]

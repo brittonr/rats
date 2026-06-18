@@ -57,15 +57,19 @@ pub struct FixtureParitySummaryRow {
 pub struct FixtureParitySummary {
     /// Rows sorted by fixture ID.
     pub rows: Vec<FixtureParitySummaryRow>,
+    /// Display-ready edge states sorted by fixture and state ID.
+    pub edge_states: Vec<EdgeDisplayRow>,
     /// Deterministic validation diagnostics.
     pub issues: Vec<FixtureIssue>,
+    /// Deterministic edge-case validation diagnostics.
+    pub edge_issues: Vec<Issue>,
 }
 
 impl FixtureParitySummary {
     /// Returns true when the summary has no diagnostics.
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        self.issues.is_empty()
+        self.issues.is_empty() && self.edge_issues.is_empty()
     }
 }
 
@@ -175,14 +179,21 @@ pub fn build_fixture_parity_summary(
     summary_rows.sort_by(|left, right| left.fixture_id.cmp(&right.fixture_id));
     FixtureParitySummary {
         rows: summary_rows,
+        edge_states: Vec::new(),
         issues: parity_status.issues,
+        edge_issues: Vec::new(),
     }
 }
 
 /// Builds the built-in parity summary used by showcase renderers.
 #[must_use]
 pub fn built_in_fixture_parity_summary() -> FixtureParitySummary {
-    build_fixture_parity_summary(&built_in_fixture_parity_rows(), &built_in_fixtures())
+    let mut summary =
+        build_fixture_parity_summary(&built_in_fixture_parity_rows(), &built_in_fixtures());
+    let edge_display = built_in_edge_display();
+    summary.edge_states = edge_display.rows;
+    summary.edge_issues = edge_display.issues;
+    summary
 }
 
 struct SharedFixtureSpec {

@@ -131,3 +131,12 @@ r[showcase_fixtures.showcase_smoke_evidence.scenario]
 - GIVEN selected edge-case fixtures validate
 - WHEN focused showcase checks or smoke paths run
 - THEN the evidence names which valid edge states are visible, which invalid states fail closed, and which unsupported renderer states remain visible with reasons.
+
+### Requirement: Showcase edge-case projection
+r[showcase_fixtures.edge_case_showcase_projection] The system SHALL expose selected validated edge-case fixture states in both `rat-showcase` and `met-showcase` parity surfaces, including state ID, label, kind, renderer visibility, expected diagnostics, and unsupported or hidden-state reasons.
+
+#### Scenario: Edge states remain visible in showcases
+r[showcase_fixtures.edge_case_showcase_projection.scenario]
+- GIVEN the shared edge-case catalog validates selected fixture states
+- WHEN a maintainer opens or tests the Subwayrat Parity tab or Meteorite Fixture Parity section
+- THEN each surface names the selected edge states and keeps invalid, malformed, unsupported, or hidden renderer states visible through deterministic diagnostics or unsupported reasons.
