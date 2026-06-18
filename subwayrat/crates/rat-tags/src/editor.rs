@@ -1,0 +1,287 @@
+//! Tag editor widget with completion popup.
+
+#[cfg(test)]
+mod tests;
+
+const MAX_POPUP_ITEMS: usize = 64;
+const MAX_TAGS: usize = 128;
+const MAX_VISIBLE_TAG_CHIPS_PER_COLUMN: usize = 1;
+const TAG_SPANS_PER_CHIP: usize = 2;
+const INPUT_SPAN_COUNT: usize = 2;
+const POPUP_FIRST_ROW_OFFSET: u16 = 1;
+const SELECTED_RED: u8 = 40;
+const SELECTED_GREEN: u8 = 40;
+const SELECTED_BLUE: u8 = 60;
+
+pub struct State {
+    pub tags: Vec<String>,
+    pub input: String,
+    pub vocabulary: Vec<String>,
+    pub popup_items: Vec<String>,
+    pub popup_selected: usize,
+    pub popup_visible: bool,
+}
+
+impl State {
+    pub fn new(vocabulary: Vec<String>) -> Self {
+        Self {
+            tags: Vec::new(),
+            input: String::new(),
+            vocabulary,
+            popup_items: Vec::new(),
+            popup_selected: 0,
+            popup_visible: false,
+        }
+    }
+
+    fn update_popup(&mut self) {
+        if self.input.is_empty() {
+            self.popup_items.clear();
+            self.popup_visible = false;
+            return;
+        }
+        let query = self.input.to_lowercase();
+        self.popup_items = self
+            .vocabulary
+            .iter()
+            .filter(|value| value.to_lowercase().contains(&query) && !self.tags.contains(value))
+            .take(MAX_POPUP_ITEMS)
+            .cloned()
+            .collect();
+        self.popup_visible = !self.popup_items.is_empty();
+        self.popup_selected = 0;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    TypeChar(char),
+    Backspace,
+    SelectNext,
+    SelectPrev,
+    AcceptSuggestion,
+    AcceptInput,
+    RemoveLast,
+    Close,
+}
+
+pub fn handle_action(state: &mut State, action: Action) {
+    match action {
+        Action::TypeChar(character) => {
+            state.input.push(character);
+            state.update_popup();
+        }
+        Action::Backspace => {
+            if state.input.is_empty() {
+                state.tags.pop();
+            } else {
+                state.input.pop();
+                state.update_popup();
+            }
+        }
+        Action::SelectNext => {
+            if !state.popup_items.is_empty() {
+                let last_index = state.popup_items.len().saturating_sub(1);
+                state.popup_selected = state.popup_selected.saturating_add(1).min(last_index);
+            }
+        }
+        Action::SelectPrev => {
+            state.popup_selected = state.popup_selected.saturating_sub(1);
+        }
+        Action::AcceptSuggestion => {
+            if can_accept_more_tags(state) {
+                if let Some(tag) = state.popup_items.get(state.popup_selected).cloned() {
+                    state.tags.push(tag);
+                    state.input.clear();
+                    state.update_popup();
+                }
+            }
+        }
+        Action::AcceptInput => {
+            let tag = state.input.trim().to_string();
+            if can_accept_more_tags(state)
+                && crate::model::is_valid(&tag)
+                && !state.tags.contains(&tag)
+            {
+                state.tags.push(tag);
+                state.input.clear();
+                state.update_popup();
+            }
+        }
+        Action::RemoveLast => {
+            state.tags.pop();
+        }
+        Action::Close => {
+            state.popup_visible = false;
+        }
+    }
+}
+
+fn can_accept_more_tags(state: &State) -> bool {
+    state.tags.len() < MAX_TAGS
+}
+
+#[derive(Debug, Clone)]
+pub struct Style {
+    pub tag_chip: ratatui::style::Style,
+    pub input: ratatui::style::Style,
+    pub popup_normal: ratatui::style::Style,
+    pub popup_selected: ratatui::style::Style,
+    pub body: ratatui::style::Style,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            tag_chip: ratatui::style::Style::new()
+                .fg(ratatui::style::Color::Black)
+                .bg(ratatui::style::Color::Cyan),
+            input: ratatui::style::Style::new(),
+            popup_normal: ratatui::style::Style::new(),
+            popup_selected: ratatui::style::Style::new().bg(ratatui::style::Color::Rgb(
+                SELECTED_RED,
+                SELECTED_GREEN,
+                SELECTED_BLUE,
+            )),
+            body: ratatui::style::Style::new(),
+        }
+    }
+}
+
+pub struct Widget<'a> {
+    style: Style,
+    block: Option<ratatui::widgets::Block<'a>>,
+}
+
+impl<'a> Widget<'a> {
+    pub fn new(style: Style) -> Self {
+        Self { style, block: None }
+    }
+
+    pub fn block(mut self, block: ratatui::widgets::Block<'a>) -> Self {
+        self.block = Some(block);
+        self
+    }
+}
+
+impl ratatui::widgets::StatefulWidget for Widget<'_> {
+    type State = State;
+
+    fn render(
+        self,
+        area: ratatui::layout::Rect,
+        buf: &mut ratatui::buffer::Buffer,
+        state: &mut Self::State,
+    ) {
+        let inner = if let Some(block) = &self.block {
+            let inner = block.inner(area);
+            ratatui::widgets::Widget::render(block.clone(), area, buf);
+            inner
+        } else {
+            area
+        };
+        if inner.height == 0 {
+            return;
+        }
+
+        let spans = tag_line_spans(state, self.style.tag_chip, self.style.input, inner.width);
+        buf.set_line(
+            inner.x,
+            inner.y,
+            &ratatui::text::Line::from(spans),
+            inner.width,
+        );
+
+        if state.popup_visible {
+            render_popup(inner, buf, state, &self.style);
+        }
+    }
+}
+
+fn tag_line_spans(
+    state: &State,
+    chip_style: ratatui::style::Style,
+    input_style: ratatui::style::Style,
+    width: u16,
+) -> Vec<ratatui::text::Span<'static>> {
+    debug_assert!(state.tags.len() <= MAX_TAGS);
+    debug_assert!(usize::from(width) <= usize::from(u16::MAX));
+    let visible_tags = state
+        .tags
+        .len()
+        .min(usize::from(width).saturating_mul(MAX_VISIBLE_TAG_CHIPS_PER_COLUMN));
+    let span_slots = visible_tags
+        .saturating_mul(TAG_SPANS_PER_CHIP)
+        .saturating_add(INPUT_SPAN_COUNT);
+    let mut spans = Vec::with_capacity(span_slots);
+    for tag in state.tags.iter().take(visible_tags) {
+        spans.push(ratatui::text::Span::styled(
+            format!(" {} ", tag),
+            chip_style,
+        ));
+        spans.push(ratatui::text::Span::raw(" "));
+    }
+    spans.push(ratatui::text::Span::styled(
+        state.input.clone(),
+        input_style,
+    ));
+    spans.push(ratatui::text::Span::styled("▎", input_style));
+    spans
+}
+
+fn render_popup(
+    inner: ratatui::layout::Rect,
+    buf: &mut ratatui::buffer::Buffer,
+    state: &State,
+    style: &Style,
+) {
+    debug_assert!(inner.width <= buf.area.width);
+    debug_assert!(state.popup_selected < state.popup_items.len());
+    let bottom = rect_bottom(inner);
+    for (index, item) in state
+        .popup_items
+        .iter()
+        .take(usize::from(inner.height))
+        .enumerate()
+    {
+        let popup_row_slot = match u16::try_from(index) {
+            Ok(value) => value,
+            Err(_) => break,
+        };
+        let y = inner
+            .y
+            .saturating_add(POPUP_FIRST_ROW_OFFSET)
+            .saturating_add(popup_row_slot);
+        if y >= bottom {
+            break;
+        }
+        let is_selected = index == state.popup_selected;
+        let item_style = if is_selected {
+            style.popup_selected
+        } else {
+            style.popup_normal
+        };
+        if is_selected {
+            for x in inner.x..rect_right(inner) {
+                buf[(x, y)].set_style(item_style);
+            }
+        }
+        buf.set_line(
+            inner.x,
+            y,
+            &ratatui::text::Line::from(ratatui::text::Span::styled(
+                format!("  {}", item),
+                item_style,
+            )),
+            inner.width,
+        );
+    }
+}
+
+fn rect_right(rect: ratatui::layout::Rect) -> u16 {
+    rect.x.saturating_add(rect.width)
+}
+
+fn rect_bottom(rect: ratatui::layout::Rect) -> u16 {
+    rect.y.saturating_add(rect.height)
+}

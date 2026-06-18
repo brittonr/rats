@@ -4363,8 +4363,7 @@ fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
         Some(tab_shell::ExportDiagnostic::NoExportContributor)
     );
     let typst = render_to_typst_with(
-        SHOWCASE_EXPORT_WIDTH,
-        SHOWCASE_EXPORT_HEIGHT,
+        ratatui::layout::Size::new(SHOWCASE_EXPORT_WIDTH, SHOWCASE_EXPORT_HEIGHT),
         &TypstExportOptions::default(),
         |frame| draw(frame, &mut app),
     )

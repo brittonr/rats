@@ -95,10 +95,7 @@ pub use menu_bar::{
     dropdown_area_below, render_dropdown, render_menu_bar,
 };
 pub use menu_item::{MenuItem, MenuNav};
-pub use overlay::{
-    OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, compute_overlay_layout,
-    overlay_frame, render_overlay_frame,
-};
+pub use overlay::{OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle};
 pub use split_pane::{
     DividerPos, SplitOrientation, SplitPaneModel, SplitPaneStyle, SplitRegions,
     compute_split_regions, render_split_pane,
@@ -116,3 +113,31 @@ pub use tooltip::{
     Tooltip, TooltipAnchor, TooltipBorder, TooltipLayout, TooltipStyle, compute_tooltip_layout,
     render_tooltip,
 };
+
+/// Compute the overlay layout for a viewport without rendering it.
+pub fn compute_overlay_layout(
+    viewport: ratatui::layout::Rect,
+    model: &OverlayModel,
+) -> OverlayLayout {
+    overlay::layout(viewport, model)
+}
+
+/// Render an overlay frame and return its computed layout.
+pub fn overlay_frame(
+    frame: &mut ratatui::Frame,
+    viewport: ratatui::layout::Rect,
+    model: &OverlayModel,
+    style: &OverlayStyle,
+) -> OverlayLayout {
+    overlay::frame(frame, viewport, model, style)
+}
+
+/// Render an overlay frame into a raw buffer and return its computed layout.
+pub fn render_overlay_frame(
+    buf: &mut ratatui::buffer::Buffer,
+    viewport: ratatui::layout::Rect,
+    model: &OverlayModel,
+    style: &OverlayStyle,
+) -> OverlayLayout {
+    overlay::render_frame(buf, viewport, model, style)
+}

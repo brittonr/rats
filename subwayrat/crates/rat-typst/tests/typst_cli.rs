@@ -20,8 +20,7 @@ const ERROR_FONT_FAMILY: &str = " ";
 #[test]
 fn generated_typst_compiles_with_typst_cli_when_available() {
     let document = render_to_typst_with(
-        TEST_WIDTH,
-        TEST_HEIGHT,
+        ratatui::layout::Size::new(TEST_WIDTH, TEST_HEIGHT),
         &TypstExportOptions::default(),
         |frame| {
             let block = Block::default()
@@ -92,7 +91,11 @@ fn generated_typst_compiles_with_typst_cli_when_available() {
 fn invalid_options_fail_before_running_typst() {
     let options = TypstExportOptions::default().with_font_family(ERROR_FONT_FAMILY);
 
-    let document = render_to_typst_with(TEST_WIDTH, TEST_HEIGHT, &options, |_frame| {});
+    let document = render_to_typst_with(
+        ratatui::layout::Size::new(TEST_WIDTH, TEST_HEIGHT),
+        &options,
+        |_frame| {},
+    );
 
     assert_eq!(document, Err(TypstExportError::EmptyFontFamily));
 }

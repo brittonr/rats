@@ -4,8 +4,6 @@ use ratatui::backend::{Backend, ClearType, WindowSize};
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::{Position, Rect, Size};
 
-use crate::export::{TypstExportError, TypstExportOptions, export_buffer_to_typst};
-
 /// Ratatui backend that captures frames for Typst export.
 ///
 /// This is the vendored `ratatypst-core::TypstBackend` role, adapted for
@@ -39,16 +37,16 @@ impl TypstBackend {
     }
 
     /// Serialize the captured frame with default export options.
-    pub fn to_typst_document(&self) -> Result<String, TypstExportError> {
-        self.to_typst_document_with(&TypstExportOptions::default())
+    pub fn to_typst_document(&self) -> Result<String, crate::TypstExportError> {
+        self.to_typst_document_with(&crate::TypstExportOptions::default())
     }
 
     /// Serialize the captured frame with caller-provided options.
     pub fn to_typst_document_with(
         &self,
-        options: &TypstExportOptions,
-    ) -> Result<String, TypstExportError> {
-        export_buffer_to_typst(&self.buffer, options)
+        options: &crate::TypstExportOptions,
+    ) -> Result<String, crate::TypstExportError> {
+        crate::export::buffer_to_typst(&self.buffer, options)
     }
 
     /// Compatibility helper matching the original ratatypst API shape.
