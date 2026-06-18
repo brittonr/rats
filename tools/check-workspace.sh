@@ -14,7 +14,8 @@ Supported checks:
   ratcore       format and test the shared pure-logic crate
   met-showcase  test the Meteorite showcase through the Meteorite devshell
   rat-showcase  check the Subwayrat showcase through the root workspace toolchain
-  all           run ratcore, met-showcase, then rat-showcase
+  hygiene       run workspace hygiene inventory and stale-pattern checks
+  all           run ratcore, met-showcase, rat-showcase, then hygiene
 USAGE
 }
 
@@ -65,6 +66,11 @@ check_rat_showcase() {
   run_cargo "$ROOT/ratcore" "$ROOT" check -p rat-showcase
 }
 
+check_hygiene() {
+  echo "== hygiene: workspace inventory =="
+  bash "$ROOT/tools/check-workspace-hygiene.sh" "$ROOT"
+}
+
 run_check() {
   local label="$1"
   case "$label" in
@@ -77,10 +83,14 @@ run_check() {
     rat-showcase)
       check_rat_showcase
       ;;
+    hygiene)
+      check_hygiene
+      ;;
     all)
       check_ratcore
       check_met_showcase
       check_rat_showcase
+      check_hygiene
       ;;
     -h|--help|help)
       usage
