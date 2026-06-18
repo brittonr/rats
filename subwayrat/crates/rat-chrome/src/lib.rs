@@ -97,7 +97,7 @@ pub use menu_bar::{
 pub use menu_item::{MenuItem, MenuNav};
 pub use overlay::{
     OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, compute_overlay_layout,
-    overlay_frame,
+    overlay_frame, render_overlay_frame,
 };
 pub use split_pane::{
     DividerPos, SplitOrientation, SplitPaneModel, SplitPaneStyle, SplitRegions,

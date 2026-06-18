@@ -3271,6 +3271,7 @@ dependencies = [
 name = "rat-capture"
 version = "0.1.0"
 dependencies = [
+ "rat-chrome",
  "rat-editor",
  "ratatui",
 ]

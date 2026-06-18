@@ -1,8 +1,9 @@
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear};
+use ratatui::widgets::{Block, Borders, Clear, Widget};
 
 /// Anchoring positions for overlay placement within a viewport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,6 +231,16 @@ pub fn overlay_frame(
     model: &OverlayModel,
     style: &OverlayStyle,
 ) -> OverlayLayout {
+    render_overlay_frame(frame.buffer_mut(), viewport, model, style)
+}
+
+/// Render an overlay frame into a raw buffer and return its computed layout.
+pub fn render_overlay_frame(
+    buf: &mut Buffer,
+    viewport: Rect,
+    model: &OverlayModel,
+    style: &OverlayStyle,
+) -> OverlayLayout {
     let layout = compute_overlay_layout(viewport, model);
 
     if viewport.width == 0 || viewport.height == 0 {
@@ -237,15 +248,15 @@ pub fn overlay_frame(
     }
 
     if model.dim_backdrop {
-        paint_backdrop(frame.buffer_mut(), viewport, layout.outer, style.backdrop);
+        paint_backdrop(buf, viewport, layout.outer, style.backdrop);
     }
 
     if model.clear && layout.outer.width > 0 && layout.outer.height > 0 {
-        frame.render_widget(Clear, layout.outer);
+        Clear.render(layout.outer, buf);
     }
 
     if layout.inner.width > 0 && layout.inner.height > 0 {
-        paint_rect(frame.buffer_mut(), layout.inner, style.fill);
+        paint_rect(buf, layout.inner, style.fill);
     }
 
     if model.border {
@@ -257,7 +268,7 @@ pub fn overlay_frame(
             block = block.title(Line::from(Span::styled(title.clone(), style.title)));
         }
 
-        frame.render_widget(block, layout.outer);
+        block.render(layout.outer, buf);
     }
 
     layout
@@ -304,7 +315,7 @@ fn compute_outer_rect(viewport: Rect, model: &OverlayModel) -> Rect {
     Rect::new(x as u16, y as u16, width, height)
 }
 
-fn paint_backdrop(buf: &mut ratatui::buffer::Buffer, viewport: Rect, overlay: Rect, style: Style) {
+fn paint_backdrop(buf: &mut Buffer, viewport: Rect, overlay: Rect, style: Style) {
     for y in viewport.y..rect_bottom(viewport) {
         for x in viewport.x..rect_right(viewport) {
             if !contains(overlay, x, y) {
@@ -314,7 +325,7 @@ fn paint_backdrop(buf: &mut ratatui::buffer::Buffer, viewport: Rect, overlay: Re
     }
 }
 
-fn paint_rect(buf: &mut ratatui::buffer::Buffer, area: Rect, style: Style) {
+fn paint_rect(buf: &mut Buffer, area: Rect, style: Style) {
     for y in area.y..rect_bottom(area) {
         for x in area.x..rect_right(area) {
             buf[(x, y)].set_style(style);
@@ -341,7 +352,7 @@ mod tests {
     use ratatui::backend::TestBackend;
     use ratatui::buffer::Buffer;
     use ratatui::text::Line;
-    use ratatui::widgets::Paragraph;
+    use ratatui::widgets::{Paragraph, Widget};
 
     #[test]
     fn centers_fixed_size_overlay() {
@@ -454,18 +465,59 @@ mod tests {
         assert_eq!(buffer[(0, 0)].symbol(), "x");
     }
 
+    #[test]
+    fn buffer_renderer_draws_chrome_without_frame() {
+        let viewport = Rect::new(0, 0, 20, 6);
+        let model = OverlayModel::default()
+            .with_width(OverlaySize::Fixed(10))
+            .with_height(OverlaySize::Fixed(4))
+            .with_clear(true)
+            .with_title(" Buffer ");
+        let style = OverlayStyle::default()
+            .with_border(Style::default().fg(Color::Red))
+            .with_fill(Style::default().bg(Color::Green));
+        let mut buffer = Buffer::empty(viewport);
+        paint_test_background(&mut buffer, viewport);
+
+        let layout = render_overlay_frame(&mut buffer, viewport, &model, &style);
+
+        assert_eq!(layout, compute_overlay_layout(viewport, &model));
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Red);
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].bg, Color::Green);
+        assert_eq!(buffer[(0, 0)].symbol(), "x");
+    }
+
+    #[test]
+    fn buffer_renderer_zero_viewport_is_noop() {
+        let viewport = Rect::new(0, 0, 0, 0);
+        let model = OverlayModel::default().with_clear(true);
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 1, 1));
+
+        let layout = render_overlay_frame(&mut buffer, viewport, &model, &OverlayStyle::default());
+
+        assert_eq!(layout.outer, Rect::new(0, 0, 0, 0));
+        assert_eq!(buffer[(0, 0)].symbol(), " ");
+    }
+
     fn render_overlay(viewport: Rect, model: &OverlayModel, style: &OverlayStyle) -> Buffer {
         let backend = TestBackend::new(viewport.width.max(1), viewport.height.max(1));
         let mut terminal = Terminal::new(backend).unwrap();
         terminal
             .draw(|frame| {
                 let area = frame.area();
-                let background =
-                    vec![Line::from("x".repeat(area.width as usize)); area.height as usize];
+                let background = test_background(area);
                 frame.render_widget(Paragraph::new(background), area);
                 overlay_frame(frame, viewport, model, style);
             })
             .unwrap();
         terminal.backend().buffer().clone()
+    }
+
+    fn paint_test_background(buffer: &mut Buffer, area: Rect) {
+        Paragraph::new(test_background(area)).render(area, buffer);
+    }
+
+    fn test_background(area: Rect) -> Vec<Line<'static>> {
+        vec![Line::from("x".repeat(area.width as usize)); area.height as usize]
     }
 }

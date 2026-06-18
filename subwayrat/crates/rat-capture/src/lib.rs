@@ -1,11 +1,26 @@
 //! Quick capture overlay: transient popup for fast note/task entry.
 
+use rat_chrome::{OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, render_overlay_frame};
 use rat_editor::Editor;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, StatefulWidget, Widget};
+use ratatui::widgets::StatefulWidget;
+
+const DEFAULT_CAPTURE_WIDTH_RATIO: f32 = 0.6;
+const DEFAULT_CAPTURE_HEIGHT_RATIO: f32 = 0.5;
+const TEMPLATE_SELECT_TITLE: &str = " Select Template ";
+const CAPTURE_TITLE: &str = " Capture ";
+const TITLE_LABEL: &str = "Title:";
+const BODY_LABEL: &str = "Body:";
+const INPUT_LEADING_SPACE: &str = " ";
+const TEMPLATE_ROW_PREFIX: &str = "  ";
+const TEMPLATE_ICON_SUFFIX: &str = " ";
+const TITLE_LABEL_ROW: u16 = 0;
+const TITLE_INPUT_ROW: u16 = 1;
+const BODY_LABEL_ROW: u16 = 3;
+const BODY_FIRST_ROW: u16 = 4;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -236,8 +251,8 @@ impl CaptureOverlay {
     pub fn new(style: CaptureStyle) -> Self {
         Self {
             style,
-            width_pct: 0.6,
-            height_pct: 0.5,
+            width_pct: DEFAULT_CAPTURE_WIDTH_RATIO,
+            height_pct: DEFAULT_CAPTURE_HEIGHT_RATIO,
         }
     }
 }
@@ -250,104 +265,211 @@ impl StatefulWidget for CaptureOverlay {
             return;
         }
 
-        let w = (area.width as f32 * self.width_pct) as u16;
-        let h = (area.height as f32 * self.height_pct) as u16;
-        let x = area.x + (area.width.saturating_sub(w)) / 2;
-        let y = area.y + (area.height.saturating_sub(h)) / 2;
-        let popup = Rect::new(x, y, w.min(area.width), h.min(area.height));
+        let title = capture_overlay_title(state.phase);
+        let model = capture_overlay_model(area, self.width_pct, self.height_pct, title);
+        let style = capture_overlay_style(&self.style);
+        let layout = render_overlay_frame(buf, area, &model, &style);
+        let inner = layout.inner;
 
-        Clear.render(popup, buf);
-
-        let title = match state.phase {
-            Phase::TemplateSelect => " Select Template ",
-            Phase::Editing => " Capture ",
-            Phase::Closed => "",
-        };
-
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_style(self.style.border)
-            .title(title);
-        let inner = block.inner(popup);
-        block.render(popup, buf);
+        if inner.width == 0 || inner.height == 0 {
+            return;
+        }
 
         match state.phase {
-            Phase::TemplateSelect => {
-                for (i, tmpl) in state.templates.iter().enumerate() {
-                    let row = inner.y + i as u16;
-                    if row >= inner.y + inner.height {
-                        break;
-                    }
-                    let is_sel = i == state.template_idx;
-                    let sty = if is_sel {
-                        self.style.template_selected
-                    } else {
-                        self.style.template_normal
-                    };
-                    if is_sel {
-                        for cx in inner.x..inner.x + inner.width {
-                            buf[(cx, row)].set_style(sty);
-                        }
-                    }
-                    let icon = tmpl.icon.map(|c| format!("{} ", c)).unwrap_or_default();
-                    let line = Line::from(Span::styled(format!("  {}{}", icon, tmpl.name), sty));
-                    buf.set_line(inner.x, row, &line, inner.width);
-                }
-            }
-            Phase::Editing => {
-                // Title label + input
-                let label = Line::from(Span::styled("Title:", self.style.label));
-                buf.set_line(inner.x, inner.y, &label, inner.width);
-
-                let title_sty = if state.edit_focus == EditFocus::Title {
-                    self.style.input_focused
-                } else {
-                    self.style.input
-                };
-                let title_line = Line::from(Span::styled(format!(" {}", state.title), title_sty));
-                buf.set_line(inner.x, inner.y + 1, &title_line, inner.width);
-
-                // Body
-                if state
-                    .selected_template()
-                    .map(|t| t.include_body)
-                    .unwrap_or(true)
-                {
-                    let body_label = Line::from(Span::styled("Body:", self.style.label));
-                    buf.set_line(inner.x, inner.y + 3, &body_label, inner.width);
-
-                    let body_sty = if state.edit_focus == EditFocus::Body {
-                        self.style.input_focused
-                    } else {
-                        self.style.input
-                    };
-                    for (i, line) in state.body_editor.content().iter().enumerate() {
-                        let row = inner.y + 4 + i as u16;
-                        if row >= inner.y + inner.height {
-                            break;
-                        }
-                        buf.set_line(
-                            inner.x,
-                            row,
-                            &Line::from(Span::styled(format!(" {}", line), body_sty)),
-                            inner.width,
-                        );
-                    }
-                }
-            }
+            Phase::TemplateSelect => render_template_select(
+                buf,
+                inner,
+                &self.style,
+                &state.templates,
+                state.template_idx,
+            ),
+            Phase::Editing => render_editing(buf, inner, &self.style, state),
             Phase::Closed => {}
         }
     }
+}
+
+fn capture_overlay_title(phase: Phase) -> &'static str {
+    match phase {
+        Phase::TemplateSelect => TEMPLATE_SELECT_TITLE,
+        Phase::Editing => CAPTURE_TITLE,
+        Phase::Closed => "",
+    }
+}
+
+fn capture_overlay_model(
+    area: Rect,
+    width_ratio: f32,
+    height_ratio: f32,
+    title: impl Into<String>,
+) -> OverlayModel {
+    OverlayModel::default()
+        .with_anchor(OverlayAnchor::Center)
+        .with_width(OverlaySize::Fixed(capture_axis_size(
+            area.width,
+            width_ratio,
+        )))
+        .with_height(OverlaySize::Fixed(capture_axis_size(
+            area.height,
+            height_ratio,
+        )))
+        .with_clear(true)
+        .with_title(title)
+}
+
+fn capture_axis_size(available: u16, ratio: f32) -> u16 {
+    if !ratio.is_finite() || ratio <= 0.0 {
+        return 0;
+    }
+
+    let scaled = available as f32 * ratio;
+    if scaled >= u16::MAX as f32 {
+        u16::MAX
+    } else {
+        scaled as u16
+    }
+}
+
+fn capture_overlay_style(style: &CaptureStyle) -> OverlayStyle {
+    OverlayStyle::default()
+        .with_border(style.border)
+        .with_title(style.title_bar)
+        .with_fill(Style::default())
+}
+
+fn render_template_select(
+    buf: &mut Buffer,
+    area: Rect,
+    style: &CaptureStyle,
+    templates: &[CaptureTemplate],
+    selected_index: usize,
+) {
+    for (index, template) in templates.iter().enumerate() {
+        let row_offset = usize_to_u16_saturating(index);
+        if row_offset >= area.height {
+            break;
+        }
+
+        let row = area.y.saturating_add(row_offset);
+        let is_selected = index == selected_index;
+        let row_style = if is_selected {
+            style.template_selected
+        } else {
+            style.template_normal
+        };
+
+        if is_selected {
+            paint_row(buf, area, row, row_style);
+        }
+
+        let line = template_line(template, row_style);
+        buf.set_line(area.x, row, &line, area.width);
+    }
+}
+
+fn render_editing(buf: &mut Buffer, area: Rect, style: &CaptureStyle, state: &CaptureState) {
+    let label = Line::from(Span::styled(TITLE_LABEL, style.label));
+    write_line_if_visible(buf, area, TITLE_LABEL_ROW, label);
+
+    let title_style = focused_style(
+        state.edit_focus == EditFocus::Title,
+        style.input,
+        style.input_focused,
+    );
+    let title_line = Line::from(Span::styled(
+        format!("{INPUT_LEADING_SPACE}{}", state.title),
+        title_style,
+    ));
+    write_line_if_visible(buf, area, TITLE_INPUT_ROW, title_line);
+
+    if !state
+        .selected_template()
+        .map(|template| template.include_body)
+        .unwrap_or(true)
+    {
+        return;
+    }
+
+    let body_label = Line::from(Span::styled(BODY_LABEL, style.label));
+    write_line_if_visible(buf, area, BODY_LABEL_ROW, body_label);
+
+    let body_style = focused_style(
+        state.edit_focus == EditFocus::Body,
+        style.input,
+        style.input_focused,
+    );
+    for (index, line) in state.body_editor.content().iter().enumerate() {
+        let row_offset = BODY_FIRST_ROW.saturating_add(usize_to_u16_saturating(index));
+        let body_line = Line::from(Span::styled(
+            format!("{INPUT_LEADING_SPACE}{line}"),
+            body_style,
+        ));
+        write_line_if_visible(buf, area, row_offset, body_line);
+    }
+}
+
+fn focused_style(is_focused: bool, normal: Style, focused: Style) -> Style {
+    if is_focused { focused } else { normal }
+}
+
+fn template_line(template: &CaptureTemplate, style: Style) -> Line<'static> {
+    let icon = template
+        .icon
+        .map(|icon| format!("{icon}{TEMPLATE_ICON_SUFFIX}"))
+        .unwrap_or_default();
+    Line::from(Span::styled(
+        format!("{TEMPLATE_ROW_PREFIX}{icon}{}", template.name),
+        style,
+    ))
+}
+
+fn paint_row(buf: &mut Buffer, area: Rect, row: u16, style: Style) {
+    for column in area.x..rect_right(area) {
+        buf[(column, row)].set_style(style);
+    }
+}
+
+fn write_line_if_visible(buf: &mut Buffer, area: Rect, row_offset: u16, line: Line<'_>) {
+    if area.width == 0 || row_offset >= area.height {
+        return;
+    }
+
+    let row = area.y.saturating_add(row_offset);
+    buf.set_line(area.x, row, &line, area.width);
+}
+
+fn usize_to_u16_saturating(value: usize) -> u16 {
+    value.min(usize::from(u16::MAX)) as u16
+}
+
+fn rect_right(rect: Rect) -> u16 {
+    rect.x.saturating_add(rect.width)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const VIEWPORT_WIDTH: u16 = 80;
+    const VIEWPORT_HEIGHT: u16 = 24;
+    const CONSTRAINED_WIDTH: u16 = 18;
+    const CONSTRAINED_HEIGHT: u16 = 8;
+    const TINY_VIEWPORT_WIDTH: u16 = 1;
+    const TINY_VIEWPORT_HEIGHT: u16 = 1;
+    const OVERSIZED_RATIO: f32 = 9.0;
+    const TEMPLATE_NAME_COLUMN_OFFSET: u16 = 2;
+    const TITLE_INPUT_COLUMN_OFFSET: u16 = 1;
+    const BACKGROUND_SYMBOL: &str = "x";
+    const FIRST_TEMPLATE_NAME: &str = "Note";
+    const SECOND_TEMPLATE_NAME: &str = "TODO";
+    const THIRD_TEMPLATE_NAME: &str = "Idea";
+    const DRAFT_TITLE: &str = "Draft";
+    const DRAFT_BODY: &str = "body";
+
     #[test]
     fn single_template_skips_select() {
         let mut state = CaptureState::new();
-        state.open(vec![CaptureTemplate::new("Note")]);
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
         assert_eq!(state.phase, Phase::Editing);
     }
 
@@ -355,8 +477,8 @@ mod tests {
     fn multiple_templates_shows_select() {
         let mut state = CaptureState::new();
         state.open(vec![
-            CaptureTemplate::new("Note"),
-            CaptureTemplate::new("TODO"),
+            CaptureTemplate::new(FIRST_TEMPLATE_NAME),
+            CaptureTemplate::new(SECOND_TEMPLATE_NAME),
         ]);
         assert_eq!(state.phase, Phase::TemplateSelect);
     }
@@ -364,7 +486,7 @@ mod tests {
     #[test]
     fn confirm_with_title() {
         let mut state = CaptureState::new();
-        state.open(vec![CaptureTemplate::new("Note")]);
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
         handle_action(&mut state, Action::TitleChar('H'));
         handle_action(&mut state, Action::TitleChar('i'));
         handle_action(&mut state, Action::Confirm);
@@ -376,7 +498,7 @@ mod tests {
     #[test]
     fn confirm_empty_title_rejected() {
         let mut state = CaptureState::new();
-        state.open(vec![CaptureTemplate::new("Note")]);
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
         handle_action(&mut state, Action::Confirm);
         assert_eq!(state.phase, Phase::Editing); // still open
         assert!(state.take_result().is_none());
@@ -385,9 +507,200 @@ mod tests {
     #[test]
     fn cancel_returns_none() {
         let mut state = CaptureState::new();
-        state.open(vec![CaptureTemplate::new("Note")]);
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
         handle_action(&mut state, Action::Cancel);
         assert_eq!(state.phase, Phase::Closed);
         assert!(state.take_result().is_none());
+    }
+
+    #[test]
+    fn template_select_overlay_uses_chrome_and_renders_templates() {
+        let mut state = template_select_state();
+        let style = CaptureStyle::default();
+        let expected_selected_bg = style.template_selected.bg.unwrap();
+        let buffer = render_capture(&mut state, viewport(), style);
+        let layout = capture_layout(viewport(), Phase::TemplateSelect);
+
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Cyan);
+        assert_eq!(
+            buffer[(layout.inner.x + TEMPLATE_NAME_COLUMN_OFFSET, layout.inner.y)].symbol(),
+            "N"
+        );
+        assert_eq!(
+            buffer[(layout.inner.x, layout.inner.y)].bg,
+            expected_selected_bg
+        );
+    }
+
+    #[test]
+    fn editing_overlay_renders_title_and_body_inside_chrome() {
+        let mut state = CaptureState::new();
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
+        for character in DRAFT_TITLE.chars() {
+            handle_action(&mut state, Action::TitleChar(character));
+        }
+        for character in DRAFT_BODY.chars() {
+            handle_action(&mut state, Action::BodyChar(character));
+        }
+
+        let buffer = render_capture(&mut state, viewport(), CaptureStyle::default());
+        let layout = capture_layout(viewport(), Phase::Editing);
+
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "T");
+        assert_eq!(
+            buffer[(
+                layout.inner.x + TITLE_INPUT_COLUMN_OFFSET,
+                layout.inner.y + TITLE_INPUT_ROW
+            )]
+                .symbol(),
+            "D"
+        );
+        assert_eq!(
+            buffer[(
+                layout.inner.x + TITLE_INPUT_COLUMN_OFFSET,
+                layout.inner.y + BODY_FIRST_ROW
+            )]
+                .symbol(),
+            "b"
+        );
+    }
+
+    #[test]
+    fn closed_overlay_is_noop() {
+        let mut state = CaptureState::new();
+        let area = viewport();
+        let expected = background_buffer(area);
+        let mut actual = expected.clone();
+
+        StatefulWidget::render(
+            CaptureOverlay::new(CaptureStyle::default()),
+            area,
+            &mut actual,
+            &mut state,
+        );
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn empty_template_list_renders_chrome_without_content() {
+        let mut state = CaptureState::new();
+        state.open(Vec::new());
+
+        let buffer = render_capture(&mut state, viewport(), CaptureStyle::default());
+        let layout = capture_layout(viewport(), Phase::TemplateSelect);
+
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Cyan);
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), " ");
+    }
+
+    #[test]
+    fn themed_capture_overlay_applies_custom_chrome_and_selection() {
+        let custom_selected_bg = Color::Blue;
+        let style = CaptureStyle {
+            border: Style::default().fg(Color::Green),
+            title_bar: Style::default().fg(Color::Green),
+            template_selected: Style::default().bg(custom_selected_bg),
+            ..CaptureStyle::default()
+        };
+        let mut state = template_select_state();
+
+        let buffer = render_capture(&mut state, viewport(), style);
+        let layout = capture_layout(viewport(), Phase::TemplateSelect);
+
+        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Green);
+        assert_eq!(
+            buffer[(layout.inner.x, layout.inner.y)].bg,
+            custom_selected_bg
+        );
+    }
+
+    #[test]
+    fn constrained_overlay_clamps_to_viewport() {
+        let area = Rect::new(0, 0, CONSTRAINED_WIDTH, CONSTRAINED_HEIGHT);
+        let model = capture_overlay_model(area, OVERSIZED_RATIO, OVERSIZED_RATIO, CAPTURE_TITLE);
+        let layout = rat_chrome::compute_overlay_layout(area, &model);
+
+        assert_eq!(layout.outer, area);
+    }
+
+    #[test]
+    fn tiny_viewport_does_not_panic() {
+        let mut state = CaptureState::new();
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
+        let area = tiny_viewport();
+
+        let buffer = render_capture(&mut state, area, CaptureStyle::default());
+
+        assert_eq!(buffer.area, area);
+    }
+
+    #[test]
+    fn overflowing_template_rows_are_clipped() {
+        let mut state = CaptureState::new();
+        state.open(vec![
+            CaptureTemplate::new(FIRST_TEMPLATE_NAME),
+            CaptureTemplate::new(SECOND_TEMPLATE_NAME),
+            CaptureTemplate::new(THIRD_TEMPLATE_NAME),
+        ]);
+        let area = Rect::new(0, 0, CONSTRAINED_WIDTH, CONSTRAINED_HEIGHT);
+        let layout = capture_layout(area, Phase::TemplateSelect);
+
+        let buffer = render_capture(&mut state, area, CaptureStyle::default());
+
+        assert_eq!(
+            buffer[(layout.inner.x + TEMPLATE_NAME_COLUMN_OFFSET, layout.inner.y)].symbol(),
+            "N"
+        );
+        assert!(layout.inner.height < state.templates.len() as u16);
+    }
+
+    fn template_select_state() -> CaptureState {
+        let mut state = CaptureState::new();
+        state.open(vec![
+            CaptureTemplate::new(FIRST_TEMPLATE_NAME),
+            CaptureTemplate::new(SECOND_TEMPLATE_NAME),
+        ]);
+        state
+    }
+
+    fn render_capture(state: &mut CaptureState, area: Rect, style: CaptureStyle) -> Buffer {
+        let mut buffer = background_buffer(area);
+        StatefulWidget::render(CaptureOverlay::new(style), area, &mut buffer, state);
+        buffer
+    }
+
+    fn background_buffer(area: Rect) -> Buffer {
+        let mut buffer = Buffer::empty(area);
+        for row in area.y..rect_bottom(area) {
+            for column in area.x..rect_right(area) {
+                buffer[(column, row)].set_symbol(BACKGROUND_SYMBOL);
+            }
+        }
+        buffer
+    }
+
+    fn capture_layout(area: Rect, phase: Phase) -> rat_chrome::OverlayLayout {
+        rat_chrome::compute_overlay_layout(
+            area,
+            &capture_overlay_model(
+                area,
+                DEFAULT_CAPTURE_WIDTH_RATIO,
+                DEFAULT_CAPTURE_HEIGHT_RATIO,
+                capture_overlay_title(phase),
+            ),
+        )
+    }
+
+    fn viewport() -> Rect {
+        Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+    }
+
+    fn tiny_viewport() -> Rect {
+        Rect::new(0, 0, TINY_VIEWPORT_WIDTH, TINY_VIEWPORT_HEIGHT)
+    }
+
+    fn rect_bottom(rect: Rect) -> u16 {
+        rect.y.saturating_add(rect.height)
     }
 }
