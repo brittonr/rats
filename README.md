@@ -35,7 +35,7 @@ pre-commit run octet --all-files
 bash ./tools/pre-commit-octet.sh
 ```
 
-Quality-drain evidence is recorded in `docs/workspace-validation.md` with package slice, baseline findings, positive/negative checks, post-change command results, and remaining blockers. Popup overlay migration inventory and regression matrix evidence is recorded in `docs/popup-overlay-migration.md`. Rat showcase shell modularization evidence is recorded in `docs/rat-showcase-shell.md`.
+Quality-drain evidence is recorded in `docs/workspace-validation.md` with package slice, baseline findings, positive/negative checks, post-change command results, and remaining blockers. Popup overlay migration inventory and regression matrix evidence is recorded in `docs/popup-overlay-migration.md`. Rat showcase shell modularization evidence is recorded in `docs/rat-showcase-shell.md`. Shared docking core convergence evidence is recorded in `docs/docking-shared-core.md`.
 
 Validation note: the root wrapper uses a rustc-wrapper-free target directory and clears inherited rustc wrapper settings before package checks, which avoids the devshell sccache artifact issue that previously blocked `rat-showcase`. It still treats any `extern location ... does not exist` diagnostic as a failed check instead of silently passing. See `docs/workspace-validation.md` for current details.
 

@@ -20,6 +20,7 @@ pub mod layout;
 pub mod panels;
 pub mod position;
 pub mod presets;
+pub mod shared_core;
 pub mod zones;
 
 // Re-export commonly used types for convenience
@@ -35,4 +36,14 @@ pub use position::DockPosition;
 pub use position::DockSize;
 // Re-export preset system types
 pub use presets::{LayoutBuilder, LayoutPreset, PresetError, PresetMetadata, PresetRegistry};
+pub use shared_core::LEGACY_DOCKING_SCHEMA_VERSION;
+pub use shared_core::LegacyDockingSnapshot;
+pub use shared_core::SharedDockAdapter;
+pub use shared_core::SharedDockDiagnostic;
+pub use shared_core::SharedDockDiagnosticCode;
+pub use shared_core::SharedDockIntent;
+pub use shared_core::SharedDockOutcome;
+pub use shared_core::apply_shared_intents;
+pub use shared_core::restore_legacy_snapshot;
+pub use shared_core::supported_preset_ids;
 pub use zones::DockZone;
