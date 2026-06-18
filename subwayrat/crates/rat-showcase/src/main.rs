@@ -11,6 +11,8 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod tab_shell;
+
 use crossterm::event::{
     self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyModifiers, MouseButton,
     MouseEventKind,
@@ -85,25 +87,6 @@ use rat_outline::{
 
 // ── Demo tabs ────────────────────────────────────────────────────────────────
 
-const TABS: &[&str] = &[
-    "Widgets",
-    "Inputs",
-    "Table",
-    "Spreadsheet",
-    "Markdown",
-    "Editor",
-    "Dialogs",
-    "Tree",
-    "Tiler",
-    "Outline",
-    "Agenda",
-    "DatePick",
-    "Misc",
-    "Parity",
-    "Terminal IDE",
-    "Chrome",
-];
-
 const LOADER_PRESETS: &[SpinnerPreset] = &[
     SpinnerPreset::Dots,
     SpinnerPreset::Line,
@@ -123,12 +106,9 @@ const PARITY_TAB_TITLE: &str = "Fixture Parity";
 const PARITY_STATUS_OK: &str = "valid";
 const PARITY_STATUS_ISSUES: &str = "diagnostics";
 
-const LAST_TAB_OFFSET: usize = 1;
-const TERMINAL_IDE_TAB_OFFSET_FROM_END: usize = 2;
-const PARITY_TAB_OFFSET_FROM_END: usize = 3;
-const CHROME_TAB_INDEX: usize = TABS.len() - LAST_TAB_OFFSET;
-const TERMINAL_IDE_TAB_INDEX: usize = TABS.len() - TERMINAL_IDE_TAB_OFFSET_FROM_END;
-const PARITY_TAB_INDEX: usize = TABS.len() - PARITY_TAB_OFFSET_FROM_END;
+const CHROME_TAB_INDEX: usize = tab_shell::CHROME_TAB_INDEX;
+const TERMINAL_IDE_TAB_INDEX: usize = tab_shell::TERMINAL_IDE_TAB_INDEX;
+const PARITY_TAB_INDEX: usize = tab_shell::PARITY_TAB_INDEX;
 const CHROME_HEADER_HEIGHT: u16 = 3;
 const CHROME_TOP_ROW_HEIGHT: u16 = 10;
 const CHROME_MIDDLE_ROW_HEIGHT: u16 = 9;
@@ -1159,7 +1139,7 @@ impl App {
         let time_state = TimeInputState::new(14, 30);
 
         Self {
-            tab_bar: TabBar::new(TABS.to_vec())
+            tab_bar: TabBar::new(tab_shell::tab_labels())
                 .with_active_style(
                     Style::default()
                         .fg(Color::Rgb(100, 149, 237))
@@ -1264,29 +1244,11 @@ impl App {
     }
 
     fn focusable_count(&self) -> usize {
-        match self.tab_bar.active_index() {
-            0 => 4,  // slider, loader, scrollable list, grid
-            1 => 2,  // text input, select list
-            2 => 1,  // data table
-            3 => 1,  // spreadsheet
-            4 => 0,  // markdown (read-only)
-            5 => 1,  // editor
-            6 => 3,  // confirm, input dialog, tree view
-            7 => 1,  // rat-tree
-            8 => 0,  // tiler (has own nav)
-            9 => 1,  // outline
-            10 => 1, // agenda
-            11 => 2, // datepicker (calendar, time)
-            12 => 0, // misc (read-only)
-            PARITY_TAB_INDEX => 0,
-            TERMINAL_IDE_TAB_INDEX => TERMINAL_IDE_PANEL_COUNT,
-            CHROME_TAB_INDEX => 0, // chrome (read-only)
-            _ => 0,
-        }
+        tab_shell::focusable_count(self.tab_bar.active_index())
     }
 
     fn switch_tab(&mut self, idx: usize) {
-        if idx < self.tab_bar.len() {
+        if let Some(idx) = tab_shell::valid_tab_index(idx) {
             while self.tab_bar.active_index() != idx {
                 self.tab_bar.select_next();
             }
@@ -1359,22 +1321,22 @@ impl App {
     }
 
     fn handle_tab_key(&mut self, code: KeyCode, modifiers: KeyModifiers) {
-        match self.tab_bar.active_index() {
-            0 => self.handle_widgets_key(code),
-            1 => self.handle_inputs_key(code),
-            2 => self.handle_table_key(code),
-            3 => self.handle_sheet_key(code, modifiers),
-            5 => self.handle_editor_key(code),
-            6 => self.handle_dialogs_key(code),
-            7 => self.handle_tree_key(code, modifiers),
-            8 => self.handle_tiler_key(code),
-            9 => self.handle_outline_key(code),
-            10 => self.handle_agenda_key(code),
-            11 => self.handle_datepicker_key(code),
-            TERMINAL_IDE_TAB_INDEX => {
+        match tab_shell::key_route_for_index(self.tab_bar.active_index()) {
+            tab_shell::TabKeyRoute::Widgets => self.handle_widgets_key(code),
+            tab_shell::TabKeyRoute::Inputs => self.handle_inputs_key(code),
+            tab_shell::TabKeyRoute::Table => self.handle_table_key(code),
+            tab_shell::TabKeyRoute::Spreadsheet => self.handle_sheet_key(code, modifiers),
+            tab_shell::TabKeyRoute::Editor => self.handle_editor_key(code),
+            tab_shell::TabKeyRoute::Dialogs => self.handle_dialogs_key(code),
+            tab_shell::TabKeyRoute::Tree => self.handle_tree_key(code, modifiers),
+            tab_shell::TabKeyRoute::Tiler => self.handle_tiler_key(code),
+            tab_shell::TabKeyRoute::Outline => self.handle_outline_key(code),
+            tab_shell::TabKeyRoute::Agenda => self.handle_agenda_key(code),
+            tab_shell::TabKeyRoute::DatePicker => self.handle_datepicker_key(code),
+            tab_shell::TabKeyRoute::TerminalIde => {
                 self.handle_terminal_ide_key(code, modifiers);
             }
-            _ => {}
+            tab_shell::TabKeyRoute::Noop => {}
         }
     }
 
@@ -4394,6 +4356,12 @@ fn print_usage() {
 fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
     let mut app = App::new();
     init_tiler(&mut app);
+    let _export_contributors = tab_shell::export_contributors();
+    debug_assert_eq!(tab_shell::export_diagnostic(PARITY_TAB_INDEX), None);
+    debug_assert_eq!(
+        tab_shell::export_diagnostic(tab_shell::WIDGETS_TAB_INDEX),
+        Some(tab_shell::ExportDiagnostic::NoExportContributor)
+    );
     let typst = render_to_typst_with(
         SHOWCASE_EXPORT_WIDTH,
         SHOWCASE_EXPORT_HEIGHT,
