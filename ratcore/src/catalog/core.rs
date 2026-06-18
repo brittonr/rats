@@ -27,6 +27,8 @@ pub use validation::{
 
 mod model;
 pub use model::*;
+mod cases;
+pub use cases::*;
 
 #[cfg(test)]
 #[path = "tests.rs"]
