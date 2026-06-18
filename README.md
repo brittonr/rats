@@ -13,10 +13,13 @@ The root `Cargo.toml` is the unified Cargo workspace entrypoint. The old per-pro
 The root workspace is the normal validation entrypoint. When host `cargo` is unavailable, use the root-owned wrapper; it selects the working Nix devshell for each focused package check and fails explicitly for unsupported labels.
 
 ```bash
+./tools/check-workspace.sh metadata
 ./tools/check-workspace.sh ratcore
+./tools/check-workspace.sh ratcore-format
 ./tools/check-workspace.sh met-showcase
 ./tools/check-workspace.sh rat-showcase
 ./tools/check-workspace.sh hygiene
+./tools/check-workspace.sh quality
 ./tools/check-workspace.sh all
 ```
 
