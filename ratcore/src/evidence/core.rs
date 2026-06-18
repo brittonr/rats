@@ -1,10 +1,7 @@
 //! Renderer-neutral interaction replay scripts and deterministic runner.
 //!
-//! The replay core operates on logical events and small adapter traits instead
-//! of terminal, browser, or application-specific event structs. Renderer crates
-//! can translate their input events into [`ReplayEvent`] values, then use a
-//! [`ReplayTarget`] implementation to exercise pure model transitions.
-
+//! Renderer crates translate input events into [`ReplayEvent`] values and drive
+//! model transitions through [`ReplayTarget`] implementations.
 const EVENT_KIND_KEY: &str = "key";
 const EVENT_KIND_MOUSE: &str = "mouse";
 const EVENT_KIND_RESIZE: &str = "resize";

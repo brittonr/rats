@@ -1,6 +1,7 @@
 use super::*;
 
 const FIXTURE_ID: &str = "dialog.basic";
+const EXPECTED_PARITY_REJECTION_ISSUES: usize = 6;
 
 #[test]
 fn valid_shared_fixture_reports_shared_coverage() {
@@ -97,6 +98,7 @@ fn parity_baseline_rejects_stale_unknown_and_unreasoned_rows() {
     );
 
     assert!(!outcome.is_valid());
+    assert!(outcome.issues.len() >= EXPECTED_PARITY_REJECTION_ISSUES);
     assert_issue_in(&outcome.issues, FixtureIssueCode::ParityDuplicateRow);
     assert_issue_in(&outcome.issues, FixtureIssueCode::ParityMissingRenderer);
     assert_issue_in(

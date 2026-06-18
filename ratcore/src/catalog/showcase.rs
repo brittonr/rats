@@ -58,10 +58,18 @@ impl FixtureParitySummary {
 
 /// Builds the built-in showcase fixtures used by parity showcase surfaces.
 #[must_use]
-pub fn built_in_showcase_fixtures() -> Vec<ShowcaseFixture> {
+pub fn built_in_fixtures() -> Vec<ShowcaseFixture> {
     vec![
-        shared_fixture(FIXTURE_DIALOG_BASIC, FAMILY_DIALOG, "Basic dialog"),
-        shared_fixture(FIXTURE_CHROME_SHELL, FAMILY_CHROME, "Chrome shell"),
+        shared_fixture(SharedFixtureSpec {
+            id: FIXTURE_DIALOG_BASIC,
+            family: FAMILY_DIALOG,
+            title: "Basic dialog",
+        }),
+        shared_fixture(SharedFixtureSpec {
+            id: FIXTURE_CHROME_SHELL,
+            family: FAMILY_CHROME,
+            title: "Chrome shell",
+        }),
         ShowcaseFixture::new(
             FIXTURE_KNOWLEDGE_WORKFLOW,
             FAMILY_KNOWLEDGE,
@@ -74,7 +82,11 @@ pub fn built_in_showcase_fixtures() -> Vec<ShowcaseFixture> {
             ShowcaseRenderer::Meteorite,
             REASON_METEORITE_KNOWLEDGE_PENDING,
         )),
-        shared_fixture(FIXTURE_THEME_TOKENS, FAMILY_THEME, "Theme tokens"),
+        shared_fixture(SharedFixtureSpec {
+            id: FIXTURE_THEME_TOKENS,
+            family: FAMILY_THEME,
+            title: "Theme tokens",
+        }),
     ]
 }
 
@@ -82,8 +94,16 @@ pub fn built_in_showcase_fixtures() -> Vec<ShowcaseFixture> {
 #[must_use]
 pub fn built_in_fixture_parity_rows() -> Vec<FixtureParityRow> {
     vec![
-        shared_parity_row(FIXTURE_DIALOG_BASIC, FAMILY_DIALOG, DOC_DIALOG_BASIC),
-        shared_parity_row(FIXTURE_CHROME_SHELL, FAMILY_CHROME, DOC_CHROME_SHELL),
+        shared_parity_row(SharedParitySpec {
+            id: FIXTURE_DIALOG_BASIC,
+            family: FAMILY_DIALOG,
+            documentation_target: DOC_DIALOG_BASIC,
+        }),
+        shared_parity_row(SharedParitySpec {
+            id: FIXTURE_CHROME_SHELL,
+            family: FAMILY_CHROME,
+            documentation_target: DOC_CHROME_SHELL,
+        }),
         FixtureParityRow::new(
             FIXTURE_KNOWLEDGE_WORKFLOW,
             FAMILY_KNOWLEDGE,
@@ -97,7 +117,11 @@ pub fn built_in_fixture_parity_rows() -> Vec<FixtureParityRow> {
             ShowcaseRenderer::Meteorite,
             REASON_METEORITE_KNOWLEDGE_PENDING,
         )),
-        shared_parity_row(FIXTURE_THEME_TOKENS, FAMILY_THEME, DOC_THEME_TOKENS),
+        shared_parity_row(SharedParitySpec {
+            id: FIXTURE_THEME_TOKENS,
+            family: FAMILY_THEME,
+            documentation_target: DOC_THEME_TOKENS,
+        }),
     ]
 }
 
@@ -107,8 +131,8 @@ pub fn build_fixture_parity_summary(
     rows: &[FixtureParityRow],
     fixtures: &[ShowcaseFixture],
 ) -> FixtureParitySummary {
-    let report = validate_fixture_parity_baseline(rows, fixtures);
-    let mut summary_rows = report
+    let parity_status = validate_fixture_parity_baseline(rows, fixtures);
+    let mut summary_rows = parity_status
         .rows
         .iter()
         .map(summary_row)
@@ -116,29 +140,38 @@ pub fn build_fixture_parity_summary(
     summary_rows.sort_by(|left, right| left.fixture_id.cmp(&right.fixture_id));
     FixtureParitySummary {
         rows: summary_rows,
-        issues: report.issues,
+        issues: parity_status.issues,
     }
 }
 
 /// Builds the built-in parity summary used by showcase renderers.
 #[must_use]
 pub fn built_in_fixture_parity_summary() -> FixtureParitySummary {
-    build_fixture_parity_summary(
-        &built_in_fixture_parity_rows(),
-        &built_in_showcase_fixtures(),
-    )
+    build_fixture_parity_summary(&built_in_fixture_parity_rows(), &built_in_fixtures())
 }
 
-fn shared_fixture(id: &str, family: &str, title: &str) -> ShowcaseFixture {
-    ShowcaseFixture::new(id, family, title)
+struct SharedFixtureSpec {
+    id: &'static str,
+    family: &'static str,
+    title: &'static str,
+}
+
+fn shared_fixture(spec: SharedFixtureSpec) -> ShowcaseFixture {
+    ShowcaseFixture::new(spec.id, spec.family, spec.title)
         .with_state(FixtureState::new("default", "Default"))
         .with_control(FixtureControl::new("inspect", "Inspect fixture evidence"))
         .with_renderer(RendererSupport::supported(ShowcaseRenderer::Subwayrat))
         .with_renderer(RendererSupport::supported(ShowcaseRenderer::Meteorite))
 }
 
-fn shared_parity_row(id: &str, family: &str, documentation_target: &str) -> FixtureParityRow {
-    FixtureParityRow::new(id, family, documentation_target)
+struct SharedParitySpec {
+    id: &'static str,
+    family: &'static str,
+    documentation_target: &'static str,
+}
+
+fn shared_parity_row(spec: SharedParitySpec) -> FixtureParityRow {
+    FixtureParityRow::new(spec.id, spec.family, spec.documentation_target)
         .with_renderer(FixtureParityRenderer::supported(
             ShowcaseRenderer::Subwayrat,
             FixtureParityEvidenceStatus::Complete,
@@ -183,9 +216,9 @@ fn renderer_summary(row: &FixtureParityRow, renderer: ShowcaseRenderer) -> Strin
 }
 
 fn parity_status(row: &FixtureParityRow) -> &'static str {
-    let subwayrat = renderer_supported(row, ShowcaseRenderer::Subwayrat);
-    let meteorite = renderer_supported(row, ShowcaseRenderer::Meteorite);
-    match (subwayrat, meteorite) {
+    let has_subwayrat_renderer = renderer_supported(row, ShowcaseRenderer::Subwayrat);
+    let has_meteorite_renderer = renderer_supported(row, ShowcaseRenderer::Meteorite);
+    match (has_subwayrat_renderer, has_meteorite_renderer) {
         (true, true) => STATUS_SHARED,
         (true, false) => STATUS_TUI_ONLY,
         (false, true) => STATUS_METEORITE_ONLY,
@@ -208,84 +241,5 @@ fn evidence_status(status: FixtureParityEvidenceStatus) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn built_in_summary_contains_shared_rows_and_evidence() {
-        let summary = built_in_fixture_parity_summary();
-
-        assert!(summary.is_valid());
-        assert!(
-            summary
-                .rows
-                .iter()
-                .any(|row| row.fixture_id == FIXTURE_DIALOG_BASIC
-                    && row.status == STATUS_SHARED
-                    && row.subwayrat.contains(STATUS_EVIDENCE_COMPLETE)
-                    && row.meteorite.contains(STATUS_EVIDENCE_COMPLETE))
-        );
-        assert!(
-            summary
-                .rows
-                .iter()
-                .any(|row| row.fixture_id == FIXTURE_CHROME_SHELL
-                    && row.subwayrat.contains(STATUS_EVIDENCE_COMPLETE)
-                    && row.meteorite.contains(STATUS_EVIDENCE_COMPLETE))
-        );
-    }
-
-    #[test]
-    fn built_in_summary_reports_tui_only_gap_reason() {
-        let summary = built_in_fixture_parity_summary();
-        let knowledge = summary
-            .rows
-            .iter()
-            .find(|row| row.fixture_id == FIXTURE_KNOWLEDGE_WORKFLOW)
-            .expect("knowledge fixture is present");
-
-        assert_eq!(knowledge.status, STATUS_TUI_ONLY);
-        assert!(
-            knowledge
-                .meteorite
-                .contains(REASON_METEORITE_KNOWLEDGE_PENDING)
-        );
-    }
-
-    #[test]
-    fn invalid_summary_returns_diagnostics() {
-        let invalid_rows = vec![
-            FixtureParityRow::new("missing.fixture", FAMILY_DIALOG, "").with_renderer(
-                FixtureParityRenderer::unsupported(ShowcaseRenderer::Subwayrat, ""),
-            ),
-        ];
-
-        let summary = build_fixture_parity_summary(&invalid_rows, &built_in_showcase_fixtures());
-
-        assert!(!summary.is_valid());
-        assert!(
-            summary
-                .rows
-                .iter()
-                .any(|row| row.fixture_id == "missing.fixture")
-        );
-        assert!(
-            summary
-                .issues
-                .iter()
-                .any(|issue| issue.code == FixtureIssueCode::ParityUnknownFixture)
-        );
-        assert!(
-            summary
-                .issues
-                .iter()
-                .any(|issue| issue.code == FixtureIssueCode::ParityMissingRenderer)
-        );
-        assert!(
-            summary
-                .issues
-                .iter()
-                .any(|issue| issue.code == FixtureIssueCode::ParityMissingUnsupportedReason)
-        );
-    }
-}
+#[path = "showcase/tests.rs"]
+mod tests;

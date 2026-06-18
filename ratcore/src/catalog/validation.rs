@@ -4,7 +4,10 @@ use super::*;
 #[must_use]
 pub fn validate_showcase_fixtures(fixtures: &[ShowcaseFixture]) -> FixtureSetReport {
     let issues = fixture_issues(fixtures);
-    let mut coverage = fixtures.iter().map(coverage_entry).collect::<Vec<_>>();
+    let mut coverage = fixtures
+        .iter()
+        .map(super::metrics::coverage_entry)
+        .collect::<Vec<_>>();
     coverage.sort_by(|left, right| left.fixture_id.cmp(&right.fixture_id));
     FixtureSetReport { issues, coverage }
 }
@@ -35,18 +38,20 @@ pub fn validate_fixture_parity_baseline(
     rows: &[FixtureParityRow],
     fixtures: &[ShowcaseFixture],
 ) -> FixtureParityReport {
-    let fixture_report = validate_showcase_fixtures(fixtures);
+    let fixture_status = validate_showcase_fixtures(fixtures);
     let fixture_map = fixtures
         .iter()
         .map(|fixture| (fixture.id.as_str(), fixture))
         .collect::<std::collections::BTreeMap<_, _>>();
-    let rejected_fixture_ids = fixture_report
+    let rejected_fixture_ids = fixture_status
         .issues
         .iter()
         .map(|issue| issue.subject.as_str())
         .collect::<std::collections::BTreeSet<_>>();
-    let mut issues = Vec::with_capacity(rows.len().saturating_add(fixture_report.issues.len()));
+    let mut issues = Vec::with_capacity(rows.len().saturating_add(fixture_status.issues.len()));
     let mut seen_rows = std::collections::BTreeSet::new();
+    debug_assert!(fixture_map.len() <= fixtures.len());
+    debug_assert!(issues.capacity() >= rows.len());
     for row in rows {
         if !seen_rows.insert(row.fixture_id.clone()) {
             issues.push(FixtureIssue::new(
@@ -163,6 +168,8 @@ fn parity_renderer_issues(row: &FixtureParityRow) -> Vec<FixtureIssue> {
 
 fn parity_staleness_issues(row: &FixtureParityRow, fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
     let mut issues = Vec::with_capacity(row.renderers.len().saturating_add(1));
+    debug_assert_eq!(row.fixture_id, fixture.id);
+    debug_assert!(issues.capacity() > row.renderers.len());
     if row.family != fixture.family {
         issues.push(FixtureIssue::new(
             FixtureIssueCode::ParityStaleCoverage,
@@ -276,51 +283,4 @@ fn renderer_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
         }
     }
     issues
-}
-
-fn coverage_entry(fixture: &ShowcaseFixture) -> FixtureCoverageEntry {
-    let renderer_entries = fixture
-        .renderers
-        .iter()
-        .map(|entry| (entry.renderer, entry))
-        .collect::<std::collections::BTreeMap<_, _>>();
-    let has_tui_renderer = renderer_entries
-        .get(&ShowcaseRenderer::Subwayrat)
-        .is_some_and(|entry| entry.supported);
-    let has_meteorite_renderer = renderer_entries
-        .get(&ShowcaseRenderer::Meteorite)
-        .is_some_and(|entry| entry.supported);
-    let kind = match (has_tui_renderer, has_meteorite_renderer) {
-        (true, true) => FixtureCoverageKind::Shared,
-        (true, false) => FixtureCoverageKind::TuiOnly,
-        (false, true) => FixtureCoverageKind::MeteoriteOnly,
-        (false, false) => FixtureCoverageKind::Unsupported,
-    };
-    debug_assert!(renderer_entries.len() <= fixture.renderers.len());
-    debug_assert!(fixture.id.trim().len() <= fixture.id.len());
-    FixtureCoverageEntry {
-        fixture_id: fixture.id.clone(),
-        kind,
-        gaps: coverage_gaps(&renderer_entries),
-    }
-}
-
-fn coverage_gaps(
-    support: &std::collections::BTreeMap<ShowcaseRenderer, &RendererSupport>,
-) -> Vec<String> {
-    [ShowcaseRenderer::Subwayrat, ShowcaseRenderer::Meteorite]
-        .into_iter()
-        .filter_map(|renderer| match support.get(&renderer) {
-            Some(entry) if entry.supported => None,
-            Some(entry) => Some(format!(
-                "{}: {}",
-                renderer.label(),
-                entry
-                    .reason
-                    .clone()
-                    .unwrap_or_else(|| "unsupported".to_string())
-            )),
-            None => Some(format!("{}: missing", renderer.label())),
-        })
-        .collect()
 }
