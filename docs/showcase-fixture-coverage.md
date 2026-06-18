@@ -6,7 +6,7 @@ Shared fixtures are renderer-neutral examples that can be projected into Subwayr
 | --- | --- | --- | --- | --- | --- | --- |
 | `dialog.basic` | dialog | supported | supported | `docs/generated/components/dialog-basic.md` | `subwayrat-typst`, `meteorite-dom` | shared |
 | `chrome.shell` | chrome | supported | supported | `docs/generated/components/chrome-shell.md` | `subwayrat-typst`, `meteorite-dom` | shared |
-| `knowledge.workflow` | knowledge | supported | unsupported: Meteorite graph/agenda panels pending | `docs/knowledge-app-kit-showcase.md` | TUI evidence only | TUI-only with explicit gap |
+| `knowledge.workflow` | knowledge | supported | supported | `docs/generated/components/knowledge-workflow.md` | `subwayrat-typst`, `meteorite-dom` | shared |
 | `theme.tokens` | theme | supported | supported | `docs/generated/components/theme-tokens.md` | `subwayrat-typst`, `meteorite-dom` | shared |
 
 Validation rules reject duplicate fixture IDs, missing state definitions, malformed data keys, unsupported component families, duplicate parity rows, stale family/support rows, missing renderer labels, missing documentation targets, unknown fixture IDs, and unsupported renderer declarations without reasons. Renderer-specific showcases should load only supported fixtures while still surfacing validation diagnostics from the full set.

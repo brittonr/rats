@@ -62,6 +62,40 @@ pub(crate) const CHROME_DOM_ARTIFACT: &str = r#"<!doctype html>
 </div>
 </html>
 "#;
+pub(crate) const KNOWLEDGE_TYPST_ARTIFACT: &str = r#"#let fixture_id = "knowledge.workflow"
+#let renderer = "subwayrat-typst"
+#let logical_size = "80x24"
+
+= Knowledge workflow
+
+A shared knowledge workspace with capture, backlink, agenda, metadata, diagnostics, and graph facts.
+
+== Panels
+- graph: doc -> other
+- agenda: 2026-06-11 Review
+- metadata: documents=2,tags=1,backlinks=1
+- diagnostics: valid workspace
+
+== Controls
+- Search knowledge graph
+- Capture to Inbox
+"#;
+pub(crate) const KNOWLEDGE_DOM_ARTIFACT: &str = r#"<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Knowledge workflow snapshot</title>
+<section data-fixture="knowledge.workflow" data-renderer="meteorite-dom" data-size="640x480" class="knowledge-workflow">
+  <article aria-label="Graph panel" data-role="graph">doc -> other</article>
+  <article aria-label="Agenda panel" data-role="agenda">2026-06-11 Review</article>
+  <dl aria-label="Metadata summary">
+    <dt>documents</dt><dd>2</dd>
+    <dt>tags</dt><dd>1</dd>
+    <dt>backlinks</dt><dd>1</dd>
+  </dl>
+  <output aria-label="Diagnostics">valid workspace</output>
+</section>
+</html>
+"#;
 pub(crate) const THEME_TYPST_ARTIFACT: &str = r##"#let fixture_id = "theme.tokens"
 #let renderer = "subwayrat-typst"
 #let logical_size = "80x24"

@@ -14,3 +14,11 @@ The knowledge kit keeps storage application-owned. The reusable core consumes no
 - Graph: `doc -> other`
 
 The showcase workflow exercises capture, outline navigation, tag filtering, backlink inspection, agenda review, markdown preview, fuzzy search, and graph exploration without requiring filesystem writes inside the kit. Invalid headings, tags, missing link targets, bad date ranges, read-only capture targets, and empty search data produce deterministic diagnostics.
+
+## Renderer evidence
+
+- Subwayrat Typst snapshot: `docs/generated/snapshots/knowledge-workflow.subwayrat.typ`
+- Meteorite DOM snapshot: `docs/generated/snapshots/knowledge-workflow.meteorite.html`
+- Generated component page: `docs/generated/components/knowledge-workflow.md`
+
+Meteorite projects the shared fixture data into graph, agenda, metadata, and diagnostics panels without duplicating fixture definitions.

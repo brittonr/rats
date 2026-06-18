@@ -59,7 +59,8 @@ use met_widgets::select::SelectValue;
 use met_widgets::tabs::TabContent;
 use met_widgets::tabs::TabList;
 use met_widgets::tabs::TabTrigger;
-use ratcore::showcase_fixtures::built_in_fixture_parity_summary;
+
+mod knowledge;
 
 fn main() {
     dioxus::launch(app);
@@ -157,6 +158,9 @@ fn Showcase() -> Element {
             SectionDivider { title: "Divider" }
             DividerDemo {}
 
+            SectionDivider { title: "Knowledge Workflow" }
+            KnowledgeWorkflowDemo {}
+
             SectionDivider { title: "Fixture Parity" }
             FixtureParityDemo {}
 
@@ -176,7 +180,7 @@ struct ParitySectionRow {
 }
 
 fn fixture_parity_section_rows() -> Vec<ParitySectionRow> {
-    built_in_fixture_parity_summary()
+    ratcore::showcase_fixtures::built_in_fixture_parity_summary()
         .rows
         .into_iter()
         .map(|row| ParitySectionRow {
@@ -191,7 +195,7 @@ fn fixture_parity_section_rows() -> Vec<ParitySectionRow> {
 }
 
 fn fixture_parity_status_text() -> &'static str {
-    if built_in_fixture_parity_summary().is_valid() {
+    if ratcore::showcase_fixtures::built_in_fixture_parity_summary().is_valid() {
         "Parity baseline validates"
     } else {
         "Parity baseline has diagnostics"
@@ -603,6 +607,46 @@ fn DividerDemo() -> Element {
                 span { "Left" }
                 Divider { horizontal: false }
                 span { "Right" }
+            }
+        }
+    }
+}
+
+#[component]
+fn KnowledgeWorkflowDemo() -> Element {
+    let projection = knowledge::workflow_projection();
+
+    rsx! {
+        Card { hoverable: true,
+            CardHeader {
+                HStack { gap: "var(--met-space-sm)".to_string(),
+                    strong { "{projection.fixture_id}" }
+                    Badge { variant: Variant::Primary, "shared fixture" }
+                    if projection.is_valid() {
+                        Badge { variant: Variant::Success, "Meteorite projection ready" }
+                    } else {
+                        Badge { variant: Variant::Danger, "Projection diagnostics" }
+                    }
+                }
+            }
+            CardBody {
+                VStack {
+                    span { "Graph: {projection.graph}" }
+                    span { "Agenda: {projection.agenda}" }
+                    span { "Metadata: {projection.metadata}" }
+                    span { "Diagnostics: {projection.diagnostics}" }
+                    strong { "States" }
+                    for state in projection.state_labels {
+                        span { "• {state}" }
+                    }
+                    strong { "Controls" }
+                    for control in projection.control_labels {
+                        span { "• {control}" }
+                    }
+                    for issue in projection.issues {
+                        Alert { variant: Variant::Danger, title: "Projection issue".to_string(), "{issue}" }
+                    }
+                }
             }
         }
     }

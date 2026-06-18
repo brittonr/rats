@@ -14,16 +14,19 @@ const TUI_SNAPSHOT_WIDTH: u16 = 80;
 const TUI_SNAPSHOT_HEIGHT: u16 = 24;
 const WEB_SNAPSHOT_WIDTH: u16 = 640;
 const WEB_SNAPSHOT_HEIGHT: u16 = 480;
-const EXPECTED_BASELINE_ENTRY_COUNT: usize = 6;
+const EXPECTED_BASELINE_ENTRY_COUNT: usize = 8;
 const SNAPSHOT_MANIFEST_DOC: &str = "docs/generated/snapshot-manifest.md";
 const DIALOG_DOC: &str = "docs/generated/components/dialog-basic.md";
 const CHROME_DOC: &str = "docs/generated/components/chrome-shell.md";
+const KNOWLEDGE_DOC: &str = "docs/generated/components/knowledge-workflow.md";
 const THEME_DOC: &str = "docs/generated/components/theme-tokens.md";
 const CHECKED_IN_MANIFEST: &str = include_str!("../../../docs/generated/snapshot-manifest.md");
 const CHECKED_IN_DIALOG_DOC: &str =
     include_str!("../../../docs/generated/components/dialog-basic.md");
 const CHECKED_IN_CHROME_DOC: &str =
     include_str!("../../../docs/generated/components/chrome-shell.md");
+const CHECKED_IN_KNOWLEDGE_DOC: &str =
+    include_str!("../../../docs/generated/components/knowledge-workflow.md");
 const CHECKED_IN_THEME_DOC: &str =
     include_str!("../../../docs/generated/components/theme-tokens.md");
 
@@ -140,6 +143,9 @@ fn built_in_snapshot_manifest_validates_real_artifacts() {
     assert!(entries.iter().any(|entry| {
         entry.fixture_id == "chrome.shell" && entry.renderer == "subwayrat-typst"
     }));
+    assert!(entries.iter().any(|entry| {
+        entry.fixture_id == "knowledge.workflow" && entry.renderer == "meteorite-dom"
+    }));
     assert!(
         entries.iter().any(|entry| {
             entry.fixture_id == "theme.tokens" && entry.renderer == "meteorite-dom"
@@ -180,36 +186,9 @@ fn checked_in_snapshot_artifacts_match_built_in_generation() {
 
     assert_eq!(artifacts.len(), EXPECTED_BASELINE_ENTRY_COUNT);
     assert!(artifacts.iter().all(|artifact| !artifact.bytes.is_empty()));
-    assert_artifact_bytes(
-        &artifacts,
-        "docs/generated/snapshots/dialog-basic.subwayrat.typ",
-        include_bytes!("../../../docs/generated/snapshots/dialog-basic.subwayrat.typ"),
-    );
-    assert_artifact_bytes(
-        &artifacts,
-        "docs/generated/snapshots/dialog-basic.meteorite.html",
-        include_bytes!("../../../docs/generated/snapshots/dialog-basic.meteorite.html"),
-    );
-    assert_artifact_bytes(
-        &artifacts,
-        "docs/generated/snapshots/chrome-shell.subwayrat.typ",
-        include_bytes!("../../../docs/generated/snapshots/chrome-shell.subwayrat.typ"),
-    );
-    assert_artifact_bytes(
-        &artifacts,
-        "docs/generated/snapshots/chrome-shell.meteorite.html",
-        include_bytes!("../../../docs/generated/snapshots/chrome-shell.meteorite.html"),
-    );
-    assert_artifact_bytes(
-        &artifacts,
-        "docs/generated/snapshots/theme-tokens.subwayrat.typ",
-        include_bytes!("../../../docs/generated/snapshots/theme-tokens.subwayrat.typ"),
-    );
-    assert_artifact_bytes(
-        &artifacts,
-        "docs/generated/snapshots/theme-tokens.meteorite.html",
-        include_bytes!("../../../docs/generated/snapshots/theme-tokens.meteorite.html"),
-    );
+    for expected in doc::assertions::EXPECTED_ARTIFACTS {
+        doc::assertions::assert_artifact_bytes(&artifacts, expected);
+    }
 }
 
 #[test]
@@ -224,18 +203,18 @@ fn generated_manifest_and_component_pages_match_checked_in_docs() {
 
     assert!(manifest_status.is_valid());
     assert!(manifest.contains("# Snapshot manifest"));
-    doc::assertions::assert_generated_document(doc::assertions::ExpectedGeneratedDocument {
-        path: DIALOG_DOC,
-        checked_in: CHECKED_IN_DIALOG_DOC,
-    });
-    doc::assertions::assert_generated_document(doc::assertions::ExpectedGeneratedDocument {
-        path: CHROME_DOC,
-        checked_in: CHECKED_IN_CHROME_DOC,
-    });
-    doc::assertions::assert_generated_document(doc::assertions::ExpectedGeneratedDocument {
-        path: THEME_DOC,
-        checked_in: CHECKED_IN_THEME_DOC,
-    });
+    let expected_docs = [
+        (DIALOG_DOC, CHECKED_IN_DIALOG_DOC),
+        (CHROME_DOC, CHECKED_IN_CHROME_DOC),
+        (KNOWLEDGE_DOC, CHECKED_IN_KNOWLEDGE_DOC),
+        (THEME_DOC, CHECKED_IN_THEME_DOC),
+    ];
+    for (path, checked_in) in expected_docs {
+        doc::assertions::assert_generated_document(doc::assertions::ExpectedGeneratedDocument {
+            path,
+            checked_in,
+        });
+    }
 }
 
 #[test]
@@ -288,13 +267,4 @@ fn parity_row() -> crate::showcase_fixtures::FixtureParityRow {
 
 fn assert_issue(report: &SnapshotValidationReport, code: SnapshotIssueCode) {
     assert!(report.issues.iter().any(|issue| issue.code == code));
-}
-
-fn assert_artifact_bytes(artifacts: &[SnapshotArtifact], path: &str, expected: &[u8]) {
-    let artifact = artifacts
-        .iter()
-        .find(|entry| entry.path == path)
-        .expect("artifact path exists");
-
-    assert_eq!(artifact.bytes.as_slice(), expected);
 }

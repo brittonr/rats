@@ -25,7 +25,7 @@ fn built_in_summary_contains_shared_rows_and_evidence() {
 }
 
 #[test]
-fn built_in_summary_reports_tui_only_gap_reason() {
+fn built_in_summary_reports_knowledge_as_shared() {
     let summary = built_in_fixture_parity_summary();
     let knowledge = summary
         .rows
@@ -33,12 +33,9 @@ fn built_in_summary_reports_tui_only_gap_reason() {
         .find(|row| row.fixture_id == FIXTURE_KNOWLEDGE_WORKFLOW)
         .expect("knowledge fixture is present");
 
-    assert_eq!(knowledge.status, STATUS_TUI_ONLY);
-    assert!(
-        knowledge
-            .meteorite
-            .contains(REASON_METEORITE_KNOWLEDGE_PENDING)
-    );
+    assert_eq!(knowledge.status, STATUS_SHARED);
+    assert!(knowledge.subwayrat.contains(STATUS_EVIDENCE_COMPLETE));
+    assert!(knowledge.meteorite.contains(STATUS_EVIDENCE_COMPLETE));
 }
 
 #[test]
@@ -75,5 +72,36 @@ fn invalid_summary_returns_diagnostics() {
             .issues
             .iter()
             .any(|issue| issue.code == FixtureIssueCode::ParityMissingUnsupportedReason)
+    );
+}
+
+#[test]
+fn knowledge_fixture_contains_projection_fields() {
+    let fixtures = built_in_fixtures();
+    let knowledge = fixtures
+        .iter()
+        .find(|fixture| fixture.id == FIXTURE_KNOWLEDGE_WORKFLOW)
+        .expect("knowledge fixture is present");
+    let data = knowledge
+        .states
+        .first()
+        .expect("knowledge state is present")
+        .data
+        .iter()
+        .map(|datum| (datum.key.as_str(), datum.value.as_str()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+
+    assert_eq!(data.get(KNOWLEDGE_DATA_GRAPH), Some(&KNOWLEDGE_GRAPH_FACTS));
+    assert_eq!(
+        data.get(KNOWLEDGE_DATA_AGENDA),
+        Some(&KNOWLEDGE_AGENDA_FACTS)
+    );
+    assert_eq!(
+        data.get(KNOWLEDGE_DATA_METADATA),
+        Some(&KNOWLEDGE_METADATA_FACTS)
+    );
+    assert_eq!(
+        data.get(KNOWLEDGE_DATA_DIAGNOSTICS),
+        Some(&KNOWLEDGE_DIAGNOSTIC_FACTS)
     );
 }

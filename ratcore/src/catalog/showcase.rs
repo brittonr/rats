@@ -10,9 +10,22 @@ const FAMILY_KNOWLEDGE: &str = "knowledge";
 const FAMILY_THEME: &str = "theme";
 const DOC_DIALOG_BASIC: &str = "docs/generated/components/dialog-basic.md";
 const DOC_CHROME_SHELL: &str = "docs/generated/components/chrome-shell.md";
-const DOC_KNOWLEDGE_WORKFLOW: &str = "docs/knowledge-app-kit-showcase.md";
+const DOC_KNOWLEDGE_WORKFLOW: &str = "docs/generated/components/knowledge-workflow.md";
 const DOC_THEME_TOKENS: &str = "docs/generated/components/theme-tokens.md";
-const REASON_METEORITE_KNOWLEDGE_PENDING: &str = "Meteorite graph/agenda panels pending";
+const KNOWLEDGE_STATE_CAPTURE: &str = "capture";
+const KNOWLEDGE_LABEL_CAPTURE_BACKLINKS: &str = "Capture and backlinks";
+const KNOWLEDGE_DATA_GRAPH: &str = "graph";
+const KNOWLEDGE_GRAPH_FACTS: &str = "doc -> other";
+const KNOWLEDGE_DATA_AGENDA: &str = "agenda";
+const KNOWLEDGE_AGENDA_FACTS: &str = "2026-06-11 Review";
+const KNOWLEDGE_DATA_METADATA: &str = "metadata";
+const KNOWLEDGE_METADATA_FACTS: &str = "documents=2,tags=1,backlinks=1";
+const KNOWLEDGE_DATA_DIAGNOSTICS: &str = "diagnostics";
+const KNOWLEDGE_DIAGNOSTIC_FACTS: &str = "valid workspace";
+const KNOWLEDGE_CONTROL_SEARCH: &str = "search";
+const KNOWLEDGE_CONTROL_SEARCH_LABEL: &str = "Search knowledge graph";
+const KNOWLEDGE_CONTROL_CAPTURE: &str = "capture";
+const KNOWLEDGE_CONTROL_CAPTURE_LABEL: &str = "Capture to Inbox";
 const STATUS_SHARED: &str = "shared";
 const STATUS_TUI_ONLY: &str = "tui-only";
 const STATUS_METEORITE_ONLY: &str = "meteorite-only";
@@ -75,13 +88,35 @@ pub fn built_in_fixtures() -> Vec<ShowcaseFixture> {
             FAMILY_KNOWLEDGE,
             "Knowledge workflow",
         )
-        .with_state(FixtureState::new("capture", "Capture and backlinks"))
-        .with_control(FixtureControl::new("search", "Search knowledge graph"))
+        .with_state(
+            FixtureState::new(KNOWLEDGE_STATE_CAPTURE, KNOWLEDGE_LABEL_CAPTURE_BACKLINKS)
+                .with_data(FixtureDatum::new(
+                    KNOWLEDGE_DATA_GRAPH,
+                    KNOWLEDGE_GRAPH_FACTS,
+                ))
+                .with_data(FixtureDatum::new(
+                    KNOWLEDGE_DATA_AGENDA,
+                    KNOWLEDGE_AGENDA_FACTS,
+                ))
+                .with_data(FixtureDatum::new(
+                    KNOWLEDGE_DATA_METADATA,
+                    KNOWLEDGE_METADATA_FACTS,
+                ))
+                .with_data(FixtureDatum::new(
+                    KNOWLEDGE_DATA_DIAGNOSTICS,
+                    KNOWLEDGE_DIAGNOSTIC_FACTS,
+                )),
+        )
+        .with_control(FixtureControl::new(
+            KNOWLEDGE_CONTROL_SEARCH,
+            KNOWLEDGE_CONTROL_SEARCH_LABEL,
+        ))
+        .with_control(FixtureControl::new(
+            KNOWLEDGE_CONTROL_CAPTURE,
+            KNOWLEDGE_CONTROL_CAPTURE_LABEL,
+        ))
         .with_renderer(RendererSupport::supported(ShowcaseRenderer::Subwayrat))
-        .with_renderer(RendererSupport::unsupported(
-            ShowcaseRenderer::Meteorite,
-            REASON_METEORITE_KNOWLEDGE_PENDING,
-        )),
+        .with_renderer(RendererSupport::supported(ShowcaseRenderer::Meteorite)),
         shared_fixture(SharedFixtureSpec {
             id: FIXTURE_THEME_TOKENS,
             family: FAMILY_THEME,
@@ -113,9 +148,9 @@ pub fn built_in_fixture_parity_rows() -> Vec<FixtureParityRow> {
             ShowcaseRenderer::Subwayrat,
             FixtureParityEvidenceStatus::Complete,
         ))
-        .with_renderer(FixtureParityRenderer::unsupported(
+        .with_renderer(FixtureParityRenderer::supported(
             ShowcaseRenderer::Meteorite,
-            REASON_METEORITE_KNOWLEDGE_PENDING,
+            FixtureParityEvidenceStatus::Complete,
         )),
         shared_parity_row(SharedParitySpec {
             id: FIXTURE_THEME_TOKENS,
