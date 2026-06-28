@@ -235,8 +235,8 @@ const ROUTES: &[Route] = &[
         component: "parameter_input",
         target_crate: "met-widgets",
         target_file: "meteorite/crates/met-widgets/src/parameter_input.rs",
-        kind: RouteKind::Manual,
-        note: "requires a Meteorite-owned parameter schema before applying",
+        kind: RouteKind::Present,
+        note: "ported with a Meteorite-owned parameter schema",
         lib_update: LibUpdate::None,
     },
     Route {

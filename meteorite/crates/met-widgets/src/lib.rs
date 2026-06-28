@@ -14,6 +14,7 @@ pub mod form_field;
 pub mod icon;
 pub mod input;
 pub mod loader;
+pub mod parameter_input;
 pub mod progress;
 pub mod radio;
 pub mod searchable_select;
@@ -56,6 +57,11 @@ pub use loader::ContentLoader;
 pub use loader::Loader;
 pub use loader::LoaderType;
 pub use loader::SkeletonLoader;
+pub use parameter_input::{
+    ParameterDefinition, ParameterInput, ParameterInputGroup, ParameterKind, ParameterValidationError,
+    final_parameter_validation_state, parameter_help_text, parameter_input_type, parameter_validation_state,
+    validate_parameter_value,
+};
 pub use progress::Progress;
 pub use progress::ProgressIndicator;
 pub use radio::RadioGroup;

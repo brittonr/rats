@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 use met_core::Size;
 
 /// Option for select inputs.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SelectOption {
     pub value: String,
     pub label: String,
@@ -27,7 +27,7 @@ impl SelectOption {
 }
 
 /// Supported input types for [`FormField`].
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum InputType {
     Text,
     Number {
