@@ -3,6 +3,11 @@
 use dioxus::prelude::*;
 use met_core::Size;
 
+use crate::searchable_select_core::{filter_options, preferred_enter_selection, should_show_dropdown};
+
+#[cfg(target_arch = "wasm32")]
+const BLUR_CLOSE_DELAY_MS: u32 = 150;
+
 #[derive(Props, Clone, PartialEq)]
 pub struct SearchableSelectProps {
     /// Current selected value
@@ -73,7 +78,7 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                     spawn(async move {
                         #[cfg(target_arch = "wasm32")]
                         {
-                            gloo_timers::future::TimeoutFuture::new(150).await;
+                            gloo_timers::future::TimeoutFuture::new(BLUR_CLOSE_DELAY_MS).await;
                         }
                         is_open.set(false);
                     });
@@ -94,12 +99,7 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                                 search_term.set(value_for_key.clone());
                             }
                             Key::Enter => {
-                                if !filtered_for_key.is_empty() {
-                                    let pick = if filtered_for_key.contains(&search_term()) {
-                                        search_term()
-                                    } else {
-                                        filtered_for_key[0].clone()
-                                    };
+                                if let Some(pick) = preferred_enter_selection(&filtered_for_key, &search_term()) {
                                     props.on_change.call(pick.clone());
                                     search_term.set(pick);
                                     is_open.set(false);
@@ -117,7 +117,7 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
             }
 
             // Dropdown
-            if is_open() && !props.disabled {
+            if should_show_dropdown(is_open(), props.disabled) {
                 div {
                     class: "met-searchable-select-dropdown",
                     if filtered.is_empty() {
@@ -144,15 +144,6 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
             }
         }
     }
-}
-
-/// Pure filter — case-insensitive substring match.
-fn filter_options(options: &[String], term: &str) -> Vec<String> {
-    if term.is_empty() {
-        return options.to_vec();
-    }
-    let lower = term.to_lowercase();
-    options.iter().filter(|o| o.to_lowercase().contains(&lower)).cloned().collect()
 }
 
 #[cfg(test)]

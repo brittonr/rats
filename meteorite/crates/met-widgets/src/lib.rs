@@ -17,6 +17,7 @@ pub mod loader;
 pub mod progress;
 pub mod radio;
 pub mod searchable_select;
+pub mod searchable_select_core;
 pub mod select;
 pub mod slider;
 pub mod spinner;
@@ -61,6 +62,9 @@ pub use radio::RadioGroup;
 pub use radio::RadioOption;
 pub use radio::RadioOrientation;
 pub use searchable_select::SearchableSelect;
+pub use searchable_select_core::{
+    filter_options as filter_search_options, preferred_enter_selection, should_show_dropdown,
+};
 pub use select::Select;
 pub use slider::Slider;
 pub use slider::SliderValue;

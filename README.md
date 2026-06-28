@@ -23,6 +23,16 @@ The root workspace is the normal validation entrypoint. When host `cargo` is una
 ./tools/check-workspace.sh all
 ```
 
+Seaglass UI component extraction uses a guarded loop that inventories existing ports,
+stages manual candidates, and applies only dependency-free auto candidates:
+
+```bash
+tools/extract-seaglass-ui-components inventory --source ../seaglass/seaglass-ui/src/components
+tools/extract-seaglass-ui-components next --source ../seaglass/seaglass-ui/src/components
+tools/extract-seaglass-ui-components loop --stage --source ../seaglass/seaglass-ui/src/components
+tools/extract-seaglass-ui-components apply --component panel --source ../seaglass/seaglass-ui/src/components
+```
+
 Direct Cargo commands still work inside a shell that provides the Rust toolchain:
 
 ```bash

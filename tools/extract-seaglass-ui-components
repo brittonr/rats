@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
+SCRIPT="$ROOT/tools/extract-seaglass-ui-components.rs"
+DEFAULT_TMPDIR="$ROOT/target/tmp"
+
+mkdir -p "${TMPDIR:-$DEFAULT_TMPDIR}"
+export TMPDIR="${TMPDIR:-$DEFAULT_TMPDIR}"
+
+exec nix develop "path:$ROOT/meteorite" -c cargo -q -Zscript "$SCRIPT" "$@"
