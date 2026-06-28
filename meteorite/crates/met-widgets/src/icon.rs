@@ -1,6 +1,20 @@
 use dioxus::prelude::*;
 use met_core::Size;
 
+const ICON_BASE_CLASS: &str = "met-icon";
+const ICON_SVG_CLASS: &str = "met-icon-svg";
+const ICON_EMOJI_CLASS: &str = "met-icon-emoji";
+const ICON_DEFAULT_COLOR: &str = "currentColor";
+const ICON_VIEW_BOX: &str = "0 0 24 24";
+const ICON_FILL_NONE: &str = "none";
+const ICON_STROKE_WIDTH: &str = "2";
+const ICON_STROKE_CAP: &str = "round";
+const ICON_STROKE_JOIN: &str = "round";
+const ICON_XS_PX: u32 = 12;
+const ICON_SM_PX: u32 = 16;
+const ICON_MD_PX: u32 = 24;
+const ICON_LG_PX: u32 = 32;
+const ICON_XL_PX: u32 = 48;
 /// Icon names with SVG paths (Feather-style 24×24 viewBox).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IconName {
@@ -104,15 +118,42 @@ impl IconName {
             Self::Stop => "M4 4h16v16H4z",
         }
     }
-}
 
-fn icon_px(size: &Size) -> u32 {
-    match size {
-        Size::Xs => 12,
-        Size::Sm => 16,
-        Size::Md => 24,
-        Size::Lg => 32,
-        Size::Xl => 48,
+    /// Emoji fallback for the icon.
+    pub fn emoji(&self) -> &'static str {
+        match self {
+            Self::Add => "➕",
+            Self::Remove => "➖",
+            Self::Edit => "✏️",
+            Self::Delete => "🗑️",
+            Self::Save => "💾",
+            Self::Cancel | Self::Error => "❌",
+            Self::Check | Self::Success => "✅",
+            Self::Close => "✖️",
+            Self::Refresh => "🔄",
+            Self::Search => "🔍",
+            Self::Filter => "🔽",
+            Self::Sort => "↕️",
+            Self::ArrowUp | Self::Upload => "⬆️",
+            Self::ArrowDown | Self::Download => "⬇️",
+            Self::ArrowLeft => "⬅️",
+            Self::ArrowRight => "➡️",
+            Self::ChevronUp => "︿",
+            Self::ChevronDown => "﹀",
+            Self::ChevronLeft => "‹",
+            Self::ChevronRight => "›",
+            Self::Menu => "☰",
+            Self::Home => "🏠",
+            Self::Info => "ℹ️",
+            Self::Warning => "⚠️",
+            Self::Settings => "⚙️",
+            Self::Eye => "👁️",
+            Self::EyeOff => "🚫",
+            Self::Copy => "📋",
+            Self::Play => "▶️",
+            Self::Pause => "⏸️",
+            Self::Stop => "⏹️",
+        }
     }
 }
 
@@ -122,28 +163,134 @@ pub struct IconProps {
     #[props(default)]
     pub size: Size,
     /// CSS color value; defaults to `currentColor`.
-    #[props(default = "currentColor".to_string())]
+    #[props(default = ICON_DEFAULT_COLOR.to_string())]
     pub color: String,
     #[props(default)]
     pub class: String,
+    #[props(default)]
+    pub testid: Option<&'static str>,
+    #[props(default = false)]
+    pub emoji_fallback: bool,
+    #[props(default)]
+    pub svg_path: Option<&'static str>,
+    #[props(default)]
+    pub emoji: Option<&'static str>,
 }
 
 #[component]
 pub fn Icon(props: IconProps) -> Element {
-    let px = icon_px(&props.size);
+    let px = icon_px(props.size);
 
-    rsx! {
-        svg {
-            class: "met-icon {props.class}",
-            width: "{px}",
-            height: "{px}",
-            view_box: "0 0 24 24",
-            fill: "none",
-            stroke: "{props.color}",
-            stroke_width: "2",
-            stroke_linecap: "round",
-            stroke_linejoin: "round",
-            path { d: "{props.icon.svg_path()}" }
+    if props.emoji_fallback {
+        let emoji = resolved_emoji(props.icon, props.emoji);
+        let class = icon_classes(true, &props.class);
+
+        rsx! {
+            span {
+                class: "{class}",
+                "data-testid": props.testid.unwrap_or_default(),
+                style: "font-size: {px}px;",
+                {emoji}
+            }
         }
+    } else {
+        let path = resolved_svg_path(props.icon, props.svg_path);
+        let class = icon_classes(false, &props.class);
+
+        rsx! {
+            svg {
+                class: "{class}",
+                "data-testid": props.testid.unwrap_or_default(),
+                width: "{px}",
+                height: "{px}",
+                view_box: ICON_VIEW_BOX,
+                fill: ICON_FILL_NONE,
+                stroke: "{props.color}",
+                stroke_width: ICON_STROKE_WIDTH,
+                stroke_linecap: ICON_STROKE_CAP,
+                stroke_linejoin: ICON_STROKE_JOIN,
+                path { d: "{path}" }
+            }
+        }
+    }
+}
+
+fn icon_px(size: Size) -> u32 {
+    match size {
+        Size::Xs => ICON_XS_PX,
+        Size::Sm => ICON_SM_PX,
+        Size::Md => ICON_MD_PX,
+        Size::Lg => ICON_LG_PX,
+        Size::Xl => ICON_XL_PX,
+    }
+}
+
+fn icon_classes(emoji_fallback: bool, extra_class: &str) -> String {
+    let mode_class = if emoji_fallback {
+        ICON_EMOJI_CLASS
+    } else {
+        ICON_SVG_CLASS
+    };
+
+    join_classes(&[ICON_BASE_CLASS, mode_class, extra_class])
+}
+
+fn resolved_svg_path(icon: IconName, custom_path: Option<&'static str>) -> &'static str {
+    custom_path.unwrap_or_else(|| icon.svg_path())
+}
+
+fn resolved_emoji(icon: IconName, custom_emoji: Option<&'static str>) -> &'static str {
+    custom_emoji.unwrap_or_else(|| icon.emoji())
+}
+
+fn join_classes(classes: &[&str]) -> String {
+    classes.iter().copied().filter(|class| !class.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EXTRA_CLASS: &str = "consumer-icon";
+    const CUSTOM_PATH: &str = "M1 1h2";
+    const CUSTOM_EMOJI: &str = "★";
+
+    #[test]
+    fn icon_classes_include_svg_mode_and_extra_class() {
+        let classes = icon_classes(false, EXTRA_CLASS);
+
+        assert_eq!(classes, "met-icon met-icon-svg consumer-icon");
+    }
+
+    #[test]
+    fn icon_classes_include_emoji_mode_and_omit_empty_extra_class() {
+        let classes = icon_classes(true, "");
+
+        assert_eq!(classes, "met-icon met-icon-emoji");
+    }
+
+    #[test]
+    fn icon_px_maps_medium_size() {
+        assert_eq!(icon_px(Size::Md), ICON_MD_PX);
+    }
+
+    #[test]
+    fn custom_svg_path_overrides_named_icon_path() {
+        assert_eq!(resolved_svg_path(IconName::Info, Some(CUSTOM_PATH)), CUSTOM_PATH);
+    }
+
+    #[test]
+    fn named_icon_path_used_without_custom_path() {
+        assert_eq!(resolved_svg_path(IconName::Info, None), IconName::Info.svg_path());
+    }
+
+    #[test]
+    fn custom_emoji_overrides_named_icon_emoji() {
+        assert_eq!(resolved_emoji(IconName::Info, Some(CUSTOM_EMOJI)), CUSTOM_EMOJI);
+    }
+
+    #[test]
+    fn named_icon_emoji_used_without_custom_emoji() {
+        assert_eq!(resolved_emoji(IconName::Info, None), IconName::Info.emoji());
     }
 }
