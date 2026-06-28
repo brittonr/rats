@@ -27,8 +27,8 @@ version = "0.1.0"
 name = "meteorite"
 
 [workspace.dependencies]
-dioxus = "0.7.3"
-dioxus-primitives = { git = "https://github.com/DioxusLabs/components.git" }
+dioxus = "0.7.6"
+dioxus-primitives = { git = "https://github.com/DioxusLabs/components.git", rev = "ccdb07f69383de008a0afadda0e5ab7ec14c1a9c", package = "dioxus-primitives" }
 tracing = "0.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
