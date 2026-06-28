@@ -33,14 +33,46 @@ pub struct SelectProps {
 
 #[component]
 pub fn Select(props: SelectProps) -> Element {
+    let value = use_memo(move || controlled_select_value(props.value));
+
     rsx! {
         dioxus_primitives::select::Select::<String> {
             class: "met-select {props.class}",
-            value: props.value,
+            value,
             default_value: props.default_value,
             on_value_change: props.on_value_change,
             disabled: props.disabled,
+            placeholder: props.placeholder,
             {props.children}
         }
+    }
+}
+
+fn controlled_select_value(value: Option<ReadSignal<Option<String>>>) -> Option<Option<String>> {
+    controlled_select_value_from_snapshot(value.map(|signal| signal()))
+}
+
+fn controlled_select_value_from_snapshot(value: Option<Option<String>>) -> Option<Option<String>> {
+    value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SELECTED_VALUE: &str = "apple";
+
+    #[test]
+    fn controlled_select_value_preserves_selected_snapshot() {
+        let value = controlled_select_value_from_snapshot(Some(Some(SELECTED_VALUE.to_string())));
+
+        assert_eq!(value, Some(Some(SELECTED_VALUE.to_string())));
+    }
+
+    #[test]
+    fn controlled_select_value_preserves_absent_control() {
+        let value = controlled_select_value_from_snapshot(None);
+
+        assert_eq!(value, None);
     }
 }
