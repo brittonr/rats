@@ -10,6 +10,25 @@ pub const THEME_SWITCHER_CLASS: &str = "met-theme-switcher";
 pub const THEME_SWITCHER_TEST_ID: &str = "theme-switcher";
 pub const THEME_BUTTON_CLASS: &str = "met-theme-button";
 pub const THEME_BUTTON_ACTIVE_CLASS: &str = "met-theme-button met-theme-button-active";
+pub const THEME_SWITCHER_CSS: &str = r#"
+.met-theme-switcher {
+    display: flex;
+    gap: var(--met-space-xs);
+}
+
+.met-theme-button {
+    padding: var(--met-space-xs) var(--met-space-sm);
+    border: 1px solid var(--met-border);
+    background: var(--met-bg);
+    color: var(--met-fg);
+    cursor: pointer;
+}
+
+.met-theme-button-active {
+    background: var(--met-primary);
+    color: var(--met-bg);
+}
+"#;
 
 const LIGHT_CSS_VALUE: &str = "terminal";
 const DARK_CSS_VALUE: &str = "dark-terminal";

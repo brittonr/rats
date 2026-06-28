@@ -83,6 +83,6 @@ pub use switch::Switch;
 pub use tabs::Tabs;
 pub use textarea::Textarea;
 pub use theme_switcher::{
-    ThemeButtonModel, ThemeMode, ThemeModeParseError, ThemeSwitcher, ThemeSwitcherPrimitive,
+    THEME_SWITCHER_CSS, ThemeButtonModel, ThemeMode, ThemeModeParseError, ThemeSwitcher, ThemeSwitcherPrimitive,
     ThemeSwitcherPrimitiveProps, theme_button_models,
 };
