@@ -11,9 +11,12 @@ pub const THEME_SWITCHER_TEST_ID: &str = "theme-switcher";
 pub const THEME_BUTTON_CLASS: &str = "met-theme-button";
 pub const THEME_BUTTON_ACTIVE_CLASS: &str = "met-theme-button met-theme-button-active";
 
-const LIGHT_CSS_VALUE: &str = "light";
-const DARK_CSS_VALUE: &str = "dark";
-const WARM_CSS_VALUE: &str = "warm";
+const LIGHT_CSS_VALUE: &str = "terminal";
+const DARK_CSS_VALUE: &str = "dark-terminal";
+const WARM_CSS_VALUE: &str = "amber";
+const LIGHT_METEORITE_NAME: &str = "light";
+const DARK_METEORITE_NAME: &str = "dark";
+const WARM_METEORITE_NAME: &str = "warm";
 const LIGHT_LABEL: &str = "LIGHT";
 const DARK_LABEL: &str = "DARK";
 const WARM_LABEL: &str = "WARM";
@@ -68,6 +71,15 @@ impl ThemeMode {
 
     pub fn from_css_value(value: &str) -> Self {
         Self::try_from_css_value(value).unwrap_or(Self::Light)
+    }
+
+    pub fn from_meteorite_theme_name(value: &str) -> Self {
+        match value {
+            LIGHT_METEORITE_NAME => Self::Light,
+            DARK_METEORITE_NAME => Self::Dark,
+            WARM_METEORITE_NAME => Self::Warm,
+            _ => Self::Light,
+        }
     }
 
     pub fn meteorite_theme(self) -> Theme {
@@ -206,7 +218,7 @@ fn theme_switcher_class(extra_class: &str) -> String {
 
 fn warm_theme() -> Theme {
     Theme::custom(
-        WARM_CSS_VALUE,
+        WARM_METEORITE_NAME,
         Palette {
             bg: WARM_BACKGROUND.to_string(),
             fg: WARM_FOREGROUND.to_string(),
@@ -264,6 +276,13 @@ mod tests {
     }
 
     #[test]
+    fn meteorite_theme_names_map_to_theme_modes() {
+        assert_eq!(ThemeMode::from_meteorite_theme_name(LIGHT_METEORITE_NAME), ThemeMode::Light);
+        assert_eq!(ThemeMode::from_meteorite_theme_name(DARK_METEORITE_NAME), ThemeMode::Dark);
+        assert_eq!(ThemeMode::from_meteorite_theme_name(WARM_METEORITE_NAME), ThemeMode::Warm);
+    }
+
+    #[test]
     fn unsupported_theme_mode_returns_structured_error() {
         let error = ThemeMode::try_from_css_value(UNKNOWN_THEME_CSS)
             .expect_err("unsupported theme mode should fail explicitly");
@@ -283,7 +302,7 @@ mod tests {
     fn warm_theme_maps_to_meteorite_theme() {
         let theme = ThemeMode::Warm.meteorite_theme();
 
-        assert_eq!(theme.name, WARM_CSS_VALUE);
+        assert_eq!(theme.name, WARM_METEORITE_NAME);
         assert_eq!(theme.palette.primary, WARM_PRIMARY);
     }
 

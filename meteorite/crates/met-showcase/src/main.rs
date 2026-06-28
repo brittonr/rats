@@ -328,7 +328,7 @@ fn parameter_demo_values() -> HashMap<String, String> {
 }
 
 fn theme_mode_for_showcase_theme_name(theme_name: &str) -> ThemeMode {
-    ThemeMode::from_css_value(theme_name)
+    ThemeMode::from_meteorite_theme_name(theme_name)
 }
 
 // ── Section divider helper ──────────────────────────────────────────
