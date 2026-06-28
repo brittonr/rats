@@ -2,6 +2,9 @@ use dioxus::prelude::*;
 use met_core::Size;
 use met_core::Variant;
 
+const CARD_BASE_CLASS: &str = "met-card";
+const CARD_HOVERABLE_CLASS: &str = "met-card-hoverable";
+
 #[derive(Props, Clone, PartialEq)]
 pub struct CardProps {
     #[props(default)]
@@ -16,21 +19,19 @@ pub struct CardProps {
     pub onclick: Option<EventHandler<MouseEvent>>,
     #[props(default)]
     pub class: String,
+    #[props(default)]
+    pub testid: Option<&'static str>,
     pub children: Element,
 }
 
 #[component]
 pub fn Card(props: CardProps) -> Element {
-    let hover = if props.hoverable || props.onclick.is_some() {
-        "met-card-hoverable"
-    } else {
-        ""
-    };
-    let class = format!("met-card {} {} {} {}", props.variant.class(), props.padding.class(), hover, props.class);
+    let class = card_classes(props.variant, props.padding, props.hoverable || props.onclick.is_some(), &props.class);
 
     rsx! {
         div {
             class: "{class}",
+            "data-testid": props.testid.unwrap_or_default(),
             onclick: move |e| {
                 if let Some(handler) = &props.onclick {
                     handler.call(e);
@@ -80,5 +81,36 @@ pub struct CardFooterProps {
 pub fn CardFooter(props: CardFooterProps) -> Element {
     rsx! {
         div { class: "met-card-footer {props.class}", {props.children} }
+    }
+}
+
+fn card_classes(variant: Variant, padding: Size, hoverable: bool, extra_class: &str) -> String {
+    let variant_class = variant.class();
+    let hover = if hoverable { CARD_HOVERABLE_CLASS } else { "" };
+    join_classes(&[CARD_BASE_CLASS, &variant_class, padding.class(), hover, extra_class])
+}
+
+fn join_classes(classes: &[&str]) -> String {
+    classes.iter().copied().filter(|class| !class.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EXTRA_CLASS: &str = "legacy-card";
+
+    #[test]
+    fn card_classes_include_variant_padding_hover_and_extra_class() {
+        let classes = card_classes(Variant::Primary, Size::Lg, true, EXTRA_CLASS);
+
+        assert_eq!(classes, "met-card met-primary met-lg met-card-hoverable legacy-card");
+    }
+
+    #[test]
+    fn card_classes_omit_empty_optional_classes() {
+        let classes = card_classes(Variant::Default, Size::Md, false, "");
+
+        assert_eq!(classes, "met-card met-default met-md");
     }
 }
