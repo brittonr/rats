@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use dioxus::prelude::*;
 use met_core::Size;
 use met_core::Theme;
@@ -5,6 +7,7 @@ use met_core::ThemeProvider;
 use met_core::Variant;
 use met_core::use_theme_signal;
 use met_layout::HStack;
+use met_layout::Panel;
 use met_layout::VStack;
 use met_overlay::context_menu::ContextMenu;
 use met_overlay::context_menu::ContextMenuContent;
@@ -40,7 +43,12 @@ use met_widgets::IconName;
 use met_widgets::InputType;
 use met_widgets::Loader;
 use met_widgets::LoaderType;
+use met_widgets::ParameterDefinition;
+use met_widgets::ParameterInput;
+use met_widgets::ParameterInputGroup;
+use met_widgets::ParameterKind;
 use met_widgets::Progress;
+use met_widgets::SearchableSelect;
 use met_widgets::Select;
 use met_widgets::Slider;
 use met_widgets::Spinner;
@@ -61,6 +69,34 @@ use met_widgets::tabs::TabList;
 use met_widgets::tabs::TabTrigger;
 
 mod knowledge;
+
+const SEARCHABLE_SELECT_DEFAULT_VALUE: &str = "Alpha";
+const SEARCHABLE_SELECT_OPTION_ALPHA: &str = "Alpha";
+const SEARCHABLE_SELECT_OPTION_BETA: &str = "Beta";
+const SEARCHABLE_SELECT_OPTION_GAMMA: &str = "Gamma";
+const SEARCHABLE_SELECT_OPTION_DELTA: &str = "Delta";
+const PARAMETER_THRESHOLD_NAME: &str = "threshold";
+const PARAMETER_COLUMN_NAME: &str = "column";
+const PARAMETER_MODE_NAME: &str = "mode";
+const PARAMETER_DESCRIPTION: &str = "Rows must meet this threshold";
+const PARAMETER_DEFAULT_VALUE: &str = "3";
+const PARAMETER_THRESHOLD_MINIMUM: i64 = 1;
+const PARAMETER_THRESHOLD_MAXIMUM: i64 = 10;
+const PARAMETER_COLUMN_AMOUNT: &str = "amount";
+const PARAMETER_COLUMN_STATUS: &str = "status";
+const PARAMETER_MODE_FAST: &str = "fast";
+const PARAMETER_MODE_ACCURATE: &str = "accurate";
+
+#[cfg(test)]
+const SEARCHABLE_SELECT_OPTION_COUNT: usize = 4;
+#[cfg(test)]
+const PARAMETER_DEFINITION_COUNT: usize = 3;
+#[cfg(test)]
+const PARAMETER_COLUMN_COUNT: usize = 2;
+#[cfg(test)]
+const MISSING_SEARCH_OPTION: &str = "Missing";
+#[cfg(test)]
+const UNKNOWN_PARAMETER_KEY: &str = "unknown";
 
 fn main() {
     dioxus::launch(app);
@@ -113,6 +149,9 @@ fn Showcase() -> Element {
             SectionDivider { title: "Cards" }
             CardDemo {}
 
+            SectionDivider { title: "Panels" }
+            PanelDemo {}
+
             SectionDivider { title: "Icons" }
             IconDemo {}
 
@@ -122,6 +161,9 @@ fn Showcase() -> Element {
             SectionDivider { title: "Form Field" }
             FormFieldDemo {}
 
+            SectionDivider { title: "Parameter Input" }
+            ParameterInputDemo {}
+
             SectionDivider { title: "Checkbox & Switch" }
             CheckboxSwitchDemo {}
 
@@ -130,6 +172,9 @@ fn Showcase() -> Element {
 
             SectionDivider { title: "Select" }
             SelectDemo {}
+
+            SectionDivider { title: "Searchable Select" }
+            SearchableSelectDemo {}
 
             SectionDivider { title: "Progress" }
             ProgressDemo {}
@@ -229,6 +274,53 @@ fn fixture_parity_status_text() -> &'static str {
     }
 }
 
+fn searchable_select_demo_options() -> Vec<String> {
+    vec![
+        SEARCHABLE_SELECT_OPTION_ALPHA.to_string(),
+        SEARCHABLE_SELECT_OPTION_BETA.to_string(),
+        SEARCHABLE_SELECT_OPTION_GAMMA.to_string(),
+        SEARCHABLE_SELECT_OPTION_DELTA.to_string(),
+    ]
+}
+
+fn parameter_demo_columns() -> Vec<String> {
+    vec![PARAMETER_COLUMN_AMOUNT.to_string(), PARAMETER_COLUMN_STATUS.to_string()]
+}
+
+fn threshold_parameter_definition() -> ParameterDefinition {
+    ParameterDefinition::new(
+        PARAMETER_THRESHOLD_NAME,
+        ParameterKind::Integer {
+            min: Some(PARAMETER_THRESHOLD_MINIMUM),
+            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+        },
+    )
+    .required()
+    .description(PARAMETER_DESCRIPTION)
+    .default_value(PARAMETER_DEFAULT_VALUE)
+}
+
+fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
+    vec![
+        threshold_parameter_definition(),
+        ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
+        ParameterDefinition::new(
+            PARAMETER_MODE_NAME,
+            ParameterKind::Choice {
+                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+            },
+        ),
+    ]
+}
+
+fn parameter_demo_values() -> HashMap<String, String> {
+    HashMap::from([
+        (PARAMETER_THRESHOLD_NAME.to_string(), PARAMETER_DEFAULT_VALUE.to_string()),
+        (PARAMETER_COLUMN_NAME.to_string(), PARAMETER_COLUMN_AMOUNT.to_string()),
+        (PARAMETER_MODE_NAME.to_string(), PARAMETER_MODE_FAST.to_string()),
+    ])
+}
+
 // ── Section divider helper ──────────────────────────────────────────
 
 #[component]
@@ -308,6 +400,20 @@ fn CardDemo() -> Element {
             }
             Card { padding: Size::Lg,
                 CardBody { "Large padding card." }
+            }
+        }
+    }
+}
+
+#[component]
+fn PanelDemo() -> Element {
+    rsx! {
+        HStack { gap: "var(--met-space-md)".to_string(),
+            Panel { title: Some("Validated panel".to_string()),
+                "Panel uses the Seaglass-derived shell with Meteorite class names."
+            }
+            Panel { title: Some("Flat panel".to_string()), has_shadow: false,
+                "Shadow can be disabled for embedded surfaces."
             }
         }
     }
@@ -418,6 +524,36 @@ fn FormFieldDemo() -> Element {
 }
 
 #[component]
+fn ParameterInputDemo() -> Element {
+    let mut threshold = use_signal(|| PARAMETER_DEFAULT_VALUE.to_string());
+    let mut group_values = use_signal(parameter_demo_values);
+    let columns = parameter_demo_columns();
+    let definitions = parameter_demo_definitions();
+
+    rsx! {
+        VStack {
+            ParameterInput {
+                definition: threshold_parameter_definition(),
+                value: threshold(),
+                available_columns: columns.clone(),
+                on_change: move |value| threshold.set(value),
+            }
+            ParameterInputGroup {
+                definitions,
+                values: group_values(),
+                available_columns: columns,
+                collapsible: true,
+                on_change: move |(name, value)| {
+                    let mut next_values = group_values();
+                    next_values.insert(name, value);
+                    group_values.set(next_values);
+                },
+            }
+        }
+    }
+}
+
+#[component]
 fn CheckboxSwitchDemo() -> Element {
     rsx! {
         HStack { gap: "var(--met-space-lg)".to_string(),
@@ -460,6 +596,22 @@ fn SelectDemo() -> Element {
                     SelectOption::<String> { value: "cherry".to_string(), index: 2usize, "Cherry" }
                     SelectOption::<String> { value: "grape".to_string(), index: 3usize, "Grape" }
                 }
+            }
+        }
+    }
+}
+
+#[component]
+fn SearchableSelectDemo() -> Element {
+    let mut selected = use_signal(|| SEARCHABLE_SELECT_DEFAULT_VALUE.to_string());
+
+    rsx! {
+        div { style: "max-width: 300px;",
+            SearchableSelect {
+                value: selected(),
+                options: searchable_select_demo_options(),
+                placeholder: "Filter options…".to_string(),
+                on_change: move |value| selected.set(value),
             }
         }
     }
@@ -756,5 +908,55 @@ mod tests {
     #[test]
     fn fixture_parity_section_reports_valid_baseline() {
         assert_eq!(fixture_parity_status_text(), "Parity baseline validates");
+    }
+
+    #[test]
+    fn searchable_select_demo_options_include_default_value() {
+        let options = searchable_select_demo_options();
+
+        assert_eq!(options.len(), SEARCHABLE_SELECT_OPTION_COUNT);
+        assert!(options.iter().any(|option| option == SEARCHABLE_SELECT_DEFAULT_VALUE));
+    }
+
+    #[test]
+    fn searchable_select_demo_options_reject_missing_value() {
+        let options = searchable_select_demo_options();
+
+        assert!(!options.iter().any(|option| option == MISSING_SEARCH_OPTION));
+    }
+
+    #[test]
+    fn parameter_demo_definitions_include_required_column() {
+        let definitions = parameter_demo_definitions();
+
+        assert_eq!(definitions.len(), PARAMETER_DEFINITION_COUNT);
+        assert!(
+            definitions
+                .iter()
+                .any(|definition| { definition.name == PARAMETER_COLUMN_NAME && definition.required })
+        );
+    }
+
+    #[test]
+    fn parameter_demo_definitions_do_not_depend_on_seaglass_names() {
+        let definitions = parameter_demo_definitions();
+
+        assert!(!definitions.iter().any(|definition| definition.name.contains("seaglass")));
+    }
+
+    #[test]
+    fn parameter_demo_columns_include_expected_columns() {
+        let columns = parameter_demo_columns();
+
+        assert_eq!(columns.len(), PARAMETER_COLUMN_COUNT);
+        assert!(columns.iter().any(|column| column == PARAMETER_COLUMN_AMOUNT));
+        assert!(columns.iter().any(|column| column == PARAMETER_COLUMN_STATUS));
+    }
+
+    #[test]
+    fn parameter_demo_values_reject_unknown_key() {
+        let values = parameter_demo_values();
+
+        assert!(!values.contains_key(UNKNOWN_PARAMETER_KEY));
     }
 }
