@@ -26,6 +26,7 @@ pub mod status_badge;
 pub mod switch;
 pub mod tabs;
 pub mod textarea;
+pub mod theme_switcher;
 
 pub use accordion::Accordion;
 pub use accordion::AccordionSection;
@@ -81,3 +82,7 @@ pub use status_badge::StatusVariant;
 pub use switch::Switch;
 pub use tabs::Tabs;
 pub use textarea::Textarea;
+pub use theme_switcher::{
+    ThemeButtonModel, ThemeMode, ThemeModeParseError, ThemeSwitcher, ThemeSwitcherPrimitive,
+    ThemeSwitcherPrimitiveProps, theme_button_models,
+};

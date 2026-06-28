@@ -25,7 +25,6 @@ const ROOT_MANIFEST: &str = "Cargo.toml";
 const SOURCE_EXTENSION: &str = "rs";
 const ROUTE_STATUS_PRESENT: &str = "present";
 const ROUTE_STATUS_AUTO: &str = "auto";
-const ROUTE_STATUS_MANUAL: &str = "manual";
 const ROUTE_STATUS_STAGED: &str = "staged";
 const ROUTE_STATUS_APPLIED: &str = "applied";
 const ROUTE_STATUS_SKIPPED: &str = "skipped";
@@ -58,7 +57,6 @@ enum WriteMode {
 enum RouteKind {
     Present,
     Auto,
-    Manual,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -315,8 +313,8 @@ const ROUTES: &[Route] = &[
         component: "theme_switcher",
         target_crate: "met-widgets",
         target_file: "meteorite/crates/met-widgets/src/theme_switcher.rs",
-        kind: RouteKind::Manual,
-        note: "requires Meteorite theme-switcher primitive design",
+        kind: RouteKind::Present,
+        note: "ported with Meteorite-owned theme modes",
         lib_update: LibUpdate::None,
     },
     Route {
@@ -596,7 +594,7 @@ fn render_next(rats_root: &Path, source_dir: &Path, component: Option<&str>) -> 
         .into_iter()
         .find(|route| next_candidate(rats_root, source_dir, route))
     else {
-        return "No pending auto-apply candidates. Manual routes can still be staged for review.\n"
+        return "No pending auto-apply candidates; all known routes are present or already staged.\n"
             .to_string();
     };
     format!(
@@ -640,7 +638,6 @@ fn route_status(route: &Route, source_exists: bool, target_exists: bool) -> Stri
                 ROUTE_STATUS_AUTO.to_string()
             }
         }
-        RouteKind::Manual => ROUTE_STATUS_MANUAL.to_string(),
     }
 }
 
@@ -682,39 +679,8 @@ fn execute_route(
 
     match route.kind {
         RouteKind::Present => Ok(report(route, ROUTE_STATUS_SKIPPED, route.note.to_string())),
-        RouteKind::Manual => execute_manual_route(rats_root, source_dir, config, route),
         RouteKind::Auto => execute_auto_route(rats_root, source_dir, config, route),
     }
-}
-
-fn execute_manual_route(
-    rats_root: &Path,
-    source_dir: &Path,
-    config: &Config,
-    route: &Route,
-) -> Result<OperationReport, AppError> {
-    if config.write_mode == WriteMode::Apply {
-        return Ok(report(
-            route,
-            ROUTE_STATUS_SKIPPED,
-            "manual route: stage first, design target-owned model, then apply by hand".to_string(),
-        ));
-    }
-    if config.write_mode == WriteMode::Stage {
-        let converted = converted_source(source_dir, route)?;
-        let target = stage_path(rats_root, &config.stage_dir, route);
-        write_new_or_forced(&target, &converted.contents, config.force)?;
-        return Ok(report(
-            route,
-            ROUTE_STATUS_STAGED,
-            format!(
-                "{}; blockers: {}",
-                target.display(),
-                join_blockers(&converted.blockers)
-            ),
-        ));
-    }
-    Ok(report(route, ROUTE_STATUS_MANUAL, route.note.to_string()))
 }
 
 fn execute_auto_route(
@@ -994,7 +960,6 @@ impl fmt::Display for RouteKind {
         let text = match self {
             RouteKind::Present => ROUTE_STATUS_PRESENT,
             RouteKind::Auto => ROUTE_STATUS_AUTO,
-            RouteKind::Manual => ROUTE_STATUS_MANUAL,
         };
         formatter.write_str(text)
     }

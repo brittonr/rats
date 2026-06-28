@@ -54,6 +54,8 @@ use met_widgets::Slider;
 use met_widgets::Spinner;
 use met_widgets::Switch;
 use met_widgets::Tabs;
+use met_widgets::ThemeMode;
+use met_widgets::ThemeSwitcherPrimitive;
 use met_widgets::ValidationState;
 use met_widgets::form::FormCheckbox;
 use met_widgets::form::FormGroup;
@@ -134,6 +136,10 @@ fn Showcase() -> Element {
                         theme_sig.set(next);
                     },
                     if is_dark { "☀️ Light mode" } else { "🌙 Dark mode" }
+                }
+                ThemeSwitcherPrimitive {
+                    selected_theme: theme_mode_for_showcase_theme_name(&theme_sig.read().name),
+                    on_theme_change: move |mode: ThemeMode| theme_sig.set(mode.meteorite_theme()),
                 }
             }
 
@@ -319,6 +325,10 @@ fn parameter_demo_values() -> HashMap<String, String> {
         (PARAMETER_COLUMN_NAME.to_string(), PARAMETER_COLUMN_AMOUNT.to_string()),
         (PARAMETER_MODE_NAME.to_string(), PARAMETER_MODE_FAST.to_string()),
     ])
+}
+
+fn theme_mode_for_showcase_theme_name(theme_name: &str) -> ThemeMode {
+    ThemeMode::from_css_value(theme_name)
 }
 
 // ── Section divider helper ──────────────────────────────────────────
@@ -958,5 +968,19 @@ mod tests {
         let values = parameter_demo_values();
 
         assert!(!values.contains_key(UNKNOWN_PARAMETER_KEY));
+    }
+
+    #[test]
+    fn theme_mode_for_showcase_theme_name_maps_dark_theme() {
+        let mode = theme_mode_for_showcase_theme_name("dark");
+
+        assert_eq!(mode, ThemeMode::Dark);
+    }
+
+    #[test]
+    fn theme_mode_for_showcase_theme_name_falls_back_for_unknown_theme() {
+        let mode = theme_mode_for_showcase_theme_name("unknown");
+
+        assert_eq!(mode, ThemeMode::Light);
     }
 }
