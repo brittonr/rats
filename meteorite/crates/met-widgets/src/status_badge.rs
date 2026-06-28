@@ -2,6 +2,11 @@
 
 use dioxus::prelude::*;
 
+const STATUS_BADGE_BASE_CLASS: &str = "met-status-badge";
+const STATUS_ICON_CLASS: &str = "met-status-icon";
+const STATUS_TEXT_CLASS: &str = "met-status-text";
+const STATUS_ANIMATED_CLASS: &str = "met-status--animated";
+
 /// Status variants for the badge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StatusVariant {
@@ -61,6 +66,12 @@ pub struct StatusBadgeProps {
     pub animated: bool,
     #[props(default)]
     pub class: String,
+    #[props(default = STATUS_ICON_CLASS.to_string())]
+    pub icon_class: String,
+    #[props(default = STATUS_TEXT_CLASS.to_string())]
+    pub text_class: String,
+    #[props(default)]
+    pub testid: Option<&'static str>,
 }
 
 /// Status badge with icon + label.
@@ -72,25 +83,71 @@ pub struct StatusBadgeProps {
 /// ```
 #[component]
 pub fn StatusBadge(props: StatusBadgeProps) -> Element {
-    let label = if props.text.is_empty() {
-        props.variant.label()
-    } else {
-        &props.text
-    };
-
-    let animated_class = if props.animated && props.variant == StatusVariant::Processing {
-        " met-status--animated"
-    } else {
-        ""
-    };
-
-    let variant_class = props.variant.css_class();
+    let label = status_label(props.variant, &props.text);
+    let class = status_badge_classes(props.variant, props.animated, &props.class);
 
     rsx! {
         div {
-            class: "met-status-badge {variant_class}{animated_class} {props.class}",
-            span { class: "met-status-icon", {props.variant.icon()} }
-            span { class: "met-status-text", {label} }
+            class: "{class}",
+            "data-testid": props.testid.unwrap_or_default(),
+            span { class: "{props.icon_class}", {props.variant.icon()} }
+            span { class: "{props.text_class}", {label} }
         }
+    }
+}
+
+fn status_label<'a>(variant: StatusVariant, text: &'a str) -> &'a str {
+    if text.is_empty() { variant.label() } else { text }
+}
+
+fn status_badge_classes(variant: StatusVariant, animated: bool, extra_class: &str) -> String {
+    join_classes(&[
+        STATUS_BADGE_BASE_CLASS,
+        variant.css_class(),
+        status_animated_class(variant, animated),
+        extra_class,
+    ])
+}
+
+fn status_animated_class(variant: StatusVariant, animated: bool) -> &'static str {
+    if animated && variant == StatusVariant::Processing {
+        STATUS_ANIMATED_CLASS
+    } else {
+        ""
+    }
+}
+
+fn join_classes(classes: &[&str]) -> String {
+    classes.iter().copied().filter(|class| !class.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EXTRA_CLASS: &str = "consumer-status";
+
+    #[test]
+    fn status_label_uses_default_when_text_is_empty() {
+        assert_eq!(status_label(StatusVariant::Success, ""), "Success");
+    }
+
+    #[test]
+    fn status_label_uses_override_text_when_present() {
+        assert_eq!(status_label(StatusVariant::Error, "Failed"), "Failed");
+    }
+
+    #[test]
+    fn status_classes_include_processing_animation_and_extra_class() {
+        let classes = status_badge_classes(StatusVariant::Processing, true, EXTRA_CLASS);
+
+        assert_eq!(classes, "met-status-badge met-status--processing met-status--animated consumer-status");
+    }
+
+    #[test]
+    fn status_classes_omit_animation_for_non_processing_status() {
+        let classes = status_badge_classes(StatusVariant::Success, true, "");
+
+        assert_eq!(classes, "met-status-badge met-status--success");
     }
 }
