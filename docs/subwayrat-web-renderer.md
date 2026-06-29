@@ -24,7 +24,8 @@ Positive tests cover:
 - Ratzilla shell descriptors for browser-only showcase setup;
 - Enter/mouse primary-button mappings to shared actions;
 - `rat-ratzilla` evidence rows naming rendered fixture IDs and unsupported native-only paths;
-- native `TestBackend` smoke rendering for the Ratzilla showcase frame.
+- native `TestBackend` smoke rendering for the Ratzilla showcase frame;
+- headless Chromium smoke coverage that serves the Trunk bundle, rejects unexpected console/runtime output, reconstructs Ratzilla span text from the live DOM, and asserts expected widget labels.
 
 Negative tests cover:
 
@@ -48,7 +49,8 @@ Focused validation evidence now separates typecheck, linked artifact, browser bu
 - Baseline linked wasm blocker: `nix develop ./meteorite -c cargo build --target wasm32-unknown-unknown -p rat-ratzilla` failed with unresolved `_critical_section_1_0_acquire` and `_critical_section_1_0_release` symbols from `ratatui_core`.
 - Baseline browser-bundle blocker: `nix develop ./meteorite -c trunk --version` failed with `trunk: not found` before the Meteorite dev shell added Trunk.
 - Baseline stale-helper blocker: `./subwayrat/.cargo-check.sh metadata` failed with `cargo: command not found` before the helper delegated to the root dev shell.
-- Maintained web gate: `./tools/check-workspace.sh subwayrat-web` passed after the fix and emitted separate receipts for `wasm-typecheck`, `wasm-link`, `native-smoke`, and `browser-bundle`.
+- Maintained web gate: `./tools/check-workspace.sh subwayrat-web` passed after the fix and emitted separate receipts for `wasm-typecheck`, `wasm-link`, `native-smoke`, `browser-bundle`, `browser-smoke-core`, and `browser-smoke`.
 - Browser bundle artifact: Trunk wrote `target/workspace-validation/no-rustc-wrapper/rat-ratzilla-dist/index.html` plus the hashed JavaScript and wasm payloads.
-- Negative prerequisite diagnostic: `SUBWAYRAT_WEB_BUNDLER=missing-trunk-fixture ./tools/check-workspace.sh subwayrat-web` fails closed with a diagnostic naming the missing bundler, requested profile, browser-bundle scope, and `nix develop ./meteorite` setup path.
+- Browser smoke artifacts: the headless smoke wrote `target/workspace-validation/no-rustc-wrapper/rat-ratzilla-browser-smoke/browser-smoke-dom.html`, `browser-smoke-stderr.log`, and `browser-smoke-rendered.txt`.
+- Negative prerequisite diagnostics: `SUBWAYRAT_WEB_BUNDLER=missing-trunk-fixture ./tools/check-workspace.sh subwayrat-web` fails closed with a diagnostic naming the missing bundler, requested profile, browser-bundle scope, and `nix develop ./meteorite` setup path; `SUBWAYRAT_WEB_BROWSER=missing-chromium-fixture ./tools/check-workspace.sh subwayrat-web` does the same for the browser-smoke scope and the browser override setup path.
 - Critical-section regression diagnostic: linked wasm failures containing `_critical_section_1_0_acquire` or `_critical_section_1_0_release` are reported as a missing wasm critical-section backend instead of being recorded as web-renderer success.

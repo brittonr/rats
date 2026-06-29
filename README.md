@@ -70,3 +70,10 @@ cargo check -p rat-showcase
 cargo run -p rat-showcase
 cargo run -p rat-showcase -- --export-typst showcase.typ
 ```
+
+Serve the Subwayrat Ratzilla web showcase manually with Trunk:
+
+```bash
+cd subwayrat/crates/rat-ratzilla
+nix develop ../../../meteorite -c trunk serve --config Trunk.toml
+```

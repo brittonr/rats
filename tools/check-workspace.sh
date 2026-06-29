@@ -14,6 +14,11 @@ WEB_SHELL_PATH="$ROOT/meteorite"
 WEB_WORKDIR="$ROOT/subwayrat/crates/rat-ratzilla"
 WEB_BUNDLE_DIST="$TARGET_ROOT/rat-ratzilla-dist"
 WEB_BUNDLER="${SUBWAYRAT_WEB_BUNDLER:-trunk}"
+WEB_BROWSER="${SUBWAYRAT_WEB_BROWSER:-chromium}"
+WEB_SMOKE_SCRIPT="$ROOT/tools/subwayrat-web-browser-smoke.rs"
+WEB_SMOKE_BIN="$TARGET_ROOT/subwayrat-web-browser-smoke"
+WEB_SMOKE_TEST_BIN="$TARGET_ROOT/subwayrat-web-browser-smoke-tests"
+WEB_SMOKE_ARTIFACT_DIR="$TARGET_ROOT/rat-ratzilla-browser-smoke"
 CRITICAL_SECTION_SYMBOL_PATTERN='_critical_section_1_0_(acquire|release)'
 
 supported_checks_csv() {
@@ -38,7 +43,7 @@ Supported checks:
   ratcore-format format-check only the shared pure-logic crate
   met-showcase   test the Meteorite showcase through the Meteorite devshell
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
-  subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, and native Ratzilla smoke tests
+  subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser smoke, and native Ratzilla smoke tests
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
   all            run metadata, ratcore, met-showcase, rat-showcase, then hygiene
@@ -191,7 +196,11 @@ check_subwayrat_web() {
   local link_command_text="cargo build --target $WASM_TARGET -p $RATZILLA_PACKAGE"
   local native_command_text="cargo test -p $RATZILLA_PACKAGE"
   local bundle_command_text="$WEB_BUNDLER build --config Trunk.toml --dist $WEB_BUNDLE_DIST"
+  local smoke_core_command_text="rustc --edition=2024 --test tools/subwayrat-web-browser-smoke.rs -o $WEB_SMOKE_TEST_BIN && $WEB_SMOKE_TEST_BIN"
+  local smoke_command_text="rustc --edition=2024 tools/subwayrat-web-browser-smoke.rs -o $WEB_SMOKE_BIN && $WEB_SMOKE_BIN $WEB_BUNDLE_DIST $WEB_BROWSER $WEB_SMOKE_ARTIFACT_DIR"
   require_devshell_command subwayrat-web browser-bundle "$WEB_SHELL_PATH" "$WEB_BUNDLER" "nix develop ./meteorite"
+  require_devshell_command subwayrat-web browser-smoke "$WEB_SHELL_PATH" rustc "nix develop ./meteorite"
+  require_devshell_command subwayrat-web browser-smoke "$WEB_SHELL_PATH" "$WEB_BROWSER" "nix develop ./meteorite or SUBWAYRAT_WEB_BROWSER=<browser>"
   echo "== subwayrat-web: wasm typecheck =="
   run_cargo subwayrat-web wasm-typecheck "$WEB_SHELL_PATH" "$ROOT" \
     check --target "$WASM_TARGET" -p ratcore -p rat-canvas -p rat-widgets -p "$RATZILLA_PACKAGE"
@@ -214,6 +223,24 @@ check_subwayrat_web() {
     return "$EX_DATAERR"
   fi
   emit_receipt subwayrat-web browser-bundle "$bundle_command_text" pass "-"
+  echo "== subwayrat-web: browser smoke runner tests =="
+  run_devshell_command subwayrat-web browser-smoke-core "$WEB_SHELL_PATH" "$ROOT" \
+    rustc --edition=2024 --test "$WEB_SMOKE_SCRIPT" -o "$WEB_SMOKE_TEST_BIN"
+  run_devshell_command subwayrat-web browser-smoke-core "$WEB_SHELL_PATH" "$ROOT" \
+    "$WEB_SMOKE_TEST_BIN"
+  emit_receipt subwayrat-web browser-smoke-core "$smoke_core_command_text" pass "-"
+  echo "== subwayrat-web: headless browser smoke =="
+  run_devshell_command subwayrat-web browser-smoke "$WEB_SHELL_PATH" "$ROOT" \
+    rustc --edition=2024 "$WEB_SMOKE_SCRIPT" -o "$WEB_SMOKE_BIN"
+  rm -rf "$WEB_SMOKE_ARTIFACT_DIR"
+  run_devshell_command subwayrat-web browser-smoke "$WEB_SHELL_PATH" "$ROOT" \
+    "$WEB_SMOKE_BIN" "$WEB_BUNDLE_DIST" "$WEB_BROWSER" "$WEB_SMOKE_ARTIFACT_DIR"
+  if [[ ! -f "$WEB_SMOKE_ARTIFACT_DIR/browser-smoke-rendered.txt" ]]; then
+    printf 'browser smoke artifact missing: %s; requested profile=subwayrat-web scope=browser-smoke\n' \
+      "$WEB_SMOKE_ARTIFACT_DIR/browser-smoke-rendered.txt" >&2
+    return "$EX_DATAERR"
+  fi
+  emit_receipt subwayrat-web browser-smoke "$smoke_command_text" pass "-"
 }
 
 check_hygiene() {

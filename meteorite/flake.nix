@@ -156,14 +156,19 @@
         devShells.default = craneLib.devShell {
           inherit buildInputs;
 
-          packages = with pkgs; [
-            cargo-nextest
-            cargo-watch
-            rust-analyzer
-            dioxus-cli
-            trunk
-            wasm-bindgen-cli
-          ];
+          packages =
+            with pkgs;
+            [
+              cargo-nextest
+              cargo-watch
+              rust-analyzer
+              dioxus-cli
+              trunk
+              wasm-bindgen-cli
+            ]
+            ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+              pkgs.chromium
+            ];
 
           inputsFrom = [ meteorite ];
         };
