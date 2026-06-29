@@ -19,6 +19,10 @@ const TOAST_CLASS: &str = "met-toast";
 const TOAST_ICON_CLASS: &str = "met-toast-icon";
 const TOAST_MESSAGE_CLASS: &str = "met-toast-message";
 const TOAST_CONTENT_CLASS: &str = "met-toast-content";
+const TOAST_SUCCESS_CLASS: &str = "met-toast-success";
+const TOAST_ERROR_CLASS: &str = "met-toast-error";
+const TOAST_INFO_CLASS: &str = "met-toast-info";
+const TOAST_WARNING_CLASS: &str = "met-toast-warning";
 const ALERT_ICON_CLASS: &str = "met-toast-alert-icon";
 const ALERT_CONTENT_CLASS: &str = "met-toast-alert-content";
 const ALERT_TITLE_CLASS: &str = "met-toast-alert-title";
@@ -52,6 +56,10 @@ pub struct ToastClasses {
     pub icon: String,
     pub message: String,
     pub content: String,
+    pub success: String,
+    pub error: String,
+    pub info: String,
+    pub warning: String,
     pub alert_icon: String,
     pub alert_content: String,
     pub alert_title: String,
@@ -67,6 +75,10 @@ impl Default for ToastClasses {
             icon: TOAST_ICON_CLASS.to_string(),
             message: TOAST_MESSAGE_CLASS.to_string(),
             content: TOAST_CONTENT_CLASS.to_string(),
+            success: TOAST_SUCCESS_CLASS.to_string(),
+            error: TOAST_ERROR_CLASS.to_string(),
+            info: TOAST_INFO_CLASS.to_string(),
+            warning: TOAST_WARNING_CLASS.to_string(),
             alert_icon: ALERT_ICON_CLASS.to_string(),
             alert_content: ALERT_CONTENT_CLASS.to_string(),
             alert_title: ALERT_TITLE_CLASS.to_string(),
@@ -164,12 +176,12 @@ fn toast_level_variant(level: ToastLevel) -> Variant {
     }
 }
 
-fn toast_level_class(level: ToastLevel) -> &'static str {
+fn toast_level_class(level: ToastLevel, classes: &ToastClasses) -> &str {
     match level {
-        ToastLevel::Success => "toast-success",
-        ToastLevel::Error => "toast-error",
-        ToastLevel::Info => "toast-info",
-        ToastLevel::Warning => "toast-warning",
+        ToastLevel::Success => &classes.success,
+        ToastLevel::Error => &classes.error,
+        ToastLevel::Info => &classes.info,
+        ToastLevel::Warning => &classes.warning,
     }
 }
 
@@ -183,7 +195,7 @@ fn toast_level_icon(level: ToastLevel) -> &'static str {
 }
 
 fn toast_class(level: ToastLevel, classes: &ToastClasses) -> String {
-    join_classes(&[&classes.toast, toast_level_class(level)])
+    join_classes(&[&classes.toast, toast_level_class(level, classes)])
 }
 
 fn join_classes(classes: &[&str]) -> String {
@@ -221,6 +233,6 @@ mod tests {
     fn toast_class_includes_level_class() {
         let classes = toast_class(ToastLevel::Success, &ToastClasses::default());
 
-        assert_eq!(classes, "met-toast toast-success");
+        assert_eq!(classes, "met-toast met-toast-success");
     }
 }
