@@ -140,6 +140,24 @@ fn checks() -> Vec<WebRendererCheck> {
             WebRendererCheckStatus::Passed,
         ),
         WebRendererCheck::new(
+            WebRendererCheckKind::WebShowcaseLink,
+            "rat-ratzilla",
+            "cargo build --target wasm32-unknown-unknown -p rat-ratzilla",
+            WebRendererCheckStatus::Passed,
+        ),
+        WebRendererCheck::new(
+            WebRendererCheckKind::BrowserBundle,
+            "rat-ratzilla",
+            "trunk build --config Trunk.toml",
+            WebRendererCheckStatus::Passed,
+        ),
+        WebRendererCheck::new(
+            WebRendererCheckKind::NativeShowcase,
+            "rat-ratzilla",
+            "cargo test -p rat-ratzilla",
+            WebRendererCheckStatus::Passed,
+        ),
+        WebRendererCheck::new(
             WebRendererCheckKind::NativeShowcase,
             "rat-showcase",
             "./tools/check-workspace.sh rat-showcase",

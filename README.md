@@ -18,6 +18,7 @@ The root workspace is the normal validation entrypoint. When host `cargo` is una
 ./tools/check-workspace.sh ratcore-format
 ./tools/check-workspace.sh met-showcase
 ./tools/check-workspace.sh rat-showcase
+./tools/check-workspace.sh subwayrat-web
 ./tools/check-workspace.sh hygiene
 ./tools/check-workspace.sh quality
 ./tools/check-workspace.sh all

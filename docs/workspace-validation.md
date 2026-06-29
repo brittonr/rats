@@ -8,6 +8,7 @@ Use `tools/check-workspace.sh` from the repository root when host `cargo` is una
 ./tools/check-workspace.sh ratcore-format
 ./tools/check-workspace.sh met-showcase
 ./tools/check-workspace.sh rat-showcase
+./tools/check-workspace.sh subwayrat-web
 ./tools/check-workspace.sh hygiene
 ./tools/check-workspace.sh quality
 ./tools/check-workspace.sh all
@@ -24,6 +25,7 @@ Supported labels are explicit. Unknown labels fail with an unsupported-label dia
 | `ratcore` | `ratcore` package | `ratcore-format`, then `nix develop ./ratcore -c cargo test -p ratcore` | Rustfmt/test status plus wrapper receipts. | Requires `nix`. |
 | `met-showcase` | Meteorite showcase | `nix develop ./meteorite -c cargo test -p met-showcase` from `meteorite/` | Showcase test status plus a wrapper receipt. | Requires `nix`. |
 | `rat-showcase` | Subwayrat showcase | `nix develop ./ratcore -c cargo check -p rat-showcase` from the root workspace | Showcase compile status plus a wrapper receipt. | Requires `nix`; wrapper treats stale extern-location diagnostics as failures. |
+| `subwayrat-web` | Subwayrat Ratzilla browser renderer | `nix develop ./meteorite -c cargo check --target wasm32-unknown-unknown -p ratcore -p rat-canvas -p rat-widgets -p rat-ratzilla`; `nix develop ./meteorite -c cargo build --target wasm32-unknown-unknown -p rat-ratzilla`; `nix develop ./ratcore -c cargo test -p rat-ratzilla`; `nix develop ./meteorite -c trunk build --config Trunk.toml --dist target/workspace-validation/no-rustc-wrapper/rat-ratzilla-dist` from `subwayrat/crates/rat-ratzilla` | Separate receipts for wasm typecheck, linked wasm build, native smoke tests, and browser bundle artifact. | Requires `nix`; missing `trunk` or selected `SUBWAYRAT_WEB_BUNDLER` fails closed with a named setup-path diagnostic; unresolved `_critical_section_1_0_*` symbols are reported as missing wasm critical-section backend. |
 | `hygiene` | active workspace docs/manifests | `bash tools/check-workspace-hygiene.sh .` | Stale-pattern status plus a wrapper receipt. | Archives and ignored local state are pruned intentionally. |
 | `quality` | workspace static quality | `bash tools/pre-commit-octet.sh` | Octet/TigerStyle stable-ID result plus a wrapper receipt. | May report package-specific Octet debt; drain one package slice at a time. |
 | `all` | safe aggregate | `metadata`, `ratcore`, `met-showcase`, `rat-showcase`, then `hygiene` | Receipts for each included profile. | Does not include `quality` because Octet debt is drained package-by-package. |
@@ -39,10 +41,11 @@ validation receipt: profile=<profile> scope=<scope> command=<shell-quoted comman
 - `ratcore` runs through `ratcore/flake.nix` and executes `cargo fmt --check -p ratcore` plus `cargo test -p ratcore`.
 - `met-showcase` runs through `meteorite/flake.nix` and executes `cargo test -p met-showcase` from the Meteorite workspace.
 - `rat-showcase` runs through the root workspace using the `ratcore` devshell toolchain. The wrapper uses a rustc-wrapper-free validation target directory and clears inherited rustc wrapper settings before invoking Cargo so the devshell's sccache wrapper cannot leave stale missing-artifact diagnostics behind a successful Cargo exit. If Cargo still emits `extern location ... does not exist`, the wrapper treats that diagnostic as a package-check failure.
+- `subwayrat-web` runs through maintained root wrapper commands instead of `subwayrat/.cargo-check.sh`. It covers wasm typecheck, linked wasm artifact generation, native `rat-ratzilla` smoke tests, and Trunk browser bundling. The Meteorite dev shell provides `trunk`; `SUBWAYRAT_WEB_BUNDLER=<tool>` can be set to prove the missing-bundler diagnostic fails closed for unsupported or absent bundlers.
 - `hygiene` runs `tools/check-workspace-hygiene.sh` and reports stale active-workspace patterns: direct SSH `ratcore` dependencies, old `showcase` package names, and outdated showcase package commands. The classification inventory and positive/negative self-test evidence live in `docs/workspace-hygiene.md`.
 - `quality` runs the Octet/TigerStyle stable-ID gate through `tools/pre-commit-octet.sh`; treat failures as package-slice evidence rather than root-wide cleanup permission.
 
-The legacy `subwayrat/flake.nix` still assumes a standalone `ratcore` package manifest and can fail against the unified root-workspace `ratcore` dependency. Use the root wrapper until that legacy flake is updated separately.
+The legacy `subwayrat/flake.nix` still assumes a standalone `ratcore` package manifest and can fail against the unified root-workspace `ratcore` dependency. The legacy `subwayrat/.cargo-check.sh` now delegates to the root `ratcore` dev shell and no longer pins absolute Nix store toolchain paths, but the `subwayrat-web` profile is the authoritative browser-renderer gate.
 
 ## Quality drain evidence queue
 
@@ -64,13 +67,16 @@ bash ./tools/pre-commit-octet.sh
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Help/profile discovery | Passed | `./tools/check-workspace.sh --help` lists `metadata`, `ratcore`, `ratcore-format`, `met-showcase`, `rat-showcase`, `hygiene`, `quality`, and `all`. |
+| Help/profile discovery | Passed | `./tools/check-workspace.sh --help` lists `metadata`, `ratcore`, `ratcore-format`, `met-showcase`, `rat-showcase`, `subwayrat-web`, `hygiene`, `quality`, and `all`. |
 | Unsupported profile diagnostic | Passed | `./tools/check-workspace.sh unsupported-quality-target` exits non-successfully and reports `requested profile=unsupported-quality-target` plus supported alternatives. |
 | Missing prerequisite diagnostic | Passed | Running `metadata` with `nix` hidden exits non-successfully and reports `missing prerequisite: nix; requested profile=metadata scope=workspace`. |
 | Metadata profile | Passed | `./tools/check-workspace.sh metadata` emits a validation receipt for `cargo metadata --locked --no-deps --format-version 1`. |
 | Ratcore formatting profile | Passed | `./tools/check-workspace.sh ratcore-format` emits a validation receipt for `cargo fmt --check -p ratcore`. |
 | Hygiene profile and self-test | Passed | `./tools/check-workspace-hygiene.sh --self-test` covers positive and negative fixtures; `./tools/check-workspace.sh hygiene` emits a workspace receipt. |
 | Quality profile | Passed | `./tools/check-workspace.sh quality` accepts the current Octet stable-ID baseline and emits a workspace receipt. |
+| Subwayrat web profile | Passed | `./tools/check-workspace.sh subwayrat-web` emitted pass receipts for wasm typecheck, linked wasm build, native `rat-ratzilla` smoke tests, and Trunk browser bundling. |
+| Subwayrat web missing-bundler diagnostic | Passed | `SUBWAYRAT_WEB_BUNDLER=missing-trunk-fixture ./tools/check-workspace.sh subwayrat-web` exits non-successfully and reports `missing prerequisite: missing-trunk-fixture; requested profile=subwayrat-web scope=browser-bundle; supported setup path=nix develop ./meteorite`. |
+| Legacy Subwayrat helper rewrite | Passed | `./subwayrat/.cargo-check.sh metadata --locked --no-deps --format-version 1` runs through the root `ratcore` dev shell; `subwayrat/.cargo-check.sh` contains no hard-coded `/nix/store` path. |
 
 ## Workspace stabilization evidence
 

@@ -43,10 +43,12 @@ Unsupported native-only paths remain visible:
 
 ## Validation
 
-Focused validation evidence:
+Focused validation evidence now separates typecheck, linked artifact, browser bundle, and native smoke status:
 
-- Baseline before dependency split: `nix develop ./meteorite -c cargo check --target wasm32-unknown-unknown -p ratcore -p rat-canvas -p rat-widgets` failed in `crossterm`.
-- Post-change wasm check: `nix develop ./meteorite -c cargo check --target wasm32-unknown-unknown -p ratcore -p rat-canvas -p rat-widgets -p rat-ratzilla` passed.
-- Native Ratzilla shell tests: `nix develop ./ratcore -c cargo test -p rat-ratzilla` passed.
-- Native Subwayrat shell check: `./tools/check-workspace.sh rat-showcase` passed.
-- Focused ratcore validation passed earlier with `./tools/check-workspace.sh ratcore`.
+- Baseline linked wasm blocker: `nix develop ./meteorite -c cargo build --target wasm32-unknown-unknown -p rat-ratzilla` failed with unresolved `_critical_section_1_0_acquire` and `_critical_section_1_0_release` symbols from `ratatui_core`.
+- Baseline browser-bundle blocker: `nix develop ./meteorite -c trunk --version` failed with `trunk: not found` before the Meteorite dev shell added Trunk.
+- Baseline stale-helper blocker: `./subwayrat/.cargo-check.sh metadata` failed with `cargo: command not found` before the helper delegated to the root dev shell.
+- Maintained web gate: `./tools/check-workspace.sh subwayrat-web` passed after the fix and emitted separate receipts for `wasm-typecheck`, `wasm-link`, `native-smoke`, and `browser-bundle`.
+- Browser bundle artifact: Trunk wrote `target/workspace-validation/no-rustc-wrapper/rat-ratzilla-dist/index.html` plus the hashed JavaScript and wasm payloads.
+- Negative prerequisite diagnostic: `SUBWAYRAT_WEB_BUNDLER=missing-trunk-fixture ./tools/check-workspace.sh subwayrat-web` fails closed with a diagnostic naming the missing bundler, requested profile, browser-bundle scope, and `nix develop ./meteorite` setup path.
+- Critical-section regression diagnostic: linked wasm failures containing `_critical_section_1_0_acquire` or `_critical_section_1_0_release` are reported as a missing wasm critical-section backend instead of being recorded as web-renderer success.

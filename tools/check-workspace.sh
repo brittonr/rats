@@ -3,10 +3,18 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
+TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
+WASM_TARGET="wasm32-unknown-unknown"
+RATZILLA_PACKAGE="rat-ratzilla"
+WEB_SHELL_PATH="$ROOT/meteorite"
+WEB_WORKDIR="$ROOT/subwayrat/crates/rat-ratzilla"
+WEB_BUNDLE_DIST="$TARGET_ROOT/rat-ratzilla-dist"
+WEB_BUNDLER="${SUBWAYRAT_WEB_BUNDLER:-trunk}"
+CRITICAL_SECTION_SYMBOL_PATTERN='_critical_section_1_0_(acquire|release)'
 
 supported_checks_csv() {
   local joined=""
@@ -30,6 +38,7 @@ Supported checks:
   ratcore-format format-check only the shared pure-logic crate
   met-showcase   test the Meteorite showcase through the Meteorite devshell
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
+  subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, and native Ratzilla smoke tests
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
   all            run metadata, ratcore, met-showcase, rat-showcase, then hygiene
@@ -57,6 +66,54 @@ require_command() {
   fi
 }
 
+require_devshell_command() {
+  local profile="$1"
+  local scope="$2"
+  local shell_path="$3"
+  local command_name="$4"
+  local setup_path="$5"
+  require_command "$profile" "$scope" nix
+  mkdir -p "$TMP_ROOT"
+  local command_status
+  set +e
+  TMPDIR="$TMP_ROOT" nix develop "$shell_path" -c sh -c 'command -v "$1" >/dev/null 2>&1' sh "$command_name"
+  command_status="$?"
+  set -e
+  if [[ "$command_status" -ne 0 ]]; then
+    printf 'missing prerequisite: %s; requested profile=%s scope=%s; supported setup path=%s; supported checks: %s\n' \
+      "$command_name" "$profile" "$scope" "$setup_path" "$(supported_checks_csv)" >&2
+    return "$EX_DATAERR"
+  fi
+}
+
+run_devshell_command() {
+  local profile="$1"
+  local scope="$2"
+  local shell_path="$3"
+  local workdir="$4"
+  shift 4
+  require_command "$profile" "$scope" nix
+  mkdir -p "$TARGET_ROOT" "$TMP_ROOT"
+  local log_file
+  log_file="$(mktemp "$TARGET_ROOT/devshell-output.XXXXXX.log")"
+  local command_status
+  set +e
+  (
+    cd "$workdir"
+    TMPDIR="$TMP_ROOT" nix develop "$shell_path" -c env \
+      CARGO_TARGET_DIR="$TARGET_ROOT" \
+      RUSTC_WRAPPER= \
+      RUSTC_WORKSPACE_WRAPPER= \
+      "$@"
+  ) 2>&1 | tee "$log_file"
+  command_status="${PIPESTATUS[0]}"
+  set -e
+  if [[ "$command_status" -ne 0 ]]; then
+    echo "devshell command failed with status $command_status: $*" >&2
+    return "$command_status"
+  fi
+}
+
 run_cargo() {
   local profile="$1"
   local scope="$2"
@@ -64,14 +121,14 @@ run_cargo() {
   local workdir="$4"
   shift 4
   require_command "$profile" "$scope" nix
-  mkdir -p "$TARGET_ROOT"
+  mkdir -p "$TARGET_ROOT" "$TMP_ROOT"
   local log_file
   log_file="$(mktemp "$TARGET_ROOT/cargo-output.XXXXXX.log")"
   local cargo_status
   set +e
   (
     cd "$workdir"
-    nix develop "$shell_path" -c env \
+    TMPDIR="$TMP_ROOT" nix develop "$shell_path" -c env \
       CARGO_TARGET_DIR="$TARGET_ROOT" \
       RUSTC_WRAPPER= \
       RUSTC_WORKSPACE_WRAPPER= \
@@ -80,6 +137,9 @@ run_cargo() {
   cargo_status="${PIPESTATUS[0]}"
   set -e
   if [[ "$cargo_status" -ne 0 ]]; then
+    if grep -Eq "$CRITICAL_SECTION_SYMBOL_PATTERN" "$log_file"; then
+      echo "missing wasm critical-section backend for profile=$profile scope=$scope; rat-ratzilla must provide a wasm-compatible critical-section implementation" >&2
+    fi
     echo "cargo command failed with status $cargo_status: cargo $*" >&2
     return "$cargo_status"
   fi
@@ -126,6 +186,36 @@ check_rat_showcase() {
   emit_receipt rat-showcase rat-showcase "$command_text" pass "-"
 }
 
+check_subwayrat_web() {
+  local typecheck_command_text="cargo check --target $WASM_TARGET -p ratcore -p rat-canvas -p rat-widgets -p $RATZILLA_PACKAGE"
+  local link_command_text="cargo build --target $WASM_TARGET -p $RATZILLA_PACKAGE"
+  local native_command_text="cargo test -p $RATZILLA_PACKAGE"
+  local bundle_command_text="$WEB_BUNDLER build --config Trunk.toml --dist $WEB_BUNDLE_DIST"
+  require_devshell_command subwayrat-web browser-bundle "$WEB_SHELL_PATH" "$WEB_BUNDLER" "nix develop ./meteorite"
+  echo "== subwayrat-web: wasm typecheck =="
+  run_cargo subwayrat-web wasm-typecheck "$WEB_SHELL_PATH" "$ROOT" \
+    check --target "$WASM_TARGET" -p ratcore -p rat-canvas -p rat-widgets -p "$RATZILLA_PACKAGE"
+  emit_receipt subwayrat-web wasm-typecheck "$typecheck_command_text" pass "-"
+  echo "== subwayrat-web: linked wasm build =="
+  run_cargo subwayrat-web wasm-link "$WEB_SHELL_PATH" "$ROOT" \
+    build --target "$WASM_TARGET" -p "$RATZILLA_PACKAGE"
+  emit_receipt subwayrat-web wasm-link "$link_command_text" pass "-"
+  echo "== subwayrat-web: native Ratzilla smoke tests =="
+  run_cargo subwayrat-web native-smoke "$ROOT/ratcore" "$ROOT" \
+    test -p "$RATZILLA_PACKAGE"
+  emit_receipt subwayrat-web native-smoke "$native_command_text" pass "-"
+  echo "== subwayrat-web: browser bundle =="
+  rm -rf "$WEB_BUNDLE_DIST"
+  run_devshell_command subwayrat-web browser-bundle "$WEB_SHELL_PATH" "$WEB_WORKDIR" \
+    "$WEB_BUNDLER" build --config Trunk.toml --dist "$WEB_BUNDLE_DIST"
+  if [[ ! -f "$WEB_BUNDLE_DIST/index.html" ]]; then
+    printf 'browser bundle artifact missing: %s; requested profile=subwayrat-web scope=browser-bundle\n' \
+      "$WEB_BUNDLE_DIST/index.html" >&2
+    return "$EX_DATAERR"
+  fi
+  emit_receipt subwayrat-web browser-bundle "$bundle_command_text" pass "-"
+}
+
 check_hygiene() {
   local command_text="bash tools/check-workspace-hygiene.sh ."
   echo "== hygiene: workspace inventory =="
@@ -162,6 +252,9 @@ run_check() {
       ;;
     rat-showcase)
       check_rat_showcase
+      ;;
+    subwayrat-web)
+      check_subwayrat_web
       ;;
     hygiene)
       check_hygiene

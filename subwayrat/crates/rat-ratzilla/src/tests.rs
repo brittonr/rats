@@ -26,6 +26,62 @@ fn evidence_names_web_shell_widgets_and_unsupported_paths() {
 }
 
 #[test]
+fn evidence_separates_typecheck_link_bundle_and_native_smoke() {
+    let evidence = evidence();
+
+    assert!(evidence.checks.iter().any(|check| {
+        check.kind == WebRendererCheckKind::WebShowcase
+            && check.command.contains("cargo check")
+            && check.status == WebRendererCheckStatus::Passed
+    }));
+    assert!(evidence.checks.iter().any(|check| {
+        check.kind == WebRendererCheckKind::WebShowcaseLink
+            && check.command.contains("cargo build")
+            && check.status == WebRendererCheckStatus::Passed
+    }));
+    assert!(evidence.checks.iter().any(|check| {
+        check.kind == WebRendererCheckKind::BrowserBundle
+            && check.command.contains("Trunk.toml")
+            && check.status == WebRendererCheckStatus::Passed
+    }));
+    assert!(evidence.checks.iter().any(|check| {
+        check.kind == WebRendererCheckKind::NativeShowcase
+            && check.package == "rat-ratzilla"
+            && check.command.contains("cargo test")
+            && check.status == WebRendererCheckStatus::Passed
+    }));
+}
+
+#[test]
+fn failed_link_evidence_keeps_critical_section_blocker() {
+    let evidence = build_subwayrat_web_renderer_evidence(
+        vec![
+            WebRendererCheck::new(
+                WebRendererCheckKind::WebShowcaseLink,
+                "rat-ratzilla",
+                "cargo build --target wasm32-unknown-unknown -p rat-ratzilla",
+                WebRendererCheckStatus::Failed,
+            )
+            .with_blocker("missing wasm critical-section backend"),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+
+    let link_check = evidence
+        .checks
+        .iter()
+        .find(|check| check.kind == WebRendererCheckKind::WebShowcaseLink)
+        .expect("failed link check is recorded");
+
+    assert_eq!(link_check.status, WebRendererCheckStatus::Failed);
+    assert_eq!(
+        link_check.blocker.as_deref(),
+        Some("missing wasm critical-section backend")
+    );
+}
+
+#[test]
 fn selected_widget_rejects_out_of_range_index() {
     let model = default_model();
     let state = WebShowcaseState {

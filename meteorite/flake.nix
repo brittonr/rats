@@ -161,6 +161,7 @@
             cargo-watch
             rust-analyzer
             dioxus-cli
+            trunk
             wasm-bindgen-cli
           ];
 

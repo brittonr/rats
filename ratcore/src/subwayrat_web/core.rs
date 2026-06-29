@@ -21,8 +21,12 @@ pub enum WebRendererCheckKind {
     WidgetWasm,
     /// Native crossterm shell support.
     NativeShowcase,
-    /// Ratzilla web showcase support.
+    /// Ratzilla web showcase typecheck support.
     WebShowcase,
+    /// Linked Ratzilla wasm artifact support.
+    WebShowcaseLink,
+    /// Browser bundle asset support.
+    BrowserBundle,
 }
 
 /// Check status for web-renderer evidence.
