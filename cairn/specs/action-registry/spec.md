@@ -32,3 +32,12 @@ r[action_registry.conflicts.scenario]
 - GIVEN two enabled actions claim the same shortcut in the same mode or command scope
 - WHEN the registry validates the contributors
 - THEN validation reports the conflicting action IDs and shortcut scope, and projections do not emit an active ambiguous binding.
+
+### Requirement: Workspace control projection
+r[action_registry.workspace_control_projection] The system SHALL project workspace shell commands into action registry descriptors with stable IDs, labels, categories, shortcuts, enablement state, focus policy metadata, and deterministic diagnostics.
+
+#### Scenario: Workspace command appears consistently
+r[action_registry.workspace_control_projection.scenario]
+- GIVEN a workspace shell command can be invoked from a keymap, menu, context menu, command palette, and shortcut help surface
+- WHEN the action registry projects the command metadata
+- THEN every surface receives the same action ID, label, category, shortcut, enablement state, focus policy metadata, and disabled-action diagnostic.

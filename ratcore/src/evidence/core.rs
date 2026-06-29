@@ -7,12 +7,14 @@ const EVENT_KIND_MOUSE: &str = "mouse";
 const EVENT_KIND_RESIZE: &str = "resize";
 const EVENT_KIND_TEXT: &str = "text";
 const EVENT_KIND_COMMAND: &str = "command";
+const EVENT_KIND_WAIT: &str = "wait";
 const FIELD_METADATA_NAME: &str = "metadata.name";
 const FIELD_EVENT_KIND: &str = "event.kind";
 const FIELD_EVENT_TARGET: &str = "event.target";
 const FIELD_EVENT_TEXT: &str = "event.text";
 const FIELD_MOUSE_BOUNDS: &str = "event.mouse";
 const FIELD_ACTION: &str = "event.action";
+const FIELD_WAIT: &str = "event.wait";
 const FIELD_ASSERTION: &str = "assertion";
 const STATE_ENTRY_SEPARATOR_BYTES: usize = 2;
 
@@ -54,6 +56,11 @@ pub enum ReplayEvent {
         /// Stable action ID.
         action_id: String,
     },
+    /// Deterministic wait condition over explicit target state.
+    Wait {
+        /// Wait condition evaluated without sleeping or polling external systems.
+        condition: ReplayWaitCondition,
+    },
     /// Unsupported event marker used by validators and negative fixtures.
     Unsupported {
         /// Unsupported event kind label.
@@ -71,6 +78,7 @@ impl ReplayEvent {
             Self::Resize { .. } => EVENT_KIND_RESIZE,
             Self::Text { .. } => EVENT_KIND_TEXT,
             Self::Command { .. } => EVENT_KIND_COMMAND,
+            Self::Wait { .. } => EVENT_KIND_WAIT,
             Self::Unsupported { kind } => kind.as_str(),
         }
     }
@@ -141,6 +149,67 @@ impl ReplaySnapshotExpectation {
             blake3: blake3.into(),
         }
     }
+}
+
+/// Deterministic replay wait condition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplayWaitCondition {
+    /// Predicate to evaluate against supplied replay target state.
+    pub predicate: ReplayWaitPredicate,
+    /// Bounded evaluation budget supplied as data, not wall-clock time.
+    pub evaluation_budget: usize,
+}
+
+impl ReplayWaitCondition {
+    /// Creates a deterministic wait condition.
+    #[must_use]
+    pub const fn new(predicate: ReplayWaitPredicate, evaluation_budget: usize) -> Self {
+        Self {
+            predicate,
+            evaluation_budget,
+        }
+    }
+}
+
+/// Deterministic wait predicate evaluated by the pure replay runner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplayWaitPredicate {
+    /// A target state key must equal an expected value.
+    StateEquals {
+        /// State key to inspect.
+        key: String,
+        /// Expected value.
+        expected: String,
+    },
+    /// A target state key must contain a substring.
+    StateContains {
+        /// State key to inspect.
+        key: String,
+        /// Required substring.
+        needle: String,
+    },
+    /// A snapshot byte stream must contain UTF-8 text.
+    SnapshotContains {
+        /// Snapshot label to inspect.
+        label: String,
+        /// Required text.
+        needle: String,
+    },
+    /// The target must expose and focus a specific focus target.
+    FocusTarget {
+        /// Expected focus target ID.
+        target: String,
+    },
+    /// A target diagnostic event must be present.
+    DiagnosticPresent {
+        /// Stable diagnostic event code.
+        code: String,
+    },
+    /// Unsupported predicate marker used by negative fixtures.
+    Unsupported {
+        /// Unsupported predicate label.
+        predicate: String,
+    },
 }
 
 /// Renderer-neutral replay script.
@@ -215,6 +284,14 @@ pub enum ReplayIssueCode {
     AssertionMismatch,
     /// Snapshot hash does not match expected evidence.
     SnapshotMismatch,
+    /// Wait predicate is unsupported.
+    UnsupportedWaitPredicate,
+    /// Wait condition referenced a missing target, snapshot, state key, or diagnostic.
+    MissingWaitTarget,
+    /// Wait condition remained unmet for the supplied evaluation budget.
+    WaitConditionUnmet,
+    /// Wait condition requested impossible geometry.
+    ImpossibleGeometry,
 }
 
 /// Deterministic replay diagnostic.
@@ -285,6 +362,10 @@ pub trait ReplayTarget {
     fn snapshot_bytes(&self, _label: &str) -> Option<Vec<u8>> {
         None
     }
+    /// Returns stable diagnostic event codes emitted by the target.
+    fn diagnostic_events(&self) -> std::collections::BTreeSet<String> {
+        std::collections::BTreeSet::new()
+    }
 }
 
 mod runner;
@@ -292,7 +373,10 @@ pub use runner::{blake3_hex, run_replay, state_snapshot_hash};
 mod widgets;
 pub use widgets::{
     CommandPaletteReplayTarget, ReplayCommandAction, ReplayTreeNode, TreeReplayTarget,
+    WorkspaceShellReplayEvidence, WorkspaceShellReplayEvidenceRow, WorkspaceShellReplayTarget,
     command_palette_replay_script, tree_navigation_replay_script,
+    workspace_shell_negative_replay_script, workspace_shell_positive_replay_script,
+    workspace_shell_replay_evidence, workspace_shell_replay_target,
 };
 
 #[cfg(test)]

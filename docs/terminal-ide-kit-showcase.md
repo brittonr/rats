@@ -11,3 +11,17 @@ The optional terminal IDE kit is integration glue over existing Rats primitives.
 5. Update status text from task output or diagnostics adapters.
 
 Validation must report missing adapters, disabled actions, shortcut conflicts, and stale layout versions while still exposing a safe fallback shell layout.
+
+## Workspace shell mapping
+
+The Herdr-inspired workspace shell slice is renderer-neutral and intentionally does not own PTYs, subprocesses, sockets, browser APIs, filesystem state, or agent discovery. The shared core models workspaces, tabs, panes, live session IDs, durable persisted IDs, focus, task statuses, rollups, diagnostics, and declarative effect requests. Applications provide status adapters and execute effects; Subwayrat and Meteorite consume the same state and action projections.
+
+Evidence added in this slice:
+
+| Requirement | Evidence |
+| --- | --- |
+| `terminal_ide_kit.workspace_shell_model` | `ratcore::terminal_ide_kit::WorkspaceShellModel` construction and view-model tests cover workspaces, tabs, panes, focus, live IDs, durable IDs, statuses, rollups, and diagnostics. |
+| `terminal_ide_kit.workspace_control_reducer` | `reduce_workspace_shell_command` tests cover split, focus, restore, close/status commands, invalid commands, and no-effect failure behavior. |
+| `terminal_ide_kit.focus_preserving_background_ops` | Background split tests verify a new task pane is inserted while the editor pane keeps focus unless transfer is requested. |
+| `terminal_ide_kit.task_status_rollups` | Rollup tests cover working, blocked, done, idle, and unknown statuses with deterministic overall status. |
+| `action_registry.workspace_control_projection` | Workspace action projection tests verify shared IDs, labels, shortcuts, enabled state, disabled diagnostics, and focus-policy metadata across keymap, menu, palette, and shortcut help. |

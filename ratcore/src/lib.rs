@@ -58,6 +58,8 @@ pub mod query {
 mod catalog_core;
 #[path = "surface/core.rs"]
 mod surface_core;
+#[path = "workspace_shell/core.rs"]
+mod workspace_shell_core;
 /// Showcase fixture validation and renderer coverage models.
 pub mod showcase_fixtures {
     pub use crate::catalog_core::*;
@@ -68,9 +70,10 @@ mod manual_core;
 pub mod snapshot_docs {
     pub use crate::manual_core::*;
 }
-/// Renderer-neutral terminal IDE shell model.
+/// Renderer-neutral terminal IDE and workspace shell models.
 pub mod terminal_ide_kit {
     pub use crate::surface_core::*;
+    pub use crate::workspace_shell_core::*;
 }
 #[path = "renderer/parity.rs"]
 mod parity_core;

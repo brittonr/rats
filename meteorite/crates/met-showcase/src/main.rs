@@ -57,6 +57,7 @@ use met_widgets::Tabs;
 use met_widgets::ThemeMode;
 use met_widgets::ThemeSwitcherPrimitive;
 use met_widgets::ValidationState;
+use met_widgets::WorkspaceShellSidebar;
 use met_widgets::form::FormCheckbox;
 use met_widgets::form::FormGroup;
 use met_widgets::form::FormInput;
@@ -71,6 +72,7 @@ use met_widgets::tabs::TabList;
 use met_widgets::tabs::TabTrigger;
 
 mod knowledge;
+mod workspace_shell;
 
 const SEARCHABLE_SELECT_DEFAULT_VALUE: &str = "Alpha";
 const SEARCHABLE_SELECT_OPTION_ALPHA: &str = "Alpha";
@@ -211,6 +213,9 @@ fn Showcase() -> Element {
 
             SectionDivider { title: "Knowledge Workflow" }
             KnowledgeWorkflowDemo {}
+
+            SectionDivider { title: "Workspace Shell" }
+            WorkspaceShellDemo {}
 
             SectionDivider { title: "Fixture Parity" }
             FixtureParityDemo {}
@@ -834,6 +839,48 @@ fn KnowledgeWorkflowDemo() -> Element {
                     }
                     for issue in projection.issues {
                         Alert { variant: Variant::Danger, title: "Projection issue".to_string(), "{issue}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn WorkspaceShellDemo() -> Element {
+    let projection = workspace_shell::projection();
+    let evidence_rows = projection.evidence_rows.clone();
+    let action_labels = projection.action_labels.clone();
+    let diagnostic_labels = projection.diagnostic_labels.clone();
+
+    rsx! {
+        VStack {
+            Alert { title: "Shared workspace shell".to_string(),
+                "Meteorite renders shared shell state and emits typed intents; process and status adapters stay application-owned."
+            }
+            WorkspaceShellSidebar { view: projection.view.clone() }
+            Card { hoverable: true,
+                CardHeader { "Action and diagnostic surfaces" }
+                CardBody {
+                    VStack {
+                        strong { "Actions" }
+                        for label in action_labels {
+                            span { "• {label}" }
+                        }
+                        strong { "Diagnostics" }
+                        for label in diagnostic_labels {
+                            span { "• {label}" }
+                        }
+                    }
+                }
+            }
+            Card { hoverable: true,
+                CardHeader { "Replay evidence" }
+                CardBody {
+                    VStack {
+                        for row in evidence_rows {
+                            code { "{row.fixture_id}: {row.scenario}; state={row.state_hash}; snapshot={row.snapshot_hash}; diagnostics={row.diagnostics}" }
+                        }
                     }
                 }
             }

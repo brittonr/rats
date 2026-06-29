@@ -7,6 +7,9 @@ const ACTION_SAVE: &str = "save";
 const ACTION_DISABLED: &str = "disabled";
 const ACTION_UNKNOWN: &str = "unknown";
 const SNAPSHOT_RENDER: &str = "render";
+const DIAGNOSTIC_READY: &str = "demo.ready";
+const WAIT_BUDGET: usize = 1;
+const EMPTY_WAIT_BUDGET: usize = 0;
 const DEMO_WIDTH: u16 = 10;
 const DEMO_HEIGHT: u16 = 4;
 const OUT_OF_BOUNDS_COORDINATE: u16 = 99;
@@ -82,6 +85,13 @@ impl ReplayTarget for DemoTarget {
 
     fn snapshot_bytes(&self, label: &str) -> Option<Vec<u8>> {
         (label == SNAPSHOT_RENDER).then(|| format!("render:{}", self.text).into_bytes())
+    }
+
+    fn diagnostic_events(&self) -> std::collections::BTreeSet<String> {
+        (!self.text.is_empty())
+            .then(|| DIAGNOSTIC_READY.to_string())
+            .into_iter()
+            .collect()
     }
 }
 
@@ -168,6 +178,106 @@ fn reports_stale_focus_disabled_action_and_bounds() {
 }
 
 #[test]
+fn waits_on_supplied_state_snapshots_focus_and_diagnostics() {
+    let mut target = DemoTarget::new();
+    let script = ReplayScript::new(ReplayMetadata::new("wait", "wait", "demo"))
+        .with_event(ReplayEvent::Text {
+            target: TARGET_EDITOR.to_string(),
+            value: "hi".to_string(),
+        })
+        .with_event(ReplayEvent::Wait {
+            condition: ReplayWaitCondition::new(
+                ReplayWaitPredicate::StateEquals {
+                    key: "text".to_string(),
+                    expected: "hi".to_string(),
+                },
+                WAIT_BUDGET,
+            ),
+        })
+        .with_event(ReplayEvent::Wait {
+            condition: ReplayWaitCondition::new(
+                ReplayWaitPredicate::SnapshotContains {
+                    label: SNAPSHOT_RENDER.to_string(),
+                    needle: "hi".to_string(),
+                },
+                WAIT_BUDGET,
+            ),
+        })
+        .with_event(ReplayEvent::Wait {
+            condition: ReplayWaitCondition::new(
+                ReplayWaitPredicate::FocusTarget {
+                    target: TARGET_EDITOR.to_string(),
+                },
+                WAIT_BUDGET,
+            ),
+        })
+        .with_event(ReplayEvent::Wait {
+            condition: ReplayWaitCondition::new(
+                ReplayWaitPredicate::DiagnosticPresent {
+                    code: DIAGNOSTIC_READY.to_string(),
+                },
+                WAIT_BUDGET,
+            ),
+        });
+
+    let outcome = run_replay(&script, &mut target);
+
+    assert!(outcome.is_success());
+    assert_eq!(outcome.state.get("text"), Some(&"hi".to_string()));
+}
+
+#[test]
+fn failed_waits_preserve_last_accepted_state() {
+    let mut target = DemoTarget::new();
+    let script = ReplayScript::new(ReplayMetadata::new("wait.bad", "bad wait", "demo"))
+        .with_event(ReplayEvent::Text {
+            target: TARGET_EDITOR.to_string(),
+            value: "hi".to_string(),
+        })
+        .with_event(ReplayEvent::Wait {
+            condition: ReplayWaitCondition::new(
+                ReplayWaitPredicate::StateEquals {
+                    key: "missing".to_string(),
+                    expected: "value".to_string(),
+                },
+                WAIT_BUDGET,
+            ),
+        })
+        .with_event(ReplayEvent::Wait {
+            condition: ReplayWaitCondition::new(
+                ReplayWaitPredicate::StateContains {
+                    key: "text".to_string(),
+                    needle: "absent".to_string(),
+                },
+                WAIT_BUDGET,
+            ),
+        })
+        .with_event(ReplayEvent::Wait {
+            condition: ReplayWaitCondition::new(
+                ReplayWaitPredicate::Unsupported {
+                    predicate: "wall-clock-sleep".to_string(),
+                },
+                WAIT_BUDGET,
+            ),
+        })
+        .with_event(ReplayEvent::Wait {
+            condition: ReplayWaitCondition::new(
+                ReplayWaitPredicate::DiagnosticPresent {
+                    code: "missing.diagnostic".to_string(),
+                },
+                EMPTY_WAIT_BUDGET,
+            ),
+        });
+
+    let outcome = run_replay(&script, &mut target);
+
+    assert_eq!(outcome.state.get("text"), Some(&"hi".to_string()));
+    assert_issue(&outcome, ReplayIssueCode::MissingWaitTarget);
+    assert_issue(&outcome, ReplayIssueCode::WaitConditionUnmet);
+    assert_issue(&outcome, ReplayIssueCode::UnsupportedWaitPredicate);
+}
+
+#[test]
 fn reports_assertion_and_snapshot_mismatch() {
     let mut target = DemoTarget::new();
     let script = ReplayScript::new(ReplayMetadata::new("bad", "bad", "demo"))
@@ -188,6 +298,10 @@ fn reports_assertion_and_snapshot_mismatch() {
             .iter()
             .any(|issue| issue.code == ReplayIssueCode::SnapshotMismatch)
     );
+}
+
+fn assert_issue(outcome: &ReplayReport, code: ReplayIssueCode) {
+    assert!(outcome.issues.iter().any(|issue| issue.code == code));
 }
 
 #[path = "widget/tests.rs"]

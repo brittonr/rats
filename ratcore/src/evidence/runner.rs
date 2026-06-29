@@ -126,6 +126,7 @@ fn validate_event_against_target<T: ReplayTarget>(
                 )]
             }
         }
+        ReplayEvent::Wait { condition } => validate_wait_condition(condition, target, event_step),
         ReplayEvent::Resize { .. } | ReplayEvent::Unsupported { .. } => Vec::new(),
     }
 }
@@ -151,6 +152,150 @@ fn validate_focused_target<T: ReplayTarget>(
             format!("step {event_step}: target `{event_target}` does not own focus"),
         )]
     }
+}
+
+fn validate_wait_condition<T: ReplayTarget>(
+    condition: &ReplayWaitCondition,
+    target: &T,
+    event_step: usize,
+) -> Vec<ReplayIssue> {
+    if condition.evaluation_budget == 0 {
+        return vec![ReplayIssue::new(
+            ReplayIssueCode::WaitConditionUnmet,
+            event_field(event_step, FIELD_WAIT),
+            "wait condition exhausted an empty evaluation budget",
+        )];
+    }
+    match &condition.predicate {
+        ReplayWaitPredicate::StateEquals { key, expected } => {
+            validate_state_equals(target, event_step, key, expected)
+        }
+        ReplayWaitPredicate::StateContains { key, needle } => {
+            validate_state_contains(target, event_step, key, needle)
+        }
+        ReplayWaitPredicate::SnapshotContains { label, needle } => {
+            validate_snapshot_contains(target, event_step, label, needle)
+        }
+        ReplayWaitPredicate::FocusTarget {
+            target: focus_target,
+        } => validate_wait_focus_target(target, event_step, focus_target),
+        ReplayWaitPredicate::DiagnosticPresent { code } => {
+            validate_diagnostic_present(target, event_step, code)
+        }
+        ReplayWaitPredicate::Unsupported { predicate } => vec![ReplayIssue::new(
+            ReplayIssueCode::UnsupportedWaitPredicate,
+            event_field(event_step, FIELD_WAIT),
+            format!("unsupported wait predicate `{predicate}`"),
+        )],
+    }
+}
+
+fn validate_state_equals<T: ReplayTarget>(
+    target: &T,
+    event_step: usize,
+    key: &str,
+    expected: &str,
+) -> Vec<ReplayIssue> {
+    let state = target.snapshot_state();
+    let Some(actual) = state.get(key) else {
+        return vec![missing_wait_target(event_step, key)];
+    };
+    if actual == expected {
+        Vec::new()
+    } else {
+        vec![ReplayIssue::new(
+            ReplayIssueCode::WaitConditionUnmet,
+            event_field(event_step, FIELD_WAIT),
+            format!("wait expected `{key}` to equal `{expected}` but found `{actual}`"),
+        )]
+    }
+}
+
+fn validate_state_contains<T: ReplayTarget>(
+    target: &T,
+    event_step: usize,
+    key: &str,
+    needle: &str,
+) -> Vec<ReplayIssue> {
+    let state = target.snapshot_state();
+    let Some(actual) = state.get(key) else {
+        return vec![missing_wait_target(event_step, key)];
+    };
+    if actual.contains(needle) {
+        Vec::new()
+    } else {
+        vec![ReplayIssue::new(
+            ReplayIssueCode::WaitConditionUnmet,
+            event_field(event_step, FIELD_WAIT),
+            format!("wait expected `{key}` to contain `{needle}` but found `{actual}`"),
+        )]
+    }
+}
+
+fn validate_snapshot_contains<T: ReplayTarget>(
+    target: &T,
+    event_step: usize,
+    label: &str,
+    needle: &str,
+) -> Vec<ReplayIssue> {
+    let Some(bytes) = target.snapshot_bytes(label) else {
+        return vec![missing_wait_target(event_step, label)];
+    };
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return vec![ReplayIssue::new(
+            ReplayIssueCode::WaitConditionUnmet,
+            event_field(event_step, FIELD_WAIT),
+            format!("wait snapshot `{label}` was not valid UTF-8"),
+        )];
+    };
+    if text.contains(needle) {
+        Vec::new()
+    } else {
+        vec![ReplayIssue::new(
+            ReplayIssueCode::WaitConditionUnmet,
+            event_field(event_step, FIELD_WAIT),
+            format!("wait expected snapshot `{label}` to contain `{needle}`"),
+        )]
+    }
+}
+
+fn validate_wait_focus_target<T: ReplayTarget>(
+    target: &T,
+    event_step: usize,
+    focus_target: &str,
+) -> Vec<ReplayIssue> {
+    if !target.focus_targets().contains(focus_target) {
+        return vec![missing_wait_target(event_step, focus_target)];
+    }
+    if target.focused_target().as_deref() == Some(focus_target) {
+        Vec::new()
+    } else {
+        vec![ReplayIssue::new(
+            ReplayIssueCode::WaitConditionUnmet,
+            event_field(event_step, FIELD_WAIT),
+            format!("wait expected focus target `{focus_target}` to own focus"),
+        )]
+    }
+}
+
+fn validate_diagnostic_present<T: ReplayTarget>(
+    target: &T,
+    event_step: usize,
+    code: &str,
+) -> Vec<ReplayIssue> {
+    if target.diagnostic_events().contains(code) {
+        Vec::new()
+    } else {
+        vec![missing_wait_target(event_step, code)]
+    }
+}
+
+fn missing_wait_target(event_step: usize, target: &str) -> ReplayIssue {
+    ReplayIssue::new(
+        ReplayIssueCode::MissingWaitTarget,
+        event_field(event_step, FIELD_WAIT),
+        format!("wait target `{target}` was not supplied"),
+    )
 }
 
 fn validate_assertions(

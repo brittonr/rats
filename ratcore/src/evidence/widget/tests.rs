@@ -72,6 +72,60 @@ fn replay_reports_boundaries_unknown_commands_and_malformed_text() {
 }
 
 #[test]
+fn workspace_shell_fixture_replays_waits_and_snapshot_evidence() {
+    let mut target = workspace_shell_replay_target();
+    let script = workspace_shell_positive_replay_script();
+
+    let outcome = run_replay(&script, &mut target);
+
+    assert!(outcome.is_success());
+    assert_eq!(
+        outcome.state.get("focus_pane"),
+        Some(&"pane:task".to_string())
+    );
+    assert_eq!(
+        outcome.state.get("workspace_status"),
+        Some(&"working".to_string())
+    );
+}
+
+#[test]
+fn workspace_shell_negative_fixture_reports_stable_diagnostics() {
+    let mut target = workspace_shell_replay_target();
+    let script = workspace_shell_negative_replay_script();
+
+    let outcome = run_replay(&script, &mut target);
+
+    assert_issue(&outcome, ReplayIssueCode::DisabledAction);
+    assert_issue(&outcome, ReplayIssueCode::UnsupportedWaitPredicate);
+    assert_issue(&outcome, ReplayIssueCode::ImpossibleGeometry);
+    assert_eq!(
+        outcome.state.get("focus_pane"),
+        Some(&"pane:editor".to_string())
+    );
+}
+
+#[test]
+fn workspace_shell_evidence_includes_positive_and_negative_rows() {
+    let evidence = workspace_shell_replay_evidence();
+
+    assert_eq!(evidence.rows.len(), 2);
+    assert!(
+        evidence
+            .rows
+            .iter()
+            .any(|row| row.fixture_id == "workspace-shell.positive" && row.diagnostics == "-")
+    );
+    assert!(
+        evidence
+            .rows
+            .iter()
+            .any(|row| row.fixture_id == "workspace-shell.negative"
+                && row.diagnostics.contains("DisabledAction"))
+    );
+}
+
+#[test]
 fn disabled_action_diagnostic_names_step_surface_and_action() {
     let mut target = command_palette_target();
     let script = ReplayScript::new(ReplayMetadata::new(

@@ -1,6 +1,6 @@
 //! UI components for Dioxus: button, input, checkbox, select, slider, badge,
 //! alert, card, divider, icon, spinner, loader, form, tabs, textarea, radio,
-//! accordion, searchable select, status badge.
+//! accordion, searchable select, status badge, workspace shell.
 
 pub mod accordion;
 pub mod alert;
@@ -31,6 +31,7 @@ pub mod tabs;
 pub mod textarea;
 pub mod theme_switcher;
 pub mod tooltip;
+pub mod workspace_shell;
 
 pub use accordion::Accordion;
 pub use accordion::AccordionSection;
@@ -95,3 +96,10 @@ pub use theme_switcher::{
     ThemeSwitcherPrimitiveProps, theme_button_models,
 };
 pub use tooltip::{Tooltip, TooltipPosition};
+pub use workspace_shell::{
+    WorkspaceShellActionButton, WorkspaceShellActionList, WorkspaceShellDiagnosticCallout,
+    WorkspaceShellPaneCard, WorkspaceShellSidebar, WorkspaceShellTabRow,
+    WorkspaceShellWorkspaceSummary, WorkspaceTaskStatusBadge, workspace_action_labels,
+    workspace_diagnostic_labels, workspace_pane_focus_intent, workspace_split_intent,
+    workspace_status_class,
+};

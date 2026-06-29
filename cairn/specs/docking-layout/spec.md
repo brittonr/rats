@@ -68,3 +68,12 @@ r[docking_layout.legacy_layout_migration.scenario]
 - GIVEN a persisted Meteorite docking layout uses an unsupported schema version or contains invalid panel references
 - WHEN the layout is restored through the shared docking core
 - THEN the system reports deterministic migration diagnostics and returns a safe fallback layout or no restored layout according to caller policy.
+
+### Requirement: Live and durable ID separation
+r[docking_layout.live_vs_durable_ids] The system MUST distinguish compacting live workspace, tab, and pane IDs from durable persisted layout IDs, and MUST reject stale live IDs with deterministic diagnostics before applying docking or workspace shell mutations.
+
+#### Scenario: Stale live pane ID is rejected
+r[docking_layout.live_vs_durable_ids.scenario]
+- GIVEN a pane live ID previously referred to a pane that has since been closed and compacted away
+- WHEN a workspace shell or docking command targets that stale live ID
+- THEN the operation is rejected with a deterministic stale-ID diagnostic and the current docking layout remains unchanged.
