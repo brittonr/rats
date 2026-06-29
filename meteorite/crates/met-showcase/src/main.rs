@@ -43,6 +43,13 @@ use met_widgets::IconName;
 use met_widgets::InputType;
 use met_widgets::Loader;
 use met_widgets::LoaderType;
+use met_widgets::MeteoriteChromeBreadcrumbs;
+use met_widgets::MeteoriteChromeDialogFrame;
+use met_widgets::MeteoriteChromeMenuBar;
+use met_widgets::MeteoriteChromeOverlayFrame;
+use met_widgets::MeteoriteChromeStatusBar;
+use met_widgets::MeteoriteChromeTitleBar;
+use met_widgets::MeteoriteChromeToolbar;
 use met_widgets::ParameterDefinition;
 use met_widgets::ParameterInput;
 use met_widgets::ParameterInputGroup;
@@ -71,6 +78,7 @@ use met_widgets::tabs::TabContent;
 use met_widgets::tabs::TabList;
 use met_widgets::tabs::TabTrigger;
 
+mod chrome;
 mod knowledge;
 mod workspace_shell;
 
@@ -156,6 +164,9 @@ fn Showcase() -> Element {
 
             SectionDivider { title: "Cards" }
             CardDemo {}
+
+            SectionDivider { title: "Desktop Chrome" }
+            ChromeDemo {}
 
             SectionDivider { title: "Panels" }
             PanelDemo {}
@@ -299,13 +310,10 @@ fn parameter_demo_columns() -> Vec<String> {
 }
 
 fn threshold_parameter_definition() -> ParameterDefinition {
-    ParameterDefinition::new(
-        PARAMETER_THRESHOLD_NAME,
-        ParameterKind::Integer {
-            min: Some(PARAMETER_THRESHOLD_MINIMUM),
-            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
-        },
-    )
+    ParameterDefinition::new(PARAMETER_THRESHOLD_NAME, ParameterKind::Integer {
+        min: Some(PARAMETER_THRESHOLD_MINIMUM),
+        max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+    })
     .required()
     .description(PARAMETER_DESCRIPTION)
     .default_value(PARAMETER_DEFAULT_VALUE)
@@ -315,12 +323,9 @@ fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
     vec![
         threshold_parameter_definition(),
         ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
-        ParameterDefinition::new(
-            PARAMETER_MODE_NAME,
-            ParameterKind::Choice {
-                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
-            },
-        ),
+        ParameterDefinition::new(PARAMETER_MODE_NAME, ParameterKind::Choice {
+            options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+        }),
     ]
 }
 
@@ -417,6 +422,69 @@ fn CardDemo() -> Element {
                 CardBody { "Large padding card." }
             }
         }
+    }
+}
+
+#[component]
+fn ChromeDemo() -> Element {
+    let projection = chrome::projection();
+    let mut last_intent = use_signal(|| "none".to_string());
+    let models = projection.models.clone();
+    let rows = projection.rows.clone();
+
+    rsx! {
+        VStack {
+            Badge { variant: Variant::Primary, "Last chrome intent: {last_intent}" }
+            for model in models {
+                ChromeSurfaceDemo {
+                    model: model,
+                    on_intent: move |intent: String| last_intent.set(intent),
+                }
+            }
+            Card {
+                CardHeader { "Chrome parity evidence" }
+                CardBody {
+                    VStack {
+                        for row in rows {
+                            code { "{row.surface_id} [{row.kind}] slot={row.slot} actions={row.actions} diagnostics={row.diagnostics}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Props, Clone, PartialEq)]
+struct ChromeSurfaceDemoProps {
+    model: ratcore::chrome_primitives::MeteoriteChromeModel,
+    on_intent: EventHandler<String>,
+}
+
+#[component]
+fn ChromeSurfaceDemo(props: ChromeSurfaceDemoProps) -> Element {
+    match props.model.kind {
+        ratcore::chrome_primitives::ChromeSurfaceKind::TitleBar => rsx! {
+            MeteoriteChromeTitleBar { model: props.model, on_intent: props.on_intent, "Caller-owned title body" }
+        },
+        ratcore::chrome_primitives::ChromeSurfaceKind::MenuBar => rsx! {
+            MeteoriteChromeMenuBar { model: props.model, on_intent: props.on_intent, "Caller-owned menu body" }
+        },
+        ratcore::chrome_primitives::ChromeSurfaceKind::Toolbar => rsx! {
+            MeteoriteChromeToolbar { model: props.model, on_intent: props.on_intent, "Caller-owned toolbar body" }
+        },
+        ratcore::chrome_primitives::ChromeSurfaceKind::StatusBar => rsx! {
+            MeteoriteChromeStatusBar { model: props.model, on_intent: props.on_intent, "Caller-owned status body" }
+        },
+        ratcore::chrome_primitives::ChromeSurfaceKind::Breadcrumbs => rsx! {
+            MeteoriteChromeBreadcrumbs { model: props.model, on_intent: props.on_intent, "Caller-owned breadcrumb body" }
+        },
+        ratcore::chrome_primitives::ChromeSurfaceKind::OverlayFrame => rsx! {
+            MeteoriteChromeOverlayFrame { model: props.model, on_intent: props.on_intent, "Caller-owned overlay body" }
+        },
+        ratcore::chrome_primitives::ChromeSurfaceKind::DialogFrame => rsx! {
+            MeteoriteChromeDialogFrame { model: props.model, on_intent: props.on_intent, "Caller-owned dialog body" }
+        },
     }
 }
 

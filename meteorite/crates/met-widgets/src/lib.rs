@@ -1,6 +1,6 @@
 //! UI components for Dioxus: button, input, checkbox, select, slider, badge,
 //! alert, card, divider, icon, spinner, loader, form, tabs, textarea, radio,
-//! accordion, searchable select, status badge, workspace shell.
+//! accordion, searchable select, status badge, chrome, workspace shell.
 
 pub mod accordion;
 pub mod alert;
@@ -8,6 +8,7 @@ pub mod badge;
 pub mod button;
 pub mod card;
 pub mod checkbox;
+pub mod chrome;
 pub mod context_menu;
 pub mod data_table;
 pub mod divider;
@@ -44,8 +45,26 @@ pub use card::CardFooter;
 pub use card::CardHeader;
 pub use checkbox::Checkbox;
 pub use checkbox::CheckboxState;
-pub use context_menu::{ContextMenu, ContextMenuItem};
-pub use data_table::{DataTable, DataTableClasses, TableColumn, TableRow, TableVariant};
+pub use chrome::Breadcrumbs as MeteoriteChromeBreadcrumbs;
+pub use chrome::DialogFrame as MeteoriteChromeDialogFrame;
+pub use chrome::KindProps as MeteoriteChromeKindProps;
+pub use chrome::MenuBar as MeteoriteChromeMenuBar;
+pub use chrome::OverlayFrame as MeteoriteChromeOverlayFrame;
+pub use chrome::StatusBar as MeteoriteChromeStatusBar;
+pub use chrome::Surface as MeteoriteChromeSurface;
+pub use chrome::SurfaceProps as MeteoriteChromeSurfaceProps;
+pub use chrome::TitleBar as MeteoriteChromeTitleBar;
+pub use chrome::Toolbar as MeteoriteChromeToolbar;
+pub use chrome::emitted_intents as meteorite_chrome_emitted_intents;
+pub use chrome::item_classes as meteorite_chrome_item_classes;
+pub use chrome::surface_classes as meteorite_chrome_surface_classes;
+pub use context_menu::ContextMenu;
+pub use context_menu::ContextMenuItem;
+pub use data_table::DataTable;
+pub use data_table::DataTableClasses;
+pub use data_table::TableColumn;
+pub use data_table::TableRow;
+pub use data_table::TableVariant;
 pub use divider::Divider;
 pub use form::FormCheckbox;
 pub use form::FormError;
@@ -65,21 +84,30 @@ pub use loader::ContentLoader;
 pub use loader::Loader;
 pub use loader::LoaderType;
 pub use loader::SkeletonLoader;
-pub use parameter_input::{
-    ParameterDefinition, ParameterInput, ParameterInputGroup, ParameterKind, ParameterValidationError,
-    final_parameter_validation_state, parameter_help_text, parameter_input_type, parameter_validation_state,
-    validate_parameter_value,
-};
-pub use popover::{Popover, PopoverContent, PopoverPosition, PopoverTrigger};
+pub use parameter_input::ParameterDefinition;
+pub use parameter_input::ParameterInput;
+pub use parameter_input::ParameterInputGroup;
+pub use parameter_input::ParameterKind;
+pub use parameter_input::ParameterValidationError;
+pub use parameter_input::final_parameter_validation_state;
+pub use parameter_input::parameter_help_text;
+pub use parameter_input::parameter_input_type;
+pub use parameter_input::parameter_validation_state;
+pub use parameter_input::validate_parameter_value;
+pub use popover::Popover;
+pub use popover::PopoverContent;
+pub use popover::PopoverPosition;
+pub use popover::PopoverTrigger;
 pub use progress::Progress;
 pub use progress::ProgressIndicator;
 pub use radio::RadioGroup;
 pub use radio::RadioOption;
 pub use radio::RadioOrientation;
-pub use searchable_select::{SearchableSelect, SearchableSelectClasses};
-pub use searchable_select_core::{
-    filter_options as filter_search_options, preferred_enter_selection, should_show_dropdown,
-};
+pub use searchable_select::SearchableSelect;
+pub use searchable_select::SearchableSelectClasses;
+pub use searchable_select_core::filter_options as filter_search_options;
+pub use searchable_select_core::preferred_enter_selection;
+pub use searchable_select_core::should_show_dropdown;
 pub use select::NativeSelect;
 pub use select::Select;
 pub use slider::Slider;
@@ -89,17 +117,31 @@ pub use spinner::Spinner;
 pub use status_badge::StatusBadge;
 pub use status_badge::StatusVariant;
 pub use switch::Switch;
-pub use tabs::{SimpleTabItem, SimpleTabs, SimpleTabsClasses, Tabs};
+pub use tabs::SimpleTabItem;
+pub use tabs::SimpleTabs;
+pub use tabs::SimpleTabsClasses;
+pub use tabs::Tabs;
 pub use textarea::Textarea;
-pub use theme_switcher::{
-    THEME_SWITCHER_CSS, ThemeButtonModel, ThemeMode, ThemeModeParseError, ThemeSwitcher, ThemeSwitcherPrimitive,
-    ThemeSwitcherPrimitiveProps, theme_button_models,
-};
-pub use tooltip::{Tooltip, TooltipPosition};
-pub use workspace_shell::{
-    WorkspaceShellActionButton, WorkspaceShellActionList, WorkspaceShellDiagnosticCallout,
-    WorkspaceShellPaneCard, WorkspaceShellSidebar, WorkspaceShellTabRow,
-    WorkspaceShellWorkspaceSummary, WorkspaceTaskStatusBadge, workspace_action_labels,
-    workspace_diagnostic_labels, workspace_pane_focus_intent, workspace_split_intent,
-    workspace_status_class,
-};
+pub use theme_switcher::THEME_SWITCHER_CSS;
+pub use theme_switcher::ThemeButtonModel;
+pub use theme_switcher::ThemeMode;
+pub use theme_switcher::ThemeModeParseError;
+pub use theme_switcher::ThemeSwitcher;
+pub use theme_switcher::ThemeSwitcherPrimitive;
+pub use theme_switcher::ThemeSwitcherPrimitiveProps;
+pub use theme_switcher::theme_button_models;
+pub use tooltip::Tooltip;
+pub use tooltip::TooltipPosition;
+pub use workspace_shell::WorkspaceShellActionButton;
+pub use workspace_shell::WorkspaceShellActionList;
+pub use workspace_shell::WorkspaceShellDiagnosticCallout;
+pub use workspace_shell::WorkspaceShellPaneCard;
+pub use workspace_shell::WorkspaceShellSidebar;
+pub use workspace_shell::WorkspaceShellTabRow;
+pub use workspace_shell::WorkspaceShellWorkspaceSummary;
+pub use workspace_shell::WorkspaceTaskStatusBadge;
+pub use workspace_shell::workspace_action_labels;
+pub use workspace_shell::workspace_diagnostic_labels;
+pub use workspace_shell::workspace_pane_focus_intent;
+pub use workspace_shell::workspace_split_intent;
+pub use workspace_shell::workspace_status_class;

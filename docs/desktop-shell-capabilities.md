@@ -9,6 +9,7 @@ This document records the focused implementation evidence for the 2026-06-29 Cai
 - `ratcore::notification_activity_center` defines notification/activity records, lifecycle commands, toast/inbox/activity/status/action projections, and Meteorite/Subwayrat projection wrappers.
 - `ratcore::action_registry` now includes desktop menu schema, validation, focus projection, renderer projection, keybinding editor model, and shortcut edit reducer.
 - `ratcore::chrome_primitives` defines Meteorite chrome models and component-shell projections for title bars, menus, toolbars, status bars, breadcrumbs, overlays, and dialogs.
+- `met-widgets::chrome` renders those projections through Dioxus components that emit typed action IDs without owning caller content.
 
 ## Positive and negative coverage
 
@@ -25,6 +26,8 @@ The ratcore test suite includes positive routes/projections/reducers and negativ
 ## Renderer boundary
 
 Renderer-specific drawing remains shell-owned. The implemented shared projections expose renderer markers and typed payloads so Meteorite and Subwayrat adapters can consume identical semantics while preserving local DOM/ratatui drawing and event ownership.
+
+Meteorite coverage now includes a `met-showcase` Desktop Chrome section with title bar, menu bar, toolbar, status bar, breadcrumb, overlay-frame, and dialog-frame states. The section surfaces normal, disabled, truncated, tiny, overflow, and diagnostic projections while preserving caller-owned content slots.
 
 ## Validation
 
