@@ -211,10 +211,26 @@ impl ActionDescriptor {
 }
 
 mod assembly;
+mod desktop_menu;
 mod diagnostics;
+mod keybinding_editor;
 mod surfaces;
 pub use assembly::build_registry;
+pub use desktop_menu::{
+    DesktopMenuCheckedState, DesktopMenuDiagnostic, DesktopMenuDiagnosticCode, DesktopMenuEntry,
+    DesktopMenuFocusNode, DesktopMenuFocusProjection, DesktopMenuFocusRole, DesktopMenuItemKind,
+    DesktopMenuItemProjection, DesktopMenuProjection, DesktopMenuRenderer,
+    DesktopMenuRendererProjection, build_desktop_menu_projection, project_desktop_menu_focus,
+    project_desktop_menu_renderer,
+};
 pub use diagnostics::{ActionRegistryIssue, ActionRegistryIssueCode};
+pub use keybinding_editor::{
+    KeybindingDefault, KeybindingEditorDiagnostic, KeybindingEditorDiagnosticCode,
+    KeybindingEditorModel, KeybindingEditorRenderer, KeybindingEditorRendererProjection,
+    KeybindingEditorRow, KeybindingOverride, ReservedShortcut, ShortcutEditCommand,
+    ShortcutEditOutcome, apply_shortcut_edit, build_keybinding_editor_model,
+    project_keybinding_editor_renderer,
+};
 pub use surfaces::{
     ActionRegistrySnapshot, CommandPaletteItemProjection, KeymapBindingProjection,
     LeaderEntryProjection, MenuItemProjection, ShortcutHelpEntryProjection,

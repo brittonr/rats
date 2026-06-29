@@ -12,6 +12,12 @@ mod nexus_core;
 pub mod action_registry {
     pub use crate::nexus_core::*;
 }
+#[path = "pointer/routing.rs"]
+mod pointer_routing_core;
+/// Renderer-neutral pointer hit testing and route selection.
+pub mod pointer_input_routing {
+    pub use crate::pointer_routing_core::*;
+}
 #[path = "adapter/core.rs"]
 mod adapter_core;
 #[path = "arrange/core.rs"]
@@ -20,9 +26,15 @@ mod arrange_core;
 mod attention_core;
 #[path = "calendar/date.rs"]
 pub mod caldate;
+#[path = "docking/drag.rs"]
+mod docking_drag_core;
+#[path = "docking/shell.rs"]
+mod docking_shell_core;
 /// Renderer-neutral docking and panel layout core.
 pub mod docking {
     pub use crate::arrange_core::*;
+    pub use crate::docking_drag_core::*;
+    pub use crate::docking_shell_core::*;
 }
 /// Renderer-neutral focus graph and accessibility metadata.
 pub mod focus {
@@ -36,6 +48,12 @@ pub mod fuzzy {
 }
 #[path = "evidence/core.rs"]
 mod evidence_core;
+#[path = "notification/activity.rs"]
+mod notification_activity_core;
+/// Shared desktop notifications, activity history, and status projections.
+pub mod notification_activity_center {
+    pub use crate::notification_activity_core::*;
+}
 #[path = "generated/theme/tokens.rs"]
 pub mod generated_theme_tokens;
 pub mod inline;
@@ -77,12 +95,24 @@ pub mod terminal_ide_kit {
 }
 #[path = "renderer/parity.rs"]
 mod parity_core;
+#[path = "subwayrat_web/core.rs"]
+mod subwayrat_web_core;
+/// Subwayrat Ratzilla web-renderer evidence and input adapter contracts.
+pub mod subwayrat_web_renderer {
+    pub use crate::subwayrat_web_core::*;
+}
 /// Cross-renderer feature parity matrix validation.
 pub mod renderer_parity {
     pub use crate::parity_core::*;
 }
+#[path = "chrome/meteorite.rs"]
+mod meteorite_chrome_core;
 #[path = "palette/core.rs"]
 mod palette_core;
+/// Meteorite desktop chrome models, component projections, and evidence helpers.
+pub mod chrome_primitives {
+    pub use crate::meteorite_chrome_core::*;
+}
 /// Theme token validation and CSS export helpers.
 pub mod theme_tokens {
     pub use crate::palette_core::*;

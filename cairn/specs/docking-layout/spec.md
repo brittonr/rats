@@ -77,3 +77,66 @@ r[docking_layout.live_vs_durable_ids.scenario]
 - GIVEN a pane live ID previously referred to a pane that has since been closed and compacted away
 - WHEN a workspace shell or docking command targets that stale live ID
 - THEN the operation is rejected with a deterministic stale-ID diagnostic and the current docking layout remains unchanged.
+
+### Requirement: Drag and resize session model
+r[docking_layout.drag_resize_session_model] The system MUST model splitter resize, panel drag, tab reorder, dock targeting, floating-panel movement, and frame-handle resize as pure drag/resize session state with explicit start, update, preview, commit, cancel, target, constraints, and diagnostics fields.
+
+#### Scenario: Unsupported drag phase fails closed
+r[docking_layout.drag_resize_session_model.scenario]
+- GIVEN a renderer reports a drag update without a valid drag start, a stale target, a disabled handle, or an unsupported pointer phase
+- WHEN the drag/resize reducer evaluates the event
+- THEN it returns a deterministic diagnostic and preserves the previous accepted docking layout.
+
+### Requirement: Declarative drag and resize preview
+r[docking_layout.drag_resize_preview] The system SHALL compute declarative ghost, drop-zone, resize-preview, allowed-state, and rejection-diagnostic metadata from explicit hit-map, shell geometry, and docking state inputs.
+
+#### Scenario: Drop preview ranks stable candidates
+r[docking_layout.drag_resize_preview.scenario]
+- GIVEN a dragged panel overlaps multiple valid dock zones with equal visual priority
+- WHEN preview metadata is computed
+- THEN the candidates are ordered with deterministic tie-breakers and the selected preview target is stable across renderers.
+
+### Requirement: Drag and resize commit integration
+r[docking_layout.drag_resize_commit] The system MUST convert accepted drag/resize commits into shared docking intents and MUST reject invalid commits without directly mutating renderer-owned layout state.
+
+#### Scenario: Invalid splitter resize preserves layout
+r[docking_layout.drag_resize_commit.scenario]
+- GIVEN a splitter resize commit would violate minimum constraints or target a stale pane
+- WHEN the drag/resize commit is applied
+- THEN the shared docking core reports a deterministic diagnostic and the previous layout remains unchanged.
+
+### Requirement: Drag and resize renderer adapters
+r[docking_layout.drag_resize_renderer_adapters] The system SHOULD provide Meteorite and Subwayrat adapters that wire pointer or keyboard route outcomes into shared drag/resize sessions and render preview metadata without owning docking mutation policy.
+
+#### Scenario: Renderer adapters produce equivalent docking intent
+r[docking_layout.drag_resize_renderer_adapters.scenario]
+- GIVEN Meteorite and Subwayrat perform equivalent tab-reorder or splitter-resize interactions
+- WHEN each adapter commits the session
+- THEN both produce equivalent shared docking intents, accepted layouts, and diagnostics while rendering previews differently.
+
+### Requirement: Window and panel shell model
+r[docking_layout.window_panel_shell_model] The system MUST provide a renderer-neutral shell model for framed panels and floating windows with stable panel IDs, title/header metadata, active state, z-order, visibility, declarative control buttons, client content slots, and deterministic diagnostics.
+
+#### Scenario: Invalid shell state fails closed
+r[docking_layout.window_panel_shell_model.scenario]
+- GIVEN shell state contains duplicate panel IDs, a stale focused panel, an empty required title, a hidden active panel, or a control without an action target
+- WHEN the shell model is validated
+- THEN it reports deterministic diagnostics and preserves a safe renderable shell without panicking or mutating docking state.
+
+### Requirement: Window and panel shell geometry
+r[docking_layout.window_panel_shell_geometry] The system MUST compute header, border, control, resize-affordance, body, and client content regions through pure deterministic helpers using explicit container dimensions and shell options.
+
+#### Scenario: Tiny frame exposes safe client region
+r[docking_layout.window_panel_shell_geometry.scenario]
+- GIVEN a viewport is too small for the preferred window frame, header controls, or border spacing
+- WHEN shell geometry is computed
+- THEN regions are clamped, elided, or marked unavailable with deterministic diagnostics and without underflow or overlapping client rectangles.
+
+### Requirement: Window and panel shell adapters
+r[docking_layout.window_panel_shell_adapters] The system SHALL provide Meteorite and Subwayrat adapters that render the shared shell model around caller-owned panel content while leaving pointer routing, application state mutation, and process ownership outside the shell renderer.
+
+#### Scenario: Renderers share shell semantics
+r[docking_layout.window_panel_shell_adapters.scenario]
+- GIVEN equivalent shell models are projected into Meteorite and Subwayrat
+- WHEN each renderer draws active, inactive, floating, disabled-control, and diagnostic panel states
+- THEN both expose the same panel IDs, titles, active state, control action IDs, diagnostics, and caller-owned client content slots even though visual styling differs.
