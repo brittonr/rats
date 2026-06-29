@@ -8,6 +8,8 @@ pub mod badge;
 pub mod button;
 pub mod card;
 pub mod checkbox;
+pub mod context_menu;
+pub mod data_table;
 pub mod divider;
 pub mod form;
 pub mod form_field;
@@ -41,6 +43,8 @@ pub use card::CardFooter;
 pub use card::CardHeader;
 pub use checkbox::Checkbox;
 pub use checkbox::CheckboxState;
+pub use context_menu::{ContextMenu, ContextMenuItem};
+pub use data_table::{DataTable, DataTableClasses, TableColumn, TableRow, TableVariant};
 pub use divider::Divider;
 pub use form::FormCheckbox;
 pub use form::FormError;
@@ -71,7 +75,7 @@ pub use progress::ProgressIndicator;
 pub use radio::RadioGroup;
 pub use radio::RadioOption;
 pub use radio::RadioOrientation;
-pub use searchable_select::SearchableSelect;
+pub use searchable_select::{SearchableSelect, SearchableSelectClasses};
 pub use searchable_select_core::{
     filter_options as filter_search_options, preferred_enter_selection, should_show_dropdown,
 };
