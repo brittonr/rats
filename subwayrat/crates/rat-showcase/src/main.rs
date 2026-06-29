@@ -4540,9 +4540,12 @@ mod tests {
 
     #[test]
     fn terminal_ide_tab_is_discoverable() {
-        assert_eq!(TABS[PARITY_TAB_INDEX], "Parity");
-        assert_eq!(TABS[TERMINAL_IDE_TAB_INDEX], "Terminal IDE");
-        assert_eq!(TABS[CHROME_TAB_INDEX], "Chrome");
+        assert_eq!(tab_shell::TAB_REGISTRY[PARITY_TAB_INDEX].label(), "Parity");
+        assert_eq!(
+            tab_shell::TAB_REGISTRY[TERMINAL_IDE_TAB_INDEX].label(),
+            "Terminal IDE",
+        );
+        assert_eq!(tab_shell::TAB_REGISTRY[CHROME_TAB_INDEX].label(), "Chrome");
     }
 
     #[test]

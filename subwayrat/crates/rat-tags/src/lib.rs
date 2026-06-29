@@ -3,12 +3,20 @@
 pub mod editor;
 pub mod model;
 pub mod priority;
-pub mod property_editor;
+pub mod property {
+    pub mod editor;
+}
 
 pub use priority::{PriorityCycler, format_priority};
-pub use property_editor::{
-    PropertyAction, PropertyEditor, PropertyEditorState, PropertyStyle, handle_property_action,
-};
+
+pub type PropertyAction = property::editor::Action;
+pub type PropertyEditor<'a> = property::editor::Widget<'a>;
+pub type PropertyEditorState = property::editor::State;
+pub type PropertyStyle = property::editor::Style;
+
+pub fn handle_property_action(state: &mut PropertyEditorState, action: PropertyAction) {
+    property::editor::handle_action(state, action);
+}
 
 pub type TagAction = editor::Action;
 pub type TagEditor<'a> = editor::Widget<'a>;
