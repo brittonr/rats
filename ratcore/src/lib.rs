@@ -96,10 +96,10 @@ pub mod terminal_ide_kit {
 #[path = "renderer/parity.rs"]
 mod parity_core;
 #[path = "subwayrat_web/core.rs"]
-mod subwayrat_web_core;
+mod sr_core;
 /// Subwayrat Ratzilla web-renderer evidence and input adapter contracts.
 pub mod subwayrat_web_renderer {
-    pub use crate::subwayrat_web_core::*;
+    pub use crate::sr_core::*;
 }
 /// Cross-renderer feature parity matrix validation.
 pub mod renderer_parity {
