@@ -77,3 +77,5 @@ Serve the Subwayrat Ratzilla web showcase manually with Trunk:
 cd subwayrat/crates/rat-ratzilla
 nix develop ../../../meteorite -c trunk serve --config Trunk.toml
 ```
+
+The `subwayrat-web` validation profile also runs headless Chromium render and interaction smoke checks for the Ratzilla bundle.

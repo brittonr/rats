@@ -11,12 +11,17 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const USAGE: &str =
-    "usage: subwayrat-web-browser-smoke <dist-dir> <browser-command> <artifact-dir>";
-const EXPECTED_ARG_COUNT: usize = 4;
+const USAGE: &str = "usage: subwayrat-web-browser-smoke <dist-dir> <browser-command> <artifact-dir> [render|enter|escape|pointer]";
+const MIN_ARG_COUNT: usize = 4;
+const MAX_ARG_COUNT: usize = 5;
 const DIST_ARG_INDEX: usize = 1;
 const BROWSER_ARG_INDEX: usize = 2;
 const ARTIFACT_ARG_INDEX: usize = 3;
+const MODE_ARG_INDEX: usize = 4;
+const MODE_RENDER: &str = "render";
+const MODE_ENTER: &str = "enter";
+const MODE_ESCAPE: &str = "escape";
+const MODE_POINTER: &str = "pointer";
 const INDEX_HTML_FILE: &str = "index.html";
 const DOM_ARTIFACT_FILE: &str = "browser-smoke-dom.html";
 const STDERR_ARTIFACT_FILE: &str = "browser-smoke-stderr.log";
@@ -53,9 +58,11 @@ const CHROMIUM_LOG_LEVEL_ARG: &str = "--v=0";
 const CHROMIUM_DUMP_DOM_ARG: &str = "--dump-dom";
 const CHROMIUM_USER_DATA_DIR_PREFIX: &str = "--user-data-dir=";
 const CHROMIUM_VIRTUAL_TIME_PREFIX: &str = "--virtual-time-budget=";
+const HTML_MODULE_SCRIPT_MARKER: &str = "<script type=\"module\">";
 const SPAN_OPEN_MARKER: &str = "<span";
 const SPAN_CLOSE_MARKER: &str = "</span>";
 const TAG_CLOSE_MARKER: char = '>';
+const INTERACTION_DONE_MARKER: &str = "data-interaction-smoke=\"done\"";
 const KNOWN_CHROMIUM_SRI_WARNING: &str =
     "The `integrity` attribute is currently ignored for preload destinations";
 const CHROMIUM_CONSOLE_MARKER: &str = "INFO:CONSOLE";
@@ -76,6 +83,9 @@ const REQUIRED_RENDERED_LABELS: &[&str] = &[
     "web input",
     "last action=none",
 ];
+const ACTION_ACTIVATE_LABEL: &str = "last action=activate; diagnostic=none";
+const ACTION_CANCEL_LABEL: &str = "last action=cancel; diagnostic=none";
+const ACTION_POINTER_ROUTE_LABEL: &str = "last action=pointer.route; diagnostic=none";
 const HTML_CONTENT_TYPE: &str = "text/html; charset=utf-8";
 const JS_CONTENT_TYPE: &str = "text/javascript; charset=utf-8";
 const WASM_CONTENT_TYPE: &str = "application/wasm";
@@ -85,12 +95,134 @@ const HTML_EXTENSION: &str = "html";
 const JS_EXTENSION: &str = "js";
 const WASM_EXTENSION: &str = "wasm";
 const CSS_EXTENSION: &str = "css";
+const INTERACTION_SCRIPT_PREFIX: &str = r#"<script>
+window.addEventListener('TrunkApplicationStarted', function () {
+  const INITIAL_WAIT_MS = 100;
+  const SNAPSHOT_WAIT_MS = 1000;
+  const POINTER_OFFSET_PX = 10;
+  const PRIMARY_BUTTON = 0;
+  const PRIMARY_BUTTONS = 1;
+  const RELEASED_BUTTONS = 0;
+  function interactionGrid() {
+    return document.getElementById('grid') || document.body;
+  }
+  function renderedText() {
+    return Array.from(document.querySelectorAll('#grid span')).map(function (span) {
+      return span.textContent || '';
+    }).join('');
+  }
+  function finishInteraction() {
+    document.body.setAttribute('data-rendered-text', renderedText());
+    document.body.setAttribute('data-interaction-smoke', 'done');
+  }
+  function dispatchKeyboard(grid, key, code) {
+    if (grid.focus) {
+      grid.focus();
+    }
+    grid.dispatchEvent(new KeyboardEvent('keydown', {
+      key: key,
+      code: code,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }));
+  }
+  function dispatchPrimaryPointer(grid) {
+    const rect = grid.getBoundingClientRect();
+    const x = rect.left + POINTER_OFFSET_PX;
+    const y = rect.top + POINTER_OFFSET_PX;
+    grid.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      button: PRIMARY_BUTTON,
+      buttons: PRIMARY_BUTTONS,
+      clientX: x,
+      clientY: y,
+    }));
+    grid.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      button: PRIMARY_BUTTON,
+      buttons: RELEASED_BUTTONS,
+      clientX: x,
+      clientY: y,
+    }));
+    grid.dispatchEvent(new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      button: PRIMARY_BUTTON,
+      buttons: PRIMARY_BUTTONS,
+      clientX: x,
+      clientY: y,
+    }));
+  }
+  setTimeout(function () {
+    const grid = interactionGrid();
+"#;
+const INTERACTION_SCRIPT_SUFFIX: &str = r#"
+    setTimeout(finishInteraction, SNAPSHOT_WAIT_MS);
+  }, INITIAL_WAIT_MS);
+});
+</script>
+"#;
 
 #[derive(Debug, Clone)]
 struct SmokeConfig {
     dist_dir: PathBuf,
     browser_command: String,
     artifact_dir: PathBuf,
+    mode: SmokeMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SmokeMode {
+    Render,
+    Interaction(InteractionScenario),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InteractionScenario {
+    Enter,
+    Escape,
+    Pointer,
+}
+
+impl SmokeMode {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Render => MODE_RENDER,
+            Self::Interaction(scenario) => scenario.label(),
+        }
+    }
+}
+
+impl InteractionScenario {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Enter => MODE_ENTER,
+            Self::Escape => MODE_ESCAPE,
+            Self::Pointer => MODE_POINTER,
+        }
+    }
+
+    fn expected_rendered_label(self) -> &'static str {
+        match self {
+            Self::Enter => ACTION_ACTIVATE_LABEL,
+            Self::Escape => ACTION_CANCEL_LABEL,
+            Self::Pointer => ACTION_POINTER_ROUTE_LABEL,
+        }
+    }
+
+    fn javascript_dispatch(self) -> &'static str {
+        match self {
+            Self::Enter => "    dispatchKeyboard(grid, 'Enter', 'Enter');",
+            Self::Escape => "    dispatchKeyboard(grid, 'Escape', 'Escape');",
+            Self::Pointer => "    dispatchPrimaryPointer(grid);",
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -151,7 +283,7 @@ fn run() -> Result<(), String> {
             config.artifact_dir.display()
         )
     })?;
-    let server = start_static_server(config.dist_dir.clone())?;
+    let server = start_static_server(config.dist_dir.clone(), config.mode)?;
     let url = format!("http://{}/", server.addr);
     let output = run_browser(&config, &url)?;
     validate_browser_output(&output)?;
@@ -163,10 +295,10 @@ fn run() -> Result<(), String> {
         rendered_text.as_bytes(),
     )
     .map_err(|error| format!("failed to write rendered text artifact: {error}"))?;
-    validate_rendered_text(&rendered_text)?;
+    validate_mode_output(config.mode, &dom, &rendered_text)?;
     println!(
-        "browser smoke passed: url={url} labels={} dom={} stderr={} rendered={}",
-        REQUIRED_RENDERED_LABELS.join(","),
+        "browser smoke passed: mode={} url={url} dom={} stderr={} rendered={}",
+        config.mode.label(),
         config.artifact_dir.join(DOM_ARTIFACT_FILE).display(),
         config.artifact_dir.join(STDERR_ARTIFACT_FILE).display(),
         config
@@ -178,14 +310,33 @@ fn run() -> Result<(), String> {
 }
 
 fn parse_config(args: Vec<OsString>) -> Result<SmokeConfig, String> {
-    if args.len() != EXPECTED_ARG_COUNT {
+    if args.len() < MIN_ARG_COUNT || args.len() > MAX_ARG_COUNT {
         return Err(USAGE.to_string());
     }
     Ok(SmokeConfig {
         dist_dir: PathBuf::from(&args[DIST_ARG_INDEX]),
         browser_command: args[BROWSER_ARG_INDEX].to_string_lossy().trim().to_string(),
         artifact_dir: PathBuf::from(&args[ARTIFACT_ARG_INDEX]),
+        mode: parse_mode(&args)?,
     })
+}
+
+fn parse_mode(args: &[OsString]) -> Result<SmokeMode, String> {
+    if args.len() == MIN_ARG_COUNT {
+        return Ok(SmokeMode::Render);
+    }
+    let mode = args[MODE_ARG_INDEX].to_string_lossy();
+    parse_mode_label(mode.trim())
+}
+
+fn parse_mode_label(mode: &str) -> Result<SmokeMode, String> {
+    match mode {
+        MODE_RENDER => Ok(SmokeMode::Render),
+        MODE_ENTER => Ok(SmokeMode::Interaction(InteractionScenario::Enter)),
+        MODE_ESCAPE => Ok(SmokeMode::Interaction(InteractionScenario::Escape)),
+        MODE_POINTER => Ok(SmokeMode::Interaction(InteractionScenario::Pointer)),
+        other => Err(format!("unsupported browser smoke mode `{other}`; {USAGE}")),
+    }
 }
 
 fn validate_dist(dist_dir: &Path) -> Result<(), String> {
@@ -199,7 +350,7 @@ fn validate_dist(dist_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn start_static_server(dist_dir: PathBuf) -> Result<StaticServer, String> {
+fn start_static_server(dist_dir: PathBuf, mode: SmokeMode) -> Result<StaticServer, String> {
     let listener = TcpListener::bind(LOOPBACK_BIND_ADDR)
         .map_err(|error| format!("failed to bind smoke server: {error}"))?;
     let addr = listener
@@ -207,7 +358,7 @@ fn start_static_server(dist_dir: PathBuf) -> Result<StaticServer, String> {
         .map_err(|error| format!("failed to read smoke server address: {error}"))?;
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
-    let handle = thread::spawn(move || serve_static_files(listener, dist_dir, thread_stop));
+    let handle = thread::spawn(move || serve_static_files(listener, dist_dir, mode, thread_stop));
     Ok(StaticServer {
         addr,
         stop,
@@ -215,23 +366,32 @@ fn start_static_server(dist_dir: PathBuf) -> Result<StaticServer, String> {
     })
 }
 
-fn serve_static_files(listener: TcpListener, dist_dir: PathBuf, stop: Arc<AtomicBool>) {
+fn serve_static_files(
+    listener: TcpListener,
+    dist_dir: PathBuf,
+    mode: SmokeMode,
+    stop: Arc<AtomicBool>,
+) {
     for stream in listener.incoming() {
         if stop.load(Ordering::SeqCst) {
             break;
         }
         if let Ok(mut stream) = stream {
-            let _ = handle_connection(&mut stream, &dist_dir);
+            let _ = handle_connection(&mut stream, &dist_dir, mode);
         }
     }
 }
 
-fn handle_connection(stream: &mut TcpStream, dist_dir: &Path) -> Result<(), String> {
+fn handle_connection(
+    stream: &mut TcpStream,
+    dist_dir: &Path,
+    mode: SmokeMode,
+) -> Result<(), String> {
     stream
         .set_read_timeout(Some(HTTP_READ_TIMEOUT))
         .map_err(|error| format!("failed to set read timeout: {error}"))?;
     let request = read_http_request(stream)?;
-    let response = build_http_response(&request, dist_dir);
+    let response = build_http_response(&request, dist_dir, mode);
     stream
         .write_all(&response)
         .map_err(|error| format!("failed to write http response: {error}"))?;
@@ -262,7 +422,7 @@ fn read_http_request(stream: &mut TcpStream) -> Result<Vec<u8>, String> {
     Ok(request)
 }
 
-fn build_http_response(request: &[u8], dist_dir: &Path) -> Vec<u8> {
+fn build_http_response(request: &[u8], dist_dir: &Path, mode: SmokeMode) -> Vec<u8> {
     let request_text = String::from_utf8_lossy(request);
     let Some((method, target)) = parse_request_line(&request_text) else {
         return text_response(HTTP_BAD_REQUEST_STATUS, "bad request");
@@ -275,9 +435,50 @@ fn build_http_response(request: &[u8], dist_dir: &Path) -> Vec<u8> {
     };
     let full_path = dist_dir.join(&relative_path);
     match fs::read(&full_path) {
-        Ok(bytes) => binary_response(HTTP_OK_STATUS, content_type(&full_path), &bytes),
+        Ok(bytes) => {
+            let body = response_file_body(&relative_path, bytes, mode);
+            binary_response(HTTP_OK_STATUS, content_type(&full_path), &body)
+        }
         Err(_) => text_response(HTTP_NOT_FOUND_STATUS, "not found"),
     }
+}
+
+fn response_file_body(relative_path: &Path, bytes: Vec<u8>, mode: SmokeMode) -> Vec<u8> {
+    match mode {
+        SmokeMode::Render => bytes,
+        SmokeMode::Interaction(scenario) if relative_path == Path::new(INDEX_HTML_FILE) => {
+            inject_interaction_script_bytes(bytes, scenario)
+        }
+        SmokeMode::Interaction(_) => bytes,
+    }
+}
+
+fn inject_interaction_script_bytes(bytes: Vec<u8>, scenario: InteractionScenario) -> Vec<u8> {
+    match String::from_utf8(bytes) {
+        Ok(html) => inject_interaction_script(&html, scenario).into_bytes(),
+        Err(error) => error.into_bytes(),
+    }
+}
+
+fn inject_interaction_script(html: &str, scenario: InteractionScenario) -> String {
+    let script = interaction_script(scenario);
+    if let Some(marker_index) = html.find(HTML_MODULE_SCRIPT_MARKER) {
+        format!(
+            "{}{}{}",
+            &html[..marker_index],
+            script,
+            &html[marker_index..]
+        )
+    } else {
+        format!("{html}{script}")
+    }
+}
+
+fn interaction_script(scenario: InteractionScenario) -> String {
+    format!(
+        "{INTERACTION_SCRIPT_PREFIX}{}{INTERACTION_SCRIPT_SUFFIX}",
+        scenario.javascript_dispatch()
+    )
 }
 
 fn parse_request_line(request_text: &str) -> Option<(&str, &str)> {
@@ -449,12 +650,42 @@ fn validate_dom(dom: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_mode_output(mode: SmokeMode, dom: &str, rendered_text: &str) -> Result<(), String> {
+    match mode {
+        SmokeMode::Render => validate_rendered_text(rendered_text),
+        SmokeMode::Interaction(scenario) => {
+            validate_interaction_output(scenario, dom, rendered_text)
+        }
+    }
+}
+
 fn validate_rendered_text(rendered_text: &str) -> Result<(), String> {
     let missing = missing_required_labels(rendered_text);
     if !missing.is_empty() {
         return Err(format!(
             "rendered DOM text missed expected labels: {}",
             missing.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+fn validate_interaction_output(
+    scenario: InteractionScenario,
+    dom: &str,
+    rendered_text: &str,
+) -> Result<(), String> {
+    if !dom.contains(INTERACTION_DONE_MARKER) {
+        return Err(format!(
+            "interaction scenario `{}` did not complete before DOM dump",
+            scenario.label()
+        ));
+    }
+    let expected = scenario.expected_rendered_label();
+    if !rendered_text.contains(expected) {
+        return Err(format!(
+            "interaction scenario `{}` missed expected rendered label `{expected}`",
+            scenario.label()
         ));
     }
     Ok(())
@@ -525,12 +756,70 @@ mod tests {
     const KNOWN_CONSOLE_WARNING: &str = r#"[1:1:INFO:CONSOLE:43] "The `integrity` attribute is currently ignored for preload destinations that do not support subresource integrity.""#;
     const UNEXPECTED_CONSOLE_ERROR: &str =
         r#"[1:1:INFO:CONSOLE:1] "Uncaught Error: smoke failure", source: http://127.0.0.1/ (1)"#;
+    const SAMPLE_HTML: &str = r#"<!doctype html><html><head><script type="module">init();</script></head><body></body></html>"#;
+
+    #[test]
+    fn config_parser_defaults_to_render_mode() {
+        let config = parse_config(vec![
+            OsString::from("smoke"),
+            OsString::from("dist"),
+            OsString::from("chromium"),
+            OsString::from("artifacts"),
+        ])
+        .expect("default render mode config parses");
+
+        assert_eq!(config.mode, SmokeMode::Render);
+    }
+
+    #[test]
+    fn config_parser_accepts_interaction_modes() {
+        let config = parse_config(vec![
+            OsString::from("smoke"),
+            OsString::from("dist"),
+            OsString::from("chromium"),
+            OsString::from("artifacts"),
+            OsString::from(MODE_POINTER),
+        ])
+        .expect("pointer interaction mode config parses");
+
+        assert_eq!(
+            config.mode,
+            SmokeMode::Interaction(InteractionScenario::Pointer)
+        );
+    }
+
+    #[test]
+    fn config_parser_rejects_unsupported_mode() {
+        let error = parse_mode_label("double-click").expect_err("unsupported mode is rejected");
+
+        assert!(error.contains("unsupported browser smoke mode"));
+    }
 
     #[test]
     fn span_text_extraction_decodes_entities() {
         let rendered = extract_rendered_span_text(SAMPLE_SPAN_DOM);
 
         assert_eq!(rendered, "Subwayrat & Ratzilla<ready>");
+    }
+
+    #[test]
+    fn interaction_script_is_injected_before_module_script() {
+        let injected = inject_interaction_script(SAMPLE_HTML, InteractionScenario::Escape);
+        let script_index = injected
+            .find("dispatchKeyboard(grid, 'Escape', 'Escape')")
+            .expect("injected script includes escape dispatch");
+        let module_index = injected
+            .find(HTML_MODULE_SCRIPT_MARKER)
+            .expect("module script marker remains present");
+
+        assert!(script_index < module_index);
+    }
+
+    #[test]
+    fn interaction_script_falls_back_to_appending_when_marker_is_missing() {
+        let injected = inject_interaction_script("<body></body>", InteractionScenario::Pointer);
+
+        assert!(injected.contains("dispatchPrimaryPointer(grid)"));
     }
 
     #[test]
@@ -551,6 +840,41 @@ mod tests {
     }
 
     #[test]
+    fn interaction_validation_accepts_expected_actions() {
+        let dom = format!("<body {INTERACTION_DONE_MARKER}></body>");
+
+        validate_interaction_output(InteractionScenario::Enter, &dom, ACTION_ACTIVATE_LABEL)
+            .expect("enter action validates");
+        validate_interaction_output(InteractionScenario::Escape, &dom, ACTION_CANCEL_LABEL)
+            .expect("escape action validates");
+        validate_interaction_output(
+            InteractionScenario::Pointer,
+            &dom,
+            ACTION_POINTER_ROUTE_LABEL,
+        )
+        .expect("pointer action validates");
+    }
+
+    #[test]
+    fn interaction_validation_rejects_incomplete_or_wrong_action() {
+        let complete_dom = format!("<body {INTERACTION_DONE_MARKER}></body>");
+        let missing_done = "<body></body>";
+
+        assert!(validate_interaction_output(
+            InteractionScenario::Enter,
+            missing_done,
+            ACTION_ACTIVATE_LABEL
+        )
+        .is_err());
+        assert!(validate_interaction_output(
+            InteractionScenario::Escape,
+            &complete_dom,
+            ACTION_ACTIVATE_LABEL
+        )
+        .is_err());
+    }
+
+    #[test]
     fn request_target_sanitizer_accepts_root_and_assets() {
         assert_eq!(
             sanitize_request_target("/"),
@@ -567,6 +891,27 @@ mod tests {
         assert_eq!(sanitize_request_target("/../Cargo.toml"), None);
         assert_eq!(sanitize_request_target("/nested/.."), None);
         assert_eq!(sanitize_request_target("/nested\\asset.js"), None);
+    }
+
+    #[test]
+    fn response_body_injects_only_interaction_index_html() {
+        let html = SAMPLE_HTML.as_bytes().to_vec();
+        let js = "console.log('ok');".as_bytes().to_vec();
+        let injected = response_file_body(
+            Path::new(INDEX_HTML_FILE),
+            html,
+            SmokeMode::Interaction(InteractionScenario::Enter),
+        );
+        let unchanged = response_file_body(
+            Path::new("rat-ratzilla.js"),
+            js.clone(),
+            SmokeMode::Interaction(InteractionScenario::Enter),
+        );
+
+        assert!(String::from_utf8(injected)
+            .expect("injected html is utf8")
+            .contains("dispatchKeyboard(grid, 'Enter', 'Enter')"));
+        assert_eq!(unchanged, js);
     }
 
     #[test]
