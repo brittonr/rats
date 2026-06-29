@@ -29,6 +29,7 @@ members = [
     "crates/rat-tags",
     "crates/rat-chrome",
     "crates/rat-typst",
+    "crates/rat-ratzilla",
     "crates/rat-showcase",
 ]
 
@@ -37,7 +38,8 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
-ratatui = "0.30"
+ratatui = { version = "0.30", default-features = false }
+ratzilla = "0.3.1"
 unicode-width = "0.2"
 base64 = "0.22"
 ratcore = { path = "../ratcore" }

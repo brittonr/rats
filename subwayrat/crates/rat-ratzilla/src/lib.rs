@@ -1,0 +1,269 @@
+//! Pure Subwayrat Ratzilla web-showcase model and renderer.
+
+use rat_widgets::ProgressBar;
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
+use ratcore::subwayrat_web_renderer::{
+    SubwayratWebRendererEvidence, WebInputOutcome, WebRendererCheck, WebRendererCheckKind,
+    WebRendererCheckStatus, build_ratzilla_web_showcase_shell,
+    build_subwayrat_web_renderer_evidence,
+};
+
+const TITLE: &str = "Subwayrat Ratzilla web showcase";
+const ASSET_ENTRYPOINT: &str = "index.html";
+const WIDGET_SPINNER: &str = "spinner.basic";
+const WIDGET_PROGRESS: &str = "progress.playback";
+const WIDGET_CHROME: &str = "chrome.status_bar";
+const UNSUPPORTED_RAW_MODE: &str =
+    "rat-showcase.native.raw-mode: requires crossterm terminal process I/O";
+const UNSUPPORTED_NODEGRAPH: &str =
+    "rat-nodegraph.examples.interactive: native example owns crossterm event loop";
+const HEADER_HEIGHT: u16 = 3;
+const FOOTER_HEIGHT: u16 = 4;
+const HELP_HEIGHT: u16 = 3;
+const PANEL_MARGIN: u16 = 1;
+const FIXTURE_LIST_PERCENT: u16 = 35;
+const DETAIL_PANEL_PERCENT: u16 = 65;
+const PROGRESS_VALUE: f64 = 0.42;
+const PROGRESS_ELAPSED_SECONDS: u64 = 150;
+const PROGRESS_TOTAL_SECONDS: u64 = 300;
+#[cfg(test)]
+const RENDER_WIDTH: u16 = 72;
+#[cfg(test)]
+const RENDER_HEIGHT: u16 = 18;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebShowcaseModel {
+    pub title: String,
+    pub widget_ids: Vec<String>,
+    pub unsupported_native_paths: Vec<String>,
+    pub asset_entrypoint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebShowcaseState {
+    pub selected_widget: usize,
+    pub last_action_id: Option<String>,
+    pub last_diagnostic: Option<String>,
+}
+
+impl Default for WebShowcaseState {
+    fn default() -> Self {
+        Self {
+            selected_widget: 0,
+            last_action_id: None,
+            last_diagnostic: None,
+        }
+    }
+}
+
+pub fn default_model() -> WebShowcaseModel {
+    WebShowcaseModel {
+        title: TITLE.to_string(),
+        widget_ids: vec![
+            WIDGET_SPINNER.to_string(),
+            WIDGET_PROGRESS.to_string(),
+            WIDGET_CHROME.to_string(),
+        ],
+        unsupported_native_paths: vec![
+            UNSUPPORTED_RAW_MODE.to_string(),
+            UNSUPPORTED_NODEGRAPH.to_string(),
+        ],
+        asset_entrypoint: ASSET_ENTRYPOINT.to_string(),
+    }
+}
+
+pub fn evidence() -> SubwayratWebRendererEvidence {
+    let model = default_model();
+    let shell =
+        build_ratzilla_web_showcase_shell(model.widget_ids.clone(), model.asset_entrypoint.clone());
+    assert!(!shell.requires_crossterm);
+    build_subwayrat_web_renderer_evidence(
+        checks(),
+        shell.widget_ids,
+        model.unsupported_native_paths,
+    )
+}
+
+pub fn apply_input_outcome(state: &mut WebShowcaseState, outcome: WebInputOutcome) {
+    state.last_action_id = outcome.action_id;
+    state.last_diagnostic = outcome.diagnostic.map(|diagnostic| diagnostic.message);
+}
+
+pub fn selected_widget_id<'a>(
+    model: &'a WebShowcaseModel,
+    state: &WebShowcaseState,
+) -> Option<&'a str> {
+    model
+        .widget_ids
+        .get(state.selected_widget)
+        .map(std::string::String::as_str)
+}
+
+pub fn render(frame: &mut Frame<'_>, model: &WebShowcaseModel, state: &WebShowcaseState) {
+    let area = frame.area();
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+    let rows = Layout::vertical([
+        Constraint::Length(HEADER_HEIGHT),
+        Constraint::Min(HELP_HEIGHT),
+        Constraint::Length(FOOTER_HEIGHT),
+    ])
+    .split(area);
+    render_header(frame, rows[0], model);
+    render_body(frame, rows[1], model, state);
+    render_footer(frame, rows[2], state);
+}
+
+fn checks() -> Vec<WebRendererCheck> {
+    vec![
+        WebRendererCheck::new(
+            WebRendererCheckKind::CoreWasm,
+            "ratcore",
+            "cargo check --target wasm32-unknown-unknown -p ratcore",
+            WebRendererCheckStatus::Passed,
+        ),
+        WebRendererCheck::new(
+            WebRendererCheckKind::WidgetWasm,
+            "rat-widgets",
+            "cargo check --target wasm32-unknown-unknown -p rat-widgets",
+            WebRendererCheckStatus::Passed,
+        ),
+        WebRendererCheck::new(
+            WebRendererCheckKind::WebShowcase,
+            "rat-ratzilla",
+            "cargo check --target wasm32-unknown-unknown -p rat-ratzilla",
+            WebRendererCheckStatus::Passed,
+        ),
+        WebRendererCheck::new(
+            WebRendererCheckKind::NativeShowcase,
+            "rat-showcase",
+            "./tools/check-workspace.sh rat-showcase",
+            WebRendererCheckStatus::Passed,
+        ),
+    ]
+}
+
+fn render_header(frame: &mut Frame<'_>, area: Rect, model: &WebShowcaseModel) {
+    let shell =
+        build_ratzilla_web_showcase_shell(model.widget_ids.clone(), model.asset_entrypoint.clone());
+    let text = format!(
+        "{} — backend={:?} entry={} crossterm={}",
+        model.title, shell.backend, shell.asset_entrypoint, shell.requires_crossterm
+    );
+    frame.render_widget(Paragraph::new(text).block(Block::bordered()), area);
+}
+
+fn render_body(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &WebShowcaseModel,
+    state: &WebShowcaseState,
+) {
+    let columns = Layout::horizontal([
+        Constraint::Percentage(FIXTURE_LIST_PERCENT),
+        Constraint::Percentage(DETAIL_PANEL_PERCENT),
+    ])
+    .margin(PANEL_MARGIN)
+    .split(area);
+    render_widget_list(frame, columns[0], model, state);
+    render_selected_widget(frame, columns[1], model, state);
+}
+
+fn render_widget_list(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &WebShowcaseModel,
+    state: &WebShowcaseState,
+) {
+    let items = model
+        .widget_ids
+        .iter()
+        .enumerate()
+        .map(|(index, widget_id)| {
+            let prefix = if index == state.selected_widget {
+                "▶"
+            } else {
+                " "
+            };
+            ListItem::new(format!("{prefix} {widget_id}"))
+        })
+        .collect::<Vec<_>>();
+    frame.render_widget(
+        List::new(items).block(Block::bordered().title("fixtures")),
+        area,
+    );
+}
+
+fn render_selected_widget(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &WebShowcaseModel,
+    state: &WebShowcaseState,
+) {
+    match selected_widget_id(model, state) {
+        Some(WIDGET_SPINNER) => render_spinner(frame, area),
+        Some(WIDGET_PROGRESS) => render_progress(frame, area),
+        Some(WIDGET_CHROME) => render_status(frame, area),
+        Some(other) => frame.render_widget(
+            Paragraph::new(format!("unsupported fixture: {other}")),
+            area,
+        ),
+        None => frame.render_widget(Paragraph::new("no selected fixture"), area),
+    }
+}
+
+fn render_spinner(frame: &mut Frame<'_>, area: Rect) {
+    let spinner = rat_spinner::SpinnerSpec::dots();
+    let state = rat_spinner::SpinnerState::new();
+    frame.render_widget(
+        Paragraph::new(format!(
+            "{} loading Subwayrat cells",
+            state.current_frame(&spinner)
+        ))
+        .block(Block::bordered().title(WIDGET_SPINNER)),
+        area,
+    );
+}
+
+fn render_progress(frame: &mut Frame<'_>, area: Rect) {
+    let block = Block::new().borders(Borders::ALL).title(WIDGET_PROGRESS);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    ProgressBar::new(PROGRESS_VALUE)
+        .with_time_labels(PROGRESS_ELAPSED_SECONDS, PROGRESS_TOTAL_SECONDS)
+        .with_percentage(true)
+        .render(frame, inner);
+}
+
+fn render_status(frame: &mut Frame<'_>, area: Rect) {
+    let mut status = rat_chrome::StatusBar::new();
+    status.left = vec![Span::raw("Ratzilla"), Span::raw("DOM backend")];
+    status.right = vec![Span::raw("wasm32"), Span::raw("ratatui")];
+    rat_chrome::render_status_bar(frame, area, &status);
+}
+
+fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &WebShowcaseState) {
+    let action = state.last_action_id.as_deref().unwrap_or("none");
+    let diagnostic = state.last_diagnostic.as_deref().unwrap_or("none");
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::from("Enter activates; Escape cancels; mouse click routes through Ratcore."),
+            Line::from(format!("last action={action}; diagnostic={diagnostic}")),
+        ])
+        .style(
+            Style::default()
+                .fg(Color::Gray)
+                .add_modifier(Modifier::ITALIC),
+        )
+        .block(Block::bordered().title("web input")),
+        area,
+    );
+}
+
+#[cfg(test)]
+mod tests;

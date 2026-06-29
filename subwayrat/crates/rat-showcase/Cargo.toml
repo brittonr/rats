@@ -10,7 +10,7 @@ name = "rat-showcase"
 path = "src/main.rs"
 
 [dependencies]
-ratatui = { workspace = true }
+ratatui = { workspace = true, features = ["crossterm"] }
 crossterm = "0.28"
 ratcore = { workspace = true }
 rat-chrome = { version = "0.1.0", path = "../rat-chrome" }

@@ -1,0 +1,24 @@
+[package]
+name = "rat-ratzilla"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Ratzilla web showcase shell for Subwayrat ratatui widgets"
+
+[lib]
+name = "rat_ratzilla"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rat-ratzilla"
+path = "src/main.rs"
+
+[dependencies]
+ratatui = { workspace = true }
+ratcore = { workspace = true }
+rat-chrome = { version = "0.1.0", path = "../rat-chrome" }
+rat-spinner = { version = "0.1.0", path = "../rat-spinner" }
+rat-widgets = { version = "0.1.0", path = "../rat-widgets" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ratzilla = { workspace = true }
