@@ -8,7 +8,7 @@ Interaction replay fixtures use renderer-neutral logical events and model-state 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tree navigation | `tree.navigation.baseline` | `TreeReplayTarget` | selected node `src/lib.rs`, expanded set `src`, visible rows `src,src/lib.rs,README.md` | model-state snapshot only; no renderer artifact checked in | state BLAKE3 `5fb8dd632fe14377ee6da2377edff2d8a40f7a2d455c33753fe65ce872bc790d` | renderer snapshot artifact pending | add TUI and web renderer snapshots after artifact generation is deterministic |
 | Command palette | `command-palette.selection.baseline` | `CommandPaletteReplayTarget` | query `open`, active action `action.open`, selected action `action.open` | model-state snapshot only; no renderer artifact checked in | state BLAKE3 `7ad050cc3224d537b6628fcddea3b5c622d4d53e479cea1868a2679cd2cbe61a` | renderer snapshot artifact pending | add renderer snapshots and additional disabled-action fixture artifacts |
-| Workspace shell | `workspace-shell.positive`, `workspace-shell.negative` | `WorkspaceShellReplayTarget` | split background pane, preserve editor focus, update task status, focus task pane; stale live ID, disabled command, unsupported wait predicate, and impossible geometry diagnostics | model-state and workspace logical snapshot bytes | positive state/snapshot BLAKE3 `178e777affc1f4fb6cf1800f778ff983fe8c627978572a2518218ff33d32d17f`; negative state/snapshot BLAKE3 `0f42e9c2dc0c7ebd7739bd20886552b12555634b72c3b6c55a6ffdd0d512c4c5` | renderer snapshot artifact pending | add renderer-owned DOM/TUI snapshots after artifact generation is deterministic |
+| Workspace shell | `workspace-shell.positive`, `workspace-shell.negative` | `WorkspaceShellReplayTarget` | split background pane, preserve editor focus, update task status, focus task pane; stale live ID, disabled command, unsupported wait predicate, and impossible geometry diagnostics | checked `subwayrat-tui` text and `meteorite-dom` HTML artifacts under `docs/generated/replay-snapshots/` | positive state/snapshot BLAKE3 `178e777affc1f4fb6cf1800f778ff983fe8c627978572a2518218ff33d32d17f`; negative state/snapshot BLAKE3 `0f42e9c2dc0c7ebd7739bd20886552b12555634b72c3b6c55a6ffdd0d512c4c5`; renderer artifact hashes listed below | none | keep checked artifact hashes fresh when replay fixtures change; add richer renderer screenshots only in app-owned harnesses |
 | Leader-key | pending | pending | pending | none | none | pure adapter and negative replay scripts pending | expose a pure menu-state adapter, then add open/submenu/activate plus disabled-action scripts |
 | Chrome menu | pending | pending | pending | none | none | pure adapter and renderer artifact contract pending | add enabled/disabled menu item replay once menu state is renderer-neutral |
 | Spreadsheet | pending | pending | pending | none | none | pure cell-edit model adapter pending | add valid cell edit plus invalid coordinate fixture |
@@ -19,6 +19,17 @@ Interaction replay fixtures use renderer-neutral logical events and model-state 
 The first committed adoption pack covers tree navigation and command palette selection. Positive scripts live in the committed `tree_navigation_replay_script` and `command_palette_replay_script` helpers. Negative coverage exercises stale focus, out-of-bounds movement, unknown commands, disabled actions, malformed text input, unsupported events, and assertion or snapshot mismatches.
 
 Replay manifests may include optional renderer artifact hashes, but every behavioral claim should have a final state assertion. Snapshot bytes are identified with BLAKE3 hashes. Deterministic wait predicates evaluate supplied state, snapshot bytes, focus targets, and diagnostic events; they do not sleep, poll terminals, scrape process output, or depend on wall-clock time.
+
+## Workspace shell renderer artifacts
+
+| Fixture | Renderer | Artifact | Artifact BLAKE3 |
+| --- | --- | --- | --- |
+| `workspace-shell.positive` | `subwayrat-tui` | `docs/generated/replay-snapshots/workspace-shell-positive.subwayrat.txt` | `5d3b60dc1629effe2b98155bd194414a75520198c40c12c4df1ba2ce2856ded7` |
+| `workspace-shell.positive` | `meteorite-dom` | `docs/generated/replay-snapshots/workspace-shell-positive.meteorite.html` | `614b0a69ed0d289723fd69ec2c59e97ebac58eb6b0954946904e8251c3699175` |
+| `workspace-shell.negative` | `subwayrat-tui` | `docs/generated/replay-snapshots/workspace-shell-negative.subwayrat.txt` | `a8c4cf1f2d8a41bbd0d0090adb80e40954fa621a3f88f2d894cdda4d9af53d42` |
+| `workspace-shell.negative` | `meteorite-dom` | `docs/generated/replay-snapshots/workspace-shell-negative.meteorite.html` | `e5556db15b6f7429a6a4021ac152e9078795b486d8bd3f96a3e3b15e41e2d5ea` |
+
+`ratcore::interaction_replay::workspace_shell_renderer_snapshots()` generates these bytes from replay evidence rows, and `validate_workspace_shell_renderer_snapshots()` rejects missing fixture evidence, duplicate artifact identities, unsupported renderers/generators, empty artifacts, and stale hashes.
 
 ## Validation evidence
 

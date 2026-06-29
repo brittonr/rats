@@ -1,5 +1,19 @@
 use super::*;
 
+const EXPECTED_WORKSPACE_SHELL_RENDERER_ARTIFACTS: usize = 4;
+const WORKSPACE_SHELL_POSITIVE_TUI: &str = include_str!(
+    "../../../../docs/generated/replay-snapshots/workspace-shell-positive.subwayrat.txt"
+);
+const WORKSPACE_SHELL_POSITIVE_DOM: &str = include_str!(
+    "../../../../docs/generated/replay-snapshots/workspace-shell-positive.meteorite.html"
+);
+const WORKSPACE_SHELL_NEGATIVE_TUI: &str = include_str!(
+    "../../../../docs/generated/replay-snapshots/workspace-shell-negative.subwayrat.txt"
+);
+const WORKSPACE_SHELL_NEGATIVE_DOM: &str = include_str!(
+    "../../../../docs/generated/replay-snapshots/workspace-shell-negative.meteorite.html"
+);
+
 #[test]
 fn tree_navigation_baseline_replays_and_hashes_state() {
     let mut target = tree_target();
@@ -126,6 +140,90 @@ fn workspace_shell_evidence_includes_positive_and_negative_rows() {
 }
 
 #[test]
+fn workspace_shell_renderer_snapshots_validate_and_match_checked_in_artifacts() {
+    let evidence = workspace_shell_replay_evidence();
+    let artifacts = workspace_shell_renderer_snapshots();
+    let report = validate_workspace_shell_renderer_snapshots(&evidence.rows, &artifacts);
+
+    assert!(report.is_valid());
+    assert_eq!(artifacts.len(), EXPECTED_WORKSPACE_SHELL_RENDERER_ARTIFACTS);
+    assert_artifact_bytes(
+        &artifacts,
+        "workspace-shell.positive",
+        "subwayrat-tui",
+        WORKSPACE_SHELL_POSITIVE_TUI.as_bytes(),
+    );
+    assert_artifact_bytes(
+        &artifacts,
+        "workspace-shell.positive",
+        "meteorite-dom",
+        WORKSPACE_SHELL_POSITIVE_DOM.as_bytes(),
+    );
+    assert_artifact_bytes(
+        &artifacts,
+        "workspace-shell.negative",
+        "subwayrat-tui",
+        WORKSPACE_SHELL_NEGATIVE_TUI.as_bytes(),
+    );
+    assert_artifact_bytes(
+        &artifacts,
+        "workspace-shell.negative",
+        "meteorite-dom",
+        WORKSPACE_SHELL_NEGATIVE_DOM.as_bytes(),
+    );
+}
+
+#[test]
+fn workspace_shell_renderer_snapshot_validation_rejects_bad_evidence() {
+    let evidence = workspace_shell_replay_evidence();
+    let mut stale = workspace_shell_renderer_snapshots()
+        .first()
+        .cloned()
+        .expect("workspace renderer artifact exists");
+    stale.blake3 = "stale".to_string();
+    let duplicate = stale.clone();
+    let unsupported = WorkspaceShellRendererSnapshot::new(
+        "workspace-shell.missing",
+        "unknown-renderer",
+        "docs/generated/replay-snapshots/missing.unknown",
+        "old-generator",
+        Vec::<u8>::new(),
+    );
+
+    let report = validate_workspace_shell_renderer_snapshots(
+        &evidence.rows,
+        &[stale, duplicate, unsupported],
+    );
+
+    assert!(!report.is_valid());
+    assert_snapshot_issue(
+        &report,
+        WorkspaceShellRendererSnapshotIssueCode::DuplicateArtifact,
+    );
+    assert_snapshot_issue(
+        &report,
+        WorkspaceShellRendererSnapshotIssueCode::MissingFixture,
+    );
+    assert_snapshot_issue(
+        &report,
+        WorkspaceShellRendererSnapshotIssueCode::UnsupportedRenderer,
+    );
+    assert_snapshot_issue(
+        &report,
+        WorkspaceShellRendererSnapshotIssueCode::UnsupportedGenerator,
+    );
+    assert_snapshot_issue(
+        &report,
+        WorkspaceShellRendererSnapshotIssueCode::EmptyArtifact,
+    );
+    assert_snapshot_issue(&report, WorkspaceShellRendererSnapshotIssueCode::StaleHash);
+    assert_snapshot_issue(
+        &report,
+        WorkspaceShellRendererSnapshotIssueCode::MissingRenderer,
+    );
+}
+
+#[test]
 fn disabled_action_diagnostic_names_step_surface_and_action() {
     let mut target = command_palette_target();
     let script = ReplayScript::new(ReplayMetadata::new(
@@ -166,5 +264,25 @@ fn command_palette_target() -> CommandPaletteReplayTarget {
 }
 
 fn assert_issue(report: &ReplayReport, code: ReplayIssueCode) {
+    assert!(report.issues.iter().any(|issue| issue.code == code));
+}
+
+fn assert_artifact_bytes(
+    artifacts: &[WorkspaceShellRendererSnapshot],
+    fixture_id: &str,
+    renderer: &str,
+    expected: &[u8],
+) {
+    let artifact = artifacts
+        .iter()
+        .find(|artifact| artifact.fixture_id == fixture_id && artifact.renderer == renderer)
+        .expect("workspace shell renderer artifact exists");
+    assert_eq!(artifact.bytes, expected);
+}
+
+fn assert_snapshot_issue(
+    report: &WorkspaceShellRendererSnapshotReport,
+    code: WorkspaceShellRendererSnapshotIssueCode,
+) {
     assert!(report.issues.iter().any(|issue| issue.code == code));
 }
