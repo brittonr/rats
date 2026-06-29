@@ -15,6 +15,7 @@ pub mod icon;
 pub mod input;
 pub mod loader;
 pub mod parameter_input;
+pub mod popover;
 pub mod progress;
 pub mod radio;
 pub mod searchable_select;
@@ -27,6 +28,7 @@ pub mod switch;
 pub mod tabs;
 pub mod textarea;
 pub mod theme_switcher;
+pub mod tooltip;
 
 pub use accordion::Accordion;
 pub use accordion::AccordionSection;
@@ -63,6 +65,7 @@ pub use parameter_input::{
     final_parameter_validation_state, parameter_help_text, parameter_input_type, parameter_validation_state,
     validate_parameter_value,
 };
+pub use popover::{Popover, PopoverContent, PopoverPosition, PopoverTrigger};
 pub use progress::Progress;
 pub use progress::ProgressIndicator;
 pub use radio::RadioGroup;
@@ -87,3 +90,4 @@ pub use theme_switcher::{
     THEME_SWITCHER_CSS, ThemeButtonModel, ThemeMode, ThemeModeParseError, ThemeSwitcher, ThemeSwitcherPrimitive,
     ThemeSwitcherPrimitiveProps, theme_button_models,
 };
+pub use tooltip::{Tooltip, TooltipPosition};
