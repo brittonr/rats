@@ -88,7 +88,7 @@ pub use spinner::Spinner;
 pub use status_badge::StatusBadge;
 pub use status_badge::StatusVariant;
 pub use switch::Switch;
-pub use tabs::Tabs;
+pub use tabs::{SimpleTabItem, SimpleTabs, SimpleTabsClasses, Tabs};
 pub use textarea::Textarea;
 pub use theme_switcher::{
     THEME_SWITCHER_CSS, ThemeButtonModel, ThemeMode, ThemeModeParseError, ThemeSwitcher, ThemeSwitcherPrimitive,

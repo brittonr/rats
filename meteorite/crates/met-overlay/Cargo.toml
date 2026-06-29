@@ -9,7 +9,9 @@ description = "Overlay components for Dioxus: modal, dialog, popover, tooltip, t
 dioxus = { workspace = true }
 dioxus-primitives = { workspace = true }
 met-core = { workspace = true }
+met-widgets = { workspace = true }
+gloo-timers = { version = "0.3", features = ["futures"] }
 
 [features]
 default = []
-web = ["dioxus-primitives/web"]
+web = ["dioxus-primitives/web", "met-widgets/web"]
