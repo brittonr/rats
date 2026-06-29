@@ -72,6 +72,7 @@ pub use searchable_select::SearchableSelect;
 pub use searchable_select_core::{
     filter_options as filter_search_options, preferred_enter_selection, should_show_dropdown,
 };
+pub use select::NativeSelect;
 pub use select::Select;
 pub use slider::Slider;
 pub use slider::SliderValue;
