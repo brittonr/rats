@@ -33,3 +33,4 @@ Successful routes include an interaction class (`Activation`, `ContextMenu`, `Wh
 - Baseline before taxonomy edits: `./tools/check-workspace.sh ratcore` passed.
 - Post-change focused check: `./tools/check-workspace.sh ratcore` passed after adding positive and negative pointer taxonomy, capture lifecycle, unsupported-detail, and route-classification tests.
 - Adapter slice focused check: `./tools/check-workspace.sh ratcore` passed after adding pure Subwayrat terminal, Ratzilla, DOM, renderer-hit-map, and docking pointer bridge tests.
+- Full mouse proof check: `./tools/check-workspace.sh ratcore` passed after adding `PointerMouseReplayTarget` positive/negative fixtures, DOM/TUI route artifacts, full mouse matrix validation, Ratzilla fallback smoke sequences, and missing-drag/stale-capture diagnostics.

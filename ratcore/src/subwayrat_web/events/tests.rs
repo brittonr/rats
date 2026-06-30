@@ -6,6 +6,7 @@ const INSIDE_X: i32 = 10;
 const INSIDE_Y: i32 = 5;
 const OUTSIDE_X: i32 = 81;
 const PRIMARY_BUTTON: i32 = 0;
+const SECONDARY_BUTTON: i32 = 1;
 const UNKNOWN_BUTTON: i32 = 7;
 const NO_BUTTON: i32 = -1;
 
@@ -28,6 +29,34 @@ fn key_and_mouse_adapters_map_positive_inputs() {
     assert!(key.diagnostic.is_none());
     assert!(mouse.diagnostic.is_none());
     assert!(movement.diagnostic.is_none());
+}
+
+#[test]
+fn mouse_adapter_sequence_smoke_covers_representative_event_classes() {
+    let bounds = WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT);
+    let scenarios = [
+        RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, PRIMARY_BUTTON)
+            .with_kind(crate::pointer_input_routing::RatzillaMouseKind::SingleClick),
+        RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, PRIMARY_BUTTON)
+            .with_kind(crate::pointer_input_routing::RatzillaMouseKind::DoubleClick),
+        RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, NO_BUTTON)
+            .with_kind(crate::pointer_input_routing::RatzillaMouseKind::Moved),
+        RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, NO_BUTTON)
+            .with_kind(crate::pointer_input_routing::RatzillaMouseKind::Entered),
+        RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, NO_BUTTON)
+            .with_kind(crate::pointer_input_routing::RatzillaMouseKind::Exited),
+        RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, PRIMARY_BUTTON)
+            .with_kind(crate::pointer_input_routing::RatzillaMouseKind::ButtonUp),
+        RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, SECONDARY_BUTTON)
+            .with_kind(crate::pointer_input_routing::RatzillaMouseKind::ButtonDown),
+    ];
+
+    for scenario in scenarios {
+        let outcome = adapt_ratzilla_mouse_input(scenario, bounds);
+
+        assert_eq!(outcome.action_id, Some(ACTION_POINTER_ROUTE.to_string()));
+        assert!(outcome.diagnostic.is_none());
+    }
 }
 
 #[test]

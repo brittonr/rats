@@ -29,8 +29,16 @@ Renderer-specific drawing remains shell-owned. The implemented shared projection
 
 Meteorite coverage now includes a `met-showcase` Desktop Chrome section with title bar, menu bar, toolbar, status bar, breadcrumb, overlay-frame, and dialog-frame states. The section surfaces normal, disabled, truncated, tiny, overflow, and diagnostic projections while preserving caller-owned content slots.
 
+## Full mouse support status
+
+Full mouse support is **partial but evidence-backed** across the desktop shells. Shared taxonomy, terminal adapters, DOM adapters, docking drag bridge, deterministic replay fixtures, and DOM/TUI route artifacts are complete for click, double-click, context/nonprimary, hover, wheel, drag/capture/release/cancel, selection modifiers, disabled regions, stale captures, missing drag starts, unsupported events, out-of-bounds, and impossible geometry.
+
+The remaining partial rows are renderer-boundary limitations rather than shared-core gaps: Ratzilla wheel synthesis, browser drag-session smoke, and Ratzilla mouse modifier extraction need stable backend event exposure before the matrix can mark those rows complete. Evidence and next actions live in `docs/renderer-parity-matrix.md`; replay hashes and artifacts live in `docs/interaction-replay-fixtures.md`.
+
 ## Validation
 
 Baseline before edits: `./tools/check-workspace.sh ratcore` passed.
 
 Post-change focused check: `./tools/check-workspace.sh ratcore` passed.
+
+Full mouse proof check: `./tools/check-workspace.sh ratcore` covers replay, adapter, docking, matrix, and checked artifact tests; `./tools/check-workspace.sh subwayrat-web` covers maintained Ratzilla browser smoke evidence.

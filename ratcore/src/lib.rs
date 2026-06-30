@@ -96,6 +96,8 @@ pub mod terminal_ide_kit {
     pub use crate::surface_core::*;
     pub use crate::workspace_shell_core::*;
 }
+#[path = "renderer/capabilities.rs"]
+mod capability_core;
 #[path = "renderer/parity.rs"]
 mod parity_core;
 #[path = "subwayrat_web/core.rs"]
@@ -106,6 +108,7 @@ pub mod subwayrat_web_renderer {
 }
 /// Cross-renderer feature parity matrix validation.
 pub mod renderer_parity {
+    pub use crate::capability_core::*;
     pub use crate::parity_core::*;
 }
 #[path = "chrome/meteorite.rs"]

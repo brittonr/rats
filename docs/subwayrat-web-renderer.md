@@ -22,17 +22,18 @@ Positive tests cover:
 
 - baseline evidence rows and deterministic evidence hashing;
 - Ratzilla shell descriptors for browser-only showcase setup;
-- Enter/mouse mappings to shared actions, including primary button, double-click, movement, enter, exit, and explicit diagnostics;
+- Enter/mouse mappings to shared actions, including primary button, secondary/nonprimary button, button release, single-click, double-click, movement, enter, exit, and explicit diagnostics;
 - `rat-ratzilla` evidence rows naming rendered fixture IDs and unsupported native-only paths;
 - native `TestBackend` smoke rendering for the Ratzilla showcase frame;
 - headless Chromium smoke coverage that serves the Trunk bundle, rejects unexpected console/runtime output, reconstructs Ratzilla span text from the live DOM, and asserts expected widget labels;
-- browser interaction smoke coverage that dispatches Enter, Escape, and primary pointer events into the Ratzilla grid and verifies Ratcore action labels.
+- browser interaction smoke coverage that dispatches Enter, Escape, and primary pointer events into the Ratzilla grid and verifies Ratcore action labels;
+- maintained ratcore fallback smoke for Ratzilla mouse event classes that are not yet all synthesized by the browser runner: single-click, double-click, movement, enter, exit, release, secondary/nonprimary, out-of-bounds, unknown buttons, and unidentified events.
 
 Negative tests cover:
 
 - widget wasm blocker rows that name crossterm/default-feature causes;
 - backend-neutral profile gaps;
-- unsupported keys, unsupported modifier combinations, out-of-bounds mouse coordinates, unknown mouse buttons, and unidentified Ratzilla mouse events.
+- unsupported keys, unsupported modifier combinations, out-of-bounds mouse coordinates, unknown mouse buttons, unidentified Ratzilla mouse events, and backend-missing wheel/drag capabilities recorded as partial rows in the full mouse matrix.
 
 ## Boundary
 
@@ -51,6 +52,7 @@ Focused validation evidence now separates typecheck, linked artifact, browser bu
 - Baseline browser-bundle blocker: `nix develop ./meteorite -c trunk --version` failed with `trunk: not found` before the Meteorite dev shell added Trunk.
 - Baseline stale-helper blocker: `./subwayrat/.cargo-check.sh metadata` failed with `cargo: command not found` before the helper delegated to the root dev shell.
 - Maintained web gate: `./tools/check-workspace.sh subwayrat-web` passed after the fix and emitted separate receipts for `wasm-typecheck`, `wasm-link`, `native-smoke`, `browser-bundle`, `browser-smoke-core`, `browser-smoke`, and `browser-interaction-smoke`.
+- Full mouse fallback evidence: `./tools/check-workspace.sh ratcore` passed with `mouse_adapter_sequence_smoke_covers_representative_event_classes`, proving Ratzilla shared route outcomes for single-click, double-click, movement, enter, exit, release, and secondary/nonprimary paths plus deterministic diagnostics.
 - Browser bundle artifact: Trunk wrote `target/workspace-validation/no-rustc-wrapper/rat-ratzilla-dist/index.html` plus the hashed JavaScript and wasm payloads.
 - Browser smoke artifacts: the headless render smoke wrote `target/workspace-validation/no-rustc-wrapper/rat-ratzilla-browser-smoke/browser-smoke-dom.html`, `browser-smoke-stderr.log`, and `browser-smoke-rendered.txt`; interaction smoke wrote matching artifacts under `target/workspace-validation/no-rustc-wrapper/rat-ratzilla-browser-interaction-smoke/{enter,escape,pointer}/`.
 - Negative prerequisite diagnostics: `SUBWAYRAT_WEB_BUNDLER=missing-trunk-fixture ./tools/check-workspace.sh subwayrat-web` fails closed with a diagnostic naming the missing bundler, requested profile, browser-bundle scope, and `nix develop ./meteorite` setup path; `SUBWAYRAT_WEB_BROWSER=missing-chromium-fixture ./tools/check-workspace.sh subwayrat-web` does the same for the browser-smoke scope and the browser override setup path.

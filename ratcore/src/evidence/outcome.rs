@@ -31,6 +31,10 @@ pub enum ReplayIssueCode {
     WaitConditionUnmet,
     /// Wait condition requested impossible geometry.
     ImpossibleGeometry,
+    /// A drag update or release arrived without an accepted drag start.
+    MissingDragStart,
+    /// A drag update or release referenced a stale captured target.
+    StaleCapture,
 }
 
 /// Deterministic replay diagnostic.

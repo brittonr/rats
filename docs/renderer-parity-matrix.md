@@ -22,6 +22,20 @@ Status vocabulary:
 | `typst.export` | Documentation export | `rat-showcase` | complete | `cargo run -p rat-showcase -- --export-typst showcase.typ` evidence in `docs/rat-showcase-shell.md` | unsupported |  | Typst export is terminal-showcase documentation output; Meteorite uses web rendering/docs instead. | Keep unsupported reason visible; add web snapshot export under a separate feature ID if needed. |
 | `cache.tiered` | Runtime cache | `met-cache` | unsupported |  | partial | `meteorite/crates/met-cache`; Octet debt tracked in `docs/workspace-validation.md` | Subwayrat currently has no shared cache consumer; Meteorite owns runtime cache semantics. | Decide whether any cache policy belongs in Ratcore before adding a Subwayrat row. |
 
+## Full mouse support matrix
+
+Status vocabulary for this matrix is `complete`, `partial`, `unsupported`, `blocked`, and `divergent`. Complete and partial statuses must cite evidence; unsupported, blocked, and divergent statuses must cite a reason and next action. Rows are validated by `ratcore::renderer_parity::validate_full_mouse_support_matrix`.
+
+| Capability ID | Event class | Surface family | Shared core owner | Subwayrat terminal | Subwayrat Ratzilla | Meteorite DOM | Evidence links | Unsupported/divergent reason | Diagnostics coverage | Next action |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `mouse.click.chrome` | click | chrome/menu/status controls | `ratcore::pointer_input_routing` | complete | complete | complete | `docs/interaction-replay-fixtures.md`; `docs/generated/replay-snapshots/full-mouse-positive.subwayrat.txt`; `docs/generated/replay-snapshots/full-mouse-positive.meteorite.html`; `docs/subwayrat-web-renderer.md` | none | positive click route plus disabled-region negative replay | Keep route artifact hashes fresh when chrome hit maps change. |
+| `mouse.double-click.command-palette` | double-click | command palette/list activation | `ratcore::pointer_input_routing` | complete | complete | complete | `PointerMouseReplayTarget`; `mouse_adapter_sequence_smoke_covers_representative_event_classes` | none | double-click route and unsupported button diagnostics | Keep Ratzilla fallback smoke aligned with backend event names. |
+| `mouse.context.table` | context/nonprimary | table/spreadsheet/tree rows | `ratcore::pointer_input_routing` | complete | complete | complete | full-mouse replay positive; `normalize_subwayrat_mouse_input`; `normalize_ratzilla_mouse_input`; `normalize_dom_pointer_input` | none | secondary/nonprimary route plus unknown-button diagnostics | Add app-owned visual context menu screenshots when shells own them. |
+| `mouse.hover.workspace-shell` | hover/move/enter/exit | workspace shell/overlay affordances | `ratcore::pointer_input_routing` | complete | complete | complete | full-mouse replay positive; Ratzilla moved/entered/exited fallback smoke; DOM/TUI route artifacts | none | stale target, disabled region, unsupported event diagnostics | Keep hover route summaries stable as workspace shell hit maps evolve. |
+| `mouse.wheel.tree` | wheel/scroll | tree/table/scroll regions | `ratcore::pointer_input_routing` | complete | partial | complete | full-mouse replay positive and negative; terminal adapter wheel tests; DOM wheel adapter tests | Ratzilla/browser wheel synthesis is environment-dependent in the maintained smoke runner, so the web boundary keeps unsupported-wheel diagnostics visible instead of claiming browser smoke completion. | unsupported backend diagnostic plus route-summary artifact | Add headless wheel dispatch proof when Ratzilla exposes stable wheel events. |
+| `mouse.drag.docking` | drag/capture/release/cancel | docking splitters/tabs/floating panels | `ratcore::pointer_input_routing`; `ratcore::docking` | complete | partial | complete | `pointer_outcome_to_session_event`; full-mouse replay positive/negative; `docs/docking-shared-core.md` | Ratzilla smoke proves shared pointer route labels, while drag-session visual replay remains renderer-owned. | `MissingDragStart`, `StaleCapture`, `ImpossibleGeometry` negative replay | Add browser drag session smoke when a stable Ratzilla drag synthesis path is available. |
+| `mouse.selection.modifiers` | shift/control/meta selection | spreadsheet/table/tree ranges | `ratcore::pointer_input_routing` | complete | partial | complete | full-mouse replay positive; adapter modifier fields; `docs/pointer-input-routing.md` | Ratzilla mouse modifiers are not surfaced by the current shell adapter, so selection-modifier web parity stays partial. | modifier route coverage plus unsupported modifier diagnostics in the web adapter | Wire Ratzilla mouse modifier extraction if the backend exposes it. |
+
 ## Validation
 
 The pure validator lives in `ratcore::renderer_parity` and enforces the row contract:
@@ -33,7 +47,9 @@ The pure validator lives in `ratcore::renderer_parity` and enforces the row cont
 - `unsupported` and `divergent` statuses require reasons;
 - rows with parity gaps require a next action.
 
-Positive coverage validates a complete shared row with evidence. Negative coverage validates duplicate feature IDs, missing evidence, unknown statuses, missing unsupported/divergent reasons, missing renderer labels, and missing next actions.
+The full mouse validator additionally enforces stable capability IDs, required `subwayrat-terminal`, `subwayrat-ratzilla`, and `meteorite-dom` renderer cells, diagnostic coverage, complete/partial evidence, unsupported/blocked/divergent reasons, and next actions for gaps.
+
+Positive coverage validates a complete shared row with evidence. Negative coverage validates duplicate feature IDs, missing evidence, unknown statuses, missing unsupported/divergent reasons, missing renderer labels, missing diagnostics coverage, and missing next actions.
 
 Evidence for this slice:
 
