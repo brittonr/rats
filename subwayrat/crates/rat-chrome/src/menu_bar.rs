@@ -12,6 +12,11 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+#[path = "menu_bar/layout.rs"]
+mod layout;
+#[path = "menu_bar/reducer.rs"]
+mod reducer;
+
 use crate::{MenuItem, MenuNav};
 
 const MENU_LABEL_HORIZONTAL_PADDING: u16 = 1;
@@ -125,8 +130,10 @@ impl MenuBarModel {
 
     /// Set the active menu, clamping to the last label. Open menus reset focus.
     pub fn set_active(&mut self, active: usize) -> Option<usize> {
-        let last_index = self.last_menu_index()?;
-        self.active = active.min(last_index);
+        self.active = reducer::clamp_active_index(reducer::ActiveIndexRequest {
+            active,
+            menu_count: self.labels.len(),
+        })?;
         if self.open {
             self.focus_active_dropdown();
         }
@@ -151,12 +158,10 @@ impl MenuBarModel {
 
     /// Move to the previous top-level menu, wrapping at the start.
     pub fn move_left(&mut self) -> Option<usize> {
-        let last_index = self.last_menu_index()?;
-        self.active = if self.active == 0 {
-            last_index
-        } else {
-            self.active - 1
-        };
+        self.active = reducer::previous_active_index(reducer::ActiveIndexRequest {
+            active: self.active,
+            menu_count: self.labels.len(),
+        })?;
         if self.open {
             self.focus_active_dropdown();
         }
@@ -165,11 +170,10 @@ impl MenuBarModel {
 
     /// Move to the next top-level menu, wrapping at the end.
     pub fn move_right(&mut self) -> Option<usize> {
-        let menu_count = self.labels.len();
-        if menu_count == 0 {
-            return None;
-        }
-        self.active = (self.active + 1) % menu_count;
+        self.active = reducer::next_active_index(reducer::ActiveIndexRequest {
+            active: self.active,
+            menu_count: self.labels.len(),
+        })?;
         if self.open {
             self.focus_active_dropdown();
         }
@@ -257,10 +261,6 @@ impl MenuBarModel {
             .map(Vec::as_slice)
             .unwrap_or_default();
         self.nav.focus_first(items);
-    }
-
-    fn last_menu_index(&self) -> Option<usize> {
-        self.labels.len().checked_sub(1)
     }
 }
 
@@ -521,13 +521,12 @@ pub fn dropdown_area_below(
 
     let requested_width = compute_dropdown_width(items, minimum_width).min(viewport.width);
     let requested_height = dropdown_outer_height(items).min(viewport.height);
-    let max_x = rect_right(viewport).saturating_sub(requested_width);
-    let x = anchor.x.clamp(viewport.x, max_x.max(viewport.x));
-    let below_y = anchor.y.saturating_add(anchor.height);
-    let max_y = rect_bottom(viewport).saturating_sub(requested_height);
-    let y = below_y.clamp(viewport.y, max_y.max(viewport.y));
-
-    Rect::new(x, y, requested_width, requested_height)
+    layout::dropdown_rect(layout::DropdownRectRequest {
+        viewport,
+        anchor,
+        requested_width,
+        requested_height,
+    })
 }
 
 /// Compute dropdown row layout for an exact outer area.
