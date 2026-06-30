@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "leadertests.rs"]
+mod leader;
+
 const EXPECTED_WORKSPACE_SHELL_RENDERER_ARTIFACTS: usize = 4;
 const WORKSPACE_SHELL_POSITIVE_TUI: &str = include_str!(
     "../../../../docs/generated/replay-snapshots/workspace-shell-positive.subwayrat.txt"

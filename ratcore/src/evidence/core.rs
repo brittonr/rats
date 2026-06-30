@@ -27,9 +27,11 @@ mod runner;
 pub use runner::{blake3_hex, run_replay, state_snapshot_hash};
 mod widgets;
 pub use widgets::{
-    CommandPaletteReplayTarget, ReplayCommandAction, ReplayTreeNode, TreeReplayTarget,
-    WorkspaceShellReplayEvidence, WorkspaceShellReplayEvidenceRow, WorkspaceShellReplayTarget,
-    command_palette_replay_script, tree_navigation_replay_script,
+    CommandPaletteReplayTarget, LeaderReplayRow, LeaderReplaySummary, LeaderReplayTarget,
+    ReplayCommandAction, ReplayTreeNode, TreeReplayTarget, WorkspaceShellReplayEvidence,
+    WorkspaceShellReplayEvidenceRow, WorkspaceShellReplayTarget, command_palette_replay_script,
+    leader_key_negative_replay_script, leader_key_positive_replay_script,
+    leader_key_replay_summary, leader_key_replay_target, tree_navigation_replay_script,
     workspace_shell_negative_replay_script, workspace_shell_positive_replay_script,
     workspace_shell_replay_evidence, workspace_shell_replay_target,
 };

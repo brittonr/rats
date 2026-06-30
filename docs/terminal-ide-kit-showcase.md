@@ -25,4 +25,5 @@ Evidence added in this slice:
 | `terminal_ide_kit.focus_preserving_background_ops` | Background split tests verify a new task pane is inserted while the editor pane keeps focus unless transfer is requested. |
 | `terminal_ide_kit.task_status_rollups` | Rollup tests cover working, blocked, done, idle, and unknown statuses with deterministic overall status. |
 | `terminal_ide_kit.workspace_shell_renderer_snapshots` | Checked `subwayrat-tui` and `meteorite-dom` artifacts for `workspace-shell.positive` and `workspace-shell.negative` live under `docs/generated/replay-snapshots/`, with BLAKE3 hashes recorded in `docs/interaction-replay-fixtures.md`. |
+| `terminal_ide_kit.leader_key_workspace_replay` | Leader-key replay activates the shared `workspace.save` action through the `Workspace` submenu and records disabled/stale/unsupported diagnostics in `docs/interaction-replay-fixtures.md`. |
 | `action_registry.workspace_control_projection` | Workspace action projection tests verify shared IDs, labels, shortcuts, enabled state, disabled diagnostics, and focus-policy metadata across keymap, menu, palette, and shortcut help. |
