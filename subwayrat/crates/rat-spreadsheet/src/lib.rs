@@ -29,7 +29,10 @@
 //! - `event` - Unified action handling, copy/paste, edit lifecycle
 
 pub mod cell;
-pub mod edit_state;
+pub mod editor;
+pub mod edit_state {
+    pub use super::editor::EditState;
+}
 pub mod event;
 pub mod formula;
 pub mod nav;
@@ -37,7 +40,7 @@ pub mod render;
 
 // Re-export primary types at crate root for convenience
 pub use cell::{CellAddr, CellError, CellRange, CellValue, Grid};
-pub use edit_state::EditState;
+pub use editor::EditState;
 pub use event::{Action, Clipboard, handle_action};
 pub use formula::{DependencyGraph, Expr, FunctionRegistry, Op};
 pub use formula::{evaluate, evaluate_with_registry, parse as parse_formula};
@@ -46,3 +49,13 @@ pub use render::{Spreadsheet, SpreadsheetState, SpreadsheetStyle};
 
 #[cfg(feature = "org-compat")]
 pub mod org_table;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn legacy_module_alias_constructs_handle() {
+        let edit = crate::edit_state::EditState::new();
+
+        assert!(!edit.editing);
+    }
+}

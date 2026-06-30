@@ -3,8 +3,6 @@
 //! Contains the EditState struct for managing inline cell editing,
 //! including text buffer, cursor position, and edit lifecycle.
 
-use crate::cell::CellValue;
-
 /// State for cell editing
 #[derive(Debug, Clone)]
 pub struct EditState {
@@ -15,7 +13,7 @@ pub struct EditState {
     /// Cursor position within buffer
     pub cursor_pos: usize,
     /// Previous value for undo/cancel
-    pub previous_value: Option<CellValue>,
+    pub previous_value: Option<crate::cell::CellValue>,
 }
 
 impl EditState {
@@ -39,7 +37,7 @@ impl EditState {
     /// Insert a character at cursor position
     pub fn insert_char(&mut self, ch: char) {
         self.buffer.insert(self.cursor_pos, ch);
-        self.cursor_pos += ch.len_utf8();
+        self.cursor_pos = self.cursor_pos.saturating_add(ch.len_utf8());
     }
 
     /// Delete character at cursor position
@@ -97,7 +95,7 @@ impl EditState {
     }
 
     /// Cancel editing and return previous value if any
-    pub fn cancel(&mut self) -> Option<CellValue> {
+    pub fn cancel(&mut self) -> Option<crate::cell::CellValue> {
         self.editing = false;
         self.buffer.clear();
         self.cursor_pos = 0;
@@ -116,7 +114,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_state_editing_lifecycle() {
+    fn buffer_lifecycle() {
         let mut edit = EditState::new();
 
         assert!(!edit.editing);
