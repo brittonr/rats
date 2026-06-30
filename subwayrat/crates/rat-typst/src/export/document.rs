@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use unicode_width::UnicodeWidthStr;
 
-const TYPOGRAPHIC_ZERO_PT: super::ExportDimension = 0.0;
+const TYPOGRAPHIC_ZERO_PT: super::Dimension = 0.0;
 const MIN_VISIBLE_CELL_WIDTH: usize = 1;
 const BACKSLASH: char = '\\';
 const DOUBLE_QUOTE: char = '"';
@@ -249,7 +249,7 @@ fn escape_string(input: &str) -> String {
     escaped
 }
 
-fn format_dimension(value: super::ExportDimension, unit: &str) -> String {
+fn format_dimension(value: super::Dimension, unit: &str) -> String {
     if value.fract() == 0.0 {
         format!("{value:.0}{unit}")
     } else {

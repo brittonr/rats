@@ -6,9 +6,9 @@ const SECOND_COLUMN: u16 = 1;
 const WIDE_BUFFER_WIDTH: u16 = 2;
 const WIDE_BUFFER_HEIGHT: u16 = 1;
 const INDEXED_BLUE_BACKGROUND: u8 = 17;
-const INVALID_DIMENSION: super::ExportDimension = 0.0;
-const NON_FINITE_DIMENSION: super::ExportDimension = super::ExportDimension::NAN;
-const NEGATIVE_DIMENSION: super::ExportDimension = -1.0;
+const INVALID_DIMENSION: super::Dimension = 0.0;
+const NON_FINITE_DIMENSION: super::Dimension = super::Dimension::NAN;
+const NEGATIVE_DIMENSION: super::Dimension = -1.0;
 
 #[test]
 fn exports_buffer_as_standalone_document() {
@@ -142,7 +142,7 @@ fn rejects_empty_font_family() {
 
     let document = super::buffer_to_typst(&buffer, &options);
 
-    assert_eq!(document, Err(super::TypstExportError::EmptyFontFamily));
+    assert_eq!(document, Err(super::Error::EmptyFontFamily));
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn rejects_non_positive_cell_dimensions() {
 
     assert_eq!(
         result,
-        Err(super::TypstExportError::NonPositiveDimension {
+        Err(super::Error::NonPositiveDimension {
             name: "cell_width_em",
             value: INVALID_DIMENSION,
         }),
@@ -169,7 +169,7 @@ fn rejects_non_finite_font_size() {
 
     assert_eq!(
         result,
-        Err(super::TypstExportError::NonFiniteDimension {
+        Err(super::Error::NonFiniteDimension {
             name: "font_size_pt",
         }),
     );
@@ -183,7 +183,7 @@ fn rejects_negative_page_margin() {
 
     assert_eq!(
         result,
-        Err(super::TypstExportError::NegativeDimension {
+        Err(super::Error::NegativeDimension {
             name: "page_margin_pt",
             value: NEGATIVE_DIMENSION,
         }),
