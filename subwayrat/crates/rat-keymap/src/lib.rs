@@ -44,6 +44,14 @@
 pub mod combo;
 pub mod keymap;
 
-// Re-export public types
-pub use combo::{KeyCombo, format_key_combo, parse_key_string};
-pub use keymap::Keymap;
+// Re-export public types.
+pub type KeyCombo = combo::Chord;
+pub type Keymap<A, M> = keymap::Map<A, M>;
+
+pub fn parse_key_string(s: &str) -> Option<KeyCombo> {
+    combo::parse_key_string(s)
+}
+
+pub fn format_key_combo(k: &KeyCombo) -> String {
+    combo::format(k)
+}

@@ -1,19 +1,26 @@
 //! Key combination parsing and formatting.
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+const MIN_FUNCTION_KEY_NUMBER: u8 = 1;
+const MAX_FUNCTION_KEY_NUMBER: u8 = 12;
+const MODIFIER_PART_OFFSET: usize = 1;
+const MAX_FORMATTED_MODIFIERS: usize = 3;
+
+pub type Code = ratatui::crossterm::event::KeyCode;
+pub type Event = ratatui::crossterm::event::KeyEvent;
+pub type Modifiers = ratatui::crossterm::event::KeyModifiers;
 
 /// A single key combination (e.g. `Ctrl+Shift+K`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct KeyCombo {
-    pub code: KeyCode,
+pub struct Chord {
+    pub code: Code,
     pub ctrl: bool,
     pub alt: bool,
     pub shift: bool,
 }
 
-impl KeyCombo {
-    /// Create a new KeyCombo.
-    pub fn new(code: KeyCode, ctrl: bool, alt: bool, shift: bool) -> Self {
+impl Chord {
+    /// Create a new key combo.
+    pub fn new(code: Code, ctrl: bool, alt: bool, shift: bool) -> Self {
         Self {
             code,
             ctrl,
@@ -22,58 +29,65 @@ impl KeyCombo {
         }
     }
 
-    /// Create a KeyCombo from a crossterm KeyEvent.
-    pub fn from_event(event: &KeyEvent) -> Self {
+    /// Create a key combo from a crossterm key event.
+    pub fn from_event(event: &Event) -> Self {
         Self {
             code: event.code,
-            ctrl: event.modifiers.contains(KeyModifiers::CONTROL),
-            alt: event.modifiers.contains(KeyModifiers::ALT),
-            shift: event.modifiers.contains(KeyModifiers::SHIFT),
+            ctrl: event.modifiers.contains(Modifiers::CONTROL),
+            alt: event.modifiers.contains(Modifiers::ALT),
+            shift: event.modifiers.contains(Modifiers::SHIFT),
         }
     }
 }
 
-// Key string parser lookup table
-const KEY_CODE_NAMES: &[(&str, KeyCode)] = &[
-    ("enter", KeyCode::Enter),
-    ("return", KeyCode::Enter),
-    ("cr", KeyCode::Enter),
-    ("esc", KeyCode::Esc),
-    ("escape", KeyCode::Esc),
-    ("tab", KeyCode::Tab),
-    ("backspace", KeyCode::Backspace),
-    ("bs", KeyCode::Backspace),
-    ("delete", KeyCode::Delete),
-    ("del", KeyCode::Delete),
-    ("up", KeyCode::Up),
-    ("down", KeyCode::Down),
-    ("left", KeyCode::Left),
-    ("right", KeyCode::Right),
-    ("home", KeyCode::Home),
-    ("end", KeyCode::End),
-    ("pageup", KeyCode::PageUp),
-    ("pgup", KeyCode::PageUp),
-    ("pagedown", KeyCode::PageDown),
-    ("pgdn", KeyCode::PageDown),
-    ("space", KeyCode::Char(' ')),
-    ("spc", KeyCode::Char(' ')),
-    ("/", KeyCode::Char('/')),
+// Key string parser lookup table.
+const KEY_CODE_NAMES: &[(&str, Code)] = &[
+    ("enter", Code::Enter),
+    ("return", Code::Enter),
+    ("cr", Code::Enter),
+    ("esc", Code::Esc),
+    ("escape", Code::Esc),
+    ("tab", Code::Tab),
+    ("backspace", Code::Backspace),
+    ("bs", Code::Backspace),
+    ("delete", Code::Delete),
+    ("del", Code::Delete),
+    ("up", Code::Up),
+    ("down", Code::Down),
+    ("left", Code::Left),
+    ("right", Code::Right),
+    ("home", Code::Home),
+    ("end", Code::End),
+    ("pageup", Code::PageUp),
+    ("pgup", Code::PageUp),
+    ("pagedown", Code::PageDown),
+    ("pgdn", Code::PageDown),
+    ("space", Code::Char(' ')),
+    ("spc", Code::Char(' ')),
+    ("/", Code::Char('/')),
 ];
 
 /// Parse a human-readable key string like `"Ctrl+K"`, `"Alt+Enter"`, `"e"`.
-pub fn parse_key_string(s: &str) -> Option<KeyCombo> {
+pub fn parse_key_string(s: &str) -> Option<Chord> {
     let parts: Vec<&str> = s.split('+').map(str::trim).collect();
+    debug_assert!(!parts.is_empty(), "split always yields at least one part");
+    debug_assert!(
+        parts.len() >= MODIFIER_PART_OFFSET,
+        "at least one key part must exist"
+    );
+
     let key_str = parts.last()?;
+    let modifier_end = parts.len().saturating_sub(MODIFIER_PART_OFFSET);
 
-    let mut ctrl = false;
-    let mut alt = false;
-    let mut shift = false;
+    let mut has_ctrl = false;
+    let mut has_alt = false;
+    let mut has_shift = false;
 
-    for part in &parts[..parts.len() - 1] {
+    for part in &parts[..modifier_end] {
         match part.to_lowercase().as_str() {
-            "ctrl" => ctrl = true,
-            "alt" => alt = true,
-            "shift" => shift = true,
+            "ctrl" => has_ctrl = true,
+            "alt" => has_alt = true,
+            "shift" => has_shift = true,
             _ => {}
         }
     }
@@ -83,33 +97,38 @@ pub fn parse_key_string(s: &str) -> Option<KeyCombo> {
         .iter()
         .find(|(name, _)| *name == key_lower)
         .map(|(_, code)| *code)
-        .or_else(|| {
-            if key_str.len() == 1 {
-                key_str.chars().next().map(KeyCode::Char)
-            } else if key_str.to_lowercase().starts_with('f') && key_str.len() > 1 {
-                // Handle function keys F1-F12
-                if let Ok(num) = key_str[1..].parse::<u8>()
-                    && (1..=12).contains(&num)
-                {
-                    return Some(KeyCode::F(num));
-                }
-                None
-            } else {
-                None
-            }
-        })?;
+        .or_else(|| parse_literal_key_code(key_str))?;
 
-    Some(KeyCombo {
+    Some(Chord {
         code,
-        ctrl,
-        alt,
-        shift,
+        ctrl: has_ctrl,
+        alt: has_alt,
+        shift: has_shift,
     })
 }
 
-/// Format a KeyCombo into a human-readable string.
-pub fn format_key_combo(k: &KeyCombo) -> String {
+fn parse_literal_key_code(key_str: &str) -> Option<Code> {
+    if key_str.len() == MODIFIER_PART_OFFSET {
+        return key_str.chars().next().map(Code::Char);
+    }
+
+    if !key_str.to_lowercase().starts_with('f') || key_str.len() <= MODIFIER_PART_OFFSET {
+        return None;
+    }
+
+    let key_number = key_str[MODIFIER_PART_OFFSET..].parse::<u8>().ok()?;
+    if !(MIN_FUNCTION_KEY_NUMBER..=MAX_FUNCTION_KEY_NUMBER).contains(&key_number) {
+        return None;
+    }
+
+    Some(Code::F(key_number))
+}
+
+/// Format a key combo into a human-readable string.
+pub fn format(k: &Chord) -> String {
     let mut parts = Vec::new();
+    debug_assert!(parts.is_empty(), "formatter starts with no modifier parts");
+
     if k.ctrl {
         parts.push("Ctrl".to_string());
     }
@@ -119,83 +138,105 @@ pub fn format_key_combo(k: &KeyCombo) -> String {
     if k.shift {
         parts.push("Shift".to_string());
     }
-    parts.push(match k.code {
-        KeyCode::Char(' ') => "Space".to_string(),
-        KeyCode::Char(c) => c.to_string(),
-        KeyCode::Enter => "Enter".to_string(),
-        KeyCode::Esc => "Esc".to_string(),
-        KeyCode::Tab => "Tab".to_string(),
-        KeyCode::Backspace => "Backspace".to_string(),
-        KeyCode::Delete => "Delete".to_string(),
-        KeyCode::Up => "Up".to_string(),
-        KeyCode::Down => "Down".to_string(),
-        KeyCode::Left => "Left".to_string(),
-        KeyCode::Right => "Right".to_string(),
-        KeyCode::Home => "Home".to_string(),
-        KeyCode::End => "End".to_string(),
-        KeyCode::PageUp => "PageUp".to_string(),
-        KeyCode::PageDown => "PageDown".to_string(),
-        KeyCode::F(n) => format!("F{}", n),
-        other => format!("{:?}", other),
-    });
+    debug_assert!(
+        parts.len() <= MAX_FORMATTED_MODIFIERS,
+        "only supported modifiers are formatted"
+    );
+
+    parts.push(format_code(k.code));
     parts.join("+")
+}
+
+fn format_code(code: Code) -> String {
+    match code {
+        Code::Char(' ') => "Space".to_string(),
+        Code::Char(c) => c.to_string(),
+        Code::Enter => "Enter".to_string(),
+        Code::Esc => "Esc".to_string(),
+        Code::Tab => "Tab".to_string(),
+        Code::Backspace => "Backspace".to_string(),
+        Code::Delete => "Delete".to_string(),
+        Code::Up => "Up".to_string(),
+        Code::Down => "Down".to_string(),
+        Code::Left => "Left".to_string(),
+        Code::Right => "Right".to_string(),
+        Code::Home => "Home".to_string(),
+        Code::End => "End".to_string(),
+        Code::PageUp => "PageUp".to_string(),
+        Code::PageDown => "PageDown".to_string(),
+        Code::F(n) => format!("F{}", n),
+        other => format!("{:?}", other),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const FIRST_FUNCTION_KEY: u8 = 1;
+    const OUT_OF_RANGE_FUNCTION_KEY: &str = "F13";
+
     #[test]
     fn parse_simple_key() {
         let combo = parse_key_string("k").unwrap();
-        assert_eq!(combo.code, KeyCode::Char('k'));
+        assert_eq!(combo.code, Code::Char('k'));
         assert!(!combo.ctrl && !combo.alt && !combo.shift);
     }
 
     #[test]
     fn parse_ctrl_key() {
         let combo = parse_key_string("Ctrl+c").unwrap();
-        assert_eq!(combo.code, KeyCode::Char('c'));
+        assert_eq!(combo.code, Code::Char('c'));
         assert!(combo.ctrl && !combo.alt && !combo.shift);
     }
 
     #[test]
     fn parse_complex_combo() {
         let combo = parse_key_string("Ctrl+Shift+F1").unwrap();
-        assert_eq!(combo.code, KeyCode::F(1));
+        assert_eq!(combo.code, Code::F(FIRST_FUNCTION_KEY));
         assert!(combo.ctrl && !combo.alt && combo.shift);
     }
 
     #[test]
     fn parse_special_keys() {
-        assert_eq!(parse_key_string("enter").unwrap().code, KeyCode::Enter);
-        assert_eq!(parse_key_string("esc").unwrap().code, KeyCode::Esc);
-        assert_eq!(parse_key_string("space").unwrap().code, KeyCode::Char(' '));
+        assert_eq!(parse_key_string("enter").unwrap().code, Code::Enter);
+        assert_eq!(parse_key_string("esc").unwrap().code, Code::Esc);
+        assert_eq!(parse_key_string("space").unwrap().code, Code::Char(' '));
+    }
+
+    #[test]
+    fn parse_rejects_unknown_key_name() {
+        assert_eq!(parse_key_string("definitely-not-a-key"), None);
+    }
+
+    #[test]
+    fn parse_rejects_out_of_range_function_key() {
+        assert_eq!(parse_key_string(OUT_OF_RANGE_FUNCTION_KEY), None);
     }
 
     #[test]
     fn format_simple_key() {
-        let combo = KeyCombo::new(KeyCode::Char('q'), false, false, false);
-        assert_eq!(format_key_combo(&combo), "q");
+        let combo = Chord::new(Code::Char('q'), false, false, false);
+        assert_eq!(format(&combo), "q");
     }
 
     #[test]
     fn format_ctrl_key() {
-        let combo = KeyCombo::new(KeyCode::Char('c'), true, false, false);
-        assert_eq!(format_key_combo(&combo), "Ctrl+c");
+        let combo = Chord::new(Code::Char('c'), true, false, false);
+        assert_eq!(format(&combo), "Ctrl+c");
     }
 
     #[test]
     fn format_complex_combo() {
-        let combo = KeyCombo::new(KeyCode::F(1), true, false, true);
-        assert_eq!(format_key_combo(&combo), "Ctrl+Shift+F1");
+        let combo = Chord::new(Code::F(FIRST_FUNCTION_KEY), true, false, true);
+        assert_eq!(format(&combo), "Ctrl+Shift+F1");
     }
 
     #[test]
     fn from_event() {
-        let event = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL);
-        let combo = KeyCombo::from_event(&event);
-        assert_eq!(combo.code, KeyCode::Char('k'));
+        let event = Event::new(Code::Char('k'), Modifiers::CONTROL);
+        let combo = Chord::from_event(&event);
+        assert_eq!(combo.code, Code::Char('k'));
         assert!(combo.ctrl && !combo.alt && !combo.shift);
     }
 }
