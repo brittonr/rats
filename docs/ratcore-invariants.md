@@ -10,6 +10,7 @@ Ratcore is the renderer-neutral functional core for Subwayrat and Meteorite. The
 | rc-inv-002 | `showcase_fixtures::validate_showcase_fixtures` | Fixture IDs and titles are non-empty, families are supported, each fixture has at least one state, state IDs/labels/data keys are non-empty, renderer metadata is present and unique, unsupported renderers include reasons. | Coverage is sorted by fixture ID and still reports visible gaps even when validation issues exist. Supported shared fixtures report `FixtureCoverageKind::Shared` with no gaps. | `FixtureIssueCode::{DuplicateFixtureId, MalformedFixture, UnsupportedFamily, MissingState, InvalidStateData, UnsupportedRenderer}`. | `rat-showcase` fixture tabs, `met-showcase` fixture sections, generated fixture docs. |
 | rc-inv-003 | `showcase_fixtures::validate_fixture_parity_baseline` | Every parity row references a known accepted fixture, has a generated documentation target, includes Subwayrat and Meteorite renderer metadata, and matches current fixture family/support. Unsupported renderers include reasons. | Rows are sorted by fixture ID. Stale or malformed parity rows return diagnostics before renderer projection and do not hide referenced fixture coverage. | `FixtureIssueCode::{ParityDuplicateRow, ParityMissingRenderer, ParityMissingUnsupportedReason, ParityUnknownFixture, ParityRejectedFixture, ParityStaleCoverage, ParityMissingDocumentationTarget}`. | Cross-renderer showcase parity docs, release evidence, future parity matrix work. |
 | rc-inv-004 | `docking`, `focus`, `query`, `tree`, `viewport`, `terminal_ide_kit` pure cores | Callers provide in-memory model state and explicit operation inputs; renderer adapters translate UI events before invoking Ratcore. | Operations return model updates, projections, or diagnostics without reading files, invoking processes, consulting clocks, or depending on renderer geometry except where geometry is an explicit value. | Module-specific validation issue enums or typed fallback values; new shared behavior must add stable diagnostic classes before renderer fallback logic. | Subwayrat ratatui adapters and Meteorite Dioxus adapters. |
+| rc-inv-005 | `renderer_parity::validate_contract_candidates` | Candidate rows provide a feature ID, family, current Subwayrat/Meteorite status, proposed Ratcore owner or renderer-owned decision, extraction status, evidence, tests when extracted, reason when renderer-owned or divergent, and next action for incomplete work. | Candidate rows are sorted by feature ID; incomplete rows fail deterministically before they are treated as extraction approval. Extracted rows cannot omit test evidence, and renderer-owned rows cannot hide their reason. | `IssueCode::{DuplicateFeatureId, MissingRequiredField, MissingEvidence, MissingTests, MissingReason, MissingNextAction, UnknownStatus}`. | Renderer parity roadmap, modularity drain planning, future shared-contract extraction reviews. |
 
 ## Test coverage
 
@@ -26,7 +27,30 @@ Run the focused profile from the repository root:
 ./tools/check-workspace.sh ratcore
 ```
 
-Evidence for this slice: `./tools/check-workspace.sh ratcore` passed after adding the invariant catalog tests, including 145 unit tests and 6 doc tests.
+Evidence for the original invariant slice: `./tools/check-workspace.sh ratcore` passed after adding the invariant catalog tests, including 145 unit tests and 6 doc tests.
+
+## Shared contract extraction gate
+
+Behavior may move into `ratcore` only when it is expressible as pure deterministic data plus one or more of: validation, reduction, projection, layout calculation, or stable diagnostic assembly. The accepted core MUST NOT depend on ratatui buffers, Dioxus scopes, DOM nodes, terminal handles, browser handles, filesystem traversal, process execution, clocks, environment variables, network access, or async runtimes.
+
+| Gate item | Required evidence | Reject when |
+| --- | --- | --- |
+| Pure inputs/outputs | Function signatures take explicit model/input values and return model/output/diagnostic values. | The candidate reads ambient process, filesystem, terminal, browser, clock, environment, or network state. |
+| Renderer-free dependencies | Dependency-direction search over the candidate module has no ratatui, Dioxus, DOM, terminal, browser, process, filesystem, clock, environment, or async runtime imports. | The contract needs renderer-owned buffers, widgets, component lifecycles, or handles. |
+| Stable diagnostics | Invalid states map to named issue codes or typed fallback values. | Each renderer would need ad hoc error strings or divergent fallback behavior. |
+| Positive tests | Valid inputs produce stable model updates, projections, or layout values. | The only evidence is a renderer screenshot or manual interaction. |
+| Negative tests | Malformed data, duplicate identifiers, unsupported actions, empty required collections, impossible geometry, or missing adapters fail closed as applicable. | The candidate can panic, mutate accepted state on invalid input, or silently drop diagnostics. |
+| Thin adapters | Subwayrat and Meteorite modules only translate renderer events/geometry into shared inputs and translate shared outputs into renderer effects. | Renderer adapters mutate shared state directly or recompute shared decisions outside `ratcore`. |
+
+`renderer_parity::validate_contract_candidates` is the inventory guard for this gate. It rejects duplicate feature IDs, missing proposed owners, unknown extraction statuses, extracted rows without tests, renderer-owned rows without reasons, and incomplete rows without next actions.
+
+## Shared contract tests
+
+New shared contracts must add positive and negative tests at the pure `ratcore` seam before or alongside renderer adapter changes. For current candidates, the required negative cases are:
+
+- workspace shell: duplicate IDs, stale live IDs, disabled actions, unsupported restore shapes, missing status adapters, and unknown pane/tab/workspace references;
+- pointer routing: stale targets, disabled regions, unsupported buttons, unsupported wheel/meta capabilities, and impossible drag geometry;
+- renderer parity/shared-core inventory: duplicate feature IDs, missing renderer status, missing proposed owner, missing evidence, missing tests, renderer-owned rows without reasons, and gaps without next actions.
 
 ## Adapter boundary
 

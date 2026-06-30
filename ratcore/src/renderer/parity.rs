@@ -23,6 +23,10 @@ const KNOWN_STATUSES: &[&str] = &[
     STATUS_UNSUPPORTED,
     STATUS_DIVERGENT,
 ];
+#[path = "parity/shared.rs"]
+mod shared;
+
+pub use shared::{ContractCandidate, ContractCandidateReport, validate_contract_candidates};
 
 /// One renderer's support state for a feature.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +126,8 @@ pub enum IssueCode {
     MissingReason,
     /// A gap row lacks a next action.
     MissingNextAction,
+    /// An extracted shared contract candidate lacks positive or negative test evidence.
+    MissingTests,
 }
 
 /// Deterministic renderer parity validation issue.
@@ -138,7 +144,7 @@ pub struct Issue {
 }
 
 impl Issue {
-    fn new(
+    pub(crate) fn new(
         code: IssueCode,
         feature_id: impl Into<String>,
         subject: impl Into<String>,

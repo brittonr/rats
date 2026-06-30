@@ -36,6 +36,20 @@ Status vocabulary for this matrix is `complete`, `partial`, `unsupported`, `bloc
 | `mouse.drag.docking` | drag/capture/release/cancel | docking splitters/tabs/floating panels | `ratcore::pointer_input_routing`; `ratcore::docking` | complete | partial | complete | `pointer_outcome_to_session_event`; full-mouse replay positive/negative; `docs/docking-shared-core.md` | Ratzilla smoke proves shared pointer route labels, while drag-session visual replay remains renderer-owned. | `MissingDragStart`, `StaleCapture`, `ImpossibleGeometry` negative replay | Add browser drag session smoke when a stable Ratzilla drag synthesis path is available. |
 | `mouse.selection.modifiers` | shift/control/meta selection | spreadsheet/table/tree ranges | `ratcore::pointer_input_routing` | complete | partial | complete | full-mouse replay positive; adapter modifier fields; `ratzilla_adapter_preserves_modifier_metadata`; `mouse_adapter_preserves_ratzilla_modifier_metadata`; `docs/pointer-input-routing.md`; `docs/subwayrat-web-renderer.md` | Ratzilla 0.3.1 exposes mouse `ctrl`, `alt`, and `shift` but not mouse `meta`, so web parity stays partial only for the missing meta-key field. | modifier route coverage, ctrl/alt/shift browser smoke evidence, unsupported modifier diagnostics, and explicit meta-unavailable evidence | Track Ratzilla mouse meta-key exposure or decide whether shared selection parity can omit meta for the web backend. |
 
+## Shared-core candidate inventory
+
+Shared-core candidates use the same evidence discipline as renderer parity rows, but the decision axis is where the pure contract should live. `ratcore` accepts only deterministic data, validation, reducers, projections, and layout helpers; renderer event loops, terminal/browser handles, DOM/ratatui buffers, filesystem/process integration, and component lifecycles stay in renderer-owned shells.
+
+| Feature ID | Family | Subwayrat owner/status | Meteorite owner/status | Proposed Ratcore owner | Extraction status | Evidence links | Renderer-owned / divergent reason | Next action |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `renderer.parity.shared-core-inventory` | Parity evidence | `docs/renderer-parity-matrix.md` inventory | `docs/renderer-parity-matrix.md` inventory | `ratcore::renderer_parity::ContractCandidate` | extracted | `validate_contract_candidates`; positive and negative `ratcore::renderer_parity` tests |  | Keep inventory rows fresh when shared-core decisions change. |
+| `workspace.shell.core` | Terminal IDE kit | `rat-showcase` Terminal IDE tab consumes `ratcore::terminal_ide_kit` | `met-showcase` Workspace Shell consumes workspace shell projections | `ratcore::terminal_ide_kit` | extract-now | `docs/terminal-ide-kit-showcase.md`; workspace shell unit tests; replay snapshots |  | Split workspace shell into responsibility-focused pure modules while preserving public re-exports. |
+| `chrome.menu.navigation-layout` | Chrome primitives | `rat-chrome` owns menu bar navigation/layout/rendering | Meteorite has semantic desktop chrome but not ratatui menu rendering | `renderer-owned: rat-chrome` | renderer-owned | `rat-chrome` menu bar tests; `rat-showcase` Chrome tab | Menu/dropdown rendering depends on ratatui buffers and terminal chrome style, while only the pure navigation/layout seam is shareable by pattern. | Keep model/nav/layout renderer-free inside `rat-chrome`; do not move ratatui rendering into `ratcore`. |
+| `pointer.mouse.routing` | Pointer input | Subwayrat terminal and Ratzilla adapters delegate to shared routes | Meteorite DOM adapter delegates to shared routes | `ratcore::pointer_input_routing` | extracted | `docs/pointer-input-routing.md`; full mouse support matrix; positive/negative replay fixtures |  | Keep route diagnostics stable when renderer adapters add event classes. |
+| `theme.tokens.palette` | Theme tokens | Subwayrat consumes generated token previews | Meteorite consumes generated token previews | `ratcore::theme_tokens` | extracted | `docs/theme-token-previews.md`; `ratcore` theme-token tests |  | Keep generated tokens and drift guards aligned with renderer palettes. |
+
+Extraction status vocabulary: `extract-now`, `extracted`, `renderer-owned`, `blocked`, `intentionally-divergent`, and `needs-evidence`. Extracted rows must cite positive and negative tests. Renderer-owned and intentionally divergent rows must include a reason. Incomplete rows must include a next action.
+
 ## Validation
 
 The pure validator lives in `ratcore::renderer_parity` and enforces the row contract:
@@ -49,7 +63,9 @@ The pure validator lives in `ratcore::renderer_parity` and enforces the row cont
 
 The full mouse validator additionally enforces stable capability IDs, required `subwayrat-terminal`, `subwayrat-ratzilla`, and `meteorite-dom` renderer cells, diagnostic coverage, complete/partial evidence, unsupported/blocked/divergent reasons, and next actions for gaps.
 
-Positive coverage validates a complete shared row with evidence. Negative coverage validates duplicate feature IDs, missing evidence, unknown statuses, missing unsupported/divergent reasons, missing renderer labels, missing diagnostics coverage, and missing next actions.
+The shared-core candidate validator is exposed as `ratcore::renderer_parity::validate_contract_candidates`; it enforces duplicate feature IDs, required family/renderer-status/proposed-owner/status fields, known extraction status vocabulary, extracted rows with evidence and tests, renderer-owned/divergent reasons, and next actions for incomplete extraction decisions.
+
+Positive coverage validates a complete shared row with evidence, a valid full-mouse matrix, and valid shared-core candidate rows for extracted and renderer-owned decisions. Negative coverage validates duplicate feature IDs, missing evidence, missing tests, unknown statuses, missing unsupported/divergent reasons, missing renderer labels, missing diagnostics coverage, missing proposed owners, and missing next actions.
 
 Evidence for this slice:
 

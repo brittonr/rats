@@ -7,8 +7,24 @@ const NEXT_DONE: &str = "maintain parity evidence";
 const NEXT_METEORITE: &str = "build Meteorite adapter";
 const EVIDENCE_DOCS: &str = "docs/showcase-fixture-coverage.md";
 const REASON_TERMINAL: &str = "terminal-only chrome primitive";
+const SHARED_FEATURE_ACTIONS: &str = "shared.actions";
+const SHARED_FEATURE_CHROME: &str = "chrome.menu.navigation";
+const SHARED_FEATURE_WORKSPACE: &str = "workspace.shell.core";
+const SHARED_STATUS_EXTRACTED: &str = "extracted";
+const SHARED_STATUS_RENDERER_OWNED: &str = "renderer-owned";
+const SHARED_STATUS_NEEDS_EVIDENCE: &str = "needs-evidence";
+const SHARED_STATUS_UNKNOWN: &str = "ready";
+const OWNER_RAT_CHROME: &str = "renderer-owned: rat-chrome";
+const SUBWAYRAT_COMPLETE: &str = "subwayrat complete";
+const METEORITE_COMPLETE: &str = "meteorite complete";
+const METEORITE_PARTIAL: &str = "meteorite partial";
+const SHARED_TEST_EVIDENCE: &str = "positive and negative ratcore tests";
+const NEXT_EXTRACT_WORKSPACE: &str = "extract workspace shell modules";
 const MALFORMED_ROW_COUNT: usize = 3;
 const MIN_MALFORMED_ISSUES: usize = 5;
+const SHARED_VALID_ROW_COUNT: usize = 2;
+const SHARED_MALFORMED_ROW_COUNT: usize = 5;
+const MIN_SHARED_MALFORMED_ISSUES: usize = 6;
 
 #[test]
 fn complete_shared_rows_pass_with_evidence() {
@@ -61,6 +77,115 @@ fn malformed_rows_fail_with_deterministic_diagnostics() {
     assert_issue(
         &outcome.issues,
         crate::renderer_parity::IssueCode::MissingEvidence,
+    );
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::MissingReason,
+    );
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::MissingNextAction,
+    );
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::UnknownStatus,
+    );
+}
+
+#[test]
+fn contract_candidates_accept_extracted_and_renderer_owned_decisions() {
+    let rows = vec![
+        crate::renderer_parity::ContractCandidate::new(
+            SHARED_FEATURE_ACTIONS,
+            FAMILY_FIXTURES,
+            OWNER_RATCORE,
+            SHARED_STATUS_EXTRACTED,
+        )
+        .with_subwayrat_status(SUBWAYRAT_COMPLETE)
+        .with_meteorite_status(METEORITE_COMPLETE)
+        .with_evidence(EVIDENCE_DOCS)
+        .with_test(SHARED_TEST_EVIDENCE),
+        crate::renderer_parity::ContractCandidate::new(
+            SHARED_FEATURE_CHROME,
+            FAMILY_CHROME,
+            OWNER_RAT_CHROME,
+            SHARED_STATUS_RENDERER_OWNED,
+        )
+        .with_subwayrat_status(SUBWAYRAT_COMPLETE)
+        .with_meteorite_status(METEORITE_PARTIAL)
+        .with_reason(REASON_TERMINAL),
+    ];
+
+    let outcome = crate::renderer_parity::validate_contract_candidates(&rows);
+
+    assert!(outcome.is_valid(), "issues: {:?}", outcome.issues);
+    assert_eq!(outcome.rows.len(), SHARED_VALID_ROW_COUNT);
+    assert!(
+        outcome
+            .rows
+            .iter()
+            .any(|row| row.feature_id == SHARED_FEATURE_ACTIONS)
+    );
+}
+
+#[test]
+fn contract_candidates_reject_incomplete_inventory_rows() {
+    let duplicate = crate::renderer_parity::ContractCandidate::new(
+        SHARED_FEATURE_ACTIONS,
+        FAMILY_FIXTURES,
+        OWNER_RATCORE,
+        SHARED_STATUS_EXTRACTED,
+    )
+    .with_subwayrat_status(SUBWAYRAT_COMPLETE)
+    .with_meteorite_status(METEORITE_COMPLETE)
+    .with_evidence(EVIDENCE_DOCS);
+    let missing_owner = crate::renderer_parity::ContractCandidate::new(
+        SHARED_FEATURE_WORKSPACE,
+        FAMILY_CHROME,
+        "",
+        SHARED_STATUS_NEEDS_EVIDENCE,
+    )
+    .with_subwayrat_status(SUBWAYRAT_COMPLETE)
+    .with_meteorite_status(METEORITE_PARTIAL);
+    let renderer_owned_without_reason = crate::renderer_parity::ContractCandidate::new(
+        SHARED_FEATURE_CHROME,
+        FAMILY_CHROME,
+        OWNER_RAT_CHROME,
+        SHARED_STATUS_RENDERER_OWNED,
+    )
+    .with_subwayrat_status(SUBWAYRAT_COMPLETE)
+    .with_meteorite_status(METEORITE_PARTIAL);
+    let unknown = crate::renderer_parity::ContractCandidate::new(
+        "shared.unknown",
+        FAMILY_CHROME,
+        OWNER_RATCORE,
+        SHARED_STATUS_UNKNOWN,
+    )
+    .with_subwayrat_status(SUBWAYRAT_COMPLETE)
+    .with_meteorite_status(METEORITE_COMPLETE);
+
+    let outcome = crate::renderer_parity::validate_contract_candidates(&[
+        duplicate.clone(),
+        duplicate,
+        missing_owner,
+        renderer_owned_without_reason,
+        unknown,
+    ]);
+
+    assert!(!outcome.is_valid());
+    assert_eq!(outcome.rows.len(), SHARED_MALFORMED_ROW_COUNT);
+    assert!(outcome.issues.len() >= MIN_SHARED_MALFORMED_ISSUES);
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::DuplicateFeatureId,
+    );
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::MissingRequiredField,
+    );
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::MissingTests,
     );
     assert_issue(
         &outcome.issues,
