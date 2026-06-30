@@ -1,16 +1,43 @@
 //! Layout primitives for Dioxus: stack, grid, container, sidebar, split pane.
 
 pub mod container;
-pub mod grid;
-pub mod panel;
-pub mod sidebar;
-pub mod split;
-pub mod stack;
+mod flow;
+mod matrix;
+mod panes;
+mod rail;
+mod surface;
+
+pub mod grid {
+    pub use super::matrix::Grid;
+    pub use super::matrix::GridProps;
+}
+
+pub mod panel {
+    pub use super::surface::Panel;
+    pub use super::surface::PanelProps;
+}
+
+pub mod sidebar {
+    pub use super::rail::Sidebar;
+    pub use super::rail::SidebarProps;
+}
+
+pub mod split {
+    pub use super::panes::Split;
+    pub use super::panes::SplitDirection;
+    pub use super::panes::SplitProps;
+}
+
+pub mod stack {
+    pub use super::flow::HStack;
+    pub use super::flow::StackProps;
+    pub use super::flow::VStack;
+}
 
 pub use container::Container;
-pub use grid::Grid;
-pub use panel::Panel;
-pub use sidebar::Sidebar;
-pub use split::Split;
-pub use stack::HStack;
-pub use stack::VStack;
+pub use flow::HStack;
+pub use flow::VStack;
+pub use matrix::Grid;
+pub use panes::Split;
+pub use rail::Sidebar;
+pub use surface::Panel;
