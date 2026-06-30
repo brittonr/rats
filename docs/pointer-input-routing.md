@@ -1,0 +1,34 @@
+# Pointer input routing evidence
+
+This document records the shared pointer event taxonomy and current renderer-boundary inventory for full mouse support work.
+
+## Shared taxonomy
+
+`ratcore::pointer_input_routing` now accepts immutable, renderer-neutral `PointerEvent` values with:
+
+- coordinate space: viewport, widget-local, document, screen, or terminal-cell;
+- coordinates: integer logical point;
+- phase: down, move, enter, leave, wheel, up, drag start/update/commit/cancel;
+- button and active button-state: primary, secondary, middle, back, forward, none, plus explicit unsupported diagnostics;
+- wheel delta: horizontal/vertical delta with line, page, pixel, or cell units;
+- click count: none, single, double, higher count, or unsupported diagnostic;
+- source: mouse, touch, pen, terminal, Ratzilla, DOM, or unsupported diagnostic;
+- modifiers: ctrl, alt, shift, meta;
+- optional captured target for pure drag/capture routing.
+
+Successful routes include an interaction class (`Activation`, `ContextMenu`, `WheelScroll`, `Hover`, `DragStart`, `DragUpdate`, `DragCommit`, `DragCancel`, `PassThrough`, `ModalCapture`, or `NoOpDiagnostic`) and capture lifecycle metadata (`Start`, `Update`, `Release`, `Cancel`, `Modal`, or `None`). Unsupported source, button, active-button state, phase, coordinate space, wheel unit, or click metadata fails closed with `PointerDiagnosticCode::UnsupportedKind` before application intent is emitted.
+
+## Renderer-boundary inventory
+
+| Boundary | Current local or unsupported event handling | Shared taxonomy target | Evidence / next action |
+| --- | --- | --- | --- |
+| Ratcore pointer core | Previously carried only position, button, phase, source, modifiers, and optional capture target. | Complete event metadata, deterministic diagnostics, capture lifecycle, and route action classification. | `ratcore/src/pointer/routing.rs`; `./tools/check-workspace.sh ratcore`. |
+| Subwayrat terminal shell | Showcase shell historically handled left-button down and vertical scroll while other crossterm mouse paths stayed shell-local or ignored. | Normalize down, up, drag, move, scroll, buttons, modifiers, coordinates, and unsupported terminal variants into shared events. | Follow-up adapter slice in `wire-full-mouse-renderer-adapters`. |
+| Ratzilla web shell | Existing adapter maps button down/up/click/double-click and reports moved/entered/exited/unidentified paths as diagnostics. | Normalize movement, enter, exit, supported buttons, single-click, double-click, coordinates, button-state, and modifiers into shared outcomes. | Follow-up adapter slice in `wire-full-mouse-renderer-adapters`. |
+| Meteorite DOM components | Component-local Dioxus handlers own click, hover, context menu, selection, and overlay close behavior. | Extract DOM pointer/mouse/wheel/context-menu fields into renderer-owned helpers that pass shared events to ratcore without storing DOM event objects. | Follow-up adapter slice in `wire-full-mouse-renderer-adapters`. |
+| Docking drag/resize | Shared docking drag sessions exist, but renderer mouse outcomes must consistently feed session reducers. | Convert shared pointer drag route outcomes into docking drag/resize start, update, preview, commit, and cancel intents. | Follow-up adapter slice in `wire-full-mouse-renderer-adapters`. |
+
+## Validation evidence
+
+- Baseline before taxonomy edits: `./tools/check-workspace.sh ratcore` passed.
+- Post-change focused check: `./tools/check-workspace.sh ratcore` passed after adding positive and negative pointer taxonomy, capture lifecycle, unsupported-detail, and route-classification tests.

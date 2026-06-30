@@ -13,10 +13,10 @@ pub mod action_registry {
     pub use crate::nexus_core::*;
 }
 #[path = "pointer/routing.rs"]
-mod pointer_routing_core;
+mod cursor_core;
 /// Renderer-neutral pointer hit testing and route selection.
 pub mod pointer_input_routing {
-    pub use crate::pointer_routing_core::*;
+    pub use crate::cursor_core::*;
 }
 #[path = "adapter/core.rs"]
 mod adapter_core;
