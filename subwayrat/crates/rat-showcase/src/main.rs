@@ -4,29 +4,22 @@
 //! Cycle focus within a tab with Tab/Shift+Tab.
 //! Press Ctrl+q to quit.
 
-use std::env;
-use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod cli;
+mod export;
 mod tab_shell;
+mod terminal;
 
-use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyModifiers, MouseButton,
-    MouseEventKind,
-};
-use crossterm::execute;
-use crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
-use ratatui::backend::CrosstermBackend;
+use crossterm::event::{KeyCode, KeyModifiers};
+use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Wrap};
-use ratatui::{Frame, Terminal};
 
 use rat_spinner::{SpinnerPreset, SpinnerSpec, SpinnerState};
 use rat_widgets::{
@@ -97,9 +90,6 @@ const LOADER_PRESETS: &[SpinnerPreset] = &[
 
 const CUSTOM_LOADER_FRAMES: &[&str] = &["[   ]", "[=  ]", "[== ]", "[===]", "[ ==]", "[  =]"];
 
-const EXPORT_TYPST_ARG: &str = "--export-typst";
-const EXPORT_HELP_ARG: &str = "--help";
-const DEFAULT_TYPST_EXPORT_PATH: &str = "showcase.typ";
 const SHOWCASE_EXPORT_WIDTH: u16 = 120;
 const SHOWCASE_EXPORT_HEIGHT: u16 = 36;
 const PARITY_TAB_TITLE: &str = "Fixture Parity";
@@ -723,13 +713,6 @@ fn terminal_ide_task_output() -> Vec<String> {
     .into_iter()
     .map(str::to_string)
     .collect()
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum StartupMode {
-    Interactive,
-    Help,
-    ExportTypst(PathBuf),
 }
 
 // ── App state ────────────────────────────────────────────────────────────────
@@ -4331,56 +4314,15 @@ fn draw_tiler_tab(frame: &mut Frame, area: Rect, app: &mut App) {
 
 // ── Main ─────────────────────────────────────────────────────────────────────
 
-fn invalid_argument(message: impl Into<String>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidInput, message.into())
-}
-
-fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> io::Result<StartupMode> {
-    let mut args = args.into_iter();
-    let Some(first_arg) = args.next() else {
-        return Ok(StartupMode::Interactive);
-    };
-    let first_arg_text = first_arg.to_string_lossy();
-
-    if first_arg_text == EXPORT_HELP_ARG {
-        if args.next().is_some() {
-            return Err(invalid_argument("--help does not accept extra arguments"));
-        }
-        return Ok(StartupMode::Help);
-    }
-
-    if first_arg_text == EXPORT_TYPST_ARG {
-        let output_path = args
-            .next()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(DEFAULT_TYPST_EXPORT_PATH));
-        if args.next().is_some() {
-            return Err(invalid_argument(
-                "--export-typst accepts at most one output path",
-            ));
-        }
-        return Ok(StartupMode::ExportTypst(output_path));
-    }
-
-    Err(invalid_argument(format!(
-        "unknown showcase argument: {first_arg_text}",
-    )))
-}
-
-fn print_usage() {
-    println!("Usage: showcase [{EXPORT_TYPST_ARG} [output.typ]]");
-    println!("Tabs include: Parity, Terminal IDE, Chrome, widgets, data, and docs examples");
-}
-
 fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
     let mut app = App::new();
     init_tiler(&mut app);
-    let _export_contributors = tab_shell::export_contributors();
-    debug_assert_eq!(tab_shell::export_diagnostic(PARITY_TAB_INDEX), None);
+    let registry = export::Registry::from_tabs();
     debug_assert_eq!(
-        tab_shell::export_diagnostic(tab_shell::WIDGETS_TAB_INDEX),
-        Some(tab_shell::ExportDiagnostic::NoExportContributor)
+        registry.contributors().len(),
+        tab_shell::export_contributors().len()
     );
+    registry.assert_default_routes();
     let typst = render_to_typst_with(
         ratatui::layout::Size::new(SHOWCASE_EXPORT_WIDTH, SHOWCASE_EXPORT_HEIGHT),
         &TypstExportOptions::default(),
@@ -4388,20 +4330,6 @@ fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
     )
     .map_err(io::Error::other)?;
     fs::write(output_path, typst)
-}
-
-fn maybe_export_typst_from_args() -> io::Result<bool> {
-    match parse_startup_args(env::args_os().skip(1))? {
-        StartupMode::Interactive => Ok(false),
-        StartupMode::Help => {
-            print_usage();
-            Ok(true)
-        }
-        StartupMode::ExportTypst(output_path) => {
-            export_showcase_typst(output_path)?;
-            Ok(true)
-        }
-    }
 }
 
 #[cfg(test)]
@@ -4576,45 +4504,10 @@ mod tests {
 }
 
 fn main() -> io::Result<()> {
-    if maybe_export_typst_from_args()? {
+    let was_handled =
+        cli::maybe_handle_startup(std::env::args_os().skip(1), export_showcase_typst)?;
+    if was_handled {
         return Ok(());
     }
-
-    enable_raw_mode()?;
-    execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
-
-    let backend = CrosstermBackend::new(io::stdout());
-    let mut terminal = Terminal::new(backend)?;
-
-    let mut app = App::new();
-    init_tiler(&mut app);
-    let tick_rate = Duration::from_millis(50);
-
-    while app.running {
-        terminal.draw(|f| draw(f, &mut app))?;
-
-        if event::poll(tick_rate)? {
-            match event::read()? {
-                Event::Key(key) if key.kind == event::KeyEventKind::Press => {
-                    app.handle_key(key.code, key.modifiers);
-                }
-                Event::Mouse(mouse) => match mouse.kind {
-                    MouseEventKind::Down(MouseButton::Left) => {
-                        app.handle_mouse_click(mouse.column, mouse.row);
-                    }
-                    MouseEventKind::ScrollDown => app.handle_scroll(true),
-                    MouseEventKind::ScrollUp => app.handle_scroll(false),
-                    _ => {}
-                },
-                _ => {}
-            }
-        }
-
-        app.tick();
-    }
-
-    disable_raw_mode()?;
-    execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
-
-    Ok(())
+    terminal::run_interactive()
 }
