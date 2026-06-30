@@ -1,6 +1,7 @@
 use super::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratcore::pointer_input_routing::PointerModifiers;
 
 #[test]
 fn evidence_names_web_shell_widgets_and_unsupported_paths() {
@@ -78,6 +79,57 @@ fn failed_link_evidence_keeps_critical_section_blocker() {
     assert_eq!(
         link_check.blocker.as_deref(),
         Some("missing wasm critical-section backend")
+    );
+}
+
+#[test]
+fn ratzilla_mouse_modifiers_preserve_exposed_backend_flags() {
+    let modifiers = ratzilla_mouse_modifiers(true, true, true);
+
+    assert_eq!(
+        modifiers,
+        PointerModifiers {
+            ctrl: true,
+            alt: true,
+            shift: true,
+            meta: false,
+        }
+    );
+}
+
+#[test]
+fn ratzilla_mouse_modifiers_keep_unexposed_meta_false() {
+    let modifiers = ratzilla_mouse_modifiers(false, false, false);
+
+    assert_eq!(
+        modifiers,
+        PointerModifiers {
+            ctrl: false,
+            alt: false,
+            shift: false,
+            meta: false,
+        }
+    );
+}
+
+#[test]
+fn input_outcome_updates_pointer_modifier_summary() {
+    let modifiers = ratzilla_mouse_modifiers(true, false, true);
+    let mut state = WebShowcaseState::default();
+
+    apply_input_outcome(
+        &mut state,
+        WebInputOutcome {
+            action_id: Some("pointer.route".to_string()),
+            diagnostic: None,
+            pointer_modifiers: Some(modifiers),
+        },
+    );
+
+    assert_eq!(state.last_pointer_modifiers, Some(modifiers));
+    assert_eq!(
+        pointer_modifier_summary(state.last_pointer_modifiers),
+        "Ctrl+Shift"
     );
 }
 

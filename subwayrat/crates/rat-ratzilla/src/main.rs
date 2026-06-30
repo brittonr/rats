@@ -70,7 +70,12 @@ mod wasm {
             i32::from(event.row),
             mouse_button_number(&event.kind),
         )
-        .with_kind(mouse_kind(&event.kind));
+        .with_kind(mouse_kind(&event.kind))
+        .with_modifiers(rat_ratzilla::ratzilla_mouse_modifiers(
+            event.ctrl,
+            event.alt,
+            event.shift,
+        ));
         adapt_ratzilla_mouse_input(input, WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT))
     }
 
@@ -79,7 +84,9 @@ mod wasm {
             MouseEventKind::ButtonDown(_) => {
                 ratcore::pointer_input_routing::RatzillaMouseKind::ButtonDown
             }
-            MouseEventKind::ButtonUp(_) => ratcore::pointer_input_routing::RatzillaMouseKind::ButtonUp,
+            MouseEventKind::ButtonUp(_) => {
+                ratcore::pointer_input_routing::RatzillaMouseKind::ButtonUp
+            }
             MouseEventKind::SingleClick(_) => {
                 ratcore::pointer_input_routing::RatzillaMouseKind::SingleClick
             }

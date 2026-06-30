@@ -10,6 +10,15 @@ const SECONDARY_BUTTON: i32 = 1;
 const UNKNOWN_BUTTON: i32 = 7;
 const NO_BUTTON: i32 = -1;
 
+fn ctrl_alt_shift_modifiers() -> crate::pointer_input_routing::PointerModifiers {
+    crate::pointer_input_routing::PointerModifiers {
+        ctrl: true,
+        alt: true,
+        shift: true,
+        meta: false,
+    }
+}
+
 #[test]
 fn key_and_mouse_adapters_map_positive_inputs() {
     let key = adapt_ratzilla_key_input(&RatzillaKeyInput::new(KEY_ENTER, Vec::new()));
@@ -57,6 +66,38 @@ fn mouse_adapter_sequence_smoke_covers_representative_event_classes() {
         assert_eq!(outcome.action_id, Some(ACTION_POINTER_ROUTE.to_string()));
         assert!(outcome.diagnostic.is_none());
     }
+}
+
+#[test]
+fn mouse_adapter_preserves_ratzilla_modifier_metadata() {
+    let modifiers = ctrl_alt_shift_modifiers();
+    let outcome = adapt_ratzilla_mouse_input(
+        RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, PRIMARY_BUTTON).with_modifiers(modifiers),
+        WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT),
+    );
+
+    assert_eq!(outcome.action_id, Some(ACTION_POINTER_ROUTE.to_string()));
+    assert_eq!(outcome.pointer_modifiers, Some(modifiers));
+    assert!(outcome.diagnostic.is_none());
+}
+
+#[test]
+fn mouse_adapter_keeps_modifiers_on_fail_closed_diagnostics() {
+    let modifiers = ctrl_alt_shift_modifiers();
+    let outcome = adapt_ratzilla_mouse_input(
+        RatzillaMouseInput::new(OUTSIDE_X, INSIDE_Y, PRIMARY_BUTTON).with_modifiers(modifiers),
+        WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT),
+    );
+
+    assert_eq!(outcome.action_id, None);
+    assert_eq!(outcome.pointer_modifiers, Some(modifiers));
+    assert!(matches!(
+        outcome.diagnostic,
+        Some(WebInputDiagnostic {
+            code: WebInputDiagnosticCode::OutOfBoundsCoordinate,
+            ..
+        })
+    ));
 }
 
 #[test]

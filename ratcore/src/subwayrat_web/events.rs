@@ -133,36 +133,48 @@ pub struct WebInputOutcome {
     pub action_id: Option<String>,
     /// Diagnostic when unsupported.
     pub diagnostic: Option<WebInputDiagnostic>,
+    /// Pointer modifier metadata when the outcome came from a mouse event.
+    pub pointer_modifiers: Option<crate::pointer_input_routing::PointerModifiers>,
+}
+
+fn action_outcome(action_id: &str) -> WebInputOutcome {
+    WebInputOutcome {
+        action_id: Some(action_id.to_string()),
+        diagnostic: None,
+        pointer_modifiers: None,
+    }
+}
+
+fn diagnostic_outcome(
+    code: WebInputDiagnosticCode,
+    message: impl Into<String>,
+    pointer_modifiers: Option<crate::pointer_input_routing::PointerModifiers>,
+) -> WebInputOutcome {
+    WebInputOutcome {
+        action_id: None,
+        diagnostic: Some(WebInputDiagnostic::new(code, message)),
+        pointer_modifiers,
+    }
 }
 
 /// Adapts a Ratzilla key input into a platform-neutral action.
 #[must_use]
 pub fn adapt_ratzilla_key_input(input: &RatzillaKeyInput) -> WebInputOutcome {
     if input.modifiers.iter().any(|modifier| modifier == "Hyper") {
-        return WebInputOutcome {
-            action_id: None,
-            diagnostic: Some(WebInputDiagnostic::new(
-                WebInputDiagnosticCode::UnsupportedModifierCombination,
-                "Hyper modifier is not mapped by the web shell",
-            )),
-        };
+        return diagnostic_outcome(
+            WebInputDiagnosticCode::UnsupportedModifierCombination,
+            "Hyper modifier is not mapped by the web shell",
+            None,
+        );
     }
     match input.key.as_str() {
-        KEY_ENTER => WebInputOutcome {
-            action_id: Some(ACTION_ACTIVATE.to_string()),
-            diagnostic: None,
-        },
-        KEY_ESCAPE => WebInputOutcome {
-            action_id: Some(ACTION_CANCEL.to_string()),
-            diagnostic: None,
-        },
-        _ => WebInputOutcome {
-            action_id: None,
-            diagnostic: Some(WebInputDiagnostic::new(
-                WebInputDiagnosticCode::UnsupportedKey,
-                format!("unsupported web key: {}", input.key),
-            )),
-        },
+        KEY_ENTER => action_outcome(ACTION_ACTIVATE),
+        KEY_ESCAPE => action_outcome(ACTION_CANCEL),
+        _ => diagnostic_outcome(
+            WebInputDiagnosticCode::UnsupportedKey,
+            format!("unsupported web key: {}", input.key),
+            None,
+        ),
     }
 }
 
@@ -175,13 +187,11 @@ pub fn adapt_ratzilla_mouse_input(
     debug_assert!(bounds.width >= GRID_ORIGIN);
     debug_assert!(bounds.height >= GRID_ORIGIN);
     if input.x < 0 || input.y < 0 || input.x >= bounds.width || input.y >= bounds.height {
-        return WebInputOutcome {
-            action_id: None,
-            diagnostic: Some(WebInputDiagnostic::new(
-                WebInputDiagnosticCode::OutOfBoundsCoordinate,
-                "mouse coordinate is outside the web terminal grid",
-            )),
-        };
+        return diagnostic_outcome(
+            WebInputDiagnosticCode::OutOfBoundsCoordinate,
+            "mouse coordinate is outside the web terminal grid",
+            Some(input.modifiers),
+        );
     }
     let normalized = crate::pointer_input_routing::normalize_ratzilla_mouse_input(
         crate::pointer_input_routing::RatzillaPointerInput::new(
@@ -192,13 +202,11 @@ pub fn adapt_ratzilla_mouse_input(
         .with_modifiers(input.modifiers),
     );
     let Ok(event) = normalized else {
-        return WebInputOutcome {
-            action_id: None,
-            diagnostic: Some(WebInputDiagnostic::new(
-                WebInputDiagnosticCode::UnknownMouseButton,
-                "mouse event is not mapped by the web shell",
-            )),
-        };
+        return diagnostic_outcome(
+            WebInputDiagnosticCode::UnknownMouseButton,
+            "mouse event is not mapped by the web shell",
+            Some(input.modifiers),
+        );
     };
     shared_pointer_outcome(&event, bounds)
 }
@@ -226,15 +234,14 @@ fn shared_pointer_outcome(
         crate::pointer_input_routing::PointerRouteOutcome::Routed(route) => WebInputOutcome {
             action_id: route.action_id,
             diagnostic: None,
+            pointer_modifiers: Some(event.modifiers),
         },
         crate::pointer_input_routing::PointerRouteOutcome::Diagnostic(diagnostic) => {
-            WebInputOutcome {
-                action_id: None,
-                diagnostic: Some(WebInputDiagnostic::new(
-                    WebInputDiagnosticCode::UnknownMouseButton,
-                    diagnostic.message,
-                )),
-            }
+            diagnostic_outcome(
+                WebInputDiagnosticCode::UnknownMouseButton,
+                diagnostic.message,
+                Some(event.modifiers),
+            )
         }
     }
 }

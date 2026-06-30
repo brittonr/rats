@@ -49,7 +49,7 @@ r[renderer_parity_matrix.full_mouse_support_matrix] The system SHALL publish a v
 r[renderer_parity_matrix.full_mouse_support_matrix.scenario]
 - GIVEN a mouse capability is complete, partial, unsupported, blocked, or intentionally divergent for one or more renderers
 - WHEN the full mouse support matrix is authored
-- THEN exactly one stable row records renderer statuses, shared-core owner, evidence, unsupported or divergent reason, diagnostic coverage, and next action.
+- THEN exactly one stable row records renderer statuses, shared-core owner, evidence, unsupported or divergent reason, diagnostic coverage, and next action, including backend-specific modifier exposure limits when a renderer exposes only a subset of shared modifier metadata.
 
 #### Scenario: Complete status requires proof
 r[renderer_parity_matrix.full_mouse_support_matrix.validation]

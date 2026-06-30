@@ -11,6 +11,15 @@ const NO_BUTTON_NUMBER: i32 = -1;
 const UNKNOWN_BUTTON_NUMBER: i32 = 9;
 const WHEEL_DELTA: i32 = -2;
 
+fn ctrl_shift_modifiers() -> PointerModifiers {
+    PointerModifiers {
+        ctrl: true,
+        alt: false,
+        shift: true,
+        meta: false,
+    }
+}
+
 fn point() -> PointerPoint {
     PointerPoint::new(POINT_X, POINT_Y)
 }
@@ -91,6 +100,23 @@ fn ratzilla_adapter_keeps_movement_and_enter_exit_supported() {
             ..
         })
     ));
+}
+
+#[test]
+fn ratzilla_adapter_preserves_modifier_metadata() {
+    let modifiers = ctrl_shift_modifiers();
+    let event = normalize_ratzilla_mouse_input(
+        RatzillaPointerInput::new(
+            point(),
+            RatzillaMouseKind::SingleClick,
+            PRIMARY_BUTTON_NUMBER,
+        )
+        .with_modifiers(modifiers),
+    )
+    .expect("modified Ratzilla click is supported");
+
+    assert_eq!(event.modifiers, modifiers);
+    assert_eq!(event.source, PointerSource::Ratzilla);
 }
 
 #[test]

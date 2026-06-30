@@ -83,9 +83,10 @@ const REQUIRED_RENDERED_LABELS: &[&str] = &[
     "web input",
     "last action=none",
 ];
-const ACTION_ACTIVATE_LABEL: &str = "last action=activate; diagnostic=none";
-const ACTION_CANCEL_LABEL: &str = "last action=cancel; diagnostic=none";
-const ACTION_POINTER_ROUTE_LABEL: &str = "last action=pointer.route; diagnostic=none";
+const ACTION_ACTIVATE_LABEL: &str = "last action=activate; diagnostic=none; modifiers=none";
+const ACTION_CANCEL_LABEL: &str = "last action=cancel; diagnostic=none; modifiers=none";
+const ACTION_POINTER_ROUTE_LABEL: &str =
+    "last action=pointer.route; diagnostic=none; modifiers=Ctrl+Alt+Shift";
 const HTML_CONTENT_TYPE: &str = "text/html; charset=utf-8";
 const JS_CONTENT_TYPE: &str = "text/javascript; charset=utf-8";
 const WASM_CONTENT_TYPE: &str = "application/wasm";
@@ -103,6 +104,7 @@ window.addEventListener('TrunkApplicationStarted', function () {
   const PRIMARY_BUTTON = 0;
   const PRIMARY_BUTTONS = 1;
   const RELEASED_BUTTONS = 0;
+  const MODIFIER_ACTIVE = true;
   function interactionGrid() {
     return document.getElementById('grid') || document.body;
   }
@@ -137,6 +139,9 @@ window.addEventListener('TrunkApplicationStarted', function () {
       composed: true,
       button: PRIMARY_BUTTON,
       buttons: PRIMARY_BUTTONS,
+      ctrlKey: MODIFIER_ACTIVE,
+      altKey: MODIFIER_ACTIVE,
+      shiftKey: MODIFIER_ACTIVE,
       clientX: x,
       clientY: y,
     }));
@@ -146,6 +151,9 @@ window.addEventListener('TrunkApplicationStarted', function () {
       composed: true,
       button: PRIMARY_BUTTON,
       buttons: RELEASED_BUTTONS,
+      ctrlKey: MODIFIER_ACTIVE,
+      altKey: MODIFIER_ACTIVE,
+      shiftKey: MODIFIER_ACTIVE,
       clientX: x,
       clientY: y,
     }));
@@ -155,6 +163,9 @@ window.addEventListener('TrunkApplicationStarted', function () {
       composed: true,
       button: PRIMARY_BUTTON,
       buttons: PRIMARY_BUTTONS,
+      ctrlKey: MODIFIER_ACTIVE,
+      altKey: MODIFIER_ACTIVE,
+      shiftKey: MODIFIER_ACTIVE,
       clientX: x,
       clientY: y,
     }));

@@ -6,6 +6,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
+use ratcore::pointer_input_routing::PointerModifiers;
 use ratcore::subwayrat_web_renderer::{
     SubwayratWebRendererEvidence, WebInputOutcome, WebRendererCheck, WebRendererCheckKind,
     WebRendererCheckStatus, build_ratzilla_web_showcase_shell,
@@ -30,6 +31,11 @@ const DETAIL_PANEL_PERCENT: u16 = 65;
 const PROGRESS_VALUE: f64 = 0.42;
 const PROGRESS_ELAPSED_SECONDS: u64 = 150;
 const PROGRESS_TOTAL_SECONDS: u64 = 300;
+const MODIFIER_NONE_LABEL: &str = "none";
+const MODIFIER_CONTROL_LABEL: &str = "Ctrl";
+const MODIFIER_ALT_LABEL: &str = "Alt";
+const MODIFIER_SHIFT_LABEL: &str = "Shift";
+const MODIFIER_META_LABEL: &str = "Meta";
 #[cfg(test)]
 const RENDER_WIDTH: u16 = 72;
 #[cfg(test)]
@@ -48,6 +54,7 @@ pub struct WebShowcaseState {
     pub selected_widget: usize,
     pub last_action_id: Option<String>,
     pub last_diagnostic: Option<String>,
+    pub last_pointer_modifiers: Option<PointerModifiers>,
 }
 
 impl Default for WebShowcaseState {
@@ -56,6 +63,7 @@ impl Default for WebShowcaseState {
             selected_widget: 0,
             last_action_id: None,
             last_diagnostic: None,
+            last_pointer_modifiers: None,
         }
     }
 }
@@ -91,6 +99,18 @@ pub fn evidence() -> SubwayratWebRendererEvidence {
 pub fn apply_input_outcome(state: &mut WebShowcaseState, outcome: WebInputOutcome) {
     state.last_action_id = outcome.action_id;
     state.last_diagnostic = outcome.diagnostic.map(|diagnostic| diagnostic.message);
+    state.last_pointer_modifiers = outcome.pointer_modifiers;
+}
+
+/// Converts Ratzilla 0.3.1 mouse modifier fields into shared pointer modifiers.
+#[must_use]
+pub const fn ratzilla_mouse_modifiers(ctrl: bool, alt: bool, shift: bool) -> PointerModifiers {
+    PointerModifiers {
+        ctrl,
+        alt,
+        shift,
+        meta: false,
+    }
 }
 
 pub fn selected_widget_id<'a>(
@@ -268,10 +288,13 @@ fn render_status(frame: &mut Frame<'_>, area: Rect) {
 fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &WebShowcaseState) {
     let action = state.last_action_id.as_deref().unwrap_or("none");
     let diagnostic = state.last_diagnostic.as_deref().unwrap_or("none");
+    let modifiers = pointer_modifier_summary(state.last_pointer_modifiers);
     frame.render_widget(
         Paragraph::new(vec![
             Line::from("Enter activates; Escape cancels; mouse click routes through Ratcore."),
-            Line::from(format!("last action={action}; diagnostic={diagnostic}")),
+            Line::from(format!(
+                "last action={action}; diagnostic={diagnostic}; modifiers={modifiers}"
+            )),
         ])
         .style(
             Style::default()
@@ -281,6 +304,30 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &WebShowcaseState) {
         .block(Block::bordered().title("web input")),
         area,
     );
+}
+
+fn pointer_modifier_summary(modifiers: Option<PointerModifiers>) -> String {
+    let Some(modifiers) = modifiers else {
+        return MODIFIER_NONE_LABEL.to_string();
+    };
+    let mut active = Vec::new();
+    if modifiers.ctrl {
+        active.push(MODIFIER_CONTROL_LABEL);
+    }
+    if modifiers.alt {
+        active.push(MODIFIER_ALT_LABEL);
+    }
+    if modifiers.shift {
+        active.push(MODIFIER_SHIFT_LABEL);
+    }
+    if modifiers.meta {
+        active.push(MODIFIER_META_LABEL);
+    }
+    if active.is_empty() {
+        MODIFIER_NONE_LABEL.to_string()
+    } else {
+        active.join("+")
+    }
 }
 
 #[cfg(test)]

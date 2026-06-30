@@ -33,12 +33,12 @@ Meteorite coverage now includes a `met-showcase` Desktop Chrome section with tit
 
 Full mouse support is **partial but evidence-backed** across the desktop shells. Shared taxonomy, terminal adapters, DOM adapters, docking drag bridge, deterministic replay fixtures, and DOM/TUI route artifacts are complete for click, double-click, context/nonprimary, hover, wheel, drag/capture/release/cancel, selection modifiers, disabled regions, stale captures, missing drag starts, unsupported events, out-of-bounds, and impossible geometry.
 
-The remaining partial rows are renderer-boundary limitations rather than shared-core gaps: Ratzilla wheel synthesis, browser drag-session smoke, and Ratzilla mouse modifier extraction need stable backend event exposure before the matrix can mark those rows complete. Evidence and next actions live in `docs/renderer-parity-matrix.md`; replay hashes and artifacts live in `docs/interaction-replay-fixtures.md`.
+The remaining partial rows are renderer-boundary limitations rather than shared-core gaps: Ratzilla wheel synthesis, browser drag-session smoke, and Ratzilla mouse meta-key exposure need stable backend support before the matrix can mark those rows complete. Ratzilla ctrl/alt/shift mouse modifiers now route through the shared adapter and browser smoke; meta remains unavailable in Ratzilla 0.3.1. Evidence and next actions live in `docs/renderer-parity-matrix.md`; replay hashes and artifacts live in `docs/interaction-replay-fixtures.md`.
 
 ## Validation
 
 Baseline before edits: `./tools/check-workspace.sh ratcore` passed.
 
-Post-change focused check: `./tools/check-workspace.sh ratcore` passed.
+Post-change focused check: `./tools/check-workspace.sh ratcore` passed. Ratzilla modifier extraction check: `./tools/check-workspace.sh ratcore` and `./tools/check-workspace.sh subwayrat-web` passed after ctrl/alt/shift mouse modifiers were wired into shared pointer outcomes.
 
 Full mouse proof check: `./tools/check-workspace.sh ratcore` covers replay, adapter, docking, matrix, and checked artifact tests; `./tools/check-workspace.sh subwayrat-web` covers maintained Ratzilla browser smoke evidence.
