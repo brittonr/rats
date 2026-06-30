@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
 TARGET_ROOT="$ROOT/target/pre-commit/octet"
@@ -8,6 +9,7 @@ BASELINE_IDS="$ROOT/tools/octet-baseline-stable-ids.txt"
 CURRENT_IDS="$TARGET_ROOT/current-stable-ids.txt"
 NEW_IDS="$TARGET_ROOT/new-stable-ids.txt"
 STALE_IDS="$TARGET_ROOT/stale-stable-ids.txt"
+EX_BASELINE_DRIFT=1
 
 mkdir -p "$TARGET_ROOT" "$ARTIFACT_DIR"
 rm -f "$ARTIFACT_DIR/results.jsonl" "$CURRENT_IDS" "$NEW_IDS" "$STALE_IDS"
@@ -58,9 +60,15 @@ comm -23 "$BASELINE_IDS" "$CURRENT_IDS" > "$STALE_IDS"
 if [[ -s "$NEW_IDS" ]]; then
   echo "Octet found stable IDs not present in tools/octet-baseline-stable-ids.txt:" >&2
   cat "$NEW_IDS" >&2
-  exit 1
+  exit "$EX_BASELINE_DRIFT"
+fi
+
+if [[ -s "$STALE_IDS" ]]; then
+  echo "Octet baseline contains stable IDs that are no longer reported:" >&2
+  cat "$STALE_IDS" >&2
+  echo "Remove stale IDs from tools/octet-baseline-stable-ids.txt before accepting the quality gate." >&2
+  exit "$EX_BASELINE_DRIFT"
 fi
 
 current_count="$(wc -l < "$CURRENT_IDS" | tr -d ' ')"
-stale_count="$(wc -l < "$STALE_IDS" | tr -d ' ')"
-echo "Octet baseline accepted $current_count current stable IDs; $stale_count stale baseline IDs."
+echo "Octet baseline accepted $current_count current stable IDs; no stale baseline IDs."

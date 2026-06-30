@@ -42,7 +42,7 @@ cargo check -p ratcore -p rat-fuzzy -p met-command-palette
 cargo test -p met-command-palette
 ```
 
-Install the Octet pre-commit hook once per clone and use the repo wrapper when `pre-commit` is not on the direct shell path:
+Install the Octet pre-commit hook once per clone and use the repo wrapper when `pre-commit` is not on the direct shell path. The wrapper fails on new Octet stable IDs and stale baseline IDs so the baseline stays current:
 
 ```bash
 pre-commit install
