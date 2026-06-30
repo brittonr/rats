@@ -107,11 +107,14 @@ pub mod renderer_parity {
 }
 #[path = "chrome/meteorite.rs"]
 mod meteorite_chrome_core;
+#[path = "chrome/overlay/semantics.rs"]
+mod metov_core;
 #[path = "palette/core.rs"]
 mod palette_core;
 /// Meteorite desktop chrome models, component projections, and evidence helpers.
 pub mod chrome_primitives {
     pub use crate::meteorite_chrome_core::*;
+    pub use crate::metov_core::*;
 }
 /// Theme token validation and CSS export helpers.
 pub mod theme_tokens {
