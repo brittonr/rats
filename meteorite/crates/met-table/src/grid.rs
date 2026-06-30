@@ -1,9 +1,5 @@
 use dioxus::prelude::*;
 
-use crate::column::Column;
-use crate::column::SortDirection;
-use crate::column::SortState;
-
 /// Cell edit event: (row_index, column_key, new_value).
 #[derive(Debug, Clone)]
 pub struct CellEdit {
@@ -14,15 +10,15 @@ pub struct CellEdit {
 
 #[derive(Props, Clone, PartialEq)]
 pub struct DataTableProps {
-    pub columns: Vec<Column>,
+    pub columns: Vec<crate::schema::Column>,
     /// Each row is a Vec of cell strings, one per column.
     pub rows: Vec<Vec<String>>,
     /// Current sort state (controlled).
     #[props(default)]
-    pub sort: Option<SortState>,
+    pub sort: Option<crate::schema::SortState>,
     /// Called when a column header is clicked for sorting.
     #[props(default)]
-    pub on_sort: Option<EventHandler<SortState>>,
+    pub on_sort: Option<EventHandler<crate::schema::SortState>>,
     /// Called when a cell is edited. The handler receives (row, col_key, new_value).
     #[props(default)]
     pub on_cell_edit: Option<EventHandler<CellEdit>>,
@@ -34,10 +30,10 @@ pub struct DataTableProps {
     pub on_row_click: Option<EventHandler<usize>>,
     /// Show row numbers.
     #[props(default = false)]
-    pub row_numbers: bool,
+    pub has_row_numbers: bool,
     /// Striped rows.
     #[props(default = true)]
-    pub striped: bool,
+    pub is_striped: bool,
     #[props(default)]
     pub class: String,
 }
@@ -47,7 +43,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
     let mut editing = use_signal(|| None::<(usize, usize)>); // (row, col)
 
     let mut table_class = format!("met-table {}", props.class);
-    if props.striped {
+    if props.is_striped {
         table_class.push_str(" met-table-striped");
     }
 
@@ -55,14 +51,14 @@ pub fn DataTable(props: DataTableProps) -> Element {
         table { class: "{table_class}",
             thead {
                 tr {
-                    if props.row_numbers {
+                    if props.has_row_numbers {
                         th { class: "met-table-rownum-header", "#" }
                     }
                     for col in props.columns.iter() {
                         {
                             let key = col.key.clone();
                             let label = col.label.clone();
-                            let sortable = col.sortable;
+                            let is_sortable = col.sortable;
                             let on_sort = props.on_sort;
                             let current_sort = props.sort.clone();
 
@@ -70,7 +66,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                             let sort_dir = current_sort.as_ref().filter(|s| s.column_key == key).map(|s| s.direction);
 
                             let mut th_class = String::from("met-table-th");
-                            if sortable { th_class.push_str(" met-table-th-sortable"); }
+                            if is_sortable { th_class.push_str(" met-table-th-sortable"); }
                             if is_sorted { th_class.push_str(" met-table-th-sorted"); }
 
                             let w = col.width.as_ref().map(|w| format!("width: {w};")).unwrap_or_default();
@@ -82,18 +78,18 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                     class: "{th_class}",
                                     style: "{style}",
                                     onclick: move |_| {
-                                        if sortable && let Some(handler) = on_sort {
+                                        if is_sortable && let Some(handler) = on_sort {
                                             let dir = sort_dir
                                                 .map(|d| d.toggle())
-                                                .unwrap_or(SortDirection::Ascending);
-                                            handler.call(SortState {
+                                                .unwrap_or(crate::schema::SortDirection::Ascending);
+                                            handler.call(crate::schema::SortState {
                                                 column_key: key.clone(),
                                                 direction: dir,
                                             });
                                         }
                                     },
                                     span { "{label}" }
-                                    if sortable {
+                                    if is_sortable {
                                         span { class: "met-table-sort-icon",
                                             if let Some(dir) = sort_dir {
                                                 " {dir.icon()}"
@@ -126,19 +122,19 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                     }
                                 },
 
-                                if props.row_numbers {
+                                if props.has_row_numbers {
                                     td { class: "met-table-rownum", "{ri + 1}" }
                                 }
 
                                 for (ci, cell) in row.iter().enumerate() {
                                     {
                                         let cell_val = cell.clone();
-                                        let col_editable = props.columns.get(ci).map(|c| c.editable).unwrap_or(false);
+                                        let is_col_editable = props.columns.get(ci).map(|c| c.editable).unwrap_or(false);
                                         let col_key = props.columns.get(ci).map(|c| c.key.clone()).unwrap_or_default();
                                         let is_editing = *editing.read() == Some((ri, ci));
                                         let on_cell_edit = props.on_cell_edit;
 
-                                        if is_editing && col_editable {
+                                        if is_editing && is_col_editable {
                                             rsx! {
                                                 td { class: "met-table-cell met-table-cell-editing",
                                                     input {
@@ -175,7 +171,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                 td {
                                                     class: "met-table-cell",
                                                     ondoubleclick: move |_| {
-                                                        if col_editable {
+                                                        if is_col_editable {
                                                             editing.set(Some((ri, ci)));
                                                         }
                                                     },

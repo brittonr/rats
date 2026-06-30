@@ -78,3 +78,44 @@ impl Column {
         self
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn builder_sets_optional_behaviors() {
+        let column = super::Column::new("status", "Status")
+            .sortable()
+            .resizable()
+            .editable()
+            .width("12rem")
+            .min_width("8rem");
+
+        assert_eq!(column.key, "status");
+        assert_eq!(column.label, "Status");
+        assert!(column.sortable);
+        assert!(column.resizable);
+        assert!(column.editable);
+        assert_eq!(column.width.as_deref(), Some("12rem"));
+        assert_eq!(column.min_width.as_deref(), Some("8rem"));
+    }
+
+    #[test]
+    fn new_column_disables_optional_behaviors() {
+        let column = super::Column::new("name", "Name");
+
+        assert!(!column.sortable);
+        assert!(!column.resizable);
+        assert!(!column.editable);
+        assert_eq!(column.width, None);
+        assert_eq!(column.min_width, None);
+    }
+
+    #[test]
+    fn sort_direction_toggle_round_trips() {
+        let ascending = super::SortDirection::Ascending;
+        let descending = ascending.toggle();
+
+        assert_eq!(descending, super::SortDirection::Descending);
+        assert_eq!(descending.toggle(), ascending);
+    }
+}
