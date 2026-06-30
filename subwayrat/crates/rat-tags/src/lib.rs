@@ -7,7 +7,11 @@ pub mod property {
     pub mod editor;
 }
 
-pub use priority::{PriorityCycler, format_priority};
+pub type PriorityCycler = priority::Cycler;
+
+pub fn format_priority(p: Option<char>) -> String {
+    priority::format(p)
+}
 
 pub type PropertyAction = property::editor::Action;
 pub type PropertyEditor<'a> = property::editor::Widget<'a>;
