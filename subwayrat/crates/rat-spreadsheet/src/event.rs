@@ -539,6 +539,7 @@ mod tests {
         handle_action(&mut state, Action::CommitEdit, &mut clip);
 
         let val = state.grid.get(CellAddr { col: 1, row: 0 });
+        assert!(matches!(val, CellValue::Formula { .. }));
         match val {
             CellValue::Formula { cached, .. } => {
                 assert_eq!(**cached, CellValue::Number(15.0));

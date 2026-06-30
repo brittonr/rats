@@ -180,21 +180,27 @@ mod tests {
     fn parse_simple_key() {
         let combo = parse_key_string("k").unwrap();
         assert_eq!(combo.code, Code::Char('k'));
-        assert!(!combo.ctrl && !combo.alt && !combo.shift);
+        assert!(!combo.ctrl);
+        assert!(!combo.alt);
+        assert!(!combo.shift);
     }
 
     #[test]
     fn parse_ctrl_key() {
         let combo = parse_key_string("Ctrl+c").unwrap();
         assert_eq!(combo.code, Code::Char('c'));
-        assert!(combo.ctrl && !combo.alt && !combo.shift);
+        assert!(combo.ctrl);
+        assert!(!combo.alt);
+        assert!(!combo.shift);
     }
 
     #[test]
-    fn parse_complex_combo() {
+    fn parse_ctrl_shift_function_key() {
         let combo = parse_key_string("Ctrl+Shift+F1").unwrap();
         assert_eq!(combo.code, Code::F(FIRST_FUNCTION_KEY));
-        assert!(combo.ctrl && !combo.alt && combo.shift);
+        assert!(combo.ctrl);
+        assert!(!combo.alt);
+        assert!(combo.shift);
     }
 
     #[test]
@@ -227,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn format_complex_combo() {
+    fn format_ctrl_shift_function_key() {
         let combo = Chord::new(Code::F(FIRST_FUNCTION_KEY), true, false, true);
         assert_eq!(format(&combo), "Ctrl+Shift+F1");
     }
@@ -237,6 +243,8 @@ mod tests {
         let event = Event::new(Code::Char('k'), Modifiers::CONTROL);
         let combo = Chord::from_event(&event);
         assert_eq!(combo.code, Code::Char('k'));
-        assert!(combo.ctrl && !combo.alt && !combo.shift);
+        assert!(combo.ctrl);
+        assert!(!combo.alt);
+        assert!(!combo.shift);
     }
 }

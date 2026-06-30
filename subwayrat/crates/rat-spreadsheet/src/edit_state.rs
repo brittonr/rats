@@ -116,7 +116,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_edit_state() {
+    fn test_state_editing_lifecycle() {
         let mut edit = EditState::new();
 
         assert!(!edit.editing);

@@ -244,7 +244,7 @@ mod tests {
     const FIRST_ROW: u16 = 0;
 
     #[test]
-    fn backend_captures_widget_render() {
+    fn capture_draws_widget_render() {
         let mut backend = Capture::new(SMALL_WIDTH, SMALL_HEIGHT);
         let mut buffer = ratatui::buffer::Buffer::empty(ratatui::layout::Rect::new(
             FIRST_COLUMN,
@@ -257,8 +257,20 @@ mod tests {
             .render(buffer.area, &mut buffer);
 
         let updates = buffer.content.iter().enumerate().map(|(index, cell)| {
-            let x = (index % usize::from(SMALL_WIDTH)) as u16;
-            let y = (index / usize::from(SMALL_WIDTH)) as u16;
+            let width_cells = usize::from(SMALL_WIDTH);
+            let x_index = index % width_cells;
+            let y_index = match index.checked_div(width_cells) {
+                Some(value) => value,
+                None => usize::from(FIRST_ROW),
+            };
+            let x = match u16::try_from(x_index) {
+                Ok(value) => value,
+                Err(_) => FIRST_COLUMN,
+            };
+            let y = match u16::try_from(y_index) {
+                Ok(value) => value,
+                Err(_) => FIRST_ROW,
+            };
             (x, y, cell)
         });
         let draw_result = backend.draw(updates);
@@ -280,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn zero_sized_backend_rejects_noop_line_append_without_panic() {
+    fn zero_sized_capture_rejects_noop_line_append_without_panic() {
         let mut backend = Capture::new(ZERO_SIZE, ZERO_SIZE);
         let append_result = backend.append_lines(APPENDED_LINES);
 

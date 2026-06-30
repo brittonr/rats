@@ -104,9 +104,13 @@ impl AgendaState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::Time;
 
-    fn make_item(id: &str, date: Date, time: Option<Time>, priority: Option<char>) -> AgendaItem {
+    fn make_item(
+        id: &str,
+        date: Date,
+        time: Option<crate::types::Time>,
+        priority: Option<char>,
+    ) -> AgendaItem {
         AgendaItem {
             id: id.into(),
             title: id.into(),
@@ -128,9 +132,14 @@ mod tests {
         let mut state = AgendaState::new(today);
         state.items = vec![
             make_item("untimed-B", today, None, Some('B')),
-            make_item("timed-14", today, Some(Time::new(14, 0)), None),
+            make_item(
+                "timed-14",
+                today,
+                Some(crate::types::Time::new(14, 0)),
+                None,
+            ),
             make_item("untimed-A", today, None, Some('A')),
-            make_item("timed-09", today, Some(Time::new(9, 0)), None),
+            make_item("timed-09", today, Some(crate::types::Time::new(9, 0)), None),
         ];
         let sorted = state.items_for_date(today);
         assert_eq!(sorted[0].id, "timed-09");

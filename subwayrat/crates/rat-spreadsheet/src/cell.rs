@@ -321,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn test_cellrange_single_cell() {
+    fn test_range_with_one_address() {
         let range = CellRange {
             start: CellAddr { col: 0, row: 0 }, // A1
             end: CellAddr { col: 0, row: 0 },   // A1

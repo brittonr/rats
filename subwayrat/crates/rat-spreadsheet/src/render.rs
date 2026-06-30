@@ -519,7 +519,6 @@ fn is_in_range(addr: CellAddr, range: CellRange) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cell::CellError;
 
     #[test]
     fn test_col_name() {
@@ -549,7 +548,8 @@ mod tests {
         assert_eq!(content, "TRUE");
         assert!(!right_align);
 
-        let (content, right_align) = format_cell_value(&CellValue::Error(CellError::DivByZero));
+        let (content, right_align) =
+            format_cell_value(&CellValue::Error(crate::cell::CellError::DivByZero));
         assert_eq!(content, "#DIV/0!");
         assert!(!right_align);
     }

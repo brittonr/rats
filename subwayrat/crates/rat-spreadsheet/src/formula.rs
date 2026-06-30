@@ -814,17 +814,16 @@ fn extract_dependencies_recursive(expr: &Expr, deps: &mut Vec<CellAddr>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
 
     // Mock grid for testing
     struct MockGrid {
-        cells: HashMap<CellAddr, CellValue>,
+        cells: std::collections::HashMap<CellAddr, CellValue>,
     }
 
     impl MockGrid {
         fn new() -> Self {
             Self {
-                cells: HashMap::new(),
+                cells: std::collections::HashMap::new(),
             }
         }
 

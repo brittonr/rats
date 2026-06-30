@@ -89,13 +89,13 @@ mod tests {
     }
 
     #[test]
-    fn empty_filter_matches_all() {
+    fn empty_spec_matches_all_items() {
         let f = FilterSpec::default();
         assert!(f.matches(&item("Task", None, None, &[])));
     }
 
     #[test]
-    fn status_filter() {
+    fn status_spec_matches_only_selected_status() {
         let f = FilterSpec {
             statuses: vec!["TODO".into()],
             ..Default::default()
