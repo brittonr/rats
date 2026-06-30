@@ -80,7 +80,7 @@ mod catalog_core;
 #[path = "surface/core.rs"]
 mod surface_core;
 #[path = "workspace_shell/core.rs"]
-mod workspace_shell_core;
+mod terminalkit;
 /// Showcase fixture validation and renderer coverage models.
 pub mod showcase_fixtures {
     pub use crate::catalog_core::*;
@@ -94,7 +94,7 @@ pub mod snapshot_docs {
 /// Renderer-neutral terminal IDE and workspace shell models.
 pub mod terminal_ide_kit {
     pub use crate::surface_core::*;
-    pub use crate::workspace_shell_core::*;
+    pub use crate::terminalkit::*;
 }
 #[path = "renderer/capabilities.rs"]
 mod capability_core;
