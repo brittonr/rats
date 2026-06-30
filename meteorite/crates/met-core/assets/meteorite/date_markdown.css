@@ -1,0 +1,104 @@
+/* ── Date Picker ───────────────────────────────────────────────── */
+
+.met-datepicker {
+    display: inline-block;
+    background: var(--met-bg);
+    border: 1px solid var(--met-border);
+    border-radius: var(--met-radius-md);
+    padding: var(--met-space-sm);
+    color: var(--met-fg);
+}
+.met-datepicker-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: var(--met-space-sm);
+}
+.met-datepicker-title { font-weight: 600; font-size: var(--met-font-md); }
+.met-datepicker-nav {
+    background: none; border: none; cursor: pointer;
+    color: var(--met-muted); font-size: var(--met-font-md);
+    padding: 2px 6px; border-radius: var(--met-radius-sm);
+}
+.met-datepicker-nav:hover { color: var(--met-fg); background: color-mix(in srgb, var(--met-fg) 8%, transparent); }
+.met-datepicker-grid {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    gap: 2px; text-align: center;
+}
+.met-datepicker-weekday {
+    font-size: var(--met-font-sm); color: var(--met-muted);
+    font-weight: 600; padding: 4px 0;
+}
+.met-datepicker-blank { }
+.met-datepicker-day {
+    background: none; border: none; cursor: pointer;
+    padding: 6px 0; border-radius: var(--met-radius-sm);
+    color: var(--met-fg); font-size: var(--met-font-md);
+    font-family: inherit;
+}
+.met-datepicker-day:hover { background: color-mix(in srgb, var(--met-primary) 12%, transparent); }
+.met-datepicker-day-selected {
+    background: var(--met-primary) !important;
+    color: #fff; font-weight: 600;
+}
+.met-datepicker-day-today {
+    outline: 2px solid var(--met-primary); outline-offset: -2px;
+}
+.met-datepicker-day-weekend { color: var(--met-muted); }
+
+/* ── Time Input ────────────────────────────────────────────────── */
+
+.met-time-input {
+    display: inline-flex; align-items: center;
+}
+.met-time-input-field {
+    width: 3em; text-align: center;
+    padding: var(--met-space-xs); font: inherit;
+    color: var(--met-fg); background: var(--met-bg);
+    border: 1px solid var(--met-border);
+    border-radius: var(--met-radius-sm);
+    outline: none;
+    -moz-appearance: textfield;
+}
+.met-time-input-field::-webkit-outer-spin-button,
+.met-time-input-field::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.met-time-input-field:focus { border-color: var(--met-primary); }
+.met-time-input-sep {
+    padding: 0 var(--met-space-xs); font-weight: 600; color: var(--met-muted);
+}
+
+/* ── Markdown ──────────────────────────────────────────────────── */
+
+.met-markdown { color: var(--met-fg); line-height: 1.6; }
+.met-md-h1 { font-size: 2em; font-weight: 700; margin: 0.8em 0 0.4em; border-bottom: 1px solid var(--met-border); padding-bottom: 0.2em; }
+.met-md-h2 { font-size: 1.5em; font-weight: 600; margin: 0.7em 0 0.35em; border-bottom: 1px solid var(--met-border); padding-bottom: 0.15em; }
+.met-md-h3 { font-size: 1.25em; font-weight: 600; margin: 0.6em 0 0.3em; }
+.met-md-h4 { font-size: 1.1em; font-weight: 600; margin: 0.5em 0 0.25em; }
+.met-md-h5 { font-size: 1em; font-weight: 600; margin: 0.5em 0 0.2em; }
+.met-md-h6 { font-size: 0.9em; font-weight: 600; margin: 0.5em 0 0.2em; color: var(--met-muted); }
+.met-md-p { margin: 0 0 1em; }
+.met-md-pre {
+    background: color-mix(in srgb, var(--met-fg) 5%, var(--met-bg));
+    border: 1px solid var(--met-border);
+    border-radius: var(--met-radius-md);
+    padding: var(--met-space-sm) var(--met-space-md);
+    overflow-x: auto; font-size: 0.9em;
+    margin: 0 0 1em;
+}
+.met-md-pre code { background: none; padding: 0; font-size: inherit; }
+.met-md-code {
+    background: color-mix(in srgb, var(--met-fg) 8%, transparent);
+    padding: 0.15em 0.4em;
+    border-radius: var(--met-radius-sm);
+    font-size: 0.9em;
+}
+.met-md-blockquote {
+    border-left: 3px solid var(--met-primary);
+    padding-left: var(--met-space-md);
+    color: var(--met-muted);
+    margin: 0 0 1em;
+}
+.met-md-ul, .met-md-ol { margin: 0 0 1em; padding-left: 1.5em; }
+.met-md-ul li, .met-md-ol li { margin-bottom: 0.25em; }
+.met-md-hr { border: none; border-top: 1px solid var(--met-border); margin: 1.5em 0; }
+.met-md-link { color: var(--met-primary); text-decoration: underline; }
+.met-md-link:hover { filter: brightness(1.15); }
+.met-md-img { max-width: 100%; border-radius: var(--met-radius-md); margin: 0.5em 0; }

@@ -1,14 +1,33 @@
 //! Core primitives, theming, and shared types for meteorite.
 
-pub mod size;
-pub mod theme;
-pub mod variant;
+mod kind;
+mod scale;
+mod style;
 
-pub use size::Size;
-pub use theme::Palette;
-pub use theme::Theme;
-pub use theme::ThemeProvider;
-pub use theme::Tokens;
-pub use theme::use_theme;
-pub use theme::use_theme_signal;
-pub use variant::Variant;
+pub mod size {
+    pub use super::scale::Size;
+}
+
+pub mod theme {
+    pub use super::style::Palette;
+    pub use super::style::Theme;
+    pub use super::style::ThemeBuilder;
+    pub use super::style::ThemeProvider;
+    pub use super::style::ThemeProviderProps;
+    pub use super::style::Tokens;
+    pub use super::style::use_theme;
+    pub use super::style::use_theme_signal;
+}
+
+pub mod variant {
+    pub use super::kind::Variant;
+}
+
+pub use kind::Variant;
+pub use scale::Size;
+pub use style::Palette;
+pub use style::Theme;
+pub use style::ThemeProvider;
+pub use style::Tokens;
+pub use style::use_theme;
+pub use style::use_theme_signal;
