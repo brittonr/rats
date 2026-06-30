@@ -1,4 +1,4 @@
-use super::*;
+use super::super::*;
 
 const POINT_X: i32 = 4;
 const POINT_Y: i32 = 4;

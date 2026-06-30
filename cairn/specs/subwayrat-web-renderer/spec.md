@@ -104,3 +104,18 @@ r[subwayrat_web_renderer.accurate_web_evidence_status.scenario]
 - GIVEN wasm typechecking succeeds but the linked wasm build or browser bundle validation fails
 - WHEN web-renderer evidence is generated or documented
 - THEN it records typecheck as passed, records the failing build or bundle step with its blocker, and does not present the Ratzilla browser renderer as fully working.
+
+### Requirement: Full mouse input adapters
+r[subwayrat_web_renderer.full_mouse_input_adapters] The Ratzilla web renderer SHALL use shared mouse input adapter outcomes for supported click, double-click, movement, enter, exit, nonprimary button, context-like, and diagnostic paths, and SHALL keep backend-missing or unsupported mouse features visible in web-renderer evidence.
+
+#### Scenario: Web mouse events update through shared outcomes
+r[subwayrat_web_renderer.full_mouse_input_adapters.scenario]
+- GIVEN the Ratzilla web showcase receives supported mouse events over rendered Subwayrat hit regions
+- WHEN the web shell normalizes the events
+- THEN state updates flow through shared pointer route outcomes rather than hard-coded primary-button-only action IDs.
+
+#### Scenario: Missing web mouse event support is not marked complete
+r[subwayrat_web_renderer.full_mouse_input_adapters.unsupported]
+- GIVEN Ratzilla or the selected browser backend does not expose a mouse capability needed by the full support matrix
+- WHEN web-renderer evidence is generated
+- THEN the evidence names the unsupported capability, affected surface, and next action instead of marking the web renderer as fully supported.

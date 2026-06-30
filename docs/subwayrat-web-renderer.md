@@ -22,7 +22,7 @@ Positive tests cover:
 
 - baseline evidence rows and deterministic evidence hashing;
 - Ratzilla shell descriptors for browser-only showcase setup;
-- Enter/mouse primary-button mappings to shared actions;
+- Enter/mouse mappings to shared actions, including primary button, double-click, movement, enter, exit, and explicit diagnostics;
 - `rat-ratzilla` evidence rows naming rendered fixture IDs and unsupported native-only paths;
 - native `TestBackend` smoke rendering for the Ratzilla showcase frame;
 - headless Chromium smoke coverage that serves the Trunk bundle, rejects unexpected console/runtime output, reconstructs Ratzilla span text from the live DOM, and asserts expected widget labels;
@@ -32,11 +32,11 @@ Negative tests cover:
 
 - widget wasm blocker rows that name crossterm/default-feature causes;
 - backend-neutral profile gaps;
-- unsupported keys, unsupported modifier combinations, out-of-bounds mouse coordinates, and unknown mouse buttons.
+- unsupported keys, unsupported modifier combinations, out-of-bounds mouse coordinates, unknown mouse buttons, and unidentified Ratzilla mouse events.
 
 ## Boundary
 
-The checked-in Ratcore pure core intentionally avoids depending on browser APIs, Trunk, crossterm, or Ratzilla types. The `rat-ratzilla` shell translates concrete Ratzilla events into those records at the application boundary. Reusable Subwayrat widget crates depend on `ratatui` with default backend features disabled; native shells opt into the crossterm backend explicitly.
+The checked-in Ratcore pure core intentionally avoids depending on browser APIs, Trunk, crossterm, or Ratzilla types. The `rat-ratzilla` shell translates concrete Ratzilla events into renderer-neutral records at the application boundary, then routes through shared pointer outcomes instead of hard-coding primary-button-only actions. Reusable Subwayrat widget crates depend on `ratatui` with default backend features disabled; native shells opt into the crossterm backend explicitly.
 
 Unsupported native-only paths remain visible:
 

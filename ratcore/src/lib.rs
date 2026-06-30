@@ -30,11 +30,14 @@ pub mod caldate;
 mod docking_drag_core;
 #[path = "docking/shell.rs"]
 mod docking_shell_core;
+#[path = "docking/pointer.rs"]
+mod panel_bridge_core;
 /// Renderer-neutral docking and panel layout core.
 pub mod docking {
     pub use crate::arrange_core::*;
     pub use crate::docking_drag_core::*;
     pub use crate::docking_shell_core::*;
+    pub use crate::panel_bridge_core::*;
 }
 /// Renderer-neutral focus graph and accessibility metadata.
 pub mod focus {

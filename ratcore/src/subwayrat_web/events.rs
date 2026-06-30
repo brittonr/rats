@@ -3,6 +3,7 @@ const KEY_ESCAPE: &str = "Escape";
 const ACTION_ACTIVATE: &str = "activate";
 const ACTION_CANCEL: &str = "cancel";
 const ACTION_POINTER_ROUTE: &str = "pointer.route";
+const GRID_ORIGIN: i32 = 0;
 
 /// Ratzilla key event normalized at the shell boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +26,7 @@ impl RatzillaKeyInput {
 }
 
 /// Ratzilla mouse input normalized at the shell boundary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RatzillaMouseInput {
     /// Grid x coordinate.
     pub x: i32,
@@ -33,13 +34,45 @@ pub struct RatzillaMouseInput {
     pub y: i32,
     /// Mouse button number supplied by the shell.
     pub button: i32,
+    /// Ratzilla mouse event kind supplied by the shell.
+    pub kind: crate::pointer_input_routing::RatzillaMouseKind,
+    /// Active pointer modifiers.
+    pub modifiers: crate::pointer_input_routing::PointerModifiers,
 }
 
 impl RatzillaMouseInput {
     /// Creates a mouse input.
     #[must_use]
     pub const fn new(x: i32, y: i32, button: i32) -> Self {
-        Self { x, y, button }
+        Self {
+            x,
+            y,
+            button,
+            kind: crate::pointer_input_routing::RatzillaMouseKind::ButtonDown,
+            modifiers: crate::pointer_input_routing::PointerModifiers {
+                ctrl: false,
+                alt: false,
+                shift: false,
+                meta: false,
+            },
+        }
+    }
+
+    /// Sets the Ratzilla event kind.
+    #[must_use]
+    pub fn with_kind(mut self, kind: crate::pointer_input_routing::RatzillaMouseKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// Sets modifier metadata.
+    #[must_use]
+    pub const fn with_modifiers(
+        mut self,
+        modifiers: crate::pointer_input_routing::PointerModifiers,
+    ) -> Self {
+        self.modifiers = modifiers;
+        self
     }
 }
 
@@ -139,6 +172,8 @@ pub fn adapt_ratzilla_mouse_input(
     input: RatzillaMouseInput,
     bounds: WebGridBounds,
 ) -> WebInputOutcome {
+    debug_assert!(bounds.width >= GRID_ORIGIN);
+    debug_assert!(bounds.height >= GRID_ORIGIN);
     if input.x < 0 || input.y < 0 || input.x >= bounds.width || input.y >= bounds.height {
         return WebInputOutcome {
             action_id: None,
@@ -148,88 +183,62 @@ pub fn adapt_ratzilla_mouse_input(
             )),
         };
     }
-    if input.button != 0 {
+    let normalized = crate::pointer_input_routing::normalize_ratzilla_mouse_input(
+        crate::pointer_input_routing::RatzillaPointerInput::new(
+            crate::pointer_input_routing::PointerPoint::new(input.x, input.y),
+            input.kind,
+            input.button,
+        )
+        .with_modifiers(input.modifiers),
+    );
+    let Ok(event) = normalized else {
         return WebInputOutcome {
             action_id: None,
             diagnostic: Some(WebInputDiagnostic::new(
                 WebInputDiagnosticCode::UnknownMouseButton,
-                "mouse button is not mapped by the web shell",
+                "mouse event is not mapped by the web shell",
             )),
         };
-    }
-    WebInputOutcome {
-        action_id: Some(ACTION_POINTER_ROUTE.to_string()),
-        diagnostic: None,
+    };
+    shared_pointer_outcome(&event, bounds)
+}
+
+fn shared_pointer_outcome(
+    event: &crate::pointer_input_routing::PointerEvent,
+    bounds: WebGridBounds,
+) -> WebInputOutcome {
+    debug_assert!(bounds.width >= GRID_ORIGIN);
+    debug_assert!(bounds.height >= GRID_ORIGIN);
+    let hit_map = crate::pointer_input_routing::derive_pointer_hit_map(vec![
+        crate::pointer_input_routing::RenderedPointerRegion::new(
+            ACTION_POINTER_ROUTE,
+            crate::pointer_input_routing::PointerRect::new(
+                GRID_ORIGIN,
+                GRID_ORIGIN,
+                bounds.width,
+                bounds.height,
+            ),
+            GRID_ORIGIN,
+        )
+        .with_action(ACTION_POINTER_ROUTE),
+    ]);
+    match crate::pointer_input_routing::route_pointer_event(event, &hit_map) {
+        crate::pointer_input_routing::PointerRouteOutcome::Routed(route) => WebInputOutcome {
+            action_id: route.action_id,
+            diagnostic: None,
+        },
+        crate::pointer_input_routing::PointerRouteOutcome::Diagnostic(diagnostic) => {
+            WebInputOutcome {
+                action_id: None,
+                diagnostic: Some(WebInputDiagnostic::new(
+                    WebInputDiagnosticCode::UnknownMouseButton,
+                    diagnostic.message,
+                )),
+            }
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const GRID_WIDTH: i32 = 80;
-    const GRID_HEIGHT: i32 = 24;
-    const INSIDE_X: i32 = 10;
-    const INSIDE_Y: i32 = 5;
-    const OUTSIDE_X: i32 = 81;
-    const PRIMARY_BUTTON: i32 = 0;
-    const UNKNOWN_BUTTON: i32 = 7;
-
-    #[test]
-    fn key_and_mouse_adapters_map_positive_inputs() {
-        let key = adapt_ratzilla_key_input(&RatzillaKeyInput::new(KEY_ENTER, Vec::new()));
-        let mouse = adapt_ratzilla_mouse_input(
-            RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, PRIMARY_BUTTON),
-            WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT),
-        );
-
-        assert_eq!(key.action_id, Some(ACTION_ACTIVATE.to_string()));
-        assert_eq!(mouse.action_id, Some(ACTION_POINTER_ROUTE.to_string()));
-        assert!(key.diagnostic.is_none());
-        assert!(mouse.diagnostic.is_none());
-    }
-
-    #[test]
-    fn key_and_mouse_adapters_fail_closed_for_unsupported_inputs() {
-        let unsupported_key = adapt_ratzilla_key_input(&RatzillaKeyInput::new("F25", Vec::new()));
-        let unsupported_modifier =
-            adapt_ratzilla_key_input(&RatzillaKeyInput::new(KEY_ENTER, vec!["Hyper".to_string()]));
-        let out_of_bounds = adapt_ratzilla_mouse_input(
-            RatzillaMouseInput::new(OUTSIDE_X, INSIDE_Y, PRIMARY_BUTTON),
-            WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT),
-        );
-        let unknown_button = adapt_ratzilla_mouse_input(
-            RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, UNKNOWN_BUTTON),
-            WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT),
-        );
-
-        assert!(matches!(
-            unsupported_key.diagnostic,
-            Some(WebInputDiagnostic {
-                code: WebInputDiagnosticCode::UnsupportedKey,
-                ..
-            })
-        ));
-        assert!(matches!(
-            unsupported_modifier.diagnostic,
-            Some(WebInputDiagnostic {
-                code: WebInputDiagnosticCode::UnsupportedModifierCombination,
-                ..
-            })
-        ));
-        assert!(matches!(
-            out_of_bounds.diagnostic,
-            Some(WebInputDiagnostic {
-                code: WebInputDiagnosticCode::OutOfBoundsCoordinate,
-                ..
-            })
-        ));
-        assert!(matches!(
-            unknown_button.diagnostic,
-            Some(WebInputDiagnostic {
-                code: WebInputDiagnosticCode::UnknownMouseButton,
-                ..
-            })
-        ));
-    }
-}
+#[path = "events/tests.rs"]
+mod tests;

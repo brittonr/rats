@@ -27,6 +27,7 @@ mod wasm {
     const SECONDARY_BUTTON: i32 = 1;
     const MIDDLE_BUTTON: i32 = 2;
     const UNKNOWN_BUTTON: i32 = 7;
+    const NO_BUTTON: i32 = -1;
 
     pub(super) fn run() -> std::io::Result<()> {
         let model = Rc::new(rat_ratzilla::default_model());
@@ -64,20 +65,47 @@ mod wasm {
     }
 
     fn adapt_mouse_event(event: MouseEvent) -> ratcore::subwayrat_web_renderer::WebInputOutcome {
-        let button = match event.kind {
+        let input = RatzillaMouseInput::new(
+            i32::from(event.col),
+            i32::from(event.row),
+            mouse_button_number(&event.kind),
+        )
+        .with_kind(mouse_kind(&event.kind));
+        adapt_ratzilla_mouse_input(input, WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT))
+    }
+
+    fn mouse_kind(kind: &MouseEventKind) -> ratcore::pointer_input_routing::RatzillaMouseKind {
+        match kind {
+            MouseEventKind::ButtonDown(_) => {
+                ratcore::pointer_input_routing::RatzillaMouseKind::ButtonDown
+            }
+            MouseEventKind::ButtonUp(_) => ratcore::pointer_input_routing::RatzillaMouseKind::ButtonUp,
+            MouseEventKind::SingleClick(_) => {
+                ratcore::pointer_input_routing::RatzillaMouseKind::SingleClick
+            }
+            MouseEventKind::DoubleClick(_) => {
+                ratcore::pointer_input_routing::RatzillaMouseKind::DoubleClick
+            }
+            MouseEventKind::Moved => ratcore::pointer_input_routing::RatzillaMouseKind::Moved,
+            MouseEventKind::Entered => ratcore::pointer_input_routing::RatzillaMouseKind::Entered,
+            MouseEventKind::Exited => ratcore::pointer_input_routing::RatzillaMouseKind::Exited,
+            MouseEventKind::Unidentified => {
+                ratcore::pointer_input_routing::RatzillaMouseKind::Unidentified(
+                    "ratzilla-unidentified".to_string(),
+                )
+            }
+        }
+    }
+
+    fn mouse_button_number(kind: &MouseEventKind) -> i32 {
+        match kind {
             MouseEventKind::ButtonDown(button)
             | MouseEventKind::ButtonUp(button)
             | MouseEventKind::SingleClick(button)
-            | MouseEventKind::DoubleClick(button) => button_number(button),
-            MouseEventKind::Moved
-            | MouseEventKind::Entered
-            | MouseEventKind::Exited
-            | MouseEventKind::Unidentified => UNKNOWN_BUTTON,
-        };
-        adapt_ratzilla_mouse_input(
-            RatzillaMouseInput::new(i32::from(event.col), i32::from(event.row), button),
-            WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT),
-        )
+            | MouseEventKind::DoubleClick(button) => button_number(*button),
+            MouseEventKind::Moved | MouseEventKind::Entered | MouseEventKind::Exited => NO_BUTTON,
+            MouseEventKind::Unidentified => UNKNOWN_BUTTON,
+        }
     }
 
     fn modifiers(event: &KeyEvent) -> Vec<String> {

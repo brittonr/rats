@@ -15,6 +15,7 @@ Renderer-specific hit testing and visuals remain outside the shared core. The ad
 | `SplitDirection::Horizontal` / `Vertical` | `DockAxis::Horizontal` / `Vertical` | `SharedDockIntent::SplitFocused` translation |
 | Split/tab/focus/resize intents | `DockOperation::{SplitFocused, TabFocused, Focus, ResizeRoot}` | `apply_shared_intents` |
 | Rejected operations | Stable `SharedDockDiagnosticCode::OperationRejected` with previous layout preserved | `rejected_adapter_intent_reports_diagnostic_and_keeps_layout` |
+| Pointer drag route bridge | Shared pointer drag outcomes become docking `DragEvent` phases without mutating renderer layout state | `pointer_drag_route_becomes_docking_session_event`; `non_drag_and_diagnostic_outcomes_fail_closed` |
 | Legacy persisted panel list | Shared `DockLayout` tab group restore | `supported_legacy_snapshot_restores_as_shared_tabs` |
 | Unsupported/invalid persisted layouts | Safe fallback plus deterministic migration diagnostics | Unsupported schema, duplicate panel, and missing focus tests |
 

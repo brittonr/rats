@@ -7,11 +7,13 @@
 
 #[path = "routing/area.rs"]
 mod area;
-#[path = "routing/diagnose.rs"]
+#[path = "routing/bridge.rs"]
+mod bridge;
+#[path = "routing/support/diagnose.rs"]
 mod diagnose;
 #[path = "routing/input.rs"]
 mod input;
-#[path = "routing/intent.rs"]
+#[path = "routing/support/intent.rs"]
 mod intent;
 #[path = "routing/result.rs"]
 mod result;
@@ -21,14 +23,12 @@ mod select;
 mod shape;
 
 pub use area::*;
+pub use bridge::*;
 pub use input::*;
 pub use result::*;
 pub use select::*;
 pub use shape::*;
 
 #[cfg(test)]
-#[path = "routing/route_tests.rs"]
-mod route_tests;
-#[cfg(test)]
-#[path = "routing/taxonomy_tests.rs"]
-mod taxonomy_tests;
+#[path = "routing/tests.rs"]
+mod tests;

@@ -1,4 +1,4 @@
-use super::*;
+use super::super::*;
 
 const LOW_Z: i32 = 1;
 const HIGH_Z: i32 = 10;
