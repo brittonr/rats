@@ -11,6 +11,7 @@ use std::time::Duration;
 
 mod cli;
 mod export;
+mod sheet;
 mod tab_shell;
 mod terminal;
 
@@ -1749,16 +1750,21 @@ impl App {
     }
 
     fn handle_sheet_click(&mut self, x: u16, y: u16, area: Rect) {
-        // Rough translation: skip row header (4 chars) and column header (1 row)
-        let rel_x = x.saturating_sub(area.x + 4) as usize;
-        let rel_y = y.saturating_sub(area.y + 1) as usize;
-        let col = self.sheet_state.scroll.offset_col
-            + rel_x / (self.sheet_state.default_col_width as usize + 1);
-        let row = self.sheet_state.scroll.offset_row + rel_y;
-        if col < self.sheet_state.grid.col_count() && row < self.sheet_state.grid.row_count() {
+        let addr = sheet::cell_for_hit(sheet::HitInput {
+            x_cells: x,
+            y_cells: y,
+            area_x_cells: area.x,
+            area_y_cells: area.y,
+            scroll_col: self.sheet_state.scroll.offset_col,
+            scroll_row: self.sheet_state.scroll.offset_row,
+            default_col_width: self.sheet_state.default_col_width,
+            col_count: self.sheet_state.grid.col_count(),
+            row_count: self.sheet_state.grid.row_count(),
+        });
+        if let Some(addr) = addr {
             handle_action(
                 &mut self.sheet_state,
-                SheetAction::ClickCell(CellAddr { col, row }),
+                SheetAction::ClickCell(addr),
                 &mut self.sheet_clip,
             );
         }

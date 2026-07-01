@@ -1,7 +1,15 @@
 const FEATURE_BUFFER: &str = "ratatui.buffer";
+const FEATURE_BUILTIN_DATA_VIZ: &str = "ratatui.builtin-data-viz";
+const FEATURE_BUILTIN_CANVAS: &str = "ratatui.builtin-canvas";
+const FEATURE_BUILTIN_CALENDAR: &str = "ratatui.builtin-calendar";
+const FEATURE_BUILTIN_DECORATION: &str = "ratatui.builtin-decoration";
+const FEATURE_BUILTIN_PROGRESS_SCROLL: &str = "ratatui.builtin-progress-scroll";
+const FEATURE_BUILTIN_COLLECTIONS: &str = "ratatui.builtin-collections";
+const FEATURE_BUILTIN_BRANDING: &str = "ratatui.builtin-branding";
 const FEATURE_CHART: &str = "ratatui.chart";
 const FAMILY_WIDGET: &str = "Chart and Gauge";
 const OWNER_SHOWCASE: &str = "rat-showcase";
+const STATUS_PASS_THROUGH: &str = "pass-through";
 const STATUS_SHOWCASE_ONLY: &str = "showcase-only";
 const STATUS_NEEDS_EVIDENCE: &str = "needs-evidence";
 const STATUS_UNSUPPORTED: &str = "unsupported";
@@ -9,9 +17,19 @@ const STATUS_UNKNOWN: &str = "ready";
 const NEXT_SHOWCASE: &str = "keep demo fixture fresh";
 const EVIDENCE_SHOWCASE: &str = "subwayrat/crates/rat-showcase/src/main.rs";
 const REASON_UNSUPPORTED: &str = "no accepted owner";
-const BASELINE_ROW_COUNT: usize = 10;
+const BUILTIN_ROW_COUNT: usize = 7;
+const BASELINE_ROW_COUNT: usize = 16;
 const MALFORMED_ROW_COUNT: usize = 5;
 const MIN_MALFORMED_ISSUES: usize = 6;
+const BUILTIN_FEATURE_IDS: [&str; BUILTIN_ROW_COUNT] = [
+    FEATURE_BUILTIN_DATA_VIZ,
+    FEATURE_BUILTIN_CANVAS,
+    FEATURE_BUILTIN_CALENDAR,
+    FEATURE_BUILTIN_DECORATION,
+    FEATURE_BUILTIN_PROGRESS_SCROLL,
+    FEATURE_BUILTIN_COLLECTIONS,
+    FEATURE_BUILTIN_BRANDING,
+];
 
 #[test]
 fn baseline_coverage_inventory_is_valid() {
@@ -27,6 +45,23 @@ fn baseline_coverage_inventory_is_valid() {
             .iter()
             .any(|row| row.feature_id == FEATURE_BUFFER)
     );
+}
+
+#[test]
+fn baseline_coverage_lists_built_in_widget_families() {
+    let rows = crate::ratatui_integration::baseline_ratatui_coverage_rows();
+    let outcome = crate::ratatui_integration::validate_ratatui_coverage(&rows);
+
+    assert!(outcome.is_valid(), "issues: {:?}", outcome.issues);
+    for feature_id in BUILTIN_FEATURE_IDS {
+        let row = outcome
+            .rows
+            .iter()
+            .find(|row| row.feature_id == feature_id)
+            .expect("built-in family row is present");
+        assert!(!row.evidence.is_empty());
+        assert!(row.status == STATUS_SHOWCASE_ONLY || row.status == STATUS_PASS_THROUGH);
+    }
 }
 
 #[test]
