@@ -6,7 +6,7 @@ pub struct SidebarProps {
     #[props(default = "250px".to_string())]
     pub width: String,
     #[props(default = false)]
-    pub collapsed: bool,
+    pub is_collapsed: bool,
     #[props(default)]
     pub class: String,
     pub children: Element,
@@ -14,8 +14,12 @@ pub struct SidebarProps {
 
 #[component]
 pub fn Sidebar(props: SidebarProps) -> Element {
-    let collapsed = if props.collapsed { "met-sidebar-collapsed" } else { "" };
-    let w = if props.collapsed {
+    let collapsed = if props.is_collapsed {
+        "met-sidebar-collapsed"
+    } else {
+        ""
+    };
+    let w = if props.is_collapsed {
         "0px".to_string()
     } else {
         props.width.clone()

@@ -19,7 +19,7 @@ pub struct StackProps {
 /// Vertical stack layout.
 #[component]
 pub fn VStack(props: StackProps) -> Element {
-    let class = stack_classes(VSTACK_CLASS, &props.class);
+    let class = stack_classes(StackClassParts::new(VSTACK_CLASS, &props.class));
 
     rsx! {
         div {
@@ -34,7 +34,7 @@ pub fn VStack(props: StackProps) -> Element {
 /// Horizontal stack layout.
 #[component]
 pub fn HStack(props: StackProps) -> Element {
-    let class = stack_classes(HSTACK_CLASS, &props.class);
+    let class = stack_classes(StackClassParts::new(HSTACK_CLASS, &props.class));
 
     rsx! {
         div {
@@ -46,8 +46,22 @@ pub fn HStack(props: StackProps) -> Element {
     }
 }
 
-fn stack_classes(base_class: &'static str, extra_class: &str) -> String {
-    join_classes(&[base_class, extra_class])
+struct StackClassParts<'a> {
+    base_class: &'static str,
+    extra_class: &'a str,
+}
+
+impl<'a> StackClassParts<'a> {
+    const fn new(base_class: &'static str, extra_class: &'a str) -> Self {
+        Self {
+            base_class,
+            extra_class,
+        }
+    }
+}
+
+fn stack_classes(parts: StackClassParts<'_>) -> String {
+    join_classes(&[parts.base_class, parts.extra_class])
 }
 
 fn join_classes(classes: &[&str]) -> String {
@@ -62,11 +76,11 @@ mod tests {
 
     #[test]
     fn stack_classes_append_extra_class() {
-        assert_eq!(stack_classes(VSTACK_CLASS, EXTRA_CLASS), "met-vstack consumer-stack");
+        assert_eq!(stack_classes(StackClassParts::new(VSTACK_CLASS, EXTRA_CLASS)), "met-vstack consumer-stack");
     }
 
     #[test]
     fn stack_classes_omit_empty_extra_class() {
-        assert_eq!(stack_classes(HSTACK_CLASS, ""), "met-hstack");
+        assert_eq!(stack_classes(StackClassParts::new(HSTACK_CLASS, "")), "met-hstack");
     }
 }
