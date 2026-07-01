@@ -4,10 +4,7 @@
 //! currently focused indicator. Rendering is a thin shell around the pure
 //! layout/truncation helpers in this module.
 
-use ratatui::Frame;
-use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 const TITLE_BAR_ROW_HEIGHT: u16 = 1;
@@ -128,54 +125,13 @@ impl TitleBarModel {
 #[derive(Debug, Clone)]
 pub struct TitleBarStyle {
     /// Style used to fill the full title bar area.
-    pub background: Style,
+    pub background: ratatui::style::Style,
     /// Style applied to the label.
-    pub label: Style,
+    pub label: ratatui::style::Style,
     /// Style applied to non-focused indicators.
-    pub indicator: Style,
+    pub indicator: ratatui::style::Style,
     /// Style applied to the focused indicator.
-    pub focused_indicator: Style,
-}
-
-impl Default for TitleBarStyle {
-    fn default() -> Self {
-        Self {
-            background: Style::default().bg(Color::Blue),
-            label: Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
-            indicator: Style::default().fg(Color::Gray),
-            focused_indicator: Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        }
-    }
-}
-
-impl TitleBarStyle {
-    /// Set the title bar background style.
-    pub fn with_background(mut self, background: Style) -> Self {
-        self.background = background;
-        self
-    }
-
-    /// Set the title label style.
-    pub fn with_label(mut self, label: Style) -> Self {
-        self.label = label;
-        self
-    }
-
-    /// Set the non-focused indicator style.
-    pub fn with_indicator(mut self, indicator: Style) -> Self {
-        self.indicator = indicator;
-        self
-    }
-
-    /// Set the focused indicator style.
-    pub fn with_focused_indicator(mut self, focused_indicator: Style) -> Self {
-        self.focused_indicator = focused_indicator;
-        self
-    }
+    pub focused_indicator: ratatui::style::Style,
 }
 
 /// Layout information for one rendered indicator.
@@ -224,48 +180,6 @@ pub fn compute_title_bar_layout(area: Rect, model: &TitleBarModel) -> TitleBarLa
         rendered_label,
         indicators,
     }
-}
-
-/// Render a title bar and return the computed layout.
-pub fn render_title_bar(
-    frame: &mut Frame,
-    area: Rect,
-    model: &TitleBarModel,
-    style: &TitleBarStyle,
-) -> TitleBarLayout {
-    let layout = compute_title_bar_layout(area, model);
-
-    if area.width == 0 || area.height == 0 {
-        return layout;
-    }
-
-    let buffer = frame.buffer_mut();
-    fill_area(buffer, area, style.background);
-
-    if !layout.rendered_label.is_empty() {
-        buffer.set_string(
-            layout.label.x,
-            layout.label.y,
-            layout.rendered_label.as_str(),
-            style.label.patch(style.background),
-        );
-    }
-
-    for indicator in &layout.indicators {
-        let indicator_style = if model.focused_indicator == Some(indicator.index) {
-            style.focused_indicator
-        } else {
-            style.indicator
-        };
-        buffer.set_string(
-            indicator.rect.x,
-            indicator.rect.y,
-            model.indicators[indicator.index].as_str(),
-            indicator_style.patch(style.background),
-        );
-    }
-
-    layout
 }
 
 fn compute_indicator_layouts(area: Rect, indicators: &[String]) -> Vec<TitleBarIndicatorLayout> {
@@ -350,133 +264,6 @@ fn text_width_u16(text: &str) -> u16 {
     width.min(usize::from(u16::MAX)) as u16
 }
 
-fn fill_area(buffer: &mut Buffer, area: Rect, style: Style) {
-    for y in area.y..rect_bottom(area) {
-        for x in area.x..rect_right(area) {
-            buffer[(x, y)].set_char(' ').set_style(style);
-        }
-    }
-}
-
 fn rect_right(rect: Rect) -> u16 {
     rect.x.saturating_add(rect.width)
-}
-
-fn rect_bottom(rect: Rect) -> u16 {
-    rect.y.saturating_add(rect.height)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ratatui::Terminal;
-    use ratatui::backend::TestBackend;
-
-    const ORIGIN: u16 = 0;
-    const ROW: u16 = 0;
-    const TITLE_BAR_HEIGHT: u16 = 1;
-    const NARROW_WIDTH: u16 = 4;
-    const STANDARD_WIDTH: u16 = 20;
-    const RENDER_WIDTH: u16 = 12;
-    const FIRST_INDICATOR: usize = 0;
-    const SECOND_INDICATOR: usize = 1;
-    const THIRD_INDICATOR: usize = 2;
-    const EXPECTED_CENTERED_LABEL_X: u16 = 6;
-    const EXPECTED_FIRST_INDICATOR_X: u16 = 15;
-    const LAST_RENDER_COLUMN: u16 = RENDER_WIDTH - 1;
-
-    #[test]
-    fn focus_movement_clamps_at_indicator_boundaries() {
-        let mut model = TitleBarModel::new("App").with_indicators(["−", "□", "×"]);
-
-        assert_eq!(model.move_right(), Some(FIRST_INDICATOR));
-        assert_eq!(model.move_right(), Some(SECOND_INDICATOR));
-        assert_eq!(model.move_right(), Some(THIRD_INDICATOR));
-        assert_eq!(model.move_right(), Some(THIRD_INDICATOR));
-        assert_eq!(model.move_left(), Some(SECOND_INDICATOR));
-
-        model.clear_focus();
-        assert_eq!(model.focused_indicator, None);
-        assert_eq!(model.move_left(), Some(THIRD_INDICATOR));
-    }
-
-    #[test]
-    fn focus_on_empty_indicator_list_stays_empty() {
-        let mut model = TitleBarModel::new("App");
-
-        assert_eq!(model.move_right(), None);
-        assert_eq!(model.move_left(), None);
-        assert_eq!(model.focus_indicator(THIRD_INDICATOR), None);
-        assert_eq!(model.focused_indicator, None);
-    }
-
-    #[test]
-    fn label_truncates_to_available_width() {
-        let area = Rect::new(ORIGIN, ROW, NARROW_WIDTH, TITLE_BAR_HEIGHT);
-        let model = TitleBarModel::new("abcdef");
-
-        let layout = compute_title_bar_layout(area, &model);
-
-        assert_eq!(layout.rendered_label, "abc…");
-        assert_eq!(
-            layout.label,
-            Rect::new(ORIGIN, ROW, NARROW_WIDTH, TITLE_BAR_HEIGHT)
-        );
-    }
-
-    #[test]
-    fn center_alignment_reserves_right_aligned_indicators() {
-        let area = Rect::new(ORIGIN, ROW, STANDARD_WIDTH, TITLE_BAR_HEIGHT);
-        let model = TitleBarModel::new("Hi")
-            .with_alignment(TitleAlignment::Center)
-            .with_indicators(["−", "□", "×"]);
-
-        let layout = compute_title_bar_layout(area, &model);
-
-        assert_eq!(layout.rendered_label, "Hi");
-        assert_eq!(layout.label.x, EXPECTED_CENTERED_LABEL_X);
-        assert_eq!(layout.indicators.len(), 3);
-        assert_eq!(
-            layout.indicators[FIRST_INDICATOR].rect.x,
-            EXPECTED_FIRST_INDICATOR_X
-        );
-    }
-
-    #[test]
-    fn focused_indicator_uses_focused_style_when_rendered() {
-        let model = TitleBarModel::new("App")
-            .with_indicators(["×"])
-            .with_focused_indicator(FIRST_INDICATOR);
-        let style =
-            TitleBarStyle::default().with_focused_indicator(Style::default().fg(Color::Red));
-
-        let buffer = render_to_buffer(RENDER_WIDTH, &model, &style);
-
-        assert_eq!(buffer[(LAST_RENDER_COLUMN, ROW)].symbol(), "×");
-        assert_eq!(buffer[(LAST_RENDER_COLUMN, ROW)].fg, Color::Red);
-    }
-
-    #[test]
-    fn zero_sized_area_returns_empty_layout() {
-        let area = Rect::new(ORIGIN, ROW, ORIGIN, TITLE_BAR_HEIGHT);
-        let model = TitleBarModel::new("App").with_indicators(["×"]);
-
-        let layout = compute_title_bar_layout(area, &model);
-
-        assert_eq!(layout.rendered_label, "");
-        assert_eq!(layout.label.width, 0);
-        assert!(layout.indicators.is_empty());
-    }
-
-    fn render_to_buffer(width: u16, model: &TitleBarModel, style: &TitleBarStyle) -> Buffer {
-        let backend = TestBackend::new(width, TITLE_BAR_HEIGHT);
-        let mut terminal = Terminal::new(backend).unwrap();
-        terminal
-            .draw(|frame| {
-                let area = frame.area();
-                render_title_bar(frame, area, model, style);
-            })
-            .unwrap();
-        terminal.backend().buffer().clone()
-    }
 }

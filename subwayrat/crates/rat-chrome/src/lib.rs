@@ -69,6 +69,7 @@
 pub mod breadcrumb;
 pub mod context_menu;
 pub mod dialog;
+mod heading;
 pub mod menu_bar;
 pub mod menu_item;
 pub mod overlay;
@@ -79,7 +80,13 @@ pub mod status_bar {
         StatusBar, StatusBarLayout, compute_status_bar_layout, render_status_bar,
     };
 }
-pub mod title_bar;
+pub mod title_bar {
+    pub use crate::heading::{
+        TitleAlignment, TitleBarIndicatorLayout, TitleBarLayout, TitleBarModel, TitleBarStyle,
+        compute_title_bar_layout,
+    };
+    pub use crate::render_title_bar;
+}
 pub mod toolbar;
 pub mod tooltip;
 
@@ -94,6 +101,10 @@ pub use context_menu::{
 pub use dialog::{
     DialogLayout, DialogModel, DialogSize, DialogStyle, compute_dialog_layout, render_dialog_frame,
 };
+pub use heading::{
+    TitleAlignment, TitleBarIndicatorLayout, TitleBarLayout, TitleBarModel, TitleBarStyle,
+    compute_title_bar_layout,
+};
 pub use menu_bar::{
     DropdownLayout, DropdownRowLayout, DropdownStyle, MenuBarLayout, MenuBarModel, MenuBarStyle,
     MenuLabelLayout, compute_dropdown_layout, compute_dropdown_width, compute_menu_bar_layout,
@@ -106,10 +117,6 @@ pub use split_pane::{
     DividerPos, SplitOrientation, SplitPaneModel, SplitPaneStyle, SplitRegions,
     compute_split_regions, render_split_pane,
 };
-pub use title_bar::{
-    TitleAlignment, TitleBarIndicatorLayout, TitleBarLayout, TitleBarModel, TitleBarStyle,
-    compute_title_bar_layout, render_title_bar,
-};
 pub use toolbar::{
     ToolbarActivation, ToolbarItem, ToolbarItemLayout, ToolbarLayout, ToolbarModel,
     ToolbarOrientation, ToolbarStyle, render_toolbar,
@@ -118,6 +125,129 @@ pub use tooltip::{
     Tooltip, TooltipAnchor, TooltipBorder, TooltipLayout, TooltipStyle, compute_tooltip_layout,
     render_tooltip,
 };
+
+impl Default for TitleBarStyle {
+    fn default() -> Self {
+        Self {
+            background: ratatui::style::Style::new().bg(ratatui::style::Color::Blue),
+            label: ratatui::style::Style::new()
+                .fg(ratatui::style::Color::White)
+                .add_modifier(ratatui::style::Modifier::BOLD),
+            indicator: ratatui::style::Style::new().fg(ratatui::style::Color::Gray),
+            focused_indicator: ratatui::style::Style::new()
+                .fg(ratatui::style::Color::Yellow)
+                .add_modifier(ratatui::style::Modifier::BOLD),
+        }
+    }
+}
+
+impl TitleBarStyle {
+    /// Set the title bar background style.
+    pub fn with_background(mut self, background: ratatui::style::Style) -> Self {
+        self.background = background;
+        self
+    }
+
+    /// Set the title label style.
+    pub fn with_label(mut self, label: ratatui::style::Style) -> Self {
+        self.label = label;
+        self
+    }
+
+    /// Set the non-focused indicator style.
+    pub fn with_indicator(mut self, indicator: ratatui::style::Style) -> Self {
+        self.indicator = indicator;
+        self
+    }
+
+    /// Set the focused indicator style.
+    pub fn with_focused_indicator(mut self, focused_indicator: ratatui::style::Style) -> Self {
+        self.focused_indicator = focused_indicator;
+        self
+    }
+}
+
+/// Render a title bar and return the computed layout.
+pub fn render_title_bar(
+    frame: &mut ratatui::Frame,
+    area: ratatui::layout::Rect,
+    model: &TitleBarModel,
+    style: &TitleBarStyle,
+) -> TitleBarLayout {
+    let layout = compute_title_bar_layout(area, model);
+    if area.width == 0 || area.height == 0 {
+        return layout;
+    }
+
+    let buffer = frame.buffer_mut();
+    fill_title_area(buffer, area, style.background);
+    paint_title_label(buffer, &layout, style);
+    paint_title_indicators(buffer, model, &layout, style);
+    layout
+}
+
+fn fill_title_area(
+    buffer: &mut ratatui::buffer::Buffer,
+    area: ratatui::layout::Rect,
+    style: ratatui::style::Style,
+) {
+    for y in area.y..title_bar_bottom(area) {
+        for x in area.x..title_bar_right(area) {
+            buffer[(x, y)].set_char(' ').set_style(style);
+        }
+    }
+}
+
+fn paint_title_label(
+    buffer: &mut ratatui::buffer::Buffer,
+    layout: &TitleBarLayout,
+    style: &TitleBarStyle,
+) {
+    if layout.rendered_label.is_empty() {
+        return;
+    }
+    buffer.set_string(
+        layout.label.x,
+        layout.label.y,
+        layout.rendered_label.as_str(),
+        style.label.patch(style.background),
+    );
+}
+
+fn paint_title_indicators(
+    buffer: &mut ratatui::buffer::Buffer,
+    model: &TitleBarModel,
+    layout: &TitleBarLayout,
+    style: &TitleBarStyle,
+) {
+    for indicator in &layout.indicators {
+        buffer.set_string(
+            indicator.rect.x,
+            indicator.rect.y,
+            model.indicators[indicator.index].as_str(),
+            title_indicator_style(model, indicator.index, style).patch(style.background),
+        );
+    }
+}
+
+fn title_indicator_style(
+    model: &TitleBarModel,
+    index: usize,
+    style: &TitleBarStyle,
+) -> ratatui::style::Style {
+    if model.focused_indicator == Some(index) {
+        return style.focused_indicator;
+    }
+    style.indicator
+}
+
+fn title_bar_right(rect: ratatui::layout::Rect) -> u16 {
+    rect.x.saturating_add(rect.width)
+}
+
+fn title_bar_bottom(rect: ratatui::layout::Rect) -> u16 {
+    rect.y.saturating_add(rect.height)
+}
 
 /// Compute the overlay layout for a viewport without rendering it.
 pub fn compute_overlay_layout(
