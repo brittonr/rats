@@ -10,12 +10,12 @@ fn evidence_names_web_shell_widgets_and_unsupported_paths() {
     assert!(
         evidence
             .rendered_widget_ids
-            .contains(&WIDGET_SPINNER.to_string())
+            .contains(&"chrome.shell".to_string())
     );
     assert!(
         evidence
             .rendered_widget_ids
-            .contains(&WIDGET_PROGRESS.to_string())
+            .contains(&"theme.tokens".to_string())
     );
     assert!(
         evidence
@@ -142,6 +142,24 @@ fn selected_widget_rejects_out_of_range_index() {
     };
 
     assert_eq!(selected_widget_id(&model, &state), None);
+    assert_eq!(selected_fixture_row(&model, &state), None);
+}
+
+#[test]
+fn default_model_uses_shared_fixture_navigation() {
+    let model = default_model();
+    let state = WebShowcaseState::default();
+    let selected = selected_fixture_row(&model, &state).expect("shared fixture row is selected");
+
+    assert!(model.widget_ids.contains(&"chrome.shell".to_string()));
+    assert_eq!(selected.fixture_id, "chrome.shell");
+    assert_eq!(selected.label, "Chrome shell");
+    assert!(
+        selected
+            .evidence_text
+            .contains("docs/subwayrat-web-renderer.md")
+    );
+    assert!(selected.launch_context.contains("trunk serve"));
 }
 
 #[test]
@@ -157,5 +175,6 @@ fn render_smoke_names_ratzilla_shell() {
     let rendered = format!("{:?}", terminal.backend().buffer());
 
     assert!(rendered.contains("Ratzilla"));
-    assert!(rendered.contains(WIDGET_SPINNER));
+    assert!(rendered.contains("chrome.shell"));
+    assert!(rendered.contains("Chrome shell"));
 }

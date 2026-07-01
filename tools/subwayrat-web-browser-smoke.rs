@@ -6,8 +6,8 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -78,8 +78,9 @@ const RUNTIME_ERROR_PATTERNS: &[&str] = &[
 const REQUIRED_RENDERED_LABELS: &[&str] = &[
     "Subwayrat Ratzilla web showcase",
     "fixtures",
-    "spinner.basic",
-    "loading Subwayrat cells",
+    "chrome.shell",
+    "Chrome shell",
+    "docs/subwayrat-web-renderer.md",
     "web input",
     "last action=none",
 ];
@@ -846,7 +847,11 @@ mod tests {
 
         assert_eq!(
             missing_required_labels(rendered),
-            vec!["spinner.basic", "loading Subwayrat cells"]
+            vec![
+                "chrome.shell",
+                "Chrome shell",
+                "docs/subwayrat-web-renderer.md"
+            ]
         );
     }
 
@@ -871,18 +876,22 @@ mod tests {
         let complete_dom = format!("<body {INTERACTION_DONE_MARKER}></body>");
         let missing_done = "<body></body>";
 
-        assert!(validate_interaction_output(
-            InteractionScenario::Enter,
-            missing_done,
-            ACTION_ACTIVATE_LABEL
-        )
-        .is_err());
-        assert!(validate_interaction_output(
-            InteractionScenario::Escape,
-            &complete_dom,
-            ACTION_ACTIVATE_LABEL
-        )
-        .is_err());
+        assert!(
+            validate_interaction_output(
+                InteractionScenario::Enter,
+                missing_done,
+                ACTION_ACTIVATE_LABEL
+            )
+            .is_err()
+        );
+        assert!(
+            validate_interaction_output(
+                InteractionScenario::Escape,
+                &complete_dom,
+                ACTION_ACTIVATE_LABEL
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -919,9 +928,11 @@ mod tests {
             SmokeMode::Interaction(InteractionScenario::Enter),
         );
 
-        assert!(String::from_utf8(injected)
-            .expect("injected html is utf8")
-            .contains("dispatchKeyboard(grid, 'Enter', 'Enter')"));
+        assert!(
+            String::from_utf8(injected)
+                .expect("injected html is utf8")
+                .contains("dispatchKeyboard(grid, 'Enter', 'Enter')")
+        );
         assert_eq!(unchanged, js);
     }
 

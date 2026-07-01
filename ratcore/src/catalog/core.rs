@@ -14,6 +14,8 @@ const SUPPORTED_FAMILIES: &[&str] = &[
     "tree",
 ];
 
+mod web;
+pub use web::*;
 mod metrics;
 mod showcase;
 pub use showcase::{

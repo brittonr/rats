@@ -71,6 +71,8 @@ cargo run -p rat-showcase
 cargo run -p rat-showcase -- --export-typst showcase.typ
 ```
 
+Discover browser showcase entrypoints, fixture coverage, launch commands, and evidence status in `docs/browser-showcase-portal.md`.
+
 Serve the Subwayrat Ratzilla web showcase manually with Trunk:
 
 ```bash

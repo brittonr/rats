@@ -7,6 +7,10 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
 use ratcore::pointer_input_routing::PointerModifiers;
+use ratcore::showcase_fixtures::{
+    BrowserFixtureNavigationRow, browser_fixture_navigation_rows, built_in_browser_showcase_index,
+    built_in_fixtures,
+};
 use ratcore::subwayrat_web_renderer::{
     SubwayratWebRendererEvidence, WebInputOutcome, WebRendererCheck, WebRendererCheckKind,
     WebRendererCheckStatus, build_ratzilla_web_showcase_shell,
@@ -18,6 +22,8 @@ const ASSET_ENTRYPOINT: &str = "index.html";
 const WIDGET_SPINNER: &str = "spinner.basic";
 const WIDGET_PROGRESS: &str = "progress.playback";
 const WIDGET_CHROME: &str = "chrome.status_bar";
+const PACKAGE_RAT_RATZILLA: &str = "rat-ratzilla";
+const NO_EVIDENCE_TEXT: &str = "no browser catalog evidence";
 const UNSUPPORTED_RAW_MODE: &str =
     "rat-showcase.native.raw-mode: requires crossterm terminal process I/O";
 const UNSUPPORTED_NODEGRAPH: &str =
@@ -45,6 +51,7 @@ const RENDER_HEIGHT: u16 = 18;
 pub struct WebShowcaseModel {
     pub title: String,
     pub widget_ids: Vec<String>,
+    pub fixture_rows: Vec<BrowserFixtureNavigationRow>,
     pub unsupported_native_paths: Vec<String>,
     pub asset_entrypoint: String,
 }
@@ -69,13 +76,12 @@ impl Default for WebShowcaseState {
 }
 
 pub fn default_model() -> WebShowcaseModel {
+    let fixture_rows = ratzilla_browser_fixture_rows();
+    let widget_ids = browser_catalog_widget_ids(&fixture_rows);
     WebShowcaseModel {
         title: TITLE.to_string(),
-        widget_ids: vec![
-            WIDGET_SPINNER.to_string(),
-            WIDGET_PROGRESS.to_string(),
-            WIDGET_CHROME.to_string(),
-        ],
+        widget_ids,
+        fixture_rows,
         unsupported_native_paths: vec![
             UNSUPPORTED_RAW_MODE.to_string(),
             UNSUPPORTED_NODEGRAPH.to_string(),
@@ -123,6 +129,13 @@ pub fn selected_widget_id<'a>(
         .map(std::string::String::as_str)
 }
 
+pub fn selected_fixture_row<'a>(
+    model: &'a WebShowcaseModel,
+    state: &WebShowcaseState,
+) -> Option<&'a BrowserFixtureNavigationRow> {
+    model.fixture_rows.get(state.selected_widget)
+}
+
 pub fn render(frame: &mut Frame<'_>, model: &WebShowcaseModel, state: &WebShowcaseState) {
     let area = frame.area();
     if area.width == 0 || area.height == 0 {
@@ -137,6 +150,33 @@ pub fn render(frame: &mut Frame<'_>, model: &WebShowcaseModel, state: &WebShowca
     render_header(frame, rows[0], model);
     render_body(frame, rows[1], model, state);
     render_footer(frame, rows[2], state);
+}
+
+fn ratzilla_browser_fixture_rows() -> Vec<BrowserFixtureNavigationRow> {
+    let index = built_in_browser_showcase_index();
+    index
+        .entries
+        .iter()
+        .find(|entry| entry.package_name == PACKAGE_RAT_RATZILLA)
+        .map_or_else(Vec::new, |entry| {
+            let navigation = browser_fixture_navigation_rows(entry, &built_in_fixtures());
+            navigation.rows
+        })
+}
+
+fn browser_catalog_widget_ids(fixture_rows: &[BrowserFixtureNavigationRow]) -> Vec<String> {
+    if fixture_rows.is_empty() {
+        vec![
+            WIDGET_SPINNER.to_string(),
+            WIDGET_PROGRESS.to_string(),
+            WIDGET_CHROME.to_string(),
+        ]
+    } else {
+        fixture_rows
+            .iter()
+            .map(|row| row.fixture_id.clone())
+            .collect()
+    }
 }
 
 fn checks() -> Vec<WebRendererCheck> {
@@ -228,7 +268,15 @@ fn render_widget_list(
             } else {
                 " "
             };
-            ListItem::new(format!("{prefix} {widget_id}"))
+            let label = model
+                .fixture_rows
+                .get(index)
+                .map_or(widget_id.as_str(), |row| row.label.as_str());
+            let status = model
+                .fixture_rows
+                .get(index)
+                .map_or("local", |row| row.support_status.as_str());
+            ListItem::new(format!("{prefix} {widget_id} — {label} ({status})"))
         })
         .collect::<Vec<_>>();
     frame.render_widget(
@@ -243,6 +291,10 @@ fn render_selected_widget(
     model: &WebShowcaseModel,
     state: &WebShowcaseState,
 ) {
+    if let Some(row) = selected_fixture_row(model, state) {
+        render_shared_fixture_context(frame, area, row);
+        return;
+    }
     match selected_widget_id(model, state) {
         Some(WIDGET_SPINNER) => render_spinner(frame, area),
         Some(WIDGET_PROGRESS) => render_progress(frame, area),
@@ -253,6 +305,31 @@ fn render_selected_widget(
         ),
         None => frame.render_widget(Paragraph::new("no selected fixture"), area),
     }
+}
+
+fn render_shared_fixture_context(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    row: &BrowserFixtureNavigationRow,
+) {
+    let evidence = if row.evidence_text.is_empty() {
+        NO_EVIDENCE_TEXT
+    } else {
+        row.evidence_text.as_str()
+    };
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::from(format!("fixture={} label={}", row.fixture_id, row.label)),
+            Line::from(format!(
+                "renderer={} status={}",
+                row.renderer_label, row.support_status
+            )),
+            Line::from(format!("evidence={evidence}")),
+            Line::from(format!("launch={}", row.launch_context)),
+        ])
+        .block(Block::bordered().title(row.fixture_id.as_str())),
+        area,
+    );
 }
 
 fn render_spinner(frame: &mut Frame<'_>, area: Rect) {
