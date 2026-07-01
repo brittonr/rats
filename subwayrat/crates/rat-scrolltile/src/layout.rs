@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use ratatui::layout::Rect;
+pub type Rect = ratatui_core::layout::Rect;
 
 use crate::strip::Strip;
 use crate::types::{Axis, SizeConstraint, WindowId};

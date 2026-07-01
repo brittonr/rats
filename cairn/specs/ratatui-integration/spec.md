@@ -95,3 +95,18 @@ r[ratatui_integration.builtin_widget_coverage.validation]
 - GIVEN empty datasets, invalid chart ranges, tiny render areas, missing labels, unsupported widget features, or built-ins that should remain pass-through only
 - WHEN showcase or wrapper validation runs
 - THEN the system renders a safe fallback, records an unsupported reason, or emits a deterministic diagnostic without panicking or mutating application-owned state.
+
+### Requirement: Ratatui core dependency boundary
+r[ratatui_integration.core_dependency_boundary] The system MUST classify Subwayrat crates that use Ratatui by dependency role and SHOULD depend on `ratatui-core` or `ratatui-widgets` instead of top-level `ratatui` whenever the crate only needs renderer-neutral widget traits, buffers, layout, style, text, symbols, or built-in widget implementations.
+
+#### Scenario: Reusable crate uses the narrowest Ratatui dependency
+r[ratatui_integration.core_dependency_boundary.scenario]
+- GIVEN a reusable Subwayrat widget crate only renders to buffers and uses layout, style, text, or built-in widgets without terminal lifecycle or backend APIs
+- WHEN its dependency boundary is audited and migrated
+- THEN it uses the narrowest Ratatui crate that preserves behavior, keeps public APIs stable, and compiles in native and web-consumed validation profiles.
+
+#### Scenario: Backend feature leakage is rejected
+r[ratatui_integration.core_dependency_boundary.validation]
+- GIVEN a reusable crate accidentally enables a terminal backend feature, reads terminal state, calls initialization helpers, or imports app-shell event APIs
+- WHEN dependency-direction validation runs
+- THEN the crate is reported as a backend leak unless it is explicitly classified as an app shell or backend adapter with supporting evidence.

@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 
 use proptest::prelude::*;
-use ratatui::layout::Rect;
+use ratatui_core::layout::Rect;
 
 use rat_scrolltile::{Axis, SizeConstraint, Strip, StripConfig, WindowId, compute_layout, nav};
 
