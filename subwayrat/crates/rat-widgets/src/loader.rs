@@ -84,9 +84,13 @@ impl<'a> Loader<'a> {
         state: &SpinnerState,
         style: LoaderStyle,
     ) {
-        let spinner = state.current_frame(&self.spinner);
-        let line = self.render_line(spinner, style);
+        let line = self.line_for_state(state, style);
         frame.render_widget(Paragraph::new(line), area);
+    }
+
+    fn line_for_state(&self, state: &SpinnerState, style: LoaderStyle) -> Line<'a> {
+        let spinner = state.current_frame(&self.spinner);
+        self.render_line(spinner, style)
     }
 
     fn render_line(&self, spinner: &str, style: LoaderStyle) -> Line<'a> {
@@ -107,6 +111,19 @@ impl<'a> Loader<'a> {
             }
             None => Line::from(spinner_span),
         }
+    }
+}
+
+impl ratatui::widgets::StatefulWidget for &Loader<'_> {
+    type State = SpinnerState;
+
+    fn render(self, area: Rect, buf: &mut ratatui::buffer::Buffer, state: &mut Self::State) {
+        let style = self
+            .style
+            .clone()
+            .unwrap_or_else(|| LoaderStyle::themed(&WidgetTheme::default()));
+        let line = self.line_for_state(state, style);
+        ratatui::widgets::Widget::render(Paragraph::new(line), area, buf);
     }
 }
 
@@ -189,16 +206,62 @@ mod tests {
     }
 
     #[test]
+    fn reference_stateful_widget_renders_repeatedly() {
+        let loader = Loader::new("Load");
+        let area = Rect::new(BUFFER_X, BUFFER_Y, BUFFER_WIDTH, BUFFER_HEIGHT);
+        let mut first = ratatui::buffer::Buffer::empty(area);
+        let mut second = ratatui::buffer::Buffer::empty(area);
+        let mut state = SpinnerState::new();
+
+        ratatui::widgets::StatefulWidget::render(&loader, area, &mut first, &mut state);
+        ratatui::widgets::StatefulWidget::render(&loader, area, &mut second, &mut state);
+
+        assert_eq!(first, second);
+        assert_eq!(
+            first
+                .cell(Position::new(BUFFER_X, BUFFER_Y))
+                .unwrap()
+                .symbol(),
+            "⠋"
+        );
+    }
+
+    #[test]
+    fn reference_stateful_widget_noops_on_zero_area() {
+        let loader = Loader::new("Loading").with_spinner(SpinnerSpec::bounce());
+        let area = Rect::new(BUFFER_X, BUFFER_Y, ZERO_WIDTH, ZERO_HEIGHT);
+        let mut buffer = ratatui::buffer::Buffer::empty(area);
+        let mut state = SpinnerState::new();
+
+        ratatui::widgets::StatefulWidget::render(&loader, area, &mut buffer, &mut state);
+
+        assert!(buffer.content().is_empty());
+    }
+
+    #[test]
     fn render_does_not_panic_on_tiny_area() {
-        let backend = TestBackend::new(1, 1);
+        let backend = TestBackend::new(TINY_WIDTH, TINY_HEIGHT);
         let mut terminal = Terminal::new(backend).unwrap();
         let loader = Loader::new("Loading").with_spinner(SpinnerSpec::bounce());
         let state = SpinnerState::new();
 
         terminal
             .draw(|frame| {
-                loader.render(frame, Rect::new(0, 0, 1, 1), &state);
+                loader.render(
+                    frame,
+                    Rect::new(BUFFER_X, BUFFER_Y, TINY_WIDTH, TINY_HEIGHT),
+                    &state,
+                );
             })
             .unwrap();
     }
+
+    const BUFFER_X: u16 = 0;
+    const BUFFER_Y: u16 = 0;
+    const BUFFER_WIDTH: u16 = 12;
+    const BUFFER_HEIGHT: u16 = 1;
+    const TINY_WIDTH: u16 = 1;
+    const TINY_HEIGHT: u16 = 1;
+    const ZERO_WIDTH: u16 = 0;
+    const ZERO_HEIGHT: u16 = 0;
 }
