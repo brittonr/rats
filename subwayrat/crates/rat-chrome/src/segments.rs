@@ -170,7 +170,7 @@ mod tests {
     const BACKGROUND_CHECK_X: u16 = 5;
 
     #[test]
-    fn lays_out_three_segments_without_overlap() {
+    fn lays_out_three_regions_without_overlap() {
         let status = StatusBar::new()
             .with_left(vec![Span::raw("L")])
             .with_center(vec![Span::raw("C")])
@@ -206,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn renders_three_segments() {
+    fn renders_three_regions() {
         let status = StatusBar::new()
             .with_left(vec![Span::raw("L")])
             .with_center(vec![Span::raw("C")])
@@ -220,7 +220,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_segments_still_fill_background() {
+    fn empty_regions_still_fill_background() {
         let status = StatusBar::new().with_background(Style::default().bg(Color::Blue));
 
         let buffer = render_to_buffer(STANDARD_WIDTH, &status);
