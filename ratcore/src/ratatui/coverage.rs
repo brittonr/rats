@@ -4,6 +4,9 @@
 //! and validation returns deterministic diagnostics without reading files or
 //! renderer state.
 
+#[path = "coverage/baseline.rs"]
+mod baseline;
+
 const STATUS_PASS_THROUGH: &str = "pass-through";
 const STATUS_WRAPPED: &str = "wrapped";
 const STATUS_SHOWCASE_ONLY: &str = "showcase-only";
@@ -157,125 +160,7 @@ impl CoverageReport {
 /// Returns the checked-in baseline `Ratatui` API-family coverage rows.
 #[must_use]
 pub fn baseline_ratatui_coverage_rows() -> Vec<CoverageRow> {
-    let mut rows = Vec::with_capacity(BASELINE_ROW_COUNT);
-    rows.push(
-        CoverageRow::new(
-            "ratatui.buffer",
-            "Buffer, Cell, and area drawing contracts",
-            "Subwayrat widget crates",
-            STATUS_PASS_THROUGH,
-            "Keep buffer use renderer-owned and avoid moving buffers into Ratcore.",
-        )
-        .with_related_surface("Ratcore keeps only renderer-neutral projections.")
-        .with_evidence("subwayrat/crates/rat-widgets")
-        .with_evidence("docs/renderer-parity-matrix.md"),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.layout",
-            "Rect, Layout, Constraint, Flex, Margin, Position, and Size",
-            "rat-showcase and Subwayrat widget crates",
-            STATUS_PASS_THROUGH,
-            "Add primitive examples before extracting new shared geometry helpers.",
-        )
-        .with_related_surface("Ratcore may own pure geometry helpers only when renderer-free.")
-        .with_evidence("docs/renderer-parity-matrix.md")
-        .with_evidence("subwayrat/crates/rat-showcase/src/main.rs"),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.style-text-symbols",
-            "Style, Color, Text, Line, Span, Masked, and symbol sets",
-            "rat-showcase and theme docs",
-            STATUS_PASS_THROUGH,
-            "Publish primitive coverage rows for edge cases and fallback decisions.",
-        )
-        .with_related_surface(
-            "Theme token projection stays in Ratcore; Ratatui styling stays TUI-owned.",
-        )
-        .with_evidence("docs/theme-token-previews.md")
-        .with_evidence("subwayrat/crates/rat-showcase/src/main.rs"),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.custom-widgets",
-            "Widget and StatefulWidget implementations owned by Subwayrat",
-            "Subwayrat widget crates",
-            STATUS_WRAPPED,
-            "Adopt reference-based widget impls where state ownership permits it.",
-        )
-        .with_related_surface("Compatibility render methods remain imperative shells.")
-        .with_evidence("subwayrat/crates/rat-widgets")
-        .with_evidence("subwayrat/crates/rat-chrome"),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.builtin-widgets",
-            "Charts, gauges, canvas, calendar, scrollbars, logo, mascot, and decorations",
-            "rat-showcase",
-            STATUS_NEEDS_EVIDENCE,
-            "Add built-in showcase evidence and edge-state decisions.",
-        )
-        .with_related_surface("Built-ins stay pass-through unless Rats adds value-added state."),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.terminal-lifecycle",
-            "Terminal init, restore, draw loop, resize, and cleanup helpers",
-            "rat-showcase app shell",
-            STATUS_RENDERER_OWNED,
-            "Evaluate current Ratatui lifecycle helpers before changing terminal setup.",
-        )
-        .with_related_surface("Ratcore never owns terminal lifecycle or backend handles.")
-        .with_evidence("subwayrat/crates/rat-showcase/src/terminal.rs")
-        .with_evidence("docs/rat-showcase-shell.md"),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.backends-crossterm",
-            "Crossterm backend and event integration",
-            "app shells and backend adapters",
-            STATUS_RENDERER_OWNED,
-            "Keep backend feature ownership explicit in app shells and adapters.",
-        )
-        .with_related_surface("Subwayrat reusable crates should remain backend-free.")
-        .with_evidence("subwayrat/crates/rat-showcase/Cargo.toml")
-        .with_evidence("docs/workspace-validation.md"),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.ratzilla-web",
-            "Ratzilla browser renderer and web input boundary",
-            "rat-ratzilla",
-            STATUS_RENDERER_OWNED,
-            "Keep web smoke evidence fresh as Ratzilla exposes more event classes.",
-        )
-        .with_related_surface("Meteorite owns the separate Dioxus web renderer.")
-        .with_evidence("docs/subwayrat-web-renderer.md")
-        .with_evidence("docs/renderer-parity-matrix.md"),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.macros",
-            "Ratatui macros and optional convenience APIs",
-            "workspace policy",
-            STATUS_UNSUPPORTED,
-            "Approve macro use through a focused feature-policy change if a crate needs it.",
-        )
-        .with_related_surface("No current Rats public API requires Ratatui macros.")
-        .with_reason("No accepted workspace owner or validation evidence yet."),
-    );
-    rows.push(
-        CoverageRow::new(
-            "ratatui.feature-flags",
-            "Optional backend, data, palette, performance, scrolling, and unstable features",
-            "workspace policy",
-            STATUS_NEEDS_EVIDENCE,
-            "Define feature policy rows and validation before adding new Ratatui features.",
-        )
-        .with_related_surface("Feature use must name owner, reason, compatibility, and fallback."),
-    );
-    rows
+    baseline::rows()
 }
 
 /// Validates `Ratatui` coverage rows and returns rows sorted by feature ID.
@@ -307,11 +192,7 @@ pub fn validate_ratatui_coverage(rows: &[CoverageRow]) -> CoverageReport {
 fn row_issues(row: &CoverageRow) -> Vec<CoverageIssue> {
     let mut issues = Vec::with_capacity(KNOWN_STATUSES.len());
     debug_assert!(issues.capacity() == KNOWN_STATUSES.len());
-    if row.feature_id.trim().is_empty()
-        || row.api_family.trim().is_empty()
-        || row.owner.trim().is_empty()
-        || row.status.trim().is_empty()
-    {
+    if has_missing_required_field(row) {
         issues.push(CoverageIssue::new(
             CoverageIssueCode::MissingRequiredField,
             row.feature_id.clone(),
@@ -356,6 +237,14 @@ fn row_issues(row: &CoverageRow) -> Vec<CoverageIssue> {
         ));
     }
     issues
+}
+
+fn has_missing_required_field(row: &CoverageRow) -> bool {
+    let is_feature_empty = row.feature_id.trim().is_empty();
+    let is_family_empty = row.api_family.trim().is_empty();
+    let is_owner_empty = row.owner.trim().is_empty();
+    let is_status_empty = row.status.trim().is_empty();
+    is_feature_empty || is_family_empty || is_owner_empty || is_status_empty
 }
 
 #[cfg(test)]

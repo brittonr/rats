@@ -43,7 +43,12 @@ pub use cell::{CellAddr, CellError, CellRange, CellValue, Grid};
 pub use editor::EditState;
 pub use event::{Action, Clipboard, handle_action};
 pub use formula::{DependencyGraph, Expr, FunctionRegistry, Op};
-pub use formula::{evaluate, evaluate_with_registry, parse as parse_formula};
+pub use formula::{evaluate, evaluate_with_registry};
+
+/// Parse a formula expression.
+pub fn parse_formula(input: &str) -> Result<formula::Expr, CellError> {
+    formula::parse(input)
+}
 pub use nav::{CursorState, ScrollState, Selection};
 pub use render::{Spreadsheet, SpreadsheetState, SpreadsheetStyle};
 

@@ -100,12 +100,12 @@ pub mod terminal_ide_kit {
 mod capability_core;
 #[path = "renderer/parity.rs"]
 mod parity_core;
-#[path = "ratatui/coverage.rs"]
-mod ratatui_coverage_core;
-#[path = "ratatui/feature_policy.rs"]
-mod ratatui_feature_policy_core;
 #[path = "subwayrat_web/core.rs"]
 mod sr_core;
+#[path = "ratatui/coverage.rs"]
+mod tui_cov_core;
+#[path = "ratatui/rules/core.rs"]
+mod tui_rules_core;
 /// Subwayrat Ratzilla web-renderer evidence and input adapter contracts.
 pub mod subwayrat_web_renderer {
     pub use crate::sr_core::*;
@@ -117,8 +117,8 @@ pub mod renderer_parity {
 }
 /// `Ratatui` API-family coverage inventory and feature-policy validation.
 pub mod ratatui_integration {
-    pub use crate::ratatui_coverage_core::*;
-    pub use crate::ratatui_feature_policy_core::*;
+    pub use crate::tui_cov_core::*;
+    pub use crate::tui_rules_core::*;
 }
 #[path = "chrome/meteorite.rs"]
 mod meteorite_chrome_core;

@@ -49,7 +49,7 @@ fn approved_native_feature_use_passes() {
 
 #[test]
 fn malformed_policy_rows_fail_with_deterministic_diagnostics() {
-    let approved_without_evidence = crate::ratatui_integration::FeaturePolicyRow::new(
+    let approved_without_evidence = feature_policy_row(
         POLICY_FAMILY,
         POLICY_FEATURE,
         STATUS_APPROVED,
@@ -58,7 +58,7 @@ fn malformed_policy_rows_fail_with_deterministic_diagnostics() {
         POLICY_REASON,
         POLICY_FALLBACK,
     );
-    let missing_required = crate::ratatui_integration::FeaturePolicyRow::new(
+    let missing_required = feature_policy_row(
         "",
         "missing-owner",
         STATUS_FORBIDDEN,
@@ -67,7 +67,7 @@ fn malformed_policy_rows_fail_with_deterministic_diagnostics() {
         "",
         "",
     );
-    let staged_without_next_action = crate::ratatui_integration::FeaturePolicyRow::new(
+    let staged_without_next_action = feature_policy_row(
         "workspace-policy",
         "macros",
         STATUS_REQUIRES_CHANGE,
@@ -76,7 +76,7 @@ fn malformed_policy_rows_fail_with_deterministic_diagnostics() {
         POLICY_REASON,
         POLICY_FALLBACK,
     );
-    let unknown = crate::ratatui_integration::FeaturePolicyRow::new(
+    let unknown = feature_policy_row(
         "workspace-policy",
         "palette",
         STATUS_UNKNOWN,
@@ -190,7 +190,7 @@ fn unapproved_unstable_feature_use_is_rejected() {
 
 #[test]
 fn staged_policy_rows_pass_when_next_action_is_named() {
-    let row = crate::ratatui_integration::FeaturePolicyRow::new(
+    let row = feature_policy_row(
         "workspace-policy",
         "macros",
         STATUS_REQUIRES_CHANGE,
@@ -208,7 +208,7 @@ fn staged_policy_rows_pass_when_next_action_is_named() {
 
 #[test]
 fn approved_rows_pass_when_evidence_is_named() {
-    let row = crate::ratatui_integration::FeaturePolicyRow::new(
+    let row = feature_policy_row(
         POLICY_FAMILY,
         POLICY_FEATURE,
         STATUS_APPROVED,
@@ -229,4 +229,26 @@ fn assert_issue(
     code: crate::ratatui_integration::FeaturePolicyIssueCode,
 ) {
     assert!(issues.iter().any(|issue| issue.code == code));
+}
+
+fn feature_policy_row(
+    crate_family: &str,
+    feature_name: &str,
+    status: &str,
+    owner: &str,
+    compatibility_scope: &str,
+    reason: &str,
+    fallback: &str,
+) -> crate::ratatui_integration::FeaturePolicyRow {
+    crate::ratatui_integration::FeaturePolicyRow::new(
+        crate::ratatui_integration::FeaturePolicyRowParts {
+            crate_family: crate_family.to_string(),
+            feature_name: feature_name.to_string(),
+            status: status.to_string(),
+            owner: owner.to_string(),
+            compatibility_scope: compatibility_scope.to_string(),
+            reason: reason.to_string(),
+            fallback: fallback.to_string(),
+        },
+    )
 }
