@@ -70,9 +70,15 @@ pub mod breadcrumb;
 pub mod context_menu;
 pub mod dialog;
 mod heading;
+mod layer;
 pub mod menu_bar;
 pub mod menu_item;
-pub mod overlay;
+pub mod overlay {
+    pub use crate::layer::{
+        OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, frame, layout,
+        render_frame,
+    };
+}
 mod partition;
 mod segments;
 pub mod split_pane {
@@ -111,13 +117,13 @@ pub use heading::{
     TitleAlignment, TitleBarIndicatorLayout, TitleBarLayout, TitleBarModel, TitleBarStyle,
     compute_title_bar_layout,
 };
+pub use layer::{OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle};
 pub use menu_bar::{
     DropdownLayout, DropdownRowLayout, DropdownStyle, MenuBarLayout, MenuBarModel, MenuBarStyle,
     MenuLabelLayout, compute_dropdown_layout, compute_dropdown_width, compute_menu_bar_layout,
     dropdown_area_below, render_dropdown, render_menu_bar,
 };
 pub use menu_item::{MenuItem, MenuNav};
-pub use overlay::{OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle};
 pub use partition::{
     DividerPos, SplitOrientation, SplitPaneModel, SplitPaneStyle, SplitRegions,
     compute_split_regions, render_split_pane,
@@ -260,7 +266,7 @@ pub fn compute_overlay_layout(
     viewport: ratatui::layout::Rect,
     model: &OverlayModel,
 ) -> OverlayLayout {
-    overlay::layout(viewport, model)
+    layer::layout(viewport, model)
 }
 
 /// Render an overlay frame and return its computed layout.
@@ -270,7 +276,7 @@ pub fn overlay_frame(
     model: &OverlayModel,
     style: &OverlayStyle,
 ) -> OverlayLayout {
-    overlay::frame(frame, viewport, model, style)
+    layer::frame(frame, viewport, model, style)
 }
 
 /// Render an overlay frame into a raw buffer and return its computed layout.
@@ -280,5 +286,5 @@ pub fn render_overlay_frame(
     model: &OverlayModel,
     style: &OverlayStyle,
 ) -> OverlayLayout {
-    overlay::render_frame(buf, viewport, model, style)
+    layer::render_frame(buf, viewport, model, style)
 }

@@ -1,14 +1,16 @@
-use ratatui::Frame;
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::style::Style;
-use ratatui::text::{Line, Span};
 use ratatui::widgets::Widget;
 
+#[path = "overlay/geometry.rs"]
+mod geometry;
+#[path = "overlay/paint.rs"]
 mod paint;
+#[path = "overlay/style.rs"]
 mod style;
 #[cfg(test)]
+#[path = "overlay/tests.rs"]
 mod tests;
+
+const DEFAULT_OVERLAY_PERCENT: u16 = 50;
 
 /// Anchoring positions for overlay placement within a viewport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,18 +44,6 @@ pub enum OverlaySize {
     Percent(u16),
 }
 
-impl OverlaySize {
-    fn resolve(self, available: u16) -> u16 {
-        match self {
-            Self::Fixed(size) => size.min(available),
-            Self::Percent(percent) => {
-                let percent = percent.min(100) as u32;
-                ((available as u32 * percent) / 100) as u16
-            }
-        }
-    }
-}
-
 /// Structural configuration for an overlay frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverlayModel {
@@ -81,8 +71,8 @@ impl Default for OverlayModel {
     fn default() -> Self {
         Self {
             anchor: OverlayAnchor::Center,
-            width: OverlaySize::Percent(50),
-            height: OverlaySize::Percent(50),
+            width: OverlaySize::Percent(DEFAULT_OVERLAY_PERCENT),
+            height: OverlaySize::Percent(DEFAULT_OVERLAY_PERCENT),
             offset_x: 0,
             offset_y: 0,
             clear: false,
@@ -160,27 +150,27 @@ impl OverlayModel {
 #[derive(Debug, Clone)]
 pub struct OverlayStyle {
     /// Style applied to the border chrome.
-    pub border: Style,
+    pub border: ratatui::style::Style,
     /// Style applied to the title text.
-    pub title: Style,
+    pub title: ratatui::style::Style,
     /// Style applied to viewport cells outside the overlay rect when enabled.
-    pub backdrop: Style,
+    pub backdrop: ratatui::style::Style,
     /// Style applied to the returned inner content rect.
-    pub fill: Style,
+    pub fill: ratatui::style::Style,
 }
 
 /// Computed layout returned by the overlay primitive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct OverlayLayout {
     /// Full overlay rect including border/title chrome.
-    pub outer: Rect,
+    pub outer: ratatui::layout::Rect,
     /// Child content rect after chrome is applied.
-    pub inner: Rect,
+    pub inner: ratatui::layout::Rect,
 }
 
 /// Compute the overlay layout for a viewport without rendering it.
-pub fn layout(viewport: Rect, model: &OverlayModel) -> OverlayLayout {
-    let outer = compute_outer_rect(viewport, model);
+pub fn layout(viewport: ratatui::layout::Rect, model: &OverlayModel) -> OverlayLayout {
+    let outer = geometry::compute_outer_rect(viewport, model);
     let inner = if model.border {
         ratatui::widgets::Block::new()
             .borders(ratatui::widgets::Borders::ALL)
@@ -194,8 +184,8 @@ pub fn layout(viewport: Rect, model: &OverlayModel) -> OverlayLayout {
 
 /// Render an overlay frame and return its computed layout.
 pub fn frame(
-    frame: &mut Frame,
-    viewport: Rect,
+    frame: &mut ratatui::Frame,
+    viewport: ratatui::layout::Rect,
     model: &OverlayModel,
     style: &OverlayStyle,
 ) -> OverlayLayout {
@@ -204,8 +194,8 @@ pub fn frame(
 
 /// Render an overlay frame into a raw buffer and return its computed layout.
 pub fn render_frame(
-    buf: &mut Buffer,
-    viewport: Rect,
+    buf: &mut ratatui::buffer::Buffer,
+    viewport: ratatui::layout::Rect,
     model: &OverlayModel,
     style: &OverlayStyle,
 ) -> OverlayLayout {
@@ -217,78 +207,55 @@ pub fn render_frame(
         return layout;
     }
 
-    if model.dim_backdrop {
-        paint::backdrop(buf, viewport, layout.outer, style.backdrop);
-    }
-
-    if model.clear && layout.outer.width > 0 && layout.outer.height > 0 {
-        ratatui::widgets::Clear.render(layout.outer, buf);
-    }
-
-    if layout.inner.width > 0 && layout.inner.height > 0 {
-        paint::rect(buf, layout.inner, style.fill);
-    }
-
-    if model.border {
-        let mut block = ratatui::widgets::Block::new()
-            .borders(ratatui::widgets::Borders::ALL)
-            .border_style(style.border);
-
-        if let Some(title) = &model.title {
-            block = block.title(Line::from(Span::styled(title.clone(), style.title)));
-        }
-
-        block.render(layout.outer, buf);
-    }
-
+    paint_overlay(buf, viewport, model, style, layout);
     layout
 }
 
-fn compute_outer_rect(viewport: Rect, model: &OverlayModel) -> Rect {
-    if viewport.width == 0 || viewport.height == 0 {
-        return Rect::new(viewport.x, viewport.y, 0, 0);
+fn paint_overlay(
+    buf: &mut ratatui::buffer::Buffer,
+    viewport: ratatui::layout::Rect,
+    model: &OverlayModel,
+    style: &OverlayStyle,
+    layout: OverlayLayout,
+) {
+    if model.dim_backdrop {
+        paint::backdrop(buf, viewport, layout.outer, style.backdrop);
+    }
+    if model.clear && layout.outer.width > 0 && layout.outer.height > 0 {
+        ratatui::widgets::Clear.render(layout.outer, buf);
+    }
+    paint_inner(buf, layout.inner, style.fill);
+    paint_border(buf, model, style, layout.outer);
+}
+
+fn paint_inner(
+    buf: &mut ratatui::buffer::Buffer,
+    inner: ratatui::layout::Rect,
+    style: ratatui::style::Style,
+) {
+    if inner.width > 0 && inner.height > 0 {
+        paint::rect(buf, inner, style);
+    }
+}
+
+fn paint_border(
+    buf: &mut ratatui::buffer::Buffer,
+    model: &OverlayModel,
+    style: &OverlayStyle,
+    outer: ratatui::layout::Rect,
+) {
+    if !model.border {
+        return;
     }
 
-    let width = model.width.resolve(viewport.width);
-    let height = model.height.resolve(viewport.height);
-
-    let base_x = match model.anchor {
-        OverlayAnchor::Center | OverlayAnchor::Top | OverlayAnchor::Bottom => {
-            viewport.x as i32 + ((viewport.width.saturating_sub(width)) / 2) as i32
-        }
-        OverlayAnchor::TopRight | OverlayAnchor::Right | OverlayAnchor::BottomRight => {
-            rect_right(viewport) as i32 - width as i32
-        }
-        OverlayAnchor::BottomLeft | OverlayAnchor::Left | OverlayAnchor::TopLeft => {
-            viewport.x as i32
-        }
-    };
-
-    let base_y = match model.anchor {
-        OverlayAnchor::Center | OverlayAnchor::Left | OverlayAnchor::Right => {
-            viewport.y as i32 + ((viewport.height.saturating_sub(height)) / 2) as i32
-        }
-        OverlayAnchor::Bottom | OverlayAnchor::BottomLeft | OverlayAnchor::BottomRight => {
-            rect_bottom(viewport) as i32 - height as i32
-        }
-        OverlayAnchor::Top | OverlayAnchor::TopLeft | OverlayAnchor::TopRight => viewport.y as i32,
-    };
-
-    let min_x = viewport.x as i32;
-    let max_x = rect_right(viewport) as i32 - width as i32;
-    let min_y = viewport.y as i32;
-    let max_y = rect_bottom(viewport) as i32 - height as i32;
-
-    let x = (base_x + model.offset_x as i32).clamp(min_x, max_x.max(min_x));
-    let y = (base_y + model.offset_y as i32).clamp(min_y, max_y.max(min_y));
-
-    Rect::new(x as u16, y as u16, width, height)
-}
-
-fn rect_right(rect: Rect) -> u16 {
-    rect.x.saturating_add(rect.width)
-}
-
-fn rect_bottom(rect: Rect) -> u16 {
-    rect.y.saturating_add(rect.height)
+    let mut block = ratatui::widgets::Block::new()
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_style(style.border);
+    if let Some(title) = &model.title {
+        block = block.title(ratatui::text::Line::from(ratatui::text::Span::styled(
+            title.clone(),
+            style.title,
+        )));
+    }
+    block.render(outer, buf);
 }
