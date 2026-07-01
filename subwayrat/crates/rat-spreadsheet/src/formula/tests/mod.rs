@@ -1,0 +1,194 @@
+use super::*;
+
+struct MockGrid {
+    cells: std::collections::HashMap<crate::cell::CellAddr, crate::cell::CellValue>,
+}
+
+impl MockGrid {
+    fn new() -> Self {
+        Self {
+            cells: std::collections::HashMap::new(),
+        }
+    }
+
+    fn set(&mut self, addr: crate::cell::CellAddr, value: crate::cell::CellValue) {
+        self.cells.insert(addr, value);
+    }
+}
+
+impl Grid for MockGrid {
+    fn get(&self, addr: crate::cell::CellAddr) -> &crate::cell::CellValue {
+        self.cells
+            .get(&addr)
+            .unwrap_or(&crate::cell::CellValue::Empty)
+    }
+}
+
+#[test]
+fn test_parse_and_eval_simple() {
+    let grid = MockGrid::new();
+
+    let expr = parse("1+2").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Number(3.0));
+}
+
+#[test]
+fn test_precedence() {
+    let grid = MockGrid::new();
+
+    let expr = parse("2+3*4").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Number(14.0));
+
+    let expr = parse("(2+3)*4").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Number(20.0));
+}
+
+#[test]
+fn test_division_by_zero() {
+    let grid = MockGrid::new();
+
+    let expr = parse("1/0").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(
+        result,
+        crate::cell::CellValue::Error(crate::cell::CellError::DivByZero)
+    );
+}
+
+#[test]
+fn test_cell_references() {
+    let mut grid = MockGrid::new();
+    grid.set(
+        crate::cell::CellAddr { col: 0, row: 0 },
+        crate::cell::CellValue::Number(5.0),
+    );
+    grid.set(
+        crate::cell::CellAddr { col: 1, row: 0 },
+        crate::cell::CellValue::Number(3.0),
+    );
+
+    let expr = parse("A1+B1").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Number(8.0));
+}
+
+#[test]
+fn test_sum_function() {
+    let mut grid = MockGrid::new();
+    grid.set(
+        crate::cell::CellAddr { col: 0, row: 0 },
+        crate::cell::CellValue::Number(1.0),
+    );
+    grid.set(
+        crate::cell::CellAddr { col: 0, row: 1 },
+        crate::cell::CellValue::Number(2.0),
+    );
+    grid.set(
+        crate::cell::CellAddr { col: 0, row: 2 },
+        crate::cell::CellValue::Number(3.0),
+    );
+
+    let expr = parse("SUM(A1:A3)").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Number(6.0));
+}
+
+#[test]
+fn test_count_function() {
+    let mut grid = MockGrid::new();
+    grid.set(
+        crate::cell::CellAddr { col: 0, row: 0 },
+        crate::cell::CellValue::Number(1.0),
+    );
+    grid.set(
+        crate::cell::CellAddr { col: 0, row: 1 },
+        crate::cell::CellValue::Empty,
+    );
+    grid.set(
+        crate::cell::CellAddr { col: 0, row: 2 },
+        crate::cell::CellValue::Text("hello".to_string()),
+    );
+
+    let expr = parse("COUNT(A1:A3)").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Number(2.0));
+}
+
+#[test]
+fn test_if_function() {
+    let grid = MockGrid::new();
+
+    let expr = parse("IF(1,5,10)").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Number(5.0));
+
+    let expr = parse("IF(0,5,10)").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Number(10.0));
+}
+
+#[test]
+fn test_dependency_graph() {
+    let mut graph = DependencyGraph::new();
+
+    let expr = parse("B1+C1").unwrap();
+    graph.update_deps(crate::cell::CellAddr { col: 0, row: 0 }, &expr);
+
+    let deps_b1 = graph.get_dependents(crate::cell::CellAddr { col: 1, row: 0 });
+    assert!(deps_b1.contains(&crate::cell::CellAddr { col: 0, row: 0 }));
+
+    let deps_c1 = graph.get_dependents(crate::cell::CellAddr { col: 2, row: 0 });
+    assert!(deps_c1.contains(&crate::cell::CellAddr { col: 0, row: 0 }));
+}
+
+#[test]
+fn test_recalc_order() {
+    let mut graph = DependencyGraph::new();
+
+    let expr = parse("B1+C1").unwrap();
+    graph.update_deps(crate::cell::CellAddr { col: 0, row: 0 }, &expr);
+
+    let expr = parse("A1*2").unwrap();
+    graph.update_deps(crate::cell::CellAddr { col: 3, row: 0 }, &expr);
+
+    let order = graph
+        .get_recalc_order(crate::cell::CellAddr { col: 1, row: 0 })
+        .unwrap();
+
+    assert!(order.contains(&crate::cell::CellAddr { col: 0, row: 0 }));
+    assert!(order.contains(&crate::cell::CellAddr { col: 3, row: 0 }));
+}
+
+#[test]
+fn test_cycle_detection() {
+    let mut graph = DependencyGraph::new();
+
+    let expr = parse("B1").unwrap();
+    graph.update_deps(crate::cell::CellAddr { col: 0, row: 0 }, &expr);
+
+    let expr = parse("A1").unwrap();
+    graph.update_deps(crate::cell::CellAddr { col: 1, row: 0 }, &expr);
+
+    let result = graph.get_recalc_order(crate::cell::CellAddr { col: 0, row: 0 });
+    assert!(matches!(result, Err(crate::cell::CellError::CycleError)));
+}
+
+#[test]
+fn test_comparison_operators() {
+    let grid = MockGrid::new();
+
+    let expr = parse("5>3").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Boolean(true));
+
+    let expr = parse("2<=2").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Boolean(true));
+
+    let expr = parse("1<>1").unwrap();
+    let result = evaluate(&expr, &grid);
+    assert_eq!(result, crate::cell::CellValue::Boolean(false));
+}
