@@ -73,8 +73,14 @@ mod heading;
 pub mod menu_bar;
 pub mod menu_item;
 pub mod overlay;
+mod partition;
 mod segments;
-pub mod split_pane;
+pub mod split_pane {
+    pub use crate::partition::{
+        DividerPos, SplitOrientation, SplitPaneModel, SplitPaneStyle, SplitRegions,
+        compute_split_regions, render_split_pane,
+    };
+}
 pub mod status_bar {
     pub use crate::segments::{
         StatusBar, StatusBarLayout, compute_status_bar_layout, render_status_bar,
@@ -112,11 +118,11 @@ pub use menu_bar::{
 };
 pub use menu_item::{MenuItem, MenuNav};
 pub use overlay::{OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle};
-pub use segments::{StatusBar, StatusBarLayout, compute_status_bar_layout, render_status_bar};
-pub use split_pane::{
+pub use partition::{
     DividerPos, SplitOrientation, SplitPaneModel, SplitPaneStyle, SplitRegions,
     compute_split_regions, render_split_pane,
 };
+pub use segments::{StatusBar, StatusBarLayout, compute_status_bar_layout, render_status_bar};
 pub use toolbar::{
     ToolbarActivation, ToolbarItem, ToolbarItemLayout, ToolbarLayout, ToolbarModel,
     ToolbarOrientation, ToolbarStyle, render_toolbar,
