@@ -1,6 +1,6 @@
 # Renderer parity matrix
 
-This matrix compares Subwayrat, Meteorite, and shared Ratcore ownership at feature-family level. It is roadmap evidence: a row can justify shared core extraction, renderer adapter work, showcase evidence, documentation cleanup, or an explicit divergence decision.
+This matrix compares Subwayrat, Meteorite, and shared Ratcore ownership at feature-family level. It is roadmap evidence: a row can justify shared core extraction, renderer adapter work, showcase evidence, documentation cleanup, or an explicit divergence decision. Ratatui API-family adoption decisions live in `docs/ratatui-coverage.md` and are validated by `ratcore::ratatui_integration`.
 
 Status vocabulary:
 
