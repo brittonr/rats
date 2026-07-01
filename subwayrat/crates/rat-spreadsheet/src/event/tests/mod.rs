@@ -1,5 +1,7 @@
 mod clipboard;
 mod editing;
+#[path = "formula/bar.rs"]
+mod formula;
 mod formulas;
 mod movement;
 

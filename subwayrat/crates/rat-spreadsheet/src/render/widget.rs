@@ -6,6 +6,17 @@ pub struct Spreadsheet<'a> {
     pub(super) style: super::theme::SpreadsheetStyle,
 }
 
+const CHROME_SURFACE_HEIGHT: u16 = 2;
+const MIN_BODY_ROWS_WITH_CHROME: u16 = 1;
+const FORMULA_BAR_ROW_OFFSET: u16 = 0;
+const STATUS_BAR_ROW_OFFSET: u16 = 1;
+const MODE_READY_LABEL: &str = "READY";
+const MODE_EDITING_LABEL: &str = "EDIT";
+const MODE_SELECTING_LABEL: &str = "SELECT";
+const BOOL_TRUE_LABEL: &str = "yes";
+const BOOL_FALSE_LABEL: &str = "no";
+const EMPTY_NUMBER_LABEL: &str = "-";
+
 impl<'a> Spreadsheet<'a> {
     /// Create a new spreadsheet widget
     pub fn new() -> Self {
@@ -56,18 +67,174 @@ impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
         }
 
         let row_number_width = super::core::calculate_row_number_width(state.grid.row_count());
+        let chrome_height = chrome_surface_height(area.height);
+        let grid_area = ratatui::layout::Rect {
+            x: area.x,
+            y: area.y.saturating_add(chrome_height),
+            width: area.width,
+            height: area.height.saturating_sub(chrome_height),
+        };
         let cells_area = ratatui::layout::Rect {
-            x: area.x.saturating_add(row_number_width),
-            y: area.y.saturating_add(super::core::HEADER_HEIGHT),
-            width: area.width.saturating_sub(row_number_width),
-            height: area.height.saturating_sub(super::core::HEADER_HEIGHT),
+            x: grid_area.x.saturating_add(row_number_width),
+            y: grid_area.y.saturating_add(super::core::HEADER_HEIGHT),
+            width: grid_area.width.saturating_sub(row_number_width),
+            height: grid_area.height.saturating_sub(super::core::HEADER_HEIGHT),
         };
 
         state.scroll.visible_cols = u64::from(cells_area.width);
         state.scroll.visible_rows = u64::from(cells_area.height);
 
-        self.render_column_headers(area, buf, state, row_number_width);
-        self.render_row_numbers(area, buf, state, super::core::HEADER_HEIGHT);
+        let projection = super::chrome::project(
+            state,
+            super::chrome::ProjectionRequest::new(
+                area.width,
+                cells_area.height,
+                Some(super::chrome::HeaderGeometry {
+                    row_number_width_cells: row_number_width,
+                    header_height_cells: super::core::HEADER_HEIGHT,
+                }),
+            ),
+        );
+        if chrome_height != 0 {
+            self.render_chrome_surfaces(area, buf, &projection);
+        }
+
+        self.render_column_headers(grid_area, buf, state, row_number_width);
+        self.render_row_numbers(grid_area, buf, state, super::core::HEADER_HEIGHT);
         self.render_cells(cells_area, buf, state);
+    }
+}
+
+impl<'a> Spreadsheet<'a> {
+    fn render_chrome_surfaces(
+        &self,
+        area: ratatui::layout::Rect,
+        buf: &mut ratatui::buffer::Buffer,
+        projection: &super::chrome::Projection,
+    ) {
+        self.paint_chrome_line(
+            area,
+            FORMULA_BAR_ROW_OFFSET,
+            &formula_bar_text(projection),
+            buf,
+        );
+        self.paint_chrome_line(
+            area,
+            STATUS_BAR_ROW_OFFSET,
+            &status_bar_text(projection),
+            buf,
+        );
+    }
+
+    fn paint_chrome_line(
+        &self,
+        area: ratatui::layout::Rect,
+        row_offset: u16,
+        text: &str,
+        buf: &mut ratatui::buffer::Buffer,
+    ) {
+        let y = area.y.saturating_add(row_offset);
+        let max_y = area.y.saturating_add(area.height);
+        if y >= max_y {
+            return;
+        }
+        let truncated = super::core::truncate_text(text, area.width);
+        let mut chars = truncated.chars();
+        let max_x = area.x.saturating_add(area.width);
+        for x in area.x..max_x {
+            let ch = chars.next().unwrap_or(super::core::SPACE);
+            buf[(x, y)].set_char(ch).set_style(self.style.header_style);
+        }
+    }
+}
+
+fn chrome_surface_height(area_height: u16) -> u16 {
+    let minimum_height = CHROME_SURFACE_HEIGHT
+        .saturating_add(super::core::HEADER_HEIGHT)
+        .saturating_add(MIN_BODY_ROWS_WITH_CHROME);
+    if area_height >= minimum_height {
+        CHROME_SURFACE_HEIGHT
+    } else {
+        u16::default()
+    }
+}
+
+fn formula_bar_text(projection: &super::chrome::Projection) -> String {
+    let target = projection
+        .selected_range_label
+        .as_deref()
+        .unwrap_or(projection.active_target_label.as_str());
+    let validator = bool_label(projection.active_column_has_validator);
+    format!(
+        "{target} {} validator {validator} {}",
+        mode_label(projection.mode),
+        projection.raw_input_text
+    )
+}
+
+fn status_bar_text(projection: &super::chrome::Projection) -> String {
+    let summary = &projection.status_summary;
+    let diagnostics = diagnostic_suffix(&projection.diagnostics);
+    format!(
+        "cells {} filled {} nums {} sum {} avg {} min {} max {} err {} nf {}{diagnostics}",
+        summary.total_cells,
+        summary.non_empty_cells,
+        summary.numeric_cells,
+        summary.sum,
+        optional_number_label(summary.average),
+        optional_number_label(summary.minimum),
+        optional_number_label(summary.maximum),
+        bool_label(summary.has_errors),
+        bool_label(summary.has_non_finite_numbers)
+    )
+}
+
+fn diagnostic_suffix(diagnostics: &[super::chrome::Diagnostic]) -> String {
+    if diagnostics.is_empty() {
+        return String::new();
+    }
+    let labels = diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic_code_label(diagnostic.code))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(" diag {labels}")
+}
+
+fn diagnostic_code_label(code: super::chrome::DiagnosticCode) -> &'static str {
+    match code {
+        super::chrome::DiagnosticCode::ActiveTargetOutOfBounds => "active-out-of-bounds",
+        super::chrome::DiagnosticCode::SelectionOutOfBounds => "selection-out-of-bounds",
+        super::chrome::DiagnosticCode::TinyChromeArea => "tiny-area",
+        super::chrome::DiagnosticCode::MissingHeaderGeometry => "missing-header-geometry",
+        super::chrome::DiagnosticCode::InvalidHeaderGeometry => "invalid-header-geometry",
+        super::chrome::DiagnosticCode::NonFiniteNumber => "non-finite-number",
+        super::chrome::DiagnosticCode::ErrorValue => "error-value",
+        super::chrome::DiagnosticCode::HeaderTargetOutOfBounds => "header-target-out-of-bounds",
+        super::chrome::DiagnosticCode::HeaderResizeTooNarrow => "header-resize-too-narrow",
+        super::chrome::DiagnosticCode::UnsupportedHeaderCommand => "unsupported-header-command",
+    }
+}
+
+fn mode_label(mode: super::chrome::Mode) -> &'static str {
+    match mode {
+        super::chrome::Mode::Ready => MODE_READY_LABEL,
+        super::chrome::Mode::Editing => MODE_EDITING_LABEL,
+        super::chrome::Mode::Selecting => MODE_SELECTING_LABEL,
+    }
+}
+
+fn optional_number_label(value: Option<f64>) -> String {
+    match value {
+        Some(number) => number.to_string(),
+        None => EMPTY_NUMBER_LABEL.to_string(),
+    }
+}
+
+fn bool_label(value: bool) -> &'static str {
+    if value {
+        BOOL_TRUE_LABEL
+    } else {
+        BOOL_FALSE_LABEL
     }
 }

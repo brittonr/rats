@@ -16,6 +16,12 @@ pub enum Action {
     TabBack,
     /// Start or continue editing - if a character is provided, begin typing.
     EnterEdit(Option<char>),
+    /// Focus the formula bar for the active cell using the current raw cell text.
+    FocusFormulaBar,
+    /// Replace the formula bar edit buffer for the active cell.
+    SetFormulaBarText(String),
+    /// Move the name-box target to an A1 label when it is valid and in-bounds.
+    SetFormulaBarTarget(String),
     /// Commit the current edit.
     CommitEdit,
     /// Cancel the current edit.

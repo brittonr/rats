@@ -21,6 +21,18 @@ const TOO_SMALL_COLUMN_WIDTH: u16 = 1;
 const VALID_COLUMN_WIDTH: u16 = 12;
 const TEST_COLUMN: u64 = 2;
 const TEST_INVALID_COLUMN: u64 = u64::MAX;
+const CHROME_BUFFER_WIDTH: u16 = 72;
+const CHROME_BUFFER_HEIGHT: u16 = 6;
+const TINY_BUFFER_HEIGHT: u16 = 3;
+const CHROME_FORMULA_ROW: u16 = 0;
+const CHROME_STATUS_ROW: u16 = 1;
+const CHROME_HEADER_ROW: u16 = 2;
+const CHROME_FIRST_COLUMN_X: u16 = 3;
+const CHROME_ACTIVE_COL: usize = 1;
+const CHROME_ACTIVE_ROW: usize = 1;
+const CHROME_ANCHOR_COL: usize = 2;
+const CHROME_FORMULA_VALUE: f64 = 4.0;
+const CHROME_RANGE_VALUE: f64 = 6.0;
 
 #[test]
 fn test_col_name() {
@@ -167,10 +179,113 @@ fn column_width_api_rejects_unrepresentable_columns() {
 }
 
 #[test]
+fn widget_renders_formula_name_and_status_chrome() {
+    let area = ratatui::layout::Rect::new(
+        u16::default(),
+        u16::default(),
+        CHROME_BUFFER_WIDTH,
+        CHROME_BUFFER_HEIGHT,
+    );
+    let mut buffer = ratatui::buffer::Buffer::empty(area);
+    let mut state = sheet_state_with_chrome_data();
+
+    ratatui::widgets::StatefulWidget::render(
+        super::widget::Spreadsheet::new(),
+        area,
+        &mut buffer,
+        &mut state,
+    );
+
+    assert!(buffer_line(&buffer, area, CHROME_FORMULA_ROW).contains("B2:C2 SELECT"));
+    assert!(buffer_line(&buffer, area, CHROME_FORMULA_ROW).contains("=A1+3"));
+    assert!(
+        buffer_line(&buffer, area, CHROME_STATUS_ROW).contains("cells 2 filled 2 nums 2 sum 10")
+    );
+    assert_eq!(
+        buffer[(CHROME_FIRST_COLUMN_X, CHROME_HEADER_ROW)].symbol(),
+        "A"
+    );
+}
+
+#[test]
+fn widget_omits_chrome_when_height_is_tiny() {
+    let area = ratatui::layout::Rect::new(
+        u16::default(),
+        u16::default(),
+        CHROME_BUFFER_WIDTH,
+        TINY_BUFFER_HEIGHT,
+    );
+    let mut buffer = ratatui::buffer::Buffer::empty(area);
+    let mut state = sheet_state_with_chrome_data();
+
+    ratatui::widgets::StatefulWidget::render(
+        super::widget::Spreadsheet::new(),
+        area,
+        &mut buffer,
+        &mut state,
+    );
+
+    assert_eq!(
+        buffer[(CHROME_FIRST_COLUMN_X, CHROME_FORMULA_ROW)].symbol(),
+        "A"
+    );
+    assert!(!buffer_line(&buffer, area, CHROME_FORMULA_ROW).contains("B2:C2"));
+}
+
+#[test]
 fn column_width_api_clamps_too_small_widths() {
     let mut state = super::model::SpreadsheetState::new(TEST_GRID_COLS, TEST_GRID_ROWS);
 
     state.set_col_width(TEST_COLUMN, TOO_SMALL_COLUMN_WIDTH);
 
     assert_eq!(state.col_width(TEST_COLUMN), super::core::MIN_COLUMN_WIDTH);
+}
+
+fn sheet_state_with_chrome_data() -> super::model::SpreadsheetState {
+    let mut state = super::model::SpreadsheetState::new(TEST_GRID_COLS, TEST_GRID_ROWS);
+    state.cursor.position = crate::cell::CellAddr {
+        col: CHROME_ACTIVE_COL,
+        row: CHROME_ACTIVE_ROW,
+    };
+    state.cursor.anchor = Some(crate::cell::CellAddr {
+        col: CHROME_ANCHOR_COL,
+        row: CHROME_ACTIVE_ROW,
+    });
+    state.grid.set(
+        crate::cell::CellAddr {
+            col: CHROME_ACTIVE_COL,
+            row: CHROME_ACTIVE_ROW,
+        },
+        crate::cell::CellValue::Formula {
+            expr: "A1+3".to_string(),
+            cached: Box::new(crate::cell::CellValue::Number(CHROME_FORMULA_VALUE)),
+        },
+    );
+    state.grid.set(
+        crate::cell::CellAddr {
+            col: CHROME_ANCHOR_COL,
+            row: CHROME_ACTIVE_ROW,
+        },
+        crate::cell::CellValue::Number(CHROME_RANGE_VALUE),
+    );
+    debug_assert_eq!(state.grid.col_count(), usize_from_u64(TEST_GRID_COLS));
+    debug_assert_eq!(state.grid.row_count(), usize_from_u64(TEST_GRID_ROWS));
+    state
+}
+
+fn usize_from_u64(value: u64) -> usize {
+    match usize::try_from(value) {
+        Ok(converted) => converted,
+        Err(_) => usize::MAX,
+    }
+}
+
+fn buffer_line(buffer: &ratatui::buffer::Buffer, area: ratatui::layout::Rect, row: u16) -> String {
+    let y = area.y.saturating_add(row);
+    let max_x = area.x.saturating_add(area.width);
+    let mut line = String::new();
+    for x in area.x..max_x {
+        line.push_str(buffer[(x, y)].symbol());
+    }
+    line
 }

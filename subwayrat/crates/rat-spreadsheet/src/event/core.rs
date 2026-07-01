@@ -25,6 +25,11 @@ pub fn handle_action(
         | super::types::Action::Tab
         | super::types::Action::TabBack => move_cursor(state, action),
         super::types::Action::EnterEdit(ch) => start_edit(state, ch),
+        super::types::Action::FocusFormulaBar => super::formula::focus(state),
+        super::types::Action::SetFormulaBarText(input) => super::formula::set_text(state, input),
+        super::types::Action::SetFormulaBarTarget(label) => {
+            super::formula::set_target(state, &label)
+        }
         super::types::Action::CommitEdit => finish_edit(state),
         super::types::Action::CancelEdit => cancel_edit(state),
         super::types::Action::Undo => undo_last_edit(state),
@@ -88,7 +93,7 @@ fn apply_cursor_move(state: &mut crate::render::SpreadsheetState, action: super:
     }
 }
 
-fn start_edit(state: &mut crate::render::SpreadsheetState, ch: Option<char>) -> bool {
+pub(super) fn start_edit(state: &mut crate::render::SpreadsheetState, ch: Option<char>) -> bool {
     if !state.edit.editing {
         let current = state.grid.get(state.cursor.position);
         state.edit.previous_value = Some(current.clone());
@@ -120,7 +125,7 @@ fn finish_edit(state: &mut crate::render::SpreadsheetState) -> bool {
     true
 }
 
-fn commit_edit(state: &mut crate::render::SpreadsheetState) {
+pub(super) fn commit_edit(state: &mut crate::render::SpreadsheetState) {
     let addr = state.cursor.position;
     let input = state.edit.commit_buffer();
     debug_assert!(!state.edit.editing);
@@ -129,9 +134,12 @@ fn commit_edit(state: &mut crate::render::SpreadsheetState) {
         state.edit.start_edit(input);
         return;
     }
+    let Some(value) = parse_committed_value(state, addr, &input) else {
+        state.edit.start_edit(input);
+        return;
+    };
     let prev = state.grid.get(addr).clone();
     state.last_undo = Some((addr, prev));
-    let value = parse_committed_value(state, addr, &input);
     state.grid.set(addr, value);
     super::graph::recalc_dependents(state, addr);
 }
@@ -140,14 +148,14 @@ fn parse_committed_value(
     state: &mut crate::render::SpreadsheetState,
     addr: crate::cell::CellAddr,
     input: &str,
-) -> crate::cell::CellValue {
+) -> Option<crate::cell::CellValue> {
     if let Some(expr) = formula_body(input) {
         return parse_formula_value(state, addr, expr);
     }
     if let Ok(n) = input.parse::<f64>() {
-        return crate::cell::CellValue::Number(n);
+        return Some(crate::cell::CellValue::Number(n));
     }
-    parse_literal_value(input)
+    Some(parse_literal_value(input))
 }
 
 fn formula_body(input: &str) -> Option<&str> {
@@ -163,13 +171,17 @@ fn parse_formula_value(
     state: &mut crate::render::SpreadsheetState,
     addr: crate::cell::CellAddr,
     expr: &str,
-) -> crate::cell::CellValue {
+) -> Option<crate::cell::CellValue> {
     match crate::formula::parse(expr) {
         Ok(parsed) => {
             state.dep_graph.update_deps(addr, &parsed);
-            super::graph::cached_formula_value(expr.to_string(), &parsed, state)
+            Some(super::graph::cached_formula_value(
+                expr.to_string(),
+                &parsed,
+                state,
+            ))
         }
-        Err(_) => crate::cell::CellValue::Error(crate::cell::CellError::ParseError),
+        Err(_) => None,
     }
 }
 

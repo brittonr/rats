@@ -1,6 +1,7 @@
 //! Pure spreadsheet hit helpers for the showcase shell.
 
 const ROW_HEADER_WIDTH_CELLS: u16 = 4;
+const SPREADSHEET_CHROME_HEIGHT_CELLS: u16 = 2;
 const COLUMN_HEADER_HEIGHT_CELLS: u16 = 1;
 const CELL_SEPARATOR_WIDTH_CELLS: usize = 1;
 
@@ -21,6 +22,7 @@ pub(crate) fn cell_for_hit(input: HitInput) -> Option<rat_spreadsheet::CellAddr>
     let grid_origin_x = input.area_x_cells.saturating_add(ROW_HEADER_WIDTH_CELLS);
     let grid_origin_y = input
         .area_y_cells
+        .saturating_add(SPREADSHEET_CHROME_HEIGHT_CELLS)
         .saturating_add(COLUMN_HEADER_HEIGHT_CELLS);
     debug_assert!(input.col_count <= max_public_index());
     debug_assert!(input.row_count <= max_public_index());
@@ -62,7 +64,7 @@ mod tests {
     const AREA_X: u16 = 10;
     const AREA_Y: u16 = 20;
     const FIRST_GRID_X: u16 = AREA_X + ROW_HEADER_WIDTH_CELLS;
-    const FIRST_GRID_Y: u16 = AREA_Y + COLUMN_HEADER_HEIGHT_CELLS;
+    const FIRST_GRID_Y: u16 = AREA_Y + SPREADSHEET_CHROME_HEIGHT_CELLS + COLUMN_HEADER_HEIGHT_CELLS;
     const DEFAULT_COL_WIDTH: u16 = 6;
     const COL_COUNT: usize = 4;
     const ROW_COUNT: usize = 3;

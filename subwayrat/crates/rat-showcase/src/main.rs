@@ -896,6 +896,8 @@ impl App {
                 .grid
                 .set(CellAddr { col, row: 0 }, CellValue::Text(h.to_string()));
         }
+        const SHEET_DISPLAY_ROW_OFFSET: usize = 1;
+        const SHEET_QUARTER_VALUE_COUNT: f64 = 4.0;
         let sample = [
             ("Widget A", "Hardware", 120.0, 135.0, 142.0, 158.0),
             ("Widget B", "Hardware", 85.0, 92.0, 88.0, 96.0),
@@ -904,7 +906,8 @@ impl App {
             ("Part C", "Hardware", 45.0, 50.0, 48.0, 52.0),
         ];
         for (r, (name, cat, q1, q2, q3, q4)) in sample.iter().enumerate() {
-            let row = r + 1;
+            let row = r.saturating_add(SHEET_DISPLAY_ROW_OFFSET);
+            let sheet_row_label = row.saturating_add(SHEET_DISPLAY_ROW_OFFSET);
             sheet_state
                 .grid
                 .set(CellAddr { col: 0, row }, CellValue::Text(name.to_string()));
@@ -923,13 +926,21 @@ impl App {
             sheet_state
                 .grid
                 .set(CellAddr { col: 5, row }, CellValue::Number(*q4));
+            let total = q1 + q2 + q3 + q4;
+            let average = total / SHEET_QUARTER_VALUE_COUNT;
             sheet_state.grid.set(
                 CellAddr { col: 6, row },
-                CellValue::Number(q1 + q2 + q3 + q4),
+                CellValue::Formula {
+                    expr: format!("C{sheet_row_label}+D{sheet_row_label}+E{sheet_row_label}+F{sheet_row_label}"),
+                    cached: Box::new(CellValue::Number(total)),
+                },
             );
             sheet_state.grid.set(
                 CellAddr { col: 7, row },
-                CellValue::Number((q1 + q2 + q3 + q4) / 4.0),
+                CellValue::Formula {
+                    expr: format!("G{sheet_row_label}/{SHEET_QUARTER_VALUE_COUNT}"),
+                    cached: Box::new(CellValue::Number(average)),
+                },
             );
         }
         sheet_state.set_col_width(0, 12);
@@ -2192,7 +2203,7 @@ fn draw_sheet_tab(frame: &mut Frame, area: Rect, app: &mut App) {
 
     let block = Block::default()
         .title(Span::styled(
-            " Spreadsheet (arrows navigate, Enter edit, Esc cancel) ",
+            " Spreadsheet (name/formula/status chrome; arrows navigate, Enter edit, Esc cancel) ",
             Style::default()
                 .fg(Color::Rgb(100, 149, 237))
                 .add_modifier(Modifier::BOLD),
@@ -2884,7 +2895,7 @@ fn draw_misc_tab(frame: &mut Frame, area: Rect, app: &App) {
                     .add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                "Editable spreadsheet with formulas and cell navigation",
+                "Editable spreadsheet with name box, formula bar, selection status, formulas, and cell navigation",
                 Style::default().fg(Color::Rgb(160, 160, 160)),
             ),
         ]),

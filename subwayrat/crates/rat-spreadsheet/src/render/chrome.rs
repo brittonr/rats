@@ -4,8 +4,13 @@
 //! header affordance discovery, and deterministic diagnostics. It does not read
 //! terminal buffers and does not mutate spreadsheet state.
 
+mod commands;
 mod summary;
 mod support;
+
+pub use commands::{
+    HeaderCommand, HeaderCommandIntent, HeaderCommandProjection, HeaderCommandRequest,
+};
 
 const FORMULA_TEXT_PREFIX: &str = "=";
 const RANGE_LABEL_SEPARATOR: &str = ":";
@@ -59,6 +64,9 @@ pub enum DiagnosticCode {
     InvalidHeaderGeometry,
     NonFiniteNumber,
     ErrorValue,
+    HeaderTargetOutOfBounds,
+    HeaderResizeTooNarrow,
+    UnsupportedHeaderCommand,
 }
 
 /// Deterministic projection diagnostic.
@@ -127,6 +135,15 @@ pub struct Projection {
     pub column_headers: Vec<HeaderAffordance>,
     pub row_headers: Vec<HeaderAffordance>,
     pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Projects a header command without mutating the spreadsheet.
+#[must_use]
+pub fn project_header_command(
+    state: &super::model::SpreadsheetState,
+    request: HeaderCommandRequest,
+) -> HeaderCommandProjection {
+    commands::project(state, request)
 }
 
 /// Projects spreadsheet chrome state without mutating the spreadsheet.

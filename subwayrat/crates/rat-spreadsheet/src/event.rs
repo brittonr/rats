@@ -8,6 +8,8 @@
 
 #[path = "event/core.rs"]
 mod core;
+#[path = "event/formula/bar.rs"]
+mod formula;
 #[path = "event/graph.rs"]
 mod graph;
 #[path = "event/transfer.rs"]

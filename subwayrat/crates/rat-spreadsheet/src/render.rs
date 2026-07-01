@@ -14,7 +14,8 @@ mod theme;
 mod widget;
 
 pub use chrome::{
-    Diagnostic, DiagnosticCode, HeaderAffordance, HeaderAffordanceKind, HeaderGeometry, Mode,
+    Diagnostic, DiagnosticCode, HeaderAffordance, HeaderAffordanceKind, HeaderCommand,
+    HeaderCommandIntent, HeaderCommandProjection, HeaderCommandRequest, HeaderGeometry, Mode,
     Projection, ProjectionRequest, SelectionStatusSummary,
 };
 pub use model::SpreadsheetState;
@@ -27,8 +28,20 @@ pub fn project_chrome(state: &SpreadsheetState, request: ProjectionRequest) -> P
     chrome::project(state, request)
 }
 
+/// Project a row/column header command intent without mutating spreadsheet data.
+#[must_use]
+pub fn project_header_command(
+    state: &SpreadsheetState,
+    request: HeaderCommandRequest,
+) -> HeaderCommandProjection {
+    chrome::project_header_command(state, request)
+}
+
 #[cfg(test)]
 #[path = "render/tests/chrome.rs"]
 mod chrometests;
+#[cfg(test)]
+#[path = "render/tests/header/commands.rs"]
+mod commandtests;
 #[cfg(test)]
 mod tests;
