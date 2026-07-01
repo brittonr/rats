@@ -3,7 +3,7 @@
 //! `met-cache` is a generic in-memory caching library that provides:
 //!
 //! - **Multi-factor eviction scoring** — weighted combination of recency, frequency, computation
-//!   cost, and entry size determines what gets evicted first
+//!   time, and entry size determines what gets evicted first
 //! - **Hot/Warm/Cold tiering** — entries are classified by access patterns and tier status
 //!   influences eviction priority
 //! - **Access pattern prediction** — Markov chain predictor learns key transition patterns for
@@ -17,15 +17,22 @@
 //! # Example
 //!
 //! ```
-//! use met_cache::{TieredCache, CachePriority};
+//! use met_cache::{CachePriority, PutEntry, TieredCache};
 //! use web_time::Instant;
 //!
-//! let mut cache: TieredCache<Vec<u8>> = TieredCache::new(100); // 100 MB
+//! let mut cache: TieredCache<Vec<u8>> = TieredCache::new(100); // 100 MiB
 //!
 //! let data = vec![1u8, 2, 3, 4];
 //! let now = Instant::now();
 //!
-//! cache.put("key1".into(), data, 4, 50, CachePriority::Normal, now).unwrap();
+//! cache.put(PutEntry {
+//!     key: "key1".into(),
+//!     data,
+//!     size_bytes: 4,
+//!     computation_millis: 50,
+//!     priority: CachePriority::Normal,
+//!     observed_at: now,
+//! }).unwrap();
 //!
 //! if let Some(value) = cache.get("key1", None, now) {
 //!     assert_eq!(value, vec![1, 2, 3, 4]);
@@ -40,7 +47,7 @@
 //! Wire in memory pressure feedback to let the cache resize itself:
 //!
 //! ```
-//! use met_cache::{TieredCache, MemoryPressure};
+//! use met_cache::{MemoryPressure, TieredCache};
 //!
 //! let mut cache: TieredCache<String> = TieredCache::new(100);
 //! cache.set_pressure_fn(|| {
@@ -49,13 +56,45 @@
 //! });
 //! ```
 
-pub mod cache;
-pub mod entry;
-pub mod eviction;
-pub mod predictor;
-pub mod statistics;
+mod counters;
+mod forecast;
+mod item;
+mod rules;
+mod store;
+mod support;
+
+pub mod cache {
+    pub use crate::store::PutEntry;
+    pub use crate::store::TieredCache;
+    pub use crate::support::MAX_CACHE_ENTRIES;
+}
+
+pub mod entry {
+    pub use crate::item::CacheEntry;
+    pub use crate::item::CachePriority;
+    pub use crate::item::CacheTier;
+    pub use crate::item::MAX_ACCESS_PATTERN_HISTORY;
+}
+
+pub mod eviction {
+    pub use crate::rules::EvictionPolicy;
+    pub use crate::rules::TierThresholds;
+    pub use crate::rules::calculate_eviction_score;
+}
+
+pub mod predictor {
+    pub use crate::forecast::AccessPredictor;
+    pub use crate::forecast::MAX_PREDICTOR_PATTERNS;
+    pub use crate::forecast::MAX_TRANSITIONS_PER_KEY;
+}
+
+pub mod statistics {
+    pub use crate::counters::CacheStatistics;
+    pub use crate::counters::CacheStats;
+}
 
 pub use cache::MAX_CACHE_ENTRIES;
+pub use cache::PutEntry;
 pub use cache::TieredCache;
 pub use entry::CacheEntry;
 pub use entry::CachePriority;
@@ -73,7 +112,7 @@ pub use statistics::CacheStats;
 /// Memory pressure levels for adaptive cache sizing.
 ///
 /// When provided via [`TieredCache::set_pressure_fn`], the cache adjusts its
-/// maximum size on each `put`:
+/// maximum size on each [`TieredCache::put`]:
 ///
 /// - `Low` — grow 10%
 /// - `Medium` — hold steady
