@@ -1,6 +1,6 @@
 # Ratatui coverage inventory
 
-This inventory maps Ratatui API families to stable Rats workspace decisions. It is roadmap and validation evidence for `r[ratatui_integration.coverage_inventory]`: rows are valid only when the pure `ratcore::ratatui_integration::validate_ratatui_coverage` contract accepts them.
+This inventory maps Ratatui API families to stable Rats workspace decisions. It is roadmap and validation evidence for `r[ratatui_integration.coverage_inventory]`: rows are valid only when the pure `ratcore::ratatui_integration::validate_ratatui_coverage` contract accepts them. Optional feature decisions are detailed in `docs/ratatui-feature-policy.md` and validated by the same `ratcore::ratatui_integration` module.
 
 Status vocabulary:
 

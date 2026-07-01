@@ -102,6 +102,8 @@ mod capability_core;
 mod parity_core;
 #[path = "ratatui/coverage.rs"]
 mod ratatui_coverage_core;
+#[path = "ratatui/feature_policy.rs"]
+mod ratatui_feature_policy_core;
 #[path = "subwayrat_web/core.rs"]
 mod sr_core;
 /// Subwayrat Ratzilla web-renderer evidence and input adapter contracts.
@@ -113,9 +115,10 @@ pub mod renderer_parity {
     pub use crate::capability_core::*;
     pub use crate::parity_core::*;
 }
-/// `Ratatui` API-family coverage inventory validation.
+/// `Ratatui` API-family coverage inventory and feature-policy validation.
 pub mod ratatui_integration {
     pub use crate::ratatui_coverage_core::*;
+    pub use crate::ratatui_feature_policy_core::*;
 }
 #[path = "chrome/meteorite.rs"]
 mod meteorite_chrome_core;
