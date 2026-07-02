@@ -80,6 +80,7 @@ use met_widgets::tabs::TabTrigger;
 
 mod chrome;
 mod knowledge;
+mod mobile;
 mod workspace_shell;
 
 const SEARCHABLE_SELECT_DEFAULT_VALUE: &str = "Alpha";
@@ -227,6 +228,9 @@ fn Showcase() -> Element {
 
             SectionDivider { title: "Workspace Shell" }
             WorkspaceShellDemo {}
+
+            SectionDivider { title: "Mobile UI Primitives" }
+            mobile::Demo {}
 
             SectionDivider { title: "Fixture Parity" }
             FixtureParityDemo {}
