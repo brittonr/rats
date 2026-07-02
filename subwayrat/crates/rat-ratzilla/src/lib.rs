@@ -12,9 +12,10 @@ use ratcore::showcase_fixtures::{
     built_in_fixtures,
 };
 use ratcore::subwayrat_web_renderer::{
+    EmbeddedRatzillaFixtureFacts, EmbeddedRatzillaMountDescriptor, EmbeddedRatzillaMountPlan,
     SubwayratWebRendererEvidence, WebInputOutcome, WebRendererCheck, WebRendererCheckKind,
     WebRendererCheckStatus, build_ratzilla_web_showcase_shell,
-    build_subwayrat_web_renderer_evidence,
+    build_subwayrat_web_renderer_evidence, evaluate_embedded_ratzilla_mount,
 };
 
 const TITLE: &str = "Subwayrat Ratzilla web showcase";
@@ -23,13 +24,16 @@ const WIDGET_SPINNER: &str = "spinner.basic";
 const WIDGET_PROGRESS: &str = "progress.playback";
 const WIDGET_CHROME: &str = "chrome.status_bar";
 const PACKAGE_RAT_RATZILLA: &str = "rat-ratzilla";
+const EMBEDDED_HOST_ID: &str = "meteorite-ratzilla-host";
+const EMBEDDED_HOST_WIDTH: u32 = 80;
+const EMBEDDED_HOST_HEIGHT: u32 = 24;
 const NO_EVIDENCE_TEXT: &str = "no browser catalog evidence";
 const UNSUPPORTED_RAW_MODE: &str =
     "rat-showcase.native.raw-mode: requires crossterm terminal process I/O";
 const UNSUPPORTED_NODEGRAPH: &str =
     "rat-nodegraph.examples.interactive: native example owns crossterm event loop";
 const HEADER_HEIGHT: u16 = 3;
-const FOOTER_HEIGHT: u16 = 4;
+const FOOTER_HEIGHT: u16 = 5;
 const HELP_HEIGHT: u16 = 3;
 const PANEL_MARGIN: u16 = 1;
 const FIXTURE_LIST_PERCENT: u16 = 35;
@@ -52,6 +56,7 @@ pub struct WebShowcaseModel {
     pub title: String,
     pub widget_ids: Vec<String>,
     pub fixture_rows: Vec<BrowserFixtureNavigationRow>,
+    pub embedded_plan: EmbeddedRatzillaMountPlan,
     pub unsupported_native_paths: Vec<String>,
     pub asset_entrypoint: String,
 }
@@ -78,16 +83,58 @@ impl Default for WebShowcaseState {
 pub fn default_model() -> WebShowcaseModel {
     let fixture_rows = ratzilla_browser_fixture_rows();
     let widget_ids = browser_catalog_widget_ids(&fixture_rows);
+    let embedded_plan = default_embedded_mount_plan(&fixture_rows);
     WebShowcaseModel {
         title: TITLE.to_string(),
         widget_ids,
         fixture_rows,
+        embedded_plan,
         unsupported_native_paths: vec![
             UNSUPPORTED_RAW_MODE.to_string(),
             UNSUPPORTED_NODEGRAPH.to_string(),
         ],
         asset_entrypoint: ASSET_ENTRYPOINT.to_string(),
     }
+}
+
+pub fn default_embedded_mount_plan(
+    fixture_rows: &[BrowserFixtureNavigationRow],
+) -> EmbeddedRatzillaMountPlan {
+    let fixture_id = fixture_rows
+        .first()
+        .map_or(WIDGET_CHROME, |row| row.fixture_id.as_str());
+    let descriptor = embedded_mount_descriptor(EMBEDDED_HOST_ID, fixture_id);
+    evaluate_embedded_mount(&descriptor, fixture_rows, &[])
+}
+
+pub fn embedded_mount_descriptor(
+    host_id: impl Into<String>,
+    fixture_id: impl Into<String>,
+) -> EmbeddedRatzillaMountDescriptor {
+    EmbeddedRatzillaMountDescriptor::new(
+        host_id,
+        fixture_id,
+        EMBEDDED_HOST_WIDTH,
+        EMBEDDED_HOST_HEIGHT,
+    )
+}
+
+pub fn evaluate_embedded_mount(
+    descriptor: &EmbeddedRatzillaMountDescriptor,
+    fixture_rows: &[BrowserFixtureNavigationRow],
+    active_mount_keys: &[String],
+) -> EmbeddedRatzillaMountPlan {
+    let facts = embedded_fixture_facts(fixture_rows);
+    evaluate_embedded_ratzilla_mount(descriptor, &facts, active_mount_keys)
+}
+
+pub fn embedded_fixture_facts(
+    fixture_rows: &[BrowserFixtureNavigationRow],
+) -> Vec<EmbeddedRatzillaFixtureFacts> {
+    fixture_rows
+        .iter()
+        .map(EmbeddedRatzillaFixtureFacts::from_browser_fixture_row)
+        .collect()
 }
 
 pub fn evidence() -> SubwayratWebRendererEvidence {
@@ -149,7 +196,7 @@ pub fn render(frame: &mut Frame<'_>, model: &WebShowcaseModel, state: &WebShowca
     .split(area);
     render_header(frame, rows[0], model);
     render_body(frame, rows[1], model, state);
-    render_footer(frame, rows[2], state);
+    render_footer(frame, rows[2], model, state);
 }
 
 fn ratzilla_browser_fixture_rows() -> Vec<BrowserFixtureNavigationRow> {
@@ -230,8 +277,12 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, model: &WebShowcaseModel) {
     let shell =
         build_ratzilla_web_showcase_shell(model.widget_ids.clone(), model.asset_entrypoint.clone());
     let text = format!(
-        "{} — backend={:?} entry={} crossterm={}",
-        model.title, shell.backend, shell.asset_entrypoint, shell.requires_crossterm
+        "{} — backend={:?} entry={} crossterm={} embedded_host={}",
+        model.title,
+        shell.backend,
+        shell.asset_entrypoint,
+        shell.requires_crossterm,
+        model.embedded_plan.host_id
     );
     frame.render_widget(Paragraph::new(text).block(Block::bordered()), area);
 }
@@ -326,6 +377,7 @@ fn render_shared_fixture_context(
             )),
             Line::from(format!("evidence={evidence}")),
             Line::from(format!("launch={}", row.launch_context)),
+            Line::from("embedding boundary=Ratzilla terminal surface, not Dioxus reuse"),
         ])
         .block(Block::bordered().title(row.fixture_id.as_str())),
         area,
@@ -362,7 +414,12 @@ fn render_status(frame: &mut Frame<'_>, area: Rect) {
     rat_chrome::render_status_bar(frame, area, &status);
 }
 
-fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &WebShowcaseState) {
+fn render_footer(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &WebShowcaseModel,
+    state: &WebShowcaseState,
+) {
     let action = state.last_action_id.as_deref().unwrap_or("none");
     let diagnostic = state.last_diagnostic.as_deref().unwrap_or("none");
     let modifiers = pointer_modifier_summary(state.last_pointer_modifiers);
@@ -371,6 +428,13 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &WebShowcaseState) {
             Line::from("Enter activates; Escape cancels; mouse click routes through Ratcore."),
             Line::from(format!(
                 "last action={action}; diagnostic={diagnostic}; modifiers={modifiers}"
+            )),
+            Line::from(format!(
+                "embedded mount={} fixture={} backend={} diagnostics={}",
+                model.embedded_plan.accepted,
+                model.embedded_plan.fixture_id,
+                model.embedded_plan.backend,
+                model.embedded_plan.diagnostics.len()
             )),
         ])
         .style(

@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 mod cli;
+mod effects;
 mod export;
 mod sheet;
 mod tab_shell;
@@ -3167,6 +3168,22 @@ fn draw_misc_tab(frame: &mut Frame, area: Rect, app: &App) {
         return;
     }
 
+    let effect_line = effects::terminal_effect_demo_frames().first().map_or_else(
+        || "effect unavailable".to_string(),
+        |frame| {
+            format!(
+                "{} {} id={} progress={} alpha={} target={} features={} diagnostics={}",
+                frame.renderer,
+                frame.implementation,
+                frame.animation_id,
+                frame.progress,
+                frame.tachyonfx_alpha,
+                frame.target_scope,
+                frame.feature_policy,
+                frame.diagnostics.len()
+            )
+        },
+    );
     let overlay_body = Paragraph::new(vec![
         Line::from(Span::styled(
             "Centered layout + returned inner rect.",
@@ -3178,6 +3195,10 @@ fn draw_misc_tab(frame: &mut Frame, area: Rect, app: &App) {
             Span::styled("size:", Style::default().fg(Color::Rgb(180, 220, 255))),
             Span::styled(" 88% × 7", Style::default().fg(Color::Rgb(220, 220, 220))),
         ]),
+        Line::from(Span::styled(
+            effect_line,
+            Style::default().fg(Color::Rgb(144, 238, 144)),
+        )),
     ])
     .wrap(Wrap { trim: true });
     frame.render_widget(overlay_body, layout.inner);

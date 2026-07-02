@@ -27,7 +27,7 @@ const KNOWN_STATUSES: &[&str] = &[
     STATUS_UNSUPPORTED,
     STATUS_NEEDS_EVIDENCE,
 ];
-const BASELINE_ROW_COUNT: usize = 16;
+const BASELINE_ROW_COUNT: usize = 17;
 
 /// One checked-in `Ratatui` API-family coverage decision.
 #[derive(Debug, Clone, PartialEq, Eq)]

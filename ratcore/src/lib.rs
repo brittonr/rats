@@ -49,6 +49,8 @@ mod search_core;
 pub mod fuzzy {
     pub use crate::search_core::*;
 }
+#[path = "animation.rs"]
+mod animation_core;
 #[path = "evidence/core.rs"]
 mod evidence_core;
 #[path = "notification/activity.rs"]
@@ -60,6 +62,10 @@ pub mod notification_activity_center {
 #[path = "generated/theme/tokens.rs"]
 pub mod generated_theme_tokens;
 pub mod inline;
+/// Renderer-neutral animation intent, adapters, and parity evidence.
+pub mod animation_parity {
+    pub use crate::animation_core::*;
+}
 /// Renderer-neutral interaction replay scripts and deterministic runner.
 pub mod interaction_replay {
     pub use crate::evidence_core::*;

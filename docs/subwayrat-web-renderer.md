@@ -12,9 +12,10 @@ This document records the shared and renderer-owned evidence surface for the Rat
 - deterministic BLAKE3 evidence hashes;
 - a Ratzilla web showcase shell descriptor that does not require crossterm;
 - backend-neutral widget profile diagnostics for ratatui default features and native crossterm opt-in;
-- platform-neutral Ratzilla key and mouse input adapters that return shared action IDs or diagnostics.
+- platform-neutral Ratzilla key and mouse input adapters that return shared action IDs or diagnostics;
+- embedded Ratzilla mount descriptors for Meteorite-owned host elements, selected shared fixture IDs, DOM backend choice, lifecycle policy, and deterministic mount diagnostics.
 
-`subwayrat/crates/rat-ratzilla` provides the renderer-owned shell. It keeps browser setup in the package boundary, supplies `index.html`/`Trunk.toml` assets for Trunk, initializes a Ratzilla `DomBackend` on `wasm32`, renders selected Subwayrat ratatui widgets, and maps concrete Ratzilla key/mouse events into the Ratcore adapter outcomes. Mouse `ctrl`, `alt`, and `shift` fields are extracted into shared pointer modifiers; Ratzilla 0.3.1 does not expose a mouse `meta` field, so that limitation remains explicit.
+`subwayrat/crates/rat-ratzilla` provides the renderer-owned shell. It keeps browser setup in the package boundary, supplies `index.html`/`Trunk.toml` assets for Trunk, initializes a Ratzilla `DomBackend` on `wasm32`, renders selected Subwayrat ratatui widgets, exposes a thin embedded mount descriptor API for caller-owned host elements, and maps concrete Ratzilla key/mouse events into the Ratcore adapter outcomes. Mouse `ctrl`, `alt`, and `shift` fields are extracted into shared pointer modifiers; Ratzilla 0.3.1 does not expose a mouse `meta` field, so that limitation remains explicit.
 
 `docs/browser-showcase-portal.md` is the repo-owned browser landing surface. It is backed by `ratcore::showcase_fixtures::built_in_browser_showcase_index`, lists both `met-showcase` and `rat-ratzilla`, and keeps launch commands, bundle commands, validation profiles, shared fixture IDs, evidence links, and visible gaps in renderer-neutral index data.
 
@@ -35,12 +36,15 @@ Positive tests cover:
 Negative tests cover:
 
 - widget wasm blocker rows that name crossterm/default-feature causes;
+- embedded mount diagnostics for missing host IDs, duplicate mount keys, zero-sized hosts, unsupported backends, unsupported fixtures, and unsupported lifecycle operations;
 - backend-neutral profile gaps;
 - unsupported keys, unsupported modifier combinations, out-of-bounds mouse coordinates, unknown mouse buttons, unidentified Ratzilla mouse events, unavailable mouse meta-key extraction in Ratzilla 0.3.1, and backend-missing wheel/drag capabilities recorded as partial rows in the full mouse matrix.
 
 ## Boundary
 
 The checked-in Ratcore pure core intentionally avoids depending on browser APIs, Trunk, crossterm, or Ratzilla types. The `rat-ratzilla` shell translates concrete Ratzilla events into renderer-neutral records at the application boundary, then routes through shared pointer outcomes instead of hard-coding primary-button-only actions. Reusable Subwayrat widget crates depend on `ratatui` with default backend features disabled; native shells opt into the crossterm backend explicitly.
+
+Meteorite embedding uses the same boundary: Meteorite owns a host element and surrounding Dioxus UI, while Ratzilla owns the embedded terminal surface and terminal-cell input. Embedded evidence is tracked separately from native Meteorite DOM parity in `docs/meteorite-ratzilla-embedding.md` and `docs/renderer-parity-matrix.md`.
 
 Unsupported native-only paths remain visible:
 

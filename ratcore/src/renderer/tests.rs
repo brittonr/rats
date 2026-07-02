@@ -15,6 +15,25 @@ const SHARED_STATUS_RENDERER_OWNED: &str = "renderer-owned";
 const SHARED_STATUS_NEEDS_EVIDENCE: &str = "needs-evidence";
 const SHARED_STATUS_UNKNOWN: &str = "ready";
 const OWNER_RAT_CHROME: &str = "renderer-owned: rat-chrome";
+const FEATURE_ANIMATION_FADE: &str = "animation.fade";
+const FEATURE_EMBED_CHROME: &str = "meteorite.embedded.chrome-shell";
+const FAMILY_ANIMATION: &str = "animation";
+const FAMILY_EMBEDDING: &str = "embedding";
+const OWNER_ANIMATION: &str = "ratcore::animation_parity";
+const OWNER_RATZILLA_EMBED: &str = "ratcore::subwayrat_web_renderer; rat-ratzilla shell";
+const EMBED_COLUMN_SUBWAYRAT_TERMINAL: &str = "subwayrat-terminal";
+const EMBED_COLUMN_SUBWAYRAT_RATZILLA: &str = "subwayrat-ratzilla";
+const EMBED_COLUMN_METEORITE_RATZILLA: &str = "meteorite-embedded-ratzilla";
+const EMBED_COLUMN_METEORITE_NATIVE_DOM: &str = "meteorite-native-dom";
+const EVIDENCE_TACHYONFX: &str = "rat-showcase effects adapter";
+const EVIDENCE_CSS: &str = "met-showcase animation projection";
+const EVIDENCE_EMBEDDED: &str = "embedded Ratzilla mount smoke";
+const EVIDENCE_NATIVE_DOM: &str = "met-showcase native DOM projection";
+const DIAGNOSTICS_EMBEDDED: &str = "missing host, duplicate mount, unsupported fixture diagnostics";
+const REASON_NATIVE_PENDING: &str =
+    "native DOM component projection remains separate from terminal embedding";
+const NEXT_ANIMATION: &str = "keep logical animation fixtures fresh";
+const NEXT_NATIVE_DOM: &str = "build native Dioxus projection if parity is required";
 const SUBWAYRAT_COMPLETE: &str = "subwayrat complete";
 const METEORITE_COMPLETE: &str = "meteorite complete";
 const METEORITE_PARTIAL: &str = "meteorite partial";
@@ -23,6 +42,7 @@ const NEXT_EXTRACT_WORKSPACE: &str = "extract workspace shell modules";
 const MALFORMED_ROW_COUNT: usize = 3;
 const MIN_MALFORMED_ISSUES: usize = 5;
 const SHARED_VALID_ROW_COUNT: usize = 2;
+const EMBEDDED_VALID_ROW_COUNT: usize = 1;
 const SHARED_MALFORMED_ROW_COUNT: usize = 5;
 const MIN_SHARED_MALFORMED_ISSUES: usize = 6;
 
@@ -89,6 +109,126 @@ fn malformed_rows_fail_with_deterministic_diagnostics() {
     assert_issue(
         &outcome.issues,
         crate::renderer_parity::IssueCode::UnknownStatus,
+    );
+}
+
+#[test]
+fn animation_rows_accept_logical_parity_with_renderer_specific_evidence() {
+    let row = crate::renderer_parity::Row::new(
+        FEATURE_ANIMATION_FADE,
+        FAMILY_ANIMATION,
+        OWNER_ANIMATION,
+        NEXT_ANIMATION,
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new("subwayrat", "complete")
+            .with_evidence(EVIDENCE_TACHYONFX),
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new("meteorite", "complete").with_evidence(EVIDENCE_CSS),
+    );
+
+    let outcome = crate::renderer_parity::validate(&[row]);
+
+    assert!(outcome.is_valid(), "issues: {:?}", outcome.issues);
+    assert_eq!(outcome.rows[0].feature_id, FEATURE_ANIMATION_FADE);
+}
+
+#[test]
+fn animation_rows_reject_missing_evidence_and_gap_actions() {
+    let row = crate::renderer_parity::Row::new(
+        "animation.missing-evidence",
+        FAMILY_ANIMATION,
+        OWNER_ANIMATION,
+        "",
+    )
+    .with_renderer(crate::renderer_parity::Support::new(
+        "subwayrat",
+        "complete",
+    ))
+    .with_renderer(crate::renderer_parity::Support::new("meteorite", "partial"));
+
+    let outcome = crate::renderer_parity::validate(&[row]);
+
+    assert!(!outcome.is_valid());
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::MissingEvidence,
+    );
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::MissingNextAction,
+    );
+}
+
+#[test]
+fn embedded_ratzilla_rows_keep_embedded_and_native_dom_columns_separate() {
+    let row = crate::renderer_parity::EmbeddedRatzillaSurfaceRow::new(
+        FEATURE_EMBED_CHROME,
+        FAMILY_EMBEDDING,
+        OWNER_RATZILLA_EMBED,
+        NEXT_NATIVE_DOM,
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new(EMBED_COLUMN_SUBWAYRAT_TERMINAL, "complete")
+            .with_evidence(EVIDENCE_TACHYONFX),
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new(EMBED_COLUMN_SUBWAYRAT_RATZILLA, "complete")
+            .with_evidence(EVIDENCE_EMBEDDED),
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new(EMBED_COLUMN_METEORITE_RATZILLA, "complete")
+            .with_evidence(EVIDENCE_EMBEDDED),
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new(EMBED_COLUMN_METEORITE_NATIVE_DOM, "partial")
+            .with_evidence(EVIDENCE_NATIVE_DOM)
+            .with_reason(REASON_NATIVE_PENDING),
+    )
+    .with_diagnostics_coverage(DIAGNOSTICS_EMBEDDED);
+
+    let outcome = crate::renderer_parity::validate_embedded_ratzilla_surface_rows(&[row]);
+
+    assert!(outcome.is_valid(), "issues: {:?}", outcome.issues);
+    assert_eq!(outcome.rows.len(), EMBEDDED_VALID_ROW_COUNT);
+}
+
+#[test]
+fn embedded_ratzilla_rows_reject_embedded_evidence_as_native_dom_completion() {
+    let row = crate::renderer_parity::EmbeddedRatzillaSurfaceRow::new(
+        FEATURE_EMBED_CHROME,
+        FAMILY_EMBEDDING,
+        OWNER_RATZILLA_EMBED,
+        "",
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new(EMBED_COLUMN_SUBWAYRAT_TERMINAL, "complete")
+            .with_evidence(EVIDENCE_TACHYONFX),
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new(EMBED_COLUMN_SUBWAYRAT_RATZILLA, "complete")
+            .with_evidence(EVIDENCE_EMBEDDED),
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new(EMBED_COLUMN_METEORITE_RATZILLA, "complete")
+            .with_evidence(EVIDENCE_EMBEDDED),
+    )
+    .with_renderer(
+        crate::renderer_parity::Support::new(EMBED_COLUMN_METEORITE_NATIVE_DOM, "complete")
+            .with_evidence(EVIDENCE_EMBEDDED),
+    );
+
+    let outcome = crate::renderer_parity::validate_embedded_ratzilla_surface_rows(&[row]);
+
+    assert!(!outcome.is_valid());
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::MissingDiagnosticsCoverage,
+    );
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::InvalidStatusRelationship,
     );
 }
 

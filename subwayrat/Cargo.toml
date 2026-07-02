@@ -40,6 +40,7 @@ license = "MIT"
 [workspace.dependencies]
 ratatui = { version = "0.30", default-features = false }
 ratzilla = "0.3.1"
+tachyonfx = { version = "0.25.0", default-features = false, features = ["std"] }
 unicode-width = "0.2"
 base64 = "0.22"
 ratcore = { path = "../ratcore" }

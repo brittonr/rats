@@ -71,3 +71,33 @@ r[renderer_parity_matrix.shared_core_candidate_inventory.validation]
 - GIVEN a shared-core candidate row omits the proposed owner, duplicates a feature ID, marks extraction complete without tests, marks renderer-owned without a reason, or marks a gap without a next action
 - WHEN matrix validation runs
 - THEN validation fails with deterministic diagnostics naming the feature ID and missing or inconsistent field.
+
+### Requirement: Animation parity matrix rows
+r[renderer_parity_matrix.animation_rows] The system MUST publish renderer parity matrix rows for animation and effects capabilities, including stable feature ID, feature family, shared core owner, Subwayrat status, Meteorite status, TachyonFX or CSS/Dioxus adapter evidence, divergence reason, diagnostics coverage, and next action.
+
+#### Scenario: Animation gap has an explicit next action
+r[renderer_parity_matrix.animation_rows.scenario]
+- GIVEN a terminal animation exists through TachyonFX, a web animation exists through Meteorite CSS/Dioxus, or shared animation semantics are missing
+- WHEN the renderer parity matrix is authored
+- THEN the animation row names the shared-core owner, renderer statuses, evidence, divergence reason, diagnostics coverage, and next action instead of implying pixel-identical behavior or hiding a renderer-only implementation.
+
+#### Scenario: Incomplete animation row fails validation
+r[renderer_parity_matrix.animation_rows.validation]
+- GIVEN an animation parity row marks a renderer complete without evidence, marks a renderer divergent without a reason, omits the shared-core owner, or lacks a next action for a gap
+- WHEN matrix validation runs
+- THEN validation fails with deterministic diagnostics naming the feature ID, renderer label, missing field, and invalid status relationship.
+
+### Requirement: Embedded Ratzilla surface rows
+r[renderer_parity_matrix.embedded_ratzilla_surface_rows] The system MUST publish renderer parity rows for Meteorite-hosted Ratzilla surfaces, including stable feature ID, feature family, shared core owner, Subwayrat terminal status, Subwayrat Ratzilla status, Meteorite embedded-Ratzilla status, Meteorite native-DOM status, evidence links, divergence reason, diagnostics coverage, and next action.
+
+#### Scenario: Embedded support does not imply native DOM parity
+r[renderer_parity_matrix.embedded_ratzilla_surface_rows.scenario]
+- GIVEN a Subwayrat fixture renders inside Meteorite by mounting a Ratzilla terminal surface
+- WHEN the renderer parity matrix describes that fixture or capability
+- THEN the matrix records embedded-Ratzilla evidence separately from native Meteorite DOM evidence and keeps any missing Dioxus projection visible with an explicit next action.
+
+#### Scenario: Invalid embedded parity row fails validation
+r[renderer_parity_matrix.embedded_ratzilla_surface_rows.validation]
+- GIVEN a parity row marks Meteorite native-DOM support complete using only embedded Ratzilla evidence, omits the embedded surface evidence, omits a divergence reason, or lacks a next action for native DOM parity
+- WHEN matrix validation runs
+- THEN validation fails with deterministic diagnostics naming the feature ID, renderer column, missing field, and invalid status relationship.

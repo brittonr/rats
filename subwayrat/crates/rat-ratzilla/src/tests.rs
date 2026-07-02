@@ -2,6 +2,15 @@ use super::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratcore::pointer_input_routing::PointerModifiers;
+use ratcore::subwayrat_web_renderer::{EmbeddedRatzillaDiagnosticCode, embedded_mount_key};
+
+const FIXTURE_CHROME_SHELL: &str = "chrome.shell";
+const FIXTURE_CHROME_LABEL: &str = "Chrome shell";
+const EMBED_HOST_ID: &str = "meteorite-ratzilla-host";
+const MISSING_HOST_ID: &str = "";
+const MISSING_FIXTURE_ID: &str = "missing.fixture";
+const ZERO_EMBEDDED_SIZE: u32 = 0;
+const UNSUPPORTED_BACKEND: &str = "canvas";
 
 #[test]
 fn evidence_names_web_shell_widgets_and_unsupported_paths() {
@@ -146,14 +155,76 @@ fn selected_widget_rejects_out_of_range_index() {
 }
 
 #[test]
+fn embedded_mount_plan_accepts_shared_browser_fixture() {
+    let model = default_model();
+
+    assert!(
+        model.embedded_plan.is_accepted(),
+        "diagnostics: {:?}",
+        model.embedded_plan.diagnostics
+    );
+    assert_eq!(model.embedded_plan.host_id, EMBED_HOST_ID);
+    assert_eq!(model.embedded_plan.fixture_id, FIXTURE_CHROME_SHELL);
+    assert_eq!(
+        model
+            .embedded_plan
+            .fixture_facts
+            .as_ref()
+            .expect("fixture facts")
+            .label,
+        FIXTURE_CHROME_LABEL
+    );
+}
+
+#[test]
+fn embedded_mount_plan_reports_fail_closed_diagnostics() {
+    let model = default_model();
+    let descriptor = EmbeddedRatzillaMountDescriptor::new(
+        MISSING_HOST_ID,
+        MISSING_FIXTURE_ID,
+        ZERO_EMBEDDED_SIZE,
+        EMBEDDED_HOST_HEIGHT,
+    )
+    .with_backend(UNSUPPORTED_BACKEND);
+    let active = vec![embedded_mount_key(MISSING_HOST_ID)];
+
+    let plan = evaluate_embedded_mount(&descriptor, &model.fixture_rows, &active);
+
+    assert!(!plan.is_accepted());
+    assert!(
+        plan.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == EmbeddedRatzillaDiagnosticCode::MissingHostId)
+    );
+    assert!(plan
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == EmbeddedRatzillaDiagnosticCode::UnsupportedBackend));
+    assert!(
+        plan.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == EmbeddedRatzillaDiagnosticCode::ZeroSizedHost)
+    );
+    assert!(
+        plan.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == EmbeddedRatzillaDiagnosticCode::DuplicateMountKey)
+    );
+    assert!(plan
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == EmbeddedRatzillaDiagnosticCode::UnsupportedFixture));
+}
+
+#[test]
 fn default_model_uses_shared_fixture_navigation() {
     let model = default_model();
     let state = WebShowcaseState::default();
     let selected = selected_fixture_row(&model, &state).expect("shared fixture row is selected");
 
-    assert!(model.widget_ids.contains(&"chrome.shell".to_string()));
-    assert_eq!(selected.fixture_id, "chrome.shell");
-    assert_eq!(selected.label, "Chrome shell");
+    assert!(model.widget_ids.contains(&FIXTURE_CHROME_SHELL.to_string()));
+    assert_eq!(selected.fixture_id, FIXTURE_CHROME_SHELL);
+    assert_eq!(selected.label, FIXTURE_CHROME_LABEL);
     assert!(
         selected
             .evidence_text
@@ -175,6 +246,7 @@ fn render_smoke_names_ratzilla_shell() {
     let rendered = format!("{:?}", terminal.backend().buffer());
 
     assert!(rendered.contains("Ratzilla"));
-    assert!(rendered.contains("chrome.shell"));
-    assert!(rendered.contains("Chrome shell"));
+    assert!(rendered.contains("embedded"));
+    assert!(rendered.contains(FIXTURE_CHROME_SHELL));
+    assert!(rendered.contains(FIXTURE_CHROME_LABEL));
 }

@@ -4,8 +4,8 @@ const CORE_ROW_COUNT: usize = 4;
 const VISUAL_BUILTIN_ROW_COUNT: usize = 4;
 const STRUCTURAL_BUILTIN_ROW_COUNT: usize = 3;
 const BUILTIN_ROW_COUNT: usize = 7;
-const RENDERER_BOUNDARY_ROW_COUNT: usize = 3;
-const RENDERER_ROW_COUNT: usize = 10;
+const RENDERER_BOUNDARY_ROW_COUNT: usize = 4;
+const RENDERER_ROW_COUNT: usize = 11;
 const POLICY_ROW_COUNT: usize = 2;
 
 pub(super) fn rows() -> Vec<super::CoverageRow> {
@@ -227,6 +227,20 @@ fn renderer_boundary_rows() -> Vec<super::CoverageRow> {
         .with_related_surface("Meteorite owns the separate Dioxus web renderer.")
         .with_evidence("docs/subwayrat-web-renderer.md")
         .with_evidence("docs/renderer-parity-matrix.md"),
+    );
+    rows.push(
+        super::CoverageRow::new(
+            "ratatui.effects-tachyonfx",
+            "Terminal-cell effects after Ratatui rendering",
+            "rat-showcase app shell",
+            super::STATUS_RENDERER_OWNED,
+            "Keep TachyonFX scoped to app shells/adapters; open a parity change before moving animation semantics into shared core.",
+        )
+        .with_related_surface(
+            "Ratcore owns only shared animation intent; Meteorite projects shared IDs through CSS/Dioxus instead of TachyonFX.",
+        )
+        .with_evidence("docs/animation-parity.md")
+        .with_evidence("subwayrat/crates/rat-showcase/src/effects.rs"),
     );
     debug_assert!(rows.len() <= rows.capacity());
     rows

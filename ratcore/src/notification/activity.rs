@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 const EMPTY_TEXT: &str = "";
 const DEFAULT_GROUP: &str = "default";
+#[cfg(test)]
 const ZERO_UNREAD: usize = 0;
 
 /// Stable notification identifier.

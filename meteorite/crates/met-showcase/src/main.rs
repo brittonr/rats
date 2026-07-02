@@ -78,9 +78,11 @@ use met_widgets::tabs::TabContent;
 use met_widgets::tabs::TabList;
 use met_widgets::tabs::TabTrigger;
 
+mod animation;
 mod chrome;
 mod knowledge;
 mod mobile;
+mod ratzilla_embed;
 mod workspace_shell;
 
 const SEARCHABLE_SELECT_DEFAULT_VALUE: &str = "Alpha";
@@ -231,6 +233,12 @@ fn Showcase() -> Element {
 
             SectionDivider { title: "Mobile UI Primitives" }
             mobile::Demo {}
+
+            SectionDivider { title: "Animation Parity" }
+            AnimationParityDemo {}
+
+            SectionDivider { title: "Embedded Ratzilla Surface" }
+            RatzillaEmbeddingDemo {}
 
             SectionDivider { title: "Fixture Parity" }
             FixtureParityDemo {}
@@ -961,6 +969,110 @@ fn WorkspaceShellDemo() -> Element {
 }
 
 #[component]
+fn AnimationParityDemo() -> Element {
+    let projection = animation::projection();
+    let rows = projection.rows;
+    let evidence_rows = projection.evidence_rows;
+    let reduced_motion = projection.reduced_motion;
+
+    rsx! {
+        VStack {
+            Alert { title: "Shared animation contract".to_string(),
+                "Ratcore advances animation state from explicit elapsed-time inputs; Meteorite projects it to CSS while Subwayrat can project it to TachyonFX."
+            }
+            for row in rows {
+                Card { hoverable: true,
+                    CardHeader {
+                        HStack { gap: "var(--met-space-sm)".to_string(),
+                            strong { "{row.animation_id}" }
+                            Badge { variant: Variant::Primary, "{row.renderer}" }
+                        }
+                    }
+                    CardBody {
+                        VStack {
+                            span { "Implementation: {row.implementation}" }
+                            span { "Target: {row.target_scope}" }
+                            code { "progress={row.progress}; style={row.style}; diagnostics={row.diagnostics}" }
+                        }
+                    }
+                }
+            }
+            Card { hoverable: true,
+                CardHeader { "Reduced motion" }
+                CardBody {
+                    code { "{reduced_motion.renderer}: {reduced_motion.implementation}; progress={reduced_motion.progress}; diagnostics={reduced_motion.diagnostics}" }
+                }
+            }
+            Card { hoverable: true,
+                CardHeader { "Animation evidence" }
+                CardBody {
+                    VStack {
+                        for row in evidence_rows {
+                            code { "{row.fixture_id} {row.renderer}: shared={row.shared_hash}; artifact={row.artifact_hash}; path={row.artifact_path}; divergence={row.divergence_reason}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn RatzillaEmbeddingDemo() -> Element {
+    let projection = ratzilla_embed::projection();
+    let rows = projection.rows;
+    let mount = projection.plan;
+    let invalid_native_dom = ratzilla_embed::diagnostic_summary(&projection.invalid_native_dom_diagnostics);
+    let input_policy = projection.input_policy;
+    let boundary_label = projection.boundary_label;
+    let parity_valid = projection.parity_valid;
+    let mount_summary = format!(
+        "accepted={} host={} fixture={} backend={} diagnostics={}",
+        mount.accepted,
+        mount.host_id,
+        mount.fixture_id,
+        mount.backend,
+        mount.diagnostics.len()
+    );
+
+    rsx! {
+        VStack {
+            Alert { title: "Interop boundary".to_string(),
+                "{boundary_label}. {input_policy}."
+            }
+            Card { hoverable: true,
+                CardHeader { "Mount descriptor" }
+                CardBody {
+                    VStack {
+                        code { "{mount_summary}" }
+                        code { "parity row valid={parity_valid}; invalid native DOM claim diagnostics={invalid_native_dom}" }
+                    }
+                }
+            }
+            for row in rows {
+                Card { hoverable: true,
+                    CardHeader {
+                        HStack { gap: "var(--met-space-sm)".to_string(),
+                            strong { "{row.fixture_id}" }
+                            Badge { variant: Variant::Primary, "{row.renderer}" }
+                            Badge { "embedded {row.status}" }
+                            Badge { variant: Variant::Warning, "native DOM {row.native_dom_status}" }
+                        }
+                    }
+                    CardBody {
+                        VStack {
+                            span { "Label: {row.label}" }
+                            code { "Evidence: {row.evidence}" }
+                            code { "Launch: {row.launch}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
 fn FixtureParityDemo() -> Element {
     let rows = fixture_parity_section_rows();
     let edge_rows = fixture_edge_section_rows();
@@ -1014,6 +1126,30 @@ fn FixtureParityDemo() -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn animation_parity_projection_exposes_css_and_hash_evidence() {
+        let projection = animation::projection();
+
+        assert!(projection.rows.iter().any(|row| row.implementation.contains("css")));
+        assert!(projection.rows.iter().any(|row| row.implementation.contains("tachyonfx")));
+        assert!(projection.evidence_rows.iter().all(|row| !row.shared_hash.is_empty()));
+    }
+
+    #[test]
+    fn ratzilla_embedding_projection_separates_native_dom_status() {
+        let projection = ratzilla_embed::projection();
+
+        assert!(projection.plan.is_accepted());
+        assert!(projection.rows.iter().any(|row| row.fixture_id == "chrome.shell"));
+        assert!(projection.boundary_label.contains("not native Dioxus"));
+        assert!(
+            projection
+                .invalid_native_dom_diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.contains("InvalidStatusRelationship"))
+        );
+    }
 
     #[test]
     fn fixture_parity_section_exposes_shared_rows() {
