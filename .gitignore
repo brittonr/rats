@@ -1,6 +1,7 @@
 .pi/
 target/
 result*
+!**/result.rs
 .direnv/
 coverage/
 doc/
