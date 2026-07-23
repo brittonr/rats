@@ -4,7 +4,7 @@ result*
 !**/result.rs
 .direnv/
 coverage/
-doc/
+/doc/
 .idea/
 .vscode/
 *.swp
