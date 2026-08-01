@@ -1,0 +1,6 @@
+{
+  "depends_on": [
+    "adopt-semantic-ratcore-identifiers",
+    "adopt-typed-application-runtime"
+  ]
+}
