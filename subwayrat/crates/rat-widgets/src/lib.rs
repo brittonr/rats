@@ -25,6 +25,9 @@ pub use input::{InputDialog, InputDialogModel};
 pub use loader::{Loader, LoaderStyle};
 pub use notification::{Notification, NotificationLevel};
 pub use path_complete::path_completer;
+pub use popup_chrome::semantics::{
+    TerminalSemanticNode, TerminalSemanticProjection, project_terminal_semantics,
+};
 pub use progress_bar::ProgressBar;
 pub use scroll::FreeScroll;
 pub use scrollable_list::{ScrollableList, ScrollableListModel};

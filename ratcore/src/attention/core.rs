@@ -244,11 +244,13 @@ pub struct FocusTransition {
     pub announcement: Option<String>,
 }
 
+mod accessibility;
 mod checks;
 mod model;
 mod motion;
 mod semantics;
 mod views;
+pub use accessibility::*;
 pub use model::FocusGraph;
 pub use semantics::{FocusRole, FocusWidgetKind};
 pub use views::{AriaProjection, TuiFocusProjection};

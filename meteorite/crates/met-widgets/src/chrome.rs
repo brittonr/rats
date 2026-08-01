@@ -1,5 +1,10 @@
 use dioxus::prelude::*;
 
+pub mod accessibility;
+pub mod semantics {
+    pub use super::accessibility::*;
+}
+
 const ROOT_CLASS: &str = "met-chrome";
 const ITEM_CLASS: &str = "met-chrome-item";
 const CONTROL_CLASS: &str = "met-chrome-control";

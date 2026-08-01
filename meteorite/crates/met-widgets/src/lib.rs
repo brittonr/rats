@@ -58,6 +58,7 @@ pub use chrome::TitleBar as MeteoriteChromeTitleBar;
 pub use chrome::Toolbar as MeteoriteChromeToolbar;
 pub use chrome::emitted_intents as meteorite_chrome_emitted_intents;
 pub use chrome::item_classes as meteorite_chrome_item_classes;
+pub use chrome::semantics::{DomSemanticNode, DomSemanticProjection, project_dom_semantics};
 pub use chrome::surface_classes as meteorite_chrome_surface_classes;
 pub use context_menu::ContextMenu;
 pub use context_menu::ContextMenuItem;

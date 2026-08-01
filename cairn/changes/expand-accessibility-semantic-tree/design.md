@@ -17,6 +17,12 @@ Before implementation, record immutable revisions or dated standards snapshots, 
 
 Any copied source must be identified and retain the applicable notice. Original value models and adapters are preferred.
 
+### Recorded source identities and implementation outcome
+
+The completed audit is recorded in `docs/accessibility-semantics.md`. It pins WAI-ARIA APG at `7e4034b262bc0d25332e330d8a582aaf34113829`, React Spectrum at `d038f46152341b0afb15b191f34a4b60a074d7a8`, AccessKit at `9986e655acdde84755d6f54b64dad150c9e9f5f4`, and Xilem/Masonry at `78d4f4b6878a1c2e2884edd72d7ecd83f1f6f704`, with their licenses, adopted concepts, and rejected coupling. The implementation is independently authored and copies no source or test region.
+
+The accepted implementation keeps the complete model under `ratcore::focus`, projects checked DOM records in `met-widgets`, projects explicitly limited terminal summaries in `rat-widgets`, and leaves native node construction and measured bounds unimplemented and renderer-owned. Pure semantic hashes are classified separately from browser, screen-reader, terminal-native, and native-platform runtime evidence.
+
 ## Decisions
 
 ### 1. Keep focus and semantics distinct but linked

@@ -5,6 +5,11 @@ use ratatui::style::Style;
 
 use crate::theme::WidgetTheme;
 
+pub mod adapter;
+pub mod semantics {
+    pub use super::adapter::*;
+}
+
 pub const POPUP_MARGIN: u16 = 4;
 pub const TOAST_OFFSET_X: i16 = -2;
 pub const TOAST_OFFSET_Y: i16 = 1;
