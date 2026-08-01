@@ -13,7 +13,10 @@ fn valid_workspace_builds_panel_models() {
     assert_eq!(KnowledgePanels::panel_ids().len(), 8);
     assert_eq!(build.panels.outline[0].1, "Heading");
     assert_eq!(build.panels.capture_targets, vec!["Inbox".to_string()]);
-    assert_eq!(build.panels.graph.get(DOC), Some(&vec![OTHER.to_string()]));
+    assert_eq!(
+        build.panels.graph.get(DOC),
+        Some(&vec![DocumentId::new(OTHER)])
+    );
 }
 
 #[test]

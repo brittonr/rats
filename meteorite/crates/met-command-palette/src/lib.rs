@@ -18,7 +18,7 @@
 //!     CommandPalette {
 //!         open: true,
 //!         items: items,
-//!         on_select: move |id: String| log::info!("selected {id}"),
+//!         on_select: move |id: ratcore::action_registry::ActionId| log::info!("selected {id}"),
 //!         on_close: move |_| {},
 //!     }
 //! }

@@ -44,7 +44,7 @@ impl SnapshotSize {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotManifestEntry {
     /// Fixture ID.
-    pub fixture_id: String,
+    pub fixture_id: crate::showcase_fixtures::FixtureId,
     /// Renderer label.
     pub renderer: String,
     /// Artifact path relative to the docs root.
@@ -56,14 +56,14 @@ pub struct SnapshotManifestEntry {
     /// Generator version metadata.
     pub generator: String,
     /// Source fixture reference.
-    pub source_fixture: String,
+    pub source_fixture: crate::showcase_fixtures::FixtureId,
 }
 
 impl SnapshotManifestEntry {
     /// Creates a manifest entry.
     #[must_use]
     pub fn new(
-        fixture_id: impl Into<String>,
+        fixture_id: impl Into<crate::showcase_fixtures::FixtureId>,
         renderer: impl Into<String>,
         artifact_path: impl Into<String>,
         artifact_bytes: &[u8],
@@ -106,7 +106,7 @@ impl SnapshotArtifact {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedComponentPage {
     /// Fixture ID documented by the page.
-    pub fixture_id: String,
+    pub fixture_id: crate::showcase_fixtures::FixtureId,
     /// Generated page path or stable target.
     pub path: String,
 }
@@ -114,7 +114,10 @@ pub struct GeneratedComponentPage {
 impl GeneratedComponentPage {
     /// Creates generated component page metadata.
     #[must_use]
-    pub fn new(fixture_id: impl Into<String>, path: impl Into<String>) -> Self {
+    pub fn new(
+        fixture_id: impl Into<crate::showcase_fixtures::FixtureId>,
+        path: impl Into<String>,
+    ) -> Self {
         Self {
             fixture_id: fixture_id.into(),
             path: path.into(),
@@ -136,8 +139,8 @@ pub struct GeneratedComponentDocument {
 /// Component documentation source derived from fixtures.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComponentDocSource {
-    /// Component ID.
-    pub component_id: String,
+    /// Fixture identity of the documented component.
+    pub component_id: crate::showcase_fixtures::FixtureId,
     /// Component title.
     pub title: String,
     /// State labels.
@@ -153,7 +156,10 @@ pub struct ComponentDocSource {
 impl ComponentDocSource {
     /// Creates a component documentation source.
     #[must_use]
-    pub fn new(component_id: impl Into<String>, title: impl Into<String>) -> Self {
+    pub fn new(
+        component_id: impl Into<crate::showcase_fixtures::FixtureId>,
+        title: impl Into<String>,
+    ) -> Self {
         Self {
             component_id: component_id.into(),
             title: title.into(),
@@ -201,13 +207,13 @@ pub fn build_generated_component_documents(
 ) -> Vec<GeneratedComponentDocument> {
     let source_map = sources
         .iter()
-        .map(|source| (source.component_id.as_str(), source))
+        .map(|source| (&source.component_id, source))
         .collect::<std::collections::BTreeMap<_, _>>();
     debug_assert!(source_map.len() <= sources.len());
     debug_assert!(pages.len() <= sources.len().saturating_add(pages.len()));
     pages
         .iter()
-        .map(|page| match source_map.get(page.fixture_id.as_str()) {
+        .map(|page| match source_map.get(&page.fixture_id) {
             Some(source) => {
                 let (content, issues) = generate_component_page(source, entries);
                 GeneratedComponentDocument {
@@ -221,7 +227,7 @@ pub fn build_generated_component_documents(
                 content: String::new(),
                 issues: vec![SnapshotIssue::new(
                     SnapshotIssueCode::MissingFixture,
-                    page.fixture_id.clone(),
+                    page.fixture_id.to_string(),
                     "component documentation source is missing",
                 )],
             },

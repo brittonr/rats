@@ -1,98 +1,110 @@
-//! Command palette Dioxus component.
+//! Command palette Dioxus component and event adapter.
 
-use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use dioxus::prelude::*;
+use met_hooks::{CommandDispatchResult, CommandModelTransition, use_command_model};
+use ratcore::action_registry::{ActionId, CommandPaletteItemProjection};
+use ratcore::command_palette::{
+    CommandPaletteCandidate, CommandPaletteDiagnostic, CommandPaletteDirection, CommandPaletteMessage,
+    CommandPaletteModel, CommandPaletteNavigationPolicy, CommandPaletteOutput, CommandPaletteTransition,
+    reduce_command_palette,
+};
 
-use crate::fuzzy::FuzzyScoreInput;
-use crate::fuzzy::fuzzy_score;
-
-/// A single command palette entry.
-#[derive(Debug, Clone, PartialEq)]
+/// A single command palette entry projected into the shared command model.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaletteItem {
-    pub id: String,
+    /// Stable action identity.
+    pub id: ActionId,
+    /// Human-readable label.
     pub label: String,
+    /// Optional shortcut hint rendered beside the label.
     pub shortcut: Option<String>,
+    /// Optional icon text rendered before the label.
     pub icon: Option<String>,
+    /// Optional visual grouping label.
     pub group: Option<String>,
+    /// Reason this action cannot currently be selected.
+    pub disabled_reason: Option<String>,
+}
+
+impl From<CommandPaletteItemProjection> for PaletteItem {
+    fn from(projection: CommandPaletteItemProjection) -> Self {
+        Self {
+            id: projection.action_id,
+            label: projection.label,
+            shortcut: projection.shortcut_label,
+            icon: None,
+            group: Some(projection.category),
+            disabled_reason: if projection.enabled {
+                None
+            } else {
+                Some(projection.disabled_reason.unwrap_or_else(|| "action registry reports disabled".to_string()))
+            },
+        }
+    }
 }
 
 impl PaletteItem {
-    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+    /// Creates an enabled palette item.
+    #[must_use]
+    pub fn new(id: impl Into<ActionId>, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
             shortcut: None,
             icon: None,
             group: None,
+            disabled_reason: None,
         }
     }
 
-    pub fn shortcut(mut self, s: impl Into<String>) -> Self {
-        self.shortcut = Some(s.into());
+    /// Adds a shortcut hint.
+    #[must_use]
+    pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
+        self.shortcut = Some(shortcut.into());
         self
     }
 
-    pub fn icon(mut self, i: impl Into<String>) -> Self {
-        self.icon = Some(i.into());
+    /// Adds icon text.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
-    pub fn group(mut self, g: impl Into<String>) -> Self {
-        self.group = Some(g.into());
+    /// Adds a group label.
+    #[must_use]
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = Some(group.into());
         self
     }
-}
 
-/// Scored item with match positions for highlighting.
-struct Scored {
-    item_idx: usize,
-    score: i32,
-    positions: Vec<usize>,
-}
-
-fn score_items(items: &[PaletteItem], query: &str) -> Vec<Scored> {
-    if query.is_empty() {
-        return items
-            .iter()
-            .enumerate()
-            .map(|(i, _)| Scored {
-                item_idx: i,
-                score: 0,
-                positions: vec![],
-            })
-            .collect();
+    /// Marks the action as disabled and records why activation is unavailable.
+    #[must_use]
+    pub fn disabled(mut self, reason: impl Into<String>) -> Self {
+        self.disabled_reason = Some(reason.into());
+        self
     }
 
-    let mut scored: Vec<Scored> = items
-        .iter()
-        .enumerate()
-        .filter_map(|(i, item)| {
-            fuzzy_score(FuzzyScoreInput {
-                text: &item.label,
-                query,
-            })
-            .map(|m| Scored {
-                item_idx: i,
-                score: m.score,
-                positions: m.positions,
-            })
-        })
-        .collect();
-
-    scored.sort_by_key(|scored| Reverse(scored.score));
-    scored
+    fn candidate(&self) -> CommandPaletteCandidate {
+        self.disabled_reason.as_ref().map_or_else(
+            || CommandPaletteCandidate::enabled(self.id.clone(), self.label.clone()),
+            |reason| CommandPaletteCandidate::disabled(self.id.clone(), self.label.clone(), reason.clone()),
+        )
+    }
 }
 
+/// Properties for [`CommandPalette`].
 #[derive(Props, Clone, PartialEq)]
 pub struct CommandPaletteProps {
     /// Whether the palette is visible.
     pub open: bool,
     /// Available commands to search through.
     pub items: Vec<PaletteItem>,
-    /// Called when an item is selected.
-    pub on_select: EventHandler<String>,
-    /// Called when the palette should close (Escape, backdrop click).
+    /// Called after the shared model accepts an action selection.
+    pub on_select: EventHandler<ActionId>,
+    /// Called after the shared model accepts cancellation.
     pub on_close: EventHandler<()>,
     /// Placeholder text for the search input.
     #[props(default = "Type a command…".into())]
@@ -102,106 +114,112 @@ pub struct CommandPaletteProps {
     pub class: String,
 }
 
+/// Renders a command palette bound to the shared synchronous reducer.
 #[component]
 pub fn CommandPalette(props: CommandPaletteProps) -> Element {
-    let mut query = use_signal(String::new);
-    let mut selected_idx = use_signal(|| 0usize);
-
-    // Reset state when opened.
-    use_effect({
-        let open = props.open;
+    let initial_items = props.items.clone();
+    let initially_open = props.open;
+    let binding = use_command_model(
         move || {
-            if open {
-                query.set(String::new());
-                selected_idx.set(0);
+            CommandPaletteModel::build(
+                project_candidates(&initial_items),
+                CommandPaletteNavigationPolicy::Wrap,
+                initially_open,
+            )
+            .model
+        },
+        update_command_palette,
+    );
+
+    use_effect(use_reactive((&props.items,), {
+        move |(items,)| {
+            let candidates = project_candidates(&items);
+            if binding.state().peek().candidates() != candidates {
+                let _ = binding.dispatch(CommandPaletteMessage::ReplaceCandidates(candidates));
             }
         }
-    });
+    }));
+
+    use_effect(use_reactive((&props.open,), {
+        move |(open,)| {
+            if open && !binding.state().peek().is_open() {
+                let _ = binding.dispatch(CommandPaletteMessage::Open);
+            }
+        }
+    }));
 
     if !props.open {
         return rsx! {};
     }
 
-    let results = score_items(&props.items, &query.read());
-    let result_count = results.len();
-
+    let model = binding.state().read().clone();
+    let rendered_rows = model
+        .matches()
+        .iter()
+        .filter_map(|row| {
+            let candidate = &model.candidates()[row.candidate_index()];
+            props
+                .items
+                .iter()
+                .find(|item| item.id == *candidate.action_id())
+                .map(|item| (row.clone(), item.clone(), candidate.clone()))
+        })
+        .collect::<Vec<_>>();
+    let has_results = !rendered_rows.is_empty();
     let class = format!("met-command-palette {}", props.class);
 
     rsx! {
         div {
             class: "met-command-palette-backdrop",
-            onclick: move |_| props.on_close.call(()),
+            onclick: {
+                let on_close = props.on_close;
+                move |_| {
+                    execute_output(
+                        binding.dispatch(CommandPaletteMessage::Cancel),
+                        props.on_select,
+                        on_close,
+                    );
+                }
+            },
 
             div {
                 class: "{class}",
-                onclick: move |evt: MouseEvent| evt.stop_propagation(),
+                onclick: move |event: MouseEvent| event.stop_propagation(),
 
-                // Search input
                 input {
                     class: "met-command-palette-input",
                     r#type: "text",
                     placeholder: "{props.placeholder}",
                     autofocus: true,
-                    value: "{query}",
-                    oninput: move |evt: FormEvent| {
-                        query.set(evt.value().clone());
-                        selected_idx.set(0);
+                    value: "{model.query()}",
+                    oninput: move |event: FormEvent| {
+                        let _ = binding.dispatch(CommandPaletteMessage::ReplaceQuery(event.value()));
                     },
                     onkeydown: {
-                        let items = props.items.clone();
                         let on_select = props.on_select;
                         let on_close = props.on_close;
-                        move |evt: KeyboardEvent| {
-                            match evt.key() {
-                                Key::Escape => {
-                                    on_close.call(());
-                                    evt.prevent_default();
-                                }
-                                Key::ArrowDown => {
-                                    let cur = *selected_idx.read();
-                                    if result_count > 0 {
-                                        selected_idx.set((cur + 1) % result_count);
-                                    }
-                                    evt.prevent_default();
-                                }
-                                Key::ArrowUp => {
-                                    let cur = *selected_idx.read();
-                                    if result_count > 0 {
-                                        selected_idx.set(if cur == 0 { result_count - 1 } else { cur - 1 });
-                                    }
-                                    evt.prevent_default();
-                                }
-                                Key::Enter => {
-                                    let cur = *selected_idx.read();
-                                    let scored = score_items(&items, &query.read());
-                                    if let Some(s) = scored.get(cur) {
-                                        on_select.call(items[s.item_idx].id.clone());
-                                    }
-                                    evt.prevent_default();
-                                }
-                                _ => {}
+                        move |event: KeyboardEvent| {
+                            if let Some(message) = message_for_key(&event.key()) {
+                                execute_output(binding.dispatch(message), on_select, on_close);
+                                event.prevent_default();
                             }
                         }
                     },
                 }
 
-                // Results list
                 ul {
                     class: "met-command-palette-list",
                     role: "listbox",
-                    for (ri, scored) in results.iter().enumerate() {
+                    for (row, item, candidate) in rendered_rows {
                         {
-                            let item = &props.items[scored.item_idx];
-                            let item_id = item.id.clone();
-                            let is_selected = ri == *selected_idx.read();
-                            let row_class = if is_selected { "met-command-palette-item met-command-palette-item-active" } else { "met-command-palette-item" };
-
-                            // Build highlighted label spans.
-                            let label_chars: Vec<char> = item.label.chars().collect();
-                            let match_set: std::collections::BTreeSet<usize> =
-                                scored.positions.iter().copied().collect();
-
+                            let item_id = candidate.action_id().clone();
+                            let is_selected = model.active_action_id() == Some(candidate.action_id());
+                            let is_disabled = !candidate.is_enabled();
+                            let row_class = row_class(is_selected, is_disabled);
+                            let label_chars = candidate.label().chars().collect::<Vec<_>>();
+                            let match_set = row.positions().iter().copied().collect::<BTreeSet<_>>();
                             let on_select = props.on_select;
+                            let on_close = props.on_close;
                             let icon = item.icon.clone();
                             let shortcut = item.shortcut.clone();
 
@@ -210,32 +228,45 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
                                     class: "{row_class}",
                                     role: "option",
                                     "aria-selected": if is_selected { "true" } else { "false" },
-                                    onclick: move |_| on_select.call(item_id.clone()),
-                                    onmouseenter: move |_| selected_idx.set(ri),
+                                    "aria-disabled": if is_disabled { "true" } else { "false" },
+                                    onclick: {
+                                        let action_id = item_id.clone();
+                                        move |_| {
+                                            execute_output(
+                                                binding.dispatch(activation_message(action_id.clone())),
+                                                on_select,
+                                                on_close,
+                                            );
+                                        }
+                                    },
+                                    onmouseenter: move |_| {
+                                        let _ = binding.dispatch(hover_message(item_id.clone()));
+                                    },
 
-                                    if let Some(ref ic) = icon {
-                                        span { class: "met-command-palette-icon", "{ic}" }
+                                    if let Some(ref icon_text) = icon {
+                                        span { class: "met-command-palette-icon", "{icon_text}" }
                                     }
 
-                                    span { class: "met-command-palette-label",
-                                        for (ci, ch) in label_chars.iter().enumerate() {
-                                            if match_set.contains(&ci) {
-                                                mark { "{ch}" }
+                                    span {
+                                        class: "met-command-palette-label",
+                                        for (character_index, character) in label_chars.iter().enumerate() {
+                                            if match_set.contains(&character_index) {
+                                                mark { "{character}" }
                                             } else {
-                                                span { "{ch}" }
+                                                span { "{character}" }
                                             }
                                         }
                                     }
 
-                                    if let Some(ref sc) = shortcut {
-                                        span { class: "met-command-palette-shortcut", "{sc}" }
+                                    if let Some(ref shortcut_text) = shortcut {
+                                        span { class: "met-command-palette-shortcut", "{shortcut_text}" }
                                     }
                                 }
                             }
                         }
                     }
 
-                    if results.is_empty() {
+                    if !has_results {
                         li { class: "met-command-palette-empty", "No results" }
                     }
                 }
@@ -244,32 +275,229 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
     }
 }
 
+fn project_candidates(items: &[PaletteItem]) -> Vec<CommandPaletteCandidate> {
+    items.iter().map(PaletteItem::candidate).collect()
+}
+
+fn update_command_palette(
+    model: &CommandPaletteModel,
+    message: CommandPaletteMessage,
+) -> CommandModelTransition<CommandPaletteModel, CommandPaletteOutput, CommandPaletteDiagnostic> {
+    let CommandPaletteTransition {
+        model,
+        accepted,
+        output,
+        diagnostics,
+    } = reduce_command_palette(model, message);
+    if accepted {
+        CommandModelTransition::accepted(model, output, diagnostics)
+    } else {
+        CommandModelTransition::preserved(output, diagnostics)
+    }
+}
+
+fn execute_output(
+    result: CommandDispatchResult<CommandPaletteOutput, CommandPaletteDiagnostic>,
+    on_select: EventHandler<ActionId>,
+    on_close: EventHandler<()>,
+) {
+    match result.output {
+        Some(CommandPaletteOutput::Select(action_id)) => on_select.call(action_id),
+        Some(CommandPaletteOutput::Close) => on_close.call(()),
+        None => {}
+    }
+}
+
+fn activation_message(action_id: ActionId) -> CommandPaletteMessage {
+    CommandPaletteMessage::ActivateAction(action_id)
+}
+
+fn hover_message(action_id: ActionId) -> CommandPaletteMessage {
+    CommandPaletteMessage::Hover(action_id)
+}
+
+fn message_for_key(key: &Key) -> Option<CommandPaletteMessage> {
+    match key {
+        Key::Escape => Some(CommandPaletteMessage::Cancel),
+        Key::ArrowDown => Some(CommandPaletteMessage::Move(CommandPaletteDirection::Next)),
+        Key::ArrowUp => Some(CommandPaletteMessage::Move(CommandPaletteDirection::Previous)),
+        Key::Enter => Some(CommandPaletteMessage::Activate),
+        _ => None,
+    }
+}
+
+fn row_class(selected: bool, disabled: bool) -> &'static str {
+    match (selected, disabled) {
+        (true, true) => "met-command-palette-item met-command-palette-item-active met-command-palette-item-disabled",
+        (true, false) => "met-command-palette-item met-command-palette-item-active",
+        (false, true) => "met-command-palette-item met-command-palette-item-disabled",
+        (false, false) => "met-command-palette-item",
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
+    use ratcore::command_palette::CommandPaletteDiagnosticCode;
 
-    const OPEN_FILE_INDEX: usize = 0;
+    thread_local! {
+        static CALLBACK_EVENTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
 
-    fn item(label: &str) -> PaletteItem {
-        PaletteItem::new(label, label)
+    fn callback_harness() -> Element {
+        let on_select = EventHandler::new(|action_id: ActionId| {
+            CALLBACK_EVENTS.with(|events| {
+                events.borrow_mut().push(format!("select:{action_id}"));
+            });
+        });
+        let on_close = EventHandler::new(|()| {
+            CALLBACK_EVENTS.with(|events| events.borrow_mut().push("close".to_string()));
+        });
+        execute_output(
+            CommandDispatchResult {
+                committed: true,
+                output: Some(CommandPaletteOutput::Select(ActionId::new("action.open"))),
+                diagnostics: Vec::new(),
+            },
+            on_select,
+            on_close,
+        );
+        execute_output(
+            CommandDispatchResult {
+                committed: true,
+                output: Some(CommandPaletteOutput::Close),
+                diagnostics: Vec::new(),
+            },
+            on_select,
+            on_close,
+        );
+        rsx! { span { "callbacks" } }
     }
 
     #[test]
-    fn score_items_finds_matching_command() {
-        let items = vec![item("Open File"), item("Settings")];
+    fn palette_projection_preserves_typed_identity_and_disabled_metadata() {
+        let items = vec![PaletteItem::new("action.build", "Build").disabled("busy")];
 
-        let results = score_items(&items, "of");
+        let candidates = project_candidates(&items);
 
-        assert_eq!(results.first().map(|result| result.item_idx), Some(OPEN_FILE_INDEX));
-        assert!(!results[OPEN_FILE_INDEX].positions.is_empty());
+        assert_eq!(candidates[0].action_id(), &ActionId::new("action.build"));
+        assert_eq!(candidates[0].disabled_reason(), Some("busy"));
+
+        let projected = PaletteItem::from(CommandPaletteItemProjection {
+            action_id: ActionId::new("action.save"),
+            label: "Save".to_string(),
+            description: Some("Save the document".to_string()),
+            category: "File".to_string(),
+            shortcut_label: Some("Ctrl+S".to_string()),
+            enabled: false,
+            disabled_reason: Some("read only".to_string()),
+        });
+        assert_eq!(projected.id, ActionId::new("action.save"));
+        assert_eq!(projected.shortcut.as_deref(), Some("Ctrl+S"));
+        assert_eq!(projected.disabled_reason.as_deref(), Some("read only"));
     }
 
     #[test]
-    fn score_items_rejects_missing_query() {
-        let items = vec![item("Open File")];
+    fn dom_keys_map_to_typed_model_messages() {
+        assert_eq!(message_for_key(&Key::ArrowDown), Some(CommandPaletteMessage::Move(CommandPaletteDirection::Next)));
+        assert_eq!(
+            message_for_key(&Key::ArrowUp),
+            Some(CommandPaletteMessage::Move(CommandPaletteDirection::Previous))
+        );
+        assert_eq!(message_for_key(&Key::Enter), Some(CommandPaletteMessage::Activate));
+        assert_eq!(message_for_key(&Key::Escape), Some(CommandPaletteMessage::Cancel));
+        assert_eq!(message_for_key(&Key::Tab), None);
+        assert_eq!(
+            activation_message(ActionId::new("action.open")),
+            CommandPaletteMessage::ActivateAction(ActionId::new("action.open"))
+        );
+        assert_eq!(
+            hover_message(ActionId::new("action.open")),
+            CommandPaletteMessage::Hover(ActionId::new("action.open"))
+        );
+    }
 
-        let results = score_items(&items, "zz");
+    #[test]
+    fn reducer_outputs_map_to_controlled_component_callbacks() {
+        CALLBACK_EVENTS.with(|events| events.borrow_mut().clear());
+        let mut dom = VirtualDom::new(callback_harness);
 
-        assert!(results.is_empty());
+        dom.rebuild_in_place();
+
+        assert_eq!(
+            CALLBACK_EVENTS.with(|events| events.borrow().clone()),
+            vec!["select:action.open".to_string(), "close".to_string()]
+        );
+    }
+
+    #[test]
+    fn adapter_preserves_rejected_model_and_returns_typed_diagnostic() {
+        let original = CommandPaletteModel::build(
+            project_candidates(&[PaletteItem::new("action.build", "Build").disabled("busy")]),
+            CommandPaletteNavigationPolicy::Wrap,
+            true,
+        )
+        .model;
+
+        let transition = update_command_palette(&original, CommandPaletteMessage::Activate);
+
+        assert!(transition.next_model().is_none());
+        assert_eq!(transition.diagnostics()[0].code, CommandPaletteDiagnosticCode::DisabledAction);
+        assert_eq!(original.selected_action_id(), None);
+    }
+
+    #[test]
+    fn adapter_handles_stale_pointer_cancel_and_changing_candidates() {
+        let original = CommandPaletteModel::build(
+            project_candidates(&[
+                PaletteItem::new("action.open", "Open file"),
+                PaletteItem::new("action.settings", "Settings"),
+            ]),
+            CommandPaletteNavigationPolicy::Wrap,
+            true,
+        )
+        .model;
+        let stale = update_command_palette(&original, hover_message(ActionId::new("action.missing")));
+        assert!(stale.next_model().is_none());
+        assert_eq!(stale.diagnostics()[0].code, CommandPaletteDiagnosticCode::UnknownAction);
+
+        let active_settings = update_command_palette(&original, hover_message(ActionId::new("action.settings")))
+            .into_next_model()
+            .expect("hover accepted");
+        let changed = update_command_palette(
+            &active_settings,
+            CommandPaletteMessage::ReplaceCandidates(project_candidates(&[PaletteItem::new(
+                "action.new",
+                "New action",
+            )])),
+        )
+        .into_next_model()
+        .expect("candidate replacement accepted");
+        assert_eq!(changed.active_action_id(), Some(&ActionId::new("action.new")));
+
+        let cancelled = update_command_palette(&changed, CommandPaletteMessage::Cancel);
+        assert_eq!(cancelled.output(), Some(&CommandPaletteOutput::Close));
+        assert!(cancelled.next_model().expect("cancel accepted").is_cancelled());
+    }
+
+    #[test]
+    fn adapter_accepts_query_and_selection_through_shared_reducer() {
+        let original = CommandPaletteModel::build(
+            project_candidates(&[
+                PaletteItem::new("action.open", "Open file"),
+                PaletteItem::new("action.settings", "Settings"),
+            ]),
+            CommandPaletteNavigationPolicy::Wrap,
+            true,
+        )
+        .model;
+        let queried = update_command_palette(&original, CommandPaletteMessage::ReplaceQuery("set".to_string()))
+            .into_next_model()
+            .expect("query accepted");
+        let selected = update_command_palette(&queried, CommandPaletteMessage::Activate);
+
+        assert_eq!(selected.output(), Some(&CommandPaletteOutput::Select(ActionId::new("action.settings"))));
     }
 }

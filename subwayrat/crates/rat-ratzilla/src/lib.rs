@@ -221,7 +221,7 @@ fn browser_catalog_widget_ids(fixture_rows: &[BrowserFixtureNavigationRow]) -> V
     } else {
         fixture_rows
             .iter()
-            .map(|row| row.fixture_id.clone())
+            .map(|row| row.fixture_id.to_string())
             .collect()
     }
 }

@@ -132,7 +132,7 @@ fn ratzilla_fixture_rows() -> Vec<ratcore::showcase_fixtures::BrowserFixtureNavi
 
 fn row_from_fixture(row: ratcore::showcase_fixtures::BrowserFixtureNavigationRow) -> Row {
     Row {
-        fixture_id: row.fixture_id,
+        fixture_id: row.fixture_id.to_string(),
         label: row.label,
         renderer: row.renderer_label,
         status: row.support_status,

@@ -41,7 +41,7 @@ pub struct BrowserShowcaseEntry {
     /// Root validation profile or evidence label.
     pub validation_profile: String,
     /// Shared fixture IDs supported by this browser showcase.
-    pub supported_fixture_ids: Vec<String>,
+    pub supported_fixture_ids: Vec<super::super::FixtureId>,
     /// Repository evidence links backing the status.
     pub evidence_links: Vec<String>,
     /// Browser evidence status.
@@ -100,7 +100,7 @@ impl BrowserShowcaseEntry {
     pub fn with_supported_fixture_ids(mut self, fixture_ids: &[&str]) -> Self {
         self.supported_fixture_ids = fixture_ids
             .iter()
-            .map(|fixture_id| (*fixture_id).to_string())
+            .map(|fixture_id| super::super::FixtureId::new(*fixture_id))
             .collect();
         self
     }
@@ -194,7 +194,7 @@ impl BrowserShowcaseIndex {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowserFixtureNavigationRow {
     /// Shared fixture ID.
-    pub fixture_id: String,
+    pub fixture_id: super::super::FixtureId,
     /// Shared fixture label.
     pub label: String,
     /// Browser renderer label.

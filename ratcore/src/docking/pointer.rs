@@ -27,13 +27,13 @@ fn pointer_route_to_event(
     let Some(phase) = pointer_interaction_to_drag_phase(route.interaction) else {
         return Err(crate::docking::DragDiagnostic::new(
             crate::docking::DragDiagnosticCode::UnsupportedPhase,
-            Some(route.target_id.clone()),
+            Some(route.target_id.to_string()),
             "pointer route is not a docking drag interaction",
         ));
     };
     Ok(crate::docking::DragEvent::new(
         phase,
-        route.target_id.clone(),
+        route.target_id.to_string(),
         crate::docking::DragPoint::new(event.position.x, event.position.y),
     ))
 }
@@ -69,7 +69,7 @@ fn pointer_diagnostic_to_drag_diagnostic(
 ) -> crate::docking::DragDiagnostic {
     crate::docking::DragDiagnostic::new(
         pointer_diagnostic_code_to_drag_code(diagnostic.code),
-        diagnostic.target_id.clone(),
+        diagnostic.target_id.as_ref().map(ToString::to_string),
         diagnostic.message.clone(),
     )
 }
@@ -113,7 +113,7 @@ mod tests {
         let event = pointer_event(crate::pointer_input_routing::PointerPhase::DragStart);
         let outcome = crate::pointer_input_routing::PointerRouteOutcome::Routed(
             crate::pointer_input_routing::PointerRoute {
-                target_id: "splitter".to_string(),
+                target_id: crate::pointer_input_routing::PointerTargetId::new("splitter"),
                 action_id: None,
                 modal_capture: false,
                 interaction: crate::pointer_input_routing::PointerInteractionClass::DragStart,
@@ -137,7 +137,7 @@ mod tests {
         let event = pointer_event(crate::pointer_input_routing::PointerPhase::Down);
         let activation = crate::pointer_input_routing::PointerRouteOutcome::Routed(
             crate::pointer_input_routing::PointerRoute {
-                target_id: "button".to_string(),
+                target_id: crate::pointer_input_routing::PointerTargetId::new("button"),
                 action_id: None,
                 modal_capture: false,
                 interaction: crate::pointer_input_routing::PointerInteractionClass::Activation,
@@ -147,7 +147,9 @@ mod tests {
         let diagnostic = crate::pointer_input_routing::PointerRouteOutcome::Diagnostic(
             crate::pointer_input_routing::PointerDiagnostic::new(
                 crate::pointer_input_routing::PointerDiagnosticCode::DisabledTarget,
-                Some("splitter".to_string()),
+                Some(crate::pointer_input_routing::PointerTargetId::new(
+                    "splitter",
+                )),
                 "disabled",
             ),
         );

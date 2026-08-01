@@ -12,7 +12,7 @@ pub fn validate_browser_showcase_index(
     let mut seen_ids = std::collections::BTreeSet::new();
     let fixture_ids = fixtures
         .iter()
-        .map(|fixture| fixture.id.as_str())
+        .map(|fixture| &fixture.id)
         .collect::<std::collections::BTreeSet<_>>();
     debug_assert!(issues.capacity() >= entries.len());
     debug_assert!(seen_ids.is_empty());
@@ -32,7 +32,7 @@ pub fn validate_browser_showcase_index(
 
 pub(super) fn unknown_fixture_issue(
     entry: &super::BrowserShowcaseEntry,
-    fixture_id: &str,
+    fixture_id: &super::super::FixtureId,
 ) -> super::BrowserShowcaseIssue {
     super::BrowserShowcaseIssue::new(
         super::BrowserShowcaseIssueCode::InvalidFixtureReference,
@@ -44,7 +44,7 @@ pub(super) fn unknown_fixture_issue(
 
 fn single_entry_issues(
     entry: &super::BrowserShowcaseEntry,
-    fixture_ids: &std::collections::BTreeSet<&str>,
+    fixture_ids: &std::collections::BTreeSet<&super::super::FixtureId>,
 ) -> Vec<super::BrowserShowcaseIssue> {
     let issue_bound = REQUIRED_TEXT_FIELD_COUNT
         .saturating_add(COMMAND_FIELD_COUNT)
@@ -136,7 +136,7 @@ fn command_issues(entry: &super::BrowserShowcaseEntry) -> Vec<super::BrowserShow
 
 fn fixture_reference_issues(
     entry: &super::BrowserShowcaseEntry,
-    fixture_ids: &std::collections::BTreeSet<&str>,
+    fixture_ids: &std::collections::BTreeSet<&super::super::FixtureId>,
 ) -> Vec<super::BrowserShowcaseIssue> {
     if entry.supported_fixture_ids.is_empty() {
         return vec![super::BrowserShowcaseIssue::new(
@@ -149,7 +149,7 @@ fn fixture_reference_issues(
     entry
         .supported_fixture_ids
         .iter()
-        .filter(|fixture_id| !fixture_ids.contains(fixture_id.as_str()))
+        .filter(|fixture_id| !fixture_ids.contains(fixture_id))
         .map(|fixture_id| unknown_fixture_issue(entry, fixture_id))
         .collect()
 }

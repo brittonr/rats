@@ -39,7 +39,7 @@ const STATUS_EVIDENCE_UNSUPPORTED: &str = "unsupported";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FixtureParitySummaryRow {
     /// Fixture ID.
-    pub fixture_id: String,
+    pub fixture_id: FixtureId,
     /// Component family.
     pub family: String,
     /// Subwayrat support and evidence text.

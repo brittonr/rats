@@ -232,7 +232,7 @@ fn shared_pointer_outcome(
     ]);
     match crate::pointer_input_routing::route_pointer_event(event, &hit_map) {
         crate::pointer_input_routing::PointerRouteOutcome::Routed(route) => WebInputOutcome {
-            action_id: route.action_id,
+            action_id: route.action_id.map(|action_id| action_id.to_string()),
             diagnostic: None,
             pointer_modifiers: Some(event.modifiers),
         },

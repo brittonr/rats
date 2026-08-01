@@ -15,9 +15,9 @@ const METEORITE_OVERSIZED_REASON: &str =
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EdgeDisplayRow {
     /// Fixture ID from the shared catalog.
-    pub fixture_id: String,
+    pub fixture_id: super::super::FixtureId,
     /// Stable edge state ID.
-    pub state_id: String,
+    pub state_id: super::super::FixtureStateId,
     /// Display label.
     pub label: String,
     /// Edge state kind.
@@ -91,7 +91,7 @@ pub fn built_in_edge_fixtures() -> Vec<super::Fixture> {
 #[must_use]
 pub fn build_edge_display(
     fixtures: &[super::Fixture],
-    accepted_fixture_ids: &[&str],
+    accepted_fixture_ids: &[super::super::FixtureId],
 ) -> EdgeDisplay {
     let validation = super::validate(fixtures, accepted_fixture_ids);
     let mut rows = validation
@@ -117,8 +117,7 @@ pub fn built_in_edge_display() -> EdgeDisplay {
         .iter()
         .map(|fixture| fixture.id.clone())
         .collect::<Vec<_>>();
-    let accepted = fixture_ids.iter().map(String::as_str).collect::<Vec<_>>();
-    build_edge_display(&built_in_edge_fixtures(), &accepted)
+    build_edge_display(&built_in_edge_fixtures(), &fixture_ids)
 }
 
 struct StateSpec {
@@ -215,7 +214,9 @@ mod tests {
     fn malformed_rows_keep_diagnostics_visible() {
         let display = super::build_edge_display(
             &[super::super::Fixture::new("missing.fixture", "")],
-            &[super::FIXTURE_DIALOG],
+            &[crate::showcase_fixtures::FixtureId::new(
+                super::FIXTURE_DIALOG,
+            )],
         );
 
         assert!(!display.is_valid());

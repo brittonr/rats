@@ -44,6 +44,21 @@ const FIELD_SHORTCUT_KEY: &str = "shortcut.key";
 const FIELD_SHORTCUT_MODIFIER: &str = "shortcut.modifier";
 const BLOCKED_CONFLICT_REASON: &str = "shortcut conflict";
 
+semantic_string_id! {
+    /// Canonical identifier for an action registered with the shared action registry.
+    ///
+    /// This is a role-only identity: malformed text remains representable until
+    /// registry validation reports it. It is compiler-distinct from item and target
+    /// identities even when their textual values match.
+    ///
+    /// ```compile_fail
+    /// use ratcore::action_registry::{ActionDescriptor, ActionSource, DesktopMenuItemId};
+    /// let item = DesktopMenuItemId::new("file.save");
+    /// let _ = ActionDescriptor::new(item, "Save", ActionSource::new("test"));
+    /// ```
+    pub struct ActionId;
+}
+
 /// Metadata describing where an action came from.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ActionSource {
@@ -141,7 +156,7 @@ impl ActionShortcut {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionDescriptor {
     /// Stable action ID.
-    pub id: String,
+    pub id: ActionId,
     /// Display label.
     pub label: String,
     /// Optional longer description.
@@ -161,7 +176,7 @@ pub struct ActionDescriptor {
 impl ActionDescriptor {
     /// Creates a descriptor with the required stable metadata.
     #[must_use]
-    pub fn new(id: impl Into<String>, label: impl Into<String>, source: ActionSource) -> Self {
+    pub fn new(id: impl Into<ActionId>, label: impl Into<String>, source: ActionSource) -> Self {
         Self {
             id: id.into(),
             label: label.into(),

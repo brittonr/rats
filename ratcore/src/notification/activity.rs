@@ -12,14 +12,32 @@ const DEFAULT_GROUP: &str = "default";
 #[cfg(test)]
 const ZERO_UNREAD: usize = 0;
 
-/// Stable notification identifier.
-pub type NotificationId = String;
+semantic_string_id! {
+    /// Stable notification identifier.
+    ///
+    /// ```compile_fail
+    /// use ratcore::notification_activity_center::{ActivityId, NotificationId};
+    /// let activity = ActivityId::new("build");
+    /// let _: NotificationId = activity;
+    /// ```
+    pub struct NotificationId;
+}
 
-/// Stable activity identifier.
-pub type ActivityId = String;
+semantic_string_id! {
+    /// Stable activity identifier.
+    pub struct ActivityId;
+}
 
-/// Stable notification action identifier.
-pub type NotificationActionId = String;
+semantic_string_id! {
+    /// Stable notification-local action identifier.
+    ///
+    /// ```compile_fail
+    /// use ratcore::notification_activity_center::{NotificationActionId, NotificationId};
+    /// let action = NotificationActionId::new("retry");
+    /// let _: NotificationId = action;
+    /// ```
+    pub struct NotificationActionId;
+}
 
 /// Severity for notification display and sorting.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -650,7 +668,7 @@ fn validate_notification(
         ));
     }
     for action in &notification.actions {
-        if action.id.trim() == EMPTY_TEXT || action.label.trim() == EMPTY_TEXT {
+        if action.id.as_str().trim() == EMPTY_TEXT || action.label.trim() == EMPTY_TEXT {
             diagnostics.push(NotificationDiagnostic::new(
                 NotificationDiagnosticCode::InvalidAction,
                 Some(notification.id.clone()),
@@ -784,12 +802,16 @@ fn action_target_projections(
 
 fn update_notification_lifecycle(
     state: &NotificationActivityState,
-    id: &str,
+    id: &NotificationId,
     lifecycle: NotificationLifecycle,
     unread: bool,
 ) -> NotificationCommandOutcome {
     let mut next = state.clone();
-    let Some(notification) = next.notifications.iter_mut().find(|record| record.id == id) else {
+    let Some(notification) = next
+        .notifications
+        .iter_mut()
+        .find(|record| &record.id == id)
+    else {
         return stale_command(state, id);
     };
     if notification.lifecycle == NotificationLifecycle::Dismissed {
@@ -798,7 +820,7 @@ fn update_notification_lifecycle(
             invoked_action: None,
             diagnostic: Some(NotificationDiagnostic::new(
                 NotificationDiagnosticCode::StaleId,
-                Some(id.to_string()),
+                Some(id.clone()),
                 None,
                 None,
                 "notification is already dismissed",
@@ -847,13 +869,13 @@ fn set_group_expanded(
 
 fn invoke_action(
     state: &NotificationActivityState,
-    notification_id: &str,
-    action_id: &str,
+    notification_id: &NotificationId,
+    action_id: &NotificationActionId,
 ) -> NotificationCommandOutcome {
     let Some(notification) = state
         .notifications
         .iter()
-        .find(|notification| notification.id == notification_id)
+        .find(|notification| &notification.id == notification_id)
     else {
         return stale_command(state, notification_id);
     };
@@ -863,16 +885,16 @@ fn invoke_action(
     let Some(action) = notification
         .actions
         .iter()
-        .find(|action| action.id == action_id)
+        .find(|action| &action.id == action_id)
     else {
         return NotificationCommandOutcome {
             state: state.clone(),
             invoked_action: None,
             diagnostic: Some(NotificationDiagnostic::new(
                 NotificationDiagnosticCode::StaleId,
-                Some(notification_id.to_string()),
+                Some(notification_id.clone()),
                 None,
-                Some(action_id.to_string()),
+                Some(action_id.clone()),
                 "notification action is absent",
             )),
         };
@@ -883,9 +905,9 @@ fn invoke_action(
             invoked_action: None,
             diagnostic: Some(NotificationDiagnostic::new(
                 NotificationDiagnosticCode::DisabledAction,
-                Some(notification_id.to_string()),
+                Some(notification_id.clone()),
                 None,
-                Some(action_id.to_string()),
+                Some(action_id.clone()),
                 action
                     .diagnostic
                     .clone()
@@ -896,8 +918,8 @@ fn invoke_action(
     NotificationCommandOutcome {
         state: state.clone(),
         invoked_action: Some(NotificationActionTargetProjection {
-            notification_id: notification_id.to_string(),
-            action_id: action_id.to_string(),
+            notification_id: notification_id.clone(),
+            action_id: action_id.clone(),
             label: action.label.clone(),
             enabled: action.enabled,
             diagnostic: action.diagnostic.clone(),
@@ -906,13 +928,16 @@ fn invoke_action(
     }
 }
 
-fn stale_command(state: &NotificationActivityState, id: &str) -> NotificationCommandOutcome {
+fn stale_command(
+    state: &NotificationActivityState,
+    id: &NotificationId,
+) -> NotificationCommandOutcome {
     NotificationCommandOutcome {
         state: state.clone(),
         invoked_action: None,
         diagnostic: Some(NotificationDiagnostic::new(
             NotificationDiagnosticCode::StaleId,
-            Some(id.to_string()),
+            Some(id.clone()),
             None,
             None,
             "notification command target is stale",
@@ -1029,11 +1054,11 @@ mod tests {
         let state = valid_state();
         let acknowledged = apply_notification_command(
             &state,
-            NotificationCommand::Acknowledge("build.failed".to_string()),
+            NotificationCommand::Acknowledge(NotificationId::new("build.failed")),
         );
         let dismissed = apply_notification_command(
             &acknowledged.state,
-            NotificationCommand::Dismiss("build.failed".to_string()),
+            NotificationCommand::Dismiss(NotificationId::new("build.failed")),
         );
         let cleared =
             apply_notification_command(&dismissed.state, NotificationCommand::ClearDismissed);
@@ -1059,13 +1084,15 @@ mod tests {
             Vec::new(),
         );
 
-        let stale =
-            apply_notification_command(&state, NotificationCommand::Dismiss("missing".to_string()));
+        let stale = apply_notification_command(
+            &state,
+            NotificationCommand::Dismiss(NotificationId::new("missing")),
+        );
         let disabled = apply_notification_command(
             &state,
             NotificationCommand::InvokeAction {
-                notification_id: "build.failed".to_string(),
-                action_id: "retry".to_string(),
+                notification_id: NotificationId::new("build.failed"),
+                action_id: NotificationActionId::new("retry"),
             },
         );
         let unsupported = apply_notification_command(

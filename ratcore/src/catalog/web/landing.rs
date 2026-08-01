@@ -53,7 +53,7 @@ fn entry_markdown(entry: super::BrowserShowcaseEntry) -> String {
     )));
     markdown.push_str(&markdown_field(MarkdownField::new(
         "Fixtures",
-        &display_list(&entry.supported_fixture_ids),
+        &display_fixture_ids(&entry.supported_fixture_ids),
     )));
     markdown.push_str(&markdown_field(MarkdownField::new(
         "Evidence links",
@@ -86,6 +86,18 @@ fn markdown_field(field: MarkdownField<'_>) -> String {
     markdown.push_str(field.value);
     markdown.push('\n');
     markdown
+}
+
+fn display_fixture_ids(values: &[super::super::FixtureId]) -> String {
+    if values.is_empty() {
+        super::EMPTY_VALUE.to_string()
+    } else {
+        values
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(super::LIST_SEPARATOR)
+    }
 }
 
 fn display_list(values: &[String]) -> String {

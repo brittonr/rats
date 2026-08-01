@@ -1,8 +1,8 @@
 use dioxus::prelude::*;
 use ratcore::terminal_ide_kit::{
-    WorkspaceShellActionProjection, WorkspaceShellDiagnosticView, WorkspaceShellIntent,
-    WorkspaceShellPaneView, WorkspaceShellTabView, WorkspaceShellViewModel,
-    WorkspaceShellWorkspaceView, WorkspaceSplitAxis,
+    WorkspaceId, WorkspacePaneId, WorkspaceShellActionProjection, WorkspaceShellDiagnosticView, WorkspaceShellIntent,
+    WorkspaceShellPaneView, WorkspaceShellTabView, WorkspaceShellViewModel, WorkspaceShellWorkspaceView,
+    WorkspaceSplitAxis, WorkspaceTabId,
 };
 
 const SIDEBAR_BASE_CLASS: &str = "met-workspace-shell";
@@ -92,7 +92,7 @@ pub fn WorkspaceShellWorkspaceSummary(props: WorkspaceShellWorkspaceSummaryProps
 
 #[derive(Props, Clone, PartialEq)]
 pub struct WorkspaceShellTabRowProps {
-    pub workspace_id: String,
+    pub workspace_id: WorkspaceId,
     pub tab: WorkspaceShellTabView,
     #[props(default)]
     pub on_intent: Option<EventHandler<WorkspaceShellIntent>>,
@@ -130,8 +130,8 @@ pub fn WorkspaceShellTabRow(props: WorkspaceShellTabRowProps) -> Element {
 
 #[derive(Props, Clone, PartialEq)]
 pub struct WorkspaceShellPaneCardProps {
-    pub workspace_id: String,
-    pub tab_id: String,
+    pub workspace_id: WorkspaceId,
+    pub tab_id: WorkspaceTabId,
     pub pane: WorkspaceShellPaneView,
     #[props(default)]
     pub on_intent: Option<EventHandler<WorkspaceShellIntent>>,
@@ -140,11 +140,7 @@ pub struct WorkspaceShellPaneCardProps {
 #[component]
 pub fn WorkspaceShellPaneCard(props: WorkspaceShellPaneCardProps) -> Element {
     let class = pane_classes(props.pane.focused);
-    let focus_intent = workspace_pane_focus_intent(
-        &props.workspace_id,
-        &props.tab_id,
-        &props.pane.live_id,
-    );
+    let focus_intent = workspace_pane_focus_intent(&props.workspace_id, &props.tab_id, &props.pane.live_id);
     let context_intent = WorkspaceShellIntent::OpenContextMenu {
         pane: props.pane.live_id.clone(),
     };
@@ -297,21 +293,21 @@ pub fn workspace_action_labels(view: &WorkspaceShellViewModel) -> Vec<String> {
 
 #[must_use]
 pub fn workspace_pane_focus_intent(
-    workspace_id: &str,
-    tab_id: &str,
-    pane_id: &str,
+    workspace_id: &WorkspaceId,
+    tab_id: &WorkspaceTabId,
+    pane_id: &WorkspacePaneId,
 ) -> WorkspaceShellIntent {
     WorkspaceShellIntent::FocusPane {
-        workspace: workspace_id.to_string(),
-        tab: tab_id.to_string(),
-        pane: pane_id.to_string(),
+        workspace: workspace_id.clone(),
+        tab: tab_id.clone(),
+        pane: pane_id.clone(),
     }
 }
 
 #[must_use]
-pub fn workspace_split_intent(pane_id: &str, axis: WorkspaceSplitAxis) -> WorkspaceShellIntent {
+pub fn workspace_split_intent(pane_id: &WorkspacePaneId, axis: WorkspaceSplitAxis) -> WorkspaceShellIntent {
     WorkspaceShellIntent::SplitPane {
-        pane: pane_id.to_string(),
+        pane: pane_id.clone(),
         axis,
     }
 }
@@ -323,10 +319,7 @@ fn emit_intent(handler: &Option<EventHandler<WorkspaceShellIntent>>, intent: Wor
 }
 
 fn workspace_classes(active: bool) -> String {
-    join_classes(&[
-        WORKSPACE_CLASS,
-        if active { ACTIVE_WORKSPACE_CLASS } else { "" },
-    ])
+    join_classes(&[WORKSPACE_CLASS, if active { ACTIVE_WORKSPACE_CLASS } else { "" }])
 }
 
 fn tab_classes(active: bool) -> String {
@@ -345,21 +338,16 @@ fn action_classes(enabled: bool) -> String {
 }
 
 fn join_classes(classes: &[&str]) -> String {
-    classes
-        .iter()
-        .copied()
-        .filter(|class| !class.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+    classes.iter().copied().filter(|class| !class.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use ratcore::terminal_ide_kit::{
-        WorkspaceFocusPolicy, WorkspaceShellActionDescriptor, WorkspaceShellDiagnostic,
-        WorkspaceShellDiagnosticCode, WorkspaceShellPane, WorkspaceShellTab, WorkspaceShellWorkspace,
-        WorkspaceTaskStatus, build_workspace_shell_view_model, project_workspace_shell_actions,
+        WorkspaceFocusPolicy, WorkspaceShellActionDescriptor, WorkspaceShellDiagnostic, WorkspaceShellDiagnosticCode,
+        WorkspaceShellPane, WorkspaceShellTab, WorkspaceShellWorkspace, WorkspaceTaskStatus,
+        build_workspace_shell_view_model, project_workspace_shell_actions,
     };
 
     const WORKSPACE_ID: &str = "workspace";
@@ -388,21 +376,25 @@ mod tests {
 
     #[test]
     fn focus_and_split_helpers_emit_typed_intents() {
-        let focus = workspace_pane_focus_intent(WORKSPACE_ID, TAB_ID, PANE_ID);
-        let split = workspace_split_intent(PANE_ID, WorkspaceSplitAxis::Vertical);
+        let focus = workspace_pane_focus_intent(
+            &WorkspaceId::new(WORKSPACE_ID),
+            &WorkspaceTabId::new(TAB_ID),
+            &WorkspacePaneId::new(PANE_ID),
+        );
+        let split = workspace_split_intent(&WorkspacePaneId::new(PANE_ID), WorkspaceSplitAxis::Vertical);
 
         assert_eq!(
             focus,
             WorkspaceShellIntent::FocusPane {
-                workspace: WORKSPACE_ID.to_string(),
-                tab: TAB_ID.to_string(),
-                pane: PANE_ID.to_string(),
+                workspace: WorkspaceId::new(WORKSPACE_ID),
+                tab: WorkspaceTabId::new(TAB_ID),
+                pane: WorkspacePaneId::new(PANE_ID),
             }
         );
         assert_eq!(
             split,
             WorkspaceShellIntent::SplitPane {
-                pane: PANE_ID.to_string(),
+                pane: WorkspacePaneId::new(PANE_ID),
                 axis: WorkspaceSplitAxis::Vertical,
             }
         );
@@ -417,17 +409,14 @@ mod tests {
                 TAB_ID,
                 "tab:persisted",
                 "Tab",
-                vec![WorkspaceShellPane::new(
-                    PANE_ID,
-                    "pane:persisted",
-                    "Pane",
-                    WorkspaceTaskStatus::Unknown,
-                )
-                .with_diagnostic(WorkspaceShellDiagnostic::new(
-                    WorkspaceShellDiagnosticCode::MissingStatusAdapter,
-                    PANE_ID,
-                    DISABLED_REASON,
-                ))],
+                vec![
+                    WorkspaceShellPane::new(PANE_ID, "pane:persisted", "Pane", WorkspaceTaskStatus::Unknown)
+                        .with_diagnostic(WorkspaceShellDiagnostic::new(
+                            WorkspaceShellDiagnosticCode::MissingStatusAdapter,
+                            PANE_ID,
+                            DISABLED_REASON,
+                        )),
+                ],
             )],
         )]);
         let actions = project_workspace_shell_actions(vec![

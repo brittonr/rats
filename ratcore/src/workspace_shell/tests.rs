@@ -58,7 +58,7 @@ fn duplicate_persisted_ids_and_stale_live_ids_fail_validation() {
         TAB_LIVE,
         PANE_TASK_LIVE,
     ))
-    .with_retired_live_id(PANE_TASK_LIVE);
+    .with_retired_live_id(WorkspacePaneId::new(PANE_TASK_LIVE));
 
     let diagnostics = validate_workspace_shell(&model);
 
@@ -73,9 +73,9 @@ fn duplicate_persisted_ids_and_stale_live_ids_fail_validation() {
 fn reducer_splits_background_pane_without_stealing_focus() {
     let model = sample_model();
     let command = WorkspaceShellCommand::SplitPane {
-        workspace: WORKSPACE_LIVE.to_string(),
-        tab: TAB_LIVE.to_string(),
-        target_pane: PANE_EDITOR_LIVE.to_string(),
+        workspace: WorkspaceId::new(WORKSPACE_LIVE),
+        tab: WorkspaceTabId::new(TAB_LIVE),
+        target_pane: WorkspacePaneId::new(PANE_EDITOR_LIVE),
         pane: task_pane(),
         axis: WorkspaceSplitAxis::Horizontal,
         focus_policy: WorkspaceFocusPolicy::Preserve,
@@ -99,11 +99,11 @@ fn reducer_splits_background_pane_without_stealing_focus() {
 
 #[test]
 fn invalid_command_preserves_state_and_emits_no_effects() {
-    let model = sample_model().with_retired_live_id(PANE_TASK_LIVE);
+    let model = sample_model().with_retired_live_id(WorkspacePaneId::new(PANE_TASK_LIVE));
     let command = WorkspaceShellCommand::FocusPane {
-        workspace: WORKSPACE_LIVE.to_string(),
-        tab: TAB_LIVE.to_string(),
-        pane: PANE_TASK_LIVE.to_string(),
+        workspace: WorkspaceId::new(WORKSPACE_LIVE),
+        tab: WorkspaceTabId::new(TAB_LIVE),
+        pane: WorkspacePaneId::new(PANE_TASK_LIVE),
     };
 
     let output = reduce_workspace_shell_command(&model, &command);

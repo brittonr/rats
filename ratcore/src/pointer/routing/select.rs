@@ -50,14 +50,14 @@ pub fn default_unsupported_pointer_kind() -> String {
 
 fn route_captured_target(
     event: &super::input::PointerEvent,
-    target_id: &str,
+    target_id: &super::shape::PointerTargetId,
     hit_map: &super::area::HitMap,
 ) -> super::result::PointerRouteOutcome {
     let Some(region) = hit_map.target(target_id) else {
         return super::result::PointerRouteOutcome::Diagnostic(
             super::result::PointerDiagnostic::new(
                 super::result::PointerDiagnosticCode::StaleTarget,
-                Some(target_id.to_string()),
+                Some(target_id.clone()),
                 "captured target is no longer present",
             ),
         );
@@ -180,7 +180,7 @@ fn assert_normalize_shape(event: &super::input::PointerEvent) {
         event
             .captured_target
             .as_ref()
-            .is_none_or(|target| !target.contains('\n'))
+            .is_none_or(|target| !target.as_str().contains('\n'))
     );
     debug_assert!(
         event

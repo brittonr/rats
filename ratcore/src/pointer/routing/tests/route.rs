@@ -80,8 +80,8 @@ fn route_selection_and_capture_lifecycle_are_deterministic() {
     assert_eq!(
         routed,
         PointerRouteOutcome::Routed(PointerRoute {
-            target_id: "toolbar".to_string(),
-            action_id: Some("toolbar.open".to_string()),
+            target_id: PointerTargetId::new("toolbar"),
+            action_id: Some(PointerActionId::new("toolbar.open")),
             modal_capture: false,
             interaction: PointerInteractionClass::Activation,
             capture: PointerCaptureTransition::Start,
@@ -90,8 +90,8 @@ fn route_selection_and_capture_lifecycle_are_deterministic() {
     assert_eq!(
         updated,
         PointerRouteOutcome::Routed(PointerRoute {
-            target_id: "splitter".to_string(),
-            action_id: Some("splitter.drag".to_string()),
+            target_id: PointerTargetId::new("splitter"),
+            action_id: Some(PointerActionId::new("splitter.drag")),
             modal_capture: false,
             interaction: PointerInteractionClass::DragUpdate,
             capture: PointerCaptureTransition::Update,
@@ -100,8 +100,8 @@ fn route_selection_and_capture_lifecycle_are_deterministic() {
     assert_eq!(
         released,
         PointerRouteOutcome::Routed(PointerRoute {
-            target_id: "splitter".to_string(),
-            action_id: Some("splitter.drag".to_string()),
+            target_id: PointerTargetId::new("splitter"),
+            action_id: Some(PointerActionId::new("splitter.drag")),
             modal_capture: false,
             interaction: PointerInteractionClass::DragCommit,
             capture: PointerCaptureTransition::Release,

@@ -137,7 +137,7 @@ fn node_id_from_index(index: usize) -> rc::NodeId {
 }
 
 fn index_from_node_id(node: rc::NodeId) -> usize {
-    usize::try_from(node).expect("ratcore NodeId must fit usize")
+    usize::try_from(node.get()).expect("ratcore NodeId must fit usize")
 }
 
 /// Build the flat visible-row list from items + expanded set.

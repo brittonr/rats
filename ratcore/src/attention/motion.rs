@@ -47,7 +47,7 @@ impl FocusGraph {
         Ok((self.clone(), transition))
     }
 
-    pub(super) fn eligible_ids(&self) -> Vec<String> {
+    pub(super) fn eligible_ids(&self) -> Vec<FocusNodeId> {
         self.order
             .iter()
             .filter_map(|id| self.nodes.get(id))
@@ -63,12 +63,12 @@ impl FocusGraph {
             .is_none_or(|scope_id| self.scope_contains(scope_id, &node.scope))
     }
 
-    fn scope_contains(&self, ancestor: &str, child: &str) -> bool {
+    fn scope_contains(&self, ancestor: &FocusScopeId, child: &FocusScopeId) -> bool {
         if ancestor == child {
             return true;
         }
         let mut seen = std::collections::BTreeSet::new();
-        let mut cursor = Some(child.to_string());
+        let mut cursor = Some(child.clone());
         while let Some(scope_id) = cursor.as_ref() {
             if !seen.insert(scope_id.clone()) {
                 return false;
@@ -76,7 +76,7 @@ impl FocusGraph {
             let Some(scope) = self.scopes.get(scope_id) else {
                 return false;
             };
-            if scope.parent.as_deref() == Some(ancestor) {
+            if scope.parent.as_ref() == Some(ancestor) {
                 return true;
             }
             cursor.clone_from(&scope.parent);

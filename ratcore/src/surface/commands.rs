@@ -12,7 +12,7 @@ pub struct IdeCommandSurfaces {
     /// Menu entries.
     pub menu: Vec<crate::action_registry::MenuItemProjection>,
     /// Shortcut help labels by action ID.
-    pub help: std::collections::BTreeMap<String, String>,
+    pub help: std::collections::BTreeMap<crate::action_registry::ActionId, String>,
 }
 
 pub(super) fn registry_issues(

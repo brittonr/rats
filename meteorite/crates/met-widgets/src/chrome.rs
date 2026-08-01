@@ -143,7 +143,9 @@ fn ItemView(props: ItemViewProps) -> Element {
                 class: "{class}",
                 disabled: !is_enabled,
                 "data-item-id": "{props.item.id}",
-                "data-action-id": action_id.clone().unwrap_or_default(),
+                "data-action-id": action_id
+                    .as_ref()
+                    .map_or_else(String::new, ToString::to_string),
                 onclick: move |_| emit_action(&handler, &action_id, is_enabled),
                 "{props.item.label}"
             }
@@ -207,10 +209,14 @@ pub fn item_classes(item: &ratcore::chrome_primitives::ChromeItemProjection) -> 
 #[must_use]
 pub fn emitted_intents(model: &ratcore::chrome_primitives::MeteoriteChromeModel) -> Vec<String> {
     let projection = ratcore::chrome_primitives::project_meteorite_chrome_component(model);
-    projection.emitted_intents
+    projection.emitted_intents.into_iter().map(|action_id| action_id.to_string()).collect()
 }
 
-fn emit_action(handler: &Option<EventHandler<String>>, action_id: &Option<String>, is_enabled: bool) {
+fn emit_action(
+    handler: &Option<EventHandler<String>>,
+    action_id: &Option<ratcore::action_registry::ActionId>,
+    is_enabled: bool,
+) {
     if !is_enabled {
         return;
     }
@@ -218,7 +224,7 @@ fn emit_action(handler: &Option<EventHandler<String>>, action_id: &Option<String
         return;
     };
     if let Some(handler) = handler {
-        handler.call(action_id.clone());
+        handler.call(action_id.to_string());
     }
 }
 

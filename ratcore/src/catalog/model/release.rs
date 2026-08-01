@@ -28,7 +28,7 @@ impl FixtureParityRenderer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FixtureParityRow {
     /// Fixture ID.
-    pub fixture_id: String,
+    pub fixture_id: FixtureId,
     /// Component family label expected for the fixture.
     pub family: String,
     /// Generated documentation page path or stable target.
@@ -41,7 +41,7 @@ impl FixtureParityRow {
     /// Creates a parity baseline row.
     #[must_use]
     pub fn new(
-        fixture_id: impl Into<String>,
+        fixture_id: impl Into<FixtureId>,
         family: impl Into<String>,
         documentation_target: impl Into<String>,
     ) -> Self {

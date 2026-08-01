@@ -5,6 +5,11 @@ const ROOT_MENU_SCOPE: &str = "root";
 const DEFAULT_MENU_ORDER: i32 = 0;
 const SEPARATOR_LABEL: &str = "separator";
 
+semantic_string_id! {
+    /// Identifier for a desktop menu item, distinct from its optional action route.
+    pub struct DesktopMenuItemId;
+}
+
 /// Desktop menu item kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopMenuItemKind {
@@ -36,15 +41,15 @@ pub enum DesktopMenuCheckedState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopMenuEntry {
     /// Stable menu item identifier.
-    pub id: String,
+    pub id: DesktopMenuItemId,
     /// Display label. Action entries may leave this empty to use action label.
     pub label: String,
     /// Item kind.
     pub kind: DesktopMenuItemKind,
     /// Optional action identifier.
-    pub action_id: Option<String>,
+    pub action_id: Option<ActionId>,
     /// Optional parent menu identifier.
-    pub parent_id: Option<String>,
+    pub parent_id: Option<DesktopMenuItemId>,
     /// Stable order within parent.
     pub order: i32,
     /// Optional mnemonic.
@@ -62,7 +67,7 @@ pub struct DesktopMenuEntry {
 impl DesktopMenuEntry {
     /// Creates an action menu item.
     #[must_use]
-    pub fn action(id: impl Into<String>, action_id: impl Into<String>) -> Self {
+    pub fn action(id: impl Into<DesktopMenuItemId>, action_id: impl Into<ActionId>) -> Self {
         Self {
             id: id.into(),
             label: String::new(),
@@ -80,7 +85,7 @@ impl DesktopMenuEntry {
 
     /// Creates a submenu container.
     #[must_use]
-    pub fn submenu(id: impl Into<String>, label: impl Into<String>) -> Self {
+    pub fn submenu(id: impl Into<DesktopMenuItemId>, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
@@ -98,7 +103,7 @@ impl DesktopMenuEntry {
 
     /// Creates a separator.
     #[must_use]
-    pub fn separator(id: impl Into<String>) -> Self {
+    pub fn separator(id: impl Into<DesktopMenuItemId>) -> Self {
         Self {
             id: id.into(),
             label: String::new(),
@@ -123,7 +128,7 @@ impl DesktopMenuEntry {
 
     /// Sets parent menu identifier.
     #[must_use]
-    pub fn with_parent(mut self, parent_id: impl Into<String>) -> Self {
+    pub fn with_parent(mut self, parent_id: impl Into<DesktopMenuItemId>) -> Self {
         self.parent_id = Some(parent_id.into());
         self
     }
@@ -192,9 +197,9 @@ pub struct DesktopMenuDiagnostic {
     /// Machine-readable diagnostic code.
     pub code: DesktopMenuDiagnosticCode,
     /// Menu item associated with the diagnostic.
-    pub item_id: Option<String>,
+    pub item_id: Option<DesktopMenuItemId>,
     /// Other conflicting item identifiers.
-    pub related_item_ids: Vec<String>,
+    pub related_item_ids: Vec<DesktopMenuItemId>,
     /// Human-readable message.
     pub message: String,
 }
@@ -204,8 +209,8 @@ impl DesktopMenuDiagnostic {
     #[must_use]
     pub fn new(
         code: DesktopMenuDiagnosticCode,
-        item_id: Option<String>,
-        related_item_ids: Vec<String>,
+        item_id: Option<DesktopMenuItemId>,
+        related_item_ids: Vec<DesktopMenuItemId>,
         message: impl Into<String>,
     ) -> Self {
         Self {
@@ -221,15 +226,15 @@ impl DesktopMenuDiagnostic {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopMenuItemProjection {
     /// Stable item identifier.
-    pub id: String,
+    pub id: DesktopMenuItemId,
     /// Display label.
     pub label: String,
     /// Item kind.
     pub kind: DesktopMenuItemKind,
     /// Optional action identifier.
-    pub action_id: Option<String>,
+    pub action_id: Option<ActionId>,
     /// Parent item identifier.
-    pub parent_id: Option<String>,
+    pub parent_id: Option<DesktopMenuItemId>,
     /// Stable order.
     pub order: i32,
     /// Optional accelerator label.
@@ -268,7 +273,7 @@ pub enum DesktopMenuFocusRole {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopMenuFocusNode {
     /// Item identifier.
-    pub item_id: String,
+    pub item_id: DesktopMenuItemId,
     /// Focus role.
     pub role: DesktopMenuFocusRole,
     /// Accessible label.
@@ -287,7 +292,7 @@ pub struct DesktopMenuFocusProjection {
     /// Focusable nodes; separators and hidden rows are skipped.
     pub nodes: Vec<DesktopMenuFocusNode>,
     /// First active item identifier when one exists.
-    pub active_item_id: Option<String>,
+    pub active_item_id: Option<DesktopMenuItemId>,
 }
 
 /// Renderer consuming menu projections.
@@ -469,12 +474,12 @@ fn duplicate_item_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMenuDi
 }
 
 fn missing_parent_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMenuDiagnostic> {
-    let ids: BTreeSet<_> = entries.iter().map(|entry| entry.id.as_str()).collect();
+    let ids: BTreeSet<_> = entries.iter().map(|entry| &entry.id).collect();
     entries
         .iter()
         .filter_map(|entry| {
             let parent_id = entry.parent_id.as_ref()?;
-            (!ids.contains(parent_id.as_str())).then(|| {
+            (!ids.contains(parent_id)).then(|| {
                 DesktopMenuDiagnostic::new(
                     DesktopMenuDiagnosticCode::MissingParent,
                     Some(entry.id.clone()),
@@ -487,7 +492,7 @@ fn missing_parent_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMenuDi
 }
 
 fn duplicate_mnemonic_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMenuDiagnostic> {
-    let mut grouped: BTreeMap<(String, char), Vec<String>> = BTreeMap::new();
+    let mut grouped: BTreeMap<(String, char), Vec<DesktopMenuItemId>> = BTreeMap::new();
     for entry in entries {
         let Some(mnemonic) = entry.mnemonic else {
             continue;
@@ -517,7 +522,7 @@ fn duplicate_mnemonic_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMe
 }
 
 fn shortcut_conflict_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMenuDiagnostic> {
-    let mut grouped: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut grouped: BTreeMap<(String, String), Vec<DesktopMenuItemId>> = BTreeMap::new();
     for entry in entries {
         let Some(accelerator) = &entry.accelerator else {
             continue;
@@ -556,7 +561,7 @@ fn invalid_radio_group_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopM
     }
     grouped
         .into_iter()
-        .filter_map(|((_scope, group), items)| {
+        .filter_map(|((_scope, _group), items)| {
             let selected_enabled = items.iter().any(|item| {
                 item.enabled
                     && matches!(
@@ -567,7 +572,7 @@ fn invalid_radio_group_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopM
             (!selected_enabled).then(|| {
                 DesktopMenuDiagnostic::new(
                     DesktopMenuDiagnosticCode::InvalidRadioGroup,
-                    Some(group),
+                    items.first().map(|item| item.id.clone()),
                     items.iter().map(|item| item.id.clone()).collect(),
                     "radio group has no selected enabled item",
                 )
@@ -576,10 +581,10 @@ fn invalid_radio_group_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopM
         .collect()
 }
 
-fn parent_scope(parent_id: &Option<String>) -> String {
+fn parent_scope(parent_id: &Option<DesktopMenuItemId>) -> String {
     parent_id
-        .clone()
-        .unwrap_or_else(|| ROOT_MENU_SCOPE.to_string())
+        .as_ref()
+        .map_or_else(|| ROOT_MENU_SCOPE.to_string(), ToString::to_string)
 }
 
 fn focus_role(item: &DesktopMenuItemProjection) -> DesktopMenuFocusRole {
@@ -629,10 +634,10 @@ mod tests {
 
         assert!(menu.diagnostics.is_empty());
         assert!(menu.items.iter().any(|item| {
-            item.action_id.as_deref() == Some("file.save") && item.label == "Save"
+            item.action_id.as_ref().is_some_and(|id| id == "file.save") && item.label == "Save"
         }));
         assert!(focus.nodes.iter().all(|node| node.label != SEPARATOR_LABEL));
-        assert_eq!(focus.active_item_id, Some("save".to_string()));
+        assert_eq!(focus.active_item_id, Some(DesktopMenuItemId::new("save")));
     }
 
     #[test]

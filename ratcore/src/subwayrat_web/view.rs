@@ -138,7 +138,7 @@ impl EmbeddedRatzillaFixtureFacts {
         row: &crate::catalog_core::BrowserFixtureNavigationRow,
     ) -> Self {
         Self {
-            fixture_id: row.fixture_id.clone(),
+            fixture_id: row.fixture_id.to_string(),
             label: row.label.clone(),
             renderer_label: row.renderer_label.clone(),
             support_status: row.support_status.clone(),

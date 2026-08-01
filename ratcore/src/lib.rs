@@ -6,6 +6,9 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 #![allow(clippy::module_name_repetitions)]
 
+#[macro_use]
+mod identity;
+
 #[path = "action/registry.rs"]
 mod nexus_core;
 /// Renderer-neutral action registry and projection helpers.
@@ -51,6 +54,8 @@ pub mod fuzzy {
 }
 #[path = "animation.rs"]
 mod animation_core;
+/// Renderer-neutral command palette model and reducer.
+pub mod command_palette;
 #[path = "evidence/core.rs"]
 mod evidence_core;
 #[path = "notification/activity.rs"]

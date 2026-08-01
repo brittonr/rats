@@ -54,7 +54,7 @@ fn build_projection(fixtures: &[ratcore::showcase_fixtures::ShowcaseFixture]) ->
         .collect::<Vec<_>>();
 
     Projection {
-        fixture_id: fixture.id.clone(),
+        fixture_id: fixture.id.to_string(),
         state_labels,
         control_labels,
         graph: fact(&facts, KNOWLEDGE_GRAPH_KEY),

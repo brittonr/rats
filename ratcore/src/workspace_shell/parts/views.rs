@@ -18,7 +18,7 @@ pub struct DiagnosticView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaneView {
     /// Pane live ID used for typed intents.
-    pub live_id: super::types::LiveId,
+    pub live_id: super::types::PaneId,
     /// User-facing title.
     pub title: String,
     /// Status label.
@@ -35,7 +35,7 @@ pub struct PaneView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabView {
     /// Tab live ID used for typed intents.
-    pub live_id: super::types::LiveId,
+    pub live_id: super::types::TabId,
     /// User-facing title.
     pub title: String,
     /// Whether this tab is active.
@@ -50,7 +50,7 @@ pub struct TabView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceView {
     /// Workspace live ID used for typed intents.
-    pub live_id: super::types::LiveId,
+    pub live_id: super::types::WorkspaceId,
     /// User-facing title.
     pub title: String,
     /// Whether this workspace owns active focus.
@@ -185,7 +185,7 @@ fn disabled_diagnostic(
     }
     Some(super::types::Diagnostic::new(
         super::types::DiagnosticCode::DisabledAction,
-        action.id.clone(),
+        action.id.to_string(),
         action
             .disabled_reason
             .clone()
@@ -195,7 +195,7 @@ fn disabled_diagnostic(
 
 fn shortcut_help(
     snapshot: &crate::action_registry::ActionRegistrySnapshot,
-) -> std::collections::BTreeMap<String, String> {
+) -> std::collections::BTreeMap<crate::action_registry::ActionId, String> {
     snapshot
         .shortcut_help_sections()
         .into_iter()

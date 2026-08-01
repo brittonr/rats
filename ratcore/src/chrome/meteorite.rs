@@ -12,14 +12,18 @@ const UNTITLED_SURFACE: &str = "Untitled";
 const MIN_CONTAINER_WIDTH: u16 = 1;
 const SEPARATOR_WIDTH: u16 = 1;
 
-/// Stable chrome surface identifier.
-pub type ChromeSurfaceId = String;
+semantic_string_id! {
+    /// Stable chrome surface identifier.
+    pub struct ChromeSurfaceId;
+}
 
-/// Stable chrome item identifier.
-pub type ChromeItemId = String;
+semantic_string_id! {
+    /// Stable chrome item identifier.
+    pub struct ChromeItemId;
+}
 
-/// Stable chrome action identifier.
-pub type ChromeActionId = String;
+/// Canonical registry action identifier emitted by chrome controls.
+pub type ChromeActionId = crate::action_registry::ActionId;
 
 /// Meteorite chrome surface kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,7 +171,7 @@ impl MeteoriteChromeModel {
     ) -> Self {
         let surface_id = surface_id.into();
         Self {
-            content_slot_id: surface_id.clone(),
+            content_slot_id: surface_id.to_string(),
             surface_id,
             kind,
             title: title.into(),
@@ -525,7 +529,7 @@ mod tests {
                         .with_enabled(false)
                         .with_active(true),
                     ChromeItem {
-                        id: "missing-action".to_string(),
+                        id: ChromeItemId::new("missing-action"),
                         label: "Broken".to_string(),
                         kind: ChromeItemKind::Control,
                         action_id: None,

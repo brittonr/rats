@@ -8,8 +8,8 @@ pub(crate) struct CandidateIds<'a> {
 
 /// Tab lookup request scoped by workspace and tab IDs.
 pub(crate) struct TabRef<'a> {
-    pub space: &'a str,
-    pub tab: &'a str,
+    pub space: &'a super::types::WorkspaceId,
+    pub tab: &'a super::types::TabId,
 }
 
 /// Live-ID diagnostic request.
@@ -67,7 +67,7 @@ pub(crate) fn require_tab(
         missing_live_diagnostic(
             model,
             LiveRef {
-                id: target.space,
+                id: target.space.as_str(),
                 subject: super::types::SUBJECT_SPACE,
             },
         )
@@ -76,7 +76,7 @@ pub(crate) fn require_tab(
         missing_live_diagnostic(
             model,
             LiveRef {
-                id: target.tab,
+                id: target.tab.as_str(),
                 subject: super::types::SUBJECT_TAB,
             },
         )
@@ -87,24 +87,33 @@ pub(crate) fn require_tab(
     })
 }
 
-pub(crate) fn space_index(model: &super::state::Model, live_id: &str) -> Option<usize> {
+pub(crate) fn space_index(
+    model: &super::state::Model,
+    live_id: &super::types::WorkspaceId,
+) -> Option<usize> {
     model
         .workspaces
         .iter()
-        .position(|workspace| workspace.live_id == live_id)
+        .position(|workspace| &workspace.live_id == live_id)
 }
 
-pub(crate) fn tab_index(workspace: &super::state::Space, live_id: &str) -> Option<usize> {
-    workspace.tabs.iter().position(|tab| tab.live_id == live_id)
+pub(crate) fn tab_index(
+    workspace: &super::state::Space,
+    live_id: &super::types::TabId,
+) -> Option<usize> {
+    workspace
+        .tabs
+        .iter()
+        .position(|tab| &tab.live_id == live_id)
 }
 
-pub(crate) fn pane_index(tab: &super::state::Tab, live_id: &str) -> Option<usize> {
-    tab.panes.iter().position(|pane| pane.live_id == live_id)
+pub(crate) fn pane_index(tab: &super::state::Tab, live_id: &super::types::PaneId) -> Option<usize> {
+    tab.panes.iter().position(|pane| &pane.live_id == live_id)
 }
 
 pub(crate) fn pane_position_in_model(
     model: &super::state::Model,
-    live_id: &str,
+    live_id: &super::types::PaneId,
 ) -> Option<(usize, usize, usize)> {
     for (space_position, workspace) in model.workspaces.iter().enumerate() {
         for (tab_position, tab) in workspace.tabs.iter().enumerate() {
@@ -120,7 +129,11 @@ pub(crate) fn missing_live_diagnostic(
     model: &super::state::Model,
     live: LiveRef<'_>,
 ) -> super::types::Diagnostic {
-    if model.retired_live_ids.contains(live.id) {
+    if model
+        .retired_live_ids
+        .iter()
+        .any(|retired| retired.as_str() == live.id)
+    {
         return super::types::Diagnostic::new(
             super::types::DiagnosticCode::StaleLiveId,
             live.id,
@@ -174,10 +187,10 @@ fn duplicate_persisted_id_diagnostics(ids: Vec<String>) -> Vec<super::types::Dia
 fn all_live_ids(model: &super::state::Model) -> Vec<String> {
     let mut ids = Vec::with_capacity(id_capacity(model));
     for workspace in &model.workspaces {
-        ids.push(workspace.live_id.clone());
+        ids.push(workspace.live_id.to_string());
         for tab in &workspace.tabs {
-            ids.push(tab.live_id.clone());
-            ids.extend(tab.panes.iter().map(|pane| pane.live_id.clone()));
+            ids.push(tab.live_id.to_string());
+            ids.extend(tab.panes.iter().map(|pane| pane.live_id.to_string()));
         }
     }
     ids
@@ -186,10 +199,10 @@ fn all_live_ids(model: &super::state::Model) -> Vec<String> {
 fn all_persisted_ids(model: &super::state::Model) -> Vec<String> {
     let mut ids = Vec::with_capacity(id_capacity(model));
     for workspace in &model.workspaces {
-        ids.push(workspace.persisted_id.clone());
+        ids.push(workspace.persisted_id.to_string());
         for tab in &workspace.tabs {
-            ids.push(tab.persisted_id.clone());
-            ids.extend(tab.panes.iter().map(|pane| pane.persisted_id.clone()));
+            ids.push(tab.persisted_id.to_string());
+            ids.extend(tab.panes.iter().map(|pane| pane.persisted_id.to_string()));
         }
     }
     ids
@@ -216,7 +229,7 @@ fn focus_diagnostic(model: &super::state::Model) -> Option<super::types::Diagnos
         return Some(missing_live_diagnostic(
             model,
             LiveRef {
-                id: &focus.workspace,
+                id: focus.workspace.as_str(),
                 subject: super::types::SUBJECT_SPACE,
             },
         ));
@@ -236,7 +249,7 @@ fn tab_focus_diagnostic(
         return Some(missing_live_diagnostic(
             model,
             LiveRef {
-                id: &focus.tab,
+                id: focus.tab.as_str(),
                 subject: super::types::SUBJECT_TAB,
             },
         ));
@@ -263,7 +276,7 @@ fn pane_focus_diagnostic(
     Some(missing_live_diagnostic(
         model,
         LiveRef {
-            id: &focus.pane,
+            id: focus.pane.as_str(),
             subject: super::types::SUBJECT_PANE,
         },
     ))

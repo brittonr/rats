@@ -19,7 +19,7 @@ pub(super) fn coverage_entry(fixture: &ShowcaseFixture) -> FixtureCoverageEntry 
         (false, false) => FixtureCoverageKind::Unsupported,
     };
     debug_assert!(renderer_entries.len() <= fixture.renderers.len());
-    debug_assert!(fixture.id.trim().len() <= fixture.id.len());
+    debug_assert!(fixture.id.as_str().trim().len() <= fixture.id.as_str().len());
     FixtureCoverageEntry {
         fixture_id: fixture.id.clone(),
         kind,

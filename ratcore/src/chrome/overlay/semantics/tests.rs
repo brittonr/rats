@@ -19,7 +19,7 @@ fn shared_surface(
     shared_chrome_kind: OverlayChromeKind,
 ) -> MeteoriteOverlaySurfaceEvidence {
     MeteoriteOverlaySurfaceEvidence {
-        surface_id: surface_id.to_owned(),
+        surface_id: surface_id.into(),
         owner: OWNER_WIDGETS.to_owned(),
         role: MeteoriteOverlayRole::SharedChromeFrame,
         shared_chrome_kind: Some(shared_chrome_kind),
@@ -31,7 +31,7 @@ fn shared_surface(
 
 fn web_native_surface(surface_id: &str) -> MeteoriteOverlaySurfaceEvidence {
     MeteoriteOverlaySurfaceEvidence {
-        surface_id: surface_id.to_owned(),
+        surface_id: surface_id.into(),
         owner: OWNER_OVERLAY.to_owned(),
         role: MeteoriteOverlayRole::WebNativePrimitive,
         shared_chrome_kind: None,
@@ -43,7 +43,7 @@ fn web_native_surface(surface_id: &str) -> MeteoriteOverlaySurfaceEvidence {
 
 fn renderer_owned_surface(surface_id: &str) -> MeteoriteOverlaySurfaceEvidence {
     MeteoriteOverlaySurfaceEvidence {
-        surface_id: surface_id.to_owned(),
+        surface_id: surface_id.into(),
         owner: OWNER_LEADER.to_owned(),
         role: MeteoriteOverlayRole::RendererOwnedAdapter,
         shared_chrome_kind: None,
@@ -90,7 +90,7 @@ fn valid_overlay_semantics_classify_shared_web_native_and_renderer_owned_rows() 
 #[test]
 fn malformed_overlay_semantics_report_required_field_and_role_diagnostics() {
     let missing_required_fields = MeteoriteOverlaySurfaceEvidence {
-        surface_id: String::new(),
+        surface_id: MeteoriteOverlaySurfaceId::default(),
         owner: String::new(),
         role: MeteoriteOverlayRole::SharedChromeFrame,
         shared_chrome_kind: None,
@@ -101,7 +101,7 @@ fn malformed_overlay_semantics_report_required_field_and_role_diagnostics() {
     let duplicate = shared_surface(OVERLAY_SURFACE, OverlayChromeKind::OverlayFrame);
     let invalid_shared_kind = shared_surface(OVERLAY_SURFACE, OverlayChromeKind::TitleBar);
     let invalid_web_native = MeteoriteOverlaySurfaceEvidence {
-        surface_id: POPOVER_SURFACE.to_owned(),
+        surface_id: POPOVER_SURFACE.into(),
         owner: OWNER_OVERLAY.to_owned(),
         role: MeteoriteOverlayRole::WebNativePrimitive,
         shared_chrome_kind: Some(OverlayChromeKind::DialogFrame),

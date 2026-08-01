@@ -5,7 +5,9 @@ use dioxus::prelude::*;
 /// Reads the initial value from localStorage on mount. Writes back
 /// whenever the signal is updated.
 pub fn signal<T>(key: &str, default: T) -> Signal<T>
-where T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + 'static {
+where
+    T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + 'static,
+{
     let storage_key = key.to_string();
     let _ = is_key_present(&storage_key);
     use_signal(move || {

@@ -100,8 +100,8 @@ fn create_tab(
     super::validation::ensure_unique_ids(
         model,
         super::validation::CandidateIds {
-            live: &request.tab.live_id,
-            persisted: &request.tab.persisted_id,
+            live: request.tab.live_id.as_str(),
+            persisted: request.tab.persisted_id.as_str(),
         },
     )?;
     let mut next = model.clone();
@@ -109,7 +109,7 @@ fn create_tab(
         super::validation::missing_live_diagnostic(
             &next,
             super::validation::LiveRef {
-                id: &request.space,
+                id: request.space.as_str(),
                 subject: super::types::SUBJECT_SPACE,
             },
         )
@@ -140,8 +140,8 @@ fn split_pane(
     super::validation::ensure_unique_ids(
         model,
         super::validation::CandidateIds {
-            live: &request.pane.live_id,
-            persisted: &request.pane.persisted_id,
+            live: request.pane.live_id.as_str(),
+            persisted: request.pane.persisted_id.as_str(),
         },
     )?;
     let mut next = model.clone();
@@ -226,7 +226,8 @@ fn close_pane(
     next.workspaces[position.workspace].tabs[position.tab]
         .panes
         .remove(pane_position);
-    next.retired_live_ids.insert(target.pane.clone());
+    next.retired_live_ids
+        .insert(super::types::RetiredLiveId::Pane(target.pane.clone()));
     super::state::repair_focus_after_close(&mut next, position, &target.pane);
     Ok((
         next,
@@ -251,7 +252,7 @@ fn restore_layout(candidate: super::state::Model) -> super::support::CoreResult 
 
 fn update_task_status(
     model: &super::state::Model,
-    pane_id: &str,
+    pane_id: &super::types::PaneId,
     status: super::types::TaskStatus,
 ) -> super::support::CoreResult {
     debug_assert!(!pane_id.is_empty());
@@ -266,7 +267,7 @@ fn update_task_status(
     Ok((
         next,
         vec![super::commands::EffectRequest::UpdateTaskStatus {
-            pane: pane_id.to_string(),
+            pane: pane_id.clone(),
             status,
         }],
     ))

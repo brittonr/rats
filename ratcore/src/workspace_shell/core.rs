@@ -58,10 +58,24 @@ pub type WorkspaceShellWorkspace = state::Space;
 pub type WorkspaceShellWorkspaceView = views::SpaceView;
 /// Focus behavior for commands that create panes or tabs.
 pub type WorkspaceFocusPolicy = commands::FocusPolicy;
-/// Compact session-visible workspace, tab, or pane identifier.
-pub type WorkspaceLiveId = types::LiveId;
-/// Durable persisted workspace, tab, pane, or layout identifier.
-pub type WorkspacePersistedId = types::PersistedId;
+/// Compact session-visible workspace identifier.
+pub type WorkspaceId = types::WorkspaceId;
+/// Durable persisted workspace identifier.
+pub type PersistedWorkspaceId = types::PersistedWorkspaceId;
+/// Compact session-visible tab identifier.
+pub type WorkspaceTabId = types::TabId;
+/// Durable persisted tab identifier.
+pub type PersistedWorkspaceTabId = types::PersistedTabId;
+/// Compact session-visible pane identifier.
+pub type WorkspacePaneId = types::PaneId;
+/// Durable persisted pane identifier.
+pub type PersistedWorkspacePaneId = types::PersistedPaneId;
+/// Typed identity retained after an entity is removed.
+pub type RetiredWorkspaceLiveId = types::RetiredLiveId;
+/// Compatibility name for the session-visible workspace identity.
+pub type WorkspaceLiveId = WorkspaceId;
+/// Compatibility name for the durable workspace identity.
+pub type WorkspacePersistedId = PersistedWorkspaceId;
 /// Split axis requested by a workspace shell command.
 pub type WorkspaceSplitAxis = commands::SplitAxis;
 /// Aggregated task status counts and overall state.

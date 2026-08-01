@@ -72,11 +72,11 @@ impl ActionShortcut {
     }
 }
 
-fn duplicate_ids(actions: &[ActionDescriptor]) -> std::collections::BTreeSet<String> {
+fn duplicate_ids(actions: &[ActionDescriptor]) -> std::collections::BTreeSet<ActionId> {
     let mut seen = std::collections::BTreeSet::new();
     let mut duplicates = std::collections::BTreeSet::new();
     for action in actions {
-        let id = action.id.trim().to_string();
+        let id = ActionId::new(action.id.as_str().trim());
         if id.is_empty() {
             continue;
         }
@@ -88,12 +88,12 @@ fn duplicate_ids(actions: &[ActionDescriptor]) -> std::collections::BTreeSet<Str
 }
 
 fn validate_descriptor(action: &ActionDescriptor) -> Vec<ActionRegistryIssue> {
-    debug_assert!(action.id.trim().len() <= action.id.len());
+    debug_assert!(action.id.as_str().trim().len() <= action.id.as_str().len());
     debug_assert!(action.label.trim().len() <= action.label.len());
     let mut issues = Vec::new();
     push_if_empty(
         &mut issues,
-        action.id.trim(),
+        action.id.as_str().trim(),
         ActionRegistryIssue::field_issue(
             ActionRegistryIssueCode::EmptyId,
             action.id.clone(),
@@ -194,9 +194,9 @@ fn shortcut_conflicts(
     actions: &[ActionDescriptor],
 ) -> (
     Vec<ActionRegistryIssue>,
-    std::collections::BTreeMap<String, String>,
+    std::collections::BTreeMap<ActionId, String>,
 ) {
-    let mut by_shortcut: std::collections::BTreeMap<ShortcutConflictKey, Vec<String>> =
+    let mut by_shortcut: std::collections::BTreeMap<ShortcutConflictKey, Vec<ActionId>> =
         std::collections::BTreeMap::new();
     for action in actions {
         if !action.enablement.is_enabled() {
@@ -218,7 +218,7 @@ fn shortcut_conflicts(
             .all(|action_ids| !action_ids.is_empty())
     );
 
-    let conflicts: Vec<(ShortcutConflictKey, Vec<String>)> = by_shortcut
+    let conflicts: Vec<(ShortcutConflictKey, Vec<ActionId>)> = by_shortcut
         .into_iter()
         .filter(|(_shortcut, action_ids)| action_ids.len() > 1)
         .collect();

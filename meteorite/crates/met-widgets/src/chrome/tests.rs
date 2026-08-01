@@ -33,10 +33,10 @@ fn disabled_controls_do_not_emit_intents() {
 #[test]
 fn item_classes_show_disabled_and_truncated_state() {
     let item = ratcore::chrome_primitives::ChromeItemProjection {
-        id: "tiny".to_string(),
+        id: "tiny".into(),
         label: "Tiny".to_string(),
         kind: ratcore::chrome_primitives::ChromeItemKind::Control,
-        action_id: Some("tiny.open".to_string()),
+        action_id: Some("tiny.open".into()),
         enabled: false,
         active: false,
         truncated: true,

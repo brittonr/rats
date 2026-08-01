@@ -41,12 +41,12 @@ pub fn validate_fixture_parity_baseline(
     let fixture_status = validate_showcase_fixtures(fixtures);
     let fixture_map = fixtures
         .iter()
-        .map(|fixture| (fixture.id.as_str(), fixture))
+        .map(|fixture| (&fixture.id, fixture))
         .collect::<std::collections::BTreeMap<_, _>>();
     let rejected_fixture_ids = fixture_status
         .issues
         .iter()
-        .map(|issue| issue.subject.as_str())
+        .map(|issue| FixtureId::new(&issue.subject))
         .collect::<std::collections::BTreeSet<_>>();
     let mut issues = Vec::with_capacity(rows.len().saturating_add(fixture_status.issues.len()));
     let mut seen_rows = std::collections::BTreeSet::new();
@@ -62,7 +62,7 @@ pub fn validate_fixture_parity_baseline(
         }
         issues.extend(single_parity_row_issues(
             row,
-            fixture_map.get(row.fixture_id.as_str()).copied(),
+            fixture_map.get(&row.fixture_id).copied(),
             &rejected_fixture_ids,
         ));
     }
@@ -93,7 +93,7 @@ fn fixture_issues(fixtures: &[ShowcaseFixture]) -> Vec<FixtureIssue> {
 fn single_parity_row_issues(
     row: &FixtureParityRow,
     fixture: Option<&ShowcaseFixture>,
-    rejected_fixture_ids: &std::collections::BTreeSet<&str>,
+    rejected_fixture_ids: &std::collections::BTreeSet<FixtureId>,
 ) -> Vec<FixtureIssue> {
     let issue_bound = row.renderers.len().saturating_add(1);
     let mut issues = Vec::with_capacity(issue_bound);
@@ -106,7 +106,7 @@ fn single_parity_row_issues(
         ));
     }
     match fixture {
-        Some(fixture) if rejected_fixture_ids.contains(fixture.id.as_str()) => {
+        Some(fixture) if rejected_fixture_ids.contains(&fixture.id) => {
             issues.push(FixtureIssue::new(
                 FixtureIssueCode::ParityRejectedFixture,
                 row.fixture_id.clone(),
@@ -208,11 +208,11 @@ fn single_fixture_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
         .saturating_add(1);
     let mut issues = Vec::with_capacity(issue_bound);
     debug_assert!(issues.capacity() >= issue_bound);
-    debug_assert!(fixture.id.trim().len() <= fixture.id.len());
-    if fixture.id.trim().is_empty() || fixture.title.trim().is_empty() {
+    debug_assert!(fixture.id.as_str().trim().len() <= fixture.id.as_str().len());
+    if fixture.id.as_str().trim().is_empty() || fixture.title.trim().is_empty() {
         issues.push(FixtureIssue::new(
             FixtureIssueCode::MalformedFixture,
-            fixture.id.clone(),
+            fixture.id.to_string(),
             "fixture ID and title are required",
         ));
     }
@@ -231,13 +231,13 @@ fn single_fixture_issues(fixture: &ShowcaseFixture) -> Vec<FixtureIssue> {
         ));
     }
     for state in &fixture.states {
-        if state.id.trim().is_empty()
+        if state.id.as_str().trim().is_empty()
             || state.label.trim().is_empty()
             || state.data.iter().any(|datum| datum.key.trim().is_empty())
         {
             issues.push(FixtureIssue::new(
                 FixtureIssueCode::InvalidStateData,
-                fixture.id.clone(),
+                fixture.id.to_string(),
                 "state IDs, labels, and data keys must be present",
             ));
         }

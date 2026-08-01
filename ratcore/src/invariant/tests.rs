@@ -12,6 +12,20 @@ const FIXTURE_DATUM_KEY: &str = "message";
 const FIXTURE_DATUM_VALUE: &str = "Hello";
 
 #[test]
+fn semantic_ids_preserve_text_order_hash_and_borrowed_lookup() {
+    let save = crate::action_registry::ActionId::new(ACTION_SAVE);
+    let open = crate::action_registry::ActionId::new(ACTION_OPEN);
+    let map = std::collections::BTreeMap::from([(save.clone(), "save"), (open.clone(), "open")]);
+    let hashed = std::collections::HashSet::from([save.clone(), open]);
+
+    assert_eq!(save.as_str(), ACTION_SAVE);
+    assert_eq!(save.to_string(), ACTION_SAVE);
+    assert_eq!(map.get(ACTION_SAVE), Some(&"save"));
+    assert!(hashed.contains(&save));
+    assert_eq!(map.keys().next().map(|id| id.as_str()), Some(ACTION_OPEN));
+}
+
+#[test]
 fn valid_action_and_fixture_inputs_project_without_issues() {
     let registry =
         crate::action_registry::build_registry(vec![action(ACTION_SAVE), action(ACTION_OPEN)]);
@@ -40,8 +54,8 @@ fn duplicate_action_id_reports_stable_issue_and_keeps_unrelated_action() {
     ]);
 
     assert!(!registry.is_valid());
-    assert!(registry.snapshot.action(ACTION_SAVE).is_none());
-    assert!(registry.snapshot.action(ACTION_OPEN).is_some());
+    assert!(registry.snapshot.action_by_raw_id(ACTION_SAVE).is_none());
+    assert!(registry.snapshot.action_by_raw_id(ACTION_OPEN).is_some());
     let issue = registry
         .issues
         .iter()

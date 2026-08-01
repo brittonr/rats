@@ -8,17 +8,17 @@ pub struct KnowledgePanels {
     /// Capture target labels that are writable.
     pub capture_targets: Vec<String>,
     /// Tag labels mapped to document IDs.
-    pub tags: std::collections::BTreeMap<String, Vec<String>>,
+    pub tags: std::collections::BTreeMap<String, Vec<DocumentId>>,
     /// Backlink target IDs mapped to source IDs.
-    pub backlinks: std::collections::BTreeMap<String, Vec<String>>,
+    pub backlinks: std::collections::BTreeMap<DocumentId, Vec<DocumentId>>,
     /// Agenda item labels.
     pub agenda: Vec<String>,
     /// Markdown preview bodies by document ID.
-    pub markdown: std::collections::BTreeMap<String, String>,
+    pub markdown: std::collections::BTreeMap<DocumentId, String>,
     /// Search records by document ID.
-    pub search: std::collections::BTreeMap<String, String>,
+    pub search: std::collections::BTreeMap<DocumentId, String>,
     /// Graph adjacency by source ID.
-    pub graph: std::collections::BTreeMap<String, Vec<String>>,
+    pub graph: std::collections::BTreeMap<DocumentId, Vec<DocumentId>>,
 }
 
 impl KnowledgePanels {
@@ -92,7 +92,7 @@ fn validate_workspace(input: &KnowledgeWorkspaceInput) -> Vec<KnowledgeIssue> {
     issues
 }
 
-fn document_id_set(documents: &[KnowledgeDocument]) -> std::collections::BTreeSet<String> {
+fn document_id_set(documents: &[KnowledgeDocument]) -> std::collections::BTreeSet<DocumentId> {
     documents
         .iter()
         .map(|document| document.id.clone())
@@ -106,7 +106,7 @@ fn duplicate_document_issues(documents: &[KnowledgeDocument]) -> Vec<KnowledgeIs
         if !seen.insert(document.id.clone()) {
             issues.push(KnowledgeIssue::new(
                 KnowledgeIssueCode::DuplicateDocument,
-                document.id.clone(),
+                document.id.to_string(),
                 "duplicate document ID",
             ));
         }
@@ -116,7 +116,7 @@ fn duplicate_document_issues(documents: &[KnowledgeDocument]) -> Vec<KnowledgeIs
 
 fn heading_issues(
     headings: &[KnowledgeHeading],
-    document_ids: &std::collections::BTreeSet<String>,
+    document_ids: &std::collections::BTreeSet<DocumentId>,
 ) -> Vec<KnowledgeIssue> {
     headings
         .iter()
@@ -128,7 +128,7 @@ fn heading_issues(
         .map(|heading| {
             KnowledgeIssue::new(
                 KnowledgeIssueCode::MalformedHeading,
-                heading.document_id.clone(),
+                heading.document_id.to_string(),
                 "heading must reference a document, have text, and use level >= 1",
             )
         })
@@ -137,7 +137,7 @@ fn heading_issues(
 
 fn tag_issues(
     tags: &[KnowledgeTag],
-    document_ids: &std::collections::BTreeSet<String>,
+    document_ids: &std::collections::BTreeSet<DocumentId>,
 ) -> Vec<KnowledgeIssue> {
     tags.iter()
         .filter(|tag| {
@@ -155,7 +155,7 @@ fn tag_issues(
 
 fn backlink_issues(
     backlinks: &[KnowledgeBacklink],
-    document_ids: &std::collections::BTreeSet<String>,
+    document_ids: &std::collections::BTreeSet<DocumentId>,
 ) -> Vec<KnowledgeIssue> {
     backlinks
         .iter()
@@ -174,7 +174,7 @@ fn backlink_issues(
 
 fn agenda_issues(
     agenda: &[KnowledgeAgendaItem],
-    document_ids: &std::collections::BTreeSet<String>,
+    document_ids: &std::collections::BTreeSet<DocumentId>,
 ) -> Vec<KnowledgeIssue> {
     agenda
         .iter()
@@ -270,12 +270,12 @@ fn build_panels(input: &KnowledgeWorkspaceInput) -> KnowledgePanels {
     panels
 }
 
-fn group_pairs<I>(pairs: I) -> std::collections::BTreeMap<String, Vec<String>>
+fn group_pairs<K, V, I>(pairs: I) -> std::collections::BTreeMap<K, Vec<V>>
 where
-    I: IntoIterator<Item = (String, String)>,
+    K: Ord,
+    I: IntoIterator<Item = (K, V)>,
 {
-    let mut grouped: std::collections::BTreeMap<String, Vec<String>> =
-        std::collections::BTreeMap::new();
+    let mut grouped: std::collections::BTreeMap<K, Vec<V>> = std::collections::BTreeMap::new();
     for (key, value) in pairs {
         grouped.entry(key).or_default().push(value);
     }

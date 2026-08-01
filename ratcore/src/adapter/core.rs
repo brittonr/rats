@@ -18,11 +18,22 @@ const TAG_PREFIX: char = '#';
 mod assembly;
 pub use assembly::{KnowledgePanels, KnowledgeWorkflowBuild, build_knowledge_workflow};
 
+semantic_string_id! {
+    /// Stable identity for a document in a knowledge workspace.
+    ///
+    /// ```compile_fail
+    /// use ratcore::{knowledge_kit::DocumentId, showcase_fixtures::FixtureId};
+    /// let fixture = FixtureId::new("doc");
+    /// let _: DocumentId = fixture;
+    /// ```
+    pub struct DocumentId;
+}
+
 /// Normalized document supplied by an application adapter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnowledgeDocument {
     /// Stable document ID.
-    pub id: String,
+    pub id: DocumentId,
     /// Display title.
     pub title: String,
     /// Raw or rendered body text owned by the application.
@@ -32,7 +43,11 @@ pub struct KnowledgeDocument {
 impl KnowledgeDocument {
     /// Creates a normalized document.
     #[must_use]
-    pub fn new(id: impl Into<String>, title: impl Into<String>, body: impl Into<String>) -> Self {
+    pub fn new(
+        id: impl Into<DocumentId>,
+        title: impl Into<String>,
+        body: impl Into<String>,
+    ) -> Self {
         Self {
             id: id.into(),
             title: title.into(),
@@ -45,7 +60,7 @@ impl KnowledgeDocument {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnowledgeHeading {
     /// Owning document ID.
-    pub document_id: String,
+    pub document_id: DocumentId,
     /// Heading text.
     pub title: String,
     /// Nesting level, starting at one.
@@ -55,7 +70,7 @@ pub struct KnowledgeHeading {
 impl KnowledgeHeading {
     /// Creates a heading.
     #[must_use]
-    pub fn new(document_id: impl Into<String>, title: impl Into<String>, level: u8) -> Self {
+    pub fn new(document_id: impl Into<DocumentId>, title: impl Into<String>, level: u8) -> Self {
         Self {
             document_id: document_id.into(),
             title: title.into(),
@@ -68,7 +83,7 @@ impl KnowledgeHeading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnowledgeTag {
     /// Owning document ID.
-    pub document_id: String,
+    pub document_id: DocumentId,
     /// Tag label, including the `#` prefix.
     pub label: String,
 }
@@ -76,7 +91,7 @@ pub struct KnowledgeTag {
 impl KnowledgeTag {
     /// Creates a tag assignment.
     #[must_use]
-    pub fn new(document_id: impl Into<String>, label: impl Into<String>) -> Self {
+    pub fn new(document_id: impl Into<DocumentId>, label: impl Into<String>) -> Self {
         Self {
             document_id: document_id.into(),
             label: label.into(),
@@ -88,15 +103,15 @@ impl KnowledgeTag {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnowledgeBacklink {
     /// Source document ID.
-    pub source_id: String,
+    pub source_id: DocumentId,
     /// Target document ID.
-    pub target_id: String,
+    pub target_id: DocumentId,
 }
 
 impl KnowledgeBacklink {
     /// Creates a backlink edge.
     #[must_use]
-    pub fn new(source_id: impl Into<String>, target_id: impl Into<String>) -> Self {
+    pub fn new(source_id: impl Into<DocumentId>, target_id: impl Into<DocumentId>) -> Self {
         Self {
             source_id: source_id.into(),
             target_id: target_id.into(),
@@ -108,7 +123,7 @@ impl KnowledgeBacklink {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnowledgeAgendaItem {
     /// Owning document ID.
-    pub document_id: String,
+    pub document_id: DocumentId,
     /// Item title.
     pub title: String,
     /// Inclusive start date in `YYYY-MM-DD` form.
@@ -121,7 +136,7 @@ impl KnowledgeAgendaItem {
     /// Creates an agenda item.
     #[must_use]
     pub fn new(
-        document_id: impl Into<String>,
+        document_id: impl Into<DocumentId>,
         title: impl Into<String>,
         start: impl Into<String>,
     ) -> Self {
@@ -168,7 +183,7 @@ impl KnowledgeCaptureTarget {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnowledgeSearchRecord {
     /// Owning document ID.
-    pub document_id: String,
+    pub document_id: DocumentId,
     /// Searchable title or snippet.
     pub text: String,
 }
@@ -176,7 +191,7 @@ pub struct KnowledgeSearchRecord {
 impl KnowledgeSearchRecord {
     /// Creates a search record.
     #[must_use]
-    pub fn new(document_id: impl Into<String>, text: impl Into<String>) -> Self {
+    pub fn new(document_id: impl Into<DocumentId>, text: impl Into<String>) -> Self {
         Self {
             document_id: document_id.into(),
             text: text.into(),
@@ -187,16 +202,16 @@ impl KnowledgeSearchRecord {
 /// Graph edge between knowledge records.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnowledgeGraphEdge {
-    /// Source node ID.
-    pub source_id: String,
-    /// Target node ID.
-    pub target_id: String,
+    /// Source document ID.
+    pub source_id: DocumentId,
+    /// Target document ID.
+    pub target_id: DocumentId,
 }
 
 impl KnowledgeGraphEdge {
     /// Creates a graph edge.
     #[must_use]
-    pub fn new(source_id: impl Into<String>, target_id: impl Into<String>) -> Self {
+    pub fn new(source_id: impl Into<DocumentId>, target_id: impl Into<DocumentId>) -> Self {
         Self {
             source_id: source_id.into(),
             target_id: target_id.into(),

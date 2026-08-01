@@ -1,8 +1,10 @@
-/// Stable target identifier for a hit region.
-pub type PointerTargetId = String;
+semantic_string_id! {
+    /// Stable target identifier for a hit region.
+    pub struct PointerTargetId;
+}
 
-/// Stable action identifier associated with a pointer route.
-pub type PointerActionId = String;
+/// Canonical registry action identifier associated with a pointer route.
+pub type PointerActionId = crate::action_registry::ActionId;
 
 /// Integer pointer coordinate in renderer-neutral viewport space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

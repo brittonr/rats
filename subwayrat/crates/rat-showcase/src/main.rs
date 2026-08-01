@@ -52,7 +52,7 @@ use rat_spreadsheet::{
 };
 use rat_table::{DataTable, DataTableStyle};
 use rat_tree::{
-    SimpleTree, Tree as RatTree, TreeAction, TreeData, TreeState as RatTreeState,
+    NodeId, SimpleTree, Tree as RatTree, TreeAction, TreeData, TreeState as RatTreeState,
     TreeStyle as RatTreeStyle, default_keymap,
 };
 use rat_typst::{TypstExportOptions, render_to_typst_with};
@@ -148,15 +148,15 @@ const TERMINAL_IDE_MAIN_EDITOR_PERCENT: u16 = 58;
 const TERMINAL_IDE_MAIN_DIFF_PERCENT: u16 = 42;
 const TERMINAL_IDE_PREVIEW_PERCENT: u16 = 62;
 const TERMINAL_IDE_DIAGNOSTICS_PERCENT: u16 = 38;
-type TerminalIdeProjectId = u32;
+type TerminalIdeProjectId = NodeId;
 
-const TERMINAL_IDE_PROJECT_ROOT_ID: TerminalIdeProjectId = 0;
-const TERMINAL_IDE_PROJECT_SRC_ID: TerminalIdeProjectId = 1;
-const TERMINAL_IDE_PROJECT_MAIN_ID: TerminalIdeProjectId = 2;
-const TERMINAL_IDE_PROJECT_DOCS_ID: TerminalIdeProjectId = 3;
-const TERMINAL_IDE_PROJECT_README_ID: TerminalIdeProjectId = 4;
-const TERMINAL_IDE_PROJECT_TESTS_ID: TerminalIdeProjectId = 5;
-const TERMINAL_IDE_PROJECT_REPLAY_ID: TerminalIdeProjectId = 6;
+const TERMINAL_IDE_PROJECT_ROOT_ID: TerminalIdeProjectId = NodeId::new(0);
+const TERMINAL_IDE_PROJECT_SRC_ID: TerminalIdeProjectId = NodeId::new(1);
+const TERMINAL_IDE_PROJECT_MAIN_ID: TerminalIdeProjectId = NodeId::new(2);
+const TERMINAL_IDE_PROJECT_DOCS_ID: TerminalIdeProjectId = NodeId::new(3);
+const TERMINAL_IDE_PROJECT_README_ID: TerminalIdeProjectId = NodeId::new(4);
+const TERMINAL_IDE_PROJECT_TESTS_ID: TerminalIdeProjectId = NodeId::new(5);
+const TERMINAL_IDE_PROJECT_REPLAY_ID: TerminalIdeProjectId = NodeId::new(6);
 const TERMINAL_IDE_ACTION_SOURCE: &str = "terminal-ide-showcase";
 const TERMINAL_IDE_OPEN_ACTION: &str = "terminal.open-file";
 const TERMINAL_IDE_PALETTE_ACTION: &str = "terminal.command-palette";
@@ -1019,28 +1019,36 @@ impl App {
         tree_view.model.visible = true;
 
         let rat_tree_data = SimpleTree::new(vec![
-            (0, None, "src/".into()),
-            (1, Some(0), "main.rs".into()),
-            (2, Some(0), "lib.rs".into()),
-            (3, Some(0), "model/".into()),
-            (4, Some(3), "tree.rs".into()),
-            (5, Some(3), "state.rs".into()),
-            (6, Some(0), "render/".into()),
-            (7, Some(6), "widget.rs".into()),
-            (8, Some(6), "style.rs".into()),
-            (9, Some(6), "guides.rs".into()),
-            (10, None, "tests/".into()),
-            (11, Some(10), "model_test.rs".into()),
-            (12, Some(10), "nav_test.rs".into()),
-            (13, Some(10), "render_test.rs".into()),
-            (14, None, "Cargo.toml".into()),
-            (15, None, "README.md".into()),
-            (16, None, "LICENSE".into()),
+            (NodeId::new(0), None, "src/".into()),
+            (NodeId::new(1), Some(NodeId::new(0)), "main.rs".into()),
+            (NodeId::new(2), Some(NodeId::new(0)), "lib.rs".into()),
+            (NodeId::new(3), Some(NodeId::new(0)), "model/".into()),
+            (NodeId::new(4), Some(NodeId::new(3)), "tree.rs".into()),
+            (NodeId::new(5), Some(NodeId::new(3)), "state.rs".into()),
+            (NodeId::new(6), Some(NodeId::new(0)), "render/".into()),
+            (NodeId::new(7), Some(NodeId::new(6)), "widget.rs".into()),
+            (NodeId::new(8), Some(NodeId::new(6)), "style.rs".into()),
+            (NodeId::new(9), Some(NodeId::new(6)), "guides.rs".into()),
+            (NodeId::new(10), None, "tests/".into()),
+            (
+                NodeId::new(11),
+                Some(NodeId::new(10)),
+                "model_test.rs".into(),
+            ),
+            (NodeId::new(12), Some(NodeId::new(10)), "nav_test.rs".into()),
+            (
+                NodeId::new(13),
+                Some(NodeId::new(10)),
+                "render_test.rs".into(),
+            ),
+            (NodeId::new(14), None, "Cargo.toml".into()),
+            (NodeId::new(15), None, "README.md".into()),
+            (NodeId::new(16), None, "LICENSE".into()),
         ]);
         let mut rat_tree_state = RatTreeState::new(&rat_tree_data);
-        rat_tree_state.expanded.insert(0);
-        rat_tree_state.expanded.insert(3);
-        rat_tree_state.expanded.insert(10);
+        rat_tree_state.expanded.insert(NodeId::new(0));
+        rat_tree_state.expanded.insert(NodeId::new(3));
+        rat_tree_state.expanded.insert(NodeId::new(10));
         rat_tree_state.recompute(&rat_tree_data);
         let rat_tree_keymap = default_keymap();
 

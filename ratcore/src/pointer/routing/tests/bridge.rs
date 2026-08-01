@@ -52,7 +52,7 @@ fn terminal_adapter_normalizes_supported_and_unsupported_events() {
     ));
 
     assert_eq!(drag.phase, PointerPhase::DragUpdate);
-    assert_eq!(drag.captured_target, Some("splitter".to_string()));
+    assert_eq!(drag.captured_target, Some(PointerTargetId::new("splitter")));
     assert_eq!(scroll.phase, PointerPhase::Wheel);
     assert!(scroll.wheel_delta.is_some());
     assert!(matches!(

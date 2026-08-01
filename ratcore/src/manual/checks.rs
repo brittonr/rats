@@ -67,7 +67,7 @@ impl SnapshotValidationReport {
 #[must_use]
 pub fn validate_snapshot_manifest(
     entries: &[SnapshotManifestEntry],
-    fixture_ids: &std::collections::BTreeSet<String>,
+    fixture_ids: &std::collections::BTreeSet<crate::showcase_fixtures::FixtureId>,
     artifacts: &[SnapshotArtifact],
 ) -> SnapshotValidationReport {
     let artifact_map = artifacts
@@ -90,7 +90,7 @@ pub fn validate_snapshot_manifest(
         if !fixture_ids.contains(&entry.fixture_id) {
             issues.push(SnapshotIssue::new(
                 SnapshotIssueCode::MissingFixture,
-                entry.fixture_id.clone(),
+                entry.fixture_id.to_string(),
                 "snapshot entry references a missing fixture",
             ));
         }

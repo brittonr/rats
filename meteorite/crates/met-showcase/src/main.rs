@@ -274,7 +274,7 @@ fn fixture_parity_section_rows() -> Vec<ParitySectionRow> {
         .rows
         .into_iter()
         .map(|row| ParitySectionRow {
-            fixture_id: row.fixture_id,
+            fixture_id: row.fixture_id.to_string(),
             family: row.family,
             subwayrat: row.subwayrat,
             meteorite: row.meteorite,
@@ -289,8 +289,8 @@ fn fixture_edge_section_rows() -> Vec<EdgeSectionRow> {
         .edge_states
         .into_iter()
         .map(|row| EdgeSectionRow {
-            fixture_id: row.fixture_id,
-            state_id: row.state_id,
+            fixture_id: row.fixture_id.to_string(),
+            state_id: row.state_id.to_string(),
             label: row.label,
             kind: row.kind,
             subwayrat: row.subwayrat,
@@ -322,10 +322,13 @@ fn parameter_demo_columns() -> Vec<String> {
 }
 
 fn threshold_parameter_definition() -> ParameterDefinition {
-    ParameterDefinition::new(PARAMETER_THRESHOLD_NAME, ParameterKind::Integer {
-        min: Some(PARAMETER_THRESHOLD_MINIMUM),
-        max: Some(PARAMETER_THRESHOLD_MAXIMUM),
-    })
+    ParameterDefinition::new(
+        PARAMETER_THRESHOLD_NAME,
+        ParameterKind::Integer {
+            min: Some(PARAMETER_THRESHOLD_MINIMUM),
+            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+        },
+    )
     .required()
     .description(PARAMETER_DESCRIPTION)
     .default_value(PARAMETER_DEFAULT_VALUE)
@@ -335,9 +338,12 @@ fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
     vec![
         threshold_parameter_definition(),
         ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
-        ParameterDefinition::new(PARAMETER_MODE_NAME, ParameterKind::Choice {
-            options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
-        }),
+        ParameterDefinition::new(
+            PARAMETER_MODE_NAME,
+            ParameterKind::Choice {
+                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+            },
+        ),
     ]
 }
 

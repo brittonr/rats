@@ -13,7 +13,7 @@ const EXPECTED_NEGATIVE_ISSUES: usize = 6;
 fn valid_rows_name_visible_states() {
     let fixtures = vec![valid_fixture()];
 
-    let outcome = super::validate(&fixtures, &[FIXTURE_DIALOG]);
+    let outcome = super::validate(&fixtures, &[super::super::FixtureId::new(FIXTURE_DIALOG)]);
 
     assert!(outcome.is_valid(), "issues: {:?}", outcome.issues);
     assert_eq!(outcome.fixtures[0].fixture_id, FIXTURE_DIALOG);
@@ -43,7 +43,10 @@ fn malformed_rows_fail_with_deterministic_diagnostics() {
             }),
     );
 
-    let outcome = super::validate(&[duplicate.clone(), duplicate, stale], &[FIXTURE_DIALOG]);
+    let outcome = super::validate(
+        &[duplicate.clone(), duplicate, stale],
+        &[super::super::FixtureId::new(FIXTURE_DIALOG)],
+    );
 
     assert!(!outcome.is_valid());
     assert!(outcome.issues.len() >= EXPECTED_NEGATIVE_ISSUES);

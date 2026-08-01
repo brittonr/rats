@@ -150,7 +150,8 @@ pub fn built_in_snapshot_manifest_entries() -> Vec<SnapshotManifestEntry> {
 
 /// Builds the fixture IDs included in the shared snapshot baseline.
 #[must_use]
-pub fn built_in_snapshot_fixture_ids() -> std::collections::BTreeSet<String> {
+pub fn built_in_snapshot_fixture_ids()
+-> std::collections::BTreeSet<crate::showcase_fixtures::FixtureId> {
     built_in_component_doc_sources()
         .into_iter()
         .map(|source| source.component_id)

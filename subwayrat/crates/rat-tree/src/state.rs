@@ -293,6 +293,15 @@ mod tests {
     use super::*;
     use crate::model::SimpleTree;
 
+    const fn node(value: u32) -> NodeId {
+        NodeId::new(value)
+    }
+
+    fn expand_root_and_a(state: &mut TreeState) {
+        state.expanded.insert(node(0));
+        state.expanded.insert(node(1));
+    }
+
     fn sample_tree() -> SimpleTree {
         // root(0)
         //   ├─ a(1)
@@ -301,12 +310,12 @@ mod tests {
         //   └─ b(2)
         //      └─ b1(5)
         SimpleTree::new(vec![
-            (0, None, "root".into()),
-            (1, Some(0), "a".into()),
-            (2, Some(0), "b".into()),
-            (3, Some(1), "a1".into()),
-            (4, Some(1), "a2".into()),
-            (5, Some(2), "b1".into()),
+            (node(0), None, "root".into()),
+            (node(1), Some(node(0)), "a".into()),
+            (node(2), Some(node(0)), "b".into()),
+            (node(3), Some(node(1)), "a1".into()),
+            (node(4), Some(node(1)), "a2".into()),
+            (node(5), Some(node(2)), "b1".into()),
         ])
     }
 
@@ -401,8 +410,7 @@ mod tests {
     fn navigate_parent() {
         let tree = sample_tree();
         let mut state = TreeState::new(&tree);
-        state.expanded.insert(0);
-        state.expanded.insert(1);
+        expand_root_and_a(&mut state);
         state.recompute(&tree); // root,a,a1,a2,b
 
         state.cursor = 2; // a1
@@ -425,15 +433,14 @@ mod tests {
         // Root is collapsed — should auto-expand
         state.navigate_first_child(&tree);
         assert!(state.expanded.contains(&0));
-        assert_eq!(state.cursor_node_id(), Some(1)); // moved to "a"
+        assert_eq!(state.cursor_node_id(), Some(node(1))); // moved to "a"
     }
 
     #[test]
     fn navigate_first_child_leaf_noop() {
         let tree = sample_tree();
         let mut state = TreeState::new(&tree);
-        state.expanded.insert(0);
-        state.expanded.insert(1);
+        expand_root_and_a(&mut state);
         state.recompute(&tree);
 
         state.cursor = 2; // a1 (leaf)
@@ -445,49 +452,51 @@ mod tests {
     fn next_prev_sibling() {
         let tree = sample_tree();
         let mut state = TreeState::new(&tree);
-        state.expanded.insert(0);
-        state.expanded.insert(1);
+        expand_root_and_a(&mut state);
         state.recompute(&tree); // root,a,a1,a2,b
 
         // a1 → a2
         state.cursor = 2; // a1
         state.next_sibling(&tree);
-        assert_eq!(state.cursor_node_id(), Some(4)); // a2
+        assert_eq!(state.cursor_node_id(), Some(node(4))); // a2
 
         // a2 → no next sibling
         state.next_sibling(&tree);
-        assert_eq!(state.cursor_node_id(), Some(4)); // unchanged
+        assert_eq!(state.cursor_node_id(), Some(node(4))); // unchanged
 
         // a2 → a1
         state.prev_sibling(&tree);
-        assert_eq!(state.cursor_node_id(), Some(3)); // a1
+        assert_eq!(state.cursor_node_id(), Some(node(3))); // a1
 
         // a1 → no prev sibling
         state.prev_sibling(&tree);
-        assert_eq!(state.cursor_node_id(), Some(3)); // unchanged
+        assert_eq!(state.cursor_node_id(), Some(node(3))); // unchanged
     }
 
     #[test]
     fn sibling_skips_descendants() {
         let tree = sample_tree();
         let mut state = TreeState::new(&tree);
-        state.expanded.insert(0);
-        state.expanded.insert(1);
+        expand_root_and_a(&mut state);
         state.recompute(&tree); // root,a,a1,a2,b
 
         // a → b (skips a's children)
         state.cursor = 1; // a
         state.next_sibling(&tree);
-        assert_eq!(state.cursor_node_id(), Some(2)); // b
+        assert_eq!(state.cursor_node_id(), Some(node(2))); // b
 
         // b → a
         state.prev_sibling(&tree);
-        assert_eq!(state.cursor_node_id(), Some(1)); // a
+        assert_eq!(state.cursor_node_id(), Some(node(1))); // a
     }
 
     #[test]
     fn page_up_down() {
-        let tree = SimpleTree::new((0..20).map(|i| (i, None, format!("n{i}"))).collect());
+        let tree = SimpleTree::new(
+            (0..20)
+                .map(|value| (node(value), None, format!("n{value}")))
+                .collect(),
+        );
         let mut state = TreeState::new(&tree);
         assert_eq!(state.visible_rows.len(), 20);
 
@@ -509,7 +518,11 @@ mod tests {
 
     #[test]
     fn scroll_follows_cursor() {
-        let tree = SimpleTree::new((0..20).map(|i| (i, None, format!("n{i}"))).collect());
+        let tree = SimpleTree::new(
+            (0..20)
+                .map(|value| (node(value), None, format!("n{value}")))
+                .collect(),
+        );
         let mut state = TreeState::new(&tree);
 
         state.cursor = 15;
@@ -529,12 +542,12 @@ mod tests {
         let mut state = TreeState::new(&tree);
 
         let result = state.apply(TreeAction::Select, &tree, 20);
-        assert_eq!(result, Some(0)); // root
+        assert_eq!(result, Some(node(0))); // root
 
         state.apply(TreeAction::Expand, &tree, 20);
         state.apply(TreeAction::Down, &tree, 20);
         let result = state.apply(TreeAction::Select, &tree, 20);
-        assert_eq!(result, Some(1)); // a
+        assert_eq!(result, Some(node(1))); // a
     }
 
     #[test]
@@ -551,8 +564,7 @@ mod tests {
     fn cursor_adjust_on_collapse() {
         let tree = sample_tree();
         let mut state = TreeState::new(&tree);
-        state.expanded.insert(0);
-        state.expanded.insert(1);
+        expand_root_and_a(&mut state);
         state.recompute(&tree); // root,a,a1,a2,b
 
         // Put cursor on a1 (index 2), then collapse via toggle on root

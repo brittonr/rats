@@ -1,3 +1,18 @@
+semantic_string_id! {
+    /// Stable identity for a shared showcase fixture.
+    pub struct FixtureId;
+}
+
+semantic_string_id! {
+    /// Stable identity for a state within a showcase fixture.
+    pub struct FixtureStateId;
+}
+
+semantic_string_id! {
+    /// Stable identity for an interaction control within a showcase fixture.
+    pub struct FixtureControlId;
+}
+
 /// Renderer label supported by shared showcase fixtures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ShowcaseRenderer {
@@ -42,7 +57,7 @@ impl FixtureDatum {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FixtureControl {
     /// Stable control ID.
-    pub id: String,
+    pub id: FixtureControlId,
     /// Human-readable label.
     pub label: String,
 }
@@ -50,7 +65,7 @@ pub struct FixtureControl {
 impl FixtureControl {
     /// Creates a fixture control.
     #[must_use]
-    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+    pub fn new(id: impl Into<FixtureControlId>, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
@@ -62,7 +77,7 @@ impl FixtureControl {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FixtureState {
     /// Stable state ID.
-    pub id: String,
+    pub id: FixtureStateId,
     /// Human-readable label.
     pub label: String,
     /// Input data for this state.
@@ -72,7 +87,7 @@ pub struct FixtureState {
 impl FixtureState {
     /// Creates a fixture state.
     #[must_use]
-    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+    pub fn new(id: impl Into<FixtureStateId>, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
@@ -125,7 +140,7 @@ impl RendererSupport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShowcaseFixture {
     /// Stable fixture ID.
-    pub id: String,
+    pub id: FixtureId,
     /// Component family label.
     pub family: String,
     /// Human-readable title.
@@ -141,7 +156,11 @@ pub struct ShowcaseFixture {
 impl ShowcaseFixture {
     /// Creates a fixture.
     #[must_use]
-    pub fn new(id: impl Into<String>, family: impl Into<String>, title: impl Into<String>) -> Self {
+    pub fn new(
+        id: impl Into<FixtureId>,
+        family: impl Into<String>,
+        title: impl Into<String>,
+    ) -> Self {
         Self {
             id: id.into(),
             family: family.into(),
@@ -219,12 +238,12 @@ pub struct FixtureIssue {
 impl FixtureIssue {
     pub(super) fn new(
         code: FixtureIssueCode,
-        subject: impl Into<String>,
+        subject: impl ToString,
         message: impl Into<String>,
     ) -> Self {
         Self {
             code,
-            subject: subject.into(),
+            subject: subject.to_string(),
             message: message.into(),
         }
     }
@@ -247,7 +266,7 @@ pub enum FixtureCoverageKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FixtureCoverageEntry {
     /// Fixture ID.
-    pub fixture_id: String,
+    pub fixture_id: FixtureId,
     /// Coverage bucket.
     pub kind: FixtureCoverageKind,
     /// Missing renderer labels or unsupported reasons.

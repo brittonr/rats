@@ -33,7 +33,8 @@ const CHECKED_IN_THEME_DOC: &str =
 #[test]
 fn manifest_validates_with_matching_artifact_hash() {
     let entry = sample_entry();
-    let fixtures = std::collections::BTreeSet::from([FIXTURE.to_string()]);
+    let fixtures =
+        std::collections::BTreeSet::from([crate::showcase_fixtures::FixtureId::new(FIXTURE)]);
     let artifacts = vec![SnapshotArtifact::new(ARTIFACT_PATH, ARTIFACT)];
 
     let outcome = validate_snapshot_manifest(&[entry], &fixtures, &artifacts);
@@ -47,12 +48,13 @@ fn manifest_rejects_missing_stale_duplicate_and_unsupported() {
     stale.blake3 = "stale".to_string();
     let duplicate = stale.clone();
     let invalid_renderer_entry = SnapshotManifestEntry {
-        fixture_id: "missing".to_string(),
+        fixture_id: crate::showcase_fixtures::FixtureId::new("missing"),
         renderer: "browser".to_string(),
         artifact_path: "missing.png".to_string(),
         ..sample_entry()
     };
-    let fixtures = std::collections::BTreeSet::from([FIXTURE.to_string()]);
+    let fixtures =
+        std::collections::BTreeSet::from([crate::showcase_fixtures::FixtureId::new(FIXTURE)]);
     let artifacts = vec![SnapshotArtifact::new(ARTIFACT_PATH, ARTIFACT)];
 
     let outcome = validate_snapshot_manifest(

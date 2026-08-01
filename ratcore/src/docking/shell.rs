@@ -17,8 +17,8 @@ const ZERO_DIMENSION: u16 = 0;
 /// Stable shell panel identifier.
 pub type ShellPanelId = String;
 
-/// Stable action identifier used by shell controls.
-pub type ShellActionId = String;
+/// Canonical registry action identifier used by shell controls.
+pub type ShellActionId = crate::action_registry::ActionId;
 
 /// Rectangle in renderer-neutral shell coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,10 +1,10 @@
 use super::super::*;
 use crate::terminal_ide_kit::{
-    WorkspaceFocusPolicy, WorkspaceShellCommand, WorkspaceShellDiagnostic,
-    WorkspaceShellDiagnosticCode, WorkspaceShellEffectRequest, WorkspaceShellFocus,
-    WorkspaceShellModel, WorkspaceShellPane, WorkspaceShellTab, WorkspaceShellWorkspace,
-    WorkspaceSplitAxis, WorkspaceTaskStatus, reduce_workspace_shell_command,
-    validate_workspace_shell, workspace_status_rollup,
+    WorkspaceFocusPolicy, WorkspaceId, WorkspacePaneId, WorkspaceShellCommand,
+    WorkspaceShellDiagnostic, WorkspaceShellDiagnosticCode, WorkspaceShellEffectRequest,
+    WorkspaceShellFocus, WorkspaceShellModel, WorkspaceShellPane, WorkspaceShellTab,
+    WorkspaceShellWorkspace, WorkspaceSplitAxis, WorkspaceTabId, WorkspaceTaskStatus,
+    reduce_workspace_shell_command, validate_workspace_shell, workspace_status_rollup,
 };
 
 const TARGET_WORKSPACE_SHELL: &str = "workspace-shell";
@@ -70,12 +70,15 @@ impl ReplayTarget for WorkspaceShellReplayTarget {
             .iter()
             .flat_map(|workspace| &workspace.tabs)
             .flat_map(|tab| &tab.panes)
-            .map(|pane| pane.live_id.clone())
+            .map(|pane| pane.live_id.to_string())
             .collect()
     }
 
     fn focused_target(&self) -> Option<String> {
-        self.model.focus.as_ref().map(|focus| focus.pane.clone())
+        self.model
+            .focus
+            .as_ref()
+            .map(|focus| focus.pane.to_string())
     }
 
     fn bounds(&self) -> (u16, u16) {
@@ -376,7 +379,7 @@ fn baseline_model() -> WorkspaceShellModel {
             ],
         )],
     )])
-    .with_retired_live_id(PANE_STALE_LIVE)
+    .with_retired_live_id(WorkspacePaneId::new(PANE_STALE_LIVE))
 }
 
 fn baseline_commands() -> std::collections::BTreeMap<String, WorkspaceShellCommand> {
@@ -384,9 +387,9 @@ fn baseline_commands() -> std::collections::BTreeMap<String, WorkspaceShellComma
         (
             ACTION_SPLIT_BACKGROUND.to_string(),
             WorkspaceShellCommand::SplitPane {
-                workspace: WORKSPACE_LIVE.to_string(),
-                tab: TAB_LIVE.to_string(),
-                target_pane: PANE_EDITOR_LIVE.to_string(),
+                workspace: WorkspaceId::new(WORKSPACE_LIVE),
+                tab: WorkspaceTabId::new(TAB_LIVE),
+                target_pane: WorkspacePaneId::new(PANE_EDITOR_LIVE),
                 pane: WorkspaceShellPane::new(
                     PANE_TASK_LIVE,
                     PANE_TASK_PERSISTED,
@@ -401,24 +404,24 @@ fn baseline_commands() -> std::collections::BTreeMap<String, WorkspaceShellComma
         (
             ACTION_STATUS_WORKING.to_string(),
             WorkspaceShellCommand::UpdateTaskStatus {
-                pane: PANE_TASK_LIVE.to_string(),
+                pane: WorkspacePaneId::new(PANE_TASK_LIVE),
                 status: WorkspaceTaskStatus::Working,
             },
         ),
         (
             ACTION_FOCUS_TASK.to_string(),
             WorkspaceShellCommand::FocusPane {
-                workspace: WORKSPACE_LIVE.to_string(),
-                tab: TAB_LIVE.to_string(),
-                pane: PANE_TASK_LIVE.to_string(),
+                workspace: WorkspaceId::new(WORKSPACE_LIVE),
+                tab: WorkspaceTabId::new(TAB_LIVE),
+                pane: WorkspacePaneId::new(PANE_TASK_LIVE),
             },
         ),
         (
             ACTION_FOCUS_STALE.to_string(),
             WorkspaceShellCommand::FocusPane {
-                workspace: WORKSPACE_LIVE.to_string(),
-                tab: TAB_LIVE.to_string(),
-                pane: PANE_STALE_LIVE.to_string(),
+                workspace: WorkspaceId::new(WORKSPACE_LIVE),
+                tab: WorkspaceTabId::new(TAB_LIVE),
+                pane: WorkspacePaneId::new(PANE_STALE_LIVE),
             },
         ),
         (
@@ -460,7 +463,7 @@ fn impossible_restore_model() -> WorkspaceShellModel {
         TAB_LIVE,
         PANE_STALE_LIVE,
     ))
-    .with_retired_live_id(PANE_STALE_LIVE)
+    .with_retired_live_id(WorkspacePaneId::new(PANE_STALE_LIVE))
 }
 
 fn pane_ids(model: &WorkspaceShellModel) -> Vec<String> {
@@ -469,7 +472,7 @@ fn pane_ids(model: &WorkspaceShellModel) -> Vec<String> {
         .iter()
         .flat_map(|workspace| &workspace.tabs)
         .flat_map(|tab| &tab.panes)
-        .map(|pane| pane.live_id.clone())
+        .map(|pane| pane.live_id.to_string())
         .collect::<Vec<_>>();
     ids.sort();
     ids

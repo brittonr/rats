@@ -47,7 +47,7 @@ fn quit_action() -> ActionDescriptor {
 fn snapshot_preserves_valid_metadata() {
     let build = build_registry(vec![save_action(), quit_action()]);
     assert!(build.is_valid(), "issues: {:?}", build.issues);
-    let save = build.snapshot.action(SAVE_ID).unwrap();
+    let save = build.snapshot.action_by_raw_id(SAVE_ID).unwrap();
     assert_eq!(save.label, "Save");
     assert_eq!(save.description.as_deref(), Some("Save the current file"));
     assert_eq!(save.icon.as_deref(), Some("save"));
@@ -58,7 +58,7 @@ fn snapshot_preserves_valid_metadata() {
         save.shortcut.as_ref().map(ActionShortcut::display),
         Some("Ctrl+s".to_string())
     );
-    let quit = build.snapshot.action(QUIT_ID).unwrap();
+    let quit = build.snapshot.action_by_raw_id(QUIT_ID).unwrap();
     assert_eq!(quit.enablement.disabled_reason(), Some(DISABLED_REASON));
 }
 
@@ -97,7 +97,7 @@ fn duplicate_ids_are_reported_and_omitted() {
             .iter()
             .any(|issue| issue.code == ActionRegistryIssueCode::DuplicateId)
     );
-    assert!(build.snapshot.action(SAVE_ID).is_none());
+    assert!(build.snapshot.action_by_raw_id(SAVE_ID).is_none());
 }
 
 #[test]

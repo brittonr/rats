@@ -1,5 +1,6 @@
 use super::super::built_in_fixtures;
 use super::*;
+use crate::showcase_fixtures::FixtureId;
 
 #[test]
 fn built_in_browser_index_lists_meteorite_and_ratzilla() {
@@ -12,7 +13,7 @@ fn built_in_browser_index_lists_meteorite_and_ratzilla() {
             && entry.renderer_label == RENDERER_METEORITE_DOM
             && entry
                 .supported_fixture_ids
-                .contains(&FIXTURE_KNOWLEDGE_WORKFLOW.to_string())
+                .contains(&FixtureId::new(FIXTURE_KNOWLEDGE_WORKFLOW))
             && entry
                 .evidence_links
                 .contains(&DOC_METEORITE_README.to_string())
@@ -22,7 +23,7 @@ fn built_in_browser_index_lists_meteorite_and_ratzilla() {
             && entry.renderer_label == RENDERER_RATZILLA_WEB
             && entry
                 .supported_fixture_ids
-                .contains(&FIXTURE_CHROME_SHELL.to_string())
+                .contains(&FixtureId::new(FIXTURE_CHROME_SHELL))
             && entry
                 .evidence_links
                 .contains(&DOC_SUBWAYRAT_WEB.to_string())

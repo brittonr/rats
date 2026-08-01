@@ -48,6 +48,78 @@ fn command_palette_baseline_replays_filter_and_selection() {
 }
 
 #[test]
+fn replay_adapter_matches_direct_command_palette_reduction() {
+    use crate::command_palette::{
+        CommandPaletteCandidate, CommandPaletteMessage, CommandPaletteModel,
+        CommandPaletteNavigationPolicy, reduce_command_palette,
+    };
+
+    let candidates = vec![
+        CommandPaletteCandidate::enabled("action.open", "Open file"),
+        CommandPaletteCandidate::disabled(ACTION_DISABLED, "Build project", "disabled"),
+    ];
+    let direct =
+        CommandPaletteModel::build(candidates, CommandPaletteNavigationPolicy::Wrap, true).model;
+    let direct = reduce_command_palette(
+        &direct,
+        CommandPaletteMessage::ReplaceQuery("open".to_string()),
+    )
+    .model;
+    let direct = reduce_command_palette(&direct, CommandPaletteMessage::Activate).model;
+
+    let mut replay = command_palette_target();
+    replay.apply_event(&ReplayEvent::Text {
+        target: TARGET_COMMAND_PALETTE.to_string(),
+        value: "open".to_string(),
+    });
+    replay.apply_event(&ReplayEvent::Key {
+        target: TARGET_COMMAND_PALETTE.to_string(),
+        key: "Enter".to_string(),
+    });
+    let replay_state = replay.snapshot_state();
+
+    assert_eq!(replay_state["query"], direct.query());
+    assert_eq!(
+        replay_state["active_action"],
+        direct
+            .active_action_id()
+            .expect("direct active action")
+            .as_str()
+    );
+    assert_eq!(
+        replay_state["selected_action"],
+        direct
+            .selected_action_id()
+            .expect("direct selected action")
+            .as_str()
+    );
+}
+
+#[test]
+fn replay_disabled_keyboard_activation_uses_shared_diagnostic_and_preserves_state() {
+    let mut palette = command_palette_target();
+    let script = ReplayScript::new(ReplayMetadata::new(
+        "palette.disabled-key",
+        "disabled palette keyboard action",
+        "command-palette",
+    ))
+    .with_event(ReplayEvent::Text {
+        target: TARGET_COMMAND_PALETTE.to_string(),
+        value: "build".to_string(),
+    })
+    .with_event(ReplayEvent::Key {
+        target: TARGET_COMMAND_PALETTE.to_string(),
+        key: "Enter".to_string(),
+    });
+
+    let outcome = run_replay(&script, &mut palette);
+
+    assert_issue(&outcome, ReplayIssueCode::DisabledAction);
+    assert_eq!(outcome.state["query"], "build");
+    assert_eq!(outcome.state["selected_action"], "-");
+}
+
+#[test]
 fn replay_reports_boundaries_unknown_commands_and_malformed_text() {
     let mut tree = tree_target();
     let tree_script = ReplayScript::new(ReplayMetadata::new("tree.bad", "bad tree", "tree"))

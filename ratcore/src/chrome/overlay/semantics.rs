@@ -6,8 +6,10 @@
 #[path = "spec.rs"]
 mod spec;
 
-/// Stable Meteorite overlay surface identifier.
-pub type MeteoriteOverlaySurfaceId = String;
+semantic_string_id! {
+    /// Stable Meteorite overlay evidence surface identifier.
+    pub struct MeteoriteOverlaySurfaceId;
+}
 
 /// Shared chrome kind used by overlay evidence rows.
 pub type OverlayChromeKind = crate::meteorite_chrome_core::ChromeSurfaceKind;
@@ -146,7 +148,7 @@ fn classify_surface(
     surface: &MeteoriteOverlaySurfaceEvidence,
     outcome: &mut MeteoriteOverlaySemanticsReport,
 ) {
-    if surface.surface_id.trim().is_empty() {
+    if surface.surface_id.as_str().trim().is_empty() {
         return;
     }
     classification_bucket(surface, outcome).push(surface.surface_id.clone());
@@ -189,7 +191,7 @@ fn validate_surface_id(
     duplicate_ids: &SurfaceIdSet,
     outcome: &mut MeteoriteOverlaySemanticsReport,
 ) {
-    if surface.surface_id.trim().is_empty() {
+    if surface.surface_id.as_str().trim().is_empty() {
         push_diagnostic(outcome, surface, spec::empty_surface_id());
     } else if duplicate_ids.contains(&surface.surface_id) {
         push_diagnostic(outcome, surface, spec::duplicate_surface_id());
@@ -265,7 +267,7 @@ fn record_seen_surface(
     duplicates: &mut SurfaceIdSet,
     surface: &MeteoriteOverlaySurfaceEvidence,
 ) {
-    if surface.surface_id.trim().is_empty() {
+    if surface.surface_id.as_str().trim().is_empty() {
         return;
     }
     if !seen.insert(surface.surface_id.clone()) {

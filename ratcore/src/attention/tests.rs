@@ -12,6 +12,14 @@ const OPEN_LABEL: &str = "Open";
 const CANCEL_LABEL: &str = "Cancel";
 const CTRL_S: &str = "Ctrl+S";
 
+fn scope_id(value: &str) -> FocusScopeId {
+    FocusScopeId::new(value)
+}
+
+fn node_id(value: &str) -> FocusNodeId {
+    FocusNodeId::new(value)
+}
+
 fn graph() -> FocusGraph {
     FocusGraph::new()
         .with_scope(FocusScope::root(ROOT, "Application"))
@@ -33,9 +41,17 @@ fn graph() -> FocusGraph {
 #[test]
 fn graph_records_nested_scopes_roles_labels_and_active_focus() {
     let graph = graph().activate_first().unwrap();
-    assert_eq!(graph.active_id(), Some(SAVE));
-    assert_eq!(graph.scope(DIALOG).unwrap().parent.as_deref(), Some(ROOT));
-    let save = graph.node(SAVE).unwrap();
+    assert_eq!(graph.active_id().map(FocusNodeId::as_str), Some(SAVE));
+    assert_eq!(
+        graph
+            .scope(&scope_id(DIALOG))
+            .unwrap()
+            .parent
+            .as_ref()
+            .map(FocusScopeId::as_str),
+        Some(ROOT)
+    );
+    let save = graph.node(&node_id(SAVE)).unwrap();
     assert_eq!(save.role, FocusRole::MenuItem);
     assert_eq!(save.label, SAVE_LABEL);
     assert_eq!(save.shortcuts, vec![CTRL_S.to_string()]);
@@ -45,23 +61,35 @@ fn graph_records_nested_scopes_roles_labels_and_active_focus() {
 fn traversal_skips_disabled_and_hidden_nodes() {
     let graph = graph().activate_first().unwrap();
     let (graph, transition) = graph.move_next().unwrap();
-    assert_eq!(transition.previous.as_deref(), Some(SAVE));
-    assert_eq!(transition.active.as_deref(), Some(CANCEL));
-    assert_eq!(graph.active_id(), Some(CANCEL));
+    assert_eq!(
+        transition.previous.as_ref().map(FocusNodeId::as_str),
+        Some(SAVE)
+    );
+    assert_eq!(
+        transition.active.as_ref().map(FocusNodeId::as_str),
+        Some(CANCEL)
+    );
+    assert_eq!(graph.active_id().map(FocusNodeId::as_str), Some(CANCEL));
 }
 
 #[test]
 fn modal_trap_keeps_focus_inside_scope_and_restores() {
     let graph = graph().activate_first().unwrap();
-    let (graph, transition) = graph.enter_modal(DIALOG).unwrap();
-    assert_eq!(transition.active.as_deref(), Some(CANCEL));
-    assert_eq!(graph.modal_scope(), Some(DIALOG));
+    let (graph, transition) = graph.enter_modal(&scope_id(DIALOG)).unwrap();
     assert_eq!(
-        graph.clone().focus_node(SAVE).unwrap_err().code,
+        transition.active.as_ref().map(FocusNodeId::as_str),
+        Some(CANCEL)
+    );
+    assert_eq!(graph.modal_scope().map(FocusScopeId::as_str), Some(DIALOG));
+    assert_eq!(
+        graph.clone().focus_node(&node_id(SAVE)).unwrap_err().code,
         FocusErrorCode::ModalEscape
     );
     let (graph, transition) = graph.leave_modal().unwrap();
-    assert_eq!(transition.active.as_deref(), Some(SAVE));
+    assert_eq!(
+        transition.active.as_ref().map(FocusNodeId::as_str),
+        Some(SAVE)
+    );
     assert_eq!(graph.modal_scope(), None);
 }
 
@@ -112,7 +140,7 @@ fn disabled_active_node_is_rejected() {
     let mut graph = FocusGraph::new()
         .with_scope(FocusScope::root(ROOT, "Application"))
         .with_node(FocusNode::new(SAVE, ROOT, FocusRole::Button, SAVE_LABEL).disabled());
-    graph.active = Some(SAVE.to_string());
+    graph.active = Some(node_id(SAVE));
     assert_eq!(
         graph.validate().unwrap_err().code,
         FocusErrorCode::ActiveDisabled
@@ -124,7 +152,7 @@ fn hidden_active_node_is_rejected() {
     let mut graph = FocusGraph::new()
         .with_scope(FocusScope::root(ROOT, "Application"))
         .with_node(FocusNode::new(SAVE, ROOT, FocusRole::Button, SAVE_LABEL).hidden());
-    graph.active = Some(SAVE.to_string());
+    graph.active = Some(node_id(SAVE));
     assert_eq!(
         graph.validate().unwrap_err().code,
         FocusErrorCode::ActiveHidden
