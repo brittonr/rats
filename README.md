@@ -24,6 +24,13 @@ The root workspace is the normal validation entrypoint. When host `cargo` is una
 ./tools/check-workspace.sh all
 ```
 
+Cairn uses the checked-in generated default policy at `cairn-policy/generated/cairn-policy.json`:
+
+```bash
+cairn change next --root .
+cairn validate --root . --strict
+```
+
 Seaglass UI component extraction uses a guarded loop that inventories existing ports,
 stages manual candidates, and applies only dependency-free auto candidates:
 

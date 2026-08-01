@@ -28,3 +28,7 @@
 - [x] [parallel] r[accessibility_semantics.boundary] Add dependency-direction checks proving Ratcore semantic modules contain no Dioxus, DOM, ARIA attribute, AccessKit, Iced, Xilem/Masonry, Ratatui, terminal, window, or platform accessibility types.
 - [x] [parallel] r[accessibility_semantics.boundary.scenario] Build, validate, update, and action-route semantic trees entirely from plain in-memory values.
 - [x] [serial] r[accessibility_semantics.verification] Update focus/accessibility, invariant, fixture, renderer-parity, and source-adoption evidence; run focused formatting, Ratcore and affected renderer tests, metadata, hygiene/quality, dependency searches, and Cairn validation/gates without claiming unsupported platform equivalence.
+
+## Drain closeout
+
+The delta now uses the required explicit `## ADDED Requirements` operation. With the checked-in generated Cairn policy, proposal/design/tasks gates, strict validation, semantic sync, and archive pass. Existing quality debt and unsupported platform-runtime evidence remain recorded without weakening the semantic-only acceptance claim.

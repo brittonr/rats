@@ -4,7 +4,7 @@
 
 Extends the shared focus model with a renderer-neutral accessibility semantic tree and truthful renderer adapters.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: Renderer-neutral semantic tree
 r[accessibility_semantics.tree] The system MUST project accepted UI state into a renderer-neutral semantic tree with stable node identity, surface root, parent and order, role, name, description, value, state, relations, collection metadata, available actions, and live-announcement metadata for both focusable and non-focusable nodes.

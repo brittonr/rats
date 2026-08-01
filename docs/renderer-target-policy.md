@@ -129,4 +129,4 @@ cairn validate --root . --strict
 
 Focused Ratcore policy, parity, capability, catalog, browser, and snapshot tests pass, including malformed registry/scope/cell cases, nominal equal-text identity, experimental pilot isolation, three-family fixture coverage, fixed specialized scopes, unknown/wrong-role/wrong-target adapters, stale bytes, and checked-in generated-document freshness. A warning-mode package Octet inventory reports no findings in the touched renderer-policy files; lint configuration and the accepted baseline were not changed.
 
-The official quality gate and Cairn policy-backed gates are attempted separately and recorded in `docs/workspace-validation.md`; blockers are not converted into passing evidence.
+The official quality gate and Cairn lifecycle checks are recorded separately in `docs/workspace-validation.md`. With the checked-in generated policy, proposal/design/tasks gates, strict validation, all four semantic sync operations, and archive pass; the unrelated quality debt is not converted into passing evidence.

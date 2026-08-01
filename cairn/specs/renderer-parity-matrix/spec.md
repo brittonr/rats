@@ -101,3 +101,14 @@ r[renderer_parity_matrix.embedded_ratzilla_surface_rows.validation]
 - GIVEN a parity row marks Meteorite native-DOM support complete using only embedded Ratzilla evidence, omits the embedded surface evidence, omits a divergence reason, or lacks a next action for native DOM parity
 - WHEN matrix validation runs
 - THEN validation fails with deterministic diagnostics naming the feature ID, renderer column, missing field, and invalid status relationship.
+
+### Requirement: Renderer scope policy
+
+r[renderer_parity_matrix.renderer_scope_policy] Generic renderer parity rows MUST validate against an explicit ordered renderer-family scope from the renderer target policy, while specialized target/backend matrices MUST retain their separately named concrete renderer scopes.
+
+#### Scenario: Generic and specialized matrices expand independently
+
+r[renderer_parity_matrix.renderer_scope_policy.scenario]
+- GIVEN a new experimental renderer family and native target are registered
+- WHEN general feature parity, full mouse, browser, and embedded-Ratzilla rows are validated
+- THEN only scopes that explicitly include the experimental family or target MUST require its cell, and existing specialized matrices MUST NOT gain or omit columns implicitly.

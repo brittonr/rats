@@ -30,3 +30,7 @@
 - [x] [parallel] r[renderer_target_policy.boundary.scenario] Construct and validate all policies from plain in-memory data without mounting or initializing a renderer.
 - [x] [serial] r[renderer_target_policy.compatibility.scenario] Compare pre/post default-scope summaries, generated docs, paths, dimensions, bytes, and BLAKE3 hashes and document any intentional compatibility migration.
 - [x] [serial] r[renderer_target_policy.verification] Update renderer policy, parity, fixture, snapshot, and invariant evidence; run focused formatting, Ratcore tests, generated-doc freshness, metadata, hygiene/quality, dependency searches, and Cairn validation/gates without weakening existing specialized matrix assertions.
+
+## Drain closeout
+
+With the checked-in generated Cairn policy, proposal/design/tasks gates, strict validation, all four semantic sync operations, and archive pass. The previously recorded quality debt remains outside the touched renderer-policy files and no specialized matrix assertion was weakened.
