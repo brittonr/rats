@@ -1,0 +1,7 @@
+{
+  "depends_on": [
+    "adopt-semantic-ratcore-identifiers",
+    "introduce-validated-value-types",
+    "expand-accessibility-semantic-tree"
+  ]
+}

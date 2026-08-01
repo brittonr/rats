@@ -1,0 +1,6 @@
+{
+  "depends_on": [
+    "generalize-renderer-target-policy",
+    "introduce-validated-value-types"
+  ]
+}

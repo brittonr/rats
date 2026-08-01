@@ -1,0 +1,8 @@
+{
+  "depends_on": [
+    "adopt-semantic-ratcore-identifiers",
+    "adopt-typed-application-runtime",
+    "adapt-dioxus-command-model-binding",
+    "standardize-headless-component-contracts"
+  ]
+}
