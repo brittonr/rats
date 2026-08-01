@@ -113,6 +113,10 @@ This exploration does not implement a terminal service. An approval decision mus
 - Prove through dependency metadata that this exploration adds no terminal engine, PTY, Iced, clipboard, URI-opening, or executor dependency.
 - Record approve, defer, or reject status in terminal IDE and renderer parity evidence without creating placeholder APIs.
 
+## Closeout decision
+
+**Defer.** The workspace has no concrete native or Tauri application consumer, interactive subprocess workflow that exceeds task-output rendering, first renderer/OS commitment, process-security owner, or dependency/update budget. `docs/terminal-session-integration.md` records the source audit, four-target capability matrix, candidate boundary, ownership, delivery, security, binding, pilot evidence, dependency proof, and revisit triggers. No implementation dependency or placeholder API is approved. A maintained consumer must pass the gate and open a bounded follow-up Cairn before any private prototype; public API, second-renderer, and browser/remote transport work require subsequent explicit decisions.
+
 ## Risks / Trade-offs
 
 - `alacritty_terminal` is an internal engine with API churn; pinning and update ownership are necessary.

@@ -12,6 +12,10 @@ The optional terminal IDE kit is integration glue over existing Rats primitives.
 
 Validation must report missing adapters, disabled actions, shortcut conflicts, and stale layout versions while still exposing a safe fallback shell layout.
 
+## Terminal session gate
+
+The kit is not a terminal emulator. The terminal-session exploration is deferred because no concrete native or Tauri application currently requires interactive subprocess behavior beyond task-output adapters. `docs/terminal-session-integration.md` records the source audit, four-target capability matrix, app/service/renderer ownership boundary, security and delivery criteria, dependency proof, and revisit triggers. No PTY, terminal engine, browser transport, or placeholder Ratcore session API is part of this kit.
+
 ## Workspace shell mapping
 
 The Herdr-inspired workspace shell slice is renderer-neutral and intentionally does not own PTYs, subprocesses, sockets, browser APIs, filesystem state, or agent discovery. The shared core models workspaces, tabs, panes, live session IDs, durable persisted IDs, focus, task statuses, rollups, diagnostics, and declarative effect requests. Applications provide status adapters and execute effects; Subwayrat and Meteorite consume the same state and action projections.
