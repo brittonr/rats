@@ -2,7 +2,7 @@
 
 ## Scope
 
-This drain slice introduces a deterministic `tab_shell` module for `rat-showcase`. The top-level binary still owns CLI parsing, terminal lifecycle, drawing, and event-loop I/O, while `tab_shell` owns tab identity, stable label ordering, focus counts, key-route diagnostics, safe invalid-tab handling, and export-contributor metadata.
+The original drain slice introduced a deterministic `tab_shell` module for `rat-showcase`. The top-level binary still owns CLI parsing and drawing; `terminal` now owns guarded lifecycle and event-loop I/O, `application` owns normalized messages and transition metadata, and `tab_shell` owns tab identity, stable label ordering, focus counts, key-route diagnostics, safe invalid-tab handling, and export-contributor metadata.
 
 ## Tab contract
 
@@ -13,6 +13,19 @@ This drain slice introduces a deterministic `tab_shell` module for `rat-showcase
 | Key routing | `tab_shell` + `App` handlers | `tab_shell::key_route_for_index` returns deterministic route enums; `App::handle_tab_key` dispatches through that contract. |
 | Invalid tab IDs | `tab_shell` | `valid_tab_index`, `key_route_for_index`, and `export_diagnostic` return safe no-op/diagnostic values. |
 | Export participation | `tab_shell` | `export_contributors` records Parity, Terminal IDE, and Chrome as stable export contributors without changing generated Typst output. |
+
+## Typed application shell
+
+The follow-up application-runtime pilot adds these private seams without changing widget public APIs:
+
+| Capability | Module owner | Evidence |
+| --- | --- | --- |
+| Normalized input/update | `application.rs` + `terminal/input.rs` | Crossterm key/mouse/resize events become typed messages before app update; pure tests require no terminal. |
+| Explicit invalidation | `application.rs` + `terminal.rs` | Ignored input stays idle, resize/accepted input redraws, and animation deadlines start/stop with the visible animated tab. |
+| Work ownership | `application/operation.rs` | Checked IDs, deterministic keyed replacement, typed completion/failure/cancellation/source closure, bounded FIFO pressure, and stable shutdown tests. |
+| Terminal restoration | `terminal/guard.rs` | Recorder tests cover partial setup, ordered/idempotent cleanup, restoration failures, and panic unwind. |
+
+`docs/application-runtime.md` records complete source-adoption, ownership, renderer-boundary, and validation evidence.
 
 ## Behavioral parity
 

@@ -9,6 +9,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
+mod application;
 mod cli;
 mod effects;
 mod export;
@@ -16,7 +17,7 @@ mod sheet;
 mod tab_shell;
 mod terminal;
 
-use crossterm::event::{KeyCode, KeyModifiers};
+use application::{KeyCode, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -1228,14 +1229,14 @@ impl App {
         self.loader_interval = Duration::from_millis(next);
     }
 
-    fn tick(&mut self) {
-        self.tick += 1;
-        self.loader
-            .advance(&self.loader_spinner(), Duration::from_millis(50));
+    fn tick(&mut self, elapsed: Duration, observed_at: std::time::Instant) {
+        self.tick = self.tick.saturating_add(1);
+        self.loader.advance(&self.loader_spinner(), elapsed);
         self.custom_loader
-            .advance(&Self::custom_loader_spinner(), Duration::from_millis(50));
+            .advance(&Self::custom_loader_spinner(), elapsed);
 
-        self.progress += self.progress_dir;
+        let frame_scale = elapsed.as_secs_f64() / application::FRAME_INTERVAL.as_secs_f64();
+        self.progress += self.progress_dir * frame_scale;
         if self.progress >= 1.0 {
             self.progress = 1.0;
             self.progress_dir = -0.004;
@@ -1244,7 +1245,16 @@ impl App {
             self.progress_dir = 0.004;
         }
 
-        self.notifications.retain(|n| !n.is_expired());
+        self.notifications
+            .retain(|notification| !notification.is_expired_at(observed_at));
+    }
+
+    fn has_active_animation(&self) -> bool {
+        self.running
+            && matches!(
+                tab_shell::key_route_for_index(self.tab_bar.active_index()),
+                tab_shell::TabKeyRoute::Widgets
+            )
     }
 
     fn focusable_count(&self) -> usize {
@@ -1260,7 +1270,12 @@ impl App {
         }
     }
 
-    fn handle_key(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+    fn handle_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        observed_at: std::time::Instant,
+    ) {
         self.last_key = format!("{code:?}");
 
         // Global: Ctrl+q always quits
@@ -1320,13 +1335,18 @@ impl App {
                     };
                 }
             }
-            _ => self.handle_tab_key(code, modifiers),
+            _ => self.handle_tab_key(code, modifiers, observed_at),
         }
     }
 
-    fn handle_tab_key(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+    fn handle_tab_key(
+        &mut self,
+        code: KeyCode,
+        modifiers: KeyModifiers,
+        observed_at: std::time::Instant,
+    ) {
         match tab_shell::key_route_for_index(self.tab_bar.active_index()) {
-            tab_shell::TabKeyRoute::Widgets => self.handle_widgets_key(code),
+            tab_shell::TabKeyRoute::Widgets => self.handle_widgets_key(code, observed_at),
             tab_shell::TabKeyRoute::Inputs => self.handle_inputs_key(code),
             tab_shell::TabKeyRoute::Table => self.handle_table_key(code),
             tab_shell::TabKeyRoute::Spreadsheet => self.handle_sheet_key(code, modifiers),
@@ -1359,22 +1379,25 @@ impl App {
         true
     }
 
-    fn handle_widgets_key(&mut self, code: KeyCode) {
+    fn handle_widgets_key(&mut self, code: KeyCode, observed_at: std::time::Instant) {
         match code {
             KeyCode::Char('n') => {
                 let msgs = ["File saved", "Build complete", "3 tests passed"];
                 let msg = msgs[self.tick as usize % msgs.len()];
-                self.notifications.push(Notification::info(msg));
+                self.notifications
+                    .push(Notification::info_at(msg, observed_at));
                 return;
             }
             KeyCode::Char('w') => {
-                self.notifications
-                    .push(Notification::warning("Disk space running low"));
+                self.notifications.push(Notification::warning_at(
+                    "Disk space running low",
+                    observed_at,
+                ));
                 return;
             }
             KeyCode::Char('e') => {
                 self.notifications
-                    .push(Notification::error("Connection refused"));
+                    .push(Notification::error_at("Connection refused", observed_at));
                 return;
             }
             _ => {}
@@ -4378,6 +4401,15 @@ fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
     fs::write(output_path, typst)
 }
 
+fn main() -> io::Result<()> {
+    let was_handled =
+        cli::maybe_handle_startup(std::env::args_os().skip(1), export_showcase_typst)?;
+    if was_handled {
+        return Ok(());
+    }
+    terminal::run_interactive()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4547,13 +4579,4 @@ mod tests {
             IdeAdapterSet::all_available(),
         )
     }
-}
-
-fn main() -> io::Result<()> {
-    let was_handled =
-        cli::maybe_handle_startup(std::env::args_os().skip(1), export_showcase_typst)?;
-    if was_handled {
-        return Ok(());
-    }
-    terminal::run_interactive()
 }

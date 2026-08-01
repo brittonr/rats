@@ -4,40 +4,36 @@ This document is evidence for `r[ratatui_integration.terminal_lifecycle]` and `r
 
 ## App-shell lifecycle audit
 
-`rat-showcase` currently owns terminal setup in `subwayrat/crates/rat-showcase/src/terminal.rs`:
+`rat-showcase` owns terminal setup in `subwayrat/crates/rat-showcase/src/terminal.rs` and tracks capabilities in `terminal/guard.rs`:
 
 | Lifecycle concern | Current owner | Current behavior | Ratatui helper decision |
 | --- | --- | --- | --- |
-| raw mode | `rat-showcase` terminal shell | calls `crossterm::terminal::enable_raw_mode()` before terminal construction | Keep manual until a fallible helper path proves identical mouse/error behavior. |
-| alternate screen | `rat-showcase` terminal shell | enters `EnterAlternateScreen` before constructing `Terminal` | Keep manual because the shell also batches mouse capture with screen setup. |
-| mouse capture | `rat-showcase` terminal shell | enables `EnableMouseCapture` and dispatches left click, scroll up, and scroll down events | Keep manual; Ratatui lifecycle helpers do not by themselves encode the app's mouse-capture contract. |
-| draw loop | `run_loop` | draws every tick and dispatches input after `crossterm::event::poll` | Compatible with Ratatui `run` in principle, but current loop owns app tick timing and event dispatch explicitly. |
-| resize redraw | `run_loop` | redraws on the next normal loop iteration after terminal events | Positive baseline is the existing `rat-showcase` check; no special helper required. |
-| normal cleanup | `run_interactive` | disables raw mode, leaves alternate screen, and disables mouse capture after `run_loop` returns | Candidate for `try_restore` only after failure-path restoration is made explicit. |
-| setup/restore errors | `run_interactive` return value | propagates `std::io::Result` from setup, draw, poll, read, and cleanup calls | Future improvement: split setup/restore into a guard so failed draw/poll still attempts cleanup. |
-| panic cleanup | not explicitly guarded in `rat-showcase` | no local panic hook/guard in the showcase shell | Documented divergence; add a guard or Ratatui helper migration before claiming panic cleanup. |
+| raw mode | lifecycle guard | records successful `enable_raw_mode` and disables only when acquired | Keep manual because the app needs capability-level failure accounting. |
+| alternate screen | lifecycle guard | enters and records alternate screen separately | Keep manual so partial setup can unwind without claiming unacquired state. |
+| cursor | lifecycle guard | explicitly hides after alternate-screen entry and shows during cleanup | Keep explicit; panic/early-error restoration uses the same path. |
+| mouse capture | lifecycle guard + input adapter | records capture and normalizes left click and wheel events | Keep manual; generic Ratatui helpers do not encode this app's mouse contract. |
+| draw loop | typed terminal runtime | draws only for logical invalidation and owns the sole Crossterm poll/read path | Keep app-owned for normalized messages, explicit elapsed timers, and bounded work outcomes. |
+| resize redraw | typed terminal runtime | `Event::Resize` becomes a typed resize message and redraws immediately | No special helper required. |
+| normal cleanup | lifecycle guard | disables mouse, shows cursor, leaves alternate screen, then disables raw mode | Explicit cleanup reports all failures. |
+| setup/runtime errors | guard + `finish_run` | cleanup runs after partial setup, draw error, poll/read error, or normal return; primary errors remain first | Do not replace with a panic-oriented helper. |
+| panic cleanup | guard `Drop` | stack unwinding attempts idempotent restoration | Bounded claim only: abort, kill, double panic, and broken terminal drivers are not recoverable. |
 
 ## Lifecycle decision
 
-The current accepted behavior is **manual app-shell lifecycle with documented divergence**. Do not migrate `rat-showcase` to `ratatui::run` or `ratatui::init` until the migration preserves:
-
-- raw mode and alternate screen setup;
-- mouse capture and mouse dispatch for click/scroll events;
-- app-owned tick timing;
-- normal cleanup;
-- deterministic error reporting for failed setup, draw, event read, and restore;
-- a reviewed panic/early-return cleanup story.
+The accepted behavior is **manual app-shell lifecycle with an idempotent capability guard**. The guard preserves raw mode, alternate screen, cursor, and mouse ownership while the typed runtime preserves one event reader and explicit animation timing.
 
 Positive evidence:
 
-- `./tools/check-workspace.sh rat-showcase` checks the showcase binary still compiles with the current lifecycle shell.
-- `./tools/check-workspace.sh ratcore` keeps shared terminal/interaction projections pure.
+- Recorder tests cover full and partial acquisition, ordered/idempotent cleanup, and unwind restoration.
+- Error tests preserve the primary `io::ErrorKind` while reporting cleanup-only and primary-plus-cleanup failures.
+- `./tools/check-workspace.sh rat-showcase` checks the integrated shell, and `./tools/check-workspace.sh ratcore` keeps shared interaction projections pure.
 
 Negative/edge evidence:
 
-- Failed setup or draw currently returns `std::io::Result` and does not silently continue.
-- Panic cleanup is not yet claimed; it is recorded as a divergence until a guard or helper migration owns it.
-- Unsupported helper paths are explicit: helpers that cannot express mouse capture plus app tick timing are not accepted for this shell yet.
+- Cleanup continues after one restoration operation fails and never claims an unacquired capability.
+- Unsupported physical events are typed no-ops rather than competing event readers.
+- Panic restoration is an attempt during ordinary stack unwinding, not an infallibility claim.
+- `ratatui::run`/`init` remain rejected while they cannot express the same mouse, capability-reporting, typed-message, and timer contract.
 
 ## Inline viewport decision
 
@@ -62,12 +58,15 @@ Decision: **keep `rat-inline` specialized for now, with documented divergence fr
 
 ## Validation evidence
 
-Baseline checks before this docs-only decision:
+Focused checks:
 
 ```bash
+cargo fmt --check -p rat-showcase
+cargo test -p rat-showcase
 ./tools/check-workspace.sh rat-showcase
 ./tools/check-workspace.sh ratcore
 nix develop ./ratcore -c cargo test -p rat-inline
+bash subwayrat/check-application-runtime-boundaries.sh
 ```
 
-All three passed before recording this decision. Post-change Cairn validation/gates cover the lifecycle package and accepted spec sync/archive.
+The inline-viewport checks preserve the original specialized-renderer decision. The runtime checks cover the later lifecycle-guard acceptance; detailed source, transition, effect, invalidation, and failure evidence lives in `docs/application-runtime.md`.

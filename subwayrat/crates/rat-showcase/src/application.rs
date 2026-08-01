@@ -1,0 +1,240 @@
+//! Typed, renderer-independent update boundary for the interactive showcase.
+//!
+//! This module owns normalized messages and deterministic transition metadata.
+//! Crossterm event collection, wall-clock waiting, drawing, and terminal handles
+//! remain in `terminal`.
+
+#[path = "application/operation.rs"]
+mod operation;
+
+pub(crate) use operation::{
+    DeliveryQueue, FailureCode, WorkClass, WorkId, WorkOutcome, WorkRegistry, WorkRequest,
+};
+
+pub(crate) const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyCode {
+    Backspace,
+    Enter,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Tab,
+    BackTab,
+    Delete,
+    Insert,
+    F(u8),
+    Char(char),
+    Esc,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct KeyModifiers(u8);
+
+impl KeyModifiers {
+    const SHIFT_BIT: u8 = 1 << 0;
+    const CONTROL_BIT: u8 = 1 << 1;
+    const ALT_BIT: u8 = 1 << 2;
+    const SUPER_BIT: u8 = 1 << 3;
+    const HYPER_BIT: u8 = 1 << 4;
+    const META_BIT: u8 = 1 << 5;
+
+    pub(crate) const SHIFT: Self = Self(Self::SHIFT_BIT);
+    pub(crate) const CONTROL: Self = Self(Self::CONTROL_BIT);
+    pub(crate) const ALT: Self = Self(Self::ALT_BIT);
+    pub(crate) const SUPER: Self = Self(Self::SUPER_BIT);
+    pub(crate) const HYPER: Self = Self(Self::HYPER_BIT);
+    pub(crate) const META: Self = Self(Self::META_BIT);
+
+    pub(crate) const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub(crate) const fn contains(self, required: Self) -> bool {
+        self.0 & required.0 == required.0
+    }
+
+    pub(crate) fn insert(&mut self, value: Self) {
+        self.0 |= value.0;
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct KeyInput {
+    pub(crate) code: KeyCode,
+    pub(crate) modifiers: KeyModifiers,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PointerInput {
+    PrimaryDown { column: u16, row: u16 },
+    ScrollUp,
+    ScrollDown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Input {
+    Key(KeyInput),
+    Pointer(PointerInput),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Message {
+    Input {
+        input: Input,
+        observed_at: std::time::Instant,
+    },
+    Resize {
+        columns: u16,
+        rows: u16,
+    },
+    TimerElapsed {
+        elapsed: std::time::Duration,
+        observed_at: std::time::Instant,
+    },
+    SubscriptionItem {
+        id: WorkId,
+        sequence: u64,
+    },
+    EffectOutcome(WorkOutcome),
+    IgnoredInput,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TimerSchedule {
+    Keep,
+    After(std::time::Duration),
+    Cancel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Invalidation {
+    pub(crate) should_redraw: bool,
+    pub(crate) timer: TimerSchedule,
+}
+
+impl Invalidation {
+    const fn none() -> Self {
+        Self {
+            should_redraw: false,
+            timer: TimerSchedule::Keep,
+        }
+    }
+
+    const fn redraw(timer: TimerSchedule) -> Self {
+        Self {
+            should_redraw: true,
+            timer,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DiagnosticCode {
+    IgnoredInput,
+    SubscriptionDelivered,
+    WorkCompleted,
+    WorkFailed,
+    WorkCancelled,
+    WorkReplaced,
+    SourceClosed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Diagnostic {
+    pub(crate) code: DiagnosticCode,
+    pub(crate) subject: Option<WorkId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Transition {
+    pub(crate) effects: Vec<operation::WorkRequest>,
+    pub(crate) diagnostics: Vec<Diagnostic>,
+    pub(crate) invalidation: Invalidation,
+}
+
+impl Transition {
+    fn with_invalidation(invalidation: Invalidation) -> Self {
+        Self {
+            effects: Vec::new(),
+            diagnostics: Vec::new(),
+            invalidation,
+        }
+    }
+
+    fn diagnostic(code: DiagnosticCode, subject: Option<WorkId>) -> Self {
+        Self {
+            effects: Vec::new(),
+            diagnostics: vec![Diagnostic { code, subject }],
+            invalidation: Invalidation::none(),
+        }
+    }
+}
+
+pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
+    match message {
+        Message::Input { input, observed_at } => update_input(app, input, observed_at),
+        Message::Resize { columns, rows } => {
+            let _renderer_extent = (columns, rows);
+            Transition::with_invalidation(Invalidation::redraw(TimerSchedule::Keep))
+        }
+        Message::TimerElapsed {
+            elapsed,
+            observed_at,
+        } => {
+            app.tick(elapsed, observed_at);
+            let timer = if app.has_active_animation() {
+                TimerSchedule::After(FRAME_INTERVAL)
+            } else {
+                TimerSchedule::Cancel
+            };
+            Transition::with_invalidation(Invalidation::redraw(timer))
+        }
+        Message::SubscriptionItem { id, sequence } => {
+            let _ordered_sequence = sequence;
+            Transition::diagnostic(DiagnosticCode::SubscriptionDelivered, Some(id))
+        }
+        Message::EffectOutcome(outcome) => transition_for_outcome(outcome),
+        Message::IgnoredInput => Transition::diagnostic(DiagnosticCode::IgnoredInput, None),
+    }
+}
+
+fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Instant) -> Transition {
+    let was_animation_active = app.has_active_animation();
+    match input {
+        Input::Key(key) => app.handle_key(key.code, key.modifiers, observed_at),
+        Input::Pointer(PointerInput::PrimaryDown { column, row }) => {
+            app.handle_mouse_click(column, row);
+        }
+        Input::Pointer(PointerInput::ScrollUp) => app.handle_scroll(false),
+        Input::Pointer(PointerInput::ScrollDown) => app.handle_scroll(true),
+    }
+    let is_animation_active = app.has_active_animation();
+    let timer = match (was_animation_active, is_animation_active) {
+        (false, true) => TimerSchedule::After(FRAME_INTERVAL),
+        (true, false) => TimerSchedule::Cancel,
+        (false, false) | (true, true) => TimerSchedule::Keep,
+    };
+    Transition::with_invalidation(Invalidation::redraw(timer))
+}
+
+fn transition_for_outcome(outcome: WorkOutcome) -> Transition {
+    let (code, id) = match outcome {
+        WorkOutcome::Completed { id } => (DiagnosticCode::WorkCompleted, id),
+        WorkOutcome::Failed { id, .. } => (DiagnosticCode::WorkFailed, id),
+        WorkOutcome::Cancelled { id } => (DiagnosticCode::WorkCancelled, id),
+        WorkOutcome::Replaced { id, .. } => (DiagnosticCode::WorkReplaced, id),
+        WorkOutcome::SourceClosed { id } => (DiagnosticCode::SourceClosed, id),
+    };
+    Transition::diagnostic(code, Some(id))
+}
+
+#[cfg(test)]
+#[path = "application/tests.rs"]
+mod tests;

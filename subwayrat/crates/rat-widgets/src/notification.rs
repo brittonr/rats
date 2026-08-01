@@ -38,34 +38,50 @@ pub struct Notification {
 
 impl Notification {
     pub fn info(message: impl Into<String>) -> Self {
+        Self::info_at(message, Instant::now())
+    }
+
+    pub fn info_at(message: impl Into<String>, created: Instant) -> Self {
         Self {
             message: message.into(),
             level: NotificationLevel::Info,
-            created: Instant::now(),
+            created,
             ttl: Duration::from_secs(INFO_TTL_SECS),
         }
     }
 
     pub fn warning(message: impl Into<String>) -> Self {
+        Self::warning_at(message, Instant::now())
+    }
+
+    pub fn warning_at(message: impl Into<String>, created: Instant) -> Self {
         Self {
             message: message.into(),
             level: NotificationLevel::Warning,
-            created: Instant::now(),
+            created,
             ttl: Duration::from_secs(WARNING_TTL_SECS),
         }
     }
 
     pub fn error(message: impl Into<String>) -> Self {
+        Self::error_at(message, Instant::now())
+    }
+
+    pub fn error_at(message: impl Into<String>, created: Instant) -> Self {
         Self {
             message: message.into(),
             level: NotificationLevel::Error,
-            created: Instant::now(),
+            created,
             ttl: Duration::from_secs(ERROR_TTL_SECS),
         }
     }
 
     pub fn is_expired(&self) -> bool {
-        self.created.elapsed() >= self.ttl
+        self.is_expired_at(Instant::now())
+    }
+
+    pub fn is_expired_at(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.created) >= self.ttl
     }
 
     pub fn render(&self, frame: &mut Frame, area: Rect) {
@@ -162,6 +178,16 @@ mod tests {
 
         assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
         assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    #[test]
+    fn explicit_time_controls_expiry_without_an_ambient_read() {
+        let created = Instant::now();
+        let notification = Notification::info_at(MESSAGE, created);
+
+        assert!(!notification.is_expired_at(created));
+        assert!(!notification.is_expired_at(created - Duration::from_secs(1)));
+        assert!(notification.is_expired_at(created + Duration::from_secs(INFO_TTL_SECS)));
     }
 
     fn render_notification(notification: &Notification, viewport: Rect) -> Buffer {
