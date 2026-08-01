@@ -26,7 +26,7 @@ Existing mappings remain valid:
 
 | Surface | Model/message | Effects and diagnostics | Invalidation mapping |
 | --- | --- | --- | --- |
-| Ratcore workspace shell | `WorkspaceShellModel` + `WorkspaceShellCommand` | `WorkspaceShellCommandOutput::{effects, diagnostics}` | An adapter requests redraw only when accepted model/projection state changes; effects remain declarative. |
+| Ratcore workspace shell | `WorkspaceShellModel` + `WorkspaceShellCommand`; contextual actions first produce an accepted `ActionRoute` and then `WorkspaceContextualActionMessage` | `WorkspaceShellCommandOutput::{effects, diagnostics}`; contextual invocation receipts remain non-executing | An adapter requests redraw only when accepted model/projection state changes; effects remain declarative, and stale route generations produce no runtime message. |
 | Meteorite command model | Feature model/message through `met_hooks::use_command_model` | Feature-owned output and diagnostic vectors | Accepted signal commit schedules Dioxus rendering; preserved transitions avoid a signal write. Dioxus owns task and component scheduling. |
 | Subwayrat showcase pilot | `application::{Message, Transition}` | Checked work identities, bounded effect delivery, and typed runtime diagnostics | `Invalidation { should_redraw, timer: Keep | After | Cancel }` is interpreted only by the terminal shell. |
 
@@ -87,7 +87,7 @@ Recorder tests cover complete setup, partial setup, duplicate cleanup, cleanup f
 
 ## Renderer boundary
 
-Meteorite continues to use Dioxus signal/runtime ownership through `met-hooks`; it does not depend on the Subwayrat shell. Shared workspace-shell and command-palette evidence compares accepted Ratcore state, typed effects, and diagnostics. Checked-in Subwayrat and Meteorite workspace replay artifacts are projections of the same pure replay result, not evidence of one executor.
+Meteorite continues to use Dioxus signal/runtime ownership through `met-hooks`; it does not depend on the Subwayrat shell. Shared workspace-shell and command-palette evidence compares accepted Ratcore state, typed effects, and diagnostics. Contextual workspace action evidence additionally compares accepted registration/context targets and typed runtime-message identities after generation revalidation; UI applicability is not effect authorization. Checked-in Subwayrat and Meteorite workspace replay artifacts are projections of the same pure replay result, not evidence of one executor.
 
 `subwayrat/check-application-runtime-boundaries.sh` checks workspace metadata and source ownership: no Iced or `ratatui-elm` dependency, no executor/channel addition to `rat-showcase`, no renderer dependency in Ratcore, no Meteorite dependency on `rat-showcase`, and no Crossterm/Ratatui/Dioxus or ambient clock/event read in the application update files.
 

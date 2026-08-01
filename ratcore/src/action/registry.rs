@@ -226,11 +226,16 @@ impl ActionDescriptor {
 }
 
 mod assembly;
+mod compatibility;
+mod contextual;
 mod desktop_menu;
 mod diagnostics;
 mod keybinding_editor;
 mod surfaces;
 pub use assembly::build_registry;
+pub use compatibility::*;
+pub use contextual::*;
+
 pub use desktop_menu::{
     DesktopMenuCheckedState, DesktopMenuDiagnostic, DesktopMenuDiagnosticCode, DesktopMenuEntry,
     DesktopMenuFocusNode, DesktopMenuFocusProjection, DesktopMenuFocusRole, DesktopMenuItemKind,

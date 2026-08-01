@@ -7,6 +7,8 @@
 mod commands;
 #[path = "parts/reducer.rs"]
 mod reducer;
+#[path = "parts/routing/mod.rs"]
+mod routing;
 #[path = "parts/state.rs"]
 mod state;
 #[path = "parts/support.rs"]
@@ -26,6 +28,24 @@ pub type WorkspaceShellActionProjection = commands::ActionProjection;
 pub type WorkspaceShellActionSurfaces = commands::ActionSurfaces;
 /// Pure workspace shell command.
 pub type WorkspaceShellCommand = commands::Command;
+/// Representative contextual action used by the workspace pilot.
+pub type WorkspaceContextualAction = routing::ContextualAction;
+/// Focused editor/tree kind used by contextual routing.
+pub type WorkspaceContextualContentKind = routing::ContextualContentKind;
+/// Active modal state used by contextual routing.
+pub type WorkspaceContextualModalState = routing::ContextualModalState;
+/// Closed availability state for a workspace contextual capability.
+pub type WorkspaceContextualAvailability = routing::ContextualAvailability;
+/// Application-owned inputs for one contextual routing generation.
+pub type WorkspaceContextualRoutingOptions = routing::Options;
+/// Atomic contextual routing build plus shared command surfaces.
+pub type WorkspaceContextualActionPilot = routing::ContextualActionPilot;
+/// Typed contextual owner delivered after pure resolution.
+pub type WorkspaceContextualActionTarget = routing::ContextualActionTarget;
+/// Typed runtime message emitted after accepted contextual routing.
+pub type WorkspaceContextualActionMessage = routing::ContextualActionMessage;
+/// Generation-bound workspace contextual dispatch result.
+pub type WorkspaceContextualActionDispatch = routing::ContextualActionDispatch;
 /// Result of reducing one workspace command.
 pub type WorkspaceShellCommandOutput = commands::CommandOutput;
 /// Deterministic workspace shell diagnostic.
@@ -89,6 +109,36 @@ pub fn project_workspace_shell_actions(
     actions: Vec<WorkspaceShellActionDescriptor>,
 ) -> WorkspaceShellActionSurfaces {
     views::project_actions(actions)
+}
+
+/// Builds shared contextual routing and command surfaces for the workspace pilot.
+#[must_use]
+pub fn build_workspace_contextual_action_pilot(
+    model: &WorkspaceShellModel,
+    options: &WorkspaceContextualRoutingOptions,
+    previous: Option<&crate::action_registry::ActionRoutingSnapshot>,
+) -> WorkspaceContextualActionPilot {
+    routing::build_contextual_action_pilot(model, options, previous)
+}
+
+/// Converts an accepted contextual route into a typed workspace runtime message.
+#[must_use]
+pub fn dispatch_workspace_contextual_action(
+    model: &WorkspaceShellModel,
+    snapshot: &crate::action_registry::ActionRoutingSnapshot,
+    invocation: &crate::action_registry::ActionInvocation,
+) -> WorkspaceContextualActionDispatch {
+    routing::dispatch_contextual_action(model, snapshot, invocation)
+}
+
+/// Replays workspace activations through production routing and message adaptation.
+#[must_use]
+pub fn replay_workspace_contextual_actions(
+    model: &WorkspaceShellModel,
+    snapshot: &crate::action_registry::ActionRoutingSnapshot,
+    steps: &[crate::action_registry::ActionRouteReplayStep],
+) -> Vec<WorkspaceContextualActionDispatch> {
+    routing::replay_contextual_actions(model, snapshot, steps)
 }
 
 /// Builds a renderer-neutral workspace shell view model.

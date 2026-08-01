@@ -4,7 +4,7 @@
 
 Adds renderer-neutral contextual action resolution for IDE-style focus, modal, pane, and application command ownership.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: Contextual action source adoption
 r[action_registry.context_source_adoption] The system MUST record reviewed Qt and GPUI/Zed revisions or documentation snapshots, licenses, adopted action/focus/context concepts, rejected framework coupling, copied regions if any, and attribution obligations.

@@ -1,5 +1,10 @@
 use super::*;
 
+#[path = "tests/routing.rs"]
+mod contextual_routing;
+#[path = "tests/validation.rs"]
+mod validation;
+
 const WORKSPACE_LIVE: &str = "workspace:1";
 const WORKSPACE_PERSISTED: &str = "workspace:persisted";
 const TAB_LIVE: &str = "tab:1";
@@ -32,41 +37,6 @@ fn model_constructs_focus_and_status_rollups() {
     assert_eq!(rollup.idle, 1);
     assert_eq!(rollup.unknown, 1);
     assert_eq!(rollup.overall, WorkspaceTaskStatus::Blocked);
-}
-
-#[test]
-fn duplicate_persisted_ids_and_stale_live_ids_fail_validation() {
-    let duplicate_pane = WorkspaceShellPane::new(
-        PANE_LOG_LIVE,
-        PANE_EDITOR_PERSISTED,
-        "duplicate",
-        WorkspaceTaskStatus::Idle,
-    );
-    let model = WorkspaceShellModel::new(vec![WorkspaceShellWorkspace::new(
-        WORKSPACE_LIVE,
-        WORKSPACE_PERSISTED,
-        "workspace",
-        vec![WorkspaceShellTab::new(
-            TAB_LIVE,
-            TAB_PERSISTED,
-            "main",
-            vec![editor_pane(), duplicate_pane],
-        )],
-    )])
-    .with_focus(WorkspaceShellFocus::new(
-        WORKSPACE_LIVE,
-        TAB_LIVE,
-        PANE_TASK_LIVE,
-    ))
-    .with_retired_live_id(WorkspacePaneId::new(PANE_TASK_LIVE));
-
-    let diagnostics = validate_workspace_shell(&model);
-
-    assert_diagnostic(
-        &diagnostics,
-        WorkspaceShellDiagnosticCode::DuplicatePersistedId,
-    );
-    assert_diagnostic(&diagnostics, WorkspaceShellDiagnosticCode::StaleLiveId);
 }
 
 #[test]
@@ -113,34 +83,6 @@ fn invalid_command_preserves_state_and_emits_no_effects() {
     assert_diagnostic(
         &output.diagnostics,
         WorkspaceShellDiagnosticCode::StaleLiveId,
-    );
-}
-
-#[test]
-fn restore_rejects_duplicate_persisted_ids_without_mutating_state() {
-    let model = sample_model();
-    let invalid_restore = WorkspaceShellModel::new(vec![WorkspaceShellWorkspace::new(
-        WORKSPACE_LIVE,
-        WORKSPACE_PERSISTED,
-        "workspace",
-        vec![WorkspaceShellTab::new(
-            TAB_LIVE,
-            TAB_PERSISTED,
-            "main",
-            vec![editor_pane(), editor_pane()],
-        )],
-    )]);
-    let command = WorkspaceShellCommand::RestoreLayout {
-        model: invalid_restore,
-    };
-
-    let output = reduce_workspace_shell_command(&model, &command);
-
-    assert_eq!(output.model, model);
-    assert!(output.effects.is_empty());
-    assert_diagnostic(
-        &output.diagnostics,
-        WorkspaceShellDiagnosticCode::UnsupportedRestoreShape,
     );
 }
 
@@ -312,6 +254,18 @@ fn sample_action_surfaces() -> WorkspaceShellActionSurfaces {
         )
         .disabled(DISABLED_REASON),
     ])
+}
+
+fn contextual_invocation(
+    action: WorkspaceContextualAction,
+    generation: u64,
+) -> crate::action_registry::ActionInvocation {
+    crate::action_registry::ActionInvocation::new(
+        action.action_id(),
+        generation,
+        crate::action_registry::ActionActivationSurface::CommandPalette,
+        crate::action_registry::ActionRendererAdapter::Meteorite,
+    )
 }
 
 fn assert_diagnostic(diagnostics: &[WorkspaceShellDiagnostic], code: WorkspaceShellDiagnosticCode) {
