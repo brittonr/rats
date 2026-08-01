@@ -28,8 +28,10 @@ pub struct BrowserShowcaseEntry {
     pub id: String,
     /// Human-readable showcase title.
     pub title: String,
-    /// Renderer label shown to users.
+    /// Compatibility renderer label shown to users.
     pub renderer_label: String,
+    /// Nominal concrete browser target identity.
+    pub renderer_target: crate::targeting_core::RendererTargetId,
     /// Cargo package or app package name.
     pub package_name: String,
     /// Repository-relative crate path.
@@ -60,10 +62,13 @@ impl BrowserShowcaseEntry {
         package_name: impl Into<String>,
         crate_path: impl Into<String>,
     ) -> Self {
+        let renderer_label = renderer_label.into();
+        let renderer_target = super::legacy_browser_target(&renderer_label);
         Self {
             id: id.into(),
             title: title.into(),
-            renderer_label: renderer_label.into(),
+            renderer_label,
+            renderer_target,
             package_name: package_name.into(),
             crate_path: crate_path.into(),
             launch_command: String::new(),
@@ -142,6 +147,12 @@ pub enum BrowserShowcaseIssueCode {
     CompleteEvidenceWithoutLinks,
     /// Unsupported evidence status lacks a visible reason.
     UnsupportedWithoutReason,
+    /// Browser renderer registry or scope is invalid.
+    InvalidRendererScope,
+    /// Browser target is unknown or outside the browser scope.
+    InvalidRendererTarget,
+    /// Compatibility label does not map to the nominal target.
+    MismatchedRendererLabel,
 }
 
 /// Deterministic browser showcase validation issue.

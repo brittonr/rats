@@ -113,6 +113,8 @@ mod capability_core;
 mod parity_core;
 #[path = "subwayrat_web/core.rs"]
 mod sr_core;
+#[path = "renderer/taxonomy.rs"]
+mod targeting_core;
 #[path = "ratatui/coverage.rs"]
 mod tui_cov_core;
 #[path = "ratatui/rules/core.rs"]
@@ -125,6 +127,10 @@ pub mod subwayrat_web_renderer {
 pub mod renderer_parity {
     pub use crate::capability_core::*;
     pub use crate::parity_core::*;
+}
+/// Typed renderer families, targets, evidence adapters, scopes, and lifecycle policy.
+pub mod renderer_target_policy {
+    pub use crate::targeting_core::*;
 }
 /// `Ratatui` API-family coverage inventory and feature-policy validation.
 pub mod ratatui_integration {

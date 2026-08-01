@@ -2,7 +2,7 @@ const ENTRY_METEORITE_WEB: &str = "meteorite.met-showcase.web";
 const ENTRY_RATZILLA_WEB: &str = "subwayrat.ratzilla.web";
 const TITLE_METEORITE_WEB: &str = "Meteorite web showcase";
 const TITLE_RATZILLA_WEB: &str = "Subwayrat Ratzilla web showcase";
-const RENDERER_METEORITE_DOM: &str = "meteorite-dom";
+const RENDERER_METEORITE_DOM: &str = crate::targeting_core::TARGET_METEORITE_DOM;
 const RENDERER_RATZILLA_WEB: &str = "subwayrat-ratzilla-web";
 const PACKAGE_MET_SHOWCASE: &str = "met-showcase";
 const PACKAGE_RAT_RATZILLA: &str = "rat-ratzilla";
@@ -43,6 +43,15 @@ const EMPTY_VALUE: &str = "";
 const LIST_SEPARATOR: &str = ", ";
 const REASON_SEPARATOR: &str = "; ";
 
+fn legacy_browser_target(label: &str) -> crate::targeting_core::RendererTargetId {
+    match label {
+        RENDERER_RATZILLA_WEB => crate::targeting_core::RendererTargetId::new(
+            crate::targeting_core::TARGET_SUBWAYRAT_RATZILLA,
+        ),
+        _ => crate::targeting_core::RendererTargetId::new(label),
+    }
+}
+
 mod data;
 pub use data::{built_in_browser_showcase_entries, built_in_browser_showcase_index};
 mod routes;
@@ -52,7 +61,7 @@ pub use landing::render_browser_showcase_portal_markdown;
 mod model;
 pub use model::*;
 mod rules;
-pub use rules::validate_browser_showcase_index;
+pub use rules::{validate_browser_showcase_index, validate_browser_showcase_index_with_policy};
 
 #[cfg(test)]
 #[path = "web/tests.rs"]

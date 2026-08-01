@@ -1,8 +1,29 @@
 use super::*;
 
-pub(super) fn row_issues(row: &FullMouseSupportRow) -> Vec<FullMouseSupportIssue> {
-    let mut issues =
-        Vec::with_capacity(row.renderers.len().saturating_add(REQUIRED_RENDERERS.len()));
+pub(super) fn scope_issues(
+    scope: &crate::targeting_core::RendererRequirementScope,
+    report: &crate::targeting_core::RendererPolicyReport,
+) -> Vec<FullMouseSupportIssue> {
+    report
+        .issues
+        .iter()
+        .map(|issue| {
+            FullMouseSupportIssue::new(
+                FullMouseSupportIssueCode::InvalidRendererScope,
+                scope.id.as_str(),
+                issue.subject.clone(),
+                issue.message.clone(),
+            )
+        })
+        .collect()
+}
+
+pub(super) fn row_issues(
+    row: &FullMouseSupportRow,
+    registry: &crate::targeting_core::RendererRegistry,
+    scope: &crate::targeting_core::RendererRequirementScope,
+) -> Vec<FullMouseSupportIssue> {
+    let mut issues = Vec::with_capacity(row.renderers.len().saturating_add(scope.members.len()));
     debug_assert!(issues.capacity() >= row.renderers.len());
     if row_required_fields_missing(row) {
         issues.push(FullMouseSupportIssue::new(
@@ -12,7 +33,8 @@ pub(super) fn row_issues(row: &FullMouseSupportRow) -> Vec<FullMouseSupportIssue
             "capability, event class, surface family, and shared owner are required",
         ));
     }
-    issues.extend(required_renderer_issues(row));
+    issues.extend(required_renderer_issues(row, scope));
+    issues.extend(renderer_identity_issues(row, registry, scope));
     issues.extend(renderer_status_issues(row));
     if row.diagnostics_coverage.trim().is_empty() {
         issues.push(FullMouseSupportIssue::new(
@@ -33,27 +55,75 @@ pub(super) fn row_issues(row: &FullMouseSupportRow) -> Vec<FullMouseSupportIssue
     issues
 }
 
-fn required_renderer_issues(row: &FullMouseSupportRow) -> Vec<FullMouseSupportIssue> {
-    debug_assert!(!REQUIRED_RENDERERS.is_empty());
-    debug_assert!(row.renderers.len() <= REQUIRED_RENDERERS.len() || !row.renderers.is_empty());
-    let labels = row
-        .renderers
+fn required_renderer_issues(
+    row: &FullMouseSupportRow,
+    scope: &crate::targeting_core::RendererRequirementScope,
+) -> Vec<FullMouseSupportIssue> {
+    let labels = renderer_labels(row);
+    scope
+        .members
         .iter()
-        .map(|renderer| renderer.renderer.as_str())
-        .collect::<std::collections::BTreeSet<_>>();
-    REQUIRED_RENDERERS
-        .iter()
-        .copied()
-        .filter(|required| !labels.contains(required))
+        .filter(|required| !labels.contains(required.as_str()))
         .map(|required| {
             FullMouseSupportIssue::new(
                 FullMouseSupportIssueCode::MissingRenderer,
                 row.capability_id.clone(),
-                required,
+                required.as_str(),
                 "full mouse row is missing required renderer status",
             )
         })
         .collect()
+}
+
+fn renderer_labels(row: &FullMouseSupportRow) -> std::collections::BTreeSet<&str> {
+    row.renderers
+        .iter()
+        .map(|renderer| renderer.renderer.as_str())
+        .collect()
+}
+
+fn renderer_identity_issues(
+    row: &FullMouseSupportRow,
+    registry: &crate::targeting_core::RendererRegistry,
+    scope: &crate::targeting_core::RendererRequirementScope,
+) -> Vec<FullMouseSupportIssue> {
+    let required = scope
+        .members
+        .iter()
+        .map(crate::targeting_core::RendererSubject::as_str)
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut seen = std::collections::BTreeSet::new();
+    row.renderers
+        .iter()
+        .filter_map(|renderer| {
+            renderer_identity_issue(row, renderer, registry, &required, &mut seen)
+        })
+        .collect()
+}
+
+fn renderer_identity_issue(
+    row: &FullMouseSupportRow,
+    renderer: &FullMouseRendererStatus,
+    registry: &crate::targeting_core::RendererRegistry,
+    required: &std::collections::BTreeSet<&str>,
+    seen: &mut std::collections::BTreeSet<crate::targeting_core::RendererTargetId>,
+) -> Option<FullMouseSupportIssue> {
+    let target = crate::targeting_core::RendererTargetId::new(&renderer.renderer);
+    let code = if !seen.insert(target.clone()) {
+        FullMouseSupportIssueCode::DuplicateRenderer
+    } else if registry.target(&target).is_none() {
+        FullMouseSupportIssueCode::UnknownRenderer
+    } else if !required.contains(renderer.renderer.as_str()) {
+        FullMouseSupportIssueCode::OutOfScopeRenderer
+    } else {
+        return None;
+    };
+    Some(FullMouseSupportIssue::new(
+        code,
+        row.capability_id.clone(),
+        renderer.renderer.clone(),
+        "full mouse renderer is duplicated, unknown, or outside its target scope",
+    ))
 }
 
 fn renderer_status_issues(row: &FullMouseSupportRow) -> Vec<FullMouseSupportIssue> {

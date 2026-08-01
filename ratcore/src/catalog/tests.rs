@@ -46,6 +46,17 @@ fn invalid_fixture_reports_duplicate_malformed_and_unsupported() {
 }
 
 #[test]
+fn fixture_family_cells_must_follow_scope_order() {
+    let fixture = ShowcaseFixture::new("dialog.reordered", "dialog", "Reordered")
+        .with_state(FixtureState::new("default", "Default"))
+        .with_renderer_cell(FixtureRendererCell::supported("meteorite"))
+        .with_renderer_cell(FixtureRendererCell::supported("subwayrat"));
+    let outcome = validate_showcase_fixtures(&[fixture]);
+    assert!(!outcome.is_valid());
+    assert_issue(&outcome, FixtureIssueCode::InvalidRendererCell);
+}
+
+#[test]
 fn unsupported_fixture_is_reported_in_coverage() {
     let fixture = ShowcaseFixture::new("web.only", "chrome", "Web only")
         .with_state(FixtureState::new("default", "Default"))
@@ -111,6 +122,58 @@ fn parity_baseline_rejects_stale_unknown_and_unreasoned_rows() {
         &outcome.issues,
         FixtureIssueCode::ParityMissingDocumentationTarget,
     );
+}
+
+#[test]
+fn three_family_scope_keeps_supported_unsupported_and_missing_cells_visible() {
+    let registry = crate::targeting_core::built_in_renderer_registry().with_family(
+        crate::targeting_core::RendererFamilyDescriptor::new(
+            "iced",
+            "Iced",
+            crate::targeting_core::RendererLifecycle::Experimental,
+        ),
+    );
+    let scope = crate::targeting_core::RendererRequirementScope::new(
+        "fixtures.experimental",
+        crate::targeting_core::RendererSubjectKind::Family,
+        crate::targeting_core::RendererScopeCompletion::Experimental,
+    )
+    .with_member(crate::targeting_core::RendererSubject::Family(
+        ShowcaseRenderer::Subwayrat.family_id(),
+    ))
+    .with_member(crate::targeting_core::RendererSubject::Family(
+        ShowcaseRenderer::Meteorite.family_id(),
+    ))
+    .with_member(crate::targeting_core::RendererSubject::Family(
+        crate::targeting_core::RendererFamilyId::new("iced"),
+    ));
+    let complete = valid_fixture().with_renderer_cell(FixtureRendererCell::unsupported(
+        "iced",
+        "pilot has no maintained showcase shell",
+    ));
+    let accepted = validate_showcase_fixtures_with_policy(&[complete.clone()], &registry, &scope);
+    assert!(accepted.is_valid());
+    assert_eq!(accepted.coverage[0].cells.len(), 3);
+    assert_eq!(accepted.coverage[0].cells[2].family, "iced");
+    assert_eq!(accepted.coverage[0].cells[2].supported, Some(false));
+    assert!(accepted.coverage[0].cells[2].reason.is_some());
+    let row = parity_row().with_renderer_cell(FixtureParityCell::unsupported(
+        "iced",
+        "pilot has no maintained showcase shell",
+    ));
+    let summary = build_fixture_parity_summary_with_policy(&[row], &[complete], &registry, &scope);
+    assert!(summary.is_valid(), "issues: {:?}", summary.issues);
+    assert_eq!(summary.rows[0].renderer_cells.len(), 3);
+    assert!(
+        summary.rows[0].renderer_cells[2]
+            .text
+            .contains("unsupported")
+    );
+
+    let missing = validate_showcase_fixtures_with_policy(&[valid_fixture()], &registry, &scope);
+    assert!(!missing.is_valid());
+    assert_issue(&missing, FixtureIssueCode::MissingRendererCell);
+    assert_eq!(missing.coverage[0].cells[2].supported, None);
 }
 
 fn valid_fixture() -> ShowcaseFixture {

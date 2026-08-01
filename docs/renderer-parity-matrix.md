@@ -1,6 +1,6 @@
 # Renderer parity matrix
 
-This matrix compares Subwayrat, Meteorite, and shared Ratcore ownership at feature-family level. It is roadmap evidence: a row can justify shared core extraction, renderer adapter work, showcase evidence, documentation cleanup, or an explicit divergence decision. Ratatui API-family adoption decisions live in `docs/ratatui-coverage.md` and are validated by `ratcore::ratatui_integration`.
+This matrix compares Subwayrat, Meteorite, and shared Ratcore ownership at feature-family level through the maintained `renderer-parity.default` family scope. It is roadmap evidence: a row can justify shared core extraction, renderer adapter work, showcase evidence, documentation cleanup, or an explicit divergence decision. Ratatui API-family adoption decisions live in `docs/ratatui-coverage.md` and are validated by `ratcore::ratatui_integration`. Typed identity, lifecycle, scope, specialized-target, and compatibility evidence lives in `docs/renderer-target-policy.md`.
 
 Status vocabulary:
 
@@ -68,18 +68,19 @@ Extraction status vocabulary: `extract-now`, `extracted`, `renderer-owned`, `blo
 
 The pure validator lives in `ratcore::renderer_parity` and enforces the row contract:
 
-- duplicate feature IDs are rejected;
-- missing `subwayrat` or `meteorite` renderer entries are rejected;
+- registry and ordered scope declarations are validated first;
+- duplicate feature IDs and duplicate, unknown, missing, out-of-scope, or out-of-order family cells are rejected;
+- the default wrapper requires `subwayrat` and `meteorite`, while policy-aware validation accepts another explicit family scope;
 - unknown statuses are rejected;
 - `complete` renderer statuses require evidence;
 - `unsupported` and `divergent` statuses require reasons;
 - rows with parity gaps require a next action.
 
-The full mouse validator additionally enforces stable capability IDs, required `subwayrat-terminal`, `subwayrat-ratzilla`, and `meteorite-dom` renderer cells, diagnostic coverage, complete/partial evidence, unsupported/blocked/divergent reasons, and next actions for gaps.
+Typed `FamilySupport` cells are the generic source of truth; legacy string support cells remain a default-scope compatibility view. The full mouse validator separately resolves `full-mouse.targets` and enforces stable capability IDs, required `subwayrat-terminal`, `subwayrat-ratzilla`, and `meteorite-dom` target cells, diagnostic coverage, complete/partial evidence, unsupported/blocked/divergent reasons, and next actions for gaps. Adding a registry target does not expand this scope.
 
 The shared-core candidate validator is exposed as `ratcore::renderer_parity::validate_contract_candidates`; it enforces duplicate feature IDs, required family/renderer-status/proposed-owner/status fields, known extraction status vocabulary, extracted rows with evidence and tests, renderer-owned/divergent reasons, and next actions for incomplete extraction decisions.
 
-The embedded Ratzilla validator is exposed as `ratcore::renderer_parity::validate_embedded_ratzilla_surface_rows`; it enforces separate Subwayrat terminal, Subwayrat Ratzilla, Meteorite embedded-Ratzilla, and Meteorite native-DOM columns, diagnostics coverage, gap next actions, and rejects native DOM completion based only on embedded evidence.
+The embedded Ratzilla validator is exposed as `ratcore::renderer_parity::validate_embedded_ratzilla_surface_rows`; it resolves the fixed `embedded-ratzilla.targets` scope, enforces separate Subwayrat terminal, Subwayrat Ratzilla, Meteorite embedded-Ratzilla, and Meteorite native-DOM columns, diagnostics coverage, and gap next actions, and rejects native DOM completion based only on embedded evidence. Browser showcase and snapshot evidence use their own target/adapter scopes rather than inheriting general parity members.
 
 Positive coverage validates a complete shared row with evidence, animation parity rows, a valid full-mouse matrix, valid embedded Ratzilla rows, and valid shared-core candidate rows for extracted and renderer-owned decisions. Negative coverage validates duplicate feature IDs, missing evidence, missing tests, unknown statuses, missing unsupported/divergent reasons, missing renderer labels, missing diagnostics coverage, invalid embedded/native DOM status relationships, missing proposed owners, and missing next actions.
 

@@ -2,14 +2,31 @@ const REQUIRED_TEXT_FIELD_COUNT: usize = 6;
 const COMMAND_FIELD_COUNT: usize = 2;
 const EXTRA_STATUS_ISSUE_BOUND: usize = 2;
 
-/// Validates browser showcase entries against shared fixture data.
+/// Validates browser showcase entries against the fixed maintained browser scope.
 #[must_use]
 pub fn validate_browser_showcase_index(
     entries: &[super::BrowserShowcaseEntry],
     fixtures: &[super::super::ShowcaseFixture],
 ) -> Vec<super::BrowserShowcaseIssue> {
-    let mut issues = Vec::with_capacity(entries.len());
+    let registry = crate::targeting_core::built_in_renderer_registry();
+    let scope = crate::targeting_core::built_in_renderer_scope(
+        crate::targeting_core::BuiltInRendererScope::BrowserTargets,
+    );
+    validate_browser_showcase_index_with_policy(entries, fixtures, &registry, &scope)
+}
+
+/// Validates browser entries against an explicit concrete-target scope.
+#[must_use]
+pub fn validate_browser_showcase_index_with_policy(
+    entries: &[super::BrowserShowcaseEntry],
+    fixtures: &[super::super::ShowcaseFixture],
+    registry: &crate::targeting_core::RendererRegistry,
+    scope: &crate::targeting_core::RendererRequirementScope,
+) -> Vec<super::BrowserShowcaseIssue> {
+    let mut issues = renderer_scope_issues(registry, scope);
+    issues.reserve(entries.len());
     let mut seen_ids = std::collections::BTreeSet::new();
+    let mut seen_targets = std::collections::BTreeSet::new();
     let fixture_ids = fixtures
         .iter()
         .map(|fixture| &fixture.id)
@@ -25,9 +42,101 @@ pub fn validate_browser_showcase_index(
                 "duplicate browser showcase entry ID",
             ));
         }
+        issues.extend(renderer_target_issues(entry, registry, scope));
+        seen_targets.insert(entry.renderer_target.clone());
         issues.extend(single_entry_issues(entry, &fixture_ids));
     }
+    issues.extend(missing_target_issues(scope, &seen_targets));
     issues
+}
+
+fn missing_target_issues(
+    scope: &crate::targeting_core::RendererRequirementScope,
+    seen: &std::collections::BTreeSet<crate::targeting_core::RendererTargetId>,
+) -> Vec<super::BrowserShowcaseIssue> {
+    scope
+        .members
+        .iter()
+        .filter(|member| {
+            matches!(member, crate::targeting_core::RendererSubject::Target(target) if !seen.contains(target))
+        })
+        .map(|member| {
+            super::BrowserShowcaseIssue::new(
+                super::BrowserShowcaseIssueCode::InvalidRendererTarget,
+                scope.id.as_str(),
+                super::FIELD_RENDERER_LABEL,
+                format!("browser scope requires target `{}`", member.as_str()),
+            )
+        })
+        .collect()
+}
+
+fn renderer_scope_issues(
+    registry: &crate::targeting_core::RendererRegistry,
+    scope: &crate::targeting_core::RendererRequirementScope,
+) -> Vec<super::BrowserShowcaseIssue> {
+    crate::targeting_core::validate_renderer_scope(registry, scope)
+        .issues
+        .into_iter()
+        .map(|issue| {
+            super::BrowserShowcaseIssue::new(
+                super::BrowserShowcaseIssueCode::InvalidRendererScope,
+                scope.id.as_str(),
+                issue.subject,
+                issue.message,
+            )
+        })
+        .collect()
+}
+
+fn renderer_target_issues(
+    entry: &super::BrowserShowcaseEntry,
+    registry: &crate::targeting_core::RendererRegistry,
+    scope: &crate::targeting_core::RendererRequirementScope,
+) -> Vec<super::BrowserShowcaseIssue> {
+    [
+        invalid_target_issue(entry, registry, scope),
+        mismatched_label_issue(entry),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn invalid_target_issue(
+    entry: &super::BrowserShowcaseEntry,
+    registry: &crate::targeting_core::RendererRegistry,
+    scope: &crate::targeting_core::RendererRequirementScope,
+) -> Option<super::BrowserShowcaseIssue> {
+    let is_registered = registry.target(&entry.renderer_target).is_some();
+    let is_in_scope = scope.members.iter().any(|member| {
+        matches!(
+            member,
+            crate::targeting_core::RendererSubject::Target(target)
+                if target == &entry.renderer_target
+        )
+    });
+    (!is_registered || !is_in_scope).then(|| {
+        super::BrowserShowcaseIssue::new(
+            super::BrowserShowcaseIssueCode::InvalidRendererTarget,
+            entry.id.clone(),
+            super::FIELD_RENDERER_LABEL,
+            "browser renderer target is unknown or outside the browser scope",
+        )
+    })
+}
+
+fn mismatched_label_issue(
+    entry: &super::BrowserShowcaseEntry,
+) -> Option<super::BrowserShowcaseIssue> {
+    (super::legacy_browser_target(&entry.renderer_label) != entry.renderer_target).then(|| {
+        super::BrowserShowcaseIssue::new(
+            super::BrowserShowcaseIssueCode::MismatchedRendererLabel,
+            entry.id.clone(),
+            super::FIELD_RENDERER_LABEL,
+            "browser renderer label does not match its explicit target mapping",
+        )
+    })
 }
 
 pub(super) fn unknown_fixture_issue(

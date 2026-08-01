@@ -1,6 +1,4 @@
-use super::super::built_in_fixtures;
 use super::*;
-use crate::showcase_fixtures::FixtureId;
 
 #[test]
 fn built_in_browser_index_lists_meteorite_and_ratzilla() {
@@ -13,7 +11,9 @@ fn built_in_browser_index_lists_meteorite_and_ratzilla() {
             && entry.renderer_label == RENDERER_METEORITE_DOM
             && entry
                 .supported_fixture_ids
-                .contains(&FixtureId::new(FIXTURE_KNOWLEDGE_WORKFLOW))
+                .contains(&crate::showcase_fixtures::FixtureId::new(
+                    FIXTURE_KNOWLEDGE_WORKFLOW,
+                ))
             && entry
                 .evidence_links
                 .contains(&DOC_METEORITE_README.to_string())
@@ -23,7 +23,9 @@ fn built_in_browser_index_lists_meteorite_and_ratzilla() {
             && entry.renderer_label == RENDERER_RATZILLA_WEB
             && entry
                 .supported_fixture_ids
-                .contains(&FixtureId::new(FIXTURE_CHROME_SHELL))
+                .contains(&crate::showcase_fixtures::FixtureId::new(
+                    FIXTURE_CHROME_SHELL,
+                ))
             && entry
                 .evidence_links
                 .contains(&DOC_SUBWAYRAT_WEB.to_string())
@@ -54,7 +56,7 @@ fn invalid_browser_index_reports_deterministic_diagnostics() {
     .with_validation_profile(PROFILE_MET_SHOWCASE)
     .with_supported_fixture_ids(&["unknown.fixture"])
     .with_evidence_status(BrowserShowcaseEvidenceStatus::Complete);
-    let unsupported_without_reason = BrowserShowcaseEntry::new(
+    let missing_reason_entry = BrowserShowcaseEntry::new(
         "unsupported.browser",
         "Unsupported browser",
         RENDERER_METEORITE_DOM,
@@ -67,8 +69,8 @@ fn invalid_browser_index_reports_deterministic_diagnostics() {
     .with_evidence_status(BrowserShowcaseEvidenceStatus::Unsupported);
 
     let issues = validate_browser_showcase_index(
-        &[duplicate, missing_fields, unsupported_without_reason],
-        &built_in_fixtures(),
+        &[duplicate, missing_fields, missing_reason_entry],
+        &super::super::built_in_fixtures(),
     );
 
     assert!(
@@ -101,6 +103,66 @@ fn invalid_browser_index_reports_deterministic_diagnostics() {
 }
 
 #[test]
+fn experimental_browser_target_requires_an_explicit_scope() {
+    let registry = crate::targeting_core::built_in_renderer_registry()
+        .with_family(crate::targeting_core::RendererFamilyDescriptor::new(
+            "iced",
+            "Iced",
+            crate::targeting_core::RendererLifecycle::Experimental,
+        ))
+        .with_target(crate::targeting_core::RendererTargetDescriptor::new(
+            "iced-native",
+            "iced",
+            "Iced native",
+            crate::targeting_core::RendererLifecycle::Experimental,
+        ));
+    let entry = BrowserShowcaseEntry::new(
+        "iced.browser.pilot",
+        "Iced browser pilot",
+        "iced-native",
+        "iced-pilot",
+        "experimental/iced-pilot",
+    )
+    .with_commands("run iced pilot", "build iced pilot")
+    .with_validation_profile("iced-pilot")
+    .with_supported_fixture_ids(&[FIXTURE_DIALOG_BASIC])
+    .with_evidence_links(&[DOC_WORKSPACE_VALIDATION]);
+    let default =
+        validate_browser_showcase_index(&[entry.clone()], &super::super::built_in_fixtures());
+    assert!(
+        default
+            .iter()
+            .any(|issue| issue.code == BrowserShowcaseIssueCode::InvalidRendererTarget)
+    );
+
+    let pilot = crate::targeting_core::RendererRequirementScope::new(
+        "browser.pilot",
+        crate::targeting_core::RendererSubjectKind::Target,
+        crate::targeting_core::RendererScopeCompletion::Experimental,
+    )
+    .with_member(crate::targeting_core::RendererSubject::Target(
+        crate::targeting_core::RendererTargetId::new("iced-native"),
+    ));
+    let scoped = validate_browser_showcase_index_with_policy(
+        &[entry],
+        &super::super::built_in_fixtures(),
+        &registry,
+        &pilot,
+    );
+    assert!(scoped.is_empty(), "issues: {scoped:?}");
+    let missing = validate_browser_showcase_index_with_policy(
+        &[],
+        &super::super::built_in_fixtures(),
+        &registry,
+        &pilot,
+    );
+    assert!(missing.iter().any(|issue| {
+        issue.code == BrowserShowcaseIssueCode::InvalidRendererTarget
+            && issue.message.contains("iced-native")
+    }));
+}
+
+#[test]
 fn browser_portal_markdown_keeps_entry_facts_and_gaps_visible() {
     let index = built_in_browser_showcase_index();
     let markdown = render_browser_showcase_portal_markdown(&index.entries);
@@ -122,7 +184,7 @@ fn fixture_navigation_uses_index_labels_and_evidence() {
         .iter()
         .find(|entry| entry.package_name == PACKAGE_RAT_RATZILLA)
         .expect("ratzilla browser entry is present");
-    let navigation = browser_fixture_navigation_rows(entry, &built_in_fixtures());
+    let navigation = browser_fixture_navigation_rows(entry, &super::super::built_in_fixtures());
 
     assert!(navigation.is_valid());
     assert!(navigation.rows.iter().any(|row| {
@@ -148,7 +210,7 @@ fn fixture_navigation_reports_unknown_fixture_without_panicking() {
     .with_validation_profile(PROFILE_SUBWAYRAT_WEB)
     .with_supported_fixture_ids(&["missing.fixture"]);
 
-    let navigation = browser_fixture_navigation_rows(&entry, &built_in_fixtures());
+    let navigation = browser_fixture_navigation_rows(&entry, &super::super::built_in_fixtures());
 
     assert!(!navigation.is_valid());
     assert!(navigation.rows.is_empty());

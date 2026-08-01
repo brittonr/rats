@@ -81,6 +81,48 @@ fn full_mouse_matrix_reports_missing_renderer_labels() {
     assert_issue(&report, FullMouseSupportIssueCode::MissingRenderer);
 }
 
+#[test]
+fn experimental_native_target_does_not_expand_full_mouse_without_opt_in() {
+    let registry = crate::targeting_core::built_in_renderer_registry()
+        .with_family(crate::targeting_core::RendererFamilyDescriptor::new(
+            "iced",
+            "Iced",
+            crate::targeting_core::RendererLifecycle::Experimental,
+        ))
+        .with_target(crate::targeting_core::RendererTargetDescriptor::new(
+            "iced-native",
+            "iced",
+            "Iced native",
+            crate::targeting_core::RendererLifecycle::Experimental,
+        ));
+    let row = complete_row(CAPABILITY_CLICK, EVENT_CLICK, SURFACE_CHROME);
+    assert!(validate_full_mouse_support_matrix(&[row.clone()]).is_valid());
+
+    let mut pilot = crate::targeting_core::built_in_renderer_scope(
+        crate::targeting_core::BuiltInRendererScope::FullMouseTargets,
+    );
+    pilot.id = crate::targeting_core::RendererScopeId::new("full-mouse.pilot");
+    pilot.completion = crate::targeting_core::RendererScopeCompletion::Experimental;
+    pilot
+        .members
+        .push(crate::targeting_core::RendererSubject::Target(
+            crate::targeting_core::RendererTargetId::new("iced-native"),
+        ));
+    let missing = validate_full_mouse_support_matrix_with_policy(&[row.clone()], &registry, &pilot);
+    assert_issue(&missing, FullMouseSupportIssueCode::MissingRenderer);
+
+    let extra = row.with_renderer(
+        FullMouseRendererStatus::new("iced-native", STATUS_UNSUPPORTED)
+            .with_reason("pilot is outside maintained full-mouse scope"),
+    );
+    let default_scope = crate::targeting_core::built_in_renderer_scope(
+        crate::targeting_core::BuiltInRendererScope::FullMouseTargets,
+    );
+    let default =
+        validate_full_mouse_support_matrix_with_policy(&[extra], &registry, &default_scope);
+    assert_issue(&default, FullMouseSupportIssueCode::OutOfScopeRenderer);
+}
+
 fn complete_row(capability: &str, event_class: &str, surface: &str) -> FullMouseSupportRow {
     FullMouseSupportRow::new(capability)
         .with_event_class(event_class)
