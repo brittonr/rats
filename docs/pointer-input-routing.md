@@ -28,6 +28,10 @@ Successful routes include an interaction class (`Activation`, `ContextMenu`, `Wh
 | Meteorite DOM components | Component-local Dioxus handlers own click, hover, context menu, selection, and overlay close behavior. | Extract DOM pointer/mouse/wheel/context-menu fields into renderer-owned helpers that pass shared events to ratcore without storing DOM event objects. | Implemented as pure `DomPointerInput` / `normalize_dom_pointer_input` helpers for click, context menu, hover/move, wheel, drag, cancel, and unsupported paths. |
 | Docking drag/resize | Shared docking drag sessions exist, but renderer mouse outcomes must consistently feed session reducers. | Convert shared pointer drag route outcomes into docking drag/resize start, update, preview, commit, and cancel intents. | Implemented as `ratcore::docking::pointer_outcome_to_session_event` with positive drag-start and negative non-drag/diagnostic tests. |
 
+## Scene-intent evaluation boundary
+
+The private fixture described in `docs/scene-intent-evaluation.md` demonstrates that one accepted transform/clip/layer projection can derive ordered hit rectangles. It does not define another pointer router: normalized events, capture, pass-through/modal policy, stale-target checks, and application routing remain here. The scene evaluation is deferred and exports no Ratcore API; its hit records are semantic feasibility evidence rather than renderer runtime proof.
+
 ## Validation evidence
 
 - Baseline before taxonomy edits: `./tools/check-workspace.sh ratcore` passed.

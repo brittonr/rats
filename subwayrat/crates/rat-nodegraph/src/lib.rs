@@ -17,6 +17,12 @@
 //! - [`layout`] — `auto_layout()` positions nodes using a layered algorithm
 //!   with configurable direction, spacing, and snap-to-grid.
 //!
+//! Graph topology, positions, selection, and actions remain authoritative here.
+//! The deferred evaluation in `docs/scene-intent-evaluation.md` identified
+//! Manhattan paint/hit geometry as a possible immutable projection, but did not
+//! add a shared scene API. Geometry should first be reused locally rather than
+//! creating another mutable graph model.
+//!
 //! # Quick start
 //!
 //! ```rust,no_run

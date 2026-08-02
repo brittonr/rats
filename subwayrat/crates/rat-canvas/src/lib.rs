@@ -3,6 +3,9 @@
 //! This crate provides coordinate math for infinite canvas widgets - mapping between
 //! screen coordinates (visible terminal area) and canvas coordinates (infinite space).
 //! It has no dependency on ratatui; rendering is the caller's responsibility.
+//! Its integer positions, terminal dimensions, zoom rounding, and viewport state
+//! remain canvas-domain/terminal projection behavior rather than a general scene
+//! transform contract; see `docs/scene-intent-evaluation.md`.
 //!
 //! ## Types
 //!

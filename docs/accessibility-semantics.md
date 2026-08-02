@@ -59,6 +59,8 @@ For `r[accessibility_semantics.adapters]`:
 
 Shared identities, names, roles, states, relations, actions, diagnostics, and generations agree across adapters. DOM attribute spelling and terminal presentation remain local. Native behavior remains unverified.
 
+The deferred candidate in `docs/scene-intent-evaluation.md` follows the same separation. A test-only scene item may correlate to an accepted semantic ID, but paint order/groups never become the accessibility hierarchy and scene geometry never supplies roles, names, states, relationships, or actions. Invisible semantic nodes and decorative paint items remain valid independent projections; the evaluation exports no scene API.
+
 ## Deterministic fixture evidence
 
 `r[accessibility_semantics.fixture_evidence]` uses semantic-only fixtures distinct from visual snapshots and runtime receipts:
