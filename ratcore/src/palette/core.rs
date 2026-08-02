@@ -34,9 +34,11 @@ const PREVIEW_STATES: &[&str] = &[
     "danger-warning-success",
 ];
 
+mod adaptive;
 mod generated;
 mod validation;
 
+pub use adaptive::*;
 pub use generated::{
     expected_theme_artifacts, theme_preview_matrix, validate_theme_artifact_freshness,
     validate_theme_preview_matrix,

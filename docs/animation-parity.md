@@ -21,6 +21,7 @@ Positive coverage:
 - `met-showcase` displays CSS projection rows and BLAKE3 artifact evidence.
 - `rat-showcase` drives a TachyonFX `EffectTimer` from explicit elapsed time and displays the selected dependency policy.
 - Reduced motion snaps deterministically to completion for Meteorite CSS projection.
+- `theme_tokens::animation_reduced_motion_input` maps an explicit adaptive theme motion preference to the existing reducer boolean; theme resolution does not add a timeline, easing, effect, completion, or renderer policy. See `docs/theme-token-previews.md`.
 
 Negative coverage:
 

@@ -70,6 +70,8 @@ mod notification_activity_core;
 pub mod notification_activity_center {
     pub use crate::notification_activity_core::*;
 }
+#[path = "generated/theme/adaptive.rs"]
+pub mod generated_adaptive_theme_tokens;
 #[path = "generated/theme/tokens.rs"]
 pub mod generated_theme_tokens;
 pub mod inline;

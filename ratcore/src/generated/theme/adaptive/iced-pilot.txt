@@ -1,0 +1,11 @@
+generator=rats-adaptive-theme-v1
+source-blake3=152f78e6716eb69789fd5225f8ca35bbb3f65fd75571503dc0bd89d7878371c1
+renderer=iced-pilot
+scope=experimental-unmounted
+mapping.surface-elevation=unsupported fallback=- reason=experimental Iced pilot is not mounted
+mapping.typography=unsupported fallback=- reason=experimental Iced pilot is not mounted
+mapping.control-metrics=unsupported fallback=- reason=experimental Iced pilot is not mounted
+mapping.focus-indicator=unsupported fallback=- reason=experimental Iced pilot is not mounted
+mapping.interaction-state=unsupported fallback=- reason=experimental Iced pilot is not mounted
+mapping.contrast=unsupported fallback=- reason=experimental Iced pilot is not mounted
+mapping.motion=unsupported fallback=- reason=experimental Iced pilot is not mounted
