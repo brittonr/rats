@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -51,10 +51,11 @@ Supported checks:
   browser-accessibility-runtime build mounted Meteorite semantics and capture pinned Chromium AX-tree evidence
   downstream-authority validate owner matrix, nominal IDs, one-way intents, and downstream-free boundaries
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
+  component-inspection-evaluation validate private bounded candidates and the no-public-API defer decision
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, then hygiene
+  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, component-inspection-evaluation, then hygiene
 USAGE
 }
 
@@ -437,6 +438,19 @@ check_downstream_authority_compat() {
     "TILE_SOURCE=<clean-pinned-source> cargo check --locked -p tile-tui" pass "-"
 }
 
+check_component_inspection_evaluation() {
+  local fmt_command_text="rustfmt --edition 2024 --check tools/component-inspection-evaluation.rs"
+  local evaluation_command_text="bash tools/check-component-inspection-evaluation.sh"
+  echo "== component-inspection-evaluation: private fixture format =="
+  run_devshell_command component-inspection-evaluation format "$ROOT/ratcore" "$ROOT" \
+    rustfmt --edition 2024 --check "$ROOT/tools/component-inspection-evaluation.rs"
+  emit_receipt component-inspection-evaluation format "$fmt_command_text" pass "-"
+  echo "== component-inspection-evaluation: inventory, candidates, neutrality, boundaries, and decision =="
+  run_devshell_command component-inspection-evaluation evidence "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-component-inspection-evaluation.sh"
+  emit_receipt component-inspection-evaluation evidence "$evaluation_command_text" pass "-"
+}
+
 check_simulation_hooks() {
   local fmt_command_text="cargo fmt --check -p ratcore"
   local test_command_text="cargo test -p ratcore simcore::tests"
@@ -525,6 +539,9 @@ run_check() {
     downstream-authority-compat)
       check_downstream_authority_compat
       ;;
+    component-inspection-evaluation)
+      check_component_inspection_evaluation
+      ;;
     simulation-hooks)
       check_simulation_hooks
       ;;
@@ -542,6 +559,7 @@ run_check() {
       check_headless_components
       check_docking_identities
       check_downstream_authority
+      check_component_inspection_evaluation
       check_hygiene
       ;;
     -h|--help|help)
