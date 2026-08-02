@@ -60,9 +60,46 @@ impl RepeaterUnit {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepeaterCount(u8);
+
+impl RepeaterCount {
+    pub const MIN: Self = Self(1);
+    pub const MAX: Self = Self(99);
+
+    pub const fn try_new(value: u8) -> Result<Self, RepeaterCountError> {
+        if value >= Self::MIN.0 && value <= Self::MAX.0 {
+            Ok(Self(value))
+        } else {
+            Err(RepeaterCountError)
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+
+    fn increment(self) -> Self {
+        Self(self.0.saturating_add(1).min(Self::MAX.0))
+    }
+
+    fn decrement(self) -> Self {
+        Self(self.0.saturating_sub(1).max(Self::MIN.0))
+    }
+}
+
+impl fmt::Display for RepeaterCount {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RepeaterCountError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Repeater {
     pub mode: RepeaterMode,
-    pub count: u32,
+    pub count: RepeaterCount,
     pub unit: RepeaterUnit,
 }
 
@@ -96,7 +133,7 @@ impl RepeaterInputState {
         Self {
             repeater: Repeater {
                 mode: RepeaterMode::Plus,
-                count: 1,
+                count: RepeaterCount::MIN,
                 unit: RepeaterUnit::Week,
             },
             enabled: false,
@@ -136,10 +173,10 @@ pub fn handle_repeater_action(state: &mut RepeaterInputState, action: RepeaterAc
         RepeaterAction::CycleMode => state.repeater.mode = state.repeater.mode.cycle(),
         RepeaterAction::CycleUnit => state.repeater.unit = state.repeater.unit.cycle(),
         RepeaterAction::IncrementCount => {
-            state.repeater.count = state.repeater.count.saturating_add(1).min(99)
+            state.repeater.count = state.repeater.count.increment();
         }
         RepeaterAction::DecrementCount => {
-            state.repeater.count = state.repeater.count.saturating_sub(1).max(1)
+            state.repeater.count = state.repeater.count.decrement();
         }
         RepeaterAction::NextField => {
             state.focused = match state.focused {
@@ -222,7 +259,7 @@ impl StatefulWidget for RepeaterInput<'_> {
 
         let line = Line::from(vec![
             Span::styled(r.mode.as_str().to_string(), ms),
-            Span::styled(r.count.to_string(), cs),
+            Span::styled(r.count.get().to_string(), cs),
             Span::styled(r.unit.as_char().to_string(), us),
         ]);
         buf.set_line(inner.x, inner.y, &line, inner.width);
@@ -247,7 +284,7 @@ mod tests {
             s.value(),
             Some(Repeater {
                 mode: RepeaterMode::Plus,
-                count: 1,
+                count: RepeaterCount::MIN,
                 unit: RepeaterUnit::Week
             })
         );
@@ -265,9 +302,15 @@ mod tests {
     fn format_repeater() {
         let r = Repeater {
             mode: RepeaterMode::PlusPlus,
-            count: 2,
+            count: RepeaterCount::try_new(2).unwrap(),
             unit: RepeaterUnit::Month,
         };
         assert_eq!(r.to_string(), "++2m");
+    }
+
+    #[test]
+    fn count_rejects_zero_and_overfull_values() {
+        assert_eq!(RepeaterCount::try_new(0), Err(RepeaterCountError));
+        assert_eq!(RepeaterCount::try_new(100), Err(RepeaterCountError));
     }
 }

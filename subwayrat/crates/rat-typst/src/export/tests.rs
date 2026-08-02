@@ -6,9 +6,9 @@ const SECOND_COLUMN: u16 = 1;
 const WIDE_BUFFER_WIDTH: u16 = 2;
 const WIDE_BUFFER_HEIGHT: u16 = 1;
 const INDEXED_BLUE_BACKGROUND: u8 = 17;
-const INVALID_DIMENSION: super::Dimension = 0.0;
-const NON_FINITE_DIMENSION: super::Dimension = super::Dimension::NAN;
-const NEGATIVE_DIMENSION: super::Dimension = -1.0;
+const INVALID_DIMENSION: f32 = 0.0;
+const NON_FINITE_DIMENSION: f32 = f32::NAN;
+const NEGATIVE_DIMENSION: f32 = -1.0;
 
 #[test]
 fn exports_buffer_as_standalone_document() {
@@ -146,11 +146,8 @@ fn rejects_empty_font_family() {
 }
 
 #[test]
-fn rejects_non_positive_cell_dimensions() {
-    let options =
-        super::Options::new().with_cell_size_em(INVALID_DIMENSION, super::DEFAULT_CELL_HEIGHT_EM);
-
-    let result = options.validate();
+fn rejects_non_positive_cell_dimensions_before_options_exist() {
+    let result = super::Options::new().try_with_cell_size_em(INVALID_DIMENSION, 1.15);
 
     assert_eq!(
         result,
@@ -162,10 +159,8 @@ fn rejects_non_positive_cell_dimensions() {
 }
 
 #[test]
-fn rejects_non_finite_font_size() {
-    let options = super::Options::new().with_font_size_pt(NON_FINITE_DIMENSION);
-
-    let result = options.validate();
+fn rejects_non_finite_font_size_before_options_exist() {
+    let result = super::Options::new().try_with_font_size_pt(NON_FINITE_DIMENSION);
 
     assert_eq!(
         result,
@@ -176,10 +171,8 @@ fn rejects_non_finite_font_size() {
 }
 
 #[test]
-fn rejects_negative_page_margin() {
-    let options = super::Options::new().with_page_margin_pt(NEGATIVE_DIMENSION);
-
-    let result = options.validate();
+fn rejects_negative_page_margin_before_options_exist() {
+    let result = super::Options::new().try_with_page_margin_pt(NEGATIVE_DIMENSION);
 
     assert_eq!(
         result,
@@ -188,6 +181,24 @@ fn rejects_negative_page_margin() {
             value: NEGATIVE_DIMENSION,
         }),
     );
+}
+
+#[test]
+fn typed_custom_units_preserve_typst_formatting() {
+    let options = super::Options::new()
+        .with_font_size(super::PositiveTypstPoints::try_new(12.0).unwrap())
+        .with_cell_size(
+            super::TypstEm::try_new(0.5).unwrap(),
+            super::TypstEm::try_new(1.25).unwrap(),
+        )
+        .with_page_margin(super::TypstPoints::try_new(2.0).unwrap());
+    let buffer = empty_test_buffer(ratatui::layout::Size::new(TEST_WIDTH, TEST_HEIGHT));
+    let output = super::buffer_to_typst(&buffer, &options).unwrap();
+
+    assert!(output.contains("margin: 2pt"));
+    assert!(output.contains("size: 12pt"));
+    assert!(output.contains("rat-cell-width = 0.5em"));
+    assert!(output.contains("rat-cell-height = 1.25em"));
 }
 
 fn empty_test_buffer(size: ratatui::layout::Size) -> ratatui::buffer::Buffer {

@@ -1,7 +1,6 @@
 use dioxus::prelude::*;
+use ratcore::validated_values::UnitInterval;
 
-const MIN_RATIO: f64 = 0.0;
-const MAX_RATIO: f64 = 1.0;
 const TOTAL_PERCENT_F64: f64 = 100.0;
 const TOTAL_PERCENT: u32 = 100;
 
@@ -17,9 +16,9 @@ pub enum SplitDirection {
 pub struct SplitProps {
     #[props(default)]
     pub direction: SplitDirection,
-    /// Initial split ratio (0.0 to 1.0). Defaults to 0.5.
-    #[props(default = 0.5)]
-    pub ratio: f64,
+    /// Validated initial split ratio. Defaults to one half.
+    #[props(default = UnitInterval::HALF)]
+    pub ratio: UnitInterval,
     #[props(default)]
     pub class: String,
     pub children: Element,
@@ -42,29 +41,33 @@ pub fn Split(props: SplitProps) -> Element {
     }
 }
 
-fn split_percentages(ratio: f64) -> (u32, u32) {
-    let first = (ratio.clamp(MIN_RATIO, MAX_RATIO) * TOTAL_PERCENT_F64) as u32;
+fn split_percentages(ratio: UnitInterval) -> (u32, u32) {
+    let first = (ratio.get() * TOTAL_PERCENT_F64) as u32;
     let second = TOTAL_PERCENT.saturating_sub(first);
-
     (first, second)
 }
 
 #[cfg(test)]
 mod tests {
-    const QUARTER_RATIO: f64 = 0.25;
-    const OVERFULL_RATIO: f64 = 2.0;
-    const NEGATIVE_RATIO: f64 = -1.0;
+    use super::*;
+    use ratcore::validated_values::ValueErrorKind;
+
     const QUARTER_PERCENT: u32 = 25;
     const REMAINING_PERCENT: u32 = 75;
 
     #[test]
-    fn split_percentages_sum_to_total() {
-        assert_eq!(super::split_percentages(QUARTER_RATIO), (QUARTER_PERCENT, REMAINING_PERCENT));
+    fn split_percentages_preserve_existing_rounding_and_total() {
+        let quarter = UnitInterval::try_new(0.25).unwrap();
+        assert_eq!(split_percentages(quarter), (QUARTER_PERCENT, REMAINING_PERCENT));
+        assert_eq!(split_percentages(UnitInterval::ZERO), (0, TOTAL_PERCENT));
+        assert_eq!(split_percentages(UnitInterval::FULL), (TOTAL_PERCENT, 0));
     }
 
     #[test]
-    fn split_percentages_clamp_invalid_ratio() {
-        assert_eq!(super::split_percentages(OVERFULL_RATIO), (super::TOTAL_PERCENT, 0));
-        assert_eq!(super::split_percentages(NEGATIVE_RATIO), (0, super::TOTAL_PERCENT));
+    fn malformed_ratios_fail_before_layout() {
+        for invalid in [-1.0, 2.0] {
+            assert_eq!(UnitInterval::try_new(invalid).unwrap_err().kind, ValueErrorKind::OutOfRange);
+        }
+        assert_eq!(UnitInterval::try_new(f64::NAN).unwrap_err().kind, ValueErrorKind::NonFinite);
     }
 }

@@ -178,19 +178,12 @@ fn agenda_issues(
 ) -> Vec<KnowledgeIssue> {
     agenda
         .iter()
-        .filter(|item| {
-            !document_ids.contains(&item.document_id)
-                || !is_iso_date(&item.start)
-                || item
-                    .end
-                    .as_ref()
-                    .is_some_and(|end| !is_iso_date(end) || end < &item.start)
-        })
+        .filter(|item| !document_ids.contains(&item.document_id))
         .map(|item| {
             KnowledgeIssue::new(
                 KnowledgeIssueCode::BadDateRange,
                 item.title.clone(),
-                "agenda item must reference a document and use an ordered YYYY-MM-DD date range",
+                "validated agenda item must reference an existing document",
             )
         })
         .collect()
@@ -280,15 +273,4 @@ where
         grouped.entry(key).or_default().push(value);
     }
     grouped
-}
-
-fn is_iso_date(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.len() == 10
-        && bytes[4] == b'-'
-        && bytes[7] == b'-'
-        && bytes
-            .iter()
-            .enumerate()
-            .all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())
 }

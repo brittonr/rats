@@ -103,9 +103,9 @@ fn render_day_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &Ag
     let header = format!(
         "{} {} {} {}",
         date.weekday_name(),
-        date.day,
+        date.day(),
         date.month_name(),
-        date.year
+        date.year()
     );
     let header_line = Line::from(Span::styled(header, header_style));
     buf.set_line(area.x, area.y, &header_line, area.width);
@@ -160,7 +160,7 @@ fn render_week_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &A
         } else {
             style.day_header
         };
-        let header = format!("{} {}", date.weekday_name(), date.day);
+        let header = format!("{} {}", date.weekday_name(), date.day());
         buf.set_line(
             col_area.x,
             col_area.y,
@@ -199,7 +199,7 @@ fn render_month_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &
     }
 
     // Month/year header
-    let header = format!("{} {}", first.month_name(), first.year);
+    let header = format!("{} {}", first.month_name(), first.year());
     buf.set_line(
         area.x,
         area.y,
@@ -221,7 +221,8 @@ fn render_month_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &
 
     // Day cells
     for day in 1..=dim {
-        let date = Date::new(first.year, first.month, day);
+        let date = Date::new(first.year(), first.month(), day)
+            .expect("month grid iterates only valid days");
         let wd = date.weekday();
         let week_row = (first_weekday + day - 1) / 7;
         let x = area.x + (wd as u16) * col_width;

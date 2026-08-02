@@ -119,21 +119,21 @@ impl KnowledgeBacklink {
     }
 }
 
-/// Normalized agenda item.
+/// Raw agenda DTO preserving configured date text for diagnostics and recovery.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KnowledgeAgendaItem {
+pub struct RawKnowledgeAgendaItem {
     /// Owning document ID.
     pub document_id: DocumentId,
     /// Item title.
     pub title: String,
-    /// Inclusive start date in `YYYY-MM-DD` form.
+    /// Unvalidated inclusive start date text.
     pub start: String,
-    /// Optional inclusive end date in `YYYY-MM-DD` form.
+    /// Unvalidated optional inclusive end date text.
     pub end: Option<String>,
 }
 
-impl KnowledgeAgendaItem {
-    /// Creates an agenda item.
+impl RawKnowledgeAgendaItem {
+    /// Creates a raw agenda DTO without accepting it into operational state.
     #[must_use]
     pub fn new(
         document_id: impl Into<DocumentId>,
@@ -148,13 +148,109 @@ impl KnowledgeAgendaItem {
         }
     }
 
-    /// Sets an end date.
+    /// Sets unvalidated end-date text.
     #[must_use]
     pub fn with_end(mut self, end: impl Into<String>) -> Self {
         self.end = Some(end.into());
         self
     }
+
+    /// Atomically validates the complete raw record.
+    pub fn validate(&self) -> Result<KnowledgeAgendaItem, KnowledgeAgendaDateError> {
+        let start = crate::caldate::CalDate::parse(&self.start).map_err(|source| {
+            KnowledgeAgendaDateError::InvalidDate {
+                field: "start",
+                source,
+            }
+        })?;
+        let end = self
+            .end
+            .as_deref()
+            .map(crate::caldate::CalDate::parse)
+            .transpose()
+            .map_err(|source| KnowledgeAgendaDateError::InvalidDate {
+                field: "end",
+                source,
+            })?;
+        KnowledgeAgendaItem::new(self.document_id.clone(), self.title.clone(), start)
+            .with_optional_end(end)
+    }
 }
+
+/// Validated normalized agenda item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnowledgeAgendaItem {
+    /// Owning document ID.
+    pub document_id: DocumentId,
+    /// Item title.
+    pub title: String,
+    /// Inclusive canonical start date.
+    pub start: crate::caldate::CalDate,
+    /// Optional inclusive canonical end date.
+    pub end: Option<crate::caldate::CalDate>,
+}
+
+impl KnowledgeAgendaItem {
+    /// Creates an agenda item with one validated date.
+    #[must_use]
+    pub fn new(
+        document_id: impl Into<DocumentId>,
+        title: impl Into<String>,
+        start: crate::caldate::CalDate,
+    ) -> Self {
+        Self {
+            document_id: document_id.into(),
+            title: title.into(),
+            start,
+            end: None,
+        }
+    }
+
+    /// Sets an ordered inclusive end date.
+    pub fn with_end(self, end: crate::caldate::CalDate) -> Result<Self, KnowledgeAgendaDateError> {
+        self.with_optional_end(Some(end))
+    }
+
+    fn with_optional_end(
+        mut self,
+        end: Option<crate::caldate::CalDate>,
+    ) -> Result<Self, KnowledgeAgendaDateError> {
+        if end.is_some_and(|value| value < self.start) {
+            return Err(KnowledgeAgendaDateError::EndBeforeStart);
+        }
+        self.end = end;
+        Ok(self)
+    }
+}
+
+/// Deterministic raw agenda date conversion error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KnowledgeAgendaDateError {
+    /// One raw date field was malformed or impossible.
+    InvalidDate {
+        /// Raw field name.
+        field: &'static str,
+        /// Calendar validation error.
+        source: crate::caldate::CalendarDateError,
+    },
+    /// Inclusive end date was earlier than the start date.
+    EndBeforeStart,
+}
+
+impl std::fmt::Display for KnowledgeAgendaDateError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidDate { field, source } => {
+                write!(formatter, "invalid agenda {field}: {source}")
+            }
+            Self::EndBeforeStart => {
+                formatter.write_str("agenda end date must not precede start date")
+            }
+        }
+    }
+}
+
+impl std::error::Error for KnowledgeAgendaDateError {}
 
 /// Application-owned capture target status.
 #[derive(Debug, Clone, PartialEq, Eq)]

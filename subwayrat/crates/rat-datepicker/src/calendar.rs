@@ -22,16 +22,16 @@ impl CalendarGridState {
     pub fn new(today: CalDate) -> Self {
         Self {
             selected: today,
-            display_month: today.month,
-            display_year: today.year,
+            display_month: today.month(),
+            display_year: today.year(),
             today,
             week_start: 0,
         }
     }
 
     fn sync_display(&mut self) {
-        self.display_month = self.selected.month;
-        self.display_year = self.selected.year;
+        self.display_month = self.selected.month();
+        self.display_year = self.selected.year();
     }
 }
 
@@ -80,24 +80,12 @@ pub fn handle_calendar_action(
             CalendarResult::Handled
         }
         CalendarAction::NextMonth => {
-            let (y, m) = if state.display_month == 12 {
-                (state.display_year + 1, 1)
-            } else {
-                (state.display_year, state.display_month + 1)
-            };
-            let dim = CalDate::new(y, m, 1).days_in_month();
-            state.selected = CalDate::new(y, m, state.selected.day.min(dim));
+            state.selected = state.selected.next_month();
             state.sync_display();
             CalendarResult::Handled
         }
         CalendarAction::PrevMonth => {
-            let (y, m) = if state.display_month == 1 {
-                (state.display_year - 1, 12)
-            } else {
-                (state.display_year, state.display_month - 1)
-            };
-            let dim = CalDate::new(y, m, 1).days_in_month();
-            state.selected = CalDate::new(y, m, state.selected.day.min(dim));
+            state.selected = state.selected.prev_month();
             state.sync_display();
             CalendarResult::Handled
         }
@@ -137,12 +125,13 @@ impl StatefulWidget for CalendarGrid<'_> {
             return;
         }
 
-        let first = CalDate::new(state.display_year, state.display_month, 1);
+        let first = CalDate::new(state.display_year, state.display_month, 1)
+            .expect("display state is synchronized from a validated date");
         let dim = first.days_in_month();
         let col_w = inner.width / 7;
 
         // Title
-        let title = format!("{} {}", first.month_name_short(), first.year);
+        let title = format!("{} {}", first.month_name_short(), first.year());
         buf.set_line(
             inner.x,
             inner.y,
@@ -164,7 +153,8 @@ impl StatefulWidget for CalendarGrid<'_> {
 
         // Day cells
         for d in 1..=dim {
-            let date = CalDate::new(first.year, first.month, d);
+            let date = CalDate::new(first.year(), first.month(), d)
+                .expect("calendar iterates only valid month days");
             let wd = date.weekday();
             let week_row = (first.weekday() + d - 1) / 7;
             let x = inner.x + (wd as u16) * col_w;
@@ -196,25 +186,29 @@ impl StatefulWidget for CalendarGrid<'_> {
 mod tests {
     use super::*;
 
+    fn date(year: i32, month: u32, day: u32) -> CalDate {
+        CalDate::new(year, month, day).unwrap()
+    }
+
     #[test]
     fn navigate_next_day_across_month() {
-        let mut state = CalendarGridState::new(CalDate::new(2026, 3, 31));
+        let mut state = CalendarGridState::new(date(2026, 3, 31));
         handle_calendar_action(&mut state, CalendarAction::NextDay);
-        assert_eq!(state.selected, CalDate::new(2026, 4, 1));
+        assert_eq!(state.selected, date(2026, 4, 1));
         assert_eq!(state.display_month, 4);
     }
 
     #[test]
     fn navigate_prev_month() {
-        let mut state = CalendarGridState::new(CalDate::new(2026, 3, 31));
+        let mut state = CalendarGridState::new(date(2026, 3, 31));
         handle_calendar_action(&mut state, CalendarAction::PrevMonth);
-        // March 31 → Feb (28 days) → clamped to 28
-        assert_eq!(state.selected, CalDate::new(2026, 2, 28));
+        // Valid calendar arithmetic intentionally clamps March 31 to February 28.
+        assert_eq!(state.selected, date(2026, 2, 28));
     }
 
     #[test]
     fn confirm_returns_date() {
-        let state_date = CalDate::new(2026, 6, 15);
+        let state_date = date(2026, 6, 15);
         let mut state = CalendarGridState::new(state_date);
         assert_eq!(
             handle_calendar_action(&mut state, CalendarAction::Confirm),
@@ -224,7 +218,8 @@ mod tests {
 
     #[test]
     fn feb_leap_year() {
-        assert_eq!(CalDate::new(2024, 2, 1).days_in_month(), 29);
-        assert_eq!(CalDate::new(2026, 2, 1).days_in_month(), 28);
+        assert_eq!(date(2024, 2, 1).days_in_month(), 29);
+        assert_eq!(date(2026, 2, 1).days_in_month(), 28);
+        assert!(CalDate::new(2026, 2, 29).is_err());
     }
 }

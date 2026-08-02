@@ -4,9 +4,7 @@ const SUGGESTION_CAPACITY: usize = 9;
 const LOW_HIT_RATE_THRESHOLD: f64 = 0.5;
 const LOW_MEMORY_EFFICIENCY_THRESHOLD: f64 = 0.1;
 const COLD_RATIO_THRESHOLD: f64 = 0.5;
-const BYTES_PER_MEBIBYTE_F64: f64 = 1_048_576.0;
 const PERCENT_SCALE: f64 = 100.0;
-const MILLIS_PER_SECOND_F64: f64 = 1_000.0;
 
 pub struct AccessTotals {
     pub hits: u64,
@@ -40,9 +38,10 @@ impl CacheStatistics {
         }
     }
 
-    pub fn record_hit(&self, time_saved_ms: u64) {
+    pub fn record_hit(&self, time_saved: std::time::Duration) {
         self.total_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.time_saved_ms.fetch_add(time_saved_ms, std::sync::atomic::Ordering::Relaxed);
+        let millis = u64::try_from(time_saved.as_millis()).unwrap_or(u64::MAX);
+        self.time_saved_ms.fetch_add(millis, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn record_miss(&self) {
@@ -79,13 +78,13 @@ impl Default for CacheStatistics {
 #[derive(Debug, Clone)]
 pub struct CacheStats {
     pub total_entries: u32,
-    pub total_size_bytes: u64,
-    pub max_size_bytes: u64,
+    pub total_size: crate::ByteSize,
+    pub max_size: crate::ByteSize,
     pub hit_rate: f64,
     pub total_hits: u64,
     pub total_misses: u64,
     pub total_evictions: u64,
-    pub time_saved_ms: u64,
+    pub time_saved: std::time::Duration,
     pub tier_distribution: std::collections::HashMap<String, u32>,
     pub average_compute_millis: f64,
     pub memory_efficiency: f64,
@@ -97,10 +96,10 @@ impl std::fmt::Display for CacheStats {
             f,
             "Cache Stats: {} entries, {:.1}MB / {:.1}MB, Hit rate: {:.1}%, Time saved: {:.1}s",
             self.total_entries,
-            self.total_size_bytes as f64 / BYTES_PER_MEBIBYTE_F64,
-            self.max_size_bytes as f64 / BYTES_PER_MEBIBYTE_F64,
+            self.total_size.as_mib_f64(),
+            self.max_size.as_mib_f64(),
             self.hit_rate * PERCENT_SCALE,
-            self.time_saved_ms as f64 / MILLIS_PER_SECOND_F64
+            self.time_saved.as_secs_f64()
         )
     }
 }

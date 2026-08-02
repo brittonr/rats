@@ -6,4 +6,5 @@ license.workspace = true
 description = "Calendar/agenda view widget for ratatui with day/week/month layouts"
 
 [dependencies]
+ratcore = { workspace = true }
 ratatui = { workspace = true }

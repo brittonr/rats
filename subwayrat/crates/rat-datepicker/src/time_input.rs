@@ -15,22 +15,42 @@ pub enum TimeField {
 }
 
 pub struct TimeInputState {
-    pub hours: u8,
-    pub minutes: u8,
+    hours: u8,
+    minutes: u8,
     pub focused_field: TimeField,
     /// Partial digit buffer (for typing "14" as two keystrokes).
     digit_buf: Option<u8>,
 }
 
 impl TimeInputState {
-    pub fn new(hours: u8, minutes: u8) -> Self {
-        Self {
-            hours: hours.min(23),
-            minutes: minutes.min(59),
+    pub fn new(hours: u8, minutes: u8) -> Result<Self, TimeInputError> {
+        if hours > 23 {
+            return Err(TimeInputError::InvalidHour);
+        }
+        if minutes > 59 {
+            return Err(TimeInputError::InvalidMinute);
+        }
+        Ok(Self {
+            hours,
+            minutes,
             focused_field: TimeField::Hours,
             digit_buf: None,
-        }
+        })
     }
+
+    pub const fn hours(&self) -> u8 {
+        self.hours
+    }
+
+    pub const fn minutes(&self) -> u8 {
+        self.minutes
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimeInputError {
+    InvalidHour,
+    InvalidMinute,
 }
 
 impl fmt::Display for TimeInputState {
@@ -165,7 +185,7 @@ mod tests {
 
     #[test]
     fn type_time() {
-        let mut s = TimeInputState::new(0, 0);
+        let mut s = TimeInputState::new(0, 0).unwrap();
         handle_time_action(&mut s, TimeAction::Digit(1));
         handle_time_action(&mut s, TimeAction::Digit(4));
         assert_eq!(s.hours, 14);
@@ -177,14 +197,14 @@ mod tests {
 
     #[test]
     fn hours_wrap() {
-        let mut s = TimeInputState::new(23, 0);
+        let mut s = TimeInputState::new(23, 0).unwrap();
         handle_time_action(&mut s, TimeAction::Increment);
         assert_eq!(s.hours, 0);
     }
 
     #[test]
     fn minutes_wrap() {
-        let mut s = TimeInputState::new(0, 59);
+        let mut s = TimeInputState::new(0, 59).unwrap();
         s.focused_field = TimeField::Minutes;
         handle_time_action(&mut s, TimeAction::Increment);
         assert_eq!(s.minutes, 0);
@@ -192,8 +212,20 @@ mod tests {
 
     #[test]
     fn decrement_wrap() {
-        let mut s = TimeInputState::new(0, 0);
+        let mut s = TimeInputState::new(0, 0).unwrap();
         handle_time_action(&mut s, TimeAction::Decrement);
         assert_eq!(s.hours, 23);
+    }
+
+    #[test]
+    fn invalid_components_are_rejected_without_clamping() {
+        assert!(matches!(
+            TimeInputState::new(24, 0),
+            Err(TimeInputError::InvalidHour)
+        ));
+        assert!(matches!(
+            TimeInputState::new(23, 60),
+            Err(TimeInputError::InvalidMinute)
+        ));
     }
 }

@@ -8,7 +8,6 @@ pub(crate) const INITIAL_ENTRY_CAPACITY: usize = 64;
 pub(crate) const MIN_CACHE_SIZE_BYTES: u64 = 1_048_576;
 pub(crate) const SIZE_ADJUSTMENT_DIVISOR: u64 = 10;
 
-const BYTES_PER_MEBIBYTE: u64 = 1_048_576;
 const CRITICAL_PRESSURE_DIVISOR: u64 = 2;
 const EMPTY_KEY_ERROR: &str = "cache key cannot be empty";
 const ZERO_SIZE_ERROR: &str = "cache entry size_bytes must be greater than zero";
@@ -21,7 +20,7 @@ pub(crate) fn validate_put<V>(request: &crate::store::PutEntry<V>) -> Result<(),
     if request.key.is_empty() {
         return Err(EMPTY_KEY_ERROR.to_string());
     }
-    if request.size_bytes == 0 {
+    if request.size.is_zero() {
         return Err(ZERO_SIZE_ERROR.to_string());
     }
     Ok(())
@@ -36,10 +35,6 @@ pub(crate) fn adjusted_max_size_bytes(current_max: u64, pressure: crate::MemoryP
         }
         crate::MemoryPressure::Critical => (current_max / CRITICAL_PRESSURE_DIVISOR).max(MIN_CACHE_SIZE_BYTES),
     }
-}
-
-pub(crate) fn mebibytes_to_bytes(size_mb: u32) -> u64 {
-    u64::from(size_mb).saturating_mul(BYTES_PER_MEBIBYTE)
 }
 
 pub(crate) fn entry_count_u32(count: usize) -> u32 {
@@ -75,8 +70,8 @@ pub(crate) fn average_compute_millis<V: Clone>(
     if entries.is_empty() {
         return 0.0;
     }
-    let total = entries.values().map(|entry| entry.computation_cost_ms).fold(0_u64, u64::saturating_add);
-    total as f64 / entries.len() as f64
+    let total = entries.values().map(|entry| entry.computation_cost.as_secs_f64() * 1_000.0).sum::<f64>();
+    total / entries.len() as f64
 }
 
 pub(crate) fn memory_efficiency<V: Clone>(
@@ -85,7 +80,7 @@ pub(crate) fn memory_efficiency<V: Clone>(
 ) -> f64 {
     let total_value = entries
         .values()
-        .map(|entry| entry.computation_cost_ms as f64 * entry.access_count as f64)
+        .map(|entry| entry.computation_cost.as_secs_f64() * 1_000.0 * entry.access_count as f64)
         .sum::<f64>();
     let total_bytes = current_size_bytes as f64;
     if total_bytes > 0.0 {
@@ -96,7 +91,7 @@ pub(crate) fn memory_efficiency<V: Clone>(
 }
 
 pub(crate) fn entry_size_sum<V: Clone>(entries: &std::collections::HashMap<String, crate::item::CacheEntry<V>>) -> u64 {
-    entries.values().map(|entry| entry.size_bytes).fold(0_u64, u64::saturating_add)
+    entries.values().map(|entry| entry.size.bytes()).fold(0_u64, u64::saturating_add)
 }
 
 fn empty_tier_distribution() -> std::collections::HashMap<String, u32> {

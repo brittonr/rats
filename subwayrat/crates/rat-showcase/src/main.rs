@@ -1067,7 +1067,7 @@ impl App {
         );
 
         // Agenda demo
-        let today = Date::new(2026, 3, 26);
+        let today = Date::new(2026, 3, 26).expect("showcase date is valid");
         let agenda_items = vec![
             AgendaItem {
                 id: "1".into(),
@@ -1077,8 +1077,8 @@ impl App {
                 tags: vec!["work".into()],
                 scheduled: Some(today),
                 deadline: None,
-                time_start: Some(Time::new(9, 30)),
-                time_end: Some(Time::new(9, 45)),
+                time_start: Some(Time::new(9, 30).expect("showcase time is valid")),
+                time_end: Some(Time::new(9, 45).expect("showcase time is valid")),
                 source_file: None,
                 source_line: None,
             },
@@ -1090,7 +1090,7 @@ impl App {
                 tags: vec!["work".into()],
                 scheduled: Some(today),
                 deadline: None,
-                time_start: Some(Time::new(14, 0)),
+                time_start: Some(Time::new(14, 0).expect("showcase time is valid")),
                 time_end: None,
                 source_file: None,
                 source_line: None,
@@ -1116,7 +1116,7 @@ impl App {
                 tags: vec!["personal".into()],
                 scheduled: Some(today.next_day()),
                 deadline: None,
-                time_start: Some(Time::new(18, 0)),
+                time_start: Some(Time::new(18, 0).expect("showcase time is valid")),
                 time_end: None,
                 source_file: None,
                 source_line: None,
@@ -1129,19 +1129,21 @@ impl App {
                 tags: vec!["personal".into()],
                 scheduled: Some(today.add_days(3)),
                 deadline: None,
-                time_start: Some(Time::new(10, 0)),
-                time_end: Some(Time::new(11, 0)),
+                time_start: Some(Time::new(10, 0).expect("showcase time is valid")),
+                time_end: Some(Time::new(11, 0).expect("showcase time is valid")),
                 source_file: None,
                 source_line: None,
             },
         ];
         let mut agenda_state = AgendaState::new(today);
-        agenda_state.refresh(&agenda_items);
+        agenda_state
+            .refresh(&agenda_items)
+            .expect("showcase agenda range is valid");
 
         // DatePicker demo
-        let cal_today = CalDate::new(2026, 3, 26);
+        let cal_today = CalDate::new(2026, 3, 26).expect("showcase date is valid");
         let calendar_state = CalendarGridState::new(cal_today);
-        let time_state = TimeInputState::new(14, 30);
+        let time_state = TimeInputState::new(14, 30).expect("showcase time is valid");
 
         Self {
             tab_bar: TabBar::new(tab_shell::tab_labels())
@@ -1728,7 +1730,9 @@ impl App {
         };
         let result = agenda_handle_action(&mut self.agenda_state, action);
         if result == rat_agenda::ActionResult::NeedsRefresh {
-            self.agenda_state.refresh(&self.agenda_items);
+            self.agenda_state
+                .refresh(&self.agenda_items)
+                .expect("showcase agenda range is valid");
         }
     }
 
@@ -1968,8 +1972,13 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
     let pb_inner = pb_block.inner(left[0]);
     frame.render_widget(pb_block, left[0]);
     let elapsed = (app.progress * 180.0) as u64;
-    let pb = ProgressBar::new(app.progress)
-        .with_time_labels(elapsed, 180)
+    let progress = ratcore::validated_values::UnitInterval::try_new(app.progress)
+        .expect("showcase animation keeps progress normalized");
+    let pb = ProgressBar::new(progress)
+        .with_time_labels(
+            std::time::Duration::from_secs(elapsed),
+            std::time::Duration::from_secs(180),
+        )
         .with_percentage(true)
         .with_filled_style(Style::default().fg(Color::Rgb(100, 149, 237)))
         .with_empty_style(Style::default().fg(Color::Rgb(60, 60, 60)));
@@ -2762,7 +2771,7 @@ fn draw_datepicker_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         Line::from(vec![
             Span::styled("Date: ", Style::default().fg(Color::Rgb(140, 140, 140))),
             Span::styled(
-                format!("{:04}-{:02}-{:02}", sel.year, sel.month, sel.day),
+                format!("{:04}-{:02}-{:02}", sel.year(), sel.month(), sel.day()),
                 Style::default().fg(Color::Rgb(100, 149, 237)),
             ),
         ]),

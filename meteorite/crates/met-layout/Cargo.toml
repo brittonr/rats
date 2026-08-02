@@ -8,3 +8,4 @@ description = "Layout primitives for Dioxus: stack, grid, container, sidebar, sp
 [dependencies]
 dioxus = { workspace = true }
 met-core = { workspace = true }
+ratcore = { workspace = true }

@@ -49,7 +49,7 @@ impl AgendaState {
     }
 
     /// Get the date range for the current view.
-    pub fn visible_range(&self) -> DateRange {
+    pub fn visible_range(&self) -> Result<DateRange, crate::types::DateRangeError> {
         match self.view_mode {
             ViewMode::Day => DateRange::new(self.selected_date, self.selected_date.next_day()),
             ViewMode::Week => {
@@ -65,8 +65,11 @@ impl AgendaState {
     }
 
     /// Refresh items from a data source.
-    pub fn refresh(&mut self, source: &dyn crate::types::AgendaDataSource) {
-        let range = self.visible_range();
+    pub fn refresh(
+        &mut self,
+        source: &dyn crate::types::AgendaDataSource,
+    ) -> Result<(), crate::types::DateRangeError> {
+        let range = self.visible_range()?;
         let all = source.items(range);
         self.items = if self.filter.is_empty() {
             all
@@ -74,6 +77,7 @@ impl AgendaState {
             all.into_iter().filter(|i| self.filter.matches(i)).collect()
         };
         self.selected_item = self.selected_item.min(self.items.len().saturating_sub(1));
+        Ok(())
     }
 
     /// Items for a specific date, sorted: timed first (by start time), then
@@ -105,6 +109,14 @@ impl AgendaState {
 mod tests {
     use super::*;
 
+    fn date(year: i32, month: u32, day: u32) -> Date {
+        Date::new(year, month, day).unwrap()
+    }
+
+    fn time(hour: u8, minute: u8) -> crate::types::Time {
+        crate::types::Time::new(hour, minute).unwrap()
+    }
+
     fn make_item(
         id: &str,
         date: Date,
@@ -128,18 +140,13 @@ mod tests {
 
     #[test]
     fn items_for_date_sorted() {
-        let today = Date::new(2026, 3, 26);
+        let today = date(2026, 3, 26);
         let mut state = AgendaState::new(today);
         state.items = vec![
             make_item("untimed-B", today, None, Some('B')),
-            make_item(
-                "timed-14",
-                today,
-                Some(crate::types::Time::new(14, 0)),
-                None,
-            ),
+            make_item("timed-14", today, Some(time(14, 0)), None),
             make_item("untimed-A", today, None, Some('A')),
-            make_item("timed-09", today, Some(crate::types::Time::new(9, 0)), None),
+            make_item("timed-09", today, Some(time(9, 0)), None),
         ];
         let sorted = state.items_for_date(today);
         assert_eq!(sorted[0].id, "timed-09");
@@ -150,18 +157,35 @@ mod tests {
 
     #[test]
     fn visible_range_day() {
-        let state = AgendaState::new(Date::new(2026, 3, 26));
-        let r = state.visible_range();
-        assert_eq!(r.start, Date::new(2026, 3, 26));
-        assert_eq!(r.end, Date::new(2026, 3, 27));
+        let state = AgendaState::new(date(2026, 3, 26));
+        let range = state.visible_range().unwrap();
+        assert_eq!(range.start(), date(2026, 3, 26));
+        assert_eq!(range.end(), date(2026, 3, 27));
     }
 
     #[test]
     fn visible_range_week() {
-        let mut state = AgendaState::new(Date::new(2026, 3, 26)); // Thursday
+        let mut state = AgendaState::new(date(2026, 3, 26)); // Thursday
         state.view_mode = ViewMode::Week;
-        let r = state.visible_range();
-        assert_eq!(r.start, Date::new(2026, 3, 23)); // Monday
-        assert_eq!(r.end, Date::new(2026, 3, 30));
+        let range = state.visible_range().unwrap();
+        assert_eq!(range.start(), date(2026, 3, 23)); // Monday
+        assert_eq!(range.end(), date(2026, 3, 30));
+    }
+
+    #[test]
+    fn maximum_date_range_fails_without_panicking_or_mutating_items() {
+        let maximum = date(9_999, 12, 31);
+        let mut state = AgendaState::new(maximum);
+        state.items = vec![make_item("preserved", maximum, None, None)];
+
+        assert_eq!(
+            state.visible_range(),
+            Err(crate::types::DateRangeError::NotIncreasing)
+        );
+        assert_eq!(
+            state.refresh(&Vec::<AgendaItem>::new()),
+            Err(crate::types::DateRangeError::NotIncreasing)
+        );
+        assert_eq!(state.items[0].id, "preserved");
     }
 }

@@ -217,8 +217,9 @@ impl<'a> LayoutRenderer<'a> {
         if let Some(size_constraints) = constraints {
             let parent_width = bounds.width;
             let parent_height = bounds.height;
-            let (_, _) = size_constraints.constrain(zone_rect.width, zone_rect.height, parent_width, parent_height);
-            // Could add violation tracking here if needed
+            let constrained =
+                size_constraints.constrain(zone_rect.width, zone_rect.height, parent_width, parent_height);
+            debug_assert!(constrained.is_ok(), "validated geometry must satisfy constraints");
         }
 
         layout.zone_rects.insert(id.clone(), zone_rect);
@@ -259,12 +260,15 @@ impl<'a> LayoutRenderer<'a> {
             })
             .collect();
 
-        layout.containers.insert(id.clone(), ContainerInfo {
-            id: id.clone(),
-            container_layout,
-            active_child,
-            child_zones,
-        });
+        layout.containers.insert(
+            id.clone(),
+            ContainerInfo {
+                id: id.clone(),
+                container_layout,
+                active_child,
+                child_zones,
+            },
+        );
     }
 
     /// Render tabs layout showing only the active child

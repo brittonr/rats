@@ -45,8 +45,8 @@ pub enum CachePriority {
 pub struct CacheEntry<V: Clone> {
     /// The cached value.
     pub data: V,
-    /// Size in bytes (caller-provided, used for eviction decisions).
-    pub size_bytes: u64,
+    /// Validated size used for eviction decisions.
+    pub size: crate::ByteSize,
     /// When this entry was created.
     pub created_at: web_time::Instant,
     /// When this entry was last accessed.
@@ -55,8 +55,8 @@ pub struct CacheEntry<V: Clone> {
     pub access_count: u32,
     /// Access frequency (accesses per minute).
     pub access_frequency: f64,
-    /// How long the value took to compute, in milliseconds.
-    pub computation_cost_ms: u64,
+    /// How long the value took to compute.
+    pub computation_cost: std::time::Duration,
     /// User-defined priority.
     pub priority: CachePriority,
     /// Current tier classification.
@@ -69,21 +69,21 @@ impl<V: Clone> CacheEntry<V> {
     /// Create a new entry. Starts in the [`CacheTier::Hot`] tier.
     pub fn new(
         data: V,
-        size_bytes: u64,
-        computation_cost_ms: u64,
+        size: crate::ByteSize,
+        computation_cost: std::time::Duration,
         priority: CachePriority,
         now: web_time::Instant,
     ) -> Self {
-        debug_assert!(size_bytes > 0, "cache entries must have a positive size");
+        debug_assert!(!size.is_zero(), "cache entries must have a positive size");
 
         Self {
             data,
-            size_bytes,
+            size,
             created_at: now,
             last_access: now,
             access_count: INITIAL_ACCESS_COUNT,
             access_frequency: INITIAL_ACCESS_FREQUENCY_PER_MINUTE,
-            computation_cost_ms,
+            computation_cost,
             priority,
             tier: CacheTier::Hot,
             access_pattern: std::collections::VecDeque::with_capacity(MAX_ACCESS_PATTERN_HISTORY_CAPACITY),

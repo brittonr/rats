@@ -24,16 +24,46 @@ const DIVERGENCE_REASON: &str =
     "terminal cells and CSS transitions differ visually but share logical state";
 const HASH_HEX_LENGTH: usize = 64;
 
+fn intent(id: &str, effect: &str, target: &str, duration_ms: u32) -> AnimationIntent {
+    AnimationIntent::new(
+        id,
+        effect,
+        target,
+        Duration::from_millis(u64::from(duration_ms)),
+    )
+    .expect("test intent duration is positive")
+}
+
+fn advance(model: &AnimationIntent, elapsed_ms: u32, reduced: bool) -> AnimationProgress {
+    advance_animation(model, Duration::from_millis(u64::from(elapsed_ms)), reduced)
+}
+
+#[test]
+fn duration_and_progress_boundaries_are_typed() {
+    let model = intent(
+        ANIMATION_FADE_IN,
+        EFFECT_FADE,
+        TARGET_COMMAND_ROW,
+        DURATION_MS,
+    )
+    .with_delay(Duration::from_millis(10));
+    assert_eq!(model.duration(), Duration::from_millis(500));
+    assert_eq!(model.delay(), Duration::from_millis(10));
+    assert_eq!(
+        NormalizedAnimationProgress::try_new(10_001),
+        Err(AnimationProgressError { value: 10_001 })
+    );
+}
+
 #[test]
 fn reducer_advances_timeline_from_explicit_elapsed_input() {
-    let intent = AnimationIntent::new(
+    let model = intent(
         ANIMATION_FADE_IN,
         EFFECT_FADE,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     );
-
-    let progress = advance_animation(&intent, HALF_ELAPSED_MS, false);
+    let progress = advance(&model, HALF_ELAPSED_MS, false);
 
     assert!(
         progress.is_valid(),
@@ -41,7 +71,7 @@ fn reducer_advances_timeline_from_explicit_elapsed_input() {
         progress.diagnostics
     );
     assert_eq!(progress.animation_id, ANIMATION_FADE_IN);
-    assert_eq!(progress.progress, EXPECTED_HALF_PROGRESS);
+    assert_eq!(progress.progress.get(), EXPECTED_HALF_PROGRESS);
     assert!(!progress.completed);
     assert_eq!(progress.emitted_effects.len(), 1);
     assert_eq!(progress.emitted_effects[0].effect_family, EFFECT_FADE);
@@ -50,54 +80,54 @@ fn reducer_advances_timeline_from_explicit_elapsed_input() {
 
 #[test]
 fn reducer_applies_named_easing_without_clocks() {
-    let intent = AnimationIntent::new(
+    let model = intent(
         ANIMATION_HIGHLIGHT,
         EFFECT_HIGHLIGHT,
         TARGET_STATUS_BADGE,
         DURATION_MS,
     )
     .with_easing(EASING_QUAD_IN);
-
-    let progress = advance_animation(&intent, HALF_ELAPSED_MS, false);
+    let progress = advance(&model, HALF_ELAPSED_MS, false);
 
     assert!(
         progress.is_valid(),
         "diagnostics: {:?}",
         progress.diagnostics
     );
-    assert_eq!(progress.progress, EXPECTED_QUAD_IN_HALF_PROGRESS);
+    assert_eq!(progress.progress.get(), EXPECTED_QUAD_IN_HALF_PROGRESS);
 }
 
 #[test]
 fn validation_rejects_malformed_animation_inputs() {
-    let duplicate = AnimationIntent::new(
+    let duplicate = intent(
         ANIMATION_FADE_IN,
         EFFECT_FADE,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     );
-    let zero_duration = AnimationIntent::new(
-        ANIMATION_HIGHLIGHT,
-        EFFECT_HIGHLIGHT,
-        TARGET_STATUS_BADGE,
-        ZERO_DURATION_MS,
+    assert_eq!(
+        RawAnimationTiming {
+            duration_ms: ZERO_DURATION_MS,
+            delay_ms: 10,
+        }
+        .validate(),
+        Err(AnimationTimingError::ZeroDuration)
     );
-    let missing_target =
-        AnimationIntent::new(EMPTY_ANIMATION_ID, EFFECT_FADE, EMPTY_TARGET, DURATION_MS);
-    let unknown_easing = AnimationIntent::new(
+    let missing_target = intent(EMPTY_ANIMATION_ID, EFFECT_FADE, EMPTY_TARGET, DURATION_MS);
+    let unknown_easing = intent(
         "animation.bad-easing",
         EFFECT_FADE,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     )
     .with_easing(UNKNOWN_EASING);
-    let unsupported_effect = AnimationIntent::new(
+    let unsupported_effect = intent(
         "animation.unsupported-effect",
         UNKNOWN_EFFECT,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     );
-    let unsupported_playback = AnimationIntent::new(
+    let unsupported_playback = intent(
         "animation.unsupported-playback",
         EFFECT_FADE,
         TARGET_COMMAND_ROW,
@@ -108,7 +138,6 @@ fn validation_rejects_malformed_animation_inputs() {
     let report = validate_animation_intents(&[
         duplicate.clone(),
         duplicate,
-        zero_duration,
         missing_target,
         unknown_easing,
         unsupported_effect,
@@ -120,7 +149,6 @@ fn validation_rejects_malformed_animation_inputs() {
         &report.diagnostics,
         AnimationDiagnosticCode::DuplicateAnimationId,
     );
-    assert_diagnostic(&report.diagnostics, AnimationDiagnosticCode::InvalidTiming);
     assert_diagnostic(
         &report.diagnostics,
         AnimationDiagnosticCode::MissingRequiredField,
@@ -138,14 +166,13 @@ fn validation_rejects_malformed_animation_inputs() {
 
 #[test]
 fn renderer_adapters_preserve_shared_animation_identity() {
-    let intent = AnimationIntent::new(
+    let model = intent(
         ANIMATION_FADE_IN,
         EFFECT_FADE,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     );
-    let progress = advance_animation(&intent, HALF_ELAPSED_MS, false);
-
+    let progress = advance(&model, HALF_ELAPSED_MS, false);
     let subwayrat = project_animation(&progress, AnimationRendererAdapter::SubwayratTachyonFx);
     let meteorite = project_animation(&progress, AnimationRendererAdapter::MeteoriteCss);
 
@@ -171,14 +198,13 @@ fn renderer_adapters_preserve_shared_animation_identity() {
 
 #[test]
 fn renderer_adapters_fail_closed_for_missing_support() {
-    let slide = AnimationIntent::new(
+    let slide = intent(
         ANIMATION_SLIDE,
         EFFECT_SLIDE,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     );
-    let progress = advance_animation(&slide, HALF_ELAPSED_MS, false);
-
+    let progress = advance(&slide, HALF_ELAPSED_MS, false);
     let subwayrat = project_animation(&progress, AnimationRendererAdapter::SubwayratTachyonFx);
     let missing = project_animation(&progress, AnimationRendererAdapter::Missing);
 
@@ -197,14 +223,14 @@ fn renderer_adapters_fail_closed_for_missing_support() {
 
 #[test]
 fn reduced_motion_snap_and_noop_are_deterministic() {
-    let snap = AnimationIntent::new(
+    let snap = intent(
         ANIMATION_FADE_IN,
         EFFECT_FADE,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     )
     .with_reduced_motion(REDUCED_SNAP);
-    let noop = AnimationIntent::new(
+    let noop = intent(
         ANIMATION_HIGHLIGHT,
         EFFECT_HIGHLIGHT,
         TARGET_STATUS_BADGE,
@@ -212,8 +238,8 @@ fn reduced_motion_snap_and_noop_are_deterministic() {
     )
     .with_reduced_motion(REDUCED_NOOP);
 
-    let snapped = advance_animation(&snap, HALF_ELAPSED_MS, true);
-    let nooped = advance_animation(&noop, HALF_ELAPSED_MS, true);
+    let snapped = advance(&snap, HALF_ELAPSED_MS, true);
+    let nooped = advance(&noop, HALF_ELAPSED_MS, true);
 
     assert_eq!(snapped.progress, FULL_PROGRESS);
     assert!(snapped.completed);
@@ -229,29 +255,28 @@ fn reduced_motion_snap_and_noop_are_deterministic() {
 
 #[test]
 fn reduced_motion_shorten_completes_without_renderer_specific_state() {
-    let intent = AnimationIntent::new(
+    let model = intent(
         ANIMATION_FADE_IN,
         EFFECT_FADE,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     )
     .with_reduced_motion(REDUCED_SHORTEN);
+    let progress = advance(&model, HALF_ELAPSED_MS, true);
 
-    let progress = advance_animation(&intent, HALF_ELAPSED_MS, true);
-
-    assert_eq!(progress.progress, EXPECTED_SHORTENED_FULL_PROGRESS);
+    assert_eq!(progress.progress.get(), EXPECTED_SHORTENED_FULL_PROGRESS);
     assert!(progress.completed);
 }
 
 #[test]
 fn projection_evidence_hashes_shared_and_renderer_artifacts() {
-    let intent = AnimationIntent::new(
+    let model = intent(
         ANIMATION_FADE_IN,
         EFFECT_FADE,
         TARGET_COMMAND_ROW,
         DURATION_MS,
     );
-    let progress = advance_animation(&intent, PAST_END_ELAPSED_MS, false);
+    let progress = advance(&model, PAST_END_ELAPSED_MS, false);
     let subwayrat = project_animation(&progress, AnimationRendererAdapter::SubwayratTachyonFx);
     let meteorite = project_animation(&progress, AnimationRendererAdapter::MeteoriteCss);
 

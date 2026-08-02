@@ -15,8 +15,9 @@ pub mod tree;
 
 pub use builder::BuilderError;
 pub use builder::LayoutBuilder;
-pub use constraints::LayoutConstraints;
-pub use constraints::SizeConstraints;
+pub use constraints::{
+    AspectRatio, ConstraintError, LayoutConstraints, LayoutFraction, PixelExtent, SizeConstraints, SizeValue,
+};
 pub use integration::FlexibleLayoutAdapter;
 pub use integration::IntegrationError;
 pub use integration::LegacyZoneState;

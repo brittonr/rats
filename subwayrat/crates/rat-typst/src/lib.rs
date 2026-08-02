@@ -9,13 +9,12 @@ mod export;
 
 pub use export::{
     DEFAULT_CELL_HEIGHT_EM, DEFAULT_CELL_WIDTH_EM, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE_PT,
-    DEFAULT_PAGE_MARGIN_PT, render_to_typst, render_to_typst_with,
+    DEFAULT_PAGE_MARGIN_PT, PositiveTypstPoints, TypstEm, TypstPoints, render_to_typst,
+    render_to_typst_with,
 };
 
 /// Public backend type for capturing ratatui frames into Typst documents.
 pub type TypstBackend = backend::Capture;
-/// Public measurement type used by Typst exporter options.
-pub type ExportDimension = export::Dimension;
 /// Public error type returned by Typst export operations.
 pub type TypstExportError = export::Error;
 /// Public export settings for converting ratatui buffers into Typst.

@@ -27,8 +27,14 @@ mod adapter_core;
 mod arrange_core;
 #[path = "attention/core.rs"]
 mod attention_core;
+#[path = "validated/core.rs"]
+mod boundary_core;
 #[path = "calendar/date.rs"]
 pub mod caldate;
+/// Focused finite and bounded values shared by workspace boundaries.
+pub mod validated_values {
+    pub use crate::boundary_core::*;
+}
 #[path = "docking/drag.rs"]
 mod docking_drag_core;
 #[path = "docking/shell.rs"]

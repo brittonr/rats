@@ -42,8 +42,10 @@ pub(super) struct EvidenceRow {
 }
 
 pub(super) fn projection() -> Projection {
-    let intent = ratcore::animation_parity::AnimationIntent::new(ANIMATION_ID, EFFECT_FADE, TARGET_SCOPE, DURATION_MS);
-    let progress = ratcore::animation_parity::advance_animation(&intent, ELAPSED_MS, false);
+    let intent =
+        ratcore::animation_parity::AnimationIntent::new_ms(ANIMATION_ID, EFFECT_FADE, TARGET_SCOPE, DURATION_MS)
+            .expect("showcase animation duration is positive");
+    let progress = ratcore::animation_parity::advance_animation_ms(&intent, ELAPSED_MS, false);
     let subwayrat = ratcore::animation_parity::project_animation(
         &progress,
         ratcore::animation_parity::AnimationRendererAdapter::SubwayratTachyonFx,
@@ -64,9 +66,11 @@ pub(super) fn projection() -> Projection {
 }
 
 fn reduced_motion_row() -> Row {
-    let intent = ratcore::animation_parity::AnimationIntent::new(ANIMATION_ID, EFFECT_FADE, TARGET_SCOPE, DURATION_MS)
-        .with_reduced_motion(REDUCED_STRATEGY);
-    let progress = ratcore::animation_parity::advance_animation(&intent, REDUCED_ELAPSED_MS, true);
+    let intent =
+        ratcore::animation_parity::AnimationIntent::new_ms(ANIMATION_ID, EFFECT_FADE, TARGET_SCOPE, DURATION_MS)
+            .expect("showcase animation duration is positive")
+            .with_reduced_motion(REDUCED_STRATEGY);
+    let progress = ratcore::animation_parity::advance_animation_ms(&intent, REDUCED_ELAPSED_MS, true);
     let projection = ratcore::animation_parity::project_animation(
         &progress,
         ratcore::animation_parity::AnimationRendererAdapter::MeteoriteCss,
@@ -81,8 +85,8 @@ fn row_from_projection(projection: &ratcore::animation_parity::RendererAnimation
         renderer: projection.renderer.clone(),
         implementation: request.map_or("diagnostic", |request| request.implementation.as_str()).to_string(),
         target_scope: request.map_or(TARGET_SCOPE, |request| request.target_scope.as_str()).to_string(),
-        progress: request.map_or(DEFAULT_PROGRESS, |request| request.progress),
-        style: request.map_or_else(String::new, |request| css_style(request.progress)),
+        progress: request.map_or(DEFAULT_PROGRESS, |request| request.progress.get()),
+        style: request.map_or_else(String::new, |request| css_style(request.progress.get())),
         diagnostics: projection
             .diagnostics
             .iter()

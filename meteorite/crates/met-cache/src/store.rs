@@ -1,11 +1,15 @@
 //! Tiered cache store and mutation shell.
 
+#[path = "store/raw.rs"]
+mod raw;
+pub use raw::{CacheCreationError, RawPutEntry, RawPutEntryError};
+
 /// Value and metadata for inserting into a [`TieredCache`].
 pub struct PutEntry<V> {
     pub key: String,
     pub data: V,
-    pub size_bytes: u64,
-    pub computation_millis: u64,
+    pub size: crate::ByteSize,
+    pub computation_cost: std::time::Duration,
     pub priority: crate::item::CachePriority,
     pub observed_at: web_time::Instant,
 }
@@ -23,20 +27,28 @@ pub struct TieredCache<V: Clone> {
 }
 
 impl<V: Clone> TieredCache<V> {
-    /// Create a cache with the given size budget in mebibytes.
-    pub fn new(initial_size_mb: u32) -> Self {
-        Self {
+    /// Create a cache with an explicit byte-size budget.
+    pub fn new(initial_size: crate::ByteSize) -> Result<Self, CacheCreationError> {
+        if initial_size.bytes() < crate::support::MIN_CACHE_SIZE_BYTES {
+            return Err(CacheCreationError::BudgetTooSmall);
+        }
+        Ok(Self {
             entries: std::collections::HashMap::with_capacity(crate::support::INITIAL_ENTRY_CAPACITY),
             eviction_policy: crate::rules::EvictionPolicy::default(),
-            max_size_bytes: std::sync::atomic::AtomicU64::new(
-                crate::support::mebibytes_to_bytes(initial_size_mb).max(crate::support::MIN_CACHE_SIZE_BYTES),
-            ),
+            max_size_bytes: std::sync::atomic::AtomicU64::new(initial_size.bytes()),
             current_size_bytes: std::sync::atomic::AtomicU64::new(0),
             stats: crate::counters::CacheStatistics::new(),
             access_predictor: crate::forecast::AccessPredictor::new(),
             tier_thresholds: crate::rules::TierThresholds::default(),
             pressure_fn: None,
-        }
+        })
+    }
+
+    /// Create a cache from a compatibility budget in mebibytes.
+    pub fn new_mib(initial_size_mib: u32) -> Result<Self, CacheCreationError> {
+        let size =
+            crate::ByteSize::from_mib(u64::from(initial_size_mib)).map_err(|_| CacheCreationError::BudgetOverflow)?;
+        Self::new(size)
     }
 
     /// Set a custom eviction policy.
@@ -71,7 +83,7 @@ impl<V: Clone> TieredCache<V> {
                 }
                 entry.tier = new_tier;
             }
-            (Some(entry.get_data()), entry.computation_cost_ms)
+            (Some(entry.get_data()), entry.computation_cost)
         } else {
             self.stats.record_miss();
             return None;
@@ -98,23 +110,23 @@ impl<V: Clone> TieredCache<V> {
 
         let record = crate::item::CacheEntry::new(
             request.data,
-            request.size_bytes,
-            request.computation_millis,
+            request.size,
+            request.computation_cost,
             request.priority,
             request.observed_at,
         );
         let previous = self.entries.insert(request.key, record);
         if let Some(previous) = previous {
-            self.current_size_bytes.fetch_sub(previous.size_bytes, std::sync::atomic::Ordering::Relaxed);
+            self.current_size_bytes.fetch_sub(previous.size.bytes(), std::sync::atomic::Ordering::Relaxed);
         }
-        self.current_size_bytes.fetch_add(request.size_bytes, std::sync::atomic::Ordering::Relaxed);
+        self.current_size_bytes.fetch_add(request.size.bytes(), std::sync::atomic::Ordering::Relaxed);
 
         debug_assert!(
             self.entries.len() <= crate::support::MAX_CACHE_ENTRY_CAPACITY,
             "entry count still within bounds"
         );
         debug_assert_eq!(
-            self.current_size_bytes(),
+            self.current_size().bytes(),
             crate::support::entry_size_sum(&self.entries),
             "size counter matches entries"
         );
@@ -129,16 +141,18 @@ impl<V: Clone> TieredCache<V> {
         let misses = self.stats.total_misses.load(std::sync::atomic::Ordering::Relaxed);
         let stats = crate::counters::CacheStats {
             total_entries: crate::support::entry_count_u32(self.entries.len()),
-            total_size_bytes: self.current_size_bytes.load(std::sync::atomic::Ordering::Relaxed),
-            max_size_bytes: self.max_size_bytes.load(std::sync::atomic::Ordering::Relaxed),
+            total_size: crate::ByteSize::from_bytes(self.current_size_bytes.load(std::sync::atomic::Ordering::Relaxed)),
+            max_size: crate::ByteSize::from_bytes(self.max_size_bytes.load(std::sync::atomic::Ordering::Relaxed)),
             hit_rate: crate::counters::hit_rate(crate::counters::AccessTotals { hits, misses }),
             total_hits: hits,
             total_misses: misses,
             total_evictions: self.stats.total_evictions.load(std::sync::atomic::Ordering::Relaxed),
-            time_saved_ms: self.stats.time_saved_ms.load(std::sync::atomic::Ordering::Relaxed),
+            time_saved: std::time::Duration::from_millis(
+                self.stats.time_saved_ms.load(std::sync::atomic::Ordering::Relaxed),
+            ),
             tier_distribution: crate::support::tier_distribution(&self.entries),
             average_compute_millis: crate::support::average_compute_millis(&self.entries),
-            memory_efficiency: crate::support::memory_efficiency(&self.entries, self.current_size_bytes()),
+            memory_efficiency: crate::support::memory_efficiency(&self.entries, self.current_size().bytes()),
         };
 
         debug_assert!((0.0..=1.0).contains(&stats.hit_rate), "hit rate should be normalized");
@@ -176,14 +190,14 @@ impl<V: Clone> TieredCache<V> {
         self.entries.is_empty()
     }
 
-    /// Current total size in bytes.
-    pub fn current_size_bytes(&self) -> u64 {
-        self.current_size_bytes.load(std::sync::atomic::Ordering::Relaxed)
+    /// Current total cache size.
+    pub fn current_size(&self) -> crate::ByteSize {
+        crate::ByteSize::from_bytes(self.current_size_bytes.load(std::sync::atomic::Ordering::Relaxed))
     }
 
-    /// Maximum size budget in bytes.
-    pub fn max_size_bytes(&self) -> u64 {
-        self.max_size_bytes.load(std::sync::atomic::Ordering::Relaxed)
+    /// Maximum cache budget.
+    pub fn max_size(&self) -> crate::ByteSize {
+        crate::ByteSize::from_bytes(self.max_size_bytes.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     /// Direct entry access for tests and introspection.
@@ -192,12 +206,12 @@ impl<V: Clone> TieredCache<V> {
     }
 
     fn additional_bytes_needed(&self, request: &PutEntry<V>) -> u64 {
-        let existing_size_bytes = self.entries.get(&request.key).map_or(0, |entry| entry.size_bytes);
-        request.size_bytes.saturating_sub(existing_size_bytes)
+        let existing_size_bytes = self.entries.get(&request.key).map_or(0, |entry| entry.size.bytes());
+        request.size.bytes().saturating_sub(existing_size_bytes)
     }
 
     fn evict_if_needed(&mut self, needed_bytes: u64, now: web_time::Instant) -> Result<(), String> {
-        debug_assert!(self.max_size_bytes() >= crate::support::MIN_CACHE_SIZE_BYTES, "max_size_bytes below minimum");
+        debug_assert!(self.max_size().bytes() >= crate::support::MIN_CACHE_SIZE_BYTES, "max_size_bytes below minimum");
 
         let max_size_bytes = self.max_size_bytes.load(std::sync::atomic::Ordering::Relaxed);
         let current_size_bytes = self.current_size_bytes.load(std::sync::atomic::Ordering::Relaxed);
@@ -212,7 +226,7 @@ impl<V: Clone> TieredCache<V> {
                 candidates.push((
                     key.clone(),
                     crate::rules::calculate_eviction_score(&self.eviction_policy, entry, now),
-                    entry.size_bytes,
+                    entry.size.bytes(),
                 ));
             }
         }
@@ -233,7 +247,7 @@ impl<V: Clone> TieredCache<V> {
 
         debug_assert!(self.entries.len() <= initial_entries, "entry count should not increase during eviction");
         debug_assert!(
-            freed_bytes == 0 || self.current_size_bytes() < current_size_bytes,
+            freed_bytes == 0 || self.current_size().bytes() < current_size_bytes,
             "size should decrease if entries were freed"
         );
         if freed_bytes < needed_bytes {
@@ -247,7 +261,7 @@ impl<V: Clone> TieredCache<V> {
         debug_assert!(self.entries.len() <= crate::support::MAX_CACHE_ENTRY_CAPACITY, "entries count exceeds maximum");
 
         let initial_count = self.entries.len();
-        let initial_size = self.current_size_bytes();
+        let initial_size = self.current_size().bytes();
         let oldest_key = self.entries.iter().min_by_key(|(_, entry)| entry.last_access).map(|(key, _)| key.clone());
         let Some(key) = oldest_key else {
             debug_assert!(self.entries.is_empty(), "if no oldest key found, cache should be empty");
@@ -257,16 +271,16 @@ impl<V: Clone> TieredCache<V> {
             return Err("Failed to remove oldest entry".to_string());
         };
 
-        self.current_size_bytes.fetch_sub(entry.size_bytes, std::sync::atomic::Ordering::Relaxed);
+        self.current_size_bytes.fetch_sub(entry.size.bytes(), std::sync::atomic::Ordering::Relaxed);
         self.stats.record_eviction();
         debug_assert!(self.entries.len() < initial_count, "entry count should decrease");
-        debug_assert!(self.current_size_bytes() < initial_size, "size should decrease");
+        debug_assert!(self.current_size().bytes() < initial_size, "size should decrease");
         Ok(())
     }
 
     fn adapt_cache_size(&mut self) {
         debug_assert!(
-            self.max_size_bytes() >= crate::support::MIN_CACHE_SIZE_BYTES,
+            self.max_size().bytes() >= crate::support::MIN_CACHE_SIZE_BYTES,
             "max size below minimum cache size"
         );
 
@@ -276,7 +290,7 @@ impl<V: Clone> TieredCache<V> {
         let new_max = crate::support::adjusted_max_size_bytes(current_max, pressure);
         self.max_size_bytes.store(new_max, std::sync::atomic::Ordering::Relaxed);
         debug_assert!(
-            self.max_size_bytes() >= crate::support::MIN_CACHE_SIZE_BYTES,
+            self.max_size().bytes() >= crate::support::MIN_CACHE_SIZE_BYTES,
             "new max size still above minimum"
         );
     }

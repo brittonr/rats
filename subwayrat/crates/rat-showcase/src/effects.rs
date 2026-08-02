@@ -29,13 +29,14 @@ pub(crate) struct TerminalEffectFrame {
 }
 
 pub(crate) fn terminal_effect_demo_frames() -> Vec<TerminalEffectFrame> {
-    let intent = ratcore::animation_parity::AnimationIntent::new(
+    let intent = ratcore::animation_parity::AnimationIntent::new_ms(
         ANIMATION_EFFECT_ID,
         EFFECT_FADE,
         TARGET_SCOPE,
         DEMO_DURATION_MS,
-    );
-    let progress = ratcore::animation_parity::advance_animation(&intent, DEMO_ELAPSED_MS, false);
+    )
+    .expect("showcase animation duration is positive");
+    let progress = ratcore::animation_parity::advance_animation_ms(&intent, DEMO_ELAPSED_MS, false);
     let projection = ratcore::animation_parity::project_animation(
         &progress,
         ratcore::animation_parity::AnimationRendererAdapter::SubwayratTachyonFx,
@@ -48,7 +49,7 @@ pub(crate) fn terminal_effect_demo_frames() -> Vec<TerminalEffectFrame> {
             renderer: request.renderer.clone(),
             implementation: request.implementation.clone(),
             target_scope: request.target_scope.clone(),
-            progress: request.progress,
+            progress: request.progress.get(),
             tachyonfx_alpha: tachyonfx_alpha_label(DEMO_DURATION_MS, DEMO_ELAPSED_MS),
             feature_policy: selected_tachyonfx_features(),
             diagnostics: projection
@@ -62,13 +63,14 @@ pub(crate) fn terminal_effect_demo_frames() -> Vec<TerminalEffectFrame> {
 
 #[cfg(test)]
 pub(crate) fn unsupported_terminal_effect_diagnostics() -> Vec<String> {
-    let intent = ratcore::animation_parity::AnimationIntent::new(
+    let intent = ratcore::animation_parity::AnimationIntent::new_ms(
         UNSUPPORTED_EFFECT_ID,
         EFFECT_SLIDE,
         TARGET_SCOPE,
         DEMO_DURATION_MS,
-    );
-    let progress = ratcore::animation_parity::advance_animation(&intent, DEMO_ELAPSED_MS, false);
+    )
+    .expect("showcase animation duration is positive");
+    let progress = ratcore::animation_parity::advance_animation_ms(&intent, DEMO_ELAPSED_MS, false);
     let projection = ratcore::animation_parity::project_animation(
         &progress,
         ratcore::animation_parity::AnimationRendererAdapter::SubwayratTachyonFx,
@@ -140,14 +142,15 @@ mod tests {
 
     #[test]
     fn meteorite_projection_is_not_implemented_by_tachyonfx() {
-        let intent = ratcore::animation_parity::AnimationIntent::new(
+        let intent = ratcore::animation_parity::AnimationIntent::new_ms(
             ANIMATION_EFFECT_ID,
             EFFECT_FADE,
             TARGET_SCOPE,
             DEMO_DURATION_MS,
-        );
+        )
+        .expect("showcase animation duration is positive");
         let progress =
-            ratcore::animation_parity::advance_animation(&intent, DEMO_ELAPSED_MS, false);
+            ratcore::animation_parity::advance_animation_ms(&intent, DEMO_ELAPSED_MS, false);
         let projection = ratcore::animation_parity::project_animation(
             &progress,
             ratcore::animation_parity::AnimationRendererAdapter::MeteoriteCss,

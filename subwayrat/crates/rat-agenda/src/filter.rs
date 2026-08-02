@@ -79,7 +79,7 @@ mod tests {
             status: status.map(|s| s.into()),
             priority,
             tags: tags.iter().map(|s| s.to_string()).collect(),
-            scheduled: Some(Date::new(2026, 3, 15)),
+            scheduled: Some(Date::new(2026, 3, 15).unwrap()),
             deadline: None,
             time_start: None,
             time_end: None,

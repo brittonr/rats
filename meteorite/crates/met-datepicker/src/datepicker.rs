@@ -23,26 +23,26 @@ pub struct DatePickerProps {
 
 #[component]
 pub fn DatePicker(props: DatePickerProps) -> Element {
-    let today = props.today.unwrap_or(CalDate::new(2026, 4, 1));
+    let today = props.today.unwrap_or_else(|| CalDate::new(2026, 4, 1).expect("fallback date is valid"));
     let initial = props.value.unwrap_or(today);
 
-    let mut display_year = use_signal(|| initial.year);
-    let mut display_month = use_signal(|| initial.month);
+    let mut display_year = use_signal(|| initial.year());
+    let mut display_month = use_signal(|| initial.month());
 
     // Sync display month when value changes externally.
     use_effect({
         let val = props.value;
         move || {
             if let Some(v) = val {
-                display_year.set(v.year);
-                display_month.set(v.month);
+                display_year.set(v.year());
+                display_month.set(v.month());
             }
         }
     });
 
     let dy = *display_year.read();
     let dm = *display_month.read();
-    let first_of_month = CalDate::new(dy, dm, 1);
+    let first_of_month = CalDate::new(dy, dm, 1).expect("display month is derived from a validated date");
     let days_in_month = first_of_month.days_in_month();
     let start_weekday = first_of_month.weekday(); // 0=Mon
 
@@ -57,9 +57,11 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                 button {
                     class: "met-datepicker-nav",
                     onclick: move |_| {
-                        let prev = CalDate::new(dy, dm, 1).prev_month();
-                        display_year.set(prev.year);
-                        display_month.set(prev.month);
+                        let prev = CalDate::new(dy, dm, 1)
+                            .expect("display month is valid")
+                            .prev_month();
+                        display_year.set(prev.year());
+                        display_month.set(prev.month());
                     },
                     "◂"
                 }
@@ -67,9 +69,11 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                 button {
                     class: "met-datepicker-nav",
                     onclick: move |_| {
-                        let next = CalDate::new(dy, dm, 1).next_month();
-                        display_year.set(next.year);
-                        display_month.set(next.month);
+                        let next = CalDate::new(dy, dm, 1)
+                            .expect("display month is valid")
+                            .next_month();
+                        display_year.set(next.year());
+                        display_month.set(next.month());
                     },
                     "▸"
                 }
@@ -89,7 +93,8 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                 // Day cells
                 for d in 1..=days_in_month {
                     {
-                        let date = CalDate::new(dy, dm, d);
+                        let date = CalDate::new(dy, dm, d)
+                            .expect("calendar iterates only valid month days");
                         let is_selected = props.value == Some(date);
                         let is_today = date == today;
                         let is_weekend = date.weekday() >= 5;

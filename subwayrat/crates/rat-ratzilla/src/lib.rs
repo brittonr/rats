@@ -401,8 +401,13 @@ fn render_progress(frame: &mut Frame<'_>, area: Rect) {
     let block = Block::new().borders(Borders::ALL).title(WIDGET_PROGRESS);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    ProgressBar::new(PROGRESS_VALUE)
-        .with_time_labels(PROGRESS_ELAPSED_SECONDS, PROGRESS_TOTAL_SECONDS)
+    let progress = ratcore::validated_values::UnitInterval::try_new(PROGRESS_VALUE)
+        .expect("ratzilla fixture progress is normalized");
+    ProgressBar::new(progress)
+        .with_time_labels(
+            std::time::Duration::from_secs(PROGRESS_ELAPSED_SECONDS),
+            std::time::Duration::from_secs(PROGRESS_TOTAL_SECONDS),
+        )
         .with_percentage(true)
         .render(frame, inner);
 }

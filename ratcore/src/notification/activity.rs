@@ -12,6 +12,27 @@ const DEFAULT_GROUP: &str = "default";
 #[cfg(test)]
 const ZERO_UNREAD: usize = 0;
 
+/// Ordered instant on the caller-owned notification timeline.
+///
+/// The scalar has no implied epoch or wall-clock unit. Applications must use
+/// one consistent timeline for creation, update, expiry, and explicit `now`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NotificationTime(u64);
+
+impl NotificationTime {
+    /// Creates a timeline instant from the caller's documented tick scale.
+    #[must_use]
+    pub const fn from_timeline_tick(value: u64) -> Self {
+        Self(value)
+    }
+
+    /// Returns the caller-owned timeline tick.
+    #[must_use]
+    pub const fn timeline_tick(self) -> u64 {
+        self.0
+    }
+}
+
 semantic_string_id! {
     /// Stable notification identifier.
     ///
@@ -126,10 +147,10 @@ pub struct NotificationRecord {
     pub unread: bool,
     /// Grouping key.
     pub group_key: Option<String>,
-    /// Caller-supplied creation timestamp.
-    pub created_at: u64,
-    /// Caller-supplied expiry timestamp.
-    pub expires_at: Option<u64>,
+    /// Caller-supplied creation time.
+    pub created_at: NotificationTime,
+    /// Caller-supplied expiry time on the same timeline.
+    pub expires_at: Option<NotificationTime>,
     /// Notification actions.
     pub actions: Vec<NotificationAction>,
 }
@@ -141,7 +162,7 @@ impl NotificationRecord {
         id: impl Into<NotificationId>,
         title: impl Into<String>,
         severity: NotificationSeverity,
-        created_at: u64,
+        created_at: NotificationTime,
     ) -> Self {
         Self {
             id: id.into(),
@@ -193,11 +214,33 @@ impl NotificationRecord {
         self
     }
 
-    /// Sets expiry timestamp.
+    /// Sets expiry time on the caller-owned timeline.
     #[must_use]
-    pub const fn with_expires_at(mut self, expires_at: u64) -> Self {
+    pub const fn with_expires_at(mut self, expires_at: NotificationTime) -> Self {
         self.expires_at = Some(expires_at);
         self
+    }
+
+    /// Creates a notification from a compatibility raw timeline tick.
+    #[must_use]
+    pub fn new_at_timeline_tick(
+        id: impl Into<NotificationId>,
+        title: impl Into<String>,
+        severity: NotificationSeverity,
+        created_at: u64,
+    ) -> Self {
+        Self::new(
+            id,
+            title,
+            severity,
+            NotificationTime::from_timeline_tick(created_at),
+        )
+    }
+
+    /// Sets expiry from a compatibility raw timeline tick.
+    #[must_use]
+    pub const fn with_expires_at_timeline_tick(self, expires_at: u64) -> Self {
+        self.with_expires_at(NotificationTime::from_timeline_tick(expires_at))
     }
 
     /// Sets actions.
@@ -234,10 +277,10 @@ pub struct ActivityRecord {
     pub source: String,
     /// Status.
     pub status: ActivityStatus,
-    /// Optional progress percent supplied by caller.
-    pub progress_percent: Option<u8>,
-    /// Caller-supplied timestamp.
-    pub updated_at: u64,
+    /// Optional validated progress supplied by caller.
+    pub progress: Option<crate::validated_values::Percent>,
+    /// Caller-supplied update time.
+    pub updated_at: NotificationTime,
 }
 
 impl ActivityRecord {
@@ -247,14 +290,14 @@ impl ActivityRecord {
         id: impl Into<ActivityId>,
         title: impl Into<String>,
         status: ActivityStatus,
-        updated_at: u64,
+        updated_at: NotificationTime,
     ) -> Self {
         Self {
             id: id.into(),
             title: title.into(),
             source: DEFAULT_GROUP.to_string(),
             status,
-            progress_percent: None,
+            progress: None,
             updated_at,
         }
     }
@@ -266,11 +309,36 @@ impl ActivityRecord {
         self
     }
 
-    /// Sets progress percent.
+    /// Sets validated activity progress.
     #[must_use]
-    pub const fn with_progress(mut self, progress_percent: u8) -> Self {
-        self.progress_percent = Some(progress_percent);
+    pub const fn with_progress(mut self, progress: crate::validated_values::Percent) -> Self {
+        self.progress = Some(progress);
         self
+    }
+
+    /// Creates an activity from a compatibility raw timeline tick.
+    #[must_use]
+    pub fn new_at_timeline_tick(
+        id: impl Into<ActivityId>,
+        title: impl Into<String>,
+        status: ActivityStatus,
+        updated_at: u64,
+    ) -> Self {
+        Self::new(
+            id,
+            title,
+            status,
+            NotificationTime::from_timeline_tick(updated_at),
+        )
+    }
+
+    /// Validates and sets a compatibility percentage atomically.
+    pub fn try_with_progress_percent(
+        self,
+        progress_percent: u8,
+    ) -> Result<Self, crate::validated_values::ValueError> {
+        crate::validated_values::Percent::try_new(progress_percent)
+            .map(|progress| self.with_progress(progress))
     }
 }
 
@@ -398,8 +466,8 @@ pub struct ActivityTrayRowProjection {
     pub source: String,
     /// Status.
     pub status: ActivityStatus,
-    /// Optional progress percent.
-    pub progress_percent: Option<u8>,
+    /// Optional validated progress.
+    pub progress: Option<crate::validated_values::Percent>,
 }
 
 /// Status badge projection.
@@ -505,7 +573,7 @@ pub struct NotificationCommandOutcome {
 #[must_use]
 pub fn project_notification_surfaces(
     state: &NotificationActivityState,
-    now: u64,
+    now: NotificationTime,
 ) -> NotificationSurfaceProjections {
     let mut diagnostics = validate_state(state, now);
     let toast_stack = state
@@ -578,7 +646,7 @@ pub fn apply_notification_command(
 pub fn project_notification_renderer(
     renderer: NotificationRenderer,
     state: &NotificationActivityState,
-    now: u64,
+    now: NotificationTime,
 ) -> NotificationRendererProjection {
     NotificationRendererProjection {
         renderer,
@@ -586,7 +654,10 @@ pub fn project_notification_renderer(
     }
 }
 
-fn validate_state(state: &NotificationActivityState, now: u64) -> Vec<NotificationDiagnostic> {
+fn validate_state(
+    state: &NotificationActivityState,
+    now: NotificationTime,
+) -> Vec<NotificationDiagnostic> {
     let mut diagnostics = Vec::new();
     diagnostics.extend(duplicate_notification_diagnostics(&state.notifications));
     diagnostics.extend(duplicate_activity_diagnostics(&state.activities));
@@ -637,7 +708,7 @@ fn duplicate_activity_diagnostics(activities: &[ActivityRecord]) -> Vec<Notifica
 
 fn validate_notification(
     notification: &NotificationRecord,
-    now: u64,
+    now: NotificationTime,
     diagnostics: &mut Vec<NotificationDiagnostic>,
 ) {
     if notification.title.trim() == EMPTY_TEXT {
@@ -701,13 +772,13 @@ fn validate_activity(activity: &ActivityRecord, diagnostics: &mut Vec<Notificati
     }
 }
 
-fn is_expired(notification: &NotificationRecord, now: u64) -> bool {
+fn is_expired(notification: &NotificationRecord, now: NotificationTime) -> bool {
     notification
         .expires_at
         .is_some_and(|expires_at| expires_at <= now)
 }
 
-fn is_toast_visible(notification: &NotificationRecord, now: u64) -> bool {
+fn is_toast_visible(notification: &NotificationRecord, now: NotificationTime) -> bool {
     notification.lifecycle == NotificationLifecycle::Active && !is_expired(notification, now)
 }
 
@@ -752,11 +823,14 @@ fn activity_projection(activity: &ActivityRecord) -> ActivityTrayRowProjection {
         title: activity.title.clone(),
         source: activity.source.clone(),
         status: activity.status.clone(),
-        progress_percent: activity.progress_percent,
+        progress: activity.progress,
     }
 }
 
-fn status_badge_projection(state: &NotificationActivityState, now: u64) -> StatusBadgeProjection {
+fn status_badge_projection(
+    state: &NotificationActivityState,
+    now: NotificationTime,
+) -> StatusBadgeProjection {
     let unread_count = state
         .notifications
         .iter()
@@ -949,10 +1023,14 @@ fn stale_command(
 mod tests {
     use super::*;
 
-    const CREATED_AT: u64 = 10;
-    const NOW: u64 = 20;
-    const EXPIRED_AT: u64 = 15;
-    const PROGRESS_HALF: u8 = 50;
+    const CREATED_AT: NotificationTime = NotificationTime::from_timeline_tick(10);
+    const NOW: NotificationTime = NotificationTime::from_timeline_tick(20);
+    const EXPIRED_AT: NotificationTime = NotificationTime::from_timeline_tick(15);
+    const PROGRESS_HALF: crate::validated_values::Percent =
+        match crate::validated_values::Percent::try_new(50) {
+            Ok(progress) => progress,
+            Err(_) => panic!("test percentage is valid"),
+        };
 
     fn valid_notification() -> NotificationRecord {
         NotificationRecord::new(
@@ -987,10 +1065,7 @@ mod tests {
 
         assert_eq!(surfaces.toast_stack[0].notification_id, "build.failed");
         assert_eq!(surfaces.inbox_rows[0].group_key, "build");
-        assert_eq!(
-            surfaces.activity_tray[0].progress_percent,
-            Some(PROGRESS_HALF)
-        );
+        assert_eq!(surfaces.activity_tray[0].progress, Some(PROGRESS_HALF));
         assert_eq!(surfaces.status_badge.unread_count, 1);
         assert!(surfaces.status_badge.has_error);
         assert_eq!(surfaces.action_targets[0].action_id, "open.log");
@@ -1123,6 +1198,21 @@ mod tests {
         ));
         assert_eq!(state, stale.state);
         assert_eq!(state, disabled.state);
+    }
+
+    #[test]
+    fn timeline_and_progress_boundaries_are_explicit() {
+        assert_eq!(CREATED_AT.timeline_tick(), 10);
+        assert!(
+            ActivityRecord::new_at_timeline_tick(
+                "invalid-progress",
+                "Invalid",
+                ActivityStatus::Running,
+                10,
+            )
+            .try_with_progress_percent(101)
+            .is_err()
+        );
     }
 
     #[test]

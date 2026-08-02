@@ -17,10 +17,12 @@
 //! # Example
 //!
 //! ```
-//! use met_cache::{CachePriority, PutEntry, TieredCache};
+//! use met_cache::{ByteSize, CachePriority, PutEntry, TieredCache};
+//! use std::time::Duration;
 //! use web_time::Instant;
 //!
-//! let mut cache: TieredCache<Vec<u8>> = TieredCache::new(100); // 100 MiB
+//! let mut cache: TieredCache<Vec<u8>> =
+//!     TieredCache::new(ByteSize::from_mib(100).unwrap()).unwrap();
 //!
 //! let data = vec![1u8, 2, 3, 4];
 //! let now = Instant::now();
@@ -28,8 +30,8 @@
 //! cache.put(PutEntry {
 //!     key: "key1".into(),
 //!     data,
-//!     size_bytes: 4,
-//!     computation_millis: 50,
+//!     size: ByteSize::from_bytes(4),
+//!     computation_cost: Duration::from_millis(50),
 //!     priority: CachePriority::Normal,
 //!     observed_at: now,
 //! }).unwrap();
@@ -47,9 +49,10 @@
 //! Wire in memory pressure feedback to let the cache resize itself:
 //!
 //! ```
-//! use met_cache::{MemoryPressure, TieredCache};
+//! use met_cache::{ByteSize, MemoryPressure, TieredCache};
 //!
-//! let mut cache: TieredCache<String> = TieredCache::new(100);
+//! let mut cache: TieredCache<String> =
+//!     TieredCache::new(ByteSize::from_mib(100).unwrap()).unwrap();
 //! cache.set_pressure_fn(|| {
 //!     // Your system memory check here
 //!     Some(MemoryPressure::Low)
@@ -62,10 +65,10 @@ mod item;
 mod rules;
 mod store;
 mod support;
+mod value;
 
 pub mod cache {
-    pub use crate::store::PutEntry;
-    pub use crate::store::TieredCache;
+    pub use crate::store::{CacheCreationError, PutEntry, RawPutEntry, RawPutEntryError, TieredCache};
     pub use crate::support::MAX_CACHE_ENTRIES;
 }
 
@@ -94,8 +97,7 @@ pub mod statistics {
 }
 
 pub use cache::MAX_CACHE_ENTRIES;
-pub use cache::PutEntry;
-pub use cache::TieredCache;
+pub use cache::{CacheCreationError, PutEntry, RawPutEntry, RawPutEntryError, TieredCache};
 pub use entry::CacheEntry;
 pub use entry::CachePriority;
 pub use entry::CacheTier;
@@ -108,6 +110,7 @@ pub use predictor::MAX_PREDICTOR_PATTERNS;
 pub use predictor::MAX_TRANSITIONS_PER_KEY;
 pub use statistics::CacheStatistics;
 pub use statistics::CacheStats;
+pub use value::{ByteSize, ByteSizeError};
 
 /// Memory pressure levels for adaptive cache sizing.
 ///

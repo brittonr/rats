@@ -118,14 +118,15 @@ pub fn calculate_eviction_score<V: Clone>(
     now: web_time::Instant,
 ) -> f64 {
     debug_assert!(policy.is_normalized(), "eviction policy weights should be normalized");
-    debug_assert!(entry.size_bytes > 0, "entry size should be positive");
+    debug_assert!(!entry.size.is_zero(), "entry size should be positive");
 
     let age_seconds = now.duration_since(entry.last_access).as_secs() as f64;
     let recency_score = EXPECTED_WEIGHT_SUM / (EXPECTED_WEIGHT_SUM + age_seconds / SECONDS_PER_HOUR);
     let frequency_score = (entry.access_frequency / FREQUENCY_SCORE_LIMIT_PER_MINUTE).min(EXPECTED_WEIGHT_SUM);
-    let compute_score = (entry.computation_cost_ms as f64 / COMPUTE_SCORE_LIMIT_MILLIS).min(EXPECTED_WEIGHT_SUM);
+    let compute_score =
+        (entry.computation_cost.as_secs_f64() * 1_000.0 / COMPUTE_SCORE_LIMIT_MILLIS).min(EXPECTED_WEIGHT_SUM);
     let byte_fraction =
-        (entry.size_bytes as f64 / (SIZE_SCORE_LIMIT_MEBIBYTES * BYTES_PER_MEBIBYTE_F64)).min(EXPECTED_WEIGHT_SUM);
+        (entry.size.bytes() as f64 / (SIZE_SCORE_LIMIT_MEBIBYTES * BYTES_PER_MEBIBYTE_F64)).min(EXPECTED_WEIGHT_SUM);
     let byte_score_factor = EXPECTED_WEIGHT_SUM - byte_fraction;
 
     let base_score = policy.recency_weight * recency_score
