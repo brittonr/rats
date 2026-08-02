@@ -3,6 +3,7 @@
 
 mod grid;
 mod schema;
+pub mod virtualization;
 
 pub mod column {
     pub use super::schema::Column;

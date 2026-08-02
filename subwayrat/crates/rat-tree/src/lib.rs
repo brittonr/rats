@@ -36,6 +36,7 @@ pub mod navigation;
 pub mod render;
 pub mod state;
 pub mod style;
+pub mod virtualization;
 
 pub use keymap::{TreeAction, default_keymap, parse_tree_action};
 pub use model::{NodeId, SimpleTree, TreeData, VisibleRow, compute_visible_rows};

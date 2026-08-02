@@ -1,4 +1,5 @@
 mod render;
+pub mod virtualization;
 
 #[cfg(test)]
 mod tests;

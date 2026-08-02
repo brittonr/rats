@@ -137,6 +137,31 @@ fn tui_and_web_adapter_projection_share_logic() {
 }
 
 #[test]
+fn uniform_viewport_compatibility_receipt_is_stable() {
+    let empty = ViewportState::new(EMPTY_COUNT, VIEWPORT_SMALL).unwrap();
+    let single = ViewportState::new(SINGLE_COUNT, VIEWPORT_SMALL).unwrap();
+    let normal = ViewportState::new(NORMAL_COUNT, VIEWPORT_SMALL).unwrap();
+    let paged = normal.clone().move_cursor(Movement::PageDown);
+    let canonical = format!(
+        "empty={}:{}\nsingle={}:{}\nnormal={}:{}\npaged={}:{}:cursor={}\n",
+        empty.visible_range().start,
+        empty.visible_range().end,
+        single.visible_range().start,
+        single.visible_range().end,
+        normal.visible_range().start,
+        normal.visible_range().end,
+        paged.visible_range().start,
+        paged.visible_range().end,
+        paged.cursor(),
+    );
+    assert_eq!(canonical.lines().count(), 4);
+    assert_eq!(
+        crate::interaction_replay::blake3_hex(canonical.as_bytes()),
+        "10af8f9a08e0a4edbb0e02594f60fd1974ff488091cace4a6b06439ff854a28f"
+    );
+}
+
+#[test]
 fn zero_sized_adapter_input_is_rejected() {
     let result = project_viewport(ViewportAdapterInput {
         renderer: RendererKind::Tui,

@@ -8,3 +8,4 @@ description = "Data table component for Dioxus with sorting, filtering, and pagi
 [dependencies]
 dioxus = { workspace = true }
 met-core = { workspace = true }
+ratcore = { workspace = true }

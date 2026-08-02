@@ -41,6 +41,8 @@ Before this change:
 
 For `r[accessibility_semantics.tree]`, `SemanticSnapshot` contains generation, declared surfaces/root nodes, ordered parent links, stable `SemanticNodeId`, role/name/description, accepted state, value, collection metadata, relationships, typed action-registry targets, announcement metadata, and explicit `FocusNodeId` links. Non-focusable headings and descriptions are first-class nodes. Domain selection, expansion, values, and enablement remain feature-owned accepted state.
 
+Virtualized table/tree adapters preserve level, position, set size, selection, expansion, and disabled facts separately from visual materialization as documented in `docs/virtualized-collections.md`. Meteorite's current all-row tree pilot can expose full semantic metadata while requesting a smaller visual window. Subwayrat records reasoned materialized-only semantics because terminal output has no native offscreen semantic collection. Neither projection promotes browser/screen-reader or terminal-native runtime status.
+
 ## Validation, updates, and actions
 
 `r[accessibility_semantics.validation]` rejects empty/duplicate identities, missing or invalid roots/surfaces/parents/relations, parent and relation cycles, duplicate sibling order, missing names, malformed values/collections/announcements, incompatible states/actions, empty action targets, duplicate focus links, missing focus nodes, and incompatible focus roles. Diagnostics sort by stable code and subject. `SemanticTree::replace` preserves the previous complete snapshot on every rejection.

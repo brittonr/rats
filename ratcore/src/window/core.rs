@@ -175,8 +175,10 @@ pub enum ViewportError {
 
 mod bridge;
 mod model;
+mod virtualization;
 pub use bridge::{ViewportAdapterInput, ViewportAdapterProjection, project_viewport};
 pub use model::{ViewportParts, ViewportState};
+pub use virtualization::*;
 
 #[cfg(test)]
 #[path = "tests.rs"]

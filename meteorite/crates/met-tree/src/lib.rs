@@ -24,6 +24,7 @@
 
 pub mod model;
 pub mod tree;
+pub mod virtualization;
 
 pub use model::TreeItem;
 pub use tree::Tree;

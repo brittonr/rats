@@ -36,7 +36,28 @@ impl TreeState {
 
     /// Recompute the cached visible rows from the data and expand state.
     pub fn recompute(&mut self, data: &dyn TreeData) {
-        self.visible_rows = compute_visible_rows(data, &self.expanded);
+        let previous_rows = std::mem::take(&mut self.visible_rows);
+        let active = previous_rows.get(self.cursor).map(|row| row.node_id);
+        let candidate_rows = compute_visible_rows(data, &self.expanded);
+        let repaired = crate::virtualization::repair_tree_active(
+            &previous_rows,
+            &candidate_rows,
+            active,
+            &BTreeSet::new(),
+        )
+        .ok()
+        .flatten();
+        self.visible_rows = candidate_rows;
+        if let Some(active) = repaired
+            && let Some(index) = self
+                .visible_rows
+                .iter()
+                .position(|row| row.node_id == active)
+        {
+            self.cursor = index;
+        } else {
+            self.clamp_cursor();
+        }
     }
 
     /// Expand the node under the cursor. No-op if it's a leaf or already expanded.

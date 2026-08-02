@@ -2529,6 +2529,7 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "met-core",
+ "ratcore",
 ]
 
 [[package]]
@@ -3330,6 +3331,7 @@ name = "rat-table"
 version = "0.1.0"
 dependencies = [
  "ratatui",
+ "ratcore",
 ]
 
 [[package]]
