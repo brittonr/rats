@@ -126,13 +126,7 @@ fn parity_baseline_rejects_stale_unknown_and_unreasoned_rows() {
 
 #[test]
 fn three_family_scope_keeps_supported_unsupported_and_missing_cells_visible() {
-    let registry = crate::targeting_core::built_in_renderer_registry().with_family(
-        crate::targeting_core::RendererFamilyDescriptor::new(
-            "iced",
-            "Iced",
-            crate::targeting_core::RendererLifecycle::Experimental,
-        ),
-    );
+    let registry = crate::targeting_core::built_in_renderer_registry();
     let scope = crate::targeting_core::RendererRequirementScope::new(
         "fixtures.experimental",
         crate::targeting_core::RendererSubjectKind::Family,

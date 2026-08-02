@@ -17,7 +17,7 @@ This record satisfies `r[theme_tokens.adaptive_source_adoption]`: there are no c
 
 | Artifact | Baseline BLAKE3 | Compatibility result |
 | --- | --- | --- |
-| `themes/rats-theme-tokens.ncl` | `a65495702897ca4de3f240a66fe6e5c8dbd0e2e523e38e5031e916d6ea462d02` | Intentionally changed to schema v2; new source hash is `152f78e6716eb69789fd5225f8ca35bbb3f65fd75571503dc0bd89d7878371c1`. |
+| `themes/rats-theme-tokens.ncl` | `a65495702897ca4de3f240a66fe6e5c8dbd0e2e523e38e5031e916d6ea462d02` | Intentionally changed to schema v2. The adaptive baseline hash was `152f78e6716eb69789fd5225f8ca35bbb3f65fd75571503dc0bd89d7878371c1`; mounting the bounded Iced mapping changes the current source hash to `463e69cf119ca95615d1080aca2096cf4d87dfcd8425bbaf088cb9b00d23dfe8`. Existing light/dark Rust/CSS output remains byte-identical. |
 | `ratcore/src/generated/theme/tokens.rs` | `4807ff2a516e637750d2476480cbbfec739b76726066c0d63e8b8d0d23de8a83` | Byte-identical. Existing light/dark generated colors and CSS constants did not change. |
 | `meteorite/crates/met-core/generated/theme-tokens.css` | `f09964062c16eda2587f9e3b147a4988822511f7897d6de622fc09ff302e4c92` | Byte-identical. Adaptive CSS is additive in a separate generated file. |
 | `docs/generated/snapshots/theme-tokens.subwayrat.typ` (80x24) | `9760650a06e8244f7dd4cf1bbee0018fca56d68e306f1f0c3652d38eb1d15b19` | Byte-identical; no default terminal restyle. |
@@ -52,7 +52,7 @@ The Nickel v2 contract is executable with Nickel 1.17 and covers:
 - semantic state roles and deterministic precedence; and
 - complete Ratatui, Meteorite CSS, and experimental Iced-pilot mapping rows.
 
-Ratcore validates generation, all required profiles/tokens, positive `1..=64` logical metrics, contrast emphasis/deferral, complete state coverage and safety precedence, complete renderer-family coverage, units, fallbacks, and reasons. Missing/duplicate profiles, zero/wrong-unit metrics, unsafe/incomplete precedence, contradictory observations, unknown raw strings, stale generations, missing mappings/reasons, unsupported Iced metrics, and stale artifacts fail deterministically.
+Ratcore validates generation, all required profiles/tokens, positive `1..=64` logical metrics, contrast emphasis/deferral, complete state coverage and safety precedence, complete renderer-family coverage, units, fallbacks, and reasons. Missing/duplicate profiles, zero/wrong-unit metrics, unsafe/incomplete precedence, contradictory observations, unknown raw strings, stale generations, missing mappings/reasons, unsupported renderer metrics, and stale artifacts fail deterministically.
 
 Renderer observation normalization is explicit. Compact plus touch and increased plus forced-colors observations are contradictory and fail rather than silently choose one. Missing optional observations use declared comfortable/standard/full defaults; raw string DTO fields may not be missing or unknown.
 
@@ -72,21 +72,21 @@ Status vocabulary is `supported`, `approximated`, `deferred-to-platform`, and `u
 
 | Family | Ratatui | Meteorite CSS | Iced pilot |
 | --- | --- | --- | --- |
-| Surface/elevation | approximated: border/emphasis; no shadow claim | supported semantic variables; exact shadows remain component-owned | unsupported: pilot not mounted |
-| Typography | approximated: terminal modifiers; font selection local | supported semantic emphasis variables; fonts local | unsupported: pilot not mounted |
-| Control metrics | supported terminal-cell units (`2/3/4` target steps) | supported CSS-pixel units (`16/24/32px`) | unsupported with native-logical-pixel unit recorded |
-| Focus indicator | supported semantic modifier/role | supported CSS width/role; forced colors use `Highlight` | unsupported: pilot not mounted |
-| Interaction state | supported shared precedence and role projection | supported shared precedence and role projection | unsupported: pilot not mounted |
-| Contrast | approximated by palette/modifier emphasis | deferred to platform in forced-colors mode while structure remains authored | unsupported: pilot not mounted |
-| Motion | supported bridge to existing animation policy | supported bridge to existing animation policy | unsupported: pilot not mounted |
+| Surface/elevation | approximated: border/emphasis; no shadow claim | supported semantic variables; exact shadows remain component-owned | supported by Iced-owned border/shadow values in the experimental pilot |
+| Typography | approximated: terminal modifiers; font selection local | supported semantic emphasis variables; fonts local | approximated by weight/size; font discovery and exact metrics remain platform-owned |
+| Control metrics | supported terminal-cell units (`2/3/4` target steps) | supported CSS-pixel units (`16/24/32px`) | supported native-logical-pixel units (`16/24/32px`) |
+| Focus indicator | supported semantic modifier/role | supported CSS width/role; forced colors use `Highlight` | supported native-logical-pixel role/width projection |
+| Interaction state | supported shared precedence and role projection | supported shared precedence and role projection | supported by checked Iced-owned state colors |
+| Contrast | approximated by palette/modifier emphasis | deferred to platform in forced-colors mode while structure remains authored | approximated by authored palette emphasis; native forced colors untested |
+| Motion | supported bridge to existing animation policy | supported bridge to existing animation policy | supported semantic mapping; execution remains Iced-owned |
 
 Checked-in adaptive artifacts are:
 
 | Artifact | BLAKE3 | Evidence meaning |
 | --- | --- | --- |
-| `ratcore/src/generated/theme/adaptive/ratatui.txt` | `770bbf94ef4ae0cf3d08e7af8e3fac9bde337f5fc25ab623301079e88a2ae8ac` | Ratatui mapping metadata, approximation, and cell conversion. |
-| `meteorite/crates/met-core/generated/adaptive-theme-tokens.css` | `79ce6d0f61b79c0664c63fd7810b87aa3f710164e2489a33b0450742ac0d2707` | Additive density/surface/type/focus variables plus increased/forced-color media rules. |
-| `ratcore/src/generated/theme/adaptive/iced-pilot.txt` | `d15ae47bd1d6ad64444fe401edbdfde811bfb3695c074a28b1fd88384da76f55` | Experimental unsupported capability record, not Iced runtime evidence. |
+| `ratcore/src/generated/theme/adaptive/ratatui.txt` | `580e59cc61aa762f4d951c611d1494a3305d0efb948e52545a7da4c1247bca3d` | Unchanged Ratatui mapping metadata with refreshed source identity. |
+| `meteorite/crates/met-core/generated/adaptive-theme-tokens.css` | `a82e901927d5c7c45abe167c5c1bbd490e85b475d03cd6b82de6403e282e9e6f` | Unchanged additive mappings/media rules with refreshed source identity. |
+| `ratcore/src/generated/theme/adaptive/iced-pilot.txt` | `33ae467fec163e124fd4b3732cffecb1cedcb14cefed27d7479d9e359bf7c3b1` | Mounted experimental capability record; actual checked Iced values and runtime evidence remain package-owned. |
 
 Fresh bytes prove deterministic semantic generation only. They do not prove terminal, browser, native, pixel, font, shadow, or platform accessibility behavior.
 
@@ -102,7 +102,7 @@ Validation rejects missing fixtures, duplicate rows, incomplete mapping status, 
 
 ## Boundary and validation
 
-The adaptive core contains plain enums, bounded integers, borrowed generated records, deterministic strings/hashes, and explicit observations. It has no Ratatui, Dioxus, Iced, DOM, browser-global, terminal-palette, native-setting, environment, filesystem, process, network, clock, executor, style-object, font, or design-system dependency. Generated CSS may contain media-query syntax for the Meteorite adapter to consume; Ratcore generates and hashes those bytes but never evaluates a media query.
+The adaptive core contains plain enums, bounded integers, borrowed generated records, deterministic strings/hashes, and explicit observations. It has no Ratatui, Dioxus, Iced framework, DOM, browser-global, terminal-palette, native-setting, environment, filesystem, process, network, clock, executor, style-object, font, or design-system dependency. Generated CSS may contain media-query syntax for the Meteorite adapter to consume; Ratcore generates and hashes those bytes but never evaluates a media query.
 
 Validation commands:
 

@@ -60,9 +60,6 @@ r[theme_tokens.preview_matrix.scenario]
 - WHEN the TUI and Meteorite showcases render theme previews
 - THEN each preview displays the same semantic state groups from shared fixtures while preserving renderer-owned visual presentation.
 
-
-## Requirements
-
 ### Requirement: Adaptive source adoption
 r[theme_tokens.adaptive_source_adoption] The system MUST record reviewed Material 3 and Fluent 2 source or documentation identities, terms/licenses, adapted token concepts, rejected branding/framework coupling, copied regions if any, and attribution obligations.
 
@@ -161,3 +158,14 @@ r[theme_tokens.adaptive_verification.scenario]
 - GIVEN generated artifacts are fresh but a renderer approximates, defers, or cannot represent an adaptive token family
 - WHEN closeout evidence is reviewed
 - THEN the mapping status and reason MUST remain visible and freshness MUST NOT be treated as exact visual support.
+
+### Requirement: Iced semantic theme export
+
+r[theme_tokens.iced_projection] The Iced pilot SHALL project shared semantic color, emphasis, spacing, border, variant, focus, disabled, warning, danger, and success roles into Iced-owned style values without exposing Iced types from Ratcore.
+
+#### Scenario: Iced theme preview preserves semantics
+
+r[theme_tokens.iced_projection.scenario]
+- GIVEN a fresh built-in theme token set
+- WHEN the Iced `theme.tokens` preview is built
+- THEN equivalent semantic role and component-state identities MUST be visible through renderer-appropriate styles, while malformed, missing, unsupported, or stale token input fails with deterministic diagnostics before rendering.

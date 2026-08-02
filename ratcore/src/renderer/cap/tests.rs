@@ -83,18 +83,7 @@ fn full_mouse_matrix_reports_missing_renderer_labels() {
 
 #[test]
 fn experimental_native_target_does_not_expand_full_mouse_without_opt_in() {
-    let registry = crate::targeting_core::built_in_renderer_registry()
-        .with_family(crate::targeting_core::RendererFamilyDescriptor::new(
-            "iced",
-            "Iced",
-            crate::targeting_core::RendererLifecycle::Experimental,
-        ))
-        .with_target(crate::targeting_core::RendererTargetDescriptor::new(
-            "iced-native",
-            "iced",
-            "Iced native",
-            crate::targeting_core::RendererLifecycle::Experimental,
-        ));
+    let registry = crate::targeting_core::built_in_renderer_registry();
     let row = complete_row(CAPABILITY_CLICK, EVENT_CLICK, SURFACE_CHROME);
     assert!(validate_full_mouse_support_matrix(&[row.clone()]).is_valid());
 

@@ -89,7 +89,7 @@ Recorder tests cover complete setup, partial setup, duplicate cleanup, cleanup f
 
 Meteorite continues to use Dioxus signal/runtime ownership through `met-hooks`; it does not depend on the Subwayrat shell. Shared workspace-shell and command-palette evidence compares accepted Ratcore state, typed effects, and diagnostics. Contextual workspace action evidence additionally compares accepted registration/context targets and typed runtime-message identities after generation revalidation; UI applicability is not effect authorization. Checked-in Subwayrat and Meteorite workspace replay artifacts are projections of the same pure replay result, not evidence of one executor.
 
-`subwayrat/check-application-runtime-boundaries.sh` checks workspace metadata and source ownership: no Iced or `ratatui-elm` dependency, no executor/channel addition to `rat-showcase`, no renderer dependency in Ratcore, no Meteorite dependency on `rat-showcase`, and no Crossterm/Ratatui/Dioxus or ambient clock/event read in the application update files.
+`subwayrat/check-application-runtime-boundaries.sh` checks workspace metadata and source ownership: no Iced or `ratatui-elm` dependency in this application-runtime slice, while the separately approved experimental `iced-showcase` is the only workspace member allowed to depend on Iced; no executor/channel addition to `rat-showcase`, no renderer dependency in Ratcore, no Meteorite dependency on `rat-showcase`, and no Crossterm/Ratatui/Dioxus or ambient clock/event read in the application update files.
 
 ## Verification
 

@@ -16,7 +16,7 @@ This document is the closeout evidence for `r[terminal_session_integration.*]`. 
 | Direct integration rejected | Iced canvas/widget/subscription ownership; Iced `Size` and `Modifiers` in the backend; Alacritty types re-exported through the public API; unvalidated caller IDs; and a dependency on an unrelated renderer/runtime stack. |
 | Behaviors not copied | `src/backend.rs` opens detected links with `open::that` and panics on failure, clones the terminal grid during synchronization, and ignores `try_send` failure in its event listener. `src/terminal.rs` panics when the subscription output or terminal event channel closes. `src/theme.rs` panics on invalid colors. These violate Rats policy-controlled effects, bounded/reliable delivery, diagnostics, and no-panic expectations. |
 
-This record satisfies `r[terminal_session_integration.source_adoption]` and its negative scenario: the implementation is independently specified, and `iced_term`, Iced, and Alacritty types remain absent from Rats APIs.
+This record satisfies `r[terminal_session_integration.source_adoption]` and its negative scenario: the implementation is independently specified, and `iced_term` and Alacritty types remain absent from Rats APIs; Iced framework types are confined to the separately approved experimental `iced-showcase` package and remain absent from terminal-session and Ratcore APIs.
 
 ## Mandatory consumer gate
 

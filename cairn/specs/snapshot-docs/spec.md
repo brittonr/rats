@@ -88,3 +88,14 @@ r[snapshot_docs.evidence_adapter_registry.scenario]
 - GIVEN a manifest uses an unknown adapter, maps an adapter to the wrong target, duplicates a required evidence role, or supplies semantic projection bytes where visual renderer evidence is required
 - WHEN snapshot validation runs
 - THEN it MUST reject the entry with deterministic diagnostics while preserving accepted artifact bytes and hashes.
+
+### Requirement: Truthful Iced pilot evidence roles
+
+r[snapshot_docs.iced_pilot_evidence] Iced pilot evidence MUST register compile, pure replay, semantic projection, native render smoke, and visual snapshot as distinct roles, and a role MAY be marked complete only by an artifact or receipt produced through its approved adapter path.
+
+#### Scenario: Semantic output cannot satisfy visual evidence
+
+r[snapshot_docs.iced_pilot_evidence.scenario]
+- GIVEN the Iced adapter produces deterministic semantic projection bytes but no approved live renderer capture
+- WHEN snapshot documentation status is evaluated
+- THEN semantic projection MAY be complete with its own hash, visual snapshot MUST remain pending or unsupported with a reason, and native smoke MUST be evaluated from its separate receipt.

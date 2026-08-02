@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -45,6 +45,7 @@ Supported checks:
   met-showcase   test the Meteorite showcase through the Meteorite devshell
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
   subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser render/interaction smoke, and native Ratzilla smoke tests
+  iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
   all            run metadata, ratcore, met-showcase, rat-showcase, then hygiene
@@ -257,6 +258,37 @@ check_subwayrat_web() {
   emit_receipt subwayrat-web browser-interaction-smoke "$interaction_command_text" pass "-"
 }
 
+check_iced_showcase() {
+  local fmt_command_text="cargo fmt --check -p iced-showcase"
+  local test_command_text="cargo test -p iced-showcase --all-targets"
+  local build_command_text="cargo build -p iced-showcase --bin iced-showcase"
+  local evidence_command_text="iced-showcase --validate-evidence"
+  local boundary_command_text="bash tools/check-iced-boundaries.sh"
+  local smoke_command_text="bash tools/run-iced-native-smoke.sh"
+  echo "== iced-showcase: format =="
+  run_cargo iced-showcase format "$ROOT/ratcore" "$ROOT" fmt --check -p iced-showcase
+  emit_receipt iced-showcase format "$fmt_command_text" pass "-"
+  echo "== iced-showcase: tests =="
+  run_cargo iced-showcase tests "$ROOT/ratcore" "$ROOT" test -p iced-showcase --all-targets
+  emit_receipt iced-showcase tests "$test_command_text" pass "-"
+  echo "== iced-showcase: native binary build =="
+  run_cargo iced-showcase native-build "$ROOT/ratcore" "$ROOT" build -p iced-showcase --bin iced-showcase
+  emit_receipt iced-showcase native-build "$build_command_text" pass "-"
+  echo "== iced-showcase: checked evidence =="
+  run_devshell_command iced-showcase evidence "$ROOT/ratcore" "$ROOT" \
+    "$TARGET_ROOT/debug/iced-showcase" --validate-evidence
+  emit_receipt iced-showcase evidence "$evidence_command_text" pass "-"
+  echo "== iced-showcase: dependency boundary =="
+  run_devshell_command iced-showcase dependency-boundary "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-iced-boundaries.sh"
+  emit_receipt iced-showcase dependency-boundary "$boundary_command_text" pass "-"
+  echo "== iced-showcase: bounded native render smoke =="
+  run_devshell_command iced-showcase native-smoke "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/run-iced-native-smoke.sh" \
+    "$TARGET_ROOT/debug/iced-showcase" "$TARGET_ROOT/iced-native-smoke-receipt.json"
+  emit_receipt iced-showcase native-smoke "$smoke_command_text" pass "-"
+}
+
 check_hygiene() {
   local command_text="bash tools/check-workspace-hygiene.sh ."
   echo "== hygiene: workspace inventory =="
@@ -296,6 +328,9 @@ run_check() {
       ;;
     subwayrat-web)
       check_subwayrat_web
+      ;;
+    iced-showcase)
+      check_iced_showcase
       ;;
     hygiene)
       check_hygiene

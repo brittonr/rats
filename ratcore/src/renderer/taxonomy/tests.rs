@@ -15,6 +15,8 @@ fn built_in_registry_and_named_scopes_are_valid_and_ordered() {
         super::BuiltInRendererScope::FullMouseTargets,
         super::BuiltInRendererScope::BrowserTargets,
         super::BuiltInRendererScope::EmbeddedRatzillaTargets,
+        super::BuiltInRendererScope::IcedPilotTarget,
+        super::BuiltInRendererScope::IcedPilotEvidenceAdapters,
     ] {
         let scope = super::built_in_renderer_scope(scope_name);
         assert!(super::validate_renderer_scope(&registry, &scope).is_valid());
@@ -190,25 +192,10 @@ fn scoped_cells_reject_missing_duplicate_out_of_scope_and_incomplete_evidence() 
 
 #[test]
 fn experimental_target_isolated_to_explicit_pilot_scope() {
-    let registry = super::built_in_renderer_registry()
-        .with_family(super::RendererFamilyDescriptor::new(
-            "iced",
-            "Iced",
-            super::RendererLifecycle::Experimental,
-        ))
-        .with_target(super::RendererTargetDescriptor::new(
-            "iced-native",
-            "iced",
-            "Iced native",
-            super::RendererLifecycle::Experimental,
-        ));
-    let member = super::RendererSubject::Target(super::RendererTargetId::new("iced-native"));
-    let pilot = super::RendererRequirementScope::new(
-        "iced.pilot",
-        super::RendererSubjectKind::Target,
-        super::RendererScopeCompletion::Experimental,
-    )
-    .with_member(member.clone());
+    let registry = super::built_in_renderer_registry();
+    let member =
+        super::RendererSubject::Target(super::RendererTargetId::new(super::TARGET_ICED_NATIVE));
+    let pilot = super::built_in_renderer_scope(super::BuiltInRendererScope::IcedPilotTarget);
     let maintained = super::RendererRequirementScope::new(
         "global.invalid",
         super::RendererSubjectKind::Target,
@@ -223,4 +210,15 @@ fn experimental_target_isolated_to_explicit_pilot_scope() {
     let embedded =
         super::built_in_renderer_scope(super::BuiltInRendererScope::EmbeddedRatzillaTargets);
     assert_eq!(embedded.members.len(), 4);
+    let evidence =
+        super::built_in_renderer_scope(super::BuiltInRendererScope::IcedPilotEvidenceAdapters);
+    assert_eq!(evidence.members.len(), 4);
+    assert!(super::validate_renderer_scope(&registry, &evidence).is_valid());
+    assert!(
+        registry
+            .evidence_adapter(&super::EvidenceAdapterId::new(
+                super::ADAPTER_ICED_NATIVE_SMOKE,
+            ))
+            .is_some()
+    );
 }

@@ -185,7 +185,7 @@ pub enum AdaptiveRendererTarget {
     Ratatui,
     /// Meteorite CSS projection.
     MeteoriteCss,
-    /// Experimental, unmounted Iced pilot.
+    /// Experimental mounted Iced native pilot.
     IcedPilot,
 }
 

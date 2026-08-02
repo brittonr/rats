@@ -1,7 +1,5 @@
 //! Generated renderer capability mapping rows.
 
-const ICED_REASON: &str = "experimental Iced pilot is not mounted";
-
 /// Generated adaptive renderer mapping rows.
 pub const ADAPTIVE_RENDERER_MAPPINGS: &[crate::theme_tokens::AdaptiveRendererMapping<'static>] = &[
     crate::theme_tokens::AdaptiveRendererMapping {
@@ -119,57 +117,57 @@ pub const ADAPTIVE_RENDERER_MAPPINGS: &[crate::theme_tokens::AdaptiveRendererMap
     crate::theme_tokens::AdaptiveRendererMapping {
         renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
         family: crate::theme_tokens::AdaptiveTokenFamily::SurfaceElevation,
-        status: crate::theme_tokens::AdaptiveMappingStatus::Unsupported,
+        status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
-        reason: Some(ICED_REASON),
+        reason: None,
         unit: None,
     },
     crate::theme_tokens::AdaptiveRendererMapping {
         renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
         family: crate::theme_tokens::AdaptiveTokenFamily::Typography,
-        status: crate::theme_tokens::AdaptiveMappingStatus::Unsupported,
-        fallback: None,
-        reason: Some(ICED_REASON),
-        unit: None,
+        status: crate::theme_tokens::AdaptiveMappingStatus::Approximated,
+        fallback: Some("weight-and-size"),
+        reason: Some("font discovery and exact metrics remain platform-owned"),
+        unit: Some(crate::theme_tokens::ThemeMetricUnit::NativeLogicalPixel),
     },
     crate::theme_tokens::AdaptiveRendererMapping {
         renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
         family: crate::theme_tokens::AdaptiveTokenFamily::ControlMetrics,
-        status: crate::theme_tokens::AdaptiveMappingStatus::Unsupported,
+        status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
-        reason: Some(ICED_REASON),
+        reason: None,
         unit: Some(crate::theme_tokens::ThemeMetricUnit::NativeLogicalPixel),
     },
     crate::theme_tokens::AdaptiveRendererMapping {
         renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
         family: crate::theme_tokens::AdaptiveTokenFamily::FocusIndicator,
-        status: crate::theme_tokens::AdaptiveMappingStatus::Unsupported,
+        status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
-        reason: Some(ICED_REASON),
+        reason: None,
         unit: Some(crate::theme_tokens::ThemeMetricUnit::NativeLogicalPixel),
     },
     crate::theme_tokens::AdaptiveRendererMapping {
         renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
         family: crate::theme_tokens::AdaptiveTokenFamily::InteractionState,
-        status: crate::theme_tokens::AdaptiveMappingStatus::Unsupported,
+        status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
-        reason: Some(ICED_REASON),
+        reason: None,
         unit: None,
     },
     crate::theme_tokens::AdaptiveRendererMapping {
         renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
         family: crate::theme_tokens::AdaptiveTokenFamily::Contrast,
-        status: crate::theme_tokens::AdaptiveMappingStatus::Unsupported,
-        fallback: None,
-        reason: Some(ICED_REASON),
+        status: crate::theme_tokens::AdaptiveMappingStatus::Approximated,
+        fallback: Some("authored-palette-emphasis"),
+        reason: Some("native forced-color observation is outside the pilot"),
         unit: None,
     },
     crate::theme_tokens::AdaptiveRendererMapping {
         renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
         family: crate::theme_tokens::AdaptiveTokenFamily::Motion,
-        status: crate::theme_tokens::AdaptiveMappingStatus::Unsupported,
+        status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
-        reason: Some(ICED_REASON),
+        reason: None,
         unit: None,
     },
 ];

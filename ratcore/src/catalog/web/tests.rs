@@ -104,18 +104,7 @@ fn invalid_browser_index_reports_deterministic_diagnostics() {
 
 #[test]
 fn experimental_browser_target_requires_an_explicit_scope() {
-    let registry = crate::targeting_core::built_in_renderer_registry()
-        .with_family(crate::targeting_core::RendererFamilyDescriptor::new(
-            "iced",
-            "Iced",
-            crate::targeting_core::RendererLifecycle::Experimental,
-        ))
-        .with_target(crate::targeting_core::RendererTargetDescriptor::new(
-            "iced-native",
-            "iced",
-            "Iced native",
-            crate::targeting_core::RendererLifecycle::Experimental,
-        ));
+    let registry = crate::targeting_core::built_in_renderer_registry();
     let entry = BrowserShowcaseEntry::new(
         "iced.browser.pilot",
         "Iced browser pilot",

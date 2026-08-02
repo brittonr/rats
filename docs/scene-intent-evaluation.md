@@ -32,13 +32,13 @@ Classification vocabulary is `domain`, `candidate scene projection`, `renderer l
 | Meteorite SVG icons and spinner | `met-widgets::{icon,spinner}` DOM/SVG elements and path strings | renderer paint/resource | Arbitrary paths are outside the bounded candidate; no nodegraph/canvas consumer exists | Keep SVG/path resources renderer-owned. |
 | Pointer hit maps | `ratcore::pointer_input_routing` owns event/capture/route policy; renderer adapters provide accepted hit regions | candidate projection at the final-geometry seam | Candidate fixtures can derive immutable rectangles while preserving existing route policy | A pilot must feed existing hit-region inputs and must not define events, capture, bubbling, or routing. |
 | Ratzilla | `rat-ratzilla` renders Ratatui buffers in a browser canvas | renderer paint/resource | It is another backend for the same terminal-cell projection, not an independent scene consumer | Do not count it as a second scene adapter unless it stops consuming the Ratatui buffer and demonstrates separate geometry reuse. |
-| Iced pilot | Open `pilot-iced-native-renderer`; no mounted renderer package | intentionally experimental | Capability expectations are hypothetical and cannot satisfy the consumer gate | May provide future feasibility evidence only. |
+| Iced pilot | `iced-showcase` is mounted experimentally, but it renders theme/chrome/workspace data and has no scene adapter or maintained application consumer | intentionally experimental | Native smoke and semantic reuse do not provide scene-operation evidence and cannot satisfy the maintained consumer gate | May provide future feasibility evidence only after a focused scene adapter Cairn. |
 
 The inventory rejects missing owners and unsupported claims without reasons. It also shows that the only measured paint/hit duplication is currently local to Subwayrat nodegraph.
 
 ## Dependency baseline
 
-Before and after the fixture addition, inverse tree queries report no workspace package named `vello`, `skia-safe`, `piet`, `egui`, or `wgpu`. The existing `image 0.25.10` dependency is reachable only from `rat-image`; this evaluation did not change it. `Cargo.lock` and workspace manifests receive no change from this evaluation.
+Before and after the fixture addition, inverse tree queries report no workspace package named `vello`, `skia-safe`, `piet`, `egui`, or `wgpu`. The existing `image 0.25.10` dependency is reachable only from `rat-image`; this evaluation did not change it. `Cargo.lock` and workspace manifests received no change from the scene evaluation itself. The later isolated Iced pilot adds Tiny Skia/Winit dependencies but still adds no `wgpu`, scene API, or scene consumer.
 
 ```text
 cargo tree --workspace --invert vello/skia-safe/piet/egui/wgpu
@@ -111,7 +111,7 @@ No adapter was implemented, so runtime status remains `untested` even where an o
 | Subwayrat nodegraph | Yes: bounds, Manhattan edges, paint order, and coarse hit geometry can drift. Local sharing could remove one duplicated edge formula. | One maintained consumer only. |
 | Meteorite | No maintained nodegraph/canvas/chart consumer needs this operation set. Existing SVG icons require excluded paths, while chrome is dominated by DOM/text layout. | Does not count. |
 | Ratzilla | Consumes Ratatui terminal buffers rather than projecting independent scene geometry. | Does not count. |
-| Iced native pilot | Not mounted and explicitly experimental. | Cannot count by policy. |
+| Iced native pilot | Mounted but explicitly experimental, with no scene adapter. | Cannot count by policy or operation evidence. |
 | Hypothetical charts/custom paint | No owner or runtime evidence. | Cannot count. |
 
 **Decision: DEFER.** The two-maintained-consumer gate is unsatisfied. The candidate would currently create more validation/adapter/accessibility/precision maintenance than cross-renderer geometry it removes. Nodegraph should first share its paint/hit Manhattan geometry locally without moving domain state or renderer types into Ratcore.

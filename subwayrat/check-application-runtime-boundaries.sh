@@ -12,7 +12,10 @@ if ! jq -e '
   .workspace_members as $members
   | [.packages[] | select(.id as $id | $members | index($id))] as $workspace
   | ($workspace | all(.name != "ratatui-elm" and .name != "iced"))
-    and ($workspace | all(.dependencies | all(.name != "ratatui-elm" and .name != "iced")))
+    and ($workspace | map(select(.name != "iced-showcase"))
+      | all(.dependencies | all(.name != "ratatui-elm" and .name != "iced")))
+    and ($workspace[] | select(.name == "iced-showcase") | .dependencies
+      | any(.name == "iced"))
     and ($workspace[] | select(.name == "ratcore") | .dependencies
       | all((.name != "crossterm")
         and (.name != "ratatui")

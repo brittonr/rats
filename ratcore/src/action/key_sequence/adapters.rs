@@ -99,7 +99,7 @@ impl RendererKeyCapabilities {
         }
     }
 
-    /// Conservative capability marker for the not-yet-mounted Iced pilot.
+    /// Conservative capability profile for the mounted experimental Iced pilot.
     #[must_use]
     pub fn iced_pilot() -> Self {
         Self {

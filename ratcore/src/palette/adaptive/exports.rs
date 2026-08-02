@@ -48,7 +48,7 @@ pub fn export_adaptive_iced_pilot(
     let mut output = String::with_capacity(EXPORT_CAPACITY);
     output.push_str("generator=rats-adaptive-theme-v1\nsource-blake3=");
     output.push_str(crate::generated_adaptive_theme_tokens::ADAPTIVE_THEME_SOURCE_BLAKE3);
-    output.push_str("\nrenderer=iced-pilot\nscope=experimental-unmounted\n");
+    output.push_str("\nrenderer=iced-pilot\nscope=experimental-mounted\n");
     append_mappings(
         theme,
         super::model::AdaptiveRendererTarget::IcedPilot,

@@ -30,7 +30,7 @@ No Emacs source, test, table, default binding, or documentation phrasing was cop
 | Meteorite command palette/menu shortcut strings | display-only `Option<String>` or local accelerator labels | assumes one preformatted shortcut | where-is/describe outputs provide multiple neutral labels and capability reasons; component display migration remains explicit. |
 | replay leader/menu adapters | fixture-specific character selection | could reimplement winner selection | new layered replay calls the production reducer and contextual router. Old leader fixture remains scoped to leader-menu behavior. |
 | contextual routing/application runtime | generation-bound `ActionId` invocation and typed shell message | direct key callback could bypass route checks | `dispatch_resolved_binding` and workspace `dispatch_workspace_contextual_key_sequence` always revalidate routing generation before a shell message; no binding stores a callback. |
-| Subwayrat/Meteorite physical input | Crossterm or Dioxus/DOM-local facts | backend events/modifiers/composition differ | `rat-keymap::normalize_event` and `met_widgets::normalize_meteorite_key` convert local facts; Iced remains an explicit unmounted capability profile. |
+| Subwayrat/Meteorite physical input | Crossterm or Dioxus/DOM-local facts | backend events/modifiers/composition differ | `rat-keymap::normalize_event` and `met_widgets::normalize_meteorite_key` convert local facts; the experimental Iced pilot converts actual key facts through `normalize_renderer_key_input` but is not a maintained parity surface. |
 
 The authoritative layered model is one accepted `BindingCatalogSnapshot`. Legacy descriptor shortcuts, `rat-keymap::Map`, leader-menu characters, and display strings are not silently counted as migrated shared resolution.
 
@@ -64,7 +64,7 @@ A context/catalog replacement clears an old prefix with a stale outcome. Generat
 
 ## Renderer and dispatch boundaries
 
-The shared `RendererKeyInput` adapter is plain data. Subwayrat maps Crossterm press events locally, rejects release/repeat policy, and reports unavailable Meta/Super/Hyper facts rather than inventing them. Meteorite maps Dioxus/DOM-extracted key, modifier, composition, repeat, and location facts locally; location never enters logical equality. The Iced profile is capability evidence only until the separate native-renderer pilot mounts it.
+The shared `RendererKeyInput` adapter is plain data. Subwayrat maps Crossterm press events locally, rejects release/repeat policy, and reports unavailable Meta/Super/Hyper facts rather than inventing them. Meteorite maps Dioxus/DOM-extracted key, modifier, composition, repeat, and location facts locally; location never enters logical equality. The separate experimental Iced native pilot now maps actual key/location/modifier facts through this profile, while composition, repeat, unsupported modifiers, and maintained parity remain explicit gaps.
 
 A `ResolvedActionBinding` is generation-bound and contains `ActionId` plus catalog/layer/source provenance. `dispatch_resolved_binding` rejects stale catalog/context data and then creates a production `ActionInvocation` with `ActionActivationSurface::Keybinding`. Contextual routing distinguishes bound-but-disabled/unhandled from unbound key input. Workspace adaptation emits a typed runtime message only for an accepted route. No callback is stored or invoked by Ratcore.
 
@@ -87,7 +87,7 @@ Focused tests cover:
 
 Ratcore key-sequence files contain no Crossterm, Ratatui, Dioxus, DOM, Iced event, Emacs runtime/source, keyboard-layout, callback, closure field, timer/clock read, terminal/window handle, executor, filesystem, process, network, or environment dependency. They use bounded in-memory values only.
 
-Remaining compatibility paths are intentionally visible: legacy descriptor shortcut projections, the one-chord `rat-keymap::Map`, leader-menu character dispatch, desktop-menu accelerators, preformatted palette/help strings, showcase-local direct mappings, and the unmounted Iced pilot. None is claimed as migrated shared layered resolution. Follow-up adoption should replace each decision owner with the accepted catalog/reducer rather than add another resolver.
+Remaining compatibility paths are intentionally visible: legacy descriptor shortcut projections, the one-chord `rat-keymap::Map`, leader-menu character dispatch, desktop-menu accelerators, preformatted palette/help strings, showcase-local direct mappings, and the isolated experimental Iced pilot. None is claimed as migrated shared layered resolution. Follow-up adoption should replace each decision owner with the accepted catalog/reducer rather than add another resolver.
 
 ## Verification
 

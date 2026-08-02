@@ -99,12 +99,18 @@ impl RendererTargetDescriptor {
 /// Evidence class produced by a registered adapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EvidenceRole {
-    /// Visual renderer snapshot accepted by snapshot documentation gates.
-    VisualSnapshot,
+    /// Package or binary compilation evidence without runtime claims.
+    Compile,
+    /// Pure interaction replay against an authoritative shared reducer.
+    PureReplay,
     /// Pure semantic projection that is not visual/platform runtime evidence.
     SemanticProjection,
     /// Interaction or route summary that is not a renderer snapshot.
     RouteSummary,
+    /// Native window/backend initialization and render-smoke evidence.
+    NativeRenderSmoke,
+    /// Visual renderer snapshot accepted by snapshot documentation gates.
+    VisualSnapshot,
 }
 
 /// Renderer evidence-adapter registry descriptor.

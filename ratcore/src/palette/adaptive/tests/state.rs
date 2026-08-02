@@ -53,7 +53,7 @@ fn disabled_invalid_and_focus_semantics_survive_hover_and_press() {
 }
 
 #[test]
-fn density_metrics_use_explicit_renderer_units_and_iced_fails_closed() {
+fn density_metrics_use_explicit_renderer_units_for_all_mounted_profiles() {
     let compact = project_control_metrics(
         &generated(),
         DensityPreference::Compact,
@@ -72,15 +72,16 @@ fn density_metrics_use_explicit_renderer_units_and_iced_fails_closed() {
     assert_eq!(touch.minimum_target.amount, 32);
     assert_eq!(touch.minimum_target.unit, ThemeMetricUnit::CssPixel);
 
+    let iced = project_control_metrics(
+        &generated(),
+        DensityPreference::Comfortable,
+        AdaptiveRendererTarget::IcedPilot,
+    )
+    .expect("mounted Iced pilot metrics should resolve");
+    assert_eq!(iced.minimum_target.amount, 24);
     assert_eq!(
-        project_control_metrics(
-            &generated(),
-            DensityPreference::Comfortable,
-            AdaptiveRendererTarget::IcedPilot,
-        )
-        .expect_err("unmounted Iced mapping must fail")
-        .code,
-        AdaptiveThemeDiagnosticCode::UnsupportedMapping
+        iced.minimum_target.unit,
+        ThemeMetricUnit::NativeLogicalPixel
     );
 }
 
@@ -119,16 +120,22 @@ fn renderer_projection_keeps_approximation_deferral_and_experimental_scope_visib
             && mapping.status == AdaptiveMappingStatus::DeferredToPlatform
     }));
 
-    assert_eq!(
-        resolve_adaptive_theme(
-            &theme,
-            "custom-preset",
-            preference(MotionPreference::Full),
-            AdaptiveRendererTarget::IcedPilot,
-        )
-        .expect_err("Iced pilot is not a maintained projection")
-        .code,
-        AdaptiveThemeDiagnosticCode::UnsupportedMapping
+    let iced = resolve_adaptive_theme(
+        &theme,
+        "custom-preset",
+        preference(MotionPreference::Full),
+        AdaptiveRendererTarget::IcedPilot,
+    )
+    .expect("mounted Iced pilot profile should resolve experimentally");
+    assert!(iced.mappings.iter().any(|mapping| {
+        mapping.family == AdaptiveTokenFamily::Typography
+            && mapping.status == AdaptiveMappingStatus::Approximated
+    }));
+    assert!(
+        !iced
+            .mappings
+            .iter()
+            .any(|mapping| mapping.status == AdaptiveMappingStatus::Unsupported)
     );
 }
 

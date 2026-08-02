@@ -1,0 +1,499 @@
+//! Typed Iced compile, replay, semantic, native, and visual evidence roles.
+
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::replay::{iced_workspace_replay_artifacts, validate_iced_workspace_replay};
+use crate::smoke::{NativeSmokeStatus, read_native_smoke_receipt, validate_native_smoke_receipt};
+
+const COMPILE_RECEIPT_PATH: &str = "docs/generated/iced/compile-receipt.json";
+const REPLAY_RECEIPT_PATH: &str = "docs/generated/iced/replay-receipt.json";
+const NATIVE_RECEIPT_PATH: &str = "docs/generated/iced/native-smoke-receipt.json";
+
+/// Distinct Iced pilot evidence role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum IcedEvidenceRole {
+    /// Package compile evidence only.
+    Compile,
+    /// Pure authoritative reducer replay.
+    PureReplay,
+    /// Deterministic Iced-labeled semantic bytes.
+    SemanticProjection,
+    /// Live native window/backend render smoke.
+    NativeRenderSmoke,
+    /// Approved live renderer capture bytes.
+    VisualSnapshot,
+}
+
+/// Evidence completion status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IcedEvidenceStatus {
+    /// Role is complete through its approved adapter path.
+    Complete,
+    /// Role remains pending and names a next action.
+    Pending,
+    /// Role is unsupported in this pilot and names a reason.
+    Unsupported,
+}
+
+/// One artifact identity attached to an evidence role.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IcedEvidenceArtifact {
+    /// Registered adapter identity.
+    pub adapter: String,
+    /// Repository-relative artifact or receipt path.
+    pub path: String,
+    /// BLAKE3 hash of checked bytes.
+    pub blake3: String,
+}
+
+/// One typed role row in the pilot evidence matrix.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IcedEvidenceRecord {
+    /// Distinct evidence role.
+    pub role: IcedEvidenceRole,
+    /// Completion state.
+    pub status: IcedEvidenceStatus,
+    /// Artifacts produced by the approved role adapter.
+    pub artifacts: Vec<IcedEvidenceArtifact>,
+    /// Unsupported reason.
+    pub reason: Option<String>,
+    /// Pending next action.
+    pub next_action: Option<String>,
+}
+
+/// Stable evidence matrix validation diagnostic code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IcedEvidenceIssueCode {
+    /// Required role row is absent or duplicated.
+    RoleCardinality,
+    /// Complete role lacks an artifact.
+    MissingArtifact,
+    /// Artifact bytes are absent or stale.
+    StaleArtifact,
+    /// Adapter does not match the role's approved path.
+    WrongAdapter,
+    /// Pending or unsupported row lacks truthful metadata.
+    MissingGapMetadata,
+    /// Native receipt is invalid or records failure.
+    NativeSmokeIncomplete,
+    /// Semantic bytes were mislabeled as visual evidence.
+    SemanticAsVisual,
+}
+
+/// Deterministic evidence matrix validation issue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IcedEvidenceIssue {
+    /// Stable issue code.
+    pub code: IcedEvidenceIssueCode,
+    /// Role, adapter, or artifact subject.
+    pub subject: String,
+    /// Human-readable explanation.
+    pub message: String,
+}
+
+#[derive(Serialize)]
+struct CompileReceipt<'a> {
+    schema: &'a str,
+    package: &'a str,
+    package_version: &'a str,
+    iced_version: &'a str,
+    target: &'a str,
+    backend: &'a str,
+    default_features: bool,
+    features: [&'a str; 1],
+    command: &'a str,
+    boundary: &'a str,
+}
+
+#[derive(Serialize)]
+struct ReplayReceipt<'a> {
+    schema: &'a str,
+    adapter: &'a str,
+    evidence_role: &'a str,
+    artifacts: Vec<ReplayReceiptArtifact<'a>>,
+}
+
+#[derive(Serialize)]
+struct ReplayReceiptArtifact<'a> {
+    fixture_id: &'a str,
+    state_blake3: &'a str,
+    workspace_snapshot_blake3: &'a str,
+    semantic_artifact: &'a str,
+    semantic_blake3: &'a str,
+}
+
+/// Writes deterministic compile, replay, and semantic artifacts. Native smoke
+/// is produced only by the live binary path and visual bytes are not generated.
+///
+/// # Errors
+///
+/// Returns replay validation, serialization, directory, or write failures.
+pub fn write_portable_evidence(root: impl AsRef<Path>) -> Result<(), String> {
+    let root = root.as_ref();
+    let artifacts = iced_workspace_replay_artifacts();
+    let replay_issues = validate_iced_workspace_replay(&artifacts);
+    if !replay_issues.is_empty() {
+        return Err(format!("Iced replay validation failed: {replay_issues:?}"));
+    }
+    write_json(root.join(COMPILE_RECEIPT_PATH), &compile_receipt())?;
+    for artifact in &artifacts {
+        write_bytes(root.join(&artifact.path), &artifact.bytes)?;
+    }
+    write_json(root.join(REPLAY_RECEIPT_PATH), &replay_receipt(&artifacts))
+}
+
+/// Builds the current evidence matrix from repository artifacts.
+#[must_use]
+pub fn iced_evidence_matrix(_root: impl AsRef<Path>) -> Vec<IcedEvidenceRecord> {
+    let replay = iced_workspace_replay_artifacts();
+    let compile = expected_artifact(
+        ratcore::renderer_target_policy::ADAPTER_ICED_COMPILE,
+        COMPILE_RECEIPT_PATH,
+        &json_bytes(&compile_receipt()),
+    );
+    let replay_receipt = expected_artifact(
+        ratcore::renderer_target_policy::ADAPTER_ICED_REPLAY,
+        REPLAY_RECEIPT_PATH,
+        &json_bytes(&replay_receipt(&replay)),
+    );
+    let semantic = replay
+        .iter()
+        .map(|artifact| IcedEvidenceArtifact {
+            adapter: artifact.adapter.clone(),
+            path: artifact.path.clone(),
+            blake3: artifact.blake3.clone(),
+        })
+        .collect::<Vec<_>>();
+    let native = expected_artifact(
+        ratcore::renderer_target_policy::ADAPTER_ICED_NATIVE_SMOKE,
+        NATIVE_RECEIPT_PATH,
+        &json_bytes(&crate::smoke::NativeSmokeReceipt::passed()),
+    );
+    vec![
+        complete_record(IcedEvidenceRole::Compile, vec![compile]),
+        complete_record(IcedEvidenceRole::PureReplay, vec![replay_receipt]),
+        complete_record(IcedEvidenceRole::SemanticProjection, semantic),
+        complete_record(IcedEvidenceRole::NativeRenderSmoke, vec![native]),
+        IcedEvidenceRecord {
+            role: IcedEvidenceRole::VisualSnapshot,
+            status: IcedEvidenceStatus::Unsupported,
+            artifacts: Vec::new(),
+            reason: Some(
+                "the pilot has no approved Iced framebuffer or window capture adapter".to_string(),
+            ),
+            next_action: Some(
+                "add a reviewed renderer-capture path before claiming visual snapshots".to_string(),
+            ),
+        },
+    ]
+}
+
+/// Validates role cardinality, approved adapters, bytes/hashes, native receipt,
+/// and the semantic-versus-visual boundary.
+#[must_use]
+pub fn validate_iced_evidence(
+    root: impl AsRef<Path>,
+    records: &[IcedEvidenceRecord],
+) -> Vec<IcedEvidenceIssue> {
+    let root = root.as_ref();
+    let required = [
+        IcedEvidenceRole::Compile,
+        IcedEvidenceRole::PureReplay,
+        IcedEvidenceRole::SemanticProjection,
+        IcedEvidenceRole::NativeRenderSmoke,
+        IcedEvidenceRole::VisualSnapshot,
+    ];
+    let mut issues = Vec::new();
+    for role in required {
+        if records.iter().filter(|record| record.role == role).count() != 1 {
+            issues.push(evidence_issue(
+                IcedEvidenceIssueCode::RoleCardinality,
+                format!("{role:?}"),
+                "Iced evidence role must appear exactly once",
+            ));
+        }
+    }
+    for record in records {
+        validate_record(root, record, &mut issues);
+    }
+    issues.sort_by(|left, right| {
+        format!("{:?}:{}", left.code, left.subject)
+            .cmp(&format!("{:?}:{}", right.code, right.subject))
+    });
+    issues
+}
+
+fn validate_record(root: &Path, record: &IcedEvidenceRecord, issues: &mut Vec<IcedEvidenceIssue>) {
+    match record.status {
+        IcedEvidenceStatus::Complete if record.artifacts.is_empty() => issues.push(evidence_issue(
+            IcedEvidenceIssueCode::MissingArtifact,
+            format!("{:?}", record.role),
+            "complete Iced evidence role requires an artifact or receipt",
+        )),
+        IcedEvidenceStatus::Pending
+            if record
+                .next_action
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .is_empty() =>
+        {
+            issues.push(evidence_issue(
+                IcedEvidenceIssueCode::MissingGapMetadata,
+                format!("{:?}", record.role),
+                "pending Iced evidence requires a next action",
+            ));
+        }
+        IcedEvidenceStatus::Unsupported
+            if record
+                .reason
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .is_empty() =>
+        {
+            issues.push(evidence_issue(
+                IcedEvidenceIssueCode::MissingGapMetadata,
+                format!("{:?}", record.role),
+                "unsupported Iced evidence requires a reason",
+            ));
+        }
+        IcedEvidenceStatus::Complete
+        | IcedEvidenceStatus::Pending
+        | IcedEvidenceStatus::Unsupported => {}
+    }
+    for artifact in &record.artifacts {
+        let expected_adapter = adapter_for_role(record.role);
+        if expected_adapter.is_none_or(|expected| expected != artifact.adapter) {
+            issues.push(evidence_issue(
+                IcedEvidenceIssueCode::WrongAdapter,
+                &artifact.adapter,
+                "artifact adapter does not match its Iced evidence role",
+            ));
+        }
+        if record.role == IcedEvidenceRole::VisualSnapshot
+            && artifact.adapter == ratcore::renderer_target_policy::ADAPTER_ICED_SEMANTIC
+        {
+            issues.push(evidence_issue(
+                IcedEvidenceIssueCode::SemanticAsVisual,
+                &artifact.path,
+                "semantic Iced bytes cannot satisfy visual snapshot evidence",
+            ));
+        }
+        let actual_hash = std::fs::read(root.join(&artifact.path))
+            .ok()
+            .map(|bytes| replay_hash(&bytes));
+        if actual_hash.as_deref() != Some(artifact.blake3.as_str()) {
+            issues.push(evidence_issue(
+                IcedEvidenceIssueCode::StaleArtifact,
+                &artifact.path,
+                "Iced evidence artifact is missing or has a stale hash",
+            ));
+        }
+    }
+    if record.role == IcedEvidenceRole::NativeRenderSmoke
+        && record.status == IcedEvidenceStatus::Complete
+    {
+        validate_native_record(root, issues);
+    }
+}
+
+fn validate_native_record(root: &Path, issues: &mut Vec<IcedEvidenceIssue>) {
+    match read_native_smoke_receipt(root.join(NATIVE_RECEIPT_PATH)) {
+        Ok(receipt)
+            if receipt.status == NativeSmokeStatus::Pass
+                && validate_native_smoke_receipt(&receipt).is_empty() => {}
+        Ok(receipt) => issues.push(evidence_issue(
+            IcedEvidenceIssueCode::NativeSmokeIncomplete,
+            NATIVE_RECEIPT_PATH,
+            format!(
+                "native receipt is not passing: status={:?} issues={:?}",
+                receipt.status,
+                validate_native_smoke_receipt(&receipt)
+            ),
+        )),
+        Err(error) => issues.push(evidence_issue(
+            IcedEvidenceIssueCode::NativeSmokeIncomplete,
+            NATIVE_RECEIPT_PATH,
+            format!("native receipt cannot be read: {error}"),
+        )),
+    }
+}
+
+fn adapter_for_role(role: IcedEvidenceRole) -> Option<&'static str> {
+    match role {
+        IcedEvidenceRole::Compile => Some(ratcore::renderer_target_policy::ADAPTER_ICED_COMPILE),
+        IcedEvidenceRole::PureReplay => Some(ratcore::renderer_target_policy::ADAPTER_ICED_REPLAY),
+        IcedEvidenceRole::SemanticProjection => {
+            Some(ratcore::renderer_target_policy::ADAPTER_ICED_SEMANTIC)
+        }
+        IcedEvidenceRole::NativeRenderSmoke => {
+            Some(ratcore::renderer_target_policy::ADAPTER_ICED_NATIVE_SMOKE)
+        }
+        IcedEvidenceRole::VisualSnapshot => None,
+    }
+}
+
+fn complete_record(
+    role: IcedEvidenceRole,
+    artifacts: Vec<IcedEvidenceArtifact>,
+) -> IcedEvidenceRecord {
+    IcedEvidenceRecord {
+        role,
+        status: IcedEvidenceStatus::Complete,
+        artifacts,
+        reason: None,
+        next_action: None,
+    }
+}
+
+fn expected_artifact(adapter: &str, path: &str, bytes: &[u8]) -> IcedEvidenceArtifact {
+    IcedEvidenceArtifact {
+        adapter: adapter.to_string(),
+        path: path.to_string(),
+        blake3: replay_hash(bytes),
+    }
+}
+
+fn compile_receipt() -> CompileReceipt<'static> {
+    CompileReceipt {
+        schema: "iced.compile-receipt.v1",
+        package: "iced-showcase",
+        package_version: env!("CARGO_PKG_VERSION"),
+        iced_version: crate::ICED_VERSION,
+        target: crate::TARGET_TRIPLE,
+        backend: crate::ICED_BACKEND,
+        default_features: false,
+        features: ["tiny-skia"],
+        command: "cargo test -p iced-showcase --all-targets",
+        boundary: "Iced, winit, tiny-skia, and executor dependencies terminate in iced-showcase",
+    }
+}
+
+fn replay_receipt(artifacts: &[crate::replay::IcedReplayArtifact]) -> ReplayReceipt<'_> {
+    ReplayReceipt {
+        schema: "iced.replay-receipt.v1",
+        adapter: ratcore::renderer_target_policy::ADAPTER_ICED_REPLAY,
+        evidence_role: "pure-replay",
+        artifacts: artifacts
+            .iter()
+            .map(|artifact| ReplayReceiptArtifact {
+                fixture_id: &artifact.fixture_id,
+                state_blake3: &artifact.state_hash,
+                workspace_snapshot_blake3: &artifact.snapshot_hash,
+                semantic_artifact: &artifact.path,
+                semantic_blake3: &artifact.blake3,
+            })
+            .collect(),
+    }
+}
+
+fn write_json(path: impl AsRef<Path>, value: &impl Serialize) -> Result<(), String> {
+    write_bytes(path, &json_bytes(value))
+}
+
+fn json_bytes(value: &impl Serialize) -> Vec<u8> {
+    let mut bytes = serde_json::to_vec_pretty(value)
+        .expect("built-in Iced receipt values are JSON serializable");
+    bytes.push(b'\n');
+    bytes
+}
+
+fn write_bytes(path: impl AsRef<Path>, bytes: &[u8]) -> Result<(), String> {
+    let path = path.as_ref();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::write(path, bytes).map_err(|error| error.to_string())
+}
+
+fn evidence_issue(
+    code: IcedEvidenceIssueCode,
+    subject: impl Into<String>,
+    message: impl Into<String>,
+) -> IcedEvidenceIssue {
+    IcedEvidenceIssue {
+        code,
+        subject: subject.into(),
+        message: message.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn role_adapters_are_distinct_and_visual_remains_unsupported() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let mut records = iced_evidence_matrix(&root);
+        assert_eq!(records.len(), 5);
+        assert!(
+            validate_iced_evidence(&root, &records).is_empty(),
+            "checked evidence should match canonical generation"
+        );
+        let adapters = records
+            .iter()
+            .flat_map(|record| record.artifacts.iter().map(|artifact| &artifact.adapter))
+            .collect::<std::collections::BTreeSet<_>>();
+        assert!(adapters.len() >= 4);
+        let visual = records
+            .iter()
+            .find(|record| record.role == IcedEvidenceRole::VisualSnapshot)
+            .unwrap();
+        assert_eq!(visual.status, IcedEvidenceStatus::Unsupported);
+        assert!(visual.reason.is_some());
+
+        records
+            .iter_mut()
+            .find(|record| record.role == IcedEvidenceRole::SemanticProjection)
+            .and_then(|record| record.artifacts.first_mut())
+            .expect("semantic artifact")
+            .blake3 = "stale".to_string();
+        assert!(
+            validate_iced_evidence(&root, &records)
+                .iter()
+                .any(|issue| { issue.code == IcedEvidenceIssueCode::StaleArtifact })
+        );
+    }
+
+    #[test]
+    fn semantic_artifact_cannot_be_reclassified_as_visual() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let mut records = iced_evidence_matrix(&root);
+        let semantic = records
+            .iter()
+            .find(|record| record.role == IcedEvidenceRole::SemanticProjection)
+            .and_then(|record| record.artifacts.first())
+            .cloned()
+            .unwrap_or(IcedEvidenceArtifact {
+                adapter: ratcore::renderer_target_policy::ADAPTER_ICED_SEMANTIC.to_string(),
+                path: "missing".to_string(),
+                blake3: "missing".to_string(),
+            });
+        records.push(IcedEvidenceRecord {
+            role: IcedEvidenceRole::VisualSnapshot,
+            status: IcedEvidenceStatus::Complete,
+            artifacts: vec![semantic],
+            reason: None,
+            next_action: None,
+        });
+        let issues = validate_iced_evidence(&root, &records);
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue.code == IcedEvidenceIssueCode::RoleCardinality)
+        );
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue.code == IcedEvidenceIssueCode::SemanticAsVisual)
+        );
+    }
+}
+
+fn replay_hash(bytes: &[u8]) -> String {
+    ratcore::interaction_replay::blake3_hex(bytes)
+}

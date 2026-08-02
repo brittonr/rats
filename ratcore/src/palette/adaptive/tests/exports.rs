@@ -5,11 +5,11 @@ const BASELINE_CSS_BLAKE3: &str =
 const BASELINE_RUST_BLAKE3: &str =
     "4807ff2a516e637750d2476480cbbfec739b76726066c0d63e8b8d0d23de8a83";
 const ADAPTIVE_RATATUI_BLAKE3: &str =
-    "770bbf94ef4ae0cf3d08e7af8e3fac9bde337f5fc25ab623301079e88a2ae8ac";
+    "580e59cc61aa762f4d951c611d1494a3305d0efb948e52545a7da4c1247bca3d";
 const ADAPTIVE_CSS_BLAKE3: &str =
-    "79ce6d0f61b79c0664c63fd7810b87aa3f710164e2489a33b0450742ac0d2707";
+    "a82e901927d5c7c45abe167c5c1bbd490e85b475d03cd6b82de6403e282e9e6f";
 const ADAPTIVE_ICED_BLAKE3: &str =
-    "d15ae47bd1d6ad64444fe401edbdfde811bfb3695c074a28b1fd88384da76f55";
+    "33ae467fec163e124fd4b3732cffecb1cedcb14cefed27d7479d9e359bf7c3b1";
 
 fn generated() -> AdaptiveThemeDefinition<'static> {
     crate::generated_adaptive_theme_tokens::GENERATED_ADAPTIVE_THEME
@@ -46,7 +46,7 @@ fn adaptive_renderer_artifacts_are_fresh_and_truthfully_scoped() {
     );
     assert!(
         crate::generated_adaptive_theme_tokens::ADAPTIVE_ICED_PILOT_MAPPING
-            .contains("scope=experimental-unmounted")
+            .contains("scope=experimental-mounted")
     );
 }
 
@@ -117,8 +117,10 @@ fn adaptive_preview_matrix_covers_profiles_malformed_input_and_mapping_status() 
         row.renderer == AdaptiveRendererTarget::IcedPilot
             && row
                 .mapping_statuses
-                .iter()
-                .all(|status| *status == AdaptiveMappingStatus::Unsupported)
+                .contains(&AdaptiveMappingStatus::Approximated)
+            && !row
+                .mapping_statuses
+                .contains(&AdaptiveMappingStatus::Unsupported)
     }));
 }
 

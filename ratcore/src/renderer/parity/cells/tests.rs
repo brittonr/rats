@@ -15,13 +15,7 @@ fn complete_row() -> super::super::Row {
 
 #[test]
 fn experimental_family_is_required_only_by_explicit_pilot_scope() {
-    let registry = crate::targeting_core::built_in_renderer_registry().with_family(
-        crate::targeting_core::RendererFamilyDescriptor::new(
-            "iced",
-            "Iced",
-            crate::targeting_core::RendererLifecycle::Experimental,
-        ),
-    );
+    let registry = crate::targeting_core::built_in_renderer_registry();
     let pilot = crate::targeting_core::RendererRequirementScope::new(
         "renderer.pilot",
         crate::targeting_core::RendererSubjectKind::Family,
@@ -75,7 +69,7 @@ fn experimental_target_does_not_expand_embedded_ratzilla_columns() {
         outcome
             .issues
             .iter()
-            .any(|issue| issue.code == super::super::IssueCode::UnknownRenderer)
+            .any(|issue| issue.code == super::super::IssueCode::OutOfScopeRenderer)
     );
 }
 

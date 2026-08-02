@@ -4,6 +4,7 @@ members = [
     "ratcore",
     "subwayrat/crates/rat-*",
     "meteorite/crates/met-*",
+    "iced/crates/iced-*",
     "meteorite/crates/meteorite",
 ]
 
@@ -28,6 +29,7 @@ base64 = "0.22"
 blake3 = "1.8.3"
 dioxus = "0.7.6"
 dioxus-primitives = { git = "ssh://git@github.com/DioxusLabs/components.git", rev = "ccdb07f69383de008a0afadda0e5ab7ec14c1a9c", package = "dioxus-primitives" }
+iced = { version = "=0.13.1", default-features = false, features = ["tiny-skia"] }
 octet = { git = "ssh://git@github.com/OnixResearch/octet.git" }
 ratatui = { version = "0.30", default-features = false }
 ratzilla = "0.3.1"

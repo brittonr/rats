@@ -70,7 +70,7 @@ The pilot covers:
 
 ## Replay and renderer evidence
 
-`replay_action_routes` calls production invocation for each normalized step and records full receipts. `replay_workspace_contextual_actions` additionally records the typed runtime-message identity. Tests compare Subwayrat and Meteorite menu/key/pointer/semantic steps and the bounded Iced adapter marker where applicable; they compare routes, diagnostics, generations, and runtime messages, not renderer callbacks or pixels. The separate open Iced pilot must mount this contract before claiming native renderer coverage.
+`replay_action_routes` calls production invocation for each normalized step and records full receipts. `replay_workspace_contextual_actions` additionally records the typed runtime-message identity. Tests compare Subwayrat and Meteorite menu/key/pointer/semantic steps and the bounded Iced adapter marker where applicable; they compare routes, diagnostics, generations, and runtime messages, not renderer callbacks or pixels. The separate Iced pilot now mounts a bounded workspace replay/update path experimentally; it does not change maintained contextual parity or prove callbacks, authorization, or pixels.
 
 Negative replay/tests reject stale generations, malformed chains, disabled owners, modal crossing, equal-priority ambiguity, and unhandled actions. Replay cannot hold a callback and has no alternate target-selection implementation.
 

@@ -17,6 +17,7 @@ r[renderer_target_policy.taxonomy]
 | Embedded-Ratzilla columns | intentionally specialized target columns | `embedded-ratzilla.targets` | Fixed to `subwayrat-terminal`, `subwayrat-ratzilla`, `meteorite-embedded-ratzilla`, and `meteorite-native-dom`. Embedded evidence cannot satisfy the native-DOM column. |
 | Snapshot manifest renderer labels | evidence adapter | `snapshot-docs.visual` | `subwayrat-typst` maps to target `subwayrat-terminal`; `meteorite-dom` maps to target `meteorite-dom`; both have role `VisualSnapshot`. |
 | Generated artifact `data-renderer`, Typst renderer, paths, and page rows | evidence adapter presentation | `snapshot-docs.visual` | Kept byte-for-byte. The labels describe generated visual evidence, not family or runtime availability. |
+| Experimental Iced package, native runtime, and receipts | family, target, and evidence adapters | `iced-pilot.target`; `iced-pilot.evidence` | `iced` / `iced-native` remain experimental and opt-in. Compile, pure replay, semantic projection, and native smoke are distinct adapters; no visual adapter is registered. |
 
 `meteorite-dom` is deliberately present in two nominal domains. `RendererTargetId("meteorite-dom")` identifies a runtime target, while `EvidenceAdapterId("meteorite-dom")` identifies a visual evidence adapter attached to that target. Equal spelling does not permit one value to satisfy the other domain. Raw legacy strings are converted only by explicit compatibility constructors or mappings and are then validated.
 
@@ -28,15 +29,21 @@ r[renderer_target_policy.catalog]
 | --- | --- | --- | --- |
 | family | `subwayrat` | — | maintained |
 | family | `meteorite` | — | maintained |
+| family | `iced` | — | experimental |
 | target | `subwayrat-terminal` | family `subwayrat` | maintained |
 | target | `subwayrat-ratzilla` | family `subwayrat` | maintained |
 | target | `meteorite-dom` | family `meteorite` | maintained |
 | target | `meteorite-embedded-ratzilla` | family `meteorite` | maintained |
 | target | `meteorite-native-dom` | family `meteorite` | maintained |
+| target | `iced-native` | family `iced` | experimental |
 | evidence adapter | `subwayrat-typst` | target `subwayrat-terminal`; visual snapshot | maintained |
 | evidence adapter | `meteorite-dom` | target `meteorite-dom`; visual snapshot | maintained |
+| evidence adapter | `iced-compile` | target `iced-native`; compile | experimental |
+| evidence adapter | `iced-replay` | target `iced-native`; pure replay | experimental |
+| evidence adapter | `iced-semantic` | target `iced-native`; semantic projection | experimental |
+| evidence adapter | `iced-native-smoke` | target `iced-native`; native render smoke | experimental |
 
-`RendererFamilyId`, `RendererTargetId`, `EvidenceAdapterId`, and `RendererScopeId` are distinct types. Descriptors carry labels, lifecycle, optional reason, and optional replacement identity. Registry validation reports stable domain/subject diagnostics for empty or duplicate identities, unknown parents/replacements, lifecycle mismatch, retirement without a reason, and duplicate target/evidence-role mappings. Test-only malformed registries cover these failures; an Iced family/native target is constructed only as experimental in policy tests and is not a maintained built-in.
+`RendererFamilyId`, `RendererTargetId`, `EvidenceAdapterId`, and `RendererScopeId` are distinct types. Descriptors carry labels, lifecycle, optional reason, and optional replacement identity. Registry validation reports stable domain/subject diagnostics for empty or duplicate identities, unknown parents/replacements, lifecycle mismatch, retirement without a reason, and duplicate target/evidence-role mappings. Test-only malformed registries cover these failures. The Iced family/native target and its four non-visual adapters are experimental built-ins and never enter a maintained scope.
 
 ## Ordered requirement scopes
 
@@ -50,8 +57,10 @@ r[renderer_target_policy.scopes]
 | `full-mouse.targets` | target | maintained | `subwayrat-terminal`, `subwayrat-ratzilla`, `meteorite-dom` |
 | `browser-showcase.targets` | target | maintained | `subwayrat-ratzilla`, `meteorite-dom` |
 | `embedded-ratzilla.targets` | target | maintained | `subwayrat-terminal`, `subwayrat-ratzilla`, `meteorite-embedded-ratzilla`, `meteorite-native-dom` |
+| `iced-pilot.target` | target | experimental | `iced-native` |
+| `iced-pilot.evidence` | evidence adapter | experimental | `iced-compile`, `iced-replay`, `iced-semantic`, `iced-native-smoke` |
 
-Scopes reject empty IDs/member lists, duplicate members, wrong nominal kinds, unknown members, retired requirements, and experimental members in maintained completion. Experimental targets remain visible only in explicitly experimental scopes. Scope order determines projection and required-cell order.
+Scopes reject empty IDs/member lists, duplicate members, wrong nominal kinds, unknown members, retired requirements, and experimental members in maintained completion. Experimental targets remain visible only in explicitly experimental scopes. Scope order determines projection and required-cell order. Iced semantic bytes cannot satisfy native or visual roles, and no Iced visual adapter exists until a reviewed capture path produces visual bytes.
 
 ## Validation and consumer migration
 
@@ -61,7 +70,7 @@ r[renderer_target_policy.validation]
 
 r[renderer_parity_matrix.renderer_scope_policy]
 
-Generic parity uses `validate_with_renderer_policy` and typed `FamilySupport` cells. The compatibility `validate` wrapper resolves `renderer-parity.default`. Full-mouse and embedded-Ratzilla wrappers resolve their explicit target scopes, while policy-aware variants accept a supplied registry/scope. Registering another target does not mutate any built-in scope.
+Generic parity uses `validate_with_renderer_policy` and typed `FamilySupport` cells. The compatibility `validate` wrapper resolves `renderer-parity.default`. Full-mouse and embedded-Ratzilla wrappers resolve their explicit target scopes, while policy-aware variants accept a supplied registry/scope. Registering another target does not mutate any built-in scope. Registering the experimental Iced target likewise leaves every maintained scope byte-for-byte ordered as before.
 
 r[showcase_fixtures.renderer_scope_policy]
 
@@ -75,7 +84,7 @@ r[snapshot_docs.evidence_adapter_registry]
 
 r[renderer_target_policy.specialized_matrices]
 
-Full mouse, browser showcase, and embedded-Ratzilla validators validate concrete IDs against their own scopes; none iterates every registered target. Tests register experimental Iced family/native values and prove:
+Full mouse, browser showcase, and embedded-Ratzilla validators validate concrete IDs against their own scopes; none iterates every registered target. Tests use the registered experimental Iced family/native values and prove:
 
 - the default general/fixture scopes stay unchanged;
 - an explicit experimental pilot scope requires the Iced cell;
@@ -106,7 +115,7 @@ The generated pages remain `docs/generated/components/{dialog-basic,chrome-shell
 
 r[renderer_target_policy.boundary]
 
-The registry and validators contain no Ratatui, Ratzilla, Dioxus, Iced, DOM, terminal, windowing, graphics, filesystem, process, clock, environment, async runtime, or executor types. Renderer launch and evidence capture remain in adapter/application crates. `ratcore/check-renderer-target-policy.sh` checks Ratcore's dependency set, searches the policy core for forbidden coupling, and checks this requirement inventory. All positive and malformed policies are constructed from in-memory data in unit tests.
+The registry and validators contain no Ratatui, Ratzilla, Dioxus, Iced framework, DOM, terminal, windowing, graphics, filesystem, process, clock, environment, async runtime, or executor types. Plain `iced` identity text and evidence-role values do not import the framework. Renderer launch and evidence capture remain in adapter/application crates. `ratcore/check-renderer-target-policy.sh` checks Ratcore's dependency set, searches the policy core for forbidden coupling, and checks this requirement inventory. All positive and malformed policies are constructed from in-memory data in unit tests.
 
 ## Verification evidence
 

@@ -30,3 +30,7 @@ The parity manifest gate validates every supported row from the showcase fixture
 - a present artifact whose BLAKE3 hash matches the manifest.
 
 Unsupported renderers remain visible in the parity matrix with an explicit reason instead of requiring generated evidence.
+
+## Experimental Iced evidence roles
+
+The Iced pilot does not extend the maintained visual parity gate. Its experimental policy scope registers `iced-compile`, `iced-replay`, `iced-semantic`, and `iced-native-smoke` as distinct adapters. `iced-showcase::evidence` validates each artifact against its role and rejects Iced semantic bytes if they are attached to `VisualSnapshot`. No Iced visual adapter is registered because the pilot has no reviewed framebuffer/window capture path. The checked native receipt proves one bounded Linux X11/Xvfb window/render/interaction path, not pixel output or platform accessibility. See `docs/iced-native-renderer.md`.
