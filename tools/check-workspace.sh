@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -48,6 +48,7 @@ Supported checks:
   iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
   docking-identities test canonical IDs, insertion positions, ratios, v1 persistence, boundaries, and evidence
+  browser-accessibility-runtime build mounted Meteorite semantics and capture pinned Chromium AX-tree evidence
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
@@ -352,6 +353,55 @@ check_docking_identities() {
   emit_receipt docking-identities boundaries "$boundary_command_text" pass "-"
 }
 
+check_browser_accessibility_runtime() {
+  local fmt_command_text="rustfmt --edition 2024 --check <browser accessibility touched Rust files and harness modules>"
+  local ordinary_command_text="cargo check -p ratcore -p met-widgets -p met-accessibility-runtime-fixture -p rat-widgets"
+  local focused_test_command_text="cargo test -p ratcore attention_core::accessibility::tests; cargo test -p met-widgets chrome::accessibility::tests; cargo clippy --manifest-path tools/browser-accessibility-harness/Cargo.toml --all-targets -- -D warnings"
+  local runtime_command_text="bash tools/check-browser-accessibility-runtime.sh"
+  local boundary_command_text="bash tools/check-browser-accessibility-boundaries.sh"
+  require_devshell_command browser-accessibility-runtime fixture-build "$ROOT/meteorite" dx "nix develop ./meteorite"
+  require_devshell_command browser-accessibility-runtime browser-runtime "$ROOT/meteorite" "${METEORITE_ACCESSIBILITY_BROWSER:-chromium}" "nix develop ./meteorite or METEORITE_ACCESSIBILITY_BROWSER=<browser>"
+  echo "== browser-accessibility-runtime: focused format =="
+  run_devshell_command browser-accessibility-runtime package-format "$ROOT/meteorite" "$ROOT" \
+    rustfmt --edition 2024 --check --config-path "$ROOT/meteorite/rustfmt.toml" \
+    "$ROOT/meteorite/crates/met-widgets/src/browser_accessibility.rs" \
+    "$ROOT/meteorite/crates/met-widgets/examples/browser_accessibility_manifest.rs" \
+    "$ROOT/meteorite/crates/met-accessibility-runtime-fixture/src/main.rs"
+  run_devshell_command browser-accessibility-runtime harness-format "$ROOT/ratcore" "$ROOT" \
+    rustfmt --edition 2024 --check \
+    "$ROOT/tools/browser-accessibility-harness/src/main.rs" \
+    "$ROOT/tools/browser-accessibility-harness/src/harness/core.rs" \
+    "$ROOT/tools/browser-accessibility-harness/src/harness/input.rs" \
+    "$ROOT/tools/browser-accessibility-harness/src/harness/validation.rs" \
+    "$ROOT/tools/browser-accessibility-harness/src/harness/capture.rs" \
+    "$ROOT/tools/browser-accessibility-harness/src/harness/normalization.rs" \
+    "$ROOT/tools/browser-accessibility-harness/src/harness/runtime.rs" \
+    "$ROOT/tools/browser-accessibility-harness/src/harness/self_test.rs"
+  emit_receipt browser-accessibility-runtime format "$fmt_command_text" pass "-"
+  echo "== browser-accessibility-runtime: ordinary package independence =="
+  run_cargo browser-accessibility-runtime ordinary-build "$ROOT/meteorite" "$ROOT" \
+    check -p ratcore -p met-widgets -p met-accessibility-runtime-fixture -p rat-widgets
+  emit_receipt browser-accessibility-runtime ordinary-build "$ordinary_command_text" pass "-"
+  echo "== browser-accessibility-runtime: semantic/action, production projection, and strict harness checks =="
+  run_cargo browser-accessibility-runtime semantic-tests "$ROOT/ratcore" "$ROOT" \
+    test -p ratcore attention_core::accessibility::tests
+  run_cargo browser-accessibility-runtime projection-tests "$ROOT/meteorite" "$ROOT" \
+    test -p met-widgets chrome::accessibility::tests
+  run_devshell_command browser-accessibility-runtime harness-clippy "$ROOT/ratcore" "$ROOT" \
+    cargo clippy --manifest-path "$ROOT/tools/browser-accessibility-harness/Cargo.toml" \
+    --all-targets -- -D warnings
+  emit_receipt browser-accessibility-runtime focused-tests "$focused_test_command_text" pass "-"
+  echo "== browser-accessibility-runtime: mounted fixture, pinned browser, negatives, and freshness =="
+  run_devshell_command browser-accessibility-runtime runtime "$ROOT/meteorite" "$ROOT" \
+    env METEORITE_ACCESSIBILITY_BROWSER="${METEORITE_ACCESSIBILITY_BROWSER:-chromium}" \
+    bash "$ROOT/tools/check-browser-accessibility-runtime.sh"
+  emit_receipt browser-accessibility-runtime runtime "$runtime_command_text" pass "-"
+  echo "== browser-accessibility-runtime: dependency and authority boundaries =="
+  run_devshell_command browser-accessibility-runtime boundaries "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-browser-accessibility-boundaries.sh"
+  emit_receipt browser-accessibility-runtime boundaries "$boundary_command_text" pass "-"
+}
+
 check_simulation_hooks() {
   local fmt_command_text="cargo fmt --check -p ratcore"
   local test_command_text="cargo test -p ratcore simcore::tests"
@@ -430,6 +480,9 @@ run_check() {
       ;;
     docking-identities)
       check_docking_identities
+      ;;
+    browser-accessibility-runtime)
+      check_browser_accessibility_runtime
       ;;
     simulation-hooks)
       check_simulation_hooks

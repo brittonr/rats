@@ -15,3 +15,6 @@ gloo-timers = { version = "0.3", optional = true }
 [features]
 default = []
 web = ["dioxus-primitives/web", "gloo-timers"]
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -5,6 +5,7 @@
 pub mod accordion;
 pub mod alert;
 pub mod badge;
+pub mod browser_accessibility;
 pub mod button;
 pub mod card;
 pub mod checkbox;
@@ -40,6 +41,7 @@ pub use accordion::Accordion;
 pub use accordion::AccordionSection;
 pub use alert::Alert;
 pub use badge::Badge;
+pub use browser_accessibility::BrowserAccessibilityFixture;
 pub use button::Button;
 pub use card::Card;
 pub use card::CardBody;

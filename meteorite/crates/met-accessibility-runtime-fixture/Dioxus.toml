@@ -1,0 +1,5 @@
+[application]
+name = "met-accessibility-runtime-fixture"
+
+[web.app]
+title = "Meteorite accessibility runtime fixture"

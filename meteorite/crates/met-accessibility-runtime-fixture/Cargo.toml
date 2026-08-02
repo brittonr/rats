@@ -1,0 +1,16 @@
+[package]
+name = "met-accessibility-runtime-fixture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Focused Meteorite browser accessibility runtime fixture"
+
+[dependencies]
+dioxus = { workspace = true, features = ["web"] }
+met-widgets = { workspace = true, features = ["web"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "=0.3.98"
+wasm-bindgen = "=0.2.121"
+wasm-bindgen-futures = "=0.4.71"
+web-sys = "=0.3.98"

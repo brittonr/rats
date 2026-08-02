@@ -16,6 +16,10 @@ This landing surface is backed by `ratcore::showcase_fixtures::built_in_browser_
 - **Evidence links**: `meteorite/README.md`, `docs/workspace-validation.md`
 - **Visible gaps**: `met-showcase has package validation but no maintained root browser-smoke profile yet`
 
+### Focused accessibility runtime rail
+
+The separate `browser-accessibility-runtime` profile mounts only maintained Ratcore menu/dialog and tree semantics through Meteorite's production DOM projection and captures a pinned Chromium accessibility tree. It is not a general showcase portal smoke test and does not change the partial `met-showcase` entry above. Exact browser/tool identity, receipts, privacy bounds, and screen-reader/native/cross-platform limitations are in `docs/browser-accessibility-runtime.md`.
+
 ## Subwayrat Ratzilla web showcase
 
 - **Entry**: `subwayrat.ratzilla.web`

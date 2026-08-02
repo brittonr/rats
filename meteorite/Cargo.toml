@@ -16,6 +16,7 @@ members = [
     "crates/met-cache",
     "crates/met-leaderkey",
     "crates/met-showcase",
+    "crates/met-accessibility-runtime-fixture",
 ]
 
 [workspace.package]

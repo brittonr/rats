@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
+TARGET="${CARGO_TARGET_DIR:-$ROOT/target/browser-accessibility-runtime}"
+BROWSER="${METEORITE_ACCESSIBILITY_BROWSER:-chromium}"
+FIXTURE="$ROOT/meteorite/crates/met-accessibility-runtime-fixture"
+DIST="$TARGET/fixture/dx/met-accessibility-runtime-fixture/debug/web/public"
+MANIFEST="$ROOT/docs/generated/accessibility/browser-semantic-manifest.json"
+MATRIX="$ROOT/docs/generated/accessibility/browser-capability-matrix.tsv"
+RECEIPT="$ROOT/docs/generated/accessibility/browser-runtime-receipt.json"
+HARNESS="$ROOT/tools/browser-accessibility-harness/Cargo.toml"
+TMP="$TARGET/runtime-check"
+mkdir -p "$TMP"
+
+cargo run -q -p met-widgets --example browser_accessibility_manifest > "$TMP/manifest.json"
+cmp "$MANIFEST" "$TMP/manifest.json"
+
+cargo run --quiet --manifest-path "$HARNESS" -- --self-test
+(
+  cd "$FIXTURE"
+  CARGO_TARGET_DIR="$TARGET/fixture" dx build --platform web
+)
+
+run_harness() {
+  local manifest="$1"
+  local output="$2"
+  cargo run --quiet --manifest-path "$HARNESS" -- \
+    "$DIST" "$BROWSER" "$manifest" "$MATRIX" "$output"
+}
+
+rm -f "$TMP/receipt-one.json" "$TMP/receipt-two.json"
+run_harness "$MANIFEST" "$TMP/receipt-one.json"
+run_harness "$MANIFEST" "$TMP/receipt-two.json"
+cmp "$TMP/receipt-one.json" "$TMP/receipt-two.json"
+cmp "$RECEIPT" "$TMP/receipt-one.json"
+
+if rg -n 'backendDOMNodeId|nodeId|process|timestamp|screenshot|user-data-dir|/home/|/tmp/|raw protocol|credential|ambient secret' "$RECEIPT"; then
+  echo "volatile, private, or unbounded browser data entered the accessibility receipt" >&2
+  exit 1
+fi
+
+cp "$MANIFEST" "$TMP/stale-manifest.json"
+perl -0777 -pi -e 's/("semantic_hash": ")([0-9a-f])/$1 . ($2 eq "0" ? "1" : "0")/e' "$TMP/stale-manifest.json"
+rm -f "$TMP/stale-receipt.json"
+if run_harness "$TMP/stale-manifest.json" "$TMP/stale-receipt.json" >/dev/null 2>&1; then
+  echo "stale semantic identity unexpectedly produced browser accessibility evidence" >&2
+  exit 1
+fi
+if [[ -e "$TMP/stale-receipt.json" ]]; then
+  echo "failed stale run published a receipt" >&2
+  exit 1
+fi
+
+rm -f "$TMP/missing-browser-receipt.json"
+if METEORITE_ACCESSIBILITY_BROWSER=missing-browser-fixture \
+  cargo run --quiet --manifest-path "$HARNESS" -- \
+    "$DIST" missing-browser-fixture "$MANIFEST" "$MATRIX" \
+    "$TMP/missing-browser-receipt.json" >/dev/null 2>&1; then
+  echo "missing browser unexpectedly passed accessibility runtime evidence" >&2
+  exit 1
+fi
+if [[ -e "$TMP/missing-browser-receipt.json" ]]; then
+  echo "missing-browser run published a stale receipt" >&2
+  exit 1
+fi
+
+echo "Meteorite browser accessibility runtime evidence passed"
