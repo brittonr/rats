@@ -4,6 +4,9 @@
 
 use std::collections::HashMap;
 
+use ratcore::docking::DockInsertionIndex;
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 use serde::Deserialize;
 use serde::Serialize;
 use thiserror::Error;
@@ -19,16 +22,16 @@ use super::zones::DockZone;
 #[derive(Error, Debug)]
 pub enum DockingLayoutError {
     #[error("Target zone '{zone_id}' not found")]
-    ZoneNotFound { zone_id: String },
+    ZoneNotFound { zone_id: LegacyZoneName },
 
     #[error("Panel '{panel_id}' not found")]
-    PanelNotFound { panel_id: String },
+    PanelNotFound { panel_id: PanelId },
 
     #[error("Panel '{panel_id}' not found in zone '{zone_id}'")]
-    PanelNotFoundInZone { panel_id: String, zone_id: String },
+    PanelNotFoundInZone { panel_id: PanelId, zone_id: LegacyZoneName },
 
     #[error("Floating panel '{panel_id}' not found")]
-    FloatingPanelNotFound { panel_id: String },
+    FloatingPanelNotFound { panel_id: PanelId },
 
     #[error("Panel not found in zone")]
     PanelNotInZone,
@@ -37,9 +40,12 @@ pub enum DockingLayoutError {
 /// Main docking layout containing all zones and panels
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DockingLayout {
-    pub zones: HashMap<String, DockZone>,
-    pub floating_panels: HashMap<String, FloatingPanel>,
-    pub panel_configs: HashMap<String, PanelConfig>,
+    #[serde(with = "crate::wire_v1::legacy_zone_map")]
+    pub zones: HashMap<LegacyZoneName, DockZone>,
+    #[serde(with = "crate::wire_v1::floating_panel_map")]
+    pub floating_panels: HashMap<PanelId, FloatingPanel>,
+    #[serde(with = "crate::wire_v1::panel_config_map")]
+    pub panel_configs: HashMap<PanelId, PanelConfig>,
 }
 
 impl Default for DockingLayout {
@@ -174,7 +180,7 @@ const DEFAULT_PANELS: &[DefaultPanelConfig] = &[
 
 impl DockingLayout {
     /// Create default zones from configuration
-    fn create_default_zones() -> HashMap<String, DockZone> {
+    fn create_default_zones() -> HashMap<LegacyZoneName, DockZone> {
         let mut zones = HashMap::with_capacity(DEFAULT_ZONES.len());
 
         for config in DEFAULT_ZONES {
@@ -191,17 +197,17 @@ impl DockingLayout {
             );
 
             if let Some(panel_id) = config.default_panel {
-                zone.add_panel(panel_id.to_string());
+                zone.add_panel(PanelId::new(panel_id));
             }
 
-            zones.insert(config.id.to_string(), zone);
+            zones.insert(LegacyZoneName::new(config.id), zone);
         }
 
         zones
     }
 
     /// Create default panel configurations from configuration
-    fn create_default_panel_configs() -> HashMap<String, PanelConfig> {
+    fn create_default_panel_configs() -> HashMap<PanelId, PanelConfig> {
         let mut panel_configs = HashMap::with_capacity(DEFAULT_PANELS.len());
 
         for config in DEFAULT_PANELS {
@@ -214,7 +220,7 @@ impl DockingLayout {
                 panel = panel.with_float_capability(false);
             }
 
-            panel_configs.insert(config.id.to_string(), panel);
+            panel_configs.insert(PanelId::new(config.id), panel);
         }
 
         panel_configs
@@ -232,23 +238,23 @@ impl DockingLayout {
     /// Move a floating panel to a zone
     fn move_floating_to_zone(
         &mut self,
-        panel_id: &str,
-        target_zone_id: &str,
-        insert_index: Option<usize>,
+        panel_id: &PanelId,
+        target_zone_id: &LegacyZoneName,
+        insert_index: Option<DockInsertionIndex>,
     ) -> Result<DropResult, DockingLayoutError> {
         self.floating_panels.remove(panel_id);
 
         if let Some(target_zone) = self.zones.get_mut(target_zone_id) {
-            target_zone.add_panel(panel_id.to_string());
+            target_zone.add_panel(panel_id.clone());
             Ok(DropResult::ZoneChange {
-                panel_id: panel_id.to_string(),
+                panel_id: panel_id.clone(),
                 from_zone: None,
-                to_zone: target_zone_id.to_string(),
+                to_zone: target_zone_id.clone(),
                 insert_index,
             })
         } else {
             Err(DockingLayoutError::ZoneNotFound {
-                zone_id: target_zone_id.to_string(),
+                zone_id: target_zone_id.clone(),
             })
         }
     }
@@ -256,35 +262,34 @@ impl DockingLayout {
     /// Reorder a panel within its current zone
     fn reorder_within_zone(
         &mut self,
-        panel_id: &str,
-        zone_id: &str,
-        insert_index: Option<usize>,
+        panel_id: &PanelId,
+        zone_id: &LegacyZoneName,
+        insert_index: Option<DockInsertionIndex>,
     ) -> Result<DropResult, DockingLayoutError> {
         if let (Some(zone), Some(index)) = (self.zones.get_mut(zone_id), insert_index) {
             let current_index = zone.get_panel_index(panel_id).ok_or(DockingLayoutError::PanelNotInZone)?;
 
-            debug_assert!(index <= u32::MAX as usize);
-            if zone.move_panel(panel_id, index as u32) {
+            if zone.move_panel(panel_id, index) {
                 return Ok(DropResult::Reorder {
-                    panel_id: panel_id.to_string(),
-                    zone_id: zone_id.to_string(),
-                    from_index: current_index as usize,
+                    panel_id: panel_id.clone(),
+                    zone_id: zone_id.clone(),
+                    from_index: current_index,
                     to_index: index,
                 });
             }
         }
         Ok(DropResult::Cancel {
-            panel_id: panel_id.to_string(),
+            panel_id: panel_id.clone(),
         })
     }
 
     /// Transfer a panel between different zones
     fn transfer_between_zones(
         &mut self,
-        panel_id: &str,
-        source_zone_id: &str,
-        target_zone_id: &str,
-        insert_index: Option<usize>,
+        panel_id: &PanelId,
+        source_zone_id: &LegacyZoneName,
+        target_zone_id: &LegacyZoneName,
+        insert_index: Option<DockInsertionIndex>,
     ) -> Result<DropResult, DockingLayoutError> {
         // Remove from source zone
         if let Some(source_zone) = self.zones.get_mut(source_zone_id) {
@@ -294,21 +299,20 @@ impl DockingLayout {
         // Add to target zone
         if let Some(target_zone) = self.zones.get_mut(target_zone_id) {
             if let Some(index) = insert_index {
-                debug_assert!(index <= u32::MAX as usize);
-                target_zone.insert_panel(panel_id.to_string(), index as u32);
+                target_zone.insert_panel(panel_id.clone(), index);
             } else {
-                target_zone.add_panel(panel_id.to_string());
+                target_zone.add_panel(panel_id.clone());
             }
 
             Ok(DropResult::ZoneChange {
-                panel_id: panel_id.to_string(),
-                from_zone: Some(source_zone_id.to_string()),
-                to_zone: target_zone_id.to_string(),
+                panel_id: panel_id.clone(),
+                from_zone: Some(source_zone_id.clone()),
+                to_zone: target_zone_id.clone(),
                 insert_index,
             })
         } else {
             Err(DockingLayoutError::ZoneNotFound {
-                zone_id: target_zone_id.to_string(),
+                zone_id: target_zone_id.clone(),
             })
         }
     }
@@ -316,9 +320,9 @@ impl DockingLayout {
     /// Move a panel between zones
     pub fn move_panel(
         &mut self,
-        panel_id: &str,
-        target_zone_id: &str,
-        insert_index: Option<usize>,
+        panel_id: &PanelId,
+        target_zone_id: &LegacyZoneName,
+        insert_index: Option<DockInsertionIndex>,
     ) -> Result<DropResult, DockingLayoutError> {
         let source_zone_id = self.find_panel_zone(panel_id);
 
@@ -328,11 +332,11 @@ impl DockingLayout {
         }
 
         let source_zone_id = source_zone_id.ok_or_else(|| DockingLayoutError::PanelNotFound {
-            panel_id: panel_id.to_string(),
+            panel_id: panel_id.clone(),
         })?;
 
         // Handle reordering within same zone
-        if source_zone_id == target_zone_id {
+        if &source_zone_id == target_zone_id {
             return self.reorder_within_zone(panel_id, &source_zone_id, insert_index);
         }
 
@@ -341,7 +345,7 @@ impl DockingLayout {
     }
 
     /// Find which zone contains a panel
-    pub fn find_panel_zone(&self, panel_id: &str) -> Option<String> {
+    pub fn find_panel_zone(&self, panel_id: &PanelId) -> Option<LegacyZoneName> {
         for (zone_id, zone) in &self.zones {
             if zone.contains_panel(panel_id) {
                 return Some(zone_id.clone());
@@ -351,25 +355,25 @@ impl DockingLayout {
     }
 
     /// Set the active panel in a zone
-    pub fn set_active_panel(&mut self, zone_id: &str, panel_id: &str) -> Result<(), DockingLayoutError> {
+    pub fn set_active_panel(&mut self, zone_id: &LegacyZoneName, panel_id: &PanelId) -> Result<(), DockingLayoutError> {
         if let Some(zone) = self.zones.get_mut(zone_id) {
-            if zone.set_active_panel(panel_id.to_string()) {
+            if zone.set_active_panel(panel_id.clone()) {
                 Ok(())
             } else {
                 Err(DockingLayoutError::PanelNotFoundInZone {
-                    panel_id: panel_id.to_string(),
-                    zone_id: zone_id.to_string(),
+                    panel_id: panel_id.clone(),
+                    zone_id: zone_id.clone(),
                 })
             }
         } else {
             Err(DockingLayoutError::ZoneNotFound {
-                zone_id: zone_id.to_string(),
+                zone_id: zone_id.clone(),
             })
         }
     }
 
     /// Float a panel from a zone
-    pub fn float_panel(&mut self, panel_id: &str, x: f32, y: f32) -> Result<DropResult, DockingLayoutError> {
+    pub fn float_panel(&mut self, panel_id: &PanelId, x: f32, y: f32) -> Result<DropResult, DockingLayoutError> {
         let source_zone_id = self.find_panel_zone(panel_id);
 
         // Remove from zone if found
@@ -380,11 +384,11 @@ impl DockingLayout {
         }
 
         // Create floating panel
-        let floating_panel = FloatingPanel::new(panel_id, x, y, 300.0, 200.0);
-        self.floating_panels.insert(panel_id.to_string(), floating_panel);
+        let floating_panel = FloatingPanel::new(panel_id.clone(), x, y, 300.0, 200.0);
+        self.floating_panels.insert(panel_id.clone(), floating_panel);
 
         Ok(DropResult::Float {
-            panel_id: panel_id.to_string(),
+            panel_id: panel_id.clone(),
             from_zone: source_zone_id,
             x,
             y,
@@ -394,28 +398,28 @@ impl DockingLayout {
     /// Dock a floating panel to a zone
     pub fn dock_floating_panel(
         &mut self,
-        panel_id: &str,
-        target_zone_id: &str,
+        panel_id: &PanelId,
+        target_zone_id: &LegacyZoneName,
     ) -> Result<DropResult, DockingLayoutError> {
         if !self.floating_panels.contains_key(panel_id) {
             return Err(DockingLayoutError::FloatingPanelNotFound {
-                panel_id: panel_id.to_string(),
+                panel_id: panel_id.clone(),
             });
         }
 
         self.floating_panels.remove(panel_id);
 
         if let Some(target_zone) = self.zones.get_mut(target_zone_id) {
-            target_zone.add_panel(panel_id.to_string());
+            target_zone.add_panel(panel_id.clone());
             Ok(DropResult::ZoneChange {
-                panel_id: panel_id.to_string(),
+                panel_id: panel_id.clone(),
                 from_zone: None,
-                to_zone: target_zone_id.to_string(),
+                to_zone: target_zone_id.clone(),
                 insert_index: None,
             })
         } else {
             Err(DockingLayoutError::ZoneNotFound {
-                zone_id: target_zone_id.to_string(),
+                zone_id: target_zone_id.clone(),
             })
         }
     }
@@ -426,37 +430,37 @@ impl DockingLayout {
     }
 
     /// Get panel configuration
-    pub fn get_panel_config(&self, panel_id: &str) -> Option<&PanelConfig> {
+    pub fn get_panel_config(&self, panel_id: &PanelId) -> Option<&PanelConfig> {
         self.panel_configs.get(panel_id)
     }
 
     /// Get all zone IDs
-    pub fn get_zone_ids(&self) -> Vec<String> {
+    pub fn get_zone_ids(&self) -> Vec<LegacyZoneName> {
         self.zones.keys().cloned().collect()
     }
 
     /// Get zone by ID
-    pub fn get_zone(&self, zone_id: &str) -> Option<&DockZone> {
+    pub fn get_zone(&self, zone_id: &LegacyZoneName) -> Option<&DockZone> {
         self.zones.get(zone_id)
     }
 
     /// Get mutable zone by ID
-    pub fn get_zone_mut(&mut self, zone_id: &str) -> Option<&mut DockZone> {
+    pub fn get_zone_mut(&mut self, zone_id: &LegacyZoneName) -> Option<&mut DockZone> {
         self.zones.get_mut(zone_id)
     }
 
     /// Check if panel is floating
-    pub fn is_panel_floating(&self, panel_id: &str) -> bool {
+    pub fn is_panel_floating(&self, panel_id: &PanelId) -> bool {
         self.floating_panels.contains_key(panel_id)
     }
 
     /// Get floating panel
-    pub fn get_floating_panel(&self, panel_id: &str) -> Option<&FloatingPanel> {
+    pub fn get_floating_panel(&self, panel_id: &PanelId) -> Option<&FloatingPanel> {
         self.floating_panels.get(panel_id)
     }
 
     /// Get mutable floating panel
-    pub fn get_floating_panel_mut(&mut self, panel_id: &str) -> Option<&mut FloatingPanel> {
+    pub fn get_floating_panel_mut(&mut self, panel_id: &PanelId) -> Option<&mut FloatingPanel> {
         self.floating_panels.get_mut(panel_id)
     }
 }

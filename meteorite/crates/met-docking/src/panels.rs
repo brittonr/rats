@@ -6,11 +6,14 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::position::DockPosition;
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 
 /// Configuration for a panel
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PanelConfig {
-    pub id: String,
+    #[serde(with = "crate::wire_v1::panel_id")]
+    pub id: PanelId,
     pub title: String,
     pub icon: Option<String>,
     pub can_close: bool,
@@ -20,7 +23,7 @@ pub struct PanelConfig {
 
 impl PanelConfig {
     /// Create a new panel configuration
-    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
+    pub fn new(id: impl Into<PanelId>, title: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             title: title.into(),
@@ -59,7 +62,8 @@ impl PanelConfig {
 /// A floating panel that exists outside of dock zones
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FloatingPanel {
-    pub panel_id: String,
+    #[serde(with = "crate::wire_v1::panel_id")]
+    pub panel_id: PanelId,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -69,7 +73,7 @@ pub struct FloatingPanel {
 
 impl FloatingPanel {
     /// Create a new floating panel
-    pub fn new(panel_id: impl Into<String>, x: f32, y: f32, width: f32, height: f32) -> Self {
+    pub fn new(panel_id: impl Into<PanelId>, x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             panel_id: panel_id.into(),
             x,
@@ -121,7 +125,7 @@ impl FloatingPanel {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum PanelState {
     Docked {
-        zone_id: String,
+        zone_id: LegacyZoneName,
     },
     Floating,
     #[default]

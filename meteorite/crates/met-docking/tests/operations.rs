@@ -2,6 +2,15 @@ use met_docking::flexible_layout::LayoutOperation;
 use met_docking::flexible_layout::LayoutOperationExecutor;
 use met_docking::flexible_layout::LayoutTree;
 use met_docking::flexible_layout::SplitDirection;
+use met_docking::{PanelId, SplitRatio};
+
+fn panel(value: &str) -> PanelId {
+    PanelId::new(value)
+}
+
+fn half() -> SplitRatio {
+    SplitRatio::new(1_u16, 2_u16).expect("one half is non-collapsing")
+}
 
 #[test]
 fn execute_split_operation() {
@@ -14,7 +23,7 @@ fn execute_split_operation() {
             LayoutOperation::SplitZone {
                 zone_id: root_id.clone(),
                 direction: SplitDirection::Horizontal,
-                ratio: 0.5,
+                ratio: half(),
                 new_zone_first: false,
             },
             &mut tree,
@@ -37,7 +46,7 @@ fn execute_merge_operation() {
             LayoutOperation::SplitZone {
                 zone_id: root_id.clone(),
                 direction: SplitDirection::Horizontal,
-                ratio: 0.5,
+                ratio: half(),
                 new_zone_first: false,
             },
             &mut tree,
@@ -77,7 +86,7 @@ fn undo_restores_previous_state() {
             LayoutOperation::SplitZone {
                 zone_id: root_id,
                 direction: SplitDirection::Horizontal,
-                ratio: 0.5,
+                ratio: half(),
                 new_zone_first: false,
             },
             &mut tree,
@@ -103,7 +112,7 @@ fn redo_reapplies_operation() {
             LayoutOperation::SplitZone {
                 zone_id: root_id,
                 direction: SplitDirection::Horizontal,
-                ratio: 0.5,
+                ratio: half(),
                 new_zone_first: false,
             },
             &mut tree,
@@ -141,7 +150,7 @@ fn multiple_operations_undo_in_order() {
             LayoutOperation::SplitZone {
                 zone_id: root_id.clone(),
                 direction: SplitDirection::Horizontal,
-                ratio: 0.5,
+                ratio: half(),
                 new_zone_first: false,
             },
             &mut tree,
@@ -153,7 +162,7 @@ fn multiple_operations_undo_in_order() {
     executor
         .execute(
             LayoutOperation::AddPanel {
-                panel_id: "panel1".to_string(),
+                panel_id: panel("panel1"),
                 zone_id: root_id.clone(),
             },
             &mut tree,
@@ -168,7 +177,7 @@ fn multiple_operations_undo_in_order() {
             LayoutOperation::SplitZone {
                 zone_id: target,
                 direction: SplitDirection::Vertical,
-                ratio: 0.5,
+                ratio: half(),
                 new_zone_first: false,
             },
             &mut tree,
@@ -182,7 +191,7 @@ fn multiple_operations_undo_in_order() {
 
     executor.undo(&mut tree).unwrap(); // undo add panel
     let root_content = tree.find_zone(&root_id).unwrap().zone_content().unwrap();
-    assert!(!root_content.panels.contains(&"panel1".to_string()), "panel should be removed after undo");
+    assert!(!root_content.panels.contains(&panel("panel1")), "panel should be removed after undo");
 
     executor.undo(&mut tree).unwrap(); // undo split #1
     assert_eq!(tree.get_all_zone_ids().len(), 1);

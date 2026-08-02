@@ -1,10 +1,10 @@
-# Typed Docking Identifiers Specification Delta
+# Typed Docking Identifiers Specification
 
 ## Purpose
 
-Defines canonical panel, docking-node, legacy-zone, insertion-position, and split-ratio types across shared docking models and renderer adapters while preserving persisted layouts.
+Defines the `typed-docking-identifiers` capability.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Docking identity inventory
 
@@ -72,9 +72,18 @@ r[typed_docking_identifiers.persistence.scenario]
 - WHEN it is decoded and converted into typed shared docking state
 - THEN the same logical layout MUST be restored, while duplicate IDs, unknown references, invalid ratios, corrupt data, or unsupported versions MUST return deterministic migration diagnostics without partial state replacement.
 
-### Requirement: Flexible and legacy docking adapters
+### Requirement: Flexible docking adapter
 
 r[typed_docking_identifiers.flexible_adapter] Flexible Meteorite layout content, operations, caches, builders, floating state, and integration maps MUST use canonical panel/node identities and separate legacy names after ingestion.
+
+#### Scenario: Flexible operations preserve canonical identities
+
+r[typed_docking_identifiers.flexible_adapter.scenario]
+- GIVEN a flexible operation moves, reorders, docks, floats, focuses, resizes, or restores a panel
+- WHEN the operation crosses its adapter boundary
+- THEN its panel, node, and insertion identities MUST remain canonical and wrong-domain values MUST be rejected before mutation.
+
+### Requirement: Legacy docking adapter
 
 r[typed_docking_identifiers.legacy_adapter] Legacy fixed-zone layouts, panel configurations, drag/drop results, and presets MUST use typed panel and legacy-zone identities internally or remain explicitly raw only inside versioned DTO decoding.
 

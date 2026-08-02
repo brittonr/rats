@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -47,6 +47,7 @@ Supported checks:
   subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser render/interaction smoke, and native Ratzilla smoke tests
   iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
+  docking-identities test canonical IDs, insertion positions, ratios, v1 persistence, boundaries, and evidence
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
@@ -329,6 +330,28 @@ check_headless_components() {
   emit_receipt headless-components boundaries "$boundary_command_text" pass "-"
 }
 
+check_docking_identities() {
+  local fmt_command_text="cargo fmt --check -p ratcore -p met-docking"
+  local ratcore_test_command_text="cargo test -p ratcore arrange_core::tests"
+  local meteorite_test_command_text="cargo test -p met-docking"
+  local boundary_command_text="bash tools/check-docking-identities.sh"
+  echo "== docking-identities: touched package format =="
+  run_cargo docking-identities format "$ROOT/ratcore" "$ROOT" fmt --check -p ratcore -p met-docking
+  emit_receipt docking-identities format "$fmt_command_text" pass "-"
+  echo "== docking-identities: Ratcore typed docking tests =="
+  run_cargo docking-identities ratcore-tests "$ROOT/ratcore" "$ROOT" \
+    test -p ratcore arrange_core::tests
+  emit_receipt docking-identities ratcore-tests "$ratcore_test_command_text" pass "-"
+  echo "== docking-identities: Meteorite migration and persistence tests =="
+  run_cargo docking-identities meteorite-tests "$ROOT/meteorite" "$ROOT" \
+    test -p met-docking
+  emit_receipt docking-identities meteorite-tests "$meteorite_test_command_text" pass "-"
+  echo "== docking-identities: static boundaries and checked evidence =="
+  run_devshell_command docking-identities boundaries "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-docking-identities.sh"
+  emit_receipt docking-identities boundaries "$boundary_command_text" pass "-"
+}
+
 check_simulation_hooks() {
   local fmt_command_text="cargo fmt --check -p ratcore"
   local test_command_text="cargo test -p ratcore simcore::tests"
@@ -405,6 +428,9 @@ run_check() {
     headless-components)
       check_headless_components
       ;;
+    docking-identities)
+      check_docking_identities
+      ;;
     simulation-hooks)
       check_simulation_hooks
       ;;
@@ -420,6 +446,7 @@ run_check() {
       check_met_showcase
       check_rat_showcase
       check_headless_components
+      check_docking_identities
       check_hygiene
       ;;
     -h|--help|help)

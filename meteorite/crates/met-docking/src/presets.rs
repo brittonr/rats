@@ -3,6 +3,8 @@
 //! This module provides a preset system for saving and loading common layout configurations,
 //! as well as a builder API for creating custom layouts programmatically.
 
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 use std::collections::HashMap;
 
 use serde::Deserialize;
@@ -266,9 +268,9 @@ impl PresetRegistry {
 
 /// Builder for creating custom layouts
 pub struct LayoutBuilder {
-    zones: HashMap<String, DockZone>,
-    panel_configs: HashMap<String, PanelConfig>,
-    floating_panels: HashMap<String, super::panels::FloatingPanel>,
+    zones: HashMap<LegacyZoneName, DockZone>,
+    panel_configs: HashMap<PanelId, PanelConfig>,
+    floating_panels: HashMap<PanelId, super::panels::FloatingPanel>,
 }
 
 impl Default for LayoutBuilder {
@@ -288,15 +290,15 @@ impl LayoutBuilder {
     }
 
     /// Add a zone to the layout
-    pub fn add_zone(mut self, id: &str, position: DockPosition, size: DockSize) -> Self {
-        self.zones.insert(id.to_string(), DockZone::new(position, size));
+    pub fn add_zone(mut self, id: impl Into<LegacyZoneName>, position: DockPosition, size: DockSize) -> Self {
+        self.zones.insert(id.into(), DockZone::new(position, size));
         self
     }
 
     /// Add a zone with specific size constraints
     pub fn add_zone_with_constraints(
         mut self,
-        id: &str,
+        id: impl Into<LegacyZoneName>,
         position: DockPosition,
         width: f32,
         height: f32,
@@ -304,7 +306,7 @@ impl LayoutBuilder {
         min_height: f32,
     ) -> Self {
         let size = DockSize::with_constraints(width, height, min_width, min_height, None, None);
-        self.zones.insert(id.to_string(), DockZone::new(position, size));
+        self.zones.insert(id.into(), DockZone::new(position, size));
         self
     }
 
@@ -315,17 +317,19 @@ impl LayoutBuilder {
     }
 
     /// Add a panel to a zone
-    pub fn add_panel_to_zone(mut self, panel_id: &str, zone_id: &str) -> Self {
-        if let Some(zone) = self.zones.get_mut(zone_id) {
-            zone.add_panel(panel_id.to_string());
+    pub fn add_panel_to_zone(mut self, panel_id: impl Into<PanelId>, zone_id: impl Into<LegacyZoneName>) -> Self {
+        let zone_id = zone_id.into();
+        if let Some(zone) = self.zones.get_mut(&zone_id) {
+            zone.add_panel(panel_id.into());
         }
         self
     }
 
     /// Set the active panel in a zone
-    pub fn set_active_panel(mut self, zone_id: &str, panel_id: &str) -> Self {
-        if let Some(zone) = self.zones.get_mut(zone_id) {
-            zone.set_active_panel(panel_id.to_string());
+    pub fn set_active_panel(mut self, zone_id: impl Into<LegacyZoneName>, panel_id: impl Into<PanelId>) -> Self {
+        let zone_id = zone_id.into();
+        if let Some(zone) = self.zones.get_mut(&zone_id) {
+            zone.set_active_panel(panel_id.into());
         }
         self
     }

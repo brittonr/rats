@@ -35,18 +35,18 @@ pub mod caldate;
 pub mod validated_values {
     pub use crate::boundary_core::*;
 }
-#[path = "docking/drag.rs"]
-mod docking_drag_core;
 #[path = "docking/shell.rs"]
-mod docking_shell_core;
+mod chrome_contract_core;
 #[path = "docking/pointer.rs"]
 mod panel_bridge_core;
+#[path = "docking/drag.rs"]
+mod pointer_state_core;
 /// Renderer-neutral docking and panel layout core.
 pub mod docking {
     pub use crate::arrange_core::*;
-    pub use crate::docking_drag_core::*;
-    pub use crate::docking_shell_core::*;
+    pub use crate::chrome_contract_core::*;
     pub use crate::panel_bridge_core::*;
+    pub use crate::pointer_state_core::*;
 }
 /// Renderer-neutral focus graph and accessibility metadata.
 pub mod focus {

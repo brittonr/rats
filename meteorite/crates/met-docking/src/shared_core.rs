@@ -8,6 +8,7 @@ use ratcore::docking::DockLayout;
 use ratcore::docking::DockOperation;
 use ratcore::docking::DockRenderer;
 use ratcore::docking::DockingError;
+use ratcore::docking::PanelId;
 use ratcore::docking::SplitRatio;
 use ratcore::docking::apply_intent;
 
@@ -43,11 +44,11 @@ impl SharedDockAdapter {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SharedDockIntent {
     /// Focus an existing panel.
-    Focus(String),
+    Focus(PanelId),
     /// Split the focused panel and insert a new panel.
     SplitFocused {
         /// New panel ID.
-        panel: String,
+        panel: PanelId,
         /// Meteorite split direction.
         direction: SplitDirection,
         /// Shared split ratio.
@@ -56,7 +57,7 @@ pub enum SharedDockIntent {
     /// Add a tab to the focused panel.
     TabFocused {
         /// New panel ID.
-        panel: String,
+        panel: PanelId,
     },
     /// Resize the root split.
     ResizeRoot(SplitRatio),
@@ -204,9 +205,16 @@ pub fn restore_legacy_snapshot(snapshot: &LegacyDockingSnapshot, fallback_panel:
         };
     }
 
-    let mut layout = DockLayout::new(snapshot.panels[0].clone());
+    let Some(root_panel) = snapshot.panels.first().map(PanelId::new) else {
+        return SharedDockOutcome {
+            layout: fallback,
+            diagnostics,
+        };
+    };
+    let mut layout = DockLayout::new(root_panel);
     for panel in snapshot.panels.iter().skip(1) {
-        let Ok(next) = layout.clone().tab_focused(panel.clone()) else {
+        let panel_id = PanelId::new(panel);
+        let Ok(next) = layout.clone().tab_focused(panel_id) else {
             diagnostics.push(SharedDockDiagnostic::new(
                 SharedDockDiagnosticCode::OperationRejected,
                 panel.clone(),
@@ -221,7 +229,8 @@ pub fn restore_legacy_snapshot(snapshot: &LegacyDockingSnapshot, fallback_panel:
     }
 
     if let Some(focus) = &snapshot.focused_panel {
-        let Ok(next) = layout.clone().focus_panel(focus) else {
+        let focus_id = PanelId::new(focus);
+        let Ok(next) = layout.clone().focus_panel(&focus_id) else {
             diagnostics.push(SharedDockDiagnostic::new(
                 SharedDockDiagnosticCode::MissingPanel,
                 FOCUSED_PANEL_SUBJECT,
@@ -255,9 +264,9 @@ fn operation_diagnostic(error: DockingError) -> SharedDockDiagnostic {
 
 fn fallback_layout(fallback_panel: &str) -> DockLayout {
     if fallback_panel.is_empty() {
-        DockLayout::new(FALLBACK_PANEL_ID)
+        DockLayout::new(PanelId::new(FALLBACK_PANEL_ID))
     } else {
-        DockLayout::new(fallback_panel)
+        DockLayout::new(PanelId::new(fallback_panel))
     }
 }
 
@@ -285,14 +294,14 @@ mod tests {
     fn web_and_tui_adapters_apply_equivalent_shared_intents() {
         let intents = vec![
             SharedDockIntent::SplitFocused {
-                panel: SIDEBAR_PANEL.to_string(),
+                panel: PanelId::new(SIDEBAR_PANEL),
                 direction: SplitDirection::Horizontal,
                 ratio: half(),
             },
             SharedDockIntent::TabFocused {
-                panel: TERMINAL_PANEL.to_string(),
+                panel: PanelId::new(TERMINAL_PANEL),
             },
-            SharedDockIntent::Focus(ROOT_PANEL.to_string()),
+            SharedDockIntent::Focus(PanelId::new(ROOT_PANEL)),
             SharedDockIntent::ResizeRoot(third()),
         ];
 
@@ -308,9 +317,11 @@ mod tests {
     #[test]
     fn rejected_adapter_intent_reports_diagnostic_and_keeps_layout() {
         let layout = DockLayout::new(ROOT_PANEL);
-        let outcome = apply_shared_intents(layout.clone(), SharedDockAdapter::Web, &[SharedDockIntent::Focus(
-            MISSING_PANEL.to_string(),
-        )]);
+        let outcome = apply_shared_intents(
+            layout.clone(),
+            SharedDockAdapter::Web,
+            &[SharedDockIntent::Focus(PanelId::new(MISSING_PANEL))],
+        );
 
         assert_eq!(outcome.layout, layout);
         assert_eq!(outcome.diagnostics.len(), 1);
@@ -328,7 +339,7 @@ mod tests {
         let outcome = restore_legacy_snapshot(&snapshot, ROOT_PANEL);
 
         assert_eq!(outcome.diagnostics, Vec::new());
-        assert_eq!(outcome.layout.focus.as_deref(), Some(TERMINAL_PANEL));
+        assert_eq!(outcome.layout.focus.as_ref().map(PanelId::as_str), Some(TERMINAL_PANEL));
         assert_eq!(outcome.layout.panel_ids(), vec![ROOT_PANEL.to_string(), TERMINAL_PANEL.to_string()]);
     }
 

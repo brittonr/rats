@@ -2,8 +2,9 @@
 
 use std::collections::HashMap;
 
-use serde::Deserialize;
-use serde::Serialize;
+use ratcore::docking::DockInsertionIndex;
+use ratcore::docking::PanelId;
+use ratcore::docking::SplitRatio;
 use thiserror::Error;
 
 use super::node::LayoutNode;
@@ -11,6 +12,7 @@ use super::node::NodeId;
 use super::node::NodePath;
 use super::node::SplitDirection;
 use super::node::ZoneContent;
+use super::node::generated_node_id;
 
 /// Tiger Style: Fixed limit on recursion depth to prevent stack overflow.
 /// This prevents malicious or malformed deeply nested layouts from crashing.
@@ -27,7 +29,7 @@ pub enum TreeError {
     InvalidOperation(String),
 
     #[error("Panel not found: {0}")]
-    PanelNotFound(String),
+    PanelNotFound(PanelId),
 
     #[error("Zone is not a content zone")]
     NotAZone,
@@ -35,32 +37,30 @@ pub enum TreeError {
     #[error("Cannot split a container node")]
     CannotSplitContainer,
 
-    #[error("Invalid split ratio: {0}")]
-    InvalidSplitRatio(f32),
+    #[error("Invalid split ratio")]
+    InvalidSplitRatio,
 
     #[error("Layout tree exceeds maximum depth of {0}")]
     MaxDepthExceeded(u32),
 }
 
 /// The layout tree structure
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LayoutTree {
     /// Root node of the tree
     root: LayoutNode,
 
     /// Cache for quick zone lookups
-    #[serde(skip)]
     zone_cache: HashMap<NodeId, NodePath>,
 
     /// Cache for panel to zone mappings
-    #[serde(skip)]
-    panel_cache: HashMap<String, NodeId>,
+    panel_cache: HashMap<PanelId, NodeId>,
 }
 
 impl LayoutTree {
     /// Create a new layout tree with a single root zone
     pub fn new() -> Self {
-        let root_id = NodeId::from_string("root");
+        let root_id = NodeId::new("root");
         let root = LayoutNode::Zone {
             id: root_id,
             content: ZoneContent::new(),
@@ -151,13 +151,13 @@ impl LayoutTree {
     }
 
     /// Find which zone contains a panel
-    pub fn find_panel_zone(&self, panel_id: &str) -> Option<NodeId> {
+    pub fn find_panel_zone(&self, panel_id: &PanelId) -> Option<NodeId> {
         self.panel_cache.get(panel_id).cloned()
     }
 
     /// Add a panel to a zone
-    pub fn add_panel_to_zone(&mut self, zone_id: &NodeId, panel_id: String) -> Result<(), TreeError> {
-        let zone = self.find_zone_mut(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.0.clone()))?;
+    pub fn add_panel_to_zone(&mut self, zone_id: &NodeId, panel_id: PanelId) -> Result<(), TreeError> {
+        let zone = self.find_zone_mut(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         let content = zone.zone_content_mut().ok_or(TreeError::NotAZone)?;
 
@@ -170,23 +170,27 @@ impl LayoutTree {
     /// Add a panel to a zone at a specific index
     ///
     /// If the index is greater than the number of panels, the panel is appended.
-    pub fn add_panel_to_zone_at(&mut self, zone_id: &NodeId, panel_id: String, index: usize) -> Result<(), TreeError> {
-        let zone = self.find_zone_mut(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.0.clone()))?;
+    pub fn add_panel_to_zone_at(
+        &mut self,
+        zone_id: &NodeId,
+        panel_id: PanelId,
+        index: DockInsertionIndex,
+    ) -> Result<(), TreeError> {
+        let zone = self.find_zone_mut(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         let content = zone.zone_content_mut().ok_or(TreeError::NotAZone)?;
 
-        debug_assert!(index <= u32::MAX as usize);
-        content.insert_panel_at(panel_id.clone(), index as u32);
+        content.insert_panel_at(panel_id.clone(), index);
         self.panel_cache.insert(panel_id, zone_id.clone());
 
         Ok(())
     }
 
     /// Remove a panel from its zone
-    pub fn remove_panel(&mut self, panel_id: &str) -> Result<(), TreeError> {
-        let zone_id = self.find_panel_zone(panel_id).ok_or_else(|| TreeError::PanelNotFound(panel_id.to_string()))?;
+    pub fn remove_panel(&mut self, panel_id: &PanelId) -> Result<(), TreeError> {
+        let zone_id = self.find_panel_zone(panel_id).ok_or_else(|| TreeError::PanelNotFound(panel_id.clone()))?;
 
-        let zone = self.find_zone_mut(&zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.0.clone()))?;
+        let zone = self.find_zone_mut(&zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         let content = zone.zone_content_mut().ok_or(TreeError::NotAZone)?;
 
@@ -194,7 +198,7 @@ impl LayoutTree {
             self.panel_cache.remove(panel_id);
             Ok(())
         } else {
-            Err(TreeError::PanelNotFound(panel_id.to_string()))
+            Err(TreeError::PanelNotFound(panel_id.clone()))
         }
     }
 
@@ -204,25 +208,25 @@ impl LayoutTree {
     /// If `None`, the panel is appended to the end.
     pub fn move_panel(
         &mut self,
-        panel_id: &str,
+        panel_id: &PanelId,
         target_zone_id: &NodeId,
-        insert_index: Option<usize>,
+        insert_index: Option<DockInsertionIndex>,
     ) -> Result<(), TreeError> {
         // Remove from current zone
         self.remove_panel(panel_id)?;
 
         // Add to target zone at specified index or append
         if let Some(idx) = insert_index {
-            self.add_panel_to_zone_at(target_zone_id, panel_id.to_string(), idx)?;
+            self.add_panel_to_zone_at(target_zone_id, panel_id.clone(), idx)?;
         } else {
-            self.add_panel_to_zone(target_zone_id, panel_id.to_string())?;
+            self.add_panel_to_zone(target_zone_id, panel_id.clone())?;
         }
 
         // Set the moved panel as active in the target zone
         if let Some(zone) = self.find_zone_mut(target_zone_id)
             && let Some(content) = zone.zone_content_mut()
         {
-            content.active_panel = Some(panel_id.to_string());
+            content.active_panel = Some(panel_id.clone());
         }
 
         Ok(())
@@ -233,18 +237,18 @@ impl LayoutTree {
         &mut self,
         zone_id: &NodeId,
         direction: SplitDirection,
-        ratio: f32,
+        ratio: SplitRatio,
         new_zone_first: bool,
     ) -> Result<NodeId, TreeError> {
-        if !(0.1..=0.9).contains(&ratio) {
-            return Err(TreeError::InvalidSplitRatio(ratio));
-        }
-
         // Find the zone to split
-        let path = self.zone_cache.get(zone_id).cloned().ok_or_else(|| TreeError::NodeNotFound(zone_id.0.clone()))?;
+        let path = self
+            .zone_cache
+            .get(zone_id)
+            .cloned()
+            .ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         // Create new zone
-        let new_zone_id = NodeId::new();
+        let new_zone_id = generated_node_id();
         let new_zone = LayoutNode::Zone {
             id: new_zone_id.clone(),
             content: ZoneContent::new(),
@@ -254,11 +258,14 @@ impl LayoutTree {
         // Get the node to replace
         let node_to_split = if path.0.is_empty() {
             // Splitting root
-            std::mem::replace(&mut self.root, LayoutNode::Zone {
-                id: NodeId::new(),
-                content: ZoneContent::new(),
-                constraints: None,
-            })
+            std::mem::replace(
+                &mut self.root,
+                LayoutNode::Zone {
+                    id: generated_node_id(),
+                    content: ZoneContent::new(),
+                    constraints: None,
+                },
+            )
         } else {
             // Navigate to parent and extract the node
             // Safety: parent() and last() are guaranteed to return Some for non-root paths.
@@ -292,7 +299,7 @@ impl LayoutTree {
         };
 
         // Create the split node
-        let split_id = NodeId::new();
+        let split_id = generated_node_id();
         let split = LayoutNode::Split {
             id: split_id,
             direction,
@@ -352,7 +359,11 @@ impl LayoutTree {
 
     /// Validate that the zone can be removed and get path information
     fn remove_zone_validate(&self, zone_id: &NodeId) -> Result<(NodePath, NodePath, usize), TreeError> {
-        let path = self.zone_cache.get(zone_id).cloned().ok_or_else(|| TreeError::NodeNotFound(zone_id.0.clone()))?;
+        let path = self
+            .zone_cache
+            .get(zone_id)
+            .cloned()
+            .ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         if path.0.is_empty() {
             return Err(TreeError::InvalidOperation("Cannot remove root zone".to_string()));
@@ -411,12 +422,11 @@ impl LayoutTree {
     }
 
     /// Update split ratio
-    pub fn update_split_ratio(&mut self, split_id: &NodeId, new_ratio: f32) -> Result<(), TreeError> {
-        if !(0.1..=0.9).contains(&new_ratio) {
-            return Err(TreeError::InvalidSplitRatio(new_ratio));
-        }
-
-        let node = self.root.find_node_mut(split_id).ok_or_else(|| TreeError::NodeNotFound(split_id.0.clone()))?;
+    pub fn update_split_ratio(&mut self, split_id: &NodeId, new_ratio: SplitRatio) -> Result<(), TreeError> {
+        let node = self
+            .root
+            .find_node_mut(split_id)
+            .ok_or_else(|| TreeError::NodeNotFound(split_id.as_str().to_string()))?;
 
         if let LayoutNode::Split { ratio, .. } = node {
             *ratio = new_ratio;
@@ -428,8 +438,8 @@ impl LayoutTree {
     }
 
     /// Set active panel in a zone
-    pub fn set_active_panel(&mut self, zone_id: &NodeId, panel_id: Option<String>) -> Result<(), TreeError> {
-        let zone = self.find_zone_mut(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.0.clone()))?;
+    pub fn set_active_panel(&mut self, zone_id: &NodeId, panel_id: Option<PanelId>) -> Result<(), TreeError> {
+        let zone = self.find_zone_mut(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         let content = zone.zone_content_mut().ok_or(TreeError::NotAZone)?;
 
@@ -444,11 +454,17 @@ impl LayoutTree {
     /// Returns the ID of the merged zone.
     pub fn merge_zones(&mut self, zone1_id: &NodeId, zone2_id: &NodeId) -> Result<NodeId, TreeError> {
         // Find paths to both zones
-        let path1 =
-            self.zone_cache.get(zone1_id).cloned().ok_or_else(|| TreeError::NodeNotFound(zone1_id.0.clone()))?;
+        let path1 = self
+            .zone_cache
+            .get(zone1_id)
+            .cloned()
+            .ok_or_else(|| TreeError::NodeNotFound(zone1_id.as_str().to_string()))?;
 
-        let path2 =
-            self.zone_cache.get(zone2_id).cloned().ok_or_else(|| TreeError::NodeNotFound(zone2_id.0.clone()))?;
+        let path2 = self
+            .zone_cache
+            .get(zone2_id)
+            .cloned()
+            .ok_or_else(|| TreeError::NodeNotFound(zone2_id.as_str().to_string()))?;
 
         // Check that both zones have the same parent (are siblings)
         let parent_path1 =
@@ -463,8 +479,8 @@ impl LayoutTree {
         }
 
         // Get panels from both zones
-        let zone1 = self.find_zone(zone1_id).ok_or_else(|| TreeError::NodeNotFound(zone1_id.0.clone()))?;
-        let zone2 = self.find_zone(zone2_id).ok_or_else(|| TreeError::NodeNotFound(zone2_id.0.clone()))?;
+        let zone1 = self.find_zone(zone1_id).ok_or_else(|| TreeError::NodeNotFound(zone1_id.as_str().to_string()))?;
+        let zone2 = self.find_zone(zone2_id).ok_or_else(|| TreeError::NodeNotFound(zone2_id.as_str().to_string()))?;
 
         let panels1 = zone1.zone_content().map(|c| c.panels.clone()).unwrap_or_default();
         let panels2 = zone2.zone_content().map(|c| c.panels.clone()).unwrap_or_default();
@@ -547,12 +563,12 @@ impl LayoutTree {
         // Collect all zones and verify they exist
         let mut zones_to_container: Vec<LayoutNode> = Vec::new();
         for zone_id in zone_ids {
-            let zone = self.find_zone(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.0.clone()))?;
+            let zone = self.find_zone(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
             zones_to_container.push(zone.clone());
         }
 
         // Create the container
-        let container_id = NodeId::new();
+        let container_id = generated_node_id();
         let container = LayoutNode::Container {
             id: container_id.clone(),
             layout,
@@ -567,7 +583,7 @@ impl LayoutTree {
             .zone_cache
             .get(first_zone_id)
             .cloned()
-            .ok_or_else(|| TreeError::NodeNotFound(first_zone_id.0.clone()))?;
+            .ok_or_else(|| TreeError::NodeNotFound(first_zone_id.as_str().to_string()))?;
 
         if first_path.0.is_empty() {
             // First zone is root
@@ -629,6 +645,26 @@ impl LayoutTree {
         let parent_path = path.parent()?;
         let parent = self.root.get_at_path(&parent_path)?;
         if parent.is_split() { Some(parent) } else { None }
+    }
+}
+
+impl serde::Serialize for LayoutTree {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        super::wire::LayoutTreeV1Dto::from_tree(self).serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for LayoutTree {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Error as _;
+        let dto = super::wire::LayoutTreeV1Dto::deserialize(deserializer)?;
+        dto.into_tree().map_err(D::Error::custom)
     }
 }
 

@@ -3,21 +3,24 @@
 //! This module handles the state and logic for dragging panels between zones.
 
 use super::position::DockPosition;
+use ratcore::docking::DockInsertionIndex;
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 
 /// State information during panel drag operation
 #[derive(Debug, Clone, PartialEq)]
 pub struct DragState {
-    pub panel_id: String,
+    pub panel_id: PanelId,
     pub start_x: f32,
     pub start_y: f32,
     pub offset_x: f32,
     pub offset_y: f32,
-    pub original_zone: Option<String>,
+    pub original_zone: Option<LegacyZoneName>,
 }
 
 impl DragState {
     /// Create a new drag state
-    pub fn new(panel_id: impl Into<String>, start_x: f32, start_y: f32, offset_x: f32, offset_y: f32) -> Self {
+    pub fn new(panel_id: impl Into<PanelId>, start_x: f32, start_y: f32, offset_x: f32, offset_y: f32) -> Self {
         Self {
             panel_id: panel_id.into(),
             start_x,
@@ -29,7 +32,7 @@ impl DragState {
     }
 
     /// Set the original zone the panel was dragged from
-    pub fn with_original_zone(mut self, zone_id: impl Into<String>) -> Self {
+    pub fn with_original_zone(mut self, zone_id: impl Into<LegacyZoneName>) -> Self {
         self.original_zone = Some(zone_id.into());
         self
     }
@@ -55,14 +58,14 @@ impl DragState {
 /// Possible drop target for a dragged panel
 #[derive(Debug, Clone, PartialEq)]
 pub struct DropTarget {
-    pub zone_id: String,
+    pub zone_id: LegacyZoneName,
     pub position: DockPosition,
-    pub insert_index: Option<usize>,
+    pub insert_index: Option<DockInsertionIndex>,
 }
 
 impl DropTarget {
     /// Create a new drop target
-    pub fn new(zone_id: impl Into<String>, position: DockPosition) -> Self {
+    pub fn new(zone_id: impl Into<LegacyZoneName>, position: DockPosition) -> Self {
         Self {
             zone_id: zone_id.into(),
             position,
@@ -71,7 +74,7 @@ impl DropTarget {
     }
 
     /// Set the insertion index for tab ordering
-    pub fn with_insert_index(mut self, index: usize) -> Self {
+    pub fn with_insert_index(mut self, index: DockInsertionIndex) -> Self {
         self.insert_index = Some(index);
         self
     }
@@ -90,7 +93,7 @@ impl DropTarget {
 /// Drop zone detection for UI feedback
 #[derive(Debug, Clone, PartialEq)]
 pub struct DropZone {
-    pub zone_id: String,
+    pub zone_id: LegacyZoneName,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -101,7 +104,14 @@ pub struct DropZone {
 
 impl DropZone {
     /// Create a new drop zone
-    pub fn new(zone_id: impl Into<String>, x: f32, y: f32, width: f32, height: f32, position: DockPosition) -> Self {
+    pub fn new(
+        zone_id: impl Into<LegacyZoneName>,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        position: DockPosition,
+    ) -> Self {
         Self {
             zone_id: zone_id.into(),
             x,
@@ -139,25 +149,25 @@ impl DropZone {
 pub enum DropResult {
     /// Panel was dropped in a new zone
     ZoneChange {
-        panel_id: String,
-        from_zone: Option<String>,
-        to_zone: String,
-        insert_index: Option<usize>,
+        panel_id: PanelId,
+        from_zone: Option<LegacyZoneName>,
+        to_zone: LegacyZoneName,
+        insert_index: Option<DockInsertionIndex>,
     },
     /// Panel was reordered within the same zone
     Reorder {
-        panel_id: String,
-        zone_id: String,
-        from_index: usize,
-        to_index: usize,
+        panel_id: PanelId,
+        zone_id: LegacyZoneName,
+        from_index: DockInsertionIndex,
+        to_index: DockInsertionIndex,
     },
     /// Panel became floating
     Float {
-        panel_id: String,
-        from_zone: Option<String>,
+        panel_id: PanelId,
+        from_zone: Option<LegacyZoneName>,
         x: f32,
         y: f32,
     },
     /// Drop was cancelled or invalid
-    Cancel { panel_id: String },
+    Cancel { panel_id: PanelId },
 }

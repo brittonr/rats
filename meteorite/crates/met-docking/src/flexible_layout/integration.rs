@@ -12,6 +12,9 @@ use super::node::NodeId;
 use super::node::ZoneContent;
 use super::tree::LayoutTree;
 use super::tree::TreeError;
+use ratcore::docking::DockInsertionIndex;
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 
 /// Errors that can occur during integration
 #[derive(Error, Debug)]
@@ -30,13 +33,13 @@ pub enum IntegrationError {
 #[derive(Debug, Clone)]
 pub struct LegacyZoneState {
     /// Panels in each zone
-    pub zone_panels: HashMap<String, Vec<String>>,
+    pub zone_panels: HashMap<LegacyZoneName, Vec<PanelId>>,
 
     /// Active panels per zone
-    pub active_panels: HashMap<String, String>,
+    pub active_panels: HashMap<LegacyZoneName, PanelId>,
 
     /// Zone sizes (percentages)
-    pub zone_sizes: HashMap<String, f32>,
+    pub zone_sizes: HashMap<LegacyZoneName, f32>,
 }
 
 impl Default for LegacyZoneState {
@@ -56,17 +59,17 @@ impl LegacyZoneState {
     }
 
     /// Add a panel to a zone
-    pub fn add_panel(&mut self, zone: String, panel: String) {
+    pub fn add_panel(&mut self, zone: LegacyZoneName, panel: PanelId) {
         self.zone_panels.entry(zone).or_default().push(panel);
     }
 
     /// Set active panel for a zone
-    pub fn set_active(&mut self, zone: String, panel: String) {
+    pub fn set_active(&mut self, zone: LegacyZoneName, panel: PanelId) {
         self.active_panels.insert(zone, panel);
     }
 
     /// Set zone size
-    pub fn set_size(&mut self, zone: String, size: f32) {
+    pub fn set_size(&mut self, zone: LegacyZoneName, size: f32) {
         self.zone_sizes.insert(zone, size);
     }
 }
@@ -81,7 +84,7 @@ pub fn convert_legacy_state(legacy: &LegacyZoneState) -> Result<LayoutTree, Inte
     for (zone_name, panels) in &legacy.zone_panels {
         // Find the zone by metadata
         let zone_id = find_zone_by_legacy_name(&tree, zone_name)
-            .ok_or_else(|| IntegrationError::LegacyZoneNotFound(zone_name.clone()))?;
+            .ok_or_else(|| IntegrationError::LegacyZoneNotFound(zone_name.to_string()))?;
 
         // Add panels
         for panel in panels {
@@ -98,11 +101,11 @@ pub fn convert_legacy_state(legacy: &LegacyZoneState) -> Result<LayoutTree, Inte
 }
 
 /// Find zone by legacy name in tree
-fn find_zone_by_legacy_name(tree: &LayoutTree, legacy_name: &str) -> Option<NodeId> {
+fn find_zone_by_legacy_name(tree: &LayoutTree, legacy_name: &LegacyZoneName) -> Option<NodeId> {
     for zone_id in tree.get_all_zone_ids() {
         if let Some(zone) = tree.find_zone(&zone_id)
             && let Some(content) = zone.zone_content()
-            && content.metadata.get("legacy_name").map(String::as_str) == Some(legacy_name)
+            && content.metadata.get("legacy_name").map(String::as_str) == Some(legacy_name.as_str())
         {
             return Some(zone_id);
         }
@@ -116,13 +119,13 @@ pub struct FlexibleLayoutAdapter {
     pub tree: LayoutTree,
 
     /// Mapping from legacy zone names to flexible NodeIds
-    legacy_mappings: HashMap<String, NodeId>,
+    legacy_mappings: HashMap<LegacyZoneName, NodeId>,
 
     /// Reverse mapping from NodeIds to legacy names
-    node_to_legacy: HashMap<NodeId, String>,
+    node_to_legacy: HashMap<NodeId, LegacyZoneName>,
 
     /// Floating panels (not in the tree)
-    floating_panels: HashMap<String, (f32, f32)>, // panel_id -> (x, y)
+    floating_panels: HashMap<PanelId, (f32, f32)>, // panel_id -> (x, y)
 }
 
 impl FlexibleLayoutAdapter {
@@ -171,8 +174,9 @@ impl FlexibleLayoutAdapter {
                 && let Some(content) = zone.zone_content()
                 && let Some(legacy_name) = content.metadata.get("legacy_name")
             {
+                let legacy_name = LegacyZoneName::new(legacy_name);
                 self.legacy_mappings.insert(legacy_name.clone(), zone_id.clone());
-                self.node_to_legacy.insert(zone_id, legacy_name.clone());
+                self.node_to_legacy.insert(zone_id, legacy_name);
             }
         }
     }
@@ -188,12 +192,12 @@ impl FlexibleLayoutAdapter {
     }
 
     /// Get zone ID by legacy name
-    pub fn get_zone_id(&self, legacy_name: &str) -> Option<&NodeId> {
+    pub fn get_zone_id(&self, legacy_name: &LegacyZoneName) -> Option<&NodeId> {
         self.legacy_mappings.get(legacy_name)
     }
 
     /// Get legacy name for zone ID
-    pub fn get_legacy_name(&self, zone_id: &NodeId) -> Option<&String> {
+    pub fn get_legacy_name(&self, zone_id: &NodeId) -> Option<&LegacyZoneName> {
         self.node_to_legacy.get(zone_id)
     }
 
@@ -203,9 +207,9 @@ impl FlexibleLayoutAdapter {
     /// If `None`, the panel is appended to the end.
     pub fn move_panel(
         &mut self,
-        panel_id: &str,
-        target_zone: &str,
-        insert_index: Option<usize>,
+        panel_id: &PanelId,
+        target_zone: &LegacyZoneName,
+        insert_index: Option<DockInsertionIndex>,
     ) -> Result<(), IntegrationError> {
         // Check if panel is floating
         if self.floating_panels.contains_key(panel_id) {
@@ -218,9 +222,9 @@ impl FlexibleLayoutAdapter {
 
             // Add at specified index or append
             if let Some(idx) = insert_index {
-                self.tree.add_panel_to_zone_at(&zone_id, panel_id.to_string(), idx)?;
+                self.tree.add_panel_to_zone_at(&zone_id, panel_id.clone(), idx)?;
             } else {
-                self.tree.add_panel_to_zone(&zone_id, panel_id.to_string())?;
+                self.tree.add_panel_to_zone(&zone_id, panel_id.clone())?;
             }
             return Ok(());
         }
@@ -235,17 +239,17 @@ impl FlexibleLayoutAdapter {
     }
 
     /// Float a panel (compatible with legacy API)
-    pub fn float_panel(&mut self, panel_id: &str, x: f32, y: f32) -> Result<(), IntegrationError> {
+    pub fn float_panel(&mut self, panel_id: &PanelId, x: f32, y: f32) -> Result<(), IntegrationError> {
         // Remove from tree
         self.tree.remove_panel(panel_id)?;
 
         // Add to floating panels
-        self.floating_panels.insert(panel_id.to_string(), (x, y));
+        self.floating_panels.insert(panel_id.clone(), (x, y));
         Ok(())
     }
 
     /// Find which zone contains a panel (returns legacy name)
-    pub fn find_panel_zone(&self, panel_id: &str) -> Option<String> {
+    pub fn find_panel_zone(&self, panel_id: &PanelId) -> Option<LegacyZoneName> {
         if let Some(zone_id) = self.tree.find_panel_zone(panel_id) {
             self.get_legacy_name(&zone_id).cloned()
         } else {
@@ -254,17 +258,21 @@ impl FlexibleLayoutAdapter {
     }
 
     /// Get all legacy zone names
-    pub fn get_legacy_zones(&self) -> Vec<String> {
+    pub fn get_legacy_zones(&self) -> Vec<LegacyZoneName> {
         self.legacy_mappings.keys().cloned().collect()
     }
 
     /// Check if panel is floating
-    pub fn is_panel_floating(&self, panel_id: &str) -> bool {
+    pub fn is_panel_floating(&self, panel_id: &PanelId) -> bool {
         self.floating_panels.contains_key(panel_id)
     }
 
     /// Add panel to zone by legacy name
-    pub fn add_panel_to_zone(&mut self, legacy_name: &str, panel_id: String) -> Result<(), IntegrationError> {
+    pub fn add_panel_to_zone(
+        &mut self,
+        legacy_name: &LegacyZoneName,
+        panel_id: PanelId,
+    ) -> Result<(), IntegrationError> {
         let zone_id = self
             .get_zone_id(legacy_name)
             .cloned()
@@ -275,7 +283,7 @@ impl FlexibleLayoutAdapter {
     }
 
     /// Remove panel
-    pub fn remove_panel(&mut self, panel_id: &str) -> Result<(), IntegrationError> {
+    pub fn remove_panel(&mut self, panel_id: &PanelId) -> Result<(), IntegrationError> {
         // Check if floating first
         if self.floating_panels.remove(panel_id).is_some() {
             return Ok(());
@@ -286,14 +294,18 @@ impl FlexibleLayoutAdapter {
     }
 
     /// Get zone content by legacy name
-    pub fn get_zone_content(&self, legacy_name: &str) -> Option<&ZoneContent> {
+    pub fn get_zone_content(&self, legacy_name: &LegacyZoneName) -> Option<&ZoneContent> {
         self.get_zone_id(legacy_name)
             .and_then(|id| self.tree.find_zone(id))
             .and_then(|node| node.zone_content())
     }
 
     /// Set active panel by legacy zone name
-    pub fn set_active_panel(&mut self, legacy_name: &str, panel_id: Option<String>) -> Result<(), IntegrationError> {
+    pub fn set_active_panel(
+        &mut self,
+        legacy_name: &LegacyZoneName,
+        panel_id: Option<PanelId>,
+    ) -> Result<(), IntegrationError> {
         let zone_id = self
             .get_zone_id(legacy_name)
             .cloned()

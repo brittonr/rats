@@ -1,44 +1,27 @@
 //! Functional core: layout tree node types
 
-use std::collections::HashMap;
-use std::str::FromStr;
-
 use serde::Deserialize;
 use serde::Serialize;
+use std::collections::HashMap;
+
+use ratcore::docking::DockInsertionIndex;
+/// Temporary source-compatibility name for [`ratcore::docking::DockNodeId`].
+///
+/// New code uses `DockNodeId`; this name is scheduled for removal at the next
+/// semver-breaking `met-docking` release.
+pub type NodeId = ratcore::docking::DockNodeId;
+use ratcore::docking::PanelId;
+use ratcore::docking::SplitRatio;
 use uuid::Uuid;
 
 /// Tiger Style: Fixed limit on recursion depth to prevent stack overflow.
 /// This prevents malicious or malformed deeply nested layouts from crashing.
 const MAX_NODE_DEPTH: u32 = 100;
 
-/// Unique identifier for a node in the layout tree
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct NodeId(pub String);
-
-impl NodeId {
-    /// Create a new unique node ID
-    pub fn new() -> Self {
-        Self(Uuid::new_v4().to_string())
-    }
-
-    /// Create a node ID from a string (useful for legacy zones)
-    pub fn from_string(id: impl Into<String>) -> Self {
-        Self(id.into())
-    }
-}
-
-impl Default for NodeId {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl FromStr for NodeId {
-    type Err = std::convert::Infallible;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Ok(Self(s.to_string()))
-    }
+/// Creates a unique node ID in the renderer-owned generation shell.
+#[must_use]
+pub fn generated_node_id() -> NodeId {
+    NodeId::generated(Uuid::new_v4().to_string())
 }
 
 /// Path to a node in the tree (for navigation)
@@ -86,12 +69,12 @@ pub enum ContainerLayout {
 }
 
 /// Content within a zone
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ZoneContent {
     /// Panels in this zone
-    pub panels: Vec<String>,
+    pub panels: Vec<PanelId>,
     /// Currently active panel
-    pub active_panel: Option<String>,
+    pub active_panel: Option<PanelId>,
     /// Zone-specific metadata (for custom behaviors)
     pub metadata: HashMap<String, String>,
 }
@@ -107,7 +90,7 @@ impl ZoneContent {
     }
 
     /// Add a panel to the zone (appends to end)
-    pub fn add_panel(&mut self, panel_id: String) {
+    pub fn add_panel(&mut self, panel_id: PanelId) {
         if !self.panels.contains(&panel_id) {
             self.panels.push(panel_id.clone());
             if self.active_panel.is_none() {
@@ -120,15 +103,15 @@ impl ZoneContent {
     ///
     /// If the index is greater than the number of panels, the panel is appended.
     /// If the panel already exists in the zone, it is moved to the new position.
-    pub fn insert_panel_at(&mut self, panel_id: String, index: u32) {
+    pub fn insert_panel_at(&mut self, panel_id: PanelId, index: DockInsertionIndex) {
         // If panel already exists, remove it first (we'll re-insert at new position)
         if let Some(pos) = self.panels.iter().position(|p| p == &panel_id) {
             self.panels.remove(pos);
         }
 
         // Insert at the specified index (clamped to bounds)
-        let index_usize = index as usize;
-        let insert_idx = index_usize.min(self.panels.len());
+        let panel_count = u64::try_from(self.panels.len()).unwrap_or(u64::MAX);
+        let insert_idx = usize::try_from(index.clamped_for_len(panel_count)).unwrap_or(self.panels.len());
         self.panels.insert(insert_idx, panel_id.clone());
 
         // Set as active if no active panel
@@ -138,10 +121,10 @@ impl ZoneContent {
     }
 
     /// Remove a panel from the zone
-    pub fn remove_panel(&mut self, panel_id: &str) -> bool {
+    pub fn remove_panel(&mut self, panel_id: &PanelId) -> bool {
         if let Some(pos) = self.panels.iter().position(|p| p == panel_id) {
             self.panels.remove(pos);
-            if self.active_panel.as_ref() == Some(&panel_id.to_string()) {
+            if self.active_panel.as_ref() == Some(panel_id) {
                 self.active_panel = self.panels.first().cloned();
             }
             true
@@ -151,7 +134,7 @@ impl ZoneContent {
     }
 
     /// Set the active panel
-    pub fn set_active_panel(&mut self, panel_id: Option<String>) {
+    pub fn set_active_panel(&mut self, panel_id: Option<PanelId>) {
         if let Some(ref id) = panel_id {
             if self.panels.contains(id) {
                 self.active_panel = panel_id;
@@ -169,7 +152,7 @@ impl Default for ZoneContent {
 }
 
 /// A node in the layout tree
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum LayoutNode {
     /// A zone that contains panels
     Zone {
@@ -182,7 +165,7 @@ pub enum LayoutNode {
     Split {
         id: NodeId,
         direction: SplitDirection,
-        ratio: f32, // 0.0-1.0, position of the split
+        ratio: SplitRatio,
         first: Box<LayoutNode>,
         second: Box<LayoutNode>,
     },
@@ -283,7 +266,7 @@ impl LayoutNode {
     }
 
     /// Get the ratio of the first split found (for debugging)
-    pub fn get_first_split_ratio(&self) -> Option<f32> {
+    pub fn get_first_split_ratio(&self) -> Option<SplitRatio> {
         match self {
             LayoutNode::Split { ratio, .. } => Some(*ratio),
             LayoutNode::Container { children, .. } => children.iter().find_map(|child| child.get_first_split_ratio()),

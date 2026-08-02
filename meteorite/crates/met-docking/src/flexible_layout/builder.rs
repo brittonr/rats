@@ -5,7 +5,11 @@ use super::node::LayoutNode;
 use super::node::NodeId;
 use super::node::SplitDirection;
 use super::node::ZoneContent;
+use super::node::generated_node_id;
 use super::tree::LayoutTree;
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
+use ratcore::docking::SplitRatio;
 
 /// Builder for creating layout trees
 pub struct LayoutBuilder {
@@ -25,9 +29,9 @@ impl LayoutBuilder {
     }
 
     /// Create a zone node
-    pub fn zone(self, id: &str) -> ZoneBuilder {
+    pub fn zone(self, id: impl Into<LegacyZoneName>) -> ZoneBuilder {
         ZoneBuilder {
-            id: id.to_string(),
+            id: id.into(),
             panels: Vec::new(),
             active_panel: None,
             metadata: HashMap::new(),
@@ -39,7 +43,7 @@ impl LayoutBuilder {
     pub fn split_horizontal(self) -> SplitBuilder {
         SplitBuilder {
             direction: SplitDirection::Horizontal,
-            ratio: 0.5,
+            ratio: SplitRatio::new(1_u16, 2_u16).ok(),
             first: None,
             second: None,
             parent_builder: self,
@@ -50,7 +54,7 @@ impl LayoutBuilder {
     pub fn split_vertical(self) -> SplitBuilder {
         SplitBuilder {
             direction: SplitDirection::Vertical,
-            ratio: 0.5,
+            ratio: SplitRatio::new(1_u16, 2_u16).ok(),
             first: None,
             second: None,
             parent_builder: self,
@@ -67,9 +71,9 @@ impl LayoutBuilder {
 }
 
 pub struct ZoneBuilder {
-    id: String,
-    panels: Vec<String>,
-    active_panel: Option<String>,
+    id: LegacyZoneName,
+    panels: Vec<PanelId>,
+    active_panel: Option<PanelId>,
     metadata: HashMap<String, String>,
     parent_builder: LayoutBuilder,
 }
@@ -77,17 +81,17 @@ pub struct ZoneBuilder {
 impl ZoneBuilder {
     /// Add a panel to the zone
     pub fn add_panel(mut self, panel_id: &str) -> Self {
-        self.panels.push(panel_id.to_string());
+        self.panels.push(PanelId::new(panel_id));
         // Set first panel as active if none set
         if self.active_panel.is_none() && self.panels.len() == 1 {
-            self.active_panel = Some(panel_id.to_string());
+            self.active_panel = Some(PanelId::new(panel_id));
         }
         self
     }
 
     /// Set the active panel
     pub fn set_active(mut self, panel_id: &str) -> Self {
-        self.active_panel = Some(panel_id.to_string());
+        self.active_panel = Some(PanelId::new(panel_id));
         self
     }
 
@@ -109,7 +113,7 @@ impl ZoneBuilder {
         content.metadata = self.metadata;
 
         let zone = LayoutNode::Zone {
-            id: NodeId::from_string(self.id),
+            id: NodeId::from_legacy_name(&self.id),
             content,
             constraints: None,
         };
@@ -120,7 +124,7 @@ impl ZoneBuilder {
 
 pub struct SplitBuilder {
     direction: SplitDirection,
-    ratio: f32,
+    ratio: Option<SplitRatio>,
     first: Option<Box<LayoutNode>>,
     second: Option<Box<LayoutNode>>,
     parent_builder: LayoutBuilder,
@@ -129,13 +133,15 @@ pub struct SplitBuilder {
 impl SplitBuilder {
     /// Set the split ratio (0.0 to 1.0)
     pub fn ratio(mut self, ratio: f32) -> Self {
-        self.ratio = ratio.clamp(0.1, 0.9);
+        self.ratio = SplitRatio::try_from_legacy_f32(ratio).ok();
         self
     }
 
     /// Build the first child
     pub fn first<F>(mut self, builder_fn: F) -> Self
-    where F: FnOnce(LayoutBuilder) -> LayoutBuilder {
+    where
+        F: FnOnce(LayoutBuilder) -> LayoutBuilder,
+    {
         let child_builder = builder_fn(LayoutBuilder::new());
         if let Ok(tree) = child_builder.build() {
             self.first = Some(Box::new(tree.root().clone()));
@@ -145,7 +151,9 @@ impl SplitBuilder {
 
     /// Build the second child
     pub fn second<F>(mut self, builder_fn: F) -> Self
-    where F: FnOnce(LayoutBuilder) -> LayoutBuilder {
+    where
+        F: FnOnce(LayoutBuilder) -> LayoutBuilder,
+    {
         let child_builder = builder_fn(LayoutBuilder::new());
         if let Ok(tree) = child_builder.build() {
             self.second = Some(Box::new(tree.root().clone()));
@@ -157,10 +165,15 @@ impl SplitBuilder {
     pub fn build(mut self) -> Result<LayoutBuilder, BuilderError> {
         match (self.first, self.second) {
             (Some(first), Some(second)) => {
+                let Some(ratio) = self.ratio else {
+                    return Err(BuilderError::InvalidConfiguration(
+                        "split ratio must be finite and non-collapsing".to_string(),
+                    ));
+                };
                 let split = LayoutNode::Split {
-                    id: NodeId::new(),
+                    id: generated_node_id(),
                     direction: self.direction,
-                    ratio: self.ratio,
+                    ratio,
                     first,
                     second,
                 };

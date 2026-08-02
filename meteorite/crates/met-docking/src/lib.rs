@@ -21,6 +21,7 @@ pub mod panels;
 pub mod position;
 pub mod presets;
 pub mod shared_core;
+mod wire_v1;
 pub mod zones;
 
 // Re-export commonly used types for convenience
@@ -36,6 +37,7 @@ pub use position::DockPosition;
 pub use position::DockSize;
 // Re-export preset system types
 pub use presets::{LayoutBuilder, LayoutPreset, PresetError, PresetMetadata, PresetRegistry};
+pub use ratcore::docking::{DockInsertionIndex, DockNodeId, LegacyZoneName, PanelId, SplitRatio};
 pub use shared_core::LEGACY_DOCKING_SCHEMA_VERSION;
 pub use shared_core::LegacyDockingSnapshot;
 pub use shared_core::SharedDockAdapter;

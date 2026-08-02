@@ -12,6 +12,7 @@ pub mod operations;
 pub mod presets;
 pub mod renderer;
 pub mod tree;
+mod wire;
 
 pub use builder::BuilderError;
 pub use builder::LayoutBuilder;

@@ -1,5 +1,7 @@
+use met_docking::DockingLayout;
 use met_docking::flexible_layout::LayoutPreset;
 use met_docking::flexible_layout::LayoutRenderer;
+use met_docking::flexible_layout::LayoutTree;
 use met_docking::flexible_layout::Rect;
 
 fn validate_preset_renders_cleanly(preset: LayoutPreset) {
@@ -73,6 +75,48 @@ fn preset_serialize_deserialize_roundtrip() {
         layout2.zone_rects.len(),
         "rendered zone count should match after round-trip"
     );
+}
+
+#[test]
+fn version_one_tree_payload_round_trips_without_wire_shape_drift() {
+    let payload = r#"{"root":{"Zone":{"id":"root","content":{"panels":["editor"],"active_panel":"editor","metadata":{}},"constraints":null}}}"#;
+    let tree: LayoutTree = serde_json::from_str(payload).expect("maintained v1 fixture should load");
+    let rendered = serde_json::to_value(&tree).expect("maintained v1 fixture should save");
+    let expected: serde_json::Value = serde_json::from_str(payload).unwrap();
+
+    assert_eq!(rendered, expected);
+}
+
+#[test]
+fn malformed_version_one_tree_payloads_fail_closed() {
+    let empty_id =
+        r#"{"root":{"Zone":{"id":"","content":{"panels":[],"active_panel":null,"metadata":{}},"constraints":null}}}"#;
+    let missing_active = r#"{"root":{"Zone":{"id":"root","content":{"panels":["editor"],"active_panel":"missing","metadata":{}},"constraints":null}}}"#;
+
+    assert!(serde_json::from_str::<LayoutTree>(empty_id).is_err());
+    assert!(serde_json::from_str::<LayoutTree>(missing_active).is_err());
+
+    let tree = LayoutPreset::Default.build().unwrap();
+    let mut malformed_ratio = serde_json::to_value(&tree).unwrap();
+    malformed_ratio["root"]["Split"]["ratio"] = serde_json::json!(1.0);
+    assert!(serde_json::from_value::<LayoutTree>(malformed_ratio).is_err());
+}
+
+#[test]
+fn legacy_layout_v1_map_keys_remain_strings_and_validate_identity_relations() {
+    let empty_payload = r#"{"zones":{},"floating_panels":{},"panel_configs":{}}"#;
+    let layout: DockingLayout = serde_json::from_str(empty_payload).expect("empty v1 layout should load");
+    assert_eq!(
+        serde_json::to_value(&layout).unwrap(),
+        serde_json::from_str::<serde_json::Value>(empty_payload).unwrap()
+    );
+
+    let default_layout = DockingLayout::new();
+    let mut malformed = serde_json::to_value(default_layout).unwrap();
+    let zones = malformed["zones"].as_object_mut().unwrap();
+    let first_zone = zones.values_mut().next().unwrap();
+    first_zone["active_panel"] = serde_json::Value::String("missing".to_string());
+    assert!(serde_json::from_value::<DockingLayout>(malformed).is_err());
 }
 
 #[test]

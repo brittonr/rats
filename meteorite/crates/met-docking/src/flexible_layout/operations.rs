@@ -3,8 +3,9 @@
 //! This module defines high-level operations that can be performed on the layout tree,
 //! providing a command pattern for layout manipulation.
 
-use serde::Deserialize;
-use serde::Serialize;
+use ratcore::docking::DockInsertionIndex;
+use ratcore::docking::PanelId;
+use ratcore::docking::SplitRatio;
 use thiserror::Error;
 
 use super::node::ContainerLayout;
@@ -36,13 +37,13 @@ pub enum OperationError {
 pub type OperationResult<T> = Result<T, OperationError>;
 
 /// High-level layout operations
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum LayoutOperation {
     /// Split a zone into two zones
     SplitZone {
         zone_id: NodeId,
         direction: SplitDirection,
-        ratio: f32,
+        ratio: SplitRatio,
         new_zone_first: bool,
     },
 
@@ -51,19 +52,19 @@ pub enum LayoutOperation {
 
     /// Move a panel to a different zone
     MovePanel {
-        panel_id: String,
+        panel_id: PanelId,
         target_zone_id: NodeId,
-        insert_index: Option<usize>,
+        insert_index: Option<DockInsertionIndex>,
     },
 
     /// Add a new panel to a zone
-    AddPanel { panel_id: String, zone_id: NodeId },
+    AddPanel { panel_id: PanelId, zone_id: NodeId },
 
     /// Remove a panel from the layout
-    RemovePanel { panel_id: String },
+    RemovePanel { panel_id: PanelId },
 
     /// Resize a split
-    ResizeSplit { split_id: NodeId, new_ratio: f32 },
+    ResizeSplit { split_id: NodeId, new_ratio: SplitRatio },
 
     /// Create a container from zones
     CreateContainer {
@@ -72,13 +73,13 @@ pub enum LayoutOperation {
     },
 
     /// Float a panel (remove from layout)
-    FloatPanel { panel_id: String },
+    FloatPanel { panel_id: PanelId },
 
     /// Dock a floating panel
-    DockPanel { panel_id: String, target_zone_id: NodeId },
+    DockPanel { panel_id: PanelId, target_zone_id: NodeId },
 
     /// Set active panel in a zone
-    SetActivePanel { zone_id: NodeId, panel_id: String },
+    SetActivePanel { zone_id: NodeId, panel_id: PanelId },
 
     /// Swap two zones
     SwapZones { zone1_id: NodeId, zone2_id: NodeId },
@@ -92,20 +93,20 @@ pub enum LayoutOperation {
 }
 
 /// Position for inserting a new zone
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ZonePosition {
     /// Replace the parent node with a split containing the new zone
     AsSibling {
         direction: SplitDirection,
-        ratio: f32,
+        ratio: SplitRatio,
         new_zone_first: bool,
     },
     /// Add as a child in a container (if parent is a container)
-    AsChild { index: Option<usize> },
+    AsChild { index: Option<DockInsertionIndex> },
 }
 
 /// Result data from a layout operation
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OperationResultData {
     /// Zone was split, returns new zone ID
     ZoneSplit { new_zone_id: NodeId },
@@ -115,22 +116,22 @@ pub enum OperationResultData {
 
     /// Panel was moved between zones
     PanelMoved {
-        panel_id: String,
+        panel_id: PanelId,
         from_zone: NodeId,
         to_zone: NodeId,
     },
 
     /// Panel was added to a zone
-    PanelAdded { panel_id: String, zone_id: NodeId },
+    PanelAdded { panel_id: PanelId, zone_id: NodeId },
 
     /// Panel was removed from a zone
-    PanelRemoved { panel_id: String, from_zone: NodeId },
+    PanelRemoved { panel_id: PanelId, from_zone: NodeId },
 
     /// Split was resized
     SplitResized {
         split_id: NodeId,
-        old_ratio: f32,
-        new_ratio: f32,
+        old_ratio: SplitRatio,
+        new_ratio: SplitRatio,
     },
 
     /// Container was created
@@ -140,13 +141,13 @@ pub enum OperationResultData {
     },
 
     /// Panel was floated
-    PanelFloated { panel_id: String, from_zone: NodeId },
+    PanelFloated { panel_id: PanelId, from_zone: NodeId },
 
     /// Panel was docked
-    PanelDocked { panel_id: String, to_zone: NodeId },
+    PanelDocked { panel_id: PanelId, to_zone: NodeId },
 
     /// Active panel was changed
-    ActivePanelSet { zone_id: NodeId, panel_id: String },
+    ActivePanelSet { zone_id: NodeId, panel_id: PanelId },
 
     /// Zones were swapped
     ZonesSwapped { zone1_id: NodeId, zone2_id: NodeId },
@@ -323,7 +324,7 @@ impl LayoutOperationExecutor {
                     // from split_zone In the future, we could enhance
                     // split_zone to accept a custom ID
                 } else {
-                    return Err(OperationError::InvalidTarget(format!("Parent {} is not a zone", parent_id.0)));
+                    return Err(OperationError::InvalidTarget(format!("Parent {} is not a zone", parent_id.as_str())));
                 }
             }
 
@@ -344,10 +345,10 @@ impl LayoutOperationExecutor {
         // Get panels from both zones
         let zone_a_node = tree
             .find_zone(zone_a)
-            .ok_or_else(|| OperationError::InvalidTarget(format!("Zone {} not found", zone_a.0)))?;
+            .ok_or_else(|| OperationError::InvalidTarget(format!("Zone {} not found", zone_a.as_str())))?;
         let zone_b_node = tree
             .find_zone(zone_b)
-            .ok_or_else(|| OperationError::InvalidTarget(format!("Zone {} not found", zone_b.0)))?;
+            .ok_or_else(|| OperationError::InvalidTarget(format!("Zone {} not found", zone_b.as_str())))?;
 
         let panels_a = zone_a_node.zone_content().map(|c| c.panels.clone()).unwrap_or_default();
         let panels_b = zone_b_node.zone_content().map(|c| c.panels.clone()).unwrap_or_default();
@@ -415,7 +416,7 @@ impl LayoutTree {
                     .iter()
                     .find(|z| z != &&root_id)
                     .expect("split_zone created at least one new zone besides root");
-                tree.split_zone(center_zone, SplitDirection::Horizontal, 1.0 - right_ratio, false)?;
+                tree.split_zone(center_zone, SplitDirection::Horizontal, right_ratio.complement(), false)?;
 
                 Ok(tree)
             }
@@ -429,12 +430,19 @@ impl LayoutTree {
 }
 
 /// Common layout presets
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy)]
 pub enum LayoutPreset {
     SinglePane,
-    TwoPaneHorizontal { ratio: f32 },
-    TwoPaneVertical { ratio: f32 },
-    ThreeColumn { left_ratio: f32, right_ratio: f32 },
+    TwoPaneHorizontal {
+        ratio: SplitRatio,
+    },
+    TwoPaneVertical {
+        ratio: SplitRatio,
+    },
+    ThreeColumn {
+        left_ratio: SplitRatio,
+        right_ratio: SplitRatio,
+    },
     Seaglass,
 }
 
@@ -450,7 +458,13 @@ impl LayoutOperationBuilder {
     }
 
     /// Add a split zone operation
-    pub fn split_zone(mut self, zone_id: NodeId, direction: SplitDirection, ratio: f32, new_zone_first: bool) -> Self {
+    pub fn split_zone(
+        mut self,
+        zone_id: NodeId,
+        direction: SplitDirection,
+        ratio: SplitRatio,
+        new_zone_first: bool,
+    ) -> Self {
         self.operations.push(LayoutOperation::SplitZone {
             zone_id,
             direction,
@@ -461,7 +475,7 @@ impl LayoutOperationBuilder {
     }
 
     /// Add a move panel operation (appends to end of zone)
-    pub fn move_panel(mut self, panel_id: String, target_zone_id: NodeId) -> Self {
+    pub fn move_panel(mut self, panel_id: PanelId, target_zone_id: NodeId) -> Self {
         self.operations.push(LayoutOperation::MovePanel {
             panel_id,
             target_zone_id,
@@ -471,7 +485,12 @@ impl LayoutOperationBuilder {
     }
 
     /// Add a move panel operation at a specific index
-    pub fn move_panel_at(mut self, panel_id: String, target_zone_id: NodeId, insert_index: usize) -> Self {
+    pub fn move_panel_at(
+        mut self,
+        panel_id: PanelId,
+        target_zone_id: NodeId,
+        insert_index: DockInsertionIndex,
+    ) -> Self {
         self.operations.push(LayoutOperation::MovePanel {
             panel_id,
             target_zone_id,
@@ -481,7 +500,7 @@ impl LayoutOperationBuilder {
     }
 
     /// Add a resize split operation
-    pub fn resize_split(mut self, split_id: NodeId, new_ratio: f32) -> Self {
+    pub fn resize_split(mut self, split_id: NodeId, new_ratio: SplitRatio) -> Self {
         self.operations.push(LayoutOperation::ResizeSplit { split_id, new_ratio });
         self
     }

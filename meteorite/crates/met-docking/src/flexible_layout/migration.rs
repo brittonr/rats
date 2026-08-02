@@ -8,6 +8,8 @@ use super::LayoutBuilder;
 use super::LayoutTree;
 use super::LegacyZoneState;
 use crate::DockingLayout;
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 
 /// Migration helper for converting legacy layouts
 pub struct LayoutMigration;
@@ -58,7 +60,7 @@ impl LayoutMigration {
 
     /// Create a flexible layout adapter with current panel positions
     pub fn create_with_current_panels(
-        panel_positions: HashMap<String, String>,
+        panel_positions: HashMap<PanelId, LegacyZoneName>,
     ) -> Result<FlexibleLayoutAdapter, IntegrationError> {
         // Start with default layout
         let mut adapter = FlexibleLayoutAdapter::new()?;
@@ -95,31 +97,32 @@ impl LayoutMigration {
     }
 
     /// Get default panel assignments for zones
-    pub fn default_panel_assignments() -> HashMap<String, Vec<String>> {
+    pub fn default_panel_assignments() -> HashMap<LegacyZoneName, Vec<PanelId>> {
         let mut assignments = HashMap::new();
 
         // Menu bar zone at the top
-        assignments.insert("menu_zone".to_string(), vec!["menu_bar".to_string()]);
+        assignments.insert(LegacyZoneName::new("menu_zone"), vec![PanelId::new("menu_bar")]);
 
         // Left sidebar zones (3 zones)
-        assignments.insert("left_top".to_string(), vec!["nodes_panel".to_string()]);
-        assignments.insert("left_middle".to_string(), vec!["validation_results_panel".to_string()]);
-        assignments.insert("left_bottom".to_string(), vec![]); // Empty zone for future use
+        assignments.insert(LegacyZoneName::new("left_top"), vec![PanelId::new("nodes_panel")]);
+        assignments.insert(LegacyZoneName::new("left_middle"), vec![PanelId::new("validation_results_panel")]);
+        assignments.insert(LegacyZoneName::new("left_bottom"), vec![]);
 
         // Center zone panels (main table view)
-        assignments.insert("center".to_string(), vec!["main_content".to_string(), "flow_view".to_string()]);
+        assignments
+            .insert(LegacyZoneName::new("center"), vec![PanelId::new("main_content"), PanelId::new("flow_view")]);
 
         // Right sidebar zones (3 zones)
-        assignments.insert("right_top".to_string(), vec!["transformations_panel".to_string()]);
-        assignments.insert("right_middle".to_string(), vec!["validation_rules_panel".to_string()]);
-        assignments.insert("right_bottom".to_string(), vec![]); // Empty zone for future use
+        assignments.insert(LegacyZoneName::new("right_top"), vec![PanelId::new("transformations_panel")]);
+        assignments.insert(LegacyZoneName::new("right_middle"), vec![PanelId::new("validation_rules_panel")]);
+        assignments.insert(LegacyZoneName::new("right_bottom"), vec![]);
 
         assignments
     }
 
     /// Create a layout with specific panel arrangement
     pub fn create_custom_layout(
-        panel_arrangement: HashMap<String, Vec<String>>,
+        panel_arrangement: HashMap<LegacyZoneName, Vec<PanelId>>,
     ) -> Result<LayoutTree, IntegrationError> {
         // Start with default structure
         let mut tree =
@@ -139,11 +142,11 @@ impl LayoutMigration {
 }
 
 /// Helper function to find zone by legacy name
-fn find_zone_by_legacy_name(tree: &LayoutTree, legacy_name: &str) -> Option<super::NodeId> {
+fn find_zone_by_legacy_name(tree: &LayoutTree, legacy_name: &LegacyZoneName) -> Option<super::NodeId> {
     for zone_id in tree.get_all_zone_ids() {
         if let Some(zone) = tree.find_zone(&zone_id)
             && let Some(content) = zone.zone_content()
-            && content.metadata.get("legacy_name").map(String::as_str) == Some(legacy_name)
+            && content.metadata.get("legacy_name").map(String::as_str) == Some(legacy_name.as_str())
         {
             return Some(zone_id);
         }

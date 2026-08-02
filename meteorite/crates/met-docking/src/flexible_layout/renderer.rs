@@ -147,7 +147,7 @@ impl<'a> LayoutRenderer<'a> {
                 first,
                 second,
             } => {
-                self.render_node_split(id, *direction, *ratio, (first, second), bounds, layout);
+                self.render_node_split(id, *direction, ratio.as_legacy_f32(), (first, second), bounds, layout);
             }
             LayoutNode::Zone { id, constraints, .. } => {
                 self.render_node_zone(id, constraints, bounds, layout);
