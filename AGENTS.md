@@ -10,6 +10,13 @@
 - Quick workspace shape check: `cargo metadata --no-deps --format-version 1`.
 - Showcase package names are `rat-showcase` and `met-showcase`; old package name `showcase` was split to avoid duplicate Cargo package names in the unified workspace.
 
+## Downstream application authority
+- Treat downstream applications as consumers, not Rats architecture layers. Ratcore and reusable defaults must not import downstream core/protocol/storage/effect types or require sibling checkouts.
+- When a daemon/service already owns identity or state, use a one-way frontend adapter: fresh snapshot into a Rats projection, typed Rats intent out, then attach current downstream IDs/revisions/capabilities/authorization before any command or effect.
+- Equal backing strings or integers do not merge identity domains. Do not shadow-persist, repair, poll, authorize, or execute externally authoritative state from a Rats component.
+- Authority-sensitive Cairns must name one canonical writer and final validator/effect owner. See `docs/downstream-application-authority.md`.
+- Tile compatibility is optional compile-only evidence. It requires an explicit clean `TILE_SOURCE` at revision `62df72ca1ebbb33d96ca3c2714efed15054afe99` and is never a normal workspace dependency or support claim.
+
 ## Gotchas
 - Keep `ratcore` as a path dependency in workspace manifests; do not reintroduce the old SSH git dependency inside `subwayrat`.
 - The subdirectories still carry their original flake/workspace files for local compatibility, but the root `Cargo.toml` is the unified workspace entrypoint.

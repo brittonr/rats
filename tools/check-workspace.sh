@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -49,10 +49,12 @@ Supported checks:
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
   docking-identities test canonical IDs, insertion positions, ratios, v1 persistence, boundaries, and evidence
   browser-accessibility-runtime build mounted Meteorite semantics and capture pinned Chromium AX-tree evidence
+  downstream-authority validate owner matrix, nominal IDs, one-way intents, and downstream-free boundaries
+  downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, then hygiene
+  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, then hygiene
 USAGE
 }
 
@@ -402,6 +404,39 @@ check_browser_accessibility_runtime() {
   emit_receipt browser-accessibility-runtime boundaries "$boundary_command_text" pass "-"
 }
 
+check_downstream_authority() {
+  local fmt_command_text="rustfmt --edition 2024 --check tools/downstream-authority-examples.rs"
+  local test_command_text="bash tools/check-downstream-authority.sh"
+  local build_command_text="cargo check -p ratcore -p rat-widgets -p met-widgets"
+  echo "== downstream-authority: example format =="
+  run_devshell_command downstream-authority format "$ROOT/ratcore" "$ROOT" \
+    rustfmt --edition 2024 --check "$ROOT/tools/downstream-authority-examples.rs"
+  emit_receipt downstream-authority format "$fmt_command_text" pass "-"
+  echo "== downstream-authority: inventory, matrix, examples, negatives, and metadata boundary =="
+  run_devshell_command downstream-authority contract "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-downstream-authority.sh"
+  emit_receipt downstream-authority contract "$test_command_text" pass "-"
+  echo "== downstream-authority: ordinary reusable package builds =="
+  run_cargo downstream-authority packages "$ROOT/meteorite" "$ROOT" \
+    check -p ratcore -p rat-widgets -p met-widgets
+  emit_receipt downstream-authority packages "$build_command_text" pass "-"
+}
+
+check_downstream_authority_compat() {
+  local source="${TILE_SOURCE:-}"
+  if [[ -z "$source" ]]; then
+    echo "TILE_SOURCE is required; absent optional downstream evidence is non-passing" >&2
+    return "$EX_DATAERR"
+  fi
+  require_devshell_command downstream-authority-compat tile-cargo "$source" cargo \
+    "TILE_SOURCE=/absolute/path/to/clean/pinned/tile nix develop \$TILE_SOURCE"
+  echo "== downstream-authority-compat: clean pinned Tile source compile only =="
+  run_devshell_command downstream-authority-compat tile-tui "$source" "$ROOT" \
+    env TILE_SOURCE="$source" bash "$ROOT/tools/check-tile-compatibility.sh"
+  emit_receipt downstream-authority-compat tile-tui \
+    "TILE_SOURCE=<clean-pinned-source> cargo check --locked -p tile-tui" pass "-"
+}
+
 check_simulation_hooks() {
   local fmt_command_text="cargo fmt --check -p ratcore"
   local test_command_text="cargo test -p ratcore simcore::tests"
@@ -484,6 +519,12 @@ run_check() {
     browser-accessibility-runtime)
       check_browser_accessibility_runtime
       ;;
+    downstream-authority)
+      check_downstream_authority
+      ;;
+    downstream-authority-compat)
+      check_downstream_authority_compat
+      ;;
     simulation-hooks)
       check_simulation_hooks
       ;;
@@ -500,6 +541,7 @@ run_check() {
       check_rat_showcase
       check_headless_components
       check_docking_identities
+      check_downstream_authority
       check_hygiene
       ;;
     -h|--help|help)
