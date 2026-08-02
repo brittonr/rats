@@ -64,6 +64,12 @@ mod animation_core;
 pub mod command_palette;
 #[path = "evidence/core.rs"]
 mod evidence_core;
+#[path = "simulation/core.rs"]
+mod simcore;
+/// Provider-neutral deterministic-simulation controls, probes, state, and oracles.
+pub mod deterministic_simulation {
+    pub use crate::simcore::*;
+}
 #[path = "notification/activity.rs"]
 mod notification_activity_core;
 /// Shared desktop notifications, activity history, and status projections.

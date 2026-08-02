@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -46,6 +46,7 @@ Supported checks:
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
   subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser render/interaction smoke, and native Ratzilla smoke tests
   iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
+  simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
   all            run metadata, ratcore, met-showcase, rat-showcase, then hygiene
@@ -289,6 +290,36 @@ check_iced_showcase() {
   emit_receipt iced-showcase native-smoke "$smoke_command_text" pass "-"
 }
 
+check_simulation_hooks() {
+  local fmt_command_text="cargo fmt --check -p ratcore"
+  local test_command_text="cargo test -p ratcore simcore::tests"
+  local evidence_command_text="cargo run -p ratcore --example deterministic_simulation_evidence -- --check"
+  local boundary_command_text="bash tools/check-simulation-boundaries.sh"
+  local bridge_command_text="CHAOSCONTROL_SOURCE=<reviewed-checkout> bash tools/check-chaoscontrol-bridge.sh --check"
+  if [[ -z "${CHAOSCONTROL_SOURCE:-}" ]]; then
+    echo "missing prerequisite: CHAOSCONTROL_SOURCE; requested profile=simulation-hooks scope=chaoscontrol-bridge; supported setup path=CHAOSCONTROL_SOURCE=../chaoscontrol" >&2
+    return "$EX_DATAERR"
+  fi
+  echo "== simulation-hooks: Ratcore format =="
+  run_cargo simulation-hooks format "$ROOT/ratcore" "$ROOT" fmt --check -p ratcore
+  emit_receipt simulation-hooks format "$fmt_command_text" pass "-"
+  echo "== simulation-hooks: focused provider-neutral tests =="
+  run_cargo simulation-hooks tests "$ROOT/ratcore" "$ROOT" test -p ratcore simcore::tests
+  emit_receipt simulation-hooks tests "$test_command_text" pass "-"
+  echo "== simulation-hooks: checked headless evidence =="
+  run_cargo simulation-hooks evidence "$ROOT/ratcore" "$ROOT" run -p ratcore \
+    --example deterministic_simulation_evidence -- --check
+  emit_receipt simulation-hooks evidence "$evidence_command_text" pass "-"
+  echo "== simulation-hooks: dependency and ambient-source boundary =="
+  run_devshell_command simulation-hooks dependency-boundary "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-simulation-boundaries.sh"
+  emit_receipt simulation-hooks dependency-boundary "$boundary_command_text" pass "-"
+  echo "== simulation-hooks: explicit ChaosControl SDK compatibility =="
+  run_devshell_command simulation-hooks chaoscontrol-bridge "$ROOT/ratcore" "$ROOT" \
+    env CHAOSCONTROL_SOURCE="$CHAOSCONTROL_SOURCE" bash "$ROOT/tools/check-chaoscontrol-bridge.sh" --check
+  emit_receipt simulation-hooks chaoscontrol-bridge "$bridge_command_text" pass "-"
+}
+
 check_hygiene() {
   local command_text="bash tools/check-workspace-hygiene.sh ."
   echo "== hygiene: workspace inventory =="
@@ -331,6 +362,9 @@ run_check() {
       ;;
     iced-showcase)
       check_iced_showcase
+      ;;
+    simulation-hooks)
+      check_simulation_hooks
       ;;
     hygiene)
       check_hygiene
