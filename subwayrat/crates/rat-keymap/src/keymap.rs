@@ -79,10 +79,12 @@ where
         self.modes
             .get(mode)
             .map(|mode_map| {
-                mode_map
+                let mut bindings = mode_map
                     .iter()
                     .map(|(combo, action)| (crate::combo::format(combo), action.clone()))
-                    .collect()
+                    .collect::<Vec<_>>();
+                bindings.sort_by(|left, right| left.0.cmp(&right.0));
+                bindings
             })
             .unwrap_or_default()
     }

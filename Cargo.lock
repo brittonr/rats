@@ -3194,6 +3194,7 @@ name = "rat-keymap"
 version = "0.1.0"
 dependencies = [
  "ratatui",
+ "ratcore",
 ]
 
 [[package]]

@@ -47,6 +47,12 @@ pub mod keymap;
 // Re-export public types.
 pub type KeyCombo = combo::Chord;
 pub type Keymap<A, M> = keymap::Map<A, M>;
+pub use combo::TerminalKeyNormalizationError;
+pub use combo::normalize_event;
+pub use ratcore::action_registry::{
+    ActiveBindingLayer, ActiveBindingLayers, BindingCatalogSnapshot, KeySequence, KeySequenceInput,
+    KeySequenceState, LogicalKeystroke, reduce_key_sequence,
+};
 
 pub fn parse_key_string(s: &str) -> Option<KeyCombo> {
     combo::parse_key_string(s)

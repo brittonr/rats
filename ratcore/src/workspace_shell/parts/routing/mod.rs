@@ -292,6 +292,7 @@ mod adapter;
 mod catalog;
 
 pub use adapter::{
-    ContextualActionDispatch, build_contextual_action_pilot, dispatch_contextual_action,
+    ContextualActionDispatch, ContextualKeyDispatch, ContextualKeyDispatchRequest,
+    build_contextual_action_pilot, dispatch_contextual_action, dispatch_contextual_key_sequence,
     replay_contextual_actions,
 };

@@ -26,11 +26,11 @@ Existing mappings remain valid:
 
 | Surface | Model/message | Effects and diagnostics | Invalidation mapping |
 | --- | --- | --- | --- |
-| Ratcore workspace shell | `WorkspaceShellModel` + `WorkspaceShellCommand`; contextual actions first produce an accepted `ActionRoute` and then `WorkspaceContextualActionMessage` | `WorkspaceShellCommandOutput::{effects, diagnostics}`; contextual invocation receipts remain non-executing | An adapter requests redraw only when accepted model/projection state changes; effects remain declarative, and stale route generations produce no runtime message. |
+| Ratcore workspace shell | `WorkspaceShellModel` + `WorkspaceShellCommand`; key input may first produce a generation-bound `ResolvedActionBinding`, contextual actions then produce an accepted `ActionRoute` and `WorkspaceContextualActionMessage` | `WorkspaceShellCommandOutput::{effects, diagnostics}`; binding and contextual invocation receipts remain non-executing | An adapter requests redraw only when accepted model/projection state changes; effects remain declarative, and stale catalog/context/route generations produce no runtime message. |
 | Meteorite command model | Feature model/message through `met_hooks::use_command_model` | Feature-owned output and diagnostic vectors | Accepted signal commit schedules Dioxus rendering; preserved transitions avoid a signal write. Dioxus owns task and component scheduling. |
 | Subwayrat showcase pilot | `application::{Message, Transition}` | Checked work identities, bounded effect delivery, and typed runtime diagnostics | `Invalidation { should_redraw, timer: Keep | After | Cancel }` is interpreted only by the terminal shell. |
 
-`ratcore` still owns no terminal, renderer, Dioxus signal, executor, filesystem, process, clock read, or async runtime. The showcase's `App` still contains Ratatui widget/hit-map state for this bounded pilot; mutable frame layout and widget rendering are renderer-owned and are not represented as a reusable immutable domain view.
+`ratcore` still owns no terminal, renderer, Dioxus signal, executor, filesystem, process, clock read, or async runtime. The layered key-sequence reducer accepts explicit expiry messages but owns no waiting/timer behavior; see `docs/layered-key-sequence-resolution.md`. The showcase's `App` still contains Ratatui widget/hit-map state for this bounded pilot; mutable frame layout and widget rendering are renderer-owned and are not represented as a reusable immutable domain view.
 
 ## Pre-change runtime inventory
 

@@ -226,6 +226,8 @@ impl ActionDescriptor {
 }
 
 mod assembly;
+#[path = "key_sequence.rs"]
+mod binding_core;
 mod compatibility;
 mod contextual;
 mod desktop_menu;
@@ -236,6 +238,7 @@ pub use assembly::build_registry;
 pub use compatibility::*;
 pub use contextual::*;
 
+pub use binding_core::*;
 pub use desktop_menu::{
     DesktopMenuCheckedState, DesktopMenuDiagnostic, DesktopMenuDiagnosticCode, DesktopMenuEntry,
     DesktopMenuFocusNode, DesktopMenuFocusProjection, DesktopMenuFocusRole, DesktopMenuItemKind,

@@ -7,6 +7,15 @@ pub struct ContextualActionDispatch {
     pub message: Option<super::ContextualActionMessage>,
 }
 
+/// Layered key binding plus contextual route and typed runtime adaptation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextualKeyDispatch {
+    /// Shared binding-to-contextual-route receipt.
+    pub binding: crate::action_registry::ResolvedBindingDispatch,
+    /// Typed runtime message, absent when binding/routing rejected dispatch.
+    pub message: Option<super::ContextualActionMessage>,
+}
+
 /// Builds the workspace contextual routing pilot from accepted shell state.
 #[must_use]
 pub fn build_contextual_action_pilot(
@@ -43,6 +52,44 @@ pub fn dispatch_contextual_action(
         .route()
         .and_then(|route| message_from_route(model, route));
     ContextualActionDispatch { receipt, message }
+}
+
+/// Inputs required to route one accepted key binding into a workspace message.
+pub struct ContextualKeyDispatchRequest<'a> {
+    /// Current contextual routing snapshot.
+    pub routing: &'a crate::action_registry::ActionRoutingSnapshot,
+    /// Current accepted binding catalog.
+    pub catalog: &'a crate::action_registry::BindingCatalogSnapshot,
+    /// Current accepted active layers.
+    pub active: &'a crate::action_registry::ActiveBindingLayers,
+    /// Previously resolved binding provenance.
+    pub binding: &'a crate::action_registry::ResolvedActionBinding,
+    /// Renderer adapter provenance.
+    pub renderer: crate::action_registry::ActionRendererAdapter,
+}
+
+/// Dispatches a resolved key binding through contextual routing and typed messages.
+#[must_use]
+pub fn dispatch_contextual_key_sequence(
+    model: &super::super::state::Model,
+    request: &ContextualKeyDispatchRequest<'_>,
+) -> ContextualKeyDispatch {
+    let dispatch = crate::action_registry::dispatch_resolved_binding(
+        request.routing,
+        request.catalog,
+        request.active,
+        request.binding,
+        request.renderer,
+    );
+    let message = dispatch
+        .invocation
+        .as_ref()
+        .and_then(|receipt| receipt.probe.outcome.route())
+        .and_then(|route| message_from_route(model, route));
+    ContextualKeyDispatch {
+        binding: dispatch,
+        message,
+    }
 }
 
 /// Replays normalized actions through production routing and message adaptation.

@@ -8,6 +8,16 @@ const MAX_FORMATTED_MODIFIERS: usize = 3;
 pub type Code = ratatui::crossterm::event::KeyCode;
 pub type Event = ratatui::crossterm::event::KeyEvent;
 pub type Modifiers = ratatui::crossterm::event::KeyModifiers;
+type EventKind = ratatui::crossterm::event::KeyEventKind;
+
+/// Terminal-local failure while normalizing a Crossterm event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TerminalKeyNormalizationError {
+    /// Release/repeat events remain shell-owned and are not shortcut strokes.
+    UnsupportedEventKind,
+    /// Shared logical validation or capability policy rejected the event.
+    Rejected(Vec<ratcore::action_registry::KeyAdapterDiagnostic>),
+}
 
 /// A single key combination (e.g. `Ctrl+Shift+K`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -38,6 +48,54 @@ impl Chord {
             shift: event.modifiers.contains(Modifiers::SHIFT),
         }
     }
+}
+
+/// Normalizes one press event into the shared renderer-neutral key model.
+///
+/// # Errors
+///
+/// Returns an explicit event-kind or shared capability/validation diagnostic.
+pub fn normalize_event(
+    event: &Event,
+) -> Result<ratcore::action_registry::LogicalKeystroke, TerminalKeyNormalizationError> {
+    match event.kind {
+        EventKind::Press => {}
+        EventKind::Repeat | EventKind::Release => {
+            return Err(TerminalKeyNormalizationError::UnsupportedEventKind);
+        }
+    }
+    let input = ratcore::action_registry::RendererKeyInput::new(
+        format_code(event.code),
+        modifier_names(event.modifiers),
+    );
+    ratcore::action_registry::normalize_renderer_key_input(
+        &input,
+        &ratcore::action_registry::RendererKeyCapabilities::subwayrat(),
+    )
+    .map_err(TerminalKeyNormalizationError::Rejected)
+}
+
+fn modifier_names(modifiers: Modifiers) -> Vec<String> {
+    let mut names = Vec::new();
+    if modifiers.contains(Modifiers::CONTROL) {
+        names.push("Control".to_string());
+    }
+    if modifiers.contains(Modifiers::ALT) {
+        names.push("Alt".to_string());
+    }
+    if modifiers.contains(Modifiers::SHIFT) {
+        names.push("Shift".to_string());
+    }
+    if modifiers.contains(Modifiers::META) {
+        names.push("Meta".to_string());
+    }
+    if modifiers.contains(Modifiers::SUPER) {
+        names.push("Super".to_string());
+    }
+    if modifiers.contains(Modifiers::HYPER) {
+        names.push("Hyper".to_string());
+    }
+    names
 }
 
 // Key string parser lookup table.
@@ -246,5 +304,22 @@ mod tests {
         assert!(combo.ctrl);
         assert!(!combo.alt);
         assert!(!combo.shift);
+    }
+
+    #[test]
+    fn normalizes_press_and_rejects_repeat_for_shared_resolution() {
+        let press = Event::new(Code::Char('k'), Modifiers::CONTROL);
+        let repeat = Event::new_with_kind(Code::Char('k'), Modifiers::CONTROL, EventKind::Repeat);
+
+        let normalized = normalize_event(&press);
+        assert!(normalized.is_ok());
+        assert_eq!(
+            normalized.as_ref().map(|stroke| stroke.canonical_label()),
+            Ok("Ctrl+k".to_string())
+        );
+        assert_eq!(
+            normalize_event(&repeat),
+            Err(TerminalKeyNormalizationError::UnsupportedEventKind)
+        );
     }
 }

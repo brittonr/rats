@@ -1,6 +1,6 @@
 # Contextual action routing
 
-This document records implementation evidence for `r[action_registry.context_*]`. The accepted slice adds pure contextual routing to Ratcore and pilots it in the shared workspace shell. It does not add a callback registry, authorization system, plugin runtime, or renderer executor.
+This document records implementation evidence for `r[action_registry.context_*]`. The accepted slice adds pure contextual routing to Ratcore and pilots it in the shared workspace shell. It does not add a callback registry, authorization system, plugin runtime, or renderer executor. Layered logical key input now resolves separately to `ActionId` before entering this boundary; catalog/prefix provenance and compatibility gaps are recorded in `docs/layered-key-sequence-resolution.md`.
 
 ## Source adoption record
 
@@ -66,7 +66,7 @@ The pilot covers:
 - editor/tree context facts, stale generation, and malformed workspace focus;
 - menu, palette, toolbar, shortcut-help, keybinding, pointer, and semantic activation through one production resolver.
 
-`dispatch_workspace_contextual_action` turns only an accepted route into a typed `WorkspaceContextualActionMessage` carrying application/workspace/pane/content/modal target identity. The application may then update state or request effects through its typed runtime. Filesystem, process, network, terminal, window, task, and authorization checks remain at the application effect boundary. UI applicability is not authorization.
+`dispatch_workspace_contextual_action` turns only an accepted route into a typed `WorkspaceContextualActionMessage` carrying application/workspace/pane/content/modal target identity. `dispatch_workspace_contextual_key_sequence` first verifies accepted binding/catalog/context generations, then uses the same production invocation and message mapping; a binding never embeds a handler. The application may then update state or request effects through its typed runtime. Filesystem, process, network, terminal, window, task, and authorization checks remain at the application effect boundary. UI applicability is not authorization.
 
 ## Replay and renderer evidence
 

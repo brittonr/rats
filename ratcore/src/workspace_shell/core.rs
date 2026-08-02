@@ -46,6 +46,10 @@ pub type WorkspaceContextualActionTarget = routing::ContextualActionTarget;
 pub type WorkspaceContextualActionMessage = routing::ContextualActionMessage;
 /// Generation-bound workspace contextual dispatch result.
 pub type WorkspaceContextualActionDispatch = routing::ContextualActionDispatch;
+/// Layered key binding plus workspace contextual dispatch result.
+pub type WorkspaceContextualKeyDispatch = routing::ContextualKeyDispatch;
+/// Inputs for dispatching a resolved key binding into a workspace message.
+pub type WorkspaceContextualKeyDispatchRequest<'a> = routing::ContextualKeyDispatchRequest<'a>;
 /// Result of reducing one workspace command.
 pub type WorkspaceShellCommandOutput = commands::CommandOutput;
 /// Deterministic workspace shell diagnostic.
@@ -129,6 +133,15 @@ pub fn dispatch_workspace_contextual_action(
     invocation: &crate::action_registry::ActionInvocation,
 ) -> WorkspaceContextualActionDispatch {
     routing::dispatch_contextual_action(model, snapshot, invocation)
+}
+
+/// Routes a resolved key binding into a typed workspace runtime message.
+#[must_use]
+pub fn dispatch_workspace_contextual_key_sequence(
+    model: &WorkspaceShellModel,
+    request: &WorkspaceContextualKeyDispatchRequest<'_>,
+) -> WorkspaceContextualKeyDispatch {
+    routing::dispatch_contextual_key_sequence(model, request)
 }
 
 /// Replays workspace activations through production routing and message adaptation.
