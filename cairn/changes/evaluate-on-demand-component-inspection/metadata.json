@@ -1,0 +1,11 @@
+{
+  "depends_on": [
+    "add-contextual-action-routing",
+    "add-layered-key-sequence-resolution",
+    "codify-downstream-application-authority-boundaries",
+    "expand-accessibility-semantic-tree",
+    "generalize-renderer-target-policy",
+    "prepare-deterministic-simulation-hooks",
+    "standardize-headless-component-contracts"
+  ]
+}

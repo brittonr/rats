@@ -7,8 +7,9 @@ Ratcore intentionally has no filesystem, process, browser, clock, or async-runti
 1. **Authoritative domain state**: Ratcore or app model updated through typed messages and reducers.
 2. **Renderer-local state**: Dioxus signals, Ratatui widget state, hit maps, focus/capture, caches, and lifecycle handles.
 3. **Durable state**: versioned DTOs containing only accepted settings, layouts, overrides, and history selected by the application.
+4. **Externally authoritative state**: daemon/service-owned snapshots, identities, revisions, policy, process/job state, and recovery facts consumed by a frontend but not owned or persisted by the Rats app shell.
 
-Durable loads and external changes enter plane 1 as messages. Accepted domain transitions request writes as effects. Storage callbacks never mutate domain state directly.
+Durable loads and external changes enter plane 1 as messages. Accepted domain transitions request writes as effects. Storage callbacks never mutate domain state directly. Plane 4 is refreshed and mutated only through its owning protocol/service; Rats persistence may retain explicit frontend-local preferences but never a shadow canonical copy.
 
 ## Decisions
 
@@ -70,7 +71,15 @@ Schema drift is promoted from an Amethystate warning into visible application ev
 
 **Rationale:** `amethystate-dioxus`'s reviewed WASM path assumes a Tauri backend. A local-storage function whose implementation ignores storage is misleading.
 
-### 7. Keep sensitive data out by default
+### 7. Do not shadow an external application's authority
+
+**Choice:** Before persisting a candidate field, classify whether the current process is authoritative for it. A Tile or other attached frontend cannot persist canonical workspace/resource/buffer/view identities, action/keymap policy, focus/input/capture state, jobs/processes, protocol revisions, recovery state, or authorization merely because those facts are present in its render model. Such data continues to arrive from the owning daemon/service and mutations return as typed revision-fenced commands.
+
+Only explicitly frontend-local preferences with a named owner, conflict policy, and reset behavior may use the Rats persistence adapter. A daemon-provided stable identity may be referenced only when the external contract permits a bounded preference association; the reference is not object persistence, lifecycle ownership, or recovery evidence.
+
+**Rationale:** A second local database would create stale split-brain state and violate downstream dependency and recovery boundaries.
+
+### 8. Keep sensitive data out by default
 
 **Choice:** The initial schema excludes credentials, tokens, raw terminal output, unrestricted environment variables, and arbitrary process state. Every future sensitive field needs storage, redaction, export, and deletion policy.
 
@@ -79,6 +88,7 @@ Schema drift is promoted from an Amethystate warning into visible application ev
 ## Validation strategy
 
 - Pure DTO-to-domain and domain-to-DTO round trips with generated live IDs supplied explicitly.
+- Externally authoritative inventory tests that reject daemon/service snapshots and accept only declared frontend-local preference mappings without treating referenced external IDs as owned objects.
 - Atomic rejection tests for duplicates, unknown versions, malformed values, and unsupported geometry.
 - Store-level tests for clean initialization, migration chains, missing migration, future database version, drift, corruption, write failure, and flush.
 - Subscription tests for external changes, same-source writes, duplicate values, dropped subscription scopes, and feedback suppression.
@@ -89,5 +99,6 @@ Schema drift is promoted from an Amethystate warning into visible application ev
 
 - A macro-driven store can make schema behavior less obvious. Keep generated types behind adapter APIs and snapshot migration tests.
 - Persisting showcase state can make deterministic demonstrations depend on prior runs. The pilot needs a temporary-store/test mode and a reset action.
+- A frontend can mistake a complete daemon snapshot for locally durable state. Require authority classification and protocol refresh rather than convenient shadow persistence.
 - Browser storage is synchronous, quota-limited, and user-clearable. Its adapter should remain small and must not promise desktop database semantics.
 - Lazy writes improve responsiveness but complicate shutdown. The shell must expose and test an explicit flush/close path.

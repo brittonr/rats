@@ -1,8 +1,10 @@
 ## Phase 1: Inventory and dependency gate
 
-- [ ] [serial] r[application_persistence.inventory] Classify current theme, keybinding, docking, workspace, command-history, preference, transient, and sensitive fields; name a real native pilot consumer and explicitly defer unowned schemas.
+- [ ] [serial] r[application_persistence.inventory] Classify current theme, keybinding, docking, workspace, command-history, preference, transient, sensitive, and externally authoritative fields; name a real native pilot consumer and explicitly defer unowned schemas.
 - [ ] [serial] r[application_persistence.source_adoption] Pin and audit the reviewed Amethystate release/revision, Dioxus compatibility, MSRV, selected backend/features, resolved dependency tree, native/wasm scope, macro surface, license, and shutdown/watcher behavior.
 - [ ] [parallel] r[application_persistence.boundary] Add dependency-direction checks proving Ratcore and reusable component/widget defaults do not depend on Amethystate, storage backends, file watchers, or browser APIs.
+- [ ] [serial] r[application_persistence.external_authority] Inventory daemon/service-owned state visible to downstream frontends and define the narrow frontend-local preference exception without persisting canonical external objects, revisions, policy, process/job, focus/input/capture, recovery, or authorization state.
+- [ ] [parallel] r[application_persistence.external_authority.scenario] Test rejection of a Tile-shaped canonical snapshot, explicit protocol refresh after restart, optional bounded preference association to a caller-owned stable ID, stale reference handling, and absence of shadow restore/mutation authority.
 
 ## Phase 2: Durable contract and native pilot
 
@@ -22,6 +24,6 @@
 
 ## Phase 4: Verification and promotion decision
 
-- [ ] [parallel] r[application_persistence.security] Verify the pilot schema excludes secrets, credentials, terminal/process handles, raw environment data, and other unapproved sensitive fields; document reset/export/delete behavior.
+- [ ] [parallel] r[application_persistence.security] Verify the pilot schema excludes secrets, credentials, terminal/process handles, externally authoritative snapshots, raw environment data, and other unapproved sensitive fields; document reset/export/delete behavior.
 - [ ] [serial] r[application_persistence.verification] Run focused adapter, `rat-showcase`, applicable Meteorite/browser, Ratcore, metadata, dependency-boundary, hygiene/quality, and Cairn checks; record migration artifacts and blockers.
 - [ ] [serial] r[application_persistence.promotion] Decide whether to promote, revise, or remove the private Amethystate adapter based on the pilot; public API adoption requires a follow-up Cairn if compatibility or backend policy remains unsettled.

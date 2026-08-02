@@ -2,6 +2,7 @@
   "depends_on": [
     "adopt-semantic-ratcore-identifiers",
     "adopt-typed-application-runtime",
+    "codify-downstream-application-authority-boundaries",
     "introduce-validated-value-types",
     "pilot-versioned-application-persistence",
     "standardize-headless-component-contracts"

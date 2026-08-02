@@ -24,6 +24,8 @@ Before source-specific claims, record an immutable GNU Emacs source or documenta
 
 Prefer independent evaluation from documented behavior. Any copied code or test corpus requires an explicit license decision and notices.
 
+Tile is reviewed separately as a downstream compatibility consumer, not as an implementation source. The inventory must pin the reviewed Tile revision and distinguish its daemon-owned `ResourceId`, `BufferId`, `ViewId`, lens, focus, protocol, and persistence semantics from Rats component-local or caller-owned document/view state. Reviewing a sibling checkout creates no source dependency and does not make Tile evidence a second maintained Rats renderer automatically.
+
 ## Decisions
 
 ### 1. Use document/view terminology during evaluation
@@ -52,11 +54,13 @@ The inventory may revise these terms, but it must not use one `BufferId` for all
 
 **Rationale:** This extends the existing terminal IDE adapter promise without violating the extraction gate.
 
-### 4. Evaluate independent views by stable identity
+### 4. Evaluate independent views by stable identity without taking caller authority
 
 **Choice:** Candidate fixtures model one document referenced by zero, one, or several typed view identities. Each view may hold independent accepted state and observed document revision. Pane-to-view attachment is explicit. Closing a pane does not imply deleting a document; replacing/removing a document or view yields generation-checked repair or stale diagnostics.
 
-**Rationale:** Multi-view independence is the central behavior worth adapting from Emacs.
+Where an application already owns canonical identities and generations, candidates use generic caller-owned identity parameters or an explicit ingestion/projection adapter. A Rats candidate may validate component-local references, but it does not allocate, serialize, persist, repair, focus, authorize, or route an external application's resource/view identity. Equal textual or numeric values do not collapse identity domains.
+
+**Rationale:** Multi-view independence is the central behavior worth adapting from Emacs, while Tile demonstrates that a downstream daemon may already own a stronger resource/buffer/view lifecycle that a UI library must not shadow.
 
 ### 5. Do not choose text positions casually
 
@@ -107,6 +111,7 @@ Evaluation fixtures cannot become public APIs or parity claims without the follo
 ## Evaluation strategy
 
 - Inventory every current type and code path using buffer/document/view/editor/content/selection/history terminology and classify authority and renderer coupling.
+- Pin and review Tile's downstream object/view boundary, record exact mapping or non-mapping to candidate terms, and verify no Rats fixture or adapter becomes a canonical Tile ID, revision, focus, persistence, input, capture, or authorization owner.
 - Validate candidate identity/revision fixtures for duplicate, stale, missing, multi-view, close, replacement, and pane reattachment scenarios.
 - Build a Unicode corpus covering ASCII, multibyte scripts, combining sequences, emoji/ZWJ, tabs, wide cells, zero-width characters, CRLF, and invalid boundary requests; compare position candidates without adding a production dependency.
 - Evaluate decoration overlap, stale revision, missing source, hidden layer, semantic role, and renderer mapping.
@@ -117,6 +122,7 @@ Evaluation fixtures cannot become public APIs or parity claims without the follo
 ## Risks / Trade-offs
 
 - An evaluation can drift into designing a full editor. Keep candidate types private to evidence and force follow-up promotion.
+- A downstream application's similarly named `ViewId` can tempt direct reuse or duplicate allocation. Keep identity ownership nominal, use explicit adapters, and never infer authority from equal backing values.
 - Requiring two consumers may defer useful Subwayrat work. Localization is an acceptable outcome and can proceed with its own focused Cairn.
 - No single text-position unit is ideal across storage, LSP, DOM, and terminal display. Conversion boundaries may be preferable to one universal unit.
 - Decorations can become an untyped property system. Keep the candidate vocabulary semantic and bounded.

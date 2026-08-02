@@ -22,6 +22,17 @@ r[application_persistence.inventory.scenario]
 - WHEN the inventory is approved
 - THEN focus captures, renderer caches, diagnostics, animation progress, PTY/process handles, live-only IDs, and unapproved secrets MUST be excluded or explicitly rejected.
 
+### Requirement: External authority is not shadow-persisted
+
+r[application_persistence.external_authority] A Rats application or frontend MUST classify daemon/service-owned snapshots, identities, revisions, policy, process/job state, focus/input/capture state, recovery, and authorization as externally authoritative and MUST NOT persist or restore them as a competing canonical application snapshot; only explicitly frontend-local preferences with a named owner and conflict/reset policy MAY be stored.
+
+#### Scenario: Tile frontend cannot restore daemon state from Rats storage
+
+r[application_persistence.external_authority.scenario]
+- GIVEN a Tile frontend renders daemon-owned workspace, resource, buffer, view, action/keymap, focus, process/job, revision, and recovery facts
+- WHEN the Rats persistence inventory and adapter evaluate those fields
+- THEN canonical facts MUST be excluded, restart MUST obtain a fresh daemon/protocol snapshot, mutations MUST remain revision-fenced Tile commands, and any permitted local preference association MUST neither create the referenced Tile object nor claim lifecycle, recovery, or authorization authority.
+
 ### Requirement: Versioned durable snapshot contract
 
 r[application_persistence.snapshot_contract] Persisted application data MUST use explicit versioned DTOs and validated mappings that separate durable identity and settings from live session identity and renderer resources.
@@ -108,7 +119,7 @@ r[application_persistence.security.scenario]
 
 ### Requirement: Application persistence verification
 
-r[application_persistence.verification] The persistence pilot MUST publish DTO mapping, migration/failure, subscription/echo, flush, browser truthfulness, security, dependency-direction, focused target, lint, and Cairn evidence before promotion is considered.
+r[application_persistence.verification] The persistence pilot MUST publish DTO mapping, external-authority classification, migration/failure, subscription/echo, flush, browser truthfulness, security, dependency-direction, focused target, lint, and Cairn evidence before promotion is considered.
 
 #### Scenario: Persistence evidence does not overclaim support
 

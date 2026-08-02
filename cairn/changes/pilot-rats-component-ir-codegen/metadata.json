@@ -1,0 +1,11 @@
+{
+  "depends_on": [
+    "adopt-semantic-ratcore-identifiers",
+    "codify-downstream-application-authority-boundaries",
+    "evaluate-cross-renderer-scene-intents",
+    "expand-accessibility-semantic-tree",
+    "generalize-renderer-target-policy",
+    "pilot-iced-native-renderer",
+    "standardize-headless-component-contracts"
+  ]
+}

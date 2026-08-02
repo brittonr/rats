@@ -1,0 +1,8 @@
+{
+  "depends_on": [
+    "add-browser-showcase-portal",
+    "expand-accessibility-semantic-tree",
+    "generalize-renderer-target-policy",
+    "standardize-headless-component-contracts"
+  ]
+}

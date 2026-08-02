@@ -39,6 +39,17 @@ r[editor_document_view.terminology.scenario]
 - WHEN terminology and lifecycle are evaluated
 - THEN closing the pane MUST NOT be assumed to delete the document, and document, view, pane, prompt, and render-buffer identities MUST remain separate candidate namespaces.
 
+### Requirement: Downstream document/view authority boundary
+
+r[editor_document_view.external_authority_boundary] The evaluation MUST pin and inventory Tile or another reviewed downstream application's canonical resource, buffer, view, lens, generation, focus, input/capture, protocol, persistence, and daemon ownership before claiming compatibility, and any candidate Rats contract MUST use caller-owned/generic identity or an explicit adapter rather than becoming that application's object authority.
+
+#### Scenario: Rats projection cannot become canonical Tile state
+
+r[editor_document_view.external_authority_boundary.scenario]
+- GIVEN Tile owns stable `ResourceId`, `BufferId`, `ViewId`, lens lifecycle, focus policy, protocol revisions, capture/input authority, and durable workspace state
+- WHEN a candidate Rats document/view fixture or adapter consumes Tile-provided data
+- THEN Tile identities and generations MUST remain caller-owned, Rats MUST NOT allocate, serialize, persist, repair, focus, authorize, or route those objects, equal backing values MUST NOT collapse identity domains, and any returned intent MUST require translation into a current revision-fenced Tile command.
+
 ### Requirement: Shared document/view consumer gate
 
 r[editor_document_view.consumer_gate] No production Ratcore document/view API SHALL be proposed until evidence names at least two maintained consumers with the same pure semantics, one concrete application or renderer integration, measurable duplication removed, ownership, compatibility impact, and reason existing adapters are insufficient.
@@ -140,7 +151,7 @@ r[editor_document_view.dependency_boundary.scenario]
 
 ### Requirement: Editor document/view evaluation verification
 
-r[editor_document_view.verification] Closeout MUST publish source, inventory, terminology, consumer, candidate, Unicode position, decoration, transaction, renderer, decision, dependency, and Cairn evidence without claiming implementation.
+r[editor_document_view.verification] Closeout MUST publish source, inventory, terminology, downstream-authority, consumer, candidate, Unicode position, decoration, transaction, renderer, decision, dependency, and Cairn evidence without claiming implementation.
 
 #### Scenario: Verification follows the selected outcome
 

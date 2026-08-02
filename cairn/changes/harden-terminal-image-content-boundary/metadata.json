@@ -1,0 +1,6 @@
+{
+  "depends_on": [
+    "codify-downstream-application-authority-boundaries",
+    "introduce-validated-value-types"
+  ]
+}
