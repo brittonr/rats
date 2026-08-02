@@ -196,6 +196,9 @@ const fn dom_role(role: ratcore::focus::SemanticRole) -> &'static str {
         ratcore::focus::SemanticRole::Button => "button",
         ratcore::focus::SemanticRole::Progress => "progressbar",
         ratcore::focus::SemanticRole::Status => "status",
+        ratcore::focus::SemanticRole::TabList => "tablist",
+        ratcore::focus::SemanticRole::Tab => "tab",
+        ratcore::focus::SemanticRole::TabPanel => "tabpanel",
     }
 }
 

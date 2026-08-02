@@ -176,6 +176,10 @@ pub use tabs::SimpleTabItem;
 pub use tabs::SimpleTabs;
 pub use tabs::SimpleTabsClasses;
 pub use tabs::Tabs;
+pub use tabs::{
+    MeteoriteTabKey, MeteoriteTabsAdapter, meteorite_tabs_adapter_receipt,
+    normalize_meteorite_tab_key,
+};
 pub use textarea::Textarea;
 pub use theme_switcher::THEME_SWITCHER_CSS;
 pub use theme_switcher::ThemeButtonModel;

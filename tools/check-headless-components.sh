@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
+TARGET="${CARGO_TARGET_DIR:-$ROOT/target/headless-components}"
+TMP="$TARGET/headless-components-evidence"
+mkdir -p "$TMP"
+
+if rg -n 'dioxus::|ratatui::|crossterm::|iced::|winit::|web_sys::|HtmlElement|Element<' \
+  "$ROOT/ratcore/src/headless" --glob '*.rs' --glob '!**/tests/**'; then
+  echo "framework or renderer type entered the Ratcore headless contract" >&2
+  exit 1
+fi
+if rg -n 'Instant::now|SystemTime|std::env|std::fs|std::process|std::net|rand::|getrandom|thread_rng|sleep\(|spawn\(' \
+  "$ROOT/ratcore/src/headless" --glob '*.rs' --glob '!**/tests/**'; then
+  echo "ambient I/O, time, randomness, or execution entered the pure headless contract" >&2
+  exit 1
+fi
+if rg -n 'trait[[:space:]]+(Widget|Component|View|Reducer|HeadlessComponent)' \
+  "$ROOT/ratcore/src/headless" --glob '*.rs' --glob '!**/tests/**'; then
+  echo "mandatory universal component trait entered the checklist-based contract" >&2
+  exit 1
+fi
+if rg -n 'radix|react[_-](aria|stately|spectrum)|aria_practices' \
+  "$ROOT/ratcore/Cargo.toml" "$ROOT/Cargo.toml" \
+  "$ROOT/subwayrat/crates" "$ROOT/meteorite/crates" --glob 'Cargo.toml'; then
+  echo "audited reference project entered the dependency graph" >&2
+  exit 1
+fi
+
+(
+  cd "$ROOT"
+  cargo run -q -p ratcore --example headless_component_evidence > "$TMP/tabs-fixtures.txt"
+  cargo run -q -p met-widgets --example meteorite_headless_tabs_receipt > "$TMP/meteorite-tabs.txt"
+  cargo run -q -p rat-widgets --example subwayrat_headless_tabs_receipt > "$TMP/subwayrat-tabs.txt"
+)
+cmp "$ROOT/docs/generated/headless/tabs-fixtures.txt" "$TMP/tabs-fixtures.txt"
+cmp "$TMP/meteorite-tabs.txt" "$TMP/subwayrat-tabs.txt"
+cmp "$ROOT/docs/generated/headless/tabs-adapter-receipt.txt" "$TMP/meteorite-tabs.txt"
+
+for revision in \
+  f7ecd5ab16f5e1e820eb5786a1419a98a2d594ae \
+  d038f46152341b0afb15b191f34a4b60a074d7a8 \
+  7e4034b262bc0d25332e330d8a582aaf34113829; do
+  if ! rg -q "$revision" "$ROOT/docs/headless-component-contracts.md"; then
+    echo "missing pinned source audit revision: $revision" >&2
+    exit 1
+  fi
+done
+
+echo "headless component contract, dependency boundary, and adapter parity passed"

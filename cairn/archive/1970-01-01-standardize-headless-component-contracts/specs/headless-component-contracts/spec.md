@@ -4,7 +4,7 @@
 
 Defines a repeatable cross-renderer behavioral contract and a bounded tabs pilot without introducing a universal widget framework.
 
-## Requirements
+## ADDED Requirements
 
 ### Requirement: Headless component contract
 r[headless_component_contracts.contract] A shared headless component family MUST document accepted model invariants, configuration and state ownership, stable identities, typed intents/messages, deterministic transitions, immutable named-part projections, caller-owned slots, focus/semantic output, renderer capability metadata, diagnostics, and positive/negative evidence without requiring a common framework trait.

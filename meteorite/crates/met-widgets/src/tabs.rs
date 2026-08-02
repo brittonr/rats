@@ -5,6 +5,11 @@
 //! and an active tab id.
 
 use dioxus::prelude::*;
+mod behavior;
+pub use behavior::MeteoriteTabKey;
+pub use behavior::MeteoriteTabsAdapter;
+pub use behavior::meteorite_tabs_adapter_receipt;
+pub use behavior::normalize_meteorite_tab_key;
 pub use dioxus_primitives::tabs::TabContent;
 pub use dioxus_primitives::tabs::TabList;
 pub use dioxus_primitives::tabs::TabTrigger;
@@ -108,29 +113,52 @@ pub struct SimpleTabsProps {
 #[component]
 pub fn SimpleTabs(props: SimpleTabsProps) -> Element {
     let container_class = simple_tabs_container_class(props.vertical, &props.class, &props.classes);
-    let active_content = active_tab_content(&props.tabs, &props.active_tab);
+    let projection = simple_tabs_projection(&props.tabs, &props.active_tab, props.vertical);
+    let projected_tabs = projection.as_ref().map_or_else(Vec::new, |value| value.tabs.clone());
+    let active_panel = projection.as_ref().and_then(|value| value.panels.iter().find(|panel| panel.is_active)).cloned();
+    let active_content = active_panel.as_ref().and_then(|panel| active_tab_content(&props.tabs, panel.tab_id.as_str()));
+    let orientation = projection.as_ref().map_or("horizontal", |value| value.list.orientation.as_str());
 
     rsx! {
         div {
-            class: "{container_class}",
+            class: container_class,
             "data-testid": props.testid.unwrap_or_default(),
-            div { class: "{props.classes.navigation}",
-                for tab in props.tabs.iter() {
+            div {
+                class: "{props.classes.navigation}",
+                role: "tablist",
+                "aria-orientation": orientation,
+                for tab in projected_tabs.iter().filter(|tab| !tab.is_hidden()) {
                     button {
                         key: "{tab.id}",
-                        class: simple_tab_button_class(&tab.id, &props.active_tab, &props.classes),
+                        id: "{tab.id}",
+                        role: "tab",
+                        "aria-selected": tab.is_selected(),
+                        "aria-controls": "{tab.panel_id}",
+                        tabindex: if tab.is_focused() { "0" } else { "-1" },
+                        class: simple_tab_button_class(tab.id.as_str(), &props.active_tab, &props.classes),
+                        disabled: tab.is_disabled(),
                         onclick: {
-                            let tab_id = tab.id.clone();
+                            let tab_id = tab.id.as_str().to_string();
                             move |_| props.on_tab_change.call(tab_id.clone())
                         },
-                        if let Some(icon) = &tab.icon {
-                            span { class: "{props.classes.icon}", {icon.clone()} }
+                        if let Some(item) = props.tabs.iter().find(|item| item.id == tab.id.as_str()) {
+                            if let Some(icon) = &item.icon {
+                                span { class: "{props.classes.icon}", {icon.clone()} }
+                            }
                         }
                         {tab.label.clone()}
                     }
                 }
             }
-            div { class: "{props.classes.content}", {active_content} }
+            if let Some(panel) = active_panel {
+                div {
+                    class: "{props.classes.content}",
+                    id: "{panel.id}",
+                    role: "tabpanel",
+                    "aria-labelledby": "{panel.tab_id}",
+                    {active_content}
+                }
+            }
         }
     }
 }
@@ -151,6 +179,46 @@ fn simple_tab_button_class(tab_id: &str, active_tab: &str, classes: &SimpleTabsC
 
 fn active_tab_content(tabs: &[SimpleTabItem], active_tab: &str) -> Option<Element> {
     tabs.iter().find(|tab| tab.id == active_tab).map(|tab| tab.content.clone())
+}
+
+fn simple_tabs_projection(
+    tabs: &[SimpleTabItem],
+    active_tab: &str,
+    is_vertical: bool,
+) -> Option<ratcore::headless_components::TabsProjection> {
+    let catalog = ratcore::headless_components::TabsCatalog {
+        tabs: tabs
+            .iter()
+            .map(|tab| ratcore::headless_components::TabDescriptor {
+                id: ratcore::headless_components::TabId::new(&tab.id),
+                panel_id: ratcore::headless_components::TabPanelId::new(format!("panel.{}", tab.id)),
+                label: tab.label.clone(),
+                is_disabled: false,
+                is_hidden: false,
+            })
+            .collect(),
+        panels: tabs
+            .iter()
+            .map(|tab| ratcore::headless_components::TabPanelDescriptor {
+                id: ratcore::headless_components::TabPanelId::new(format!("panel.{}", tab.id)),
+                slot_id: ratcore::headless_components::TabSlotId::new(format!("slot.{}", tab.id)),
+            })
+            .collect(),
+    };
+    let orientation = if is_vertical {
+        ratcore::headless_components::TabsOrientation::Vertical
+    } else {
+        ratcore::headless_components::TabsOrientation::Horizontal
+    };
+    ratcore::headless_components::TabsState::new(
+        catalog,
+        ratcore::headless_components::TabId::new(active_tab),
+        ratcore::headless_components::TabId::new(active_tab),
+        orientation,
+        ratcore::headless_components::TabsActivationPolicy::Automatic,
+    )
+    .ok()
+    .map(|state| ratcore::headless_components::project_tabs(&state))
 }
 
 fn join_classes(classes: &[&str]) -> String {
@@ -191,5 +259,42 @@ mod tests {
         let classes = simple_tab_button_class(INACTIVE_TAB, ACTIVE_TAB, &SimpleTabsClasses::default());
 
         assert_eq!(classes, "met-tab");
+    }
+
+    #[test]
+    fn simple_tabs_consumes_shared_orientation_and_slot_projection() {
+        let tabs = simple_items();
+        let projection = simple_tabs_projection(&tabs, "overview", true).expect("valid tabs");
+
+        assert_eq!(projection.list.orientation, ratcore::headless_components::TabsOrientation::Vertical);
+        assert_eq!(projection.tabs[0].id.as_str(), "overview");
+        assert_eq!(projection.panels[0].slot_id.as_str(), "slot.overview");
+        assert!(projection.panels[0].is_active);
+    }
+
+    #[test]
+    fn simple_tabs_fails_closed_on_duplicate_or_unknown_active_identity() {
+        let mut duplicate = simple_items();
+        duplicate.push(duplicate[0].clone());
+
+        assert!(simple_tabs_projection(&duplicate, "overview", false).is_none());
+        assert!(simple_tabs_projection(&simple_items(), "missing", false).is_none());
+    }
+
+    fn simple_items() -> Vec<SimpleTabItem> {
+        vec![
+            SimpleTabItem {
+                id: "overview".to_string(),
+                label: "Overview".to_string(),
+                content: rsx! { span { "Overview panel" } },
+                icon: None,
+            },
+            SimpleTabItem {
+                id: "history".to_string(),
+                label: "History".to_string(),
+                content: rsx! { span { "History panel" } },
+                icon: None,
+            },
+        ]
     }
 }

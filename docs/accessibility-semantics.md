@@ -31,7 +31,7 @@ Before this change:
 
 `r[accessibility_semantics.vocabulary]` is implemented by typed enums rather than arbitrary strings:
 
-- roles: application, dialog, menu/menu item, tree/tree item, heading, description, button, progress, status, and group;
+- roles: application, dialog, menu/menu item, tree/tree item, tab list/tab/tab panel, heading, description, button, progress, status, and group;
 - states: disabled, hidden, selected, checked/mixed, expanded, current item/page/step, required, and invalid;
 - properties: name, description, integer range or text value, collection level/position/set size, and live announcement;
 - relations: owns, controls, labelled-by, and described-by;
@@ -42,6 +42,8 @@ Before this change:
 For `r[accessibility_semantics.tree]`, `SemanticSnapshot` contains generation, declared surfaces/root nodes, ordered parent links, stable `SemanticNodeId`, role/name/description, accepted state, value, collection metadata, relationships, typed action-registry targets, announcement metadata, and explicit `FocusNodeId` links. Non-focusable headings and descriptions are first-class nodes. Domain selection, expansion, values, and enablement remain feature-owned accepted state.
 
 Virtualized table/tree adapters preserve level, position, set size, selection, expansion, and disabled facts separately from visual materialization as documented in `docs/virtualized-collections.md`. Meteorite's current all-row tree pilot can expose full semantic metadata while requesting a smaller visual window. Subwayrat records reasoned materialized-only semantics because terminal output has no native offscreen semantic collection. Neither projection promotes browser/screen-reader or terminal-native runtime status.
+
+The bounded tabs contract in `docs/headless-component-contracts.md` adds tablist, tab, and tabpanel semantic nodes from the same accepted projection used by both thin adapters. It exposes selected state, disabled/hidden state, visible collection position/set size, focus links, focus/select/activate actions, and stable tab-to-panel `Controls` associations. Meteorite maps the new roles to `tablist`, `tab`, and `tabpanel`; Subwayrat can render labels/focus from the same projection. Checked hashes prove semantic identity only—physical browser focus, screen-reader behavior, and terminal-native accessibility remain partial or unsupported as recorded in the headless capability inventory.
 
 ## Validation, updates, and actions
 

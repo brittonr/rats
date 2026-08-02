@@ -64,6 +64,12 @@ mod animation_core;
 pub mod command_palette;
 #[path = "evidence/core.rs"]
 mod evidence_core;
+#[path = "headless/core.rs"]
+mod shared_behavior;
+/// Executable renderer-neutral component contracts and tabs behavior.
+pub mod headless_components {
+    pub use crate::shared_behavior::*;
+}
 #[path = "simulation/core.rs"]
 mod simcore;
 /// Provider-neutral deterministic-simulation controls, probes, state, and oracles.

@@ -1,0 +1,111 @@
+# Headless component contracts
+
+Ratcore now provides an executable checklist for deciding which behavior belongs in shared headless code and a tabs pilot that exercises that checklist. The contract is deliberately a checklist and a set of family-specific types, not a universal widget, component, view, or reducer trait.
+
+## Boundary
+
+Ratcore may own validated behavior when it is deterministic, renderer-neutral, and useful to more than one frontend. It may own:
+
+- stable domain identities and validated accepted state;
+- semantic interaction messages and typed caller intents;
+- deterministic transitions and catalog repair policy;
+- immutable named-part, slot, capability, and accessibility projections;
+- structured diagnostics and non-visual evidence.
+
+Ratcore does not own markup, RSX, terminal buffers, styles, geometry, hit testing, physical key events, browser or terminal focus APIs, renderer lifecycle, callbacks, executors, clocks, randomness, filesystem/process/network access, or caller panel content. Meteorite and Subwayrat normalize physical input before invoking the shared reducer and translate projections inside their own lifecycles.
+
+A shared family must declare and validate all of the following before adoption:
+
+1. invariant and accepted-state model;
+2. ownership split between shared state, adapter state, and caller state/content;
+3. semantic messages, transition events, and caller intents;
+4. immutable projections, named parts, and caller-owned slots;
+5. accessibility roles, states, relations, actions, collection metadata, and focus semantics;
+6. explicitly supported and unsupported capabilities;
+7. structured public diagnostics for invalid or rejected input;
+8. normal, edge, invalid, and cross-adapter evidence.
+
+Declarations fail closed for missing ownership, hidden diagnostics, adapter recomputation of accepted behavior, framework leakage, undeclared capabilities, and missing evidence. This keeps the checklist useful without forcing unrelated component families through one mandatory abstraction.
+
+## Tabs pilot
+
+`ratcore::headless_components` contains the pilot. `TabsState` owns a validated catalog, selected identity, focused identity, orientation, and activation policy. Selection remains caller-controlled: automatic focus movement or pointer activation emits a typed `SelectionProposed` intent, and accepted selection changes only after `CommitSelection`. Focus is therefore never inferred from selection.
+
+The pilot has stable `TabId`, `TabPanelId`, and `TabSlotId` values. Catalogs reject empty, duplicate, missing, empty-label, disabled-selected, hidden-selected, and no-eligible-focus states. Traversal wraps, supports first/last movement, and skips disabled and hidden triggers. Replacement preserves valid selected/focused identities and otherwise repairs them deterministically to the first eligible trigger while emitting explicit repair events.
+
+The immutable projection exposes:
+
+- tab list, trigger, panel, indicator, and caller-content-slot named parts;
+- horizontal/vertical orientation and manual/automatic activation;
+- selected and focused states independently;
+- disabled and hidden truth, with unavailable actions removed;
+- one-based position and set size for visible triggers;
+- tablist, tab, and tabpanel semantics plus tab-to-panel `Controls` relations;
+- stable semantic IDs and a canonical semantic snapshot identity.
+
+“narrow” is a non-visual fixture classification only. Ratcore does not calculate responsive geometry. The renderer decides layout while consuming the same named parts and accepted state.
+
+## Thin adapters
+
+Meteorite's `MeteoriteTabsAdapter` and Subwayrat's `SubwayTabsAdapter` keep framework events and lifecycle out of Ratcore. Each adapter:
+
+- maps its physical key vocabulary to `TabsMessage` according to orientation;
+- forwards stable pointer identities after renderer hit testing;
+- exposes the shared `TabsProjection` rather than recomputing selection or traversal;
+- returns typed transition events/intents so the caller can accept controlled selection;
+- leaves panel content in Dioxus `Element` values or terminal/application-owned rendering.
+
+The existing Meteorite `SimpleTabs` wrapper derives its trigger list and active content slot from the shared projection. Existing renderer primitives remain available for compatibility; the capability inventory marks their migration status rather than pretending that every existing widget already uses the pilot.
+
+## Capability inventory
+
+The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
+
+| Stack | Component family | Shared status | Notes |
+| --- | --- | --- | --- |
+| Ratcore | tabs | shared | Full pilot contract, reducer, projection, semantics, diagnostics, fixtures |
+| Meteorite | tabs | adapter | Physical browser/Dioxus translation and caller-owned `Element` content |
+| Subwayrat | tabs | adapter | Physical terminal translation and caller/application-owned panel rendering |
+| Meteorite | accordion | candidate | Selection-like behavior; not adopted without family-specific evidence |
+| Subwayrat | selectable lists/tree | candidate | Roving selection/focus overlap; no forced universal trait |
+| Meteorite/Subwayrat | input/completion | excluded for this change | Depends on editor/session contracts and is reviewed by later Cairns |
+| Both | modal/popover/menu | renderer-owned or candidate | Geometry, focus trapping, portals, and lifecycle remain adapter concerns |
+
+Ratcore's tabs row conforms for shared focus state and projection. The two renderer rows remain candidates because maintained physical-focus runtime evidence is absent; that capability is explicitly partial with a reason and next action. The checked receipts prove semantic focus agreement, not browser or terminal platform focus.
+
+Claims that a family is shared must name all required evidence roles. Unsupported claims, unknown families, duplicate rows, and adapter rows without evidence fail validation.
+
+## Promotion decision
+
+The pilot is retained as a bounded shared tabs contract. It removes duplicated navigation, identity repair, caller-controlled selection, diagnostic, and semantic decisions from the two new adapters while preserving Dioxus composition and Ratatui styling/content ownership. It improves semantic parity by making both adapters consume the same named parts and emit byte-identical transition/semantic receipts.
+
+It does **not** authorize a universal component framework or a wholesale rewrite of existing primitives. Existing renderer-native tabs remain available where they provide stronger lifecycle or physical-focus behavior. Physical focus is still partial in the maintained adapter inventory, and no visual parity is claimed. Listbox/select authority reconciliation is the most plausible follow-up, but it requires a focused Cairn; overlays, menus, editors/completion, trees/tables, and date pickers keep their current explicit candidate, renderer-owned, divergent, or blocked classifications.
+
+## Source audit and independent expression
+
+The design was informed by, but does not copy or depend on, these pinned sources:
+
+- Radix UI Primitives tabs at commit `f7ecd5ab16f5e1e820eb5786a1419a98a2d594ae` (MIT): controlled values, orientation, activation mode, stable trigger/content association, and disabled triggers.
+- React Spectrum / React Aria / React Stately tabs at commit `d038f46152341b0afb15b191f34a4b60a074d7a8` (Apache-2.0): collection identity, disabled-key handling, selected-key ownership, and focus traversal.
+- WAI-ARIA Authoring Practices tabs pattern at commit `7e4034b262bc0d25332e330d8a582aaf34113829` (W3C Software and Document License): tablist/tab/tabpanel roles, selected state, controls association, orientation, arrow/Home/End behavior, and manual versus automatic activation.
+
+Ratcore uses independently named Rust domain types and repository-native semantic snapshots. It contains no React hooks, DOM props, Dioxus elements, Ratatui buffers, external state machines, or source dependency on those projects. No source region was copied, so no third-party source notice is added to generated artifacts; this pinned attribution and the upstream license names remain the documentation obligation.
+
+## Checked evidence
+
+- `docs/generated/headless/tabs-fixtures.txt` covers normal, disabled, hidden, empty, replacement, narrow, manual, automatic, and invalid scenarios. It explicitly labels itself semantic behavior evidence, not visual evidence.
+- `docs/generated/headless/tabs-adapter-receipt.txt` is the byte-identical receipt produced by the Meteorite and Subwayrat adapter examples.
+
+Regenerate and compare evidence with:
+
+```sh
+./subwayrat/.cargo-check.sh run -q -p ratcore --example headless_component_evidence \
+  > docs/generated/headless/tabs-fixtures.txt
+nix develop ./meteorite -c cargo run -q -p met-widgets --example meteorite_headless_tabs_receipt \
+  > /tmp/meteorite-tabs.txt
+nix develop ./ratcore -c cargo run -q -p rat-widgets --example subwayrat_headless_tabs_receipt \
+  > /tmp/subwayrat-tabs.txt
+diff -u /tmp/meteorite-tabs.txt /tmp/subwayrat-tabs.txt
+```
+
+The evidence proves shared semantic transitions, accepted identities, diagnostics, and semantic snapshot identity. It does not claim equal markup, terminal cells, styles, geometry, physical focus behavior, accessibility-tree integration on every platform, or pixel parity.

@@ -56,7 +56,9 @@ fn state_issues(node: &super::super::SemanticNode) -> Vec<super::super::Semantic
 fn selected_issue(node: &super::super::SemanticNode) -> Option<super::super::SemanticIssue> {
     let can_select = matches!(
         node.role,
-        super::super::SemanticRole::MenuItem | super::super::SemanticRole::TreeItem
+        super::super::SemanticRole::MenuItem
+            | super::super::SemanticRole::TreeItem
+            | super::super::SemanticRole::Tab
     );
     (node.state.selected.is_some() && !can_select).then(|| {
         super::issue(
@@ -159,7 +161,9 @@ fn collection_issues(node: &super::super::SemanticNode) -> Option<super::super::
     let collection = node.collection?;
     let is_role_valid = matches!(
         node.role,
-        super::super::SemanticRole::MenuItem | super::super::SemanticRole::TreeItem
+        super::super::SemanticRole::MenuItem
+            | super::super::SemanticRole::TreeItem
+            | super::super::SemanticRole::Tab
     );
     let is_valid = is_role_valid && valid_collection(collection);
     (!is_valid).then(|| {
@@ -279,6 +283,12 @@ pub(super) const fn action_supported(
                 | super::super::SemanticAction::Collapse
                 | super::super::SemanticAction::Focus
         ),
+        super::super::SemanticRole::Tab => matches!(
+            action,
+            super::super::SemanticAction::Activate
+                | super::super::SemanticAction::Select
+                | super::super::SemanticAction::Focus
+        ),
         super::super::SemanticRole::Dialog => matches!(
             action,
             super::super::SemanticAction::Dismiss | super::super::SemanticAction::Focus
@@ -295,6 +305,8 @@ pub(super) const fn action_supported(
         | super::super::SemanticRole::Heading
         | super::super::SemanticRole::Description
         | super::super::SemanticRole::Status
-        | super::super::SemanticRole::Group => false,
+        | super::super::SemanticRole::Group
+        | super::super::SemanticRole::TabList
+        | super::super::SemanticRole::TabPanel => false,
     }
 }

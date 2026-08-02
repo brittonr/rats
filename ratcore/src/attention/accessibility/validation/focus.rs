@@ -79,7 +79,9 @@ fn roles_are_compatible(
         }
         super::super::super::FocusRole::ListItem => matches!(
             semantic,
-            super::super::SemanticRole::MenuItem | super::super::SemanticRole::TreeItem
+            super::super::SemanticRole::MenuItem
+                | super::super::SemanticRole::TreeItem
+                | super::super::SemanticRole::Tab
         ),
         super::super::super::FocusRole::Panel => matches!(
             semantic,

@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -46,10 +46,11 @@ Supported checks:
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
   subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser render/interaction smoke, and native Ratzilla smoke tests
   iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
+  headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, then hygiene
+  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, then hygiene
 USAGE
 }
 
@@ -290,6 +291,44 @@ check_iced_showcase() {
   emit_receipt iced-showcase native-smoke "$smoke_command_text" pass "-"
 }
 
+check_headless_components() {
+  local core_fmt_command_text="cargo fmt --check -p ratcore -p rat-widgets"
+  local meteorite_fmt_command_text="rustfmt --edition 2024 --check --config skip_children=true <touched met-widgets files>"
+  local ratcore_test_command_text="cargo test -p ratcore shared_behavior::tests"
+  local meteorite_test_command_text="cargo test -p met-widgets tabs"
+  local subwayrat_test_command_text="cargo test -p rat-widgets tab"
+  local boundary_command_text="bash tools/check-headless-components.sh"
+  echo "== headless-components: Ratcore and Subwayrat format =="
+  run_cargo headless-components core-format "$ROOT/ratcore" "$ROOT" fmt --check \
+    -p ratcore -p rat-widgets
+  emit_receipt headless-components core-format "$core_fmt_command_text" pass "-"
+  echo "== headless-components: touched Meteorite format =="
+  run_devshell_command headless-components meteorite-format "$ROOT/meteorite" "$ROOT/meteorite" \
+    rustfmt --edition 2024 --check --config skip_children=true \
+    crates/met-widgets/src/chrome/accessibility.rs \
+    crates/met-widgets/src/tabs.rs \
+    crates/met-widgets/src/tabs/behavior.rs \
+    crates/met-widgets/src/tabs/behavior/tests.rs \
+    crates/met-widgets/examples/meteorite_headless_tabs_receipt.rs
+  emit_receipt headless-components meteorite-format "$meteorite_fmt_command_text" pass "-"
+  echo "== headless-components: Ratcore contracts and tabs pilot =="
+  run_cargo headless-components ratcore-tests "$ROOT/ratcore" "$ROOT" \
+    test -p ratcore shared_behavior::tests
+  emit_receipt headless-components ratcore-tests "$ratcore_test_command_text" pass "-"
+  echo "== headless-components: Meteorite adapter =="
+  run_cargo headless-components meteorite-tests "$ROOT/meteorite" "$ROOT" \
+    test -p met-widgets tabs
+  emit_receipt headless-components meteorite-tests "$meteorite_test_command_text" pass "-"
+  echo "== headless-components: Subwayrat adapter =="
+  run_cargo headless-components subwayrat-tests "$ROOT/ratcore" "$ROOT" \
+    test -p rat-widgets tab
+  emit_receipt headless-components subwayrat-tests "$subwayrat_test_command_text" pass "-"
+  echo "== headless-components: dependency boundary and cross-adapter evidence =="
+  run_devshell_command headless-components boundaries "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-headless-components.sh"
+  emit_receipt headless-components boundaries "$boundary_command_text" pass "-"
+}
+
 check_simulation_hooks() {
   local fmt_command_text="cargo fmt --check -p ratcore"
   local test_command_text="cargo test -p ratcore simcore::tests"
@@ -363,6 +402,9 @@ run_check() {
     iced-showcase)
       check_iced_showcase
       ;;
+    headless-components)
+      check_headless_components
+      ;;
     simulation-hooks)
       check_simulation_hooks
       ;;
@@ -377,6 +419,7 @@ run_check() {
       check_ratcore
       check_met_showcase
       check_rat_showcase
+      check_headless_components
       check_hygiene
       ;;
     -h|--help|help)

@@ -25,6 +25,12 @@ pub enum SemanticRole {
     Status,
     /// Structural group.
     Group,
+    /// Tabs trigger collection.
+    TabList,
+    /// One selectable tab trigger.
+    Tab,
+    /// Content panel associated with a tab trigger.
+    TabPanel,
 }
 
 impl SemanticRole {
@@ -44,6 +50,9 @@ impl SemanticRole {
             Self::Progress => "progress",
             Self::Status => "status",
             Self::Group => "group",
+            Self::TabList => "tab-list",
+            Self::Tab => "tab",
+            Self::TabPanel => "tab-panel",
         }
     }
 }

@@ -33,7 +33,10 @@ pub use scroll::FreeScroll;
 pub use scrollable_list::{ScrollableList, ScrollableListModel};
 pub use select_list::{SelectList, SelectListModel};
 pub use slider::Slider;
-pub use tab_bar::{Tab, TabBar, TabBarModel};
+pub use tab_bar::{
+    ProjectedTabBar, SubwayTabsAdapter, Tab, TabBar, TabBarModel, TerminalTabKey,
+    normalize_terminal_tab_key, subway_tabs_adapter_receipt,
+};
 pub use text_input::{Completer, TextInput, TextInputModel};
 pub use theme::WidgetTheme;
 pub use tree_view::{TreeNode, TreeView, TreeViewModel};
