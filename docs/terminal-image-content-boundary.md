@@ -1,0 +1,88 @@
+# Terminal image content boundary
+
+## Contract
+
+`rat-image` now separates finite content preparation from terminal effects:
+
+```rust
+let limits = rat_image::TerminalImageLimits::conservative();
+let prepared = rat_image::prepare_terminal_image(
+    rat_image::CheckedTerminalImageRequest { data: encoded, protocol, bounds },
+    &limits,
+)?;
+let outcome = rat_image::write_prepared_terminal_image(&mut application_writer, &prepared)?;
+```
+
+Preparation borrows caller bytes and returns a complete finite opaque value. It does not read files, inspect the environment, acquire a terminal, write bytes, retain a decoder, execute a callback, or mutate caller content. Only an explicit writer call can create an effect. `PreparedTerminalImage` debug output reports bounded metadata and byte count, never source or protocol bytes.
+
+The legacy `render_image_to_terminal` remains a lossy `Option` wrapper. It applies conservative checked defaults, finishes preparation, then attempts `/dev/tty`. It no longer falls back to stdout. Any rejected request returns `None` before terminal acquisition and malformed Sixel content no longer turns into an implicit placeholder. New integrations use the typed APIs.
+
+## Limits and admission
+
+The checked table is `docs/generated/terminal-image/limits.tsv`. `TerminalImageLimits` has private fields and can only be obtained from validated `TerminalImageLimitInput`, closed protocol/format lists, or conservative defaults. Construction rejects zero, inconsistent, or above-hard-maximum profiles. Request admission rejects empty/oversized input, zero/over-limit terminal dimensions and area, and unadmitted protocols before format work.
+
+PNG, JPEG, GIF and WebP are signature-inspected. Source dimensions are read before full decode, then checked independently by width, height, area and decoded-byte coordinates. Sixel configures `image::Limits` with strict width/height and a finite `max_alloc`; it also conservatively reserves source decode storage, target RGBA, one target palette index per pixel, and the fixed 32,768-bin quantized-color histogram for coexistence. The dependency documents width/height as strict and `max_alloc` as non-strict, so the latter is defense in depth rather than an isolation guarantee. Static GIF/WebP are admitted; animated GIF/WebP are rejected during bounded preflight because animation playback is unsupported.
+
+Kitty and iTerm2 calculate `4 * ceil(n / 3)`, framing, prepared bytes and Kitty chunk count with checked arithmetic before base64 allocation. Sixel uses a fixed-size deterministic quantized histogram and bounds terminal-derived pixels, actual palette, indexed-color work, worst-case bands/passes/payload, and every exact staging append. Protocol bytes are complete in memory before an external writer sees a prefix. No path silently truncates or switches protocol.
+
+## Diagnostics and writer outcomes
+
+`TerminalImageErrorCode` is a stable content-free vocabulary: invalid limits/request, empty/oversized input, unsupported protocol/format, source dimensions, decode/decoded budget, preparation/output budget, writer, and terminal availability. Optional diagnostic coordinates contain only a typed limit class and bounded observed/allowed sizes. Raw bytes, paths, environment values, terminal details, dependency errors, secrets and arbitrary strings are not retained.
+
+`write_prepared_terminal_image` loops over short writes and `Interrupted`, flushes after all bytes, and reports exact completion. An immediate failure reports zero bytes; a failure after a successful prefix reports the exact prefix and `may_be_partial() == true`. It does not decode, revalidate, reacquire authority, retry a partial sequence, or promise rollback. The caller owns retry/capture/writer lifecycle policy.
+
+## Dependency and source audit
+
+The checked audit is `docs/generated/terminal-image/dependency-audit.tsv`:
+
+- `image 0.25.10`, exactly locked, `default-features = false`, with PNG/JPEG/GIF/WebP; MIT OR Apache-2.0; crate MSRV 1.88.0.
+- `base64 0.22.1`, exactly locked through the workspace; MIT OR Apache-2.0; crate MSRV 1.48.0.
+- `image::ImageReader`, `image::Limits`, `guess_format`, `decode`, resize and RGBA conversion are direct API use. No source was copied.
+- Kitty APC framing follows the Kitty graphics protocol transmit action; iTerm2 uses OSC 1337 inline image framing; Sixel uses a DCS raster/palette payload. Existing code was conceptually retained and hardened; no external implementation was copied.
+
+Protocol references:
+
+- <https://sw.kovidgoyal.net/kitty/graphics-protocol/>
+- <https://iterm2.com/documentation-images.html>
+- <https://vt100.net/docs/vt3xx-gp/chapter14.html>
+
+The dependency graph and licenses are not process-containment evidence. Safe Rust narrows memory-corruption exposure but does not prove codec correctness, allocation impossibility, adversarial-file support, terminal-emulator safety, or deployment security.
+
+## Allocation and compatibility evidence
+
+`docs/generated/terminal-image/allocation-inventory.tsv` separates encoded input, metadata, decode, resize/RGBA, palette/index work, base64, framing/chunks, Sixel staging, fallback, rows, environment, terminal acquisition and writes. In particular, resize occurs after decode and is never presented as source admission.
+
+`docs/generated/terminal-image/compatibility.tsv` records the valid Kitty/iTerm2/Sixel/placeholder/row/detection behavior and intentional changes. `docs/generated/terminal-image/corpus.tsv` lists deterministic in-memory generated malformed/limit/writer fixtures. No large or third-party corpus bytes are checked in.
+
+Tests are preparation/protocol-byte compatibility evidence, not visual correctness. There is no live emulator, screenshot, browser/native accessibility, screen reader, speech/braille or cross-platform terminal receipt.
+
+## Downstream authority
+
+The library accepts bytes, protocol, limits, dimensions and a writer supplied by its caller. It does not:
+
+- read a path or network response;
+- decide trust, capture/privacy policy or user authorization;
+- spawn a process, role worker, sandbox or async task;
+- persist content, cache a downstream object, schedule retries, or poll state;
+- own Tile daemon/resource/view IDs, revisions, workers, captures or effects;
+- move terminal/image state into Ratcore.
+
+A Tile or other downstream frontend may enforce stronger limits, run this leaf inside its admitted isolated worker, supply a capture-aware writer, or bypass the codec entirely. Successful Rats preparation grants no capture/view/effect authority and proves no Tile compatibility or worker isolation. The owner-relative rules remain `docs/downstream-application-authority.md`.
+
+## Closeout evidence
+
+The focused profile passes package formatting, 19 unit tests, doc tests, strict all-target Clippy, exact dependency/metadata checks, source/effect boundaries, artifact freshness and generated negative seeds. Root metadata, hygiene and the updated maintained `all` aggregate pass. Strict Cairn validation reports all 20 tasks complete with no issues or findings.
+
+The fail-closed workspace quality run still reports the existing stable IDs absent from `tools/octet-baseline-stable-ids.txt`, but the current Octet artifact has **zero `rat_image` findings** after splitting the boundary/tests and replacing every finding in the touched package. No lint, baseline or quality policy was weakened.
+
+The accepted requirements are `cairn/specs/terminal-image-content-boundary/spec.md`; completed planning/task evidence is archived under `cairn/archive/2026-08-02-harden-terminal-image-content-boundary/`.
+
+## Validation and claim boundary
+
+```bash
+./tools/check-workspace.sh terminal-image-boundary
+```
+
+The profile checks source/dependency pins, artifacts, forbidden effect/dependency paths, focused format/test/strict Clippy, malformed/resource/writer evidence, ordinary workspace metadata and artifact freshness. It is maintained and infrastructure-free.
+
+Passing evidence supports only the tested finite library contract. It does not establish arbitrary untrusted-image safety, codec correctness, complete decompression-bomb resistance, process isolation, terminal-emulator safety, visual fidelity, accessibility, or downstream product support.

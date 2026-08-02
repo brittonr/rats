@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -51,11 +51,12 @@ Supported checks:
   browser-accessibility-runtime build mounted Meteorite semantics and capture pinned Chromium AX-tree evidence
   downstream-authority validate owner matrix, nominal IDs, one-way intents, and downstream-free boundaries
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
+  terminal-image-boundary validate finite image admission, staged protocols, explicit writers, and content authority
   component-inspection-evaluation validate private bounded candidates and the no-public-API defer decision
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, component-inspection-evaluation, then hygiene
+  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, terminal-image-boundary, component-inspection-evaluation, then hygiene
 USAGE
 }
 
@@ -438,6 +439,14 @@ check_downstream_authority_compat() {
     "TILE_SOURCE=<clean-pinned-source> cargo check --locked -p tile-tui" pass "-"
 }
 
+check_terminal_image_boundary() {
+  local command_text="bash tools/check-terminal-image-boundary.sh"
+  echo "== terminal-image-boundary: finite admission, preparation, writer, dependencies, and authority =="
+  run_devshell_command terminal-image-boundary contract "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-terminal-image-boundary.sh"
+  emit_receipt terminal-image-boundary contract "$command_text" pass "-"
+}
+
 check_component_inspection_evaluation() {
   local fmt_command_text="rustfmt --edition 2024 --check tools/component-inspection-evaluation.rs"
   local evaluation_command_text="bash tools/check-component-inspection-evaluation.sh"
@@ -539,6 +548,9 @@ run_check() {
     downstream-authority-compat)
       check_downstream_authority_compat
       ;;
+    terminal-image-boundary)
+      check_terminal_image_boundary
+      ;;
     component-inspection-evaluation)
       check_component_inspection_evaluation
       ;;
@@ -559,6 +571,7 @@ run_check() {
       check_headless_components
       check_docking_identities
       check_downstream_authority
+      check_terminal_image_boundary
       check_component_inspection_evaluation
       check_hygiene
       ;;

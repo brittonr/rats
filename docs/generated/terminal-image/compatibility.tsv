@@ -1,0 +1,9 @@
+behavior	legacy	checked_authority	status	evidence_boundary
+Kitty	base64 APC 4096-byte chunks and requested rows	complete bounded staged APC payload	preserved for admitted valid fixtures	no live terminal or visual claim
+iTerm2	OSC 1337 inline and width-based rows capped at 20	complete bounded staged OSC payload	preserved for admitted valid fixtures	no live terminal or visual claim
+Sixel	decode resize palette DCS; malformed silently became placeholder	bounded metadata/decode/resize/palette/index/DCS; malformed rejected	valid path preserved; implicit malformed fallback intentionally removed	no live terminal or visual claim
+placeholder	content-derived byte-count label for None	content-free byte-count label only for explicit None	preserved under explicit fallback policy	no accessibility or description claim
+row-estimation	Kitty height;iTerm width cap;Sixel resized pixels	identical formulas after checked bounds	preserved	metadata estimate only
+protocol-detection	environment precedence	unchanged optional convenience detection	preserved	environment detection is not authorization
+controlling-terminal	/dev/tty then stdout fallback	only /dev/tty after complete preparation	intentional hardening; no stdout side effect	terminal availability not protocol support
+legacy-Option	direct protocol processing and effect	finite defaults then checked preparation then terminal effect	shape preserved; failures remain lossy None	checked API is conformance authority

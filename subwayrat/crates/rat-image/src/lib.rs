@@ -1,5 +1,3 @@
-//! Image display (Kitty/iTerm2/Sixel protocols)
-//!
 //! Renders images inline in the terminal using escape sequences specific to
 //! the terminal emulator. Supported protocols:
 //! - **Kitty** graphics protocol (kitty, WezTerm, Ghostty, and others)
@@ -9,12 +7,20 @@
 //! The raw image bytes (PNG, JPEG, GIF, etc.) are base64-encoded and sent
 //! via the appropriate escape sequence. The terminal decodes and displays them.
 
+mod boundary;
 mod color;
 mod kitty;
 mod placeholder;
 mod sixel;
 #[cfg(test)]
 mod tests;
+
+pub use boundary::{
+    CheckedTerminalImageRequest, PreparedTerminalImage, TerminalImageEffectError,
+    TerminalImageError, TerminalImageErrorCode, TerminalImageFormat, TerminalImageLimitClass,
+    TerminalImageLimitInput, TerminalImageLimits, TerminalImageWriteError,
+    TerminalImageWriteOutcome, prepare_terminal_image, write_prepared_terminal_image,
+};
 
 const CONTROLLING_TTY_PATH: &str = "/dev/tty";
 const TERM_PROGRAM_ENV: &str = "TERM_PROGRAM";
@@ -35,11 +41,13 @@ pub(crate) const SIXEL_CELL_WIDTH_PIXELS: u32 = 8;
 pub(crate) const SIXEL_CELL_HEIGHT_PIXELS: u32 = 16;
 pub(crate) const SIXEL_ROW_PIXEL_HEIGHT: u32 = 6;
 pub(crate) const SIXEL_ROW_STEP: usize = 6;
-pub(crate) const SIXEL_MAX_PALETTE_COLORS: usize = 255;
 pub(crate) const SIXEL_ALPHA_THRESHOLD: u8 = 128;
 pub(crate) const SIXEL_COLOR_PERCENT_MAX: u32 = 100;
 pub(crate) const COLOR_CHANNEL_MAX: u32 = 255;
 pub(crate) const QUANTIZATION_MASK: u8 = 0xF8;
+pub(crate) const QUANTIZATION_SHIFT: u32 = 3;
+pub(crate) const QUANTIZED_CHANNEL_LEVELS: usize = 32;
+pub(crate) const QUANTIZED_COLOR_COUNT: usize = 32_768;
 pub(crate) const SIXEL_CHAR_OFFSET: u8 = b'?';
 pub(crate) const SIXEL_BIT_ZERO: u8 = 1;
 pub(crate) const SIXEL_BIT_ONE: u8 = 2;
@@ -61,7 +69,7 @@ pub enum ImageProtocol {
     Kitty,
     /// iTerm2 inline image protocol — uses OSC 1337.
     Iterm2,
-    /// Sixel protocol — not yet implemented, detected only.
+    /// Sixel protocol.
     Sixel,
     /// No image protocol detected.
     None,
@@ -166,29 +174,42 @@ pub fn detect_protocol() -> ImageProtocol {
     protocol
 }
 
-/// Render an image to the terminal using the specified protocol.
+/// Writes one already prepared image to the controlling terminal.
 ///
-/// Writes escape sequences directly to the controlling terminal (`/dev/tty`),
-/// bypassing stdout so they reach the terminal even when stdout is piped or
-/// captured. Returns the estimated terminal row count if rendering succeeds.
+/// This optional convenience edge never falls back to stdout. Preparation,
+/// decode, and admission have completed before the terminal is acquired.
+pub fn write_prepared_to_controlling_terminal(
+    prepared: &PreparedTerminalImage,
+) -> Result<TerminalImageWriteOutcome, TerminalImageEffectError> {
+    let mut terminal = open_tty().map_err(|_| {
+        TerminalImageEffectError::TerminalUnavailable(TerminalImageError::plain(
+            TerminalImageErrorCode::TerminalUnavailable,
+        ))
+    })?;
+    write_prepared_terminal_image(&mut terminal, prepared).map_err(TerminalImageEffectError::Writer)
+}
+
+/// Lossy compatibility wrapper using conservative finite defaults.
+///
+/// New integrations should call [`prepare_terminal_image`] and then choose an
+/// explicit writer. Any admission, preparation, terminal, or writer failure is
+/// mapped to `None`; rejected requests never acquire a terminal or write bytes.
 #[must_use]
 pub fn render_image_to_terminal(
     request: TerminalImageRenderRequest<'_>,
 ) -> Option<TerminalImageRows> {
-    if request.data.is_empty() {
-        return None;
-    }
-
-    debug_assert!(protocol_is_supported(request.protocol));
-    let result = match request.protocol {
-        ImageProtocol::Kitty => kitty::render(request.data, request.bounds),
-        ImageProtocol::Iterm2 => kitty::render_iterm2(request.data, request.bounds),
-        ImageProtocol::Sixel => sixel::render(request.data, request.bounds)
-            .or_else(|_| placeholder::render(request.data)),
-        ImageProtocol::None => placeholder::render(request.data),
-    };
-
-    result.ok()
+    let prepared = prepare_terminal_image(
+        CheckedTerminalImageRequest {
+            data: request.data,
+            protocol: request.protocol,
+            bounds: request.bounds,
+        },
+        &TerminalImageLimits::conservative(),
+    )
+    .ok()?;
+    write_prepared_to_controlling_terminal(&prepared)
+        .ok()
+        .map(|outcome| outcome.rows)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,12 +291,9 @@ const fn protocol_is_supported(protocol: ImageProtocol) -> bool {
     )
 }
 
-pub(crate) fn open_tty() -> std::io::Result<Box<dyn std::io::Write>> {
-    match std::fs::OpenOptions::new()
+fn open_tty() -> std::io::Result<Box<dyn std::io::Write>> {
+    std::fs::OpenOptions::new()
         .write(true)
         .open(CONTROLLING_TTY_PATH)
-    {
-        Ok(file) => Ok(Box::new(file)),
-        Err(_) => Ok(Box::new(std::io::stdout())),
-    }
+        .map(|file| Box::new(file) as Box<dyn std::io::Write>)
 }

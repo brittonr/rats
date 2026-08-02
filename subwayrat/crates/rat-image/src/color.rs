@@ -2,39 +2,30 @@ pub(crate) fn palette_from_rgba(
     rgba: &image::RgbaImage,
     max_colors: usize,
 ) -> Vec<[u8; crate::RGB_CHANNEL_COUNT]> {
-    let mut frequency = std::collections::HashMap::new();
+    debug_assert!(max_colors > 0);
+    debug_assert_eq!(crate::QUANTIZED_COLOR_COUNT, 32_768);
+    let mut frequency = vec![0usize; crate::QUANTIZED_COLOR_COUNT];
     for pixel in rgba.pixels().copied() {
         if visible(pixel) {
-            let key = quantized(rgb(pixel));
-            let counter = frequency.entry(key).or_insert(0usize);
-            *counter = counter.saturating_add(usize::from(crate::PLACEHOLDER_ROW_COUNT));
+            let index = quantized_index(rgb(pixel));
+            frequency[index] = frequency[index].saturating_add(1);
         }
     }
-    most_frequent(frequency, max_colors)
-}
-
-#[cfg(test)]
-pub(crate) fn palette_for_pixels(
-    pixels: &[[u8; crate::RGB_CHANNEL_COUNT]],
-    max_colors: usize,
-) -> Vec<[u8; crate::RGB_CHANNEL_COUNT]> {
-    let mut frequency = std::collections::HashMap::with_capacity(pixels.len());
-    for pixel in pixels {
-        let key = quantized(*pixel);
-        let counter = frequency.entry(key).or_insert(0usize);
-        *counter = counter.saturating_add(usize::from(crate::PLACEHOLDER_ROW_COUNT));
-    }
-    most_frequent(frequency, max_colors)
-}
-
-fn most_frequent(
-    frequency: std::collections::HashMap<[u8; crate::RGB_CHANNEL_COUNT], usize>,
-    max_colors: usize,
-) -> Vec<[u8; crate::RGB_CHANNEL_COUNT]> {
-    let mut sorted: Vec<_> = frequency.into_iter().collect();
-    sorted.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
-    sorted.truncate(max_colors);
-    sorted.into_iter().map(|(color, _)| color).collect()
+    let mut present: Vec<_> = frequency
+        .into_iter()
+        .enumerate()
+        .filter(|(_, count)| *count != 0)
+        .collect();
+    present.sort_by(|(left_index, left_count), (right_index, right_count)| {
+        right_count
+            .cmp(left_count)
+            .then_with(|| left_index.cmp(right_index))
+    });
+    present.truncate(max_colors);
+    present
+        .into_iter()
+        .filter_map(|(index, _)| from_quantized_index(index))
+        .collect()
 }
 
 pub(crate) fn lookup(
@@ -107,6 +98,29 @@ fn quantized(rgb: [u8; crate::RGB_CHANNEL_COUNT]) -> [u8; crate::RGB_CHANNEL_COU
         rgb[1] & crate::QUANTIZATION_MASK,
         rgb[2] & crate::QUANTIZATION_MASK,
     ]
+}
+
+fn quantized_index(rgb: [u8; crate::RGB_CHANNEL_COUNT]) -> usize {
+    let quantized = quantized(rgb);
+    let red = usize::from(quantized[0] >> crate::QUANTIZATION_SHIFT);
+    let green = usize::from(quantized[1] >> crate::QUANTIZATION_SHIFT);
+    let blue = usize::from(quantized[2] >> crate::QUANTIZATION_SHIFT);
+    red.saturating_mul(crate::QUANTIZED_CHANNEL_LEVELS)
+        .saturating_add(green)
+        .saturating_mul(crate::QUANTIZED_CHANNEL_LEVELS)
+        .saturating_add(blue)
+}
+
+fn from_quantized_index(index: usize) -> Option<[u8; crate::RGB_CHANNEL_COUNT]> {
+    let red = index.checked_div(1_024)?;
+    let remainder = index % 1_024;
+    let green = remainder.checked_div(32)?;
+    let blue = remainder % 32;
+    Some([
+        u8::try_from(red << crate::QUANTIZATION_SHIFT).ok()?,
+        u8::try_from(green << crate::QUANTIZATION_SHIFT).ok()?,
+        u8::try_from(blue << crate::QUANTIZATION_SHIFT).ok()?,
+    ])
 }
 
 pub(crate) fn channel_percent(channel: u8) -> u32 {
