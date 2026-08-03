@@ -2,6 +2,8 @@
 
 The optional terminal IDE kit is integration glue over existing Rats primitives. Applications provide project tree, buffer, diagnostics, preview, and task adapters; the shell computes stable regions and projects shared action metadata into menus, leader-key entries, keymaps, command palette rows, and shortcut help.
 
+“Buffer adapter” here is an application capability seam, not a Rats document/view engine. Application content identity, revisions, text, save/load, views, cursors, selections and undo remain application-owned; pane summaries and replay text are not editing evidence. The evaluated shared document/view contract is deferred in `docs/editor-document-view-evaluation.md`.
+
 ## Default flow
 
 1. Start with the default shell regions: navigation sidebar, main content, auxiliary preview, command surface, and status bar.

@@ -1,0 +1,99 @@
+# Editor document/view contract evaluation
+
+## Decision
+
+**Defer a shared Ratcore document/view contract and localize any immediate editor work in Subwayrat.** No public document, view, position, range, decoration, edit, transaction, or history API is added.
+
+The maintained consumer gate is not met. `rat-editor` is a terminal prompt editor; `rat-outline` embeds it but adds terminal-specific heading/fold behavior rather than independently consuming the same renderer-neutral contract. The terminal IDE kit has only a buffer-adapter capability/summary seam. Meteorite has no maintained editor component, and Iced is experimental with no editor consumer. Tile is an externally authoritative downstream application, not a second Rats consumer.
+
+Revisit only through a separate Cairn when two maintained semantic consumers and a named application integration need the same pure contract, at least 100 equivalent maintained lines would be removed, identity/authority evidence exists, and a canonical position plus conversion/stale policy is chosen. Until then, Unicode cursor/range or outline improvements belong to focused `rat-editor`/`rat-outline` work.
+
+## Source audit
+
+`docs/generated/editor-document-view/source-audit.tsv` pins GNU Emacs 30.2 tag commit `29f3f150af5c5b065c3a9f39969429e5bb3285da` and records GPL-3.0-or-later source and GNU Free Documentation License manual obligations. This evaluation is independently authored; no Emacs source, tests, or manual prose is copied.
+
+Adapted only as concepts:
+
+- semantic content identity can outlive and appear in multiple presentations;
+- per-presentation cursor/selection/visibility state can be independent;
+- decorations can be separate from underlying text;
+- edit/undo boundaries require explicit ownership.
+
+Rejected are mutable Lisp buffer/window objects, selected-global state, dynamic variables, arbitrary text properties/callbacks, command-loop undo, and any assumption that Emacs character indices map directly to UTF-8 bytes, graphemes, UTF-16 units, or terminal cells.
+
+## Terminology and current ownership
+
+`docs/generated/editor-document-view/terminology-inventory.tsv` distinguishes:
+
+- **document**: application-owned semantic content identity/metadata;
+- **view**: one presentation's cursor, selection, viewport and optional visibility facts;
+- **pane**: workspace/layout host for a view or non-document content;
+- **prompt editor**: bounded input widget such as `rat-editor`;
+- **output buffer**: terminal/process stream storage;
+- **render buffer**: Ratatui cells or equivalent renderer output.
+
+Pane close does not imply document deletion. Equal strings/integers do not exchange document, pane, Rats view, Tile view, or renderer-buffer identity. Ratcore's existing knowledge-workflow `DocumentId`/`KnowledgeDocument` validates an application-supplied panel snapshot (including supplied body text); it is not an editor buffer/view lifecycle or promotion precedent. Ratcore viewport row indices and replay content summaries are not text offsets or editor implementations.
+
+## Private candidate fixture
+
+`tools/editor-document-view-evaluation.rs` is standalone private evidence, not a workspace crate or API. Its closed fixtures model supplied document/view/pane IDs, content revision/length metadata, capabilities, independent cursors/selections/scroll anchors, zero-to-many views, explicit pane attachments, and revision-bound closed decoration roles.
+
+Five strict tests prove:
+
+- one document supports two independently updated views;
+- pane close/reattach does not delete document/view state;
+- duplicate/missing identities and stale revisions reject atomically;
+- invalid/stale decoration ranges reject;
+- UTF-8/scalar/UTF-16 units diverge and edits inside ranges require explicit policy.
+
+The fixture owns no text, path, file/terminal handle, I/O, watcher, parser, async task, renderer object, application repository, focus, persistence, authorization, or effect.
+
+## Downstream Tile boundary
+
+`docs/generated/editor-document-view/tile-boundary.tsv` reviews immutable Tile revision `62df72ca1ebbb33d96ca3c2714efed15054afe99`. Tile's `ResourceId`, `BufferId`, `ViewId`, workspace revisions, layout tree, focus, presentation/lens, input/capture, persistence and recovery remain Tile-owned. The current sibling checkout being dirty or at another revision does not alter the pinned Git-object audit and supplies no compatibility run.
+
+A frontend may project a fresh Tile snapshot into local presentation and emit a typed intent. Only the Tile edge attaches current IDs/revisions/capabilities/authorization and executes a command. Rats cannot allocate, persist, repair, close, focus, capture, recover, or directly mutate Tile objects. Matching backing integers are unrelated.
+
+## Consumer gate
+
+`docs/generated/editor-document-view/consumer-gate.tsv` records one terminal family and no maintained cross-renderer consumer. Current application-owned adapters remain sufficient. Plain fixtures cannot create demand, and Tile's stronger object model cannot be imported as Ratcore authority.
+
+## Position study
+
+`docs/generated/editor-document-view/position-matrix.tsv` and `unicode-corpus.tsv` compare UTF-8 bytes, Unicode scalars, grapheme clusters, line plus named intra-line units, UTF-16 interoperability, terminal display cells, and revision-bound ranges.
+
+ASCII is the only corpus case where all basic units coincide. Multibyte scripts, combining marks, emoji/ZWJ, wide/zero-width characters, tabs, CRLF, invalid byte boundaries, edits before/inside a range, and stale revisions require different policies. Grapheme handling would require versioned Unicode segmentation support not added here. Terminal cell columns remain renderer-owned; UTF-16 remains a DOM/LSP boundary conversion. A future canonical unit must name conversion complexity and reject/remap policy.
+
+## Decorations and transactions
+
+`docs/generated/editor-document-view/decoration-matrix.tsv` permits only a future bounded, revision-bound semantic vocabulary for diagnostic, search, link, selection, fold, and annotation facts. Renderer style, geometry, tooltip content, arbitrary payloads and callbacks remain local. Stale revisions, missing sources/documents, invalid ranges and unknown roles reject.
+
+`transaction-matrix.tsv` separates prompt submission history, text edit undo, outline structural edits, docking/layout undo, workspace commands, persistence migrations, and downstream commands. Their revisions, grouping, inverses/checkpoints, dirty effects and authorities differ; one untyped global history is rejected.
+
+## Renderer and evidence feasibility
+
+`docs/generated/editor-document-view/renderer-matrix.tsv` separates model fixtures, editing, input, rendering, positions, decorations, transactions, accessibility and persistence:
+
+- Subwayrat has terminal-local editor/outline behavior, not renderer-neutral parity.
+- Terminal IDE summaries are capability evidence only.
+- Meteorite/Iced have no editor implementation evidence.
+- Tile evidence is external authority compatibility only.
+- Persistence may eventually store durable identity/preferences, never live cursor/focus/capture by default.
+
+Candidate hashes prove deterministic evaluation bytes only, not editing, rendering, runtime, visual, focus, accessibility, save, undo, or downstream support.
+
+## Closeout evidence
+
+The focused profile passes strict formatting and five private-fixture tests, all matrix/inventory/hash checks, dependency/API absence rails and exact source pins. Root metadata, hygiene and updated maintained `all` pass. Strict Cairn validation reports all 28 tasks complete with no issues or findings.
+
+The fail-closed workspace quality run retains the existing stable IDs absent from `tools/octet-baseline-stable-ids.txt`; it names no editor-document-view evaluation path. No baseline, dependency, runtime source or public API changed.
+
+The accepted requirements are `cairn/specs/editor-document-view-contract/spec.md`; completed planning/task evidence is archived under `cairn/archive/2026-08-02-evaluate-editor-document-view-contract/`.
+
+## Validation
+
+```bash
+./tools/check-workspace.sh editor-document-view-evaluation
+```
+
+The profile format/tests the private fixture, validates all inventories/matrices and checked hashes, checks exact Emacs/Tile pins, seeds namespace/revision/payload negatives, and proves no public API or dependency was added. It is included in `all` because it uses no external runtime infrastructure.

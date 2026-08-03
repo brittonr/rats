@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -54,11 +54,12 @@ Supported checks:
   terminal-image-boundary validate finite image admission, staged protocols, explicit writers, and content authority
   component-ir-pilot validate the measured alternatives-gate rejection without creating generator authority
   application-persistence validate isolated native Amethystate and target-gated browser storage boundaries
+  editor-document-view-evaluation validate private multi-view/position studies and the no-public-API defer decision
   component-inspection-evaluation validate private bounded candidates and the no-public-API defer decision
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, terminal-image-boundary, component-ir-pilot, component-inspection-evaluation, then hygiene
+  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, terminal-image-boundary, component-ir-pilot, editor-document-view-evaluation, component-inspection-evaluation, then hygiene
 USAGE
 }
 
@@ -471,6 +472,19 @@ check_application_persistence() {
   emit_receipt application-persistence browser "$browser_command_text" pass "-"
 }
 
+check_editor_document_view_evaluation() {
+  local fmt_command_text="rustfmt --edition 2024 --check tools/editor-document-view-evaluation.rs"
+  local evaluation_command_text="bash tools/check-editor-document-view-evaluation.sh"
+  echo "== editor-document-view-evaluation: private fixture format =="
+  run_devshell_command editor-document-view-evaluation format "$ROOT/ratcore" "$ROOT" \
+    rustfmt --edition 2024 --check "$ROOT/tools/editor-document-view-evaluation.rs"
+  emit_receipt editor-document-view-evaluation format "$fmt_command_text" pass "-"
+  echo "== editor-document-view-evaluation: inventory, positions, authority, and decision =="
+  run_devshell_command editor-document-view-evaluation evidence "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-editor-document-view-evaluation.sh"
+  emit_receipt editor-document-view-evaluation evidence "$evaluation_command_text" pass "-"
+}
+
 check_component_inspection_evaluation() {
   local fmt_command_text="rustfmt --edition 2024 --check tools/component-inspection-evaluation.rs"
   local evaluation_command_text="bash tools/check-component-inspection-evaluation.sh"
@@ -581,6 +595,9 @@ run_check() {
     application-persistence)
       check_application_persistence
       ;;
+    editor-document-view-evaluation)
+      check_editor_document_view_evaluation
+      ;;
     component-inspection-evaluation)
       check_component_inspection_evaluation
       ;;
@@ -603,6 +620,7 @@ run_check() {
       check_downstream_authority
       check_terminal_image_boundary
       check_component_ir_pilot
+      check_editor_document_view_evaluation
       check_component_inspection_evaluation
       check_hygiene
       ;;

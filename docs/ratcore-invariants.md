@@ -49,7 +49,7 @@ Evidence for the original invariant slice: `./tools/check-workspace.sh ratcore` 
 
 ## Shared contract extraction gate
 
-Behavior may move into `ratcore` only when it is expressible as pure deterministic data plus one or more of: validation, reduction, projection, layout calculation, or stable diagnostic assembly. The accepted core MUST NOT depend on ratatui buffers, Dioxus scopes, DOM nodes, terminal handles, browser handles, filesystem traversal, process execution, clocks, environment variables, network access, or async runtimes.
+Behavior may move into `ratcore` only when it is expressible as pure deterministic data plus one or more of: validation, reduction, projection, layout calculation, or stable diagnostic assembly. The accepted core MUST NOT depend on ratatui buffers, Dioxus scopes, DOM nodes, terminal handles, browser handles, filesystem traversal, process execution, clocks, environment variables, network access, or async runtimes. Document/view/editor terminology alone does not satisfy extraction: shared promotion additionally requires two maintained semantic consumers, a named integration, measured duplication, caller-authority evidence, and an explicit Unicode position/conversion policy; see `docs/editor-document-view-evaluation.md`.
 
 | Gate item | Required evidence | Reject when |
 | --- | --- | --- |
