@@ -14,5 +14,5 @@ protocol-framing	32MiB default;128MiB hard	bounded staging only	rat-image	Output
 placeholder	content-free bounded byte-count label	explicit None protocol only	rat-image	OutputBudgetExceeded
 row-estimate	validated terminal/Sixel target dimensions	prepared metadata	rat-image	accepted rows
 protocol-writer	complete admitted prepared bytes only	after all validation/decode/preparation	caller-supplied writer	complete or WriterFailed with exact bytes_written
-terminal-acquisition	/dev/tty;never stdout fallback	after preparation	optional convenience edge	TerminalUnavailable
+writer-capability	caller-supplied Available Unsupported or Denied fact	before supplied-writer invocation	application terminal adapter	Ready WriterUnsupported or WriterDenied
 capture-ingress-worker-policy	not owned	outside library	downstream application	application policy outcome

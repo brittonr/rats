@@ -22,7 +22,7 @@ Host requirements are the Meteorite Nix development shell, `dx`, the pinned Chro
 
 `met_widgets::BrowserAccessibilityFixture` constructs the maintained `accessibility.menu-dialog` and `accessibility.tree` snapshots and a hidden-state variant derived from the accepted menu snapshot. Every snapshot passes production Ratcore validation and production `project_dom_semantics` before the generic mount path emits nodes. Parent/child structure and fixture-scoped relation IDs are derived from accepted identities; there is no second role/state/name tree.
 
-A deliberately duplicated semantic snapshot is sent through the same projection. Its projected node count must be zero, and the mounted shell records no authorized effects. The browser harness additionally compares mounted fixture generation/hash values against `browser-semantic-manifest.json`; stale semantic source bytes cannot produce a receipt.
+A deliberately duplicated semantic snapshot is sent through the same projection. Its projected node count must be zero, and the mounted shell records no authorized semantic effects. A separate fixture-local button changes a bounded `idle` status to `activated`; CDP clicks it and waits for the mounted Dioxus state transition before AX capture. The browser harness additionally compares mounted fixture generation/hash values against `browser-semantic-manifest.json`; stale semantic source bytes cannot produce a receipt.
 
 The focused fixture package is `met-accessibility-runtime-fixture`. It contains no browser/CDP dependency. Browser lifecycle and protocol types exist only in the standalone `tools/browser-accessibility-harness` workspace.
 
@@ -55,7 +55,7 @@ Key observed outcomes:
 
 ## Action and privacy separation
 
-The fixture attaches no effect-producing browser handlers. Existing Ratcore semantic action checks still require current generation, visible/enabled state, action exposure, valid value, and typed action identity. Contextual routing and application authorization remain subsequent independent gates. The harness observes a browser node and focus only; it never invokes a semantic, platform, or assistive action.
+The fixture's only browser handler changes local test status and produces no host or semantic effect. Existing Ratcore semantic action checks still require current generation, visible/enabled state, action exposure, valid value, and typed action identity. Contextual routing and application authorization remain subsequent independent gates. The harness observes a browser node and focus only; it never invokes a semantic, platform, or assistive action.
 
 Self-tests prove a role mismatch cannot be normalized into success, volatile backend IDs are absent, and unexpected text fails privacy validation. Runtime negative checks prove a missing browser and stale semantic hash publish no receipt. Rejected snapshots mount no partial semantic subtree.
 

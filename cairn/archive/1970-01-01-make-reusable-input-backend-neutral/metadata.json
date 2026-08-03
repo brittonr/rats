@@ -1,0 +1,7 @@
+{
+  "depends_on": [
+    "add-layered-key-sequence-resolution",
+    "define-ratatui-feature-policy",
+    "define-rats-host-portability-boundaries"
+  ]
+}

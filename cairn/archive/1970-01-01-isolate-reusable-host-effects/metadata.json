@@ -1,0 +1,7 @@
+{
+  "depends_on": [
+    "define-rats-host-portability-boundaries",
+    "harden-terminal-image-content-boundary",
+    "pilot-versioned-application-persistence"
+  ]
+}

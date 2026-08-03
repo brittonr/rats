@@ -1093,6 +1093,7 @@ name = "rat-agenda"
 version = "0.1.0"
 dependencies = [
  "ratatui",
+ "ratcore",
 ]
 
 [[package]]
@@ -1149,7 +1150,6 @@ dependencies = [
  "rat-widgets",
  "ratatui",
  "similar",
- "tempfile",
 ]
 
 [[package]]
@@ -1191,7 +1191,7 @@ dependencies = [
 name = "rat-keymap"
 version = "0.1.0"
 dependencies = [
- "ratatui",
+ "ratcore",
 ]
 
 [[package]]
@@ -1265,7 +1265,6 @@ dependencies = [
 name = "rat-selection"
 version = "0.1.0"
 dependencies = [
- "base64",
  "ratatui",
  "unicode-width",
 ]
@@ -1360,8 +1359,7 @@ dependencies = [
  "rat-chrome",
  "rat-spinner",
  "ratatui",
- "serde_json",
- "tempfile",
+ "ratcore",
 ]
 
 [[package]]

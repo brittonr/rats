@@ -2,28 +2,46 @@ use super::*;
 
 #[test]
 fn protocol_detection_uses_explicit_precedence() {
-    let environment = crate::ProtocolEnvironment::test_only(
+    let environment = crate::ProtocolEnvironmentSnapshot::new(
         Some("iTerm.app".to_string()),
         true,
         true,
         Some("mlterm".to_string()),
     );
     assert_eq!(
-        crate::detect_protocol_from_environment(&environment),
+        crate::detect_protocol(&environment),
         crate::ImageProtocol::Iterm2
     );
     assert_eq!(
-        crate::detect_protocol_from_environment(&crate::ProtocolEnvironment::test_only(
-            None, false, false, None
-        )),
+        crate::detect_protocol(&crate::ProtocolEnvironmentSnapshot::default()),
         crate::ImageProtocol::None
     );
     assert_eq!(
-        crate::detect_protocol_from_environment(&crate::ProtocolEnvironment::test_only(
+        crate::detect_protocol(&crate::ProtocolEnvironmentSnapshot::new(
             None, false, true, None
         )),
         crate::ImageProtocol::Sixel
     );
+}
+
+#[test]
+fn writer_capability_is_explicit_and_never_selects_a_fallback() {
+    assert_eq!(
+        crate::evaluate_terminal_image_writer(crate::TerminalImageWriterCapability::Available),
+        crate::TerminalImageWriteReadiness::Ready
+    );
+    let denied =
+        crate::evaluate_terminal_image_writer(crate::TerminalImageWriterCapability::Denied);
+    let unsupported =
+        crate::evaluate_terminal_image_writer(crate::TerminalImageWriterCapability::Unsupported);
+    assert!(matches!(
+        denied,
+        crate::TerminalImageWriteReadiness::Denied(_)
+    ));
+    assert!(matches!(
+        unsupported,
+        crate::TerminalImageWriteReadiness::Unsupported(_)
+    ));
 }
 
 #[test]

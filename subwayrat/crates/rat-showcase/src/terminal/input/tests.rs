@@ -1,4 +1,5 @@
 use super::*;
+use ratcore::action_registry::{KeyModifier, LogicalKey};
 
 #[test]
 fn key_resize_and_mouse_events_normalize_before_update() {
@@ -19,20 +20,19 @@ fn key_resize_and_mouse_events_normalize_before_update() {
         observed_at,
     );
 
+    let crate::application::Message::Input {
+        input: crate::application::Input::Key(key),
+        observed_at: actual_observed,
+    } = key_message
+    else {
+        panic!("accepted terminal press must become logical application input");
+    };
+    assert_eq!(actual_observed, observed_at);
+    assert_eq!(key.code, crate::application::KeyCode::Char('q'));
+    assert_eq!(key.logical_stroke.key(), &LogicalKey::Character('q'));
     assert_eq!(
-        key_message,
-        crate::application::Message::Input {
-            input: crate::application::Input::Key(crate::application::KeyInput {
-                code: crate::application::KeyCode::Char('q'),
-                modifiers: {
-                    let mut value = crate::application::KeyModifiers::empty();
-                    value.insert(crate::application::KeyModifiers::CONTROL);
-                    value.insert(crate::application::KeyModifiers::SHIFT);
-                    value
-                },
-            }),
-            observed_at,
-        }
+        key.logical_stroke.modifiers(),
+        &[KeyModifier::Control, KeyModifier::Shift]
     );
     assert_eq!(
         resize_message,
@@ -53,12 +53,60 @@ fn key_resize_and_mouse_events_normalize_before_update() {
 }
 
 #[test]
-fn release_and_unsupported_pointer_events_are_ignored() {
+fn release_repeat_unknown_and_unavailable_modifier_are_typed_non_passing_inputs() {
     let observed_at = std::time::Instant::now();
     let release = crossterm::event::KeyEvent::new_with_kind(
         crossterm::event::KeyCode::Char('x'),
         crossterm::event::KeyModifiers::NONE,
         crossterm::event::KeyEventKind::Release,
+    );
+    let repeat = crossterm::event::KeyEvent::new_with_kind(
+        crossterm::event::KeyCode::Char('x'),
+        crossterm::event::KeyModifiers::NONE,
+        crossterm::event::KeyEventKind::Repeat,
+    );
+    let unknown = crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Media(crossterm::event::MediaKeyCode::Play),
+        crossterm::event::KeyModifiers::NONE,
+    );
+    let unavailable = crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Char('x'),
+        crossterm::event::KeyModifiers::META,
+    );
+
+    for (event, code) in [
+        (
+            release,
+            crate::application::InputDiagnosticCode::ReleaseExcluded,
+        ),
+        (
+            repeat,
+            crate::application::InputDiagnosticCode::RepeatExcluded,
+        ),
+        (
+            unknown,
+            crate::application::InputDiagnosticCode::UnsupportedKey,
+        ),
+        (
+            unavailable,
+            crate::application::InputDiagnosticCode::UnsupportedModifier,
+        ),
+    ] {
+        assert_eq!(
+            normalize_event(crossterm::event::Event::Key(event), observed_at),
+            crate::application::Message::UnsupportedInput(crate::application::InputDiagnostic {
+                code
+            })
+        );
+    }
+}
+
+#[test]
+fn backtab_is_logical_shift_tab_and_unsupported_pointer_is_ignored() {
+    let observed_at = std::time::Instant::now();
+    let backtab = crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::BackTab,
+        crossterm::event::KeyModifiers::NONE,
     );
     let moved = crossterm::event::MouseEvent {
         kind: crossterm::event::MouseEventKind::Moved,
@@ -67,10 +115,15 @@ fn release_and_unsupported_pointer_events_are_ignored() {
         modifiers: crossterm::event::KeyModifiers::NONE,
     };
 
-    assert_eq!(
-        normalize_event(crossterm::event::Event::Key(release), observed_at),
-        crate::application::Message::IgnoredInput
-    );
+    let crate::application::Message::Input {
+        input: crate::application::Input::Key(key),
+        ..
+    } = normalize_event(crossterm::event::Event::Key(backtab), observed_at)
+    else {
+        panic!("backtab is representable");
+    };
+    assert_eq!(key.logical_stroke.key(), &LogicalKey::Tab);
+    assert_eq!(key.logical_stroke.modifiers(), &[KeyModifier::Shift]);
     assert_eq!(
         normalize_event(crossterm::event::Event::Mouse(moved), observed_at),
         crate::application::Message::IgnoredInput

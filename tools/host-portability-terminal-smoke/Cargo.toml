@@ -1,0 +1,11 @@
+[package]
+name = "rats-host-portability-terminal-smoke"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+portable-pty = { version = "0.9.0", default-features = false }
+
+[workspace]

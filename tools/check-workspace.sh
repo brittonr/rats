@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities spreadsheet-addresses prompt-completion browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities spreadsheet-addresses prompt-completion host-portability reusable-host-effects backend-neutral-input host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -50,6 +50,11 @@ Supported checks:
   docking-identities test canonical IDs, insertion positions, ratios, v1 persistence, boundaries, and evidence
   spreadsheet-addresses test typed coordinates, A1/ranges, state keys, header targets, and migration evidence
   prompt-completion test shared prompt sessions, supplied snapshots, two adapters, replay, and privacy boundaries
+  host-portability validate package/effect classification, role/capability policy, source/dependency scans, and generated inventories
+  reusable-host-effects test typed clipboard/terminal/filesystem/history/time boundaries, portable builds, defaults, and authority
+  backend-neutral-input test logical keymaps/widgets, terminal/browser adapters, portable graphs, replay, and capability gaps
+  host-portability-matrix-policy validate exact profiles, normalized receipts, malformed seeds, CI selection, and generated matrix freshness
+  host-portability-matrix run the policy rail and require every maintained direct-host/browser matrix cell to pass
   browser-accessibility-runtime build mounted Meteorite semantics and capture pinned Chromium AX-tree evidence
   downstream-authority validate owner matrix, nominal IDs, one-way intents, and downstream-free boundaries
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
@@ -61,7 +66,7 @@ Supported checks:
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, spreadsheet-addresses, prompt-completion, downstream-authority, terminal-image-boundary, component-ir-pilot, editor-document-view-evaluation, component-inspection-evaluation, then hygiene
+  all            run metadata, ratcore, showcases, headless/docking/spreadsheet/prompt, host-portability, reusable-host-effects, backend-neutral-input, portability-matrix policy, authority, terminal-image, evaluation profiles, then hygiene
 USAGE
 }
 
@@ -411,6 +416,40 @@ check_browser_accessibility_runtime() {
   emit_receipt browser-accessibility-runtime boundaries "$boundary_command_text" pass "-"
 }
 
+check_backend_neutral_input() {
+  local boundary_command_text="bash tools/check-backend-neutral-input.sh"
+  local wasm_command_text="cargo check --locked --target wasm32-unknown-unknown -p rat-keymap -p rat-tree -p rat-leaderkey"
+  local browser_command_text="workspace subwayrat-web profile"
+  echo "== backend-neutral-input: logical maps, widget reducers, adapters, dependency graphs, replay, and evidence =="
+  run_devshell_command backend-neutral-input boundaries "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-backend-neutral-input.sh"
+  emit_receipt backend-neutral-input boundaries "$boundary_command_text" pass "-"
+  echo "== backend-neutral-input: portable reusable WASM graph =="
+  run_cargo backend-neutral-input wasm "$ROOT/meteorite" "$ROOT" \
+    check --locked --target wasm32-unknown-unknown -p rat-keymap -p rat-tree -p rat-leaderkey
+  emit_receipt backend-neutral-input wasm "$wasm_command_text" pass "-"
+  echo "== backend-neutral-input: linked WASM and mounted Ratzilla browser behavior =="
+  check_subwayrat_web
+  emit_receipt backend-neutral-input browser "$browser_command_text" pass "-"
+}
+
+check_host_portability_matrix_policy() {
+  local command_text="bash tools/check-host-portability-matrix.sh policy"
+  echo "== host-portability-matrix-policy: profiles, receipts, malformed seeds, workflow, and generated freshness =="
+  run_devshell_command host-portability-matrix-policy policy "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-host-portability-matrix.sh" policy
+  emit_receipt host-portability-matrix-policy policy "$command_text" pass "-"
+}
+
+check_host_portability_matrix() {
+  local command_text="bash tools/check-host-portability-matrix.sh gate"
+  check_host_portability_matrix_policy
+  echo "== host-portability-matrix: all exact maintained cells =="
+  run_devshell_command host-portability-matrix aggregate "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-host-portability-matrix.sh" gate
+  emit_receipt host-portability-matrix aggregate "$command_text" pass "-"
+}
+
 check_downstream_authority() {
   local fmt_command_text="rustfmt --edition 2024 --check tools/downstream-authority-examples.rs"
   local test_command_text="bash tools/check-downstream-authority.sh"
@@ -491,6 +530,82 @@ check_prompt_completion() {
   run_devshell_command prompt-completion evidence "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/check-prompt-completion.sh"
   emit_receipt prompt-completion evidence "$evidence_command_text" pass "-"
+}
+
+check_host_portability() {
+  local format_command_text="cargo fmt --check -p ratcore"
+  local test_command_text="cargo test -p ratcore host_portability"
+  local boundary_command_text="bash tools/check-host-portability.sh"
+  echo "== host-portability: Ratcore format =="
+  run_cargo host-portability format "$ROOT/ratcore" "$ROOT" fmt --check -p ratcore
+  emit_receipt host-portability format "$format_command_text" pass "-"
+  echo "== host-portability: pure policy, malformed seeds, and evidence grades =="
+  run_cargo host-portability tests "$ROOT/ratcore" "$ROOT" test -p ratcore host_portability
+  emit_receipt host-portability tests "$test_command_text" pass "-"
+  echo "== host-portability: metadata, source/dependency, purity, and generated boundaries =="
+  run_devshell_command host-portability boundaries "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-host-portability.sh"
+  emit_receipt host-portability boundaries "$boundary_command_text" pass "-"
+}
+
+check_reusable_host_effects() {
+  local format_command_text="cargo fmt --check for affected Subwayrat packages plus touched Meteorite rustfmt"
+  local subway_test_command_text="cargo test for rat-selection/rat-image/rat-widgets/rat-diff/rat-inline plus rat-showcase check"
+  local meteorite_test_command_text="focused met-overlay toast and met-widgets searchable-select tests"
+  local clippy_command_text="cargo clippy --no-deps -D warnings for pure touched Subwayrat packages"
+  local default_command_text="cargo check default and no-default reusable profiles"
+  local wasm_command_text="cargo check --target wasm32-unknown-unknown for reusable and web profiles"
+  local windows_command_text="cargo check -Z build-std=std,panic_abort --target x86_64-pc-windows-msvc -p rat-image"
+  local boundary_command_text="bash tools/check-reusable-host-effects.sh plus portability/terminal/authority rails"
+  echo "== reusable-host-effects: affected package format =="
+  run_cargo reusable-host-effects format "$ROOT/ratcore" "$ROOT" fmt --check \
+    -p rat-selection -p rat-image -p rat-widgets -p rat-diff -p rat-inline -p rat-showcase
+  run_devshell_command reusable-host-effects meteorite-format "$ROOT/meteorite" "$ROOT" \
+    rustfmt --edition 2024 --check \
+    "$ROOT/meteorite/crates/met-overlay/src/toast.rs" \
+    "$ROOT/meteorite/crates/met-widgets/src/searchable_select.rs"
+  emit_receipt reusable-host-effects format "$format_command_text" pass "-"
+  echo "== reusable-host-effects: Subwayrat pure contracts and native adapter =="
+  run_cargo reusable-host-effects subwayrat-tests "$ROOT/ratcore" "$ROOT" test --locked \
+    -p rat-selection -p rat-image -p rat-widgets -p rat-diff -p rat-inline
+  run_cargo reusable-host-effects native-shell "$ROOT/ratcore" "$ROOT" check --locked -p rat-showcase
+  emit_receipt reusable-host-effects subwayrat "$subway_test_command_text" pass "-"
+  echo "== reusable-host-effects: strict pure-package Clippy =="
+  run_cargo reusable-host-effects clippy "$ROOT/ratcore" "$ROOT" clippy --locked \
+    -p rat-selection -p rat-widgets -p rat-diff --all-targets --no-deps -- -D warnings
+  emit_receipt reusable-host-effects clippy "$clippy_command_text" pass "-"
+  echo "== reusable-host-effects: focused Meteorite supplied-time and no-executor behavior =="
+  run_cargo reusable-host-effects meteorite-toast "$ROOT/meteorite" "$ROOT" test --locked -p met-overlay toast
+  run_cargo reusable-host-effects meteorite-select "$ROOT/meteorite" "$ROOT" test --locked -p met-widgets searchable_select
+  emit_receipt reusable-host-effects meteorite "$meteorite_test_command_text" pass "-"
+  echo "== reusable-host-effects: default/no-default ownership =="
+  run_cargo reusable-host-effects default "$ROOT/ratcore" "$ROOT" check --locked \
+    -p rat-selection -p rat-image -p rat-widgets -p rat-diff
+  run_cargo reusable-host-effects no-default "$ROOT/ratcore" "$ROOT" check --locked --no-default-features \
+    -p rat-selection -p rat-image -p rat-widgets -p rat-diff
+  emit_receipt reusable-host-effects defaults "$default_command_text" pass "-"
+  echo "== reusable-host-effects: WASM reusable and web profiles =="
+  run_cargo reusable-host-effects wasm-reusable "$ROOT/meteorite" "$ROOT" check --locked \
+    --target "$WASM_TARGET" --no-default-features \
+    -p rat-selection -p rat-image -p rat-widgets -p rat-diff
+  run_cargo reusable-host-effects wasm-meteorite "$ROOT/meteorite" "$ROOT" check --locked \
+    --target "$WASM_TARGET" -p met-widgets -p met-overlay \
+    --features met-widgets/web,met-overlay/web
+  emit_receipt reusable-host-effects wasm "$wasm_command_text" pass "-"
+  echo "== reusable-host-effects: exact Windows rat-image compile =="
+  run_cargo reusable-host-effects windows-rat-image "$ROOT/meteorite" "$ROOT" check \
+    -Z build-std=std,panic_abort --locked --target x86_64-pc-windows-msvc -p rat-image --lib
+  emit_receipt reusable-host-effects windows "$windows_command_text" pass "-"
+  echo "== reusable-host-effects: source/dependency, portability, terminal-image, and authority rails =="
+  run_devshell_command reusable-host-effects boundaries "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-reusable-host-effects.sh"
+  run_devshell_command reusable-host-effects portability "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-host-portability.sh"
+  run_devshell_command reusable-host-effects terminal-image "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-terminal-image-boundary.sh"
+  run_devshell_command reusable-host-effects authority "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-downstream-authority.sh"
+  emit_receipt reusable-host-effects boundaries "$boundary_command_text" pass "-"
 }
 
 check_terminal_image_boundary() {
@@ -634,6 +749,21 @@ run_check() {
     prompt-completion)
       check_prompt_completion
       ;;
+    host-portability)
+      check_host_portability
+      ;;
+    reusable-host-effects)
+      check_reusable_host_effects
+      ;;
+    backend-neutral-input)
+      check_backend_neutral_input
+      ;;
+    host-portability-matrix-policy)
+      check_host_portability_matrix_policy
+      ;;
+    host-portability-matrix)
+      check_host_portability_matrix
+      ;;
     browser-accessibility-runtime)
       check_browser_accessibility_runtime
       ;;
@@ -676,6 +806,10 @@ run_check() {
       check_docking_identities
       check_spreadsheet_addresses
       check_prompt_completion
+      check_host_portability
+      check_reusable_host_effects
+      check_backend_neutral_input
+      check_host_portability_matrix_policy
       check_downstream_authority
       check_terminal_image_boundary
       check_component_ir_pilot

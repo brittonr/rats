@@ -62,7 +62,8 @@ pub enum TerminalImageErrorCode {
     PreparationFailed,
     OutputBudgetExceeded,
     WriterFailed,
-    TerminalUnavailable,
+    WriterUnsupported,
+    WriterDenied,
 }
 
 /// A bounded, content-free checked diagnostic.
@@ -240,11 +241,35 @@ impl TerminalImageWriteError {
     }
 }
 
-/// Failure at the optional controlling-terminal convenience edge.
+/// Current caller-owned writer capability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalImageEffectError {
-    TerminalUnavailable(TerminalImageError),
-    Writer(TerminalImageWriteError),
+pub enum TerminalImageWriterCapability {
+    Available,
+    Unsupported,
+    Denied,
+}
+
+/// Pure decision made before an application invokes a supplied writer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalImageWriteReadiness {
+    Ready,
+    Unsupported(TerminalImageError),
+    Denied(TerminalImageError),
+}
+
+/// Evaluates an explicit writer capability without acquiring a terminal.
+pub const fn evaluate_terminal_image_writer(
+    capability: TerminalImageWriterCapability,
+) -> TerminalImageWriteReadiness {
+    match capability {
+        TerminalImageWriterCapability::Available => TerminalImageWriteReadiness::Ready,
+        TerminalImageWriterCapability::Unsupported => TerminalImageWriteReadiness::Unsupported(
+            TerminalImageError::plain(TerminalImageErrorCode::WriterUnsupported),
+        ),
+        TerminalImageWriterCapability::Denied => TerminalImageWriteReadiness::Denied(
+            TerminalImageError::plain(TerminalImageErrorCode::WriterDenied),
+        ),
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

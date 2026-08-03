@@ -17,8 +17,8 @@ grep -q 'image = { version = "0.25", default-features = false, features = \["png
 grep -A4 'name = "image"' "$ROOT/Cargo.lock" | grep -q 'version = "0.25.10"'
 grep -A4 'name = "base64"' "$ROOT/Cargo.lock" | grep -q 'version = "0.22.1"'
 
-if rg -n 'load_from_memory|stdout\(|Command::|TcpStream|UdpSocket|tokio|async_std|smol::|thread::spawn' "$CRATE/src"; then
-  echo 'unbounded decode, stdout fallback, process/network, or async path found' >&2
+if rg -n 'load_from_memory|stdout\(|Command::|TcpStream|UdpSocket|tokio|async_std|smol::|thread::spawn|std::env::|OpenOptions|/dev/tty' "$CRATE/src"; then
+  echo 'unbounded decode, ambient acquisition, stdout fallback, process/network, or async path found' >&2
   exit 1
 fi
 if rg -n 'OpenOptions|/dev/tty|std::env|write_prepared_terminal_image' "$CRATE/src/kitty.rs" "$CRATE/src/sixel.rs" "$CRATE/src/placeholder.rs"; then
@@ -60,7 +60,8 @@ base64=0.22.1
 formats=png,jpeg,gif,webp
 preparation=bounded-staged-before-effect
 writer=explicit-exact-partial-reporting
-legacy=finite-lossy-wrapper
+legacy=ambient-wrapper-removed
+acquisition=caller-supplied-protocol-facts-and-writer
 claim=finite-library-contract-only
 $(cat "$TARGET/artifact-hashes.txt")
 EOF

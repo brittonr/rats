@@ -3,10 +3,10 @@
 use dioxus::prelude::*;
 use met_core::Size;
 
-use crate::searchable_select_core::{filter_options, preferred_enter_selection, should_show_dropdown};
+use crate::searchable_select_core::filter_options;
+use crate::searchable_select_core::preferred_enter_selection;
+use crate::searchable_select_core::should_show_dropdown;
 
-#[cfg(target_arch = "wasm32")]
-const BLUR_CLOSE_DELAY_MS: u32 = 150;
 const SEARCHABLE_SELECT_CLASS: &str = "met-searchable-select";
 const SEARCHABLE_SELECT_INPUT_CLASS: &str = "met-searchable-select-input";
 const SEARCHABLE_SELECT_DROPDOWN_CLASS: &str = "met-searchable-select-dropdown";
@@ -90,13 +90,7 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                 autocomplete: "off",
                 onfocus: move |_| { is_open.set(true); },
                 onblur: move |_| {
-                    spawn(async move {
-                        #[cfg(target_arch = "wasm32")]
-                        {
-                            gloo_timers::future::TimeoutFuture::new(BLUR_CLOSE_DELAY_MS).await;
-                        }
-                        is_open.set(false);
-                    });
+                    is_open.set(false);
                 },
                 oninput: move |evt| {
                     search_term.set(evt.value());

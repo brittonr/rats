@@ -14,6 +14,7 @@ fn capture_browser_runtime(
     cdp.call("DOM.enable", json!({}))?;
     cdp.call("Accessibility.enable", json!({}))?;
     wait_for_readiness(cdp)?;
+    validate_portability_interaction(cdp)?;
     let rejected_diagnostic = validate_failure_shell(cdp)?;
     validate_fixture_metadata(cdp, manifest)?;
     let focused_key = focus_first_linked_node(cdp, manifest)?;
@@ -28,6 +29,33 @@ fn capture_browser_runtime(
         fixtures,
         rejected_diagnostic,
     })
+}
+
+fn validate_portability_interaction(cdp: &mut Cdp) -> Result<(), String> {
+    cdp.call(
+        "Runtime.evaluate",
+        json!({
+            "expression": "document.querySelector('[data-portability-interaction=activate]')?.click()",
+            "returnByValue": true
+        }),
+    )?;
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        let result = cdp.call(
+            "Runtime.evaluate",
+            json!({
+                "expression": "document.querySelector('[data-portability-status=true]')?.textContent",
+                "returnByValue": true
+            }),
+        )?;
+        if result["result"]["value"].as_str() == Some("activated") {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err("fixture.interaction-timeout".to_string());
+        }
+        thread::sleep(POLL);
+    }
 }
 
 fn capture_fixtures(

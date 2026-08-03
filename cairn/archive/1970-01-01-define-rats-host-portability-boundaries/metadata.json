@@ -1,0 +1,8 @@
+{
+  "depends_on": [
+    "adopt-typed-application-runtime",
+    "codify-downstream-application-authority-boundaries",
+    "define-ratatui-feature-policy",
+    "generalize-renderer-target-policy"
+  ]
+}

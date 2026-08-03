@@ -16,17 +16,13 @@ mod sixel;
 mod tests;
 
 pub use boundary::{
-    CheckedTerminalImageRequest, PreparedTerminalImage, TerminalImageEffectError,
-    TerminalImageError, TerminalImageErrorCode, TerminalImageFormat, TerminalImageLimitClass,
-    TerminalImageLimitInput, TerminalImageLimits, TerminalImageWriteError,
-    TerminalImageWriteOutcome, prepare_terminal_image, write_prepared_terminal_image,
+    CheckedTerminalImageRequest, PreparedTerminalImage, TerminalImageError, TerminalImageErrorCode,
+    TerminalImageFormat, TerminalImageLimitClass, TerminalImageLimitInput, TerminalImageLimits,
+    TerminalImageWriteError, TerminalImageWriteOutcome, TerminalImageWriteReadiness,
+    TerminalImageWriterCapability, evaluate_terminal_image_writer, prepare_terminal_image,
+    write_prepared_terminal_image,
 };
 
-const CONTROLLING_TTY_PATH: &str = "/dev/tty";
-const TERM_PROGRAM_ENV: &str = "TERM_PROGRAM";
-const TERM_ENV: &str = "TERM";
-const KITTY_WINDOW_ID_ENV: &str = "KITTY_WINDOW_ID";
-const RAT_IMAGE_SIXEL_ENV: &str = "RAT_IMAGE_SIXEL";
 const TERM_PROGRAM_I_TERM_APP: &str = "iTerm.app";
 const TERM_PROGRAM_WEZTERM: &str = "WezTerm";
 const TERM_PROGRAM_KITTY: &str = "kitty";
@@ -149,89 +145,20 @@ impl TerminalImageRows {
     }
 }
 
-/// Request data for writing one image to the terminal.
-#[derive(Debug, Clone, Copy)]
-pub struct TerminalImageRenderRequest<'a> {
-    /// Raw image bytes (PNG, JPEG, GIF, etc.).
-    pub data: &'a [u8],
-    /// Terminal protocol used to render the image.
-    pub protocol: ImageProtocol,
-    /// Maximum terminal-cell dimensions to occupy.
-    pub bounds: TerminalImageBounds,
+/// Caller-supplied terminal capability facts used for pure protocol detection.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProtocolEnvironmentSnapshot {
+    pub term_program: Option<String>,
+    pub has_kitty_window_id: bool,
+    pub has_sixel_override: bool,
+    pub term: Option<String>,
 }
 
-/// Detect the best available image protocol for the current terminal.
-///
-/// Checks environment variables in order of specificity:
-/// 1. `TERM_PROGRAM` for known terminals (iTerm2, kitty, WezTerm, Ghostty)
-/// 2. `KITTY_WINDOW_ID` for kitty
-/// 3. Falls back to `None`
-#[must_use]
-pub fn detect_protocol() -> ImageProtocol {
-    let environment = ProtocolEnvironment::from_process();
-    let protocol = detect_protocol_from_environment(&environment);
-    debug_assert!(protocol_is_supported(protocol));
-    protocol
-}
-
-/// Writes one already prepared image to the controlling terminal.
-///
-/// This optional convenience edge never falls back to stdout. Preparation,
-/// decode, and admission have completed before the terminal is acquired.
-pub fn write_prepared_to_controlling_terminal(
-    prepared: &PreparedTerminalImage,
-) -> Result<TerminalImageWriteOutcome, TerminalImageEffectError> {
-    let mut terminal = open_tty().map_err(|_| {
-        TerminalImageEffectError::TerminalUnavailable(TerminalImageError::plain(
-            TerminalImageErrorCode::TerminalUnavailable,
-        ))
-    })?;
-    write_prepared_terminal_image(&mut terminal, prepared).map_err(TerminalImageEffectError::Writer)
-}
-
-/// Lossy compatibility wrapper using conservative finite defaults.
-///
-/// New integrations should call [`prepare_terminal_image`] and then choose an
-/// explicit writer. Any admission, preparation, terminal, or writer failure is
-/// mapped to `None`; rejected requests never acquire a terminal or write bytes.
-#[must_use]
-pub fn render_image_to_terminal(
-    request: TerminalImageRenderRequest<'_>,
-) -> Option<TerminalImageRows> {
-    let prepared = prepare_terminal_image(
-        CheckedTerminalImageRequest {
-            data: request.data,
-            protocol: request.protocol,
-            bounds: request.bounds,
-        },
-        &TerminalImageLimits::conservative(),
-    )
-    .ok()?;
-    write_prepared_to_controlling_terminal(&prepared)
-        .ok()
-        .map(|outcome| outcome.rows)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProtocolEnvironment {
-    term_program: Option<String>,
-    has_kitty_window_id: bool,
-    has_sixel_override: bool,
-    term: Option<String>,
-}
-
-impl ProtocolEnvironment {
-    fn from_process() -> Self {
-        Self {
-            term_program: std::env::var(TERM_PROGRAM_ENV).ok(),
-            has_kitty_window_id: std::env::var(KITTY_WINDOW_ID_ENV).is_ok(),
-            has_sixel_override: std::env::var(RAT_IMAGE_SIXEL_ENV).is_ok(),
-            term: std::env::var(TERM_ENV).ok(),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn test_only(
+impl ProtocolEnvironmentSnapshot {
+    /// Creates an immutable snapshot. Process-environment acquisition belongs
+    /// to the application shell or a named terminal adapter.
+    #[must_use]
+    pub fn new(
         term_program: Option<String>,
         has_kitty_window_id: bool,
         has_sixel_override: bool,
@@ -246,7 +173,9 @@ impl ProtocolEnvironment {
     }
 }
 
-pub(crate) fn detect_protocol_from_environment(environment: &ProtocolEnvironment) -> ImageProtocol {
+/// Purely selects a protocol from caller-supplied terminal facts.
+#[must_use]
+pub fn detect_protocol(environment: &ProtocolEnvironmentSnapshot) -> ImageProtocol {
     if let Some(protocol) = environment
         .term_program
         .as_deref()
@@ -282,18 +211,4 @@ fn protocol_from_term_program(term_program: &str) -> Option<ImageProtocol> {
 
 fn term_supports_sixel(term: &str) -> bool {
     term.contains(TERM_MLTERM_FRAGMENT) || term.contains(TERM_YAFT_FRAGMENT)
-}
-
-const fn protocol_is_supported(protocol: ImageProtocol) -> bool {
-    matches!(
-        protocol,
-        ImageProtocol::Kitty | ImageProtocol::Iterm2 | ImageProtocol::Sixel | ImageProtocol::None
-    )
-}
-
-fn open_tty() -> std::io::Result<Box<dyn std::io::Write>> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(CONTROLLING_TTY_PATH)
-        .map(|file| Box::new(file) as Box<dyn std::io::Write>)
 }

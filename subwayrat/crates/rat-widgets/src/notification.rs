@@ -1,7 +1,6 @@
 //! Toast notification overlay
 
 use std::time::Duration;
-use std::time::Instant;
 
 use rat_chrome::overlay_frame;
 use ratatui::Frame;
@@ -29,19 +28,29 @@ pub enum NotificationLevel {
     Error,
 }
 
+/// Caller-owned monotonic observation in milliseconds from an application epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct NotificationMoment(u64);
+
+impl NotificationMoment {
+    pub const fn from_millis(milliseconds: u64) -> Self {
+        Self(milliseconds)
+    }
+
+    pub const fn as_millis(self) -> u64 {
+        self.0
+    }
+}
+
 pub struct Notification {
     pub message: String,
     pub level: NotificationLevel,
-    pub created: Instant,
+    pub created: NotificationMoment,
     pub ttl: Duration,
 }
 
 impl Notification {
-    pub fn info(message: impl Into<String>) -> Self {
-        Self::info_at(message, Instant::now())
-    }
-
-    pub fn info_at(message: impl Into<String>, created: Instant) -> Self {
+    pub fn info_at(message: impl Into<String>, created: NotificationMoment) -> Self {
         Self {
             message: message.into(),
             level: NotificationLevel::Info,
@@ -50,11 +59,7 @@ impl Notification {
         }
     }
 
-    pub fn warning(message: impl Into<String>) -> Self {
-        Self::warning_at(message, Instant::now())
-    }
-
-    pub fn warning_at(message: impl Into<String>, created: Instant) -> Self {
+    pub fn warning_at(message: impl Into<String>, created: NotificationMoment) -> Self {
         Self {
             message: message.into(),
             level: NotificationLevel::Warning,
@@ -63,11 +68,7 @@ impl Notification {
         }
     }
 
-    pub fn error(message: impl Into<String>) -> Self {
-        Self::error_at(message, Instant::now())
-    }
-
-    pub fn error_at(message: impl Into<String>, created: Instant) -> Self {
+    pub fn error_at(message: impl Into<String>, created: NotificationMoment) -> Self {
         Self {
             message: message.into(),
             level: NotificationLevel::Error,
@@ -76,12 +77,11 @@ impl Notification {
         }
     }
 
-    pub fn is_expired(&self) -> bool {
-        self.is_expired_at(Instant::now())
-    }
-
-    pub fn is_expired_at(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.created) >= self.ttl
+    pub fn is_expired_at(&self, observed: NotificationMoment) -> bool {
+        let elapsed = observed
+            .as_millis()
+            .saturating_sub(self.created.as_millis());
+        Duration::from_millis(elapsed) >= self.ttl
     }
 
     pub fn render(&self, frame: &mut Frame, area: Rect) {
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn warning_notification_uses_top_right_chrome() {
-        let notification = Notification::warning(MESSAGE);
+        let notification = Notification::warning_at(MESSAGE, moment(0));
 
         let buffer = render_notification(&notification, viewport());
         let layout = notification_layout(viewport(), &notification);
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn error_notification_uses_error_border() {
-        let notification = Notification::error(MESSAGE);
+        let notification = Notification::error_at(MESSAGE, moment(0));
 
         let buffer = render_notification(&notification, viewport());
         let layout = notification_layout(viewport(), &notification);
@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn tiny_notification_area_does_not_panic() {
-        let notification = Notification::info(MESSAGE);
+        let notification = Notification::info_at(MESSAGE, moment(0));
 
         let buffer = render_notification(&notification, tiny_viewport());
 
@@ -182,12 +182,16 @@ mod tests {
 
     #[test]
     fn explicit_time_controls_expiry_without_an_ambient_read() {
-        let created = Instant::now();
+        let created = moment(10_000);
         let notification = Notification::info_at(MESSAGE, created);
 
         assert!(!notification.is_expired_at(created));
-        assert!(!notification.is_expired_at(created - Duration::from_secs(1)));
-        assert!(notification.is_expired_at(created + Duration::from_secs(INFO_TTL_SECS)));
+        assert!(!notification.is_expired_at(moment(9_000)));
+        assert!(notification.is_expired_at(moment(13_000)));
+    }
+
+    const fn moment(milliseconds: u64) -> NotificationMoment {
+        NotificationMoment::from_millis(milliseconds)
     }
 
     fn render_notification(notification: &Notification, viewport: Rect) -> Buffer {

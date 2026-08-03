@@ -5,8 +5,47 @@ fn key(code: KeyCode, modifiers: KeyModifiers) -> Message {
 }
 
 fn key_at(code: KeyCode, modifiers: KeyModifiers, observed_at: std::time::Instant) -> Message {
+    use ratcore::action_registry::{KeyModifier, LogicalKey, LogicalKeystroke};
+
+    let logical_key = match code {
+        KeyCode::Backspace => LogicalKey::Backspace,
+        KeyCode::Enter => LogicalKey::Enter,
+        KeyCode::Left => LogicalKey::ArrowLeft,
+        KeyCode::Right => LogicalKey::ArrowRight,
+        KeyCode::Up => LogicalKey::ArrowUp,
+        KeyCode::Down => LogicalKey::ArrowDown,
+        KeyCode::Home => LogicalKey::Home,
+        KeyCode::End => LogicalKey::End,
+        KeyCode::PageUp => LogicalKey::PageUp,
+        KeyCode::PageDown => LogicalKey::PageDown,
+        KeyCode::Tab | KeyCode::BackTab => LogicalKey::Tab,
+        KeyCode::Delete => LogicalKey::Delete,
+        KeyCode::Insert => LogicalKey::Insert,
+        KeyCode::F(number) => LogicalKey::Function(number),
+        KeyCode::Char(' ') => LogicalKey::Space,
+        KeyCode::Char(value) => LogicalKey::Character(value),
+        KeyCode::Esc => LogicalKey::Escape,
+    };
+    let mut logical_modifiers = Vec::new();
+    for (test, logical) in [
+        (KeyModifiers::CONTROL, KeyModifier::Control),
+        (KeyModifiers::ALT, KeyModifier::Alt),
+        (KeyModifiers::SHIFT, KeyModifier::Shift),
+        (KeyModifiers::META, KeyModifier::Meta),
+        (KeyModifiers::SUPER, KeyModifier::Super),
+    ] {
+        if modifiers.contains(test) {
+            logical_modifiers.push(logical);
+        }
+    }
+    let logical_stroke = LogicalKeystroke::try_new(logical_key, logical_modifiers)
+        .expect("application test key is representable");
     Message::Input {
-        input: Input::Key(KeyInput { code, modifiers }),
+        input: Input::Key(KeyInput {
+            code,
+            modifiers,
+            logical_stroke,
+        }),
         observed_at,
     }
 }
@@ -21,6 +60,19 @@ fn typed_messages_accept_preserve_and_ignore_without_terminal_setup() {
     assert_eq!(ignored.invalidation, Invalidation::none());
     assert!(ignored.effects.is_empty());
     assert_eq!(ignored.diagnostics[0].code, DiagnosticCode::IgnoredInput);
+
+    let unsupported = update(
+        &mut app,
+        Message::UnsupportedInput(InputDiagnostic {
+            code: InputDiagnosticCode::RepeatExcluded,
+        }),
+    );
+    assert_eq!(app.tick, initial_tick);
+    assert_eq!(unsupported.invalidation, Invalidation::none());
+    assert_eq!(
+        unsupported.diagnostics[0].code,
+        DiagnosticCode::UnsupportedInput
+    );
 
     let resized = update(
         &mut app,

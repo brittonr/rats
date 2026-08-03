@@ -1,29 +1,13 @@
+#[cfg(test)]
 const KEY_ENTER: &str = "Enter";
-const KEY_ESCAPE: &str = "Escape";
 const ACTION_ACTIVATE: &str = "activate";
 const ACTION_CANCEL: &str = "cancel";
 const ACTION_POINTER_ROUTE: &str = "pointer.route";
 const GRID_ORIGIN: i32 = 0;
 
-/// Ratzilla key event normalized at the shell boundary.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RatzillaKeyInput {
-    /// Key label.
-    pub key: String,
-    /// Modifier labels.
-    pub modifiers: Vec<String>,
-}
-
-impl RatzillaKeyInput {
-    /// Creates a key input.
-    #[must_use]
-    pub fn new(key: impl Into<String>, modifiers: Vec<String>) -> Self {
-        Self {
-            key: key.into(),
-            modifiers,
-        }
-    }
-}
+#[path = "events/normalization.rs"]
+mod normalization;
+pub use normalization::{RatzillaKeyInput, adapt_ratzilla_key_input, normalize_ratzilla_key_input};
 
 /// Ratzilla mouse input normalized at the shell boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +88,10 @@ pub enum WebInputDiagnosticCode {
     OutOfBoundsCoordinate,
     /// Modifier combination is not supported by the web shell.
     UnsupportedModifierCombination,
+    /// Uncommitted composition cannot become a shortcut.
+    CompositionExcluded,
+    /// Repeated key input is excluded by policy.
+    RepeatExcluded,
 }
 
 /// Web input diagnostic.
@@ -154,27 +142,6 @@ fn diagnostic_outcome(
         action_id: None,
         diagnostic: Some(WebInputDiagnostic::new(code, message)),
         pointer_modifiers,
-    }
-}
-
-/// Adapts a Ratzilla key input into a platform-neutral action.
-#[must_use]
-pub fn adapt_ratzilla_key_input(input: &RatzillaKeyInput) -> WebInputOutcome {
-    if input.modifiers.iter().any(|modifier| modifier == "Hyper") {
-        return diagnostic_outcome(
-            WebInputDiagnosticCode::UnsupportedModifierCombination,
-            "Hyper modifier is not mapped by the web shell",
-            None,
-        );
-    }
-    match input.key.as_str() {
-        KEY_ENTER => action_outcome(ACTION_ACTIVATE),
-        KEY_ESCAPE => action_outcome(ACTION_CANCEL),
-        _ => diagnostic_outcome(
-            WebInputDiagnosticCode::UnsupportedKey,
-            format!("unsupported web key: {}", input.key),
-            None,
-        ),
     }
 }
 

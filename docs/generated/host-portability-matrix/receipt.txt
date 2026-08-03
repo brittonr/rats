@@ -1,0 +1,6 @@
+revision=35e522f2e7113311dac64981b7916dfce7fc200e
+source_hash=055dd7e2934aec1e70e7cc52ba0b987de484dedc
+required_grades=26
+required_cells=12
+supported_cells=6
+verdict=BLOCKED

@@ -2,8 +2,11 @@
 //!
 //! The state machine, builder, and types live in `ratcore::leaderkey`
 //! (shared with the Dioxus web frontend). This crate provides:
-//! - crossterm `KeyEvent` → `MenuInput` conversion
+//! - logical `MenuInput`/`LogicalKeystroke` reduction
 //! - ratatui rendering
+//!
+//! Physical terminal or browser events are converted by their owning adapters;
+//! this reusable crate has no Crossterm input dependency.
 //!
 //! # Example
 //!
@@ -51,5 +54,5 @@ mod types;
 
 pub use builder::{BuildResult, build, build_from_items};
 pub use registry::*;
-pub use state::LeaderMenu;
+pub use state::{LeaderMenu, menu_input_from_stroke};
 pub use types::*;

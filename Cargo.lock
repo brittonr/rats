@@ -3204,7 +3204,6 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "dioxus-primitives",
- "gloo-timers",
  "met-core",
  "met-widgets",
 ]
@@ -3248,7 +3247,6 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "dioxus-primitives",
- "gloo-timers",
  "met-core",
  "ratcore",
  "serde_json",
@@ -4273,7 +4271,6 @@ dependencies = [
  "rat-widgets",
  "ratatui",
  "similar",
- "tempfile",
 ]
 
 [[package]]
@@ -4315,7 +4312,6 @@ dependencies = [
 name = "rat-keymap"
 version = "0.1.0"
 dependencies = [
- "ratatui",
  "ratcore",
 ]
 
@@ -4390,7 +4386,6 @@ dependencies = [
 name = "rat-selection"
 version = "0.1.0"
 dependencies = [
- "base64",
  "ratatui",
  "unicode-width",
 ]
@@ -4486,8 +4481,6 @@ dependencies = [
  "rat-spinner",
  "ratatui",
  "ratcore",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]

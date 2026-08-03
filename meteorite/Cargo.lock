@@ -2076,7 +2076,6 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "dioxus-primitives",
- "gloo-timers",
  "met-core",
  "met-widgets",
 ]
@@ -2120,7 +2119,6 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "dioxus-primitives",
- "gloo-timers",
  "met-core",
  "ratcore",
  "serde_json",

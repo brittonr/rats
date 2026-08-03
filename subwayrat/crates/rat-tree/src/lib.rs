@@ -24,8 +24,8 @@
 //! let keymap = default_keymap();
 //! let style = TreeStyle::default();
 //!
-//! // In your event loop, resolve keys to actions:
-//! // if let Some(action) = keymap.resolve(&(), &key_event) {
+//! // In your adapter, normalize a physical event to a logical stroke first:
+//! // if let Some(action) = keymap.resolve(&(), &logical_stroke) {
 //! //     state.apply(action, &data, viewport_height);
 //! // }
 //! ```

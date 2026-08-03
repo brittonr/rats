@@ -15,7 +15,7 @@ let outcome = rat_image::write_prepared_terminal_image(&mut application_writer, 
 
 Preparation borrows caller bytes and returns a complete finite opaque value. It does not read files, inspect the environment, acquire a terminal, write bytes, retain a decoder, execute a callback, or mutate caller content. Only an explicit writer call can create an effect. `PreparedTerminalImage` debug output reports bounded metadata and byte count, never source or protocol bytes.
 
-The legacy `render_image_to_terminal` remains a lossy `Option` wrapper. It applies conservative checked defaults, finishes preparation, then attempts `/dev/tty`. It no longer falls back to stdout. Any rejected request returns `None` before terminal acquisition and malformed Sixel content no longer turns into an implicit placeholder. New integrations use the typed APIs.
+The follow-up reusable-host-effects migration removed `render_image_to_terminal`, controlling-terminal acquisition, and ambient protocol detection. Applications now supply `ProtocolEnvironmentSnapshot`, evaluate `TerminalImageWriterCapability`, complete checked preparation, and pass an explicit writer. No default path opens `/dev/tty` or falls back to stdout. Malformed Sixel content still cannot become an implicit placeholder.
 
 ## Limits and admission
 
@@ -27,7 +27,7 @@ Kitty and iTerm2 calculate `4 * ceil(n / 3)`, framing, prepared bytes and Kitty 
 
 ## Diagnostics and writer outcomes
 
-`TerminalImageErrorCode` is a stable content-free vocabulary: invalid limits/request, empty/oversized input, unsupported protocol/format, source dimensions, decode/decoded budget, preparation/output budget, writer, and terminal availability. Optional diagnostic coordinates contain only a typed limit class and bounded observed/allowed sizes. Raw bytes, paths, environment values, terminal details, dependency errors, secrets and arbitrary strings are not retained.
+`TerminalImageErrorCode` is a stable content-free vocabulary: invalid limits/request, empty/oversized input, unsupported protocol/format, source dimensions, decode/decoded budget, preparation/output budget, writer failure, writer unsupported, and writer denied. Optional diagnostic coordinates contain only a typed limit class and bounded observed/allowed sizes. Raw bytes, paths, environment values, terminal details, dependency errors, secrets and arbitrary strings are not retained.
 
 `write_prepared_terminal_image` loops over short writes and `Interrupted`, flushes after all bytes, and reports exact completion. An immediate failure reports zero bytes; a failure after a successful prefix reports the exact prefix and `may_be_partial() == true`. It does not decode, revalidate, reacquire authority, retry a partial sequence, or promise rollback. The caller owns retry/capture/writer lifecycle policy.
 
@@ -50,7 +50,7 @@ The dependency graph and licenses are not process-containment evidence. Safe Rus
 
 ## Allocation and compatibility evidence
 
-`docs/generated/terminal-image/allocation-inventory.tsv` separates encoded input, metadata, decode, resize/RGBA, palette/index work, base64, framing/chunks, Sixel staging, fallback, rows, environment, terminal acquisition and writes. In particular, resize occurs after decode and is never presented as source admission.
+`docs/generated/terminal-image/allocation-inventory.tsv` separates encoded input, metadata, decode, resize/RGBA, palette/index work, base64, framing/chunks, Sixel staging, fallback, rows, supplied protocol facts, writer capability and writes. In particular, resize occurs after decode and is never presented as source admission.
 
 `docs/generated/terminal-image/compatibility.tsv` records the valid Kitty/iTerm2/Sixel/placeholder/row/detection behavior and intentional changes. `docs/generated/terminal-image/corpus.tsv` lists deterministic in-memory generated malformed/limit/writer fixtures. No large or third-party corpus bytes are checked in.
 
@@ -71,7 +71,7 @@ A Tile or other downstream frontend may enforce stronger limits, run this leaf i
 
 ## Closeout evidence
 
-The focused profile passes package formatting, 19 unit tests, doc tests, strict all-target Clippy, exact dependency/metadata checks, source/effect boundaries, artifact freshness and generated negative seeds. Root metadata, hygiene and the updated maintained `all` aggregate pass. Strict Cairn validation reports all 20 tasks complete with no issues or findings.
+The original focused profile passed package formatting, 19 unit tests, doc tests, strict all-target Clippy, exact dependency/metadata checks, source/effect boundaries, artifact freshness and generated negative seeds. The reusable-host-effects follow-up adds explicit writer-capability coverage and removes ambient acquisition while retaining the finite preparation/writer tests. Root metadata, hygiene and the updated maintained `all` aggregate pass. Strict Cairn validation reports all 20 tasks complete with no issues or findings.
 
 The fail-closed workspace quality run still reports the existing stable IDs absent from `tools/octet-baseline-stable-ids.txt`, but the current Octet artifact has **zero `rat_image` findings** after splitting the boundary/tests and replacing every finding in the touched package. No lint, baseline or quality policy was weakened.
 

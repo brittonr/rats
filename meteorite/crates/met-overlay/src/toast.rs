@@ -5,14 +5,13 @@
 //! their own state model.
 
 use dioxus::prelude::*;
-use met_core::Variant;
-use met_widgets::Alert;
-
 pub use dioxus_primitives::toast::ToastOptions;
 pub use dioxus_primitives::toast::ToastProvider;
 pub use dioxus_primitives::toast::ToastType;
 pub use dioxus_primitives::toast::Toasts;
 pub use dioxus_primitives::toast::use_toast;
+use met_core::Variant;
+use met_widgets::Alert;
 
 const TOAST_CONTAINER_CLASS: &str = "met-toast-container";
 const TOAST_CLASS: &str = "met-toast";
@@ -46,7 +45,16 @@ pub struct ToastData {
     pub id: u32,
     pub message: String,
     pub level: ToastLevel,
+    /// Caller-owned monotonic creation observation.
+    pub created_at_ms: u64,
     pub duration_ms: u64,
+}
+
+impl ToastData {
+    /// Pure expiry decision over an application-supplied observation.
+    pub fn is_expired_at(&self, observed_at_ms: u64) -> bool {
+        observed_at_ms.saturating_sub(self.created_at_ms) >= self.duration_ms
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,14 +135,6 @@ pub struct ToastNotificationProps {
 #[component]
 pub fn ToastNotification(props: ToastNotificationProps) -> Element {
     let toast_id = props.toast.id;
-    let duration_ms = props.toast.duration_ms;
-
-    use_effect(move || {
-        spawn(async move {
-            gloo_timers::future::TimeoutFuture::new(timeout_duration_ms(duration_ms)).await;
-            props.on_dismiss.call(toast_id);
-        });
-    });
 
     let variant = toast_level_variant(props.toast.level);
     let icon = toast_level_icon(props.toast.level);
@@ -157,13 +157,6 @@ pub fn ToastNotification(props: ToastNotificationProps) -> Element {
                 span { class: "{props.classes.message}", "{props.toast.message}" }
             }
         }
-    }
-}
-
-fn timeout_duration_ms(duration_ms: u64) -> u32 {
-    match u32::try_from(duration_ms) {
-        Ok(timeout_ms) => timeout_ms,
-        Err(_) => u32::MAX,
     }
 }
 
@@ -206,17 +199,19 @@ fn join_classes(classes: &[&str]) -> String {
 mod tests {
     use super::*;
 
-    const MAX_U32_AS_U64: u64 = u32::MAX as u64;
-    const OVERFLOW_DURATION_MS: u64 = MAX_U32_AS_U64 + 1;
-
     #[test]
-    fn timeout_duration_ms_preserves_u32_range() {
-        assert_eq!(timeout_duration_ms(MAX_U32_AS_U64), u32::MAX);
-    }
+    fn supplied_observation_controls_expiry_without_scheduling() {
+        let toast = ToastData {
+            id: 1,
+            message: "saved".to_string(),
+            level: ToastLevel::Success,
+            created_at_ms: 10,
+            duration_ms: 5,
+        };
 
-    #[test]
-    fn timeout_duration_ms_saturates_overflow() {
-        assert_eq!(timeout_duration_ms(OVERFLOW_DURATION_MS), u32::MAX);
+        assert!(!toast.is_expired_at(9));
+        assert!(!toast.is_expired_at(14));
+        assert!(toast.is_expired_at(15));
     }
 
     #[test]

@@ -9,6 +9,3 @@ description = "Unified diff viewer widget for ratatui"
 ratatui = { workspace = true }
 rat-widgets = { version = "0.1.0", path = "../rat-widgets" }
 similar = "2.7"
-
-[dev-dependencies]
-tempfile = "3"

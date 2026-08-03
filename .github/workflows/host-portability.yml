@@ -1,0 +1,159 @@
+name: exact-host-portability
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "ratcore/**"
+      - "subwayrat/crates/**"
+      - "meteorite/crates/**"
+      - "tools/host-portability-*"
+      - "tools/run-host-portability-profile.sh"
+      - ".github/workflows/host-portability.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  native-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu,wasm32-unknown-unknown
+      - name: Run exact Linux grades
+        shell: bash
+        run: |
+          set +e
+          mkdir -p target/portability-receipts
+          receipt=target/portability-receipts/linux.tsv
+          status=0
+          for profile_grade in \
+            "pure-core compile" "pure-core native-host-test" \
+            "reusable-subwayrat compile" "reusable-subwayrat native-host-test" \
+            "native-terminal compile" "native-terminal native-host-test" \
+            "native-terminal native-runtime-smoke"; do
+            set -- $profile_grade
+            tools/run-host-portability-profile.sh "$1" x86_64-unknown-linux-gnu "$2" "$receipt" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portability-linux
+          path: target/portability-receipts/*.tsv
+
+  native-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Run exact Windows grades
+        shell: bash
+        run: |
+          set +e
+          mkdir -p target/portability-receipts
+          receipt=target/portability-receipts/windows.tsv
+          status=0
+          for profile_grade in \
+            "pure-core compile" "pure-core native-host-test" \
+            "reusable-subwayrat compile" "reusable-subwayrat native-host-test" \
+            "native-terminal compile" "native-terminal native-host-test" \
+            "native-terminal native-runtime-smoke"; do
+            set -- $profile_grade
+            tools/run-host-portability-profile.sh "$1" x86_64-pc-windows-msvc "$2" "$receipt" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portability-windows
+          path: target/portability-receipts/*.tsv
+
+  native-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - name: Require and run exact Apple Silicon grades
+        shell: bash
+        run: |
+          set +e
+          host=$(rustc -vV | awk '/^host:/ {print $2}')
+          test "$host" = aarch64-apple-darwin || { echo "matching Apple Silicon host required"; exit 65; }
+          mkdir -p target/portability-receipts
+          receipt=target/portability-receipts/macos.tsv
+          status=0
+          for profile_grade in \
+            "pure-core compile" "pure-core native-host-test" \
+            "reusable-subwayrat compile" "reusable-subwayrat native-host-test" \
+            "native-terminal compile" "native-terminal native-host-test" \
+            "native-terminal native-runtime-smoke"; do
+            set -- $profile_grade
+            tools/run-host-portability-profile.sh "$1" aarch64-apple-darwin "$2" "$receipt" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portability-macos
+          path: target/portability-receipts/*.tsv
+
+  wasm-browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: DeterminateSystems/nix-installer-action@v17
+      - name: Run exact WASM compile and mounted browser grades
+        shell: bash
+        run: |
+          set +e
+          mkdir -p target/portability-receipts
+          receipt=target/portability-receipts/browser.tsv
+          status=0
+          for profile in pure-core ratzilla-web meteorite-web; do
+            tools/run-host-portability-profile.sh "$profile" wasm32-unknown-unknown compile "$receipt" || status=1
+          done
+          for profile in ratzilla-web meteorite-web; do
+            tools/run-host-portability-profile.sh "$profile" wasm32-unknown-unknown browser-runtime "$receipt" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portability-browser
+          path: target/portability-receipts/*.tsv
+
+  aggregate:
+    runs-on: ubuntu-24.04
+    if: always()
+    needs: [native-linux, native-windows, native-macos, wasm-browser]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: portability-*
+          path: target/downloaded-portability
+      - name: Validate exact receipts and fail closed
+        shell: bash
+        run: |
+          receipt=target/direct-host-receipts.tsv
+          head -n 1 docs/generated/host-portability-matrix/receipts.tsv > "$receipt"
+          find target/downloaded-portability -name '*.tsv' -type f -print0 \
+            | sort -z \
+            | while IFS= read -r -d '' file; do tail -n +2 "$file"; done >> "$receipt"
+          revision=$(git rev-parse HEAD)
+          source_hash=$(tools/host-portability-source-hash.sh)
+          cargo run --locked -p ratcore --example host_portability_matrix -- validate "$receipt" "$revision" "$source_hash"
+          cargo run --locked -p ratcore --example host_portability_matrix -- gate "$receipt" "$revision" "$source_hash"

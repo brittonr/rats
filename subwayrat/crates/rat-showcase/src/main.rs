@@ -26,8 +26,8 @@ use ratatui::widgets::{Block, Borders, Clear, Paragraph, Wrap};
 
 use rat_spinner::{SpinnerPreset, SpinnerSpec, SpinnerState};
 use rat_widgets::{
-    ConfirmDialog, GridItem, GridSelect, Loader, Notification, ProgressBar, ScrollableList,
-    SelectList, Slider, TabBar, TextInput, TreeNode, TreeView, WidgetTheme,
+    ConfirmDialog, GridItem, GridSelect, Loader, Notification, NotificationMoment, ProgressBar,
+    ScrollableList, SelectList, Slider, TabBar, TextInput, TreeNode, TreeView, WidgetTheme,
 };
 
 use rat_chrome::{
@@ -749,6 +749,7 @@ struct App {
     loader_interval: Duration,
     scrollable: ScrollableList,
     notifications: Vec<Notification>,
+    notification_epoch: std::time::Instant,
 
     // Inputs tab
     text_input: TextInput,
@@ -1175,6 +1176,7 @@ impl App {
             loader_interval: Duration::from_millis(80),
             scrollable,
             notifications: Vec::new(),
+            notification_epoch: std::time::Instant::now(),
             text_input,
             select_list,
             grid,
@@ -1237,6 +1239,7 @@ impl App {
     }
 
     fn tick(&mut self, elapsed: Duration, observed_at: std::time::Instant) {
+        let notification_observed = self.notification_moment(observed_at);
         self.tick = self.tick.saturating_add(1);
         self.loader.advance(&self.loader_spinner(), elapsed);
         self.custom_loader
@@ -1253,7 +1256,14 @@ impl App {
         }
 
         self.notifications
-            .retain(|notification| !notification.is_expired_at(observed_at));
+            .retain(|notification| !notification.is_expired_at(notification_observed));
+    }
+
+    fn notification_moment(&self, observed_at: std::time::Instant) -> NotificationMoment {
+        let milliseconds = observed_at
+            .saturating_duration_since(self.notification_epoch)
+            .as_millis();
+        NotificationMoment::from_millis(u64::try_from(milliseconds).unwrap_or(u64::MAX))
     }
 
     fn has_active_animation(&self) -> bool {
@@ -1281,6 +1291,7 @@ impl App {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
+        logical_stroke: &ratcore::action_registry::LogicalKeystroke,
         observed_at: std::time::Instant,
     ) {
         self.last_key = format!("{code:?}");
@@ -1342,7 +1353,7 @@ impl App {
                     };
                 }
             }
-            _ => self.handle_tab_key(code, modifiers, observed_at),
+            _ => self.handle_tab_key(code, modifiers, logical_stroke, observed_at),
         }
     }
 
@@ -1350,6 +1361,7 @@ impl App {
         &mut self,
         code: KeyCode,
         modifiers: KeyModifiers,
+        logical_stroke: &ratcore::action_registry::LogicalKeystroke,
         observed_at: std::time::Instant,
     ) {
         match tab_shell::key_route_for_index(self.tab_bar.active_index()) {
@@ -1359,7 +1371,7 @@ impl App {
             tab_shell::TabKeyRoute::Spreadsheet => self.handle_sheet_key(code, modifiers),
             tab_shell::TabKeyRoute::Editor => self.handle_editor_key(code),
             tab_shell::TabKeyRoute::Dialogs => self.handle_dialogs_key(code),
-            tab_shell::TabKeyRoute::Tree => self.handle_tree_key(code, modifiers),
+            tab_shell::TabKeyRoute::Tree => self.handle_tree_key(logical_stroke),
             tab_shell::TabKeyRoute::Tiler => self.handle_tiler_key(code),
             tab_shell::TabKeyRoute::Outline => self.handle_outline_key(code),
             tab_shell::TabKeyRoute::Agenda => self.handle_agenda_key(code),
@@ -1387,6 +1399,7 @@ impl App {
     }
 
     fn handle_widgets_key(&mut self, code: KeyCode, observed_at: std::time::Instant) {
+        let observed_at = self.notification_moment(observed_at);
         match code {
             KeyCode::Char('n') => {
                 let msgs = ["File saved", "Build complete", "3 tests passed"];
@@ -1539,41 +1552,8 @@ impl App {
         }
     }
 
-    fn handle_tree_key(&mut self, code: KeyCode, modifiers: KeyModifiers) {
-        use ratatui::crossterm::event::{
-            KeyCode as RKeyCode, KeyEvent as RKeyEvent, KeyModifiers as RKeyMods,
-        };
-        let rcode = match code {
-            KeyCode::Char(c) => RKeyCode::Char(c),
-            KeyCode::Up => RKeyCode::Up,
-            KeyCode::Down => RKeyCode::Down,
-            KeyCode::Left => RKeyCode::Left,
-            KeyCode::Right => RKeyCode::Right,
-            KeyCode::Enter => RKeyCode::Enter,
-            KeyCode::Esc => RKeyCode::Esc,
-            KeyCode::Tab => RKeyCode::Tab,
-            KeyCode::BackTab => RKeyCode::BackTab,
-            KeyCode::Backspace => RKeyCode::Backspace,
-            KeyCode::Delete => RKeyCode::Delete,
-            KeyCode::Home => RKeyCode::Home,
-            KeyCode::End => RKeyCode::End,
-            KeyCode::PageUp => RKeyCode::PageUp,
-            KeyCode::PageDown => RKeyCode::PageDown,
-            KeyCode::F(n) => RKeyCode::F(n),
-            _ => return,
-        };
-        let mut rmods = RKeyMods::empty();
-        if modifiers.contains(KeyModifiers::CONTROL) {
-            rmods |= RKeyMods::CONTROL;
-        }
-        if modifiers.contains(KeyModifiers::SHIFT) {
-            rmods |= RKeyMods::SHIFT;
-        }
-        if modifiers.contains(KeyModifiers::ALT) {
-            rmods |= RKeyMods::ALT;
-        }
-        let event = RKeyEvent::new(rcode, rmods);
-        if let Some(action) = self.rat_tree_keymap.resolve(&(), &event) {
+    fn handle_tree_key(&mut self, logical_stroke: &ratcore::action_registry::LogicalKeystroke) {
+        if let Some(action) = self.rat_tree_keymap.resolve(&(), logical_stroke) {
             self.rat_tree_state.apply(action, &self.rat_tree_data, 20);
         }
     }

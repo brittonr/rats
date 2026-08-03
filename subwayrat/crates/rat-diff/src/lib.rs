@@ -1,8 +1,7 @@
-//! In-process diff viewer — computes and renders diffs using `similar`.
+//! In-process diff viewer over caller-supplied content using `similar`.
 //!
-//! No external CLI calls. Compares a snapshotted "original" (captured on
-//! first read) against the current file on disk, producing a scrollable
-//! colored unified diff inside the panel.
+//! File identity, reads, encoding, permission, and freshness remain owned by
+//! the application adapter.
 
 use similar::ChangeTag;
 use similar::TextDiff;
@@ -43,6 +42,55 @@ pub struct DiffLine {
     pub text: String,
 }
 
+// ── Supplied content boundary ───────────────────────────────────────────────
+
+pub const MAX_DIFF_LABEL_BYTES: usize = 1_024;
+pub const MAX_DIFF_CONTENT_BYTES: usize = 16_777_216;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffOriginalContent<'a> {
+    Absent,
+    Present(&'a str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffCurrentContent<'a> {
+    Present(&'a str),
+    Missing,
+    Deleted,
+    Denied,
+    DecodeFailed,
+    ReadFailed,
+    Stale,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiffContentSnapshot<'a> {
+    pub generation: u64,
+    pub label: &'a str,
+    pub original: DiffOriginalContent<'a>,
+    pub current: DiffCurrentContent<'a>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffDiagnostic {
+    InvalidLabel,
+    CapacityExceeded,
+    Missing,
+    Denied,
+    DecodeFailed,
+    ReadFailed,
+    Stale,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffViewKind {
+    Unchanged,
+    New,
+    Modified,
+    Deleted,
+}
+
 // ── Diff view state ─────────────────────────────────────────────────────────
 
 #[derive(Debug)]
@@ -59,29 +107,49 @@ pub struct DiffView {
     pub deletions: usize,
     /// Whether the diff is empty (no changes)
     pub empty: bool,
+    /// Explicit supplied-content classification.
+    pub kind: DiffViewKind,
 }
 
 impl DiffView {
-    /// Compute a diff between `original` content and the current file on disk.
-    ///
-    /// - `original`: the file content captured on first read (or `None` for newly created files).
-    /// - `file_path`: absolute or CWD-relative path to the file.
-    pub fn compute(file_path: &str, original: Option<&str>) -> Self {
-        let current = std::fs::read_to_string(file_path).ok();
-
-        match (original, current.as_deref()) {
-            // Both exist — normal diff
-            (Some(old), Some(new)) => Self::diff_texts(file_path, old, new),
-            // No original (agent created this file) — show all as added
-            (None, Some(new)) => Self::new_file(file_path, new),
-            // File was deleted since snapshot — show all as removed
-            (Some(old), None) => Self::deleted_file(file_path, old),
-            // No original, file gone — nothing to show
-            (None, None) => Self::empty_diff(file_path),
+    /// Projects one generation-bound content snapshot without reading a file.
+    pub fn from_snapshot(
+        expected_generation: u64,
+        snapshot: DiffContentSnapshot<'_>,
+    ) -> Result<Self, DiffDiagnostic> {
+        validate_snapshot(expected_generation, snapshot)?;
+        match (snapshot.original, snapshot.current) {
+            (DiffOriginalContent::Present(old), DiffCurrentContent::Present(new)) => {
+                Ok(Self::diff_texts(snapshot.label, old, new))
+            }
+            (DiffOriginalContent::Absent, DiffCurrentContent::Present(new)) => {
+                Ok(Self::new_file(snapshot.label, new))
+            }
+            (DiffOriginalContent::Present(old), DiffCurrentContent::Deleted) => {
+                Ok(Self::deleted_file(snapshot.label, old))
+            }
+            (DiffOriginalContent::Absent, DiffCurrentContent::Deleted) => {
+                Ok(Self::empty_diff(snapshot.label))
+            }
+            (_, DiffCurrentContent::Missing) => Err(DiffDiagnostic::Missing),
+            (_, DiffCurrentContent::Denied) => Err(DiffDiagnostic::Denied),
+            (_, DiffCurrentContent::DecodeFailed) => Err(DiffDiagnostic::DecodeFailed),
+            (_, DiffCurrentContent::ReadFailed) => Err(DiffDiagnostic::ReadFailed),
+            (_, DiffCurrentContent::Stale) => Err(DiffDiagnostic::Stale),
         }
     }
 
-    /// Diff two strings using `similar`, producing classified lines.
+    /// Diff two supplied strings using `similar`, producing classified lines.
+    pub fn from_contents(file_label: &str, old: &str, new: &str) -> Result<Self, DiffDiagnostic> {
+        let snapshot = DiffContentSnapshot {
+            generation: 0,
+            label: file_label,
+            original: DiffOriginalContent::Present(old),
+            current: DiffCurrentContent::Present(new),
+        };
+        Self::from_snapshot(0, snapshot)
+    }
+
     fn diff_texts(file_path: &str, old: &str, new: &str) -> Self {
         if old == new {
             return Self::empty_diff(file_path);
@@ -143,6 +211,7 @@ impl DiffView {
             additions,
             deletions,
             empty: false,
+            kind: DiffViewKind::Modified,
         }
     }
 
@@ -177,6 +246,7 @@ impl DiffView {
             additions,
             deletions: 0,
             empty: false,
+            kind: DiffViewKind::New,
         }
     }
 
@@ -211,6 +281,7 @@ impl DiffView {
             additions: 0,
             deletions,
             empty: false,
+            kind: DiffViewKind::Deleted,
         }
     }
 
@@ -222,6 +293,7 @@ impl DiffView {
             additions: 0,
             deletions: 0,
             empty: true,
+            kind: DiffViewKind::Unchanged,
         }
     }
 
@@ -287,6 +359,30 @@ impl DiffView {
     }
 }
 
+fn validate_snapshot(
+    expected_generation: u64,
+    snapshot: DiffContentSnapshot<'_>,
+) -> Result<(), DiffDiagnostic> {
+    if snapshot.generation != expected_generation || snapshot.current == DiffCurrentContent::Stale {
+        return Err(DiffDiagnostic::Stale);
+    }
+    if snapshot.label.is_empty() || snapshot.label.len() > MAX_DIFF_LABEL_BYTES {
+        return Err(DiffDiagnostic::InvalidLabel);
+    }
+    let original_bytes = match snapshot.original {
+        DiffOriginalContent::Absent => 0,
+        DiffOriginalContent::Present(content) => content.len(),
+    };
+    let current_bytes = match snapshot.current {
+        DiffCurrentContent::Present(content) => content.len(),
+        _ => 0,
+    };
+    if original_bytes.saturating_add(current_bytes) > MAX_DIFF_CONTENT_BYTES {
+        return Err(DiffDiagnostic::CapacityExceeded);
+    }
+    Ok(())
+}
+
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -295,9 +391,9 @@ mod tests {
 
     #[test]
     fn test_diff_identical() {
-        let view = DiffView::compute("/dev/null", Some(""));
-        // /dev/null reads as empty, original is empty — identical
+        let view = DiffView::from_contents("empty", "", "").unwrap();
         assert!(view.empty);
+        assert_eq!(view.kind, DiffViewKind::Unchanged);
     }
 
     #[test]
@@ -408,30 +504,83 @@ mod tests {
     }
 
     #[test]
-    fn test_compute_no_original_file_gone() {
-        let view = DiffView::compute("/tmp/__nonexistent_test_file__", None);
-        assert!(view.empty);
+    fn supplied_missing_deleted_new_and_modified_facts_remain_distinct() {
+        let missing = DiffContentSnapshot {
+            generation: 4,
+            label: "resource-7",
+            original: DiffOriginalContent::Absent,
+            current: DiffCurrentContent::Missing,
+        };
+        let deleted = DiffContentSnapshot {
+            current: DiffCurrentContent::Deleted,
+            original: DiffOriginalContent::Present("old\n"),
+            ..missing
+        };
+        let new = DiffContentSnapshot {
+            current: DiffCurrentContent::Present("new\n"),
+            original: DiffOriginalContent::Absent,
+            ..missing
+        };
+        let modified = DiffContentSnapshot {
+            current: DiffCurrentContent::Present("new\n"),
+            original: DiffOriginalContent::Present("old\n"),
+            ..missing
+        };
+
+        assert_eq!(
+            DiffView::from_snapshot(4, missing).unwrap_err(),
+            DiffDiagnostic::Missing
+        );
+        assert_eq!(
+            DiffView::from_snapshot(4, deleted).unwrap().kind,
+            DiffViewKind::Deleted
+        );
+        assert_eq!(
+            DiffView::from_snapshot(4, new).unwrap().kind,
+            DiffViewKind::New
+        );
+        assert_eq!(
+            DiffView::from_snapshot(4, modified).unwrap().kind,
+            DiffViewKind::Modified
+        );
     }
 
     #[test]
-    fn test_compute_with_real_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("test.txt");
-        std::fs::write(&path, "modified\n").unwrap();
-        let view = DiffView::compute(path.to_str().unwrap(), Some("original\n"));
-        assert_eq!(view.additions, 1);
-        assert_eq!(view.deletions, 1);
-        assert!(!view.empty);
-    }
-
-    #[test]
-    fn test_compute_new_file_on_disk() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("new.txt");
-        std::fs::write(&path, "brand new\ncontent\n").unwrap();
-        let view = DiffView::compute(path.to_str().unwrap(), None);
-        assert_eq!(view.additions, 2);
-        assert!(!view.empty);
+    fn denied_decode_read_stale_and_capacity_fail_without_a_partial_view() {
+        let base = DiffContentSnapshot {
+            generation: 9,
+            label: "same-display-label",
+            original: DiffOriginalContent::Present("accepted"),
+            current: DiffCurrentContent::Denied,
+        };
+        for (current, expected) in [
+            (DiffCurrentContent::Denied, DiffDiagnostic::Denied),
+            (
+                DiffCurrentContent::DecodeFailed,
+                DiffDiagnostic::DecodeFailed,
+            ),
+            (DiffCurrentContent::ReadFailed, DiffDiagnostic::ReadFailed),
+            (DiffCurrentContent::Stale, DiffDiagnostic::Stale),
+        ] {
+            assert_eq!(
+                DiffView::from_snapshot(9, DiffContentSnapshot { current, ..base }).unwrap_err(),
+                expected
+            );
+        }
+        assert_eq!(
+            DiffView::from_snapshot(8, base).unwrap_err(),
+            DiffDiagnostic::Stale
+        );
+        let oversized = "x".repeat(MAX_DIFF_CONTENT_BYTES + 1);
+        let pressure = DiffContentSnapshot {
+            current: DiffCurrentContent::Present(&oversized),
+            original: DiffOriginalContent::Absent,
+            ..base
+        };
+        assert_eq!(
+            DiffView::from_snapshot(9, pressure).unwrap_err(),
+            DiffDiagnostic::CapacityExceeded
+        );
     }
 
     #[test]

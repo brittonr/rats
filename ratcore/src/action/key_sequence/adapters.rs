@@ -79,6 +79,20 @@ impl RendererKeyCapabilities {
         }
     }
 
+    /// Conservative Ratzilla browser-terminal capability profile.
+    #[must_use]
+    pub fn ratzilla() -> Self {
+        Self {
+            renderer: super::super::ActionRendererAdapter::Subwayrat,
+            modifiers: vec![KeyModifier::Control, KeyModifier::Alt, KeyModifier::Shift],
+            characters: KeyCapabilityStatus::Available,
+            max_function_key: Some(DEFAULT_MAX_FUNCTION_KEY),
+            repeat: KeyCapabilityStatus::Unavailable,
+            location: KeyCapabilityStatus::Unavailable,
+            composition: KeyCapabilityStatus::Unavailable,
+        }
+    }
+
     /// Conservative Meteorite browser/desktop capability profile.
     #[must_use]
     pub fn meteorite() -> Self {

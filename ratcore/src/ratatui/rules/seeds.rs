@@ -31,13 +31,13 @@ fn native_rows() -> Vec<super::types::FeaturePolicyRow> {
             crate_family: super::types::BACKEND_ADAPTER_FAMILY,
             feature_name: super::types::FEATURE_CROSSTERM,
             status: super::types::POLICY_APPROVED,
-            owner: "rat-keymap owners",
-            compatibility_scope: "native input adapter compatibility",
-            reason: "key event type compatibility currently requires Ratatui's crossterm feature",
-            fallback: "keep key parsing and formatting pure outside adapter-owned event types",
+            owner: "terminal adapter owners",
+            compatibility_scope: "named native terminal adapters only",
+            reason: "physical terminal event extraction may require an explicit Crossterm edge",
+            fallback: "normalize events to Ratcore logical strokes before reusable behavior",
         })
-        .with_evidence("subwayrat/crates/rat-keymap/Cargo.toml")
-        .with_evidence("docs/workspace-validation.md"),
+        .with_evidence("subwayrat/crates/rat-showcase/src/terminal/input.rs")
+        .with_evidence("docs/backend-neutral-input.md"),
     );
     rows.push(
         row(RowSeed {

@@ -65,10 +65,26 @@ impl KeyModifiers {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct KeyInput {
     pub(crate) code: KeyCode,
     pub(crate) modifiers: KeyModifiers,
+    pub(crate) logical_stroke: ratcore::action_registry::LogicalKeystroke,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InputDiagnosticCode {
+    ReleaseExcluded,
+    RepeatExcluded,
+    UnsupportedKey,
+    UnsupportedModifier,
+    CompositionExcluded,
+    MalformedStroke,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct InputDiagnostic {
+    pub(crate) code: InputDiagnosticCode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +94,7 @@ pub(crate) enum PointerInput {
     ScrollDown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Input {
     Key(KeyInput),
     Pointer(PointerInput),
@@ -103,6 +119,7 @@ pub(crate) enum Message {
         sequence: u64,
     },
     EffectOutcome(WorkOutcome),
+    UnsupportedInput(InputDiagnostic),
     IgnoredInput,
 }
 
@@ -144,6 +161,7 @@ pub(crate) enum DiagnosticCode {
     WorkCancelled,
     WorkReplaced,
     SourceClosed,
+    UnsupportedInput,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,6 +219,9 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
             Transition::diagnostic(DiagnosticCode::SubscriptionDelivered, Some(id))
         }
         Message::EffectOutcome(outcome) => transition_for_outcome(outcome),
+        Message::UnsupportedInput(_diagnostic) => {
+            Transition::diagnostic(DiagnosticCode::UnsupportedInput, None)
+        }
         Message::IgnoredInput => Transition::diagnostic(DiagnosticCode::IgnoredInput, None),
     }
 }
@@ -208,7 +229,9 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
 fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Instant) -> Transition {
     let was_animation_active = app.has_active_animation();
     match input {
-        Input::Key(key) => app.handle_key(key.code, key.modifiers, observed_at),
+        Input::Key(key) => {
+            app.handle_key(key.code, key.modifiers, &key.logical_stroke, observed_at)
+        }
         Input::Pointer(PointerInput::PrimaryDown { column, row }) => {
             app.handle_mouse_click(column, row);
         }

@@ -2,5 +2,5 @@
 
 pub use ratcore::leaderkey::{
     HiddenSet, LeaderAction, LeaderMenuDef, LeaderMenuItem, MenuContribution, MenuContributor,
-    MenuPlacement,
+    MenuInput, MenuPlacement,
 };

@@ -1,7 +1,12 @@
-//! Mouse text selection and clipboard support
+//! Mouse text selection and pure clipboard intents.
 
-use std::io::Write;
+mod clipboard;
 
+pub use clipboard::{
+    ClipboardDiagnostic, ClipboardOutcome, ClipboardOutcomeDisposition, ClipboardOutcomeMessage,
+    ClipboardRequest, ClipboardRequestCause, ClipboardRequestError, ClipboardRequestId,
+    ClipboardSnapshotGeneration, MAX_CLIPBOARD_REQUEST_BYTES, classify_clipboard_outcome,
+};
 use ratatui::layout::Rect;
 
 /// A position in the rendered text (visual coordinates)
@@ -32,7 +37,7 @@ impl Ord for TextPos {
 }
 
 /// Tracks an active or completed text selection
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextSelection {
     /// Where the mouse was pressed down
     pub anchor: TextPos,
@@ -231,47 +236,6 @@ pub fn screen_to_text_pos(
     Some(TextPos::new(logical_line, col_offset + col))
 }
 
-/// Copy text to the system clipboard.
-///
-/// On Wayland, pipes the text to `wl-copy` so it reaches the Wayland
-/// clipboard directly. Falls back to the OSC 52 terminal escape sequence
-/// which works in most modern terminals (kitty, alacritty, foot, etc.)
-/// but requires the terminal to have OSC 52 write support enabled.
-pub fn copy_to_clipboard(text: &str) {
-    if text.is_empty() {
-        return;
-    }
-
-    // On Wayland, try wl-copy first for reliable clipboard access
-    if std::env::var("WAYLAND_DISPLAY").is_ok()
-        && let Ok(mut child) = std::process::Command::new("wl-copy")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-    {
-        if let Some(ref mut stdin) = child.stdin {
-            let _ = stdin.write_all(text.as_bytes());
-        }
-        // Don't wait — wl-copy detaches and keeps the content available
-        let _ = child.wait();
-        return;
-    }
-    // wl-copy not found or not Wayland, fall through to OSC 52
-
-    let encoded = base64_encode(text);
-    // OSC 52: Set clipboard. 'c' = system clipboard.
-    let osc = format!("\x1b]52;c;{}\x07", encoded);
-    let _ = std::io::stdout().write_all(osc.as_bytes());
-    let _ = std::io::stdout().flush();
-}
-
-/// Simple base64 encoder (no external dep needed, we already have base64 crate)
-fn base64_encode(input: &str) -> String {
-    use base64::Engine;
-    base64::engine::general_purpose::STANDARD.encode(input.as_bytes())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -428,5 +392,71 @@ mod tests {
         assert_eq!(sel.col_range_for_row(3, 20), Some((0, 8)));
         // Row after selection
         assert_eq!(sel.col_range_for_row(4, 20), None);
+    }
+
+    #[test]
+    fn clipboard_intent_is_bounded_and_empty_selection_is_no_request() {
+        let empty = ClipboardRequest::try_new(
+            ClipboardRequestId(1),
+            ClipboardSnapshotGeneration(2),
+            ClipboardRequestCause::Keyboard,
+            "",
+        );
+        let pressure = ClipboardRequest::try_new(
+            ClipboardRequestId(1),
+            ClipboardSnapshotGeneration(2),
+            ClipboardRequestCause::Keyboard,
+            "x".repeat(MAX_CLIPBOARD_REQUEST_BYTES + 1),
+        );
+
+        assert_eq!(empty, Ok(None));
+        assert!(matches!(
+            pressure,
+            Err(ClipboardRequestError::CapacityExceeded { .. })
+        ));
+    }
+
+    #[test]
+    fn clipboard_outcomes_are_content_free_and_stale_results_do_not_apply() {
+        let request = ClipboardRequest::try_new(
+            ClipboardRequestId(7),
+            ClipboardSnapshotGeneration(11),
+            ClipboardRequestCause::Pointer,
+            "private text",
+        )
+        .unwrap()
+        .unwrap();
+        let selection = TextSelection::start(TextPos::new(1, 2));
+        let accepted_selection = selection.clone();
+        for outcome in [
+            ClipboardOutcome::Accepted,
+            ClipboardOutcome::Unsupported(ClipboardDiagnostic::CapabilityUnavailable),
+            ClipboardOutcome::Denied(ClipboardDiagnostic::PolicyDenied),
+            ClipboardOutcome::Failed(ClipboardDiagnostic::ProcessFailed),
+            ClipboardOutcome::Failed(ClipboardDiagnostic::WriterFailed),
+        ] {
+            let message = ClipboardOutcomeMessage {
+                request_id: request.id(),
+                generation: request.generation(),
+                outcome,
+            };
+            assert_eq!(
+                classify_clipboard_outcome(&request, message),
+                ClipboardOutcomeDisposition::Current(outcome)
+            );
+            assert_eq!(selection, accepted_selection);
+            assert!(!format!("{message:?}").contains(request.text()));
+        }
+        let stale = ClipboardOutcomeMessage {
+            request_id: request.id(),
+            generation: ClipboardSnapshotGeneration(10),
+            outcome: ClipboardOutcome::Accepted,
+        };
+
+        assert_eq!(
+            classify_clipboard_outcome(&request, stale),
+            ClipboardOutcomeDisposition::Stale
+        );
+        assert!(!format!("{request:?}").contains(request.text()));
     }
 }

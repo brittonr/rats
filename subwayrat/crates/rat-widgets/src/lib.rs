@@ -18,13 +18,22 @@ pub mod text_input;
 pub mod theme;
 pub mod tree_view;
 
-pub use command_history::CommandHistory;
+pub use command_history::{
+    COMMAND_HISTORY_CODEC_VERSION, CommandHistory, CommandHistoryApplyResult,
+    CommandHistoryDiagnostic, CommandHistoryLoadOutcome, CommandHistorySaveOutcome,
+    CommandHistorySnapshot,
+};
 pub use confirm::ConfirmDialog;
 pub use grid_select::{GridItem, GridSelect, GridSelectModel};
 pub use input::{InputDialog, InputDialogModel};
 pub use loader::{Loader, LoaderStyle};
-pub use notification::{Notification, NotificationLevel};
-pub use path_complete::path_completer;
+pub use notification::{Notification, NotificationLevel, NotificationMoment};
+pub use path_complete::{
+    CompletionCandidate, CompletionCasePolicy, CompletionDiagnostic, CompletionEntryEligibility,
+    CompletionEntryId, CompletionEntrySnapshot, CompletionInputError, CompletionProjection,
+    CompletionQuery, CompletionSnapshot, CompletionSnapshotState, MAX_COMPLETION_ENTRIES,
+    MAX_COMPLETION_RESULTS, MAX_COMPLETION_TEXT_BYTES, project_path_completions,
+};
 pub use popup_chrome::semantics::{
     TerminalSemanticNode, TerminalSemanticProjection, project_terminal_semantics,
 };
