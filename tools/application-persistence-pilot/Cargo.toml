@@ -1,0 +1,16 @@
+[package]
+name = "application-persistence-pilot"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+amethystate = { git = "https://github.com/uniproc-dev/amethystate.git", rev = "9cabc9cb03a77e2de973351cf2bb454ea6d62dd4", default-features = false, features = ["redb"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+
+[dev-dependencies]
+amethystate-dioxus = { git = "https://github.com/uniproc-dev/amethystate.git", rev = "9cabc9cb03a77e2de973351cf2bb454ea6d62dd4", default-features = false }
+tempfile = "3.27.0"

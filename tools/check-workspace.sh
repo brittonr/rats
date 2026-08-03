@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -53,6 +53,7 @@ Supported checks:
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
   terminal-image-boundary validate finite image admission, staged protocols, explicit writers, and content authority
   component-ir-pilot validate the measured alternatives-gate rejection without creating generator authority
+  application-persistence validate isolated native Amethystate and target-gated browser storage boundaries
   component-inspection-evaluation validate private bounded candidates and the no-public-API defer decision
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
@@ -456,6 +457,20 @@ check_component_ir_pilot() {
   emit_receipt component-ir-pilot evaluation "$command_text" pass "-"
 }
 
+check_application_persistence() {
+  local native_command_text="bash tools/check-application-persistence.sh"
+  local browser_command_text="cargo test/clippy/check --target wasm32-unknown-unknown -p met-hooks"
+  echo "== application-persistence: private native adapter, migration, messages, and authority =="
+  run_devshell_command application-persistence native "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-application-persistence.sh"
+  emit_receipt application-persistence native "$native_command_text" pass "-"
+  echo "== application-persistence: truthful native and wasm browser hook =="
+  run_cargo application-persistence browser-native "$ROOT/meteorite" "$ROOT" test -p met-hooks
+  run_cargo application-persistence browser-clippy "$ROOT/meteorite" "$ROOT" clippy -p met-hooks --all-targets -- -D warnings
+  run_cargo application-persistence browser-wasm "$ROOT/meteorite" "$ROOT" check --locked -p met-hooks --target wasm32-unknown-unknown
+  emit_receipt application-persistence browser "$browser_command_text" pass "-"
+}
+
 check_component_inspection_evaluation() {
   local fmt_command_text="rustfmt --edition 2024 --check tools/component-inspection-evaluation.rs"
   local evaluation_command_text="bash tools/check-component-inspection-evaluation.sh"
@@ -562,6 +577,9 @@ run_check() {
       ;;
     component-ir-pilot)
       check_component_ir_pilot
+      ;;
+    application-persistence)
+      check_application_persistence
       ;;
     component-inspection-evaluation)
       check_component_inspection_evaluation

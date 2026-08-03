@@ -9,3 +9,6 @@ description = "Custom Dioxus hooks: debounce, throttle, breakpoint, clipboard, l
 dioxus = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Storage", "Window"] }
