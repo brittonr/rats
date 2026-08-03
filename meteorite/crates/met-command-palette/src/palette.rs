@@ -8,8 +8,8 @@ use ratcore::action_registry::{ActionId, CommandPaletteItemProjection};
 use ratcore::command_palette::{
     CommandPaletteCandidate, CommandPaletteDiagnostic, CommandPaletteDirection, CommandPaletteMessage,
     CommandPaletteModel, CommandPaletteNavigationPolicy, CommandPaletteOutput, CommandPaletteTransition,
-    reduce_command_palette,
 };
+use ratcore::prompt_completion::reduce_command_palette_through_prompt;
 
 /// A single command palette entry projected into the shared command model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -288,7 +288,7 @@ fn update_command_palette(
         accepted,
         output,
         diagnostics,
-    } = reduce_command_palette(model, message);
+    } = reduce_command_palette_through_prompt(model, message);
     if accepted {
         CommandModelTransition::accepted(model, output, diagnostics)
     } else {

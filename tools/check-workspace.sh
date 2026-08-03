@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities spreadsheet-addresses browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities spreadsheet-addresses prompt-completion browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -49,6 +49,7 @@ Supported checks:
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
   docking-identities test canonical IDs, insertion positions, ratios, v1 persistence, boundaries, and evidence
   spreadsheet-addresses test typed coordinates, A1/ranges, state keys, header targets, and migration evidence
+  prompt-completion test shared prompt sessions, supplied snapshots, two adapters, replay, and privacy boundaries
   browser-accessibility-runtime build mounted Meteorite semantics and capture pinned Chromium AX-tree evidence
   downstream-authority validate owner matrix, nominal IDs, one-way intents, and downstream-free boundaries
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
@@ -60,7 +61,7 @@ Supported checks:
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, spreadsheet-addresses, downstream-authority, terminal-image-boundary, component-ir-pilot, editor-document-view-evaluation, component-inspection-evaluation, then hygiene
+  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, spreadsheet-addresses, prompt-completion, downstream-authority, terminal-image-boundary, component-ir-pilot, editor-document-view-evaluation, component-inspection-evaluation, then hygiene
 USAGE
 }
 
@@ -467,6 +468,31 @@ check_spreadsheet_addresses() {
   emit_receipt spreadsheet-addresses evidence "$evidence_command_text" pass "-"
 }
 
+check_prompt_completion() {
+  local ratcore_command_text="cargo test -p ratcore interaction_core::tests; cargo test -p ratcore command_palette"
+  local subway_command_text="cargo test -p rat-fuzzy"
+  local meteorite_command_text="cargo test -p met-command-palette; cargo test -p met-hooks"
+  local evidence_command_text="bash tools/check-prompt-completion.sh"
+  echo "== prompt-completion: focused formatting =="
+  run_cargo prompt-completion format "$ROOT/ratcore" "$ROOT" fmt --check -p ratcore -p rat-fuzzy -p met-command-palette
+  emit_receipt prompt-completion format "cargo fmt --check -p ratcore -p rat-fuzzy -p met-command-palette" pass "-"
+  echo "== prompt-completion: Ratcore session and action-adapter reducers =="
+  run_cargo prompt-completion ratcore-session "$ROOT/ratcore" "$ROOT" test -p ratcore interaction_core::tests
+  run_cargo prompt-completion ratcore-action "$ROOT/ratcore" "$ROOT" test -p ratcore command_palette
+  emit_receipt prompt-completion ratcore "$ratcore_command_text" pass "-"
+  echo "== prompt-completion: Subwayrat production fuzzy adapter =="
+  run_cargo prompt-completion subwayrat "$ROOT/ratcore" "$ROOT" test -p rat-fuzzy
+  emit_receipt prompt-completion subwayrat "$subway_command_text" pass "-"
+  echo "== prompt-completion: Meteorite production action adapter and controlled binding =="
+  run_cargo prompt-completion meteorite-palette "$ROOT/meteorite" "$ROOT" test -p met-command-palette
+  run_cargo prompt-completion meteorite-hooks "$ROOT/meteorite" "$ROOT" test -p met-hooks
+  emit_receipt prompt-completion meteorite "$meteorite_command_text" pass "-"
+  echo "== prompt-completion: source, inventory, replay, privacy, and dependency boundaries =="
+  run_devshell_command prompt-completion evidence "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-prompt-completion.sh"
+  emit_receipt prompt-completion evidence "$evidence_command_text" pass "-"
+}
+
 check_terminal_image_boundary() {
   local command_text="bash tools/check-terminal-image-boundary.sh"
   echo "== terminal-image-boundary: finite admission, preparation, writer, dependencies, and authority =="
@@ -605,6 +631,9 @@ run_check() {
     spreadsheet-addresses)
       check_spreadsheet_addresses
       ;;
+    prompt-completion)
+      check_prompt_completion
+      ;;
     browser-accessibility-runtime)
       check_browser_accessibility_runtime
       ;;
@@ -646,6 +675,7 @@ run_check() {
       check_headless_components
       check_docking_identities
       check_spreadsheet_addresses
+      check_prompt_completion
       check_downstream_authority
       check_terminal_image_boundary
       check_component_ir_pilot

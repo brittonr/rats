@@ -72,6 +72,10 @@ New shared contracts must add positive and negative tests at the pure `ratcore` 
 - pointer routing: stale targets, disabled regions, unsupported buttons, unsupported wheel/meta capabilities, and impossible drag geometry;
 - renderer parity/shared-core inventory: duplicate feature IDs, missing renderer status, missing proposed owner, missing evidence, missing tests, renderer-owned rows without reasons, and gaps without next actions.
 
+## Prompt and completion ownership
+
+Prompt sessions accept only committed text and immutable generation-bound candidate/history/validation snapshots. Ratcore never owns text controls, provider callbacks, futures/channels, I/O, clocks, focus, persistence, domain payloads, authorization or effects. Candidate output retains stable identity plus observed generations; application adapters perform fresh payload lookup and final validation. Sensitive history cannot be retained or emitted as raw replay evidence. See `docs/prompt-completion-sessions.md`.
+
 ## Adapter boundary
 
 Renderer crates should remain thin imperative shells:

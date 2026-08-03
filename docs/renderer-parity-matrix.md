@@ -70,6 +70,8 @@ Shared-core candidates use the same evidence discipline as renderer parity rows,
 
 Extraction status vocabulary: `extract-now`, `extracted`, `renderer-owned`, `blocked`, `intentionally-divergent`, and `needs-evidence`. Extracted rows must cite positive and negative tests. Renderer-owned and intentionally divergent rows must include a reason. Incomplete rows must include a next action.
 
+Prompt/completion semantic parity is recorded separately in `docs/generated/prompt-completion/adapter-matrix.tsv`: identities, revisions, ordering, active/disabled state, validation and outputs are shared while DOM/Ratatui controls, focus, cursor geometry and composition remain local. This does not add a visual or mounted-focus parity claim.
+
 ## Validation
 
 The pure validator lives in `ratcore::renderer_parity` and enforces the row contract:

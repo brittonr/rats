@@ -62,6 +62,12 @@ pub mod fuzzy {
 mod animation_core;
 /// Renderer-neutral command palette model and reducer.
 pub mod command_palette;
+#[path = "interaction/core.rs"]
+mod interaction_core;
+/// Renderer-neutral bounded prompt sessions and supplied completion snapshots.
+pub mod prompt_completion {
+    pub use crate::interaction_core::*;
+}
 #[path = "evidence/core.rs"]
 mod evidence_core;
 #[path = "headless/core.rs"]

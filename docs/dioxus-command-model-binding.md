@@ -45,14 +45,14 @@ The baseline fixture `command-palette.selection.baseline` still produces state B
 
 - Ratcore owns `CommandPaletteModel`, candidate validation, typed messages, movement policy, fuzzy matching, active repair, outputs, and diagnostics.
 - `met-hooks` owns only signal storage and synchronous accepted/preserved dispatch.
-- `met-command-palette` owns controlled props, RSX, DOM key and pointer conversion, focus, icon/shortcut rendering, and callback execution.
+- `met-command-palette` owns controlled props, RSX, DOM key and pointer conversion, focus, icon/shortcut rendering, and callback execution. Its production update edge now enters `reduce_command_palette_through_prompt`, which runs the shared prompt reducer and verifies compatibility before projecting through the accepted command-model shape; see `docs/prompt-completion-sessions.md`.
 - `CommandPaletteReplayTarget` owns replay focus/bounds checks and snapshot formatting, but delegates query, movement, activation, disabled handling, cancellation, and repair to `reduce_command_palette`.
 
 Direct-model/replay parity tests run equivalent query and activation messages and compare query, active `ActionId`, and selected `ActionId`. Dioxus adapter tests prove key conversion and accepted/preserved mapping; hook `VirtualDom` tests prove synchronous commit/rerender and no write on rejection.
 
 ## Promotion boundary
 
-This is a command-palette pilot, not a universal state framework or shared executor. Tree, table, searchable-select, date-picker, tooltip, popover, workspace-shell, and unrelated application state remain unmigrated. Any wider adoption, public compatibility promise, automatic context, async runtime ownership, or subscription design requires a follow-up Cairn with a behaviorally valuable reducer seam and focused evidence.
+This remains an action-specific command-palette binding, not a universal state framework or shared executor. Shared query/candidate/history/acceptance behavior is bounded by the later prompt-session contract; action identity, contextual eligibility, callbacks and effects remain outside that generic core. Tree, table, searchable-select, date-picker, tooltip, popover, workspace-shell, and unrelated application state remain unmigrated. Any wider adoption, public compatibility promise, automatic context, async runtime ownership, or subscription design requires a follow-up Cairn with a behaviorally valuable reducer seam and focused evidence.
 
 ## Verification
 
