@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -52,11 +52,12 @@ Supported checks:
   downstream-authority validate owner matrix, nominal IDs, one-way intents, and downstream-free boundaries
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
   terminal-image-boundary validate finite image admission, staged protocols, explicit writers, and content authority
+  component-ir-pilot validate the measured alternatives-gate rejection without creating generator authority
   component-inspection-evaluation validate private bounded candidates and the no-public-API defer decision
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, terminal-image-boundary, component-inspection-evaluation, then hygiene
+  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, terminal-image-boundary, component-ir-pilot, component-inspection-evaluation, then hygiene
 USAGE
 }
 
@@ -447,6 +448,14 @@ check_terminal_image_boundary() {
   emit_receipt terminal-image-boundary contract "$command_text" pass "-"
 }
 
+check_component_ir_pilot() {
+  local command_text="bash tools/check-component-ir-pilot.sh"
+  echo "== component-ir-pilot: inventory, alternatives gate, unchanged adapters, and absence boundaries =="
+  run_devshell_command component-ir-pilot evaluation "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-component-ir-pilot.sh"
+  emit_receipt component-ir-pilot evaluation "$command_text" pass "-"
+}
+
 check_component_inspection_evaluation() {
   local fmt_command_text="rustfmt --edition 2024 --check tools/component-inspection-evaluation.rs"
   local evaluation_command_text="bash tools/check-component-inspection-evaluation.sh"
@@ -551,6 +560,9 @@ run_check() {
     terminal-image-boundary)
       check_terminal_image_boundary
       ;;
+    component-ir-pilot)
+      check_component_ir_pilot
+      ;;
     component-inspection-evaluation)
       check_component_inspection_evaluation
       ;;
@@ -572,6 +584,7 @@ run_check() {
       check_docking_identities
       check_downstream_authority
       check_terminal_image_boundary
+      check_component_ir_pilot
       check_component_inspection_evaluation
       check_hygiene
       ;;
