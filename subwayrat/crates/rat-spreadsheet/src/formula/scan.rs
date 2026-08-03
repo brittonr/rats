@@ -72,10 +72,7 @@ impl Tokenizer {
         }
 
         let number_text: String = self.input[start_index..self.pos].iter().collect();
-        match number_text.parse() {
-            Ok(value) => value,
-            Err(_) => f64::default(),
-        }
+        number_text.parse().unwrap_or_default()
     }
 
     fn read_identifier(&mut self) -> String {

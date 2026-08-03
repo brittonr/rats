@@ -16,8 +16,8 @@ const FIRST_COL: usize = 0;
 const FIRST_ROW: usize = 0;
 const OUT_OF_BOUNDS_COL: usize = 5;
 const OUT_OF_BOUNDS_ROW: usize = 5;
-const ACTIVE_COL_PUBLIC: u64 = 1;
-const FROZEN_COUNT: u64 = 1;
+const ACTIVE_COL_PUBLIC: usize = 1;
+const FROZEN_COUNT: usize = 1;
 const FORMULA_NUMBER_VALUE: f64 = 4.0;
 const RANGE_NUMBER_VALUE: f64 = 6.0;
 const SUMMARY_SUM: f64 = 10.0;
@@ -65,19 +65,13 @@ fn projection_reflects_formula_selection_and_headers() {
     assert!(projection.diagnostics.is_empty());
 
     state.grid.set(
-        crate::cell::CellAddr {
-            col: ACTIVE_COL,
-            row: ACTIVE_ROW,
-        },
+        crate::cell::CellAddr::from_host(ACTIVE_COL, ACTIVE_ROW),
         crate::cell::CellValue::Number(INITIAL_CELL_VALUE),
     );
     assert_eq!(
         state
             .grid
-            .get(crate::cell::CellAddr {
-                col: ACTIVE_COL,
-                row: ACTIVE_ROW,
-            })
+            .get(crate::cell::CellAddr::from_host(ACTIVE_COL, ACTIVE_ROW))
             .to_string(),
         INITIAL_CELL_TEXT
     );
@@ -93,10 +87,9 @@ fn projection_uses_edit_buffer_for_inline_edit_mode() {
     assert_eq!(projection.raw_input_text, "typed");
     assert_eq!(projection.mode, super::Mode::Editing);
     assert_eq!(
-        state.grid.get(crate::cell::CellAddr {
-            col: ACTIVE_COL,
-            row: ACTIVE_ROW,
-        }),
+        state
+            .grid
+            .get(crate::cell::CellAddr::from_host(ACTIVE_COL, ACTIVE_ROW)),
         &crate::cell::CellValue::Formula {
             expr: "A1+3".to_string(),
             cached: Box::new(crate::cell::CellValue::Number(FORMULA_NUMBER_VALUE)),
@@ -105,16 +98,30 @@ fn projection_uses_edit_buffer_for_inline_edit_mode() {
 }
 
 #[test]
+fn projection_reports_unrepresentable_range_size() {
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(1, 1).expect("test dimensions");
+    state.cursor.anchor = Some(crate::cell::CellAddr::from_host(usize::MAX, usize::MAX));
+
+    let projection = super::project_chrome(
+        &state,
+        super::ProjectionRequest::new(CHROME_WIDTH_CELLS, CHROME_VIEWPORT_ROWS, None),
+    );
+
+    assert!(projection.status_summary.has_size_overflow);
+    assert!(
+        projection
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == super::DiagnosticCode::RangeSizeOverflow)
+    );
+}
+
+#[test]
 fn projection_reports_malformed_tiny_and_out_of_bounds_inputs() {
     let mut state = spreadsheet_state();
-    state.cursor.position = crate::cell::CellAddr {
-        col: OUT_OF_BOUNDS_COL,
-        row: OUT_OF_BOUNDS_ROW,
-    };
-    state.cursor.anchor = Some(crate::cell::CellAddr {
-        col: FIRST_COL,
-        row: FIRST_ROW,
-    });
+    state.cursor.position = crate::cell::CellAddr::from_host(OUT_OF_BOUNDS_COL, OUT_OF_BOUNDS_ROW);
+    state.cursor.anchor = Some(crate::cell::CellAddr::from_host(FIRST_COL, FIRST_ROW));
     let request =
         super::ProjectionRequest::new(CHROME_TINY_WIDTH_CELLS, CHROME_ZERO_VIEWPORT_ROWS, None);
 
@@ -142,32 +149,22 @@ fn projection_reports_malformed_tiny_and_out_of_bounds_inputs() {
         projection.status_summary.total_cells,
         OUT_OF_BOUNDS_STATUS_TOTAL_CELLS
     );
-    assert_eq!(state.grid.row_count(), TEST_GRID_ROWS_USIZE);
+    assert_eq!(state.grid.row_count().host(), TEST_GRID_ROWS_USIZE);
 }
 
 #[test]
 fn projection_summarizes_errors_and_non_finite_numbers_safely() {
-    let mut state = super::model::SpreadsheetState::new(TEST_GRID_COLS, TEST_GRID_ROWS);
-    state.cursor.position = crate::cell::CellAddr {
-        col: FIRST_COL,
-        row: FIRST_ROW,
-    };
-    state.cursor.anchor = Some(crate::cell::CellAddr {
-        col: ACTIVE_COL,
-        row: FIRST_ROW,
-    });
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(TEST_GRID_COLS, TEST_GRID_ROWS)
+            .expect("test dimensions");
+    state.cursor.position = crate::cell::CellAddr::from_host(FIRST_COL, FIRST_ROW);
+    state.cursor.anchor = Some(crate::cell::CellAddr::from_host(ACTIVE_COL, FIRST_ROW));
     state.grid.set(
-        crate::cell::CellAddr {
-            col: FIRST_COL,
-            row: FIRST_ROW,
-        },
+        crate::cell::CellAddr::from_host(FIRST_COL, FIRST_ROW),
         crate::cell::CellValue::Number(f64::NAN),
     );
     state.grid.set(
-        crate::cell::CellAddr {
-            col: ACTIVE_COL,
-            row: FIRST_ROW,
-        },
+        crate::cell::CellAddr::from_host(ACTIVE_COL, FIRST_ROW),
         crate::cell::CellValue::Error(crate::cell::CellError::ValueError),
     );
 
@@ -196,63 +193,50 @@ fn projection_summarizes_errors_and_non_finite_numbers_safely() {
 }
 
 fn spreadsheet_state() -> super::model::SpreadsheetState {
-    let mut state = super::model::SpreadsheetState::new(TEST_GRID_COLS, TEST_GRID_ROWS);
-    state.cursor.position = crate::cell::CellAddr {
-        col: ACTIVE_COL,
-        row: ACTIVE_ROW,
-    };
-    state.cursor.anchor = Some(crate::cell::CellAddr {
-        col: ANCHOR_COL,
-        row: ANCHOR_ROW,
-    });
-    state.frozen_cols = FROZEN_COUNT;
-    state.frozen_rows = FROZEN_COUNT;
-    state.set_column_validator(ACTIVE_COL_PUBLIC, |_| Ok(()));
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(TEST_GRID_COLS, TEST_GRID_ROWS)
+            .expect("test dimensions");
+    state.cursor.position = crate::cell::CellAddr::from_host(ACTIVE_COL, ACTIVE_ROW);
+    state.cursor.anchor = Some(crate::cell::CellAddr::from_host(ANCHOR_COL, ANCHOR_ROW));
+    state.frozen_cols = crate::ColumnCount::from_host(FROZEN_COUNT);
+    state.frozen_rows = crate::RowCount::from_host(FROZEN_COUNT);
+    state.set_column_validator(crate::ColumnIndex::from_host(ACTIVE_COL_PUBLIC), |_| Ok(()));
     set_spreadsheet_cells(&mut state);
-    debug_assert_eq!(state.grid.row_count(), TEST_GRID_ROWS_USIZE);
-    debug_assert!(state.validators.contains_key(&ACTIVE_COL_PUBLIC));
+    debug_assert_eq!(state.grid.row_count().host(), TEST_GRID_ROWS_USIZE);
+    debug_assert!(
+        state
+            .validators
+            .contains_key(&crate::ColumnIndex::from_host(ACTIVE_COL_PUBLIC))
+    );
     state
 }
 
 fn set_spreadsheet_cells(state: &mut super::model::SpreadsheetState) {
     state.grid.set(
-        crate::cell::CellAddr {
-            col: ACTIVE_COL,
-            row: ACTIVE_ROW,
-        },
+        crate::cell::CellAddr::from_host(ACTIVE_COL, ACTIVE_ROW),
         crate::cell::CellValue::Formula {
             expr: "A1+3".to_string(),
             cached: Box::new(crate::cell::CellValue::Number(FORMULA_NUMBER_VALUE)),
         },
     );
     state.grid.set(
-        crate::cell::CellAddr {
-            col: ANCHOR_COL,
-            row: ANCHOR_ROW,
-        },
+        crate::cell::CellAddr::from_host(ANCHOR_COL, ANCHOR_ROW),
         crate::cell::CellValue::Number(RANGE_NUMBER_VALUE),
     );
     state.grid.set(
-        crate::cell::CellAddr {
-            col: ACTIVE_COL,
-            row: ANCHOR_ROW,
-        },
+        crate::cell::CellAddr::from_host(ACTIVE_COL, ANCHOR_ROW),
         crate::cell::CellValue::Text("label".to_string()),
     );
     debug_assert!(matches!(
-        state.grid.get(crate::cell::CellAddr {
-            col: ACTIVE_COL,
-            row: ACTIVE_ROW,
-        }),
+        state
+            .grid
+            .get(crate::cell::CellAddr::from_host(ACTIVE_COL, ACTIVE_ROW)),
         crate::cell::CellValue::Formula { .. }
     ));
     debug_assert_eq!(
         state
             .grid
-            .get(crate::cell::CellAddr {
-                col: ANCHOR_COL,
-                row: ANCHOR_ROW,
-            })
+            .get(crate::cell::CellAddr::from_host(ANCHOR_COL, ANCHOR_ROW))
             .to_string(),
         RANGE_NUMBER_VALUE.to_string()
     );

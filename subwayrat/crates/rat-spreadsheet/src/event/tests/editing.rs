@@ -10,10 +10,10 @@ fn number_commit_updates_grid() {
 
     assert!(!state.edit.editing);
     assert_eq!(
-        *state.grid.get(crate::cell::CellAddr {
-            col: super::COL_A,
-            row: super::ROW_ONE,
-        }),
+        *state.grid.get(crate::cell::CellAddr::from_host(
+            super::COL_A,
+            super::ROW_ONE
+        )),
         crate::cell::CellValue::Number(42.5)
     );
 }
@@ -29,10 +29,10 @@ fn text_commit_updates_grid() {
 
     assert!(!state.edit.editing);
     assert_eq!(
-        *state.grid.get(crate::cell::CellAddr {
-            col: super::COL_A,
-            row: super::ROW_ONE,
-        }),
+        *state.grid.get(crate::cell::CellAddr::from_host(
+            super::COL_A,
+            super::ROW_ONE
+        )),
         crate::cell::CellValue::Text("hello".to_string())
     );
 }
@@ -42,10 +42,7 @@ fn cancel_restores_previous_value() {
     let mut state = super::new_state();
     let mut clip = super::new_clipboard();
     state.grid.set(
-        crate::cell::CellAddr {
-            col: super::COL_A,
-            row: super::ROW_ONE,
-        },
+        crate::cell::CellAddr::from_host(super::COL_A, super::ROW_ONE),
         crate::cell::CellValue::Text("old".to_string()),
     );
 
@@ -55,10 +52,10 @@ fn cancel_restores_previous_value() {
 
     assert!(!state.edit.editing);
     assert_eq!(
-        *state.grid.get(crate::cell::CellAddr {
-            col: super::COL_A,
-            row: super::ROW_ONE,
-        }),
+        *state.grid.get(crate::cell::CellAddr::from_host(
+            super::COL_A,
+            super::ROW_ONE
+        )),
         crate::cell::CellValue::Text("old".to_string())
     );
 }
@@ -68,10 +65,7 @@ fn undo_restores_single_previous_value() {
     let mut state = super::new_state();
     let mut clip = super::new_clipboard();
     state.grid.set(
-        crate::cell::CellAddr {
-            col: super::COL_A,
-            row: super::ROW_ONE,
-        },
+        crate::cell::CellAddr::from_host(super::COL_A, super::ROW_ONE),
         crate::cell::CellValue::Text("old".to_string()),
     );
 
@@ -83,19 +77,19 @@ fn undo_restores_single_previous_value() {
     super::type_text(&mut state, &mut clip, "ew");
     super::dispatch(&mut state, super::super::Action::CommitEdit, &mut clip);
     assert_eq!(
-        *state.grid.get(crate::cell::CellAddr {
-            col: super::COL_A,
-            row: super::ROW_ONE,
-        }),
+        *state.grid.get(crate::cell::CellAddr::from_host(
+            super::COL_A,
+            super::ROW_ONE
+        )),
         crate::cell::CellValue::Text("new".to_string())
     );
 
     super::dispatch(&mut state, super::super::Action::Undo, &mut clip);
     assert_eq!(
-        *state.grid.get(crate::cell::CellAddr {
-            col: super::COL_A,
-            row: super::ROW_ONE,
-        }),
+        *state.grid.get(crate::cell::CellAddr::from_host(
+            super::COL_A,
+            super::ROW_ONE
+        )),
         crate::cell::CellValue::Text("old".to_string())
     );
 }
@@ -119,7 +113,7 @@ fn typing_character_starts_fresh_buffer() {
 fn validation_rejects_text_and_accepts_number() {
     let mut state = super::new_state();
     let mut clip = super::new_clipboard();
-    state.set_column_validator(0, |input| {
+    state.set_column_validator(crate::ColumnIndex::ZERO, |input| {
         if input.parse::<f64>().is_ok() || input.is_empty() {
             Ok(())
         } else {
@@ -139,10 +133,10 @@ fn validation_rejects_text_and_accepts_number() {
 
     assert!(!state.edit.editing);
     assert_eq!(
-        *state.grid.get(crate::cell::CellAddr {
-            col: super::COL_A,
-            row: super::ROW_ONE,
-        }),
+        *state.grid.get(crate::cell::CellAddr::from_host(
+            super::COL_A,
+            super::ROW_ONE
+        )),
         crate::cell::CellValue::Number(42.0)
     );
 }

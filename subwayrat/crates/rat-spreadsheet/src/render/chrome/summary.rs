@@ -2,15 +2,18 @@
 
 const MAX_EXACT_AVERAGE_COUNT: u64 = 4_294_967_295;
 const MAX_FORMULA_SUMMARY_DEPTH: usize = 32;
-const SUMMARY_DIAGNOSTIC_CAPACITY: usize = 2;
+const SUMMARY_DIAGNOSTIC_CAPACITY: usize = 3;
+const DIAGNOSTIC_RANGE_SIZE_OVERFLOW: &str = "selection range size is not representable";
 
 pub(super) fn summarize_range(
     grid: &crate::cell::Grid,
     range: crate::cell::CellRange,
 ) -> super::SelectionStatusSummary {
     let normalized = normalize_range(range);
+    let total_cells = total_cells(normalized);
     let mut summary = super::SelectionStatusSummary {
-        total_cells: total_cells(normalized),
+        total_cells: total_cells.unwrap_or_default(),
+        has_size_overflow: total_cells.is_none(),
         ..super::SelectionStatusSummary::empty()
     };
     debug_assert!(summary.total_cells >= summary.numeric_cells);
@@ -43,56 +46,57 @@ pub(super) fn status_diagnostics(
             message: super::support::DIAGNOSTIC_NON_FINITE_NUMBER,
         });
     }
+    if summary.has_size_overflow {
+        diagnostics.push(super::Diagnostic {
+            code: super::DiagnosticCode::RangeSizeOverflow,
+            message: DIAGNOSTIC_RANGE_SIZE_OVERFLOW,
+        });
+    }
     debug_assert!(diagnostics.len() <= SUMMARY_DIAGNOSTIC_CAPACITY);
     diagnostics
 }
 
 fn normalize_range(range: crate::cell::CellRange) -> crate::cell::CellRange {
-    crate::cell::CellRange {
-        start: crate::cell::CellAddr {
-            col: range.start.col.min(range.end.col),
-            row: range.start.row.min(range.end.row),
-        },
-        end: crate::cell::CellAddr {
-            col: range.start.col.max(range.end.col),
-            row: range.start.row.max(range.end.row),
-        },
-    }
+    crate::cell::CellRange::new(range.start(), range.end())
 }
 
-fn total_cells(range: crate::cell::CellRange) -> u64 {
+fn total_cells(range: crate::cell::CellRange) -> Option<u64> {
     let cols = range
-        .end
-        .col
-        .saturating_sub(range.start.col)
-        .saturating_add(1);
+        .end()
+        .column()
+        .host()
+        .checked_sub(range.start().column().host())?
+        .checked_add(1)?;
     let rows = range
-        .end
-        .row
-        .saturating_sub(range.start.row)
-        .saturating_add(1);
-    u64_from_usize(cols).saturating_mul(u64_from_usize(rows))
+        .end()
+        .row()
+        .host()
+        .checked_sub(range.start().row().host())?
+        .checked_add(1)?;
+    u64::try_from(cols)
+        .ok()?
+        .checked_mul(u64::try_from(rows).ok()?)
 }
 
 fn clamp_range_to_grid(
     grid: &crate::cell::Grid,
     range: crate::cell::CellRange,
 ) -> Option<crate::cell::CellRange> {
-    let max_col = grid.col_count().checked_sub(1)?;
-    let max_row = grid.row_count().checked_sub(1)?;
-    if range.start.col > max_col {
+    let max_col = grid.col_count().host().checked_sub(1)?;
+    let max_row = grid.row_count().host().checked_sub(1)?;
+    if range.start().column().host() > max_col {
         return None;
     }
-    if range.start.row > max_row {
+    if range.start().row().host() > max_row {
         return None;
     }
-    Some(crate::cell::CellRange {
-        start: range.start,
-        end: crate::cell::CellAddr {
-            col: range.end.col.min(max_col),
-            row: range.end.row.min(max_row),
-        },
-    })
+    Some(crate::cell::CellRange::new(
+        range.start(),
+        crate::cell::CellAddr::from_host(
+            range.end().column().host().min(max_col),
+            range.end().row().host().min(max_row),
+        ),
+    ))
 }
 
 fn summarize_cell(value: &crate::cell::CellValue, summary: &mut super::SelectionStatusSummary) {
@@ -166,12 +170,5 @@ fn f64_from_u64(value: u64) -> f64 {
     match u32::try_from(clamped) {
         Ok(converted) => f64::from(converted),
         Err(_) => f64::from(u32::MAX),
-    }
-}
-
-fn u64_from_usize(value: usize) -> u64 {
-    match u64::try_from(value) {
-        Ok(converted) => converted,
-        Err(_) => u64::MAX,
     }
 }

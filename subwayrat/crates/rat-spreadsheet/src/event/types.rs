@@ -56,9 +56,9 @@ pub enum Action {
 #[derive(Debug, Clone, Default)]
 pub struct Clipboard {
     /// Copied cells as (relative_col, relative_row, value).
-    pub(crate) cells: Vec<(usize, usize, crate::cell::CellValue)>,
+    pub(crate) cells: Vec<(crate::ColumnCount, crate::RowCount, crate::cell::CellValue)>,
     /// Width of copied region.
-    pub(crate) width: usize,
+    pub(crate) width: crate::ColumnCount,
     /// Height of copied region.
-    pub(crate) height: usize,
+    pub(crate) height: crate::RowCount,
 }

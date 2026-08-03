@@ -62,11 +62,11 @@ fn test_division_by_zero() {
 fn test_cell_references() {
     let mut grid = MockGrid::new();
     grid.set(
-        crate::cell::CellAddr { col: 0, row: 0 },
+        crate::cell::CellAddr::from_host(0, 0),
         crate::cell::CellValue::Number(5.0),
     );
     grid.set(
-        crate::cell::CellAddr { col: 1, row: 0 },
+        crate::cell::CellAddr::from_host(1, 0),
         crate::cell::CellValue::Number(3.0),
     );
 
@@ -79,15 +79,15 @@ fn test_cell_references() {
 fn test_sum_function() {
     let mut grid = MockGrid::new();
     grid.set(
-        crate::cell::CellAddr { col: 0, row: 0 },
+        crate::cell::CellAddr::from_host(0, 0),
         crate::cell::CellValue::Number(1.0),
     );
     grid.set(
-        crate::cell::CellAddr { col: 0, row: 1 },
+        crate::cell::CellAddr::from_host(0, 1),
         crate::cell::CellValue::Number(2.0),
     );
     grid.set(
-        crate::cell::CellAddr { col: 0, row: 2 },
+        crate::cell::CellAddr::from_host(0, 2),
         crate::cell::CellValue::Number(3.0),
     );
 
@@ -100,15 +100,15 @@ fn test_sum_function() {
 fn test_count_function() {
     let mut grid = MockGrid::new();
     grid.set(
-        crate::cell::CellAddr { col: 0, row: 0 },
+        crate::cell::CellAddr::from_host(0, 0),
         crate::cell::CellValue::Number(1.0),
     );
     grid.set(
-        crate::cell::CellAddr { col: 0, row: 1 },
+        crate::cell::CellAddr::from_host(0, 1),
         crate::cell::CellValue::Empty,
     );
     grid.set(
-        crate::cell::CellAddr { col: 0, row: 2 },
+        crate::cell::CellAddr::from_host(0, 2),
         crate::cell::CellValue::Text("hello".to_string()),
     );
 
@@ -135,13 +135,13 @@ fn test_dependency_graph() {
     let mut graph = DependencyGraph::new();
 
     let expr = parse("B1+C1").unwrap();
-    graph.update_deps(crate::cell::CellAddr { col: 0, row: 0 }, &expr);
+    graph.update_deps(crate::cell::CellAddr::from_host(0, 0), &expr);
 
-    let deps_b1 = graph.get_dependents(crate::cell::CellAddr { col: 1, row: 0 });
-    assert!(deps_b1.contains(&crate::cell::CellAddr { col: 0, row: 0 }));
+    let deps_b1 = graph.get_dependents(crate::cell::CellAddr::from_host(1, 0));
+    assert!(deps_b1.contains(&crate::cell::CellAddr::from_host(0, 0)));
 
-    let deps_c1 = graph.get_dependents(crate::cell::CellAddr { col: 2, row: 0 });
-    assert!(deps_c1.contains(&crate::cell::CellAddr { col: 0, row: 0 }));
+    let deps_c1 = graph.get_dependents(crate::cell::CellAddr::from_host(2, 0));
+    assert!(deps_c1.contains(&crate::cell::CellAddr::from_host(0, 0)));
 }
 
 #[test]
@@ -149,17 +149,17 @@ fn test_recalc_order() {
     let mut graph = DependencyGraph::new();
 
     let expr = parse("B1+C1").unwrap();
-    graph.update_deps(crate::cell::CellAddr { col: 0, row: 0 }, &expr);
+    graph.update_deps(crate::cell::CellAddr::from_host(0, 0), &expr);
 
     let expr = parse("A1*2").unwrap();
-    graph.update_deps(crate::cell::CellAddr { col: 3, row: 0 }, &expr);
+    graph.update_deps(crate::cell::CellAddr::from_host(3, 0), &expr);
 
     let order = graph
-        .get_recalc_order(crate::cell::CellAddr { col: 1, row: 0 })
+        .get_recalc_order(crate::cell::CellAddr::from_host(1, 0))
         .unwrap();
 
-    assert!(order.contains(&crate::cell::CellAddr { col: 0, row: 0 }));
-    assert!(order.contains(&crate::cell::CellAddr { col: 3, row: 0 }));
+    assert!(order.contains(&crate::cell::CellAddr::from_host(0, 0)));
+    assert!(order.contains(&crate::cell::CellAddr::from_host(3, 0)));
 }
 
 #[test]
@@ -167,12 +167,12 @@ fn test_cycle_detection() {
     let mut graph = DependencyGraph::new();
 
     let expr = parse("B1").unwrap();
-    graph.update_deps(crate::cell::CellAddr { col: 0, row: 0 }, &expr);
+    graph.update_deps(crate::cell::CellAddr::from_host(0, 0), &expr);
 
     let expr = parse("A1").unwrap();
-    graph.update_deps(crate::cell::CellAddr { col: 1, row: 0 }, &expr);
+    graph.update_deps(crate::cell::CellAddr::from_host(1, 0), &expr);
 
-    let result = graph.get_recalc_order(crate::cell::CellAddr { col: 0, row: 0 });
+    let result = graph.get_recalc_order(crate::cell::CellAddr::from_host(0, 0));
     assert!(matches!(result, Err(crate::cell::CellError::CycleError)));
 }
 

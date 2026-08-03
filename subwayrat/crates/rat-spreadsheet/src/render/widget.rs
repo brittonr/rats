@@ -66,7 +66,8 @@ impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
             return;
         }
 
-        let row_number_width = super::core::calculate_row_number_width(state.grid.row_count());
+        let row_number_width =
+            super::core::calculate_row_number_width(state.grid.row_count().host());
         let chrome_height = chrome_surface_height(area.height);
         let grid_area = ratatui::layout::Rect {
             x: area.x,
@@ -81,8 +82,8 @@ impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
             height: grid_area.height.saturating_sub(super::core::HEADER_HEIGHT),
         };
 
-        state.scroll.visible_cols = u64::from(cells_area.width);
-        state.scroll.visible_rows = u64::from(cells_area.height);
+        state.scroll.visible_cols = crate::ColumnCount::from_host(usize::from(cells_area.width));
+        state.scroll.visible_rows = crate::RowCount::from_host(usize::from(cells_area.height));
 
         let projection = super::chrome::project(
             state,
@@ -210,6 +211,7 @@ fn diagnostic_code_label(code: super::chrome::DiagnosticCode) -> &'static str {
         super::chrome::DiagnosticCode::InvalidHeaderGeometry => "invalid-header-geometry",
         super::chrome::DiagnosticCode::NonFiniteNumber => "non-finite-number",
         super::chrome::DiagnosticCode::ErrorValue => "error-value",
+        super::chrome::DiagnosticCode::RangeSizeOverflow => "range-size-overflow",
         super::chrome::DiagnosticCode::HeaderTargetOutOfBounds => "header-target-out-of-bounds",
         super::chrome::DiagnosticCode::HeaderResizeTooNarrow => "header-resize-too-narrow",
         super::chrome::DiagnosticCode::UnsupportedHeaderCommand => "unsupported-header-command",

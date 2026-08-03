@@ -47,8 +47,8 @@ pub(super) fn project_header_affordances(
     }
     let column_headers = visible_columns(state, request.width_cells, geometry);
     let row_headers = visible_rows(state, request.viewport_rows);
-    debug_assert!(column_headers.len() <= state.grid.col_count());
-    debug_assert!(row_headers.len() <= state.grid.row_count());
+    debug_assert!(column_headers.len() <= state.grid.col_count().host());
+    debug_assert!(row_headers.len() <= state.grid.row_count().host());
     (column_headers, row_headers)
 }
 
@@ -116,20 +116,20 @@ fn addr_in_grid(
     state: &super::super::model::SpreadsheetState,
     addr: crate::cell::CellAddr,
 ) -> bool {
-    if addr.col >= state.grid.col_count() {
+    if addr.column().host() >= state.grid.col_count().host() {
         return false;
     }
-    addr.row < state.grid.row_count()
+    addr.row().host() < state.grid.row_count().host()
 }
 
 fn range_in_grid(
     state: &super::super::model::SpreadsheetState,
     range: crate::cell::CellRange,
 ) -> bool {
-    if !addr_in_grid(state, range.start) {
+    if !addr_in_grid(state, range.start()) {
         return false;
     }
-    addr_in_grid(state, range.end)
+    addr_in_grid(state, range.end())
 }
 
 fn is_tiny_area(request: super::ProjectionRequest) -> bool {
@@ -161,22 +161,24 @@ fn visible_columns(
     width_cells: u16,
     geometry: super::HeaderGeometry,
 ) -> Vec<super::HeaderAffordance> {
-    let first_col = super::super::core::usize_from_public_count(state.scroll.offset_col);
-    let max_columns = state.grid.col_count().saturating_sub(first_col);
+    let first_col = state.scroll.offset_col.host();
+    let max_columns = state.grid.col_count().host().saturating_sub(first_col);
     let mut remaining_width = width_cells.saturating_sub(geometry.row_number_width_cells);
     let mut headers = Vec::with_capacity(max_columns);
     debug_assert!(remaining_width <= width_cells);
-    for col in first_col..state.grid.col_count() {
+    for col in first_col..state.grid.col_count().host() {
         if remaining_width == 0 {
             break;
         }
-        let width = state.col_width_at(col).min(remaining_width);
+        let width = state
+            .col_width_at(crate::ColumnIndex::from_host(col))
+            .min(remaining_width);
         if width == 0 {
             break;
         }
         headers.push(column_header(state, col));
         remaining_width = remaining_width.saturating_sub(width);
-        debug_assert!(headers.len() <= state.grid.col_count());
+        debug_assert!(headers.len() <= state.grid.col_count().host());
     }
     headers
 }
@@ -186,10 +188,9 @@ fn column_header(
     col: usize,
 ) -> super::HeaderAffordance {
     super::HeaderAffordance {
-        kind: super::HeaderAffordanceKind::Column,
-        index: col,
+        target: super::HeaderTarget::Column(crate::ColumnIndex::from_host(col)),
         label: super::super::core::col_name(col),
-        frozen: u64_from_usize(col) < state.frozen_cols,
+        frozen: col < state.frozen_cols.host(),
     }
 }
 
@@ -197,16 +198,16 @@ fn visible_rows(
     state: &super::super::model::SpreadsheetState,
     viewport_rows: u16,
 ) -> Vec<super::HeaderAffordance> {
-    let first_row = super::super::core::usize_from_public_count(state.scroll.offset_row);
+    let first_row = state.scroll.offset_row.host();
     let visible_rows = usize::from(viewport_rows);
     let last_visible_row = first_row
         .saturating_add(visible_rows)
-        .min(state.grid.row_count());
+        .min(state.grid.row_count().host());
     let mut headers = Vec::with_capacity(last_visible_row.saturating_sub(first_row));
-    debug_assert!(last_visible_row <= state.grid.row_count());
+    debug_assert!(last_visible_row <= state.grid.row_count().host());
     for row in first_row..last_visible_row {
         headers.push(row_header(state, row));
-        debug_assert!(headers.len() <= state.grid.row_count());
+        debug_assert!(headers.len() <= state.grid.row_count().host());
     }
     headers
 }
@@ -216,18 +217,10 @@ fn row_header(
     row: usize,
 ) -> super::HeaderAffordance {
     super::HeaderAffordance {
-        kind: super::HeaderAffordanceKind::Row,
-        index: row,
+        target: super::HeaderTarget::Row(crate::RowIndex::from_host(row)),
         label: row
             .saturating_add(super::super::core::ROW_NUMBER_DISPLAY_OFFSET)
             .to_string(),
-        frozen: u64_from_usize(row) < state.frozen_rows,
-    }
-}
-
-fn u64_from_usize(value: usize) -> u64 {
-    match u64::try_from(value) {
-        Ok(converted) => converted,
-        Err(_) => u64::MAX,
+        frozen: row < state.frozen_rows.host(),
     }
 }

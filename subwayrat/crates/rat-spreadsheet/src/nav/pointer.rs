@@ -33,7 +33,7 @@ pub fn cell_at_pixel(
         },
     )?;
     let col = hit_col(scroll, grid_point.x_cells, col_widths)?;
-    Some(crate::cell::CellAddr { col, row })
+    Some(crate::cell::CellAddr::from_host(col, row))
 }
 
 fn is_header_or_invalid(point: HitTestPoint, geometry: HitTestGeometry) -> bool {
@@ -53,14 +53,12 @@ fn hit_row(scroll: &super::ScrollState, row_scan: RowScan) -> Option<usize> {
     let row_delta = row_scan
         .grid_y_cells
         .checked_div(row_scan.row_height_cells)?;
-    Some(usize_from_public_index(
-        scroll.offset_row.saturating_add(u64::from(row_delta)),
-    ))
+    scroll.offset_row.host().checked_add(usize::from(row_delta))
 }
 
 fn hit_col(scroll: &super::ScrollState, grid_x_cells: u16, col_widths: &[u16]) -> Option<usize> {
     let mut consumed = u16::default();
-    let mut col = usize_from_public_index(scroll.offset_col);
+    let mut col = scroll.offset_col.host();
 
     while consumed < grid_x_cells {
         let width = col_widths.get(col).copied()?;
@@ -77,12 +75,4 @@ fn hit_col(scroll: &super::ScrollState, grid_x_cells: u16, col_widths: &[u16]) -
 struct RowScan {
     grid_y_cells: u16,
     row_height_cells: u16,
-}
-
-fn usize_from_public_index(value: u64) -> usize {
-    let clamped = value.min(u64::from(u16::MAX));
-    match u16::try_from(clamped) {
-        Ok(converted) => usize::from(converted),
-        Err(_) => usize::from(u16::MAX),
-    }
 }

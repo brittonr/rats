@@ -26,24 +26,54 @@ impl HeaderCommand {
     }
 }
 
+/// Nominal row-or-column command target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HeaderTarget {
+    Row(crate::RowIndex),
+    Column(crate::ColumnIndex),
+}
+
+impl HeaderTarget {
+    pub const fn kind(self) -> super::HeaderAffordanceKind {
+        match self {
+            Self::Row(_) => super::HeaderAffordanceKind::Row,
+            Self::Column(_) => super::HeaderAffordanceKind::Column,
+        }
+    }
+}
+
 /// Renderer-neutral request for projecting a row/column header command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeaderCommandRequest {
-    pub kind: super::HeaderAffordanceKind,
-    pub index: u64,
+    pub target: HeaderTarget,
     pub command: HeaderCommand,
     pub allow_destructive: bool,
 }
 
 impl HeaderCommandRequest {
     #[must_use]
-    pub fn new(kind: super::HeaderAffordanceKind, index: u64, command: HeaderCommand) -> Self {
+    pub fn new(target: HeaderTarget, command: HeaderCommand) -> Self {
         Self {
-            kind,
-            index,
+            target,
             command,
             allow_destructive: true,
         }
+    }
+
+    pub fn from_zero_based_u64(
+        kind: super::HeaderAffordanceKind,
+        index: u64,
+        command: HeaderCommand,
+    ) -> Result<Self, crate::CoordinateError> {
+        let target = match kind {
+            super::HeaderAffordanceKind::Row => {
+                HeaderTarget::Row(crate::RowIndex::try_from(index)?)
+            }
+            super::HeaderAffordanceKind::Column => {
+                HeaderTarget::Column(crate::ColumnIndex::try_from(index)?)
+            }
+        };
+        Ok(Self::new(target, command))
     }
 
     #[must_use]
@@ -56,8 +86,7 @@ impl HeaderCommandRequest {
 /// Typed header command intent emitted by projection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeaderCommandIntent {
-    pub kind: super::HeaderAffordanceKind,
-    pub index: u64,
+    pub target: HeaderTarget,
     pub command: HeaderCommand,
 }
 
@@ -72,9 +101,7 @@ pub(super) fn project(
     state: &super::super::model::SpreadsheetState,
     request: HeaderCommandRequest,
 ) -> HeaderCommandProjection {
-    debug_assert!(state.grid.col_count() <= max_public_index());
-    debug_assert!(state.grid.row_count() <= max_public_index());
-    if !header_target_in_grid(state, request.kind, request.index) {
+    if !header_target_in_grid(state, request.target) {
         return rejected(CommandIssue::TargetOutOfBounds);
     }
     if resize_is_too_narrow(request.command) {
@@ -85,8 +112,7 @@ pub(super) fn project(
     }
     HeaderCommandProjection {
         intent: Some(HeaderCommandIntent {
-            kind: request.kind,
-            index: request.index,
+            target: request.target,
             command: request.command,
         }),
         diagnostic: None,
@@ -95,12 +121,11 @@ pub(super) fn project(
 
 fn header_target_in_grid(
     state: &super::super::model::SpreadsheetState,
-    kind: super::HeaderAffordanceKind,
-    index: u64,
+    target: HeaderTarget,
 ) -> bool {
-    match kind {
-        super::HeaderAffordanceKind::Column => index < u64_from_usize(state.grid.col_count()),
-        super::HeaderAffordanceKind::Row => index < u64_from_usize(state.grid.row_count()),
+    match target {
+        HeaderTarget::Column(column) => column.host() < state.grid.col_count().host(),
+        HeaderTarget::Row(row) => row.host() < state.grid.row_count().host(),
     }
 }
 
@@ -119,7 +144,7 @@ fn resize_is_too_narrow(command: HeaderCommand) -> bool {
 
 fn command_is_unsupported(request: HeaderCommandRequest) -> bool {
     if matches!(request.command, HeaderCommand::Resize { .. })
-        && request.kind != super::HeaderAffordanceKind::Column
+        && !matches!(request.target, HeaderTarget::Column(_))
     {
         return true;
     }
@@ -159,15 +184,4 @@ impl CommandIssue {
             Self::Unsupported => DIAGNOSTIC_UNSUPPORTED_HEADER_COMMAND,
         }
     }
-}
-
-fn u64_from_usize(value: usize) -> u64 {
-    match u64::try_from(value) {
-        Ok(converted) => converted,
-        Err(_) => u64::MAX,
-    }
-}
-
-fn max_public_index() -> usize {
-    usize::from(u16::MAX)
 }

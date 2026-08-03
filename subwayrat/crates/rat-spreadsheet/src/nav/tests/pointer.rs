@@ -76,7 +76,7 @@ fn test_mouse_hit_test_grid() {
             &col_widths,
             grid_hit_geometry()
         ),
-        Some(crate::cell::CellAddr { col: 0, row: 0 })
+        Some(crate::cell::CellAddr::from_host(0, 0))
     );
     assert_eq!(
         cell_at_pixel(
@@ -88,10 +88,7 @@ fn test_mouse_hit_test_grid() {
             &col_widths,
             grid_hit_geometry()
         ),
-        Some(crate::cell::CellAddr {
-            col: 1,
-            row: ROW_THREE
-        })
+        Some(crate::cell::CellAddr::from_host(1, ROW_THREE))
     );
 }
 
@@ -121,40 +118,37 @@ fn hit_test_rejects_zero_row_height() {
 #[test]
 fn test_move_end_all_with_content() {
     let mut cursor = CursorState::new();
-    let mut grid = crate::cell::Grid::new(GRID_FIVE, GRID_FIVE);
+    let mut grid = crate::cell::Grid::new(
+        crate::ColumnCount::from_host(GRID_FIVE),
+        crate::RowCount::from_host(GRID_FIVE),
+    );
     grid.set(
-        crate::cell::CellAddr {
-            col: COL_THREE,
-            row: ROW_TWO,
-        },
+        crate::cell::CellAddr::from_host(COL_THREE, ROW_TWO),
         crate::cell::CellValue::Number(42.0),
     );
     grid.set(
-        crate::cell::CellAddr {
-            col: 1,
-            row: ROW_FOUR,
-        },
+        crate::cell::CellAddr::from_host(1, ROW_FOUR),
         crate::cell::CellValue::Text("test".to_string()),
     );
 
     move_end_all(&mut cursor, &grid);
 
-    assert_ne!(cursor.position, crate::cell::CellAddr { col: 0, row: 0 });
+    assert_ne!(cursor.position, crate::cell::CellAddr::from_host(0, 0));
     assert_eq!(
         cursor.position,
-        crate::cell::CellAddr {
-            col: COL_THREE,
-            row: ROW_FOUR,
-        }
+        crate::cell::CellAddr::from_host(COL_THREE, ROW_FOUR)
     );
 }
 
 #[test]
 fn test_move_end_all_empty_grid() {
     let mut cursor = CursorState::new();
-    let grid = crate::cell::Grid::new(0, 0);
+    let grid = crate::cell::Grid::new(
+        crate::ColumnCount::from_host(0),
+        crate::RowCount::from_host(0),
+    );
 
     move_end_all(&mut cursor, &grid);
 
-    assert_eq!(cursor.position, crate::cell::CellAddr { col: 0, row: 0 });
+    assert_eq!(cursor.position, crate::cell::CellAddr::from_host(0, 0));
 }

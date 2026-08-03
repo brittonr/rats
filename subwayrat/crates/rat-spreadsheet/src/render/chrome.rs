@@ -9,7 +9,7 @@ mod summary;
 mod support;
 
 pub use commands::{
-    HeaderCommand, HeaderCommandIntent, HeaderCommandProjection, HeaderCommandRequest,
+    HeaderCommand, HeaderCommandIntent, HeaderCommandProjection, HeaderCommandRequest, HeaderTarget,
 };
 
 const FORMULA_TEXT_PREFIX: &str = "=";
@@ -64,6 +64,7 @@ pub enum DiagnosticCode {
     InvalidHeaderGeometry,
     NonFiniteNumber,
     ErrorValue,
+    RangeSizeOverflow,
     HeaderTargetOutOfBounds,
     HeaderResizeTooNarrow,
     UnsupportedHeaderCommand,
@@ -86,8 +87,7 @@ pub enum HeaderAffordanceKind {
 /// Renderer-neutral row/column header affordance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeaderAffordance {
-    pub kind: HeaderAffordanceKind,
-    pub index: usize,
+    pub target: HeaderTarget,
     pub label: String,
     pub frozen: bool,
 }
@@ -104,6 +104,7 @@ pub struct SelectionStatusSummary {
     pub maximum: Option<f64>,
     pub has_errors: bool,
     pub has_non_finite_numbers: bool,
+    pub has_size_overflow: bool,
 }
 
 impl SelectionStatusSummary {
@@ -119,6 +120,7 @@ impl SelectionStatusSummary {
             maximum: None,
             has_errors: false,
             has_non_finite_numbers: false,
+            has_size_overflow: false,
         }
     }
 }
@@ -163,7 +165,7 @@ pub fn project(state: &super::model::SpreadsheetState, request: ProjectionReques
         selected_range_label: selected_range_label(&selection),
         raw_input_text: raw_input_text(state),
         mode: mode_for_state(state, &selection),
-        active_column_has_validator: state.validators.contains_key(&u64_from_usize(active.col)),
+        active_column_has_validator: state.validators.contains_key(&active.column()),
         status_summary,
         column_headers,
         row_headers,
@@ -176,10 +178,7 @@ fn active_range(
     selection: &crate::nav::Selection,
 ) -> crate::cell::CellRange {
     match selection {
-        crate::nav::Selection::None => crate::cell::CellRange {
-            start: active,
-            end: active,
-        },
+        crate::nav::Selection::None => crate::cell::CellRange::new(active, active),
         crate::nav::Selection::Range(range) => *range,
     }
 }
@@ -192,10 +191,10 @@ fn selected_range_label(selection: &crate::nav::Selection) -> Option<String> {
 }
 
 fn range_label(range: crate::cell::CellRange) -> String {
-    if range.start == range.end {
-        range.start.to_string()
+    if range.start() == range.end() {
+        range.start().to_string()
     } else {
-        format!("{}{}{}", range.start, RANGE_LABEL_SEPARATOR, range.end)
+        format!("{}{}{}", range.start(), RANGE_LABEL_SEPARATOR, range.end())
     }
 }
 
@@ -231,12 +230,5 @@ fn status_invariants_hold(summary: &SelectionStatusSummary) -> bool {
     if summary.numeric_cells > summary.non_empty_cells {
         return false;
     }
-    summary.non_empty_cells <= summary.total_cells
-}
-
-fn u64_from_usize(value: usize) -> u64 {
-    match u64::try_from(value) {
-        Ok(converted) => converted,
-        Err(_) => u64::MAX,
-    }
+    summary.has_size_overflow || summary.non_empty_cells <= summary.total_cells
 }

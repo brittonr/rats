@@ -18,7 +18,8 @@ const ROW_THREE: usize = 2;
 const ROW_FOUR: usize = 3;
 
 fn new_state() -> crate::render::SpreadsheetState {
-    crate::render::SpreadsheetState::new(GRID_COLS, GRID_ROWS)
+    crate::render::SpreadsheetState::from_zero_based_u64(GRID_COLS, GRID_ROWS)
+        .expect("test dimensions")
 }
 
 fn new_clipboard() -> super::Clipboard {

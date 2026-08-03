@@ -19,8 +19,8 @@ const TEST_GRID_COLS: u64 = 5;
 const TEST_GRID_ROWS: u64 = 5;
 const TOO_SMALL_COLUMN_WIDTH: u16 = 1;
 const VALID_COLUMN_WIDTH: u16 = 12;
-const TEST_COLUMN: u64 = 2;
-const TEST_INVALID_COLUMN: u64 = u64::MAX;
+const TEST_COLUMN: usize = 2;
+const TEST_INVALID_COLUMN: usize = usize::MAX;
 const CHROME_BUFFER_WIDTH: u16 = 72;
 const CHROME_BUFFER_HEIGHT: u16 = 6;
 const TINY_BUFFER_HEIGHT: u16 = 3;
@@ -102,29 +102,29 @@ fn test_truncate_text() {
 
 #[test]
 fn test_is_in_range() {
-    let range = crate::cell::CellRange {
-        start: crate::cell::CellAddr { col: 1, row: 1 },
-        end: crate::cell::CellAddr { col: 3, row: 3 },
-    };
+    let range = crate::cell::CellRange::new(
+        crate::cell::CellAddr::from_host(1, 1),
+        crate::cell::CellAddr::from_host(3, 3),
+    );
 
     assert!(super::core::is_in_range(
-        crate::cell::CellAddr { col: 2, row: 2 },
+        crate::cell::CellAddr::from_host(2, 2),
         range
     ));
     assert!(super::core::is_in_range(
-        crate::cell::CellAddr { col: 1, row: 1 },
+        crate::cell::CellAddr::from_host(1, 1),
         range
     ));
     assert!(super::core::is_in_range(
-        crate::cell::CellAddr { col: 3, row: 3 },
+        crate::cell::CellAddr::from_host(3, 3),
         range
     ));
     assert!(!super::core::is_in_range(
-        crate::cell::CellAddr { col: 0, row: 0 },
+        crate::cell::CellAddr::from_host(0, 0),
         range
     ));
     assert!(!super::core::is_in_range(
-        crate::cell::CellAddr { col: 4, row: 4 },
+        crate::cell::CellAddr::from_host(4, 4),
         range
     ));
 }
@@ -159,21 +159,34 @@ fn test_calculate_row_number_width() {
 
 #[test]
 fn column_width_api_clamps_valid_widths() {
-    let mut state = super::model::SpreadsheetState::new(TEST_GRID_COLS, TEST_GRID_ROWS);
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(TEST_GRID_COLS, TEST_GRID_ROWS)
+            .expect("test dimensions");
 
-    state.set_col_width(TEST_COLUMN, VALID_COLUMN_WIDTH);
+    state.set_col_width(
+        crate::ColumnIndex::from_host(TEST_COLUMN),
+        VALID_COLUMN_WIDTH,
+    );
 
-    assert_eq!(state.col_width(TEST_COLUMN), VALID_COLUMN_WIDTH);
+    assert_eq!(
+        state.col_width(crate::ColumnIndex::from_host(TEST_COLUMN)),
+        VALID_COLUMN_WIDTH
+    );
 }
 
 #[test]
 fn column_width_api_rejects_unrepresentable_columns() {
-    let mut state = super::model::SpreadsheetState::new(TEST_GRID_COLS, TEST_GRID_ROWS);
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(TEST_GRID_COLS, TEST_GRID_ROWS)
+            .expect("test dimensions");
 
-    state.set_col_width(TEST_INVALID_COLUMN, VALID_COLUMN_WIDTH);
+    state.set_col_width(
+        crate::ColumnIndex::from_host(TEST_INVALID_COLUMN),
+        VALID_COLUMN_WIDTH,
+    );
 
     assert_eq!(
-        state.col_width(TEST_INVALID_COLUMN),
+        state.col_width(crate::ColumnIndex::from_host(TEST_INVALID_COLUMN)),
         super::core::DEFAULT_COLUMN_WIDTH
     );
 }
@@ -234,50 +247,44 @@ fn widget_omits_chrome_when_height_is_tiny() {
 
 #[test]
 fn column_width_api_clamps_too_small_widths() {
-    let mut state = super::model::SpreadsheetState::new(TEST_GRID_COLS, TEST_GRID_ROWS);
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(TEST_GRID_COLS, TEST_GRID_ROWS)
+            .expect("test dimensions");
 
-    state.set_col_width(TEST_COLUMN, TOO_SMALL_COLUMN_WIDTH);
+    state.set_col_width(
+        crate::ColumnIndex::from_host(TEST_COLUMN),
+        TOO_SMALL_COLUMN_WIDTH,
+    );
 
-    assert_eq!(state.col_width(TEST_COLUMN), super::core::MIN_COLUMN_WIDTH);
+    assert_eq!(
+        state.col_width(crate::ColumnIndex::from_host(TEST_COLUMN)),
+        super::core::MIN_COLUMN_WIDTH
+    );
 }
 
 fn sheet_state_with_chrome_data() -> super::model::SpreadsheetState {
-    let mut state = super::model::SpreadsheetState::new(TEST_GRID_COLS, TEST_GRID_ROWS);
-    state.cursor.position = crate::cell::CellAddr {
-        col: CHROME_ACTIVE_COL,
-        row: CHROME_ACTIVE_ROW,
-    };
-    state.cursor.anchor = Some(crate::cell::CellAddr {
-        col: CHROME_ANCHOR_COL,
-        row: CHROME_ACTIVE_ROW,
-    });
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(TEST_GRID_COLS, TEST_GRID_ROWS)
+            .expect("test dimensions");
+    state.cursor.position = crate::cell::CellAddr::from_host(CHROME_ACTIVE_COL, CHROME_ACTIVE_ROW);
+    state.cursor.anchor = Some(crate::cell::CellAddr::from_host(
+        CHROME_ANCHOR_COL,
+        CHROME_ACTIVE_ROW,
+    ));
     state.grid.set(
-        crate::cell::CellAddr {
-            col: CHROME_ACTIVE_COL,
-            row: CHROME_ACTIVE_ROW,
-        },
+        crate::cell::CellAddr::from_host(CHROME_ACTIVE_COL, CHROME_ACTIVE_ROW),
         crate::cell::CellValue::Formula {
             expr: "A1+3".to_string(),
             cached: Box::new(crate::cell::CellValue::Number(CHROME_FORMULA_VALUE)),
         },
     );
     state.grid.set(
-        crate::cell::CellAddr {
-            col: CHROME_ANCHOR_COL,
-            row: CHROME_ACTIVE_ROW,
-        },
+        crate::cell::CellAddr::from_host(CHROME_ANCHOR_COL, CHROME_ACTIVE_ROW),
         crate::cell::CellValue::Number(CHROME_RANGE_VALUE),
     );
-    debug_assert_eq!(state.grid.col_count(), usize_from_u64(TEST_GRID_COLS));
-    debug_assert_eq!(state.grid.row_count(), usize_from_u64(TEST_GRID_ROWS));
+    debug_assert_eq!(state.grid.col_count().to_u64(), Ok(TEST_GRID_COLS));
+    debug_assert_eq!(state.grid.row_count().to_u64(), Ok(TEST_GRID_ROWS));
     state
-}
-
-fn usize_from_u64(value: u64) -> usize {
-    match usize::try_from(value) {
-        Ok(converted) => converted,
-        Err(_) => usize::MAX,
-    }
 }
 
 fn buffer_line(buffer: &ratatui::buffer::Buffer, area: ratatui::layout::Rect, row: u16) -> String {

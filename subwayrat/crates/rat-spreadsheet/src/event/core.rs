@@ -10,7 +10,6 @@ pub fn handle_action(
     clipboard: &mut super::types::Clipboard,
 ) -> bool {
     debug_assert!(state.edit.cursor_pos <= state.edit.buffer.len());
-    debug_assert_eq!(state.edit.buffer.is_empty(), state.edit.buffer.len() == 0);
     match action {
         super::types::Action::MoveUp
         | super::types::Action::MoveDown
@@ -130,7 +129,7 @@ pub(super) fn commit_edit(state: &mut crate::render::SpreadsheetState) {
     let input = state.edit.commit_buffer();
     debug_assert!(!state.edit.editing);
     debug_assert!(state.edit.buffer.is_empty());
-    if state.validate_input(addr.col, &input).is_err() {
+    if state.validate_input(addr.column(), &input).is_err() {
         state.edit.start_edit(input);
         return;
     }

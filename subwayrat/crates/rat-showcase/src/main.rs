@@ -720,6 +720,12 @@ fn terminal_ide_task_output() -> Vec<String> {
 
 // ── App state ────────────────────────────────────────────────────────────────
 
+fn set_sheet_cell(state: &mut SpreadsheetState, column: u64, row: u64, value: CellValue) {
+    if let Ok(address) = CellAddr::from_zero_based_u64(column, row) {
+        state.grid.set(address, value);
+    }
+}
+
 struct App {
     tab_bar: TabBar,
     theme: WidgetTheme,
@@ -891,14 +897,13 @@ impl App {
         );
 
         // Spreadsheet with sample data
-        let mut sheet_state = SpreadsheetState::new(8, 20);
+        let mut sheet_state =
+            SpreadsheetState::from_zero_based_u64(8, 20).expect("test dimensions");
         let headers = ["Item", "Category", "Q1", "Q2", "Q3", "Q4", "Total", "Avg"];
-        for (col, h) in headers.iter().enumerate() {
-            sheet_state
-                .grid
-                .set(CellAddr { col, row: 0 }, CellValue::Text(h.to_string()));
+        for (col, h) in (0_u64..).zip(headers.iter()) {
+            set_sheet_cell(&mut sheet_state, col, 0, CellValue::Text(h.to_string()));
         }
-        const SHEET_DISPLAY_ROW_OFFSET: usize = 1;
+        const SHEET_DISPLAY_ROW_OFFSET: u64 = 1;
         const SHEET_QUARTER_VALUE_COUNT: f64 = 4.0;
         let sample = [
             ("Widget A", "Hardware", 120.0, 135.0, 142.0, 158.0),
@@ -907,47 +912,47 @@ impl App {
             ("Service Y", "Software", 150.0, 148.0, 155.0, 162.0),
             ("Part C", "Hardware", 45.0, 50.0, 48.0, 52.0),
         ];
-        for (r, (name, cat, q1, q2, q3, q4)) in sample.iter().enumerate() {
+        for (r, (name, cat, q1, q2, q3, q4)) in (0_u64..).zip(sample.iter()) {
             let row = r.saturating_add(SHEET_DISPLAY_ROW_OFFSET);
             let sheet_row_label = row.saturating_add(SHEET_DISPLAY_ROW_OFFSET);
-            sheet_state
-                .grid
-                .set(CellAddr { col: 0, row }, CellValue::Text(name.to_string()));
-            sheet_state
-                .grid
-                .set(CellAddr { col: 1, row }, CellValue::Text(cat.to_string()));
-            sheet_state
-                .grid
-                .set(CellAddr { col: 2, row }, CellValue::Number(*q1));
-            sheet_state
-                .grid
-                .set(CellAddr { col: 3, row }, CellValue::Number(*q2));
-            sheet_state
-                .grid
-                .set(CellAddr { col: 4, row }, CellValue::Number(*q3));
-            sheet_state
-                .grid
-                .set(CellAddr { col: 5, row }, CellValue::Number(*q4));
+            set_sheet_cell(&mut sheet_state, 0, row, CellValue::Text(name.to_string()));
+            set_sheet_cell(&mut sheet_state, 1, row, CellValue::Text(cat.to_string()));
+            set_sheet_cell(&mut sheet_state, 2, row, CellValue::Number(*q1));
+            set_sheet_cell(&mut sheet_state, 3, row, CellValue::Number(*q2));
+            set_sheet_cell(&mut sheet_state, 4, row, CellValue::Number(*q3));
+            set_sheet_cell(&mut sheet_state, 5, row, CellValue::Number(*q4));
             let total = q1 + q2 + q3 + q4;
             let average = total / SHEET_QUARTER_VALUE_COUNT;
-            sheet_state.grid.set(
-                CellAddr { col: 6, row },
+            set_sheet_cell(
+                &mut sheet_state,
+                6,
+                row,
                 CellValue::Formula {
-                    expr: format!("C{sheet_row_label}+D{sheet_row_label}+E{sheet_row_label}+F{sheet_row_label}"),
+                    expr: format!(
+                        "C{sheet_row_label}+D{sheet_row_label}+E{sheet_row_label}+F{sheet_row_label}"
+                    ),
                     cached: Box::new(CellValue::Number(total)),
                 },
             );
-            sheet_state.grid.set(
-                CellAddr { col: 7, row },
+            set_sheet_cell(
+                &mut sheet_state,
+                7,
+                row,
                 CellValue::Formula {
                     expr: format!("G{sheet_row_label}/{SHEET_QUARTER_VALUE_COUNT}"),
                     cached: Box::new(CellValue::Number(average)),
                 },
             );
         }
-        sheet_state.set_col_width(0, 12);
-        sheet_state.set_col_width(1, 10);
-        sheet_state.frozen_rows = 1;
+        if let Ok(column) = rat_spreadsheet::ColumnIndex::try_from(0_u64) {
+            sheet_state.set_col_width(column, 12);
+        }
+        if let Ok(column) = rat_spreadsheet::ColumnIndex::try_from(1_u64) {
+            sheet_state.set_col_width(column, 10);
+        }
+        if let Ok(rows) = rat_spreadsheet::RowCount::try_from(1_u64) {
+            sheet_state.frozen_rows = rows;
+        }
         let sheet_clip = SheetClipboard::default();
 
         let text_input = TextInput::new()
@@ -2275,13 +2280,12 @@ fn draw_sheet_tab(frame: &mut Frame, area: Rect, app: &mut App) {
 
     // Info line
     let pos = app.sheet_state.cursor.position;
-    let col_letter = (b'A' + pos.col as u8) as char;
     let editing = if app.sheet_state.edit.editing {
         format!(" editing: {} ", app.sheet_state.edit.buffer)
     } else {
         String::new()
     };
-    let info_text = format!(" Cell {col_letter}{} {editing}", pos.row + 1);
+    let info_text = format!(" Cell {pos} {editing}");
     let info_line = Paragraph::new(Line::from(Span::styled(
         info_text,
         Style::default().fg(Color::Rgb(100, 100, 100)),

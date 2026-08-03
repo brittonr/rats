@@ -34,15 +34,8 @@ pub fn from_org_table(text: &str) -> Result<Grid, ParseError> {
         // Parse data row
         let cells: Vec<CellValue> = trimmed
             .split('|')
-            .filter(|s| !s.is_empty() || false) // split produces empty first/last from leading/trailing |
-            .collect::<Vec<_>>()
-            .into_iter()
-            .skip(0) // skip empty from leading |
-            .filter(|s| {
-                // The split('|') on "| a | b |" gives ["", " a ", " b ", ""]
-                // We want the middle parts
-                true
-            })
+            // Leading/trailing separators produce empty edge segments.
+            .filter(|segment| !segment.is_empty())
             .map(|s| {
                 let t = s.trim();
                 if t.is_empty() {
@@ -63,16 +56,22 @@ pub fn from_org_table(text: &str) -> Result<Grid, ParseError> {
     }
 
     if rows.is_empty() {
-        return Ok(Grid::new(0, 0));
+        return Ok(Grid::new(
+            crate::ColumnCount::from_host(0),
+            crate::RowCount::from_host(0),
+        ));
     }
 
     let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
     let num_rows = rows.len();
-    let mut grid = Grid::new(max_cols, num_rows);
+    let mut grid = Grid::new(
+        crate::ColumnCount::from_host(max_cols),
+        crate::RowCount::from_host(num_rows),
+    );
 
     for (ri, row) in rows.iter().enumerate() {
         for (ci, cell) in row.iter().enumerate() {
-            grid.set(CellAddr { col: ci, row: ri }, cell.clone());
+            grid.set(CellAddr::from_host(ci, ri), cell.clone());
         }
     }
 
@@ -101,8 +100,8 @@ fn is_separator_row(line: &str) -> bool {
 /// Columns are padded to equal width. Numbers are right-aligned. A separator
 /// row is inserted after the first row (header).
 pub fn to_org_table(grid: &Grid) -> String {
-    let rows = grid.row_count();
-    let cols = grid.col_count();
+    let rows = grid.row_count().host();
+    let cols = grid.col_count().host();
     if rows == 0 || cols == 0 {
         return String::new();
     }
@@ -112,7 +111,7 @@ pub fn to_org_table(grid: &Grid) -> String {
     let mut is_numeric_col = vec![true; cols];
     for r in 0..rows {
         for c in 0..cols {
-            let cell = grid.get(CellAddr { col: c, row: r });
+            let cell = grid.get(CellAddr::from_host(c, r));
             let text = cell.to_string();
             col_widths[c] = col_widths[c].max(text.len());
             if !matches!(cell, CellValue::Number(_) | CellValue::Empty) {
@@ -125,7 +124,7 @@ pub fn to_org_table(grid: &Grid) -> String {
     for r in 0..rows {
         let mut parts = Vec::new();
         for c in 0..cols {
-            let cell = grid.get(CellAddr { col: c, row: r });
+            let cell = grid.get(CellAddr::from_host(c, r));
             let text = cell.to_string();
             let w = col_widths[c];
             let padded = if is_numeric_col[c] {
@@ -176,7 +175,7 @@ pub fn translate_formula(org_formula: &str, current_row: usize) -> String {
 
     // Handle @R$C cell references
     let re_cell = |s: &str| -> String {
-        let mut out = s.to_string();
+        let out = s.to_string();
         // Simple pattern: @N$M → column_letter(M)N
         let mut i = 0;
         let chars: Vec<char> = out.chars().collect();
@@ -252,21 +251,20 @@ mod tests {
     fn parse_simple_table() {
         let input = "| Name | Age |\n|------+-----|\n| Alice | 30 |\n| Bob | 25 |";
         let grid = from_org_table(input).unwrap();
-        assert_eq!(grid.row_count(), 3);
-        assert_eq!(grid.col_count(), 2);
-        assert_eq!(grid.get(CellAddr { col: 0, row: 0 }).to_string(), "Name");
-        assert_eq!(grid.get(CellAddr { col: 1, row: 2 }).to_string(), "25");
+        assert_eq!(grid.row_count().host(), 3);
+        assert_eq!(grid.col_count().host(), 2);
+        assert_eq!(grid.get(CellAddr::from_host(0, 0)).to_string(), "Name");
+        assert_eq!(grid.get(CellAddr::from_host(1, 2)).to_string(), "25");
     }
 
     #[test]
     fn parse_numeric_detection() {
         let input = "| x |\n| 42 |\n| 3.14 |";
         let grid = from_org_table(input).unwrap();
+        assert!(matches!(grid.get(CellAddr::from_host(0, 1 )), CellValue::Number(n) if *n == 42.0));
+        let expected = 314_f64 / 100_f64;
         assert!(
-            matches!(grid.get(CellAddr { col: 0, row: 1 }), CellValue::Number(n) if *n == 42.0)
-        );
-        assert!(
-            matches!(grid.get(CellAddr { col: 0, row: 2 }), CellValue::Number(n) if (*n - 3.14).abs() < 0.001)
+            matches!(grid.get(CellAddr::from_host(0, 2 )), CellValue::Number(n) if (*n - expected).abs() < 0.001)
         );
     }
 
@@ -274,9 +272,9 @@ mod tests {
     fn parse_empty_cells() {
         let input = "| a |  | c |";
         let grid = from_org_table(input).unwrap();
-        assert_eq!(grid.col_count(), 3);
+        assert_eq!(grid.col_count().host(), 3);
         assert!(matches!(
-            grid.get(CellAddr { col: 1, row: 0 }),
+            grid.get(CellAddr::from_host(1, 0)),
             CellValue::Empty
         ));
     }
@@ -288,11 +286,11 @@ mod tests {
         let output = to_org_table(&grid);
         // Re-parse the output
         let grid2 = from_org_table(&output).unwrap();
-        assert_eq!(grid2.row_count(), grid.row_count());
-        assert_eq!(grid2.col_count(), grid.col_count());
-        for r in 0..grid.row_count() {
-            for c in 0..grid.col_count() {
-                let addr = CellAddr { col: c, row: r };
+        assert_eq!(grid2.row_count().host(), grid.row_count().host());
+        assert_eq!(grid2.col_count().host(), grid.col_count().host());
+        for r in 0..grid.row_count().host() {
+            for c in 0..grid.col_count().host() {
+                let addr = CellAddr::from_host(c, r);
                 assert_eq!(grid.get(addr).to_string(), grid2.get(addr).to_string());
             }
         }
@@ -300,7 +298,10 @@ mod tests {
 
     #[test]
     fn empty_grid_serializes_empty() {
-        let grid = Grid::new(0, 0);
+        let grid = Grid::new(
+            crate::ColumnCount::from_host(0),
+            crate::RowCount::from_host(0),
+        );
         assert_eq!(to_org_table(&grid), "");
     }
 

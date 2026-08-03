@@ -43,12 +43,11 @@ pub(super) fn col_name(col: usize) -> String {
 }
 
 fn uppercase_ascii_letter(offset: usize) -> char {
-    let base_codepoint = u32::from(COLUMN_A);
-    let letter_delta = match u32::try_from(offset) {
-        Ok(converted) => converted,
-        Err(_) => u32::default(),
-    };
-    char::from_u32(base_codepoint.saturating_add(letter_delta)).unwrap_or(COLUMN_A)
+    const LETTERS: &[u8; ALPHABET_SIZE] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    match LETTERS.get(offset) {
+        Some(letter) => char::from(*letter),
+        None => COLUMN_A,
+    }
 }
 
 pub(super) fn calculate_row_number_width(row_count: usize) -> u16 {
@@ -100,37 +99,12 @@ pub(super) fn right_aligned_start(span: HorizontalSpan) -> u16 {
     )
 }
 
-pub(super) fn usize_from_public_count(value: u64) -> usize {
-    let clamped = value.min(u64::from(u16::MAX));
-    match u16::try_from(clamped) {
-        Ok(converted) => usize::from(converted),
-        Err(_) => usize::from(u16::MAX),
-    }
-}
-
-pub(super) fn usize_from_public_index(value: u64) -> Option<usize> {
-    if value > u64::from(u16::MAX) {
-        return None;
-    }
-    match u16::try_from(value) {
-        Ok(converted) => Some(usize::from(converted)),
-        Err(_) => None,
-    }
-}
-
 pub(super) fn u16_from_usize(value: usize) -> u16 {
-    let clamped = value.min(usize::from(u16::MAX));
-    match u16::try_from(clamped) {
-        Ok(converted) => converted,
-        Err(_) => u16::MAX,
-    }
+    let clipped = value.min(usize::from(u16::MAX));
+    let bytes = clipped.to_le_bytes();
+    u16::from_le_bytes([bytes[0], bytes[1]])
 }
 
 pub(super) fn is_in_range(addr: crate::cell::CellAddr, range: crate::cell::CellRange) -> bool {
-    let min_col = range.start.col.min(range.end.col);
-    let max_col = range.start.col.max(range.end.col);
-    let min_row = range.start.row.min(range.end.row);
-    let max_row = range.start.row.max(range.end.row);
-
-    addr.col >= min_col && addr.col <= max_col && addr.row >= min_row && addr.row <= max_row
+    range.contains(addr)
 }

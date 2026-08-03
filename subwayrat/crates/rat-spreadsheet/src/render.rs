@@ -15,8 +15,8 @@ mod widget;
 
 pub use chrome::{
     Diagnostic, DiagnosticCode, HeaderAffordance, HeaderAffordanceKind, HeaderCommand,
-    HeaderCommandIntent, HeaderCommandProjection, HeaderCommandRequest, HeaderGeometry, Mode,
-    Projection, ProjectionRequest, SelectionStatusSummary,
+    HeaderCommandIntent, HeaderCommandProjection, HeaderCommandRequest, HeaderGeometry,
+    HeaderTarget, Mode, Projection, ProjectionRequest, SelectionStatusSummary,
 };
 pub use model::SpreadsheetState;
 pub use theme::SpreadsheetStyle;

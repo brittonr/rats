@@ -11,10 +11,10 @@ impl<'a> super::widget::Spreadsheet<'a> {
         let header_y = area.y;
         let mut x = area.x.saturating_add(row_number_width);
         let max_x = area.x.saturating_add(area.width);
-        let first_col = super::core::usize_from_public_count(state.scroll.offset_col);
+        let first_col = state.scroll.offset_col.host();
 
-        for col in first_col..state.grid.col_count() {
-            let col_width = state.col_width_at(col);
+        for col in first_col..state.grid.col_count().host() {
+            let col_width = state.col_width_at(crate::ColumnIndex::from_host(col));
             if x >= max_x {
                 break;
             }
@@ -72,10 +72,11 @@ impl<'a> super::widget::Spreadsheet<'a> {
         header_height: u16,
     ) {
         let max_y = area.y.saturating_add(area.height);
-        let row_number_width = super::core::calculate_row_number_width(state.grid.row_count());
-        let first_row = super::core::usize_from_public_count(state.scroll.offset_row);
+        let row_number_width =
+            super::core::calculate_row_number_width(state.grid.row_count().host());
+        let first_row = state.scroll.offset_row.host();
 
-        for row in first_row..state.grid.row_count() {
+        for row in first_row..state.grid.row_count().host() {
             let y = area
                 .y
                 .saturating_add(header_height)

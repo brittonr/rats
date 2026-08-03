@@ -9,12 +9,11 @@ mod pointer;
 
 pub use pointer::{HitTestGeometry, HitTestPoint, cell_at_pixel};
 
-const DEFAULT_VISIBLE_COLS: u64 = 10;
-const DEFAULT_VISIBLE_ROWS: u64 = 20;
+const DEFAULT_VISIBLE_COLS: usize = 10;
+const DEFAULT_VISIBLE_ROWS: usize = 20;
 const FIRST_INDEX: usize = 0;
-const FIRST_INDEX_U64: u64 = 0;
 const FIRST_INDEX_STEP: usize = 1;
-const HIT_TEST_ROW_OFFSET: u64 = 1;
+const HIT_TEST_ROW_OFFSET: usize = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CursorState {
@@ -25,10 +24,7 @@ pub struct CursorState {
 impl CursorState {
     pub fn new() -> Self {
         Self {
-            position: crate::cell::CellAddr {
-                col: FIRST_INDEX,
-                row: FIRST_INDEX,
-            },
+            position: crate::cell::CellAddr::from_host(FIRST_INDEX, FIRST_INDEX),
             anchor: None,
         }
     }
@@ -49,15 +45,15 @@ pub enum Selection {
 impl Selection {
     pub fn selected_range(cursor: &CursorState) -> Selection {
         if let Some(anchor) = cursor.anchor {
-            let start = crate::cell::CellAddr {
-                col: anchor.col.min(cursor.position.col),
-                row: anchor.row.min(cursor.position.row),
-            };
-            let end = crate::cell::CellAddr {
-                col: anchor.col.max(cursor.position.col),
-                row: anchor.row.max(cursor.position.row),
-            };
-            Selection::Range(crate::cell::CellRange { start, end })
+            let start = crate::cell::CellAddr::from_host(
+                anchor.column().host().min(cursor.position.column().host()),
+                anchor.row().host().min(cursor.position.row().host()),
+            );
+            let end = crate::cell::CellAddr::from_host(
+                anchor.column().host().max(cursor.position.column().host()),
+                anchor.row().host().max(cursor.position.row().host()),
+            );
+            Selection::Range(crate::cell::CellRange::new(start, end))
         } else {
             Selection::None
         }
@@ -66,35 +62,33 @@ impl Selection {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScrollState {
-    pub offset_col: u64,
-    pub offset_row: u64,
-    pub visible_cols: u64,
-    pub visible_rows: u64,
+    pub offset_col: crate::ColumnIndex,
+    pub offset_row: crate::RowIndex,
+    pub visible_cols: crate::ColumnCount,
+    pub visible_rows: crate::RowCount,
 }
 
 impl ScrollState {
     pub fn new() -> Self {
         Self {
-            offset_col: FIRST_INDEX_U64,
-            offset_row: FIRST_INDEX_U64,
-            visible_cols: DEFAULT_VISIBLE_COLS,
-            visible_rows: DEFAULT_VISIBLE_ROWS,
+            offset_col: crate::ColumnIndex::ZERO,
+            offset_row: crate::RowIndex::ZERO,
+            visible_cols: crate::ColumnCount::from_host(DEFAULT_VISIBLE_COLS),
+            visible_rows: crate::RowCount::from_host(DEFAULT_VISIBLE_ROWS),
         }
     }
 
     pub fn ensure_visible(&mut self, addr: crate::cell::CellAddr) {
-        let addr_col = public_index_from_usize(addr.col);
-        let addr_row = public_index_from_usize(addr.row);
-        self.offset_col = ensure_axis_visible(AxisVisibility {
-            offset: self.offset_col,
-            visible: self.visible_cols,
-            target: addr_col,
-        });
-        self.offset_row = ensure_axis_visible(AxisVisibility {
-            offset: self.offset_row,
-            visible: self.visible_rows,
-            target: addr_row,
-        });
+        self.offset_col = crate::ColumnIndex::from_host(ensure_axis_visible(AxisVisibility {
+            offset: self.offset_col.host(),
+            visible: self.visible_cols.host(),
+            target: addr.column().host(),
+        }));
+        self.offset_row = crate::RowIndex::from_host(ensure_axis_visible(AxisVisibility {
+            offset: self.offset_row.host(),
+            visible: self.visible_rows.host(),
+            target: addr.row().host(),
+        }));
     }
 }
 
@@ -105,45 +99,67 @@ impl Default for ScrollState {
 }
 
 pub fn move_up(cursor: &mut CursorState, _grid: &crate::cell::Grid) {
-    cursor.position.row = cursor.position.row.saturating_sub(FIRST_INDEX_STEP);
+    let row = cursor
+        .position
+        .row()
+        .host()
+        .saturating_sub(FIRST_INDEX_STEP);
+    cursor.position = cursor.position.with_row(crate::RowIndex::from_host(row));
 }
 
 pub fn move_down(cursor: &mut CursorState, grid: &crate::cell::Grid) {
-    let max_row = last_index(grid.row_count());
-    cursor.position.row = cursor.position.row.saturating_add(1).min(max_row);
+    let max_row = last_index(grid.row_count().host());
+    let row = cursor.position.row().host().saturating_add(1).min(max_row);
+    cursor.position = cursor.position.with_row(crate::RowIndex::from_host(row));
 }
 
 pub fn move_left(cursor: &mut CursorState, _grid: &crate::cell::Grid) {
-    cursor.position.col = cursor.position.col.saturating_sub(FIRST_INDEX_STEP);
+    let column = cursor
+        .position
+        .column()
+        .host()
+        .saturating_sub(FIRST_INDEX_STEP);
+    cursor.position = cursor
+        .position
+        .with_column(crate::ColumnIndex::from_host(column));
 }
 
 pub fn move_right(cursor: &mut CursorState, grid: &crate::cell::Grid) {
-    let max_col = last_index(grid.col_count());
-    cursor.position.col = cursor.position.col.saturating_add(1).min(max_col);
+    let max_col = last_index(grid.col_count().host());
+    let column = cursor
+        .position
+        .column()
+        .host()
+        .saturating_add(1)
+        .min(max_col);
+    cursor.position = cursor
+        .position
+        .with_column(crate::ColumnIndex::from_host(column));
 }
 
 pub fn move_home(cursor: &mut CursorState, _grid: &crate::cell::Grid) {
-    cursor.position.col = FIRST_INDEX;
+    cursor.position = cursor.position.with_column(crate::ColumnIndex::ZERO);
 }
 
 pub fn move_end(cursor: &mut CursorState, grid: &crate::cell::Grid) {
-    cursor.position.col = last_index(grid.col_count());
+    cursor.position = cursor
+        .position
+        .with_column(crate::ColumnIndex::from_host(last_index(
+            grid.col_count().host(),
+        )));
 }
 
 pub fn move_home_all(cursor: &mut CursorState, _grid: &crate::cell::Grid) {
-    cursor.position = crate::cell::CellAddr {
-        col: FIRST_INDEX,
-        row: FIRST_INDEX,
-    };
+    cursor.position = crate::cell::CellAddr::from_host(FIRST_INDEX, FIRST_INDEX);
 }
 
 pub fn move_end_all(cursor: &mut CursorState, grid: &crate::cell::Grid) {
     let mut last_col = FIRST_INDEX;
     let mut last_row = FIRST_INDEX;
 
-    for row in 0..grid.row_count() {
-        for col in 0..grid.col_count() {
-            let addr = crate::cell::CellAddr { col, row };
+    for row in 0..grid.row_count().host() {
+        for col in 0..grid.col_count().host() {
+            let addr = crate::cell::CellAddr::from_host(col, row);
             if !matches!(grid.get(addr), crate::cell::CellValue::Empty) {
                 last_row = last_row.max(row);
                 last_col = last_col.max(col);
@@ -151,48 +167,67 @@ pub fn move_end_all(cursor: &mut CursorState, grid: &crate::cell::Grid) {
         }
     }
 
-    cursor.position = crate::cell::CellAddr {
-        col: last_col,
-        row: last_row,
-    };
+    cursor.position = crate::cell::CellAddr::from_host(last_col, last_row);
 }
 
-pub fn move_page_up(cursor: &mut CursorState, _grid: &crate::cell::Grid, visible_rows: u64) {
-    cursor.position.row = cursor
+pub fn move_page_up(
+    cursor: &mut CursorState,
+    _grid: &crate::cell::Grid,
+    visible_rows: crate::RowCount,
+) {
+    let row = cursor
         .position
-        .row
-        .saturating_sub(usize_from_public_index(visible_rows));
+        .row()
+        .host()
+        .saturating_sub(visible_rows.host());
+    cursor.position = cursor.position.with_row(crate::RowIndex::from_host(row));
 }
 
-pub fn move_page_down(cursor: &mut CursorState, grid: &crate::cell::Grid, visible_rows: u64) {
-    let max_row = last_index(grid.row_count());
-    cursor.position.row = cursor
+pub fn move_page_down(
+    cursor: &mut CursorState,
+    grid: &crate::cell::Grid,
+    visible_rows: crate::RowCount,
+) {
+    let max_row = last_index(grid.row_count().host());
+    let row = cursor
         .position
-        .row
-        .saturating_add(usize_from_public_index(visible_rows))
+        .row()
+        .host()
+        .saturating_add(visible_rows.host())
         .min(max_row);
+    cursor.position = cursor.position.with_row(crate::RowIndex::from_host(row));
 }
 
 pub fn move_tab(cursor: &mut CursorState, grid: &crate::cell::Grid) {
-    let max_col = last_index(grid.col_count());
-    let max_row = last_index(grid.row_count());
+    let max_col = last_index(grid.col_count().host());
+    let max_row = last_index(grid.row_count().host());
 
-    if cursor.position.col < max_col {
-        cursor.position.col = cursor.position.col.saturating_add(1);
-    } else if cursor.position.row < max_row {
-        cursor.position.col = FIRST_INDEX;
-        cursor.position.row = cursor.position.row.saturating_add(1);
+    if cursor.position.column().host() < max_col {
+        let column = cursor.position.column().host().saturating_add(1);
+        cursor.position = cursor
+            .position
+            .with_column(crate::ColumnIndex::from_host(column));
+    } else if cursor.position.row().host() < max_row {
+        let row = cursor.position.row().host().saturating_add(1);
+        cursor.position =
+            crate::cell::CellAddr::new(crate::ColumnIndex::ZERO, crate::RowIndex::from_host(row));
     }
 }
 
 pub fn move_tab_back(cursor: &mut CursorState, grid: &crate::cell::Grid) {
-    let max_col = last_index(grid.col_count());
+    let max_col = last_index(grid.col_count().host());
 
-    if cursor.position.col > FIRST_INDEX {
-        cursor.position.col = cursor.position.col.saturating_sub(1);
-    } else if cursor.position.row > FIRST_INDEX {
-        cursor.position.col = max_col;
-        cursor.position.row = cursor.position.row.saturating_sub(1);
+    if cursor.position.column().host() > FIRST_INDEX {
+        let column = cursor.position.column().host().saturating_sub(1);
+        cursor.position = cursor
+            .position
+            .with_column(crate::ColumnIndex::from_host(column));
+    } else if cursor.position.row().host() > FIRST_INDEX {
+        let row = cursor.position.row().host().saturating_sub(1);
+        cursor.position = crate::cell::CellAddr::new(
+            crate::ColumnIndex::from_host(max_col),
+            crate::RowIndex::from_host(row),
+        );
     }
 }
 
@@ -212,12 +247,12 @@ pub fn get_selection(cursor: &CursorState) -> Selection {
 
 #[derive(Debug, Clone, Copy)]
 struct AxisVisibility {
-    offset: u64,
-    visible: u64,
-    target: u64,
+    offset: usize,
+    visible: usize,
+    target: usize,
 }
 
-fn ensure_axis_visible(axis: AxisVisibility) -> u64 {
+fn ensure_axis_visible(axis: AxisVisibility) -> usize {
     if axis.target < axis.offset {
         axis.target
     } else if axis.target >= axis.offset.saturating_add(axis.visible) {
@@ -230,21 +265,6 @@ fn ensure_axis_visible(axis: AxisVisibility) -> u64 {
 
 fn last_index(count: usize) -> usize {
     count.saturating_sub(FIRST_INDEX_STEP)
-}
-
-fn public_index_from_usize(value: usize) -> u64 {
-    match u64::try_from(value) {
-        Ok(converted) => converted,
-        Err(_) => u64::MAX,
-    }
-}
-
-fn usize_from_public_index(value: u64) -> usize {
-    let clamped = value.min(u64::from(u16::MAX));
-    match u16::try_from(clamped) {
-        Ok(converted) => usize::from(converted),
-        Err(_) => usize::from(u16::MAX),
-    }
 }
 
 #[cfg(test)]

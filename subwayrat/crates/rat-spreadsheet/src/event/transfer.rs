@@ -8,9 +8,11 @@ pub(super) fn copy_selection(
 ) -> bool {
     clipboard.cells.clear();
     let (start, end) = selected_bounds(state);
-    let (width, height) = inclusive_extent(start, end);
-    debug_assert!(width >= SINGLE_CELL_EXTENT);
-    debug_assert!(height >= SINGLE_CELL_EXTENT);
+    let Some((width, height)) = inclusive_extent(start, end) else {
+        return false;
+    };
+    debug_assert!(width.host() >= SINGLE_CELL_EXTENT);
+    debug_assert!(height.host() >= SINGLE_CELL_EXTENT);
     clipboard.width = width;
     clipboard.height = height;
     copy_cells(state, clipboard, start, end);
@@ -21,21 +23,29 @@ fn selected_bounds(
     state: &crate::render::SpreadsheetState,
 ) -> (crate::cell::CellAddr, crate::cell::CellAddr) {
     match crate::nav::get_selection(&state.cursor) {
-        crate::nav::Selection::Range(range) => (range.start, range.end),
+        crate::nav::Selection::Range(range) => (range.start(), range.end()),
         crate::nav::Selection::None => (state.cursor.position, state.cursor.position),
     }
 }
 
-fn inclusive_extent(start: crate::cell::CellAddr, end: crate::cell::CellAddr) -> (usize, usize) {
+fn inclusive_extent(
+    start: crate::cell::CellAddr,
+    end: crate::cell::CellAddr,
+) -> Option<(crate::ColumnCount, crate::RowCount)> {
     let width = end
-        .col
-        .saturating_sub(start.col)
-        .saturating_add(SINGLE_CELL_EXTENT);
+        .column()
+        .host()
+        .checked_sub(start.column().host())?
+        .checked_add(1)?;
     let height = end
-        .row
-        .saturating_sub(start.row)
-        .saturating_add(SINGLE_CELL_EXTENT);
-    (width, height)
+        .row()
+        .host()
+        .checked_sub(start.row().host())?
+        .checked_add(1)?;
+    Some((
+        crate::ColumnCount::from_host(width),
+        crate::RowCount::from_host(height),
+    ))
 }
 
 fn copy_cells(
@@ -44,14 +54,16 @@ fn copy_cells(
     start: crate::cell::CellAddr,
     end: crate::cell::CellAddr,
 ) {
-    for row in start.row..=end.row {
-        for col in start.col..=end.col {
-            let addr = crate::cell::CellAddr { col, row };
-            let rel_col = col.saturating_sub(start.col);
-            let rel_row = row.saturating_sub(start.row);
-            clipboard
-                .cells
-                .push((rel_col, rel_row, state.grid.get(addr).clone()));
+    for row in start.row().host()..=end.row().host() {
+        for col in start.column().host()..=end.column().host() {
+            let addr = crate::cell::CellAddr::from_host(col, row);
+            let rel_col = col.saturating_sub(start.column().host());
+            let rel_row = row.saturating_sub(start.row().host());
+            clipboard.cells.push((
+                crate::ColumnCount::from_host(rel_col),
+                crate::RowCount::from_host(rel_row),
+                state.grid.get(addr).clone(),
+            ));
         }
     }
 }
@@ -63,23 +75,35 @@ pub(super) fn paste_clipboard(
     if clipboard.cells.is_empty() {
         return true;
     }
-    debug_assert!(clipboard.width >= SINGLE_CELL_EXTENT);
-    debug_assert!(clipboard.height >= SINGLE_CELL_EXTENT);
-    paste_cells(state, clipboard);
-    recalc_pasted_targets(state, clipboard);
+    debug_assert!(clipboard.width.host() >= SINGLE_CELL_EXTENT);
+    debug_assert!(clipboard.height.host() >= SINGLE_CELL_EXTENT);
+    let targets = clipboard
+        .cells
+        .iter()
+        .map(|(column, row, _)| {
+            target_addr(
+                state.cursor.position,
+                PasteOffset {
+                    col_delta: *column,
+                    row_delta: *row,
+                },
+            )
+        })
+        .collect::<Option<Vec<_>>>();
+    let Some(targets) = targets else {
+        return false;
+    };
+    paste_cells(state, clipboard, &targets);
+    recalc_pasted_targets(state, &targets);
     true
 }
 
-fn paste_cells(state: &mut crate::render::SpreadsheetState, clipboard: &super::types::Clipboard) {
-    let origin = state.cursor.position;
-    for (rel_col, rel_row, value) in &clipboard.cells {
-        let target = target_addr(
-            origin,
-            PasteOffset {
-                col_delta: *rel_col,
-                row_delta: *rel_row,
-            },
-        );
+fn paste_cells(
+    state: &mut crate::render::SpreadsheetState,
+    clipboard: &super::types::Clipboard,
+    targets: &[crate::cell::CellAddr],
+) {
+    for (target, (_, _, value)) in targets.iter().copied().zip(&clipboard.cells) {
         state.grid.set(target, value.clone());
         update_pasted_formula(state, target, value);
     }
@@ -104,31 +128,27 @@ fn update_pasted_formula(
 
 fn recalc_pasted_targets(
     state: &mut crate::render::SpreadsheetState,
-    clipboard: &super::types::Clipboard,
+    targets: &[crate::cell::CellAddr],
 ) {
-    let origin = state.cursor.position;
-    for (rel_col, rel_row, _) in &clipboard.cells {
-        super::graph::recalc_dependents(
-            state,
-            target_addr(
-                origin,
-                PasteOffset {
-                    col_delta: *rel_col,
-                    row_delta: *rel_row,
-                },
-            ),
-        );
+    for target in targets {
+        super::graph::recalc_dependents(state, *target);
     }
 }
 
 struct PasteOffset {
-    col_delta: usize,
-    row_delta: usize,
+    col_delta: crate::ColumnCount,
+    row_delta: crate::RowCount,
 }
 
-fn target_addr(origin: crate::cell::CellAddr, offset: PasteOffset) -> crate::cell::CellAddr {
-    crate::cell::CellAddr {
-        col: origin.col.saturating_add(offset.col_delta),
-        row: origin.row.saturating_add(offset.row_delta),
-    }
+fn target_addr(
+    origin: crate::cell::CellAddr,
+    offset: PasteOffset,
+) -> Option<crate::cell::CellAddr> {
+    Some(crate::cell::CellAddr::from_host(
+        origin
+            .column()
+            .host()
+            .checked_add(offset.col_delta.host())?,
+        origin.row().host().checked_add(offset.row_delta.host())?,
+    ))
 }

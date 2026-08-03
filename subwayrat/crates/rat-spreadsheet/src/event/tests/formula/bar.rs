@@ -91,7 +91,7 @@ fn reject_validator(
     clip: &mut super::super::Clipboard,
     active_addr: crate::cell::CellAddr,
 ) {
-    state.set_column_validator(u64::default(), |input| {
+    state.set_column_validator(crate::ColumnIndex::ZERO, |input| {
         if input.parse::<f64>().is_ok() || input.is_empty() {
             Ok(())
         } else {
@@ -179,10 +179,10 @@ fn cancel(state: &mut crate::render::SpreadsheetState, clip: &mut super::super::
 
 fn assert_dependent(state: &crate::render::SpreadsheetState, expected: f64) {
     assert_cached_value(
-        state.grid.get(crate::cell::CellAddr {
-            col: super::COL_C,
-            row: super::ROW_ONE,
-        }),
+        state.grid.get(crate::cell::CellAddr::from_host(
+            super::COL_C,
+            super::ROW_ONE,
+        )),
         crate::cell::CellValue::Number(expected),
     );
 }
@@ -190,18 +190,12 @@ fn assert_dependent(state: &crate::render::SpreadsheetState, expected: f64) {
 fn cell_value(state: &crate::render::SpreadsheetState, col: usize) -> crate::cell::CellValue {
     state
         .grid
-        .get(crate::cell::CellAddr {
-            col,
-            row: super::ROW_ONE,
-        })
+        .get(crate::cell::CellAddr::from_host(col, super::ROW_ONE))
         .clone()
 }
 
 fn active_addr() -> crate::cell::CellAddr {
-    crate::cell::CellAddr {
-        col: super::COL_A,
-        row: super::ROW_ONE,
-    }
+    crate::cell::CellAddr::from_host(super::COL_A, super::ROW_ONE)
 }
 
 fn assert_cached_value(value: &crate::cell::CellValue, expected: crate::cell::CellValue) {

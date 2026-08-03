@@ -10,7 +10,7 @@
 //! use ratatui::Frame;
 //! use ratatui::layout::Rect;
 //!
-//! let mut state = SpreadsheetState::new(10, 20);
+//! let mut state = SpreadsheetState::from_zero_based_u64(10, 20).expect("test dimensions");
 //! // ... set cell values, handle input ...
 //! ```
 //!
@@ -28,7 +28,14 @@
 //! - `render` - Widget and state definitions, rendering logic
 //! - `event` - Unified action handling, copy/paste, edit lifecycle
 
-pub mod cell;
+#[path = "spreadsheet/coordinate.rs"]
+pub mod address;
+#[path = "spreadsheet/model.rs"]
+mod spreadsheet_model;
+pub mod cell {
+    pub use crate::address::{CellAddr, CellRange};
+    pub use crate::spreadsheet_model::{CellError, CellValue, Grid};
+}
 pub mod editor;
 pub mod edit_state {
     pub use super::editor::EditState;
@@ -39,6 +46,7 @@ pub mod nav;
 pub mod render;
 
 // Re-export primary types at crate root for convenience
+pub use address::{A1ParseError, ColumnCount, ColumnIndex, CoordinateError, RowCount, RowIndex};
 pub use cell::{CellAddr, CellError, CellRange, CellValue, Grid};
 pub use editor::EditState;
 pub use event::{Action, Clipboard, handle_action};

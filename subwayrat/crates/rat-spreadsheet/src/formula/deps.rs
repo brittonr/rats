@@ -186,14 +186,14 @@ impl<'a> DependencyTraversal<'a> {
     }
 
     fn push_range(&mut self, start: crate::cell::CellAddr, end: crate::cell::CellAddr) {
-        let start_col = start.col.min(end.col);
-        let end_col = start.col.max(end.col);
-        let start_row = start.row.min(end.row);
-        let end_row = start.row.max(end.row);
+        let start_col = start.column().host().min(end.column().host());
+        let end_col = start.column().host().max(end.column().host());
+        let start_row = start.row().host().min(end.row().host());
+        let end_row = start.row().host().max(end.row().host());
 
         for row in start_row..=end_row {
             for col in start_col..=end_col {
-                self.push_dep(crate::cell::CellAddr { col, row });
+                self.push_dep(crate::cell::CellAddr::from_host(col, row));
             }
         }
     }

@@ -18,6 +18,7 @@
 - Tile compatibility is optional compile-only evidence. It requires an explicit clean `TILE_SOURCE` at revision `62df72ca1ebbb33d96ca3c2714efed15054afe99` and is never a normal workspace dependency or support claim.
 
 ## Gotchas
+- `rat-spreadsheet` logical coordinates use distinct `ColumnIndex`, `RowIndex`, `ColumnCount`, and `RowCount` types. Use `CellAddr`, `CellRange`, and `HeaderTarget` across module/public boundaries; raw `usize`/`u16` are only for classified storage, local iteration, or terminal geometry.
 - Keep `ratcore` as a path dependency in workspace manifests; do not reintroduce the old SSH git dependency inside `subwayrat`.
 - The subdirectories still carry their original flake/workspace files for local compatibility, but the root `Cargo.toml` is the unified workspace entrypoint.
 - Root `cargo fmt --check` currently reports pre-existing meteorite formatting diffs; use package-scoped fmt checks for touched crates unless intentionally normalizing meteorite formatting.

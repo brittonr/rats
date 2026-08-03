@@ -9,10 +9,10 @@ impl<'a> super::widget::Spreadsheet<'a> {
     ) {
         let max_x = area.x.saturating_add(area.width);
         let max_y = area.y.saturating_add(area.height);
-        let first_row = super::core::usize_from_public_count(state.scroll.offset_row);
-        let first_col = super::core::usize_from_public_count(state.scroll.offset_col);
+        let first_row = state.scroll.offset_row.host();
+        let first_col = state.scroll.offset_col.host();
 
-        for row in first_row..state.grid.row_count() {
+        for row in first_row..state.grid.row_count().host() {
             let y = area
                 .y
                 .saturating_add(super::core::u16_from_usize(row.saturating_sub(first_row)));
@@ -37,17 +37,14 @@ impl<'a> super::widget::Spreadsheet<'a> {
         state: &super::model::SpreadsheetState,
     ) {
         let mut x = row_ctx.origin_x;
-        for col in row_ctx.offset_col..state.grid.col_count() {
-            let col_width = state.col_width_at(col);
+        for col in row_ctx.offset_col..state.grid.col_count().host() {
+            let col_width = state.col_width_at(crate::ColumnIndex::from_host(col));
             if x >= row_ctx.max_x {
                 break;
             }
             let available_width = row_ctx.max_x.saturating_sub(x).min(col_width);
             if available_width > 0 {
-                let cell_addr = crate::cell::CellAddr {
-                    col,
-                    row: row_ctx.row,
-                };
+                let cell_addr = crate::cell::CellAddr::from_host(col, row_ctx.row);
                 self.render_cell(
                     buf,
                     super::core::CellPaintParams {

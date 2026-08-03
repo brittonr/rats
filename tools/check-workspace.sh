@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities spreadsheet-addresses browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -48,6 +48,7 @@ Supported checks:
   iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
   docking-identities test canonical IDs, insertion positions, ratios, v1 persistence, boundaries, and evidence
+  spreadsheet-addresses test typed coordinates, A1/ranges, state keys, header targets, and migration evidence
   browser-accessibility-runtime build mounted Meteorite semantics and capture pinned Chromium AX-tree evidence
   downstream-authority validate owner matrix, nominal IDs, one-way intents, and downstream-free boundaries
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
@@ -59,7 +60,7 @@ Supported checks:
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, downstream-authority, terminal-image-boundary, component-ir-pilot, editor-document-view-evaluation, component-inspection-evaluation, then hygiene
+  all            run metadata, ratcore, met-showcase, rat-showcase, headless-components, docking-identities, spreadsheet-addresses, downstream-authority, terminal-image-boundary, component-ir-pilot, editor-document-view-evaluation, component-inspection-evaluation, then hygiene
 USAGE
 }
 
@@ -442,6 +443,30 @@ check_downstream_authority_compat() {
     "TILE_SOURCE=<clean-pinned-source> cargo check --locked -p tile-tui" pass "-"
 }
 
+check_spreadsheet_addresses() {
+  local format_command_text="cargo fmt --check -p rat-spreadsheet -p rat-showcase"
+  local test_command_text="cargo test -p rat-spreadsheet --all-features"
+  local clippy_command_text="cargo clippy -p rat-spreadsheet --all-features --all-targets -- -D warnings"
+  local showcase_command_text="cargo check -p rat-showcase"
+  local evidence_command_text="bash tools/check-spreadsheet-addresses.sh"
+  echo "== spreadsheet-addresses: focused package formatting =="
+  run_cargo spreadsheet-addresses format "$ROOT/ratcore" "$ROOT" fmt --check -p rat-spreadsheet -p rat-showcase
+  emit_receipt spreadsheet-addresses format "$format_command_text" pass "-"
+  echo "== spreadsheet-addresses: package tests and typed migration =="
+  run_cargo spreadsheet-addresses tests "$ROOT/ratcore" "$ROOT" test -p rat-spreadsheet --all-features
+  emit_receipt spreadsheet-addresses tests "$test_command_text" pass "-"
+  echo "== spreadsheet-addresses: strict package lint =="
+  run_cargo spreadsheet-addresses clippy "$ROOT/ratcore" "$ROOT" clippy -p rat-spreadsheet --all-features --all-targets -- -D warnings
+  emit_receipt spreadsheet-addresses clippy "$clippy_command_text" pass "-"
+  echo "== spreadsheet-addresses: downstream showcase compile =="
+  run_cargo spreadsheet-addresses showcase "$ROOT/ratcore" "$ROOT" check -p rat-showcase
+  emit_receipt spreadsheet-addresses showcase "$showcase_command_text" pass "-"
+  echo "== spreadsheet-addresses: inventory, negative signatures, and checked receipt =="
+  run_devshell_command spreadsheet-addresses evidence "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-spreadsheet-addresses.sh"
+  emit_receipt spreadsheet-addresses evidence "$evidence_command_text" pass "-"
+}
+
 check_terminal_image_boundary() {
   local command_text="bash tools/check-terminal-image-boundary.sh"
   echo "== terminal-image-boundary: finite admission, preparation, writer, dependencies, and authority =="
@@ -577,6 +602,9 @@ run_check() {
     docking-identities)
       check_docking_identities
       ;;
+    spreadsheet-addresses)
+      check_spreadsheet_addresses
+      ;;
     browser-accessibility-runtime)
       check_browser_accessibility_runtime
       ;;
@@ -617,6 +645,7 @@ run_check() {
       check_rat_showcase
       check_headless_components
       check_docking_identities
+      check_spreadsheet_addresses
       check_downstream_authority
       check_terminal_image_boundary
       check_component_ir_pilot

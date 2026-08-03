@@ -218,11 +218,8 @@ fn collect_range_values_into(
         return Err(crate::cell::CellError::ValueError);
     }
 
-    for row in range.start_row..=range.end_row {
-        for col in range.start_col..=range.end_col {
-            let addr = crate::cell::CellAddr { col, row };
-            context.push_value(super::span::resolve_cell_value(grid.get(addr)))?;
-        }
+    for address in range {
+        context.push_value(super::span::resolve_cell_value(grid.get(address)))?;
     }
     Ok(())
 }
@@ -264,7 +261,6 @@ impl<'a> ExprBound<'a> {
 fn expr_value_bound(expr: &super::ast::Expr) -> Result<usize, crate::cell::CellError> {
     let mut bound = ExprBound::new();
     debug_assert!(bound.pending.capacity() >= SINGLE_VALUE_COUNT);
-    debug_assert!(MAX_EVAL_VALUES <= MAX_EVAL_FRAMES);
     bound.push(expr)?;
 
     while let Some(expr) = bound.pop() {
