@@ -66,6 +66,21 @@ mod tests {
     }
 
     #[test]
+    fn excessive_catalog_preserves_the_closed_adapter() {
+        let candidate = FuzzyCandidate {
+            id: "item".to_string(),
+            text: "Item".to_string(),
+            context: None,
+            icon: None,
+        };
+        let source = vec![candidate; 257];
+        let mut state = FuzzyState::new();
+        handle_action(&mut state, Action::Open, &source);
+        assert!(!state.open);
+        assert!(state.results.is_empty());
+    }
+
+    #[test]
     fn adapter_retains_terminal_cancel_and_cursor_ownership() {
         let source = candidates();
         let mut state = FuzzyState::new();

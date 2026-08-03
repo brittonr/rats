@@ -66,6 +66,6 @@ Checked receipt:
 - replay SHA-256: `acf66ed159ead9ba5ed458af4d6fc8a5dbe2d1ec79099ba9720a1c94f3b6afcd`
 - implementation SHA-256: `d988c9dcc7a1d5818137207ea2d75e3106525de61238992203a1a31eca2c75af`
 
-The focused profile passes eight Ratcore prompt tests, 18 command-palette/replay tests, three rat-fuzzy adapter tests, six Meteorite palette tests and 12 met-hooks tests. Root metadata, hygiene, maintained `all`, deterministic artifact regeneration and strict Cairn validation pass. The fail-closed workspace quality run names no interaction/prompt, rat-fuzzy or met-command-palette path; it remains blocked only by existing stable IDs absent from the workspace baseline.
+The focused profile passes eight Ratcore prompt tests, 18 command-palette/replay tests, four rat-fuzzy adapter tests, six Meteorite palette tests and 12 met-hooks tests. Root metadata, hygiene, maintained `all`, deterministic artifact regeneration and strict Cairn validation pass. The fail-closed workspace quality run names no interaction/prompt, rat-fuzzy or met-command-palette path; it remains blocked only by existing stable IDs absent from the workspace baseline.
 
 Accepted requirements are in `cairn/specs/prompt-completion-sessions/spec.md`; completed planning and task evidence is archived under `cairn/archive/2026-08-02-unify-prompt-completion-sessions/`.

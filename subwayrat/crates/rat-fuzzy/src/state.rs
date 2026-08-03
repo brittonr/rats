@@ -55,12 +55,14 @@ impl FuzzyState {
     /// Opens and resets against one immutable supplied candidate snapshot.
     pub(crate) fn open_with(&mut self, source: &dyn FuzzySource) {
         self.generation = self.generation.saturating_add(1);
-        let completion = crate::prompt::snapshot(source, self.generation);
+        let Some(completion) = crate::prompt::snapshot(source, self.generation) else {
+            return;
+        };
         let transition = ratcore::prompt_completion::reduce_prompt(
             &self.prompt,
             ratcore::prompt_completion::PromptMessage::Reset {
                 input: String::new(),
-                completion,
+                completion: Some(completion),
             },
         );
         if transition.accepted {
