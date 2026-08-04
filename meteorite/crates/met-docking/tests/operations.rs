@@ -1,8 +1,13 @@
+use met_docking::PanelId;
+use met_docking::SplitRatio;
+use met_docking::flexible_layout::LayoutGeneration;
 use met_docking::flexible_layout::LayoutOperation;
 use met_docking::flexible_layout::LayoutOperationExecutor;
 use met_docking::flexible_layout::LayoutTree;
+use met_docking::flexible_layout::NodeId;
 use met_docking::flexible_layout::SplitDirection;
-use met_docking::{PanelId, SplitRatio};
+use met_docking::flexible_layout::SplitNodeCreation;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn panel(value: &str) -> PanelId {
     PanelId::new(value)
@@ -10,6 +15,16 @@ fn panel(value: &str) -> PanelId {
 
 fn half() -> SplitRatio {
     SplitRatio::new(1_u16, 2_u16).expect("one half is non-collapsing")
+}
+
+fn split_creation(generation: LayoutGeneration) -> SplitNodeCreation {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let value = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    SplitNodeCreation::new(
+        generation,
+        NodeId::new(format!("operation.zone.{value}")),
+        NodeId::new(format!("operation.split.{value}")),
+    )
 }
 
 #[test]
@@ -25,6 +40,7 @@ fn execute_split_operation() {
                 direction: SplitDirection::Horizontal,
                 ratio: half(),
                 new_zone_first: false,
+                creation: split_creation(tree.generation()),
             },
             &mut tree,
         )
@@ -48,6 +64,7 @@ fn execute_merge_operation() {
                 direction: SplitDirection::Horizontal,
                 ratio: half(),
                 new_zone_first: false,
+                creation: split_creation(tree.generation()),
             },
             &mut tree,
         )
@@ -88,6 +105,7 @@ fn undo_restores_previous_state() {
                 direction: SplitDirection::Horizontal,
                 ratio: half(),
                 new_zone_first: false,
+                creation: split_creation(tree.generation()),
             },
             &mut tree,
         )
@@ -114,6 +132,7 @@ fn redo_reapplies_operation() {
                 direction: SplitDirection::Horizontal,
                 ratio: half(),
                 new_zone_first: false,
+                creation: split_creation(tree.generation()),
             },
             &mut tree,
         )
@@ -152,6 +171,7 @@ fn multiple_operations_undo_in_order() {
                 direction: SplitDirection::Horizontal,
                 ratio: half(),
                 new_zone_first: false,
+                creation: split_creation(tree.generation()),
             },
             &mut tree,
         )
@@ -179,6 +199,7 @@ fn multiple_operations_undo_in_order() {
                 direction: SplitDirection::Vertical,
                 ratio: half(),
                 new_zone_first: false,
+                creation: split_creation(tree.generation()),
             },
             &mut tree,
         )

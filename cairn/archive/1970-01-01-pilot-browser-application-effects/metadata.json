@@ -1,0 +1,6 @@
+{
+  "depends_on": [
+    "prove-browser-persistence-runtime",
+    "prove-meteorite-showcase-browser-runtime"
+  ]
+}

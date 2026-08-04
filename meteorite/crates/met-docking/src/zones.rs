@@ -2,13 +2,13 @@
 //!
 //! This module handles dock zones where panels can be placed and managed.
 
+use ratcore::docking::DockInsertionIndex;
+use ratcore::docking::PanelId;
 use serde::Deserialize;
 use serde::Serialize;
 
 use super::position::DockPosition;
 use super::position::DockSize;
-use ratcore::docking::DockInsertionIndex;
-use ratcore::docking::PanelId;
 
 /// A zone where panels can be docked
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

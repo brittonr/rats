@@ -2,7 +2,9 @@
 
 #[path = "store/raw.rs"]
 mod raw;
-pub use raw::{CacheCreationError, RawPutEntry, RawPutEntryError};
+pub use raw::CacheCreationError;
+pub use raw::RawPutEntry;
+pub use raw::RawPutEntryError;
 
 /// Value and metadata for inserting into a [`TieredCache`].
 pub struct PutEntry<V> {

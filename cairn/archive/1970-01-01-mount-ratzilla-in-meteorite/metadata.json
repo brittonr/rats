@@ -1,0 +1,6 @@
+{
+  "depends_on": [
+    "complete-ratzilla-browser-input-lifecycle",
+    "prove-meteorite-showcase-browser-runtime"
+  ]
+}

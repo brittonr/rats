@@ -43,35 +43,17 @@ fn surface_models() -> Vec<ratcore::chrome_primitives::MeteoriteChromeModel> {
                     .with_enabled(false),
             ],
         ),
-        surface(
-            "menu.nested",
-            ratcore::chrome_primitives::ChromeSurfaceKind::MenuBar,
-            "Menu",
-            WIDE,
-            vec![
-                ratcore::chrome_primitives::ChromeItem::control("file", "File", "menu.file"),
-                ratcore::chrome_primitives::ChromeItem::separator("file.separator"),
-                ratcore::chrome_primitives::ChromeItem::control("view", "View", "menu.view"),
-            ],
-        ),
-        surface(
-            "toolbar.overflow",
-            ratcore::chrome_primitives::ChromeSurfaceKind::Toolbar,
-            "Toolbar",
-            NARROW,
-            vec![ratcore::chrome_primitives::ChromeItem::control(
-                "long",
-                "Very long toolbar action",
-                "toolbar.long",
-            )],
-        ),
-        surface(
-            "status.tiny",
-            ratcore::chrome_primitives::ChromeSurfaceKind::StatusBar,
-            "Status",
-            TINY,
-            vec![ratcore::chrome_primitives::ChromeItem::label("ready", "Ready")],
-        ),
+        surface("menu.nested", ratcore::chrome_primitives::ChromeSurfaceKind::MenuBar, "Menu", WIDE, vec![
+            ratcore::chrome_primitives::ChromeItem::control("file", "File", "menu.file"),
+            ratcore::chrome_primitives::ChromeItem::separator("file.separator"),
+            ratcore::chrome_primitives::ChromeItem::control("view", "View", "menu.view"),
+        ]),
+        surface("toolbar.overflow", ratcore::chrome_primitives::ChromeSurfaceKind::Toolbar, "Toolbar", NARROW, vec![
+            ratcore::chrome_primitives::ChromeItem::control("long", "Very long toolbar action", "toolbar.long"),
+        ]),
+        surface("status.tiny", ratcore::chrome_primitives::ChromeSurfaceKind::StatusBar, "Status", TINY, vec![
+            ratcore::chrome_primitives::ChromeItem::label("ready", "Ready"),
+        ]),
         surface(
             "breadcrumbs.truncated",
             ratcore::chrome_primitives::ChromeSurfaceKind::Breadcrumbs,
@@ -82,24 +64,12 @@ fn surface_models() -> Vec<ratcore::chrome_primitives::MeteoriteChromeModel> {
                 "Workspace / Project / File",
             )],
         ),
-        surface(
-            "overlay.frame",
-            ratcore::chrome_primitives::ChromeSurfaceKind::OverlayFrame,
-            "Overlay",
-            WIDE,
-            vec![ratcore::chrome_primitives::ChromeItem::label("hint", "Esc closes")],
-        ),
-        surface(
-            "dialog.frame",
-            ratcore::chrome_primitives::ChromeSurfaceKind::DialogFrame,
-            "Dialog",
-            WIDE,
-            vec![ratcore::chrome_primitives::ChromeItem::control(
-                "close",
-                "Close",
-                ACTION_CLOSE,
-            )],
-        ),
+        surface("overlay.frame", ratcore::chrome_primitives::ChromeSurfaceKind::OverlayFrame, "Overlay", WIDE, vec![
+            ratcore::chrome_primitives::ChromeItem::label("hint", "Esc closes"),
+        ]),
+        surface("dialog.frame", ratcore::chrome_primitives::ChromeSurfaceKind::DialogFrame, "Dialog", WIDE, vec![
+            ratcore::chrome_primitives::ChromeItem::control("close", "Close", ACTION_CLOSE),
+        ]),
     ]
 }
 

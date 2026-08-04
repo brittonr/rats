@@ -14,9 +14,10 @@ fn built_in_browser_index_lists_meteorite_and_ratzilla() {
                 .contains(&crate::showcase_fixtures::FixtureId::new(
                     FIXTURE_KNOWLEDGE_WORKFLOW,
                 ))
+            && entry.evidence_status == BrowserShowcaseEvidenceStatus::Complete
             && entry
                 .evidence_links
-                .contains(&DOC_METEORITE_README.to_string())
+                .contains(&DOC_METEORITE_RUNTIME.to_string())
     }));
     assert!(index.entries.iter().any(|entry| {
         entry.package_name == PACKAGE_RAT_RATZILLA
@@ -29,6 +30,15 @@ fn built_in_browser_index_lists_meteorite_and_ratzilla() {
             && entry
                 .evidence_links
                 .contains(&DOC_SUBWAYRAT_WEB.to_string())
+            && entry
+                .evidence_links
+                .contains(&DOC_RATZILLA_INPUT.to_string())
+            && entry
+                .unsupported_reasons
+                .contains(&RATZILLA_GAP_KNOWLEDGE.to_string())
+            && entry
+                .unsupported_reasons
+                .contains(&RATZILLA_GAP_SCOPE.to_string())
     }));
 }
 
@@ -162,7 +172,9 @@ fn browser_portal_markdown_keeps_entry_facts_and_gaps_visible() {
     assert!(markdown.contains(FIXTURE_KNOWLEDGE_WORKFLOW));
     assert!(markdown.contains(PROFILE_SUBWAYRAT_WEB));
     assert!(markdown.contains(RATZILLA_LAUNCH_COMMAND));
-    assert!(markdown.contains(METEORITE_SMOKE_GAP));
+    assert!(markdown.contains(PROFILE_MET_SHOWCASE));
+    assert!(markdown.contains(DOC_METEORITE_RUNTIME));
+    assert!(!markdown.contains("no maintained root browser-smoke profile"));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! Finite numeric values used by flexible-layout constraints.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 /// Stable layout-value validation failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

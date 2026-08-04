@@ -1,0 +1,5 @@
+{
+  "depends_on": [
+    "render-functional-ratzilla-fixtures"
+  ]
+}

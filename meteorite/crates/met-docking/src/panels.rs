@@ -2,12 +2,12 @@
 //!
 //! This module handles panel configuration and floating panel state.
 
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 use serde::Deserialize;
 use serde::Serialize;
 
 use super::position::DockPosition;
-use ratcore::docking::LegacyZoneName;
-use ratcore::docking::PanelId;
 
 /// Configuration for a panel
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

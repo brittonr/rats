@@ -79,6 +79,7 @@ use met_widgets::tabs::TabList;
 use met_widgets::tabs::TabTrigger;
 
 mod animation;
+mod browser_effects;
 mod chrome;
 mod knowledge;
 mod mobile;
@@ -137,24 +138,33 @@ fn Showcase() -> Element {
     rsx! {
         div {
             style: "background: var(--met-bg); color: var(--met-fg); min-height: 100vh; padding: var(--met-space-lg); max-width: 960px; margin: 0 auto;",
+            "data-met-showcase-ready": "true",
+            "data-met-showcase-id": "met-showcase",
+            "data-met-showcase-theme": if is_dark { "dark" } else { "light" },
 
             h1 { style: "margin-bottom: var(--met-space-lg);", "☄️ meteorite showcase" }
 
-            // Theme toggle
-            HStack {
-                Button {
-                    variant: Variant::Secondary,
-                    onclick: move |_| {
-                        let next = if is_dark { Theme::light() } else { Theme::dark() };
-                        theme_sig.set(next);
-                    },
-                    if is_dark { "☀️ Light mode" } else { "🌙 Dark mode" }
-                }
-                ThemeSwitcherPrimitive {
-                    selected_theme: theme_mode_for_showcase_theme_name(&theme_sig.read().name),
-                    on_theme_change: move |mode: ThemeMode| theme_sig.set(mode.meteorite_theme()),
+            // Theme toggle. The marker observes the production theme provider;
+            // it neither authorizes nor bypasses the component transition.
+            div { "data-met-runtime-action": "theme",
+                HStack {
+                    Button {
+                        variant: Variant::Secondary,
+                        onclick: move |_| {
+                            let next = if is_dark { Theme::light() } else { Theme::dark() };
+                            theme_sig.set(next);
+                        },
+                        if is_dark { "☀️ Light mode" } else { "🌙 Dark mode" }
+                    }
+                    ThemeSwitcherPrimitive {
+                        selected_theme: theme_mode_for_showcase_theme_name(&theme_sig.read().name),
+                        on_theme_change: move |mode: ThemeMode| theme_sig.set(mode.meteorite_theme()),
+                    }
                 }
             }
+
+            RuntimeEvidencePanel {}
+            browser_effects::BrowserEffectsPilot {}
 
             SectionDivider { title: "Buttons" }
             ButtonDemo {}
@@ -322,13 +332,10 @@ fn parameter_demo_columns() -> Vec<String> {
 }
 
 fn threshold_parameter_definition() -> ParameterDefinition {
-    ParameterDefinition::new(
-        PARAMETER_THRESHOLD_NAME,
-        ParameterKind::Integer {
-            min: Some(PARAMETER_THRESHOLD_MINIMUM),
-            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
-        },
-    )
+    ParameterDefinition::new(PARAMETER_THRESHOLD_NAME, ParameterKind::Integer {
+        min: Some(PARAMETER_THRESHOLD_MINIMUM),
+        max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+    })
     .required()
     .description(PARAMETER_DESCRIPTION)
     .default_value(PARAMETER_DEFAULT_VALUE)
@@ -338,12 +345,9 @@ fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
     vec![
         threshold_parameter_definition(),
         ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
-        ParameterDefinition::new(
-            PARAMETER_MODE_NAME,
-            ParameterKind::Choice {
-                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
-            },
-        ),
+        ParameterDefinition::new(PARAMETER_MODE_NAME, ParameterKind::Choice {
+            options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+        }),
     ]
 }
 
@@ -357,6 +361,74 @@ fn parameter_demo_values() -> HashMap<String, String> {
 
 fn theme_mode_for_showcase_theme_name(theme_name: &str) -> ThemeMode {
     ThemeMode::from_meteorite_theme_name(theme_name)
+}
+
+// ── Production-linked browser runtime evidence surface ─────────────
+
+#[component]
+fn RuntimeEvidencePanel() -> Element {
+    let mut pointer_count = use_signal(|| 0_u32);
+    let mut keyboard_count = use_signal(|| 0_u32);
+    let mut selected_tab = use_signal(|| "overview".to_string());
+    let mut dialog_open = use_signal(|| false);
+    let mut rejected_count = use_signal(|| 0_u32);
+
+    rsx! {
+        Card {
+            div {
+                "data-met-runtime-panel": "true",
+                "data-met-runtime-pointer": "{pointer_count}",
+                "data-met-runtime-keyboard": "{keyboard_count}",
+                "data-met-runtime-tab": "{selected_tab}",
+                "data-met-runtime-dialog": if dialog_open() { "open" } else { "closed" },
+                "data-met-runtime-rejected": "{rejected_count}",
+                tabindex: 0,
+                onkeydown: move |event: KeyboardEvent| {
+                    if event.key() == Key::Enter {
+                        keyboard_count += 1;
+                    }
+                },
+                CardHeader { "Mounted runtime evidence" }
+                CardBody {
+                    HStack {
+                        div { "data-met-runtime-action": "pointer",
+                            Button { onclick: move |_| pointer_count += 1, "Pointer transition" }
+                        }
+                        div { "data-met-runtime-action": "tab",
+                            Button {
+                                onclick: move |_| selected_tab.set("details".to_string()),
+                                "Select details"
+                            }
+                        }
+                        div { "data-met-runtime-action": "dialog-open",
+                            Button { onclick: move |_| dialog_open.set(true), "Open evidence dialog" }
+                        }
+                        div { "data-met-runtime-action": "disabled",
+                            Button {
+                                disabled: true,
+                                onclick: move |_| rejected_count += 1,
+                                "Rejected disabled action"
+                            }
+                        }
+                    }
+                    output { "data-met-runtime-status": "true",
+                        "pointer={pointer_count};keyboard={keyboard_count};tab={selected_tab};dialog={dialog_open};rejected={rejected_count}"
+                    }
+                }
+            }
+            Dialog {
+                open: dialog_open(),
+                on_open_change: move |open| dialog_open.set(open),
+                DialogContent {
+                    DialogTitle { "Runtime evidence dialog" }
+                    DialogDescription { "Production met-overlay lifecycle." }
+                    div { "data-met-runtime-action": "dialog-close",
+                        Button { onclick: move |_| dialog_open.set(false), "Close evidence dialog" }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ── Section divider helper ──────────────────────────────────────────
@@ -924,7 +996,7 @@ fn KnowledgeWorkflowDemo() -> Element {
                         span { "• {control}" }
                     }
                     for issue in projection.issues {
-                        Alert { variant: Variant::Danger, title: "Projection issue".to_string(), "{issue}" }
+                        Alert { variant: Variant::Danger, title: "Projection issue".to_string(), {issue.to_string()} }
                     }
                 }
             }
@@ -1033,27 +1105,127 @@ fn RatzillaEmbeddingDemo() -> Element {
     let boundary_label = projection.boundary_label;
     let parity_valid = projection.parity_valid;
     let mount_summary = format!(
-        "accepted={} host={} fixture={} backend={} diagnostics={}",
+        "preflight={} host={} fixture={} backend={} diagnostics={}",
         mount.accepted,
         mount.host_id,
         mount.fixture_id,
         mount.backend,
         mount.diagnostics.len()
     );
+    let mut mount_generation = use_signal(|| 1_u64);
+    let mut selected_fixture = use_signal(|| mount.fixture_id.to_string());
+    #[allow(unused_mut)]
+    let mut runtime_status = use_signal(|| {
+        if cfg!(target_arch = "wasm32") {
+            "preflight-accepted".to_string()
+        } else {
+            "target-unavailable".to_string()
+        }
+    });
 
+    #[cfg(target_arch = "wasm32")]
+    let mut mount_handle = use_signal(|| None::<rat_ratzilla::web_mount::EmbeddedMountHandle>);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mount_plan = mount.clone();
+        use_effect(move || {
+            let generation = mount_generation();
+            if let Some(previous) = mount_handle.write().take() {
+                previous.unmount();
+            }
+            runtime_status.set("mounting".to_string());
+            match rat_ratzilla::web_mount::mount_by_id(&mount_plan, generation) {
+                Ok(handle) => {
+                    mount_handle.set(Some(handle));
+                    runtime_status.set("mounted".to_string());
+                }
+                Err(error) => runtime_status.set(format!("failed:{error:?}")),
+            }
+        });
+        use_drop(move || {
+            if let Some(handle) = mount_handle.write().take() {
+                handle.unmount();
+            }
+        });
+    }
     rsx! {
         VStack {
             Alert { title: "Interop boundary".to_string(),
                 "{boundary_label}. {input_policy}."
             }
             Card { hoverable: true,
-                CardHeader { "Mount descriptor" }
+                CardHeader { "Mount preflight and runtime" }
                 CardBody {
                     VStack {
-                        code { "{mount_summary}" }
+                        code { "data boundary: {mount_summary}" }
+                        code { "runtime={runtime_status}; generation={mount_generation}; selected={selected_fixture}" }
                         code { "parity row valid={parity_valid}; invalid native DOM claim diagnostics={invalid_native_dom}" }
+                        HStack {
+                            for row in rows.iter() {
+                                {
+                                    let fixture_id = row.fixture_id.clone();
+                                    let fixture_for_click = fixture_id.clone();
+                                    rsx! {
+                                        div {
+                                            "data-ratzilla-control": "fixture-{fixture_id}",
+                                            Button {
+                                            onclick: move |_| {
+                                                selected_fixture.set(fixture_for_click.clone());
+                                                #[cfg(target_arch = "wasm32")]
+                                                {
+                                                    let result = mount_handle
+                                                        .read()
+                                                        .as_ref()
+                                                        .ok_or("mount unavailable")
+                                                        .and_then(|handle| {
+                                                            handle
+                                                                .select_fixture(&fixture_for_click)
+                                                                .map_err(|_| "fixture rejected")
+                                                        });
+                                                    runtime_status.set(if result.is_ok() {
+                                                        "mounted:fixture-selected".to_string()
+                                                    } else {
+                                                        "failed:fixture-selection".to_string()
+                                                    });
+                                                }
+                                            },
+                                            "Show {row.label}"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            div { "data-ratzilla-control": "remount",
+                                Button {
+                                    onclick: move |_| mount_generation += 1,
+                                    "Remount surface"
+                                }
+                            }
+                            div { "data-ratzilla-control": "unmount",
+                                Button {
+                                    onclick: move |_| {
+                                        #[cfg(target_arch = "wasm32")]
+                                        if let Some(handle) = mount_handle.write().take() {
+                                            handle.unmount();
+                                            runtime_status.set("unmounted".to_string());
+                                        }
+                                    },
+                                    "Unmount surface"
+                                }
+                            }
+                        }
                     }
                 }
+            }
+            div {
+                id: ratzilla_embed::HOST_ID,
+                "data-ratzilla-preflight": if mount.accepted { "accepted" } else { "rejected" },
+                "data-ratzilla-runtime-view": "{runtime_status}",
+                "data-ratzilla-generation-view": "{mount_generation}",
+                "data-ratzilla-selected-fixture": "{selected_fixture}",
+                "data-meteorite-native-dom-parity": "partial",
+                tabindex: 0,
+                style: "width: 100%; min-height: 480px; overflow: auto; border: 1px solid var(--met-color-border);",
             }
             for row in rows {
                 Card { hoverable: true,

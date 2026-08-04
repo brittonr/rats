@@ -89,7 +89,8 @@ pub fn project_tree_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{TreeItem, compute_visible_rows};
+    use crate::model::TreeItem;
+    use crate::model::compute_visible_rows;
 
     #[test]
     fn expansion_order_keeps_full_semantics_separate_from_css_window() {

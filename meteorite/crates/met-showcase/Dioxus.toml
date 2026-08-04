@@ -4,5 +4,10 @@ name = "met-showcase"
 [web.app]
 title = "meteorite showcase"
 
+[web.wasm_opt]
+# Binaryen optimization is explicitly disabled for the maintained delivery
+# profile; Rust release optimization and checked byte budgets remain enforced.
+level = "0"
+
 [web.watcher]
 watch_path = ["src", "../../crates"]

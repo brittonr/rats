@@ -1,6 +1,11 @@
+use met_docking::PanelId;
+use met_docking::SplitRatio;
+use met_docking::flexible_layout::LayoutGeneration;
 use met_docking::flexible_layout::LayoutTree;
+use met_docking::flexible_layout::NodeId;
 use met_docking::flexible_layout::SplitDirection;
-use met_docking::{PanelId, SplitRatio};
+use met_docking::flexible_layout::SplitNodeCreation;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn panel(value: &str) -> PanelId {
     PanelId::new(value)
@@ -8,6 +13,16 @@ fn panel(value: &str) -> PanelId {
 
 fn ratio(value: f32) -> SplitRatio {
     SplitRatio::try_from_legacy_f32(value).expect("test ratio must be finite and non-collapsing")
+}
+
+fn split_creation(generation: LayoutGeneration) -> SplitNodeCreation {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let value = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    SplitNodeCreation::new(
+        generation,
+        NodeId::new(format!("test.zone.{value}")),
+        NodeId::new(format!("test.split.{value}")),
+    )
 }
 
 #[test]
@@ -24,7 +39,7 @@ fn split_zone_creates_two_children() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     let new_zone_id = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false)
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
         .expect("split should succeed");
 
     let zones = tree.get_all_zone_ids();
@@ -36,6 +51,27 @@ fn split_zone_creates_two_children() {
 }
 
 #[test]
+fn split_creation_rejects_duplicate_and_stale_ids_atomically() {
+    let mut tree = LayoutTree::new();
+    let root_id = tree.get_all_zone_ids()[0].clone();
+    let generation = tree.generation();
+    let duplicate = SplitNodeCreation::new(generation, root_id.clone(), NodeId::new("test.duplicate.split"));
+    let result = tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, duplicate);
+    assert!(matches!(result, Err(met_docking::flexible_layout::TreeError::DuplicateNodeId(_))));
+    assert_eq!(tree.get_all_zone_ids(), vec![root_id.clone()]);
+    assert_eq!(tree.generation(), generation);
+
+    let accepted = split_creation(tree.generation());
+    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, accepted)
+        .expect("current supplied IDs");
+    let zones_before = tree.get_all_zone_ids();
+    let stale = SplitNodeCreation::new(generation, NodeId::new("test.stale.zone"), NodeId::new("test.stale.split"));
+    let result = tree.split_zone(&zones_before[0], SplitDirection::Horizontal, ratio(0.5), false, stale);
+    assert!(matches!(result, Err(met_docking::flexible_layout::TreeError::StaleGeneration { .. })));
+    assert_eq!(tree.get_all_zone_ids(), zones_before);
+}
+
+#[test]
 fn split_zone_invalid_ratio_errors() {
     assert!(SplitRatio::try_from_legacy_f32(0.0).is_err());
     assert!(SplitRatio::try_from_legacy_f32(1.0).is_err());
@@ -43,7 +79,8 @@ fn split_zone_invalid_ratio_errors() {
 
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    let result = tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.1), false);
+    let result =
+        tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.1), false, split_creation(tree.generation()));
     assert!(result.is_ok(), "non-collapsing ratio should succeed");
 }
 
@@ -54,7 +91,7 @@ fn merge_zones_restores_single_zone() {
 
     // Split
     let new_zone_id = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false)
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
         .expect("split should succeed");
     assert_eq!(tree.get_all_zone_ids().len(), 2);
 
@@ -78,7 +115,7 @@ fn swap_zones_exchanges_content() {
 
     // Split to create second zone
     let new_zone_id = tree
-        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false)
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
         .expect("split should succeed");
 
     // Add panels to new zone
@@ -144,7 +181,7 @@ fn move_panel_between_zones() {
     tree.add_panel_to_zone(&root_id, panel("movable")).unwrap();
 
     let new_zone_id = tree
-        .split_zone(&root_id, SplitDirection::Vertical, ratio(0.5), false)
+        .split_zone(&root_id, SplitDirection::Vertical, ratio(0.5), false, split_creation(tree.generation()))
         .expect("split should succeed");
 
     tree.move_panel(&panel("movable"), &new_zone_id, None).expect("move should succeed");
@@ -183,7 +220,8 @@ fn deeply_nested_split_up_to_depth_limit() {
         let zones = tree.get_all_zone_ids();
         // Always split the last zone to increase depth linearly
         let target = zones.last().unwrap().clone();
-        let result = tree.split_zone(&target, SplitDirection::Horizontal, ratio(0.5), false);
+        let result =
+            tree.split_zone(&target, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()));
         assert!(result.is_ok(), "split at depth {} should succeed, got {:?}", i, result.err());
     }
 
@@ -215,7 +253,9 @@ fn cache_consistency_after_operations() {
     tree.add_panel_to_zone(&root_id, panel("p2")).unwrap();
 
     // Split
-    let zone2 = tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false).unwrap();
+    let zone2 = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
 
     // Move panel
     tree.move_panel(&panel("p2"), &zone2, None).unwrap();

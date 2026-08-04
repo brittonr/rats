@@ -70,7 +70,9 @@ pub fn normalize_meteorite_key(
 
 #[cfg(test)]
 mod tests {
-    use super::{MeteoriteKeyFacts, MeteoriteKeyPhase, normalize_meteorite_key};
+    use super::MeteoriteKeyFacts;
+    use super::MeteoriteKeyPhase;
+    use super::normalize_meteorite_key;
 
     #[test]
     fn normalizes_committed_input_and_rejects_composition() {

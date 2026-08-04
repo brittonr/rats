@@ -9,6 +9,7 @@ use serde::Serialize;
 use super::BuilderError;
 use super::LayoutBuilder;
 use super::LayoutTree;
+use super::NodeId;
 
 /// Available layout presets
 #[derive(Debug, Clone)]
@@ -120,10 +121,10 @@ fn build_default_layout() -> Result<LayoutTree, BuilderError> {
 /// Build focus mode layout - single center panel with minimal sidebars
 fn build_focus_layout() -> Result<LayoutTree, BuilderError> {
     LayoutBuilder::new()
-        .split_horizontal()
+        .split_horizontal(NodeId::new("preset.focus.outer-split"))
         .ratio(0.9) // 90% main area, 10% right sidebar
         .first(|b| {
-            b.split_vertical()
+            b.split_vertical(NodeId::new("preset.focus.main-bottom-split"))
                 .ratio(0.85) // 85% main, 15% bottom
                 .first(|b| b.zone("main").add_panel("flow_panel").with_metadata("focus", "true").build())
                 .second(|b| b.zone("bottom").add_panel("table_tabs_panel").build())
@@ -138,10 +139,10 @@ fn build_focus_layout() -> Result<LayoutTree, BuilderError> {
 /// Build split view layout - two equal panels side by side
 fn build_split_layout() -> Result<LayoutTree, BuilderError> {
     LayoutBuilder::new()
-        .split_horizontal()
+        .split_horizontal(NodeId::new("preset.split.outer-split"))
         .ratio(0.5) // Equal split
         .first(|b| {
-            b.split_vertical()
+            b.split_vertical(NodeId::new("preset.split.left-split"))
                 .ratio(0.7) // 70% top, 30% bottom
                 .first(|b| b.zone("left_main").add_panel("flow_panel").build())
                 .second(|b| b.zone("left_bottom").add_panel("table_tabs_panel").build())
@@ -149,7 +150,7 @@ fn build_split_layout() -> Result<LayoutTree, BuilderError> {
                 .unwrap_or_else(|_| LayoutBuilder::new())
         })
         .second(|b| {
-            b.split_vertical()
+            b.split_vertical(NodeId::new("preset.split.right-split"))
                 .ratio(0.7) // 70% top, 30% bottom
                 .first(|b| b.zone("right_main").add_panel("flow_panel_secondary").build())
                 .second(|b| b.zone("right_bottom").add_panel("table_tabs_panel_secondary").build())
@@ -163,14 +164,14 @@ fn build_split_layout() -> Result<LayoutTree, BuilderError> {
 /// Build debug layout - multiple panels for debugging
 fn build_debug_layout() -> Result<LayoutTree, BuilderError> {
     LayoutBuilder::new()
-        .split_horizontal()
+        .split_horizontal(NodeId::new("preset.debug.outer-split"))
         .ratio(0.25) // 25% left sidebar
         .first(|b| {
-            b.split_vertical()
+            b.split_vertical(NodeId::new("preset.debug.left-split"))
                 .ratio(0.33) // Three equal panels
                 .first(|b| b.zone("debug_nodes").add_panel("nodes_panel").build())
                 .second(|b| {
-                    b.split_vertical()
+                    b.split_vertical(NodeId::new("preset.debug.validation-error-split"))
                         .ratio(0.5)
                         .first(|b| b.zone("debug_validation").add_panel("validation_results_panel").build())
                         .second(|b| b.zone("debug_errors").add_panel("error_panel").build())
@@ -181,10 +182,10 @@ fn build_debug_layout() -> Result<LayoutTree, BuilderError> {
                 .unwrap_or_else(|_| LayoutBuilder::new())
         })
         .second(|b| {
-            b.split_horizontal()
+            b.split_horizontal(NodeId::new("preset.debug.center-right-split"))
                 .ratio(0.66) // 66% center, 34% right
                 .first(|b| {
-                    b.split_vertical()
+                    b.split_vertical(NodeId::new("preset.debug.flow-data-split"))
                         .ratio(0.6) // 60% flow, 40% data
                         .first(|b| b.zone("debug_flow").add_panel("flow_panel").build())
                         .second(|b| b.zone("debug_data").add_panel("table_tabs_panel").build())

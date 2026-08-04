@@ -34,8 +34,12 @@ pub enum PortabilityProfileRole {
     NativeTerminal,
     /// Ratzilla WASM/browser shell.
     RatzillaWeb,
-    /// Meteorite WASM/browser packages.
+    /// Meteorite WASM/browser runtime slice.
     MeteoriteWeb,
+    /// Reusable Meteorite component-library WASM package set.
+    MeteoriteComponents,
+    /// Mounted production Meteorite showcase application.
+    MeteoriteShowcaseWeb,
     /// Experimental packages that cannot satisfy maintained cells.
     Experimental,
     /// Evidence-only packages and slices.
@@ -52,6 +56,8 @@ impl PortabilityProfileRole {
             Self::NativeTerminal => "native-terminal",
             Self::RatzillaWeb => "ratzilla-web",
             Self::MeteoriteWeb => "meteorite-web",
+            Self::MeteoriteComponents => "meteorite-components-wasm",
+            Self::MeteoriteShowcaseWeb => "meteorite-showcase-web",
             Self::Experimental => "experimental",
             Self::EvidenceOnly => "evidence-only",
         }

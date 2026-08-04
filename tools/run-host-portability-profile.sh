@@ -59,7 +59,13 @@ for package in "${PACKAGES[@]}"; do
 done
 
 run_compile() {
-  cargo check --locked --target "$TARGET" "${PACKAGE_ARGS[@]}"
+  local feature_args=()
+  if [[ "$PROFILE" == "meteorite-components-wasm" ]]; then
+    feature_args=(
+      --features meteorite/web,met-overlay/web,met-widgets/web
+    )
+  fi
+  cargo check --locked --target "$TARGET" "${PACKAGE_ARGS[@]}" "${feature_args[@]}"
 }
 
 run_native_tests() {
@@ -92,6 +98,9 @@ run_browser_runtime() {
       ;;
     meteorite-web)
       ./tools/check-workspace.sh browser-accessibility-runtime
+      ;;
+    meteorite-showcase-web)
+      ./tools/check-workspace.sh meteorite-showcase-web
       ;;
     *)
       echo "profile has no browser runtime command: $PROFILE" >&2

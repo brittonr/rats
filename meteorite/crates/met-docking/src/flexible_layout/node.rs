@@ -1,10 +1,10 @@
 //! Functional core: layout tree node types
 
-use serde::Deserialize;
-use serde::Serialize;
 use std::collections::HashMap;
 
 use ratcore::docking::DockInsertionIndex;
+use serde::Deserialize;
+use serde::Serialize;
 /// Temporary source-compatibility name for [`ratcore::docking::DockNodeId`].
 ///
 /// New code uses `DockNodeId`; this name is scheduled for removal at the next
@@ -12,17 +12,75 @@ use ratcore::docking::DockInsertionIndex;
 pub type NodeId = ratcore::docking::DockNodeId;
 use ratcore::docking::PanelId;
 use ratcore::docking::SplitRatio;
-use uuid::Uuid;
+
+/// Generation used to reject stale caller-prepared structural creation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct LayoutGeneration(u64);
+
+impl LayoutGeneration {
+    /// Create a generation supplied or observed by the owning application.
+    #[must_use]
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    /// Return the plain generation value.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+
+    pub(crate) fn checked_next(self) -> Option<Self> {
+        self.0.checked_add(1).map(Self)
+    }
+}
+
+/// Caller-prepared identities for one zone split.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitNodeCreation {
+    /// Generation on which the caller based this request.
+    pub observed_generation: LayoutGeneration,
+    /// Identity of the new zone.
+    pub new_zone_id: NodeId,
+    /// Identity of the split node that will own both zones.
+    pub split_id: NodeId,
+}
+
+impl SplitNodeCreation {
+    /// Create a split request from plain caller-owned values.
+    #[must_use]
+    pub fn new(observed_generation: LayoutGeneration, new_zone_id: NodeId, split_id: NodeId) -> Self {
+        Self {
+            observed_generation,
+            new_zone_id,
+            split_id,
+        }
+    }
+}
+
+/// Caller-prepared identity for one container creation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainerNodeCreation {
+    /// Generation on which the caller based this request.
+    pub observed_generation: LayoutGeneration,
+    /// Identity of the new container.
+    pub container_id: NodeId,
+}
+
+impl ContainerNodeCreation {
+    /// Create a container request from plain caller-owned values.
+    #[must_use]
+    pub const fn new(observed_generation: LayoutGeneration, container_id: NodeId) -> Self {
+        Self {
+            observed_generation,
+            container_id,
+        }
+    }
+}
 
 /// Tiger Style: Fixed limit on recursion depth to prevent stack overflow.
 /// This prevents malicious or malformed deeply nested layouts from crashing.
 const MAX_NODE_DEPTH: u32 = 100;
-
-/// Creates a unique node ID in the renderer-owned generation shell.
-#[must_use]
-pub fn generated_node_id() -> NodeId {
-    NodeId::generated(Uuid::new_v4().to_string())
-}
 
 /// Path to a node in the tree (for navigation)
 #[derive(Debug, Clone, PartialEq, Eq)]

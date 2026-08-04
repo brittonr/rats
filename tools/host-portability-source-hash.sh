@@ -28,6 +28,8 @@ done
     tools/check-browser-accessibility-runtime.sh \
     tools/browser-accessibility-harness \
     tools/subwayrat-web-browser-smoke.rs \
+    tools/check-meteorite-showcase-web.sh \
+    tools/meteorite-showcase-browser-smoke.rs \
     .github/workflows/host-portability.yml
 } | sort -u | while IFS= read -r path; do
   [[ -f "$path" ]] || continue

@@ -11,6 +11,10 @@ on:
       - "meteorite/crates/**"
       - "tools/host-portability-*"
       - "tools/run-host-portability-profile.sh"
+      - "tools/browser-delivery-*"
+      - "tools/check-browser-delivery-evidence.sh"
+      - "docs/browser-delivery-evidence.md"
+      - "docs/generated/browser-delivery/**"
       - ".github/workflows/host-portability.yml"
 
 permissions:
@@ -121,10 +125,10 @@ jobs:
           mkdir -p target/portability-receipts
           receipt=target/portability-receipts/browser.tsv
           status=0
-          for profile in pure-core ratzilla-web meteorite-web; do
+          for profile in pure-core reusable-subwayrat meteorite-components-wasm ratzilla-web meteorite-web meteorite-showcase-web; do
             tools/run-host-portability-profile.sh "$profile" wasm32-unknown-unknown compile "$receipt" || status=1
           done
-          for profile in ratzilla-web meteorite-web; do
+          for profile in ratzilla-web meteorite-web meteorite-showcase-web; do
             tools/run-host-portability-profile.sh "$profile" wasm32-unknown-unknown browser-runtime "$receipt" || status=1
           done
           exit "$status"
@@ -133,6 +137,15 @@ jobs:
         with:
           name: portability-browser
           path: target/portability-receipts/*.tsv
+
+  browser-delivery:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@v17
+      - name: Validate self-contained release delivery in exact engines
+        shell: bash
+        run: ./tools/check-workspace.sh browser-delivery
 
   aggregate:
     runs-on: ubuntu-24.04

@@ -153,6 +153,14 @@ cd crates/met-showcase
 dx serve
 ```
 
+From the combined Rats workspace root, the maintained exact-WASM build and mounted Chromium interaction profile is:
+
+```bash
+./tools/check-workspace.sh meteorite-showcase-web
+```
+
+The bounded scenarios, checked receipt, privacy rules, and explicit non-claims are documented in [`../docs/meteorite-showcase-web-runtime.md`](../docs/meteorite-showcase-web-runtime.md).
+
 ## Architecture
 
 ```

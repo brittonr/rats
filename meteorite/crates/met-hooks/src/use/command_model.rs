@@ -3,7 +3,11 @@
 //! The binding intentionally does not define a framework-wide model trait. Each
 //! feature supplies its own typed message, output, diagnostic, and update function.
 
-use dioxus::prelude::{ReadSignal, ReadableExt, Signal, WritableExt, use_signal};
+use dioxus::prelude::ReadSignal;
+use dioxus::prelude::ReadableExt;
+use dioxus::prelude::Signal;
+use dioxus::prelude::WritableExt;
+use dioxus::prelude::use_signal;
 
 /// Result returned by a feature update function.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,7 +244,8 @@ mod tests {
 
     #[test]
     fn reentrant_dispatch_is_explicitly_unsupported() {
-        use std::panic::{AssertUnwindSafe, catch_unwind};
+        use std::panic::AssertUnwindSafe;
+        use std::panic::catch_unwind;
 
         let mut dom = VirtualDom::new(test_component);
         dom.rebuild_in_place();

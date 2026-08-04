@@ -1,5 +1,5 @@
 const PACKAGE_RAT_RATZILLA: &str = "rat-ratzilla";
-const HOST_ID: &str = "meteorite-ratzilla-host";
+pub(super) const HOST_ID: &str = "meteorite-ratzilla-host";
 const HOST_WIDTH: u32 = 80;
 const HOST_HEIGHT: u32 = 24;
 const BOUNDARY_LABEL: &str = "Embedded Subwayrat/Ratzilla terminal surface; not native Dioxus reuse";
@@ -14,9 +14,11 @@ const COLUMN_SUBWAYRAT_RATZILLA: &str = "subwayrat-ratzilla";
 const COLUMN_METEORITE_RATZILLA: &str = "meteorite-embedded-ratzilla";
 const COLUMN_METEORITE_NATIVE_DOM: &str = "meteorite-native-dom";
 const EVIDENCE_TERMINAL: &str = "rat-showcase shared fixture";
-const EVIDENCE_EMBEDDED: &str = "embedded Ratzilla mount descriptor and smoke";
+const EVIDENCE_EMBEDDED: &str =
+    "combined Dioxus/Ratzilla exact-browser mount, input, resize, remount, and cleanup receipt";
 const EVIDENCE_NATIVE_DOM: &str = "met-showcase labels native DOM parity separately";
-const DIAGNOSTICS_COVERAGE: &str = "missing host, duplicate mount, unsupported fixture, unsupported backend";
+const EVIDENCE_INVALID_NATIVE: &str = "embedded Ratzilla receipt only";
+const DIAGNOSTICS_COVERAGE: &str = "missing/detached/zero host, stale generation, duplicate mount/grid, unsupported fixture/backend, backend failure, cleanup leak";
 const NEXT_NATIVE_DOM: &str =
     "Build native Dioxus projection only from shared data, not from embedded terminal evidence.";
 const NATIVE_PENDING_REASON: &str =
@@ -46,18 +48,9 @@ pub(super) struct Row {
 
 pub(super) fn projection() -> Projection {
     let fixture_rows = ratzilla_fixture_rows();
-    let facts = fixture_rows
-        .iter()
-        .map(ratcore::subwayrat_web_renderer::EmbeddedRatzillaFixtureFacts::from_browser_fixture_row)
-        .collect::<Vec<_>>();
     let fixture_id = fixture_rows.first().map_or("chrome.shell", |row| row.fixture_id.as_str());
-    let descriptor = ratcore::subwayrat_web_renderer::EmbeddedRatzillaMountDescriptor::new(
-        HOST_ID,
-        fixture_id,
-        HOST_WIDTH,
-        HOST_HEIGHT,
-    );
-    let plan = ratcore::subwayrat_web_renderer::evaluate_embedded_ratzilla_mount(&descriptor, &facts, &[]);
+    let plan = plan_for_fixture(fixture_id);
+
     let valid_row = valid_parity_row();
     let parity = ratcore::renderer_parity::validate_embedded_ratzilla_surface_rows(&[valid_row]);
     Projection {
@@ -68,6 +61,21 @@ pub(super) fn projection() -> Projection {
         input_policy: INPUT_POLICY.to_string(),
         boundary_label: BOUNDARY_LABEL.to_string(),
     }
+}
+
+pub(super) fn plan_for_fixture(fixture_id: &str) -> ratcore::subwayrat_web_renderer::EmbeddedRatzillaMountPlan {
+    let fixture_rows = ratzilla_fixture_rows();
+    let facts = fixture_rows
+        .iter()
+        .map(ratcore::subwayrat_web_renderer::EmbeddedRatzillaFixtureFacts::from_browser_fixture_row)
+        .collect::<Vec<_>>();
+    let descriptor = ratcore::subwayrat_web_renderer::EmbeddedRatzillaMountDescriptor::new(
+        HOST_ID,
+        fixture_id,
+        HOST_WIDTH,
+        HOST_HEIGHT,
+    );
+    ratcore::subwayrat_web_renderer::evaluate_embedded_ratzilla_mount(&descriptor, &facts, &[])
 }
 
 pub(super) fn invalid_native_dom_claim_diagnostics() -> Vec<String> {
@@ -86,7 +94,7 @@ pub(super) fn invalid_native_dom_claim_diagnostics() -> Vec<String> {
         )
         .with_renderer(
             ratcore::renderer_parity::Support::new(COLUMN_METEORITE_NATIVE_DOM, STATUS_COMPLETE)
-                .with_evidence(EVIDENCE_EMBEDDED),
+                .with_evidence(EVIDENCE_INVALID_NATIVE),
         )
         .with_diagnostics_coverage(DIAGNOSTICS_COVERAGE);
     let report = ratcore::renderer_parity::validate_embedded_ratzilla_surface_rows(&[invalid]);

@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 
+use ratcore::docking::PanelId;
+use ratcore::docking::SplitRatio;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -13,8 +15,6 @@ use super::node::NodeId;
 use super::node::SplitDirection;
 use super::node::ZoneContent;
 use super::tree::LayoutTree;
-use ratcore::docking::PanelId;
-use ratcore::docking::SplitRatio;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct LayoutTreeV1Dto {

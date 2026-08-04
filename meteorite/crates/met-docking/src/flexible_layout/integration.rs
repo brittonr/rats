@@ -5,6 +5,9 @@
 
 use std::collections::HashMap;
 
+use ratcore::docking::DockInsertionIndex;
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 use thiserror::Error;
 
 use super::builder::LayoutBuilder;
@@ -12,9 +15,6 @@ use super::node::NodeId;
 use super::node::ZoneContent;
 use super::tree::LayoutTree;
 use super::tree::TreeError;
-use ratcore::docking::DockInsertionIndex;
-use ratcore::docking::LegacyZoneName;
-use ratcore::docking::PanelId;
 
 /// Errors that can occur during integration
 #[derive(Error, Debug)]

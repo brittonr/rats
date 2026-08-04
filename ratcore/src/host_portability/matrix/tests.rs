@@ -64,8 +64,8 @@ fn context<'a>(
 fn profiles_are_generated_from_inventory_without_workspace_or_experimental_expansion() {
     let (profiles, requirements, targets) = policy();
     assert!(super::validate_portability_profiles(&profiles, &requirements, &targets).is_empty());
-    assert_eq!(profiles.len(), 7);
-    assert_eq!(requirements.len(), 26);
+    assert_eq!(profiles.len(), 9);
+    assert_eq!(requirements.len(), 30);
 
     let pure = profiles
         .iter()
@@ -112,7 +112,106 @@ fn profiles_are_generated_from_inventory_without_workspace_or_experimental_expan
             .collect::<Vec<_>>(),
         vec!["met-core", "met-widgets"]
     );
+    let meteorite_components = profiles
+        .iter()
+        .find(|profile| profile.id == "meteorite-components-wasm")
+        .expect("Meteorite component profile");
+    assert!(
+        meteorite_components
+            .packages
+            .iter()
+            .any(|package| package.package == "met-docking")
+    );
+    assert!(
+        meteorite_components
+            .packages
+            .iter()
+            .any(|package| package.package == "meteorite")
+    );
+    assert!(
+        meteorite_components
+            .packages
+            .iter()
+            .all(|package| package.package != "met-showcase")
+    );
+    assert!(requirements.iter().any(|requirement| {
+        requirement.profile == "reusable-subwayrat"
+            && requirement.target == super::super::TARGET_WASM_BROWSER
+            && requirement.grade == super::super::HostEvidenceGrade::Compile
+    }));
+    assert!(requirements.iter().any(|requirement| {
+        requirement.profile == "meteorite-components-wasm"
+            && requirement.target == super::super::TARGET_WASM_BROWSER
+            && requirement.grade == super::super::HostEvidenceGrade::Compile
+    }));
+    let showcase = profiles
+        .iter()
+        .find(|profile| profile.id == "meteorite-showcase-web")
+        .expect("Meteorite showcase web profile");
+    assert_eq!(
+        showcase
+            .packages
+            .iter()
+            .map(|package| package.package.as_str())
+            .collect::<Vec<_>>(),
+        vec!["met-showcase"]
+    );
     assert!(profiles.iter().all(|profile| profile.id != "workspace"));
+}
+
+#[test]
+fn malformed_library_profile_drift_fails_closed() {
+    let (profiles, requirements, targets) = policy();
+    let reusable_index = profiles
+        .iter()
+        .position(|profile| profile.id == "reusable-subwayrat")
+        .expect("reusable profile");
+
+    let mut omitted = profiles.clone();
+    omitted[reusable_index].packages.pop();
+    let omitted_issues = super::validate_portability_profiles(&omitted, &requirements, &targets);
+    assert!(
+        omitted_issues
+            .iter()
+            .any(|issue| issue.code == super::PortabilityMatrixIssueCode::PackageSetMismatch)
+    );
+
+    let mut duplicated = profiles.clone();
+    let duplicate = duplicated[reusable_index].packages[0].clone();
+    duplicated[reusable_index].packages.insert(0, duplicate);
+    let duplicate_issues =
+        super::validate_portability_profiles(&duplicated, &requirements, &targets);
+    assert!(
+        duplicate_issues
+            .iter()
+            .any(|issue| issue.code == super::PortabilityMatrixIssueCode::PackageSetMismatch)
+    );
+
+    let mut reordered = profiles.clone();
+    reordered[reusable_index].packages.swap(0, 1);
+    let reordered_issues =
+        super::validate_portability_profiles(&reordered, &requirements, &targets);
+    assert!(
+        reordered_issues
+            .iter()
+            .any(|issue| issue.code == super::PortabilityMatrixIssueCode::PackageSetMismatch)
+    );
+
+    let mut native_scoped = profiles.clone();
+    native_scoped[reusable_index].packages[0].target_scope =
+        super::super::HostTargetScopeId::new(super::super::SCOPE_NATIVE_UNCLAIMED);
+    native_scoped[reusable_index].package_set_hash = super::package_profile_hash(
+        native_scoped[reusable_index].id.as_str(),
+        native_scoped[reusable_index].role,
+        &native_scoped[reusable_index].packages,
+    );
+    let native_issues =
+        super::validate_portability_profiles(&native_scoped, &requirements, &targets);
+    assert!(
+        native_issues
+            .iter()
+            .any(|issue| issue.code == super::PortabilityMatrixIssueCode::PackageSetMismatch)
+    );
 }
 
 #[test]

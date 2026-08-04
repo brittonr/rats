@@ -1,0 +1,11 @@
+[package]
+name = "met-storage-runtime-fixture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Focused Meteorite browser persistence runtime evidence fixture"
+
+[dependencies]
+dioxus = { workspace = true, features = ["web"] }
+met-hooks = { workspace = true }
+serde = { workspace = true, features = ["derive"] }

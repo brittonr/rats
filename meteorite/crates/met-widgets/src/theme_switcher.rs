@@ -3,7 +3,8 @@
 use std::fmt;
 
 use dioxus::prelude::*;
-use met_core::{Palette, Theme};
+use met_core::Palette;
+use met_core::Theme;
 
 pub const THEME_MODE_COUNT: usize = 3;
 pub const THEME_SWITCHER_CLASS: &str = "met-theme-switcher";
@@ -236,21 +237,18 @@ fn theme_switcher_class(extra_class: &str) -> String {
 }
 
 fn warm_theme() -> Theme {
-    Theme::custom(
-        WARM_METEORITE_NAME,
-        Palette {
-            bg: WARM_BACKGROUND.to_string(),
-            fg: WARM_FOREGROUND.to_string(),
-            primary: WARM_PRIMARY.to_string(),
-            secondary: WARM_SECONDARY.to_string(),
-            success: WARM_SUCCESS.to_string(),
-            warning: WARM_WARNING.to_string(),
-            danger: WARM_DANGER.to_string(),
-            muted: WARM_MUTED.to_string(),
-            border: WARM_BORDER.to_string(),
-            extra: Default::default(),
-        },
-    )
+    Theme::custom(WARM_METEORITE_NAME, Palette {
+        bg: WARM_BACKGROUND.to_string(),
+        fg: WARM_FOREGROUND.to_string(),
+        primary: WARM_PRIMARY.to_string(),
+        secondary: WARM_SECONDARY.to_string(),
+        success: WARM_SUCCESS.to_string(),
+        warning: WARM_WARNING.to_string(),
+        danger: WARM_DANGER.to_string(),
+        muted: WARM_MUTED.to_string(),
+        border: WARM_BORDER.to_string(),
+        extra: Default::default(),
+    })
 }
 
 #[cfg(test)]

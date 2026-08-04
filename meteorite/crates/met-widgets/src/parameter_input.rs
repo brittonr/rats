@@ -6,7 +6,10 @@ use std::fmt;
 use dioxus::prelude::*;
 use met_core::Size;
 
-use crate::form_field::{FormField, InputType, SelectOption, ValidationState};
+use crate::form_field::FormField;
+use crate::form_field::InputType;
+use crate::form_field::SelectOption;
+use crate::form_field::ValidationState;
 
 const MAX_PARAMETER_DEFINITION_COUNT: usize = 100;
 const MAX_AVAILABLE_COLUMN_COUNT: usize = 1_000;
@@ -571,13 +574,10 @@ mod tests {
 
     #[test]
     fn validate_number_accepts_inclusive_range() {
-        let definition = ParameterDefinition::new(
-            REQUIRED_NAME,
-            ParameterKind::Number {
-                min: Some(NUMBER_MINIMUM),
-                max: Some(NUMBER_MAXIMUM),
-            },
-        );
+        let definition = ParameterDefinition::new(REQUIRED_NAME, ParameterKind::Number {
+            min: Some(NUMBER_MINIMUM),
+            max: Some(NUMBER_MAXIMUM),
+        });
 
         let result = validate_parameter_value(VALID_NUMBER, &definition, &[]);
 
@@ -650,14 +650,11 @@ mod tests {
 
         let input_type = parameter_input_type(&definition, &[]);
 
-        assert_eq!(
-            input_type,
-            InputType::Number {
-                min: Some(INTEGER_MINIMUM_AS_FLOAT),
-                max: Some(INTEGER_MAXIMUM_AS_FLOAT),
-                step: Some(INTEGER_STEP)
-            }
-        );
+        assert_eq!(input_type, InputType::Number {
+            min: Some(INTEGER_MINIMUM_AS_FLOAT),
+            max: Some(INTEGER_MAXIMUM_AS_FLOAT),
+            step: Some(INTEGER_STEP)
+        });
     }
 
     #[test]
@@ -667,12 +664,9 @@ mod tests {
 
         let input_type = parameter_input_type(&definition, &columns);
 
-        assert_eq!(
-            input_type,
-            InputType::Select {
-                options: vec![SelectOption::new(COLUMN_NAME, COLUMN_NAME)]
-            }
-        );
+        assert_eq!(input_type, InputType::Select {
+            options: vec![SelectOption::new(COLUMN_NAME, COLUMN_NAME)]
+        });
     }
 
     #[test]
@@ -731,21 +725,15 @@ mod tests {
     }
 
     fn bounded_integer_definition() -> ParameterDefinition {
-        ParameterDefinition::new(
-            REQUIRED_NAME,
-            ParameterKind::Integer {
-                min: Some(INTEGER_MINIMUM),
-                max: Some(INTEGER_MAXIMUM),
-            },
-        )
+        ParameterDefinition::new(REQUIRED_NAME, ParameterKind::Integer {
+            min: Some(INTEGER_MINIMUM),
+            max: Some(INTEGER_MAXIMUM),
+        })
     }
 
     fn choice_definition() -> ParameterDefinition {
-        ParameterDefinition::new(
-            REQUIRED_NAME,
-            ParameterKind::Choice {
-                options: vec![CHOICE_A.to_string(), CHOICE_B.to_string()],
-            },
-        )
+        ParameterDefinition::new(REQUIRED_NAME, ParameterKind::Choice {
+            options: vec![CHOICE_A.to_string(), CHOICE_B.to_string()],
+        })
     }
 }

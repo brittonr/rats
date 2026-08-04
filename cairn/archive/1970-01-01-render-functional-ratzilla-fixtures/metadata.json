@@ -1,0 +1,5 @@
+{
+  "depends_on": [
+    "expand-wasm-library-coverage"
+  ]
+}

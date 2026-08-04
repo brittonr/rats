@@ -1,5 +1,10 @@
 //! Pure Subwayrat Ratzilla web-showcase model and renderer.
 
+pub mod browser_runtime;
+pub mod embedded_runtime;
+#[cfg(target_arch = "wasm32")]
+pub mod web_mount;
+
 use rat_widgets::ProgressBar;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -23,6 +28,15 @@ const ASSET_ENTRYPOINT: &str = "index.html";
 const WIDGET_SPINNER: &str = "spinner.basic";
 const WIDGET_PROGRESS: &str = "progress.playback";
 const WIDGET_CHROME: &str = "chrome.status_bar";
+const FIXTURE_DIALOG: &str = "dialog.basic";
+const FIXTURE_CHROME: &str = "chrome.shell";
+const FIXTURE_THEME: &str = "theme.tokens";
+const ACTION_ACTIVATE: &str = "activate";
+const ACTION_CANCEL: &str = "cancel";
+const FUNCTIONAL_EVIDENCE: &str = "native-buffer+mounted-browser-transition";
+const FIXTURE_HIT_COLUMN_START: u16 = 1;
+const FIXTURE_HIT_COLUMN_END: u16 = 27;
+const FIXTURE_HIT_ROW_START: u16 = 5;
 const PACKAGE_RAT_RATZILLA: &str = "rat-ratzilla";
 const EMBEDDED_HOST_ID: &str = "meteorite-ratzilla-host";
 const EMBEDDED_HOST_WIDTH: u32 = 80;
@@ -58,12 +72,23 @@ pub struct WebShowcaseModel {
     pub fixture_rows: Vec<BrowserFixtureNavigationRow>,
     pub embedded_plan: EmbeddedRatzillaMountPlan,
     pub unsupported_native_paths: Vec<String>,
+    pub rejected_fixture_candidates: Vec<String>,
     pub asset_entrypoint: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebShowcaseState {
     pub selected_widget: usize,
+    pub fixture_generation: u64,
+    pub dialog_open: bool,
+    pub dialog_focus: usize,
+    pub chrome_active: bool,
+    pub theme_dark: bool,
+    pub accepted_transitions: u64,
+    pub fixture_interactions_enabled: bool,
+    pub browser_geometry_status: String,
+    pub browser_route_count: u64,
+    pub browser_last_route: Option<String>,
     pub last_action_id: Option<String>,
     pub last_diagnostic: Option<String>,
     pub last_pointer_modifiers: Option<PointerModifiers>,
@@ -73,6 +98,16 @@ impl Default for WebShowcaseState {
     fn default() -> Self {
         Self {
             selected_widget: 0,
+            fixture_generation: 1,
+            dialog_open: true,
+            dialog_focus: 0,
+            chrome_active: false,
+            theme_dark: true,
+            accepted_transitions: 0,
+            fixture_interactions_enabled: true,
+            browser_geometry_status: "measurement=pending".to_string(),
+            browser_route_count: 0,
+            browser_last_route: None,
             last_action_id: None,
             last_diagnostic: None,
             last_pointer_modifiers: None,
@@ -80,11 +115,290 @@ impl Default for WebShowcaseState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FixtureAdapter {
+    Dialog,
+    Chrome,
+    Theme,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FixtureImplementation {
+    fixture_id: &'static str,
+    adapter: FixtureAdapter,
+    supports_activation: bool,
+    native_only: bool,
+    claims_complete: bool,
+    has_render_evidence: bool,
+    has_interaction_evidence: bool,
+    evidence: &'static str,
+}
+
+const FIXTURE_IMPLEMENTATIONS: &[FixtureImplementation] = &[
+    FixtureImplementation {
+        fixture_id: FIXTURE_DIALOG,
+        adapter: FixtureAdapter::Dialog,
+        supports_activation: true,
+        native_only: false,
+        claims_complete: true,
+        has_render_evidence: true,
+        has_interaction_evidence: true,
+        evidence: FUNCTIONAL_EVIDENCE,
+    },
+    FixtureImplementation {
+        fixture_id: FIXTURE_CHROME,
+        adapter: FixtureAdapter::Chrome,
+        supports_activation: true,
+        native_only: false,
+        claims_complete: true,
+        has_render_evidence: true,
+        has_interaction_evidence: true,
+        evidence: FUNCTIONAL_EVIDENCE,
+    },
+    FixtureImplementation {
+        fixture_id: FIXTURE_THEME,
+        adapter: FixtureAdapter::Theme,
+        supports_activation: true,
+        native_only: false,
+        claims_complete: true,
+        has_render_evidence: true,
+        has_interaction_evidence: true,
+        evidence: FUNCTIONAL_EVIDENCE,
+    },
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FixtureMessage {
+    SelectNext {
+        generation: u64,
+    },
+    SelectPrevious {
+        generation: u64,
+    },
+    Select {
+        index: usize,
+        generation: u64,
+    },
+    SelectById {
+        fixture_id: &'static str,
+        generation: u64,
+    },
+    PointerSelect {
+        column: u16,
+        row: u16,
+        generation: u64,
+    },
+    Activate {
+        generation: u64,
+    },
+    Cancel {
+        generation: u64,
+    },
+    Invalidate {
+        generation: u64,
+        next_generation: u64,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FixtureTransition {
+    Accepted,
+    Rejected,
+}
+
+fn registry_issues(
+    model: &WebShowcaseModel,
+    implementations: &[FixtureImplementation],
+) -> Vec<String> {
+    let mut issues = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for implementation in implementations {
+        if !seen.insert(implementation.fixture_id) {
+            issues.push(format!(
+                "duplicate fixture implementation: {}",
+                implementation.fixture_id
+            ));
+        }
+        if implementation.evidence.is_empty() {
+            issues.push(format!(
+                "fixture implementation has no evidence: {}",
+                implementation.fixture_id
+            ));
+        }
+        if implementation.native_only {
+            issues.push(format!(
+                "native-only fixture cannot enter Ratzilla registry: {}",
+                implementation.fixture_id
+            ));
+        }
+        if implementation.claims_complete
+            && (!implementation.has_render_evidence || !implementation.has_interaction_evidence)
+        {
+            issues.push(format!(
+                "complete fixture evidence lacks render or interaction proof: {}",
+                implementation.fixture_id
+            ));
+        }
+        match model
+            .fixture_rows
+            .iter()
+            .find(|row| row.fixture_id == implementation.fixture_id)
+        {
+            None => issues.push(format!(
+                "fixture implementation is outside browser catalog: {}",
+                implementation.fixture_id
+            )),
+            Some(row) if row.support_status != "complete" => issues.push(format!(
+                "fixture implementation has unsupported catalog status `{}`: {}",
+                row.support_status, implementation.fixture_id
+            )),
+            Some(_) => {}
+        }
+    }
+    for row in &model.fixture_rows {
+        if !implementations
+            .iter()
+            .any(|implementation| row.fixture_id == implementation.fixture_id)
+        {
+            issues.push(format!(
+                "catalog fixture has no implementation: {}",
+                row.fixture_id
+            ));
+        }
+    }
+    issues.sort();
+    issues
+}
+
+fn implementation(fixture_id: &str) -> Option<&'static FixtureImplementation> {
+    FIXTURE_IMPLEMENTATIONS
+        .iter()
+        .find(|implementation| implementation.fixture_id == fixture_id)
+}
+
+pub fn apply_fixture_message(
+    model: &WebShowcaseModel,
+    state: &mut WebShowcaseState,
+    message: FixtureMessage,
+) -> FixtureTransition {
+    let generation = match message {
+        FixtureMessage::SelectNext { generation }
+        | FixtureMessage::SelectPrevious { generation }
+        | FixtureMessage::Select { generation, .. }
+        | FixtureMessage::SelectById { generation, .. }
+        | FixtureMessage::PointerSelect { generation, .. }
+        | FixtureMessage::Activate { generation }
+        | FixtureMessage::Cancel { generation }
+        | FixtureMessage::Invalidate { generation, .. } => generation,
+    };
+    if generation != state.fixture_generation || model.fixture_rows.is_empty() {
+        state.last_diagnostic = Some("stale or empty functional fixture input".to_string());
+        return FixtureTransition::Rejected;
+    }
+    if let FixtureMessage::Invalidate {
+        next_generation, ..
+    } = message
+    {
+        if next_generation <= generation {
+            state.last_diagnostic =
+                Some("fixture invalidation generation did not advance".to_string());
+            return FixtureTransition::Rejected;
+        }
+        state.fixture_generation = next_generation;
+        state.accepted_transitions = state.accepted_transitions.saturating_add(1);
+        state.last_diagnostic = None;
+        return FixtureTransition::Accepted;
+    }
+    let next_index = match message {
+        FixtureMessage::SelectNext { .. } => {
+            Some(state.selected_widget.saturating_add(1) % model.fixture_rows.len())
+        }
+        FixtureMessage::SelectPrevious { .. } => Some(
+            state
+                .selected_widget
+                .checked_sub(1)
+                .unwrap_or_else(|| model.fixture_rows.len().saturating_sub(1)),
+        ),
+        FixtureMessage::Select { index, .. } if index < model.fixture_rows.len() => Some(index),
+        FixtureMessage::Select { .. } => {
+            state.last_diagnostic = Some("fixture selection is outside catalog bounds".to_string());
+            return FixtureTransition::Rejected;
+        }
+        FixtureMessage::SelectById { fixture_id, .. } => {
+            let Some(index) = model
+                .fixture_rows
+                .iter()
+                .position(|row| row.fixture_id == fixture_id)
+            else {
+                state.last_diagnostic = Some(format!("unknown fixture input: {fixture_id}"));
+                return FixtureTransition::Rejected;
+            };
+            Some(index)
+        }
+        FixtureMessage::PointerSelect { column, row, .. }
+            if (FIXTURE_HIT_COLUMN_START..=FIXTURE_HIT_COLUMN_END).contains(&column)
+                && row >= FIXTURE_HIT_ROW_START
+                && usize::from(row - FIXTURE_HIT_ROW_START) < model.fixture_rows.len() =>
+        {
+            Some(usize::from(row - FIXTURE_HIT_ROW_START))
+        }
+        FixtureMessage::PointerSelect { .. } => {
+            state.last_diagnostic =
+                Some("pointer is outside accepted fixture hit geometry".to_string());
+            return FixtureTransition::Rejected;
+        }
+        FixtureMessage::Activate { .. } | FixtureMessage::Cancel { .. } => None,
+        FixtureMessage::Invalidate { .. } => unreachable!("invalidation handled above"),
+    };
+    if let Some(index) = next_index {
+        state.selected_widget = index;
+        state.accepted_transitions = state.accepted_transitions.saturating_add(1);
+        state.last_diagnostic = None;
+        return FixtureTransition::Accepted;
+    }
+    let Some(row) = selected_fixture_row(model, state) else {
+        state.last_diagnostic = Some("selected fixture is unavailable".to_string());
+        return FixtureTransition::Rejected;
+    };
+    let Some(implementation) = implementation(row.fixture_id.as_str()) else {
+        state.last_diagnostic = Some("selected fixture has no functional adapter".to_string());
+        return FixtureTransition::Rejected;
+    };
+    if !state.fixture_interactions_enabled || !implementation.supports_activation {
+        state.last_diagnostic = Some("selected fixture action is disabled".to_string());
+        return FixtureTransition::Rejected;
+    }
+    match (implementation.adapter, message) {
+        (FixtureAdapter::Dialog, FixtureMessage::Activate { .. }) => state.dialog_open = false,
+        (FixtureAdapter::Dialog, FixtureMessage::Cancel { .. }) => state.dialog_open = true,
+        (FixtureAdapter::Chrome, FixtureMessage::Activate { .. }) => {
+            state.chrome_active = !state.chrome_active;
+        }
+        (FixtureAdapter::Chrome, FixtureMessage::Cancel { .. }) => state.chrome_active = false,
+        (FixtureAdapter::Theme, FixtureMessage::Activate { .. }) => {
+            state.theme_dark = !state.theme_dark
+        }
+        (FixtureAdapter::Theme, FixtureMessage::Cancel { .. }) => state.theme_dark = true,
+        (
+            _,
+            FixtureMessage::SelectNext { .. }
+            | FixtureMessage::SelectPrevious { .. }
+            | FixtureMessage::Select { .. }
+            | FixtureMessage::SelectById { .. }
+            | FixtureMessage::PointerSelect { .. }
+            | FixtureMessage::Invalidate { .. },
+        ) => unreachable!("selection handled above"),
+    }
+    state.accepted_transitions = state.accepted_transitions.saturating_add(1);
+    state.last_diagnostic = None;
+    FixtureTransition::Accepted
+}
+
 pub fn default_model() -> WebShowcaseModel {
     let fixture_rows = ratzilla_browser_fixture_rows();
     let widget_ids = browser_catalog_widget_ids(&fixture_rows);
     let embedded_plan = default_embedded_mount_plan(&fixture_rows);
-    WebShowcaseModel {
+    let model = WebShowcaseModel {
         title: TITLE.to_string(),
         widget_ids,
         fixture_rows,
@@ -93,8 +407,14 @@ pub fn default_model() -> WebShowcaseModel {
             UNSUPPORTED_RAW_MODE.to_string(),
             UNSUPPORTED_NODEGRAPH.to_string(),
         ],
+        rejected_fixture_candidates: vec![
+            "knowledge.workflow: not admitted; no Ratzilla knowledge-widget interaction adapter"
+                .to_string(),
+        ],
         asset_entrypoint: ASSET_ENTRYPOINT.to_string(),
-    }
+    };
+    debug_assert!(registry_issues(&model, FIXTURE_IMPLEMENTATIONS).is_empty());
+    model
 }
 
 pub fn default_embedded_mount_plan(
@@ -149,10 +469,42 @@ pub fn evidence() -> SubwayratWebRendererEvidence {
     )
 }
 
-pub fn apply_input_outcome(state: &mut WebShowcaseState, outcome: WebInputOutcome) {
+pub fn apply_input_outcome(
+    model: &WebShowcaseModel,
+    state: &mut WebShowcaseState,
+    outcome: WebInputOutcome,
+) {
+    let action_id = outcome.action_id.clone();
     state.last_action_id = outcome.action_id;
     state.last_diagnostic = outcome.diagnostic.map(|diagnostic| diagnostic.message);
     state.last_pointer_modifiers = outcome.pointer_modifiers;
+    let generation = state.fixture_generation;
+    let message = match action_id.as_deref() {
+        Some(ACTION_ACTIVATE) => Some(FixtureMessage::Activate { generation }),
+        Some(ACTION_CANCEL) => Some(FixtureMessage::Cancel { generation }),
+        _ => None,
+    };
+    if let Some(message) = message {
+        let _ = apply_fixture_message(model, state, message);
+    }
+}
+
+pub fn apply_pointer_selection(
+    model: &WebShowcaseModel,
+    state: &mut WebShowcaseState,
+    column: u16,
+    row: u16,
+) -> FixtureTransition {
+    let generation = state.fixture_generation;
+    apply_fixture_message(
+        model,
+        state,
+        FixtureMessage::PointerSelect {
+            column,
+            row,
+            generation,
+        },
+    )
 }
 
 /// Converts Ratzilla 0.3.1 mouse modifier fields into shared pointer modifiers.
@@ -343,7 +695,17 @@ fn render_selected_widget(
     state: &WebShowcaseState,
 ) {
     if let Some(row) = selected_fixture_row(model, state) {
-        render_shared_fixture_context(frame, area, row);
+        let sections = Layout::vertical([Constraint::Min(5), Constraint::Length(3)]).split(area);
+        match implementation(row.fixture_id.as_str()).map(|entry| entry.adapter) {
+            Some(FixtureAdapter::Dialog) => render_dialog_fixture(frame, sections[0], state),
+            Some(FixtureAdapter::Chrome) => render_chrome_fixture(frame, sections[0], state),
+            Some(FixtureAdapter::Theme) => render_theme_fixture(frame, sections[0], state),
+            None => frame.render_widget(
+                Paragraph::new("functional fixture adapter missing").block(Block::bordered()),
+                sections[0],
+            ),
+        }
+        render_shared_fixture_context(frame, sections[1], row, state);
         return;
     }
     match selected_widget_id(model, state) {
@@ -358,10 +720,89 @@ fn render_selected_widget(
     }
 }
 
+fn render_dialog_fixture(frame: &mut Frame<'_>, area: Rect, state: &WebShowcaseState) {
+    if !state.dialog_open {
+        frame.render_widget(
+            Paragraph::new("Dialog accepted: closed")
+                .block(Block::bordered().title("dialog.basic state")),
+            area,
+        );
+        return;
+    }
+    let dialog = rat_chrome::DialogModel::new("Confirm browser fixture", ["Cancel", "Apply"])
+        .with_focused_button(state.dialog_focus)
+        .with_size(rat_chrome::DialogSize::Fixed {
+            width: 40,
+            height: 5,
+        })
+        .with_dim(false);
+    let layout =
+        rat_chrome::render_dialog_frame(frame, area, &dialog, &rat_chrome::DialogStyle::default());
+    if layout.content.width > 0 && layout.content.height > 0 {
+        frame.render_widget(
+            Paragraph::new("Actual rat-chrome dialog viewport"),
+            layout.content,
+        );
+    }
+}
+
+fn render_chrome_fixture(frame: &mut Frame<'_>, area: Rect, state: &WebShowcaseState) {
+    let rows = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Min(1),
+        Constraint::Length(1),
+    ])
+    .split(area);
+    frame.render_widget(
+        Paragraph::new("Project  Edit  View").block(Block::bordered().title("Ratzilla workspace")),
+        rows[0],
+    );
+    frame.render_widget(
+        Paragraph::new(if state.chrome_active {
+            "Chrome command accepted"
+        } else {
+            "Chrome command idle"
+        }),
+        rows[1],
+    );
+    let mut status = rat_chrome::StatusBar::new();
+    status.left = vec![Span::raw("Ratzilla"), Span::raw("chrome.shell")];
+    status.right = vec![Span::raw(if state.chrome_active {
+        "active"
+    } else {
+        "idle"
+    })];
+    rat_chrome::render_status_bar(frame, rows[2], &status);
+}
+
+fn render_theme_fixture(frame: &mut Frame<'_>, area: Rect, state: &WebShowcaseState) {
+    let theme = rat_widgets::WidgetTheme::default();
+    let mode = if state.theme_dark { "dark" } else { "light" };
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::from(Span::styled(
+                "Primary token",
+                Style::default().fg(theme.primary),
+            )),
+            Line::from(Span::styled(
+                "Success token",
+                Style::default().fg(theme.success),
+            )),
+            Line::from(Span::styled(
+                format!("Theme mode accepted: {mode}"),
+                theme.highlight_style(),
+            )),
+        ])
+        .block(Block::bordered().title("theme.tokens")),
+        area,
+    );
+}
+
 fn render_shared_fixture_context(
     frame: &mut Frame<'_>,
     area: Rect,
     row: &BrowserFixtureNavigationRow,
+    state: &WebShowcaseState,
 ) {
     let evidence = if row.evidence_text.is_empty() {
         NO_EVIDENCE_TEXT
@@ -369,17 +810,19 @@ fn render_shared_fixture_context(
         row.evidence_text.as_str()
     };
     frame.render_widget(
-        Paragraph::new(vec![
-            Line::from(format!("fixture={} label={}", row.fixture_id, row.label)),
-            Line::from(format!(
-                "renderer={} status={}",
-                row.renderer_label, row.support_status
-            )),
-            Line::from(format!("evidence={evidence}")),
-            Line::from(format!("launch={}", row.launch_context)),
-            Line::from("embedding boundary=Ratzilla terminal surface, not Dioxus reuse"),
-        ])
-        .block(Block::bordered().title(row.fixture_id.as_str())),
+        Paragraph::new(Line::from(format!(
+            "fixture={} impl=real enabled={} evidence={evidence}",
+            row.fixture_id,
+            if state.fixture_interactions_enabled {
+                "on"
+            } else {
+                "off"
+            }
+        )))
+        .block(Block::bordered().title(format!(
+            "{} — {} — {}",
+            row.fixture_id, row.label, row.support_status
+        ))),
         area,
     );
 }
@@ -430,16 +873,21 @@ fn render_footer(
     let modifiers = pointer_modifier_summary(state.last_pointer_modifiers);
     frame.render_widget(
         Paragraph::new(vec![
-            Line::from("Enter activates; Escape cancels; mouse click routes through Ratcore."),
             Line::from(format!(
                 "last action={action}; diagnostic={diagnostic}; modifiers={modifiers}"
             )),
             Line::from(format!(
-                "embedded mount={} fixture={} backend={} diagnostics={}",
+                "embed={} functional selected={} generation={} transitions={}",
                 model.embedded_plan.accepted,
-                model.embedded_plan.fixture_id,
-                model.embedded_plan.backend,
-                model.embedded_plan.diagnostics.len()
+                selected_widget_id(model, state).unwrap_or("none"),
+                state.fixture_generation,
+                state.accepted_transitions
+            )),
+            Line::from(format!(
+                "docs/subwayrat-web-renderer.md {} routes={} route={}",
+                state.browser_geometry_status,
+                state.browser_route_count,
+                state.browser_last_route.as_deref().unwrap_or("none")
             )),
         ])
         .style(
@@ -447,7 +895,7 @@ fn render_footer(
                 .fg(Color::Gray)
                 .add_modifier(Modifier::ITALIC),
         )
-        .block(Block::bordered().title("web input")),
+        .block(Block::bordered().title("web input — Enter activates; Escape cancels")),
         area,
     );
 }

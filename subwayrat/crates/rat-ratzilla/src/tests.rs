@@ -126,7 +126,9 @@ fn input_outcome_updates_pointer_modifier_summary() {
     let modifiers = ratzilla_mouse_modifiers(true, false, true);
     let mut state = WebShowcaseState::default();
 
+    let model = default_model();
     apply_input_outcome(
+        &model,
         &mut state,
         WebInputOutcome {
             action_id: Some("pointer.route".to_string()),
@@ -234,6 +236,305 @@ fn default_model_uses_shared_fixture_navigation() {
 }
 
 #[test]
+fn fixture_registry_matches_catalog_and_rejects_malformed_entries() {
+    let model = default_model();
+    assert!(registry_issues(&model, FIXTURE_IMPLEMENTATIONS).is_empty());
+
+    let duplicate = [FIXTURE_IMPLEMENTATIONS[0], FIXTURE_IMPLEMENTATIONS[0]];
+    let duplicate_issues = registry_issues(&model, &duplicate);
+    assert!(
+        duplicate_issues
+            .iter()
+            .any(|issue| issue.contains("duplicate"))
+    );
+    assert!(
+        duplicate_issues
+            .iter()
+            .any(|issue| issue.contains("no implementation"))
+    );
+
+    let unknown = [FixtureImplementation {
+        fixture_id: "native.only",
+        adapter: FixtureAdapter::Chrome,
+        supports_activation: false,
+        native_only: true,
+        claims_complete: true,
+        has_render_evidence: true,
+        has_interaction_evidence: false,
+        evidence: "",
+    }];
+    let unknown_issues = registry_issues(&model, &unknown);
+    for expected in [
+        "outside browser catalog",
+        "no evidence",
+        "native-only",
+        "complete fixture evidence lacks render or interaction proof",
+    ] {
+        assert!(
+            unknown_issues.iter().any(|issue| issue.contains(expected)),
+            "missing registry issue: {expected}: {unknown_issues:?}"
+        );
+    }
+
+    let mut unsupported = model.clone();
+    unsupported.fixture_rows[0].support_status = "unsupported".to_string();
+    assert!(
+        registry_issues(&unsupported, FIXTURE_IMPLEMENTATIONS)
+            .iter()
+            .any(|issue| issue.contains("unsupported catalog status"))
+    );
+    assert!(model.rejected_fixture_candidates[0].contains("knowledge.workflow"));
+}
+
+#[test]
+fn typed_fixture_transitions_accept_and_reject_atomically() {
+    let model = default_model();
+    let mut state = WebShowcaseState {
+        selected_widget: model
+            .widget_ids
+            .iter()
+            .position(|fixture_id| fixture_id == FIXTURE_DIALOG)
+            .expect("dialog fixture"),
+        ..WebShowcaseState::default()
+    };
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::Activate { generation: 1 }
+        ),
+        FixtureTransition::Accepted
+    );
+    assert!(!state.dialog_open);
+    assert_eq!(state.accepted_transitions, 1);
+    assert_eq!(
+        apply_fixture_message(&model, &mut state, FixtureMessage::Cancel { generation: 1 }),
+        FixtureTransition::Accepted
+    );
+    assert!(state.dialog_open);
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::SelectNext { generation: 1 }
+        ),
+        FixtureTransition::Accepted
+    );
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::SelectPrevious { generation: 1 }
+        ),
+        FixtureTransition::Accepted
+    );
+
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::PointerSelect {
+                column: FIXTURE_HIT_COLUMN_START,
+                row: FIXTURE_HIT_ROW_START,
+                generation: 1,
+            }
+        ),
+        FixtureTransition::Accepted
+    );
+
+    let accepted = state.clone();
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::Select {
+                index: 99,
+                generation: 1
+            }
+        ),
+        FixtureTransition::Rejected
+    );
+    assert_eq!(state.selected_widget, accepted.selected_widget);
+    assert_eq!(state.dialog_open, accepted.dialog_open);
+    assert_eq!(state.accepted_transitions, accepted.accepted_transitions);
+
+    let unknown = state.clone();
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::SelectById {
+                fixture_id: "unknown.fixture",
+                generation: 1,
+            }
+        ),
+        FixtureTransition::Rejected
+    );
+    assert_eq!(state.selected_widget, unknown.selected_widget);
+    assert_eq!(state.accepted_transitions, unknown.accepted_transitions);
+
+    let outside_hit_geometry = state.clone();
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::PointerSelect {
+                column: 0,
+                row: 0,
+                generation: 1,
+            }
+        ),
+        FixtureTransition::Rejected
+    );
+    assert_eq!(state.selected_widget, outside_hit_geometry.selected_widget);
+    assert_eq!(
+        state.accepted_transitions,
+        outside_hit_geometry.accepted_transitions
+    );
+
+    let stale = state.clone();
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::SelectNext { generation: 0 }
+        ),
+        FixtureTransition::Rejected
+    );
+    assert_eq!(state.selected_widget, stale.selected_widget);
+    assert_eq!(state.accepted_transitions, stale.accepted_transitions);
+
+    state.fixture_interactions_enabled = false;
+    let disabled = state.clone();
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::Activate { generation: 1 }
+        ),
+        FixtureTransition::Rejected
+    );
+    assert_eq!(state.dialog_open, disabled.dialog_open);
+    assert_eq!(state.accepted_transitions, disabled.accepted_transitions);
+    assert_eq!(
+        state.last_diagnostic.as_deref(),
+        Some("selected fixture action is disabled")
+    );
+
+    state.fixture_interactions_enabled = true;
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::Invalidate {
+                generation: 1,
+                next_generation: 2,
+            }
+        ),
+        FixtureTransition::Accepted
+    );
+    assert_eq!(state.fixture_generation, 2);
+    let invalid_generation = state.clone();
+    assert_eq!(
+        apply_fixture_message(
+            &model,
+            &mut state,
+            FixtureMessage::Invalidate {
+                generation: 2,
+                next_generation: 2,
+            }
+        ),
+        FixtureTransition::Rejected
+    );
+    assert_eq!(
+        state.fixture_generation,
+        invalid_generation.fixture_generation
+    );
+    assert_eq!(state.selected_widget, invalid_generation.selected_widget);
+}
+
+#[test]
+fn each_catalog_fixture_renders_unique_real_component_content() {
+    let model = default_model();
+    let cases = [
+        (FIXTURE_DIALOG, "Actual rat-chrome dialog viewport"),
+        (FIXTURE_CHROME, "Chrome command idle"),
+        (FIXTURE_THEME, "Primary token"),
+    ];
+    for (fixture_id, expected) in cases {
+        let selected_widget = model
+            .widget_ids
+            .iter()
+            .position(|candidate| candidate == fixture_id)
+            .expect("fixture in catalog");
+        let state = WebShowcaseState {
+            selected_widget,
+            ..WebShowcaseState::default()
+        };
+        let backend = TestBackend::new(RENDER_WIDTH, RENDER_HEIGHT);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| render(frame, &model, &state))
+            .unwrap();
+        let rendered = format!("{:?}", terminal.backend().buffer());
+        assert!(
+            rendered.contains(expected),
+            "fixture={fixture_id}: {rendered}"
+        );
+        assert!(rendered.contains("impl=real"));
+    }
+}
+
+#[test]
+fn empty_tiny_disabled_malformed_and_closed_states_render_without_panicking() {
+    let model = default_model();
+    for selected_widget in 0..model.widget_ids.len() {
+        let state = WebShowcaseState {
+            selected_widget,
+            fixture_interactions_enabled: false,
+            ..WebShowcaseState::default()
+        };
+        for (width, height) in [(0, 0), (1, 1), (12, 5), (RENDER_WIDTH, RENDER_HEIGHT)] {
+            let backend = TestBackend::new(width, height);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal
+                .draw(|frame| render(frame, &model, &state))
+                .unwrap();
+            if width == RENDER_WIDTH && height == RENDER_HEIGHT {
+                assert!(format!("{:?}", terminal.backend().buffer()).contains("enabled=off"));
+            }
+        }
+    }
+
+    let malformed = WebShowcaseState {
+        selected_widget: usize::MAX,
+        ..WebShowcaseState::default()
+    };
+    let backend = TestBackend::new(RENDER_WIDTH, RENDER_HEIGHT);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &model, &malformed))
+        .unwrap();
+    assert!(format!("{:?}", terminal.backend().buffer()).contains("no selected fixture"));
+
+    let mut closed = WebShowcaseState {
+        selected_widget: model
+            .widget_ids
+            .iter()
+            .position(|fixture_id| fixture_id == FIXTURE_DIALOG)
+            .expect("dialog fixture"),
+        ..WebShowcaseState::default()
+    };
+    closed.dialog_open = false;
+    let backend = TestBackend::new(RENDER_WIDTH, RENDER_HEIGHT);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render(frame, &model, &closed))
+        .unwrap();
+    assert!(format!("{:?}", terminal.backend().buffer()).contains("Dialog accepted: closed"));
+}
+
+#[test]
 fn render_smoke_names_ratzilla_shell() {
     let backend = TestBackend::new(RENDER_WIDTH, RENDER_HEIGHT);
     let mut terminal = Terminal::new(backend).unwrap();
@@ -246,7 +547,7 @@ fn render_smoke_names_ratzilla_shell() {
     let rendered = format!("{:?}", terminal.backend().buffer());
 
     assert!(rendered.contains("Ratzilla"));
-    assert!(rendered.contains("embedded"));
+    assert!(rendered.contains("embed=true"));
     assert!(rendered.contains(FIXTURE_CHROME_SHELL));
     assert!(rendered.contains(FIXTURE_CHROME_LABEL));
 }

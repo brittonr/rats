@@ -1,10 +1,15 @@
 //! Validated flexible-layout sizing constraints.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 
 #[path = "constraints/value.rs"]
 mod value;
-pub use value::{AspectRatio, ConstraintError, LayoutFraction, PixelExtent, SizeValue};
+pub use value::AspectRatio;
+pub use value::ConstraintError;
+pub use value::LayoutFraction;
+pub use value::PixelExtent;
+pub use value::SizeValue;
 
 /// Validated size constraints for a layout node.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -68,7 +68,11 @@ mod support;
 mod value;
 
 pub mod cache {
-    pub use crate::store::{CacheCreationError, PutEntry, RawPutEntry, RawPutEntryError, TieredCache};
+    pub use crate::store::CacheCreationError;
+    pub use crate::store::PutEntry;
+    pub use crate::store::RawPutEntry;
+    pub use crate::store::RawPutEntryError;
+    pub use crate::store::TieredCache;
     pub use crate::support::MAX_CACHE_ENTRIES;
 }
 
@@ -96,8 +100,12 @@ pub mod statistics {
     pub use crate::counters::CacheStats;
 }
 
+pub use cache::CacheCreationError;
 pub use cache::MAX_CACHE_ENTRIES;
-pub use cache::{CacheCreationError, PutEntry, RawPutEntry, RawPutEntryError, TieredCache};
+pub use cache::PutEntry;
+pub use cache::RawPutEntry;
+pub use cache::RawPutEntryError;
+pub use cache::TieredCache;
 pub use entry::CacheEntry;
 pub use entry::CachePriority;
 pub use entry::CacheTier;
@@ -110,7 +118,8 @@ pub use predictor::MAX_PREDICTOR_PATTERNS;
 pub use predictor::MAX_TRANSITIONS_PER_KEY;
 pub use statistics::CacheStatistics;
 pub use statistics::CacheStats;
-pub use value::{ByteSize, ByteSizeError};
+pub use value::ByteSize;
+pub use value::ByteSizeError;
 
 /// Memory pressure levels for adaptive cache sizing.
 ///

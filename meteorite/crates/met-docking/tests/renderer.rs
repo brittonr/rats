@@ -1,14 +1,27 @@
 use met_docking::SplitRatio;
 use met_docking::flexible_layout::ContainerLayout;
+use met_docking::flexible_layout::LayoutGeneration;
 use met_docking::flexible_layout::LayoutNode;
 use met_docking::flexible_layout::LayoutRenderer;
 use met_docking::flexible_layout::LayoutTree;
 use met_docking::flexible_layout::NodeId;
 use met_docking::flexible_layout::Rect;
 use met_docking::flexible_layout::SplitDirection;
+use met_docking::flexible_layout::SplitNodeCreation;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn ratio(value: f32) -> SplitRatio {
     SplitRatio::try_from_legacy_f32(value).expect("test ratio must be finite and non-collapsing")
+}
+
+fn split_creation(generation: LayoutGeneration) -> SplitNodeCreation {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let value = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    SplitNodeCreation::new(
+        generation,
+        NodeId::new(format!("renderer.zone.{value}")),
+        NodeId::new(format!("renderer.split.{value}")),
+    )
 }
 use met_docking::flexible_layout::ZoneContent;
 use met_docking::flexible_layout::operations::LayoutPreset;
@@ -39,7 +52,8 @@ fn render_single_zone_fills_bounds() {
 fn render_horizontal_split_produces_two_rects() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false).unwrap();
+    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let layout = renderer.render(make_bounds());
@@ -57,7 +71,8 @@ fn render_horizontal_split_produces_two_rects() {
 fn render_vertical_split_produces_two_rects() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    tree.split_zone(&root_id, SplitDirection::Vertical, ratio(0.5), false).unwrap();
+    tree.split_zone(&root_id, SplitDirection::Vertical, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let layout = renderer.render(make_bounds());
@@ -76,10 +91,13 @@ fn render_nested_splits() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // First split horizontally
-    let zone2 = tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false).unwrap();
+    let zone2 = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
 
     // Then split the second zone vertically
-    tree.split_zone(&zone2, SplitDirection::Vertical, ratio(0.5), false).unwrap();
+    tree.split_zone(&zone2, SplitDirection::Vertical, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let bounds = make_bounds();
@@ -110,7 +128,8 @@ fn render_nested_splits() {
 fn split_handles_positioned_between_zones() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false).unwrap();
+    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let bounds = make_bounds();
@@ -138,9 +157,14 @@ fn rects_within_bounds() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // Build a complex tree
-    let z2 = tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.3), false).unwrap();
-    let z3 = tree.split_zone(&z2, SplitDirection::Vertical, ratio(0.4), false).unwrap();
-    tree.split_zone(&z3, SplitDirection::Horizontal, ratio(0.6), false).unwrap();
+    let z2 = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.3), false, split_creation(tree.generation()))
+        .unwrap();
+    let z3 = tree
+        .split_zone(&z2, SplitDirection::Vertical, ratio(0.4), false, split_creation(tree.generation()))
+        .unwrap();
+    tree.split_zone(&z3, SplitDirection::Horizontal, ratio(0.6), false, split_creation(tree.generation()))
+        .unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let bounds = Rect::new(0.0, 0.0, 1920.0, 1080.0);
@@ -172,9 +196,14 @@ fn rects_do_not_overlap() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // Build a moderately complex tree
-    let z2 = tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.4), false).unwrap();
-    let z3 = tree.split_zone(&z2, SplitDirection::Vertical, ratio(0.5), false).unwrap();
-    tree.split_zone(&z3, SplitDirection::Horizontal, ratio(0.5), false).unwrap();
+    let z2 = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.4), false, split_creation(tree.generation()))
+        .unwrap();
+    let z3 = tree
+        .split_zone(&z2, SplitDirection::Vertical, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
+    tree.split_zone(&z3, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
 
     let renderer = LayoutRenderer::new(&tree);
     let layout = renderer.render(make_bounds());
@@ -234,7 +263,8 @@ fn container_tabs_render_single_active() {
 fn split_handle_stores_parent_bounds() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
-    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.3), false).unwrap();
+    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.3), false, split_creation(tree.generation()))
+        .unwrap();
 
     let bounds = Rect::new(0.0, 0.0, 1280.0, 800.0);
     let renderer = LayoutRenderer::new(&tree);
@@ -256,10 +286,13 @@ fn nested_split_parent_bounds_differ_from_viewport() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // Split horizontally: 30% left, 70% right
-    let right_zone = tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.3), false).unwrap();
+    let right_zone = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.3), false, split_creation(tree.generation()))
+        .unwrap();
 
     // Split the right zone vertically: 40% top, 60% bottom
-    tree.split_zone(&right_zone, SplitDirection::Vertical, ratio(0.4), false).unwrap();
+    tree.split_zone(&right_zone, SplitDirection::Vertical, ratio(0.4), false, split_creation(tree.generation()))
+        .unwrap();
 
     let bounds = Rect::new(0.0, 0.0, 1280.0, 800.0);
     let renderer = LayoutRenderer::new(&tree);
@@ -355,11 +388,16 @@ fn parent_relative_ratio_differs_from_viewport_ratio() {
     let root_id = tree.get_all_zone_ids()[0].clone();
 
     // Vertical split: 10% top (like menu), 90% bottom
-    let bottom = tree.split_zone(&root_id, SplitDirection::Vertical, ratio(0.1), false).unwrap();
+    let bottom = tree
+        .split_zone(&root_id, SplitDirection::Vertical, ratio(0.1), false, split_creation(tree.generation()))
+        .unwrap();
     // Horizontal split on bottom: 20% left, 80% right
-    let right = tree.split_zone(&bottom, SplitDirection::Horizontal, ratio(0.2), false).unwrap();
+    let right = tree
+        .split_zone(&bottom, SplitDirection::Horizontal, ratio(0.2), false, split_creation(tree.generation()))
+        .unwrap();
     // Vertical split on right: 50% top, 50% bottom
-    tree.split_zone(&right, SplitDirection::Vertical, ratio(0.5), false).unwrap();
+    tree.split_zone(&right, SplitDirection::Vertical, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
 
     let bounds = Rect::new(0.0, 0.0, 1280.0, 800.0);
     let renderer = LayoutRenderer::new(&tree);

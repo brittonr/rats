@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web iced-showcase headless-components docking-identities spreadsheet-addresses prompt-completion host-portability reusable-host-effects backend-neutral-input host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -45,14 +45,19 @@ Supported checks:
   met-showcase   test the Meteorite showcase through the Meteorite devshell
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
   subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser render/interaction smoke, and native Ratzilla smoke tests
+  meteorite-showcase-web build and mount the production Meteorite showcase with exact Chromium interactions
+  meteorite-ratzilla-embedding mount the Ratzilla DOM terminal in the Meteorite-owned Dioxus host
+  browser-delivery build repeated self-contained release bundles and verify budgets, paths, headers, and exact engines
   iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
   docking-identities test canonical IDs, insertion positions, ratios, v1 persistence, boundaries, and evidence
   spreadsheet-addresses test typed coordinates, A1/ranges, state keys, header targets, and migration evidence
+  text-selection test grapheme/display-cell snapshots, exact extraction, Unicode runs, adapters, and clipboard isolation
   prompt-completion test shared prompt sessions, supplied snapshots, two adapters, replay, and privacy boundaries
   host-portability validate package/effect classification, role/capability policy, source/dependency scans, and generated inventories
   reusable-host-effects test typed clipboard/terminal/filesystem/history/time boundaries, portable builds, defaults, and authority
   backend-neutral-input test logical keymaps/widgets, terminal/browser adapters, portable graphs, replay, and capability gaps
+  wasm-library-coverage compile every generated reusable Subwayrat and Meteorite component package for exact browser WASM
   host-portability-matrix-policy validate exact profiles, normalized receipts, malformed seeds, CI selection, and generated matrix freshness
   host-portability-matrix run the policy rail and require every maintained direct-host/browser matrix cell to pass
   browser-accessibility-runtime build mounted Meteorite semantics and capture pinned Chromium AX-tree evidence
@@ -61,6 +66,8 @@ Supported checks:
   terminal-image-boundary validate finite image admission, staged protocols, explicit writers, and content authority
   component-ir-pilot validate the measured alternatives-gate rejection without creating generator authority
   application-persistence validate isolated native Amethystate and target-gated browser storage boundaries
+  browser-persistence-runtime mount the production local-storage hook through repeated exact Chromium scenarios
+  browser-application-effects run authorized clipboard-write and bounded file import/export through exact Chromium
   editor-document-view-evaluation validate private multi-view/position studies and the no-public-API defer decision
   component-inspection-evaluation validate private bounded candidates and the no-public-API defer decision
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
@@ -215,10 +222,11 @@ check_subwayrat_web() {
   local typecheck_command_text="cargo check --target $WASM_TARGET -p ratcore -p rat-canvas -p rat-widgets -p $RATZILLA_PACKAGE"
   local link_command_text="cargo build --target $WASM_TARGET -p $RATZILLA_PACKAGE"
   local native_command_text="cargo test -p $RATZILLA_PACKAGE"
+  local clippy_command_text="cargo clippy -p $RATZILLA_PACKAGE --all-targets --no-deps -- -D warnings"
   local bundle_command_text="$WEB_BUNDLER build --config Trunk.toml --dist $WEB_BUNDLE_DIST"
   local smoke_core_command_text="rustc --edition=2024 --test tools/subwayrat-web-browser-smoke.rs -o $WEB_SMOKE_TEST_BIN && $WEB_SMOKE_TEST_BIN"
   local smoke_command_text="rustc --edition=2024 tools/subwayrat-web-browser-smoke.rs -o $WEB_SMOKE_BIN && $WEB_SMOKE_BIN $WEB_BUNDLE_DIST $WEB_BROWSER $WEB_SMOKE_ARTIFACT_DIR"
-  local interaction_command_text="$WEB_SMOKE_BIN $WEB_BUNDLE_DIST $WEB_BROWSER $WEB_INTERACTION_ARTIFACT_DIR/{enter,escape,pointer} {enter,escape,pointer}"
+  local interaction_command_text="$WEB_SMOKE_BIN $WEB_BUNDLE_DIST $WEB_BROWSER $WEB_INTERACTION_ARTIFACT_DIR/{enter,escape,pointer,fixture-dialog,fixture-chrome,fixture-theme,geometry-resize,wheel,drag,drag-cancel,focus,meta,touch-unavailable,composition,repeat,lifecycle} {enter,escape,pointer,fixture-dialog,fixture-chrome,fixture-theme,geometry-resize,wheel,drag,drag-cancel,focus,meta,touch-unavailable,composition,repeat,lifecycle}"
   require_devshell_command subwayrat-web browser-bundle "$WEB_SHELL_PATH" "$WEB_BUNDLER" "nix develop ./meteorite"
   require_devshell_command subwayrat-web browser-smoke "$WEB_SHELL_PATH" rustc "nix develop ./meteorite"
   require_devshell_command subwayrat-web browser-smoke "$WEB_SHELL_PATH" "$WEB_BROWSER" "nix develop ./meteorite or SUBWAYRAT_WEB_BROWSER=<browser>"
@@ -234,6 +242,10 @@ check_subwayrat_web() {
   run_cargo subwayrat-web native-smoke "$ROOT/ratcore" "$ROOT" \
     test -p "$RATZILLA_PACKAGE"
   emit_receipt subwayrat-web native-smoke "$native_command_text" pass "-"
+  echo "== subwayrat-web: strict no-dependency Clippy =="
+  run_cargo subwayrat-web strict-clippy "$ROOT/ratcore" "$ROOT" \
+    clippy -p "$RATZILLA_PACKAGE" --all-targets --no-deps -- -D warnings
+  emit_receipt subwayrat-web strict-clippy "$clippy_command_text" pass "-"
   echo "== subwayrat-web: browser bundle =="
   rm -rf "$WEB_BUNDLE_DIST"
   run_devshell_command subwayrat-web browser-bundle "$WEB_SHELL_PATH" "$WEB_WORKDIR" \
@@ -264,7 +276,9 @@ check_subwayrat_web() {
   emit_receipt subwayrat-web browser-smoke "$smoke_command_text" pass "-"
   echo "== subwayrat-web: headless browser interaction smoke =="
   rm -rf "$WEB_INTERACTION_ARTIFACT_DIR"
-  for scenario in enter escape pointer; do
+  for scenario in enter escape pointer fixture-dialog fixture-chrome fixture-theme \
+    geometry-resize wheel drag drag-cancel focus meta touch-unavailable composition repeat \
+    lifecycle; do
     run_devshell_command subwayrat-web browser-interaction-smoke "$WEB_SHELL_PATH" "$ROOT" \
       "$WEB_SMOKE_BIN" "$WEB_BUNDLE_DIST" "$WEB_BROWSER" "$WEB_INTERACTION_ARTIFACT_DIR/$scenario" "$scenario"
     if [[ ! -f "$WEB_INTERACTION_ARTIFACT_DIR/$scenario/browser-smoke-rendered.txt" ]]; then
@@ -274,6 +288,36 @@ check_subwayrat_web() {
     fi
   done
   emit_receipt subwayrat-web browser-interaction-smoke "$interaction_command_text" pass "-"
+  echo "== subwayrat-web: missing-redraw negative =="
+  local missing_redraw_dir="$WEB_INTERACTION_ARTIFACT_DIR/missing-redraw"
+  if run_devshell_command subwayrat-web browser-missing-redraw-negative "$WEB_SHELL_PATH" "$ROOT" \
+    "$WEB_SMOKE_BIN" "$WEB_BUNDLE_DIST" "$WEB_BROWSER" "$missing_redraw_dir" missing-redraw; then
+    printf 'missing-redraw browser negative unexpectedly passed; requested profile=subwayrat-web scope=browser-missing-redraw-negative\n' >&2
+    return "$EX_DATAERR"
+  fi
+  if [[ ! -f "$missing_redraw_dir/browser-smoke-rendered.txt" ]]; then
+    printf 'missing-redraw browser negative did not mount and capture rendered output: %s\n' \
+      "$missing_redraw_dir/browser-smoke-rendered.txt" >&2
+    return "$EX_DATAERR"
+  fi
+  emit_receipt subwayrat-web browser-missing-redraw-negative \
+    "$WEB_SMOKE_BIN $WEB_BUNDLE_DIST $WEB_BROWSER $missing_redraw_dir missing-redraw (expected failure)" \
+    pass "accepted-state redraw marker absent and detected"
+  echo "== subwayrat-web: checked extended-input receipt =="
+  run_devshell_command subwayrat-web extended-input-receipt "$WEB_SHELL_PATH" "$ROOT" \
+    bash "$ROOT/tools/check-ratzilla-browser-input-evidence.sh"
+  emit_receipt subwayrat-web extended-input-receipt \
+    "bash tools/check-ratzilla-browser-input-evidence.sh" pass "-"
+}
+
+check_meteorite_showcase_web() {
+  local command_text="bash tools/check-meteorite-showcase-web.sh"
+  require_devshell_command meteorite-showcase-web bundle "$ROOT/meteorite" dx "nix develop ./meteorite"
+  require_devshell_command meteorite-showcase-web browser "$ROOT/meteorite" chromium "nix develop ./meteorite"
+  echo "== meteorite-showcase-web: production build, mounted render/interactions, failures, cleanup, and receipt =="
+  run_devshell_command meteorite-showcase-web runtime "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-meteorite-showcase-web.sh"
+  emit_receipt meteorite-showcase-web runtime "$command_text" pass "-"
 }
 
 check_iced_showcase() {
@@ -433,6 +477,14 @@ check_backend_neutral_input() {
   emit_receipt backend-neutral-input browser "$browser_command_text" pass "-"
 }
 
+check_wasm_library_coverage() {
+  local command_text="bash tools/check-wasm-library-coverage.sh"
+  echo "== wasm-library-coverage: generated profiles, caller-owned IDs, exact WASM compile, and native regressions =="
+  run_devshell_command wasm-library-coverage policy "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-wasm-library-coverage.sh"
+  emit_receipt wasm-library-coverage policy "$command_text" pass "-"
+}
+
 check_host_portability_matrix_policy() {
   local command_text="bash tools/check-host-portability-matrix.sh policy"
   echo "== host-portability-matrix-policy: profiles, receipts, malformed seeds, workflow, and generated freshness =="
@@ -505,6 +557,14 @@ check_spreadsheet_addresses() {
   run_devshell_command spreadsheet-addresses evidence "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/check-spreadsheet-addresses.sh"
   emit_receipt spreadsheet-addresses evidence "$evidence_command_text" pass "-"
+}
+
+check_text_selection() {
+  local command_text="bash tools/check-text-selection.sh"
+  echo "== text-selection: grapheme/cell snapshots, exact extraction, Unicode runs, adapter and clipboard boundaries =="
+  run_devshell_command text-selection contract "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-text-selection.sh"
+  emit_receipt text-selection contract "$command_text" pass "-"
 }
 
 check_prompt_completion() {
@@ -638,6 +698,48 @@ check_application_persistence() {
   emit_receipt application-persistence browser "$browser_command_text" pass "-"
 }
 
+check_browser_persistence_runtime() {
+  local command_text="bash tools/check-browser-persistence-runtime.sh"
+  require_devshell_command browser-persistence-runtime bundle "$ROOT/meteorite" dx "nix develop ./meteorite"
+  require_devshell_command browser-persistence-runtime browser "$ROOT/meteorite" chromium "nix develop ./meteorite"
+  echo "== browser-persistence-runtime: production hook, exact bundle/browser scenarios, failures, and receipt =="
+  run_devshell_command browser-persistence-runtime runtime "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-browser-persistence-runtime.sh"
+  emit_receipt browser-persistence-runtime runtime "$command_text" pass "-"
+}
+
+check_meteorite_ratzilla_embedding() {
+  local command_text="bash tools/check-meteorite-ratzilla-embedding.sh"
+  require_devshell_command meteorite-ratzilla-embedding bundle "$ROOT/meteorite" dx "nix develop ./meteorite"
+  require_devshell_command meteorite-ratzilla-embedding browser "$ROOT/meteorite" chromium "nix develop ./meteorite"
+  echo "== meteorite-ratzilla-embedding: combined Dioxus host, Ratzilla mount/input/resize/remount/cleanup, and receipt =="
+  run_devshell_command meteorite-ratzilla-embedding runtime "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-meteorite-ratzilla-embedding.sh"
+  emit_receipt meteorite-ratzilla-embedding runtime "$command_text" pass "-"
+}
+
+check_browser_delivery() {
+  local command_text="bash tools/check-browser-delivery-evidence.sh"
+  require_devshell_command browser-delivery release "$ROOT/meteorite" dx "nix develop ./meteorite"
+  require_devshell_command browser-delivery chromium "$ROOT/meteorite" chromium "nix develop ./meteorite"
+  require_devshell_command browser-delivery firefox "$ROOT/meteorite" firefox "nix develop ./meteorite"
+  require_devshell_command browser-delivery webdriver "$ROOT/meteorite" geckodriver "nix develop ./meteorite"
+  echo "== browser-delivery: repeated release manifests, self-contained assets, budgets, paths, headers, and engines =="
+  run_devshell_command browser-delivery release-runtime "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-browser-delivery-evidence.sh"
+  emit_receipt browser-delivery release-runtime "$command_text" pass "-"
+}
+
+check_browser_application_effects() {
+  local command_text="bash tools/check-browser-application-effects.sh"
+  require_devshell_command browser-application-effects bundle "$ROOT/meteorite" dx "nix develop ./meteorite"
+  require_devshell_command browser-application-effects browser "$ROOT/meteorite" chromium "nix develop ./meteorite"
+  echo "== browser-application-effects: authority, direct clipboard/import/export, invalid state, cleanup, and receipt =="
+  run_devshell_command browser-application-effects runtime "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-browser-application-effects.sh"
+  emit_receipt browser-application-effects runtime "$command_text" pass "-"
+}
+
 check_editor_document_view_evaluation() {
   local fmt_command_text="rustfmt --edition 2024 --check tools/editor-document-view-evaluation.rs"
   local evaluation_command_text="bash tools/check-editor-document-view-evaluation.sh"
@@ -734,6 +836,15 @@ run_check() {
     subwayrat-web)
       check_subwayrat_web
       ;;
+    meteorite-showcase-web)
+      check_meteorite_showcase_web
+      ;;
+    meteorite-ratzilla-embedding)
+      check_meteorite_ratzilla_embedding
+      ;;
+    browser-delivery)
+      check_browser_delivery
+      ;;
     iced-showcase)
       check_iced_showcase
       ;;
@@ -746,6 +857,9 @@ run_check() {
     spreadsheet-addresses)
       check_spreadsheet_addresses
       ;;
+    text-selection)
+      check_text_selection
+      ;;
     prompt-completion)
       check_prompt_completion
       ;;
@@ -757,6 +871,9 @@ run_check() {
       ;;
     backend-neutral-input)
       check_backend_neutral_input
+      ;;
+    wasm-library-coverage)
+      check_wasm_library_coverage
       ;;
     host-portability-matrix-policy)
       check_host_portability_matrix_policy
@@ -782,6 +899,12 @@ run_check() {
     application-persistence)
       check_application_persistence
       ;;
+    browser-persistence-runtime)
+      check_browser_persistence_runtime
+      ;;
+    browser-application-effects)
+      check_browser_application_effects
+      ;;
     editor-document-view-evaluation)
       check_editor_document_view_evaluation
       ;;
@@ -805,10 +928,12 @@ run_check() {
       check_headless_components
       check_docking_identities
       check_spreadsheet_addresses
+      check_text_selection
       check_prompt_completion
       check_host_portability
       check_reusable_host_effects
       check_backend_neutral_input
+      check_wasm_library_coverage
       check_host_portability_matrix_policy
       check_downstream_authority
       check_terminal_image_boundary

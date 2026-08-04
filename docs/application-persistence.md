@@ -53,7 +53,7 @@ The persistent-only Redb harness intentionally does not install an ambient watch
 
 `met-hooks::use_local_storage_checked` now returns a Dioxus value signal plus `BrowserPersistenceStatus`. On `wasm32`, the hook calls `window.localStorage`, reads JSON on mount, and writes changed values. Missing, denied, malformed/decode and write/quota-like failures are distinct. Malformed stored bytes are not overwritten merely by mounting the hook. On non-WASM targets the signal is in-memory and explicitly `Unsupported`.
 
-The legacy `use_local_storage` convenience shape remains but delegates to the checked hook; callers requiring persistence evidence must consume status. `web-sys` is target-gated to `met-hooks` on `wasm32`. Native unit tests cover codec/status outcomes and simulated denied/quota/write failure, and the exact WASM package compiles. There is currently no mounted-browser runtime receipt for this hook, so initial/read/write behavior in a real browser remains compile-plus-simulated evidence rather than runtime proof.
+The legacy `use_local_storage` convenience shape remains but delegates to the checked hook; callers requiring persistence evidence must consume status. `web-sys` is target-gated to `met-hooks` on `wasm32`. Native unit tests cover codec/status outcomes and simulated denied/quota/write failure, and the exact WASM package compiles. The focused `met-storage-runtime-fixture` now mounts this production hook in exact Chromium. Direct repeated evidence covers missing/clear state, valid preseed, explicit changed-value write, a second same-origin mounted document reading that write, and malformed-source preservation. Denied/security, quota, and unavailable-backend failures remain visibly simulated, and wrong-origin transfer remains untested; see the capability matrix and receipt below.
 
 Reviewed `amethystate-dioxus 0.7.0` compiles in the native private harness, but resolves Dioxus 0.7.10 beside the workspace's 0.7.9, its WASM storage type is Tauri-only, and its preload macro includes panic-based initialization. It is therefore not adopted into standalone Meteorite or the browser hook. Native/Tauri adoption remains a separate follow-up with an application error boundary.
 
@@ -69,7 +69,7 @@ The v2 schema contains no secrets, credentials, raw terminal/process output, pro
 
 ## Closeout evidence
 
-The focused profile passes 11 isolated native tests, native reset/flush execution, strict all-target harness Clippy, 12 `met-hooks` tests, strict `met-hooks` Clippy, and `wasm32-unknown-unknown` compilation. Root metadata, hygiene and maintained `all` pass without adding Amethystate to runtime metadata. Strict Cairn validation reports all 18 tasks complete with no issues or findings.
+The native pilot profile passes 11 isolated native tests, native reset/flush execution, strict all-target harness Clippy, 12 `met-hooks` tests, strict `met-hooks` Clippy, and `wasm32-unknown-unknown` compilation. The separate `browser-persistence-runtime` profile adds one evidence-fixture unit test, six browser-harness self-tests, an exact Dioxus WASM bundle, and two independent exact-Chromium passes over five mounted scenarios. Root metadata, hygiene and maintained `all` pass without adding Amethystate to runtime metadata. Strict Cairn validation reports all 18 tasks complete with no issues or findings.
 
 The fail-closed workspace quality run still reports the existing stable IDs absent from `tools/octet-baseline-stable-ids.txt`, while the touched `met-hooks` storage/API slice has zero current Octet findings. The isolated standalone harness is outside root Octet metadata and passes strict Clippy. No baseline or lint was weakened.
 
@@ -83,4 +83,12 @@ The accepted requirements are `cairn/specs/application-persistence/spec.md`; com
 
 The profile validates checked artifacts and dependency pins, formats/tests/strict-Clippy-checks the isolated native harness, runs native and WASM `met-hooks`, checks package/dependency direction and forbidden durable fields, exercises reset/flush in a temporary store, and verifies root metadata/hygiene integration without adding the harness to runtime defaults.
 
-Passing evidence supports the tested private native DTO/store/message boundary and the compiled target-gated browser adapter. It does not prove cross-device sync, cloud/collaborative conflict handling, mounted browser behavior, Tauri integration, arbitrary corruption recovery, secret storage, daemon recovery, downstream compatibility or public API stability.
+Passing `application-persistence` supports the tested private native DTO/store/message boundary and compiled target-gated browser adapter. Passing the additional heavy profile below supports only its direct same-origin Web Storage scenarios:
+
+```bash
+./tools/check-workspace.sh browser-persistence-runtime
+```
+
+The checked capability matrix is [`generated/browser-persistence-runtime/capabilities.tsv`](generated/browser-persistence-runtime/capabilities.tsv), and its bounded exact-browser receipt is [`generated/browser-persistence-runtime/receipt.json`](generated/browser-persistence-runtime/receipt.json). Raw DOM, browser profiles, console text, stored bytes, random ports, and absolute paths remain ignored under `target/`.
+
+Neither profile proves cross-device sync, cloud/collaborative conflict handling, Tauri integration, arbitrary corruption recovery, secret storage, daemon recovery, downstream compatibility, public API stability, every browser/private-mode/quota policy, database durability, or release readiness.

@@ -8,6 +8,8 @@ const PROFILE_REUSABLE_SUBWAYRAT: &str = "reusable-subwayrat";
 const PROFILE_NATIVE_TERMINAL: &str = "native-terminal";
 const PROFILE_RATZILLA_WEB: &str = "ratzilla-web";
 const PROFILE_METEORITE_WEB: &str = "meteorite-web";
+const PROFILE_METEORITE_COMPONENTS: &str = "meteorite-components-wasm";
+const PROFILE_METEORITE_SHOWCASE_WEB: &str = "meteorite-showcase-web";
 const PROFILE_EXPERIMENTAL: &str = "experimental";
 const PROFILE_EVIDENCE_ONLY: &str = "evidence-only";
 
@@ -64,6 +66,25 @@ pub fn built_in_portability_profiles() -> Vec<super::PortabilityPackageProfile> 
             base.iter().copied().filter(|row| {
                 row.owner == "meteorite-maintainers"
                     && matches!(row.package.as_str(), "met-core" | "met-widgets")
+                    && row.disposition == super::super::PortabilityDisposition::Conforming
+            }),
+        ),
+        profile(
+            PROFILE_METEORITE_COMPONENTS,
+            super::PortabilityProfileRole::MeteoriteComponents,
+            base.iter().copied().filter(|row| {
+                row.owner == "meteorite-maintainers"
+                    && row.role == super::super::PortabilityRole::ReusableLibrary
+                    && row.disposition == super::super::PortabilityDisposition::Conforming
+            }),
+        ),
+        profile(
+            PROFILE_METEORITE_SHOWCASE_WEB,
+            super::PortabilityProfileRole::MeteoriteShowcaseWeb,
+            base.iter().copied().filter(|row| {
+                row.package == "met-showcase"
+                    && row.role == super::super::PortabilityRole::ApplicationShell
+                    && row.target_scope == super::super::SCOPE_BROWSER_WASM
                     && row.disposition == super::super::PortabilityDisposition::Conforming
             }),
         ),
@@ -173,13 +194,23 @@ pub fn built_in_portability_matrix_requirements() -> Vec<super::PortabilityMatri
         }
     }
 
-    requirements.push(requirement(
+    for profile in [
         PROFILE_PURE_CORE,
-        super::super::TARGET_WASM_BROWSER,
-        super::super::HostEvidenceGrade::Compile,
-        true,
-    ));
-    for profile in [PROFILE_RATZILLA_WEB, PROFILE_METEORITE_WEB] {
+        PROFILE_REUSABLE_SUBWAYRAT,
+        PROFILE_METEORITE_COMPONENTS,
+    ] {
+        requirements.push(requirement(
+            profile,
+            super::super::TARGET_WASM_BROWSER,
+            super::super::HostEvidenceGrade::Compile,
+            true,
+        ));
+    }
+    for profile in [
+        PROFILE_RATZILLA_WEB,
+        PROFILE_METEORITE_WEB,
+        PROFILE_METEORITE_SHOWCASE_WEB,
+    ] {
         requirements.push(requirement(
             profile,
             super::super::TARGET_WASM_BROWSER,
@@ -263,6 +294,42 @@ pub fn validate_portability_profiles(
                 profile.id.as_str(),
                 "profile packages are not strictly ordered",
             ));
+        }
+        for package in &profile.packages {
+            let role_matches = match profile.role {
+                super::PortabilityProfileRole::PureCore => {
+                    package.role == super::super::PortabilityRole::PureCore
+                }
+                super::PortabilityProfileRole::ReusableSubwayrat
+                | super::PortabilityProfileRole::MeteoriteComponents => {
+                    package.role == super::super::PortabilityRole::ReusableLibrary
+                        && package.target_scope != super::super::SCOPE_NATIVE_UNCLAIMED
+                }
+                super::PortabilityProfileRole::NativeTerminal => matches!(
+                    package.role,
+                    super::super::PortabilityRole::BackendAdapter
+                        | super::super::PortabilityRole::ApplicationShell
+                ),
+                super::PortabilityProfileRole::RatzillaWeb => {
+                    package.target_scope == super::super::SCOPE_BROWSER_WASM
+                }
+                super::PortabilityProfileRole::MeteoriteWeb => {
+                    package.role == super::super::PortabilityRole::ReusableLibrary
+                }
+                super::PortabilityProfileRole::MeteoriteShowcaseWeb => {
+                    package.role == super::super::PortabilityRole::ApplicationShell
+                        && package.target_scope == super::super::SCOPE_BROWSER_WASM
+                }
+                super::PortabilityProfileRole::Experimental
+                | super::PortabilityProfileRole::EvidenceOnly => true,
+            };
+            if !role_matches {
+                issues.push(issue(
+                    super::PortabilityMatrixIssueCode::PackageSetMismatch,
+                    format!("{}:{}", profile.id, package.package),
+                    "profile package role or target scope is incompatible",
+                ));
+            }
         }
     }
     let target_ids = targets

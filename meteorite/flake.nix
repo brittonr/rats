@@ -167,7 +167,10 @@
               wasm-bindgen-cli
             ]
             ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+              pkgs.binaryen
               pkgs.chromium
+              pkgs.firefox
+              pkgs.geckodriver
             ];
 
           inputsFrom = [ meteorite ];

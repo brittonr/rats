@@ -9,8 +9,10 @@ use ratcore::docking::SplitRatio;
 use thiserror::Error;
 
 use super::node::ContainerLayout;
+use super::node::ContainerNodeCreation;
 use super::node::NodeId;
 use super::node::SplitDirection;
+use super::node::SplitNodeCreation;
 use super::tree::LayoutTree;
 use super::tree::TreeError;
 
@@ -45,6 +47,7 @@ pub enum LayoutOperation {
         direction: SplitDirection,
         ratio: SplitRatio,
         new_zone_first: bool,
+        creation: SplitNodeCreation,
     },
 
     /// Merge two adjacent zones
@@ -70,6 +73,7 @@ pub enum LayoutOperation {
     CreateContainer {
         zone_ids: Vec<NodeId>,
         container_layout: ContainerLayout,
+        creation: ContainerNodeCreation,
     },
 
     /// Float a panel (remove from layout)
@@ -87,6 +91,7 @@ pub enum LayoutOperation {
     /// Create a new empty zone
     CreateZone {
         zone_id: NodeId,
+        split_id: NodeId,
         parent_id: NodeId,
         position: ZonePosition,
     },
@@ -185,8 +190,9 @@ impl LayoutOperationExecutor {
                 direction,
                 ratio,
                 new_zone_first,
+                creation,
             } => {
-                tree.split_zone(zone_id, *direction, *ratio, *new_zone_first)?;
+                tree.split_zone(zone_id, *direction, *ratio, *new_zone_first, creation.clone())?;
             }
 
             LayoutOperation::MergeZones { zone1_id, zone2_id } => {
@@ -216,8 +222,9 @@ impl LayoutOperationExecutor {
             LayoutOperation::CreateContainer {
                 zone_ids,
                 container_layout,
+                creation,
             } => {
-                tree.create_container(zone_ids, *container_layout)?;
+                tree.create_container(zone_ids, *container_layout, creation.clone())?;
             }
 
             LayoutOperation::FloatPanel { panel_id } => {
@@ -241,10 +248,11 @@ impl LayoutOperationExecutor {
 
             LayoutOperation::CreateZone {
                 zone_id,
+                split_id,
                 parent_id,
                 position,
             } => {
-                self.create_zone(tree, zone_id, parent_id, position)?;
+                self.create_zone(tree, zone_id, split_id, parent_id, position)?;
             }
         }
 
@@ -304,7 +312,8 @@ impl LayoutOperationExecutor {
     fn create_zone(
         &self,
         tree: &mut LayoutTree,
-        _zone_id: &NodeId,
+        zone_id: &NodeId,
+        split_id: &NodeId,
         parent_id: &NodeId,
         position: &ZonePosition,
     ) -> OperationResult<()> {
@@ -317,12 +326,13 @@ impl LayoutOperationExecutor {
                 // Check if parent_id is a zone
                 if tree.find_zone(parent_id).is_some() {
                     // Use the existing split_zone method, which handles all the complexity
-                    tree.split_zone(parent_id, *direction, *ratio, *new_zone_first)?;
-
-                    // The split_zone method returns the new zone ID, but we want to use our
-                    // specified ID For now, we'll accept the auto-generated ID
-                    // from split_zone In the future, we could enhance
-                    // split_zone to accept a custom ID
+                    tree.split_zone(
+                        parent_id,
+                        *direction,
+                        *ratio,
+                        *new_zone_first,
+                        SplitNodeCreation::new(tree.generation(), zone_id.clone(), split_id.clone()),
+                    )?;
                 } else {
                     return Err(OperationError::InvalidTarget(format!("Parent {} is not a zone", parent_id.as_str())));
                 }
@@ -389,14 +399,24 @@ impl LayoutTree {
             LayoutPreset::TwoPaneHorizontal { ratio } => {
                 let mut tree = Self::new();
                 let root_id = tree.get_all_zone_ids()[0].clone();
-                tree.split_zone(&root_id, SplitDirection::Horizontal, ratio, true)?;
+                let creation = SplitNodeCreation::new(
+                    tree.generation(),
+                    NodeId::new("preset.two-horizontal.zone"),
+                    NodeId::new("preset.two-horizontal.split"),
+                );
+                tree.split_zone(&root_id, SplitDirection::Horizontal, ratio, true, creation)?;
                 Ok(tree)
             }
 
             LayoutPreset::TwoPaneVertical { ratio } => {
                 let mut tree = Self::new();
                 let root_id = tree.get_all_zone_ids()[0].clone();
-                tree.split_zone(&root_id, SplitDirection::Vertical, ratio, true)?;
+                let creation = SplitNodeCreation::new(
+                    tree.generation(),
+                    NodeId::new("preset.two-vertical.zone"),
+                    NodeId::new("preset.two-vertical.split"),
+                );
+                tree.split_zone(&root_id, SplitDirection::Vertical, ratio, true, creation)?;
                 Ok(tree)
             }
 
@@ -408,7 +428,12 @@ impl LayoutTree {
                 let root_id = tree.get_all_zone_ids()[0].clone();
 
                 // First split for left column
-                tree.split_zone(&root_id, SplitDirection::Horizontal, left_ratio, true)?;
+                let left_creation = SplitNodeCreation::new(
+                    tree.generation(),
+                    NodeId::new("preset.three-column.left-zone"),
+                    NodeId::new("preset.three-column.left-split"),
+                );
+                tree.split_zone(&root_id, SplitDirection::Horizontal, left_ratio, true, left_creation)?;
 
                 // Second split for right column
                 let zones = tree.get_all_zone_ids();
@@ -416,7 +441,19 @@ impl LayoutTree {
                     .iter()
                     .find(|z| z != &&root_id)
                     .expect("split_zone created at least one new zone besides root");
-                tree.split_zone(center_zone, SplitDirection::Horizontal, right_ratio.complement(), false)?;
+                let center_zone = center_zone.clone();
+                let right_creation = SplitNodeCreation::new(
+                    tree.generation(),
+                    NodeId::new("preset.three-column.right-zone"),
+                    NodeId::new("preset.three-column.right-split"),
+                );
+                tree.split_zone(
+                    &center_zone,
+                    SplitDirection::Horizontal,
+                    right_ratio.complement(),
+                    false,
+                    right_creation,
+                )?;
 
                 Ok(tree)
             }
@@ -464,12 +501,14 @@ impl LayoutOperationBuilder {
         direction: SplitDirection,
         ratio: SplitRatio,
         new_zone_first: bool,
+        creation: SplitNodeCreation,
     ) -> Self {
         self.operations.push(LayoutOperation::SplitZone {
             zone_id,
             direction,
             ratio,
             new_zone_first,
+            creation,
         });
         self
     }

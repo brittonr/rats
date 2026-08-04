@@ -37,7 +37,11 @@ pub use position::DockPosition;
 pub use position::DockSize;
 // Re-export preset system types
 pub use presets::{LayoutBuilder, LayoutPreset, PresetError, PresetMetadata, PresetRegistry};
-pub use ratcore::docking::{DockInsertionIndex, DockNodeId, LegacyZoneName, PanelId, SplitRatio};
+pub use ratcore::docking::DockInsertionIndex;
+pub use ratcore::docking::DockNodeId;
+pub use ratcore::docking::LegacyZoneName;
+pub use ratcore::docking::PanelId;
+pub use ratcore::docking::SplitRatio;
 pub use shared_core::LEGACY_DOCKING_SCHEMA_VERSION;
 pub use shared_core::LegacyDockingSnapshot;
 pub use shared_core::SharedDockAdapter;

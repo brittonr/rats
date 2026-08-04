@@ -14,6 +14,14 @@ Non-claims: `not-all-os;not-other-architectures;not-release;not-downstream;not-s
 | `experimental` | `wasm32-unknown-unknown` | **irrelevant** |  | `irrelevant` |
 | `experimental` | `x86_64-pc-windows-msvc` | **irrelevant** |  | `irrelevant` |
 | `experimental` | `x86_64-unknown-linux-gnu` | **experimental** |  | `experimental` |
+| `meteorite-components-wasm` | `aarch64-apple-darwin` | **irrelevant** |  | `irrelevant` |
+| `meteorite-components-wasm` | `wasm32-unknown-unknown` | **supported** | compile | `all-required-grades-passed` |
+| `meteorite-components-wasm` | `x86_64-pc-windows-msvc` | **irrelevant** |  | `irrelevant` |
+| `meteorite-components-wasm` | `x86_64-unknown-linux-gnu` | **irrelevant** |  | `irrelevant` |
+| `meteorite-showcase-web` | `aarch64-apple-darwin` | **irrelevant** |  | `irrelevant` |
+| `meteorite-showcase-web` | `wasm32-unknown-unknown` | **supported** | browser-runtime, compile | `all-required-grades-passed` |
+| `meteorite-showcase-web` | `x86_64-pc-windows-msvc` | **irrelevant** |  | `irrelevant` |
+| `meteorite-showcase-web` | `x86_64-unknown-linux-gnu` | **irrelevant** |  | `irrelevant` |
 | `meteorite-web` | `aarch64-apple-darwin` | **irrelevant** |  | `irrelevant` |
 | `meteorite-web` | `wasm32-unknown-unknown` | **supported** | browser-runtime, compile | `all-required-grades-passed` |
 | `meteorite-web` | `x86_64-pc-windows-msvc` | **irrelevant** |  | `irrelevant` |
@@ -31,6 +39,6 @@ Non-claims: `not-all-os;not-other-architectures;not-release;not-downstream;not-s
 | `ratzilla-web` | `x86_64-pc-windows-msvc` | **irrelevant** |  | `irrelevant` |
 | `ratzilla-web` | `x86_64-unknown-linux-gnu` | **irrelevant** |  | `irrelevant` |
 | `reusable-subwayrat` | `aarch64-apple-darwin` | **missing** | compile, native-host-test | `compile=missing,native-host-test=missing` |
-| `reusable-subwayrat` | `wasm32-unknown-unknown` | **irrelevant** |  | `irrelevant` |
+| `reusable-subwayrat` | `wasm32-unknown-unknown` | **supported** | compile | `all-required-grades-passed` |
 | `reusable-subwayrat` | `x86_64-pc-windows-msvc` | **missing** | compile, native-host-test | `compile=missing,native-host-test=missing` |
 | `reusable-subwayrat` | `x86_64-unknown-linux-gnu` | **supported** | compile, native-host-test | `all-required-grades-passed` |

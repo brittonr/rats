@@ -33,18 +33,22 @@ Unit tests construct equal-label identities in all nominal domains, distinguish 
 
 ## Exact maintained evidence matrix
 
-The matrix defines 26 required evidence grades across 12 maintained profile/target cells:
+The matrix defines 30 required evidence grades across 15 maintained profile/target cells:
 
 | Profile | Generated membership | Required target/grades |
 | --- | --- | --- |
 | `pure-core` | `ratcore` | compile + matching native tests on each exact native target; WASM compile |
-| `reusable-subwayrat` | conforming production Subwayrat packages classified `reusable-library` | compile + matching native tests on each exact native target |
+| `reusable-subwayrat` | conforming production Subwayrat packages classified `reusable-library` | compile + matching native tests on each exact native target; exact browser-WASM compile |
+| `meteorite-components-wasm` | all conforming reusable Meteorite component packages plus the umbrella | exact browser-WASM compile with explicit web/default features |
 | `native-terminal` | native-scoped Subwayrat adapter/shell packages (`rat-inline`, `rat-showcase`) | compile + matching native tests + actual PTY/ConPTY lifecycle smoke on each native target |
 | `ratzilla-web` | exact browser-scoped Ratzilla package | WASM compile/link + mounted Chromium render/Enter/Escape/pointer smoke |
 | `meteorite-web` | maintained mounted Meteorite core/widget slice (`met-core`, `met-widgets`) | WASM compile + mounted Dioxus/Chromium render and local interaction smoke |
+| `meteorite-showcase-web` | production `met-showcase` application shell | exact WASM compile + real Dioxus bundle + mounted exact-Chromium accepted-state interactions |
 | `experimental`, `evidence-only` | inventory-derived excluded packages | visible as experimental/irrelevant and never accepted for maintained cells |
 
-Checked normalized receipts currently support 6 of 12 exact cells: the three profiles on `x86_64-unknown-linux-gnu`, plus `pure-core`, `ratzilla-web`, and `meteorite-web` on `wasm32-unknown-unknown` with the browser harness runner recorded separately as `x86_64-unknown-linux-gnu`. The six Windows/macOS cells remain `missing`: no Linux compile, browser receipt, test backend, semantic receipt, screenshot, or experimental Iced evidence substitutes for matching Windows/macOS execution.
+Checked normalized receipts currently support 9 of 15 exact cells: the three profiles on `x86_64-unknown-linux-gnu`, plus `pure-core`, `reusable-subwayrat`, `meteorite-components-wasm`, `ratzilla-web`, `meteorite-web`, and `meteorite-showcase-web` on `wasm32-unknown-unknown` with browser harness runners recorded separately as `x86_64-unknown-linux-gnu`. The six Windows/macOS cells remain `missing`: no Linux compile, browser receipt, test backend, semantic receipt, screenshot, or experimental Iced evidence substitutes for matching Windows/macOS execution.
+
+The separate `browser-delivery` profile records exact Chromium and Firefox release-bundle cells, paths, headers, budgets, and scenarios in `docs/browser-delivery-evidence.md`. It does not promote or replace a host-portability profile/cell, and neither browser engine can satisfy the other's receipt.
 
 Native terminal runtime uses the standalone locked `portable-pty 0.9.0` evidence harness. It opens an actual PTY on Unix and ConPTY on Windows, resizes it, sends one input, observes one finite frame, verifies normal and injected-runtime cleanup, rejects setup failure and regular-file redirection, bounds output, kills/reaps a timeout fixture, and never enters root workspace metadata or reusable state. This harness is MIT-licensed and evidence-only.
 
@@ -65,7 +69,7 @@ The evidence policy is accepted in `cairn/specs/host-portability-evidence/spec.m
 
 r[host_portability.inventory]
 
-Every one of the 48 Cargo workspace packages has exactly one `package.*.production` row with current manifest path, owner, role, target scope, sorted default features, and disposition. Finer rows are required when a package's role, target, defaults, or evidence status changes. Relevant optional features, examples, tests, build scripts, and evidence tools are also represented by source-slice or effect rows.
+Every one of the 49 Cargo workspace packages has exactly one `package.*.production` row with current manifest path, owner, role, target scope, sorted default features, and disposition. Finer rows are required when a package's role, target, defaults, or evidence status changes. Relevant optional features, examples, tests, build scripts, and evidence tools are also represented by source-slice or effect rows.
 
 The five roles are:
 

@@ -17,6 +17,7 @@ members = [
     "crates/met-leaderkey",
     "crates/met-showcase",
     "crates/met-accessibility-runtime-fixture",
+    "crates/met-storage-runtime-fixture",
 ]
 
 [workspace.package]
@@ -28,6 +29,7 @@ version = "0.1.0"
 name = "meteorite"
 
 [workspace.dependencies]
+blake3 = "1.8.3"
 dioxus = "0.7.6"
 dioxus-primitives = { git = "ssh://git@github.com/DioxusLabs/components.git", rev = "ccdb07f69383de008a0afadda0e5ab7ec14c1a9c", package = "dioxus-primitives" }
 tracing = "0.1"
@@ -50,4 +52,5 @@ met-markdown = { path = "crates/met-markdown" }
 met-docking = { path = "crates/met-docking" }
 met-cache = { path = "crates/met-cache" }
 met-leaderkey = { path = "crates/met-leaderkey" }
+met-storage-runtime-fixture = { path = "crates/met-storage-runtime-fixture" }
 ratcore = { path = "../ratcore" }

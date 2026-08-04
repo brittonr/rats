@@ -7,12 +7,14 @@ use ratcore::docking::PanelId;
 use ratcore::docking::SplitRatio;
 use thiserror::Error;
 
+use super::node::ContainerNodeCreation;
+use super::node::LayoutGeneration;
 use super::node::LayoutNode;
 use super::node::NodeId;
 use super::node::NodePath;
 use super::node::SplitDirection;
+use super::node::SplitNodeCreation;
 use super::node::ZoneContent;
-use super::node::generated_node_id;
 
 /// Tiger Style: Fixed limit on recursion depth to prevent stack overflow.
 /// This prevents malicious or malformed deeply nested layouts from crashing.
@@ -42,6 +44,15 @@ pub enum TreeError {
 
     #[error("Layout tree exceeds maximum depth of {0}")]
     MaxDepthExceeded(u32),
+
+    #[error("Stale layout creation generation: current={current}, observed={observed}")]
+    StaleGeneration { current: u64, observed: u64 },
+
+    #[error("Duplicate or colliding node identity: {0}")]
+    DuplicateNodeId(String),
+
+    #[error("Layout creation generation overflow")]
+    GenerationOverflow,
 }
 
 /// The layout tree structure
@@ -55,6 +66,9 @@ pub struct LayoutTree {
 
     /// Cache for panel to zone mappings
     panel_cache: HashMap<PanelId, NodeId>,
+
+    /// Current generation for caller-prepared structural creation.
+    generation: LayoutGeneration,
 }
 
 impl LayoutTree {
@@ -71,22 +85,30 @@ impl LayoutTree {
             root,
             zone_cache: HashMap::new(),
             panel_cache: HashMap::new(),
+            generation: LayoutGeneration::new(0),
         };
 
         tree.rebuild_caches();
         tree
     }
 
-    /// Create a layout tree from an existing root node
+    /// Create a layout tree from an existing root node.
     pub fn from_root(root: LayoutNode) -> Self {
         let mut tree = Self {
             root,
             zone_cache: HashMap::new(),
             panel_cache: HashMap::new(),
+            generation: LayoutGeneration::new(0),
         };
 
         tree.rebuild_caches();
         tree
+    }
+
+    /// Return the generation required by the next structural creation request.
+    #[must_use]
+    pub const fn generation(&self) -> LayoutGeneration {
+        self.generation
     }
 
     /// Get the root node
@@ -239,7 +261,9 @@ impl LayoutTree {
         direction: SplitDirection,
         ratio: SplitRatio,
         new_zone_first: bool,
+        creation: SplitNodeCreation,
     ) -> Result<NodeId, TreeError> {
+        let next_generation = self.validate_split_creation(&creation)?;
         // Find the zone to split
         let path = self
             .zone_cache
@@ -248,7 +272,7 @@ impl LayoutTree {
             .ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         // Create new zone
-        let new_zone_id = generated_node_id();
+        let new_zone_id = creation.new_zone_id.clone();
         let new_zone = LayoutNode::Zone {
             id: new_zone_id.clone(),
             content: ZoneContent::new(),
@@ -261,7 +285,7 @@ impl LayoutTree {
             std::mem::replace(
                 &mut self.root,
                 LayoutNode::Zone {
-                    id: generated_node_id(),
+                    id: creation.split_id.clone(),
                     content: ZoneContent::new(),
                     constraints: None,
                 },
@@ -299,9 +323,8 @@ impl LayoutTree {
         };
 
         // Create the split node
-        let split_id = generated_node_id();
         let split = LayoutNode::Split {
-            id: split_id,
+            id: creation.split_id,
             direction,
             ratio,
             first: if new_zone_first {
@@ -342,10 +365,29 @@ impl LayoutTree {
             }
         }
 
-        // Rebuild caches
+        // Rebuild caches and commit the creation generation only after success.
         self.rebuild_caches();
+        self.generation = next_generation;
 
         Ok(new_zone_id)
+    }
+
+    fn validate_split_creation(&self, creation: &SplitNodeCreation) -> Result<LayoutGeneration, TreeError> {
+        if creation.observed_generation != self.generation {
+            return Err(TreeError::StaleGeneration {
+                current: self.generation.get(),
+                observed: creation.observed_generation.get(),
+            });
+        }
+        if creation.new_zone_id == creation.split_id {
+            return Err(TreeError::DuplicateNodeId(creation.new_zone_id.as_str().to_string()));
+        }
+        for id in [&creation.new_zone_id, &creation.split_id] {
+            if self.root.find_node(id).is_some() {
+                return Err(TreeError::DuplicateNodeId(id.as_str().to_string()));
+            }
+        }
+        self.generation.checked_next().ok_or(TreeError::GenerationOverflow)
     }
 
     /// Remove a zone and promote its sibling (if in a split)
@@ -551,7 +593,18 @@ impl LayoutTree {
         &mut self,
         zone_ids: &[NodeId],
         layout: super::node::ContainerLayout,
+        creation: ContainerNodeCreation,
     ) -> Result<NodeId, TreeError> {
+        if creation.observed_generation != self.generation {
+            return Err(TreeError::StaleGeneration {
+                current: self.generation.get(),
+                observed: creation.observed_generation.get(),
+            });
+        }
+        if self.root.find_node(&creation.container_id).is_some() {
+            return Err(TreeError::DuplicateNodeId(creation.container_id.as_str().to_string()));
+        }
+        let next_generation = self.generation.checked_next().ok_or(TreeError::GenerationOverflow)?;
         if zone_ids.is_empty() {
             return Err(TreeError::InvalidOperation("Cannot create container from empty zone list".to_string()));
         }
@@ -568,7 +621,7 @@ impl LayoutTree {
         }
 
         // Create the container
-        let container_id = generated_node_id();
+        let container_id = creation.container_id;
         let container = LayoutNode::Container {
             id: container_id.clone(),
             layout,
@@ -616,8 +669,9 @@ impl LayoutTree {
             }
         }
 
-        // Rebuild caches
+        // Rebuild caches and commit the structural generation after success.
         self.rebuild_caches();
+        self.generation = next_generation;
 
         Ok(container_id)
     }

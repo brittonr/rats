@@ -33,9 +33,12 @@ fn meteorite_entry() -> super::BrowserShowcaseEntry {
         super::FIXTURE_KNOWLEDGE_WORKFLOW,
         super::FIXTURE_THEME_TOKENS,
     ])
-    .with_evidence_links(&[super::DOC_METEORITE_README, super::DOC_WORKSPACE_VALIDATION])
-    .with_evidence_status(super::BrowserShowcaseEvidenceStatus::Partial)
-    .with_unsupported_reasons(&[super::METEORITE_SMOKE_GAP])
+    .with_evidence_links(&[
+        super::DOC_METEORITE_README,
+        super::DOC_METEORITE_RUNTIME,
+        super::DOC_WORKSPACE_VALIDATION,
+    ])
+    .with_evidence_status(super::BrowserShowcaseEvidenceStatus::Complete)
 }
 
 fn ratzilla_entry() -> super::BrowserShowcaseEntry {
@@ -56,6 +59,16 @@ fn ratzilla_entry() -> super::BrowserShowcaseEntry {
         super::FIXTURE_CHROME_SHELL,
         super::FIXTURE_THEME_TOKENS,
     ])
-    .with_evidence_links(&[super::DOC_SUBWAYRAT_WEB, super::DOC_WORKSPACE_VALIDATION])
+    .with_evidence_links(&[
+        super::DOC_SUBWAYRAT_WEB,
+        super::DOC_RATZILLA_INPUT,
+        super::DOC_WORKSPACE_VALIDATION,
+    ])
     .with_evidence_status(super::BrowserShowcaseEvidenceStatus::Complete)
+    .with_unsupported_reasons(&[
+        super::RATZILLA_GAP_KNOWLEDGE,
+        super::RATZILLA_GAP_NATIVE,
+        super::RATZILLA_GAP_INPUT,
+        super::RATZILLA_GAP_SCOPE,
+    ])
 }

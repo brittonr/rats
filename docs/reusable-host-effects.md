@@ -29,7 +29,7 @@ Focused tests submit current and stale clipboard messages, current and rejected 
 
 r[reusable_host_effects.clipboard]
 
-`rat-selection` retains geometry, visual/logical conversion, and text extraction. `ClipboardRequest::try_new` emits at most 65,536 UTF-8 bytes with caller-owned request identity, snapshot generation, and cause. Empty text is `Ok(None)` rather than false success. Debug output reports only byte count.
+`rat-selection` now validates finite generation-bound grapheme/display-cell snapshots and performs exact linear or rectangular extraction; the ambiguous display-cell-to-byte path was removed. `SelectionExtraction::clipboard_request` delegates to `ClipboardRequest::try_new`, which emits at most 65,536 UTF-8 bytes with caller-owned request identity, snapshot generation, and cause. See `docs/text-selection-cell-model.md`. Empty text is `Ok(None)` rather than false success. Debug output reports only byte count.
 
 The old `copy_to_clipboard` function and its `base64` dependency were removed. No reusable/default code reads `WAYLAND_DISPLAY`, launches `wl-copy`, writes OSC 52, writes stdout, or chooses a fallback. There is currently no maintained Rats clipboard executor; applications must attach current capability, privacy policy, authorization, and a mechanism-specific adapter.
 

@@ -49,8 +49,9 @@ fn split_percentages(ratio: UnitInterval) -> (u32, u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use ratcore::validated_values::ValueErrorKind;
+
+    use super::*;
 
     const QUARTER_PERCENT: u32 = 25;
     const REMAINING_PERCENT: u32 = 75;

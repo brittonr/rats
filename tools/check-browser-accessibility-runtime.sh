@@ -17,7 +17,7 @@ mkdir -p "$TMP"
 cargo run -q -p met-widgets --example browser_accessibility_manifest > "$TMP/manifest.json"
 cmp "$MANIFEST" "$TMP/manifest.json"
 
-cargo run --quiet --manifest-path "$HARNESS" -- --self-test
+cargo run --quiet --manifest-path "$HARNESS" --bin browser-accessibility-harness -- --self-test
 (
   cd "$FIXTURE"
   CARGO_TARGET_DIR="$TARGET/fixture" dx build --platform web
@@ -26,7 +26,7 @@ cargo run --quiet --manifest-path "$HARNESS" -- --self-test
 run_harness() {
   local manifest="$1"
   local output="$2"
-  cargo run --quiet --manifest-path "$HARNESS" -- \
+  cargo run --quiet --manifest-path "$HARNESS" --bin browser-accessibility-harness -- \
     "$DIST" "$BROWSER" "$manifest" "$MATRIX" "$output"
 }
 
@@ -55,7 +55,7 @@ fi
 
 rm -f "$TMP/missing-browser-receipt.json"
 if METEORITE_ACCESSIBILITY_BROWSER=missing-browser-fixture \
-  cargo run --quiet --manifest-path "$HARNESS" -- \
+  cargo run --quiet --manifest-path "$HARNESS" --bin browser-accessibility-harness -- \
     "$DIST" missing-browser-fixture "$MANIFEST" "$MATRIX" \
     "$TMP/missing-browser-receipt.json" >/dev/null 2>&1; then
   echo "missing browser unexpectedly passed accessibility runtime evidence" >&2

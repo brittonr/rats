@@ -2,8 +2,9 @@
 //!
 //! Wraps arbitrary content and shows a menu on right-click.
 
-use dioxus::prelude::*;
 use std::rc::Rc;
+
+use dioxus::prelude::*;
 
 const INITIAL_CONTEXT_MENU_X: f64 = 0.0;
 const INITIAL_CONTEXT_MENU_Y: f64 = 0.0;
@@ -121,8 +122,9 @@ fn context_menu_style(position: (f64, f64)) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::cell::Cell;
+
+    use super::*;
 
     const MENU_LABEL: &str = "Copy";
     const OTHER_LABEL: &str = "Paste";

@@ -3,10 +3,10 @@
 //! This module provides a preset system for saving and loading common layout configurations,
 //! as well as a builder API for creating custom layouts programmatically.
 
-use ratcore::docking::LegacyZoneName;
-use ratcore::docking::PanelId;
 use std::collections::HashMap;
 
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 use serde::Deserialize;
 use serde::Serialize;
 use thiserror::Error;

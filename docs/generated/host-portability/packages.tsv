@@ -12,6 +12,7 @@ package.met-leaderkey.production	met-leaderkey	meteorite/crates/met-leaderkey	me
 package.met-markdown.production	met-markdown	meteorite/crates/met-markdown	meteorite-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.met-overlay.production	met-overlay	meteorite/crates/met-overlay	meteorite-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.met-showcase.production	met-showcase	meteorite/crates/met-showcase	meteorite-maintainers	application-shell	production	scope.browser-wasm-implementation	included	-	conforming	-
+package.met-storage-runtime-fixture.production	met-storage-runtime-fixture	meteorite/crates/met-storage-runtime-fixture	meteorite-maintainers	evidence-harness	production	scope.browser-wasm-implementation	included	-	evidence-only	-
 package.met-table.production	met-table	meteorite/crates/met-table	meteorite-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.met-tree.production	met-tree	meteorite/crates/met-tree	meteorite-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.met-widgets.production	met-widgets	meteorite/crates/met-widgets	meteorite-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-

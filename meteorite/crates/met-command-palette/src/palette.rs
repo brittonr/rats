@@ -3,12 +3,19 @@
 use std::collections::BTreeSet;
 
 use dioxus::prelude::*;
-use met_hooks::{CommandDispatchResult, CommandModelTransition, use_command_model};
-use ratcore::action_registry::{ActionId, CommandPaletteItemProjection};
-use ratcore::command_palette::{
-    CommandPaletteCandidate, CommandPaletteDiagnostic, CommandPaletteDirection, CommandPaletteMessage,
-    CommandPaletteModel, CommandPaletteNavigationPolicy, CommandPaletteOutput, CommandPaletteTransition,
-};
+use met_hooks::CommandDispatchResult;
+use met_hooks::CommandModelTransition;
+use met_hooks::use_command_model;
+use ratcore::action_registry::ActionId;
+use ratcore::action_registry::CommandPaletteItemProjection;
+use ratcore::command_palette::CommandPaletteCandidate;
+use ratcore::command_palette::CommandPaletteDiagnostic;
+use ratcore::command_palette::CommandPaletteDirection;
+use ratcore::command_palette::CommandPaletteMessage;
+use ratcore::command_palette::CommandPaletteModel;
+use ratcore::command_palette::CommandPaletteNavigationPolicy;
+use ratcore::command_palette::CommandPaletteOutput;
+use ratcore::command_palette::CommandPaletteTransition;
 use ratcore::prompt_completion::reduce_command_palette_through_prompt;
 
 /// A single command palette entry projected into the shared command model.
@@ -339,8 +346,9 @@ fn row_class(selected: bool, disabled: bool) -> &'static str {
 mod tests {
     use std::cell::RefCell;
 
-    use super::*;
     use ratcore::command_palette::CommandPaletteDiagnosticCode;
+
+    use super::*;
 
     thread_local! {
         static CALLBACK_EVENTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -426,10 +434,10 @@ mod tests {
 
         dom.rebuild_in_place();
 
-        assert_eq!(
-            CALLBACK_EVENTS.with(|events| events.borrow().clone()),
-            vec!["select:action.open".to_string(), "close".to_string()]
-        );
+        assert_eq!(CALLBACK_EVENTS.with(|events| events.borrow().clone()), vec![
+            "select:action.open".to_string(),
+            "close".to_string()
+        ]);
     }
 
     #[test]

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const USAGE: &str = "usage: subwayrat-web-browser-smoke <dist-dir> <browser-command> <artifact-dir> [render|enter|escape|pointer]";
+const USAGE: &str = "usage: subwayrat-web-browser-smoke <dist-dir> <browser-command> <artifact-dir> [render|enter|escape|pointer|fixture-dialog|fixture-chrome|fixture-theme|geometry-resize|wheel|drag|drag-cancel|focus|meta|touch-unavailable|composition|repeat|lifecycle|missing-redraw]";
 const MIN_ARG_COUNT: usize = 4;
 const MAX_ARG_COUNT: usize = 5;
 const DIST_ARG_INDEX: usize = 1;
@@ -22,6 +22,20 @@ const MODE_RENDER: &str = "render";
 const MODE_ENTER: &str = "enter";
 const MODE_ESCAPE: &str = "escape";
 const MODE_POINTER: &str = "pointer";
+const MODE_FIXTURE_DIALOG: &str = "fixture-dialog";
+const MODE_FIXTURE_CHROME: &str = "fixture-chrome";
+const MODE_FIXTURE_THEME: &str = "fixture-theme";
+const MODE_GEOMETRY_RESIZE: &str = "geometry-resize";
+const MODE_WHEEL: &str = "wheel";
+const MODE_DRAG: &str = "drag";
+const MODE_DRAG_CANCEL: &str = "drag-cancel";
+const MODE_FOCUS: &str = "focus";
+const MODE_META: &str = "meta";
+const MODE_TOUCH_UNAVAILABLE: &str = "touch-unavailable";
+const MODE_COMPOSITION: &str = "composition";
+const MODE_REPEAT: &str = "repeat";
+const MODE_LIFECYCLE: &str = "lifecycle";
+const MODE_MISSING_REDRAW: &str = "missing-redraw";
 const INDEX_HTML_FILE: &str = "index.html";
 const DOM_ARTIFACT_FILE: &str = "browser-smoke-dom.html";
 const STDERR_ARTIFACT_FILE: &str = "browser-smoke-stderr.log";
@@ -84,10 +98,26 @@ const REQUIRED_RENDERED_LABELS: &[&str] = &[
     "web input",
     "last action=none",
 ];
-const ACTION_ACTIVATE_LABEL: &str = "last action=activate; diagnostic=none; modifiers=none";
-const ACTION_CANCEL_LABEL: &str = "last action=cancel; diagnostic=none; modifiers=none";
-const ACTION_POINTER_ROUTE_LABEL: &str =
-    "last action=pointer.route; diagnostic=none; modifiers=Ctrl+Alt+Shift";
+const ENTER_CORE_DOM_MARKER: &str = "data-ratzilla-core-input=\"activate:none\"";
+const ESCAPE_CORE_DOM_MARKER: &str = "data-ratzilla-core-input=\"cancel:none\"";
+const ACCEPTED_FIXTURE_DOM_MARKER: &str =
+    "data-ratzilla-fixture-state=\"selected-index=0:generation=1:accepted=1\"";
+const POINTER_CORE_DOM_MARKER: &str = "data-ratzilla-core-input=\"pointer.route:Ctrl+Alt+Shift\"";
+const FIXTURE_DIALOG_ACCEPTED_LABEL: &str = "Dialog accepted: closed";
+const FIXTURE_CHROME_ACCEPTED_LABEL: &str = "Chrome command accepted";
+const FIXTURE_THEME_ACCEPTED_LABEL: &str = "Theme mode accepted: light";
+const MISSING_REDRAW_SENTINEL: &str = "accepted-state-redraw-marker-is-intentionally-absent";
+const RESIZE_DOM_MARKER: &str = "data-ratzilla-resize=\"accepted\"";
+const WHEEL_DOM_MARKER: &str = "data-ratzilla-input=\"wheel:1\"";
+const DRAG_DOM_MARKER: &str = "data-ratzilla-input=\"drag-commit:3\"";
+const DRAG_CANCEL_DOM_MARKER: &str = "data-ratzilla-input=\"drag-cancel:2\"";
+const FOCUS_DOM_MARKER: &str = "data-ratzilla-input=\"focus:1\"";
+const META_DOM_MARKER: &str = "data-ratzilla-input=\"meta-key:1\"";
+const TOUCH_DOM_MARKER: &str = "data-ratzilla-input-diagnostic=\"extended-UnsupportedTouchCount\"";
+const COMPOSITION_DOM_MARKER: &str = "data-ratzilla-input=\"composition:1\"";
+const REPEAT_DOM_MARKER: &str = "data-ratzilla-input-diagnostic=\"extended-RepeatRejected\"";
+const LIFECYCLE_DOM_MARKER: &str =
+    "data-ratzilla-lifecycle=\"unmounted:requested:cleanup=1:listeners=0:redraw=0:capture=none\"";
 const HTML_CONTENT_TYPE: &str = "text/html; charset=utf-8";
 const JS_CONTENT_TYPE: &str = "text/javascript; charset=utf-8";
 const WASM_CONTENT_TYPE: &str = "application/wasm";
@@ -101,7 +131,10 @@ const INTERACTION_SCRIPT_PREFIX: &str = r#"<script>
 window.addEventListener('TrunkApplicationStarted', function () {
   const INITIAL_WAIT_MS = 100;
   const SNAPSHOT_WAIT_MS = 1000;
-  const POINTER_OFFSET_PX = 10;
+  const GRID_COLUMNS = 80;
+  const GRID_ROWS = 24;
+  const FIXTURE_COLUMN = 2;
+  const DEFAULT_FIXTURE_ROW = 5;
   const PRIMARY_BUTTON = 0;
   const PRIMARY_BUTTONS = 1;
   const RELEASED_BUTTONS = 0;
@@ -130,10 +163,69 @@ window.addEventListener('TrunkApplicationStarted', function () {
       composed: true,
     }));
   }
-  function dispatchPrimaryPointer(grid) {
+  function dispatchRawKeyboard(grid, key, code, options) {
+    grid.dispatchEvent(new KeyboardEvent('keydown', Object.assign({
+      key: key,
+      code: code,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }, options || {})));
+  }
+  function dispatchWheel(grid) {
+    grid.dispatchEvent(new WheelEvent('wheel', {
+      deltaY: 3,
+      deltaMode: WheelEvent.DOM_DELTA_LINE,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }));
+  }
+  function dispatchDrag(grid) {
+    const options = {pointerId: 7, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true, composed: true};
+    grid.dispatchEvent(new PointerEvent('pointerdown', options));
+    grid.dispatchEvent(new PointerEvent('pointermove', options));
+    grid.dispatchEvent(new PointerEvent('pointerup', options));
+  }
+  function dispatchDragCancel(grid) {
+    const options = {pointerId: 8, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true, composed: true};
+    grid.dispatchEvent(new PointerEvent('pointerdown', options));
+    grid.dispatchEvent(new PointerEvent('pointercancel', options));
+  }
+  function dispatchFocus(grid) {
+    grid.dispatchEvent(new FocusEvent('focusin', {bubbles: true, composed: true}));
+  }
+  function dispatchUnavailableTouch(grid) {
+    grid.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, cancelable: true, composed: true}));
+  }
+  function dispatchComposition(grid) {
+    grid.dispatchEvent(new CompositionEvent('compositionend', {data: 'é', bubbles: true, composed: true}));
+  }
+  function dispatchResize() {
+    document.body.style.width = '640px';
+    document.body.style.height = '480px';
+    window.dispatchEvent(new Event('resize'));
+  }
+  function dispatchUnmount() {
+    window.dispatchEvent(new CustomEvent('rats-ratzilla-unmount'));
+  }
+  function dispatchAfterUnmount(grid, attempts) {
+    const lifecycle = document.body.getAttribute('data-ratzilla-lifecycle') || '';
+    if (lifecycle.startsWith('unmounted:')) {
+      dispatchUnmount();
+      dispatchWheel(grid);
+      dispatchRawKeyboard(grid, 'Meta', 'MetaLeft', {metaKey: true});
+      return;
+    }
+    if (attempts > 0) {
+      setTimeout(function () { dispatchAfterUnmount(grid, attempts - 1); }, 50);
+    }
+  }
+  function dispatchPrimaryPointer(grid, requestedRow) {
     const rect = grid.getBoundingClientRect();
-    const x = rect.left + POINTER_OFFSET_PX;
-    const y = rect.top + POINTER_OFFSET_PX;
+    const targetRow = Number.isInteger(requestedRow) ? requestedRow : DEFAULT_FIXTURE_ROW;
+    const x = rect.left + (rect.width * (FIXTURE_COLUMN + 0.5) / GRID_COLUMNS);
+    const y = rect.top + (rect.height * (targetRow + 0.5) / GRID_ROWS);
     grid.dispatchEvent(new MouseEvent('mousedown', {
       bubbles: true,
       cancelable: true,
@@ -200,6 +292,20 @@ enum InteractionScenario {
     Enter,
     Escape,
     Pointer,
+    FixtureDialog,
+    FixtureChrome,
+    FixtureTheme,
+    GeometryResize,
+    Wheel,
+    Drag,
+    DragCancel,
+    Focus,
+    Meta,
+    TouchUnavailable,
+    Composition,
+    Repeat,
+    Lifecycle,
+    MissingRedraw,
 }
 
 impl SmokeMode {
@@ -217,14 +323,59 @@ impl InteractionScenario {
             Self::Enter => MODE_ENTER,
             Self::Escape => MODE_ESCAPE,
             Self::Pointer => MODE_POINTER,
+            Self::FixtureDialog => MODE_FIXTURE_DIALOG,
+            Self::FixtureChrome => MODE_FIXTURE_CHROME,
+            Self::FixtureTheme => MODE_FIXTURE_THEME,
+            Self::GeometryResize => MODE_GEOMETRY_RESIZE,
+            Self::Wheel => MODE_WHEEL,
+            Self::Drag => MODE_DRAG,
+            Self::DragCancel => MODE_DRAG_CANCEL,
+            Self::Focus => MODE_FOCUS,
+            Self::Meta => MODE_META,
+            Self::TouchUnavailable => MODE_TOUCH_UNAVAILABLE,
+            Self::Composition => MODE_COMPOSITION,
+            Self::Repeat => MODE_REPEAT,
+            Self::Lifecycle => MODE_LIFECYCLE,
+            Self::MissingRedraw => MODE_MISSING_REDRAW,
         }
     }
 
-    fn expected_rendered_label(self) -> &'static str {
+    fn expected_rendered_label(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Enter | Self::Escape | Self::Pointer => return None,
+            Self::FixtureDialog => FIXTURE_DIALOG_ACCEPTED_LABEL,
+            Self::FixtureChrome => FIXTURE_CHROME_ACCEPTED_LABEL,
+            Self::FixtureTheme => FIXTURE_THEME_ACCEPTED_LABEL,
+            Self::GeometryResize
+            | Self::Wheel
+            | Self::Drag
+            | Self::DragCancel
+            | Self::Focus
+            | Self::Meta
+            | Self::TouchUnavailable
+            | Self::Composition
+            | Self::Repeat
+            | Self::Lifecycle => return None,
+            Self::MissingRedraw => MISSING_REDRAW_SENTINEL,
+        })
+    }
+
+    fn expected_dom_marker(self) -> Option<&'static str> {
         match self {
-            Self::Enter => ACTION_ACTIVATE_LABEL,
-            Self::Escape => ACTION_CANCEL_LABEL,
-            Self::Pointer => ACTION_POINTER_ROUTE_LABEL,
+            Self::Enter => Some(ENTER_CORE_DOM_MARKER),
+            Self::Escape => Some(ESCAPE_CORE_DOM_MARKER),
+            Self::Pointer => Some(POINTER_CORE_DOM_MARKER),
+            Self::GeometryResize => Some(RESIZE_DOM_MARKER),
+            Self::Wheel => Some(WHEEL_DOM_MARKER),
+            Self::Drag => Some(DRAG_DOM_MARKER),
+            Self::DragCancel => Some(DRAG_CANCEL_DOM_MARKER),
+            Self::Focus => Some(FOCUS_DOM_MARKER),
+            Self::Meta => Some(META_DOM_MARKER),
+            Self::TouchUnavailable => Some(TOUCH_DOM_MARKER),
+            Self::Composition => Some(COMPOSITION_DOM_MARKER),
+            Self::Repeat => Some(REPEAT_DOM_MARKER),
+            Self::Lifecycle => Some(LIFECYCLE_DOM_MARKER),
+            _ => None,
         }
     }
 
@@ -233,6 +384,26 @@ impl InteractionScenario {
             Self::Enter => "    dispatchKeyboard(grid, 'Enter', 'Enter');",
             Self::Escape => "    dispatchKeyboard(grid, 'Escape', 'Escape');",
             Self::Pointer => "    dispatchPrimaryPointer(grid);",
+            Self::FixtureDialog => {
+                "    dispatchPrimaryPointer(grid, 6);\n    dispatchKeyboard(grid, 'Enter', 'Enter');"
+            }
+            Self::FixtureChrome => "    dispatchKeyboard(grid, 'Enter', 'Enter');",
+            Self::FixtureTheme => {
+                "    dispatchPrimaryPointer(grid, 7);\n    dispatchKeyboard(grid, 'Enter', 'Enter');"
+            }
+            Self::GeometryResize => "    dispatchResize();",
+            Self::Wheel => "    dispatchWheel(grid);",
+            Self::Drag => "    dispatchDrag(grid);",
+            Self::DragCancel => "    dispatchDragCancel(grid);",
+            Self::Focus => "    dispatchFocus(grid);",
+            Self::Meta => "    dispatchRawKeyboard(grid, 'Meta', 'MetaLeft', {metaKey: true});",
+            Self::TouchUnavailable => "    dispatchUnavailableTouch(grid);",
+            Self::Composition => "    dispatchComposition(grid);",
+            Self::Repeat => "    dispatchRawKeyboard(grid, 'a', 'KeyA', {repeat: true});",
+            Self::Lifecycle => {
+                "    dispatchUnmount();\n    setTimeout(function () { dispatchAfterUnmount(grid, 10); }, 50);"
+            }
+            Self::MissingRedraw => "    dispatchKeyboard(grid, 'Enter', 'Enter');",
         }
     }
 }
@@ -347,6 +518,22 @@ fn parse_mode_label(mode: &str) -> Result<SmokeMode, String> {
         MODE_ENTER => Ok(SmokeMode::Interaction(InteractionScenario::Enter)),
         MODE_ESCAPE => Ok(SmokeMode::Interaction(InteractionScenario::Escape)),
         MODE_POINTER => Ok(SmokeMode::Interaction(InteractionScenario::Pointer)),
+        MODE_FIXTURE_DIALOG => Ok(SmokeMode::Interaction(InteractionScenario::FixtureDialog)),
+        MODE_FIXTURE_CHROME => Ok(SmokeMode::Interaction(InteractionScenario::FixtureChrome)),
+        MODE_FIXTURE_THEME => Ok(SmokeMode::Interaction(InteractionScenario::FixtureTheme)),
+        MODE_GEOMETRY_RESIZE => Ok(SmokeMode::Interaction(InteractionScenario::GeometryResize)),
+        MODE_WHEEL => Ok(SmokeMode::Interaction(InteractionScenario::Wheel)),
+        MODE_DRAG => Ok(SmokeMode::Interaction(InteractionScenario::Drag)),
+        MODE_DRAG_CANCEL => Ok(SmokeMode::Interaction(InteractionScenario::DragCancel)),
+        MODE_FOCUS => Ok(SmokeMode::Interaction(InteractionScenario::Focus)),
+        MODE_META => Ok(SmokeMode::Interaction(InteractionScenario::Meta)),
+        MODE_TOUCH_UNAVAILABLE => Ok(SmokeMode::Interaction(
+            InteractionScenario::TouchUnavailable,
+        )),
+        MODE_COMPOSITION => Ok(SmokeMode::Interaction(InteractionScenario::Composition)),
+        MODE_REPEAT => Ok(SmokeMode::Interaction(InteractionScenario::Repeat)),
+        MODE_LIFECYCLE => Ok(SmokeMode::Interaction(InteractionScenario::Lifecycle)),
+        MODE_MISSING_REDRAW => Ok(SmokeMode::Interaction(InteractionScenario::MissingRedraw)),
         other => Err(format!("unsupported browser smoke mode `{other}`; {USAGE}")),
     }
 }
@@ -693,12 +880,36 @@ fn validate_interaction_output(
             scenario.label()
         ));
     }
-    let expected = scenario.expected_rendered_label();
-    if !rendered_text.contains(expected) {
+    if let Some(expected) = scenario.expected_rendered_label() {
+        if !rendered_text.contains(expected) {
+            return Err(format!(
+                "interaction scenario `{}` missed expected rendered label `{expected}`",
+                scenario.label()
+            ));
+        }
+    }
+    if let Some(expected) = scenario.expected_dom_marker() {
+        if !dom.contains(expected) {
+            return Err(format!(
+                "interaction scenario `{}` missed expected DOM marker `{expected}`",
+                scenario.label()
+            ));
+        }
+    }
+    if matches!(
+        scenario,
+        InteractionScenario::Enter | InteractionScenario::Escape
+    ) && !dom.contains(ACCEPTED_FIXTURE_DOM_MARKER)
+    {
         return Err(format!(
-            "interaction scenario `{}` missed expected rendered label `{expected}`",
+            "interaction scenario `{}` did not expose accepted fixture state",
             scenario.label()
         ));
+    }
+    if scenario == InteractionScenario::Lifecycle
+        && (dom.contains("data-ratzilla-input=") || dom.contains("data-ratzilla-input-diagnostic="))
+    {
+        return Err("post-unmount input mutated Ratzilla runtime state".to_string());
     }
     Ok(())
 }
@@ -785,19 +996,38 @@ mod tests {
 
     #[test]
     fn config_parser_accepts_interaction_modes() {
-        let config = parse_config(vec![
-            OsString::from("smoke"),
-            OsString::from("dist"),
-            OsString::from("chromium"),
-            OsString::from("artifacts"),
-            OsString::from(MODE_POINTER),
-        ])
-        .expect("pointer interaction mode config parses");
+        let modes = [
+            (MODE_POINTER, InteractionScenario::Pointer),
+            (MODE_FIXTURE_DIALOG, InteractionScenario::FixtureDialog),
+            (MODE_FIXTURE_CHROME, InteractionScenario::FixtureChrome),
+            (MODE_FIXTURE_THEME, InteractionScenario::FixtureTheme),
+            (MODE_GEOMETRY_RESIZE, InteractionScenario::GeometryResize),
+            (MODE_WHEEL, InteractionScenario::Wheel),
+            (MODE_DRAG, InteractionScenario::Drag),
+            (MODE_DRAG_CANCEL, InteractionScenario::DragCancel),
+            (MODE_FOCUS, InteractionScenario::Focus),
+            (MODE_META, InteractionScenario::Meta),
+            (
+                MODE_TOUCH_UNAVAILABLE,
+                InteractionScenario::TouchUnavailable,
+            ),
+            (MODE_COMPOSITION, InteractionScenario::Composition),
+            (MODE_REPEAT, InteractionScenario::Repeat),
+            (MODE_LIFECYCLE, InteractionScenario::Lifecycle),
+            (MODE_MISSING_REDRAW, InteractionScenario::MissingRedraw),
+        ];
+        for (label, scenario) in modes {
+            let config = parse_config(vec![
+                OsString::from("smoke"),
+                OsString::from("dist"),
+                OsString::from("chromium"),
+                OsString::from("artifacts"),
+                OsString::from(label),
+            ])
+            .expect("interaction mode config parses");
 
-        assert_eq!(
-            config.mode,
-            SmokeMode::Interaction(InteractionScenario::Pointer)
-        );
+            assert_eq!(config.mode, SmokeMode::Interaction(scenario));
+        }
     }
 
     #[test]
@@ -858,17 +1088,57 @@ mod tests {
     #[test]
     fn interaction_validation_accepts_expected_actions() {
         let dom = format!("<body {INTERACTION_DONE_MARKER}></body>");
+        let enter_dom = format!("{dom} {ENTER_CORE_DOM_MARKER} {ACCEPTED_FIXTURE_DOM_MARKER}");
+        let escape_dom = format!("{dom} {ESCAPE_CORE_DOM_MARKER} {ACCEPTED_FIXTURE_DOM_MARKER}");
 
-        validate_interaction_output(InteractionScenario::Enter, &dom, ACTION_ACTIVATE_LABEL)
+        validate_interaction_output(InteractionScenario::Enter, &enter_dom, "")
             .expect("enter action validates");
-        validate_interaction_output(InteractionScenario::Escape, &dom, ACTION_CANCEL_LABEL)
+        validate_interaction_output(InteractionScenario::Escape, &escape_dom, "")
             .expect("escape action validates");
         validate_interaction_output(
             InteractionScenario::Pointer,
-            &dom,
-            ACTION_POINTER_ROUTE_LABEL,
+            &format!("{dom} {POINTER_CORE_DOM_MARKER}"),
+            "",
         )
         .expect("pointer action validates");
+        for (scenario, label) in [
+            (
+                InteractionScenario::FixtureDialog,
+                FIXTURE_DIALOG_ACCEPTED_LABEL,
+            ),
+            (
+                InteractionScenario::FixtureChrome,
+                FIXTURE_CHROME_ACCEPTED_LABEL,
+            ),
+            (
+                InteractionScenario::FixtureTheme,
+                FIXTURE_THEME_ACCEPTED_LABEL,
+            ),
+        ] {
+            validate_interaction_output(scenario, &dom, label)
+                .expect("functional fixture transition validates");
+        }
+
+        let lifecycle_dom =
+            format!("<body {INTERACTION_DONE_MARKER} {LIFECYCLE_DOM_MARKER}></body>");
+        validate_interaction_output(InteractionScenario::Lifecycle, &lifecycle_dom, "")
+            .expect("lifecycle cleanup marker validates");
+    }
+
+    #[test]
+    fn functional_validation_rejects_label_only_stale_and_event_only_artifacts() {
+        let dom = format!("<body {INTERACTION_DONE_MARKER}></body>");
+        let label_only = "dialog.basic Basic dialog docs/subwayrat-web-renderer.md";
+        let stale_state = "fixture=dialog.basic impl=real generation=0 transitions=0";
+        let event_only = "last action=activate; diagnostic=none; modifiers=none";
+
+        for artifact in [label_only, stale_state, event_only] {
+            assert!(
+                validate_interaction_output(InteractionScenario::FixtureDialog, &dom, artifact)
+                    .is_err(),
+                "non-functional artifact unexpectedly passed: {artifact}"
+            );
+        }
     }
 
     #[test]
@@ -876,19 +1146,18 @@ mod tests {
         let complete_dom = format!("<body {INTERACTION_DONE_MARKER}></body>");
         let missing_done = "<body></body>";
 
+        assert!(validate_interaction_output(InteractionScenario::Enter, missing_done, "").is_err());
+        let wrong_action_dom =
+            format!("{complete_dom} {ENTER_CORE_DOM_MARKER} {ACCEPTED_FIXTURE_DOM_MARKER}");
         assert!(
-            validate_interaction_output(
-                InteractionScenario::Enter,
-                missing_done,
-                ACTION_ACTIVATE_LABEL
-            )
-            .is_err()
+            validate_interaction_output(InteractionScenario::Escape, &wrong_action_dom, "")
+                .is_err()
         );
         assert!(
             validate_interaction_output(
-                InteractionScenario::Escape,
+                InteractionScenario::MissingRedraw,
                 &complete_dom,
-                ACTION_ACTIVATE_LABEL
+                "last action=activate"
             )
             .is_err()
         );

@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
 use serde::Deserialize;
 use serde::Deserializer;
 use serde::Serialize;
@@ -12,8 +14,6 @@ use serde::de::Error as _;
 use crate::FloatingPanel;
 use crate::PanelConfig;
 use crate::zones::DockZone;
-use ratcore::docking::LegacyZoneName;
-use ratcore::docking::PanelId;
 
 fn checked_panel<E: serde::de::Error>(value: String) -> Result<PanelId, E> {
     if value.is_empty() {

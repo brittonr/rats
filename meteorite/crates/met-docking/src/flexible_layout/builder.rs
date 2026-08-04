@@ -1,15 +1,15 @@
 //! Functional core: layout tree builder API
 use std::collections::HashMap;
 
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
+use ratcore::docking::SplitRatio;
+
 use super::node::LayoutNode;
 use super::node::NodeId;
 use super::node::SplitDirection;
 use super::node::ZoneContent;
-use super::node::generated_node_id;
 use super::tree::LayoutTree;
-use ratcore::docking::LegacyZoneName;
-use ratcore::docking::PanelId;
-use ratcore::docking::SplitRatio;
 
 /// Builder for creating layout trees
 pub struct LayoutBuilder {
@@ -40,8 +40,9 @@ impl LayoutBuilder {
     }
 
     /// Create a horizontal split
-    pub fn split_horizontal(self) -> SplitBuilder {
+    pub fn split_horizontal(self, id: NodeId) -> SplitBuilder {
         SplitBuilder {
+            id,
             direction: SplitDirection::Horizontal,
             ratio: SplitRatio::new(1_u16, 2_u16).ok(),
             first: None,
@@ -51,8 +52,9 @@ impl LayoutBuilder {
     }
 
     /// Create a vertical split
-    pub fn split_vertical(self) -> SplitBuilder {
+    pub fn split_vertical(self, id: NodeId) -> SplitBuilder {
         SplitBuilder {
+            id,
             direction: SplitDirection::Vertical,
             ratio: SplitRatio::new(1_u16, 2_u16).ok(),
             first: None,
@@ -123,6 +125,7 @@ impl ZoneBuilder {
 }
 
 pub struct SplitBuilder {
+    id: NodeId,
     direction: SplitDirection,
     ratio: Option<SplitRatio>,
     first: Option<Box<LayoutNode>>,
@@ -171,7 +174,7 @@ impl SplitBuilder {
                     ));
                 };
                 let split = LayoutNode::Split {
-                    id: generated_node_id(),
+                    id: self.id,
                     direction: self.direction,
                     ratio,
                     first,
@@ -218,7 +221,7 @@ impl LayoutBuilder {
         ratio: f32,
     ) -> Result<LayoutTree, BuilderError> {
         Self::new()
-            .split_horizontal()
+            .split_horizontal(NodeId::new("two-column.split"))
             .ratio(ratio)
             .first(|b| {
                 let mut zone = b.zone(left_zone);
@@ -248,7 +251,7 @@ impl LayoutBuilder {
         right_panels: Vec<&str>,
     ) -> Result<LayoutTree, BuilderError> {
         let inner_split = Self::new()
-            .split_horizontal()
+            .split_horizontal(NodeId::new("three-column.inner-split"))
             .ratio(0.75) // 75% of remaining for center (60% total)
             .first(|b2| {
                 let mut zone = b2.zone(center_zone);
@@ -269,7 +272,7 @@ impl LayoutBuilder {
             .build()?;
 
         Self::new()
-            .split_horizontal()
+            .split_horizontal(NodeId::new("three-column.outer-split"))
             .ratio(0.2) // 20% left
             .first(|b| {
                 let mut zone = b.zone(left_zone);
@@ -297,7 +300,7 @@ impl LayoutBuilder {
 
         // Build final layout (menu bar and main content)
         Self::new()
-            .split_vertical()
+            .split_vertical(NodeId::new("seaglass.menu-main-split"))
             .ratio(0.02) // 2% for menu bar, 98% for main content
             .first(|b| {
                 // Menu bar zone at the top
@@ -319,7 +322,7 @@ impl LayoutBuilder {
     /// wasted ~33% of the sidebar height — removed.
     fn default_seaglass_layout_left_sidebar() -> Result<LayoutTree, BuilderError> {
         Self::new()
-            .split_vertical()
+            .split_vertical(NodeId::new("seaglass.left-sidebar-split"))
             .ratio(0.4) // 40% nodes, 60% validation results
             .first(|b| b.zone("left_top").add_panel("nodes_panel").with_metadata("legacy_name", "left_top").build())
             .second(|b| {
@@ -340,7 +343,7 @@ impl LayoutBuilder {
     /// wasted ~33% of the sidebar height — removed.
     fn default_seaglass_layout_right_sidebar() -> Result<LayoutTree, BuilderError> {
         Self::new()
-            .split_vertical()
+            .split_vertical(NodeId::new("seaglass.right-sidebar-split"))
             .ratio(0.5) // 50% transformations, 50% validation rules
             .first(|b| {
                 b.zone("right_top")
@@ -362,7 +365,7 @@ impl LayoutBuilder {
     /// Build the center and right split structure
     fn default_seaglass_layout_center_right(right_sidebar: LayoutTree) -> Result<LayoutTree, BuilderError> {
         Self::new()
-            .split_horizontal()
+            .split_horizontal(NodeId::new("seaglass.center-right-split"))
             .ratio(0.7) // 70% center, 30% right sidebar
             .first(|b| {
                 // Center zone (main table view)
@@ -388,7 +391,7 @@ impl LayoutBuilder {
         center_right: LayoutTree,
     ) -> Result<LayoutTree, BuilderError> {
         Self::new()
-            .split_horizontal()
+            .split_horizontal(NodeId::new("seaglass.main-content-split"))
             .ratio(0.2) // 20% left sidebar, 80% rest
             .first(|_b| {
                 let mut builder = LayoutBuilder::new();

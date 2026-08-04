@@ -1,0 +1,6 @@
+{
+  "depends_on": [
+    "mount-ratzilla-in-meteorite",
+    "pilot-browser-application-effects"
+  ]
+}

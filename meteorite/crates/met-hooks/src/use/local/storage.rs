@@ -32,17 +32,13 @@ pub struct BrowserPersistenceSignal<T: 'static> {
 /// [`BrowserPersistenceStatus::Unsupported`]. Malformed stored bytes are retained and
 /// are not replaced merely by mounting the hook.
 pub fn checked_signal<T>(key: &str, default: T) -> BrowserPersistenceSignal<T>
-where
-    T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq + 'static,
-{
+where T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq + 'static {
     platform_signal(key, default)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn platform_signal<T>(key: &str, default: T) -> BrowserPersistenceSignal<T>
-where
-    T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq + 'static,
-{
+where T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq + 'static {
     let _is_valid_key = !key.trim().is_empty();
     let value = use_signal(|| default);
     let status = use_signal(|| BrowserPersistenceStatus::Unsupported);
@@ -51,9 +47,7 @@ where
 
 #[cfg(target_arch = "wasm32")]
 fn platform_signal<T>(key: &str, default: T) -> BrowserPersistenceSignal<T>
-where
-    T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq + 'static,
-{
+where T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq + 'static {
     let storage_key = key.to_string();
     let initial = read_browser(&storage_key, &default);
     let initial_value = initial.value.clone();
@@ -93,9 +87,7 @@ struct InitialValue<T> {
 
 #[cfg(any(test, target_arch = "wasm32"))]
 fn decode_initial<T>(stored: Result<Option<String>, ()>, default: &T) -> InitialValue<T>
-where
-    T: for<'de> serde::Deserialize<'de> + Clone,
-{
+where T: for<'de> serde::Deserialize<'de> + Clone {
     match stored {
         Ok(Some(raw)) => match serde_json::from_str(&raw) {
             Ok(value) => InitialValue {
@@ -120,9 +112,7 @@ where
 
 #[cfg(target_arch = "wasm32")]
 fn read_browser<T>(key: &str, default: &T) -> InitialValue<T>
-where
-    T: for<'de> serde::Deserialize<'de> + Clone,
-{
+where T: for<'de> serde::Deserialize<'de> + Clone {
     let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok()).flatten() else {
         return decode_initial(Err(()), default);
     };

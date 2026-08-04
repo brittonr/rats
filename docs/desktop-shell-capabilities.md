@@ -33,7 +33,7 @@ Meteorite coverage now includes a `met-showcase` Desktop Chrome section with tit
 
 Full mouse support is **partial but evidence-backed** across the desktop shells. Shared taxonomy, terminal adapters, DOM adapters, docking drag bridge, deterministic replay fixtures, and DOM/TUI route artifacts are complete for click, double-click, context/nonprimary, hover, wheel, drag/capture/release/cancel, selection modifiers, disabled regions, stale captures, missing drag starts, unsupported events, out-of-bounds, and impossible geometry.
 
-The remaining partial rows are renderer-boundary limitations rather than shared-core gaps: Ratzilla wheel synthesis, browser drag-session smoke, and Ratzilla mouse meta-key exposure need stable backend support before the matrix can mark those rows complete. Ratzilla ctrl/alt/shift mouse modifiers now route through the shared adapter and browser smoke; meta remains unavailable in Ratzilla 0.3.1. Evidence and next actions live in `docs/renderer-parity-matrix.md`; replay hashes and artifacts live in `docs/interaction-replay-fixtures.md`.
+The remaining partial rows are renderer-boundary limitations rather than shared-core gaps. Ratzilla now has measured geometry and exact vertical-wheel shell evidence, but no concrete mounted scroll consumer, trusted drag capture/visual replay, or mouse Meta selection proof. Ctrl/alt/shift route through Ratzilla; capture-owned Meta-key evidence does not fabricate the missing mouse Meta field. Evidence and next actions live in `docs/ratzilla-browser-input-lifecycle.md` and `docs/renderer-parity-matrix.md`; replay hashes remain in `docs/interaction-replay-fixtures.md`.
 
 ## Validation
 

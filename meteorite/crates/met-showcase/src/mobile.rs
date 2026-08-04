@@ -97,7 +97,7 @@ fn ProjectionCard(props: ProjectionCardProps) -> Element {
 
     rsx! {
         Card {
-            CardHeader { "{title}" }
+            CardHeader { {title.to_string()} }
             CardBody {
                 ProjectionShell { projection: projection, on_intent: props.on_intent }
             }

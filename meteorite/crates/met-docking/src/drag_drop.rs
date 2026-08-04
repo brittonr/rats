@@ -2,10 +2,11 @@
 //!
 //! This module handles the state and logic for dragging panels between zones.
 
-use super::position::DockPosition;
 use ratcore::docking::DockInsertionIndex;
 use ratcore::docking::LegacyZoneName;
 use ratcore::docking::PanelId;
+
+use super::position::DockPosition;
 
 /// State information during panel drag operation
 #[derive(Debug, Clone, PartialEq)]

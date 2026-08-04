@@ -2,14 +2,15 @@
 
 use std::collections::HashMap;
 
+use ratcore::docking::LegacyZoneName;
+use ratcore::docking::PanelId;
+
 use super::FlexibleLayoutAdapter;
 use super::IntegrationError;
 use super::LayoutBuilder;
 use super::LayoutTree;
 use super::LegacyZoneState;
 use crate::DockingLayout;
-use ratcore::docking::LegacyZoneName;
-use ratcore::docking::PanelId;
 
 /// Migration helper for converting legacy layouts
 pub struct LayoutMigration;
