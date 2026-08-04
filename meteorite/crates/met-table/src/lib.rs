@@ -15,9 +15,13 @@ pub mod table {
     pub use super::grid::CellEdit;
     pub use super::grid::DataTable;
     pub use super::grid::DataTableProps;
+    pub use super::grid::TableColumnIndex;
+    pub use super::grid::TableRowIndex;
 }
 
 pub use grid::DataTable;
+pub use grid::TableColumnIndex;
+pub use grid::TableRowIndex;
 pub use schema::Column;
 pub use schema::SortDirection;
 pub use schema::SortState;

@@ -13,4 +13,7 @@ pub use action::{Action, ActionResult, handle_action};
 pub use filter::FilterSpec;
 pub use render::{Agenda, AgendaStyle};
 pub use state::{AgendaState, ViewMode};
-pub use types::{AgendaDataSource, AgendaItem, Date, DateRange, DateRangeError, Time, TimeError};
+pub use types::{
+    AgendaDataSource, AgendaItem, AgendaItemId, Date, DateRange, DateRangeError,
+    InvalidPriorityCookie, Priority, SourceLine, Time, TimeError,
+};

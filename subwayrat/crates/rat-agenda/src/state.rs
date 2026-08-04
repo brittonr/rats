@@ -108,6 +108,7 @@ impl AgendaState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::{AgendaItemId, Priority};
 
     fn date(year: i32, month: u32, day: u32) -> Date {
         Date::new(year, month, day).unwrap()
@@ -121,10 +122,10 @@ mod tests {
         id: &str,
         date: Date,
         time: Option<crate::types::Time>,
-        priority: Option<char>,
+        priority: Option<Priority>,
     ) -> AgendaItem {
         AgendaItem {
-            id: id.into(),
+            id: AgendaItemId::new(id.into()).unwrap(),
             title: id.into(),
             status: None,
             priority,
@@ -143,16 +144,16 @@ mod tests {
         let today = date(2026, 3, 26);
         let mut state = AgendaState::new(today);
         state.items = vec![
-            make_item("untimed-B", today, None, Some('B')),
+            make_item("untimed-B", today, None, Some(Priority::new_unchecked('B'))),
             make_item("timed-14", today, Some(time(14, 0)), None),
-            make_item("untimed-A", today, None, Some('A')),
+            make_item("untimed-A", today, None, Some(Priority::new_unchecked('A'))),
             make_item("timed-09", today, Some(time(9, 0)), None),
         ];
         let sorted = state.items_for_date(today);
-        assert_eq!(sorted[0].id, "timed-09");
-        assert_eq!(sorted[1].id, "timed-14");
-        assert_eq!(sorted[2].id, "untimed-A");
-        assert_eq!(sorted[3].id, "untimed-B");
+        assert_eq!(sorted[0].id.as_str(), "timed-09");
+        assert_eq!(sorted[1].id.as_str(), "timed-14");
+        assert_eq!(sorted[2].id.as_str(), "untimed-A");
+        assert_eq!(sorted[3].id.as_str(), "untimed-B");
     }
 
     #[test]
@@ -186,6 +187,6 @@ mod tests {
             state.refresh(&Vec::<AgendaItem>::new()),
             Err(crate::types::DateRangeError::NotIncreasing)
         );
-        assert_eq!(state.items[0].id, "preserved");
+        assert_eq!(state.items[0].id.as_str(), "preserved");
     }
 }

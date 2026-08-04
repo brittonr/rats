@@ -1,9 +1,53 @@
 use dioxus::prelude::*;
 
-/// Cell edit event: (row_index, column_key, new_value).
+/// Position of one row in the table.
+///
+/// A row position is a distinct role from a column position
+/// ([`TableColumnIndex`]); a column value may not be consumed where a row is
+/// required (and vice-versa).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TableRowIndex(usize);
+
+impl TableRowIndex {
+    /// Creates a row position from a zero-based backing value.
+    #[must_use]
+    pub const fn from_zero_based(value: usize) -> Self {
+        Self(value)
+    }
+
+    /// Returns the zero-based backing value for checked row access.
+    #[must_use]
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+
+/// Position of one column in the table.
+///
+/// A column position is a distinct role from a row position
+/// ([`TableRowIndex`]); a row value may not be consumed where a column is
+/// required (and vice-versa).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TableColumnIndex(usize);
+
+impl TableColumnIndex {
+    /// Creates a column position from a zero-based backing value.
+    #[must_use]
+    pub const fn from_zero_based(value: usize) -> Self {
+        Self(value)
+    }
+
+    /// Returns the zero-based backing value for checked column access.
+    #[must_use]
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+
+/// Cell edit event rows and columns carry distinct roles.
 #[derive(Debug, Clone)]
 pub struct CellEdit {
-    pub row: usize,
+    pub row: TableRowIndex,
     pub column: String,
     pub value: String,
 }
@@ -24,10 +68,10 @@ pub struct DataTableProps {
     pub on_cell_edit: Option<EventHandler<CellEdit>>,
     /// Index of the currently selected row.
     #[props(default)]
-    pub selected_row: Option<usize>,
+    pub selected_row: Option<TableRowIndex>,
     /// Called when a row is clicked.
     #[props(default)]
-    pub on_row_click: Option<EventHandler<usize>>,
+    pub on_row_click: Option<EventHandler<TableRowIndex>>,
     /// Show row numbers.
     #[props(default = false)]
     pub has_row_numbers: bool,
@@ -40,7 +84,7 @@ pub struct DataTableProps {
 
 #[component]
 pub fn DataTable(props: DataTableProps) -> Element {
-    let mut editing = use_signal(|| None::<(usize, usize)>); // (row, col)
+    let mut editing = use_signal(|| None::<(TableRowIndex, TableColumnIndex)>); // (row, col)
 
     let mut table_class = format!("met-table {}", props.class);
     if props.is_striped {
@@ -107,7 +151,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
             tbody {
                 for (ri, row) in props.rows.iter().enumerate() {
                     {
-                        let is_selected = props.selected_row == Some(ri);
+                        let is_selected = props.selected_row == Some(TableRowIndex::from_zero_based(ri));
                         let mut row_class = String::from("met-table-row");
                         if is_selected { row_class.push_str(" met-table-row-selected"); }
 
@@ -118,7 +162,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                 class: "{row_class}",
                                 onclick: move |_| {
                                     if let Some(ref h) = on_row_click {
-                                        h.call(ri);
+                                        h.call(TableRowIndex::from_zero_based(ri));
                                     }
                                 },
 
@@ -131,7 +175,11 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                         let cell_val = cell.clone();
                                         let is_col_editable = props.columns.get(ci).map(|c| c.editable).unwrap_or(false);
                                         let col_key = props.columns.get(ci).map(|c| c.key.clone()).unwrap_or_default();
-                                        let is_editing = *editing.read() == Some((ri, ci));
+                                        let is_editing = *editing.read()
+                                            == Some((
+                                                TableRowIndex::from_zero_based(ri),
+                                                TableColumnIndex::from_zero_based(ci),
+                                            ));
                                         let on_cell_edit = props.on_cell_edit;
 
                                         if is_editing && is_col_editable {
@@ -156,7 +204,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                             move |evt: FormEvent| {
                                                                 if let Some(ref h) = on_edit {
                                                                     h.call(CellEdit {
-                                                                        row: ri,
+                                                                        row: TableRowIndex::from_zero_based(ri),
                                                                         column: col_key.clone(),
                                                                         value: evt.value().clone(),
                                                                     });
@@ -172,7 +220,10 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                     class: "met-table-cell",
                                                     ondoubleclick: move |_| {
                                                         if is_col_editable {
-                                                            editing.set(Some((ri, ci)));
+                                                            editing.set(Some((
+                                                                TableRowIndex::from_zero_based(ri),
+                                                                TableColumnIndex::from_zero_based(ci),
+                                                            )));
                                                         }
                                                     },
                                                     "{cell_val}"

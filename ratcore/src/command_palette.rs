@@ -7,7 +7,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
 use crate::action_registry::{ActionId, CommandPaletteItemProjection};
-use crate::fuzzy::{FuzzyScoreInput, fuzzy_score};
+use crate::fuzzy::{FuzzyScoreInput, MatchOffset, fuzzy_score};
 
 /// Policy used when keyboard navigation reaches the first or last match.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -579,7 +579,7 @@ fn score_candidates(
                 (Some(label), _) => Some(CommandPaletteMatch {
                     candidate_index,
                     score: label.score,
-                    positions: label.positions,
+                    positions: label.positions.into_iter().map(MatchOffset::get).collect(),
                 }),
                 (None, Some(id)) => Some(CommandPaletteMatch {
                     candidate_index,

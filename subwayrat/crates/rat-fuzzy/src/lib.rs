@@ -12,7 +12,7 @@ pub mod types;
 
 pub use action::{Action, handle_action};
 pub use render::{FuzzyFinder, FuzzyStyle};
-pub use score::{FuzzyScoreInput, ScoredMatch, fuzzy_score};
+pub use score::{CandidateIndex, FuzzyScoreInput, MatchOffset, ScoredMatch, fuzzy_score};
 pub use state::FuzzyState;
 pub use types::{FuzzyCandidate, FuzzySource};
 
@@ -46,7 +46,7 @@ mod tests {
         handle_action(&mut state, Action::TypeChar('e'), &source);
         assert_eq!(state.query, "se");
         assert_eq!(state.result_count(), 1);
-        assert_eq!(state.results[0].index, 1);
+        assert_eq!(state.results[0].index.get(), 1);
         handle_action(&mut state, Action::SelectNext, &source);
         assert_eq!(state.selected, 0);
     }

@@ -116,7 +116,7 @@ impl<S: FuzzySource> StatefulWidget for FuzzyFinder<'_, S> {
                 }
             }
 
-            if let Some(candidate) = candidates.get(scored.index) {
+            if let Some(candidate) = candidates.get(scored.index.get()) {
                 // Icon
                 let mut spans: Vec<Span<'static>> = Vec::new();
                 if let Some(icon) = candidate.icon {
@@ -128,7 +128,7 @@ impl<S: FuzzySource> StatefulWidget for FuzzyFinder<'_, S> {
                 let mut chunk = String::new();
                 let mut in_match = false;
                 for (ci, &ch) in text_chars.iter().enumerate() {
-                    let is_match = scored.positions.contains(&ci);
+                    let is_match = scored.positions.iter().any(|p| p.get() == ci);
                     if is_match != in_match {
                         if !chunk.is_empty() {
                             let sty = if in_match {

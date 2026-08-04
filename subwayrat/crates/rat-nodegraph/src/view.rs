@@ -13,6 +13,102 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::StatefulWidget;
 use std::collections::HashSet;
 
+macro_rules! canvas_axis {
+    ($(#[$meta:meta])* $name:ident) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        pub struct $name(i32);
+
+        impl $name {
+            /// Creates a canvas coordinate from a scaled backing value.
+            #[must_use]
+            pub const fn from_scaled(value: i32) -> Self {
+                Self(value)
+            }
+
+            /// Returns the backing value for renderer/projection arithmetic.
+            #[must_use]
+            pub const fn get(self) -> i32 {
+                self.0
+            }
+
+            /// Adds a raw delta returning a value in this same coordinate role.
+            #[must_use]
+            pub fn plus(self, delta: i32) -> Self {
+                Self(self.0 + delta)
+            }
+
+            /// Subtracts a raw delta returning a value in this same coordinate role.
+            #[must_use]
+            pub fn minus(self, delta: i32) -> Self {
+                Self(self.0 - delta)
+            }
+
+            /// The minimum of two same-role coordinates.
+            #[must_use]
+            pub fn min(self, other: Self) -> Self {
+                Self(self.0.min(other.0))
+            }
+
+            /// The maximum of two same-role coordinates.
+            #[must_use]
+            pub fn max(self, other: Self) -> Self {
+                Self(self.0.max(other.0))
+            }
+        }
+    };
+}
+
+canvas_axis!(
+    /// Canvas-space horizontal coordinate.
+    ///
+    /// Distinct from a screen coordinate and from [`CanvasY`]; mixing roles
+    /// fails at compile time.
+    ///
+    /// Supplying a vertical canvas coordinate where a horizontal one is
+    /// required must not compile.
+    ///
+    /// ```compile_fail
+    /// use rat_nodegraph::view::{CanvasX, CanvasY};
+    /// let y = CanvasY::from_scaled(4);
+    /// let x: CanvasX = y;
+    /// ```
+    CanvasX
+);
+canvas_axis!(
+    /// Canvas-space vertical coordinate.
+    ///
+    /// Distinct from a screen coordinate and from [`CanvasX`]; mixing roles
+    /// fails at compile time.
+    ///
+    /// Supplying a horizontal canvas coordinate where a vertical one is
+    /// required must not compile.
+    ///
+    /// ```compile_fail
+    /// use rat_nodegraph::view::{CanvasX, CanvasY};
+    /// let x = CanvasX::from_scaled(4);
+    /// let y: CanvasY = x;
+    /// ```
+    CanvasY
+);
+
+/// A point in canvas space with distinct horizontal and vertical roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanvasPoint {
+    /// Canvas-space horizontal coordinate.
+    pub x: CanvasX,
+    /// Canvas-space vertical coordinate.
+    pub y: CanvasY,
+}
+
+impl CanvasPoint {
+    /// Creates a canvas-space point.
+    #[must_use]
+    pub const fn new(x: CanvasX, y: CanvasY) -> Self {
+        Self { x, y }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
@@ -20,11 +116,25 @@ use std::collections::HashSet;
 /// Events produced by interaction handlers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GraphAction {
-    SelectionChanged { selected: Vec<NodeId> },
-    NodeMoved { node: NodeId, x: i32, y: i32 },
-    EdgeCreated { source: PortId, target: PortId },
-    EdgeDeleted { source: PortId, target: PortId },
-    WiringStarted { source: PortId },
+    SelectionChanged {
+        selected: Vec<NodeId>,
+    },
+    NodeMoved {
+        node: NodeId,
+        x: CanvasX,
+        y: CanvasY,
+    },
+    EdgeCreated {
+        source: PortId,
+        target: PortId,
+    },
+    EdgeDeleted {
+        source: PortId,
+        target: PortId,
+    },
+    WiringStarted {
+        source: PortId,
+    },
     WiringCancelled,
 }
 
@@ -38,19 +148,22 @@ pub enum InteractionMode {
     /// Default idle state.
     Normal,
     /// Dragging selected nodes. `origin` is the canvas pos where drag started.
-    Dragging { origin_x: i32, origin_y: i32 },
+    Dragging {
+        origin_x: CanvasX,
+        origin_y: CanvasY,
+    },
     /// Drawing a wire from a source port.
     Wiring {
         source: PortId,
-        cursor_x: i32,
-        cursor_y: i32,
+        cursor_x: CanvasX,
+        cursor_y: CanvasY,
     },
     /// Box-selecting with a rectangle.
     BoxSelect {
-        start_x: i32,
-        start_y: i32,
-        end_x: i32,
-        end_y: i32,
+        start_x: CanvasX,
+        start_y: CanvasY,
+        end_x: CanvasX,
+        end_y: CanvasY,
     },
 }
 
@@ -131,8 +244,8 @@ impl NodeGraphState {
             }
             GraphAction::NodeMoved { node, x, y } => {
                 if let Some(n) = self.graph.node_mut(*node) {
-                    n.x = *x;
-                    n.y = *y;
+                    n.x = x.get();
+                    n.y = y.get();
                 }
             }
             // Selection changes and wiring state are view-layer, no graph mutation needed
@@ -158,18 +271,20 @@ impl NodeGraphState {
 #[derive(Debug, Clone, Copy)]
 pub struct NodeBounds {
     pub node_id: NodeId,
-    pub x: i32,
-    pub y: i32,
+    pub x: CanvasX,
+    pub y: CanvasY,
     pub width: u16,
     pub height: u16,
 }
 
 impl NodeBounds {
-    pub fn contains(&self, cx: i32, cy: i32) -> bool {
-        cx >= self.x
-            && cx < self.x + self.width as i32
-            && cy >= self.y
-            && cy < self.y + self.height as i32
+    pub fn contains(&self, point: CanvasPoint) -> bool {
+        let cx = point.x.get();
+        let cy = point.y.get();
+        cx >= self.x.get()
+            && cx < self.x.get() + self.width as i32
+            && cy >= self.y.get()
+            && cy < self.y.get() + self.height as i32
     }
 }
 
@@ -203,13 +318,34 @@ pub fn node_bounds(graph: &Graph, node_id: NodeId) -> Option<NodeBounds> {
 
     Some(NodeBounds {
         node_id,
-        x: node.x,
-        y: node.y,
+        x: CanvasX::from_scaled(node.x),
+        y: CanvasY::from_scaled(node.y),
         width,
         height,
     })
 }
 
+/// Canvas-space position of a port marker.
+pub fn port_canvas_position(graph: &Graph, port_id: PortId) -> Option<CanvasPoint> {
+    let node_id = graph.port_owner(port_id)?;
+    let bounds = node_bounds(graph, node_id)?;
+    let node = graph.node(node_id)?;
+
+    let port = graph.port(port_id)?;
+
+    let (port_list, side_x) = match port.direction {
+        PortDirection::Input => (&node.input_ports, bounds.x),
+        PortDirection::Output => (
+            &node.output_ports,
+            bounds.x.plus(bounds.width as i32).minus(1),
+        ),
+    };
+
+    let port_index = port_list.iter().position(|p| p.id == port_id)?;
+    let port_y = bounds.y.plus(2 + port_index as i32); // skip top border + label row
+
+    Some(CanvasPoint::new(side_x, port_y))
+}
 /// Compute bounding boxes for all nodes.
 pub fn all_node_bounds(graph: &Graph) -> Vec<NodeBounds> {
     graph
@@ -222,25 +358,6 @@ pub fn all_node_bounds(graph: &Graph) -> Vec<NodeBounds> {
 // ---------------------------------------------------------------------------
 // Port position helpers
 // ---------------------------------------------------------------------------
-
-/// Screen position of a port marker (in canvas coordinates).
-pub fn port_canvas_position(graph: &Graph, port_id: PortId) -> Option<(i32, i32)> {
-    let node_id = graph.port_owner(port_id)?;
-    let bounds = node_bounds(graph, node_id)?;
-    let node = graph.node(node_id)?;
-
-    let port = graph.port(port_id)?;
-
-    let (port_list, side_x) = match port.direction {
-        PortDirection::Input => (&node.input_ports, bounds.x),
-        PortDirection::Output => (&node.output_ports, bounds.x + bounds.width as i32 - 1),
-    };
-
-    let port_index = port_list.iter().position(|p| p.id == port_id)?;
-    let port_y = bounds.y + 2 + port_index as i32; // skip top border + label row
-
-    Some((side_x, port_y))
-}
 
 // ---------------------------------------------------------------------------
 // Hit testing
@@ -256,7 +373,9 @@ pub enum HitTarget {
 }
 
 /// Hit-test a canvas position against nodes, ports, and edges.
-pub fn hit_test(state: &NodeGraphState, canvas_x: i32, canvas_y: i32) -> HitTarget {
+pub fn hit_test(state: &NodeGraphState, point: CanvasPoint) -> HitTarget {
+    let canvas_x = point.x.get();
+    let canvas_y = point.y.get();
     let bounds_list = all_node_bounds(&state.graph);
 
     // Check ports first (they're on node edges, more specific).
@@ -265,8 +384,8 @@ pub fn hit_test(state: &NodeGraphState, canvas_x: i32, canvas_y: i32) -> HitTarg
 
         // Input ports — left edge.
         for (i, port) in node.input_ports.iter().enumerate() {
-            let px = bounds.x;
-            let py = bounds.y + 2 + i as i32;
+            let px = bounds.x.get();
+            let py = bounds.y.get() + 2 + i as i32;
             if canvas_x == px && canvas_y == py {
                 return HitTarget::Port(port.id);
             }
@@ -274,8 +393,8 @@ pub fn hit_test(state: &NodeGraphState, canvas_x: i32, canvas_y: i32) -> HitTarg
 
         // Output ports — right edge.
         for (i, port) in node.output_ports.iter().enumerate() {
-            let px = bounds.x + bounds.width as i32 - 1;
-            let py = bounds.y + 2 + i as i32;
+            let px = bounds.x.get() + bounds.width as i32 - 1;
+            let py = bounds.y.get() + 2 + i as i32;
             if canvas_x == px && canvas_y == py {
                 return HitTarget::Port(port.id);
             }
@@ -284,18 +403,24 @@ pub fn hit_test(state: &NodeGraphState, canvas_x: i32, canvas_y: i32) -> HitTarg
 
     // Check node body.
     for bounds in &bounds_list {
-        if bounds.contains(canvas_x, canvas_y) {
+        if bounds.contains(point) {
             return HitTarget::Node(bounds.node_id);
         }
     }
 
     // Check edges (coarse — test if point is near any edge segment).
     for edge in state.graph.edges() {
-        if let (Some((sx, sy)), Some((tx, ty))) = (
+        if let (Some(src_pos), Some(tgt_pos)) = (
             port_canvas_position(&state.graph, edge.source),
             port_canvas_position(&state.graph, edge.target),
-        ) && point_near_manhattan_path(canvas_x, canvas_y, sx, sy, tx, ty)
-        {
+        ) && point_near_manhattan_path(
+            canvas_x,
+            canvas_y,
+            src_pos.x.get(),
+            src_pos.y.get(),
+            tgt_pos.x.get(),
+            tgt_pos.y.get(),
+        ) {
             return HitTarget::Edge(edge.source, edge.target);
         }
     }
@@ -339,10 +464,12 @@ impl NodeGraphState {
             screen_x.saturating_sub(self.area.x),
             screen_y.saturating_sub(self.area.y),
         );
-        let cx = canvas_pos.x;
-        let cy = canvas_pos.y;
+        let point = CanvasPoint::new(
+            CanvasX::from_scaled(canvas_pos.x),
+            CanvasY::from_scaled(canvas_pos.y),
+        );
 
-        let hit = hit_test(self, cx, cy);
+        let hit = hit_test(self, point);
         let mut actions = Vec::new();
 
         match (&self.mode, hit) {
@@ -391,8 +518,8 @@ impl NodeGraphState {
                 {
                     self.mode = InteractionMode::Wiring {
                         source: port_id,
-                        cursor_x: cx,
-                        cursor_y: cy,
+                        cursor_x: point.x,
+                        cursor_y: point.y,
                     };
                     actions.push(GraphAction::WiringStarted { source: port_id });
                 }
@@ -457,15 +584,15 @@ impl NodeGraphState {
             );
             match &mut self.mode {
                 InteractionMode::BoxSelect { end_x, end_y, .. } => {
-                    *end_x = canvas_pos.x;
-                    *end_y = canvas_pos.y;
+                    *end_x = CanvasX::from_scaled(canvas_pos.x);
+                    *end_y = CanvasY::from_scaled(canvas_pos.y);
                 }
                 _ => {
                     self.mode = InteractionMode::BoxSelect {
-                        start_x: canvas_pos.x - dx,
-                        start_y: canvas_pos.y - dy,
-                        end_x: canvas_pos.x,
-                        end_y: canvas_pos.y,
+                        start_x: CanvasX::from_scaled(canvas_pos.x - dx),
+                        start_y: CanvasY::from_scaled(canvas_pos.y - dy),
+                        end_x: CanvasX::from_scaled(canvas_pos.x),
+                        end_y: CanvasY::from_scaled(canvas_pos.y),
                     };
                 }
             }
@@ -476,8 +603,8 @@ impl NodeGraphState {
         let selected: Vec<NodeId> = self.selected.iter().copied().collect();
         for &id in &selected {
             if let Some(node) = self.graph.node(id) {
-                let new_x = node.x + dx;
-                let new_y = node.y + dy;
+                let new_x = CanvasX::from_scaled(node.x + dx);
+                let new_y = CanvasY::from_scaled(node.y + dy);
                 actions.push(GraphAction::NodeMoved {
                     node: id,
                     x: new_x,
@@ -507,8 +634,8 @@ impl NodeGraphState {
 
             self.selected.clear();
             for bounds in all_node_bounds(&self.graph) {
-                let bx2 = bounds.x + bounds.width as i32;
-                let by2 = bounds.y + bounds.height as i32;
+                let bx2 = bounds.x.plus(bounds.width as i32);
+                let by2 = bounds.y.plus(bounds.height as i32);
                 // Intersection test.
                 if bounds.x < max_x && bx2 > min_x && bounds.y < max_y && by2 > min_y {
                     self.selected.insert(bounds.node_id);
@@ -647,8 +774,8 @@ impl NodeGraphState {
                             let pid = port.id;
                             self.mode = InteractionMode::Wiring {
                                 source: pid,
-                                cursor_x: node.x,
-                                cursor_y: node.y,
+                                cursor_x: CanvasX::from_scaled(node.x),
+                                cursor_y: CanvasY::from_scaled(node.y),
                             };
                             actions.push(GraphAction::WiringStarted { source: pid });
                         }
@@ -661,10 +788,10 @@ impl NodeGraphState {
             "Up" => {
                 for &id in &self.selected.clone() {
                     if let Some(n) = self.graph.node(id) {
-                        let new_y = n.y - 1;
+                        let new_y = CanvasY::from_scaled(n.y - 1);
                         actions.push(GraphAction::NodeMoved {
                             node: id,
-                            x: n.x,
+                            x: CanvasX::from_scaled(n.x),
                             y: new_y,
                         });
                     }
@@ -673,10 +800,10 @@ impl NodeGraphState {
             "Down" => {
                 for &id in &self.selected.clone() {
                     if let Some(n) = self.graph.node(id) {
-                        let new_y = n.y + 1;
+                        let new_y = CanvasY::from_scaled(n.y + 1);
                         actions.push(GraphAction::NodeMoved {
                             node: id,
-                            x: n.x,
+                            x: CanvasX::from_scaled(n.x),
                             y: new_y,
                         });
                     }
@@ -685,11 +812,11 @@ impl NodeGraphState {
             "Left" => {
                 for &id in &self.selected.clone() {
                     if let Some(n) = self.graph.node(id) {
-                        let new_x = n.x - 1;
+                        let new_x = CanvasX::from_scaled(n.x - 1);
                         actions.push(GraphAction::NodeMoved {
                             node: id,
                             x: new_x,
-                            y: n.y,
+                            y: CanvasY::from_scaled(n.y),
                         });
                     }
                 }
@@ -697,11 +824,11 @@ impl NodeGraphState {
             "Right" => {
                 for &id in &self.selected.clone() {
                     if let Some(n) = self.graph.node(id) {
-                        let new_x = n.x + 1;
+                        let new_x = CanvasX::from_scaled(n.x + 1);
                         actions.push(GraphAction::NodeMoved {
                             node: id,
                             x: new_x,
-                            y: n.y,
+                            y: CanvasY::from_scaled(n.y),
                         });
                     }
                 }
@@ -767,7 +894,7 @@ impl StatefulWidget for NodeGraphWidget {
             let src_pos = port_canvas_position(&state.graph, edge.source);
             let tgt_pos = port_canvas_position(&state.graph, edge.target);
 
-            if let (Some((sx, sy)), Some((tx, ty))) = (src_pos, tgt_pos) {
+            if let (Some(src), Some(tgt)) = (src_pos, tgt_pos) {
                 let source_port = state.graph.port(edge.source);
                 let color = source_port
                     .map(|p| self.type_color(&p.type_tag))
@@ -786,7 +913,12 @@ impl StatefulWidget for NodeGraphWidget {
                     buf,
                     &state.viewport,
                     area,
-                    EdgeCoords { sx, sy, tx, ty },
+                    EdgeCoords {
+                        sx: src.x.get(),
+                        sy: src.y.get(),
+                        tx: tgt.x.get(),
+                        ty: tgt.y.get(),
+                    },
                     style,
                 );
             }
@@ -798,7 +930,7 @@ impl StatefulWidget for NodeGraphWidget {
             cursor_x,
             cursor_y,
         } = &state.mode
-            && let Some((sx, sy)) = port_canvas_position(&state.graph, *source)
+            && let Some(src) = port_canvas_position(&state.graph, *source)
         {
             let style = Style::default()
                 .fg(Color::Yellow)
@@ -808,10 +940,10 @@ impl StatefulWidget for NodeGraphWidget {
                 &state.viewport,
                 area,
                 EdgeCoords {
-                    sx,
-                    sy,
-                    tx: *cursor_x,
-                    ty: *cursor_y,
+                    sx: src.x.get(),
+                    sy: src.y.get(),
+                    tx: cursor_x.get(),
+                    ty: cursor_y.get(),
                 },
                 style,
             );
@@ -825,7 +957,15 @@ impl StatefulWidget for NodeGraphWidget {
             end_y,
         } = state.mode
         {
-            render_box_select(buf, &state.viewport, area, start_x, start_y, end_x, end_y);
+            render_box_select(
+                buf,
+                &state.viewport,
+                area,
+                start_x.get(),
+                start_y.get(),
+                end_x.get(),
+                end_y.get(),
+            );
         }
 
         // -- render nodes ---------------------------------------------------
@@ -833,10 +973,10 @@ impl StatefulWidget for NodeGraphWidget {
             // Viewport culling.
             let screen_tl = state
                 .viewport
-                .canvas_to_screen(Position::new(bounds.x, bounds.y));
+                .canvas_to_screen(Position::new(bounds.x.get(), bounds.y.get()));
             let screen_br = state.viewport.canvas_to_screen(Position::new(
-                bounds.x + bounds.width as i32 - 1,
-                bounds.y + bounds.height as i32 - 1,
+                bounds.x.get() + bounds.width as i32 - 1,
+                bounds.y.get() + bounds.height as i32 - 1,
             ));
 
             // Skip if entirely off-screen.
@@ -845,12 +985,12 @@ impl StatefulWidget for NodeGraphWidget {
                 let vis = state.viewport.visible_canvas_size();
                 let vx = state.viewport.offset_x;
                 let vy = state.viewport.offset_y;
-                let bx2 = bounds.x + bounds.width as i32;
-                let by2 = bounds.y + bounds.height as i32;
+                let bx2 = bounds.x.get() + bounds.width as i32;
+                let by2 = bounds.y.get() + bounds.height as i32;
                 if bx2 <= vx
-                    || bounds.x >= vx + vis.0 as i32
+                    || bounds.x.get() >= vx + vis.0 as i32
                     || by2 <= vy
-                    || bounds.y >= vy + vis.1 as i32
+                    || bounds.y.get() >= vy + vis.1 as i32
                 {
                     continue;
                 }
@@ -912,7 +1052,7 @@ fn render_node(
     // Render each cell of the node box.
     for dy in 0..h {
         for dx in 0..w {
-            let canvas_pos = Position::new(bounds.x + dx as i32, bounds.y + dy as i32);
+            let canvas_pos = Position::new(bounds.x.get() + dx as i32, bounds.y.get() + dy as i32);
             let screen = viewport.canvas_to_screen(canvas_pos);
             let Some((sx, sy)) = screen else {
                 continue;
@@ -1191,7 +1331,9 @@ mod tests {
         let ids = state.graph.node_ids();
         for &id in &ids {
             let b = node_bounds(&state.graph, id).unwrap();
-            let tl = state.viewport.canvas_to_screen(Position::new(b.x, b.y));
+            let tl = state
+                .viewport
+                .canvas_to_screen(Position::new(b.x.get(), b.y.get()));
             assert!(tl.is_none());
         }
     }
@@ -1204,14 +1346,17 @@ mod tests {
         let b = node_bounds(&state.graph, first_id).unwrap();
 
         // Hit inside the node body.
-        let hit = hit_test(&state, b.x + 2, b.y + 1);
+        let hit = hit_test(&state, CanvasPoint::new(b.x.plus(2), b.y.plus(1)));
         assert!(matches!(hit, HitTarget::Node(id) if id == first_id));
     }
 
     #[test]
     fn hit_test_empty() {
         let state = make_state();
-        let hit = hit_test(&state, 500, 500);
+        let hit = hit_test(
+            &state,
+            CanvasPoint::new(CanvasX::from_scaled(500), CanvasY::from_scaled(500)),
+        );
         assert_eq!(hit, HitTarget::Empty);
     }
 
@@ -1224,7 +1369,7 @@ mod tests {
 
         let b = node_bounds(&state.graph, ids[0]).unwrap();
         // Input port is on the left edge, row = y + 2.
-        let hit = hit_test(&state, b.x, b.y + 2);
+        let hit = hit_test(&state, CanvasPoint::new(b.x, b.y.plus(2)));
         assert!(matches!(hit, HitTarget::Port(pid) if pid == input_port.id));
     }
 
@@ -1237,7 +1382,8 @@ mod tests {
         let b = node_bounds(&state.graph, first_id).unwrap();
 
         // Simulate click at node center (screen coords = canvas coords when offset=0).
-        let actions = state.handle_mouse_click((b.x + 2) as u16, (b.y + 1) as u16, false);
+        let actions =
+            state.handle_mouse_click((b.x.get() + 2) as u16, (b.y.get() + 1) as u16, false);
 
         assert!(!actions.is_empty());
         assert!(state.selected.contains(&first_id));
@@ -1285,8 +1431,8 @@ mod tests {
 
         state.mode = InteractionMode::Wiring {
             source: out_port,
-            cursor_x: 0,
-            cursor_y: 0,
+            cursor_x: CanvasX::from_scaled(0),
+            cursor_y: CanvasY::from_scaled(0),
         };
 
         let actions = state.handle_key("Escape", false);

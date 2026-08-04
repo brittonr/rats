@@ -3,10 +3,77 @@
 /// Canonical validated Gregorian date shared with date-picker adapters.
 pub use ratcore::caldate::CalDate as Date;
 
+pub use ratcore::priority::InvalidPriority as InvalidPriorityCookie;
+/// Shared validated priority cookie.
+pub use ratcore::priority::Priority;
 /// Valid 24-hour clock time shared with renderer adapters.
 pub use ratcore::validated_values::ClockTime as Time;
 /// Invalid 24-hour clock component.
 pub use ratcore::validated_values::ClockTimeError as TimeError;
+
+/// Validated identity of one agenda item.
+///
+/// An item identity is a distinct role from a source line or a raw string;
+/// empty ids fail validation at the ingestion boundary.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AgendaItemId(String);
+
+/// Error returned when an agenda item id is empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EmptyAgendaItemId;
+
+impl AgendaItemId {
+    /// Validates a non-empty agenda item identity.
+    pub fn new(id: String) -> Result<Self, EmptyAgendaItemId> {
+        if id.is_empty() {
+            Err(EmptyAgendaItemId)
+        } else {
+            Ok(Self(id))
+        }
+    }
+
+    /// Returns the backing identity string.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Validated source line number (1-based, nonzero).
+///
+/// A source line is a distinct role from a buffer edit line or a raw
+/// integer; zero source lines fail validation at ingestion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SourceLine(usize);
+
+/// Error returned when a source line is zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZeroSourceLine;
+
+impl SourceLine {
+    /// Validates a nonzero (1-based) source line number.
+    pub fn new(line: usize) -> Result<Self, ZeroSourceLine> {
+        if line == 0 {
+            Err(ZeroSourceLine)
+        } else {
+            Ok(Self(line))
+        }
+    }
+
+    /// Returns the 1-based backing line number.
+    #[must_use]
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+
+impl TryFrom<usize> for SourceLine {
+    type Error = ZeroSourceLine;
+
+    fn try_from(line: usize) -> Result<Self, Self::Error> {
+        Self::new(line)
+    }
+}
 
 /// An agenda date range with inclusive start and exclusive end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,17 +128,17 @@ impl std::error::Error for DateRangeError {}
 /// A single agenda item.
 #[derive(Debug, Clone)]
 pub struct AgendaItem {
-    pub id: String,
+    pub id: AgendaItemId,
     pub title: String,
     pub status: Option<String>,
-    pub priority: Option<char>,
+    pub priority: Option<Priority>,
     pub tags: Vec<String>,
     pub scheduled: Option<Date>,
     pub deadline: Option<Date>,
     pub time_start: Option<Time>,
     pub time_end: Option<Time>,
     pub source_file: Option<String>,
-    pub source_line: Option<usize>,
+    pub source_line: Option<SourceLine>,
 }
 
 impl AgendaItem {
@@ -147,7 +214,7 @@ mod tests {
     fn vector_data_source_filters_valid_ranges() {
         let items = vec![
             AgendaItem {
-                id: "1".into(),
+                id: AgendaItemId::new("1".into()).unwrap(),
                 title: "A".into(),
                 status: None,
                 priority: None,
@@ -160,7 +227,7 @@ mod tests {
                 source_line: None,
             },
             AgendaItem {
-                id: "2".into(),
+                id: AgendaItemId::new("2".into()).unwrap(),
                 title: "B".into(),
                 status: None,
                 priority: None,
@@ -177,5 +244,15 @@ mod tests {
         let result = items.items(range);
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].title, "A");
+    }
+
+    #[test]
+    fn agenda_identity_and_source_line_validate_at_ingestion() {
+        // Empty ids, zero source lines, and unsupported cookies fail.
+        assert_eq!(AgendaItemId::new(String::new()), Err(EmptyAgendaItemId));
+        assert_eq!(SourceLine::new(0), Err(ZeroSourceLine));
+        assert!(SourceLine::new(1).is_ok());
+        assert_eq!(Priority::new('x').unwrap_err().cookie(), 'x');
+        assert!(Priority::new('A').is_ok());
     }
 }

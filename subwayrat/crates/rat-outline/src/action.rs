@@ -115,7 +115,7 @@ pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
                 let mut lines = state.lines().to_vec();
                 if let Some(new_line) = move_subtree_up(&mut lines, &state.headings, hi) {
                     replace_buffer(state, &lines);
-                    state.editor.set_cursor(new_line, 0);
+                    state.editor.set_cursor(new_line.get(), 0);
                     ActionResult::Handled
                 } else {
                     ActionResult::Noop
@@ -129,7 +129,7 @@ pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
                 let mut lines = state.lines().to_vec();
                 if let Some(new_line) = move_subtree_down(&mut lines, &state.headings, hi) {
                     replace_buffer(state, &lines);
-                    state.editor.set_cursor(new_line, 0);
+                    state.editor.set_cursor(new_line.get(), 0);
                     ActionResult::Handled
                 } else {
                     ActionResult::Noop
@@ -140,7 +140,7 @@ pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
         }
         Action::CycleTodo => {
             if let Some(hi) = state.current_heading_idx() {
-                let heading = state.headings[hi].clone();
+                let heading = state.headings[hi.get()].clone();
                 let kws = state.todo_keywords.clone();
                 cycle_todo(state.editor.content_mut(), &heading, &kws);
                 state.mark_dirty();
@@ -226,7 +226,7 @@ fn replace_buffer(state: &mut OutlineState, new_lines: &[String]) {
 /// Insert a new heading after the current subtree or line.
 fn insert_heading_after(state: &mut OutlineState, sub: bool) {
     let level = if let Some(hi) = state.current_heading_idx() {
-        let base = state.headings[hi].level;
+        let base = state.headings[hi.get()].level.get();
         if sub { base + 1 } else { base }
     } else {
         1

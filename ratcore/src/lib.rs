@@ -31,6 +31,13 @@ mod attention_core;
 mod boundary_core;
 #[path = "calendar/date.rs"]
 pub mod caldate;
+
+/// Shared validated priority cookie used by agenda and tag consumers.
+pub mod priority {
+    pub use crate::priority_core::*;
+}
+#[path = "priority.rs"]
+mod priority_core;
 /// Focused finite and bounded values shared by workspace boundaries.
 pub mod validated_values {
     pub use crate::boundary_core::*;

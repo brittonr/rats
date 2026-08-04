@@ -7,3 +7,4 @@ description = "Tag completion, priority cycling, and property editor widgets for
 
 [dependencies]
 ratatui = { workspace = true }
+ratcore = { workspace = true }

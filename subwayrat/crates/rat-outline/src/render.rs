@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, StatefulWidget, Widget};
 
 use crate::fold::visible_lines;
-use crate::index::{FoldState, HeadingInfo};
+use crate::index::{FoldState, HeadingInfo, OutlineLine};
 use crate::state::OutlineState;
 
 /// Style configuration for the outline widget.
@@ -135,7 +135,10 @@ impl StatefulWidget for Outline<'_> {
             let is_cursor_line = line_idx == state.editor.cursor_line();
 
             // Find if this line is a heading
-            let heading_info = state.headings.iter().find(|h| h.line == line_idx);
+            let heading_info = state
+                .headings
+                .iter()
+                .find(|h| h.line == OutlineLine::from_zero_based(line_idx));
 
             // ── Gutter ──
             let gutter_area = Rect::new(inner.x, y, gw, 1);
@@ -177,7 +180,7 @@ impl StatefulWidget for Outline<'_> {
 
 /// Render a heading line with syntax highlighting for TODO, priority, tags.
 fn render_heading_line(text: &str, heading: &HeadingInfo, style: &OutlineStyle) -> Line<'static> {
-    let heading_style = match heading.level {
+    let heading_style = match heading.level.get() {
         1 => style.heading1,
         2 => style.heading2,
         _ => style.heading3,

@@ -94,7 +94,7 @@ mod tests {
         let canonical = format!(
             "rows={}\nselected={}\ncolumns={}\n",
             table.row_count(),
-            table.selected_index(),
+            table.selected_index().get(),
             table.column_count(),
         );
         assert_eq!(canonical.lines().count(), 3);

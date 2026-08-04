@@ -66,8 +66,8 @@ use ratcore::terminal_ide_kit::{
 };
 
 use rat_agenda::{
-    Action as AgendaAction, Agenda, AgendaItem, AgendaState, AgendaStyle, Date, Time, ViewMode,
-    handle_action as agenda_handle_action,
+    Action as AgendaAction, Agenda, AgendaItem, AgendaItemId, AgendaState, AgendaStyle, Date,
+    Priority, Time, ViewMode, handle_action as agenda_handle_action,
 };
 use rat_datepicker::{
     CalendarAction, CalendarGrid, CalendarGridState, CalendarStyle, TimeAction, TimeInput,
@@ -1076,10 +1076,10 @@ impl App {
         let today = Date::new(2026, 3, 26).expect("showcase date is valid");
         let agenda_items = vec![
             AgendaItem {
-                id: "1".into(),
+                id: AgendaItemId::new("1".into()).unwrap(),
                 title: "Team standup".into(),
                 status: Some("TODO".into()),
-                priority: Some('A'),
+                priority: Some(Priority::new_unchecked('A')),
                 tags: vec!["work".into()],
                 scheduled: Some(today),
                 deadline: None,
@@ -1089,10 +1089,10 @@ impl App {
                 source_line: None,
             },
             AgendaItem {
-                id: "2".into(),
+                id: AgendaItemId::new("2".into()).unwrap(),
                 title: "Code review".into(),
                 status: Some("TODO".into()),
-                priority: Some('B'),
+                priority: Some(Priority::new_unchecked('B')),
                 tags: vec!["work".into()],
                 scheduled: Some(today),
                 deadline: None,
@@ -1102,7 +1102,7 @@ impl App {
                 source_line: None,
             },
             AgendaItem {
-                id: "3".into(),
+                id: AgendaItemId::new("3".into()).unwrap(),
                 title: "Write tests".into(),
                 status: Some("IN_PROGRESS".into()),
                 priority: None,
@@ -1115,10 +1115,10 @@ impl App {
                 source_line: None,
             },
             AgendaItem {
-                id: "4".into(),
+                id: AgendaItemId::new("4".into()).unwrap(),
                 title: "Grocery shopping".into(),
                 status: Some("TODO".into()),
-                priority: Some('C'),
+                priority: Some(Priority::new_unchecked('C')),
                 tags: vec!["personal".into()],
                 scheduled: Some(today.next_day()),
                 deadline: None,
@@ -1128,10 +1128,10 @@ impl App {
                 source_line: None,
             },
             AgendaItem {
-                id: "5".into(),
+                id: AgendaItemId::new("5".into()).unwrap(),
                 title: "Dentist appointment".into(),
                 status: Some("TODO".into()),
-                priority: Some('A'),
+                priority: Some(Priority::new_unchecked('A')),
                 tags: vec!["personal".into()],
                 scheduled: Some(today.add_days(3)),
                 deadline: None,
@@ -2202,7 +2202,7 @@ fn draw_table_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         " {} rows × {} cols | row {} ",
         info.row_count,
         info.column_count,
-        app.data_table.selected_index() + 1,
+        app.data_table.selected_index().get() + 1,
     );
 
     let outer = Layout::default()

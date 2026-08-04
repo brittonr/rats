@@ -18,7 +18,7 @@ pub fn cycle_todo(
     }
 
     let current = heading.todo.as_deref();
-    let line = &lines[heading.line];
+    let line = &lines[heading.line.get()];
 
     // Find current keyword position in the cycle
     let current_idx = current.and_then(|kw| keywords.iter().position(|k| k == kw));
@@ -44,7 +44,7 @@ pub fn cycle_todo(
 
     // Reconstruct the line
     let new_line = replace_todo_in_line(line, current, new_kw, remove_old);
-    lines[heading.line] = new_line;
+    lines[heading.line.get()] = new_line;
 
     new_kw.map(|s| s.to_string())
 }
@@ -100,12 +100,12 @@ fn replace_todo_in_line(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::{FoldState, HeadingInfo};
+    use crate::index::{FoldState, HeadingLevel, OutlineLine};
 
     fn heading(line: usize, todo: Option<&str>) -> HeadingInfo {
         HeadingInfo {
-            line,
-            level: 1,
+            line: OutlineLine::from_zero_based(line),
+            level: HeadingLevel::new_unchecked(1),
             fold: FoldState::All,
             todo: todo.map(|s| s.to_string()),
             priority: None,

@@ -9,7 +9,9 @@ pub mod property {
 
 pub type PriorityCycler = priority::Cycler;
 
-pub fn format_priority(p: Option<char>) -> String {
+pub use ratcore::priority::Priority;
+
+pub fn format_priority(p: Option<Priority>) -> String {
     priority::format(p)
 }
 

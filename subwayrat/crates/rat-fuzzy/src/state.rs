@@ -177,7 +177,7 @@ impl FuzzyState {
                     .position(|candidate| candidate.id == projected.id.as_str())?;
                 if self.query.is_empty() {
                     return Some(crate::score::ScoredMatch {
-                        index,
+                        index: crate::score::CandidateIndex::from_zero_based(index),
                         score: 0,
                         positions: Vec::new(),
                     });
@@ -187,7 +187,7 @@ impl FuzzyState {
                     query: self.query.as_str(),
                 })
                 .map(|mut matched| {
-                    matched.index = index;
+                    matched.index = crate::score::CandidateIndex::from_zero_based(index);
                     matched
                 })
             })

@@ -2,7 +2,9 @@
 
 use rat_editor::Editor;
 
-use crate::index::{HeadingInfo, build_heading_index, heading_at_or_before};
+use crate::index::{
+    HeadingIndex, HeadingInfo, OutlineLine, build_heading_index, heading_at_or_before,
+};
 use crate::parse::{HeadingParser, HeadingSyntax, MarkdownParser, OrgParser};
 
 /// Top-level state for the outline editor.
@@ -105,9 +107,12 @@ impl OutlineState {
         }
     }
 
-    /// Find the heading index at or before the current cursor line.
-    pub fn current_heading_idx(&self) -> Option<usize> {
-        heading_at_or_before(&self.headings, self.editor.cursor_line())
+    /// Find the heading position at or before the current cursor line.
+    pub fn current_heading_idx(&self) -> Option<HeadingIndex> {
+        heading_at_or_before(
+            &self.headings,
+            OutlineLine::from_zero_based(self.editor.cursor_line()),
+        )
     }
 
     /// Total number of lines in the buffer.
@@ -150,7 +155,10 @@ mod tests {
         let mut state = OutlineState::new();
         state.load_text("* A\nbody line\n** B\n");
         state.editor.set_cursor(1, 0); // body line
-        assert_eq!(state.current_heading_idx(), Some(0));
+        assert_eq!(
+            state.current_heading_idx(),
+            Some(HeadingIndex::from_zero_based(0))
+        );
     }
 
     #[test]
@@ -158,7 +166,52 @@ mod tests {
         let mut state = OutlineState::with_syntax(HeadingSyntax::Markdown);
         state.load_text("# Top\n## Sub\n");
         assert_eq!(state.headings.len(), 2);
-        assert_eq!(state.headings[0].level, 1);
-        assert_eq!(state.headings[1].level, 2);
+        assert_eq!(state.headings[0].level.get(), 1);
+        assert_eq!(state.headings[1].level.get(), 2);
+    }
+
+    #[test]
+    fn fold_cycle_and_scroll_round_trip_preserve_structure() {
+        use crate::action::{Action, handle_action};
+        use crate::index::FoldState;
+        let mut state = OutlineState::new();
+        state.load_text("* A\nbody\n** B\nbody2\n* C\nbody3");
+        assert_eq!(state.headings.len(), 3);
+
+        // Cursor at heading 0 (A); fold it and verify structure is preserved.
+        state.editor.set_cursor(0, 0);
+        assert_eq!(
+            state.current_heading_idx(),
+            Some(HeadingIndex::from_zero_based(0))
+        );
+        assert_eq!(
+            handle_action(&mut state, Action::CycleVisibility),
+            crate::action::ActionResult::Handled
+        );
+        assert_eq!(state.headings[0].fold, FoldState::Folded);
+
+        // Scroll offset is a renderer-local value; a round trip keeps structure.
+        state.scroll_offset = 2;
+        state.ensure_index();
+        assert_eq!(state.headings.len(), 3);
+        assert_eq!(state.headings[0].line.get(), 0);
+        assert_eq!(state.headings[1].line.get(), 2);
+        assert_eq!(state.headings[2].line.get(), 4);
+        assert_eq!(state.headings[0].level.get(), 1);
+        assert_eq!(state.headings[1].level.get(), 2);
+        assert_eq!(state.headings[2].level.get(), 1);
+    }
+
+    #[test]
+    fn promote_at_level_one_rejected_through_state() {
+        use crate::action::{Action, handle_action};
+        let mut state = OutlineState::new();
+        state.load_text("* Top\n** Child\n");
+        state.editor.set_cursor(0, 0);
+        assert_eq!(
+            handle_action(&mut state, Action::Promote),
+            crate::action::ActionResult::Noop
+        );
+        assert_eq!(state.lines()[0], "* Top");
     }
 }

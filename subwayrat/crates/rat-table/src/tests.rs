@@ -14,8 +14,8 @@ fn test_data_table_creation() {
 
     assert_eq!(table.columns, columns);
     assert_eq!(table.rows, rows);
-    assert_eq!(table.selected_row, 0);
-    assert_eq!(table.scroll_col, 0);
+    assert_eq!(table.selected_row.get(), 0);
+    assert_eq!(table.scroll_col.get(), 0);
     assert_eq!(table.row_count(), 2);
     assert_eq!(table.column_count(), 2);
 }
@@ -31,19 +31,19 @@ fn test_navigation() {
         ],
     );
 
-    assert_eq!(table.selected_index(), 0);
+    assert_eq!(table.selected_index().get(), 0);
 
     table.select_next();
-    assert_eq!(table.selected_index(), 1);
+    assert_eq!(table.selected_index().get(), 1);
 
     table.select_last();
-    assert_eq!(table.selected_index(), 2);
+    assert_eq!(table.selected_index().get(), 2);
 
     table.select_prev();
-    assert_eq!(table.selected_index(), 1);
+    assert_eq!(table.selected_index().get(), 1);
 
     table.select_first();
-    assert_eq!(table.selected_index(), 0);
+    assert_eq!(table.selected_index().get(), 0);
 }
 
 #[test]
@@ -53,20 +53,20 @@ fn test_scrolling() {
         vec![vec!["A".to_string(), "B".to_string(), "C".to_string()]],
     );
 
-    assert_eq!(table.scroll_col, 0);
+    assert_eq!(table.scroll_col.get(), 0);
 
     table.scroll_right();
-    assert_eq!(table.scroll_col, 1);
+    assert_eq!(table.scroll_col.get(), 1);
 
     table.scroll_right();
-    assert_eq!(table.scroll_col, 2);
+    assert_eq!(table.scroll_col.get(), 2);
 
     // Should not scroll past last column
     table.scroll_right();
-    assert_eq!(table.scroll_col, 2);
+    assert_eq!(table.scroll_col.get(), 2);
 
     table.scroll_left();
-    assert_eq!(table.scroll_col, 1);
+    assert_eq!(table.scroll_col.get(), 1);
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn empty_table_operations() {
     assert_eq!(table.row_count(), 0);
     assert_eq!(table.column_count(), 0);
     assert_eq!(table.selected_row(), None);
-    assert_eq!(table.selected_index(), 0);
+    assert_eq!(table.selected_index().get(), 0);
 
     // Navigation on empty table should not panic.
     table.select_next();
@@ -145,7 +145,7 @@ fn empty_table_operations() {
     table.select_last();
     table.scroll_left();
     table.scroll_right();
-    assert_eq!(table.selected_index(), 0);
+    assert_eq!(table.selected_index().get(), 0);
 }
 
 #[test]
@@ -157,13 +157,13 @@ fn navigation_clamps_at_boundaries() {
 
     // prev at 0 stays at 0
     table.select_prev();
-    assert_eq!(table.selected_index(), 0);
+    assert_eq!(table.selected_index().get(), 0);
 
     // next past last stays at last
     table.select_last();
-    assert_eq!(table.selected_index(), 1);
+    assert_eq!(table.selected_index().get(), 1);
     table.select_next();
-    assert_eq!(table.selected_index(), 1);
+    assert_eq!(table.selected_index().get(), 1);
 }
 
 #[test]
@@ -175,13 +175,13 @@ fn scroll_clamps_at_boundaries() {
 
     // left at 0 stays at 0
     table.scroll_left();
-    assert_eq!(table.scroll_col, 0);
+    assert_eq!(table.scroll_col.get(), 0);
 
     // right stops at last column index
     table.scroll_right();
-    assert_eq!(table.scroll_col, 1);
+    assert_eq!(table.scroll_col.get(), 1);
     table.scroll_right();
-    assert_eq!(table.scroll_col, 1);
+    assert_eq!(table.scroll_col.get(), 1);
 }
 
 #[test]
@@ -223,8 +223,8 @@ fn set_data_resets_state() {
         vec![vec!["a".to_string(), "b".to_string()]],
     );
 
-    assert_eq!(table.selected_index(), 0);
-    assert_eq!(table.scroll_col, 0);
+    assert_eq!(table.selected_index().get(), 0);
+    assert_eq!(table.scroll_col.get(), 0);
     assert_eq!(table.column_count(), 2);
     assert_eq!(table.row_count(), 1);
 }
@@ -283,4 +283,36 @@ fn rows_with_fewer_columns_than_header() {
     assert_eq!(table.column_widths.len(), 3);
     // Missing cells don't crash selected_row.
     assert_eq!(table.selected_row().unwrap().len(), 1);
+}
+
+#[cfg(test)]
+mod role_separation {
+    use super::super::{TableColumnIndex, TableRowIndex};
+
+    #[test]
+    fn row_and_column_roles_stay_distinct_in_routing() {
+        // A selection routes by row role and scroll by column role; neither
+        // can be consumed as the other without an explicit `.get()` adapter.
+        let mut table = super::super::DataTable::new(
+            vec!["a".into(), "b".into(), "c".into()],
+            vec![
+                vec!["1".into(), "2".into(), "3".into()],
+                vec!["4".into(), "5".into(), "6".into()],
+            ],
+        );
+        table.select_next();
+        assert_eq!(table.selected_index().get(), 1);
+        table.scroll_right();
+        assert_eq!(table.scroll_col.get(), 1);
+
+        // Converted backing values route to the correct axis.
+        let row = TableRowIndex::from_zero_based(0);
+        let col = TableColumnIndex::from_zero_based(2);
+        assert_eq!(row.get(), 0);
+        assert_eq!(col.get(), 2);
+        assert_ne!(
+            row,
+            TableRowIndex::default().max(TableRowIndex::from_zero_based(1))
+        );
+    }
 }

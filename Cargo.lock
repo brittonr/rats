@@ -4472,6 +4472,7 @@ name = "rat-tags"
 version = "0.1.0"
 dependencies = [
  "ratatui",
+ "ratcore",
 ]
 
 [[package]]

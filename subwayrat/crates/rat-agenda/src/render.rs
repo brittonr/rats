@@ -271,12 +271,12 @@ fn render_item_line(item: &AgendaItem, style: &AgendaStyle, _width: usize) -> Li
 
     // Priority
     if let Some(p) = item.priority {
-        let ps = match p {
+        let ps = match p.cookie() {
             'A' => style.priority_a,
             'B' => style.priority_b,
             _ => style.priority_c,
         };
-        spans.push(Span::styled(format!("[#{}] ", p), ps));
+        spans.push(Span::styled(p.format(), ps));
     }
 
     // Status

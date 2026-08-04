@@ -1,6 +1,6 @@
 //! Agenda filter logic.
 
-use crate::types::AgendaItem;
+use crate::types::{AgendaItem, Priority};
 
 /// A filter specification applied to agenda items.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -12,7 +12,7 @@ pub struct FilterSpec {
     /// Exclude items with any of these tags.
     pub exclude_tags: Vec<String>,
     /// Only show items with these priorities (empty = no filter).
-    pub priorities: Vec<char>,
+    pub priorities: Vec<Priority>,
     /// Free-text search on title (case-insensitive).
     pub text_query: String,
 }
@@ -65,16 +65,16 @@ impl FilterSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{AgendaItem, Date};
+    use crate::types::{AgendaItem, Date, Priority};
 
     fn item(
         title: &str,
         status: Option<&str>,
-        priority: Option<char>,
+        priority: Option<Priority>,
         tags: &[&str],
     ) -> AgendaItem {
         AgendaItem {
-            id: title.into(),
+            id: crate::types::AgendaItemId::new(title.into()).unwrap(),
             title: title.into(),
             status: status.map(|s| s.into()),
             priority,
@@ -139,11 +139,26 @@ mod tests {
     fn combined_and() {
         let f = FilterSpec {
             statuses: vec!["TODO".into()],
-            priorities: vec!['A'],
+            priorities: vec![Priority::new_unchecked('A')],
             ..Default::default()
         };
-        assert!(f.matches(&item("A", Some("TODO"), Some('A'), &[])));
-        assert!(!f.matches(&item("B", Some("TODO"), Some('B'), &[])));
-        assert!(!f.matches(&item("C", Some("DONE"), Some('A'), &[])));
+        assert!(f.matches(&item(
+            "A",
+            Some("TODO"),
+            Some(Priority::new_unchecked('A')),
+            &[]
+        )));
+        assert!(!f.matches(&item(
+            "B",
+            Some("TODO"),
+            Some(Priority::new_unchecked('B')),
+            &[]
+        )));
+        assert!(!f.matches(&item(
+            "C",
+            Some("DONE"),
+            Some(Priority::new_unchecked('A')),
+            &[]
+        )));
     }
 }

@@ -1,6 +1,6 @@
 //! Structural editing: promote, demote, move subtree.
 
-use crate::index::{HeadingInfo, subtree_range};
+use crate::index::{HeadingIndex, HeadingInfo, OutlineLine, subtree_range};
 use crate::parse::HeadingSyntax;
 
 /// Promote heading at `heading_idx` and its entire subtree (decrease level by 1).
@@ -8,11 +8,11 @@ use crate::parse::HeadingSyntax;
 pub fn promote(
     lines: &mut Vec<String>,
     headings: &[HeadingInfo],
-    heading_idx: usize,
+    heading_idx: HeadingIndex,
     syntax: HeadingSyntax,
 ) -> bool {
-    let level = headings[heading_idx].level;
-    if level <= 1 {
+    let level = headings[heading_idx.get()].level;
+    if level.get() <= 1 {
         return false; // Cannot promote above level 1
     }
 
@@ -21,7 +21,7 @@ pub fn promote(
     // Find all headings in the subtree and reduce their marker by one
     for hi in headings.iter() {
         if hi.line >= range.start && hi.line < range.end {
-            adjust_heading_level(&mut lines[hi.line], syntax, -1);
+            adjust_heading_level(&mut lines[hi.line.get()], syntax, -1);
         }
     }
     true
@@ -32,14 +32,14 @@ pub fn promote(
 pub fn demote(
     lines: &mut Vec<String>,
     headings: &[HeadingInfo],
-    heading_idx: usize,
+    heading_idx: HeadingIndex,
     syntax: HeadingSyntax,
 ) -> bool {
     let range = subtree_range(headings, heading_idx, lines.len());
 
     for hi in headings.iter() {
         if hi.line >= range.start && hi.line < range.end {
-            adjust_heading_level(&mut lines[hi.line], syntax, 1);
+            adjust_heading_level(&mut lines[hi.line.get()], syntax, 1);
         }
     }
     true
@@ -50,8 +50,8 @@ pub fn demote(
 pub fn move_subtree_up(
     lines: &mut Vec<String>,
     headings: &[HeadingInfo],
-    heading_idx: usize,
-) -> Option<usize> {
+    heading_idx: HeadingIndex,
+) -> Option<OutlineLine> {
     let total = lines.len();
 
     // Find the previous sibling: walk backwards for a heading at the same level
@@ -62,8 +62,8 @@ pub fn move_subtree_up(
     let cur_range = subtree_range(headings, heading_idx, total);
 
     // Extract both subtrees, put current before previous
-    let cur_lines: Vec<String> = lines[cur_range.clone()].to_vec();
-    let prev_lines: Vec<String> = lines[prev_range.clone()].to_vec();
+    let cur_lines: Vec<String> = lines[cur_range.start.get()..cur_range.end.get()].to_vec();
+    let prev_lines: Vec<String> = lines[prev_range.start.get()..prev_range.end.get()].to_vec();
 
     // Replace the combined range
     let combined_start = prev_range.start;
@@ -71,7 +71,7 @@ pub fn move_subtree_up(
     let mut replacement = Vec::with_capacity(cur_lines.len() + prev_lines.len());
     replacement.extend(cur_lines);
     replacement.extend(prev_lines);
-    lines.splice(combined_start..combined_end, replacement);
+    lines.splice(combined_start.get()..combined_end.get(), replacement);
 
     Some(combined_start)
 }
@@ -81,8 +81,8 @@ pub fn move_subtree_up(
 pub fn move_subtree_down(
     lines: &mut Vec<String>,
     headings: &[HeadingInfo],
-    heading_idx: usize,
-) -> Option<usize> {
+    heading_idx: HeadingIndex,
+) -> Option<OutlineLine> {
     let total = lines.len();
 
     // Find the next sibling
@@ -92,17 +92,19 @@ pub fn move_subtree_down(
     let next_range = subtree_range(headings, next_sibling_idx, total);
 
     // Extract both subtrees, put next before current
-    let cur_lines: Vec<String> = lines[cur_range.clone()].to_vec();
-    let next_lines: Vec<String> = lines[next_range.clone()].to_vec();
+    let cur_lines: Vec<String> = lines[cur_range.start.get()..cur_range.end.get()].to_vec();
+    let next_lines: Vec<String> = lines[next_range.start.get()..next_range.end.get()].to_vec();
 
     let combined_start = cur_range.start;
     let combined_end = next_range.end;
     let mut replacement = Vec::with_capacity(cur_lines.len() + next_lines.len());
     replacement.extend(next_lines.iter().cloned());
     replacement.extend(cur_lines);
-    lines.splice(combined_start..combined_end, replacement);
+    lines.splice(combined_start.get()..combined_end.get(), replacement);
 
-    Some(combined_start + next_lines.len())
+    Some(OutlineLine::from_zero_based(
+        combined_start.get() + next_lines.len(),
+    ))
 }
 
 /// Adjust the heading marker level on a line by `delta` (+1 or -1).
@@ -123,11 +125,11 @@ fn adjust_heading_level(line: &mut String, syntax: HeadingSyntax, delta: i32) {
     }
 }
 
-fn find_prev_sibling(headings: &[HeadingInfo], idx: usize) -> Option<usize> {
-    let level = headings[idx].level;
-    for i in (0..idx).rev() {
+fn find_prev_sibling(headings: &[HeadingInfo], idx: HeadingIndex) -> Option<HeadingIndex> {
+    let level = headings[idx.get()].level;
+    for i in (0..idx.get()).rev() {
         if headings[i].level == level {
-            return Some(i);
+            return Some(HeadingIndex::from_zero_based(i));
         }
         if headings[i].level < level {
             return None; // Hit a parent before finding a sibling
@@ -136,11 +138,11 @@ fn find_prev_sibling(headings: &[HeadingInfo], idx: usize) -> Option<usize> {
     None
 }
 
-fn find_next_sibling(headings: &[HeadingInfo], idx: usize) -> Option<usize> {
-    let level = headings[idx].level;
-    for i in (idx + 1)..headings.len() {
+fn find_next_sibling(headings: &[HeadingInfo], idx: HeadingIndex) -> Option<HeadingIndex> {
+    let level = headings[idx.get()].level;
+    for i in (idx.get() + 1)..headings.len() {
         if headings[i].level == level {
-            return Some(i);
+            return Some(HeadingIndex::from_zero_based(i));
         }
         if headings[i].level < level {
             return None; // Hit a parent before finding a sibling
@@ -168,7 +170,12 @@ mod tests {
     #[test]
     fn promote_level2_to_level1() {
         let (mut buf, headings) = make("** Task\n*** Sub");
-        assert!(promote(&mut buf, &headings, 0, HeadingSyntax::Org));
+        assert!(promote(
+            &mut buf,
+            &headings,
+            HeadingIndex::from_zero_based(0),
+            HeadingSyntax::Org
+        ));
         assert_eq!(buf[0], "* Task");
         assert_eq!(buf[1], "** Sub");
     }
@@ -176,14 +183,24 @@ mod tests {
     #[test]
     fn promote_at_level1_noop() {
         let (mut buf, headings) = make("* Top");
-        assert!(!promote(&mut buf, &headings, 0, HeadingSyntax::Org));
+        assert!(!promote(
+            &mut buf,
+            &headings,
+            HeadingIndex::from_zero_based(0),
+            HeadingSyntax::Org
+        ));
         assert_eq!(buf[0], "* Top");
     }
 
     #[test]
     fn demote_level1() {
         let (mut buf, headings) = make("* Task\n** Sub");
-        assert!(demote(&mut buf, &headings, 0, HeadingSyntax::Org));
+        assert!(demote(
+            &mut buf,
+            &headings,
+            HeadingIndex::from_zero_based(0),
+            HeadingSyntax::Org
+        ));
         assert_eq!(buf[0], "** Task");
         assert_eq!(buf[1], "*** Sub");
     }
@@ -191,8 +208,9 @@ mod tests {
     #[test]
     fn move_subtree_up_swaps() {
         let (mut buf, headings) = make("* A\nbody-a\n* B\nbody-b");
-        let new_line = move_subtree_up(&mut buf, &headings, 1).unwrap();
-        assert_eq!(new_line, 0);
+        let new_line =
+            move_subtree_up(&mut buf, &headings, HeadingIndex::from_zero_based(1)).unwrap();
+        assert_eq!(new_line.get(), 0);
         assert_eq!(buf[0], "* B");
         assert_eq!(buf[1], "body-b");
         assert_eq!(buf[2], "* A");
@@ -202,14 +220,15 @@ mod tests {
     #[test]
     fn move_subtree_up_first_sibling_noop() {
         let (mut buf, headings) = make("* A\n* B");
-        assert!(move_subtree_up(&mut buf, &headings, 0).is_none());
+        assert!(move_subtree_up(&mut buf, &headings, HeadingIndex::from_zero_based(0)).is_none());
     }
 
     #[test]
     fn move_subtree_down_swaps() {
         let (mut buf, headings) = make("* A\nbody-a\n* B\nbody-b");
-        let new_line = move_subtree_down(&mut buf, &headings, 0).unwrap();
-        assert_eq!(new_line, 2);
+        let new_line =
+            move_subtree_down(&mut buf, &headings, HeadingIndex::from_zero_based(0)).unwrap();
+        assert_eq!(new_line.get(), 2);
         assert_eq!(buf[0], "* B");
         assert_eq!(buf[1], "body-b");
         assert_eq!(buf[2], "* A");
@@ -219,6 +238,6 @@ mod tests {
     #[test]
     fn move_subtree_down_last_sibling_noop() {
         let (mut buf, headings) = make("* A\n* B");
-        assert!(move_subtree_down(&mut buf, &headings, 1).is_none());
+        assert!(move_subtree_down(&mut buf, &headings, HeadingIndex::from_zero_based(1)).is_none());
     }
 }

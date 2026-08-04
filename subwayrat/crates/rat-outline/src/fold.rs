@@ -1,10 +1,10 @@
 //! Visibility cycling and visible-line computation.
 
-use crate::index::{FoldState, HeadingInfo};
+use crate::index::{FoldState, HeadingIndex, HeadingInfo};
 
 /// Cycle the visibility of the heading at `heading_idx`.
-pub fn cycle_visibility(headings: &mut [HeadingInfo], heading_idx: usize) {
-    headings[heading_idx].fold = headings[heading_idx].fold.cycle();
+pub fn cycle_visibility(headings: &mut [HeadingInfo], heading_idx: HeadingIndex) {
+    headings[heading_idx.get()].fold = headings[heading_idx.get()].fold.cycle();
 }
 
 /// Set all headings to the same fold state. Typically used for global
@@ -27,31 +27,31 @@ pub fn visible_lines(headings: &[HeadingInfo], total_lines: usize) -> Vec<usize>
     let mut visible = Vec::with_capacity(total_lines);
 
     // Lines before the first heading are always visible
-    if headings[0].line > 0 {
-        for i in 0..headings[0].line {
+    if headings[0].line.get() > 0 {
+        for i in 0..headings[0].line.get() {
             visible.push(i);
         }
     }
 
     // Process each heading
     for (hi, heading) in headings.iter().enumerate() {
-        let vis = heading_visibility(headings, hi);
+        let vis = heading_visibility(headings, HeadingIndex::from_zero_based(hi));
         match vis {
             HeadingVis::Hidden => {}
             HeadingVis::HeadingOnly => {
                 // Visible via a parent's Children mode — show only the heading line
-                visible.push(heading.line);
+                visible.push(heading.line.get());
             }
             HeadingVis::Full => {
-                visible.push(heading.line);
+                visible.push(heading.line.get());
 
                 match heading.fold {
                     FoldState::All => {
                         // Show everything in this heading's body (up to next heading)
-                        let body_start = heading.line + 1;
+                        let body_start = heading.line.get() + 1;
                         let body_end = headings
                             .get(hi + 1)
-                            .map(|next| next.line)
+                            .map(|next| next.line.get())
                             .unwrap_or(total_lines);
                         for line in body_start..body_end {
                             visible.push(line);
@@ -59,10 +59,10 @@ pub fn visible_lines(headings: &[HeadingInfo], total_lines: usize) -> Vec<usize>
                     }
                     FoldState::Children => {
                         // Show body text between this heading and its first child
-                        let body_start = heading.line + 1;
+                        let body_start = heading.line.get() + 1;
                         let next_heading_line = headings
                             .get(hi + 1)
-                            .map(|next| next.line)
+                            .map(|next| next.line.get())
                             .unwrap_or(total_lines);
                         for line in body_start..next_heading_line {
                             visible.push(line);
@@ -93,20 +93,21 @@ enum HeadingVis {
 }
 
 /// Determine visibility of a heading considering ancestor fold states.
-fn heading_visibility(headings: &[HeadingInfo], heading_idx: usize) -> HeadingVis {
-    let heading = &headings[heading_idx];
+fn heading_visibility(headings: &[HeadingInfo], heading_idx: HeadingIndex) -> HeadingVis {
+    let heading = &headings[heading_idx.get()];
 
     // Walk backwards to find the nearest ancestor (heading with lower level)
-    for i in (0..heading_idx).rev() {
+    for i in (0..heading_idx.get()).rev() {
         let ancestor = &headings[i];
         if ancestor.level < heading.level {
             match ancestor.fold {
                 FoldState::Folded => return HeadingVis::Hidden,
                 FoldState::Children => {
-                    if heading.level == ancestor.level + 1 {
+                    if heading.level.get() == ancestor.level.get() + 1 {
                         // Direct child — visible as heading-only.
                         // Still check further ancestors.
-                        return match heading_visibility(headings, i) {
+                        return match heading_visibility(headings, HeadingIndex::from_zero_based(i))
+                        {
                             HeadingVis::Hidden => HeadingVis::Hidden,
                             _ => HeadingVis::HeadingOnly,
                         };
@@ -118,7 +119,8 @@ fn heading_visibility(headings: &[HeadingInfo], heading_idx: usize) -> HeadingVi
                     // If the ancestor is fully open, check further up.
                     // But if the ancestor itself is only HeadingOnly visible,
                     // then all its children (including us) are hidden.
-                    let ancestor_vis = heading_visibility(headings, i);
+                    let ancestor_vis =
+                        heading_visibility(headings, HeadingIndex::from_zero_based(i));
                     return match ancestor_vis {
                         HeadingVis::Full => HeadingVis::Full,
                         HeadingVis::HeadingOnly => HeadingVis::Hidden,
@@ -145,7 +147,6 @@ mod tests {
     fn make_headings(text: &str) -> (Vec<String>, Vec<HeadingInfo>) {
         let buf = lines(text);
         let idx = build_heading_index(&buf, &OrgParser, &[]);
-        let total = buf.len();
         (buf, idx)
     }
 
@@ -190,11 +191,11 @@ mod tests {
     fn cycle_fold_state() {
         let (_, mut headings) = make_headings("* A\n** B");
         assert_eq!(headings[0].fold, FoldState::All);
-        cycle_visibility(&mut headings, 0);
+        cycle_visibility(&mut headings, HeadingIndex::from_zero_based(0));
         assert_eq!(headings[0].fold, FoldState::Folded);
-        cycle_visibility(&mut headings, 0);
+        cycle_visibility(&mut headings, HeadingIndex::from_zero_based(0));
         assert_eq!(headings[0].fold, FoldState::Children);
-        cycle_visibility(&mut headings, 0);
+        cycle_visibility(&mut headings, HeadingIndex::from_zero_based(0));
         assert_eq!(headings[0].fold, FoldState::All);
     }
 

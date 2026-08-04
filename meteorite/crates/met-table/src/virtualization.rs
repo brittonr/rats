@@ -81,10 +81,14 @@ mod tests {
         let beta = TableRowKey::new("row-9").unwrap();
         let snapshot = table_row_snapshot(first, vec![alpha.clone(), beta.clone()]).unwrap();
         let reordered = snapshot
-            .apply(first, second, ratcore::viewport::SnapshotChange::Move {
-                id: beta.clone(),
-                to: 0,
-            })
+            .apply(
+                first,
+                second,
+                ratcore::viewport::SnapshotChange::Move {
+                    id: beta.clone(),
+                    to: 0,
+                },
+            )
             .unwrap();
         let request = ratcore::viewport::MaterializationRequest {
             collection_generation: second,

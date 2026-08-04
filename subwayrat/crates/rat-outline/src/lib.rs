@@ -31,7 +31,9 @@ pub mod todo;
 
 pub use action::{Action, ActionResult, handle_action};
 pub use fold::{cycle_visibility, cycle_visibility_global, visible_lines};
-pub use index::{FoldState, HeadingInfo, build_heading_index};
+pub use index::{
+    FoldState, HeadingIndex, HeadingInfo, HeadingLevel, OutlineLine, build_heading_index,
+};
 pub use parse::{HeadingParser, HeadingSyntax, MarkdownParser, OrgParser, ParsedHeading};
 pub use render::{Outline, OutlineStyle};
 pub use state::OutlineState;
