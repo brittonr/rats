@@ -11,8 +11,9 @@ coverage/
 *.swo
 *.redb
 *.sock
-data/
 
 .local-history/
 **/.agent/review-metrics.jsonl
 rustc-ice-*.txt
+# Root data/ output artifacts only; never ignore source data/ subdirectories.
+/data/
