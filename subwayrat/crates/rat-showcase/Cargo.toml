@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 description = "Interactive showcase of all subwayrat TUI widgets"
+publish = false
 
 [[bin]]
 name = "rat-showcase"

@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase starter subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -44,6 +44,7 @@ Supported checks:
   ratcore-format format-check only the shared pure-logic crate
   met-showcase   test the Meteorite showcase through the Meteorite devshell
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
+  starter        test the Linux starter, inventory/docs policy, strict lint, and direct PTY lifecycle
   subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser render/interaction smoke, and native Ratzilla smoke tests
   meteorite-showcase-web build and mount the production Meteorite showcase with exact Chromium interactions
   meteorite-ratzilla-embedding mount the Ratzilla DOM terminal in the Meteorite-owned Dioxus host
@@ -223,6 +224,33 @@ check_rat_showcase() {
   echo "== rat-showcase: check =="
   run_cargo rat-showcase rat-showcase "$ROOT/ratcore" "$ROOT" check -p rat-showcase
   emit_receipt rat-showcase rat-showcase "$command_text" pass "-"
+}
+
+check_starter() {
+  local fmt_command_text="cargo fmt --check -p rat-starter"
+  local test_command_text="cargo test -p rat-starter --all-targets"
+  local clippy_command_text="cargo clippy -p rat-starter --all-targets --no-deps -- -D warnings"
+  local policy_command_text="bash tools/check-linux-terminal-starter.sh policy"
+  local runtime_command_text="bash tools/check-linux-terminal-starter.sh runtime <rat-starter>"
+  echo "== starter: focused format =="
+  run_cargo starter format "$ROOT/ratcore" "$ROOT" fmt --check -p rat-starter
+  emit_receipt starter format "$fmt_command_text" pass "-"
+  echo "== starter: pure transitions and shell adapter tests =="
+  run_cargo starter tests "$ROOT/ratcore" "$ROOT" test -p rat-starter --all-targets
+  emit_receipt starter tests "$test_command_text" pass "-"
+  echo "== starter: strict package lint =="
+  run_cargo starter clippy "$ROOT/ratcore" "$ROOT" clippy -p rat-starter --all-targets --no-deps -- -D warnings
+  emit_receipt starter clippy "$clippy_command_text" pass "-"
+  echo "== starter: package inventory, metadata, docs, license, and malformed seeds =="
+  run_devshell_command starter policy "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-linux-terminal-starter.sh" policy
+  emit_receipt starter policy "$policy_command_text" pass "-"
+  echo "== starter: Linux binary and direct PTY lifecycle =="
+  run_cargo starter binary "$ROOT/ratcore" "$ROOT" build -p rat-starter --bin rat-starter
+  run_devshell_command starter runtime "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-linux-terminal-starter.sh" runtime \
+    "$TARGET_ROOT/debug/rat-starter"
+  emit_receipt starter runtime "$runtime_command_text" pass "-"
 }
 
 check_subwayrat_web() {
@@ -904,6 +932,9 @@ run_check() {
     rat-showcase)
       check_rat_showcase
       ;;
+    starter)
+      check_starter
+      ;;
     subwayrat-web)
       check_subwayrat_web
       ;;
@@ -1017,6 +1048,7 @@ run_check() {
       check_ratcore
       check_met_showcase
       check_rat_showcase
+      check_starter
       check_headless_components
       check_mounted_tabs_policy
       check_docking_identities

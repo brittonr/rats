@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 description = "Pure-logic modules shared between meteorite and subwayrat"
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/ratcore"
+readme = "README.md"
 
 [dependencies]
 blake3 = { workspace = true }

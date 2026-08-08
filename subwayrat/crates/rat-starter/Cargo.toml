@@ -1,0 +1,12 @@
+[package]
+name = "rat-starter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Maintained Linux terminal starter for Rats"
+publish = false
+
+[dependencies]
+crossterm = "0.29"
+ratatui = { workspace = true, features = ["crossterm"] }
+rat-chrome = { path = "../rat-chrome" }

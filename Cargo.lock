@@ -4334,6 +4334,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rat-starter"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "rat-chrome",
+ "ratatui",
+]
+
+[[package]]
 name = "rat-streaming"
 version = "0.1.0"
 dependencies = [

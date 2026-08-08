@@ -27,6 +27,7 @@ package.rat-datepicker.production	rat-datepicker	subwayrat/crates/rat-datepicker
 package.rat-diff.production	rat-diff	subwayrat/crates/rat-diff	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-editor.production	rat-editor	subwayrat/crates/rat-editor	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-fuzzy.production	rat-fuzzy	subwayrat/crates/rat-fuzzy	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
+package.rat-glyph.production	rat-glyph	subwayrat/crates/rat-glyph	subwayrat-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.rat-image.production	rat-image	subwayrat/crates/rat-image	subwayrat-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.rat-inline.production	rat-inline	subwayrat/crates/rat-inline	subwayrat-maintainers	backend-adapter	production	scope.native-unclaimed	included	-	conforming	-
 package.rat-keymap.production	rat-keymap	subwayrat/crates/rat-keymap	subwayrat-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
@@ -41,6 +42,7 @@ package.rat-selection.production	rat-selection	subwayrat/crates/rat-selection	su
 package.rat-showcase.production	rat-showcase	subwayrat/crates/rat-showcase	subwayrat-maintainers	application-shell	production	scope.native-unclaimed	included	-	conforming	-
 package.rat-spinner.production	rat-spinner	subwayrat/crates/rat-spinner	subwayrat-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.rat-spreadsheet.production	rat-spreadsheet	subwayrat/crates/rat-spreadsheet	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
+package.rat-starter.production	rat-starter	subwayrat/crates/rat-starter	subwayrat-maintainers	application-shell	production	scope.native-unclaimed	included	-	conforming	-
 package.rat-streaming.production	rat-streaming	subwayrat/crates/rat-streaming	subwayrat-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.rat-table.production	rat-table	subwayrat/crates/rat-table	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-tags.production	rat-tags	subwayrat/crates/rat-tags	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-

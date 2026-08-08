@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Focused Meteorite browser accessibility runtime fixture"
+publish = false
 
 [dependencies]
 dioxus = { workspace = true, features = ["web"] }

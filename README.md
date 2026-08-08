@@ -9,6 +9,42 @@ Combined workspace for the related Rust UI crates:
 
 The root `Cargo.toml` is the unified Cargo workspace entrypoint. The old per-project workspace files remain in place for local compatibility.
 
+## Supported first path
+
+The maintained first application path is the `rat-starter` Linux terminal application. It uses public Ratcore/Subwayrat contracts and keeps Crossterm lifecycle and physical input in the application shell.
+
+Browser entrypoints are separate. See the [browser showcase portal](docs/browser-showcase-portal.md) for Meteorite and Ratzilla commands and evidence. The native Iced package is experimental. This quickstart does not claim Windows or macOS support.
+
+## Quickstart
+
+Install Nix on Linux, then run these commands. The wrapper enters the checked development shell and starts the application without source edits.
+
+```bash
+git clone https://github.com/brittonr/rats.git
+cd rats
+./subwayrat/.cargo-check.sh run -p rat-starter
+```
+
+Press `i` to increment, `r` to reset, `a` to acknowledge the declarative effect, and `q` to quit. Run the focused tests after you exit:
+
+```bash
+./tools/check-workspace.sh starter
+```
+
+Inside an existing Rust development shell, the direct run command is `cargo run -p rat-starter`.
+
+## Package map
+
+| Family | Purpose | Current status |
+| --- | --- | --- |
+| Ratcore | Renderer-neutral deterministic logic | Preview public library |
+| Subwayrat | Ratatui components and Linux terminal shells | Preview libraries; starter maintained on Linux |
+| Meteorite | Dioxus components and browser applications | Preview; browser evidence is entrypoint-specific |
+| Ratzilla | Browser delivery of Ratatui buffers | Preview backend adapter |
+| Iced | Native renderer pilot | Experimental and non-publishable |
+
+The checked [package intent inventory](docs/package-inventory.tsv) records every workspace member, role, maturity, publication intent, target scope, and documentation entrypoint.
+
 ## Useful commands
 
 The root workspace is the normal validation entrypoint. When host `cargo` is unavailable, use the root-owned wrapper; it selects the working Nix devshell for each focused package check and fails explicitly for unsupported labels.
