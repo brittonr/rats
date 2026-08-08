@@ -133,4 +133,10 @@ fn knowledge_fixture_contains_projection_fields() {
         data.get(KNOWLEDGE_DATA_DIAGNOSTICS),
         Some(&KNOWLEDGE_DIAGNOSTIC_FACTS)
     );
+
+    let workspace = built_in_knowledge_workspace();
+    let build = crate::adapter_core::build_knowledge_workflow(&workspace);
+    assert!(build.is_valid());
+    assert_eq!(build.panels.graph_model.nodes().len(), 2);
+    assert_eq!(build.panels.graph_model.edges().len(), 1);
 }

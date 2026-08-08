@@ -41,6 +41,7 @@ use met_widgets::FormField;
 use met_widgets::Icon;
 use met_widgets::IconName;
 use met_widgets::InputType;
+use met_widgets::KnowledgeGraph;
 use met_widgets::Loader;
 use met_widgets::LoaderType;
 use met_widgets::MeteoriteChromeBreadcrumbs;
@@ -334,10 +335,13 @@ fn parameter_demo_columns() -> Vec<String> {
 }
 
 fn threshold_parameter_definition() -> ParameterDefinition {
-    ParameterDefinition::new(PARAMETER_THRESHOLD_NAME, ParameterKind::Integer {
-        min: Some(PARAMETER_THRESHOLD_MINIMUM),
-        max: Some(PARAMETER_THRESHOLD_MAXIMUM),
-    })
+    ParameterDefinition::new(
+        PARAMETER_THRESHOLD_NAME,
+        ParameterKind::Integer {
+            min: Some(PARAMETER_THRESHOLD_MINIMUM),
+            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+        },
+    )
     .required()
     .description(PARAMETER_DESCRIPTION)
     .default_value(PARAMETER_DEFAULT_VALUE)
@@ -347,9 +351,12 @@ fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
     vec![
         threshold_parameter_definition(),
         ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
-        ParameterDefinition::new(PARAMETER_MODE_NAME, ParameterKind::Choice {
-            options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
-        }),
+        ParameterDefinition::new(
+            PARAMETER_MODE_NAME,
+            ParameterKind::Choice {
+                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+            },
+        ),
     ]
 }
 
@@ -969,6 +976,9 @@ fn DividerDemo() -> Element {
 #[component]
 fn KnowledgeWorkflowDemo() -> Element {
     let projection = knowledge::workflow_projection();
+    let initial_selection = projection.graph_model.nodes().first().map(|node| node.id.clone());
+    let mut selected = use_signal(move || initial_selection);
+    let mut last_intent = use_signal(|| "none".to_string());
 
     rsx! {
         Card { hoverable: true,
@@ -985,7 +995,24 @@ fn KnowledgeWorkflowDemo() -> Element {
             }
             CardBody {
                 VStack {
-                    span { "Graph: {projection.graph}" }
+                    KnowledgeGraph {
+                        model: projection.graph_model.clone(),
+                        selected: selected(),
+                        label: "Knowledge workflow graph".to_string(),
+                        on_intent: move |intent: ratcore::knowledge_kit::KnowledgeGraphIntent| {
+                            match intent {
+                                ratcore::knowledge_kit::KnowledgeGraphIntent::SelectDocument { document_id } => {
+                                    last_intent.set(format!("select:{document_id}"));
+                                    selected.set(Some(document_id));
+                                }
+                                ratcore::knowledge_kit::KnowledgeGraphIntent::ActivateDocument { document_id } => {
+                                    last_intent.set(format!("activate:{document_id}"));
+                                }
+                            }
+                        },
+                    }
+                    span { "Graph facts: {projection.graph}" }
+                    span { "Last graph intent: {last_intent}" }
                     span { "Agenda: {projection.agenda}" }
                     span { "Metadata: {projection.metadata}" }
                     span { "Diagnostics: {projection.diagnostics}" }

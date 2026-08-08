@@ -48,16 +48,12 @@ pub(crate) mod panel_id {
     use super::*;
 
     pub fn serialize<S>(value: &PanelId, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
+    where S: Serializer {
         value.as_str().serialize(serializer)
     }
 
     pub fn deserialize<'de, D>(deserializer: D) -> Result<PanelId, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
+    where D: Deserializer<'de> {
         checked_panel(String::deserialize(deserializer)?)
     }
 }
@@ -66,16 +62,12 @@ pub(crate) mod optional_panel_id {
     use super::*;
 
     pub fn serialize<S>(value: &Option<PanelId>, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
+    where S: Serializer {
         value.as_ref().map(PanelId::as_str).serialize(serializer)
     }
 
     pub fn deserialize<'de, D>(deserializer: D) -> Result<Option<PanelId>, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
+    where D: Deserializer<'de> {
         Option::<String>::deserialize(deserializer)?.map(checked_panel).transpose()
     }
 }
@@ -84,16 +76,12 @@ pub(crate) mod panel_ids {
     use super::*;
 
     pub fn serialize<S>(value: &[PanelId], serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
+    where S: Serializer {
         value.iter().map(PanelId::as_str).collect::<Vec<_>>().serialize(serializer)
     }
 
     pub fn deserialize<'de, D>(deserializer: D) -> Result<Vec<PanelId>, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
+    where D: Deserializer<'de> {
         StringListDto::deserialize(deserializer)?.0.into_iter().map(checked_panel).collect()
     }
 
@@ -105,9 +93,7 @@ pub(crate) mod legacy_zone_map {
     use super::*;
 
     pub fn serialize<S>(value: &HashMap<LegacyZoneName, DockZone>, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
+    where S: Serializer {
         value
             .iter()
             .map(|(key, zone)| (key.as_str(), zone))
@@ -116,9 +102,7 @@ pub(crate) mod legacy_zone_map {
     }
 
     pub fn deserialize<'de, D>(deserializer: D) -> Result<HashMap<LegacyZoneName, DockZone>, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
+    where D: Deserializer<'de> {
         HashMap::<String, DockZone>::deserialize(deserializer)?
             .into_iter()
             .map(|(key, value)| {
@@ -133,9 +117,7 @@ pub(crate) mod floating_panel_map {
     use super::*;
 
     pub fn serialize<S>(value: &HashMap<PanelId, FloatingPanel>, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
+    where S: Serializer {
         value
             .iter()
             .map(|(key, panel)| (key.as_str(), panel))
@@ -144,9 +126,7 @@ pub(crate) mod floating_panel_map {
     }
 
     pub fn deserialize<'de, D>(deserializer: D) -> Result<HashMap<PanelId, FloatingPanel>, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
+    where D: Deserializer<'de> {
         HashMap::<String, FloatingPanel>::deserialize(deserializer)?
             .into_iter()
             .map(|(key, value)| {
@@ -164,9 +144,7 @@ pub(crate) mod panel_config_map {
     use super::*;
 
     pub fn serialize<S>(value: &HashMap<PanelId, PanelConfig>, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
+    where S: Serializer {
         value
             .iter()
             .map(|(key, panel)| (key.as_str(), panel))
@@ -175,9 +153,7 @@ pub(crate) mod panel_config_map {
     }
 
     pub fn deserialize<'de, D>(deserializer: D) -> Result<HashMap<PanelId, PanelConfig>, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
+    where D: Deserializer<'de> {
         HashMap::<String, PanelConfig>::deserialize(deserializer)?
             .into_iter()
             .map(|(key, value)| {

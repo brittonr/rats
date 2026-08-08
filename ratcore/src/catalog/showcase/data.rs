@@ -58,6 +58,39 @@ pub fn built_in_fixtures() -> Vec<ShowcaseFixture> {
     fixtures
 }
 
+/// Builds the application-supplied workspace snapshot used by the knowledge fixture.
+///
+/// The snapshot is finite in-memory evidence only. It does not grant Ratcore
+/// storage, indexing, identity-generation, or document-mutation authority.
+#[must_use]
+pub fn built_in_knowledge_workspace() -> crate::adapter_core::KnowledgeWorkspaceInput {
+    use crate::adapter_core::KnowledgeAgendaItem;
+    use crate::adapter_core::KnowledgeBacklink;
+    use crate::adapter_core::KnowledgeCaptureTarget;
+    use crate::adapter_core::KnowledgeDocument;
+    use crate::adapter_core::KnowledgeGraphEdge;
+    use crate::adapter_core::KnowledgeHeading;
+    use crate::adapter_core::KnowledgeSearchRecord;
+    use crate::adapter_core::KnowledgeTag;
+    use crate::adapter_core::KnowledgeWorkspaceInput;
+
+    let review_date = crate::caldate::CalDate::new(2026, 6, 11)
+        .expect("built-in knowledge review date must remain valid");
+    KnowledgeWorkspaceInput {
+        documents: vec![
+            KnowledgeDocument::new("doc", "Document", "# Heading\nBody"),
+            KnowledgeDocument::new("other", "Other", "Links to Document"),
+        ],
+        headings: vec![KnowledgeHeading::new("doc", "Heading", 1)],
+        tags: vec![KnowledgeTag::new("doc", "#tag")],
+        backlinks: vec![KnowledgeBacklink::new("other", "doc")],
+        agenda: vec![KnowledgeAgendaItem::new("doc", "Review", review_date)],
+        captures: vec![KnowledgeCaptureTarget::new("inbox", "Inbox", true)],
+        search: vec![KnowledgeSearchRecord::new("doc", "Document Heading Body")],
+        graph: vec![KnowledgeGraphEdge::new("doc", "other")],
+    }
+}
+
 /// Builds the 39 Vault fixtures for renderer-owned showcase sections.
 #[must_use]
 pub fn built_in_arlan_vault_fixtures() -> Vec<ShowcaseFixture> {

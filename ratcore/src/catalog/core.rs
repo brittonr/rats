@@ -23,7 +23,7 @@ pub use showcase::{
     FixtureParitySummary, FixtureParitySummaryCell, FixtureParitySummaryRow,
     build_fixture_parity_summary, build_fixture_parity_summary_with_policy,
     built_in_arlan_vault_fixtures, built_in_arlan_vault_parity_rows, built_in_fixture_parity_rows,
-    built_in_fixture_parity_summary, built_in_fixtures,
+    built_in_fixture_parity_summary, built_in_fixtures, built_in_knowledge_workspace,
 };
 mod validation;
 pub use validation::{

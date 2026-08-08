@@ -19,6 +19,8 @@ pub struct KnowledgePanels {
     pub search: std::collections::BTreeMap<DocumentId, String>,
     /// Graph adjacency by source ID.
     pub graph: std::collections::BTreeMap<DocumentId, Vec<DocumentId>>,
+    /// Normalized node and edge model for interactive graph renderers.
+    pub graph_model: KnowledgeGraphModel,
 }
 
 impl KnowledgePanels {
@@ -79,6 +81,7 @@ fn validate_workspace(input: &KnowledgeWorkspaceInput) -> Vec<KnowledgeIssue> {
     issues.extend(heading_issues(&input.headings, &document_ids));
     issues.extend(tag_issues(&input.tags, &document_ids));
     issues.extend(backlink_issues(&input.backlinks, &document_ids));
+    issues.extend(graph_issues(&input.graph, &document_ids));
     issues.extend(agenda_issues(&input.agenda, &document_ids));
     issues.extend(capture_issues(&input.captures));
     if input.search.is_empty() {
@@ -172,6 +175,25 @@ fn backlink_issues(
         .collect()
 }
 
+fn graph_issues(
+    graph: &[KnowledgeGraphEdge],
+    document_ids: &std::collections::BTreeSet<DocumentId>,
+) -> Vec<KnowledgeIssue> {
+    graph
+        .iter()
+        .filter(|edge| {
+            !document_ids.contains(&edge.source_id) || !document_ids.contains(&edge.target_id)
+        })
+        .map(|edge| {
+            KnowledgeIssue::new(
+                KnowledgeIssueCode::MissingGraphNode,
+                format!("{}->{}", edge.source_id, edge.target_id),
+                "graph edge source and target must exist",
+            )
+        })
+        .collect()
+}
+
 fn agenda_issues(
     agenda: &[KnowledgeAgendaItem],
     document_ids: &std::collections::BTreeSet<DocumentId>,
@@ -204,6 +226,7 @@ fn capture_issues(captures: &[KnowledgeCaptureTarget]) -> Vec<KnowledgeIssue> {
 }
 
 fn build_panels(input: &KnowledgeWorkspaceInput) -> KnowledgePanels {
+    let graph_model = KnowledgeGraphModel::from_workspace(input);
     let titles = input
         .documents
         .iter()
@@ -252,11 +275,12 @@ fn build_panels(input: &KnowledgeWorkspaceInput) -> KnowledgePanels {
             .map(|record| (record.document_id.clone(), record.text.clone()))
             .collect(),
         graph: group_pairs(
-            input
-                .graph
+            graph_model
+                .edges()
                 .iter()
                 .map(|edge| (edge.source_id.clone(), edge.target_id.clone())),
         ),
+        graph_model,
     };
     debug_assert!(panels.markdown.len() <= input.documents.len());
     debug_assert!(panels.search.len() <= input.search.len());

@@ -1,3 +1,6 @@
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+
 use met_docking::PanelId;
 use met_docking::SplitRatio;
 use met_docking::flexible_layout::LayoutGeneration;
@@ -7,7 +10,6 @@ use met_docking::flexible_layout::LayoutTree;
 use met_docking::flexible_layout::NodeId;
 use met_docking::flexible_layout::SplitDirection;
 use met_docking::flexible_layout::SplitNodeCreation;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 fn panel(value: &str) -> PanelId {
     PanelId::new(value)

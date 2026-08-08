@@ -142,9 +142,7 @@ impl SplitBuilder {
 
     /// Build the first child
     pub fn first<F>(mut self, builder_fn: F) -> Self
-    where
-        F: FnOnce(LayoutBuilder) -> LayoutBuilder,
-    {
+    where F: FnOnce(LayoutBuilder) -> LayoutBuilder {
         let child_builder = builder_fn(LayoutBuilder::new());
         if let Ok(tree) = child_builder.build() {
             self.first = Some(Box::new(tree.root().clone()));
@@ -154,9 +152,7 @@ impl SplitBuilder {
 
     /// Build the second child
     pub fn second<F>(mut self, builder_fn: F) -> Self
-    where
-        F: FnOnce(LayoutBuilder) -> LayoutBuilder,
-    {
+    where F: FnOnce(LayoutBuilder) -> LayoutBuilder {
         let child_builder = builder_fn(LayoutBuilder::new());
         if let Ok(tree) = child_builder.build() {
             self.second = Some(Box::new(tree.root().clone()));

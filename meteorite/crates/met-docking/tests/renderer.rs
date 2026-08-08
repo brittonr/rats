@@ -1,3 +1,6 @@
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+
 use met_docking::SplitRatio;
 use met_docking::flexible_layout::ContainerLayout;
 use met_docking::flexible_layout::LayoutGeneration;
@@ -8,7 +11,6 @@ use met_docking::flexible_layout::NodeId;
 use met_docking::flexible_layout::Rect;
 use met_docking::flexible_layout::SplitDirection;
 use met_docking::flexible_layout::SplitNodeCreation;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 fn ratio(value: f32) -> SplitRatio {
     SplitRatio::try_from_legacy_f32(value).expect("test ratio must be finite and non-collapsing")

@@ -317,11 +317,9 @@ mod tests {
     #[test]
     fn rejected_adapter_intent_reports_diagnostic_and_keeps_layout() {
         let layout = DockLayout::new(ROOT_PANEL);
-        let outcome = apply_shared_intents(
-            layout.clone(),
-            SharedDockAdapter::Web,
-            &[SharedDockIntent::Focus(PanelId::new(MISSING_PANEL))],
-        );
+        let outcome = apply_shared_intents(layout.clone(), SharedDockAdapter::Web, &[SharedDockIntent::Focus(
+            PanelId::new(MISSING_PANEL),
+        )]);
 
         assert_eq!(outcome.layout, layout);
         assert_eq!(outcome.diagnostics.len(), 1);

@@ -11,6 +11,7 @@ pub(super) struct Projection {
     pub(super) state_labels: Vec<String>,
     pub(super) control_labels: Vec<String>,
     pub(super) graph: String,
+    pub(super) graph_model: ratcore::knowledge_kit::KnowledgeGraphModel,
     pub(super) agenda: String,
     pub(super) metadata: String,
     pub(super) diagnostics: String,
@@ -24,10 +25,14 @@ impl Projection {
 }
 
 pub(super) fn workflow_projection() -> Projection {
-    build_projection(&ratcore::showcase_fixtures::built_in_fixtures())
+    let workspace = ratcore::showcase_fixtures::built_in_knowledge_workspace();
+    build_projection(&ratcore::showcase_fixtures::built_in_fixtures(), Some(&workspace))
 }
 
-fn build_projection(fixtures: &[ratcore::showcase_fixtures::ShowcaseFixture]) -> Projection {
+fn build_projection(
+    fixtures: &[ratcore::showcase_fixtures::ShowcaseFixture],
+    workspace: Option<&ratcore::knowledge_kit::KnowledgeWorkspaceInput>,
+) -> Projection {
     debug_assert!(!KNOWLEDGE_FIXTURE_ID.is_empty());
     debug_assert!(!MISSING_KNOWLEDGE_FACT.is_empty());
     let Some(fixture) = fixtures.iter().find(|fixture| fixture.id == KNOWLEDGE_FIXTURE_ID) else {
@@ -58,6 +63,7 @@ fn build_projection(fixtures: &[ratcore::showcase_fixtures::ShowcaseFixture]) ->
         state_labels,
         control_labels,
         graph: fact(&facts, KNOWLEDGE_GRAPH_KEY),
+        graph_model: workspace.map(ratcore::knowledge_kit::KnowledgeGraphModel::from_workspace).unwrap_or_default(),
         agenda: fact(&facts, KNOWLEDGE_AGENDA_KEY),
         metadata: fact(&facts, KNOWLEDGE_METADATA_KEY),
         diagnostics: fact(&facts, KNOWLEDGE_DIAGNOSTICS_KEY),
@@ -71,6 +77,7 @@ fn missing_projection(issue: &str) -> Projection {
         state_labels: Vec::new(),
         control_labels: Vec::new(),
         graph: MISSING_KNOWLEDGE_FACT.to_string(),
+        graph_model: ratcore::knowledge_kit::KnowledgeGraphModel::default(),
         agenda: MISSING_KNOWLEDGE_FACT.to_string(),
         metadata: MISSING_KNOWLEDGE_FACT.to_string(),
         diagnostics: MISSING_KNOWLEDGE_FACT.to_string(),
@@ -93,6 +100,8 @@ mod tests {
         assert!(projection.is_valid());
         assert_eq!(projection.fixture_id, KNOWLEDGE_FIXTURE_ID);
         assert_eq!(projection.graph, "doc -> other");
+        assert_eq!(projection.graph_model.nodes().len(), 2);
+        assert_eq!(projection.graph_model.edges().len(), 1);
         assert_eq!(projection.agenda, "2026-06-11 Review");
         assert!(projection.metadata.contains("documents=2"));
         assert!(projection.diagnostics.contains("valid workspace"));
@@ -103,10 +112,11 @@ mod tests {
     fn projection_reports_missing_fixture_data() {
         let incomplete =
             ratcore::showcase_fixtures::ShowcaseFixture::new(KNOWLEDGE_FIXTURE_ID, "knowledge", "Knowledge");
-        let projection = build_projection(&[incomplete]);
+        let projection = build_projection(&[incomplete], None);
 
         assert!(!projection.is_valid());
         assert_eq!(projection.graph, MISSING_KNOWLEDGE_FACT);
+        assert!(projection.graph_model.nodes().is_empty());
         assert!(projection.issues.iter().any(|issue| issue.contains(KNOWLEDGE_GRAPH_KEY)));
     }
 }

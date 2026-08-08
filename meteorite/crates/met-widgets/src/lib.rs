@@ -1,6 +1,7 @@
 //! UI components for Dioxus: button, input, checkbox, select, slider, badge,
 //! alert, card, divider, icon, spinner, loader, form, tabs, textarea, radio,
-//! accordion, searchable select, status badge, chrome, workspace shell, mobile.
+//! accordion, searchable select, status badge, chrome, knowledge graph,
+//! workspace shell, mobile.
 
 pub mod accordion;
 pub mod alert;
@@ -18,6 +19,7 @@ pub mod form_field;
 pub mod icon;
 pub mod input;
 pub mod key_sequence;
+pub mod knowledge_graph;
 pub mod loader;
 pub mod mobile;
 pub mod mounted_tabs;
@@ -92,11 +94,12 @@ pub use key_sequence::MeteoriteKeyCadence;
 pub use key_sequence::MeteoriteKeyFacts;
 pub use key_sequence::MeteoriteKeyPhase;
 pub use key_sequence::normalize_meteorite_key;
+pub use knowledge_graph::KnowledgeGraph;
+pub use knowledge_graph::KnowledgeGraphProps;
 pub use loader::ContentLoader;
 pub use loader::Loader;
 pub use loader::LoaderType;
 pub use loader::SkeletonLoader;
-pub use mounted_tabs::BrowserMountedTabsFixture;
 pub use mobile::ActionRole as MobileActionRole;
 pub use mobile::ActionSheet as MobileActionSheet;
 pub use mobile::ActionSheetInput as MobileActionSheetInput;
@@ -148,6 +151,7 @@ pub use mobile::project_search as project_mobile_search;
 pub use mobile::project_segmented as project_mobile_segmented;
 pub use mobile::project_swipe as project_mobile_swipe;
 pub use mobile::projection_classes as mobile_projection_classes;
+pub use mounted_tabs::BrowserMountedTabsFixture;
 pub use parameter_input::ParameterDefinition;
 pub use parameter_input::ParameterInput;
 pub use parameter_input::ParameterInputGroup;

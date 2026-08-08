@@ -282,14 +282,11 @@ impl LayoutTree {
         // Get the node to replace
         let node_to_split = if path.0.is_empty() {
             // Splitting root
-            std::mem::replace(
-                &mut self.root,
-                LayoutNode::Zone {
-                    id: creation.split_id.clone(),
-                    content: ZoneContent::new(),
-                    constraints: None,
-                },
-            )
+            std::mem::replace(&mut self.root, LayoutNode::Zone {
+                id: creation.split_id.clone(),
+                content: ZoneContent::new(),
+                constraints: None,
+            })
         } else {
             // Navigate to parent and extract the node
             // Safety: parent() and last() are guaranteed to return Some for non-root paths.
@@ -704,18 +701,14 @@ impl LayoutTree {
 
 impl serde::Serialize for LayoutTree {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
+    where S: serde::Serializer {
         super::wire::LayoutTreeV1Dto::from_tree(self).serialize(serializer)
     }
 }
 
 impl<'de> serde::Deserialize<'de> for LayoutTree {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
+    where D: serde::Deserializer<'de> {
         use serde::de::Error as _;
         let dto = super::wire::LayoutTreeV1Dto::deserialize(deserializer)?;
         dto.into_tree().map_err(D::Error::custom)

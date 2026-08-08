@@ -31,7 +31,7 @@ const KNOWLEDGE_CONTROL_CAPTURE_LABEL: &str = "Capture to Inbox";
 
 pub use data::{
     built_in_arlan_vault_fixtures, built_in_arlan_vault_parity_rows, built_in_fixture_parity_rows,
-    built_in_fixtures,
+    built_in_fixtures, built_in_knowledge_workspace,
 };
 
 const STATUS_SHARED: &str = "shared";

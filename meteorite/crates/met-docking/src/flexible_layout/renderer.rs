@@ -260,15 +260,12 @@ impl<'a> LayoutRenderer<'a> {
             })
             .collect();
 
-        layout.containers.insert(
-            id.clone(),
-            ContainerInfo {
-                id: id.clone(),
-                container_layout,
-                active_child,
-                child_zones,
-            },
-        );
+        layout.containers.insert(id.clone(), ContainerInfo {
+            id: id.clone(),
+            container_layout,
+            active_child,
+            child_zones,
+        });
     }
 
     /// Render tabs layout showing only the active child
