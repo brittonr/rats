@@ -21,3 +21,4 @@ web-sys = { version = "=0.3.98", features = ["Document", "Element", "HtmlElement
 
 [dev-dependencies]
 serde_json = { workspace = true }
+rat-test-kit = { path = "../../../subwayrat/crates/rat-test-kit" }

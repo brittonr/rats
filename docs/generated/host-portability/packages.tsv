@@ -46,6 +46,7 @@ package.rat-starter.production	rat-starter	subwayrat/crates/rat-starter	subwayra
 package.rat-streaming.production	rat-streaming	subwayrat/crates/rat-streaming	subwayrat-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.rat-table.production	rat-table	subwayrat/crates/rat-table	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-tags.production	rat-tags	subwayrat/crates/rat-tags	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
+package.rat-test-kit.production	rat-test-kit	subwayrat/crates/rat-test-kit	subwayrat-maintainers	evidence-harness	production	scope.host-independent-values	included	-	evidence-only	-
 package.rat-tree.production	rat-tree	subwayrat/crates/rat-tree	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-typst.production	rat-typst	subwayrat/crates/rat-typst	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-widgets.production	rat-widgets	subwayrat/crates/rat-widgets	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-

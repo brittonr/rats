@@ -3214,6 +3214,7 @@ dependencies = [
  "dioxus",
  "dioxus-primitives",
  "met-core",
+ "rat-test-kit",
  "ratcore",
  "serde_json",
  "wasm-bindgen",
@@ -4313,6 +4314,7 @@ dependencies = [
  "rat-spreadsheet",
  "rat-table",
  "rat-tags",
+ "rat-test-kit",
  "rat-tree",
  "rat-typst",
  "rat-widgets",
@@ -4339,6 +4341,7 @@ version = "0.1.0"
 dependencies = [
  "crossterm",
  "rat-chrome",
+ "rat-test-kit",
  "ratatui",
 ]
 
@@ -4365,6 +4368,13 @@ version = "0.1.0"
 dependencies = [
  "ratatui",
  "ratcore",
+]
+
+[[package]]
+name = "rat-test-kit"
+version = "0.1.0"
+dependencies = [
+ "blake3",
 ]
 
 [[package]]

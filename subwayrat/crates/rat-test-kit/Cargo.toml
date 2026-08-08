@@ -1,0 +1,10 @@
+[package]
+name = "rat-test-kit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bounded headless test kit for typed Rats applications"
+publish = false
+
+[dependencies]
+blake3.workspace = true

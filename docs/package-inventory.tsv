@@ -45,6 +45,7 @@ rat-spreadsheet	public-library	preview	not-approved	linux-terminal	./docs/spread
 rat-starter	application	maintained	non-publishable	linux-terminal	./docs/linux-terminal-starter.md
 rat-streaming	public-library	preview	not-approved	portable	./docs/host-portability.md
 rat-table	public-library	preview	not-approved	linux-terminal	./docs/virtualized-collections.md
+rat-test-kit	evidence-fixture	maintained	non-publishable	portable	./docs/consumer-app-testing.md
 rat-tags	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
 rat-tree	public-library	preview	not-approved	linux-terminal	./docs/backend-neutral-input.md
 rat-typst	public-library	preview	not-approved	linux-terminal	./subwayrat/crates/rat-typst/README.md

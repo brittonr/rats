@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase starter subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase starter consumer-test-kit subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -45,6 +45,7 @@ Supported checks:
   met-showcase   test the Meteorite showcase through the Meteorite devshell
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
   starter        test the Linux starter, inventory/docs policy, strict lint, and direct PTY lifecycle
+  consumer-test-kit test the bounded driver, two application consumers, snapshots, privacy, and dependency boundaries
   subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser render/interaction smoke, and native Ratzilla smoke tests
   meteorite-showcase-web build and mount the production Meteorite showcase with exact Chromium interactions
   meteorite-ratzilla-embedding mount the Ratzilla DOM terminal in the Meteorite-owned Dioxus host
@@ -251,6 +252,34 @@ check_starter() {
     bash "$ROOT/tools/check-linux-terminal-starter.sh" runtime \
     "$TARGET_ROOT/debug/rat-starter"
   emit_receipt starter runtime "$runtime_command_text" pass "-"
+}
+
+check_consumer_test_kit() {
+  local fmt_command_text="cargo fmt --check -p rat-test-kit -p rat-starter -p rat-showcase; rustfmt met-widgets test adapter"
+  local test_command_text="cargo test -p rat-test-kit -p rat-starter -p rat-showcase; cargo test -p met-widgets --test test_kit_snapshot"
+  local clippy_command_text="cargo clippy -p rat-test-kit --all-targets --no-deps -- -D warnings"
+  local boundary_command_text="bash tools/check-consumer-test-kit.sh"
+  echo "== consumer-test-kit: focused format =="
+  run_cargo consumer-test-kit format "$ROOT/ratcore" "$ROOT" fmt --check \
+    -p rat-test-kit -p rat-starter -p rat-showcase
+  run_devshell_command consumer-test-kit meteorite-format "$ROOT/meteorite" "$ROOT" \
+    rustfmt --edition 2024 --check \
+    "$ROOT/meteorite/crates/met-widgets/tests/test_kit_snapshot.rs"
+  emit_receipt consumer-test-kit format "$fmt_command_text" pass "-"
+  echo "== consumer-test-kit: self-tests and application adoption =="
+  run_cargo consumer-test-kit subwayrat-tests "$ROOT/ratcore" "$ROOT" test \
+    -p rat-test-kit -p rat-starter -p rat-showcase
+  run_cargo consumer-test-kit meteorite-projection "$ROOT/meteorite" "$ROOT" test \
+    -p met-widgets --test test_kit_snapshot
+  emit_receipt consumer-test-kit tests "$test_command_text" pass "-"
+  echo "== consumer-test-kit: strict pure-package lint =="
+  run_cargo consumer-test-kit clippy "$ROOT/ratcore" "$ROOT" clippy \
+    -p rat-test-kit --all-targets --no-deps -- -D warnings
+  emit_receipt consumer-test-kit clippy "$clippy_command_text" pass "-"
+  echo "== consumer-test-kit: metadata, privacy, snapshots, adoption, and dependency boundaries =="
+  run_devshell_command consumer-test-kit boundaries "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-consumer-test-kit.sh"
+  emit_receipt consumer-test-kit boundaries "$boundary_command_text" pass "-"
 }
 
 check_subwayrat_web() {
@@ -935,6 +964,9 @@ run_check() {
     starter)
       check_starter
       ;;
+    consumer-test-kit)
+      check_consumer_test_kit
+      ;;
     subwayrat-web)
       check_subwayrat_web
       ;;
@@ -1049,6 +1081,7 @@ run_check() {
       check_met_showcase
       check_rat_showcase
       check_starter
+      check_consumer_test_kit
       check_headless_components
       check_mounted_tabs_policy
       check_docking_identities

@@ -10,3 +10,6 @@ publish = false
 crossterm = "0.29"
 ratatui = { workspace = true, features = ["crossterm"] }
 rat-chrome = { path = "../rat-chrome" }
+
+[dev-dependencies]
+rat-test-kit = { path = "../rat-test-kit" }

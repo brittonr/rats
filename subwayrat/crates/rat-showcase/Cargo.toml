@@ -35,3 +35,6 @@ rat-capture = { version = "0.1.0", path = "../rat-capture" }
 rat-backlinks = { version = "0.1.0", path = "../rat-backlinks" }
 rat-tags = { version = "0.1.0", path = "../rat-tags" }
 rat-typst = { version = "0.1.0", path = "../rat-typst" }
+
+[dev-dependencies]
+rat-test-kit = { path = "../rat-test-kit" }

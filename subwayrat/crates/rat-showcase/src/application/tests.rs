@@ -206,3 +206,175 @@ fn subscription_and_effect_outcomes_are_typed_and_do_not_mutate_app() {
     );
     assert_eq!(completed.invalidation, Invalidation::none());
 }
+
+struct ShowcaseTestAdapter {
+    app: crate::App,
+}
+
+impl rat_test_kit::ApplicationAdapter for ShowcaseTestAdapter {
+    type Message = Message;
+
+    fn deliver(
+        &mut self,
+        input: rat_test_kit::DriverInput<Self::Message>,
+    ) -> Result<rat_test_kit::StepObservation, rat_test_kit::FactId> {
+        let message = match input {
+            rat_test_kit::DriverInput::Message(message) => message,
+            rat_test_kit::DriverInput::LogicalInput(input) => match input.action.as_str() {
+                "showcase.next-tab" => key(KeyCode::Right, KeyModifiers::CONTROL),
+                "showcase.quit" => key(KeyCode::Char('q'), KeyModifiers::CONTROL),
+                _ => Message::UnsupportedInput(InputDiagnostic {
+                    code: InputDiagnosticCode::UnsupportedKey,
+                }),
+            },
+            rat_test_kit::DriverInput::Resize { columns, rows } => {
+                Message::Resize { columns, rows }
+            }
+            rat_test_kit::DriverInput::Tick { sequence } => Message::TimerElapsed {
+                elapsed: FRAME_INTERVAL.saturating_mul(u32::try_from(sequence).unwrap_or(u32::MAX)),
+                observed_at: std::time::Instant::now(),
+            },
+            rat_test_kit::DriverInput::Quit => key(KeyCode::Char('q'), KeyModifiers::CONTROL),
+            rat_test_kit::DriverInput::EffectOutcome { .. }
+            | rat_test_kit::DriverInput::SourceClosed { .. } => Message::IgnoredInput,
+        };
+        let transition = update(&mut self.app, message);
+        let mut facts = vec![
+            test_fact(
+                rat_test_kit::FactClass::State,
+                "showcase.running",
+                if self.app.running { "true" } else { "false" },
+            ),
+            test_fact(
+                rat_test_kit::FactClass::State,
+                "showcase.tab",
+                &self.app.tab_bar.active_index().to_string(),
+            ),
+            test_fact(
+                rat_test_kit::FactClass::Invalidation,
+                "showcase.redraw",
+                if transition.invalidation.should_redraw {
+                    "true"
+                } else {
+                    "false"
+                },
+            ),
+        ];
+        facts.extend(transition.diagnostics.into_iter().map(|diagnostic| {
+            test_fact(
+                rat_test_kit::FactClass::Diagnostic,
+                match diagnostic.code {
+                    DiagnosticCode::IgnoredInput => "showcase.ignored",
+                    DiagnosticCode::SubscriptionDelivered => "showcase.subscription",
+                    DiagnosticCode::WorkCompleted => "showcase.work-completed",
+                    DiagnosticCode::WorkFailed => "showcase.work-failed",
+                    DiagnosticCode::WorkCancelled => "showcase.work-cancelled",
+                    DiagnosticCode::WorkReplaced => "showcase.work-replaced",
+                    DiagnosticCode::SourceClosed => "showcase.source-closed",
+                    DiagnosticCode::UnsupportedInput => "showcase.unsupported",
+                },
+                "present",
+            )
+        }));
+        rat_test_kit::StepObservation::try_new(facts).map_err(|code| {
+            rat_test_kit::FactId::try_new(code).expect("stable test adapter diagnostic")
+        })
+    }
+}
+
+fn test_fact(class: rat_test_kit::FactClass, id: &str, value: &str) -> rat_test_kit::Fact {
+    rat_test_kit::Fact::try_new(class, id, value).expect("showcase test fact")
+}
+
+fn test_input(action: &str) -> rat_test_kit::DriverInput<Message> {
+    rat_test_kit::DriverInput::LogicalInput(
+        rat_test_kit::LogicalInput::try_new(action).expect("showcase logical input"),
+    )
+}
+
+#[test]
+fn consumer_test_kit_drives_accepted_showcase_flow() {
+    let adapter = ShowcaseTestAdapter {
+        app: crate::App::new(),
+    };
+    let mut driver =
+        rat_test_kit::Driver::try_new("showcase.accepted", adapter, 4).expect("driver");
+    driver
+        .step(test_input("showcase.next-tab"))
+        .expect("next tab");
+    driver
+        .step(rat_test_kit::DriverInput::Resize {
+            columns: 120,
+            rows: 40,
+        })
+        .expect("resize");
+    driver.step(test_input("showcase.quit")).expect("quit");
+    driver
+        .assert_fact(
+            0,
+            &test_fact(rat_test_kit::FactClass::State, "showcase.tab", "1"),
+        )
+        .expect("tab changed");
+    driver
+        .assert_fact(
+            2,
+            &test_fact(rat_test_kit::FactClass::State, "showcase.running", "false"),
+        )
+        .expect("quit accepted");
+
+    let mut adapter = driver.into_adapter();
+    let backend = ratatui::backend::TestBackend::new(80, 24);
+    let mut terminal = ratatui::Terminal::new(backend).expect("test backend");
+    terminal
+        .draw(|frame| crate::draw(frame, &mut adapter.app))
+        .expect("showcase render");
+    let buffer = terminal.backend().buffer();
+    let lines = (0..buffer.area.height)
+        .map(|row| {
+            (0..buffer.area.width)
+                .filter_map(|column| {
+                    buffer
+                        .cell(ratatui::layout::Position::new(column, row))
+                        .map(|cell| cell.symbol())
+                })
+                .collect::<String>()
+                .trim_end()
+                .to_string()
+        })
+        .collect();
+    let snapshot = rat_test_kit::Snapshot::try_new(
+        "showcase.cells",
+        rat_test_kit::SnapshotRole::RatatuiCells,
+        lines,
+    )
+    .expect("bounded Ratatui cell snapshot");
+    assert!(snapshot.lines().iter().any(|line| !line.is_empty()));
+}
+
+#[test]
+fn consumer_test_kit_reports_rejected_showcase_flow_without_mutation() {
+    let adapter = ShowcaseTestAdapter {
+        app: crate::App::new(),
+    };
+    let mut driver =
+        rat_test_kit::Driver::try_new("showcase.rejected", adapter, 2).expect("driver");
+    driver
+        .step(test_input("showcase.unsupported-action"))
+        .expect("typed rejection");
+    driver
+        .assert_fact(
+            0,
+            &test_fact(
+                rat_test_kit::FactClass::Diagnostic,
+                "showcase.unsupported",
+                "present",
+            ),
+        )
+        .expect("diagnostic");
+    driver
+        .assert_fact(
+            0,
+            &test_fact(rat_test_kit::FactClass::State, "showcase.tab", "0"),
+        )
+        .expect("state preserved");
+}
