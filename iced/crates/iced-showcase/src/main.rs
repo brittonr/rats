@@ -30,6 +30,7 @@ enum Message {
     NoOp,
 }
 
+#[derive(Clone)]
 struct ShowcaseState {
     theme_fixture: IcedThemeFixture,
     chrome_fixture: IcedChromeFixture,
@@ -138,12 +139,13 @@ fn run_native_smoke(receipt_path: PathBuf) -> Result<(), String> {
 
 fn run_application(smoke_receipt: Option<PathBuf>) -> Result<(), String> {
     let state = ShowcaseState::new(smoke_receipt)?;
-    iced::application("Rats Iced Native Pilot", update, view)
+    iced::application(move || (state.clone(), Task::none()), update, view)
+        .title("Rats Iced Native Pilot")
         .subscription(subscription)
-        .theme(|_| Theme::Dark)
+        .theme(Theme::Dark)
         .window_size((DEFAULT_WIDTH, DEFAULT_HEIGHT))
         .exit_on_close_request(false)
-        .run_with(|| (state, Task::none()))
+        .run()
         .map_err(|_| "Iced application runtime failed".to_string())
 }
 
@@ -270,6 +272,7 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
             background: Some(Background::Color(background)),
             border,
             shadow,
+            snap: false,
         })
         .into()
 }
@@ -306,6 +309,7 @@ fn theme_preview(fixture: &IcedThemeFixture) -> Element<'_, Message> {
                     background: Some(Background::Color(background)),
                     border,
                     shadow: theme.raised_shadow,
+                    snap: false,
                 }),
         );
     }

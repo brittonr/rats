@@ -19,7 +19,7 @@ Release Rust paths are remapped and a deterministic same-length sanitizer remove
 
 ## Optimizer, compression, and budgets
 
-Trunk `0.21.14` uses its pinned Binaryen `wasm-opt version_123` release path for Ratzilla. Dioxus `0.7.9` is explicitly configured with `web.wasm_opt.level = "0"`; `tools/wasm-opt-o0` is a source-hashed fail-closed pass-through adapter because Dioxus still invokes the executable at O0. It rejects every optimization level other than O0. The Meteorite claim is therefore Rust release optimization with no Binaryen optimization, not an optimized-WASM claim.
+Trunk `0.21.14` uses its pinned Binaryen `wasm-opt version_123` release path for Ratzilla. The `dx 0.7.9` CLI is explicitly configured with `web.wasm_opt.level = "0"`; `tools/wasm-opt-o0` is a source-hashed fail-closed pass-through adapter because Dioxus still invokes the executable at O0. It rejects every optimization level other than O0. The Meteorite claim is therefore Rust release optimization with no Binaryen optimization, not an optimized-WASM claim.
 
 `docs/generated/browser-delivery/budgets.tsv` contains reviewed per-role and total raw/gzip ceilings. A profile failure reports the entrypoint, role, observed count, and limit. Budget increases require changing the checked rationale and regenerate source-bound receipts. Raw/gzip size does not prove startup time, memory, responsiveness, transfer behavior, or user-hardware performance.
 

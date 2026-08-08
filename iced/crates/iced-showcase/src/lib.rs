@@ -13,9 +13,9 @@ pub mod smoke;
 pub mod theme;
 
 /// Iced release pinned by the pilot dependency audit.
-pub const ICED_VERSION: &str = "0.13.1";
+pub const ICED_VERSION: &str = "0.14.0";
 /// Selected renderer and window backend description.
-pub const ICED_BACKEND: &str = "tiny-skia+winit";
+pub const ICED_BACKEND: &str = "tiny-skia+x11+winit";
 /// First evidenced native target platform.
 pub const ICED_PLATFORM: &str = "linux";
 /// Build target triple supplied by Cargo.

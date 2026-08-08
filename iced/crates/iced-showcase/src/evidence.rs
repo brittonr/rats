@@ -102,7 +102,7 @@ struct CompileReceipt<'a> {
     target: &'a str,
     backend: &'a str,
     default_features: bool,
-    features: [&'a str; 1],
+    features: [&'a str; 3],
     command: &'a str,
     boundary: &'a str,
 }
@@ -366,7 +366,7 @@ fn compile_receipt() -> CompileReceipt<'static> {
         target: crate::TARGET_TRIPLE,
         backend: crate::ICED_BACKEND,
         default_features: false,
-        features: ["tiny-skia"],
+        features: ["thread-pool", "tiny-skia", "x11"],
         command: "cargo test -p iced-showcase --all-targets",
         boundary: "Iced, winit, tiny-skia, and executor dependencies terminate in iced-showcase",
     }

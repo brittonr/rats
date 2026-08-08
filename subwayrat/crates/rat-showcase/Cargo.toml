@@ -13,7 +13,7 @@ path = "src/main.rs"
 blake3 = { workspace = true }
 ratatui = { workspace = true, features = ["crossterm"] }
 tachyonfx = { workspace = true }
-crossterm = "0.28"
+crossterm = "0.29"
 ratcore = { workspace = true }
 rat-chrome = { version = "0.1.0", path = "../rat-chrome" }
 rat-spinner = { version = "0.1.0", path = "../rat-spinner" }

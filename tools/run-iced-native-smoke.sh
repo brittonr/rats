@@ -86,4 +86,4 @@ if ! cmp -s "$RECEIPT" "$CHECKED_RECEIPT"; then
   exit 65
 fi
 
-echo "iced native smoke passed: backend=tiny-skia+winit receipt=$RECEIPT"
+echo "iced native smoke passed: backend=tiny-skia+x11+winit receipt=$RECEIPT"

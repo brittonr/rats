@@ -3,8 +3,8 @@
   "status": "pass",
   "stage": "post-interaction-render",
   "target": "x86_64-unknown-linux-gnu",
-  "iced_version": "0.13.1",
-  "backend": "tiny-skia+winit",
+  "iced_version": "0.14.0",
+  "backend": "tiny-skia+x11+winit",
   "fixture_ids": [
     "theme.tokens",
     "chrome.shell",

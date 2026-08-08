@@ -48,7 +48,7 @@ Pure/native evidence additionally covers stale generations, duplicate runtime mo
 
 ## Bounded claim
 
-Passing is limited to `met-showcase`, Dioxus web 0.7.9, `rat-ratzilla` DOM 0.3.1, exact `wasm32-unknown-unknown`, and Chromium 149.0.7827.53. It does not prove:
+Passing is limited to `met-showcase`, Dioxus web crates 0.7.10 with `dx 0.7.9`, `rat-ratzilla` DOM 0.3.1, exact `wasm32-unknown-unknown`, and Chromium 149.0.7827.53. It does not prove:
 
 - native Dioxus component parity or accessibility-tree/screen-reader parity;
 - Canvas/WebGL backends, multiple simultaneous production surfaces, or whole-Subwayrat parity;

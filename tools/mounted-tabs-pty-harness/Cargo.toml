@@ -8,7 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-crossterm = "0.28"
+crossterm = "0.29"
 ratatui = { version = "0.30", features = ["crossterm"] }
 ratcore = { path = "../../ratcore" }
 rat-widgets = { path = "../../subwayrat/crates/rat-widgets" }

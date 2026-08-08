@@ -8,20 +8,20 @@ r[iced_native_renderer.dependency_audit]
 
 | Item | Accepted pilot value |
 | --- | --- |
-| Crate | `iced = 0.13.1`, exact Cargo pin `=0.13.1` |
-| Immutable source | Iced tag/packaged VCS identity `9bfbd7cda79aceef2d115b8bb35e8f3257dcabf2`; crates.io release timestamp `2024-09-19T05:24:46Z` |
+| Crate | `iced = 0.14.0`, exact Cargo pin `=0.14.0` |
+| Immutable source | Iced tag identity `3997291f318a8bc06fa522f5579836fb3feb94df`; crates.io release timestamp `2025-12-07T20:51:51.386769Z` |
 | License | MIT |
-| Declared MSRV | Rust 1.80; validated with Rust/Cargo 1.96.0 |
-| Features | `default-features = false`, `tiny-skia` only |
-| Omitted defaults | `wgpu`, `fira-sans`, and `auto-detect-theme` are intentionally absent; no image, SVG, canvas, system-information, or multi-window feature is enabled |
-| Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's default thread-pool executor, one `winit` 0.30 window |
+| Declared MSRV | Rust 1.88; validated with Rust/Cargo 1.96.0 |
+| Features | `default-features = false`, `thread-pool`, `tiny-skia`, and `x11` |
+| Omitted defaults | `wgpu`, `crisp`, `web-colors`, `linux-theme-detection`, and `wayland` are absent. Image, SVG, canvas, system-information, and multi-window features are also absent. |
+| Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's thread-pool executor, and one X11 `winit` 0.30 window |
 | First evidence platform | `x86_64-unknown-linux-gnu`, X11/Xvfb native window path |
-| Runtime assumptions | X11 or Wayland display; dynamically loadable X11/Wayland libraries; fonts discoverable through the native text stack; software-renderable surface |
+| Runtime assumptions | X11 display; dynamically loadable X11 libraries; native text-stack fonts; software-renderable surface |
 | Update owner | Rats workspace maintainers through a focused follow-up Cairn; no automatic semver drift |
 
-The `tiny-skia` feature is the only non-default Iced feature justified by the pilot: it provides a native software renderer while avoiding the `wgpu` graphics-adapter graph. The pilot uses only immediate `Task::done`/exit work, so no Tokio, async-std, or Smol executor feature is enabled. Iced's `iced_winit` dependency still enables its default X11 and Wayland window features; this is visible rather than represented as a renderer feature choice.
+Iced 0.14 requires an explicit renderer, executor, and window backend when default features are disabled. The pilot enables `tiny-skia`, `thread-pool`, and `x11`. It does not enable Tokio, Smol, WGPU, or Wayland.
 
-A normal dependency tree contains 181 distinct rendered package/version rows for `iced-showcase` and adds 1,883 lines to the unified lockfile while removing 121 lines during resolution. The selected graphics/window spine is one Iced 0.13 family, `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, X11, and Wayland. There is no `wgpu`/`iced_wgpu` node. Duplicate transitive generations remain visible around `calloop`, `calloop-wayland-source`, Smithay client toolkit, `rustix`, `linux-raw-sys`, `thiserror`, and TTF parsing; they arise across Winit, clipboard, softbuffer, and text dependencies and contribute to the defer decision.
+The selected graphics and window graph contains one Iced 0.14 family. It uses `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and X11. There is no `wgpu` or `iced_wgpu` node. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, and text dependencies. These dependencies contribute to the defer decision.
 
 `tools/check-iced-boundaries.sh` checks inverse and package trees. Iced, Winit, Softbuffer, Tiny Skia, and Iced runtime packages terminate in `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees.
 
@@ -91,11 +91,11 @@ r[iced_native_renderer.replay_evidence] r[interaction_replay.iced_renderer_artif
 
 | Role | Adapter | Status | Artifact / receipt | BLAKE3 |
 | --- | --- | --- | --- | --- |
-| Compile | `iced-compile` | complete | `docs/generated/iced/compile-receipt.json` | `a4f04708d9959eb71ed2d0fd6eb0d5b6eca8268dc8fb6f459ac24341d663650d` |
+| Compile | `iced-compile` | complete | `docs/generated/iced/compile-receipt.json` | `bf2457a3781079724e014280601233dac326d2620e3cd749c50fcbbb5ace7527` |
 | Pure replay | `iced-replay` | complete | `docs/generated/iced/replay-receipt.json` | `6e363089cb4220b06f8e5654ce508e5fd507a0fbdedbced05d3463c5d7c24a70` |
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-positive.iced-semantic.txt` | `8988e083ebaac36f9d6949b5e99f42f614fd0c1af44e28902a12f5e6b0551640` |
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-negative.iced-semantic.txt` | `11a6308d2b878819217bd390e1c76995b7f4fd1cafc57c20d737cf7921fd35b5` |
-| Native render smoke | `iced-native-smoke` | complete on Linux X11/Xvfb | `docs/generated/iced/native-smoke-receipt.json` | `6fefc32509b674eccb15bdc1a2082fa830c8d3ff9b795c5ed2d3733039869fc6` |
+| Native render smoke | `iced-native-smoke` | complete on Linux X11/Xvfb | `docs/generated/iced/native-smoke-receipt.json` | `433ac4ed78ed30637b07d90ee8e1f573e1f27c9c4ebc46a3b4663360481128e9` |
 | Visual snapshot | no approved adapter | unsupported | none | none |
 
 The positive and negative state/snapshot hashes equal the existing Ratcore workspace replay evidence. Iced semantic bytes separately bind fixture, adapter, generator, state, focus, task rollup, effect markers, diagnostics, and BLAKE3. Validation rejects missing/duplicate/unknown fixtures, mismatched shared outcomes, stale bytes/hash, wrong adapters, and semantic output reclassified as visual evidence.
@@ -109,7 +109,7 @@ r[iced_native_renderer.native_smoke]
 | Target/platform | Status | Evidence / limitation |
 | --- | --- | --- |
 | Linux `x86_64-unknown-linux-gnu`, X11/Xvfb | complete for bounded native smoke | initial and post-interaction frame receipt; fixed fixtures/version/backend/target |
-| Linux Wayland | untested | Winit support resolves, but no checked Wayland smoke receipt |
+| Linux Wayland | unsupported by this pilot build | The `wayland` feature is disabled, and there is no checked Wayland smoke receipt |
 | Linux physical desktop/display | untested | Xvfb is a real native window/backend path but not a physical display or screenshot |
 | macOS | unverified | no build/window/runtime receipt |
 | Windows | unverified | no build/window/runtime receipt |

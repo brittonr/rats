@@ -256,6 +256,11 @@ impl IcedInputAdapter {
             Event::Keyboard(event) => self.normalize_keyboard(event),
             Event::Touch(event) => self.normalize_touch(event),
             Event::Window(event) => self.normalize_window(event),
+            Event::InputMethod(_) => Err(IcedInputIssue::new(
+                IcedInputIssueCode::UnsupportedEvent,
+                "input-method",
+                "Iced pilot does not normalize input method events",
+            )),
         }
     }
 
@@ -352,6 +357,7 @@ impl IcedInputAdapter {
                 key,
                 location,
                 modifiers,
+                ..
             } => {
                 self.modifiers = normalize_modifiers(modifiers);
                 Ok(vec![IcedNormalizedInput::Key(IcedKeyInput {
@@ -413,6 +419,7 @@ impl IcedInputAdapter {
             window::Event::Focused => IcedWindowInput::Focused,
             window::Event::Unfocused => IcedWindowInput::Unfocused,
             window::Event::Moved(_)
+            | window::Event::Rescaled(_)
             | window::Event::FileHovered(_)
             | window::Event::FileDropped(_)
             | window::Event::FilesHoveredLeft => {
@@ -742,6 +749,7 @@ mod tests {
                 location: keyboard::Location::Standard,
                 modifiers: keyboard::Modifiers::CTRL | keyboard::Modifiers::SHIFT,
                 text: Some("x".into()),
+                repeat: false,
             }))
             .expect("key press");
         let IcedNormalizedInput::Key(key) = &pressed[0] else {

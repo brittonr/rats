@@ -15,7 +15,7 @@ awk -F '\t' 'NR==1{if(NF!=5)exit 50;next} NF!=5||$1==""||$2==""||$3==""||$4==""|
 
 grep -q 'image = { version = "0.25", default-features = false, features = \["png", "jpeg", "gif", "webp"\] }' "$CRATE/Cargo.toml"
 grep -A4 'name = "image"' "$ROOT/Cargo.lock" | grep -q 'version = "0.25.10"'
-grep -A4 'name = "base64"' "$ROOT/Cargo.lock" | grep -q 'version = "0.22.1"'
+grep -A4 'name = "base64"' "$ROOT/Cargo.lock" | grep -q 'version = "0.23.1"'
 
 if rg -n 'load_from_memory|stdout\(|Command::|TcpStream|UdpSocket|tokio|async_std|smol::|thread::spawn|std::env::|OpenOptions|/dev/tty' "$CRATE/src"; then
   echo 'unbounded decode, ambient acquisition, stdout fallback, process/network, or async path found' >&2
@@ -56,7 +56,7 @@ cat > "$TARGET/receipt.txt" <<EOF
 schema=terminal-image-boundary-v1
 package=rat-image
 image=0.25.10
-base64=0.22.1
+base64=0.23.1
 formats=png,jpeg,gif,webp
 preparation=bounded-staged-before-effect
 writer=explicit-exact-partial-reporting

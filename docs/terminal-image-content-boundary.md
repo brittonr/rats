@@ -36,7 +36,7 @@ Kitty and iTerm2 calculate `4 * ceil(n / 3)`, framing, prepared bytes and Kitty 
 The checked audit is `docs/generated/terminal-image/dependency-audit.tsv`:
 
 - `image 0.25.10`, exactly locked, `default-features = false`, with PNG/JPEG/GIF/WebP; MIT OR Apache-2.0; crate MSRV 1.88.0.
-- `base64 0.22.1`, exactly locked through the workspace; MIT OR Apache-2.0; crate MSRV 1.48.0.
+- `base64 0.23.1`, exactly locked through the workspace; MIT OR Apache-2.0; crate MSRV 1.71.0.
 - `image::ImageReader`, `image::Limits`, `guess_format`, `decode`, resize and RGBA conversion are direct API use. No source was copied.
 - Kitty APC framing follows the Kitty graphics protocol transmit action; iTerm2 uses OSC 1337 inline image framing; Sixel uses a DCS raster/palette payload. Existing code was conceptually retained and hardened; no external implementation was copied.
 

@@ -39,10 +39,10 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
-blake3 = "1.8.3"
+blake3 = "1.8.6"
 ratatui = { version = "0.30", default-features = false }
 ratzilla = "0.3.1"
-tachyonfx = { version = "0.25.0", default-features = false, features = ["std"] }
+tachyonfx = { version = "0.25.1", default-features = false, features = ["std"] }
 unicode-width = "0.2"
-base64 = "0.22"
+base64 = "0.23"
 ratcore = { path = "../ratcore" }

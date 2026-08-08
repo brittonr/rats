@@ -4,7 +4,7 @@
 
 Rats reviewed `mibes404/dioxus_tea` package `dioxus-tea` version `0.1.10` at revision `627f0b96f8a168f443c73f19bc0e92b8f8cb2bda`.
 
-- Its workspace requests Dioxus `0.7.0`; the reviewed `Cargo.lock` resolves Dioxus `0.7.9`, the same Dioxus release currently resolved by Rats.
+- Its workspace requests Dioxus `0.7.0`. The reviewed upstream `Cargo.lock` resolves Dioxus `0.7.9`; Rats now resolves Dioxus `0.7.10`.
 - Its package metadata declares `MIT OR Apache-2.0`. The repository `LICENSE` contains the MIT license and copyright notice `Copyright (c) 2025 Marcel Ibes`.
 - The reviewed upstream package tests and strict Clippy check passed.
 - Independently adapted ideas: an explicit read-only model handle, typed message dispatch, optional caller-owned context sharing, and ordinary Rust reducer tests.

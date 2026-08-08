@@ -55,7 +55,7 @@ The persistent-only Redb harness intentionally does not install an ambient watch
 
 The legacy `use_local_storage` convenience shape remains but delegates to the checked hook; callers requiring persistence evidence must consume status. `web-sys` is target-gated to `met-hooks` on `wasm32`. Native unit tests cover codec/status outcomes and simulated denied/quota/write failure, and the exact WASM package compiles. The focused `met-storage-runtime-fixture` now mounts this production hook in exact Chromium. Direct repeated evidence covers missing/clear state, valid preseed, explicit changed-value write, a second same-origin mounted document reading that write, and malformed-source preservation. Denied/security, quota, and unavailable-backend failures remain visibly simulated, and wrong-origin transfer remains untested; see the capability matrix and receipt below.
 
-Reviewed `amethystate-dioxus 0.7.0` compiles in the native private harness, but resolves Dioxus 0.7.10 beside the workspace's 0.7.9, its WASM storage type is Tauri-only, and its preload macro includes panic-based initialization. It is therefore not adopted into standalone Meteorite or the browser hook. Native/Tauri adoption remains a separate follow-up with an application error boundary.
+Reviewed `amethystate-dioxus 0.7.0` compiles in the native private harness and resolves Dioxus 0.7.10. Its WASM storage type is Tauri-only, and its preload macro includes panic-based initialization. It is therefore not adopted into standalone Meteorite or the browser hook. Native/Tauri adoption remains a separate follow-up with an application error boundary.
 
 ## External authority
 

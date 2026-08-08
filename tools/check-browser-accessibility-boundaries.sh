@@ -36,8 +36,8 @@ fi
 for marker in \
   'Chrome/149.0.7827.53' \
   '8c3cede7ddc26bd659d2d383b5610efbd2c7a16e' \
-  'dioxus 0.7.9' \
-  'tungstenite 0.28.0' \
+  'dioxus 0.7.10' \
+  'tungstenite 0.30.0' \
   'browser-accessibility-tree-runtime'; do
   if ! rg -q "$marker" "$ROOT/docs/browser-accessibility-runtime.md"; then
     echo "missing pinned browser accessibility source marker: $marker" >&2
