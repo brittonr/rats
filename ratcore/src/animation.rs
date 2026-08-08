@@ -1815,6 +1815,10 @@ fn blake3_hash(material: &str) -> String {
     blake3::hash(material.as_bytes()).to_hex().to_string()
 }
 
+#[path = "animation/composition.rs"]
+mod composition;
+pub use composition::*;
+
 #[cfg(test)]
 #[path = "animation/tests.rs"]
 mod tests;

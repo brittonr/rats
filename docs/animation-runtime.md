@@ -51,6 +51,8 @@ New lifecycle code must use `AnimationClip`, `AnimationPlayer`, and `reduce_anim
 
 Renderer adapters still own clocks, frame requests, visual effects, cleanup, and final scheduling.
 
+Finite sequence, parallel, and stagger plans build on this player contract. See `docs/animation-composition.md`.
+
 ## Evidence
 
 Focused Ratcore evidence covers:
