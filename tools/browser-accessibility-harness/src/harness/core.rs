@@ -168,6 +168,7 @@ fn run() -> Result<(), String> {
             "headless_mode": "new",
         },
         "fixtures": capture.fixtures,
+        "mounted_tabs": capture.mounted_tabs,
         "capability_status": {
             "matrix_hash": matrix_hash,
             "required_direct_facts": "pass",
@@ -185,7 +186,8 @@ fn run() -> Result<(), String> {
             "not screen-reader usability or assistive action delivery",
             "not WCAG conformance or accessibility certification",
             "not native, AccessKit, cross-browser, cross-platform, speech, or braille evidence",
-            "browser focus observation is not physical keyboard focus proof"
+            "browser focus observation is not physical keyboard focus proof",
+            "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior"
         ]
     });
     let canonical = serde_json::to_vec(&body).map_err(|_| "receipt.encode-failed".to_string())?;

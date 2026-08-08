@@ -1,0 +1,32 @@
+{
+  "artifact_hash": "26fdc6adad837d682ae7e8395ba972156698952768114f060814b82fb0e3d81b",
+  "body": {
+    "adapter": "met-showcase.browser-effects.v1",
+    "browser_product": "Chrome/149.0.7827.53",
+    "console_runtime": "pass",
+    "facts": {
+      "canvas_2d": "painted",
+      "capability_denial": "visible",
+      "cleanup": "pass",
+      "context_loss_event": "quiescent-fallback-fresh-remount",
+      "fixture_count": 39,
+      "fixture_identity_join": "pass",
+      "gpu_visual_grade": "runtime-no-visual-parity",
+      "reduced_motion": "quiescent",
+      "remount": "pass",
+      "runtime_grade": "mounted-dom-css-representative",
+      "shared_projection": "raster-material-interactive",
+      "unsupported_rows": 39,
+      "webgl_setup": "compiled-linked-cleared"
+    },
+    "protocol_version": "1.3",
+    "scenario": "vault",
+    "schema": "rats.browser-effects-harness-result.v1"
+  },
+  "limitations": [
+    "mounted Canvas 2D and software-WebGL setup/context lifecycle only",
+    "context loss/restore is a synthetic browser event lifecycle test, not a driver-induced fault",
+    "GPU visual parity with upstream remains unproven",
+    "not all ports, browsers, GPUs, platforms, accessibility tools, hardware input, release, or downstream support"
+  ]
+}

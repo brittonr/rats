@@ -66,13 +66,11 @@ fn adapter_tabs_row(owner: &str) -> super::model::HeadlessComponentInventoryRow 
     super::model::HeadlessComponentInventoryRow {
         component_id: "headless.tabs.v1".to_string(),
         owner: owner.to_string(),
-        classification: super::model::HeadlessComponentClassification::Candidate
+        classification: super::model::HeadlessComponentClassification::Conforming
             .as_str()
             .to_string(),
         reason: None,
-        next_action: Some(
-            "promote after maintained physical-focus runtime evidence is checked".to_string(),
-        ),
+        next_action: None,
         capabilities: adapter_capabilities(owner),
     }
 }
@@ -80,31 +78,20 @@ fn adapter_tabs_row(owner: &str) -> super::model::HeadlessComponentInventoryRow 
 fn adapter_capabilities(owner: &str) -> Vec<super::model::HeadlessCapabilityEntry> {
     super::model::HeadlessComponentCapability::all()
         .into_iter()
-        .map(|capability| adapter_capability(owner, capability))
+        .map(|capability| super::model::HeadlessCapabilityEntry {
+            capability,
+            support: super::model::HeadlessCapabilitySupport::Direct,
+            evidence: Some(
+                if capability == super::model::HeadlessComponentCapability::Focus {
+                    format!("mounted-tabs.{owner}.v1")
+                } else {
+                    format!("headless-tabs.{owner}.v1")
+                },
+            ),
+            reason: None,
+            next_action: None,
+        })
         .collect()
-}
-
-fn adapter_capability(
-    owner: &str,
-    capability: super::model::HeadlessComponentCapability,
-) -> super::model::HeadlessCapabilityEntry {
-    let is_runtime_focus = capability == super::model::HeadlessComponentCapability::Focus;
-    super::model::HeadlessCapabilityEntry {
-        capability,
-        support: if is_runtime_focus {
-            super::model::HeadlessCapabilitySupport::Partial
-        } else {
-            super::model::HeadlessCapabilitySupport::Direct
-        },
-        evidence: Some(format!("headless-tabs.{owner}.v1")),
-        reason: is_runtime_focus.then(|| {
-            "semantic focus agrees; maintained physical-focus runtime evidence is absent"
-                .to_string()
-        }),
-        next_action: is_runtime_focus.then(|| {
-            "add maintained browser or terminal physical-focus integration evidence".to_string()
-        }),
-    }
 }
 
 #[derive(Debug, Clone, Copy)]

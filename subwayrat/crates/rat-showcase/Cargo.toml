@@ -10,6 +10,7 @@ name = "rat-showcase"
 path = "src/main.rs"
 
 [dependencies]
+blake3 = { workspace = true }
 ratatui = { workspace = true, features = ["crossterm"] }
 tachyonfx = { workspace = true }
 crossterm = "0.28"

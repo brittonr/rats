@@ -1,0 +1,12 @@
+{
+  "depends_on": [
+    "codify-downstream-application-authority-boundaries",
+    "define-animation-renderer-parity",
+    "evaluate-cross-renderer-scene-intents",
+    "extend-adaptive-theme-semantics",
+    "generalize-renderer-target-policy",
+    "isolate-reusable-host-effects",
+    "make-reusable-input-backend-neutral",
+    "shared-showcase-fixtures"
+  ]
+}

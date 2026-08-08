@@ -1,5 +1,5 @@
 {
-  "artifact_hash": "d7669863a1514bcc6f377569cd03ed3262f793d8b45e72befec85081ca95b2aa",
+  "artifact_hash": "d402f80d72713e54d41b312f4d62e34a4d53540565bc3333162eb18dd486c0e2",
   "body": {
     "adapter": "met-widgets.project_dom_semantics",
     "browser": {
@@ -269,8 +269,28 @@
       "not screen-reader usability or assistive action delivery",
       "not WCAG conformance or accessibility certification",
       "not native, AccessKit, cross-browser, cross-platform, speech, or braille evidence",
-      "browser focus observation is not physical keyboard focus proof"
+      "browser focus observation is not physical keyboard focus proof",
+      "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior"
     ],
+    "mounted_tabs": {
+      "adapter": "meteorite-tabs-adapter.v1",
+      "cleanup": "pass",
+      "delivery": "browser-automation",
+      "disabled_hidden_skip": "pass",
+      "final_generation": 5,
+      "focus_observation": "dom-active-element",
+      "focused": "tab.history",
+      "initial_generation": 1,
+      "manual_selection_preserved": "pass",
+      "rejected_input_preserved": "pass",
+      "remount": "pass",
+      "scenario": "tabs.horizontal-manual.v1",
+      "schema": "rats.mounted-tabs.browser.v1",
+      "selected": "tab.history",
+      "semantic_hash": "61b6bdda2abc8561c32f3ec5853a8d75265e18516268f79fd5ff582356c1eec9",
+      "target": "meteorite.chromium-linux",
+      "transition_order": "focus-proposal-commit"
+    },
     "renderer_target": "meteorite.web.dom",
     "schema": "meteorite-browser-accessibility-runtime-v1"
   }

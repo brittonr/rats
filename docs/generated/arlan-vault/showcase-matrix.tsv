@@ -1,0 +1,118 @@
+fixture_id	slug	batch	target	adapter	status	evidence_grade	divergence	next_action
+vault.ai-lights	ai-lights	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.ai-lights	ai-lights	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.ai-lights	ai-lights	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.amo	amo	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.amo	amo	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.amo	amo	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.artefakt-ascii	artefakt-ascii	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.artefakt-ascii	artefakt-ascii	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.artefakt-ascii	artefakt-ascii	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.badge-trail	badge-trail	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.badge-trail	badge-trail	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.badge-trail	badge-trail	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.blur-glow	blur-glow	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.blur-glow	blur-glow	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.blur-glow	blur-glow	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.blur-reveal	blur-reveal	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.blur-reveal	blur-reveal	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.blur-reveal	blur-reveal	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.chroma-glow	chroma-glow	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.chroma-glow	chroma-glow	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.chroma-glow	chroma-glow	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.chrome	chrome	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.chrome	chrome	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.chrome	chrome	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.color-depth	color-depth	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.color-depth	color-depth	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.color-depth	color-depth	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.cursors	cursors	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.cursors	cursors	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.cursors	cursors	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.datamosh	datamosh	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.datamosh	datamosh	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.datamosh	datamosh	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.design-tiles	design-tiles	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.design-tiles	design-tiles	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.design-tiles	design-tiles	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.dia-gradient	dia-gradient	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.dia-gradient	dia-gradient	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.dia-gradient	dia-gradient	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.dot-cut	dot-cut	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.dot-cut	dot-cut	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.dot-cut	dot-cut	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.emboss	emboss	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.emboss	emboss	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.emboss	emboss	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.fade-motion	fade-motion	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.fade-motion	fade-motion	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.fade-motion	fade-motion	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.folder-embroidery	folder-embroidery	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.folder-embroidery	folder-embroidery	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.folder-embroidery	folder-embroidery	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.ghosty-reveal	ghosty-reveal	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.ghosty-reveal	ghosty-reveal	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.ghosty-reveal	ghosty-reveal	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.glitch-word	glitch-word	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.glitch-word	glitch-word	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.glitch-word	glitch-word	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.gold-scar	gold-scar	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.gold-scar	gold-scar	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.gold-scar	gold-scar	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.humandelta-tilefield	humandelta-tilefield	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.humandelta-tilefield	humandelta-tilefield	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.humandelta-tilefield	humandelta-tilefield	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.image-galaxy	image-galaxy	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.image-galaxy	image-galaxy	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.image-galaxy	image-galaxy	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.image-sphere	image-sphere	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.image-sphere	image-sphere	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.image-sphere	image-sphere	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.jackandai-pixelize	jackandai-pixelize	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.jackandai-pixelize	jackandai-pixelize	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.jackandai-pixelize	jackandai-pixelize	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.kinetic-typography	kinetic-typography	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.kinetic-typography	kinetic-typography	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.kinetic-typography	kinetic-typography	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.lego-reveal	lego-reveal	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.lego-reveal	lego-reveal	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.lego-reveal	lego-reveal	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.liquid-ui	liquid-ui	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.liquid-ui	liquid-ui	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.liquid-ui	liquid-ui	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.midjourney	midjourney	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.midjourney	midjourney	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.midjourney	midjourney	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.minecraft-fire	minecraft-fire	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.minecraft-fire	minecraft-fire	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.minecraft-fire	minecraft-fire	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.pixel-brushes	pixel-brushes	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.pixel-brushes	pixel-brushes	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.pixel-brushes	pixel-brushes	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.pixel-scan	pixel-scan	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.pixel-scan	pixel-scan	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.pixel-scan	pixel-scan	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.ransom-note	ransom-note	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.ransom-note	ransom-note	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.ransom-note	ransom-note	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.sandbox	sandbox	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.sandbox	sandbox	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.sandbox	sandbox	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.siri-wave	siri-wave	material-effects	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.siri-wave	siri-wave	material-effects	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.siri-wave	siri-wave	material-effects	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.squircle	squircle	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.squircle	squircle	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.squircle	squircle	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.text-reveal	text-reveal	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.text-reveal	text-reveal	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.text-reveal	text-reveal	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.typer	typer	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.typer	typer	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.typer	typer	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.vector-editor	vector-editor	interactive-components	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.vector-editor	vector-editor	interactive-components	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.vector-editor	vector-editor	interactive-components	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt
+vault.word-stickers	word-stickers	raster-fields	native-terminal	subwayrat	unsupported	semantic-only	defining cell adapter and terminal receipt pending	capture exact terminal adapter receipt
+vault.word-stickers	word-stickers	raster-fields	ratzilla-browser	rat-ratzilla-buffer	unsupported	semantic-only	same Ratatui buffer projection; not an independent graphics adapter	capture exact delivery/input receipt
+vault.word-stickers	word-stickers	raster-fields	meteorite-browser	meteorite	semantic-only	semantic-only	DOM/CSS/SVG/Canvas/WebGL runtime adapter pending	capture exact mounted runtime receipt

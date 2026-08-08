@@ -15,5 +15,9 @@ ratcore = { workspace = true }
 default = []
 web = ["dioxus-primitives/web"]
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.121"
+web-sys = { version = "=0.3.98", features = ["Document", "Element", "HtmlElement", "Window"] }
+
 [dev-dependencies]
 serde_json = { workspace = true }

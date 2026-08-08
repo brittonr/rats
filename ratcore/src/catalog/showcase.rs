@@ -29,7 +29,10 @@ const KNOWLEDGE_CONTROL_SEARCH_LABEL: &str = "Search knowledge graph";
 const KNOWLEDGE_CONTROL_CAPTURE: &str = "capture";
 const KNOWLEDGE_CONTROL_CAPTURE_LABEL: &str = "Capture to Inbox";
 
-pub use data::{built_in_fixture_parity_rows, built_in_fixtures};
+pub use data::{
+    built_in_arlan_vault_fixtures, built_in_arlan_vault_parity_rows, built_in_fixture_parity_rows,
+    built_in_fixtures,
+};
 
 const STATUS_SHARED: &str = "shared";
 const STATUS_TUI_ONLY: &str = "tui-only";

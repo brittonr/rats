@@ -3265,6 +3265,8 @@ dependencies = [
  "met-core",
  "ratcore",
  "serde_json",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -4305,6 +4307,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rat-glyph"
+version = "0.1.0"
+dependencies = [
+ "base64",
+]
+
+[[package]]
 name = "rat-image"
 version = "0.1.0"
 dependencies = [
@@ -4413,6 +4422,7 @@ dependencies = [
 name = "rat-showcase"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "crossterm 0.28.1",
  "rat-agenda",
  "rat-backlinks",

@@ -125,9 +125,15 @@ mod catalog_core;
 mod surface_core;
 #[path = "workspace_shell/core.rs"]
 mod terminalkit;
+#[path = "vault/core.rs"]
+mod vault_core;
 /// Showcase fixture validation and renderer coverage models.
 pub mod showcase_fixtures {
     pub use crate::catalog_core::*;
+}
+/// Renderer-neutral Arlan Vault port catalog and ownership contracts.
+pub mod arlan_vault {
+    pub use crate::vault_core::*;
 }
 #[path = "manual/core.rs"]
 mod manual_core;

@@ -1,0 +1,697 @@
+{
+   "detail_count" : 16,
+   "entries" : [
+      {
+         "canvas" : "ailights",
+         "extracted_source_files" : [
+            "ai-lights/mask.ts",
+            "ai-lights/use-ai-lights.ts",
+            "ai-lights/RimGlow.tsx",
+            "ai-lights/variants.tsx",
+            "ai-lights/AiLightsCard.tsx"
+         ],
+         "kind" : "canvas",
+         "slug" : "ai-lights",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "amo",
+         "date" : "Jun 23, 2026",
+         "description" : [
+            "On [amo](https://amo.co) a small pill button reveals a short video when you hover it, where the word puffs up into glossy 3D letters. The puffy part is only a video, so the button just plays it on hover and resets on leave, which means you can generate your own clip with any AI video model and drop it in."
+         ],
+         "extracted_source_files" : [
+            "hover-video/HoverVideoButton.tsx",
+            "app/lib/video-sources.ts"
+         ],
+         "liked" : "A small pill button that reveals a short video on hover, where the word puffs up into glossy 3D letters.",
+         "playground" : "amo",
+         "poster" : "/vault/amo.webp",
+         "slug" : "amo",
+         "source" : "https://amo.co",
+         "source_url" : "https://arlan.me/vault/amo",
+         "tags" : [
+            "Video",
+            "Hover",
+            "Microinteraction"
+         ],
+         "title" : "Amo hover button",
+         "video" : "/vault/amo"
+      },
+      {
+         "canvas" : "asciiword",
+         "extracted_source_files" : [
+            "ascii-wordmark/shaders.ts",
+            "ascii-wordmark/atlas.ts",
+            "ascii-wordmark/word-points.ts",
+            "ascii-wordmark/renderer.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "artefakt-ascii",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "badgetrail",
+         "extracted_source_files" : [
+            "badge-trail/badges.ts",
+            "badge-trail/BadgeTrailCard.tsx"
+         ],
+         "kind" : "canvas",
+         "slug" : "badge-trail",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "blurglow",
+         "extracted_source_files" : [
+            "blur-glow/params.ts",
+            "blur-glow/text-mask.ts",
+            "blur-glow/shaders.ts",
+            "blur-glow/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "blur-glow",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "blurreveal",
+         "extracted_source_files" : [
+            "blur-reveal/panels.ts",
+            "blur-reveal/text-texture.ts",
+            "blur-reveal/reveal-shader.ts",
+            "blur-reveal/gl.ts",
+            "blur-reveal/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "blur-reveal",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 14, 2026",
+         "description" : [
+            "I wanted light that blooms out soft and pulls the colors apart at the edges.",
+            "The word gets blurred at a few sizes and added back together, so it glows for real. Then it splits into a warm copy and a cool copy that drift a little the opposite way, and that gap is the rainbow edge. Move over it and the split leans toward your cursor. Type your own word and pick the two colors below."
+         ],
+         "extracted_source_files" : [
+            "chroma/params.ts",
+            "chroma/text-mask.ts",
+            "chroma/shaders.ts",
+            "chroma/engine.ts",
+            "chroma/playground.tsx"
+         ],
+         "liked" : "A word that glows in the dark and splits into warm and cool colors on the edges, like a lens that can not quite focus the light. Built it live in WebGL.",
+         "playground" : "chroma-glow",
+         "poster" : "/vault/emboss-plaster.webp",
+         "preview" : "chroma-glow",
+         "slug" : "chroma-glow",
+         "source_url" : "https://arlan.me/vault/chroma-glow",
+         "tags" : [
+            "WebGL",
+            "Glow",
+            "Bloom"
+         ],
+         "title" : "Chromatic glow"
+      },
+      {
+         "canvas" : "chrome",
+         "extracted_source_files" : [
+            "chrome/params.ts",
+            "chrome/text-mask.ts",
+            "chrome/shaders.ts",
+            "chrome/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "chrome",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 2, 2026",
+         "description" : [
+            "Buttons that feel like real objects, glossy glass or brushed metal or a soft cushion. They look expensive and slow to make. They are neither.",
+            "The depth is just layers stacked on one button: a gradient body, inset shadows for the bevel and glow, a brighter layer that fades in on hover, and a soft bar of light along the top. Below is one button built ten different ways, by technique, not by color. Switch and grab the CSS you want."
+         ],
+         "extracted_source_files" : [
+            "color-depth/standalone/color-depth.css",
+            "color-depth/standalone/color-depth.html",
+            "color-depth/standalone/color-depth.js",
+            "color-depth/standalone/SKILL.md"
+         ],
+         "liked" : "The buttons that look like real objects: glossy glass, brushed metal, soft cushions. All of it is just gradients and inset shadows stacked in layers.",
+         "playground" : "color-depth",
+         "poster" : "/vault/color-depth.svg",
+         "preview" : "color-depth",
+         "slug" : "color-depth",
+         "source_url" : "https://arlan.me/vault/color-depth",
+         "tags" : [
+            "CSS",
+            "Skeuomorphism",
+            "Buttons"
+         ],
+         "title" : "The art of color depth"
+      },
+      {
+         "canvas" : "cursors",
+         "extracted_source_files" : [
+            "cursors/FrostedWord.tsx",
+            "cursors/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "cursors",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "datamosh",
+         "extracted_source_files" : [
+            "datamosh/engine.ts",
+            "datamosh/DatamoshCard.tsx"
+         ],
+         "kind" : "canvas",
+         "slug" : "datamosh",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "designtiles",
+         "extracted_source_files" : [
+            "design-tiles/palette.ts",
+            "design-tiles/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "design-tiles",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Dia Browser",
+         "date" : "Jun 26, 2026",
+         "description" : [
+            "Dia Browser has a soft glow at the bottom of the screen. A row of blurry colour bars, short on the sides and tall in the middle, going from dark up through blue, white, yellow, red and pink, then fading out at the top. It grows up from the floor when the page loads.",
+            "It is simpler than it looks. Just a few tall rectangles in one small SVG, all painted with the same rainbow and blurred a lot so they melt together. It starts flat at the bottom and scales up to full height, so it looks like it rises from the floor. Below you can change the bars, the blur, the curve and the colours."
+         ],
+         "extracted_source_files" : [
+            "dia-gradient/standalone/DiaGradient.tsx",
+            "dia-gradient/standalone/PeakedGradient.tsx",
+            "dia-gradient/standalone/DodgeGradient.tsx"
+         ],
+         "liked" : "The soft rainbow glow that rises from the bottom of the screen: blurred columns of colour, tallest in the middle, fading to nothing at the top.",
+         "playground" : "dia",
+         "poster" : "/vault/dia.webp",
+         "slug" : "dia-gradient",
+         "source" : "https://www.diabrowser.com",
+         "source_url" : "https://arlan.me/vault/dia-gradient",
+         "tags" : [
+            "SVG",
+            "Gradient",
+            "Reveal"
+         ],
+         "title" : "Dia Browser's gradient",
+         "video" : "/vault/dia"
+      },
+      {
+         "canvas" : "dotcut",
+         "extracted_source_files" : [
+            "dotcut/scenes.ts",
+            "dotcut/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "dot-cut",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 13, 2026",
+         "description" : [
+            "Really liked the emboss effect people do, so I replicated it in web.",
+            "Type your own word or drop an SVG, then play with the depth, the light, and the surface until it feels right. The presets are good places to start."
+         ],
+         "extracted_source_files" : [
+            "emboss/params.ts",
+            "emboss/content-mask.ts",
+            "emboss/pg-shader.ts",
+            "emboss/pg-engine.ts",
+            "emboss/playground.tsx"
+         ],
+         "liked" : "A word pushed into real plaster, with the light catching the edges. Made it live in WebGL so you can press your own.",
+         "playground" : "emboss",
+         "poster" : "/vault/emboss-plaster.webp",
+         "preview" : "emboss",
+         "slug" : "emboss",
+         "source_url" : "https://arlan.me/vault/emboss",
+         "tags" : [
+            "WebGL",
+            "Emboss",
+            "Texture"
+         ],
+         "title" : "Realistic emboss"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 28, 2026",
+         "description" : [
+            "Thought this was a blur. It's two hundred copies of the word stacked almost invisibly, and the fade is just where a lot of them piled up.",
+            "Did it the dumb way first, two hundred draws a frame, and it choked exactly when you moved your cursor. Now every pixel just walks back up the trail and counts."
+         ],
+         "extracted_source_files" : [
+            "smear/shaders.ts",
+            "smear/text-mask.ts",
+            "smear/engine.ts",
+            "smear/SmearCard.tsx"
+         ],
+         "liked" : "A word that trails off into light. Nothing is blurred: it is a couple of hundred overlapping copies of the word, each one a step lower and almost invisible, and the fade is just how many of them piled up.",
+         "playground" : "smear",
+         "poster" : "/vault/color-depth.svg",
+         "preview" : "smear",
+         "slug" : "fade-motion",
+         "source_url" : "https://arlan.me/vault/fade-motion",
+         "tags" : [
+            "WebGL",
+            "Type",
+            "Trail"
+         ],
+         "title" : "Fade motion"
+      },
+      {
+         "canvas" : "folderembroidery",
+         "extracted_source_files" : [
+            "folder-embroidery/patches.ts",
+            "folder-embroidery/scene.ts",
+            "folder-embroidery/shaders.ts",
+            "folder-embroidery/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "folder-embroidery",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Personal",
+         "date" : "Jun 29, 2026",
+         "description" : [
+            "I love it when photos do not just fade in. The good ones bleed in through a soft, cloudy edge, like the image is forming out of fog. It looks expensive and hard to build. It is neither.",
+            "The whole trick is a mask. A tall, feathered gradient is laid over the image, several times taller than the box, and you slide it across with `mask-position`. Because the edge of the mask is soft and a little cloudy, the image appears through a feathered front instead of a hard line. That is the ghost.",
+            "Below is the real thing on live images, with controls for how soft the bleed is, which way it travels, the duration and the easing. You can grab the component and the mask and drop them into anything."
+         ],
+         "extracted_source_files" : [
+            "ghosty-reveal/standalone/GhostReveal.tsx"
+         ],
+         "liked" : "A soft, feathered way to bring photos in: an image bleeds into view through a cloudy gradient mask, like it is forming out of fog.",
+         "playground" : "ghosty-reveal",
+         "poster" : "/vault/ghosty-reveal.svg",
+         "preview" : "ghosty-reveal",
+         "slug" : "ghosty-reveal",
+         "source_url" : "https://arlan.me/vault/ghosty-reveal",
+         "tags" : [
+            "CSS",
+            "Mask",
+            "Reveal"
+         ],
+         "title" : "Ghosty reveal"
+      },
+      {
+         "canvas" : "glitchword",
+         "extracted_source_files" : [
+            "glitch-word/engine.ts",
+            "glitch-word/GlitchWordCard.tsx"
+         ],
+         "kind" : "canvas",
+         "slug" : "glitch-word",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "goldscar",
+         "extracted_source_files" : [
+            "gold-scar/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "gold-scar",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "tilefield",
+         "extracted_source_files" : [
+            "tile-field/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "humandelta-tilefield",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "imagegalaxy",
+         "extracted_source_files" : [
+            "image-galaxy/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "image-galaxy",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "imagesphere",
+         "extracted_source_files" : [
+            "image-sphere/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "image-sphere",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "canvas" : "pixelfield",
+         "extracted_source_files" : [
+            "pixel-field/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "jackandai-pixelize",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 25, 2026",
+         "description" : [
+            "A letter is cut into a grid of tiles, and each tile slips on its own wave, so the whole letter ripples like water."
+         ],
+         "extracted_source_files" : [
+            "kinetic-a/engine.ts",
+            "kinetic-a/KineticACard.tsx"
+         ],
+         "liked" : "A single letter cut into a grid of tiles, each one slipping on its own little wave, so the whole letter ripples like cloth.",
+         "playground" : "kinetic-type",
+         "poster" : "/vault/color-depth.svg",
+         "preview" : "kinetic-type",
+         "slug" : "kinetic-typography",
+         "source_url" : "https://arlan.me/vault/kinetic-typography",
+         "tags" : [
+            "Canvas",
+            "Type",
+            "Warp"
+         ],
+         "title" : "Kinetic typography"
+      },
+      {
+         "canvas" : "lego",
+         "extracted_source_files" : [
+            "lego/shaders.ts",
+            "lego/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "lego-reveal",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 27, 2026",
+         "description" : [
+            "I love UI where two cards fuse and the corner between them bends inward, like they were poured together, so I built a tiny engine that just makes it from code instead of drawing it by hand. Drag the cards below to watch the join re-flow, and turn one knob to go from crisp joints all the way to soft gooey blobs."
+         ],
+         "extracted_source_files" : [
+            "liquid/sdf.ts",
+            "liquid/marching-squares.ts",
+            "liquid/engine.ts",
+            "liquid/LiquidGroup.tsx",
+            "liquid/LiquidCard.tsx",
+            "liquid/scenes.tsx",
+            "liquid/playground.tsx"
+         ],
+         "liked" : "Cards that do not just stack. When two get close they fuse, and the corner where they meet curves inward, so they read as one soft surface instead of two boxes.",
+         "playground" : "liquid",
+         "poster" : "/vault/color-depth.svg",
+         "preview" : "liquid",
+         "slug" : "liquid-ui",
+         "source_url" : "https://arlan.me/vault/liquid-ui",
+         "tags" : [
+            "SVG",
+            "SDF",
+            "Morph"
+         ],
+         "title" : "Liquid UI"
+      },
+      {
+         "company" : "Midjourney Medical",
+         "date" : "Jun 19, 2026",
+         "description" : [
+            "This is the [Midjourney Medical](https://www.midjourney.com) page. When it loads, a bunch of letters spin around and slowly form the Midjourney name. The cool part is that it's not a video or an image. It's all real text that the code moves around live.",
+            "It all runs on one canvas. Each letter is drawn once and saved, then reused thousands of times, so it stays fast. Every frame the code takes text from a list of prompts and spins each letter around the center. The letters in the middle spin fast and the ones on the edges barely move, so it looks like a whirlpool. When a letter reaches the logo, it slowly turns into the right letter of the name.",
+            "After the text is drawn, they add an old TV effect on top. The screen bends a little, the colors split at the edges, there are soft scanlines, the corners get darker, and everything gets a warm tone."
+         ],
+         "extracted_source_files" : [
+            "swirl/playground.tsx",
+            "swirl/experiments.tsx",
+            "swirl/controls.tsx",
+            "swirl/use-swirl-stage.ts",
+            "swirl/renderer.ts",
+            "swirl/glyph-atlas.ts",
+            "swirl/vortex-field.ts",
+            "swirl/trail-field.ts",
+            "swirl/crt-pass.ts",
+            "swirl/block-font.ts",
+            "swirl/figlet-fonts.ts",
+            "swirl/resolver.ts",
+            "swirl/color.ts",
+            "swirl/default-text.ts",
+            "swirl/experiment-stage.tsx"
+         ],
+         "liked" : "A swirl of letters that slowly spins into the logo. It's all real text, moved around by code.",
+         "playground" : "swirl",
+         "poster" : "/vault/midjourney.webp",
+         "slug" : "midjourney",
+         "source" : "https://www.midjourney.com/medical",
+         "source_url" : "https://arlan.me/vault/midjourney",
+         "tags" : [
+            "WebGL2",
+            "ASCII",
+            "Shaders"
+         ],
+         "title" : "Midjourney Medical's ASCII",
+         "video" : "/vault/midjourney"
+      },
+      {
+         "canvas" : "firefield",
+         "extracted_source_files" : [
+            "fire-field/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "minecraft-fire",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Aug 2, 2026",
+         "description" : [
+            "A brush is a small shape stamped over and over along a path, and a handful of numbers turn the same code into a crisp line or a loose spray."
+         ],
+         "extracted_source_files" : [
+            "pixel-brush/brushes.ts",
+            "pixel-brush/engine.ts",
+            "pixel-brush/PixelBrushCard.tsx"
+         ],
+         "liked" : "Pixel brushes built from scratch. A brush is one small shape stamped along a path, and a few numbers decide how the mark comes out.",
+         "playground" : "pixel-brush",
+         "poster" : "/vault/color-depth.svg",
+         "preview" : "pixel-brush",
+         "slug" : "pixel-brushes",
+         "source_url" : "https://arlan.me/vault/pixel-brushes",
+         "tags" : [
+            "Canvas",
+            "Brush",
+            "Pixel"
+         ],
+         "title" : "Pixel brushes"
+      },
+      {
+         "canvas" : "pixelscan",
+         "extracted_source_files" : [
+            "pixel-scan/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "pixel-scan",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 16, 2026",
+         "description" : [
+            "I always liked the ransom-note look, where every letter is torn from a different magazine and taped down crooked. So I took a set of real cut-out letters and made it into something you can type with.",
+            "Each character picks a random paper scrap from the set, then gets a small random tilt, bounce and size so the line reads like it was assembled by hand, not typed. Type your own note below, tune how messy it is, and re-roll to shuffle the scraps."
+         ],
+         "extracted_source_files" : [
+            "ransom/manifest.ts",
+            "ransom/RansomLine.tsx",
+            "ransom/RansomNoteCard.tsx",
+            "ransom/playground.tsx"
+         ],
+         "liked" : "The kidnapper-note look: every letter torn from a different magazine and taped together, tilted and mismatched. Built from a set of real cut-out letters.",
+         "playground" : "ransom",
+         "poster" : "/vault/ransom-note.webp",
+         "preview" : "ransom",
+         "slug" : "ransom-note",
+         "source" : "https://resourceboy.com/",
+         "source_url" : "https://arlan.me/vault/ransom-note",
+         "tags" : [
+            "Type",
+            "Collage",
+            "Cutout"
+         ],
+         "title" : "Ransom note"
+      },
+      {
+         "company" : "Personal",
+         "date" : "Jun 28, 2026",
+         "description" : [
+            "Drop in an image or a video and it gets cut into four brightness bands. Each band is stamped with a tiny symbol, tinted with its own colour, so the picture is rebuilt out of little marks. It all runs on the GPU, so video plays through it live.",
+            "The symbols, the colours and where the bands split are yours to change. When it looks right you can save a still as a PNG or record the whole thing as a video.",
+            "It runs entirely in the browser, nothing gets uploaded, and you can grab the code below and drop the renderer into your own project."
+         ],
+         "extracted_source_files" : [
+            "sandbox/shaders.ts",
+            "sandbox/glyphs.ts",
+            "sandbox/standalone/SymbolsEffect.ts"
+         ],
+         "liked" : "A live halftone that cuts an image or video into brightness bands and stamps a tiny symbol on each one, tinted with its own colour.",
+         "playground" : "sandbox",
+         "poster" : "/vault/sandbox.svg",
+         "preview" : "sandbox",
+         "slug" : "sandbox",
+         "source_url" : "https://arlan.me/vault/sandbox",
+         "tags" : [
+            "WebGL",
+            "Halftone",
+            "Shaders"
+         ],
+         "title" : "Symbols effect"
+      },
+      {
+         "canvas" : "siriwave",
+         "extracted_source_files" : [
+            "siri-wave/shaders.ts",
+            "siri-wave/audio.ts",
+            "siri-wave/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "siri-wave",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 21, 2026",
+         "description" : [
+            "A normal rounded corner has a tiny kink where it meets the flat edge. You feel it before you can name it. Apple fixes this with a squircle, a corner that eases in smooth. Here is the real one on a live button you can play with."
+         ],
+         "extracted_source_files" : [
+            "squircle/superellipse.ts",
+            "squircle/tokens.ts",
+            "squircle/Squircle.tsx",
+            "squircle/parts.tsx",
+            "squircle/playground.tsx"
+         ],
+         "liked" : "The iOS squircle: Apple's corners are not a plain rounded rectangle. They flow into the edge instead of kinking, and the whole difference is one small piece of math.",
+         "playground" : "squircle",
+         "poster" : "/vault/color-depth.svg",
+         "preview" : "squircle",
+         "slug" : "squircle",
+         "source" : "https://www.figma.com/blog/desperately-seeking-squircles/",
+         "source_url" : "https://arlan.me/vault/squircle",
+         "tags" : [
+            "CSS",
+            "SVG",
+            "Squircle"
+         ],
+         "title" : "Apple's corners"
+      },
+      {
+         "canvas" : "textreveal",
+         "extracted_source_files" : [
+            "text-reveal/reveal-gl.ts",
+            "text-reveal/TextRevealCard.tsx"
+         ],
+         "kind" : "canvas",
+         "slug" : "text-reveal",
+         "source_url" : "https://arlan.me/vault"
+      },
+      {
+         "company" : "Study",
+         "date" : "Jul 7, 2026",
+         "description" : [
+            "Most headlines fade in. The nice ones type in. A wave runs across the line, and as it passes each letter the letter flickers through a few states, a solid pill, a highlight, an outlined pill, then lands on plain text. Letters next to each other in the same state merge into one long rounded bar.",
+            "Below you can type your own text and change the color, the speed, and which states are in the mix. The colors are three variables, so it drops onto any theme."
+         ],
+         "extracted_source_files" : [
+            "typer/standalone/typer.ts",
+            "typer/standalone/typer.css",
+            "typer/standalone/typer.html"
+         ],
+         "liked" : "Text that types itself in: each letter flickers through little filled and outlined pills before it lands on the plain word.",
+         "playground" : "typer",
+         "poster" : "/vault/typer.svg",
+         "preview" : "typer",
+         "slug" : "typer",
+         "source_url" : "https://arlan.me/vault/typer",
+         "tags" : [
+            "CSS",
+            "Text",
+            "Animation"
+         ],
+         "title" : "The typer"
+      },
+      {
+         "company" : "Figma",
+         "date" : "Jun 25, 2026",
+         "description" : [
+            "You know that Figma look everyone copies: the thin blue box around a thing, the little corner squares, the size tag under it, and the dots you grab to bend a shape. I wanted to see if I could build it for the web, so here it is.",
+            "It is two small parts. One draws the blue box and the size tag around anything. The other lets you grab the dots on a shape and drag them to change it, then gives you the new path back. It is pretty raw, just a fun little experiment, but it works and you can take it."
+         ],
+         "extracted_source_files" : [
+            "svg-editor/standalone/types.ts",
+            "svg-editor/standalone/parse.ts",
+            "svg-editor/standalone/FigmaFrame.tsx",
+            "svg-editor/standalone/VectorEditor.tsx"
+         ],
+         "liked" : "That \"selected layer\" look everyone copies: the blue box, the corner handles, the live W×H tag, and bezier points you can drag.",
+         "playground" : "svg-editor",
+         "poster" : "/vault/figma-frame.svg",
+         "preview" : "svg-editor",
+         "slug" : "vector-editor",
+         "source" : "https://figma.com",
+         "source_url" : "https://arlan.me/vault/vector-editor",
+         "tags" : [
+            "SVG",
+            "Bezier",
+            "Editor"
+         ],
+         "title" : "Figma vector editor"
+      },
+      {
+         "canvas" : "wordstickers",
+         "extracted_source_files" : [
+            "word-stickers/stickers.ts",
+            "word-stickers/sticker-render.ts",
+            "word-stickers/engine.ts"
+         ],
+         "kind" : "canvas",
+         "slug" : "word-stickers",
+         "source_url" : "https://arlan.me/vault"
+      }
+   ],
+   "entry_count" : 39,
+   "fetched_at" : "2026-08-07T02:22:02Z",
+   "license" : "MIT (as stated by upstream)",
+   "referenced_assets_not_vendored" : [
+      "https://arlan.me/vault/amo.mp4",
+      "https://arlan.me/vault/amo.webp",
+      "https://arlan.me/vault/color-depth.svg",
+      "https://arlan.me/vault/dia.webp",
+      "https://arlan.me/vault/emboss-grunge.webp",
+      "https://arlan.me/vault/emboss-plaster.webp",
+      "https://arlan.me/vault/embroidery-weave.webp",
+      "https://arlan.me/vault/figma-frame.svg",
+      "https://arlan.me/vault/fire/fire.ogg",
+      "https://arlan.me/vault/fire/fire_sheet.png",
+      "https://arlan.me/vault/fire/fizz.ogg",
+      "https://arlan.me/vault/fire/netterack.png",
+      "https://arlan.me/vault/ghosty-reveal.svg",
+      "https://arlan.me/vault/gold-scar/chest.mp3",
+      "https://arlan.me/vault/gold-scar/scar.glb",
+      "https://arlan.me/vault/midjourney.webp",
+      "https://arlan.me/vault/ransom-note.webp",
+      "https://arlan.me/vault/ransom/manifest.json",
+      "https://arlan.me/vault/sandbox.svg",
+      "https://arlan.me/vault/typer.svg"
+   ],
+   "schema_version" : 1,
+   "source" : "https://arlan.me/vault"
+}

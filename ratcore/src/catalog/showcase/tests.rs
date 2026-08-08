@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn arlan_vault_catalog_projects_all_visible_fixtures() {
+    let fixtures = built_in_arlan_vault_fixtures();
+    assert_eq!(fixtures.len(), 39);
+    assert!(fixtures.iter().all(|fixture| fixture.states.len() == 6));
+    assert!(fixtures.iter().all(|fixture| {
+        fixture
+            .states
+            .iter()
+            .any(|state| state.id.as_str() == "missing-resource")
+            && fixture
+                .states
+                .iter()
+                .any(|state| state.id.as_str() == "capability-denied")
+            && fixture
+                .states
+                .iter()
+                .any(|state| state.id.as_str() == "malformed-oversized")
+            && fixture
+                .states
+                .iter()
+                .any(|state| state.id.as_str() == "unsupported-renderer")
+    }));
+    assert!(validate_showcase_fixtures(&fixtures).is_valid());
+    let rows = built_in_arlan_vault_parity_rows();
+    assert_eq!(rows.len(), 39);
+    assert!(validate_fixture_parity_baseline(&rows, &fixtures).is_valid());
+}
+
+#[test]
 fn built_in_summary_contains_shared_rows_and_evidence() {
     let summary = built_in_fixture_parity_summary();
 

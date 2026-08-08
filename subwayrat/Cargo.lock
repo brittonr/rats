@@ -1169,6 +1169,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rat-glyph"
+version = "0.1.0"
+dependencies = [
+ "base64",
+]
+
+[[package]]
 name = "rat-image"
 version = "0.1.0"
 dependencies = [
@@ -1336,6 +1343,7 @@ name = "rat-tags"
 version = "0.1.0"
 dependencies = [
  "ratatui",
+ "ratcore",
 ]
 
 [[package]]

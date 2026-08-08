@@ -1,0 +1,8 @@
+{
+  "depends_on": [
+    "classify-arlan-vault-port-contracts",
+    "port-arlan-vault-raster-fields",
+    "port-arlan-vault-material-effects",
+    "port-arlan-vault-interactive-components"
+  ]
+}

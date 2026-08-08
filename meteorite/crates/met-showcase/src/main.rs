@@ -79,6 +79,7 @@ use met_widgets::tabs::TabList;
 use met_widgets::tabs::TabTrigger;
 
 mod animation;
+mod arlan_vault;
 mod browser_effects;
 mod chrome;
 mod knowledge;
@@ -164,6 +165,7 @@ fn Showcase() -> Element {
             }
 
             RuntimeEvidencePanel {}
+            arlan_vault::Demo {}
             browser_effects::BrowserEffectsPilot {}
 
             SectionDivider { title: "Buttons" }

@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
 use met_widgets::BrowserAccessibilityFixture;
+use met_widgets::BrowserMountedTabsFixture;
 
 fn main() {
     dioxus::launch(app);
@@ -15,5 +16,6 @@ fn app() -> Element {
         }
         output { "data-portability-status": "true", if activated() { "activated" } else { "idle" } }
         BrowserAccessibilityFixture {}
+        BrowserMountedTabsFixture {}
     }
 }

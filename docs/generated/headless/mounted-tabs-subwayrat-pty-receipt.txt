@@ -1,0 +1,15 @@
+schema=rats.mounted-tabs.v1
+scenario=tabs.horizontal-manual.v1
+target=subwayrat.linux-pty
+adapter=subway-tabs-adapter.v1
+delivery=crossterm-pty
+initial_generation=1
+final_generation=3
+selected=tab.details
+focused=tab.details
+transitions=frame-rendered,focus-changed,frame-rendered,selection-proposed,selection-committed,frame-rendered,cleaned
+semantic_hash=e2b5bfdd3a28eecbe629cf2c2c3b8963b7c9a36bf98d234fad14ea58d803ff58
+focus_observation=ratatui-focused-frame
+diagnostics=none
+cleanup=pass
+body_hash=1cb588769e7231edb3b6bc530fd3dc5c84c745f5da04872f2ca6485d242faa84

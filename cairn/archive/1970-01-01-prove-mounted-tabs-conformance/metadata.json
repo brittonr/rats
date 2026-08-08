@@ -1,0 +1,10 @@
+{
+  "depends_on": [
+    "add-meteorite-browser-accessibility-runtime-evidence",
+    "adopt-typed-application-runtime",
+    "define-rats-host-portability-boundaries",
+    "generalize-renderer-target-policy",
+    "make-reusable-input-backend-neutral",
+    "standardize-headless-component-contracts"
+  ]
+}

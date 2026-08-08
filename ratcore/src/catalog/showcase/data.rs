@@ -3,7 +3,7 @@ use super::*;
 /// Builds the built-in showcase fixtures used by parity showcase surfaces.
 #[must_use]
 pub fn built_in_fixtures() -> Vec<ShowcaseFixture> {
-    vec![
+    let mut fixtures = vec![
         shared_fixture(SharedFixtureSpec {
             id: FIXTURE_DIALOG_BASIC,
             family: FAMILY_DIALOG,
@@ -53,13 +53,100 @@ pub fn built_in_fixtures() -> Vec<ShowcaseFixture> {
             family: FAMILY_THEME,
             title: "Theme tokens",
         }),
-    ]
+    ];
+    fixtures.extend(built_in_arlan_vault_fixtures());
+    fixtures
+}
+
+/// Builds the 39 Vault fixtures for renderer-owned showcase sections.
+#[must_use]
+pub fn built_in_arlan_vault_fixtures() -> Vec<ShowcaseFixture> {
+    crate::vault_core::catalog()
+        .iter()
+        .map(|port| {
+            ShowcaseFixture::new(port.id, "vault", port.slug)
+                .with_state(
+                    FixtureState::new("normal", "Defining behavior")
+                        .with_data(FixtureDatum::new("batch", format!("{:?}", port.batch)))
+                        .with_data(FixtureDatum::new("evidence", "semantic-only"))
+                        .with_data(FixtureDatum::new("visibility", "visible")),
+                )
+                .with_state(
+                    FixtureState::new("reduced-motion", "Static or snapped state")
+                        .with_data(FixtureDatum::new("scheduling", "quiescent"))
+                        .with_data(FixtureDatum::new("visibility", "visible")),
+                )
+                .with_state(
+                    FixtureState::new("missing-resource", "Missing resource fallback")
+                        .with_data(FixtureDatum::new("diagnostic", "resource-unavailable"))
+                        .with_data(FixtureDatum::new("fallback", "static-or-description")),
+                )
+                .with_state(
+                    FixtureState::new("capability-denied", "Capability denied")
+                        .with_data(FixtureDatum::new("diagnostic", "capability-denied"))
+                        .with_data(FixtureDatum::new("effects", "none")),
+                )
+                .with_state(
+                    FixtureState::new("malformed-oversized", "Malformed or oversized request")
+                        .with_data(FixtureDatum::new("diagnostic", "request-rejected"))
+                        .with_data(FixtureDatum::new("previous-state", "preserved")),
+                )
+                .with_state(
+                    FixtureState::new("unsupported-renderer", "Visible unsupported renderer")
+                        .with_data(FixtureDatum::new("visibility", "visible"))
+                        .with_data(FixtureDatum::new(
+                            "next-action",
+                            "capture-exact-target-receipt",
+                        )),
+                )
+                .with_control(FixtureControl::new(
+                    "inspect",
+                    "Inspect Vault port contract",
+                ))
+                .with_control(FixtureControl::new("reduced-motion", "Use reduced motion"))
+                .with_control(FixtureControl::new(
+                    "capability",
+                    "Toggle renderer capability",
+                ))
+                .with_renderer(RendererSupport::unsupported(
+                    ShowcaseRenderer::Subwayrat,
+                    "defining adapter or exact terminal evidence is pending",
+                ))
+                .with_renderer(RendererSupport::unsupported(
+                    ShowcaseRenderer::Meteorite,
+                    "defining adapter or mounted browser evidence is pending",
+                ))
+        })
+        .collect()
+}
+
+/// Builds the visible, non-promoting parity rows for Vault fixtures.
+#[must_use]
+pub fn built_in_arlan_vault_parity_rows() -> Vec<FixtureParityRow> {
+    crate::vault_core::catalog()
+        .iter()
+        .map(|port| {
+            FixtureParityRow::new(
+                port.id,
+                "vault",
+                format!("docs/generated/arlan-vault/{}.md", port.slug),
+            )
+            .with_renderer(FixtureParityRenderer::unsupported(
+                ShowcaseRenderer::Subwayrat,
+                "semantic-only catalog row; terminal adapter evidence pending",
+            ))
+            .with_renderer(FixtureParityRenderer::unsupported(
+                ShowcaseRenderer::Meteorite,
+                "semantic-only catalog row; browser adapter evidence pending",
+            ))
+        })
+        .collect()
 }
 
 /// Builds the built-in fixture parity rows used by showcase surfaces.
 #[must_use]
 pub fn built_in_fixture_parity_rows() -> Vec<FixtureParityRow> {
-    vec![
+    let mut rows = vec![
         shared_parity_row(SharedParitySpec {
             id: FIXTURE_DIALOG_BASIC,
             family: FAMILY_DIALOG,
@@ -88,7 +175,9 @@ pub fn built_in_fixture_parity_rows() -> Vec<FixtureParityRow> {
             family: FAMILY_THEME,
             documentation_target: DOC_THEME_TOKENS,
         }),
-    ]
+    ];
+    rows.extend(built_in_arlan_vault_parity_rows());
+    rows
 }
 
 struct SharedFixtureSpec {

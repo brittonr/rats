@@ -1,0 +1,13 @@
+fixture	bytes_or_input	expected_result	claim
+support	ESC _ 25a1 ; s ESC \\ 	complete APC	frame emission only
+query-pua	cp=e000	complete APC	frame emission only
+query-invalid	 surrogate / > U+10FFFF	rejected InvalidCodepoint	no writer prefix
+register-glyf	cp=e000, payload=AAEC, fallback=[]	complete APC with base64 AAEC	frame emission only
+register-empty-fallback	fallback=""	rejected EmptyFallback	no writer prefix
+register-non-pua	cp=U+0041	rejected NonPrivateUseSlot	no writer prefix
+register-oversized	payload above profile	rejected OversizedInput	no writer prefix
+clear-slot	cp=e000	complete APC	frame emission only
+clear-all	no cp	complete APC	frame emission only
+malformed-apc	missing ESC \\ / wrong 25a1	terminal-side negative fixture	Rat Glyph does not parse terminal replies
+writer-short-interrupted	short writes and Interrupted	complete outcome	caller writer owns transport
+writer-failed	failure after N bytes	WriterFailed with exact prefix and may_be_partial	no rollback claim

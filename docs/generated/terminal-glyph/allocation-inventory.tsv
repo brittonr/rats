@@ -1,0 +1,9 @@
+coordinate	bound	allocation_timing	owner	checked_path
+encoded payload	max_payload_bytes	caller-owned before admission	application	payload length only
+base64 expansion	checked 4*ceil(payload/3)	preparation after admission	Rat Glyph	no allocation before budget check
+APC framing	max_prepared_bytes	complete frame preparation	Rat Glyph	frame length checked before Vec
+fallback text	4096 bytes	borrowed admission, copied into prepared registration	caller/Rat Glyph	empty and oversized rejected
+negotiation facts	finite supplied snapshot	no allocation	application	no environment/device probe
+writer acquisition	outside crate	never in checked path	application/Tile edge	caller supplies Write
+terminal output	exact prepared frame length	external write only	application writer	short-write loop and flush
+registered glyph capacity	max_registered_glyphs	application registry policy	application	writer does not persist registry

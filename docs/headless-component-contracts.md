@@ -71,7 +71,7 @@ The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
 | Meteorite/Subwayrat | input/completion | excluded for this change | Depends on editor/session contracts and is reviewed by later Cairns |
 | Both | modal/popover/menu | renderer-owned or candidate | Geometry, focus trapping, portals, and lifecycle remain adapter concerns |
 
-Ratcore's tabs row conforms for shared focus state and projection. The two renderer rows remain candidates because maintained physical-focus runtime evidence is absent; that capability is explicitly partial with a reason and next action. The checked receipts prove semantic focus agreement, not browser or terminal platform focus.
+Ratcore's tabs row conforms for shared focus state and projection. The Meteorite and Subwayrat rows now also conform for their exact admitted mounted targets: pinned Chromium DOM focus and a Linux PTY Crossterm/Ratatui focused frame. The original byte-identical adapter receipt remains semantic evidence only; the separate bounded mounted receipts close only those exact focus cells.
 
 Claims that a family is shared must name all required evidence roles. Unsupported claims, unknown families, duplicate rows, and adapter rows without evidence fail validation.
 
@@ -79,7 +79,7 @@ Claims that a family is shared must name all required evidence roles. Unsupporte
 
 The pilot is retained as a bounded shared tabs contract. It removes duplicated navigation, identity repair, caller-controlled selection, diagnostic, and semantic decisions from the two new adapters while preserving Dioxus composition and Ratatui styling/content ownership. It improves semantic parity by making both adapters consume the same named parts and emit byte-identical transition/semantic receipts.
 
-It does **not** authorize a universal component framework or a wholesale rewrite of existing primitives. Existing renderer-native tabs remain available where they provide stronger lifecycle or physical-focus behavior. Physical focus is still partial in the maintained adapter inventory, and no visual parity is claimed. Listbox/select authority reconciliation is the most plausible follow-up, but it requires a focused Cairn; overlays, menus, editors/completion, trees/tables, and date pickers keep their current explicit candidate, renderer-owned, divergent, or blocked classifications.
+It does **not** authorize a universal component framework or a wholesale rewrite of existing primitives. Existing renderer-native tabs remain available where they provide stronger lifecycle or focus behavior. Mounted focus is direct only for the exact pinned Chromium and Linux PTY tabs paths, and no visual, hardware-input, screen-reader, terminal-native-accessibility, or cross-platform parity is claimed. Listbox/select authority reconciliation is the most plausible follow-up, but it requires a focused Cairn; overlays, menus, editors/completion, trees/tables, and date pickers keep their current explicit candidate, renderer-owned, divergent, or blocked classifications.
 
 ## Source audit and independent expression
 
@@ -94,7 +94,9 @@ Ratcore uses independently named Rust domain types and repository-native semanti
 ## Checked evidence
 
 - `docs/generated/headless/tabs-fixtures.txt` covers normal, disabled, hidden, empty, replacement, narrow, manual, automatic, and invalid scenarios. It explicitly labels itself semantic behavior evidence, not visual evidence.
-- `docs/generated/headless/tabs-adapter-receipt.txt` is the byte-identical receipt produced by the Meteorite and Subwayrat adapter examples.
+- `docs/generated/headless/tabs-adapter-receipt.txt` is the byte-identical semantic receipt produced by the Meteorite and Subwayrat adapter examples.
+- `docs/generated/accessibility/browser-runtime-receipt.json` contains the exact pinned-Chromium mounted tabs DOM-focus receipt.
+- `docs/generated/headless/mounted-tabs-subwayrat-pty-receipt.txt` contains the exact Linux PTY Crossterm/Ratatui runtime receipt. See `docs/mounted-tabs-conformance.md` for source adoption, scenario, privacy, lifecycle, and non-claim details.
 
 Regenerate and compare evidence with:
 
@@ -108,4 +110,4 @@ nix develop ./ratcore -c cargo run -q -p rat-widgets --example subwayrat_headles
 diff -u /tmp/meteorite-tabs.txt /tmp/subwayrat-tabs.txt
 ```
 
-The evidence proves shared semantic transitions, accepted identities, diagnostics, and semantic snapshot identity. It does not claim equal markup, terminal cells, styles, geometry, physical focus behavior, accessibility-tree integration on every platform, or pixel parity.
+The original adapter evidence proves shared semantic transitions, accepted identities, diagnostics, and semantic snapshot identity. The separate mounted receipts additionally prove browser-automation DOM focus on pinned Chromium and concrete Crossterm/Ratatui delivery in one exact Linux PTY. They do not claim equal markup, terminal cells, styles, geometry, hardware input, screen-reader behavior, accessibility integration on every platform, or pixel parity.

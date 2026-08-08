@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -50,6 +50,8 @@ Supported checks:
   browser-delivery build repeated self-contained release bundles and verify budgets, paths, headers, and exact engines
   iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
+  mounted-tabs-policy validate closed mounted-tabs scenarios, checked receipt roles, privacy, and boundaries
+  mounted-tabs-runtime rebuild and repeat exact Chromium DOM-focus and Linux PTY tabs receipts
   docking-identities test canonical IDs, insertion positions, ratios, v1 persistence, boundaries, and evidence
   spreadsheet-addresses test typed coordinates, A1/ranges, state keys, header targets, and migration evidence
   text-selection test grapheme/display-cell snapshots, exact extraction, Unicode runs, adapters, and clipboard isolation
@@ -64,6 +66,11 @@ Supported checks:
   downstream-authority validate owner matrix, nominal IDs, one-way intents, and downstream-free boundaries
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
   terminal-image-boundary validate finite image admission, staged protocols, explicit writers, and content authority
+  terminal-glyph-boundary validate checked Glyph Protocol frames, writer, audit, and authority boundary
+  arlan-vault-port-catalog validate the immutable 39-entry source/port contract and exact batch split
+  arlan-vault-batches validate the three effect-specific semantic batches and authority boundaries
+  arlan-vault-showcase validate all 39 shared Vault fixtures, exact edge states, receipts, and 117 target-grade rows
+  arlan-vault-runtime rebuild repeated Linux PTY and pinned Chromium Vault gallery receipts
   component-ir-pilot validate the measured alternatives-gate rejection without creating generator authority
   application-persistence validate isolated native Amethystate and target-gated browser storage boundaries
   browser-persistence-runtime mount the production local-storage hook through repeated exact Chromium scenarios
@@ -668,12 +675,73 @@ check_reusable_host_effects() {
   emit_receipt reusable-host-effects boundaries "$boundary_command_text" pass "-"
 }
 
+check_mounted_tabs_policy() {
+  local command_text="bash tools/check-mounted-tabs-conformance.sh policy"
+  echo "== mounted-tabs-policy: closed scenarios, checked receipts, privacy, and boundaries =="
+  run_devshell_command mounted-tabs-policy policy "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-mounted-tabs-conformance.sh" policy
+  emit_receipt mounted-tabs-policy policy "$command_text" pass "-"
+}
+
+check_mounted_tabs_runtime() {
+  local command_text="bash tools/check-mounted-tabs-conformance.sh runtime"
+  require_devshell_command mounted-tabs-runtime bundle "$ROOT/meteorite" dx "nix develop ./meteorite"
+  require_devshell_command mounted-tabs-runtime browser "$ROOT/meteorite" chromium "nix develop ./meteorite"
+  echo "== mounted-tabs-runtime: exact Chromium and Linux PTY direct receipts =="
+  run_devshell_command mounted-tabs-runtime runtime "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-mounted-tabs-conformance.sh" runtime
+  emit_receipt mounted-tabs-runtime runtime "$command_text" pass "-"
+}
+
 check_terminal_image_boundary() {
   local command_text="bash tools/check-terminal-image-boundary.sh"
   echo "== terminal-image-boundary: finite admission, preparation, writer, dependencies, and authority =="
   run_devshell_command terminal-image-boundary contract "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/check-terminal-image-boundary.sh"
   emit_receipt terminal-image-boundary contract "$command_text" pass "-"
+}
+
+check_terminal_glyph_boundary() {
+  local boundary_command="bash tools/check-terminal-glyph-boundary.sh"
+  local test_command="cargo test -p rat-glyph"
+  echo "== terminal-glyph-boundary: checked Glyph Protocol writer =="
+  run_devshell_command terminal-glyph-boundary contract "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-terminal-glyph-boundary.sh"
+  emit_receipt terminal-glyph-boundary contract "$boundary_command" pass "-"
+  run_cargo terminal-glyph-boundary rat-glyph "$ROOT/ratcore" "$ROOT" test -p rat-glyph
+  emit_receipt terminal-glyph-boundary rat-glyph "$test_command" pass "-"
+}
+
+check_arlan_vault_port_catalog() {
+  local command_text="bash tools/check-arlan-vault-port-catalog.sh"
+  echo "== arlan-vault-port-catalog: immutable snapshot and 39-row contract =="
+  bash "$ROOT/tools/check-arlan-vault-port-catalog.sh"
+  emit_receipt arlan-vault-port-catalog contract "$command_text" pass "-"
+}
+
+check_arlan_vault_batches() {
+  local command_text="bash tools/check-arlan-vault-batches.sh"
+  echo "== arlan-vault-batches: semantic ports and authority boundaries =="
+  bash "$ROOT/tools/check-arlan-vault-batches.sh"
+  emit_receipt arlan-vault-batches contract "$command_text" pass "-"
+}
+
+check_arlan_vault_showcase() {
+  local command_text="bash tools/check-arlan-vault-runtime.sh policy"
+  echo "== arlan-vault-showcase: shared fixtures, receipts, edge states, and target-grade matrix =="
+  run_devshell_command arlan-vault-showcase policy "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-arlan-vault-runtime.sh" policy
+  emit_receipt arlan-vault-showcase policy "$command_text" pass "-"
+}
+
+check_arlan_vault_runtime() {
+  local command_text="bash tools/check-arlan-vault-runtime.sh runtime"
+  require_devshell_command arlan-vault-runtime bundle "$ROOT/meteorite" dx "nix develop ./meteorite"
+  require_devshell_command arlan-vault-runtime browser "$ROOT/meteorite" chromium "nix develop ./meteorite"
+  echo "== arlan-vault-runtime: repeated exact Linux PTY and pinned Chromium receipts =="
+  run_devshell_command arlan-vault-runtime runtime "$ROOT/meteorite" "$ROOT" \
+    bash "$ROOT/tools/check-arlan-vault-runtime.sh" runtime
+  emit_receipt arlan-vault-runtime runtime "$command_text" pass "-"
 }
 
 check_component_ir_pilot() {
@@ -851,6 +919,12 @@ run_check() {
     headless-components)
       check_headless_components
       ;;
+    mounted-tabs-policy)
+      check_mounted_tabs_policy
+      ;;
+    mounted-tabs-runtime)
+      check_mounted_tabs_runtime
+      ;;
     docking-identities)
       check_docking_identities
       ;;
@@ -893,6 +967,21 @@ run_check() {
     terminal-image-boundary)
       check_terminal_image_boundary
       ;;
+    terminal-glyph-boundary)
+      check_terminal_glyph_boundary
+      ;;
+    arlan-vault-port-catalog)
+      check_arlan_vault_port_catalog
+      ;;
+    arlan-vault-batches)
+      check_arlan_vault_batches
+      ;;
+    arlan-vault-showcase)
+      check_arlan_vault_showcase
+      ;;
+    arlan-vault-runtime)
+      check_arlan_vault_runtime
+      ;;
     component-ir-pilot)
       check_component_ir_pilot
       ;;
@@ -926,6 +1015,7 @@ run_check() {
       check_met_showcase
       check_rat_showcase
       check_headless_components
+      check_mounted_tabs_policy
       check_docking_identities
       check_spreadsheet_addresses
       check_text_selection
@@ -937,6 +1027,10 @@ run_check() {
       check_host_portability_matrix_policy
       check_downstream_authority
       check_terminal_image_boundary
+      check_terminal_glyph_boundary
+      check_arlan_vault_port_catalog
+      check_arlan_vault_batches
+      check_arlan_vault_showcase
       check_component_ir_pilot
       check_editor_document_view_evaluation
       check_component_inspection_evaluation

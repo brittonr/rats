@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 mod application;
+mod arlan_vault;
 mod cli;
 mod effects;
 mod export;
@@ -2772,7 +2773,9 @@ fn draw_datepicker_tab(frame: &mut Frame, area: Rect, app: &mut App) {
 
 fn draw_parity_tab(frame: &mut Frame, area: Rect) {
     let summary = built_in_fixture_parity_summary();
-    let text = parity_showcase_lines(&summary).join("\n");
+    let mut lines = parity_showcase_lines(&summary);
+    lines.extend(arlan_vault::preview_lines());
+    let text = lines.join("\n");
     let block = Block::default()
         .title(Span::styled(
             PARITY_TAB_TITLE,
@@ -4395,8 +4398,11 @@ fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
-    let was_handled =
-        cli::maybe_handle_startup(std::env::args_os().skip(1), export_showcase_typst)?;
+    let was_handled = cli::maybe_handle_startup(
+        std::env::args_os().skip(1),
+        export_showcase_typst,
+        arlan_vault::write_terminal_receipt,
+    )?;
     if was_handled {
         return Ok(());
     }

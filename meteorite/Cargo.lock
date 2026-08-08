@@ -2363,6 +2363,8 @@ dependencies = [
  "met-core",
  "ratcore",
  "serde_json",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

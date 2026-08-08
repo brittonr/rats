@@ -1,6 +1,7 @@
 //! Process-shell CLI parsing for the showcase binary.
 
 const EXPORT_TYPST_ARG: &str = "--export-typst";
+const VAULT_RECEIPT_ARG: &str = "--vault-receipt";
 const EXPORT_HELP_ARG: &str = "--help";
 const DEFAULT_TYPST_EXPORT_PATH: &str = "showcase.typ";
 
@@ -9,6 +10,7 @@ pub(crate) enum StartupMode {
     Interactive,
     Help,
     ExportTypst(std::path::PathBuf),
+    VaultReceipt(std::path::PathBuf),
 }
 
 pub(crate) fn parse_startup_args(
@@ -31,6 +33,18 @@ pub(crate) fn parse_startup_args(
         return parse_typst_export(args);
     }
 
+    if first_arg_text == VAULT_RECEIPT_ARG {
+        let output = args
+            .next()
+            .map(std::path::PathBuf::from)
+            .ok_or_else(|| invalid_argument("--vault-receipt requires one output path"))?;
+        reject_extra_args(
+            args.next(),
+            "--vault-receipt accepts exactly one output path",
+        )?;
+        return Ok(StartupMode::VaultReceipt(output));
+    }
+
     Err(invalid_argument(format!(
         "unknown showcase argument: {first_arg_text}",
     )))
@@ -39,6 +53,7 @@ pub(crate) fn parse_startup_args(
 pub(crate) fn maybe_handle_startup(
     args: impl IntoIterator<Item = std::ffi::OsString>,
     export_typst: fn(std::path::PathBuf) -> std::io::Result<()>,
+    vault_receipt: fn(std::path::PathBuf) -> std::io::Result<()>,
 ) -> std::io::Result<bool> {
     match parse_startup_args(args)? {
         StartupMode::Interactive => Ok(false),
@@ -50,11 +65,15 @@ pub(crate) fn maybe_handle_startup(
             export_typst(output_path)?;
             Ok(true)
         }
+        StartupMode::VaultReceipt(output_path) => {
+            vault_receipt(output_path)?;
+            Ok(true)
+        }
     }
 }
 
 pub(crate) fn print_usage() {
-    println!("Usage: showcase [{EXPORT_TYPST_ARG} [output.typ]]");
+    println!("Usage: showcase [{EXPORT_TYPST_ARG} [output.typ] | {VAULT_RECEIPT_ARG} output.txt]");
     println!("Tabs include: Parity, Terminal IDE, Chrome, widgets, data, and docs examples");
 }
 
@@ -107,6 +126,19 @@ mod tests {
         assert_eq!(
             parse_startup_args(args).unwrap(),
             StartupMode::ExportTypst(std::path::PathBuf::from(CUSTOM_EXPORT_PATH))
+        );
+    }
+
+    #[test]
+    fn parses_vault_receipt_with_required_path() {
+        let args = [
+            std::ffi::OsString::from(VAULT_RECEIPT_ARG),
+            std::ffi::OsString::from("target/vault-receipt.txt"),
+        ];
+
+        assert_eq!(
+            parse_startup_args(args).unwrap(),
+            StartupMode::VaultReceipt(std::path::PathBuf::from("target/vault-receipt.txt"))
         );
     }
 

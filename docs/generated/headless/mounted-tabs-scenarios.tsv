@@ -1,0 +1,9 @@
+schema_version	scenario_id	orientation	activation	objectives	required_targets
+1	tabs.horizontal-manual.v1	horizontal	manual	mount,focus-entry,move-next,activate-focused,cleanup	meteorite.chromium-linux,subwayrat.linux-pty
+1	tabs.horizontal-automatic.v1	horizontal	automatic	mount,focus-entry,move-next,cleanup	semantic-adapter
+1	tabs.vertical-navigation.v1	vertical	manual	mount,focus-entry,move-next,move-last,move-first,cleanup	semantic-adapter
+1	tabs.pointer-order.v1	horizontal	manual	mount,pointer-activate,cleanup	meteorite.chromium-linux
+1	tabs.focus-lifecycle.v1	horizontal	manual	mount,focus-entry,focus-loss,cleanup	meteorite.chromium-linux,subwayrat.linux-pty
+1	tabs.rejected-input.v1	horizontal	manual	mount,reject-unsupported,reject-stale,cleanup	meteorite.chromium-linux,subwayrat.linux-pty
+1	tabs.catalog-remount.v1	horizontal	automatic	mount,replace-catalog,remount,cleanup	semantic-adapter
+1	tabs.teardown.v1	horizontal	manual	mount,focus-entry,cleanup	meteorite.chromium-linux,subwayrat.linux-pty

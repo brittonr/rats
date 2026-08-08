@@ -1,0 +1,14 @@
+schema=rats.arlan-vault-terminal-runtime.v1
+target=subwayrat.linux-pty
+adapter=rat-showcase.vault.v1
+fixture_count=39
+representatives=pixel-brushes,blur-glow,squircle
+projection_hash=2f6bab286f12724af6216d1d50ceb70d01ef26cf183ba8139f82e5e4bc4d44b8
+focus_keyboard=showcase-shell-owned-not-exercised
+reduced_motion=static
+resource_authority=caller
+unsupported_visibility=pass
+cleanup=pass
+evidence_grade=mounted-terminal-runtime
+visual_grade=approximate-or-static
+body_hash=aa603b652a6cd546671a02d57593ad155a3d616703fe63e1e040ac6c68bb2e23
