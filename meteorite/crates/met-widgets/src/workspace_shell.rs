@@ -282,6 +282,13 @@ pub fn workspace_status_class(status: &str) -> String {
 pub fn workspace_diagnostic_labels(view: &WorkspaceShellViewModel) -> Vec<String> {
     view.diagnostics
         .iter()
+        .chain(
+            view.workspaces
+                .iter()
+                .flat_map(|workspace| &workspace.tabs)
+                .flat_map(|tab| &tab.panes)
+                .flat_map(|pane| &pane.diagnostics),
+        )
         .map(|diagnostic| format!("{}:{}", diagnostic.code, diagnostic.subject))
         .collect()
 }
