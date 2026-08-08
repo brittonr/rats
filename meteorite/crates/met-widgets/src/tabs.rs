@@ -5,7 +5,9 @@
 //! and an active tab id.
 
 use dioxus::prelude::*;
+mod animation_runtime;
 mod behavior;
+pub use animation_runtime::{BrowserAnimationDiagnostic, BrowserAnimationFrame, MeteoriteTabsAnimationRuntime};
 pub use behavior::MeteoriteTabKey;
 pub use behavior::MeteoriteTabsAdapter;
 pub use behavior::meteorite_tabs_adapter_receipt;

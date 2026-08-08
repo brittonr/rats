@@ -3,8 +3,13 @@
 //! Renders a row of tab labels with active/inactive styling.
 //! Supports optional count badges like "Tracks (42)".
 
+mod animation_runtime;
 mod behavior;
 mod view;
+pub use animation_runtime::{
+    SubwayTabsAnimationRuntime, TerminalAnimationDiagnostic, TerminalAnimationEffect,
+    TerminalAnimationFrame, apply_terminal_animation_region,
+};
 pub use behavior::{
     SubwayTabsAdapter, TerminalTabKey, normalize_terminal_tab_key, subway_tabs_adapter_receipt,
 };

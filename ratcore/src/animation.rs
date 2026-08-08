@@ -1819,6 +1819,10 @@ fn blake3_hash(material: &str) -> String {
 mod composition;
 pub use composition::*;
 
+#[path = "animation/runtime_adapter.rs"]
+mod runtime_adapter;
+pub use runtime_adapter::*;
+
 #[cfg(test)]
 #[path = "animation/tests.rs"]
 mod tests;

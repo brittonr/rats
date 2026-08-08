@@ -49,7 +49,7 @@ The existing `AnimationIntent` API remains available. It keeps the elapsed-milli
 
 New lifecycle code must use `AnimationClip`, `AnimationPlayer`, and `reduce_animation_player`.
 
-Renderer adapters still own clocks, frame requests, visual effects, cleanup, and final scheduling.
+Renderer adapters still own clocks, frame requests, visual effects, cleanup, and final scheduling. The mounted-tabs adapters and migration rules are in `docs/animation-runtime-adapters.md`.
 
 Finite sequence, parallel, and stagger plans build on this player contract. See `docs/animation-composition.md`.
 
