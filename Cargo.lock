@@ -4260,6 +4260,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rat-performance-evidence"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "rat-editor",
+ "rat-starter",
+ "rat-table",
+ "rat-tree",
+ "ratatui",
+ "ratcore",
+ "serde_json",
+]
+
+[[package]]
 name = "rat-ratzilla"
 version = "0.1.0"
 dependencies = [

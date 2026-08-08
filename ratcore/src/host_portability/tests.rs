@@ -28,12 +28,17 @@ fn built_in_taxonomy_inventory_roles_and_capabilities_are_valid() {
         .iter()
         .filter(|row| row.id.as_str().starts_with("package."))
         .collect::<Vec<_>>();
-    assert_eq!(base_rows.len(), 52);
+    assert_eq!(base_rows.len(), 53);
     assert!(base_rows.iter().any(|row| row.package == "ratcore"));
     assert!(base_rows.iter().any(|row| row.package == "meteorite"));
     assert!(base_rows.iter().any(|row| row.package == "iced-showcase"));
     assert!(base_rows.iter().any(|row| row.package == "rat-glyph"));
     assert!(base_rows.iter().any(|row| row.package == "rat-starter"));
+    assert!(
+        base_rows
+            .iter()
+            .any(|row| row.package == "rat-performance-evidence")
+    );
     assert!(base_rows.iter().any(|row| row.package == "rat-test-kit"));
 
     let effects = super::built_in_host_effects();

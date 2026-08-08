@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase starter consumer-test-kit subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -46,6 +46,8 @@ Supported checks:
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
   starter        test the Linux starter, inventory/docs policy, strict lint, and direct PTY lifecycle
   consumer-test-kit test the bounded driver, two application consumers, snapshots, privacy, and dependency boundaries
+  performance-short run release Linux semantic/timing samples and immutable reviewed budgets
+  performance-extended run the short suite plus repeated exact-Chromium release-bundle samples
   subwayrat-web  run wasm typecheck, linked wasm build, browser bundle, headless browser render/interaction smoke, and native Ratzilla smoke tests
   meteorite-showcase-web build and mount the production Meteorite showcase with exact Chromium interactions
   meteorite-ratzilla-embedding mount the Ratzilla DOM terminal in the Meteorite-owned Dioxus host
@@ -280,6 +282,33 @@ check_consumer_test_kit() {
   run_devshell_command consumer-test-kit boundaries "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/check-consumer-test-kit.sh"
   emit_receipt consumer-test-kit boundaries "$boundary_command_text" pass "-"
+}
+
+check_performance_short() {
+  local command_text="bash tools/check-performance-evidence.sh native"
+  echo "== performance-short: focused format =="
+  run_cargo performance-short format "$ROOT/ratcore" "$ROOT" fmt --check -p rat-performance-evidence
+  run_devshell_command performance-short smoke-format "$ROOT/meteorite" "$ROOT" \
+    rustfmt --edition 2024 --check "$ROOT/tools/subwayrat-web-browser-smoke.rs"
+  echo "== performance-short: strict evidence-package lint =="
+  run_cargo performance-short clippy "$ROOT/ratcore" "$ROOT" clippy \
+    -p rat-performance-evidence --all-targets --no-deps -- -D warnings
+  echo "== performance-short: direct release samples, semantics, failure seeds, budgets, and boundaries =="
+  run_devshell_command performance-short evidence "$ROOT/meteorite" "$ROOT" \
+    env CARGO_TARGET_DIR="$TARGET_ROOT/performance-evidence" \
+    bash "$ROOT/tools/check-performance-evidence.sh" native
+  emit_receipt performance-short evidence "$command_text" pass "-"
+}
+
+check_performance_extended() {
+  local command_text="bash tools/check-performance-evidence.sh browser"
+  require_devshell_command performance-extended bundler "$ROOT/meteorite" trunk "nix develop ./meteorite"
+  require_devshell_command performance-extended browser "$ROOT/meteorite" chromium "nix develop ./meteorite"
+  echo "== performance-extended: short suite plus release bundle and repeated exact Chromium =="
+  run_devshell_command performance-extended evidence "$ROOT/meteorite" "$ROOT" \
+    env CARGO_TARGET_DIR="$TARGET_ROOT/performance-evidence" \
+    bash "$ROOT/tools/check-performance-evidence.sh" browser
+  emit_receipt performance-extended evidence "$command_text" pass "-"
 }
 
 check_subwayrat_web() {
@@ -967,6 +996,12 @@ run_check() {
     consumer-test-kit)
       check_consumer_test_kit
       ;;
+    performance-short)
+      check_performance_short
+      ;;
+    performance-extended)
+      check_performance_extended
+      ;;
     subwayrat-web)
       check_subwayrat_web
       ;;
@@ -1082,6 +1117,7 @@ run_check() {
       check_rat_showcase
       check_starter
       check_consumer_test_kit
+      check_performance_short
       check_headless_components
       check_mounted_tabs_policy
       check_docking_identities

@@ -1,0 +1,11 @@
+scenario_id	user_action	dataset	work_bound	evidence_role	scenario_hash	output_oracle
+core.action-registry-transition	materialize Ratcore action-registry projections	ratcore-actions-1000-v1	1000 actions	pure	dbad183e63265326ad2037acdcdfc08020a68292da385d5c0e4c544cb66c4300	registry validity, projection count, and endpoint labels
+core.replay-script	replay a fixed Ratcore tree-navigation script	ratcore-tree-replay-v1	1200 events	pure	a12d1dba9a5a423f74e20d05a9ba0e621d24d144e32961a629e5ac201886ac38	Ratcore replay success and state hash
+collection.table-materialize	materialize a large reusable data table	synthetic-table-2000x6-v1	12000 cells	pure	8a06189e578b73ffe14c62f20650afd0aaf205e1ed9220299db751e89c3e1667	row and column count hash
+terminal.table-render	render a large reusable table viewport	synthetic-table-2000x6-v1	2000 rows at 120x40	linux-terminal	fbec2ad91004c6ad35875c21f5df016cfc2d8bd64e79337a10b6a1797960ddea	Ratatui cell hash
+terminal.tree-render	materialize and render a large reusable tree	synthetic-tree-2000-v1	2000 nodes at 120x40	linux-terminal	5c19b408622372f265652fe4af53884cc618831cd63419199c21941c32feb810	Ratatui cell hash
+terminal.editor-input-render	apply bounded editor input and render selection	synthetic-editor-512-v1	512 characters at 120x40	linux-terminal	76fce79d3414e5b6da6c8f9a6a54f006c05be11ce0799f5aed82956da1bda8d7	Ratatui cell and cursor hash
+terminal.starter-shell	accept and render the Linux starter projection	starter-shell-120x40-v1	1000 messages at 120x40	linux-terminal	2d4602610df7c29f127b31ea5ae5ddd3999918c0a75acccfa54712f0eda10745	accepted count and Ratatui cell hash
+browser.startup	navigate to Trunk application start	rat-ratzilla-release-fixture-v1	7 render and 7 interaction samples	chromium	651aacb33fb8d11f2f3fd6788ced06ee43ba528824a2bb674ca69cc5cf524511	accepted application-start marker
+browser.first-accepted-render	navigate to first nonempty accepted grid	rat-ratzilla-release-fixture-v1	7 render and 7 interaction samples	chromium	ec023a6d9745995a05bc30ca270c6b49a48e57100672bbc4d22c8083dee5cd45	accepted render marker
+browser.accepted-interaction	dispatch Enter to first accepted DOM mutation	rat-ratzilla-release-fixture-v1	7 interaction samples	chromium	2ed07a8fb6d758e70875befff2f1e1c1141a3cf41f01d558569ba238f2eac854	accepted interaction and DOM-mutation markers

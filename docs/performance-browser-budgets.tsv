@@ -1,0 +1,4 @@
+scenario_id	ceiling_ms	baseline_median_ms	rationale	update_policy
+browser.startup	5000	25	exact Chromium navigation and WASM application start within bounded harness timeout	reviewed source change plus fresh passing exact-browser receipt
+browser.first-accepted-render	5000	51	exact Chromium startup and first accepted nonempty grid within bounded harness timeout	reviewed source change plus fresh passing exact-browser receipt
+browser.accepted-interaction	2000	1	accepted Enter dispatch to first DOM mutation; below snapshot fallback delay budget	reviewed source change plus fresh passing exact-browser receipt

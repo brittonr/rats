@@ -1,0 +1,8 @@
+scenario_id	ceiling_us	baseline_median_us	rationale	update_policy
+core.action-registry-transition	10000	833	1,000 Ratcore action projections; over 12x first direct median	reviewed source change plus fresh passing release receipt
+core.replay-script	10000	718	fixed Ratcore tree-navigation replay; over 13x first direct median	reviewed source change plus fresh passing release receipt
+collection.table-materialize	10000	1018	large synthetic allocation and width calculation; nearly 10x first direct median	reviewed source change plus fresh passing release receipt
+terminal.table-render	30000	3255	large table materialization plus fixed viewport render; over 9x first direct median	reviewed source change plus fresh passing release receipt
+terminal.tree-render	5000	280	large tree materialization and viewport render; over 18x first direct median	reviewed source change plus fresh passing release receipt
+terminal.editor-input-render	5000	249	bounded input and fixed viewport render; 20x first direct median	reviewed source change plus fresh passing release receipt
+terminal.starter-shell	5000	223	accepted starter work and fixed shell projection; over 22x first direct median	reviewed source change plus fresh passing release receipt

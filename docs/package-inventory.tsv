@@ -36,6 +36,7 @@ rat-leaderkey	public-library	preview	not-approved	linux-terminal	./docs/backend-
 rat-markdown	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
 rat-nodegraph	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
 rat-outline	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
+rat-performance-evidence	evidence-fixture	evidence-only	non-publishable	linux-terminal	./docs/performance-evidence.md
 rat-ratzilla	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md
 rat-scrolltile	public-library	preview	not-approved	portable	./docs/virtualized-collections.md
 rat-selection	public-library	preview	not-approved	linux-terminal	./docs/text-selection-cell-model.md

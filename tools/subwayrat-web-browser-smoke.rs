@@ -127,6 +127,29 @@ const HTML_EXTENSION: &str = "html";
 const JS_EXTENSION: &str = "js";
 const WASM_EXTENSION: &str = "wasm";
 const CSS_EXTENSION: &str = "css";
+const PERFORMANCE_RENDER_SCRIPT: &str = r#"<script>
+window.addEventListener('TrunkApplicationStarted', function () {
+  document.body.setAttribute('data-performance-startup-ms', performance.now().toFixed(3));
+  function recordAcceptedRender() {
+    const grid = document.getElementById('grid');
+    if (grid && grid.querySelectorAll('span').length > 0) {
+      document.body.setAttribute('data-performance-first-render-ms', performance.now().toFixed(3));
+      document.body.setAttribute('data-performance-accepted-render', 'done');
+      return true;
+    }
+    return false;
+  }
+  if (!recordAcceptedRender()) {
+    const observer = new MutationObserver(function () {
+      if (recordAcceptedRender()) {
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, {subtree: true, childList: true, characterData: true});
+  }
+});
+</script>
+"#;
 const INTERACTION_SCRIPT_PREFIX: &str = r#"<script>
 window.addEventListener('TrunkApplicationStarted', function () {
   const INITIAL_WAIT_MS = 100;
@@ -139,6 +162,25 @@ window.addEventListener('TrunkApplicationStarted', function () {
   const PRIMARY_BUTTONS = 1;
   const RELEASED_BUTTONS = 0;
   const MODIFIER_ACTIVE = true;
+  let interactionStarted = 0;
+  document.body.setAttribute('data-performance-startup-ms', performance.now().toFixed(3));
+  function recordAcceptedRender() {
+    const grid = document.getElementById('grid');
+    if (grid && grid.querySelectorAll('span').length > 0) {
+      document.body.setAttribute('data-performance-first-render-ms', performance.now().toFixed(3));
+      document.body.setAttribute('data-performance-accepted-render', 'done');
+      return true;
+    }
+    return false;
+  }
+  if (!recordAcceptedRender()) {
+    const renderObserver = new MutationObserver(function () {
+      if (recordAcceptedRender()) {
+        renderObserver.disconnect();
+      }
+    });
+    renderObserver.observe(document.body, {subtree: true, childList: true, characterData: true});
+  }
   function interactionGrid() {
     return document.getElementById('grid') || document.body;
   }
@@ -148,6 +190,9 @@ window.addEventListener('TrunkApplicationStarted', function () {
     }).join('');
   }
   function finishInteraction() {
+    if (!document.body.hasAttribute('data-performance-interaction-ms')) {
+      document.body.setAttribute('data-performance-interaction-ms', Math.max(0.1, performance.now() - interactionStarted).toFixed(3));
+    }
     document.body.setAttribute('data-rendered-text', renderedText());
     document.body.setAttribute('data-interaction-smoke', 'done');
   }
@@ -265,6 +310,12 @@ window.addEventListener('TrunkApplicationStarted', function () {
   }
   setTimeout(function () {
     const grid = interactionGrid();
+    interactionStarted = performance.now();
+    const interactionObserver = new MutationObserver(function () {
+      document.body.setAttribute('data-performance-interaction-ms', Math.max(0.1, performance.now() - interactionStarted).toFixed(3));
+      interactionObserver.disconnect();
+    });
+    interactionObserver.observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true});
 "#;
 const INTERACTION_SCRIPT_SUFFIX: &str = r#"
     setTimeout(finishInteraction, SNAPSHOT_WAIT_MS);
@@ -644,11 +695,21 @@ fn build_http_response(request: &[u8], dist_dir: &Path, mode: SmokeMode) -> Vec<
 
 fn response_file_body(relative_path: &Path, bytes: Vec<u8>, mode: SmokeMode) -> Vec<u8> {
     match mode {
+        SmokeMode::Render if relative_path == Path::new(INDEX_HTML_FILE) => {
+            inject_script_bytes(bytes, PERFORMANCE_RENDER_SCRIPT)
+        }
         SmokeMode::Render => bytes,
         SmokeMode::Interaction(scenario) if relative_path == Path::new(INDEX_HTML_FILE) => {
             inject_interaction_script_bytes(bytes, scenario)
         }
         SmokeMode::Interaction(_) => bytes,
+    }
+}
+
+fn inject_script_bytes(bytes: Vec<u8>, script: &str) -> Vec<u8> {
+    match String::from_utf8(bytes) {
+        Ok(html) => inject_script(&html, script).into_bytes(),
+        Err(error) => error.into_bytes(),
     }
 }
 
@@ -659,8 +720,7 @@ fn inject_interaction_script_bytes(bytes: Vec<u8>, scenario: InteractionScenario
     }
 }
 
-fn inject_interaction_script(html: &str, scenario: InteractionScenario) -> String {
-    let script = interaction_script(scenario);
+fn inject_script(html: &str, script: &str) -> String {
     if let Some(marker_index) = html.find(HTML_MODULE_SCRIPT_MARKER) {
         format!(
             "{}{}{}",
@@ -671,6 +731,10 @@ fn inject_interaction_script(html: &str, scenario: InteractionScenario) -> Strin
     } else {
         format!("{html}{script}")
     }
+}
+
+fn inject_interaction_script(html: &str, scenario: InteractionScenario) -> String {
+    inject_script(html, &interaction_script(scenario))
 }
 
 fn interaction_script(scenario: InteractionScenario) -> String {
@@ -1180,6 +1244,21 @@ mod tests {
         assert_eq!(sanitize_request_target("/../Cargo.toml"), None);
         assert_eq!(sanitize_request_target("/nested/.."), None);
         assert_eq!(sanitize_request_target("/nested\\asset.js"), None);
+    }
+
+    #[test]
+    fn response_body_injects_performance_markers_only_into_index_html() {
+        let html = SAMPLE_HTML.as_bytes().to_vec();
+        let js = "console.log('ok');".as_bytes().to_vec();
+        let render = response_file_body(Path::new(INDEX_HTML_FILE), html, SmokeMode::Render);
+        let unchanged =
+            response_file_body(Path::new("rat-ratzilla.js"), js.clone(), SmokeMode::Render);
+        assert!(
+            String::from_utf8(render)
+                .expect("render html is utf8")
+                .contains("data-performance-accepted-render")
+        );
+        assert_eq!(unchanged, js);
     }
 
     #[test]

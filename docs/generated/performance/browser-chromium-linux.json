@@ -1,0 +1,61 @@
+{
+  "browser": "Chromium 149.0.7827.53",
+  "bundle_hash": "85f84521a2c6c3f7d33969d193b8b045ad7fe86d",
+  "dispersion_limit_percent": 500,
+  "non_claims": [
+    "not another browser, OS, device, bundle, profile, or physical-input path",
+    "not GPU, battery, network, accessibility, security, effects, downstream, or superiority evidence"
+  ],
+  "profile": "release",
+  "runner": "x86_64-unknown-linux-gnu",
+  "sample_count_minimum": 7,
+  "scenarios": [
+    {
+      "accepted_marker": true,
+      "action": "navigation to Trunk application start",
+      "ceiling_ms": 5000,
+      "dataset": "rat-ratzilla-release-fixture-v1",
+      "dispersion_percent": 112,
+      "evidence_role": "chromium",
+      "id": "browser.startup",
+      "median_ms": 25,
+      "p95_ms": 52,
+      "samples_ms": [25, 24, 26, 24, 24, 26, 24, 26, 52, 27, 25, 25, 27, 25],
+      "scenario_hash": "651aacb33fb8d11f2f3fd6788ced06ee43ba528824a2bb674ca69cc5cf524511",
+      "status": "pass"
+    },
+    {
+      "accepted_marker": true,
+      "action": "navigation to first non-empty accepted grid",
+      "ceiling_ms": 5000,
+      "dataset": "rat-ratzilla-release-fixture-v1",
+      "dispersion_percent": 107,
+      "evidence_role": "chromium",
+      "id": "browser.first-accepted-render",
+      "median_ms": 51,
+      "p95_ms": 80,
+      "samples_ms": [26, 50, 54, 51, 49, 51, 52, 55, 80, 27, 25, 50, 54, 26],
+      "scenario_hash": "ec023a6d9745995a05bc30ca270c6b49a48e57100672bbc4d22c8083dee5cd45",
+      "status": "pass"
+    },
+    {
+      "accepted_marker": true,
+      "action": "Enter dispatch to first accepted DOM mutation",
+      "ceiling_ms": 2000,
+      "dataset": "rat-ratzilla-release-fixture-v1",
+      "dispersion_percent": 0,
+      "evidence_role": "chromium",
+      "id": "browser.accepted-interaction",
+      "median_ms": 1,
+      "p95_ms": 1,
+      "samples_ms": [1, 1, 1, 1, 1, 1, 1],
+      "scenario_hash": "2ed07a8fb6d758e70875befff2f1e1c1141a3cf41f01d558569ba238f2eac854",
+      "status": "pass"
+    }
+  ],
+  "schema": "rats.performance.browser.v1",
+  "source_hash": "a53f54befd2828111c4b63e99f23f96b0815f63d",
+  "statistic": "median-and-p95-milliseconds",
+  "status": "pass",
+  "timeout_ms": 30000
+}

@@ -57,6 +57,8 @@ The root workspace is the normal validation entrypoint. When host `cargo` is una
 ./tools/check-workspace.sh rat-showcase
 ./tools/check-workspace.sh starter
 ./tools/check-workspace.sh consumer-test-kit
+./tools/check-workspace.sh performance-short
+./tools/check-workspace.sh performance-extended
 ./tools/check-workspace.sh subwayrat-web
 ./tools/check-workspace.sh meteorite-showcase-web
 ./tools/check-workspace.sh iced-showcase

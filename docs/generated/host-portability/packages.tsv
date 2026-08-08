@@ -36,6 +36,7 @@ package.rat-leaderkey.production	rat-leaderkey	subwayrat/crates/rat-leaderkey	su
 package.rat-markdown.production	rat-markdown	subwayrat/crates/rat-markdown	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-nodegraph.production	rat-nodegraph	subwayrat/crates/rat-nodegraph	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	serde	conforming	-
 package.rat-outline.production	rat-outline	subwayrat/crates/rat-outline	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
+package.rat-performance-evidence.production	rat-performance-evidence	subwayrat/crates/rat-performance-evidence	subwayrat-maintainers	evidence-harness	production	scope.linux-x86_64-implementation	included	-	evidence-only	-
 package.rat-ratzilla.production	rat-ratzilla	subwayrat/crates/rat-ratzilla	subwayrat-maintainers	backend-adapter	production	scope.browser-wasm-implementation	included	-	conforming	-
 package.rat-scrolltile.production	rat-scrolltile	subwayrat/crates/rat-scrolltile	subwayrat-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.rat-selection.production	rat-selection	subwayrat/crates/rat-selection	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
