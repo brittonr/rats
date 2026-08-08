@@ -5,7 +5,7 @@
   "backend": "ratzilla-dom-0.3.1",
   "browser": "Chromium 149.0.7827.53",
   "verdict": "PASS",
-  "source_sha256": "52cdda70cbbca542f70aed6884d59e60a8366f89f2eba5bbf97e143c601d85b4",
+  "source_sha256": "68ff8fcab87ce215248307411a100e59b0fae8a1e42d93f0197c5ea5786e5462",
   "command_sha256": "cb7cbc3477035b9c5f32af3877e337b64657e3b33f6d8887ca5f906564d5f6a2",
   "capabilities_sha256": "3b4e3b20c3ee5f9775732b5c1749bf665fa54f85cbd4fd24c057279d68c1b4e1",
   "direct_scenarios": [
@@ -15,6 +15,7 @@
     "pointer",
     "fixture-dialog",
     "fixture-chrome",
+    "fixture-knowledge",
     "fixture-theme",
     "geometry-resize",
     "wheel",
@@ -25,6 +26,7 @@
     "touch-unavailable",
     "composition",
     "repeat",
+    "remount",
     "lifecycle"
   ],
   "expected_failure_scenarios": [

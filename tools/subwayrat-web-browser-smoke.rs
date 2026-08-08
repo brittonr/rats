@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const USAGE: &str = "usage: subwayrat-web-browser-smoke <dist-dir> <browser-command> <artifact-dir> [render|enter|escape|pointer|fixture-dialog|fixture-chrome|fixture-theme|geometry-resize|wheel|drag|drag-cancel|focus|meta|touch-unavailable|composition|repeat|lifecycle|missing-redraw]";
+const USAGE: &str = "usage: subwayrat-web-browser-smoke <dist-dir> <browser-command> <artifact-dir> [render|enter|escape|pointer|fixture-dialog|fixture-chrome|fixture-knowledge|fixture-theme|geometry-resize|wheel|drag|drag-cancel|focus|meta|touch-unavailable|composition|repeat|remount|lifecycle|missing-redraw]";
 const MIN_ARG_COUNT: usize = 4;
 const MAX_ARG_COUNT: usize = 5;
 const DIST_ARG_INDEX: usize = 1;
@@ -24,6 +24,7 @@ const MODE_ESCAPE: &str = "escape";
 const MODE_POINTER: &str = "pointer";
 const MODE_FIXTURE_DIALOG: &str = "fixture-dialog";
 const MODE_FIXTURE_CHROME: &str = "fixture-chrome";
+const MODE_FIXTURE_KNOWLEDGE: &str = "fixture-knowledge";
 const MODE_FIXTURE_THEME: &str = "fixture-theme";
 const MODE_GEOMETRY_RESIZE: &str = "geometry-resize";
 const MODE_WHEEL: &str = "wheel";
@@ -34,6 +35,7 @@ const MODE_META: &str = "meta";
 const MODE_TOUCH_UNAVAILABLE: &str = "touch-unavailable";
 const MODE_COMPOSITION: &str = "composition";
 const MODE_REPEAT: &str = "repeat";
+const MODE_REMOUNT: &str = "remount";
 const MODE_LIFECYCLE: &str = "lifecycle";
 const MODE_MISSING_REDRAW: &str = "missing-redraw";
 const INDEX_HTML_FILE: &str = "index.html";
@@ -93,6 +95,7 @@ const REQUIRED_RENDERED_LABELS: &[&str] = &[
     "Subwayrat Ratzilla web showcase",
     "fixtures",
     "chrome.shell",
+    "knowledge.workflow",
     "Chrome shell",
     "docs/subwayrat-web-renderer.md",
     "web input",
@@ -105,6 +108,9 @@ const ACCEPTED_FIXTURE_DOM_MARKER: &str =
 const POINTER_CORE_DOM_MARKER: &str = "data-ratzilla-core-input=\"pointer.route:Ctrl+Alt+Shift\"";
 const FIXTURE_DIALOG_ACCEPTED_LABEL: &str = "Dialog accepted: closed";
 const FIXTURE_CHROME_ACCEPTED_LABEL: &str = "Chrome command accepted";
+const FIXTURE_KNOWLEDGE_ACCEPTED_LABEL: &str = "intent=activate:other";
+const KNOWLEDGE_DOM_MARKER: &str =
+    "data-ratzilla-knowledge=\"selected=other:intent=activate:other:generation=2:effects=0\"";
 const FIXTURE_THEME_ACCEPTED_LABEL: &str = "Theme mode accepted: light";
 const MISSING_REDRAW_SENTINEL: &str = "accepted-state-redraw-marker-is-intentionally-absent";
 const RESIZE_DOM_MARKER: &str = "data-ratzilla-resize=\"accepted\"";
@@ -116,6 +122,7 @@ const META_DOM_MARKER: &str = "data-ratzilla-input=\"meta-key:1\"";
 const TOUCH_DOM_MARKER: &str = "data-ratzilla-input-diagnostic=\"extended-UnsupportedTouchCount\"";
 const COMPOSITION_DOM_MARKER: &str = "data-ratzilla-input=\"composition:1\"";
 const REPEAT_DOM_MARKER: &str = "data-ratzilla-input-diagnostic=\"extended-RepeatRejected\"";
+const REMOUNT_DOM_MARKER: &str = "data-ratzilla-remount=\"accepted:old-cleanup=1:new-mounted=1\"";
 const LIFECYCLE_DOM_MARKER: &str =
     "data-ratzilla-lifecycle=\"unmounted:requested:cleanup=1:listeners=0:redraw=0:capture=none\"";
 const HTML_CONTENT_TYPE: &str = "text/html; charset=utf-8";
@@ -254,6 +261,9 @@ window.addEventListener('TrunkApplicationStarted', function () {
   function dispatchUnmount() {
     window.dispatchEvent(new CustomEvent('rats-ratzilla-unmount'));
   }
+  function dispatchRemount() {
+    window.dispatchEvent(new CustomEvent('rats-ratzilla-remount'));
+  }
   function dispatchAfterUnmount(grid, attempts) {
     const lifecycle = document.body.getAttribute('data-ratzilla-lifecycle') || '';
     if (lifecycle.startsWith('unmounted:')) {
@@ -345,6 +355,7 @@ enum InteractionScenario {
     Pointer,
     FixtureDialog,
     FixtureChrome,
+    FixtureKnowledge,
     FixtureTheme,
     GeometryResize,
     Wheel,
@@ -355,6 +366,7 @@ enum InteractionScenario {
     TouchUnavailable,
     Composition,
     Repeat,
+    Remount,
     Lifecycle,
     MissingRedraw,
 }
@@ -376,6 +388,7 @@ impl InteractionScenario {
             Self::Pointer => MODE_POINTER,
             Self::FixtureDialog => MODE_FIXTURE_DIALOG,
             Self::FixtureChrome => MODE_FIXTURE_CHROME,
+            Self::FixtureKnowledge => MODE_FIXTURE_KNOWLEDGE,
             Self::FixtureTheme => MODE_FIXTURE_THEME,
             Self::GeometryResize => MODE_GEOMETRY_RESIZE,
             Self::Wheel => MODE_WHEEL,
@@ -386,6 +399,7 @@ impl InteractionScenario {
             Self::TouchUnavailable => MODE_TOUCH_UNAVAILABLE,
             Self::Composition => MODE_COMPOSITION,
             Self::Repeat => MODE_REPEAT,
+            Self::Remount => MODE_REMOUNT,
             Self::Lifecycle => MODE_LIFECYCLE,
             Self::MissingRedraw => MODE_MISSING_REDRAW,
         }
@@ -396,6 +410,7 @@ impl InteractionScenario {
             Self::Enter | Self::Escape | Self::Pointer => return None,
             Self::FixtureDialog => FIXTURE_DIALOG_ACCEPTED_LABEL,
             Self::FixtureChrome => FIXTURE_CHROME_ACCEPTED_LABEL,
+            Self::FixtureKnowledge => FIXTURE_KNOWLEDGE_ACCEPTED_LABEL,
             Self::FixtureTheme => FIXTURE_THEME_ACCEPTED_LABEL,
             Self::GeometryResize
             | Self::Wheel
@@ -406,6 +421,7 @@ impl InteractionScenario {
             | Self::TouchUnavailable
             | Self::Composition
             | Self::Repeat
+            | Self::Remount
             | Self::Lifecycle => return None,
             Self::MissingRedraw => MISSING_REDRAW_SENTINEL,
         })
@@ -416,6 +432,7 @@ impl InteractionScenario {
             Self::Enter => Some(ENTER_CORE_DOM_MARKER),
             Self::Escape => Some(ESCAPE_CORE_DOM_MARKER),
             Self::Pointer => Some(POINTER_CORE_DOM_MARKER),
+            Self::FixtureKnowledge => Some(KNOWLEDGE_DOM_MARKER),
             Self::GeometryResize => Some(RESIZE_DOM_MARKER),
             Self::Wheel => Some(WHEEL_DOM_MARKER),
             Self::Drag => Some(DRAG_DOM_MARKER),
@@ -425,6 +442,7 @@ impl InteractionScenario {
             Self::TouchUnavailable => Some(TOUCH_DOM_MARKER),
             Self::Composition => Some(COMPOSITION_DOM_MARKER),
             Self::Repeat => Some(REPEAT_DOM_MARKER),
+            Self::Remount => Some(REMOUNT_DOM_MARKER),
             Self::Lifecycle => Some(LIFECYCLE_DOM_MARKER),
             _ => None,
         }
@@ -439,8 +457,11 @@ impl InteractionScenario {
                 "    dispatchPrimaryPointer(grid, 6);\n    dispatchKeyboard(grid, 'Enter', 'Enter');"
             }
             Self::FixtureChrome => "    dispatchKeyboard(grid, 'Enter', 'Enter');",
+            Self::FixtureKnowledge => {
+                "    dispatchPrimaryPointer(grid, 7);\n    const originalRect = grid.getBoundingClientRect.bind(grid);\n    grid.getBoundingClientRect = () => ({ ...originalRect(), width: 960, height: 576 });\n    window.dispatchEvent(new Event('resize'));\n    dispatchKeyboard(grid, 'ArrowDown', 'ArrowDown');\n    dispatchKeyboard(grid, 'Enter', 'Enter');"
+            }
             Self::FixtureTheme => {
-                "    dispatchPrimaryPointer(grid, 7);\n    dispatchKeyboard(grid, 'Enter', 'Enter');"
+                "    dispatchPrimaryPointer(grid, 8);\n    dispatchKeyboard(grid, 'Enter', 'Enter');"
             }
             Self::GeometryResize => "    dispatchResize();",
             Self::Wheel => "    dispatchWheel(grid);",
@@ -451,6 +472,7 @@ impl InteractionScenario {
             Self::TouchUnavailable => "    dispatchUnavailableTouch(grid);",
             Self::Composition => "    dispatchComposition(grid);",
             Self::Repeat => "    dispatchRawKeyboard(grid, 'a', 'KeyA', {repeat: true});",
+            Self::Remount => "    dispatchRemount();",
             Self::Lifecycle => {
                 "    dispatchUnmount();\n    setTimeout(function () { dispatchAfterUnmount(grid, 10); }, 50);"
             }
@@ -571,6 +593,9 @@ fn parse_mode_label(mode: &str) -> Result<SmokeMode, String> {
         MODE_POINTER => Ok(SmokeMode::Interaction(InteractionScenario::Pointer)),
         MODE_FIXTURE_DIALOG => Ok(SmokeMode::Interaction(InteractionScenario::FixtureDialog)),
         MODE_FIXTURE_CHROME => Ok(SmokeMode::Interaction(InteractionScenario::FixtureChrome)),
+        MODE_FIXTURE_KNOWLEDGE => Ok(SmokeMode::Interaction(
+            InteractionScenario::FixtureKnowledge,
+        )),
         MODE_FIXTURE_THEME => Ok(SmokeMode::Interaction(InteractionScenario::FixtureTheme)),
         MODE_GEOMETRY_RESIZE => Ok(SmokeMode::Interaction(InteractionScenario::GeometryResize)),
         MODE_WHEEL => Ok(SmokeMode::Interaction(InteractionScenario::Wheel)),
@@ -583,6 +608,7 @@ fn parse_mode_label(mode: &str) -> Result<SmokeMode, String> {
         )),
         MODE_COMPOSITION => Ok(SmokeMode::Interaction(InteractionScenario::Composition)),
         MODE_REPEAT => Ok(SmokeMode::Interaction(InteractionScenario::Repeat)),
+        MODE_REMOUNT => Ok(SmokeMode::Interaction(InteractionScenario::Remount)),
         MODE_LIFECYCLE => Ok(SmokeMode::Interaction(InteractionScenario::Lifecycle)),
         MODE_MISSING_REDRAW => Ok(SmokeMode::Interaction(InteractionScenario::MissingRedraw)),
         other => Err(format!("unsupported browser smoke mode `{other}`; {USAGE}")),
@@ -1077,6 +1103,7 @@ mod tests {
             ),
             (MODE_COMPOSITION, InteractionScenario::Composition),
             (MODE_REPEAT, InteractionScenario::Repeat),
+            (MODE_REMOUNT, InteractionScenario::Remount),
             (MODE_LIFECYCLE, InteractionScenario::Lifecycle),
             (MODE_MISSING_REDRAW, InteractionScenario::MissingRedraw),
         ];
@@ -1143,6 +1170,7 @@ mod tests {
             missing_required_labels(rendered),
             vec![
                 "chrome.shell",
+                "knowledge.workflow",
                 "Chrome shell",
                 "docs/subwayrat-web-renderer.md"
             ]

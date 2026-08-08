@@ -22,6 +22,8 @@ fn ctrl_alt_shift_modifiers() -> crate::pointer_input_routing::PointerModifiers 
 #[test]
 fn key_and_mouse_adapters_map_positive_inputs() {
     let key = adapt_ratzilla_key_input(&RatzillaKeyInput::new(KEY_ENTER, Vec::new()));
+    let next = adapt_ratzilla_key_input(&RatzillaKeyInput::new("ArrowDown", Vec::new()));
+    let previous = adapt_ratzilla_key_input(&RatzillaKeyInput::new("ArrowUp", Vec::new()));
     let mouse = adapt_ratzilla_mouse_input(
         RatzillaMouseInput::new(INSIDE_X, INSIDE_Y, PRIMARY_BUTTON),
         WebGridBounds::new(GRID_WIDTH, GRID_HEIGHT),
@@ -33,6 +35,8 @@ fn key_and_mouse_adapters_map_positive_inputs() {
     );
 
     assert_eq!(key.action_id, Some(ACTION_ACTIVATE.to_string()));
+    assert_eq!(next.action_id, Some(ACTION_NEXT.to_string()));
+    assert_eq!(previous.action_id, Some(ACTION_PREVIOUS.to_string()));
     assert_eq!(mouse.action_id, Some(ACTION_POINTER_ROUTE.to_string()));
     assert_eq!(movement.action_id, Some(ACTION_POINTER_ROUTE.to_string()));
     assert!(key.diagnostic.is_none());

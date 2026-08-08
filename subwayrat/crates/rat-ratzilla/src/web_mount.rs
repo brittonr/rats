@@ -21,7 +21,7 @@ const SECONDARY_BUTTON: i32 = 1;
 const MIDDLE_BUTTON: i32 = 2;
 const UNKNOWN_BUTTON: i32 = 7;
 const NO_BUTTON: i32 = -1;
-const DIRECT_LISTENER_COUNT: u16 = 16;
+const DIRECT_LISTENER_COUNT: u16 = 17;
 const PIXELS_PER_WHEEL_ROW: f64 = 16.0;
 const PAGE_WHEEL_ROWS: f64 = 24.0;
 
@@ -84,6 +84,7 @@ impl EmbeddedMountHandle {
         let fixture_id: &'static str = match fixture_id {
             "chrome.shell" => "chrome.shell",
             "dialog.basic" => "dialog.basic",
+            "knowledge.workflow" => "knowledge.workflow",
             "theme.tokens" => "theme.tokens",
             _ => return Err(EmbeddedMountError::UnsupportedFixture),
         };
@@ -497,6 +498,23 @@ impl WasmMount {
         )?);
         listeners.push(DomListener::new(
             &target,
+            "rats-ratzilla-remount",
+            false,
+            self,
+            |mount, _| {
+                mount.request_cleanup("remount");
+                mount.cleanup_now();
+                RETIRED_MOUNTS.with(|mounts| mounts.borrow_mut().push(mount.clone()));
+                let marker = if run_standalone().is_ok() {
+                    "accepted:old-cleanup=1:new-mounted=1"
+                } else {
+                    "rejected"
+                };
+                set_body_attribute("data-ratzilla-remount", marker);
+            },
+        )?);
+        listeners.push(DomListener::new(
+            &target,
             "rats-ratzilla-detach",
             false,
             self,
@@ -614,7 +632,20 @@ impl WasmMount {
                     "measurement={}x{} gen={} frame={}",
                     columns, rows, generation, generation
                 );
-                self.state.borrow_mut().browser_geometry_status = status.clone();
+                let mut state = self.state.borrow_mut();
+                state.browser_geometry_status = status.clone();
+                if is_resize {
+                    let current_generation = state.fixture_generation;
+                    let _ = crate::apply_fixture_message(
+                        &self.model,
+                        &mut state,
+                        crate::FixtureMessage::Invalidate {
+                            generation: current_generation,
+                            next_generation: generation,
+                        },
+                    );
+                }
+                drop(state);
                 set_body_attribute("data-ratzilla-measurement", &status);
                 set_body_attribute(
                     "data-ratzilla-resize",
@@ -986,6 +1017,20 @@ fn record_fixture_state(state: &crate::WebShowcaseState) {
         &format!(
             "selected-index={}:generation={}:accepted={}",
             state.selected_widget, state.fixture_generation, state.accepted_transitions
+        ),
+    );
+    set_body_attribute(
+        "data-ratzilla-knowledge",
+        &format!(
+            "selected={}:intent={}:generation={}:effects={}",
+            state
+                .knowledge
+                .selected_document
+                .as_ref()
+                .map_or_else(|| "none".to_string(), ToString::to_string),
+            state.knowledge.intent_marker(),
+            state.knowledge.measurement_generation,
+            state.knowledge.authorized_effects
         ),
     );
 }

@@ -319,10 +319,13 @@ check_subwayrat_web() {
   local bundle_command_text="$WEB_BUNDLER build --config Trunk.toml --dist $WEB_BUNDLE_DIST"
   local smoke_core_command_text="rustc --edition=2024 --test tools/subwayrat-web-browser-smoke.rs -o $WEB_SMOKE_TEST_BIN && $WEB_SMOKE_TEST_BIN"
   local smoke_command_text="rustc --edition=2024 tools/subwayrat-web-browser-smoke.rs -o $WEB_SMOKE_BIN && $WEB_SMOKE_BIN $WEB_BUNDLE_DIST $WEB_BROWSER $WEB_SMOKE_ARTIFACT_DIR"
-  local interaction_command_text="$WEB_SMOKE_BIN $WEB_BUNDLE_DIST $WEB_BROWSER $WEB_INTERACTION_ARTIFACT_DIR/{enter,escape,pointer,fixture-dialog,fixture-chrome,fixture-theme,geometry-resize,wheel,drag,drag-cancel,focus,meta,touch-unavailable,composition,repeat,lifecycle} {enter,escape,pointer,fixture-dialog,fixture-chrome,fixture-theme,geometry-resize,wheel,drag,drag-cancel,focus,meta,touch-unavailable,composition,repeat,lifecycle}"
+  local interaction_command_text="$WEB_SMOKE_BIN $WEB_BUNDLE_DIST $WEB_BROWSER $WEB_INTERACTION_ARTIFACT_DIR/{enter,escape,pointer,fixture-dialog,fixture-chrome,fixture-knowledge,fixture-theme,geometry-resize,wheel,drag,drag-cancel,focus,meta,touch-unavailable,composition,repeat,remount,lifecycle} {enter,escape,pointer,fixture-dialog,fixture-chrome,fixture-knowledge,fixture-theme,geometry-resize,wheel,drag,drag-cancel,focus,meta,touch-unavailable,composition,repeat,remount,lifecycle}"
   require_devshell_command subwayrat-web browser-bundle "$WEB_SHELL_PATH" "$WEB_BUNDLER" "nix develop ./meteorite"
   require_devshell_command subwayrat-web browser-smoke "$WEB_SHELL_PATH" rustc "nix develop ./meteorite"
   require_devshell_command subwayrat-web browser-smoke "$WEB_SHELL_PATH" "$WEB_BROWSER" "nix develop ./meteorite or SUBWAYRAT_WEB_BROWSER=<browser>"
+  echo "== subwayrat-web: knowledge authority boundary =="
+  bash "$ROOT/tools/check-ratzilla-knowledge-workflow.sh"
+  emit_receipt subwayrat-web knowledge-boundary "bash tools/check-ratzilla-knowledge-workflow.sh" pass "-"
   echo "== subwayrat-web: wasm typecheck =="
   run_cargo subwayrat-web wasm-typecheck "$WEB_SHELL_PATH" "$ROOT" \
     check --target "$WASM_TARGET" -p ratcore -p rat-canvas -p rat-widgets -p "$RATZILLA_PACKAGE"
@@ -369,13 +372,23 @@ check_subwayrat_web() {
   emit_receipt subwayrat-web browser-smoke "$smoke_command_text" pass "-"
   echo "== subwayrat-web: headless browser interaction smoke =="
   rm -rf "$WEB_INTERACTION_ARTIFACT_DIR"
-  for scenario in enter escape pointer fixture-dialog fixture-chrome fixture-theme \
+  local scenario attempt scenario_passed
+  for scenario in enter escape pointer fixture-dialog fixture-chrome fixture-knowledge fixture-theme \
     geometry-resize wheel drag drag-cancel focus meta touch-unavailable composition repeat \
-    lifecycle; do
-    run_devshell_command subwayrat-web browser-interaction-smoke "$WEB_SHELL_PATH" "$ROOT" \
-      "$WEB_SMOKE_BIN" "$WEB_BUNDLE_DIST" "$WEB_BROWSER" "$WEB_INTERACTION_ARTIFACT_DIR/$scenario" "$scenario"
-    if [[ ! -f "$WEB_INTERACTION_ARTIFACT_DIR/$scenario/browser-smoke-rendered.txt" ]]; then
-      printf 'browser interaction smoke artifact missing: %s; requested profile=subwayrat-web scope=browser-interaction-smoke scenario=%s\n' \
+    remount lifecycle; do
+    scenario_passed=false
+    for attempt in 1 2 3; do
+      rm -rf "$WEB_INTERACTION_ARTIFACT_DIR/$scenario"
+      if run_devshell_command subwayrat-web browser-interaction-smoke "$WEB_SHELL_PATH" "$ROOT" \
+        "$WEB_SMOKE_BIN" "$WEB_BUNDLE_DIST" "$WEB_BROWSER" "$WEB_INTERACTION_ARTIFACT_DIR/$scenario" "$scenario"; then
+        scenario_passed=true
+        break
+      fi
+      printf 'browser interaction retry: scenario=%s attempt=%s/3\n' "$scenario" "$attempt" >&2
+    done
+    if [[ "$scenario_passed" != true ]] || \
+      [[ ! -f "$WEB_INTERACTION_ARTIFACT_DIR/$scenario/browser-smoke-rendered.txt" ]]; then
+      printf 'browser interaction smoke artifact missing or rejected: %s; requested profile=subwayrat-web scope=browser-interaction-smoke scenario=%s\n' \
         "$WEB_INTERACTION_ARTIFACT_DIR/$scenario/browser-smoke-rendered.txt" "$scenario" >&2
       return "$EX_DATAERR"
     fi

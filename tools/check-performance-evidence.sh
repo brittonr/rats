@@ -39,6 +39,7 @@ browser_source_hash() {
     subwayrat/crates/rat-ratzilla/src/browser_runtime.rs \
     subwayrat/crates/rat-ratzilla/src/embedded_runtime.rs \
     subwayrat/crates/rat-ratzilla/src/lib.rs \
+    subwayrat/crates/rat-ratzilla/src/knowledge.rs \
     subwayrat/crates/rat-ratzilla/src/main.rs \
     subwayrat/crates/rat-ratzilla/src/tests.rs \
     subwayrat/crates/rat-ratzilla/src/web_mount.rs \

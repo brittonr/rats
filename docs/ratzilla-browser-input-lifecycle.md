@@ -19,7 +19,7 @@ The exact capability matrix is `docs/generated/ratzilla-browser-input/capabiliti
 
 ## Lifecycle
 
-A single WASM mount owns terminal/backend state, Ratzilla callbacks, 16 bounded DOM listeners, the resize registration, redraw callback, host association, and active capture. Cleanup requested by the shell lifecycle event is scheduled outside the currently executing listener; owner-handle cleanup may run synchronously while a retired-handle guard protects any pending animation callback. It drops the terminal and its Ratzilla listeners, removes every direct listener, stops scheduling redraw, clears capture, and records one content-free lifecycle marker. Repeated cleanup is inert. Browser evidence dispatches wheel and Meta input after cleanup and rejects any post-unmount mutation marker.
+A single WASM mount owns terminal/backend state, Ratzilla callbacks, 17 bounded DOM listeners, the resize registration, redraw callback, host association, and active capture. Cleanup requested by the shell lifecycle event is scheduled outside the currently executing listener; owner-handle cleanup may run synchronously while a retired-handle guard protects any pending animation callback. It drops the terminal and its Ratzilla listeners, removes every direct listener, stops scheduling redraw, clears capture, and records one content-free lifecycle marker. Repeated cleanup is inert. Browser evidence dispatches wheel and Meta input after cleanup and rejects any post-unmount mutation marker.
 
 The pure lifecycle model additionally covers partial mount, detached host, zero listeners, observer registration failure, backend failure, active capture cleanup, idempotent unmount, post-unmount callbacks, and mount-after-complete-cleanup.
 
@@ -27,14 +27,14 @@ The pure lifecycle model additionally covers partial mount, detached host, zero 
 
 `./tools/check-workspace.sh subwayrat-web` runs:
 
-- 22 native `rat-ratzilla` tests for registry/fixtures plus geometry, capability, extended-input, duplicate-event, drag/capture, touch, composition, repeat, and lifecycle models;
+- 36 native `rat-ratzilla` tests for registry, knowledge fixtures, geometry, capability, extended input, duplicate events, drag/capture, touch, composition, repeat, and lifecycle models;
 - strict all-target no-dependency Clippy;
 - exact WASM typecheck and link plus a real Trunk bundle;
-- the existing render, Enter, Escape, measured primary pointer, and all three functional fixture scenarios;
-- mounted `geometry-resize`, `wheel`, `drag`, `drag-cancel`, `focus`, `meta`, `touch-unavailable`, `composition`, `repeat`, and `lifecycle` scenarios;
+- the render, Enter, Escape, measured primary pointer, and all four functional fixture scenarios, including `knowledge.workflow`;
+- mounted `geometry-resize`, `wheel`, `drag`, `drag-cancel`, `focus`, `meta`, `touch-unavailable`, `composition`, `repeat`, `remount`, and `lifecycle` scenarios;
 - a mounted missing-redraw expected failure, malformed harness tests, missing browser/bundler failures, and checked source/browser/capability receipt validation.
 
-Mounted routes require shell-written accepted-state or diagnostic DOM markers, not merely event dispatch. Geometry resize requires generation 2 accepted after an initial generation 1 frame. Wheel, focus, Meta key, composition, and repeat have one-route/one-diagnostic markers. Drag observes start/update/commit count 3 and start/cancel count 2. The pure lifecycle negative proves active capture cleanup reaches `capture=none`. Drag stays partial because the maintained dump-DOM runner synthesizes pointer events. Touch intentionally observes the unavailable zero-touch-list diagnostic and stays partial. Lifecycle requires `cleanup=1:listeners=0:redraw=0:capture=none` and no later input marker.
+Mounted routes require shell-written accepted-state or diagnostic DOM markers, not merely event dispatch. Geometry resize requires generation 2 accepted after an initial generation 1 frame. Wheel, focus, Meta key, composition, and repeat have one-route/one-diagnostic markers. Drag observes start/update/commit count 3 and start/cancel count 2. The pure lifecycle negative proves active capture cleanup reaches `capture=none`. Drag stays partial because the maintained dump-DOM runner synthesizes pointer events. Touch intentionally observes the unavailable zero-touch-list diagnostic and stays partial. Remount requires old cleanup before one new mounted surface. Lifecycle requires `cleanup=1:listeners=0:redraw=0:capture=none` and no later input marker.
 
 ## Non-claims
 

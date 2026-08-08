@@ -93,6 +93,14 @@ fn logical_action(stroke: &crate::action_registry::LogicalKeystroke) -> super::W
     match stroke.key() {
         crate::action_registry::LogicalKey::Enter => super::action_outcome(super::ACTION_ACTIVATE),
         crate::action_registry::LogicalKey::Escape => super::action_outcome(super::ACTION_CANCEL),
+        crate::action_registry::LogicalKey::ArrowDown
+        | crate::action_registry::LogicalKey::ArrowRight => {
+            super::action_outcome(super::ACTION_NEXT)
+        }
+        crate::action_registry::LogicalKey::ArrowUp
+        | crate::action_registry::LogicalKey::ArrowLeft => {
+            super::action_outcome(super::ACTION_PREVIOUS)
+        }
         _ => super::diagnostic_outcome(
             super::WebInputDiagnosticCode::UnsupportedKey,
             format!("unsupported logical web key: {}", stroke.canonical_label()),

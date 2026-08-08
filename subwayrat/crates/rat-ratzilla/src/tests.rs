@@ -157,6 +157,33 @@ fn selected_widget_rejects_out_of_range_index() {
 }
 
 #[test]
+fn knowledge_fixture_routes_normalized_keyboard_actions_to_typed_intents() {
+    let model = default_model();
+    let mut state = WebShowcaseState {
+        selected_widget: model
+            .widget_ids
+            .iter()
+            .position(|fixture_id| fixture_id == FIXTURE_KNOWLEDGE)
+            .expect("knowledge fixture"),
+        ..WebShowcaseState::default()
+    };
+
+    let next = ratcore::subwayrat_web_renderer::adapt_ratzilla_key_input(
+        &ratcore::subwayrat_web_renderer::RatzillaKeyInput::new("ArrowDown", Vec::new()),
+    );
+    apply_input_outcome(&model, &mut state, next);
+    assert_eq!(state.knowledge.intent_marker(), "select:other");
+
+    let activate = ratcore::subwayrat_web_renderer::adapt_ratzilla_key_input(
+        &ratcore::subwayrat_web_renderer::RatzillaKeyInput::new("Enter", Vec::new()),
+    );
+    apply_input_outcome(&model, &mut state, activate);
+    assert_eq!(state.knowledge.intent_marker(), "activate:other");
+    assert_eq!(state.knowledge.authorized_effects, 0);
+    assert_eq!(state.accepted_transitions, 2);
+}
+
+#[test]
 fn embedded_mount_plan_accepts_shared_browser_fixture() {
     let model = default_model();
 
@@ -283,7 +310,7 @@ fn fixture_registry_matches_catalog_and_rejects_malformed_entries() {
             .iter()
             .any(|issue| issue.contains("unsupported catalog status"))
     );
-    assert!(model.rejected_fixture_candidates[0].contains("knowledge.workflow"));
+    assert!(model.rejected_fixture_candidates.is_empty());
 }
 
 #[test]
@@ -459,6 +486,7 @@ fn each_catalog_fixture_renders_unique_real_component_content() {
     let cases = [
         (FIXTURE_DIALOG, "Actual rat-chrome dialog viewport"),
         (FIXTURE_CHROME, "Chrome command idle"),
+        (FIXTURE_KNOWLEDGE, "knowledge.workflow"),
         (FIXTURE_THEME, "Primary token"),
     ];
     for (fixture_id, expected) in cases {

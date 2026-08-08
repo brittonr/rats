@@ -4278,8 +4278,12 @@ name = "rat-ratzilla"
 version = "0.1.0"
 dependencies = [
  "critical-section",
+ "rat-backlinks",
  "rat-chrome",
+ "rat-fuzzy",
+ "rat-outline",
  "rat-spinner",
+ "rat-tags",
  "rat-widgets",
  "ratatui",
  "ratcore",

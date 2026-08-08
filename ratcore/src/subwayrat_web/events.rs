@@ -2,6 +2,8 @@
 const KEY_ENTER: &str = "Enter";
 const ACTION_ACTIVATE: &str = "activate";
 const ACTION_CANCEL: &str = "cancel";
+const ACTION_NEXT: &str = "navigate.next";
+const ACTION_PREVIOUS: &str = "navigate.previous";
 const ACTION_POINTER_ROUTE: &str = "pointer.route";
 const GRID_ORIGIN: i32 = 0;
 

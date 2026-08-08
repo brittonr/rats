@@ -30,9 +30,9 @@ The separate `browser-accessibility-runtime` profile mounts only maintained Ratc
 - **Bundle**: `cd subwayrat/crates/rat-ratzilla && nix develop ../../../meteorite -c trunk build --config Trunk.toml`
 - **Validation**: `subwayrat-web`
 - **Evidence**: `complete`
-- **Fixtures**: `dialog.basic`, `chrome.shell`, `theme.tokens`
+- **Fixtures**: `dialog.basic`, `chrome.shell`, `knowledge.workflow`, `theme.tokens`
 - **Evidence links**: `docs/subwayrat-web-renderer.md`, `docs/ratzilla-browser-input-lifecycle.md`, `docs/workspace-validation.md`
-- **Visible gaps**: `knowledge.workflow` is not admitted because no Ratzilla knowledge-widget interaction adapter exists; raw-mode and interactive nodegraph paths remain native-only; wheel, drag-session visual replay, and mouse Meta remain partial. Per-fixture evidence does not imply whole-Subwayrat browser parity.
+- **Visible gaps**: raw-mode and interactive nodegraph paths remain native-only; wheel, drag-session visual replay, and mouse Meta remain partial. Per-fixture evidence does not imply whole-Subwayrat browser parity.
 
 ## Release-delivery rail
 

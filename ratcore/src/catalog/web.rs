@@ -25,7 +25,6 @@ const FIXTURE_DIALOG_BASIC: &str = "dialog.basic";
 const FIXTURE_CHROME_SHELL: &str = "chrome.shell";
 const FIXTURE_KNOWLEDGE_WORKFLOW: &str = "knowledge.workflow";
 const FIXTURE_THEME_TOKENS: &str = "theme.tokens";
-const RATZILLA_GAP_KNOWLEDGE: &str = "knowledge.workflow is not admitted because no Ratzilla knowledge-widget interaction adapter exists";
 const RATZILLA_GAP_NATIVE: &str = "raw-mode and interactive nodegraph paths remain native-only";
 const RATZILLA_GAP_INPUT: &str = "wheel, drag-session visual replay, and mouse Meta remain partial";
 const RATZILLA_GAP_SCOPE: &str =

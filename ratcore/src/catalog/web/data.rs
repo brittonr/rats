@@ -57,6 +57,7 @@ fn ratzilla_entry() -> super::BrowserShowcaseEntry {
     .with_supported_fixture_ids(&[
         super::FIXTURE_DIALOG_BASIC,
         super::FIXTURE_CHROME_SHELL,
+        super::FIXTURE_KNOWLEDGE_WORKFLOW,
         super::FIXTURE_THEME_TOKENS,
     ])
     .with_evidence_links(&[
@@ -66,7 +67,6 @@ fn ratzilla_entry() -> super::BrowserShowcaseEntry {
     ])
     .with_evidence_status(super::BrowserShowcaseEvidenceStatus::Complete)
     .with_unsupported_reasons(&[
-        super::RATZILLA_GAP_KNOWLEDGE,
         super::RATZILLA_GAP_NATIVE,
         super::RATZILLA_GAP_INPUT,
         super::RATZILLA_GAP_SCOPE,

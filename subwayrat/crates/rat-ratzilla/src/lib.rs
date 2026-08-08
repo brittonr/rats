@@ -2,6 +2,7 @@
 
 pub mod browser_runtime;
 pub mod embedded_runtime;
+pub mod knowledge;
 #[cfg(target_arch = "wasm32")]
 pub mod web_mount;
 
@@ -30,9 +31,12 @@ const WIDGET_PROGRESS: &str = "progress.playback";
 const WIDGET_CHROME: &str = "chrome.status_bar";
 const FIXTURE_DIALOG: &str = "dialog.basic";
 const FIXTURE_CHROME: &str = "chrome.shell";
+const FIXTURE_KNOWLEDGE: &str = "knowledge.workflow";
 const FIXTURE_THEME: &str = "theme.tokens";
 const ACTION_ACTIVATE: &str = "activate";
 const ACTION_CANCEL: &str = "cancel";
+const ACTION_NEXT: &str = "navigate.next";
+const ACTION_PREVIOUS: &str = "navigate.previous";
 const FUNCTIONAL_EVIDENCE: &str = "native-buffer+mounted-browser-transition";
 const FIXTURE_HIT_COLUMN_START: u16 = 1;
 const FIXTURE_HIT_COLUMN_END: u16 = 27;
@@ -84,6 +88,7 @@ pub struct WebShowcaseState {
     pub dialog_focus: usize,
     pub chrome_active: bool,
     pub theme_dark: bool,
+    pub knowledge: knowledge::KnowledgeWorkflowAdapter,
     pub accepted_transitions: u64,
     pub fixture_interactions_enabled: bool,
     pub browser_geometry_status: String,
@@ -103,6 +108,7 @@ impl Default for WebShowcaseState {
             dialog_focus: 0,
             chrome_active: false,
             theme_dark: true,
+            knowledge: knowledge::KnowledgeWorkflowAdapter::fixture(),
             accepted_transitions: 0,
             fixture_interactions_enabled: true,
             browser_geometry_status: "measurement=pending".to_string(),
@@ -119,6 +125,7 @@ impl Default for WebShowcaseState {
 enum FixtureAdapter {
     Dialog,
     Chrome,
+    Knowledge,
     Theme,
 }
 
@@ -148,6 +155,16 @@ const FIXTURE_IMPLEMENTATIONS: &[FixtureImplementation] = &[
     FixtureImplementation {
         fixture_id: FIXTURE_CHROME,
         adapter: FixtureAdapter::Chrome,
+        supports_activation: true,
+        native_only: false,
+        claims_complete: true,
+        has_render_evidence: true,
+        has_interaction_evidence: true,
+        evidence: FUNCTIONAL_EVIDENCE,
+    },
+    FixtureImplementation {
+        fixture_id: FIXTURE_KNOWLEDGE,
+        adapter: FixtureAdapter::Knowledge,
         supports_activation: true,
         native_only: false,
         claims_complete: true,
@@ -304,6 +321,12 @@ pub fn apply_fixture_message(
                 Some("fixture invalidation generation did not advance".to_string());
             return FixtureTransition::Rejected;
         }
+        let knowledge_resize = knowledge::KnowledgeAction::Resize {
+            columns: state.knowledge.columns,
+            rows: state.knowledge.rows,
+            next_generation,
+        };
+        let _ = state.knowledge.apply(knowledge_resize);
         state.fixture_generation = next_generation;
         state.accepted_transitions = state.accepted_transitions.saturating_add(1);
         state.last_diagnostic = None;
@@ -375,6 +398,24 @@ pub fn apply_fixture_message(
             state.chrome_active = !state.chrome_active;
         }
         (FixtureAdapter::Chrome, FixtureMessage::Cancel { .. }) => state.chrome_active = false,
+        (FixtureAdapter::Knowledge, FixtureMessage::Activate { generation }) => {
+            let transition = state
+                .knowledge
+                .apply(knowledge::KnowledgeAction::Activate { generation });
+            if let knowledge::KnowledgeTransition::Rejected(diagnostic) = transition {
+                state.last_diagnostic = Some(diagnostic.label().to_string());
+                return FixtureTransition::Rejected;
+            }
+        }
+        (FixtureAdapter::Knowledge, FixtureMessage::Cancel { generation }) => {
+            let transition = state
+                .knowledge
+                .apply(knowledge::KnowledgeAction::PreviousPanel { generation });
+            if let knowledge::KnowledgeTransition::Rejected(diagnostic) = transition {
+                state.last_diagnostic = Some(diagnostic.label().to_string());
+                return FixtureTransition::Rejected;
+            }
+        }
         (FixtureAdapter::Theme, FixtureMessage::Activate { .. }) => {
             state.theme_dark = !state.theme_dark
         }
@@ -407,10 +448,7 @@ pub fn default_model() -> WebShowcaseModel {
             UNSUPPORTED_RAW_MODE.to_string(),
             UNSUPPORTED_NODEGRAPH.to_string(),
         ],
-        rejected_fixture_candidates: vec![
-            "knowledge.workflow: not admitted; no Ratzilla knowledge-widget interaction adapter"
-                .to_string(),
-        ],
+        rejected_fixture_candidates: Vec::new(),
         asset_entrypoint: ASSET_ENTRYPOINT.to_string(),
     };
     debug_assert!(registry_issues(&model, FIXTURE_IMPLEMENTATIONS).is_empty());
@@ -479,9 +517,32 @@ pub fn apply_input_outcome(
     state.last_diagnostic = outcome.diagnostic.map(|diagnostic| diagnostic.message);
     state.last_pointer_modifiers = outcome.pointer_modifiers;
     let generation = state.fixture_generation;
+    let knowledge_selected = selected_widget_id(model, state) == Some(FIXTURE_KNOWLEDGE);
+    if knowledge_selected && matches!(action_id.as_deref(), Some(ACTION_NEXT | ACTION_PREVIOUS)) {
+        let navigation = if action_id.as_deref() == Some(ACTION_NEXT) {
+            ratcore::knowledge_kit::KnowledgeGraphNavigation::Next
+        } else {
+            ratcore::knowledge_kit::KnowledgeGraphNavigation::Previous
+        };
+        match state.knowledge.apply(knowledge::KnowledgeAction::Navigate {
+            navigation,
+            generation,
+        }) {
+            knowledge::KnowledgeTransition::Accepted => {
+                state.accepted_transitions = state.accepted_transitions.saturating_add(1);
+                state.last_diagnostic = None;
+            }
+            knowledge::KnowledgeTransition::Rejected(diagnostic) => {
+                state.last_diagnostic = Some(diagnostic.label().to_string());
+            }
+        }
+        return;
+    }
     let message = match action_id.as_deref() {
         Some(ACTION_ACTIVATE) => Some(FixtureMessage::Activate { generation }),
         Some(ACTION_CANCEL) => Some(FixtureMessage::Cancel { generation }),
+        Some(ACTION_NEXT) => Some(FixtureMessage::SelectNext { generation }),
+        Some(ACTION_PREVIOUS) => Some(FixtureMessage::SelectPrevious { generation }),
         _ => None,
     };
     if let Some(message) = message {
@@ -699,6 +760,9 @@ fn render_selected_widget(
         match implementation(row.fixture_id.as_str()).map(|entry| entry.adapter) {
             Some(FixtureAdapter::Dialog) => render_dialog_fixture(frame, sections[0], state),
             Some(FixtureAdapter::Chrome) => render_chrome_fixture(frame, sections[0], state),
+            Some(FixtureAdapter::Knowledge) => {
+                knowledge::render_knowledge_workflow(frame, sections[0], &state.knowledge);
+            }
             Some(FixtureAdapter::Theme) => render_theme_fixture(frame, sections[0], state),
             None => frame.render_widget(
                 Paragraph::new("functional fixture adapter missing").block(Block::bordered()),
@@ -811,13 +875,13 @@ fn render_shared_fixture_context(
     };
     frame.render_widget(
         Paragraph::new(Line::from(format!(
-            "fixture={} impl=real enabled={} evidence={evidence}",
-            row.fixture_id,
+            "enabled={} impl=real fixture={} evidence={evidence}",
             if state.fixture_interactions_enabled {
                 "on"
             } else {
                 "off"
-            }
+            },
+            row.fixture_id
         )))
         .block(Block::bordered().title(format!(
             "{} — {} — {}",

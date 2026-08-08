@@ -82,7 +82,7 @@ jq -e \
    and .command_sha256 == $command
    and .capabilities_sha256 == $capabilities
    and .verdict == "PASS"
-   and (.direct_scenarios | length == 17)
+   and (.direct_scenarios | length == 19)
    and (.non_claims | length >= 8)' "$RECEIPT" >/dev/null || {
   printf 'stale or malformed Ratzilla browser input receipt: %s\n' "$RECEIPT" >&2
   printf 'expected source_sha256=%s command_sha256=%s capabilities_sha256=%s\n' \

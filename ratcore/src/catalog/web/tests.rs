@@ -34,8 +34,10 @@ fn built_in_browser_index_lists_meteorite_and_ratzilla() {
                 .evidence_links
                 .contains(&DOC_RATZILLA_INPUT.to_string())
             && entry
-                .unsupported_reasons
-                .contains(&RATZILLA_GAP_KNOWLEDGE.to_string())
+                .supported_fixture_ids
+                .contains(&crate::showcase_fixtures::FixtureId::new(
+                    FIXTURE_KNOWLEDGE_WORKFLOW,
+                ))
             && entry
                 .unsupported_reasons
                 .contains(&RATZILLA_GAP_SCOPE.to_string())
