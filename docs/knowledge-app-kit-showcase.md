@@ -28,5 +28,8 @@ Rendering is bounded to 256 nodes and 1,024 edges. A visible status reports omit
 - Subwayrat Typst snapshot: `docs/generated/snapshots/knowledge-workflow.subwayrat.typ`
 - Meteorite DOM snapshot: `docs/generated/snapshots/knowledge-workflow.meteorite.html`
 - Generated component page: `docs/generated/components/knowledge-workflow.md`
+- Mounted Chromium receipt: `docs/generated/accessibility/browser-runtime-receipt.json`, under `body.mounted_knowledge_graph`
 
-Meteorite projects the shared `built_in_knowledge_workspace` fixture into the interactive graph, agenda, metadata, and diagnostics panels without duplicating document or edge definitions. The existing snapshots remain static documentation evidence; focused Rust tests cover topology normalization, malformed endpoints, navigation, intent resolution, renderer layout, cycles, self-links, key normalization, and finite limits.
+Meteorite projects the shared `built_in_knowledge_workspace` fixture into the interactive graph, agenda, metadata, and diagnostics panels. It does not duplicate document or edge definitions.
+
+Focused Rust tests cover topology normalization, malformed endpoints, navigation, intent resolution, layout, cycles, self-links, key normalization, and finite limits. The mounted receipt covers keyboard selection, keyboard activation, pointer selection, double-click activation, DOM focus, and rejected input. It records zero authorized effects.

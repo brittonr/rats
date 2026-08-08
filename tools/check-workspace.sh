@@ -421,7 +421,7 @@ check_docking_identities() {
 check_browser_accessibility_runtime() {
   local fmt_command_text="rustfmt --edition 2024 --check <browser accessibility touched Rust files and harness modules>"
   local ordinary_command_text="cargo check -p ratcore -p met-widgets -p met-accessibility-runtime-fixture -p rat-widgets"
-  local focused_test_command_text="cargo test -p ratcore attention_core::accessibility::tests; cargo test -p met-widgets chrome::accessibility::tests; cargo clippy --manifest-path tools/browser-accessibility-harness/Cargo.toml --all-targets -- -D warnings"
+  local focused_test_command_text="cargo test -p ratcore attention_core::accessibility::tests; cargo test -p met-widgets chrome::accessibility::tests; cargo test -p met-widgets mounted_knowledge_graph; cargo clippy --manifest-path tools/browser-accessibility-harness/Cargo.toml --all-targets -- -D warnings"
   local runtime_command_text="bash tools/check-browser-accessibility-runtime.sh"
   local boundary_command_text="bash tools/check-browser-accessibility-boundaries.sh"
   require_devshell_command browser-accessibility-runtime fixture-build "$ROOT/meteorite" dx "nix develop ./meteorite"
@@ -430,6 +430,7 @@ check_browser_accessibility_runtime() {
   run_devshell_command browser-accessibility-runtime package-format "$ROOT/meteorite" "$ROOT" \
     rustfmt --edition 2024 --check --config-path "$ROOT/meteorite/rustfmt.toml" \
     "$ROOT/meteorite/crates/met-widgets/src/browser_accessibility.rs" \
+    "$ROOT/meteorite/crates/met-widgets/src/mounted_knowledge_graph.rs" \
     "$ROOT/meteorite/crates/met-widgets/examples/browser_accessibility_manifest.rs" \
     "$ROOT/meteorite/crates/met-accessibility-runtime-fixture/src/main.rs"
   run_devshell_command browser-accessibility-runtime harness-format "$ROOT/ratcore" "$ROOT" \
@@ -452,6 +453,8 @@ check_browser_accessibility_runtime() {
     test -p ratcore attention_core::accessibility::tests
   run_cargo browser-accessibility-runtime projection-tests "$ROOT/meteorite" "$ROOT" \
     test -p met-widgets chrome::accessibility::tests
+  run_cargo browser-accessibility-runtime mounted-knowledge-graph-tests "$ROOT/meteorite" "$ROOT" \
+    test -p met-widgets mounted_knowledge_graph
   run_devshell_command browser-accessibility-runtime harness-clippy "$ROOT/ratcore" "$ROOT" \
     cargo clippy --manifest-path "$ROOT/tools/browser-accessibility-harness/Cargo.toml" \
     --all-targets -- -D warnings

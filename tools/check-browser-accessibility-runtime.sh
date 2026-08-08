@@ -35,6 +35,19 @@ run_harness "$MANIFEST" "$TMP/receipt-one.json"
 run_harness "$MANIFEST" "$TMP/receipt-two.json"
 cmp "$TMP/receipt-one.json" "$TMP/receipt-two.json"
 cmp "$RECEIPT" "$TMP/receipt-one.json"
+jq -e '
+  .body.mounted_knowledge_graph.schema == "rats.mounted-knowledge-graph.browser.v1"
+  and .body.mounted_knowledge_graph.scenario == "knowledge-graph.keyboard-pointer.v1"
+  and .body.mounted_knowledge_graph.target == "meteorite.chromium-linux"
+  and .body.mounted_knowledge_graph.keyboard_selection == "pass"
+  and .body.mounted_knowledge_graph.keyboard_activation == "pass"
+  and .body.mounted_knowledge_graph.pointer_selection == "pass"
+  and .body.mounted_knowledge_graph.pointer_activation == "pass"
+  and .body.mounted_knowledge_graph.rejected_input_preserved == "pass"
+  and .body.mounted_knowledge_graph.authorized_effects == 0
+  and .body.mounted_knowledge_graph.node_count == 3
+  and .body.mounted_knowledge_graph.edge_count == 2
+' "$RECEIPT" >/dev/null
 
 if rg -n 'backendDOMNodeId|nodeId|process|timestamp|screenshot|user-data-dir|/home/|/tmp/|raw protocol|credential|ambient secret' "$RECEIPT"; then
   echo "volatile, private, or unbounded browser data entered the accessibility receipt" >&2

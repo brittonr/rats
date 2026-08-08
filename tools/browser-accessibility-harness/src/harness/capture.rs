@@ -2,6 +2,7 @@ struct BrowserRuntimeCapture {
     browser_identity: Value,
     fixtures: Vec<Value>,
     mounted_tabs: Value,
+    mounted_knowledge_graph: Value,
     rejected_diagnostic: String,
 }
 
@@ -19,6 +20,7 @@ fn capture_browser_runtime(
     let rejected_diagnostic = validate_failure_shell(cdp)?;
     validate_fixture_metadata(cdp, manifest)?;
     let mounted_tabs = validate_mounted_tabs(cdp)?;
+    let mounted_knowledge_graph = validate_mounted_knowledge_graph(cdp)?;
     let focused_key = focus_first_linked_node(cdp, manifest)?;
     let document = cdp.call("DOM.getDocument", json!({"depth": 0}))?;
     let root_node_id = document["root"]["nodeId"]
@@ -30,6 +32,7 @@ fn capture_browser_runtime(
         browser_identity,
         fixtures,
         mounted_tabs,
+        mounted_knowledge_graph,
         rejected_diagnostic,
     })
 }
@@ -76,9 +79,9 @@ fn validate_mounted_tabs(cdp: &mut Cdp) -> Result<Value, String> {
     if accepted["focused"] != "tab.history"
         || accepted["transitions"]
             != "focus-changed,selection-proposed,selection-committed,focus-changed,selection-proposed,selection-committed"
-        || !accepted["semantic_hash"]
+        || accepted["semantic_hash"]
             .as_str()
-            .is_some_and(|hash| hash.len() == 64)
+            .is_none_or(|hash| hash.len() != 64)
     {
         return Err("mounted-tabs.production-order-mismatch".to_string());
     }
@@ -134,6 +137,171 @@ fn validate_mounted_tabs(cdp: &mut Cdp) -> Result<Value, String> {
         "remount": "pass",
         "cleanup": "pass"
     }))
+}
+
+fn validate_mounted_knowledge_graph(cdp: &mut Cdp) -> Result<Value, String> {
+    wait_mounted_knowledge_graph(
+        cdp,
+        "document.querySelector('#mounted-knowledge-graph-runtime-fixture')?.dataset.mountedKnowledgeGraphReady === 'true'",
+    )?;
+    evaluate_mounted_knowledge_graph(
+        cdp,
+        "document.querySelector('[data-document-id=\"doc\"]')?.focus()",
+    )?;
+    let initial = mounted_knowledge_graph_facts(cdp)?;
+    if initial["selected"] != "doc"
+        || initial["last_intent"] != "none"
+        || initial["selection_count"].as_u64() != Some(0)
+        || initial["activation_count"].as_u64() != Some(0)
+        || initial["authorized_effects"].as_u64() != Some(0)
+        || initial["active"] != "doc"
+    {
+        return Err("mounted-knowledge-graph.initial-state-mismatch".to_string());
+    }
+
+    dispatch_mounted_key(cdp, "ArrowRight", "ArrowRight", 39)?;
+    wait_mounted_knowledge_graph(
+        cdp,
+        "document.querySelector('#mounted-knowledge-graph-runtime-fixture')?.dataset.mountedKnowledgeGraphSelected === 'other'",
+    )?;
+    let keyboard_selection = mounted_knowledge_graph_facts(cdp)?;
+    if keyboard_selection["last_intent"] != "select:other"
+        || keyboard_selection["selection_count"].as_u64() != Some(1)
+        || keyboard_selection["active"] != "doc"
+    {
+        return Err("mounted-knowledge-graph.keyboard-selection-mismatch".to_string());
+    }
+
+    dispatch_mounted_key(cdp, "Enter", "Enter", 13)?;
+    wait_mounted_knowledge_graph(
+        cdp,
+        "document.querySelector('#mounted-knowledge-graph-runtime-fixture')?.dataset.mountedKnowledgeGraphLastIntent === 'activate:other'",
+    )?;
+    let keyboard_activation = mounted_knowledge_graph_facts(cdp)?;
+    if keyboard_activation["selected"] != "other"
+        || keyboard_activation["activation_count"].as_u64() != Some(1)
+        || keyboard_activation["authorized_effects"].as_u64() != Some(0)
+    {
+        return Err("mounted-knowledge-graph.keyboard-activation-mismatch".to_string());
+    }
+
+    click_mounted_knowledge_graph(cdp, "[data-document-id=\"third\"]", false)?;
+    wait_mounted_knowledge_graph(
+        cdp,
+        "document.querySelector('#mounted-knowledge-graph-runtime-fixture')?.dataset.mountedKnowledgeGraphSelected === 'third' && document.activeElement?.dataset.documentId === 'third'",
+    )?;
+    let pointer_selection = mounted_knowledge_graph_facts(cdp)?;
+    if pointer_selection["last_intent"] != "select:third"
+        || pointer_selection["selection_count"].as_u64() != Some(2)
+    {
+        return Err("mounted-knowledge-graph.pointer-selection-mismatch".to_string());
+    }
+
+    click_mounted_knowledge_graph(cdp, "[data-document-id=\"third\"]", true)?;
+    wait_mounted_knowledge_graph(
+        cdp,
+        "document.querySelector('#mounted-knowledge-graph-runtime-fixture')?.dataset.mountedKnowledgeGraphLastIntent === 'activate:third'",
+    )?;
+    let accepted = mounted_knowledge_graph_facts(cdp)?;
+    if accepted["selected"] != "third"
+        || accepted["activation_count"].as_u64() != Some(2)
+        || accepted["authorized_effects"].as_u64() != Some(0)
+    {
+        return Err("mounted-knowledge-graph.pointer-activation-mismatch".to_string());
+    }
+
+    dispatch_mounted_key(cdp, "Escape", "Escape", 27)?;
+    let rejected = mounted_knowledge_graph_facts(cdp)?;
+    if rejected != accepted {
+        return Err("mounted-knowledge-graph.rejection-mutated-state".to_string());
+    }
+
+    Ok(json!({
+        "schema": "rats.mounted-knowledge-graph.browser.v1",
+        "scenario": "knowledge-graph.keyboard-pointer.v1",
+        "target": "meteorite.chromium-linux",
+        "adapter": "met-widgets-knowledge-graph.v1",
+        "delivery": "browser-automation",
+        "initial_selected": "doc",
+        "final_selected": "third",
+        "keyboard_selection": "pass",
+        "keyboard_activation": "pass",
+        "pointer_selection": "pass",
+        "pointer_activation": "pass",
+        "rejected_input_preserved": "pass",
+        "focus_observation": "dom-active-element",
+        "node_count": 3,
+        "edge_count": 2,
+        "selection_intents": accepted["selection_count"],
+        "activation_intents": accepted["activation_count"],
+        "authorized_effects": accepted["authorized_effects"],
+    }))
+}
+
+fn mounted_knowledge_graph_facts(cdp: &mut Cdp) -> Result<Value, String> {
+    let result = evaluate_mounted_knowledge_graph(
+        cdp,
+        "JSON.stringify((()=>{const root=document.querySelector('#mounted-knowledge-graph-runtime-fixture');return {selected:root?.dataset.mountedKnowledgeGraphSelected,last_intent:root?.dataset.mountedKnowledgeGraphLastIntent,selection_count:Number(root?.dataset.mountedKnowledgeGraphSelectionCount),activation_count:Number(root?.dataset.mountedKnowledgeGraphActivationCount),authorized_effects:Number(root?.dataset.mountedKnowledgeGraphAuthorizedEffects),active:document.activeElement?.dataset.documentId??'none'}})())",
+    )?;
+    let text = result
+        .as_str()
+        .ok_or_else(|| "mounted-knowledge-graph.facts-missing".to_string())?;
+    serde_json::from_str(text).map_err(|_| "mounted-knowledge-graph.facts-invalid".to_string())
+}
+
+fn evaluate_mounted_knowledge_graph(cdp: &mut Cdp, expression: &str) -> Result<Value, String> {
+    let result = cdp.call(
+        "Runtime.evaluate",
+        json!({"expression": expression, "returnByValue": true}),
+    )?;
+    if result["exceptionDetails"].is_object() {
+        return Err("mounted-knowledge-graph.evaluation-failed".to_string());
+    }
+    Ok(result["result"]["value"].clone())
+}
+
+fn wait_mounted_knowledge_graph(cdp: &mut Cdp, expression: &str) -> Result<(), String> {
+    let deadline = Instant::now() + TIMEOUT;
+    while Instant::now() < deadline {
+        if evaluate_mounted_knowledge_graph(cdp, expression)? == Value::Bool(true) {
+            return Ok(());
+        }
+        thread::sleep(POLL);
+    }
+    Err("mounted-knowledge-graph.marker-timeout".to_string())
+}
+
+fn click_mounted_knowledge_graph(
+    cdp: &mut Cdp,
+    selector: &str,
+    double_click: bool,
+) -> Result<(), String> {
+    let selector = serde_json::to_string(selector)
+        .map_err(|_| "mounted-knowledge-graph.selector-invalid".to_string())?;
+    let point = evaluate_mounted_knowledge_graph(
+        cdp,
+        &format!(
+            "(()=>{{const element=document.querySelector({selector});if(!element)return null;const rect=element.getBoundingClientRect();return {{x:rect.left+rect.width/2,y:rect.top+rect.height/2}}}})()"
+        ),
+    )?;
+    let x = point["x"]
+        .as_f64()
+        .ok_or_else(|| "mounted-knowledge-graph.pointer-target-missing".to_string())?;
+    let y = point["y"]
+        .as_f64()
+        .ok_or_else(|| "mounted-knowledge-graph.pointer-target-missing".to_string())?;
+    let click_counts: &[u8] = if double_click { &[1, 2] } else { &[1] };
+    for click_count in click_counts {
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            json!({"type":"mousePressed","x":x,"y":y,"button":"left","clickCount":click_count}),
+        )?;
+        cdp.call(
+            "Input.dispatchMouseEvent",
+            json!({"type":"mouseReleased","x":x,"y":y,"button":"left","clickCount":click_count}),
+        )?;
+    }
+    Ok(())
 }
 
 fn mounted_tabs_facts(cdp: &mut Cdp) -> Result<Value, String> {

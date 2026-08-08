@@ -26,6 +26,14 @@ A deliberately duplicated semantic snapshot is sent through the same projection.
 
 The focused fixture package is `met-accessibility-runtime-fixture`. It contains no browser/CDP dependency. Browser lifecycle and protocol types exist only in the standalone `tools/browser-accessibility-harness` workspace.
 
+## Mounted knowledge graph interaction
+
+`BrowserMountedKnowledgeGraphFixture` mounts the production `KnowledgeGraph` component with three nodes and two edges. The fixture applies selection only after a typed `SelectDocument` intent. It records `ActivateDocument` intents without document effects.
+
+The harness sends ArrowRight and Enter through CDP. It also sends single-click and double-click pointer input. The receipt records the selected identity, intent counts, DOM focus, rejected Escape input, and zero authorized effects.
+
+This receipt proves browser-automation delivery in the pinned Chromium target. It does not prove hardware input, screen-reader behavior, visual parity, or application authorization.
+
 ## Browser observations and normalization
 
 The harness correlates each DOM element by fixture-scoped `data-semantic-key`, asks Chromium for that element's partial AX tree, and retains only:
@@ -65,7 +73,7 @@ Self-tests prove a role mismatch cannot be normalized into success, volatile bac
 | --- | --- | --- |
 | `docs/generated/accessibility/browser-semantic-manifest.json` | `cbf149b8be8798f07815ed16483c7f8fb5158a8d1be5d03ef9beab3a2392169c` | Production semantic/DOM projection identity and finite text source. |
 | `docs/generated/accessibility/browser-capability-matrix.tsv` | `0419cc9a74e95c6bf86494948fec37875b2b9ad3b6c161c8d4b73ef54b11236e` | Field-by-field browser capability truth. |
-| `docs/generated/accessibility/browser-runtime-receipt.json` | `e56c48bdba1f78eae313714af69c7f08dfd7f8ccecd6d0f50cbb55e68bb39ebb` | Normalized pinned Chromium AX-tree receipt. |
+| `docs/generated/accessibility/browser-runtime-receipt.json` | `cf18b0c0cd2c8a0b46d64b28c8559677809f095b7408940009ba01d2a856191f` | Normalized pinned Chromium AX-tree and mounted-component receipt. |
 
 The runtime receipt also hashes its canonical body with BLAKE3 and embeds the matrix hash. Artifact hashes must be updated only after the complete source/build/runtime/privacy rail passes.
 
@@ -83,4 +91,6 @@ Run:
 ./tools/check-workspace.sh browser-accessibility-runtime
 ```
 
-The profile checks ordinary package independence, focused semantic/action and production projection tests, strict harness Clippy, generates and compares the semantic manifest, runs harness negative normalization/privacy tests, builds the Dioxus web fixture, performs two pinned Chromium captures, compares normalized bytes, checks the committed receipt, exercises stale-manifest and missing-browser failures, enforces dependency/authority boundaries, and emits separate receipts.
+The profile checks package independence and focused semantic, projection, and knowledge graph tests. It also runs strict harness Clippy.
+
+The runtime gate generates the semantic manifest and builds the Dioxus fixture. It performs two pinned Chromium captures and compares the normalized bytes. Then it checks the committed receipt, stale-manifest failure, missing-browser failure, privacy boundaries, and authority boundaries.

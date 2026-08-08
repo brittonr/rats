@@ -1,5 +1,5 @@
 {
-  "artifact_hash": "d402f80d72713e54d41b312f4d62e34a4d53540565bc3333162eb18dd486c0e2",
+  "artifact_hash": "6cb585e06af48db47e95fd8c3988ab2f7381c5d7be11815ccd72ebd921a357b9",
   "body": {
     "adapter": "met-widgets.project_dom_semantics",
     "browser": {
@@ -270,8 +270,29 @@
       "not WCAG conformance or accessibility certification",
       "not native, AccessKit, cross-browser, cross-platform, speech, or braille evidence",
       "browser focus observation is not physical keyboard focus proof",
-      "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior"
+      "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior",
+      "mounted knowledge graph input is browser-automation delivery, not document-effect authorization or screen-reader behavior"
     ],
+    "mounted_knowledge_graph": {
+      "activation_intents": 2,
+      "adapter": "met-widgets-knowledge-graph.v1",
+      "authorized_effects": 0,
+      "delivery": "browser-automation",
+      "edge_count": 2,
+      "final_selected": "third",
+      "focus_observation": "dom-active-element",
+      "initial_selected": "doc",
+      "keyboard_activation": "pass",
+      "keyboard_selection": "pass",
+      "node_count": 3,
+      "pointer_activation": "pass",
+      "pointer_selection": "pass",
+      "rejected_input_preserved": "pass",
+      "scenario": "knowledge-graph.keyboard-pointer.v1",
+      "schema": "rats.mounted-knowledge-graph.browser.v1",
+      "selection_intents": 4,
+      "target": "meteorite.chromium-linux"
+    },
     "mounted_tabs": {
       "adapter": "meteorite-tabs-adapter.v1",
       "cleanup": "pass",

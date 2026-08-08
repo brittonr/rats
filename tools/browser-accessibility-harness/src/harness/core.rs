@@ -169,6 +169,7 @@ fn run() -> Result<(), String> {
         },
         "fixtures": capture.fixtures,
         "mounted_tabs": capture.mounted_tabs,
+        "mounted_knowledge_graph": capture.mounted_knowledge_graph,
         "capability_status": {
             "matrix_hash": matrix_hash,
             "required_direct_facts": "pass",
@@ -187,7 +188,8 @@ fn run() -> Result<(), String> {
             "not WCAG conformance or accessibility certification",
             "not native, AccessKit, cross-browser, cross-platform, speech, or braille evidence",
             "browser focus observation is not physical keyboard focus proof",
-            "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior"
+            "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior",
+            "mounted knowledge graph input is browser-automation delivery, not document-effect authorization or screen-reader behavior"
         ]
     });
     let canonical = serde_json::to_vec(&body).map_err(|_| "receipt.encode-failed".to_string())?;

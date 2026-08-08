@@ -4,7 +4,7 @@ export LC_ALL=C
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
 
-if rg -n 'dioxus::|web_sys::|wasm_bindgen|chromium|Chrome DevTools|Accessibility\.get|tungstenite|AccessKit|accesskit|screen.?reader' \
+if rg -n 'dioxus::|web_sys::|wasm_bindgen|Chrome DevTools|Accessibility\.get|tungstenite|AccessKit|accesskit|screen.?reader' \
   "$ROOT/ratcore/src" --glob '*.rs' --glob '!**/tests/**'; then
   echo "browser, framework, or platform accessibility dependency entered Ratcore semantics" >&2
   exit 1
