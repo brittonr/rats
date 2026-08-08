@@ -4,7 +4,9 @@ This document records the first shared animation parity slice.
 
 ## Implemented contract
 
-`ratcore::animation_parity` owns renderer-neutral animation intent, timeline advancement, renderer adapter projection, reduced-motion behavior, diagnostics, and BLAKE3 evidence hashing. The pure reducer accepts explicit elapsed milliseconds and returns progress checkpoints, completion state, emitted effect requests, and deterministic diagnostics without reading clocks, renderer state, terminal handles, browser APIs, files, process state, or environment variables.
+`ratcore::animation_parity` owns renderer-neutral animation intent, timeline advancement, renderer adapter projection, reduced-motion behavior, diagnostics, and BLAKE3 evidence hashing. The compatibility sampler accepts explicit elapsed milliseconds. It returns progress checkpoints, completion state, effect requests, and diagnostics without reading clocks or renderer state.
+
+`ratcore::animation_parity` also provides the clockless runtime in `docs/animation-runtime.md`. New lifecycle code uses `AnimationClip`, `AnimationPlayer`, and `reduce_animation_player`.
 
 Renderer-owned projections stay outside the shared core:
 
@@ -17,15 +19,16 @@ Renderer-owned projections stay outside the shared core:
 Positive coverage:
 
 - `ratcore::animation_parity` advances a `fade` timeline to a deterministic midpoint progress checkpoint.
+- The clockless player accepts start, tick, pause, resume, cancel, and motion-preference inputs.
+- The clockless player returns samples, lifecycle events, diagnostics, and schedule intents.
 - `ratcore::animation_parity` projects the same animation ID and progress to Subwayrat/TachyonFX and Meteorite/CSS adapters.
-- `met-showcase` displays CSS projection rows and BLAKE3 artifact evidence.
-- `rat-showcase` drives a TachyonFX `EffectTimer` from explicit elapsed time and displays the selected dependency policy.
 - Reduced motion snaps deterministically to completion for Meteorite CSS projection.
-- `theme_tokens::animation_reduced_motion_input` maps an explicit adaptive theme motion preference to the existing reducer boolean; theme resolution does not add a timeline, easing, effect, completion, or renderer policy. See `docs/theme-token-previews.md`.
+- `theme_tokens::animation_reduced_motion_input` maps an explicit adaptive theme motion preference to the existing reducer boolean. Theme resolution does not add timeline, easing, effect, completion, or renderer policy. See `docs/theme-token-previews.md`.
 
 Negative coverage:
 
 - invalid timing, empty targets, duplicate animation IDs, unknown easing, unsupported effect families, and unsupported playback policies;
+- time regression, invalid phase transitions, zero repeat counts, and bounded iteration summaries;
 - missing renderer adapter support for unsupported Subwayrat effect families;
 - reduced-motion no-op diagnostics;
 - renderer parity rows that omit complete/partial evidence or gap next actions.

@@ -300,6 +300,277 @@ fn projection_evidence_hashes_shared_and_renderer_artifacts() {
     assert_ne!(terminal_evidence.artifact_hash, dom_evidence.artifact_hash);
 }
 
+fn player_clip() -> AnimationClip {
+    AnimationClip::new(
+        AnimationId::try_new("animation.runtime").expect("animation ID is nonempty"),
+        AnimationTargetId::try_new("runtime-target").expect("target ID is nonempty"),
+        EFFECT_FADE,
+        AnimationDuration::try_millis(100).expect("duration is positive"),
+    )
+    .expect("effect family is nonempty")
+}
+
+#[test]
+fn player_typed_contract_keeps_identity_and_time_roles_distinct() {
+    let animation_id = AnimationId::try_new("animation.typed").expect("animation ID is valid");
+    let target_id = AnimationTargetId::try_new("target.typed").expect("target ID is valid");
+    let clip = AnimationClip::new(
+        animation_id.clone(),
+        target_id.clone(),
+        EFFECT_HIGHLIGHT,
+        AnimationDuration::try_millis(250).expect("duration is positive"),
+    )
+    .expect("clip is valid")
+    .with_delay(AnimationDelay::from_millis(10))
+    .with_easing(AnimationEasing::QuadOut);
+    let player = AnimationPlayer::new(clip.clone());
+
+    assert_eq!(clip.animation_id, animation_id);
+    assert_eq!(clip.target_id, target_id);
+    assert_eq!(clip.delay.as_millis(), 10);
+    assert_eq!(player.phase, AnimationPlayerPhase::Idle);
+    assert_eq!(player.accepted_time(), AnimationTime::from_millis(0));
+    assert_eq!(
+        AnimationId::try_new(""),
+        Err(AnimationIdentityError {
+            subject: "animation_id"
+        })
+    );
+    assert_eq!(
+        AnimationPlayback::repeat(0, AnimationDirection::Forward),
+        Err(AnimationPlaybackError::ZeroIterations)
+    );
+}
+
+#[test]
+fn player_reducer_lifecycle_is_pure_and_schedules_work() {
+    let clip = player_clip().with_delay(AnimationDelay::from_millis(20));
+    let idle = AnimationPlayer::new(clip);
+    let started = reduce_animation_player(
+        &idle,
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(5),
+            motion_preference: AnimationMotionPreference::FullMotion,
+        },
+    );
+
+    assert!(started.is_valid(), "diagnostics: {:?}", started.diagnostics);
+    assert_eq!(started.player.phase, AnimationPlayerPhase::Delayed);
+    assert_eq!(
+        started.schedule_intent,
+        AnimationScheduleIntent::WakeAt(AnimationTime::from_millis(25))
+    );
+    assert_eq!(started.samples[0].progress, ZERO_PROGRESS);
+
+    let running = reduce_animation_player(
+        &started.player,
+        AnimationPlayerInput::Tick {
+            time: AnimationTime::from_millis(75),
+        },
+    );
+    assert_eq!(running.player.phase, AnimationPlayerPhase::Running);
+    assert_eq!(running.samples[0].progress.get(), 5_000);
+    assert_eq!(running.schedule_intent, AnimationScheduleIntent::Continue);
+
+    let paused = reduce_animation_player(
+        &running.player,
+        AnimationPlayerInput::Pause {
+            time: AnimationTime::from_millis(80),
+        },
+    );
+    assert_eq!(paused.player.phase, AnimationPlayerPhase::Paused);
+    assert_eq!(paused.schedule_intent, AnimationScheduleIntent::NoWork);
+
+    let resumed = reduce_animation_player(
+        &paused.player,
+        AnimationPlayerInput::Resume {
+            time: AnimationTime::from_millis(120),
+        },
+    );
+    assert_eq!(resumed.player.phase, AnimationPlayerPhase::Running);
+    assert!(resumed.events.contains(&AnimationLifecycleEvent::Resumed {
+        time: AnimationTime::from_millis(120)
+    }));
+
+    let cancelled = reduce_animation_player(
+        &resumed.player,
+        AnimationPlayerInput::Cancel {
+            time: AnimationTime::from_millis(130),
+        },
+    );
+    assert_eq!(cancelled.player.phase, AnimationPlayerPhase::Cancelled);
+    assert!(cancelled.samples.is_empty());
+}
+
+#[test]
+fn player_rejects_time_regression_and_invalid_transitions_without_state_loss() {
+    let idle = AnimationPlayer::new(player_clip());
+    let started = reduce_animation_player(
+        &idle,
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(10),
+            motion_preference: AnimationMotionPreference::FullMotion,
+        },
+    );
+    let regressed = reduce_animation_player(
+        &started.player,
+        AnimationPlayerInput::Tick {
+            time: AnimationTime::from_millis(9),
+        },
+    );
+    assert_eq!(regressed.player, started.player);
+    assert!(regressed.samples.is_empty());
+    assert_diagnostic(
+        &regressed.diagnostics,
+        AnimationDiagnosticCode::TimeRegression,
+    );
+
+    let invalid = reduce_animation_player(
+        &started.player,
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(11),
+            motion_preference: AnimationMotionPreference::FullMotion,
+        },
+    );
+    assert_eq!(invalid.player, started.player);
+    assert_diagnostic(
+        &invalid.diagnostics,
+        AnimationDiagnosticCode::InvalidTransition,
+    );
+}
+
+#[test]
+fn player_sampling_completes_from_timeline_before_easing() {
+    let clip = player_clip().with_easing(AnimationEasing::QuadIn);
+    let idle = AnimationPlayer::new(clip);
+    let started = reduce_animation_player(
+        &idle,
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(0),
+            motion_preference: AnimationMotionPreference::FullMotion,
+        },
+    );
+    let midpoint = reduce_animation_player(
+        &started.player,
+        AnimationPlayerInput::Tick {
+            time: AnimationTime::from_millis(50),
+        },
+    );
+    assert_eq!(midpoint.samples[0].progress.get(), 2_500);
+
+    let completed = reduce_animation_player(
+        &midpoint.player,
+        AnimationPlayerInput::Tick {
+            time: AnimationTime::from_millis(100),
+        },
+    );
+    assert_eq!(completed.player.phase, AnimationPlayerPhase::Completed);
+    assert_eq!(completed.samples[0].progress, FULL_PROGRESS);
+    assert!(
+        completed
+            .events
+            .contains(&AnimationLifecycleEvent::Completed {
+                time: AnimationTime::from_millis(100)
+            })
+    );
+}
+
+#[test]
+fn finite_playback_emits_bounded_iteration_events_in_stable_order() {
+    let playback = AnimationPlayback::repeat(10, AnimationDirection::PingPong)
+        .expect("repeat count is positive");
+    let clip = player_clip().with_playback(playback);
+    let idle = AnimationPlayer::new(clip);
+    let started = reduce_animation_player(
+        &idle,
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(0),
+            motion_preference: AnimationMotionPreference::FullMotion,
+        },
+    );
+    let crossed = reduce_animation_player(
+        &started.player,
+        AnimationPlayerInput::Tick {
+            time: AnimationTime::from_millis(950),
+        },
+    );
+
+    assert_eq!(crossed.player.completed_iterations(), 9);
+    assert_eq!(crossed.samples[0].iteration, 9);
+    assert_eq!(crossed.samples[0].direction, AnimationDirection::Reverse);
+    assert_eq!(crossed.samples[0].progress.get(), 5_000);
+    assert_eq!(
+        crossed.events[0],
+        AnimationLifecycleEvent::IterationCompleted { iteration: 1 }
+    );
+    assert!(
+        crossed
+            .events
+            .contains(&AnimationLifecycleEvent::IterationsSkipped { count: 2 })
+    );
+    assert!(crossed.events.len() <= PLAYER_EVENT_LIMIT);
+}
+
+#[test]
+fn runtime_motion_preference_policies_are_deterministic() {
+    let simplify = player_clip().with_reduced_motion(AnimationReducedMotionPolicy::Simplify);
+    let shortened = player_clip().with_reduced_motion(AnimationReducedMotionPolicy::Shorten);
+    let snap = player_clip().with_reduced_motion(AnimationReducedMotionPolicy::Snap);
+    let noop = player_clip().with_reduced_motion(AnimationReducedMotionPolicy::Noop);
+
+    let simplify_started = reduce_animation_player(
+        &AnimationPlayer::new(simplify),
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(0),
+            motion_preference: AnimationMotionPreference::ReducedMotion,
+        },
+    );
+    assert_eq!(simplify_started.samples[0].effect_family, "fade:simplified");
+
+    let shortened_started = reduce_animation_player(
+        &AnimationPlayer::new(shortened),
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(0),
+            motion_preference: AnimationMotionPreference::ReducedMotion,
+        },
+    );
+    let shortened_midpoint = reduce_animation_player(
+        &shortened_started.player,
+        AnimationPlayerInput::Tick {
+            time: AnimationTime::from_millis(50),
+        },
+    );
+    assert_eq!(
+        shortened_midpoint.player.phase,
+        AnimationPlayerPhase::Completed
+    );
+    assert_eq!(shortened_midpoint.samples[0].progress, FULL_PROGRESS);
+
+    let snapped = reduce_animation_player(
+        &AnimationPlayer::new(snap),
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(0),
+            motion_preference: AnimationMotionPreference::ReducedMotion,
+        },
+    );
+    assert_eq!(snapped.player.phase, AnimationPlayerPhase::Completed);
+    assert_eq!(snapped.samples[0].effect_family, SNAP_FAMILY);
+
+    let nooped = reduce_animation_player(
+        &AnimationPlayer::new(noop),
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(0),
+            motion_preference: AnimationMotionPreference::ReducedMotion,
+        },
+    );
+    assert_eq!(nooped.player.phase, AnimationPlayerPhase::Completed);
+    assert!(nooped.samples.is_empty());
+    assert_diagnostic(
+        &nooped.diagnostics,
+        AnimationDiagnosticCode::ReducedMotionNoop,
+    );
+}
+
 fn assert_diagnostic(diagnostics: &[AnimationDiagnostic], code: AnimationDiagnosticCode) {
     assert!(diagnostics.iter().any(|diagnostic| diagnostic.code == code));
 }

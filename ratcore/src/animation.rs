@@ -51,6 +51,14 @@ pub enum AnimationDiagnosticCode {
     MissingRequiredField,
     /// Duration is zero or otherwise unusable.
     InvalidTiming,
+    /// Clip, identity, or required typed player value is malformed.
+    InvalidClip,
+    /// Accepted logical time cannot move backwards.
+    TimeRegression,
+    /// Input is not valid for the current player phase.
+    InvalidTransition,
+    /// Arithmetic overflow would make lifecycle output nondeterministic.
+    ArithmeticOverflow,
     /// Easing name is not in the accepted vocabulary.
     UnknownEasing,
     /// Effect family is not in the shared semantic vocabulary.
@@ -417,6 +425,990 @@ pub struct AnimationProjectionEvidence {
     pub diagnostics: Vec<String>,
     /// Documented divergence reason when visuals differ.
     pub divergence_reason: String,
+}
+
+const PLAYER_EVENT_LIMIT: usize = 8;
+
+/// Distinct stable animation identity for the clockless player.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AnimationId(String);
+
+impl AnimationId {
+    /// Builds an animation identity from non-whitespace text.
+    pub fn try_new(value: impl Into<String>) -> Result<Self, AnimationIdentityError> {
+        let value = value.into();
+        if value.trim().is_empty() {
+            Err(AnimationIdentityError {
+                subject: "animation_id",
+            })
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    /// Returns the stable identity text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Distinct stable animation target identity for the clockless player.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AnimationTargetId(String);
+
+impl AnimationTargetId {
+    /// Builds a target identity from non-whitespace text.
+    pub fn try_new(value: impl Into<String>) -> Result<Self, AnimationIdentityError> {
+        let value = value.into();
+        if value.trim().is_empty() {
+            Err(AnimationIdentityError {
+                subject: "target_id",
+            })
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    /// Returns the stable target identity text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Rejected typed animation identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AnimationIdentityError {
+    /// Identity field that failed validation.
+    pub subject: &'static str,
+}
+
+/// Caller-supplied logical animation time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AnimationTime(u64);
+
+impl AnimationTime {
+    /// Builds a logical time from explicit milliseconds.
+    #[must_use]
+    pub const fn from_millis(value: u64) -> Self {
+        Self(value)
+    }
+
+    /// Returns the raw logical-millisecond value at adapter boundaries.
+    #[must_use]
+    pub const fn as_millis(self) -> u64 {
+        self.0
+    }
+
+    fn checked_add_delay(self, delay: AnimationDelay) -> Option<Self> {
+        self.0.checked_add(delay.as_millis()).map(Self)
+    }
+}
+
+/// Positive logical animation duration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AnimationDuration(u64);
+
+impl AnimationDuration {
+    /// Builds a positive logical duration from explicit milliseconds.
+    pub const fn try_millis(value: u64) -> Result<Self, AnimationTimingError> {
+        if value == 0 {
+            Err(AnimationTimingError::ZeroDuration)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    /// Returns the raw logical-millisecond value at adapter boundaries.
+    #[must_use]
+    pub const fn as_millis(self) -> u64 {
+        self.0
+    }
+}
+
+/// Nonnegative logical delay or accumulated pause duration.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AnimationDelay(u64);
+
+impl AnimationDelay {
+    /// Builds a nonnegative delay from explicit milliseconds.
+    #[must_use]
+    pub const fn from_millis(value: u64) -> Self {
+        Self(value)
+    }
+
+    /// Returns the raw logical-millisecond value at adapter boundaries.
+    #[must_use]
+    pub const fn as_millis(self) -> u64 {
+        self.0
+    }
+}
+
+/// Typed easing vocabulary for player samples.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationEasing {
+    /// Linear timeline progress.
+    Linear,
+    /// Quadratic ease-in over one iteration.
+    QuadIn,
+    /// Quadratic ease-out over one iteration.
+    QuadOut,
+}
+
+/// Iteration direction policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationDirection {
+    /// Progress moves from zero to full.
+    Forward,
+    /// Progress moves from full to zero.
+    Reverse,
+    /// Odd-numbered iterations move in reverse.
+    PingPong,
+}
+
+/// Finite playback policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationPlayback {
+    /// One forward iteration.
+    Once,
+    /// A finite iteration count with an explicit direction policy.
+    Repeat {
+        /// Number of iterations. Must be greater than zero.
+        iterations: u32,
+        /// Direction policy for those iterations.
+        direction: AnimationDirection,
+    },
+}
+
+impl AnimationPlayback {
+    /// Builds a finite repeat policy.
+    pub const fn repeat(
+        iterations: u32,
+        direction: AnimationDirection,
+    ) -> Result<Self, AnimationPlaybackError> {
+        if iterations == 0 {
+            Err(AnimationPlaybackError::ZeroIterations)
+        } else {
+            Ok(Self::Repeat {
+                iterations,
+                direction,
+            })
+        }
+    }
+
+    fn iterations(self) -> u32 {
+        match self {
+            Self::Once => 1,
+            Self::Repeat { iterations, .. } => iterations,
+        }
+    }
+
+    fn direction_for(self, iteration_index: u32) -> AnimationDirection {
+        match self {
+            Self::Once => AnimationDirection::Forward,
+            Self::Repeat {
+                direction: AnimationDirection::PingPong,
+                ..
+            } if iteration_index % 2 == 1 => AnimationDirection::Reverse,
+            Self::Repeat { direction, .. } => direction,
+        }
+    }
+}
+
+/// Rejected playback policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationPlaybackError {
+    /// Finite playback must have at least one iteration.
+    ZeroIterations,
+}
+
+/// Caller-supplied motion preference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationMotionPreference {
+    /// Use normal motion.
+    FullMotion,
+    /// Apply the clip's reduced-motion policy.
+    ReducedMotion,
+}
+
+/// Clip-level reduced-motion policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationReducedMotionPolicy {
+    /// Preserve the normal timeline.
+    FullMotion,
+    /// Complete immediately and emit a snap sample.
+    Snap,
+    /// Use half duration, never less than one logical millisecond.
+    Shorten,
+    /// Keep timeline duration but mark the sample as simplified.
+    Simplify,
+    /// Complete immediately with no renderer sample.
+    Noop,
+}
+
+/// Immutable renderer-neutral animation clip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnimationClip {
+    /// Stable animation identity.
+    pub animation_id: AnimationId,
+    /// Stable target identity.
+    pub target_id: AnimationTargetId,
+    /// Semantic effect family. Renderers own implementation mapping.
+    pub effect_family: String,
+    /// Positive active duration for each iteration.
+    pub duration: AnimationDuration,
+    /// Nonnegative delay before active progress.
+    pub delay: AnimationDelay,
+    /// Typed easing policy.
+    pub easing: AnimationEasing,
+    /// Finite playback policy.
+    pub playback: AnimationPlayback,
+    /// Clip-level reduced-motion policy.
+    pub reduced_motion: AnimationReducedMotionPolicy,
+}
+
+impl AnimationClip {
+    /// Builds an immutable clip from typed identities and a positive duration.
+    pub fn new(
+        animation_id: AnimationId,
+        target_id: AnimationTargetId,
+        effect_family: impl Into<String>,
+        duration: AnimationDuration,
+    ) -> Result<Self, AnimationIdentityError> {
+        let effect_family = effect_family.into();
+        if effect_family.trim().is_empty() {
+            return Err(AnimationIdentityError {
+                subject: "effect_family",
+            });
+        }
+        Ok(Self {
+            animation_id,
+            target_id,
+            effect_family,
+            duration,
+            delay: AnimationDelay::from_millis(0),
+            easing: AnimationEasing::Linear,
+            playback: AnimationPlayback::Once,
+            reduced_motion: AnimationReducedMotionPolicy::FullMotion,
+        })
+    }
+
+    /// Sets the nonnegative delay.
+    #[must_use]
+    pub const fn with_delay(mut self, delay: AnimationDelay) -> Self {
+        self.delay = delay;
+        self
+    }
+
+    /// Sets the easing policy.
+    #[must_use]
+    pub const fn with_easing(mut self, easing: AnimationEasing) -> Self {
+        self.easing = easing;
+        self
+    }
+
+    /// Sets the finite playback policy.
+    #[must_use]
+    pub const fn with_playback(mut self, playback: AnimationPlayback) -> Self {
+        self.playback = playback;
+        self
+    }
+
+    /// Sets the reduced-motion policy.
+    #[must_use]
+    pub const fn with_reduced_motion(mut self, policy: AnimationReducedMotionPolicy) -> Self {
+        self.reduced_motion = policy;
+        self
+    }
+
+    fn total_active_millis(&self) -> Option<u64> {
+        self.duration
+            .as_millis()
+            .checked_mul(u64::from(self.playback.iterations()))
+    }
+}
+
+/// Accepted player phase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationPlayerPhase {
+    /// Player exists but has not started.
+    Idle,
+    /// Player has started and is waiting for delay to elapse.
+    Delayed,
+    /// Player is accepting tick inputs.
+    Running,
+    /// Player is paused by explicit caller input.
+    Paused,
+    /// Player completed and does not restart from ticks.
+    Completed,
+    /// Player was cancelled by explicit caller input.
+    Cancelled,
+}
+
+/// Clockless animation player state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnimationPlayer {
+    /// Immutable accepted clip.
+    pub clip: AnimationClip,
+    /// Current lifecycle phase.
+    pub phase: AnimationPlayerPhase,
+    accepted_time: AnimationTime,
+    started_at: Option<AnimationTime>,
+    paused_at: Option<AnimationTime>,
+    total_paused: AnimationDelay,
+    completed_iterations: u32,
+    motion_preference: AnimationMotionPreference,
+}
+
+impl AnimationPlayer {
+    /// Creates an idle player for an immutable clip.
+    #[must_use]
+    pub fn new(clip: AnimationClip) -> Self {
+        Self {
+            clip,
+            phase: AnimationPlayerPhase::Idle,
+            accepted_time: AnimationTime::from_millis(0),
+            started_at: None,
+            paused_at: None,
+            total_paused: AnimationDelay::from_millis(0),
+            completed_iterations: 0,
+            motion_preference: AnimationMotionPreference::FullMotion,
+        }
+    }
+
+    /// Returns the last accepted logical time.
+    #[must_use]
+    pub const fn accepted_time(&self) -> AnimationTime {
+        self.accepted_time
+    }
+
+    /// Returns completed iteration count.
+    #[must_use]
+    pub const fn completed_iterations(&self) -> u32 {
+        self.completed_iterations
+    }
+}
+
+/// Clockless player input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationPlayerInput {
+    /// Start the player at an explicit logical time.
+    Start {
+        /// Caller-supplied logical time.
+        time: AnimationTime,
+        /// Caller-supplied motion preference.
+        motion_preference: AnimationMotionPreference,
+    },
+    /// Advance with caller-supplied logical time.
+    Tick {
+        /// Caller-supplied logical time.
+        time: AnimationTime,
+    },
+    /// Pause at caller-supplied logical time.
+    Pause {
+        /// Caller-supplied logical time.
+        time: AnimationTime,
+    },
+    /// Resume at caller-supplied logical time.
+    Resume {
+        /// Caller-supplied logical time.
+        time: AnimationTime,
+    },
+    /// Cancel at caller-supplied logical time.
+    Cancel {
+        /// Caller-supplied logical time.
+        time: AnimationTime,
+    },
+    /// Apply a new caller-supplied motion preference.
+    MotionPreferenceChanged {
+        /// Caller-supplied logical time.
+        time: AnimationTime,
+        /// New caller-supplied motion preference.
+        motion_preference: AnimationMotionPreference,
+    },
+}
+
+impl AnimationPlayerInput {
+    fn time(self) -> AnimationTime {
+        match self {
+            Self::Start { time, .. }
+            | Self::Tick { time }
+            | Self::Pause { time }
+            | Self::Resume { time }
+            | Self::Cancel { time }
+            | Self::MotionPreferenceChanged { time, .. } => time,
+        }
+    }
+}
+
+/// Renderer-neutral player sample.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnimationSample {
+    /// Stable animation identity.
+    pub animation_id: AnimationId,
+    /// Stable target identity.
+    pub target_id: AnimationTargetId,
+    /// Semantic effect family after reduced-motion policy.
+    pub effect_family: String,
+    /// Eased iteration progress.
+    pub progress: NormalizedAnimationProgress,
+    /// Zero-based active iteration index.
+    pub iteration: u32,
+    /// Effective direction for this sample.
+    pub direction: AnimationDirection,
+}
+
+/// Deterministic lifecycle event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationLifecycleEvent {
+    /// Player started.
+    Started {
+        /// Caller-supplied logical time of the start input.
+        time: AnimationTime,
+    },
+    /// One iteration completed. Iteration is one-based.
+    IterationCompleted {
+        /// One-based completed iteration index.
+        iteration: u32,
+    },
+    /// More iteration events crossed than the event bound allowed.
+    IterationsSkipped {
+        /// Number of additional completed iterations summarized.
+        count: u32,
+    },
+    /// Player paused.
+    Paused {
+        /// Caller-supplied logical time of the pause input.
+        time: AnimationTime,
+    },
+    /// Player resumed.
+    Resumed {
+        /// Caller-supplied logical time of the resume input.
+        time: AnimationTime,
+    },
+    /// Player cancelled.
+    Cancelled {
+        /// Caller-supplied logical time of the cancel input.
+        time: AnimationTime,
+    },
+    /// Motion preference was applied.
+    MotionPreferenceApplied {
+        /// Applied preference.
+        preference: AnimationMotionPreference,
+    },
+    /// Player completed.
+    Completed {
+        /// Caller-supplied logical time that completed the player.
+        time: AnimationTime,
+    },
+}
+
+/// Scheduling intent returned to caller-owned shells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimationScheduleIntent {
+    /// No more scheduler work is requested.
+    NoWork,
+    /// Redraw once for a state/sample change.
+    Redraw,
+    /// Continue timeline service.
+    Continue,
+    /// Wake at a specific logical time.
+    WakeAt(AnimationTime),
+}
+
+/// Output from one accepted or rejected player input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnimationPlayerOutcome {
+    /// Accepted or preserved player state.
+    pub player: AnimationPlayer,
+    /// Renderer-neutral samples.
+    pub samples: Vec<AnimationSample>,
+    /// Deterministic lifecycle events.
+    pub events: Vec<AnimationLifecycleEvent>,
+    /// Deterministic diagnostics.
+    pub diagnostics: Vec<AnimationDiagnostic>,
+    /// Caller-owned scheduling request.
+    pub schedule_intent: AnimationScheduleIntent,
+}
+
+impl AnimationPlayerOutcome {
+    /// Returns true when no diagnostics were emitted.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.diagnostics.is_empty()
+    }
+}
+
+/// Reduces one clockless animation-player input without host effects.
+#[must_use]
+pub fn reduce_animation_player(
+    player: &AnimationPlayer,
+    input: AnimationPlayerInput,
+) -> AnimationPlayerOutcome {
+    if player.started_at.is_some() && input.time() < player.accepted_time {
+        return invalid_player_outcome(
+            player,
+            AnimationDiagnosticCode::TimeRegression,
+            "time",
+            "animation logical time cannot regress",
+        );
+    }
+    match input {
+        AnimationPlayerInput::Start {
+            time,
+            motion_preference,
+        } => reduce_player_start(player, time, motion_preference),
+        AnimationPlayerInput::Tick { time } => reduce_player_tick(player, time),
+        AnimationPlayerInput::Pause { time } => reduce_player_pause(player, time),
+        AnimationPlayerInput::Resume { time } => reduce_player_resume(player, time),
+        AnimationPlayerInput::Cancel { time } => reduce_player_cancel(player, time),
+        AnimationPlayerInput::MotionPreferenceChanged {
+            time,
+            motion_preference,
+        } => reduce_player_motion_preference(player, time, motion_preference),
+    }
+}
+
+fn reduce_player_start(
+    player: &AnimationPlayer,
+    time: AnimationTime,
+    motion_preference: AnimationMotionPreference,
+) -> AnimationPlayerOutcome {
+    if player.phase != AnimationPlayerPhase::Idle {
+        return invalid_transition(player, "start input requires an idle player");
+    }
+    if player.clip.total_active_millis().is_none() {
+        return invalid_player_outcome(
+            player,
+            AnimationDiagnosticCode::ArithmeticOverflow,
+            "playback",
+            "animation playback duration overflowed",
+        );
+    }
+    let mut next = player.clone();
+    next.accepted_time = time;
+    next.started_at = Some(time);
+    next.motion_preference = motion_preference;
+    next.phase = AnimationPlayerPhase::Running;
+    let mut events = vec![AnimationLifecycleEvent::Started { time }];
+    apply_motion_or_evaluate(next, time, &mut events)
+}
+
+fn reduce_player_tick(player: &AnimationPlayer, time: AnimationTime) -> AnimationPlayerOutcome {
+    match player.phase {
+        AnimationPlayerPhase::Delayed | AnimationPlayerPhase::Running => {
+            let mut next = player.clone();
+            next.accepted_time = time;
+            evaluate_player_at_time(next, time, Vec::new())
+        }
+        _ => invalid_transition(player, "tick input requires a delayed or running player"),
+    }
+}
+
+fn reduce_player_pause(player: &AnimationPlayer, time: AnimationTime) -> AnimationPlayerOutcome {
+    match player.phase {
+        AnimationPlayerPhase::Delayed | AnimationPlayerPhase::Running => {
+            let mut next = player.clone();
+            next.accepted_time = time;
+            let outcome = evaluate_player_at_time(next, time, Vec::new());
+            if outcome.player.phase == AnimationPlayerPhase::Completed {
+                return outcome;
+            }
+            let mut paused = outcome.player;
+            paused.phase = AnimationPlayerPhase::Paused;
+            paused.paused_at = Some(time);
+            AnimationPlayerOutcome {
+                player: paused,
+                samples: outcome.samples,
+                events: vec![AnimationLifecycleEvent::Paused { time }],
+                diagnostics: outcome.diagnostics,
+                schedule_intent: AnimationScheduleIntent::NoWork,
+            }
+        }
+        _ => invalid_transition(player, "pause input requires a delayed or running player"),
+    }
+}
+
+fn reduce_player_resume(player: &AnimationPlayer, time: AnimationTime) -> AnimationPlayerOutcome {
+    if player.phase != AnimationPlayerPhase::Paused {
+        return invalid_transition(player, "resume input requires a paused player");
+    }
+    let Some(paused_at) = player.paused_at else {
+        return invalid_transition(player, "paused player is missing pause time");
+    };
+    let Some(paused_delta) = time.as_millis().checked_sub(paused_at.as_millis()) else {
+        return invalid_player_outcome(
+            player,
+            AnimationDiagnosticCode::TimeRegression,
+            "time",
+            "resume time cannot precede pause time",
+        );
+    };
+    let Some(total_paused) = player.total_paused.as_millis().checked_add(paused_delta) else {
+        return invalid_player_outcome(
+            player,
+            AnimationDiagnosticCode::ArithmeticOverflow,
+            "pause",
+            "animation pause accounting overflowed",
+        );
+    };
+    let mut next = player.clone();
+    next.accepted_time = time;
+    next.paused_at = None;
+    next.total_paused = AnimationDelay::from_millis(total_paused);
+    next.phase = AnimationPlayerPhase::Running;
+    evaluate_player_at_time(next, time, vec![AnimationLifecycleEvent::Resumed { time }])
+}
+
+fn reduce_player_cancel(player: &AnimationPlayer, time: AnimationTime) -> AnimationPlayerOutcome {
+    match player.phase {
+        AnimationPlayerPhase::Delayed
+        | AnimationPlayerPhase::Running
+        | AnimationPlayerPhase::Paused => {
+            let mut next = player.clone();
+            next.accepted_time = time;
+            next.phase = AnimationPlayerPhase::Cancelled;
+            next.paused_at = None;
+            AnimationPlayerOutcome {
+                player: next,
+                samples: Vec::new(),
+                events: vec![AnimationLifecycleEvent::Cancelled { time }],
+                diagnostics: Vec::new(),
+                schedule_intent: AnimationScheduleIntent::NoWork,
+            }
+        }
+        _ => invalid_transition(player, "cancel input requires an active player"),
+    }
+}
+
+fn reduce_player_motion_preference(
+    player: &AnimationPlayer,
+    time: AnimationTime,
+    motion_preference: AnimationMotionPreference,
+) -> AnimationPlayerOutcome {
+    match player.phase {
+        AnimationPlayerPhase::Delayed
+        | AnimationPlayerPhase::Running
+        | AnimationPlayerPhase::Paused => {
+            let mut next = player.clone();
+            next.accepted_time = time;
+            next.motion_preference = motion_preference;
+            let mut events = vec![AnimationLifecycleEvent::MotionPreferenceApplied {
+                preference: motion_preference,
+            }];
+            if player.phase == AnimationPlayerPhase::Paused {
+                return AnimationPlayerOutcome {
+                    player: next,
+                    samples: Vec::new(),
+                    events,
+                    diagnostics: Vec::new(),
+                    schedule_intent: AnimationScheduleIntent::NoWork,
+                };
+            }
+            apply_motion_or_evaluate(next, time, &mut events)
+        }
+        _ => invalid_transition(player, "motion preference input requires an active player"),
+    }
+}
+
+fn apply_motion_or_evaluate(
+    mut player: AnimationPlayer,
+    time: AnimationTime,
+    events: &mut Vec<AnimationLifecycleEvent>,
+) -> AnimationPlayerOutcome {
+    if player.motion_preference == AnimationMotionPreference::ReducedMotion {
+        match player.clip.reduced_motion {
+            AnimationReducedMotionPolicy::Noop => {
+                player.phase = AnimationPlayerPhase::Completed;
+                player.completed_iterations = player.clip.playback.iterations();
+                return AnimationPlayerOutcome {
+                    player,
+                    samples: Vec::new(),
+                    events: events.clone(),
+                    diagnostics: vec![AnimationDiagnostic::new(
+                        AnimationDiagnosticCode::ReducedMotionNoop,
+                        NOOP_DIAGNOSTIC_SUBJECT,
+                        "reduced_motion",
+                        "reduced motion produced a deterministic no-op",
+                    )],
+                    schedule_intent: AnimationScheduleIntent::NoWork,
+                };
+            }
+            AnimationReducedMotionPolicy::Snap => {
+                player.phase = AnimationPlayerPhase::Completed;
+                player.completed_iterations = player.clip.playback.iterations();
+                let sample = player_sample(
+                    &player,
+                    FULL_PROGRESS,
+                    player.clip.playback.iterations().saturating_sub(1),
+                    AnimationDirection::Forward,
+                    SNAP_FAMILY.to_string(),
+                );
+                events.push(AnimationLifecycleEvent::Completed { time });
+                return AnimationPlayerOutcome {
+                    player,
+                    samples: vec![sample],
+                    events: events.clone(),
+                    diagnostics: Vec::new(),
+                    schedule_intent: AnimationScheduleIntent::NoWork,
+                };
+            }
+            AnimationReducedMotionPolicy::FullMotion
+            | AnimationReducedMotionPolicy::Shorten
+            | AnimationReducedMotionPolicy::Simplify => {}
+        }
+    }
+    evaluate_player_at_time(player, time, events.clone())
+}
+
+fn evaluate_player_at_time(
+    mut player: AnimationPlayer,
+    time: AnimationTime,
+    mut events: Vec<AnimationLifecycleEvent>,
+) -> AnimationPlayerOutcome {
+    let Some(active_elapsed) = active_elapsed_millis(&player, time) else {
+        return invalid_player_outcome(
+            &player,
+            AnimationDiagnosticCode::InvalidTransition,
+            "start",
+            "player has no accepted start time",
+        );
+    };
+    let duration = effective_player_duration(&player);
+    let Some(total_duration) = duration.checked_mul(u64::from(player.clip.playback.iterations()))
+    else {
+        return invalid_player_outcome(
+            &player,
+            AnimationDiagnosticCode::ArithmeticOverflow,
+            "playback",
+            "animation playback duration overflowed",
+        );
+    };
+
+    if active_elapsed == 0 && delay_is_active(&player, time) {
+        player.phase = AnimationPlayerPhase::Delayed;
+        let schedule_intent = delay_wake_intent(&player);
+        let sample = sample_for_active_elapsed(&player, 0, duration);
+        return AnimationPlayerOutcome {
+            schedule_intent,
+            player,
+            samples: vec![sample],
+            events,
+            diagnostics: Vec::new(),
+        };
+    }
+
+    let bounded_elapsed = active_elapsed.min(total_duration);
+    let new_completed_iterations = completed_iterations_for(bounded_elapsed, duration, &player);
+    append_iteration_events(
+        &mut events,
+        player.completed_iterations,
+        new_completed_iterations,
+    );
+    player.completed_iterations = new_completed_iterations;
+    let completed = active_elapsed >= total_duration;
+    if completed {
+        player.phase = AnimationPlayerPhase::Completed;
+        events.push(AnimationLifecycleEvent::Completed { time });
+    } else {
+        player.phase = AnimationPlayerPhase::Running;
+    }
+    let sample = sample_for_active_elapsed(&player, bounded_elapsed, duration);
+    let schedule_intent = if completed {
+        AnimationScheduleIntent::NoWork
+    } else {
+        AnimationScheduleIntent::Continue
+    };
+    AnimationPlayerOutcome {
+        player,
+        samples: vec![sample],
+        events,
+        diagnostics: Vec::new(),
+        schedule_intent,
+    }
+}
+
+fn active_elapsed_millis(player: &AnimationPlayer, time: AnimationTime) -> Option<u64> {
+    let start = player.started_at?;
+    let elapsed = time.as_millis().checked_sub(start.as_millis())?;
+    let unpaused_elapsed = elapsed.saturating_sub(player.total_paused.as_millis());
+    Some(unpaused_elapsed.saturating_sub(player.clip.delay.as_millis()))
+}
+
+fn delay_is_active(player: &AnimationPlayer, time: AnimationTime) -> bool {
+    let Some(start) = player.started_at else {
+        return false;
+    };
+    let elapsed = time
+        .as_millis()
+        .saturating_sub(start.as_millis())
+        .saturating_sub(player.total_paused.as_millis());
+    elapsed < player.clip.delay.as_millis()
+}
+
+fn delay_wake_intent(player: &AnimationPlayer) -> AnimationScheduleIntent {
+    let Some(start) = player.started_at else {
+        return AnimationScheduleIntent::NoWork;
+    };
+    let Some(wake_time) = start
+        .checked_add_delay(player.clip.delay)
+        .and_then(|time| time.checked_add_delay(player.total_paused))
+    else {
+        return AnimationScheduleIntent::NoWork;
+    };
+    AnimationScheduleIntent::WakeAt(wake_time)
+}
+
+fn effective_player_duration(player: &AnimationPlayer) -> u64 {
+    if player.motion_preference == AnimationMotionPreference::ReducedMotion
+        && player.clip.reduced_motion == AnimationReducedMotionPolicy::Shorten
+    {
+        return (player.clip.duration.as_millis() / 2).max(1);
+    }
+    player.clip.duration.as_millis()
+}
+
+fn completed_iterations_for(active_elapsed: u64, duration: u64, player: &AnimationPlayer) -> u32 {
+    let total_iterations = player.clip.playback.iterations();
+    if active_elapsed >= duration.saturating_mul(u64::from(total_iterations)) {
+        total_iterations
+    } else {
+        u32::try_from(active_elapsed / duration).unwrap_or(total_iterations)
+    }
+}
+
+fn append_iteration_events(events: &mut Vec<AnimationLifecycleEvent>, from: u32, to: u32) {
+    let crossed = to.saturating_sub(from);
+    if crossed == 0 {
+        return;
+    }
+    let individual_limit = PLAYER_EVENT_LIMIT.saturating_sub(1) as u32;
+    let individual = crossed.min(individual_limit);
+    for index in 1..=individual {
+        events.push(AnimationLifecycleEvent::IterationCompleted {
+            iteration: from + index,
+        });
+    }
+    if crossed > individual {
+        events.push(AnimationLifecycleEvent::IterationsSkipped {
+            count: crossed - individual,
+        });
+    }
+}
+
+fn sample_for_active_elapsed(
+    player: &AnimationPlayer,
+    active_elapsed: u64,
+    duration: u64,
+) -> AnimationSample {
+    let iterations = player.clip.playback.iterations();
+    let total_duration = duration.saturating_mul(u64::from(iterations));
+    let completed = active_elapsed >= total_duration;
+    let iteration = if completed {
+        iterations.saturating_sub(1)
+    } else {
+        u32::try_from(active_elapsed / duration).unwrap_or(iterations.saturating_sub(1))
+    };
+    let iteration_elapsed = if completed {
+        duration
+    } else {
+        active_elapsed % duration
+    };
+    let direction = player.clip.playback.direction_for(iteration);
+    let linear = normalize_progress_millis(iteration_elapsed, duration);
+    let directed = apply_direction(linear, direction);
+    let progress = apply_typed_easing(directed, player.clip.easing);
+    let effect_family = if player.motion_preference == AnimationMotionPreference::ReducedMotion
+        && player.clip.reduced_motion == AnimationReducedMotionPolicy::Simplify
+    {
+        format!("{}{}", player.clip.effect_family, SIMPLIFIED_SUFFIX)
+    } else {
+        player.clip.effect_family.clone()
+    };
+    player_sample(player, progress, iteration, direction, effect_family)
+}
+
+fn player_sample(
+    player: &AnimationPlayer,
+    progress: NormalizedAnimationProgress,
+    iteration: u32,
+    direction: AnimationDirection,
+    effect_family: String,
+) -> AnimationSample {
+    AnimationSample {
+        animation_id: player.clip.animation_id.clone(),
+        target_id: player.clip.target_id.clone(),
+        effect_family,
+        progress,
+        iteration,
+        direction,
+    }
+}
+
+fn normalize_progress_millis(elapsed: u64, duration: u64) -> NormalizedAnimationProgress {
+    if elapsed >= duration {
+        return FULL_PROGRESS;
+    }
+    let raw = elapsed.saturating_mul(FULL_PROGRESS_U64) / duration;
+    let bounded = u32::try_from(raw.min(FULL_PROGRESS_U64)).unwrap_or(FULL_PROGRESS.get());
+    NormalizedAnimationProgress::try_new(bounded).unwrap_or(FULL_PROGRESS)
+}
+
+fn apply_direction(
+    progress: NormalizedAnimationProgress,
+    direction: AnimationDirection,
+) -> NormalizedAnimationProgress {
+    match direction {
+        AnimationDirection::Forward | AnimationDirection::PingPong => progress,
+        AnimationDirection::Reverse => {
+            NormalizedAnimationProgress::try_new(FULL_PROGRESS.get().saturating_sub(progress.get()))
+                .unwrap_or(FULL_PROGRESS)
+        }
+    }
+}
+
+fn apply_typed_easing(
+    progress: NormalizedAnimationProgress,
+    easing: AnimationEasing,
+) -> NormalizedAnimationProgress {
+    match easing {
+        AnimationEasing::Linear => progress,
+        AnimationEasing::QuadIn => quadratic_in(progress),
+        AnimationEasing::QuadOut => quadratic_out(progress),
+    }
+}
+
+fn invalid_transition(
+    player: &AnimationPlayer,
+    message: impl Into<String>,
+) -> AnimationPlayerOutcome {
+    invalid_player_outcome(
+        player,
+        AnimationDiagnosticCode::InvalidTransition,
+        "phase",
+        message,
+    )
+}
+
+fn invalid_player_outcome(
+    player: &AnimationPlayer,
+    code: AnimationDiagnosticCode,
+    subject: impl Into<String>,
+    message: impl Into<String>,
+) -> AnimationPlayerOutcome {
+    AnimationPlayerOutcome {
+        player: player.clone(),
+        samples: Vec::new(),
+        events: Vec::new(),
+        diagnostics: vec![AnimationDiagnostic::new(
+            code,
+            player.clip.animation_id.as_str(),
+            subject,
+            message,
+        )],
+        schedule_intent: AnimationScheduleIntent::NoWork,
+    }
 }
 
 /// Validates shared animation intents and returns deterministic diagnostics.

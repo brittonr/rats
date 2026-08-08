@@ -6,7 +6,7 @@ This slice makes units, finite/range policy, and calendar validity explicit wher
 
 | Domain / owner | Previous primitive | Operational type | Unit / scale and bounds | Zero, finite, arithmetic, and ordering policy | Raw / wire compatibility | Consumers |
 | --- | --- | --- | --- | --- | --- | --- |
-| Ratcore animation duration, delay, elapsed | public `u32` milliseconds | `std::time::Duration` | elapsed duration; duration is positive, delay/elapsed are nonnegative | `AnimationIntent::new` rejects zero duration; subtraction uses checked delay removal; reduced-motion division cannot create a zero duration; completion saturates at full progress | `RawAnimationTiming` and the explicitly named `new_ms`, `with_delay_ms`, and `advance_animation_ms` boundaries retain millisecond scale | Ratcore reducer, Subwayrat TachyonFX projection, Meteorite CSS projection |
+| Ratcore animation duration, delay, elapsed | public `u32` milliseconds | `std::time::Duration`, `AnimationTime`, `AnimationDuration`, `AnimationDelay` | elapsed duration; duration is positive, delay/elapsed are nonnegative | `AnimationIntent::new` rejects zero duration; `AnimationDuration::try_millis` rejects zero; subtraction uses checked delay removal; reduced-motion division cannot create a zero duration; completion saturates at full progress | `RawAnimationTiming` and the explicitly named `new_ms`, `with_delay_ms`, and `advance_animation_ms` boundaries retain millisecond scale | Ratcore reducer, clockless player, Subwayrat TachyonFX projection, Meteorite CSS projection |
 | Ratcore animation progress | public `u32` | `NormalizedAnimationProgress` | exact inclusive ten-thousandths, `0..=10_000` | construction rejects overfull values; integer easing stays bounded; output preserves prior integer rounding | `get()` exposes the historical ten-thousandth scalar only at adapter/output boundaries | animation projections, parity hashes, both showcases |
 | Notification ordering | unrelated `u64` fields/arguments | `NotificationTime` | caller-owned ordered timeline tick; no implied epoch or wall-clock unit | every created/updated/expiry/now comparison requires the same nominal type; expiry remains `expires_at <= now`; no ambient clock is read | `from_timeline_tick` and `*_at_timeline_tick` helpers explicitly name the unchanged raw scale | notification center validation, toast/status projection, renderer adapters |
 | Activity progress | `Option<u8>` | `Option<Percent>` | inclusive human percent `0..=100` | overfull values fail in `try_with_progress_percent`; accepted state is not clamped | accessor returns exact `u8`; no serialized schema changed in this non-persisted model | activity tray and status surfaces |
@@ -35,6 +35,7 @@ This slice makes units, finite/range policy, and calendar validity explicit wher
 ## Compatibility evidence
 
 - Animation still projects exact ten-thousandth values and uses the previous integer linear/quadratic rounding. Millisecond helpers convert exactly to `Duration`.
+- The clockless player uses `AnimationTime`, `AnimationDuration`, and `AnimationDelay` for new lifecycle inputs.
 - Cache MiB conversion remains `1 MiB = 1_048_576 bytes`; replacement, eviction, clear, statistics, and display continue accounting in bytes. Accepted raw DTO fields retain byte and millisecond names/scales.
 - `UnitInterval` split projection preserves floor-to-integer percentage behavior and a total of 100. Progress display preserves rounded whole percentages.
 - Default/custom Typst output retains `pt`/`em` spelling and previous scalar precision; tests assert default generation plus custom `2pt`, `12pt`, `0.5em`, and `1.25em` output.
@@ -60,6 +61,7 @@ This slice makes units, finite/range policy, and calendar validity explicit wher
 Focused positive and negative evidence covers:
 
 - duration delay/completion, zero duration, explicit millisecond conversion, bounded easing, and reduced-motion behavior;
+- clockless animation time roles, time regression, invalid transitions, lifecycle outputs, playback, and schedule intent;
 - notification expiry boundaries and overfull activity progress;
 - byte/MiB exact conversion, overflow/saturation, zero entry rejection, replacement/clear/eviction accounting, typed statistics, and malformed raw DTO retention;
 - finite/range/zero/min-max relation checks for intervals, layout fractions, pixels, aspect ratios, progress bars, and repeaters;
