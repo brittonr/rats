@@ -79,6 +79,8 @@ const REQUIRED_MATRIX_FACTS: &[&str] = &[
     "role.button",
     "role.progress",
     "role.status",
+    "role.list-box",
+    "role.option",
     "role.tab-list",
     "role.tab",
     "role.tab-panel",

@@ -25,6 +25,10 @@ pub enum SemanticRole {
     Status,
     /// Structural group.
     Group,
+    /// Selectable listbox collection.
+    Listbox,
+    /// One selectable listbox option.
+    Option,
     /// Tabs trigger collection.
     TabList,
     /// One selectable tab trigger.
@@ -50,6 +54,8 @@ impl SemanticRole {
             Self::Progress => "progress",
             Self::Status => "status",
             Self::Group => "group",
+            Self::Listbox => "listbox",
+            Self::Option => "option",
             Self::TabList => "tab-list",
             Self::Tab => "tab",
             Self::TabPanel => "tab-panel",

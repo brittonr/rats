@@ -11,6 +11,8 @@ role.group	AX role group	untested	the observed group comes from Description rath
 role.button	AX role button	untested	not present in bounded mounted fixtures	add a maintained button semantic fixture
 role.progress	AX role progressbar	direct	-	-
 role.status	AX role status	direct	-	-
+role.list-box	mounted DOM role listbox	transformed	mounted listbox automation validates the production DOM role but does not capture this node in the normalized AX fixture	add listbox nodes to bounded AX capture before claiming AX-role support
+role.option	mounted DOM role option	transformed	mounted listbox automation validates production DOM option roles but does not capture these nodes in the normalized AX fixture	add option nodes to bounded AX capture before claiming AX-role support
 role.tab-list	AX role tablist	untested	tabs use separate headless receipts but are not mounted in this rail	mount the maintained tabs projection in a later runtime fixture
 role.tab	AX role tab	untested	tabs use separate headless receipts but are not mounted in this rail	mount the maintained tabs projection in a later runtime fixture
 role.tab-panel	AX role tabpanel	untested	tabs use separate headless receipts but are not mounted in this rail	mount the maintained tabs projection in a later runtime fixture

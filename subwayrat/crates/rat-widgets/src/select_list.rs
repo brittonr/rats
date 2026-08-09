@@ -1,11 +1,18 @@
 //! Selection list dialog
 
+// r[impl listbox_model.adapters]
+// r[verify listbox_model.adapters.scenario]
+
 use rat_chrome::overlay_frame;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::Span;
 use ratatui::widgets::{List, ListItem};
+use ratcore::headless_components::{
+    ListboxBoundaryPolicy, ListboxCatalog, ListboxIntent, ListboxMessage, ListboxOption,
+    ListboxPolicy, ListboxProjection, ListboxState, project_listbox, reduce_listbox,
+};
 
 use crate::popup_chrome::{
     POPUP_MARGIN, centered_overlay_model, clamped_axis, themed_overlay_style, title, usize_to_u16,
@@ -15,32 +22,87 @@ use crate::theme::WidgetTheme;
 const SELECT_LIST_WIDTH: u16 = 40;
 const BORDER_ROWS: u16 = 2;
 
-/// Pure data model for a selection list — no ratatui dependency.
+/// Terminal adapter over the shared renderer-neutral listbox reducer.
 pub struct SelectListModel {
     pub items: Vec<String>,
     pub selected: usize,
     pub visible: bool,
+    shared: ListboxState,
 }
 
 impl SelectListModel {
     pub fn new(items: Vec<String>) -> Self {
+        let options = items
+            .iter()
+            .enumerate()
+            .map(|(index, label)| ListboxOption {
+                id: format!("option-{index}").into(),
+                label: label.clone(),
+                is_disabled: false,
+                is_hidden: false,
+            })
+            .collect();
+        let catalog = ListboxCatalog::new(1, options).expect("generated listbox catalog is valid");
+        let policy = ListboxPolicy {
+            boundary: ListboxBoundaryPolicy::Clamp,
+            ..ListboxPolicy::default()
+        };
+        let mut shared =
+            ListboxState::new(catalog, None, policy).expect("unselected listbox is valid");
+        let _ = reduce_listbox(&mut shared, ListboxMessage::Open);
         Self {
             items,
             selected: 0,
             visible: true,
+            shared,
         }
     }
 
     pub fn move_up(&mut self) {
-        self.selected = self.selected.saturating_sub(1);
+        let _ = reduce_listbox(&mut self.shared, ListboxMessage::Previous);
+        self.sync_selected();
     }
 
     pub fn move_down(&mut self) {
-        self.selected = (self.selected + 1).min(self.items.len().saturating_sub(1));
+        let _ = reduce_listbox(&mut self.shared, ListboxMessage::Next);
+        self.sync_selected();
     }
 
     pub fn select(&self) -> Option<String> {
-        self.items.get(self.selected).cloned()
+        let mut state = self.shared.clone();
+        let transition = reduce_listbox(&mut state, ListboxMessage::Activate);
+        let proposed = transition
+            .intents
+            .into_iter()
+            .find_map(|intent| match intent {
+                ListboxIntent::SelectionProposed(id) => Some(id),
+                ListboxIntent::Cancelled | ListboxIntent::Closed => None,
+            })?;
+        self.shared
+            .catalog()
+            .options()
+            .iter()
+            .position(|option| option.id == proposed)
+            .and_then(|index| self.items.get(index))
+            .cloned()
+    }
+
+    /// Returns the shared visual and semantic projection used by this adapter.
+    pub fn projection(&self) -> ListboxProjection {
+        project_listbox(&self.shared)
+    }
+
+    fn sync_selected(&mut self) {
+        if let Some(active) = self.shared.active()
+            && let Some(index) = self
+                .shared
+                .catalog()
+                .options()
+                .iter()
+                .position(|option| option.id == *active)
+        {
+            self.selected = index;
+        }
     }
 }
 
@@ -104,16 +166,16 @@ fn select_overlay_model(
 
 fn select_list_items<'a>(model: &'a SelectListModel, theme: &WidgetTheme) -> List<'a> {
     let items: Vec<ListItem> = model
-        .items
-        .iter()
-        .enumerate()
-        .map(|(index, item)| {
-            let style = if index == model.selected {
+        .projection()
+        .options
+        .into_iter()
+        .map(|option| {
+            let style = if option.is_active {
                 theme.highlight_style()
             } else {
                 Style::default().fg(theme.text)
             };
-            ListItem::new(Span::styled(item.clone(), style))
+            ListItem::new(Span::styled(option.label, style))
         })
         .collect();
 

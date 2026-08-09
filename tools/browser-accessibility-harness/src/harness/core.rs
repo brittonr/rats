@@ -170,6 +170,7 @@ fn run() -> Result<(), String> {
         "fixtures": capture.fixtures,
         "mounted_tabs": capture.mounted_tabs,
         "mounted_knowledge_graph": capture.mounted_knowledge_graph,
+        "mounted_listbox": capture.mounted_listbox,
         "mounted_table_edit": capture.mounted_table_edit,
         "capability_status": {
             "matrix_hash": matrix_hash,

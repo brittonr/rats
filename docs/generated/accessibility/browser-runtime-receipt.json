@@ -1,5 +1,5 @@
 {
-  "artifact_hash": "a9c8f7d16eb280fb48d827e01404ac1abbaa69de2460e86a12f2b79350ee08aa",
+  "artifact_hash": "12ddb53bd3e5cf38cb12dd6859740be4fad4d38a09cebb74afe490f4deb5b163",
   "body": {
     "adapter": "met-widgets.project_dom_semantics",
     "browser": {
@@ -12,7 +12,7 @@
       "action_authority_effects": 0,
       "browser_focus_join": "pass",
       "hidden_ignored": "pass",
-      "matrix_hash": "e794223caddb4a26edaa89a9f41d2648f3850b4cd47319d933344e8318814929",
+      "matrix_hash": "0ece115344704a9a4d6c37da70f5995ccee307083fbd88298d3b3a903ca1a255",
       "rejected_snapshot_diagnostic": "DuplicateNode",
       "rejected_snapshot_empty": "pass",
       "required_direct_facts": "pass"
@@ -292,6 +292,20 @@
       "scenario": "knowledge-graph.keyboard-pointer.v1",
       "schema": "rats.mounted-knowledge-graph.browser.v1",
       "selection_intents": 4,
+      "target": "meteorite.chromium-linux"
+    },
+    "mounted_listbox": {
+      "adapter": "met-widgets-searchable-select.v1",
+      "blur": "pass",
+      "callback_count": 2,
+      "composition": "pass",
+      "escape": "pass",
+      "final_value": "Gamma",
+      "keyboard": "pass",
+      "pointer": "pass",
+      "scenario": "listbox.keyboard-pointer-blur-composition.v1",
+      "schema": "rats.listbox.browser.v1",
+      "semantic_roles": "pass",
       "target": "meteorite.chromium-linux"
     },
     "mounted_table_edit": {

@@ -12,7 +12,7 @@ It does **not** prove screen-reader usability, speech or braille delivery, assis
 | --- | --- | --- | --- |
 | Chromium | `Chrome/149.0.7827.53`; Nix package `chromium-149.0.7827.53`; nixpkgs revision `8c3cede7ddc26bd659d2d383b5610efbd2c7a16e` | Chromium BSD-style license plus separately licensed third-party components, resolved from nixpkgs | Runs `--headless=new --disable-gpu --no-sandbox --disable-dev-shm-usage` with an isolated temporary profile and loopback-only DevTools port. This exact build is the only runtime target claimed. |
 | Chrome DevTools Protocol | protocol `1.3` reported by the pinned browser | Chromium/Chrome DevTools Protocol BSD-3-Clause source | `Accessibility.getPartialAXTree` is the evidence source. DOM calls are limited to stable fixture correlation/readiness; they cannot substitute for an absent AX tree. |
-| Dioxus CLI/web | Dioxus crates `0.7.10`, `dx 0.7.9`, web target, wasm-bindgen CLI `0.2.121` | Dioxus MIT OR Apache-2.0; crates.io/Nix package | Builds and mounts the focused Meteorite fixture. `dx` reports the patch-version difference, then completes the build. Exact wasm-bindgen/js-sys/web-sys versions match the CLI-supported tool version. |
+| Dioxus CLI/web | Dioxus crates `0.7.10` (source marker `dioxus 0.7.10`), `dx 0.7.9`, web target, wasm-bindgen CLI `0.2.121` | Dioxus MIT OR Apache-2.0; crates.io/Nix package | Builds and mounts the focused Meteorite fixture. `dx` reports the patch-version difference, then completes the build. Exact wasm-bindgen/js-sys/web-sys versions match the CLI-supported tool version. |
 | Tungstenite | `tungstenite 0.30.0` in `tools/browser-accessibility-harness/Cargo.lock` | MIT; crates.io | Standalone tooling-only loopback WebSocket client for CDP. It is not a root workspace or runtime dependency. |
 | Harness hashing/JSON | resolved `blake3 1.8.6`, `serde_json 1.0.151`, locked with registry checksums by the standalone tool | BLAKE3 CC0/Apache-2.0; Serde MIT OR Apache-2.0 | Encodes bounded normalized evidence and its content hash. Raw protocol objects never enter checked artifacts. |
 
@@ -34,6 +34,14 @@ The harness sends ArrowRight and Enter through CDP. It also sends single-click a
 
 This receipt proves browser-automation delivery in the pinned Chromium target. It does not prove hardware input, screen-reader behavior, visual parity, or application authorization.
 
+## Mounted searchable listbox interaction
+
+`BrowserListboxFixture` mounts the production `SearchableSelect` component. The component obtains option order, active and selected identities, filtering, open state, and semantic attributes from the Ratcore listbox projection.
+
+The harness focuses the combobox and verifies its listbox and option roles. It sends ArrowDown and Enter, then waits for the caller-controlled value to change. It sends Escape and verifies that the callback count does not change. It also verifies that intermediate composition input does not filter the options. After composition ends, it filters to one option and selects that option with pointer input.
+
+The receipt records only the scenario verdict, final option label, and callback count. It does not retain typed query text, raw events, DOM handles, or application payloads. See `docs/headless-listbox-model.md` for model authority and adapter limits.
+
 ## Browser observations and normalization
 
 The harness correlates each DOM element by fixture-scoped `data-semantic-key`, asks Chromium for that element's partial AX tree, and retains only:
@@ -53,7 +61,8 @@ The checked matrix at `docs/generated/accessibility/browser-capability-matrix.ts
 
 Key observed outcomes:
 
-- dialog, menu/menuitem, tree/treeitem, heading, progressbar, status, direct labels, disabled, tree selection/expansion/level, numeric range, browser focus, and live structure are direct in the exact bounded scope;
+- dialog, menu/menuitem, tree/treeitem, heading, progressbar, status, direct labels, disabled, tree selection/expansion/level, numeric range, browser focus, and live structure are direct in the exact bounded AX scope;
+- listbox and option roles have direct mounted DOM checks, but remain transformed in the matrix because the normalized AX fixture does not capture those component nodes;
 - labelled/described relations become required computed names/descriptions; the bounded dialog's described-by target takes precedence over its source description and remains classified as transformed;
 - hidden nodes become ignored AX nodes;
 - menuitem selected state is omitted by Chromium for this role;
@@ -72,8 +81,8 @@ Self-tests prove a role mismatch cannot be normalized into success, volatile bac
 | Artifact | SHA-256 | Role |
 | --- | --- | --- |
 | `docs/generated/accessibility/browser-semantic-manifest.json` | `cbf149b8be8798f07815ed16483c7f8fb5158a8d1be5d03ef9beab3a2392169c` | Production semantic/DOM projection identity and finite text source. |
-| `docs/generated/accessibility/browser-capability-matrix.tsv` | `0419cc9a74e95c6bf86494948fec37875b2b9ad3b6c161c8d4b73ef54b11236e` | Field-by-field browser capability truth. |
-| `docs/generated/accessibility/browser-runtime-receipt.json` | `cf18b0c0cd2c8a0b46d64b28c8559677809f095b7408940009ba01d2a856191f` | Normalized pinned Chromium AX-tree and mounted-component receipt. |
+| `docs/generated/accessibility/browser-capability-matrix.tsv` | `f0d34826c049837b510f68ce23ea22dd319af3a5f46a20a16193e1db4e9ec6fe` | Field-by-field browser capability truth. |
+| `docs/generated/accessibility/browser-runtime-receipt.json` | `336b6a9b7abe062155a49f6274f652ea93bf87d9b0e0def51c799e55cdcd9113` | Normalized pinned Chromium AX-tree and mounted-component receipt. |
 
 The runtime receipt also hashes its canonical body with BLAKE3 and embeds the matrix hash. Artifact hashes must be updated only after the complete source/build/runtime/privacy rail passes.
 
@@ -91,6 +100,6 @@ Run:
 ./tools/check-workspace.sh browser-accessibility-runtime
 ```
 
-The profile checks package independence and focused semantic, projection, and knowledge graph tests. It also runs strict harness Clippy.
+The profile checks package independence and focused semantic, projection, listbox, and knowledge graph tests. It also runs strict harness Clippy.
 
 The runtime gate generates the semantic manifest and builds the Dioxus fixture. It performs two pinned Chromium captures and compares the normalized bytes. Then it checks the committed receipt, stale-manifest failure, missing-browser failure, privacy boundaries, and authority boundaries.

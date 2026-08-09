@@ -173,6 +173,7 @@ pub use progress::ProgressIndicator;
 pub use radio::RadioGroup;
 pub use radio::RadioOption;
 pub use radio::RadioOrientation;
+pub use searchable_select::BrowserListboxFixture;
 pub use searchable_select::SearchableSelect;
 pub use searchable_select::SearchableSelectClasses;
 pub use searchable_select_core::filter_options as filter_search_options;

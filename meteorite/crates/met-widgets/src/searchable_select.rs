@@ -1,10 +1,24 @@
 //! Searchable select with dropdown filtering.
 
+// r[impl listbox_model.adapters]
+// r[verify listbox_model.adapters.scenario]
+// r[impl listbox_model.browser_ordering]
+// r[verify listbox_model.browser_ordering.scenario]
+
 use dioxus::prelude::*;
 use met_core::Size;
+use ratcore::headless_components::ListboxCatalog;
+use ratcore::headless_components::ListboxIntent;
+use ratcore::headless_components::ListboxMessage;
+use ratcore::headless_components::ListboxOption;
+use ratcore::headless_components::ListboxOptionId;
+use ratcore::headless_components::ListboxPolicy;
+use ratcore::headless_components::ListboxState;
+use ratcore::headless_components::project_listbox;
+use ratcore::headless_components::reduce_listbox;
 
+#[cfg(test)]
 use crate::searchable_select_core::filter_options;
-use crate::searchable_select_core::preferred_enter_selection;
 use crate::searchable_select_core::should_show_dropdown;
 
 const SEARCHABLE_SELECT_CLASS: &str = "met-searchable-select";
@@ -59,86 +73,117 @@ pub struct SearchableSelectProps {
     pub classes: SearchableSelectClasses,
 }
 
-/// Filterable dropdown select.
+/// Filterable dropdown select backed by the shared listbox reducer.
 #[component]
 pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
-    let mut is_open = use_signal(|| false);
-    let mut search_term = use_signal(String::new);
+    let initial_options = props.options.clone();
+    let initial_value = props.value.clone();
+    let mut state = use_signal(move || listbox_state(&initial_options, &initial_value));
+    let mut composing = use_signal(|| false);
 
     use_effect({
+        let options = props.options.clone();
         let value = props.value.clone();
         move || {
-            if !is_open() {
-                search_term.set(value.clone());
+            let selected = selected_id(&options, &value);
+            let needs_sync = {
+                let current = state.read();
+                current.selected() != selected.as_ref()
+                    || current
+                        .catalog()
+                        .options()
+                        .iter()
+                        .map(|option| option.label.as_str())
+                        .ne(options.iter().map(String::as_str))
+            };
+            if needs_sync {
+                let generation = state.read().catalog().generation().saturating_add(1);
+                let catalog = listbox_catalog(generation, &options);
+                let _ = reduce_listbox(&mut state.write(), ListboxMessage::ReplaceCatalog { catalog, selected });
             }
         }
     });
 
-    let filtered = filter_options(&props.options, &search_term());
+    let projection = project_listbox(&state.read());
     let root_class = searchable_select_root_classes(props.size, &props.class, &props.classes);
+    let input_value = if projection.control.is_open {
+        projection.control.query.clone()
+    } else {
+        props.value.clone()
+    };
+    let on_change_for_key = props.on_change;
+    let on_change_for_pointer = props.on_change;
 
     rsx! {
         div {
             class: "{root_class}",
             "data-testid": props.testid.unwrap_or_default(),
             input {
+                id: "{projection.control.id}",
                 class: "{props.classes.input}",
+                role: "combobox",
+                "aria-controls": "{projection.popup.id}",
+                "aria-expanded": projection.control.is_open,
+                "aria-activedescendant": projection.control.active_descendant,
                 r#type: "text",
-                value: "{search_term}",
+                value: "{input_value}",
                 placeholder: "{props.placeholder}",
                 disabled: props.disabled,
                 autocomplete: "off",
-                onfocus: move |_| { is_open.set(true); },
-                onblur: move |_| {
-                    is_open.set(false);
-                },
+                oncompositionstart: move |_| composing.set(true),
+                oncompositionend: move |_| composing.set(false),
+                onfocus: move |_| { let _ = reduce_listbox(&mut state.write(), ListboxMessage::Open); },
+                onblur: move |_| { let _ = reduce_listbox(&mut state.write(), ListboxMessage::Close); },
                 oninput: move |evt| {
-                    search_term.set(evt.value());
-                    is_open.set(true);
+                    if !composing() {
+                        let _ = reduce_listbox(&mut state.write(), ListboxMessage::ReplaceQuery(evt.value()));
+                    }
                 },
-                onkeydown: {
-                    let filtered_for_key = filtered.clone();
-                    let value_for_key = props.value.clone();
-                    move |evt: KeyboardEvent| {
-                        match evt.key() {
-                            Key::Escape => {
-                                is_open.set(false);
-                                search_term.set(value_for_key.clone());
-                            }
-                            Key::Enter => {
-                                if let Some(pick) = preferred_enter_selection(&filtered_for_key, &search_term()) {
-                                    props.on_change.call(pick.clone());
-                                    search_term.set(pick);
-                                    is_open.set(false);
-                                }
-                                evt.prevent_default();
-                            }
-                            Key::ArrowDown => {
-                                if !is_open() { is_open.set(true); }
-                                evt.prevent_default();
-                            }
-                            _ => {}
+                onkeydown: move |evt: KeyboardEvent| {
+                    let message = match evt.key() {
+                        Key::Escape => Some(ListboxMessage::Cancel),
+                        Key::Enter => Some(ListboxMessage::Activate),
+                        Key::ArrowDown => Some(ListboxMessage::Next),
+                        Key::ArrowUp => Some(ListboxMessage::Previous),
+                        Key::Home => Some(ListboxMessage::First),
+                        Key::End => Some(ListboxMessage::Last),
+                        _ => None,
+                    };
+                    if let Some(message) = message {
+                        if let Some(label) = apply_and_take_proposal(&mut state.write(), message) {
+                            on_change_for_key.call(label);
                         }
+                        evt.prevent_default();
                     }
                 },
             }
-            if should_show_dropdown(is_open(), props.disabled) {
-                div { class: "{props.classes.dropdown}",
-                    if filtered.is_empty() {
+            if should_show_dropdown(projection.popup.is_visible, props.disabled) {
+                div {
+                    id: "{projection.popup.id}",
+                    class: "{props.classes.dropdown}",
+                    role: "listbox",
+                    if projection.show_empty {
                         div { class: "{props.classes.empty}", "No options found" }
                     } else {
-                        for option in filtered.iter() {
+                        for option in projection.options {
                             {
-                                let opt = option.clone();
+                                let option_id = option.id.clone();
+                                let option_id_attr = option.id.as_str().to_string();
                                 rsx! {
                                     div {
+                                        id: "{option.semantic_id}",
                                         class: "{props.classes.option}",
+                                        role: "option",
+                                        "aria-selected": option.is_selected,
+                                        "aria-disabled": option.is_disabled,
+                                        "data-listbox-option-id": "{option_id_attr}",
                                         onmousedown: move |_| {
-                                            props.on_change.call(opt.clone());
-                                            search_term.set(opt.clone());
-                                            is_open.set(false);
+                                            let _ = reduce_listbox(&mut state.write(), ListboxMessage::FocusOption(option_id.clone()));
+                                            if let Some(label) = apply_and_take_proposal(&mut state.write(), ListboxMessage::Activate) {
+                                                on_change_for_pointer.call(label);
+                                            }
                                         },
-                                        {option.as_str()}
+                                        {option.label}
                                     }
                                 }
                             }
@@ -148,6 +193,65 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
             }
         }
     }
+}
+
+/// Mounted browser fixture for direct keyboard, pointer, blur, and composition evidence.
+#[component]
+pub fn BrowserListboxFixture() -> Element {
+    let mut value = use_signal(|| "Alpha".to_string());
+    let mut callback_count = use_signal(|| 0_u64);
+    rsx! {
+        div {
+            id: "mounted-listbox-runtime-fixture",
+            "data-listbox-ready": "true",
+            "data-listbox-value": "{value}",
+            "data-listbox-callback-count": "{callback_count}",
+            SearchableSelect {
+                value: value(),
+                options: vec!["Alpha".to_string(), "Beta".to_string(), "Gamma".to_string()],
+                testid: "mounted-listbox",
+                on_change: move |next: String| {
+                    callback_count.with_mut(|count| *count = count.saturating_add(1));
+                    value.set(next);
+                },
+            }
+        }
+    }
+}
+
+fn listbox_state(options: &[String], value: &str) -> ListboxState {
+    ListboxState::new(listbox_catalog(1, options), selected_id(options, value), ListboxPolicy::default())
+        .expect("generated searchable-select state is valid")
+}
+
+fn listbox_catalog(generation: u64, options: &[String]) -> ListboxCatalog {
+    let options = options
+        .iter()
+        .enumerate()
+        .map(|(index, label)| ListboxOption {
+            id: ListboxOptionId::new(format!("option-{index}")),
+            label: label.clone(),
+            is_disabled: false,
+            is_hidden: false,
+        })
+        .collect();
+    ListboxCatalog::new(generation, options).expect("generated searchable-select catalog is valid")
+}
+
+fn selected_id(options: &[String], value: &str) -> Option<ListboxOptionId> {
+    options
+        .iter()
+        .position(|option| option == value)
+        .map(|index| ListboxOptionId::new(format!("option-{index}")))
+}
+
+fn apply_and_take_proposal(state: &mut ListboxState, message: ListboxMessage) -> Option<String> {
+    let transition = reduce_listbox(state, message);
+    let proposed = transition.intents.into_iter().find_map(|intent| match intent {
+        ListboxIntent::SelectionProposed(id) => Some(id),
+        ListboxIntent::Cancelled | ListboxIntent::Closed => None,
+    })?;
+    state.catalog().option(&proposed).map(|option| option.label.clone())
 }
 
 fn searchable_select_root_classes(size: Size, extra_class: &str, classes: &SearchableSelectClasses) -> String {
@@ -195,5 +299,38 @@ mod tests {
     fn filter_no_match_returns_empty() {
         let opts = vec!["Apple".into(), "Banana".into()];
         assert!(filter_options(&opts, "xyz").is_empty());
+    }
+
+    #[test]
+    fn keyboard_adapter_proposes_before_controlled_commit() {
+        let options = vec!["Alpha".to_string(), "Beta".to_string()];
+        let mut state = listbox_state(&options, "Alpha");
+        let _ = reduce_listbox(&mut state, ListboxMessage::Open);
+        let _ = reduce_listbox(&mut state, ListboxMessage::Next);
+        assert_eq!(apply_and_take_proposal(&mut state, ListboxMessage::Activate), Some("Beta".to_string()));
+        assert_eq!(state.selected(), Some(&ListboxOptionId::new("option-0")));
+        assert!(!state.is_open());
+    }
+
+    #[test]
+    fn pointer_adapter_focuses_target_before_proposal() {
+        let options = vec!["Alpha".to_string(), "Beta".to_string()];
+        let mut state = listbox_state(&options, "Alpha");
+        let _ = reduce_listbox(&mut state, ListboxMessage::Open);
+        let _ = reduce_listbox(&mut state, ListboxMessage::FocusOption("option-1".into()));
+        assert_eq!(apply_and_take_proposal(&mut state, ListboxMessage::Activate), Some("Beta".to_string()));
+    }
+
+    #[test]
+    fn prop_catalog_sync_can_commit_the_caller_selection() {
+        let options = vec!["Alpha".to_string(), "Beta".to_string()];
+        let mut state = listbox_state(&options, "Alpha");
+        let transition = reduce_listbox(&mut state, ListboxMessage::ReplaceCatalog {
+            catalog: listbox_catalog(2, &options),
+            selected: selected_id(&options, "Beta"),
+        });
+        assert_eq!(transition.events[0], ratcore::headless_components::ListboxEvent::CatalogReplaced);
+        assert_eq!(state.selected(), Some(&ListboxOptionId::new("option-1")));
+        assert_eq!(state.active(), Some(&ListboxOptionId::new("option-1")));
     }
 }

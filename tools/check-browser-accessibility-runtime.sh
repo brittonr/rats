@@ -47,6 +47,17 @@ jq -e '
   and .body.mounted_knowledge_graph.authorized_effects == 0
   and .body.mounted_knowledge_graph.node_count == 3
   and .body.mounted_knowledge_graph.edge_count == 2
+  and .body.mounted_listbox.schema == "rats.listbox.browser.v1"
+  and .body.mounted_listbox.scenario == "listbox.keyboard-pointer-blur-composition.v1"
+  and .body.mounted_listbox.target == "meteorite.chromium-linux"
+  and .body.mounted_listbox.keyboard == "pass"
+  and .body.mounted_listbox.pointer == "pass"
+  and .body.mounted_listbox.escape == "pass"
+  and .body.mounted_listbox.blur == "pass"
+  and .body.mounted_listbox.composition == "pass"
+  and .body.mounted_listbox.semantic_roles == "pass"
+  and .body.mounted_listbox.final_value == "Gamma"
+  and .body.mounted_listbox.callback_count == 2
   and .body.mounted_table_edit.schema == "rats.table-edit-session.browser.v1"
   and .body.mounted_table_edit.scenario == "table-edit.enter-escape-blur-composition.v1"
   and .body.mounted_table_edit.target == "meteorite.chromium-linux"

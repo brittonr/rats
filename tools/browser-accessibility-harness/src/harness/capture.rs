@@ -1,8 +1,11 @@
+// r[verify listbox_model.browser_ordering]
+// r[verify listbox_model.browser_ordering.scenario]
 struct BrowserRuntimeCapture {
     browser_identity: Value,
     fixtures: Vec<Value>,
     mounted_tabs: Value,
     mounted_knowledge_graph: Value,
+    mounted_listbox: Value,
     mounted_table_edit: Value,
     rejected_diagnostic: String,
 }
@@ -22,6 +25,7 @@ fn capture_browser_runtime(
     validate_fixture_metadata(cdp, manifest)?;
     let mounted_tabs = validate_mounted_tabs(cdp)?;
     let mounted_knowledge_graph = validate_mounted_knowledge_graph(cdp)?;
+    let mounted_listbox = validate_mounted_listbox(cdp)?;
     let mounted_table_edit = validate_mounted_table_edit(cdp)?;
     let focused_key = focus_first_linked_node(cdp, manifest)?;
     let document = cdp.call("DOM.getDocument", json!({"depth": 0}))?;
@@ -35,9 +39,148 @@ fn capture_browser_runtime(
         fixtures,
         mounted_tabs,
         mounted_knowledge_graph,
+        mounted_listbox,
         mounted_table_edit,
         rejected_diagnostic,
     })
+}
+
+fn validate_mounted_listbox(cdp: &mut Cdp) -> Result<Value, String> {
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-listbox-runtime-fixture')?.dataset.listboxReady === 'true'",
+    )?;
+    let facts = mounted_listbox_facts(cdp)?;
+    if facts["value"] != "Alpha" || facts["callback_count"].as_u64() != Some(0) {
+        return Err("mounted-listbox.initial-state-mismatch".to_string());
+    }
+    if facts["control_count"].as_u64() != Some(1) {
+        return Err("mounted-listbox.control-missing".to_string());
+    }
+    evaluate_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-searchable-select-input')?.focus()",
+    )?;
+    thread::sleep(POLL);
+    let opened = mounted_listbox_facts(cdp)?;
+    if opened["expanded"] != "true"
+        || opened["option_count"].as_u64() != Some(3)
+        || opened["active"] != "semantic.headless-listbox.option.option-0"
+    {
+        return Err("mounted-listbox.open-semantics-mismatch".to_string());
+    }
+    dispatch_listbox_key(cdp, "ArrowDown", "ArrowDown", 40)?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-searchable-select-input')?.getAttribute('aria-activedescendant') === 'semantic.headless-listbox.option.option-1'",
+    )?;
+    dispatch_listbox_key(cdp, "Enter", "Enter", 13)?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-listbox-runtime-fixture')?.dataset.listboxValue === 'Beta'",
+    )?;
+    let entered = mounted_listbox_facts(cdp)?;
+    if entered["callback_count"].as_u64() != Some(1) || entered["expanded"] != "false" {
+        return Err("mounted-listbox.enter-commit-mismatch".to_string());
+    }
+
+    dispatch_listbox_key(cdp, "ArrowDown", "ArrowDown", 40)?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-searchable-select-dropdown[role=listbox]') !== null",
+    )?;
+    dispatch_listbox_key(cdp, "Escape", "Escape", 27)?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-searchable-select-input')?.getAttribute('aria-expanded') === 'false'",
+    )?;
+    if mounted_listbox_facts(cdp)?["callback_count"].as_u64() != Some(1) {
+        return Err("mounted-listbox.escape-called-callback".to_string());
+    }
+    dispatch_listbox_key(cdp, "ArrowDown", "ArrowDown", 40)?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-searchable-select-input')?.getAttribute('aria-expanded') === 'true'",
+    )?;
+    evaluate_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-searchable-select-input')?.blur()",
+    )?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-searchable-select-input')?.getAttribute('aria-expanded') === 'false'",
+    )?;
+    if mounted_listbox_facts(cdp)?["callback_count"].as_u64() != Some(1) {
+        return Err("mounted-listbox.blur-called-callback".to_string());
+    }
+
+    evaluate_mounted_table_edit(
+        cdp,
+        "(()=>{const input=document.querySelector('.met-searchable-select-input');input.focus();input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:'G'}));input.value='Gamma';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertCompositionText',data:'Gamma'}));return true})()",
+    )?;
+    thread::sleep(POLL);
+    if mounted_listbox_facts(cdp)?["option_count"].as_u64() != Some(3) {
+        return Err("mounted-listbox.composition-leaked-query".to_string());
+    }
+    evaluate_mounted_table_edit(
+        cdp,
+        "(()=>{const input=document.querySelector('.met-searchable-select-input');input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'Gamma'}));input.value='Gamma';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'Gamma'}));return true})()",
+    )?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelectorAll('.met-searchable-select-option[role=option]').length === 1",
+    )?;
+    evaluate_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-searchable-select-option[role=option]')?.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))",
+    )?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-listbox-runtime-fixture')?.dataset.listboxValue === 'Gamma'",
+    )?;
+    let accepted = mounted_listbox_facts(cdp)?;
+    if accepted["callback_count"].as_u64() != Some(2) {
+        return Err("mounted-listbox.pointer-commit-mismatch".to_string());
+    }
+
+    Ok(json!({
+        "schema": "rats.listbox.browser.v1",
+        "scenario": "listbox.keyboard-pointer-blur-composition.v1",
+        "target": "meteorite.chromium-linux",
+        "adapter": "met-widgets-searchable-select.v1",
+        "keyboard": "pass",
+        "pointer": "pass",
+        "escape": "pass",
+        "blur": "pass",
+        "composition": "pass",
+        "semantic_roles": "pass",
+        "final_value": accepted["value"],
+        "callback_count": accepted["callback_count"],
+    }))
+}
+
+fn dispatch_listbox_key(cdp: &mut Cdp, key: &str, code: &str, key_code: u16) -> Result<(), String> {
+    let key = serde_json::to_string(key).map_err(|_| "mounted-listbox.key-invalid".to_string())?;
+    let code =
+        serde_json::to_string(code).map_err(|_| "mounted-listbox.code-invalid".to_string())?;
+    evaluate_mounted_table_edit(
+        cdp,
+        &format!(
+            "document.querySelector('.met-searchable-select-input')?.dispatchEvent(new KeyboardEvent('keydown',{{key:{key},code:{code},keyCode:{key_code},which:{key_code},bubbles:true}}))"
+        ),
+    )?;
+    Ok(())
+}
+
+fn mounted_listbox_facts(cdp: &mut Cdp) -> Result<Value, String> {
+    let result = evaluate_mounted_table_edit(
+        cdp,
+        "JSON.stringify((()=>{const root=document.querySelector('#mounted-listbox-runtime-fixture');const control=document.querySelector('.met-searchable-select-input');return {value:root?.dataset.listboxValue,callback_count:Number(root?.dataset.listboxCallbackCount),expanded:control?.getAttribute('aria-expanded'),active:control?.getAttribute('aria-activedescendant'),option_count:document.querySelectorAll('.met-searchable-select-option[role=option]').length,control_count:document.querySelectorAll('.met-searchable-select-input').length}})())",
+    )?;
+    let text = result
+        .as_str()
+        .ok_or_else(|| "mounted-listbox.facts-missing".to_string())?;
+    serde_json::from_str(text).map_err(|_| "mounted-listbox.facts-invalid".to_string())
 }
 
 fn validate_mounted_table_edit(cdp: &mut Cdp) -> Result<Value, String> {
@@ -55,7 +198,10 @@ fn validate_mounted_table_edit(cdp: &mut Cdp) -> Result<Value, String> {
 
     open_table_editor(cdp)?;
     set_table_input(cdp, "cancelled")?;
-    wait_mounted_table_edit(cdp, "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '1'")?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '1'",
+    )?;
     dispatch_table_key(cdp, "Escape", "Escape", 27)?;
     wait_mounted_table_edit(cdp, "!document.querySelector('.met-table-cell-input')")?;
     let cancelled = mounted_table_edit_facts(cdp)?;
@@ -65,7 +211,10 @@ fn validate_mounted_table_edit(cdp: &mut Cdp) -> Result<Value, String> {
 
     open_table_editor(cdp)?;
     set_table_input(cdp, "entered")?;
-    wait_mounted_table_edit(cdp, "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '2'")?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '2'",
+    )?;
     dispatch_table_key(cdp, "Enter", "Enter", 13)?;
     wait_mounted_table_edit(
         cdp,
@@ -86,21 +235,31 @@ fn validate_mounted_table_edit(cdp: &mut Cdp) -> Result<Value, String> {
     )?;
     thread::sleep(POLL);
     let composing = mounted_table_edit_facts(cdp)?;
-    if composing["draft_count"].as_u64() != Some(2) || composing["commit_count"].as_u64() != Some(1) {
+    if composing["draft_count"].as_u64() != Some(2) || composing["commit_count"].as_u64() != Some(1)
+    {
         return Err("mounted-table-edit.composition-leaked-draft".to_string());
     }
     evaluate_mounted_table_edit(
         cdp,
         "(()=>{const input=document.querySelector('.met-table-cell-input');input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'composed'}));input.value='composed';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'composed'}));return true})()",
     )?;
-    wait_mounted_table_edit(cdp, "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '3'")?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '3'",
+    )?;
     dispatch_table_key(cdp, "Escape", "Escape", 27)?;
     wait_mounted_table_edit(cdp, "!document.querySelector('.met-table-cell-input')")?;
 
     open_table_editor(cdp)?;
     set_table_input(cdp, "blurred")?;
-    wait_mounted_table_edit(cdp, "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '4'")?;
-    evaluate_mounted_table_edit(cdp, "document.querySelector('.met-table-cell-input')?.blur()")?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '4'",
+    )?;
+    evaluate_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-table-cell-input')?.blur()",
+    )?;
     wait_mounted_table_edit(
         cdp,
         "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableValue === 'blurred' && document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableCommitCount === '2'",
@@ -134,11 +293,15 @@ fn open_table_editor(cdp: &mut Cdp) -> Result<(), String> {
         cdp,
         "document.querySelector('[data-table-row=\"0\"][data-table-column=\"0\"]')?.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,detail:2}))",
     )?;
-    wait_mounted_table_edit(cdp, "document.querySelector('.met-table-cell-input') !== null")
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('.met-table-cell-input') !== null",
+    )
 }
 
 fn set_table_input(cdp: &mut Cdp, value: &str) -> Result<(), String> {
-    let value = serde_json::to_string(value).map_err(|_| "mounted-table-edit.value-invalid".to_string())?;
+    let value =
+        serde_json::to_string(value).map_err(|_| "mounted-table-edit.value-invalid".to_string())?;
     evaluate_mounted_table_edit(
         cdp,
         &format!(
@@ -149,8 +312,10 @@ fn set_table_input(cdp: &mut Cdp, value: &str) -> Result<(), String> {
 }
 
 fn dispatch_table_key(cdp: &mut Cdp, key: &str, code: &str, key_code: u16) -> Result<(), String> {
-    let key = serde_json::to_string(key).map_err(|_| "mounted-table-edit.key-invalid".to_string())?;
-    let code = serde_json::to_string(code).map_err(|_| "mounted-table-edit.code-invalid".to_string())?;
+    let key =
+        serde_json::to_string(key).map_err(|_| "mounted-table-edit.key-invalid".to_string())?;
+    let code =
+        serde_json::to_string(code).map_err(|_| "mounted-table-edit.code-invalid".to_string())?;
     evaluate_mounted_table_edit(
         cdp,
         &format!(
@@ -190,7 +355,7 @@ fn wait_mounted_table_edit(cdp: &mut Cdp, expression: &str) -> Result<(), String
         }
         thread::sleep(POLL);
     }
-    Err("mounted-table-edit.marker-timeout".to_string())
+    Err(format!("mounted-runtime.marker-timeout:{expression}"))
 }
 
 fn validate_mounted_tabs(cdp: &mut Cdp) -> Result<Value, String> {
