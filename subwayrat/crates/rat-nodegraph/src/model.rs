@@ -25,7 +25,7 @@ impl fmt::Display for NodeId {
 }
 
 /// Unique port identifier. Monotonically assigned by the graph.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct PortId(pub u64);
 
@@ -466,44 +466,41 @@ impl Graph {
 
     // -- edge operations ----------------------------------------------------
 
-    /// Add a directed edge from `source` (must be Output) to `target` (must be Input).
-    ///
-    /// Validates direction, self-loop, type compatibility, and (if dag_mode) cycles.
-    pub fn add_edge(&mut self, source: PortId, target: PortId) -> Result<(), GraphError> {
+    /// Validates an edge proposal without mutating graph topology.
+    pub fn validate_edge(&self, source: PortId, target: PortId) -> Result<(), GraphError> {
         let source_port = self
             .find_port(source)
             .ok_or(GraphError::PortNotFound(source))?;
         let target_port = self
             .find_port(target)
             .ok_or(GraphError::PortNotFound(target))?;
-
-        // Direction check.
         if source_port.direction != PortDirection::Output
             || target_port.direction != PortDirection::Input
         {
             return Err(GraphError::WrongDirection);
         }
-
-        // Self-loop check.
         let source_node = self.port_owner[&source];
         let target_node = self.port_owner[&target];
         if source_node == target_node {
             return Err(GraphError::SelfLoop);
         }
-
-        // Type compatibility.
         if !self.check_compat(&source_port.type_tag, &target_port.type_tag) {
             return Err(GraphError::IncompatibleTypes {
                 source_tag: source_port.type_tag.clone(),
                 target_tag: target_port.type_tag.clone(),
             });
         }
-
-        // Cycle detection (DAG mode).
         if self.dag_mode && self.would_cycle(target_node, source_node) {
             return Err(GraphError::WouldCycle);
         }
+        Ok(())
+    }
 
+    /// Add a directed edge from `source` (must be Output) to `target` (must be Input).
+    ///
+    /// Validates direction, self-loop, type compatibility, and (if dag_mode) cycles.
+    pub fn add_edge(&mut self, source: PortId, target: PortId) -> Result<(), GraphError> {
+        self.validate_edge(source, target)?;
         self.edges.push(Edge { source, target });
         Ok(())
     }
@@ -751,6 +748,8 @@ mod tests {
         let src = g.node(a).unwrap().output_ports[0].id;
         let tgt = g.node(b).unwrap().input_ports[0].id;
 
+        assert!(g.validate_edge(src, tgt).is_ok());
+        assert_eq!(g.edge_count(), 0);
         assert!(g.add_edge(src, tgt).is_ok());
         assert_eq!(g.edge_count(), 1);
 

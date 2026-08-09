@@ -5,13 +5,20 @@
 //! via [`NodeGraphState::handle_mouse`] and [`NodeGraphState::handle_key`], which
 //! return [`GraphAction`] events for the caller to act on.
 
+use crate::interaction::{
+    GraphEdgeId, NodeGraphDiagnostic, NodeGraphIntent, NodeGraphInteractionPolicy,
+    NodeGraphInteractionState, NodeGraphMessage, NodeGraphSession, NodeGraphSnapshot,
+    NodeGraphTransition, project_nodegraph, reduce_nodegraph,
+};
 use crate::model::{Graph, NodeId, PortDirection, PortId};
 use rat_canvas::{Position, Viewport};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::StatefulWidget;
-use std::collections::HashSet;
+// r[impl nodegraph_interaction.renderer_state]
+// r[impl nodegraph_interaction.adapter]
+// r[impl nodegraph_interaction.compatibility]
 
 macro_rules! canvas_axis {
     ($(#[$meta:meta])* $name:ident) => {
@@ -113,7 +120,7 @@ impl CanvasPoint {
 // Actions
 // ---------------------------------------------------------------------------
 
-/// Events produced by interaction handlers.
+/// Caller-owned compatibility action produced from typed reducer intents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GraphAction {
     SelectionChanged {
@@ -132,33 +139,26 @@ pub enum GraphAction {
         source: PortId,
         target: PortId,
     },
+    NodeActivated {
+        node: NodeId,
+    },
     WiringStarted {
         source: PortId,
     },
     WiringCancelled,
 }
 
-// ---------------------------------------------------------------------------
-// Interaction state
-// ---------------------------------------------------------------------------
-
-/// Tracks transient interaction mode.
+/// Renderer-only finite pointer session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InteractionMode {
-    /// Default idle state.
+    /// No pointer session is active.
     Normal,
-    /// Dragging selected nodes. `origin` is the canvas pos where drag started.
+    /// A renderer-owned drag capture is active.
     Dragging {
         origin_x: CanvasX,
         origin_y: CanvasY,
     },
-    /// Drawing a wire from a source port.
-    Wiring {
-        source: PortId,
-        cursor_x: CanvasX,
-        cursor_y: CanvasY,
-    },
-    /// Box-selecting with a rectangle.
+    /// A renderer-owned box-selection rectangle is active.
     BoxSelect {
         start_x: CanvasX,
         start_y: CanvasY,
@@ -191,76 +191,175 @@ pub type TypeColorFn = Box<dyn Fn(&str) -> Color + Send + Sync>;
 // State
 // ---------------------------------------------------------------------------
 
-/// Full state for the node graph widget.
-pub struct NodeGraphState {
-    pub graph: Graph,
+/// Disposable Ratatui geometry, capture, and cache state.
+#[derive(Debug)]
+pub struct NodeGraphRendererState {
     pub viewport: Viewport,
-    pub selected: HashSet<NodeId>,
-    pub focused: Option<NodeId>,
-    pub focused_port: Option<PortId>,
-    pub mode: InteractionMode,
-    /// Last rendered area (set by widget during render).
     pub area: Rect,
-    /// Selected edge (for deletion).
-    pub selected_edge: Option<(PortId, PortId)>,
-    /// Tab-order cache of node IDs (rebuilt on render).
-    tab_order: Vec<NodeId>,
+    pub mode: InteractionMode,
+    pub wiring_cursor: Option<CanvasPoint>,
+    pub pointer_capture: bool,
+    pub drag_samples: Vec<CanvasPoint>,
+    pub bounds_cache: Vec<NodeBounds>,
+    pub diagnostics: Vec<NodeGraphDiagnostic>,
+}
+
+impl NodeGraphRendererState {
+    fn new(width: u16, height: u16) -> Self {
+        Self {
+            viewport: Viewport::new(width, height),
+            area: Rect::default(),
+            mode: InteractionMode::Normal,
+            wiring_cursor: None,
+            pointer_capture: false,
+            drag_samples: Vec::new(),
+            bounds_cache: Vec::new(),
+            diagnostics: Vec::new(),
+        }
+    }
+}
+
+/// Compatibility shell with four explicit owners: graph, interaction, renderer, and caller intents.
+pub struct NodeGraphState {
+    graph: Graph,
+    graph_generation: u64,
+    pub interaction: NodeGraphInteractionState,
+    pub renderer: NodeGraphRendererState,
 }
 
 impl NodeGraphState {
     pub fn new(graph: Graph, width: u16, height: u16) -> Self {
+        let graph_generation = 1;
+        let snapshot = NodeGraphSnapshot::from_graph(graph_generation, &graph)
+            .expect("graph must fit bounded interaction policy");
         Self {
             graph,
-            viewport: Viewport::new(width, height),
-            selected: HashSet::new(),
-            focused: None,
-            focused_port: None,
-            mode: InteractionMode::Normal,
-            area: Rect::default(),
-            selected_edge: None,
-            tab_order: Vec::new(),
+            graph_generation,
+            interaction: NodeGraphInteractionState::new(
+                snapshot,
+                NodeGraphInteractionPolicy::default(),
+            ),
+            renderer: NodeGraphRendererState::new(width, height),
         }
     }
 
-    /// Rebuild the tab-order list from current graph nodes.
-    fn rebuild_tab_order(&mut self) {
-        self.tab_order = self.graph.node_ids();
-        self.tab_order.sort_by_key(|id| {
-            let n = self.graph.node(*id).unwrap();
-            (n.y, n.x)
-        });
+    /// Returns the authoritative graph for read-only rendering and inspection.
+    #[must_use]
+    pub const fn graph(&self) -> &Graph {
+        &self.graph
     }
 
-    /// Apply a graph action, performing the actual mutation.
-    /// Call this after handle_mouse_click / handle_key / handle_mouse_drag
-    /// to commit the returned intents.
+    #[must_use]
+    pub const fn graph_generation(&self) -> u64 {
+        self.graph_generation
+    }
+
+    /// Applies one caller-approved compatibility action through graph authority.
     pub fn apply_action(&mut self, action: &GraphAction) {
-        match action {
+        let accepted = match action {
             GraphAction::EdgeCreated { source, target } => {
-                let _ = self.graph.add_edge(*source, *target);
+                self.graph.edge_count() < crate::interaction::MAX_INTERACTION_EDGES
+                    && self.graph.add_edge(*source, *target).is_ok()
             }
             GraphAction::EdgeDeleted { source, target } => {
-                let _ = self.graph.remove_edge(*source, *target);
+                self.graph.remove_edge(*source, *target).is_ok()
             }
             GraphAction::NodeMoved { node, x, y } => {
-                if let Some(n) = self.graph.node_mut(*node) {
-                    n.x = x.get();
-                    n.y = y.get();
-                }
+                self.graph.node_mut(*node).is_some_and(|value| {
+                    value.x = x.get();
+                    value.y = y.get();
+                    true
+                })
             }
-            // Selection changes and wiring state are view-layer, no graph mutation needed
             GraphAction::SelectionChanged { .. }
+            | GraphAction::NodeActivated { .. }
             | GraphAction::WiringStarted { .. }
-            | GraphAction::WiringCancelled => {}
+            | GraphAction::WiringCancelled => return,
+        };
+        let _ = reduce_nodegraph(
+            &mut self.interaction,
+            NodeGraphMessage::ProposalResult { accepted },
+        );
+        if accepted {
+            self.refresh_graph_snapshot();
         }
     }
 
-    /// Apply all actions from a handler result.
     pub fn apply_actions(&mut self, actions: &[GraphAction]) {
         for action in actions {
             self.apply_action(action);
         }
     }
+
+    /// Replaces the graph authority and atomically repairs interaction identities.
+    pub fn replace_graph(&mut self, graph: Graph) -> NodeGraphTransition {
+        let generation = self.graph_generation.saturating_add(1);
+        let snapshot = match NodeGraphSnapshot::from_graph(generation, &graph) {
+            Ok(snapshot) => snapshot,
+            Err(diagnostic) => {
+                let transition = NodeGraphTransition::from_diagnostic(diagnostic);
+                self.renderer.diagnostics = transition.diagnostics.clone();
+                return transition;
+            }
+        };
+        let transition = reduce_nodegraph(
+            &mut self.interaction,
+            NodeGraphMessage::ReplaceGraph { snapshot },
+        );
+        if transition.kind != crate::interaction::NodeGraphTransitionKind::Rejected {
+            self.graph_generation = generation;
+            self.graph = graph;
+        }
+        transition
+    }
+
+    fn refresh_graph_snapshot(&mut self) {
+        self.graph_generation = self.graph_generation.saturating_add(1);
+        let snapshot = NodeGraphSnapshot::from_graph(self.graph_generation, &self.graph)
+            .expect("accepted graph must fit bounded interaction policy");
+        let _ = reduce_nodegraph(
+            &mut self.interaction,
+            NodeGraphMessage::ReplaceGraph { snapshot },
+        );
+    }
+
+    /// Dispatches one semantic message and retains diagnostics for renderer output.
+    pub fn dispatch_semantic(&mut self, message: NodeGraphMessage) -> NodeGraphTransition {
+        let transition = reduce_nodegraph(&mut self.interaction, message);
+        self.renderer.diagnostics = transition.diagnostics.clone();
+        transition
+    }
+
+    fn dispatch(&mut self, message: NodeGraphMessage) -> Vec<GraphAction> {
+        transition_actions(self.dispatch_semantic(message))
+    }
+}
+
+fn transition_actions(transition: NodeGraphTransition) -> Vec<GraphAction> {
+    transition
+        .intents
+        .into_iter()
+        .map(|intent| match intent {
+            NodeGraphIntent::SelectionChanged(selected) => {
+                GraphAction::SelectionChanged { selected }
+            }
+            NodeGraphIntent::CreateEdge(id) => GraphAction::EdgeCreated {
+                source: id.source,
+                target: id.target,
+            },
+            NodeGraphIntent::DeleteEdge(id) => GraphAction::EdgeDeleted {
+                source: id.source,
+                target: id.target,
+            },
+            NodeGraphIntent::MoveNode { node, x, y } => GraphAction::NodeMoved {
+                node,
+                x: CanvasX::from_scaled(x),
+                y: CanvasY::from_scaled(y),
+            },
+            NodeGraphIntent::ActivateNode(node) => GraphAction::NodeActivated { node },
+            NodeGraphIntent::Cancelled => GraphAction::WiringCancelled,
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -452,121 +551,94 @@ fn point_near_manhattan_path(px: i32, py: i32, sx: i32, sy: i32, tx: i32, ty: i3
 // Input handling
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Widget
+// ---------------------------------------------------------------------------
+
 impl NodeGraphState {
-    /// Handle a mouse click at screen coordinates. Returns actions.
+    /// Converts one screen click into a generation-bound semantic message.
     pub fn handle_mouse_click(
         &mut self,
         screen_x: u16,
         screen_y: u16,
         shift: bool,
     ) -> Vec<GraphAction> {
-        let canvas_pos = self.viewport.screen_to_canvas(
-            screen_x.saturating_sub(self.area.x),
-            screen_y.saturating_sub(self.area.y),
-        );
-        let point = CanvasPoint::new(
-            CanvasX::from_scaled(canvas_pos.x),
-            CanvasY::from_scaled(canvas_pos.y),
-        );
-
-        let hit = hit_test(self, point);
-        let mut actions = Vec::new();
-
-        match (&self.mode, hit) {
-            // Wiring mode — clicking a port completes the wire.
-            (InteractionMode::Wiring { source, .. }, HitTarget::Port(target_port)) => {
-                let source = *source;
-
-                // Check compatibility without mutating the graph
-                if let (Some(src_port), Some(tgt_port)) =
-                    (self.graph.port(source), self.graph.port(target_port))
-                {
-                    // Verify source is Output, target is Input
-                    if src_port.direction == PortDirection::Output
-                        && tgt_port.direction == PortDirection::Input
-                    {
-                        // Verify they're on different nodes
-                        if let (Some(src_node), Some(tgt_node)) = (
-                            self.graph.port_owner(source),
-                            self.graph.port_owner(target_port),
-                        ) {
-                            if src_node != tgt_node {
-                                // Check type compatibility (exact string match)
-                                if src_port.type_tag == tgt_port.type_tag {
-                                    actions.push(GraphAction::EdgeCreated {
-                                        source,
-                                        target: target_port,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-                self.mode = InteractionMode::Normal;
-            }
-            // Wiring mode — clicking anything else cancels.
-            (InteractionMode::Wiring { .. }, _) => {
-                self.mode = InteractionMode::Normal;
-                actions.push(GraphAction::WiringCancelled);
-            }
-
-            // Normal mode — port click starts wiring.
-            (InteractionMode::Normal, HitTarget::Port(port_id)) => {
-                let port = self.graph.port(port_id);
-                if let Some(p) = port
-                    && p.direction == PortDirection::Output
-                {
-                    self.mode = InteractionMode::Wiring {
-                        source: port_id,
-                        cursor_x: point.x,
-                        cursor_y: point.y,
-                    };
-                    actions.push(GraphAction::WiringStarted { source: port_id });
-                }
-            }
-
-            // Normal mode — node click selects.
-            (InteractionMode::Normal, HitTarget::Node(node_id)) => {
-                if shift {
-                    if self.selected.contains(&node_id) {
-                        self.selected.remove(&node_id);
-                    } else {
-                        self.selected.insert(node_id);
-                    }
-                } else {
-                    self.selected.clear();
-                    self.selected.insert(node_id);
-                }
-                self.focused = Some(node_id);
-                actions.push(GraphAction::SelectionChanged {
-                    selected: self.selected.iter().copied().collect(),
-                });
-            }
-
-            // Normal mode — edge click selects edge.
-            (InteractionMode::Normal, HitTarget::Edge(src, tgt)) => {
-                self.selected_edge = Some((src, tgt));
-            }
-
-            // Normal mode — empty click clears selection.
-            (InteractionMode::Normal, HitTarget::Empty) => {
-                if !self.selected.is_empty() || self.selected_edge.is_some() {
-                    self.selected.clear();
-                    self.selected_edge = None;
-                    self.focused = None;
-                    actions.push(GraphAction::SelectionChanged {
-                        selected: Vec::new(),
-                    });
-                }
-            }
-
-            _ => {}
+        let area = self.renderer.area;
+        if screen_x < area.x
+            || screen_y < area.y
+            || screen_x >= area.x.saturating_add(area.width)
+            || screen_y >= area.y.saturating_add(area.height)
+        {
+            return Vec::new();
         }
-
-        actions
+        let canvas = self
+            .renderer
+            .viewport
+            .screen_to_canvas(screen_x - area.x, screen_y - area.y);
+        let point = CanvasPoint::new(
+            CanvasX::from_scaled(canvas.x),
+            CanvasY::from_scaled(canvas.y),
+        );
+        let hit = hit_test(self, point);
+        self.handle_hit(hit, shift, point)
     }
 
-    /// Handle mouse drag to move selected nodes.
+    /// Dispatches one adapter-validated semantic hit identity.
+    pub fn handle_hit(
+        &mut self,
+        hit: HitTarget,
+        shift: bool,
+        point: CanvasPoint,
+    ) -> Vec<GraphAction> {
+        let generation = self.graph_generation;
+        match (self.interaction.session(), hit) {
+            (NodeGraphSession::Wiring { .. }, HitTarget::Port(target)) => {
+                let source = match self.interaction.session() {
+                    NodeGraphSession::Wiring { source, .. } => source,
+                    NodeGraphSession::Normal => return Vec::new(),
+                };
+                let graph_accepts = self.graph.validate_edge(source, target).is_ok();
+                self.dispatch(NodeGraphMessage::CommitWiring {
+                    target,
+                    graph_accepts,
+                    graph_generation: generation,
+                })
+            }
+            (NodeGraphSession::Wiring { .. }, _) => self.dispatch(NodeGraphMessage::Cancel),
+            (NodeGraphSession::Normal, HitTarget::Port(source)) => {
+                self.renderer.wiring_cursor = Some(point);
+                let transition = self.dispatch_semantic(NodeGraphMessage::StartWiring {
+                    source,
+                    graph_generation: generation,
+                });
+                if transition.kind == crate::interaction::NodeGraphTransitionKind::Accepted {
+                    vec![GraphAction::WiringStarted { source }]
+                } else {
+                    Vec::new()
+                }
+            }
+            (NodeGraphSession::Normal, HitTarget::Node(id)) => {
+                self.dispatch(NodeGraphMessage::SelectNode {
+                    id,
+                    additive: shift,
+                    graph_generation: generation,
+                })
+            }
+            (NodeGraphSession::Normal, HitTarget::Edge(source, target)) => {
+                self.dispatch(NodeGraphMessage::SelectEdge {
+                    id: GraphEdgeId { source, target },
+                    graph_generation: generation,
+                })
+            }
+            (NodeGraphSession::Normal, HitTarget::Empty) => {
+                self.dispatch(NodeGraphMessage::ClearSelection {
+                    graph_generation: generation,
+                })
+            }
+        }
+    }
+
+    /// Converts renderer drag facts into a bounded semantic selection or movement proposal.
     pub fn handle_mouse_drag(
         &mut self,
         screen_x: u16,
@@ -574,276 +646,160 @@ impl NodeGraphState {
         dx: i32,
         dy: i32,
     ) -> Vec<GraphAction> {
-        let mut actions = Vec::new();
-
-        if self.selected.is_empty() {
-            // Start box selection.
-            let canvas_pos = self.viewport.screen_to_canvas(
-                screen_x.saturating_sub(self.area.x),
-                screen_y.saturating_sub(self.area.y),
-            );
-            match &mut self.mode {
-                InteractionMode::BoxSelect { end_x, end_y, .. } => {
-                    *end_x = CanvasX::from_scaled(canvas_pos.x);
-                    *end_y = CanvasY::from_scaled(canvas_pos.y);
-                }
-                _ => {
-                    self.mode = InteractionMode::BoxSelect {
-                        start_x: CanvasX::from_scaled(canvas_pos.x - dx),
-                        start_y: CanvasY::from_scaled(canvas_pos.y - dy),
-                        end_x: CanvasX::from_scaled(canvas_pos.x),
-                        end_y: CanvasY::from_scaled(canvas_pos.y),
-                    };
-                }
-            }
-            return actions;
+        let area = self.renderer.area;
+        if screen_x < area.x || screen_y < area.y {
+            return Vec::new();
         }
-
-        // Move selected nodes.
-        let selected: Vec<NodeId> = self.selected.iter().copied().collect();
-        for &id in &selected {
-            if let Some(node) = self.graph.node(id) {
-                let new_x = CanvasX::from_scaled(node.x + dx);
-                let new_y = CanvasY::from_scaled(node.y + dy);
-                actions.push(GraphAction::NodeMoved {
-                    node: id,
-                    x: new_x,
-                    y: new_y,
-                });
-            }
+        let canvas = self
+            .renderer
+            .viewport
+            .screen_to_canvas(screen_x - area.x, screen_y - area.y);
+        let point = CanvasPoint::new(
+            CanvasX::from_scaled(canvas.x),
+            CanvasY::from_scaled(canvas.y),
+        );
+        if self.renderer.drag_samples.len() < 256 {
+            self.renderer.drag_samples.push(point);
         }
-
-        actions
+        if self.interaction.selected().is_empty() {
+            self.renderer.pointer_capture = true;
+            self.renderer.mode = match self.renderer.mode {
+                InteractionMode::BoxSelect {
+                    start_x, start_y, ..
+                } => InteractionMode::BoxSelect {
+                    start_x,
+                    start_y,
+                    end_x: point.x,
+                    end_y: point.y,
+                },
+                _ => InteractionMode::BoxSelect {
+                    start_x: CanvasX::from_scaled(canvas.x.saturating_sub(dx)),
+                    start_y: CanvasY::from_scaled(canvas.y.saturating_sub(dy)),
+                    end_x: point.x,
+                    end_y: point.y,
+                },
+            };
+            Vec::new()
+        } else {
+            self.dispatch(NodeGraphMessage::MoveSelected {
+                delta_x: dx,
+                delta_y: dy,
+                graph_generation: self.graph_generation,
+            })
+        }
     }
 
-    /// Finalize box selection.
+    /// Finalizes renderer-owned box geometry as bounded stable identity candidates.
     pub fn finish_box_select(&mut self) -> Vec<GraphAction> {
-        let mut actions = Vec::new();
-
-        if let InteractionMode::BoxSelect {
+        if !self.renderer.pointer_capture {
+            return Vec::new();
+        }
+        let InteractionMode::BoxSelect {
             start_x,
             start_y,
             end_x,
             end_y,
-        } = self.mode
-        {
-            let min_x = start_x.min(end_x);
-            let max_x = start_x.max(end_x);
-            let min_y = start_y.min(end_y);
-            let max_y = start_y.max(end_y);
-
-            self.selected.clear();
-            for bounds in all_node_bounds(&self.graph) {
-                let bx2 = bounds.x.plus(bounds.width as i32);
-                let by2 = bounds.y.plus(bounds.height as i32);
-                // Intersection test.
-                if bounds.x < max_x && bx2 > min_x && bounds.y < max_y && by2 > min_y {
-                    self.selected.insert(bounds.node_id);
-                }
-            }
-
-            actions.push(GraphAction::SelectionChanged {
-                selected: self.selected.iter().copied().collect(),
-            });
-            self.mode = InteractionMode::Normal;
-        }
-
-        actions
+        } = self.renderer.mode
+        else {
+            return Vec::new();
+        };
+        let min_x = start_x.min(end_x);
+        let max_x = start_x.max(end_x);
+        let min_y = start_y.min(end_y);
+        let max_y = start_y.max(end_y);
+        let ids = all_node_bounds(&self.graph)
+            .into_iter()
+            .filter(|bounds| {
+                bounds.x < max_x
+                    && bounds.x.plus(bounds.width as i32) > min_x
+                    && bounds.y < max_y
+                    && bounds.y.plus(bounds.height as i32) > min_y
+            })
+            .map(|bounds| bounds.node_id)
+            .take(crate::interaction::MAX_SELECTION_CANDIDATES + 1)
+            .collect();
+        self.renderer.mode = InteractionMode::Normal;
+        self.renderer.pointer_capture = false;
+        self.renderer.drag_samples.clear();
+        self.dispatch(NodeGraphMessage::SelectMany {
+            ids,
+            graph_generation: self.graph_generation,
+        })
     }
 
-    /// Handle a key press. Returns actions.
+    /// Normalizes one logical key into a generation-bound semantic message.
     pub fn handle_key(&mut self, key: &str, shift: bool) -> Vec<GraphAction> {
-        let mut actions = Vec::new();
-
-        match key {
-            "Escape" | "Esc" => {
-                if matches!(self.mode, InteractionMode::Wiring { .. }) {
-                    self.mode = InteractionMode::Normal;
-                    actions.push(GraphAction::WiringCancelled);
+        let generation = self.graph_generation;
+        let message = match key {
+            "Escape" | "Esc" => Some(NodeGraphMessage::Cancel),
+            "Delete" | "Backspace" => Some(NodeGraphMessage::DeleteSelectedEdge {
+                graph_generation: generation,
+            }),
+            "Tab" => Some(NodeGraphMessage::TraverseNext {
+                extend_selection: shift,
+                graph_generation: generation,
+            }),
+            " " | "Space" => Some(NodeGraphMessage::Activate {
+                graph_generation: generation,
+            }),
+            "Enter" | "Return" => match self.interaction.session() {
+                NodeGraphSession::Wiring { source, .. } => {
+                    self.interaction
+                        .focused_port()
+                        .map(|target| NodeGraphMessage::CommitWiring {
+                            target,
+                            graph_accepts: self.graph.validate_edge(source, target).is_ok(),
+                            graph_generation: generation,
+                        })
                 }
-            }
-
-            "Delete" | "Backspace" => {
-                if let Some((src, tgt)) = self.selected_edge.take() {
-                    actions.push(GraphAction::EdgeDeleted {
-                        source: src,
-                        target: tgt,
-                    });
-                }
-            }
-
-            "Tab" => {
-                self.rebuild_tab_order();
-                if self.tab_order.is_empty() {
-                    return actions;
-                }
-
-                match &self.mode {
-                    InteractionMode::Wiring { source, .. } => {
-                        // Cycle through compatible target ports.
-                        let source = *source;
-                        let source_port = self.graph.port(source);
-                        if let Some(sp) = source_port {
-                            let src_tag = sp.type_tag.clone();
-                            let src_node = self.graph.port_owner(source);
-
-                            // Collect all compatible input ports.
-                            let compatible: Vec<PortId> = self
-                                .graph
-                                .nodes()
-                                .filter(|n| Some(n.id) != src_node)
-                                .flat_map(|n| n.input_ports.iter())
-                                .filter(|p| p.type_tag == src_tag)
-                                .map(|p| p.id)
-                                .collect();
-
-                            if !compatible.is_empty() {
-                                let current_idx = self
-                                    .focused_port
-                                    .and_then(|fp| compatible.iter().position(|&p| p == fp))
-                                    .map(|i| (i + 1) % compatible.len())
-                                    .unwrap_or(0);
-
-                                self.focused_port = Some(compatible[current_idx]);
-                            }
-                        }
-                    }
-                    _ => {
-                        // Cycle node focus.
-                        let current_idx = self
-                            .focused
-                            .and_then(|f| self.tab_order.iter().position(|&id| id == f));
-                        let next_idx = match current_idx {
-                            Some(i) => (i + 1) % self.tab_order.len(),
-                            None => 0,
-                        };
-                        let next = self.tab_order[next_idx];
-                        self.focused = Some(next);
-                        if !shift {
-                            self.selected.clear();
-                            self.selected.insert(next);
-                            actions.push(GraphAction::SelectionChanged {
-                                selected: vec![next],
-                            });
-                        }
-                    }
-                }
-            }
-
-            "Enter" | "Return" => {
-                match &self.mode {
-                    InteractionMode::Wiring { source, .. } => {
-                        // Complete wire to focused port.
-                        let source = *source;
-                        if let Some(target) = self.focused_port {
-                            // Check compatibility without mutating the graph
-                            if let (Some(src_port), Some(tgt_port)) =
-                                (self.graph.port(source), self.graph.port(target))
-                            {
-                                // Verify source is Output, target is Input
-                                if src_port.direction == PortDirection::Output
-                                    && tgt_port.direction == PortDirection::Input
-                                {
-                                    // Verify they're on different nodes
-                                    if let (Some(src_node), Some(tgt_node)) = (
-                                        self.graph.port_owner(source),
-                                        self.graph.port_owner(target),
-                                    ) {
-                                        if src_node != tgt_node {
-                                            // Check type compatibility (exact string match)
-                                            if src_port.type_tag == tgt_port.type_tag {
-                                                actions.push(GraphAction::EdgeCreated {
-                                                    source,
-                                                    target,
-                                                });
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        self.mode = InteractionMode::Normal;
-                        self.focused_port = None;
-                    }
-                    InteractionMode::Normal => {
-                        // Start wiring from focused node's first output port.
-                        if let Some(focused) = self.focused
-                            && let Some(node) = self.graph.node(focused)
-                            && let Some(port) = node.output_ports.first()
-                        {
-                            let pid = port.id;
-                            self.mode = InteractionMode::Wiring {
-                                source: pid,
-                                cursor_x: CanvasX::from_scaled(node.x),
-                                cursor_y: CanvasY::from_scaled(node.y),
-                            };
-                            actions.push(GraphAction::WiringStarted { source: pid });
-                        }
-                    }
-                    _ => {}
-                }
-            }
-
-            // Arrow key nudge.
-            "Up" => {
-                for &id in &self.selected.clone() {
-                    if let Some(n) = self.graph.node(id) {
-                        let new_y = CanvasY::from_scaled(n.y - 1);
-                        actions.push(GraphAction::NodeMoved {
-                            node: id,
-                            x: CanvasX::from_scaled(n.x),
-                            y: new_y,
-                        });
-                    }
-                }
-            }
-            "Down" => {
-                for &id in &self.selected.clone() {
-                    if let Some(n) = self.graph.node(id) {
-                        let new_y = CanvasY::from_scaled(n.y + 1);
-                        actions.push(GraphAction::NodeMoved {
-                            node: id,
-                            x: CanvasX::from_scaled(n.x),
-                            y: new_y,
-                        });
-                    }
-                }
-            }
-            "Left" => {
-                for &id in &self.selected.clone() {
-                    if let Some(n) = self.graph.node(id) {
-                        let new_x = CanvasX::from_scaled(n.x - 1);
-                        actions.push(GraphAction::NodeMoved {
-                            node: id,
-                            x: new_x,
-                            y: CanvasY::from_scaled(n.y),
-                        });
-                    }
-                }
-            }
-            "Right" => {
-                for &id in &self.selected.clone() {
-                    if let Some(n) = self.graph.node(id) {
-                        let new_x = CanvasX::from_scaled(n.x + 1);
-                        actions.push(GraphAction::NodeMoved {
-                            node: id,
-                            x: new_x,
-                            y: CanvasY::from_scaled(n.y),
-                        });
-                    }
-                }
-            }
-
-            _ => {}
+                NodeGraphSession::Normal => self.interaction.focused().and_then(|node| {
+                    self.graph
+                        .node(node)
+                        .and_then(|node| node.output_ports.first())
+                        .map(|port| NodeGraphMessage::StartWiring {
+                            source: port.id,
+                            graph_generation: generation,
+                        })
+                }),
+            },
+            "Up" => Some(NodeGraphMessage::MoveSelected {
+                delta_x: 0,
+                delta_y: -1,
+                graph_generation: generation,
+            }),
+            "Down" => Some(NodeGraphMessage::MoveSelected {
+                delta_x: 0,
+                delta_y: 1,
+                graph_generation: generation,
+            }),
+            "Left" => Some(NodeGraphMessage::MoveSelected {
+                delta_x: -1,
+                delta_y: 0,
+                graph_generation: generation,
+            }),
+            "Right" => Some(NodeGraphMessage::MoveSelected {
+                delta_x: 1,
+                delta_y: 0,
+                graph_generation: generation,
+            }),
+            _ => None,
+        };
+        let Some(message) = message else {
+            return Vec::new();
+        };
+        let wiring_source = match message {
+            NodeGraphMessage::StartWiring { source, .. } => Some(source),
+            _ => None,
+        };
+        let mut actions = self.dispatch(message);
+        if let Some(source) = wiring_source
+            && matches!(self.interaction.session(), NodeGraphSession::Wiring { .. })
+        {
+            actions.push(GraphAction::WiringStarted { source });
         }
-
         actions
     }
 }
-
-// ---------------------------------------------------------------------------
-// Widget
-// ---------------------------------------------------------------------------
 
 /// Configuration for the node graph widget.
 pub struct NodeGraphWidget {
@@ -883,35 +839,34 @@ impl StatefulWidget for NodeGraphWidget {
     type State = NodeGraphState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
-        state.area = area;
-        state.viewport.resize(area.width, area.height);
-        state.rebuild_tab_order();
+        state.renderer.area = area;
+        state.renderer.viewport.resize(area.width, area.height);
+        state.renderer.bounds_cache = all_node_bounds(&state.graph);
+        let projection = project_nodegraph(&state.interaction);
 
-        let bounds_list = all_node_bounds(&state.graph);
-
-        // -- render edges first (behind nodes) ------------------------------
         for edge in state.graph.edges() {
             let src_pos = port_canvas_position(&state.graph, edge.source);
             let tgt_pos = port_canvas_position(&state.graph, edge.target);
-
             if let (Some(src), Some(tgt)) = (src_pos, tgt_pos) {
-                let source_port = state.graph.port(edge.source);
-                let color = source_port
-                    .map(|p| self.type_color(&p.type_tag))
+                let color = state
+                    .graph
+                    .port(edge.source)
+                    .map(|port| self.type_color(&port.type_tag))
                     .unwrap_or(Color::DarkGray);
-
-                let is_selected = state.selected_edge == Some((edge.source, edge.target));
-                let style = if is_selected {
+                let identity = GraphEdgeId {
+                    source: edge.source,
+                    target: edge.target,
+                };
+                let style = if projection.selected_edge == Some(identity) {
                     Style::default()
                         .fg(Color::Yellow)
                         .add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(color)
                 };
-
                 render_manhattan_edge(
                     buf,
-                    &state.viewport,
+                    &state.renderer.viewport,
                     area,
                     EdgeCoords {
                         sx: src.x.get(),
@@ -924,42 +879,36 @@ impl StatefulWidget for NodeGraphWidget {
             }
         }
 
-        // -- render wiring preview ------------------------------------------
-        if let InteractionMode::Wiring {
-            source,
-            cursor_x,
-            cursor_y,
-        } = &state.mode
-            && let Some(src) = port_canvas_position(&state.graph, *source)
+        if let Some(wiring) = projection.wiring
+            && let Some(src) = port_canvas_position(&state.graph, wiring.source)
+            && let Some(cursor) = state.renderer.wiring_cursor
         {
-            let style = Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD);
             render_manhattan_edge(
                 buf,
-                &state.viewport,
+                &state.renderer.viewport,
                 area,
                 EdgeCoords {
                     sx: src.x.get(),
                     sy: src.y.get(),
-                    tx: cursor_x.get(),
-                    ty: cursor_y.get(),
+                    tx: cursor.x.get(),
+                    ty: cursor.y.get(),
                 },
-                style,
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
             );
         }
 
-        // -- render box-selection overlay -----------------------------------
         if let InteractionMode::BoxSelect {
             start_x,
             start_y,
             end_x,
             end_y,
-        } = state.mode
+        } = state.renderer.mode
         {
             render_box_select(
                 buf,
-                &state.viewport,
+                &state.renderer.viewport,
                 area,
                 start_x.get(),
                 start_y.get(),
@@ -968,47 +917,46 @@ impl StatefulWidget for NodeGraphWidget {
             );
         }
 
-        // -- render nodes ---------------------------------------------------
-        for bounds in &bounds_list {
-            // Viewport culling.
+        for bounds in &state.renderer.bounds_cache {
             let screen_tl = state
+                .renderer
                 .viewport
                 .canvas_to_screen(Position::new(bounds.x.get(), bounds.y.get()));
-            let screen_br = state.viewport.canvas_to_screen(Position::new(
+            let screen_br = state.renderer.viewport.canvas_to_screen(Position::new(
                 bounds.x.get() + bounds.width as i32 - 1,
                 bounds.y.get() + bounds.height as i32 - 1,
             ));
-
-            // Skip if entirely off-screen.
             if screen_tl.is_none() && screen_br.is_none() {
-                // Check if the node spans the viewport (partially visible).
-                let vis = state.viewport.visible_canvas_size();
-                let vx = state.viewport.offset_x;
-                let vy = state.viewport.offset_y;
-                let bx2 = bounds.x.get() + bounds.width as i32;
-                let by2 = bounds.y.get() + bounds.height as i32;
-                if bx2 <= vx
-                    || bounds.x.get() >= vx + vis.0 as i32
-                    || by2 <= vy
-                    || bounds.y.get() >= vy + vis.1 as i32
+                let visible = state.renderer.viewport.visible_canvas_size();
+                let viewport_x = state.renderer.viewport.offset_x;
+                let viewport_y = state.renderer.viewport.offset_y;
+                let bounds_x2 = bounds.x.get() + bounds.width as i32;
+                let bounds_y2 = bounds.y.get() + bounds.height as i32;
+                if bounds_x2 <= viewport_x
+                    || bounds.x.get() >= viewport_x + visible.0 as i32
+                    || bounds_y2 <= viewport_y
+                    || bounds.y.get() >= viewport_y + visible.1 as i32
                 {
                     continue;
                 }
             }
-
-            let is_selected = state.selected.contains(&bounds.node_id);
-            let _is_focused = state.focused == Some(bounds.node_id);
-            let border_style = if is_selected {
+            let border_style = if state.interaction.selected().contains(&bounds.node_id) {
                 self.selected_style
             } else {
                 self.node_style
             };
-
             let context = NodeRenderContext {
                 border_style,
                 widget: &self,
             };
-            render_node(buf, &state.viewport, area, &state.graph, bounds, &context);
+            render_node(
+                buf,
+                &state.renderer.viewport,
+                area,
+                &state.graph,
+                bounds,
+                &context,
+            );
         }
     }
 }
@@ -1324,14 +1272,15 @@ mod tests {
     fn viewport_culling_offscreen() {
         let mut state = make_state();
         // Move viewport far away.
-        state.viewport.offset_x = 1000;
-        state.viewport.offset_y = 1000;
+        state.renderer.viewport.offset_x = 1000;
+        state.renderer.viewport.offset_y = 1000;
 
         // Nodes at (0,0) and (30,0) should be off-screen.
         let ids = state.graph.node_ids();
         for &id in &ids {
             let b = node_bounds(&state.graph, id).unwrap();
             let tl = state
+                .renderer
                 .viewport
                 .canvas_to_screen(Position::new(b.x.get(), b.y.get()));
             assert!(tl.is_none());
@@ -1376,7 +1325,7 @@ mod tests {
     #[test]
     fn click_selects_node() {
         let mut state = make_state();
-        state.area = Rect::new(0, 0, 80, 24);
+        state.renderer.area = Rect::new(0, 0, 80, 24);
         let ids = state.graph.node_ids();
         let first_id = ids[0];
         let b = node_bounds(&state.graph, first_id).unwrap();
@@ -1386,18 +1335,22 @@ mod tests {
             state.handle_mouse_click((b.x.get() + 2) as u16, (b.y.get() + 1) as u16, false);
 
         assert!(!actions.is_empty());
-        assert!(state.selected.contains(&first_id));
+        assert!(state.interaction.selected().contains(&first_id));
     }
 
     #[test]
     fn click_empty_clears_selection() {
         let mut state = make_state();
-        state.area = Rect::new(0, 0, 80, 24);
+        state.renderer.area = Rect::new(0, 0, 80, 24);
         let ids = state.graph.node_ids();
-        state.selected.insert(ids[0]);
+        let _ = state.dispatch(NodeGraphMessage::SelectNode {
+            id: ids[0],
+            additive: false,
+            graph_generation: state.graph_generation,
+        });
 
         let actions = state.handle_mouse_click(70, 20, false);
-        assert!(state.selected.is_empty());
+        assert!(state.interaction.selected().is_empty());
         assert!(actions.iter().any(
             |a| matches!(a, GraphAction::SelectionChanged { selected } if selected.is_empty())
         ));
@@ -1408,7 +1361,11 @@ mod tests {
         let mut state = make_state();
         let ids = state.graph.node_ids();
         let id = ids[0];
-        state.selected.insert(id);
+        let _ = state.dispatch(NodeGraphMessage::SelectNode {
+            id,
+            additive: false,
+            graph_generation: state.graph_generation,
+        });
 
         let orig_x = state.graph.node(id).unwrap().x;
         let actions = state.handle_key("Right", false);
@@ -1429,14 +1386,16 @@ mod tests {
         let node = state.graph.node(ids[0]).unwrap();
         let out_port = node.output_ports[0].id;
 
-        state.mode = InteractionMode::Wiring {
+        let _ = state.dispatch(NodeGraphMessage::StartWiring {
             source: out_port,
-            cursor_x: CanvasX::from_scaled(0),
-            cursor_y: CanvasY::from_scaled(0),
-        };
+            graph_generation: state.graph_generation,
+        });
 
         let actions = state.handle_key("Escape", false);
-        assert!(matches!(state.mode, InteractionMode::Normal));
+        assert!(matches!(
+            state.interaction.session(),
+            NodeGraphSession::Normal
+        ));
         assert!(
             actions
                 .iter()
@@ -1447,14 +1406,14 @@ mod tests {
     #[test]
     fn tab_cycles_focus() {
         let mut state = make_state();
-        state.area = Rect::new(0, 0, 80, 24);
+        state.renderer.area = Rect::new(0, 0, 80, 24);
 
         let _actions1 = state.handle_key("Tab", false);
-        let first_focus = state.focused;
+        let first_focus = state.interaction.focused();
         assert!(first_focus.is_some());
 
         let _actions2 = state.handle_key("Tab", false);
-        let second_focus = state.focused;
+        let second_focus = state.interaction.focused();
         assert!(second_focus.is_some());
         assert_ne!(first_focus, second_focus);
     }
@@ -1462,7 +1421,7 @@ mod tests {
     #[test]
     fn keyboard_wiring_flow() {
         let mut state = make_state();
-        state.area = Rect::new(0, 0, 80, 24);
+        state.renderer.area = Rect::new(0, 0, 80, 24);
 
         // Focus the node that has output ports ("Transform").
         let src_node = state
@@ -1471,7 +1430,10 @@ mod tests {
             .find(|n| !n.output_ports.is_empty())
             .unwrap()
             .id;
-        state.focused = Some(src_node);
+        let _ = state.dispatch(NodeGraphMessage::FocusNode {
+            id: src_node,
+            graph_generation: state.graph_generation,
+        });
 
         // Enter starts wiring from first output port.
         let actions = state.handle_key("Enter", false);
@@ -1480,22 +1442,130 @@ mod tests {
                 .iter()
                 .any(|a| matches!(a, GraphAction::WiringStarted { .. }))
         );
-        assert!(matches!(state.mode, InteractionMode::Wiring { .. }));
+        assert!(matches!(
+            state.interaction.session(),
+            NodeGraphSession::Wiring { .. }
+        ));
 
         // Tab cycles to a compatible target port.
         state.handle_key("Tab", false);
-        assert!(state.focused_port.is_some());
+        assert!(state.interaction.focused_port().is_some());
 
         // Enter completes the wire.
         let actions = state.handle_key("Enter", false);
         state.apply_actions(&actions);
-        assert!(matches!(state.mode, InteractionMode::Normal));
+        assert!(matches!(
+            state.interaction.session(),
+            NodeGraphSession::Normal
+        ));
         // Edge should have been created (same type "string").
         assert!(
             actions
                 .iter()
                 .any(|a| matches!(a, GraphAction::EdgeCreated { .. }))
         );
+    }
+
+    // r[verify nodegraph_interaction.renderer_state.scenario]
+    #[test]
+    fn rendering_updates_only_disposable_renderer_state() {
+        let mut state = make_state();
+        let interaction_before = state.interaction.clone();
+        let graph_before = state
+            .graph
+            .nodes()
+            .map(|node| (node.id, node.x, node.y))
+            .collect::<Vec<_>>();
+        let edges_before = state.graph.edges().to_vec();
+        let area = Rect::new(0, 0, 80, 24);
+        let mut buffer = Buffer::empty(area);
+        NodeGraphWidget::default().render(area, &mut buffer, &mut state);
+        assert_eq!(state.interaction, interaction_before);
+        assert_eq!(
+            state
+                .graph
+                .nodes()
+                .map(|node| (node.id, node.x, node.y))
+                .collect::<Vec<_>>(),
+            graph_before
+        );
+        assert_eq!(state.graph.edges(), edges_before);
+        assert_eq!(state.renderer.area, area);
+        assert!(!state.renderer.bounds_cache.is_empty());
+    }
+
+    // r[verify nodegraph_interaction.adapter.scenario]
+    #[test]
+    fn adapter_fails_closed_for_outside_stale_unknown_missing_capture_and_cancel() {
+        let mut state = make_state();
+        state.renderer.area = Rect::new(10, 10, 20, 10);
+        let before = state.interaction.clone();
+        assert!(state.handle_mouse_click(0, 0, false).is_empty());
+        assert_eq!(state.interaction, before);
+
+        let _ = state.handle_hit(
+            HitTarget::Node(NodeId(999)),
+            false,
+            CanvasPoint::new(CanvasX::from_scaled(0), CanvasY::from_scaled(0)),
+        );
+        assert_eq!(
+            state.renderer.diagnostics[0].code,
+            crate::interaction::NodeGraphDiagnosticCode::UnknownNode
+        );
+        assert_eq!(state.interaction, before);
+
+        let stale = state.dispatch_semantic(NodeGraphMessage::FocusNode {
+            id: NodeId(0),
+            graph_generation: 0,
+        });
+        assert_eq!(
+            stale.diagnostics[0].code,
+            crate::interaction::NodeGraphDiagnosticCode::StaleGeneration
+        );
+        assert_eq!(state.interaction, before);
+
+        state.renderer.mode = InteractionMode::BoxSelect {
+            start_x: CanvasX::from_scaled(0),
+            start_y: CanvasY::from_scaled(0),
+            end_x: CanvasX::from_scaled(1),
+            end_y: CanvasY::from_scaled(1),
+        };
+        state.renderer.pointer_capture = false;
+        assert!(state.finish_box_select().is_empty());
+        assert_eq!(state.interaction, before);
+
+        let source = state.graph.node(NodeId(0)).unwrap().output_ports[0].id;
+        let _ = state.dispatch_semantic(NodeGraphMessage::StartWiring {
+            source,
+            graph_generation: state.graph_generation,
+        });
+        let actions = state.handle_key("Escape", false);
+        assert_eq!(actions, vec![GraphAction::WiringCancelled]);
+        assert_eq!(state.interaction.session(), NodeGraphSession::Normal);
+    }
+
+    #[test]
+    fn oversized_graph_replacement_preserves_graph_generation_and_interaction() {
+        let mut state = make_state();
+        let generation = state.graph_generation;
+        let interaction = state.interaction.clone();
+        let graph_count = state.graph.node_count();
+        let mut oversized = Graph::new();
+        for index in 0..=crate::interaction::MAX_INTERACTION_NODES {
+            let _ = oversized.add_node(format!("node-{index}"), &[], &[]);
+        }
+        let transition = state.replace_graph(oversized);
+        assert_eq!(
+            transition.kind,
+            crate::interaction::NodeGraphTransitionKind::Rejected
+        );
+        assert_eq!(
+            transition.diagnostics[0].code,
+            crate::interaction::NodeGraphDiagnosticCode::SnapshotTooLarge
+        );
+        assert_eq!(state.graph_generation, generation);
+        assert_eq!(state.graph.node_count(), graph_count);
+        assert_eq!(state.interaction, interaction);
     }
 
     #[test]
@@ -1520,10 +1590,17 @@ mod tests {
         let src = state.graph.node(src_node).unwrap().output_ports[0].id;
         let tgt = state.graph.node(tgt_node).unwrap().input_ports[0].id;
         state.graph.add_edge(src, tgt).unwrap();
+        state.refresh_graph_snapshot();
         assert_eq!(state.graph.edge_count(), 1);
 
         // Select and delete it.
-        state.selected_edge = Some((src, tgt));
+        let _ = state.dispatch(NodeGraphMessage::SelectEdge {
+            id: GraphEdgeId {
+                source: src,
+                target: tgt,
+            },
+            graph_generation: state.graph_generation,
+        });
         let actions = state.handle_key("Delete", false);
         state.apply_actions(&actions);
         assert_eq!(state.graph.edge_count(), 0);

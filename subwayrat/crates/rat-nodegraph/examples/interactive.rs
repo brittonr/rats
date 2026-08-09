@@ -97,7 +97,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> 
             },
 
             Event::Resize(w, h) => {
-                state.viewport.resize(w, h);
+                state.renderer.viewport.resize(w, h);
             }
 
             _ => {}
