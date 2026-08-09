@@ -4,14 +4,94 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODE="${1:-policy}"
 TARGET="${CARGO_TARGET_DIR:-$ROOT/target/performance-evidence}"
+BROWSER_CARGO_TARGET="$TARGET/browser-cargo-target"
+BROWSER_BUILD_ROOT="/tmp/rats-performance-browser-source-v1"
+BROWSER_BUILD_LOCK="/tmp/rats-performance-browser-source-v1.lock"
 HARNESS="$TARGET/release/rat-performance-evidence"
 DIST="$TARGET/rat-ratzilla-dist"
 SMOKE="$TARGET/subwayrat-browser-performance-smoke"
 TMP="$TARGET/current"
 NATIVE_BASELINE="$ROOT/docs/generated/performance/native-linux.json"
 BROWSER_BASELINE="$ROOT/docs/generated/performance/browser-chromium-linux.json"
+BROWSER_TRIM_PATHS="all"
+RUST_REMAP="--remap-path-prefix=$BROWSER_CARGO_TARGET=cargo-target --remap-path-prefix=$BROWSER_BUILD_ROOT=. --remap-path-prefix=$ROOT=checkout --remap-path-prefix=$HOME/.cargo=cargo --remap-path-prefix=/nix/store=nix-store --remap-path-prefix=/rustc=rustc --remap-path-prefix=/rust=rust"
 
 fail() { echo "performance evidence check: $*" >&2; exit 1; }
+cleanup_browser_build_root() {
+  rm -rf "$BROWSER_BUILD_ROOT"
+}
+validate_rust_remap() {
+  local flags="$1" rule
+  for rule in \
+    "--remap-path-prefix=$BROWSER_CARGO_TARGET=cargo-target" \
+    "--remap-path-prefix=$BROWSER_BUILD_ROOT=." \
+    "--remap-path-prefix=$ROOT=checkout" \
+    "--remap-path-prefix=$HOME/.cargo=cargo" \
+    "--remap-path-prefix=/nix/store=nix-store" \
+    "--remap-path-prefix=/rustc=rustc" \
+    "--remap-path-prefix=/rust=rust"; do
+    [[ " $flags " == *" $rule "* ]] || return 1
+  done
+}
+normalize_ratzilla_bundle_names() {
+  local dist="$1" generated_js generated_wasm
+  generated_js="$(find "$dist" -maxdepth 1 -type f -name 'rat-ratzilla-*.js' -printf '%f\n')"
+  generated_wasm="$(find "$dist" -maxdepth 1 -type f -name 'rat-ratzilla-*_bg.wasm' -printf '%f\n')"
+  [[ -n "$generated_js" && "$generated_js" != *$'\n'* ]] \
+    || fail "release bundle does not contain exactly one generated JavaScript file"
+  [[ -n "$generated_wasm" && "$generated_wasm" != *$'\n'* ]] \
+    || fail "release bundle does not contain exactly one generated WASM file"
+  mv "$dist/$generated_js" "$dist/rat-ratzilla.js"
+  mv "$dist/$generated_wasm" "$dist/rat-ratzilla_bg.wasm"
+  sed -i "s|$generated_js|rat-ratzilla.js|g; s|$generated_wasm|rat-ratzilla_bg.wasm|g" \
+    "$dist/index.html"
+}
+bundle_hash() {
+  local dist="$1" path
+  [[ -d "$dist" ]] || fail "bundle directory is missing: $dist"
+  while IFS= read -r -d '' path; do
+    printf '%s\t%s\n' "$(git hash-object -- "$dist/$path")" "$path"
+  done < <(find "$dist" -type f -printf '%P\0' | sort -z) | git hash-object --stdin
+}
+self_test_bundle_identity() {
+  local temporary first second first_hash second_hash changed_hash renamed_hash generated_one generated_two
+  temporary="$(mktemp -d)"
+  first="$temporary/checkout-one/dist"
+  second="$temporary/checkout-two/dist"
+  mkdir -p "$first/assets" "$second/assets"
+  printf '%s\n' '<html>fixture</html>' >"$first/index.html"
+  printf '%s\n' 'wasm-fixture' >"$first/assets/app.wasm"
+  cp -R "$first"/. "$second"/
+  first_hash="$(bundle_hash "$first")"
+  second_hash="$(bundle_hash "$second")"
+  [[ "$first_hash" == "$second_hash" ]] || fail "bundle identity depends on the checkout path"
+  printf '%s\n' 'changed-wasm-fixture' >"$second/assets/app.wasm"
+  changed_hash="$(bundle_hash "$second")"
+  [[ "$changed_hash" != "$first_hash" ]] || fail "bundle identity ignored changed content"
+  cp "$first/assets/app.wasm" "$second/assets/renamed.wasm"
+  rm "$second/assets/app.wasm"
+  renamed_hash="$(bundle_hash "$second")"
+  [[ "$renamed_hash" != "$first_hash" ]] || fail "bundle identity ignored a renamed file"
+  generated_one="$temporary/generated-one"
+  generated_two="$temporary/generated-two"
+  mkdir -p "$generated_one" "$generated_two"
+  printf '%s\n' '<script src="rat-ratzilla-path-one.js">rat-ratzilla-path-one_bg.wasm</script>' >"$generated_one/index.html"
+  printf '%s\n' '<script src="rat-ratzilla-path-two.js">rat-ratzilla-path-two_bg.wasm</script>' >"$generated_two/index.html"
+  printf '%s\n' 'same-js' >"$generated_one/rat-ratzilla-path-one.js"
+  printf '%s\n' 'same-js' >"$generated_two/rat-ratzilla-path-two.js"
+  printf '%s\n' 'same-wasm' >"$generated_one/rat-ratzilla-path-one_bg.wasm"
+  printf '%s\n' 'same-wasm' >"$generated_two/rat-ratzilla-path-two_bg.wasm"
+  normalize_ratzilla_bundle_names "$generated_one"
+  normalize_ratzilla_bundle_names "$generated_two"
+  [[ "$(bundle_hash "$generated_one")" == "$(bundle_hash "$generated_two")" ]] \
+    || fail "normalized Trunk asset names changed the bundle identity"
+  rm -rf "$temporary"
+  validate_rust_remap "$RUST_REMAP" || fail "release build path remap is incomplete"
+  [[ "$BROWSER_TRIM_PATHS" == "all" ]] || fail "release build path trimming is incomplete"
+  if validate_rust_remap "--remap-path-prefix=$ROOT=."; then
+    fail "incomplete path-remap negative unexpectedly passed"
+  fi
+}
 native_source_hash() {
   git hash-object \
     subwayrat/crates/rat-performance-evidence/src/main.rs \
@@ -53,6 +133,7 @@ extract_attr() {
 }
 
 check_policy() {
+  self_test_bundle_identity
   for file in \
     "$ROOT/docs/performance-evidence.md" \
     "$ROOT/docs/performance-scenarios.tsv" \
@@ -120,17 +201,38 @@ run_native() {
 }
 
 run_browser() {
-  for command_name in cargo rustc rustfmt trunk chromium jq rg git; do
+  for command_name in cargo rustc rustfmt trunk chromium jq rg git flock tar; do
     command -v "$command_name" >/dev/null 2>&1 || fail "extended browser profile requires $command_name"
   done
   run_native
-  rm -rf "$DIST" "$TMP/browser-artifacts"
+  rm -rf "$BROWSER_CARGO_TARGET" "$DIST" "$TMP/browser-artifacts"
   mkdir -p "$DIST" "$TMP/browser-artifacts"
+  exec {browser_build_lock_fd}>"$BROWSER_BUILD_LOCK"
+  flock -x "$browser_build_lock_fd"
+  trap cleanup_browser_build_root EXIT
+  cleanup_browser_build_root
+  mkdir -m 0700 "$BROWSER_BUILD_ROOT"
   (
-    cd "$ROOT/subwayrat/crates/rat-ratzilla"
-    trunk build --release --config Trunk.toml --dist "$DIST"
+    cd "$ROOT"
+    git ls-files -z --cached --others --exclude-standard \
+      | tar --null --no-recursion --files-from=- --create --file=-
+  ) | (
+    cd "$BROWSER_BUILD_ROOT"
+    tar --extract --file=-
   )
+  (
+    cd "$BROWSER_BUILD_ROOT/subwayrat/crates/rat-ratzilla"
+    CARGO_TARGET_DIR="$BROWSER_CARGO_TARGET" \
+      CARGO_UNSTABLE_TRIM_PATHS=true \
+      CARGO_PROFILE_RELEASE_TRIM_PATHS="$BROWSER_TRIM_PATHS" \
+      RUSTFLAGS="$RUST_REMAP" \
+      trunk build --release --config Trunk.toml --dist "$DIST"
+  )
+  cleanup_browser_build_root
+  trap - EXIT
+  flock -u "$browser_build_lock_fd"
   [[ -f "$DIST/index.html" ]] || fail "release browser bundle is missing"
+  normalize_ratzilla_bundle_names "$DIST"
   rustc --edition=2024 --test "$ROOT/tools/subwayrat-web-browser-smoke.rs" -o "$TARGET/browser-smoke-tests"
   "$TARGET/browser-smoke-tests"
   rustc --edition=2024 "$ROOT/tools/subwayrat-web-browser-smoke.rs" -o "$SMOKE"
@@ -176,7 +278,7 @@ run_browser() {
   local browser runner bundle_hash
   browser="$(chromium --version | awk '{$1=$1; print}')"
   runner="$(rustc -vV | awk '/^host:/ {print $2}')"
-  bundle_hash="$(find "$DIST" -type f -print0 | sort -z | xargs -0 git hash-object | git hash-object --stdin)"
+  bundle_hash="$(bundle_hash "$DIST")"
   RATS_BROWSER="$browser" RATS_RUNNER="$runner" RATS_SOURCE_HASH="$(browser_source_hash)" \
     RATS_BUNDLE_HASH="$bundle_hash" "$HARNESS" evaluate-browser "$samples" "$TMP/browser.json"
   "$HARNESS" gate-browser "$TMP/browser.json" "$BROWSER_BASELINE" \
