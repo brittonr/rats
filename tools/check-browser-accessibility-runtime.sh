@@ -47,6 +47,15 @@ jq -e '
   and .body.mounted_knowledge_graph.authorized_effects == 0
   and .body.mounted_knowledge_graph.node_count == 3
   and .body.mounted_knowledge_graph.edge_count == 2
+  and .body.mounted_table_edit.schema == "rats.table-edit-session.browser.v1"
+  and .body.mounted_table_edit.scenario == "table-edit.enter-escape-blur-composition.v1"
+  and .body.mounted_table_edit.target == "meteorite.chromium-linux"
+  and .body.mounted_table_edit.enter_commit == "pass"
+  and .body.mounted_table_edit.escape_cancel == "pass"
+  and .body.mounted_table_edit.blur_single_commit == "pass"
+  and .body.mounted_table_edit.composition_boundary == "pass"
+  and .body.mounted_table_edit.proposal_before_callback == "pass"
+  and .body.mounted_table_edit.caller_authority_effects == 0
 ' "$RECEIPT" >/dev/null
 
 if rg -n 'backendDOMNodeId|nodeId|process|timestamp|screenshot|user-data-dir|/home/|/tmp/|raw protocol|credential|ambient secret' "$RECEIPT"; then

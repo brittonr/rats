@@ -3,6 +3,7 @@ struct BrowserRuntimeCapture {
     fixtures: Vec<Value>,
     mounted_tabs: Value,
     mounted_knowledge_graph: Value,
+    mounted_table_edit: Value,
     rejected_diagnostic: String,
 }
 
@@ -21,6 +22,7 @@ fn capture_browser_runtime(
     validate_fixture_metadata(cdp, manifest)?;
     let mounted_tabs = validate_mounted_tabs(cdp)?;
     let mounted_knowledge_graph = validate_mounted_knowledge_graph(cdp)?;
+    let mounted_table_edit = validate_mounted_table_edit(cdp)?;
     let focused_key = focus_first_linked_node(cdp, manifest)?;
     let document = cdp.call("DOM.getDocument", json!({"depth": 0}))?;
     let root_node_id = document["root"]["nodeId"]
@@ -33,8 +35,162 @@ fn capture_browser_runtime(
         fixtures,
         mounted_tabs,
         mounted_knowledge_graph,
+        mounted_table_edit,
         rejected_diagnostic,
     })
+}
+
+fn validate_mounted_table_edit(cdp: &mut Cdp) -> Result<Value, String> {
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableReady === 'true'",
+    )?;
+    let initial = mounted_table_edit_facts(cdp)?;
+    if initial["value"] != "old"
+        || initial["commit_count"].as_u64() != Some(0)
+        || initial["draft_count"].as_u64() != Some(0)
+    {
+        return Err("mounted-table-edit.initial-state-mismatch".to_string());
+    }
+
+    open_table_editor(cdp)?;
+    set_table_input(cdp, "cancelled")?;
+    wait_mounted_table_edit(cdp, "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '1'")?;
+    dispatch_table_key(cdp, "Escape", "Escape", 27)?;
+    wait_mounted_table_edit(cdp, "!document.querySelector('.met-table-cell-input')")?;
+    let cancelled = mounted_table_edit_facts(cdp)?;
+    if cancelled["value"] != "old" || cancelled["commit_count"].as_u64() != Some(0) {
+        return Err("mounted-table-edit.escape-mutated-caller".to_string());
+    }
+
+    open_table_editor(cdp)?;
+    set_table_input(cdp, "entered")?;
+    wait_mounted_table_edit(cdp, "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '2'")?;
+    dispatch_table_key(cdp, "Enter", "Enter", 13)?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableValue === 'entered' && document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableCommitCount === '1'",
+    )?;
+    thread::sleep(POLL);
+    let entered = mounted_table_edit_facts(cdp)?;
+    if entered["commit_count"].as_u64() != Some(1)
+        || entered["events"] != "draft,draft,proposal,callback"
+    {
+        return Err("mounted-table-edit.enter-order-mismatch".to_string());
+    }
+
+    open_table_editor(cdp)?;
+    evaluate_mounted_table_edit(
+        cdp,
+        "(()=>{const input=document.querySelector('.met-table-cell-input');input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:'p'}));input.value='partial';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertCompositionText',data:'partial'}));return true})()",
+    )?;
+    thread::sleep(POLL);
+    let composing = mounted_table_edit_facts(cdp)?;
+    if composing["draft_count"].as_u64() != Some(2) || composing["commit_count"].as_u64() != Some(1) {
+        return Err("mounted-table-edit.composition-leaked-draft".to_string());
+    }
+    evaluate_mounted_table_edit(
+        cdp,
+        "(()=>{const input=document.querySelector('.met-table-cell-input');input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'composed'}));input.value='composed';input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'composed'}));return true})()",
+    )?;
+    wait_mounted_table_edit(cdp, "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '3'")?;
+    dispatch_table_key(cdp, "Escape", "Escape", 27)?;
+    wait_mounted_table_edit(cdp, "!document.querySelector('.met-table-cell-input')")?;
+
+    open_table_editor(cdp)?;
+    set_table_input(cdp, "blurred")?;
+    wait_mounted_table_edit(cdp, "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableDraftCount === '4'")?;
+    evaluate_mounted_table_edit(cdp, "document.querySelector('.met-table-cell-input')?.blur()")?;
+    wait_mounted_table_edit(
+        cdp,
+        "document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableValue === 'blurred' && document.querySelector('#mounted-table-edit-runtime-fixture')?.dataset.tableCommitCount === '2'",
+    )?;
+    let accepted = mounted_table_edit_facts(cdp)?;
+    if accepted["last_proposal"] != "row-a:name:blurred"
+        || accepted["events"] != "draft,draft,proposal,callback,draft,draft,proposal,callback"
+    {
+        return Err("mounted-table-edit.blur-order-mismatch".to_string());
+    }
+
+    Ok(json!({
+        "schema": "rats.table-edit-session.browser.v1",
+        "scenario": "table-edit.enter-escape-blur-composition.v1",
+        "target": "meteorite.chromium-linux",
+        "adapter": "met-table-data-table.v1",
+        "delivery": "browser-automation",
+        "enter_commit": "pass",
+        "escape_cancel": "pass",
+        "blur_single_commit": "pass",
+        "composition_boundary": "pass",
+        "proposal_before_callback": "pass",
+        "caller_authority_effects": 0,
+        "commit_count": accepted["commit_count"],
+        "draft_count": accepted["draft_count"],
+    }))
+}
+
+fn open_table_editor(cdp: &mut Cdp) -> Result<(), String> {
+    evaluate_mounted_table_edit(
+        cdp,
+        "document.querySelector('[data-table-row=\"0\"][data-table-column=\"0\"]')?.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,detail:2}))",
+    )?;
+    wait_mounted_table_edit(cdp, "document.querySelector('.met-table-cell-input') !== null")
+}
+
+fn set_table_input(cdp: &mut Cdp, value: &str) -> Result<(), String> {
+    let value = serde_json::to_string(value).map_err(|_| "mounted-table-edit.value-invalid".to_string())?;
+    evaluate_mounted_table_edit(
+        cdp,
+        &format!(
+            "(()=>{{const input=document.querySelector('.met-table-cell-input');input.focus();input.value={value};input.dispatchEvent(new InputEvent('input',{{bubbles:true,inputType:'insertText',data:{value}}}));return true}})()"
+        ),
+    )?;
+    Ok(())
+}
+
+fn dispatch_table_key(cdp: &mut Cdp, key: &str, code: &str, key_code: u16) -> Result<(), String> {
+    let key = serde_json::to_string(key).map_err(|_| "mounted-table-edit.key-invalid".to_string())?;
+    let code = serde_json::to_string(code).map_err(|_| "mounted-table-edit.code-invalid".to_string())?;
+    evaluate_mounted_table_edit(
+        cdp,
+        &format!(
+            "document.querySelector('.met-table-cell-input')?.dispatchEvent(new KeyboardEvent('keydown',{{key:{key},code:{code},keyCode:{key_code},which:{key_code},bubbles:true}}))"
+        ),
+    )?;
+    Ok(())
+}
+
+fn mounted_table_edit_facts(cdp: &mut Cdp) -> Result<Value, String> {
+    let result = evaluate_mounted_table_edit(
+        cdp,
+        "JSON.stringify((()=>{const root=document.querySelector('#mounted-table-edit-runtime-fixture');return {value:root?.dataset.tableValue,commit_count:Number(root?.dataset.tableCommitCount),draft_count:Number(root?.dataset.tableDraftCount),events:root?.dataset.tableEvents,last_proposal:root?.dataset.tableLastProposal,diagnostic:root?.dataset.tableDiagnostic}})())",
+    )?;
+    let text = result
+        .as_str()
+        .ok_or_else(|| "mounted-table-edit.facts-missing".to_string())?;
+    serde_json::from_str(text).map_err(|_| "mounted-table-edit.facts-invalid".to_string())
+}
+
+fn evaluate_mounted_table_edit(cdp: &mut Cdp, expression: &str) -> Result<Value, String> {
+    let result = cdp.call(
+        "Runtime.evaluate",
+        json!({"expression": expression, "returnByValue": true}),
+    )?;
+    if result["exceptionDetails"].is_object() {
+        return Err("mounted-table-edit.evaluation-failed".to_string());
+    }
+    Ok(result["result"]["value"].clone())
+}
+
+fn wait_mounted_table_edit(cdp: &mut Cdp, expression: &str) -> Result<(), String> {
+    let deadline = Instant::now() + TIMEOUT;
+    while Instant::now() < deadline {
+        if evaluate_mounted_table_edit(cdp, expression)? == Value::Bool(true) {
+            return Ok(());
+        }
+        thread::sleep(POLL);
+    }
+    Err("mounted-table-edit.marker-timeout".to_string())
 }
 
 fn validate_mounted_tabs(cdp: &mut Cdp) -> Result<Value, String> {

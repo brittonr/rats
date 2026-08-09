@@ -1,5 +1,5 @@
 {
-  "artifact_hash": "6cb585e06af48db47e95fd8c3988ab2f7381c5d7be11815ccd72ebd921a357b9",
+  "artifact_hash": "a9c8f7d16eb280fb48d827e01404ac1abbaa69de2460e86a12f2b79350ee08aa",
   "body": {
     "adapter": "met-widgets.project_dom_semantics",
     "browser": {
@@ -271,7 +271,8 @@
       "not native, AccessKit, cross-browser, cross-platform, speech, or braille evidence",
       "browser focus observation is not physical keyboard focus proof",
       "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior",
-      "mounted knowledge graph input is browser-automation delivery, not document-effect authorization or screen-reader behavior"
+      "mounted knowledge graph input is browser-automation delivery, not document-effect authorization or screen-reader behavior",
+      "mounted table input is browser-automation delivery, not application edit authorization or cross-browser behavior"
     ],
     "mounted_knowledge_graph": {
       "activation_intents": 2,
@@ -291,6 +292,21 @@
       "scenario": "knowledge-graph.keyboard-pointer.v1",
       "schema": "rats.mounted-knowledge-graph.browser.v1",
       "selection_intents": 4,
+      "target": "meteorite.chromium-linux"
+    },
+    "mounted_table_edit": {
+      "adapter": "met-table-data-table.v1",
+      "blur_single_commit": "pass",
+      "caller_authority_effects": 0,
+      "commit_count": 2,
+      "composition_boundary": "pass",
+      "delivery": "browser-automation",
+      "draft_count": 4,
+      "enter_commit": "pass",
+      "escape_cancel": "pass",
+      "proposal_before_callback": "pass",
+      "scenario": "table-edit.enter-escape-blur-composition.v1",
+      "schema": "rats.table-edit-session.browser.v1",
       "target": "meteorite.chromium-linux"
     },
     "mounted_tabs": {
