@@ -25,6 +25,10 @@ pub enum SemanticRole {
     Status,
     /// Structural group.
     Group,
+    /// Two-dimensional selectable grid.
+    Grid,
+    /// One selectable cell in a grid.
+    GridCell,
     /// Selectable listbox collection.
     Listbox,
     /// One selectable listbox option.
@@ -54,6 +58,8 @@ impl SemanticRole {
             Self::Progress => "progress",
             Self::Status => "status",
             Self::Group => "group",
+            Self::Grid => "grid",
+            Self::GridCell => "grid-cell",
             Self::Listbox => "listbox",
             Self::Option => "option",
             Self::TabList => "tab-list",

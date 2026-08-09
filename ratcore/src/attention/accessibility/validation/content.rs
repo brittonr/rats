@@ -58,6 +58,7 @@ fn selected_issue(node: &super::super::SemanticNode) -> Option<super::super::Sem
         node.role,
         super::super::SemanticRole::MenuItem
             | super::super::SemanticRole::TreeItem
+            | super::super::SemanticRole::GridCell
             | super::super::SemanticRole::Option
             | super::super::SemanticRole::Tab
     );
@@ -164,6 +165,7 @@ fn collection_issues(node: &super::super::SemanticNode) -> Option<super::super::
         node.role,
         super::super::SemanticRole::MenuItem
             | super::super::SemanticRole::TreeItem
+            | super::super::SemanticRole::GridCell
             | super::super::SemanticRole::Option
             | super::super::SemanticRole::Tab
     );
@@ -271,7 +273,9 @@ pub(super) const fn action_supported(
             action,
             super::super::SemanticAction::Activate | super::super::SemanticAction::Focus
         ),
-        super::super::SemanticRole::MenuItem | super::super::SemanticRole::Option => matches!(
+        super::super::SemanticRole::MenuItem
+        | super::super::SemanticRole::GridCell
+        | super::super::SemanticRole::Option => matches!(
             action,
             super::super::SemanticAction::Activate
                 | super::super::SemanticAction::Select
@@ -308,6 +312,7 @@ pub(super) const fn action_supported(
         | super::super::SemanticRole::Description
         | super::super::SemanticRole::Status
         | super::super::SemanticRole::Group
+        | super::super::SemanticRole::Grid
         | super::super::SemanticRole::Listbox
         | super::super::SemanticRole::TabList
         | super::super::SemanticRole::TabPanel => false,
