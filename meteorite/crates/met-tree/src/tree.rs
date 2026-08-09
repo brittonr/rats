@@ -3,9 +3,22 @@
 use std::collections::BTreeSet;
 
 use dioxus::prelude::*;
+use ratcore::headless_components::TreeCatalog;
+use ratcore::headless_components::TreeEvent;
+use ratcore::headless_components::TreeIntent;
+use ratcore::headless_components::TreeInteractionState;
+use ratcore::headless_components::TreeMessage;
+use ratcore::headless_components::TreeNode;
+use ratcore::headless_components::TreeNodeId;
+use ratcore::headless_components::TreePolicy;
+use ratcore::headless_components::TreeTransition;
+use ratcore::headless_components::project_tree;
+use ratcore::headless_components::reduce_tree;
 
 use crate::model::TreeItem;
-use crate::model::compute_visible_rows;
+
+// r[impl tree_interaction.adapters]
+// r[verify tree_interaction.adapters.scenario]
 
 #[derive(Props, Clone, PartialEq)]
 pub struct TreeProps {
@@ -30,154 +43,158 @@ pub struct TreeProps {
 
 #[component]
 pub fn Tree(props: TreeProps) -> Element {
-    let mut internal_expanded = use_signal(BTreeSet::<String>::new);
+    let initial_items = props.items.clone();
+    let initial_expanded = props.expanded.clone().unwrap_or_default();
+    let mut state = use_signal(move || tree_state(&initial_items, &initial_expanded));
 
-    let expanded = match &props.expanded {
-        Some(ext) => ext.clone(),
-        None => internal_expanded.read().clone(),
-    };
-
-    let rows = use_memo({
+    use_effect({
         let items = props.items.clone();
-        let exp = expanded.clone();
-        move || compute_visible_rows(&items, &exp)
+        let external_expanded = props.expanded.clone();
+        move || {
+            let item_facts: Vec<_> = items.iter().map(item_fact).collect();
+            let needs_catalog = {
+                let current = state.read();
+                current.catalog().nodes().iter().map(node_fact).ne(item_facts.iter().cloned())
+            };
+            if needs_catalog {
+                let generation = state.read().catalog().generation().saturating_add(1);
+                if let Ok(catalog) = tree_catalog(generation, &items) {
+                    let expanded = external_expanded
+                        .clone()
+                        .unwrap_or_else(|| state.read().expanded().iter().map(|id| id.as_str().to_string()).collect());
+                    let expanded =
+                        expanded.into_iter().map(TreeNodeId::new).filter(|id| catalog.has_children(id)).collect();
+                    let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceCatalog { catalog, expanded });
+                }
+            } else if let Some(expanded) = &external_expanded {
+                let catalog_generation = state.read().catalog().generation();
+                let expanded = expanded
+                    .iter()
+                    .map(TreeNodeId::from)
+                    .filter(|id| state.read().catalog().has_children(id))
+                    .collect();
+                let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceExpanded {
+                    expanded,
+                    catalog_generation,
+                });
+            }
+        }
     });
 
+    let projection = project_tree(&state.read());
     let class = format!("met-tree {}", props.class);
+    let diagnostic = tree_catalog(state.read().catalog().generation(), &props.items)
+        .err()
+        .and_then(|issues| issues.first().map(|issue| format!("{:?}", issue.code)))
+        .unwrap_or_default();
 
     rsx! {
         ul {
             class: "{class}",
             role: "tree",
-            for row in rows.read().iter() {
+            "aria-activedescendant": projection.root.active_descendant,
+            "data-tree-diagnostic": "{diagnostic}",
+            for row in projection.rows {
                 {
                     let row_id = row.id.clone();
+                    let row_id_text = row.id.as_str().to_string();
+                    let row_icon = props.items.iter().find(|item| item.id == row_id_text).and_then(|item| item.icon.clone());
                     let row_label = row.label.clone();
-                    let row_icon = row.icon.clone();
-                    let depth = row.depth;
                     let has_children = row.has_children;
                     let is_expanded = row.is_expanded;
-                    let is_last = row.is_last_sibling;
-                    let ancestors_last = row.ancestors_last.clone();
+                    let on_select_key = props.on_select;
+                    let on_select_pointer = props.on_select;
+                    let on_toggle_key = props.on_toggle;
+                    let on_toggle_pointer = props.on_toggle;
                     let show_guides = props.show_guides;
-
-                    let toggle_id = row_id.clone();
-                    let select_id = row_id.clone();
-                    let on_select = props.on_select;
-                    let on_toggle = props.on_toggle;
-                    let ext_expanded = props.expanded.clone();
-                    let current_expanded = expanded.clone();
-
+                    let ancestors_last = row.ancestors_last.clone();
+                    let is_last = row.is_last_sibling;
+                    let depth = row.depth;
                     rsx! {
                         li {
-                            class: "met-tree-row",
+                            id: "{row.semantic_id}",
+                            class: if row.is_active { "met-tree-row met-tree-row-active" } else { "met-tree-row" },
                             role: "treeitem",
-                            "aria-expanded": if has_children { if is_expanded { "true" } else { "false" } } else { "" },
+                            "aria-level": row.level,
+                            "aria-posinset": row.position,
+                            "aria-setsize": row.set_size,
+                            "aria-selected": row.is_active,
+                            "aria-disabled": row.is_disabled,
+                            "aria-expanded": if has_children { Some(is_expanded) } else { None },
+                            "data-tree-node-id": "{row_id_text}",
                             style: "padding-left: {depth as f32 * 1.25}rem;",
-                            tabindex: "0",
+                            tabindex: if row.is_active { "0" } else { "-1" },
+                            onfocus: {
+                                let id = row_id.clone();
+                                move |_| {
+                                    let generation = state.read().catalog().generation();
+                                    let _ = reduce_tree(&mut state.write(), TreeMessage::FocusNode { id: id.clone(), catalog_generation: generation });
+                                }
+                            },
                             onkeydown: {
-                                let tid = toggle_id.clone();
-                                let sid = select_id.clone();
-                                let on_sel = on_select;
-                                let on_tog = on_toggle;
-                                let ext_exp = ext_expanded.clone();
-                                let cur_exp = current_expanded.clone();
+                                let id = row_id.clone();
                                 move |evt: KeyboardEvent| {
-                                    match evt.key() {
-                                        Key::Enter => {
-                                            if has_children {
-                                                let mut next = cur_exp.clone();
-                                                if next.contains(&tid) { next.remove(&tid); } else { next.insert(tid.clone()); }
-                                                if ext_exp.is_none() { internal_expanded.set(next.clone()); }
-                                                if let Some(ref h) = on_tog { h.call(next); }
-                                            }
-                                            if let Some(ref h) = on_sel { h.call(sid.clone()); }
-                                            evt.prevent_default();
-                                        }
-                                        Key::Character(ref c) if c == " " => {
-                                            if has_children {
-                                                let mut next = cur_exp.clone();
-                                                if next.contains(&tid) { next.remove(&tid); } else { next.insert(tid.clone()); }
-                                                if ext_exp.is_none() { internal_expanded.set(next.clone()); }
-                                                if let Some(ref h) = on_tog { h.call(next); }
-                                            }
-                                            evt.prevent_default();
-                                        }
-                                        Key::ArrowRight if has_children && !is_expanded => {
-                                            let mut next = cur_exp.clone();
-                                            next.insert(tid.clone());
-                                            if ext_exp.is_none() { internal_expanded.set(next.clone()); }
-                                            if let Some(ref h) = on_tog { h.call(next); }
-                                            evt.prevent_default();
-                                        }
-                                        Key::ArrowLeft if has_children && is_expanded => {
-                                            let mut next = cur_exp.clone();
-                                            next.remove(&tid);
-                                            if ext_exp.is_none() { internal_expanded.set(next.clone()); }
-                                            if let Some(ref h) = on_tog { h.call(next); }
-                                            evt.prevent_default();
-                                        }
-                                        _ => {}
+                                    let generation = state.read().catalog().generation();
+                                    let _ = reduce_tree(&mut state.write(), TreeMessage::FocusNode { id: id.clone(), catalog_generation: generation });
+                                    let message = match evt.key() {
+                                        Key::ArrowDown => Some(TreeMessage::Next),
+                                        Key::ArrowUp => Some(TreeMessage::Previous),
+                                        Key::Home => Some(TreeMessage::First),
+                                        Key::End => Some(TreeMessage::Last),
+                                        Key::ArrowRight if has_children && is_expanded => Some(TreeMessage::FirstChild),
+                                        Key::ArrowRight if has_children => Some(TreeMessage::Expand),
+                                        Key::ArrowLeft if has_children && is_expanded => Some(TreeMessage::Collapse),
+                                        Key::ArrowLeft => Some(TreeMessage::Parent),
+                                        Key::Enter => Some(TreeMessage::Activate),
+                                        Key::Escape => Some(TreeMessage::Cancel),
+                                        Key::Character(ref value) if value == " " => Some(TreeMessage::Toggle),
+                                        _ => None,
+                                    };
+                                    if let Some(message) = message {
+                                        let transition = reduce_tree(&mut state.write(), message);
+                                        emit_tree_outputs(&state.read(), transition, on_select_key, on_toggle_key);
+                                        evt.prevent_default();
                                     }
                                 }
                             },
-
-                            // Guide lines
                             if show_guides {
                                 span { class: "met-tree-guides",
-                                    for anc_is_last in ancestors_last.iter() {
-                                        if *anc_is_last {
-                                            span { class: "met-tree-guide met-tree-guide-blank", "  " }
-                                        } else {
-                                            span { class: "met-tree-guide met-tree-guide-pipe", "│ " }
-                                        }
+                                    for anc_is_last in ancestors_last {
+                                        if anc_is_last { span { class: "met-tree-guide met-tree-guide-blank", "  " } }
+                                        else { span { class: "met-tree-guide met-tree-guide-pipe", "│ " } }
                                     }
                                     if depth > 0 {
-                                        if is_last {
-                                            span { class: "met-tree-guide met-tree-guide-corner", "└ " }
-                                        } else {
-                                            span { class: "met-tree-guide met-tree-guide-tee", "├ " }
-                                        }
+                                        if is_last { span { class: "met-tree-guide met-tree-guide-corner", "└ " } }
+                                        else { span { class: "met-tree-guide met-tree-guide-tee", "├ " } }
                                     }
                                 }
                             }
-
-                            // Toggle chevron
                             if has_children {
                                 span {
                                     class: "met-tree-toggle",
                                     onclick: {
-                                        let tid2 = toggle_id.clone();
-                                        let on_tog2 = on_toggle;
-                                        let ext_exp2 = ext_expanded.clone();
-                                        let cur_exp2 = current_expanded.clone();
+                                        let id = row_id.clone();
                                         move |evt: MouseEvent| {
                                             evt.stop_propagation();
-                                            let mut next = cur_exp2.clone();
-                                            if next.contains(&tid2) { next.remove(&tid2); } else { next.insert(tid2.clone()); }
-                                            if ext_exp2.is_none() { internal_expanded.set(next.clone()); }
-                                            if let Some(ref h) = on_tog2 { h.call(next); }
+                                            let generation = state.read().catalog().generation();
+                                            let _ = reduce_tree(&mut state.write(), TreeMessage::FocusNode { id: id.clone(), catalog_generation: generation });
+                                            let transition = reduce_tree(&mut state.write(), TreeMessage::Toggle);
+                                            emit_tree_outputs(&state.read(), transition, None, on_toggle_pointer);
                                         }
                                     },
                                     if is_expanded { "▾" } else { "▸" }
                                 }
-                            } else {
-                                span { class: "met-tree-toggle met-tree-toggle-leaf", " " }
-                            }
-
-                            // Icon
-                            if let Some(ref ic) = row_icon {
-                                span { class: "met-tree-icon", "{ic}" }
-                            }
-
-                            // Label
+                            } else { span { class: "met-tree-toggle met-tree-toggle-leaf", " " } }
+                            if let Some(icon) = row_icon { span { class: "met-tree-icon", "{icon}" } }
                             span {
                                 class: "met-tree-label",
                                 onclick: {
-                                    let sid2 = select_id.clone();
-                                    let on_sel2 = on_select;
+                                    let id = row_id.clone();
                                     move |_| {
-                                        if let Some(ref h) = on_sel2 { h.call(sid2.clone()); }
+                                        let generation = state.read().catalog().generation();
+                                        let _ = reduce_tree(&mut state.write(), TreeMessage::FocusNode { id: id.clone(), catalog_generation: generation });
+                                        let transition = reduce_tree(&mut state.write(), TreeMessage::Activate);
+                                        emit_tree_outputs(&state.read(), transition, on_select_pointer, None);
                                     }
                                 },
                                 "{row_label}"
@@ -187,5 +204,84 @@ pub fn Tree(props: TreeProps) -> Element {
                 }
             }
         }
+    }
+}
+
+fn tree_state(items: &[TreeItem], expanded: &BTreeSet<String>) -> TreeInteractionState {
+    let catalog = tree_catalog(1, items).unwrap_or_else(|_| TreeCatalog::new(1, vec![]).unwrap());
+    let expanded = expanded.iter().map(TreeNodeId::from).filter(|id| catalog.has_children(id)).collect();
+    TreeInteractionState::new(catalog, expanded, TreePolicy::default()).expect("filtered tree state is valid")
+}
+
+fn tree_catalog(
+    generation: u64,
+    items: &[TreeItem],
+) -> Result<TreeCatalog, Vec<ratcore::headless_components::TreeDiagnostic>> {
+    TreeCatalog::new(
+        generation,
+        items
+            .iter()
+            .map(|item| TreeNode {
+                id: item.id.as_str().into(),
+                parent: item.parent_id.as_ref().map(TreeNodeId::from),
+                label: item.label.clone(),
+                is_disabled: false,
+            })
+            .collect(),
+    )
+}
+
+fn item_fact(item: &TreeItem) -> (&str, Option<&str>, &str) {
+    (item.id.as_str(), item.parent_id.as_deref(), item.label.as_str())
+}
+fn node_fact(node: &TreeNode) -> (&str, Option<&str>, &str) {
+    (node.id.as_str(), node.parent.as_ref().map(TreeNodeId::as_str), node.label.as_str())
+}
+
+fn emit_tree_outputs(
+    state: &TreeInteractionState,
+    transition: TreeTransition,
+    on_select: Option<EventHandler<String>>,
+    on_toggle: Option<EventHandler<BTreeSet<String>>>,
+) {
+    for intent in transition.intents {
+        if let TreeIntent::SelectionProposed(id) = intent
+            && let Some(handler) = on_select
+        {
+            handler.call(id.into_inner());
+        }
+    }
+    if transition.events.contains(&TreeEvent::ExpansionChanged)
+        && let Some(handler) = on_toggle
+    {
+        handler.call(state.expanded().iter().map(|id| id.as_str().to_string()).collect());
+    }
+}
+
+#[cfg(test)]
+mod adapter_tests {
+    use super::*;
+
+    fn items() -> Vec<TreeItem> {
+        vec![
+            TreeItem::new("root", "Root"),
+            TreeItem::new("child", "Child").parent("root"),
+        ]
+    }
+
+    #[test]
+    fn browser_messages_use_shared_navigation_and_selection() {
+        let mut state = tree_state(&items(), &BTreeSet::new());
+        let _ = reduce_tree(&mut state, TreeMessage::FirstChild);
+        assert_eq!(state.active(), Some(&TreeNodeId::new("child")));
+        let transition = reduce_tree(&mut state, TreeMessage::Activate);
+        assert_eq!(transition.intents, vec![TreeIntent::SelectionProposed("child".into())]);
+    }
+
+    #[test]
+    fn malformed_items_return_shared_catalog_diagnostics() {
+        let invalid = vec![TreeItem::new("child", "Child").parent("missing")];
+        let issues = tree_catalog(1, &invalid).unwrap_err();
+        assert_eq!(issues[0].code, ratcore::headless_components::TreeDiagnosticCode::MissingParent);
     }
 }

@@ -34,10 +34,30 @@ fi
   cargo run -q -p ratcore --example headless_component_evidence > "$TMP/tabs-fixtures.txt"
   cargo run -q -p met-widgets --example meteorite_headless_tabs_receipt > "$TMP/meteorite-tabs.txt"
   cargo run -q -p rat-widgets --example subwayrat_headless_tabs_receipt > "$TMP/subwayrat-tabs.txt"
+  cargo test -q -p ratcore tree_interaction
+  cargo test -q -p ratcore convergence_tests
+  cargo test -q -p rat-tree
+  cargo test -q -p met-tree
 )
 cmp "$ROOT/docs/generated/headless/tabs-fixtures.txt" "$TMP/tabs-fixtures.txt"
 cmp "$TMP/meteorite-tabs.txt" "$TMP/subwayrat-tabs.txt"
 cmp "$ROOT/docs/generated/headless/tabs-adapter-receipt.txt" "$TMP/meteorite-tabs.txt"
+
+for adapter in \
+  "$ROOT/subwayrat/crates/rat-tree/src/state.rs" \
+  "$ROOT/meteorite/crates/met-tree/src/tree.rs" \
+  "$ROOT/ratcore/src/evidence/widgets/hierarchy.rs"; do
+  if ! rg -q 'reduce_tree' "$adapter" || ! rg -q 'project_tree|TreeInteractionState' "$adapter"; then
+    echo "tree adapter does not delegate to shared production behavior: $adapter" >&2
+    exit 1
+  fi
+done
+if rg -n 'compute_visible_rows' \
+  "$ROOT/subwayrat/crates/rat-tree/src/state.rs" \
+  "$ROOT/meteorite/crates/met-tree/src/tree.rs"; then
+  echo "tree adapter retained a second visible traversal" >&2
+  exit 1
+fi
 
 for revision in \
   f7ecd5ab16f5e1e820eb5786a1419a98a2d594ae \

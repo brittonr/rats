@@ -466,7 +466,7 @@ check_headless_components() {
   local boundary_command_text="bash tools/check-headless-components.sh"
   echo "== headless-components: Ratcore and Subwayrat format =="
   run_cargo headless-components core-format "$ROOT/ratcore" "$ROOT" fmt --check \
-    -p ratcore -p rat-widgets
+    -p ratcore -p rat-widgets -p rat-tree
   emit_receipt headless-components core-format "$core_fmt_command_text" pass "-"
   echo "== headless-components: touched Meteorite format =="
   run_devshell_command headless-components meteorite-format "$ROOT/meteorite" "$ROOT/meteorite" \
@@ -475,7 +475,8 @@ check_headless_components() {
     crates/met-widgets/src/tabs.rs \
     crates/met-widgets/src/tabs/behavior.rs \
     crates/met-widgets/src/tabs/behavior/tests.rs \
-    crates/met-widgets/examples/meteorite_headless_tabs_receipt.rs
+    crates/met-widgets/examples/meteorite_headless_tabs_receipt.rs \
+    crates/met-tree/src/tree.rs
   emit_receipt headless-components meteorite-format "$meteorite_fmt_command_text" pass "-"
   echo "== headless-components: Ratcore contracts and tabs pilot =="
   run_cargo headless-components ratcore-tests "$ROOT/ratcore" "$ROOT" \

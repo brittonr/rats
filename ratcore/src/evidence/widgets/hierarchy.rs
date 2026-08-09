@@ -1,5 +1,8 @@
 use super::super::*;
 
+// r[impl tree_interaction.replay]
+// r[verify tree_interaction.replay.scenario]
+
 const TARGET_TREE: &str = "tree";
 const KEY_ARROW_DOWN: &str = "ArrowDown";
 const KEY_ARROW_UP: &str = "ArrowUp";
@@ -44,9 +47,7 @@ impl ReplayTreeNode {
 /// Pure replay target for tree navigation behavior.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeReplayTarget {
-    roots: Vec<ReplayTreeNode>,
-    expanded: std::collections::BTreeSet<String>,
-    active_index: usize,
+    state: crate::shared_behavior::TreeInteractionState,
     selected_node: Option<String>,
     cancelled: bool,
     width: u16,
@@ -57,10 +58,19 @@ impl TreeReplayTarget {
     /// Creates a tree replay target from root nodes.
     #[must_use]
     pub fn new(roots: Vec<ReplayTreeNode>) -> Self {
+        let catalog = replay_catalog(1, &roots);
+        let policy = crate::shared_behavior::TreePolicy {
+            boundary: crate::shared_behavior::TreeBoundaryPolicy::Reject,
+            ..crate::shared_behavior::TreePolicy::default()
+        };
+        let state = crate::shared_behavior::TreeInteractionState::new(
+            catalog,
+            std::collections::BTreeSet::new(),
+            policy,
+        )
+        .expect("replay tree catalog is valid");
         Self {
-            roots,
-            expanded: std::collections::BTreeSet::new(),
-            active_index: 0,
+            state,
             selected_node: None,
             cancelled: false,
             width: DEFAULT_REPLAY_WIDTH,
@@ -71,13 +81,56 @@ impl TreeReplayTarget {
     /// Returns visible node IDs in display order.
     #[must_use]
     pub fn visible_node_ids(&self) -> Vec<String> {
-        visible_node_ids(&self.roots, &self.expanded)
+        crate::shared_behavior::project_tree(&self.state)
+            .rows
+            .into_iter()
+            .map(|row| row.id.into_inner())
+            .collect()
     }
 
     /// Returns the active node ID when one is visible.
     #[must_use]
     pub fn active_node_id(&self) -> Option<String> {
-        self.visible_node_ids().get(self.active_index).cloned()
+        self.state.active().map(|id| id.as_str().to_string())
+    }
+
+    /// Applies one renderer-neutral message through production behavior.
+    #[must_use]
+    pub fn apply_message(
+        &mut self,
+        message: crate::shared_behavior::TreeMessage,
+    ) -> crate::shared_behavior::TreeTransition {
+        let transition = crate::shared_behavior::reduce_tree(&mut self.state, message);
+        for intent in &transition.intents {
+            match intent {
+                crate::shared_behavior::TreeIntent::SelectionProposed(id) => {
+                    self.selected_node = Some(id.as_str().to_string());
+                }
+                crate::shared_behavior::TreeIntent::Cancelled => self.cancelled = true,
+            }
+        }
+        transition
+    }
+
+    /// Replaces replay tree facts through the production reducer.
+    #[must_use]
+    pub fn replace_roots(
+        &mut self,
+        roots: Vec<ReplayTreeNode>,
+    ) -> crate::shared_behavior::TreeTransition {
+        let generation = self.state.catalog().generation().saturating_add(1);
+        let catalog = replay_catalog(generation, &roots);
+        let expanded = self
+            .state
+            .expanded()
+            .iter()
+            .filter(|id| catalog.has_children(id))
+            .cloned()
+            .collect();
+        self.apply_message(crate::shared_behavior::TreeMessage::ReplaceCatalog {
+            catalog,
+            expanded,
+        })
     }
 }
 
@@ -115,40 +168,24 @@ impl ReplayTarget for TreeReplayTarget {
     }
 
     fn apply_event(&mut self, event: &ReplayEvent) {
-        match event {
-            ReplayEvent::Key { key, .. } if key == KEY_ARROW_DOWN => {
-                self.active_index = self.active_index.saturating_add(1);
-            }
-            ReplayEvent::Key { key, .. } if key == KEY_ARROW_UP => {
-                self.active_index = self.active_index.saturating_sub(1);
-            }
-            ReplayEvent::Key { key, .. } if key == KEY_ARROW_RIGHT => {
-                if let Some(node_id) = self.active_node_id() {
-                    self.expanded.insert(node_id);
-                }
-            }
-            ReplayEvent::Key { key, .. } if key == KEY_ARROW_LEFT => {
-                if let Some(node_id) = self.active_node_id() {
-                    self.expanded.remove(&node_id);
-                }
-            }
-            ReplayEvent::Key { key, .. } if key == KEY_ENTER => {
-                self.selected_node = self.active_node_id();
-            }
-            ReplayEvent::Key { key, .. } if key == KEY_ESCAPE => {
-                self.cancelled = true;
-            }
-            ReplayEvent::Mouse { y, .. } => {
-                let next_index = usize::from(*y);
-                if next_index < self.visible_node_ids().len() {
-                    self.active_index = next_index;
-                }
-            }
+        let message = match event {
+            ReplayEvent::Key { key, .. } => tree_message_for_key(key),
+            ReplayEvent::Mouse { y, .. } => crate::shared_behavior::project_tree(&self.state)
+                .rows
+                .get(usize::from(*y))
+                .map(|row| crate::shared_behavior::TreeMessage::FocusNode {
+                    id: row.id.clone(),
+                    catalog_generation: self.state.catalog().generation(),
+                }),
             ReplayEvent::Resize { width, height } => {
                 self.width = *width;
                 self.height = *height;
+                None
             }
-            _ => {}
+            _ => None,
+        };
+        if let Some(message) = message {
+            let _ = self.apply_message(message);
         }
     }
 
@@ -156,7 +193,10 @@ impl ReplayTarget for TreeReplayTarget {
         std::collections::BTreeMap::from([
             ("active_node".to_string(), option_id(self.active_node_id())),
             ("cancelled".to_string(), self.cancelled.to_string()),
-            ("expanded".to_string(), join_ids(self.expanded.iter())),
+            (
+                "expanded".to_string(),
+                join_tree_ids(self.state.expanded().iter()),
+            ),
             (
                 "selected_node".to_string(),
                 option_id(self.selected_node.clone()),
@@ -172,29 +212,44 @@ impl ReplayTarget for TreeReplayTarget {
 
 impl TreeReplayTarget {
     fn validate_key(&self, key: &str) -> Vec<ReplayIssue> {
-        match key {
-            KEY_ARROW_DOWN
-                if self.active_index.saturating_add(1) >= self.visible_node_ids().len() =>
-            {
-                vec![ReplayIssue::new(
-                    ReplayIssueCode::OutOfBoundsMovement,
-                    FIELD_MOVEMENT,
-                    "tree replay cannot move below the final visible row",
-                )]
-            }
-            KEY_ARROW_UP if self.active_index == 0 => vec![ReplayIssue::new(
-                ReplayIssueCode::OutOfBoundsMovement,
-                FIELD_MOVEMENT,
-                "tree replay cannot move above the first visible row",
-            )],
-            KEY_ARROW_DOWN | KEY_ARROW_UP | KEY_ARROW_RIGHT | KEY_ARROW_LEFT | KEY_ENTER
-            | KEY_ESCAPE => Vec::new(),
-            _ => vec![ReplayIssue::new(
+        let Some(message) = tree_message_for_key(key) else {
+            return vec![ReplayIssue::new(
                 ReplayIssueCode::UnsupportedEvent,
                 FIELD_TREE_KEY,
                 format!("tree replay does not support key `{key}`"),
-            )],
+            )];
+        };
+        let mut candidate = self.state.clone();
+        let transition = crate::shared_behavior::reduce_tree(&mut candidate, message);
+        if transition.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == crate::shared_behavior::TreeDiagnosticCode::BoundaryRejected
+        }) {
+            vec![ReplayIssue::new(
+                ReplayIssueCode::OutOfBoundsMovement,
+                FIELD_MOVEMENT,
+                "tree replay movement crossed the visible boundary",
+            )]
+        } else if transition.kind == crate::shared_behavior::TreeTransitionKind::Rejected {
+            vec![ReplayIssue::new(
+                ReplayIssueCode::UnsupportedEvent,
+                FIELD_TREE_KEY,
+                "tree replay message was rejected by production tree behavior",
+            )]
+        } else {
+            Vec::new()
         }
+    }
+}
+
+fn tree_message_for_key(key: &str) -> Option<crate::shared_behavior::TreeMessage> {
+    match key {
+        KEY_ARROW_DOWN => Some(crate::shared_behavior::TreeMessage::Next),
+        KEY_ARROW_UP => Some(crate::shared_behavior::TreeMessage::Previous),
+        KEY_ARROW_RIGHT => Some(crate::shared_behavior::TreeMessage::Expand),
+        KEY_ARROW_LEFT => Some(crate::shared_behavior::TreeMessage::Collapse),
+        KEY_ENTER => Some(crate::shared_behavior::TreeMessage::Activate),
+        KEY_ESCAPE => Some(crate::shared_behavior::TreeMessage::Cancel),
+        _ => None,
     }
 }
 
@@ -230,29 +285,28 @@ pub fn tree_navigation_replay_script() -> ReplayScript {
     ))
 }
 
-fn visible_node_ids(
-    nodes: &[ReplayTreeNode],
-    expanded: &std::collections::BTreeSet<String>,
-) -> Vec<String> {
-    let mut visible = Vec::with_capacity(visible_node_bound(nodes));
-    let mut stack = nodes.iter().rev().collect::<Vec<_>>();
-    while let Some(node) = stack.pop() {
-        visible.push(node.id.clone());
-        if expanded.contains(&node.id) {
-            stack.extend(node.children.iter().rev());
-        }
+fn replay_catalog(
+    generation: u64,
+    roots: &[ReplayTreeNode],
+) -> crate::shared_behavior::TreeCatalog {
+    let mut nodes = Vec::new();
+    let mut stack: Vec<_> = roots.iter().rev().map(|node| (node, None)).collect();
+    while let Some((node, parent)) = stack.pop() {
+        nodes.push(crate::shared_behavior::TreeNode {
+            id: node.id.as_str().into(),
+            parent: parent.clone(),
+            label: node.id.clone(),
+            is_disabled: false,
+        });
+        stack.extend(
+            node.children
+                .iter()
+                .rev()
+                .map(|child| (child, Some(node.id.as_str().into()))),
+        );
     }
-    visible
-}
-
-fn visible_node_bound(nodes: &[ReplayTreeNode]) -> usize {
-    let mut total = 0usize;
-    let mut stack = nodes.iter().collect::<Vec<_>>();
-    while let Some(node) = stack.pop() {
-        total = total.saturating_add(1);
-        stack.extend(node.children.iter());
-    }
-    total
+    crate::shared_behavior::TreeCatalog::new(generation, nodes)
+        .expect("replay tree identities and parents are valid")
 }
 
 fn option_id(value: Option<String>) -> String {
@@ -261,6 +315,18 @@ fn option_id(value: Option<String>) -> String {
 
 fn join_ids<'a>(ids: impl Iterator<Item = &'a String>) -> String {
     let joined = ids.cloned().collect::<Vec<_>>().join(ID_SEPARATOR);
+    if joined.is_empty() {
+        EMPTY_MARKER.to_string()
+    } else {
+        joined
+    }
+}
+
+fn join_tree_ids<'a>(ids: impl Iterator<Item = &'a crate::shared_behavior::TreeNodeId>) -> String {
+    let joined = ids
+        .map(|id| id.as_str())
+        .collect::<Vec<_>>()
+        .join(ID_SEPARATOR);
     if joined.is_empty() {
         EMPTY_MARKER.to_string()
     } else {
@@ -280,4 +346,76 @@ fn accepted_tree_state() -> std::collections::BTreeMap<String, String> {
             "src,src/lib.rs,README.md".to_string(),
         ),
     ])
+}
+
+#[cfg(test)]
+mod convergence_tests {
+    use super::*;
+
+    fn roots() -> Vec<ReplayTreeNode> {
+        vec![
+            ReplayTreeNode::new("root").with_child(ReplayTreeNode::new("child")),
+            ReplayTreeNode::new("other"),
+        ]
+    }
+
+    // r[verify tree_interaction.replay.scenario]
+    #[test]
+    fn replay_messages_converge_with_production_reducer() {
+        let mut replay = TreeReplayTarget::new(roots());
+        let mut direct = replay.state.clone();
+        for (key, message) in [
+            (KEY_ARROW_RIGHT, crate::shared_behavior::TreeMessage::Expand),
+            (KEY_ARROW_DOWN, crate::shared_behavior::TreeMessage::Next),
+            (KEY_ENTER, crate::shared_behavior::TreeMessage::Activate),
+        ] {
+            replay.apply_event(&ReplayEvent::Key {
+                target: TARGET_TREE.to_string(),
+                key: key.to_string(),
+            });
+            let transition = crate::shared_behavior::reduce_tree(&mut direct, message);
+            if let Some(crate::shared_behavior::TreeIntent::SelectionProposed(id)) =
+                transition.intents.first()
+            {
+                assert_eq!(replay.selected_node.as_deref(), Some(id.as_str()));
+            }
+            assert_eq!(
+                crate::shared_behavior::project_tree(&replay.state).rows,
+                crate::shared_behavior::project_tree(&direct).rows
+            );
+            assert_eq!(replay.state.active(), direct.active());
+        }
+    }
+
+    #[test]
+    fn replay_rejection_empty_and_replacement_use_production_state() {
+        let replay = TreeReplayTarget::new(roots());
+        assert!(!replay.validate_key(KEY_ARROW_UP).is_empty());
+        let empty = TreeReplayTarget::new(vec![]);
+        assert!(!empty.validate_key(KEY_ARROW_DOWN).is_empty());
+
+        let mut replaced = TreeReplayTarget::new(roots());
+        let transition = replaced.replace_roots(vec![ReplayTreeNode::new("new")]);
+        assert_eq!(
+            transition.kind,
+            crate::shared_behavior::TreeTransitionKind::Accepted
+        );
+        assert_eq!(replaced.visible_node_ids(), vec!["new".to_string()]);
+        assert_eq!(replaced.active_node_id().as_deref(), Some("new"));
+
+        let before = replaced.state.clone();
+        let stale = replaced.apply_message(crate::shared_behavior::TreeMessage::FocusNode {
+            id: "new".into(),
+            catalog_generation: 1,
+        });
+        assert_eq!(
+            stale.kind,
+            crate::shared_behavior::TreeTransitionKind::Rejected
+        );
+        assert_eq!(
+            stale.diagnostics[0].code,
+            crate::shared_behavior::TreeDiagnosticCode::StaleGeneration
+        );
+        assert_eq!(replaced.state, before);
+    }
 }

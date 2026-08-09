@@ -3,7 +3,14 @@
 use std::collections::BTreeSet;
 
 use crate::keymap::TreeAction;
-use crate::model::{NodeId, TreeData, VisibleRow, compute_visible_rows};
+use crate::model::{NodeId, TreeData, VisibleRow};
+use ratcore::headless_components::{
+    TreeCatalog, TreeIntent, TreeInteractionState, TreeMessage, TreeNode, TreeNodeId, TreePolicy,
+    project_tree, reduce_tree,
+};
+
+// r[impl tree_interaction.adapters]
+// r[verify tree_interaction.adapters.scenario]
 
 /// Mutable state for a tree widget.
 ///
@@ -19,229 +26,110 @@ pub struct TreeState {
     pub expanded: BTreeSet<NodeId>,
     /// Cached flat list of visible rows, recomputed on expand/collapse.
     pub visible_rows: Vec<VisibleRow>,
+    shared: TreeInteractionState,
 }
 
 impl TreeState {
     /// Create initial state with all nodes collapsed.
     pub fn new(data: &dyn TreeData) -> Self {
-        let expanded = BTreeSet::new();
-        let visible_rows = compute_visible_rows(data, &expanded);
-        Self {
+        let catalog = tree_catalog(data, 1);
+        let shared = TreeInteractionState::new(catalog, BTreeSet::new(), TreePolicy::default())
+            .expect("TreeData must describe a valid bounded tree");
+        let mut state = Self {
             cursor: 0,
             scroll_offset: 0,
-            expanded,
-            visible_rows,
-        }
+            expanded: BTreeSet::new(),
+            visible_rows: Vec::new(),
+            shared,
+        };
+        state.sync_public();
+        state
     }
 
     /// Recompute the cached visible rows from the data and expand state.
     pub fn recompute(&mut self, data: &dyn TreeData) {
-        let previous_rows = std::mem::take(&mut self.visible_rows);
-        let active = previous_rows.get(self.cursor).map(|row| row.node_id);
-        let candidate_rows = compute_visible_rows(data, &self.expanded);
-        let repaired = crate::virtualization::repair_tree_active(
-            &previous_rows,
-            &candidate_rows,
-            active,
-            &BTreeSet::new(),
-        )
-        .ok()
-        .flatten();
-        self.visible_rows = candidate_rows;
-        if let Some(active) = repaired
-            && let Some(index) = self
-                .visible_rows
-                .iter()
-                .position(|row| row.node_id == active)
-        {
-            self.cursor = index;
-        } else {
-            self.clamp_cursor();
-        }
+        self.sync_shared_from_public();
+        let generation = self.shared.catalog().generation().saturating_add(1);
+        let catalog = tree_catalog(data, generation);
+        let expanded = self
+            .expanded
+            .iter()
+            .map(|id| shared_id(*id))
+            .filter(|id| catalog.has_children(id))
+            .collect();
+        let _ = reduce_tree(
+            &mut self.shared,
+            TreeMessage::ReplaceCatalog { catalog, expanded },
+        );
+        self.sync_public();
     }
 
     /// Expand the node under the cursor. No-op if it's a leaf or already expanded.
-    pub fn expand(&mut self, data: &dyn TreeData) {
-        if let Some(row) = self.visible_rows.get(self.cursor)
-            && row.has_children
-            && !row.is_expanded
-        {
-            self.expanded.insert(row.node_id);
-            self.recompute(data);
-        }
+    pub fn expand(&mut self, _data: &dyn TreeData) {
+        self.dispatch(TreeMessage::Expand);
     }
 
     /// Collapse the node under the cursor. No-op if it's a leaf or already collapsed.
-    pub fn collapse(&mut self, data: &dyn TreeData) {
-        if let Some(row) = self.visible_rows.get(self.cursor)
-            && row.has_children
-            && row.is_expanded
-        {
-            self.expanded.remove(&row.node_id);
-            self.recompute(data);
-            // Cursor might now point past the end
-            self.clamp_cursor();
-        }
+    pub fn collapse(&mut self, _data: &dyn TreeData) {
+        self.dispatch(TreeMessage::Collapse);
     }
 
     /// Toggle expand/collapse on the node under the cursor.
-    pub fn toggle(&mut self, data: &dyn TreeData) {
-        if let Some(row) = self.visible_rows.get(self.cursor).cloned() {
-            if !row.has_children {
-                return;
-            }
-            if row.is_expanded {
-                // Find descendants that will be removed, check if cursor is among them
-                let collapsed_id = row.node_id;
-                let cursor_node_id = self.visible_rows.get(self.cursor).map(|r| r.node_id);
-                self.expanded.remove(&collapsed_id);
-                self.recompute(data);
-
-                // If cursor was on a descendant of the collapsed node, move to collapsed node
-                if let Some(cid) = cursor_node_id
-                    && cid != collapsed_id
-                    // Cursor was on the node itself, find it
-                    && let Some(pos) = self
-                        .visible_rows
-                        .iter()
-                        .position(|r| r.node_id == collapsed_id)
-                {
-                    self.cursor = pos;
-                }
-                self.clamp_cursor();
-            } else {
-                self.expanded.insert(row.node_id);
-                self.recompute(data);
-            }
-        }
+    pub fn toggle(&mut self, _data: &dyn TreeData) {
+        self.dispatch(TreeMessage::Toggle);
     }
 
     // ── Cursor navigation ───────────────────────────────────────────────
 
     /// Move cursor down one row, clamped at the last row.
     pub fn move_down(&mut self) {
-        if !self.visible_rows.is_empty() {
-            self.cursor = (self.cursor + 1).min(self.visible_rows.len() - 1);
-        }
+        self.dispatch(TreeMessage::Next);
     }
 
     /// Move cursor up one row, clamped at row 0.
     pub fn move_up(&mut self) {
-        self.cursor = self.cursor.saturating_sub(1);
+        self.dispatch(TreeMessage::Previous);
     }
 
     /// Jump cursor to the first row.
     pub fn jump_first(&mut self) {
-        self.cursor = 0;
+        self.dispatch(TreeMessage::First);
     }
 
     /// Jump cursor to the last row.
     pub fn jump_last(&mut self) {
-        if !self.visible_rows.is_empty() {
-            self.cursor = self.visible_rows.len() - 1;
-        }
+        self.dispatch(TreeMessage::Last);
     }
 
     /// Move cursor to the parent of the current node.
-    pub fn navigate_parent(&mut self, data: &dyn TreeData) {
-        if let Some(row) = self.visible_rows.get(self.cursor)
-            && let Some(parent_id) = data.parent(row.node_id)
-            && let Some(pos) = self
-                .visible_rows
-                .iter()
-                .position(|r| r.node_id == parent_id)
-        {
-            self.cursor = pos;
-        }
+    pub fn navigate_parent(&mut self, _data: &dyn TreeData) {
+        self.dispatch(TreeMessage::Parent);
     }
 
     /// Move cursor to the first child of the current node.
     /// Auto-expands if the node is collapsed.
-    pub fn navigate_first_child(&mut self, data: &dyn TreeData) {
-        if let Some(row) = self.visible_rows.get(self.cursor).cloned() {
-            if !row.has_children {
-                return;
-            }
-            // Expand if needed
-            if !row.is_expanded {
-                self.expanded.insert(row.node_id);
-                self.recompute(data);
-            }
-            // First child is the next row after the current cursor
-            let first_child_id = data.child(row.node_id, 0);
-            if let Some(pos) = self
-                .visible_rows
-                .iter()
-                .position(|r| r.node_id == first_child_id)
-            {
-                self.cursor = pos;
-            }
-        }
+    pub fn navigate_first_child(&mut self, _data: &dyn TreeData) {
+        self.dispatch(TreeMessage::FirstChild);
     }
 
     /// Move cursor to the next sibling (same parent, next in order).
-    pub fn next_sibling(&mut self, data: &dyn TreeData) {
-        if let Some(row) = self.visible_rows.get(self.cursor) {
-            let node_id = row.node_id;
-            let depth = row.depth;
-
-            // Walk forward through visible rows to find next node at same depth
-            // that shares the same parent
-            for i in (self.cursor + 1)..self.visible_rows.len() {
-                let candidate = &self.visible_rows[i];
-                if candidate.depth < depth {
-                    // Went up past our level — no more siblings
-                    break;
-                }
-                if candidate.depth == depth {
-                    // Same depth — verify same parent
-                    let cur_parent = data.parent(node_id);
-                    let cand_parent = data.parent(candidate.node_id);
-                    if cur_parent == cand_parent {
-                        self.cursor = i;
-                    }
-                    break;
-                }
-                // candidate.depth > depth: skip descendants
-            }
-        }
+    pub fn next_sibling(&mut self, _data: &dyn TreeData) {
+        self.dispatch(TreeMessage::NextSibling);
     }
 
     /// Move cursor to the previous sibling (same parent, previous in order).
-    pub fn prev_sibling(&mut self, data: &dyn TreeData) {
-        if let Some(row) = self.visible_rows.get(self.cursor) {
-            let node_id = row.node_id;
-            let depth = row.depth;
-
-            // Walk backward to find previous node at same depth with same parent
-            for i in (0..self.cursor).rev() {
-                let candidate = &self.visible_rows[i];
-                if candidate.depth < depth {
-                    // Went up past our level — no previous sibling
-                    break;
-                }
-                if candidate.depth == depth {
-                    let cur_parent = data.parent(node_id);
-                    let cand_parent = data.parent(candidate.node_id);
-                    if cur_parent == cand_parent {
-                        self.cursor = i;
-                    }
-                    break;
-                }
-            }
-        }
+    pub fn prev_sibling(&mut self, _data: &dyn TreeData) {
+        self.dispatch(TreeMessage::PreviousSibling);
     }
 
     /// Move cursor down by page_size rows.
     pub fn page_down(&mut self, page_size: usize) {
-        if !self.visible_rows.is_empty() {
-            self.cursor = (self.cursor + page_size).min(self.visible_rows.len() - 1);
-        }
+        self.dispatch(TreeMessage::PageNext(page_size));
     }
 
     /// Move cursor up by page_size rows.
     pub fn page_up(&mut self, page_size: usize) {
-        self.cursor = self.cursor.saturating_sub(page_size);
+        self.dispatch(TreeMessage::PagePrevious(page_size));
     }
 
     // ── Scroll ──────────────────────────────────────────────────────────
@@ -284,7 +172,14 @@ impl TreeState {
             TreeAction::PageUp => self.page_up(viewport_height),
             TreeAction::PageDown => self.page_down(viewport_height),
             TreeAction::Select => {
-                selected = self.visible_rows.get(self.cursor).map(|r| r.node_id);
+                selected = self
+                    .dispatch(TreeMessage::Activate)
+                    .intents
+                    .into_iter()
+                    .find_map(|intent| match intent {
+                        TreeIntent::SelectionProposed(id) => node_id(&id),
+                        TreeIntent::Cancelled => None,
+                    });
             }
         }
         self.ensure_cursor_visible(viewport_height);
@@ -305,6 +200,103 @@ impl TreeState {
             self.cursor = 0;
         }
     }
+
+    fn dispatch(&mut self, message: TreeMessage) -> ratcore::headless_components::TreeTransition {
+        self.sync_shared_from_public();
+        let transition = reduce_tree(&mut self.shared, message);
+        self.sync_public();
+        transition
+    }
+
+    fn sync_shared_from_public(&mut self) {
+        let expanded: BTreeSet<_> = self
+            .expanded
+            .iter()
+            .map(|id| shared_id(*id))
+            .filter(|id| self.shared.catalog().has_children(id))
+            .collect();
+        let generation = self.shared.catalog().generation();
+        let _ = reduce_tree(
+            &mut self.shared,
+            TreeMessage::ReplaceExpanded {
+                expanded,
+                catalog_generation: generation,
+            },
+        );
+        if let Some(row) = self.visible_rows.get(self.cursor) {
+            let _ = reduce_tree(
+                &mut self.shared,
+                TreeMessage::FocusNode {
+                    id: shared_id(row.node_id),
+                    catalog_generation: generation,
+                },
+            );
+        }
+    }
+
+    fn sync_public(&mut self) {
+        let projection = project_tree(&self.shared);
+        self.expanded = self.shared.expanded().iter().filter_map(node_id).collect();
+        self.visible_rows = projection
+            .rows
+            .into_iter()
+            .filter_map(|row| {
+                Some(VisibleRow {
+                    node_id: node_id(&row.id)?,
+                    depth: row.depth,
+                    position: usize::try_from(row.position).ok()?,
+                    set_size: usize::try_from(row.set_size).ok()?,
+                    has_children: row.has_children,
+                    is_expanded: row.is_expanded,
+                    is_last_sibling: row.is_last_sibling,
+                    ancestors_last: row.ancestors_last,
+                })
+            })
+            .collect();
+        self.cursor = self
+            .shared
+            .active()
+            .and_then(|active| {
+                self.visible_rows
+                    .iter()
+                    .position(|row| shared_id(row.node_id) == *active)
+            })
+            .unwrap_or(0);
+        self.clamp_cursor();
+    }
+}
+
+fn shared_id(id: NodeId) -> TreeNodeId {
+    TreeNodeId::new(id.get().to_string())
+}
+
+fn node_id(id: &TreeNodeId) -> Option<NodeId> {
+    id.as_str().parse::<u32>().ok().map(NodeId::new)
+}
+
+fn tree_catalog(data: &dyn TreeData, generation: u64) -> TreeCatalog {
+    let mut nodes = Vec::new();
+    let mut stack: Vec<_> = (0..data.root_count())
+        .rev()
+        .map(|index| (data.root(index), None))
+        .collect();
+    while let Some((id, parent)) = stack.pop() {
+        nodes.push(TreeNode {
+            id: shared_id(id),
+            parent,
+            label: data.node_label(id).to_string(),
+            is_disabled: false,
+        });
+        if nodes.len() > 1_024 {
+            break;
+        }
+        stack.extend(
+            (0..data.child_count(id))
+                .rev()
+                .map(|index| (data.child(id, index), Some(shared_id(id)))),
+        );
+    }
+    TreeCatalog::new(generation, nodes).expect("TreeData must describe a valid bounded tree")
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -596,6 +588,44 @@ mod tests {
         // root is now collapsed, only root visible
         assert_eq!(state.visible_rows.len(), 1);
         assert_eq!(state.cursor, 0);
+    }
+
+    // r[verify tree_interaction.adapters.scenario]
+    #[test]
+    fn terminal_adapter_converges_with_shared_messages_and_projection() {
+        let tree = sample_tree();
+        let mut terminal = TreeState::new(&tree);
+        let mut direct = TreeInteractionState::new(
+            tree_catalog(&tree, 1),
+            BTreeSet::new(),
+            TreePolicy::default(),
+        )
+        .unwrap();
+        for (action, message) in [
+            (TreeAction::Expand, TreeMessage::Expand),
+            (TreeAction::Down, TreeMessage::Next),
+            (TreeAction::Expand, TreeMessage::Expand),
+            (TreeAction::Down, TreeMessage::Next),
+        ] {
+            let _ = terminal.apply(action, &tree, 20);
+            let _ = reduce_tree(&mut direct, message);
+            assert_eq!(
+                terminal.cursor_node_id().map(shared_id),
+                direct.active().cloned()
+            );
+            assert_eq!(
+                terminal
+                    .visible_rows
+                    .iter()
+                    .map(|row| shared_id(row.node_id))
+                    .collect::<Vec<_>>(),
+                project_tree(&direct)
+                    .rows
+                    .into_iter()
+                    .map(|row| row.id)
+                    .collect::<Vec<_>>()
+            );
+        }
     }
 
     #[test]
