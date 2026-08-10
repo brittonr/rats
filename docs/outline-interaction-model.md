@@ -1,0 +1,146 @@
+# Outline interaction model
+
+`rat-outline` now has a local, pure update model. This change does not add a shared editor contract to Ratcore.
+
+## Ownership inventory
+
+| Fact or operation | Previous owner | Canonical owner | Migration action | Evidence |
+|---|---|---|---|---|
+| Document lines and cursor | `rat_editor::Editor` inside `OutlineState` | `OutlineModel` for new code; compatibility `Editor` for old code | Send typed edit, replacement, and cursor messages | Model edit and replacement tests |
+| Content revision | Not explicit | `OutlineModel` | Attach the observed `ContentRevision` to content and parser messages | Stale revision tests |
+| Heading index | `OutlineState.headings` plus a dirty flag | Accepted `OutlineModel.headings` | Build the candidate index before commit | Atomic edit and parser failure tests |
+| Heading identity | Line and level coincidence | Local `HeadingId` | Preserve identity by matching semantic facts, then line and level | Subtree move identity test |
+| Fold facts | `HeadingInfo.fold` | `OutlineModel` | Use fold messages; project visible lines without repair | Fold and projection tests |
+| TODO policy | `OutlineState.todo_keywords` | `OutlineModel` | Use a bounded policy and `CycleTodo` | TODO transition tests |
+| Parser selection | Built-in enum or stored boxed callback | `ParserStrategy` identity facts | Store built-in values or custom identity facts only | Custom parser tests |
+| Custom parser behavior | Box stored in mutable state | Caller | Supply `CustomParserCapability` for one update | Missing, stale, and malformed parser tests |
+| Viewport rows and scroll | `OutlineState` and render method | Renderer | Supply `ViewportFacts` to `project`; keep `OutlineRendererState` beside the model | Narrow and repeated projection tests |
+| Terminal area, gutter, styles, and hit map | `Outline` and render locals | `OutlineRendererState` and renderer | Do not put these facts in `OutlineModel` | Source boundary and render test |
+| History | `rat_editor::Editor` compatibility state | Application or compatibility editor | The local model does not add an undo manager | Dependency and API review |
+| Save, file, and downstream effects | Application | Application | Receive `OutlineIntent`, then attach current external identity, revision, capability, and authorization | Intent boundary test |
+
+## Policy
+
+### Revisions and atomic index updates
+
+`ContentRevision` identifies accepted content and parser facts. A stale message is rejected.
+
+An accepted content or parser change follows this sequence:
+
+1. Copy the accepted model.
+2. Apply the candidate edit.
+3. Check line, byte, heading, level, and revision bounds.
+4. Run the selected parser.
+5. Build all heading facts.
+6. Commit the content, cursor, revision, and index together.
+
+A failure returns the previous complete model. There is no accepted dirty state.
+
+### Heading identity and folds
+
+`HeadingId` is local to one model lifetime. It is not an application document ID.
+
+An index rebuild first matches an unused previous heading by level and semantic facts. It then tries the same line and level. It allocates a new ID only when neither match succeeds. The matched heading keeps its fold state.
+
+This policy preserves identity during subtree movement. Duplicate headings remain deterministic, but the model does not claim global identity.
+
+### Parser boundary
+
+Org and Markdown parsing use explicit `ParserStrategy` values.
+
+A custom strategy stores only `ParserIdentity { key, revision }`. The caller supplies a scoped `CustomParserCapability` to creation or update. Identity facts must match exactly. The model does not store a callback or a raw pointer.
+
+A missing capability, identity mismatch, zero level, excessive level, excessive heading count, or parser failure rejects the complete candidate.
+
+### Structural edits
+
+Promotion, demotion, insertion, TODO cycling, and subtree movement operate on a copied model. Built-in marker edits are bounded to levels 1 through 64. Custom parsers do not imply marker-edit authority, so built-in structural marker edits reject custom strategies.
+
+A no-op, such as promotion at level 1 or movement without a sibling, is `Ignored`. Invalid or stale input is `Rejected`. An applied change is `Accepted`.
+
+### Viewport and rendering
+
+`project(&OutlineModel, ViewportFacts)` derives visible lines, heading and fold facts, cursor facts, eligible actions, diagnostics, invalidation, and a bounded scroll request.
+
+Projection does not change the model or renderer state. A renderer can copy the returned scroll request into its own `OutlineRendererState` after projection.
+
+The compatibility `StatefulWidget` now reads an immutable index. It calculates scroll locally and does not rebuild the index or write scroll state during rendering.
+
+### Limits
+
+The model accepts at most:
+
+- 100,000 lines;
+- 1,048,576 bytes in one line;
+- 100,000 headings;
+- heading level 64;
+- 64 TODO keywords;
+- 64 bytes in one TODO keyword;
+- 1,000,000 visible rows.
+
+Lines cannot contain embedded carriage returns or newlines.
+
+## Compatibility
+
+Existing code can continue to use `OutlineState`, `handle_action`, and `Outline`.
+
+Compatibility actions now complete index rebuilds at the action boundary. `mark_dirty` performs an immediate rebuild. `ensure_index` remains as a no-op for source compatibility. Rendering no longer repairs semantic facts.
+
+New code should use these owners:
+
+1. Store `OutlineModel` as semantic state.
+2. Store `OutlineRendererState` beside it.
+3. Convert logical input to `OutlineMessage`.
+4. Call `update` with a custom parser capability only when required.
+5. Replace the model with `transition.model`.
+6. Send `OutlineIntent` to the application boundary.
+7. Call `project` with renderer-owned `ViewportFacts`.
+8. Render the immutable projection.
+
+The current showcase remains on the compatibility shell. Its behavior remains available while new callers migrate.
+
+## Intentional changes
+
+- Render no longer rebuilds a heading index.
+- Render no longer changes scroll state.
+- Compatibility text actions rebuild the index before returning instead of leaving a dirty state.
+- New transitions distinguish accepted, ignored, and rejected requests.
+- Custom parser identity mismatch and malformed output fail closed.
+- Custom parser structural marker edits are rejected because their marker policy is unknown.
+
+The local reducer does not establish Meteorite editor parity. It does not add a shared document, view, text-position, decoration, history, persistence, or authorization contract.
+
+## Authority boundary
+
+`OutlineIntent::SaveRequested` contains a local revision and a content snapshot. It cannot save a file or mutate an external document.
+
+Before an effect, the application must attach its current document identity, revision, capability, and authorization. Equal strings or integers do not merge the local and application identity domains.
+
+## Verification
+
+The focused evidence for this change is:
+
+- 56 `rat-outline` tests pass;
+- strict `rat-outline` Clippy passes for all targets with `--no-deps -D warnings`;
+- package-scoped formatting passes;
+- repeated projection preserves the complete model;
+- repeated compatibility rendering preserves lines, headings, folds, cursor, and scroll;
+- stale revisions and malformed custom parser output preserve the complete previous model;
+- source inspection finds no unsafe parser pointer;
+- the showcase and Ratzilla knowledge consumer compile or pass their focused tests;
+- the downstream-authority profile passes;
+- `cargo tree` shows no new dependency.
+
+Commands:
+
+```text
+./subwayrat/.cargo-check.sh fmt --manifest-path subwayrat/crates/rat-outline/Cargo.toml -- --check
+./subwayrat/.cargo-check.sh test -p rat-outline --all-targets
+./subwayrat/.cargo-check.sh clippy -p rat-outline --all-targets --no-deps -- -D warnings
+./subwayrat/.cargo-check.sh test -p rat-showcase --no-run
+./subwayrat/.cargo-check.sh test -p rat-ratzilla knowledge
+./tools/check-workspace.sh downstream-authority
+./subwayrat/.cargo-check.sh tree -p rat-outline --edges normal
+```
+
+The archive receipt also includes the proposal, design, task, spec, and accepted-spec Cairn gates.

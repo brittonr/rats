@@ -10,6 +10,48 @@ use crate::fold::visible_lines;
 use crate::index::{FoldState, HeadingInfo, OutlineLine};
 use crate::state::OutlineState;
 
+/// One renderer-owned hit target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutlineHit {
+    /// Physical row relative to the content area.
+    pub row: u16,
+    /// Logical document line at that row.
+    pub line: OutlineLine,
+}
+
+/// Renderer-owned outline facts.
+///
+/// Keep this state beside [`crate::OutlineModel`]. The pure model does not own
+/// terminal area, visible rows, scroll, gutter, styles, or hit maps.
+#[derive(Debug, Clone)]
+pub struct OutlineRendererState {
+    /// Last terminal area supplied by the renderer.
+    pub area: Rect,
+    /// Number of content rows available in `area`.
+    pub visible_rows: usize,
+    /// Renderer-owned scroll offset.
+    pub scroll_offset: usize,
+    /// Renderer-owned gutter width.
+    pub gutter_width: u16,
+    /// Renderer style policy.
+    pub style: OutlineStyle,
+    /// Last derived hit map.
+    pub hit_map: Vec<OutlineHit>,
+}
+
+impl Default for OutlineRendererState {
+    fn default() -> Self {
+        Self {
+            area: Rect::default(),
+            visible_rows: 0,
+            scroll_offset: 0,
+            gutter_width: 2,
+            style: OutlineStyle::default(),
+            hit_map: Vec::new(),
+        }
+    }
+}
+
 /// Style configuration for the outline widget.
 #[derive(Debug, Clone)]
 pub struct OutlineStyle {
@@ -106,28 +148,29 @@ impl StatefulWidget for Outline<'_> {
             return;
         }
 
-        state.ensure_index();
-
         let vis = visible_lines(&state.headings, state.line_count());
         let visible_height = inner.height as usize;
         let gw = self.style.gutter_width;
         let content_width = inner.width.saturating_sub(gw);
 
-        // Adjust scroll to keep cursor visible
+        // Derive a local bounded scroll request. Compatibility rendering never
+        // writes it back into semantic or view state.
         let cursor_vis_idx = vis
             .iter()
             .position(|&l| l == state.editor.cursor_line())
             .unwrap_or(0);
-        if cursor_vis_idx < state.scroll_offset {
-            state.scroll_offset = cursor_vis_idx;
+        let mut scroll_offset = state
+            .scroll_offset
+            .min(vis.len().saturating_sub(visible_height));
+        if cursor_vis_idx < scroll_offset {
+            scroll_offset = cursor_vis_idx;
         }
-        if cursor_vis_idx >= state.scroll_offset + visible_height {
-            state.scroll_offset = cursor_vis_idx.saturating_sub(visible_height - 1);
+        if cursor_vis_idx >= scroll_offset + visible_height {
+            scroll_offset = cursor_vis_idx.saturating_sub(visible_height - 1);
         }
 
-        // Render visible lines
-        let display_lines =
-            &vis[state.scroll_offset..vis.len().min(state.scroll_offset + visible_height)];
+        // Render visible lines from immutable semantic facts.
+        let display_lines = &vis[scroll_offset..vis.len().min(scroll_offset + visible_height)];
 
         for (row, &line_idx) in display_lines.iter().enumerate() {
             let y = inner.y + row as u16;
@@ -218,4 +261,77 @@ fn render_heading_line(text: &str, heading: &HeadingInfo, style: &OutlineStyle) 
     }
 
     Line::from(spans)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Action, FoldState, handle_action};
+
+    #[test]
+    fn repeated_render_does_not_mutate_semantic_or_scroll_facts() {
+        let mut state = OutlineState::new();
+        state.load_text("* A\nbody\n** B\nchild");
+        state.editor.set_cursor(3, 0);
+        assert_eq!(
+            handle_action(&mut state, Action::CycleVisibility),
+            crate::ActionResult::Handled
+        );
+        state.scroll_offset = 77;
+
+        let before_lines = state.lines().to_vec();
+        let before_headings: Vec<_> = state
+            .headings
+            .iter()
+            .map(|heading| {
+                (
+                    heading.line,
+                    heading.level,
+                    heading.fold,
+                    heading.todo.clone(),
+                    heading.title.clone(),
+                )
+            })
+            .collect();
+        let before_cursor = (state.editor.cursor_line(), state.editor.cursor_col());
+        let before_todo_keywords = state.todo_keywords.clone();
+        let before_syntax = state.syntax();
+        let before_scroll = state.scroll_offset;
+        let area = Rect::new(0, 0, 20, 2);
+        let mut buffer = Buffer::empty(area);
+
+        Outline::new(OutlineStyle::default()).render(area, &mut buffer, &mut state);
+        Outline::new(OutlineStyle::default()).render(area, &mut buffer, &mut state);
+
+        assert_eq!(state.lines(), before_lines);
+        assert_eq!(
+            state
+                .headings
+                .iter()
+                .map(|heading| {
+                    (
+                        heading.line,
+                        heading.level,
+                        heading.fold,
+                        heading.todo.clone(),
+                        heading.title.clone(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+            before_headings
+        );
+        assert_eq!(
+            (state.editor.cursor_line(), state.editor.cursor_col()),
+            before_cursor
+        );
+        assert_eq!(state.todo_keywords, before_todo_keywords);
+        assert_eq!(state.syntax(), before_syntax);
+        assert_eq!(state.scroll_offset, before_scroll);
+        assert!(
+            state
+                .headings
+                .iter()
+                .any(|heading| heading.fold == FoldState::Folded)
+        );
+    }
 }

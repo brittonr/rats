@@ -6,9 +6,10 @@
 //!
 //! # Architecture
 //!
-//! `OutlineState` owns an `Editor` for the text buffer and maintains a
-//! parallel `Vec<HeadingInfo>` index. The index is rebuilt whenever the
-//! buffer changes. Rendering filters visible lines through fold state.
+//! [`OutlineModel`] is the pure local update boundary. It owns accepted
+//! content, cursor, stable heading, fold, TODO, and parser identity facts.
+//! Rendering consumes immutable projections. [`OutlineState`] remains as a
+//! compatibility shell for existing `rat_editor` callers.
 //!
 //! # Example
 //!
@@ -23,6 +24,7 @@
 pub mod action;
 pub mod fold;
 pub mod index;
+pub mod model;
 pub mod parse;
 pub mod render;
 pub mod state;
@@ -34,8 +36,14 @@ pub use fold::{cycle_visibility, cycle_visibility_global, visible_lines};
 pub use index::{
     FoldState, HeadingIndex, HeadingInfo, HeadingLevel, OutlineLine, build_heading_index,
 };
+pub use model::{
+    ContentRevision, CursorFacts, CursorMove, CustomParserCapability, EligibleAction, HeadingFact,
+    HeadingId, OutlineDiagnostic, OutlineIntent, OutlineInvalidation, OutlineMessage, OutlineModel,
+    OutlineProjection, OutlineTransition, ParserIdentity, ParserStrategy, TextEdit,
+    TransitionDisposition, ViewportFacts, VisibleLine, project, update,
+};
 pub use parse::{HeadingParser, HeadingSyntax, MarkdownParser, OrgParser, ParsedHeading};
-pub use render::{Outline, OutlineStyle};
+pub use render::{Outline, OutlineHit, OutlineRendererState, OutlineStyle};
 pub use state::OutlineState;
 pub use structure::{demote, move_subtree_down, move_subtree_up, promote};
 pub use todo::cycle_todo;
