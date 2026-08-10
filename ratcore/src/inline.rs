@@ -202,21 +202,23 @@ pub fn compute_commits(node_heights: &[u16], viewport: CommitViewport) -> Vec<u6
         viewport_height,
         scroll_offset,
     } = viewport;
-    let total_height: u16 = node_heights.iter().copied().sum();
-    if total_height <= viewport_height {
+    let total_height = node_heights.iter().copied().fold(0_u64, |total, height| {
+        total.saturating_add(u64::from(height))
+    });
+    if total_height <= u64::from(viewport_height) {
         return Vec::new();
     }
 
-    debug_assert!(total_height > viewport_height);
+    debug_assert!(total_height > u64::from(viewport_height));
 
     // Nodes above the viewport are those whose bottom edge is at or
     // above the scroll offset. In scrollback mode, scroll_offset
     // represents how many rows have scrolled above the viewport.
     let mut committed = Vec::with_capacity(node_heights.len());
-    let mut y = 0u16;
+    let mut y = 0_u64;
     for (i, &h) in node_heights.iter().enumerate() {
-        let node_bottom = y.saturating_add(h);
-        if node_bottom <= scroll_offset {
+        let node_bottom = y.saturating_add(u64::from(h));
+        if node_bottom <= u64::from(scroll_offset) {
             committed.push(index_from_usize(i));
         } else {
             break; // nodes are stacked, so once we're in the viewport, stop

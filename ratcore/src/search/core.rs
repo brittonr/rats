@@ -16,6 +16,10 @@ fn i32_from_usize(value: usize) -> Option<i32> {
     i32::try_from(value).ok()
 }
 
+fn characters_equal_ignoring_case(left: char, right: char) -> bool {
+    left.to_lowercase().eq(right.to_lowercase())
+}
+
 /// Input for [`fuzzy_score`].
 #[derive(Clone, Copy)]
 pub struct FuzzyScoreInput<'a> {
@@ -115,15 +119,13 @@ pub fn fuzzy_score(input: FuzzyScoreInput<'_>) -> Option<ScoredMatch> {
 
     let text_chars: Vec<char> = text.chars().collect();
     let query_chars: Vec<char> = query.chars().collect();
-    let text_lower: Vec<char> = text.to_lowercase().chars().collect();
-    let query_lower: Vec<char> = query.to_lowercase().chars().collect();
 
-    let mut positions = Vec::with_capacity(query_lower.len());
+    let mut positions = Vec::with_capacity(query_chars.len());
     let mut text_index = FIRST_POSITION;
-    for &query_character in &query_lower {
+    for &query_character in &query_chars {
         let mut is_match_found = false;
-        while text_index < text_lower.len() {
-            if text_lower[text_index] == query_character {
+        while text_index < text_chars.len() {
+            if characters_equal_ignoring_case(text_chars[text_index], query_character) {
                 positions.push(MatchOffset::from_zero_based(text_index));
                 text_index = text_index.saturating_add(NEXT_POSITION_OFFSET);
                 is_match_found = true;
@@ -136,7 +138,7 @@ pub fn fuzzy_score(input: FuzzyScoreInput<'_>) -> Option<ScoredMatch> {
         }
     }
 
-    debug_assert_eq!(positions.len(), query_lower.len());
+    debug_assert_eq!(positions.len(), query_chars.len());
     debug_assert!(positions.windows(2).all(|window| window[0] < window[1]));
 
     let mut score = EMPTY_SCORE;
@@ -236,6 +238,44 @@ mod tests {
     #[test]
     fn case_insensitive() {
         assert!(score(("Ship Docs", "sd")).is_some());
+    }
+
+    #[test]
+    fn lowercase_expansion_keeps_offsets_in_source_coordinates() {
+        let scored = score(("İx", "x")).unwrap();
+        assert_eq!(
+            scored
+                .positions
+                .iter()
+                .map(|position| position.get())
+                .collect::<Vec<_>>(),
+            [1]
+        );
+    }
+
+    #[test]
+    fn lowercase_expansion_in_query_keeps_one_offset_per_query_character() {
+        let scored = score(("İstanbul", "İs")).unwrap();
+        assert_eq!(scored.positions.len(), 2);
+        assert_eq!(scored.positions[0].get(), 0);
+        assert_eq!(scored.positions[1].get(), 1);
+    }
+
+    #[test]
+    fn score_weights_cover_case_boundary_gap_and_length_components() {
+        let cases = [
+            (("a", "a"), 35),
+            (("A", "a"), 33),
+            (("_a", "a"), 20),
+            (("xa", "a"), 12),
+            (("ab", "ab"), 63),
+            (("a_b", "ab"), 52),
+            (("a__b", "ab"), 49),
+            (("abcde", "a"), 34),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(score(input).unwrap().score, expected, "input={input:?}");
+        }
     }
 
     #[test]

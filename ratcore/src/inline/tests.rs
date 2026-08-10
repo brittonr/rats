@@ -25,6 +25,24 @@ struct TypeB;
 // ── Reconciler tests ─────────────────────────────────────────────────
 
 #[test]
+fn view_tree_reports_push_length_empty_state_and_debug_fields() {
+    let mut tree = ViewTree::new();
+    assert!(tree.is_empty());
+    assert_eq!(tree.len(), 0);
+
+    let node = node_with_state::<TypeA>(Some("a"), 42);
+    let debug = format!("{node:?}");
+    assert!(debug.contains("ViewNode"));
+    assert!(debug.contains("NodeKey(\"a\")"));
+    assert!(debug.contains("has_state: true"));
+
+    tree.push(node);
+    assert!(!tree.is_empty());
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree.nodes.len(), 1);
+}
+
+#[test]
 fn keyed_nodes_preserve_state_on_reorder() {
     let old = vec![
         node_with_state::<TypeA>(Some("a"), 42),
@@ -87,6 +105,15 @@ fn positional_match_by_type() {
             .unwrap(),
         20
     );
+}
+
+#[test]
+fn unmatched_keyed_state_does_not_flow_to_an_unkeyed_node() {
+    let old = vec![node_with_state::<TypeA>(Some("old"), 10)];
+    let new = vec![node::<TypeA>(None)];
+
+    let result = reconcile(old, new);
+    assert!(result.nodes[0].state.is_none());
 }
 
 #[test]
@@ -232,6 +259,18 @@ fn all_nodes_committed() {
         },
     );
     assert_eq!(commits, vec![0, 1, 2]);
+}
+
+#[test]
+fn height_totals_larger_than_u16_do_not_overflow() {
+    let commits = compute_commits(
+        &[u16::MAX, 1],
+        CommitViewport {
+            viewport_height: 1,
+            scroll_offset: u16::MAX,
+        },
+    );
+    assert_eq!(commits, vec![0]);
 }
 
 #[test]

@@ -10,6 +10,15 @@
 - Quick workspace shape check: `cargo metadata --no-deps --format-version 1`.
 - Showcase package names are `rat-showcase` and `met-showcase`; old package name `showcase` was split to avoid duplicate Cargo package names in the unified workspace.
 
+## LLM test loop
+- For each bug fix, add the smallest regression test before the implementation change. Run it and record the expected failure.
+- For each behavior change, identify one boundary, invariant, or invalid input that nearby tests do not cover.
+- If a new test cannot fail before the change, state why it still adds distinct evidence.
+- Run the focused test first. Then run the smallest affected package suite after the implementation passes.
+- Prefer deterministic tables, state-machine sequences, and property tests. Do not use an LLM response as an expected value or test oracle.
+- For mutation testing, classify each survivor as a test gap, equivalent mutant, or unclear contract before changing code.
+- Report the red and green commands, decisive failure, final test count, mutation result, and any unrelated warnings or blockers.
+
 ## Downstream application authority
 - Treat downstream applications as consumers, not Rats architecture layers. Ratcore and reusable defaults must not import downstream core/protocol/storage/effect types or require sibling checkouts.
 - When a daemon/service already owns identity or state, use a one-way frontend adapter: fresh snapshot into a Rats projection, typed Rats intent out, then attach current downstream IDs/revisions/capabilities/authorization before any command or effect.
