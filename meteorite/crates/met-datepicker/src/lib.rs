@@ -19,4 +19,6 @@ pub mod time_input;
 
 pub use calendar::CalDate;
 pub use datepicker::DatePicker;
-pub use time_input::TimeInput;
+pub use time_input::{
+    TimeInput, TimeInputProps, browser_time_input_model, dispatch_browser_draft, dispatch_browser_focus, proposed_time,
+};

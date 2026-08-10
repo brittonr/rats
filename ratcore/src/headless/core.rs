@@ -7,6 +7,7 @@ mod listbox;
 mod mounted;
 #[path = "selection/core.rs"]
 mod selection;
+mod time_input;
 mod tree_interaction;
 
 pub use adoption::*;
@@ -15,6 +16,7 @@ pub use date_picker::*;
 pub use listbox::*;
 pub use mounted::*;
 pub use selection::*;
+pub use time_input::*;
 pub use tree_interaction::*;
 
 #[cfg(test)]
