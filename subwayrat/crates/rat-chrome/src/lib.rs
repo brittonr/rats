@@ -73,6 +73,7 @@ mod heading;
 mod layer;
 pub mod menu_bar;
 pub mod menu_item;
+pub mod shared_interaction;
 pub mod overlay {
     pub use crate::layer::{
         OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, frame, layout,
@@ -129,6 +130,7 @@ pub use partition::{
     compute_split_regions, render_split_pane,
 };
 pub use segments::{StatusBar, StatusBarLayout, compute_status_bar_layout, render_status_bar};
+pub use shared_interaction::{dialog_model_from_projection, menu_items_from_projection};
 pub use toolbar::{
     ToolbarActivation, ToolbarItem, ToolbarItemLayout, ToolbarLayout, ToolbarModel,
     ToolbarOrientation, ToolbarStyle, render_toolbar,

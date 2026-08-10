@@ -6,7 +6,7 @@ use crate::parse::HeadingSyntax;
 /// Promote heading at `heading_idx` and its entire subtree (decrease level by 1).
 /// Returns `true` if the operation was applied.
 pub fn promote(
-    lines: &mut Vec<String>,
+    lines: &mut [String],
     headings: &[HeadingInfo],
     heading_idx: HeadingIndex,
     syntax: HeadingSyntax,
@@ -30,7 +30,7 @@ pub fn promote(
 /// Demote heading at `heading_idx` and its entire subtree (increase level by 1).
 /// Returns `true` if the operation was applied.
 pub fn demote(
-    lines: &mut Vec<String>,
+    lines: &mut [String],
     headings: &[HeadingInfo],
     heading_idx: HeadingIndex,
     syntax: HeadingSyntax,
@@ -140,11 +140,11 @@ fn find_prev_sibling(headings: &[HeadingInfo], idx: HeadingIndex) -> Option<Head
 
 fn find_next_sibling(headings: &[HeadingInfo], idx: HeadingIndex) -> Option<HeadingIndex> {
     let level = headings[idx.get()].level;
-    for i in (idx.get() + 1)..headings.len() {
-        if headings[i].level == level {
+    for (i, heading) in headings.iter().enumerate().skip(idx.get() + 1) {
+        if heading.level == level {
             return Some(HeadingIndex::from_zero_based(i));
         }
-        if headings[i].level < level {
+        if heading.level < level {
             return None; // Hit a parent before finding a sibling
         }
     }

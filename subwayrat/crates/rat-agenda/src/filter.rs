@@ -3,7 +3,7 @@
 use crate::types::{AgendaItem, Priority};
 
 /// A filter specification applied to agenda items.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FilterSpec {
     /// Only show items with these statuses (empty = no filter).
     pub statuses: Vec<String>,

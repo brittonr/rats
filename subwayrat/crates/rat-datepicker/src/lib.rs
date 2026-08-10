@@ -10,4 +10,6 @@ pub use repeater::{
     Repeater, RepeaterAction, RepeaterInput, RepeaterInputState, RepeaterMode, RepeaterUnit,
 };
 pub use style::CalendarStyle;
-pub use time_input::{TimeAction, TimeInput, TimeInputState};
+pub use time_input::{
+    TimeAction, TimeField, TimeInput, TimeInputError, TimeInputState, dispatch_time_action,
+};

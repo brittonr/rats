@@ -18,7 +18,7 @@ pub use chrome::{
     HeaderCommandIntent, HeaderCommandProjection, HeaderCommandRequest, HeaderGeometry,
     HeaderTarget, Mode, Projection, ProjectionRequest, SelectionStatusSummary,
 };
-pub use model::SpreadsheetState;
+pub use model::{SpreadsheetHitTarget, SpreadsheetRendererState, SpreadsheetState};
 pub use theme::SpreadsheetStyle;
 pub use widget::Spreadsheet;
 

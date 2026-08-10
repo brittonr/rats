@@ -4,7 +4,82 @@ type StyleCallback =
     Box<dyn Fn(crate::cell::CellAddr, &crate::cell::CellValue) -> Option<ratatui::style::Style>>;
 type ValidatorCallback = Box<dyn Fn(&str) -> Result<(), String>>;
 
-/// Complete spreadsheet state containing all mutable data
+/// One renderer-owned cell hit target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpreadsheetHitTarget {
+    /// Physical terminal rectangle.
+    pub area: ratatui::layout::Rect,
+    /// Logical typed cell address.
+    pub cell: crate::cell::CellAddr,
+}
+
+/// Renderer-owned state for use beside [`crate::SpreadsheetInteraction`].
+///
+/// The local pure interaction model does not contain these geometry,
+/// measurement, style, callback, or scrolling facts.
+pub struct SpreadsheetRendererState {
+    /// Viewport scroll and visible measurements.
+    pub scroll: crate::nav::ScrollState,
+    /// Custom column widths.
+    pub col_widths: Vec<u16>,
+    /// Default column width.
+    pub default_col_width: u16,
+    /// Minimum column width.
+    pub min_col_width: u16,
+    /// Frozen row count.
+    pub frozen_rows: crate::RowCount,
+    /// Frozen column count.
+    pub frozen_cols: crate::ColumnCount,
+    /// Renderer style policy.
+    pub style: super::theme::SpreadsheetStyle,
+    /// Last renderer-owned hit map.
+    pub hit_map: Vec<SpreadsheetHitTarget>,
+    style_callback: Option<StyleCallback>,
+}
+
+impl SpreadsheetRendererState {
+    /// Set a renderer-only per-cell style callback.
+    pub fn set_style_callback(
+        &mut self,
+        callback: impl Fn(
+            crate::cell::CellAddr,
+            &crate::cell::CellValue,
+        ) -> Option<ratatui::style::Style>
+        + 'static,
+    ) {
+        self.style_callback = Some(Box::new(callback));
+    }
+
+    /// Evaluate renderer-only style policy.
+    #[must_use]
+    pub fn cell_style(
+        &self,
+        address: crate::cell::CellAddr,
+        value: &crate::cell::CellValue,
+    ) -> Option<ratatui::style::Style> {
+        self.style_callback
+            .as_ref()
+            .and_then(|callback| callback(address, value))
+    }
+}
+
+impl Default for SpreadsheetRendererState {
+    fn default() -> Self {
+        Self {
+            scroll: crate::nav::ScrollState::new(),
+            col_widths: Vec::new(),
+            default_col_width: super::core::DEFAULT_COLUMN_WIDTH,
+            min_col_width: super::core::MIN_COLUMN_WIDTH,
+            frozen_rows: crate::RowCount::ZERO,
+            frozen_cols: crate::ColumnCount::ZERO,
+            style: super::theme::SpreadsheetStyle::default(),
+            hit_map: Vec::new(),
+            style_callback: None,
+        }
+    }
+}
+
+/// Complete compatibility spreadsheet state containing all mutable data.
 pub struct SpreadsheetState {
     /// The data grid
     pub grid: crate::cell::Grid,

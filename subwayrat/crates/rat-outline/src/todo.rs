@@ -61,8 +61,8 @@ fn replace_todo_in_line(
     let after_marker = &line[marker_end..];
 
     // After marker there should be a space
-    let after_space = if after_marker.starts_with(' ') {
-        &after_marker[1..]
+    let after_space = if let Some(stripped) = after_marker.strip_prefix(' ') {
+        stripped
     } else {
         after_marker
     };

@@ -19,10 +19,11 @@ pub struct OutlineState {
     custom_parser: Option<Box<dyn HeadingParser>>,
     /// Ordered list of TODO keywords for cycling.
     pub todo_keywords: Vec<String>,
-    /// Vertical scroll offset (in visible lines).
+    /// Compatibility renderer scroll input (in visible lines).
+    ///
+    /// New code stores this fact in [`crate::OutlineRendererState`]. Rendering
+    /// reads this field but never changes it.
     pub scroll_offset: usize,
-    /// Dirty flag: set when the buffer changes and the index needs rebuilding.
-    dirty: bool,
 }
 
 impl OutlineState {
@@ -35,7 +36,6 @@ impl OutlineState {
             custom_parser: None,
             todo_keywords: vec!["TODO".into(), "IN_PROGRESS".into(), "DONE".into()],
             scroll_offset: 0,
-            dirty: false,
         }
     }
 
@@ -86,26 +86,36 @@ impl OutlineState {
     }
 
     /// Rebuild the heading index from the current buffer content.
+    ///
+    /// This compatibility boundary uses ordinary scoped borrows. It never
+    /// stores or dereferences a raw parser pointer.
     pub fn rebuild_index(&mut self) {
-        let parser = self.parser() as *const dyn HeadingParser;
-        // SAFETY: parser points to either a static or self.custom_parser which
-        // lives as long as self. We only read through the pointer during this call.
-        let parser_ref = unsafe { &*parser };
-        self.headings = build_heading_index(self.editor.content(), parser_ref, &self.headings);
-        self.dirty = false;
+        let next = if let Some(parser) = self.custom_parser.as_deref() {
+            build_heading_index(self.editor.content(), parser, &self.headings)
+        } else {
+            match self.syntax {
+                HeadingSyntax::Org => {
+                    build_heading_index(self.editor.content(), &OrgParser, &self.headings)
+                }
+                HeadingSyntax::Markdown => {
+                    build_heading_index(self.editor.content(), &MarkdownParser, &self.headings)
+                }
+            }
+        };
+        self.headings = next;
     }
 
-    /// Mark the index as needing a rebuild.
+    /// Complete a compatibility edit boundary by rebuilding immediately.
+    ///
+    /// New code should use [`crate::update`], which commits content and index
+    /// facts atomically. This method does not leave an accepted dirty state.
     pub fn mark_dirty(&mut self) {
-        self.dirty = true;
+        self.rebuild_index();
     }
 
-    /// Rebuild if dirty. Call this before rendering or querying headings.
-    pub fn ensure_index(&mut self) {
-        if self.dirty {
-            self.rebuild_index();
-        }
-    }
+    /// Compatibility no-op retained for callers that previously requested a
+    /// deferred rebuild. Accepted compatibility state is always indexed.
+    pub fn ensure_index(&mut self) {}
 
     /// Find the heading position at or before the current cursor line.
     pub fn current_heading_idx(&self) -> Option<HeadingIndex> {
