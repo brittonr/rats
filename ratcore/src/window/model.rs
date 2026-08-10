@@ -59,6 +59,26 @@ impl ViewportState {
             return Err(ViewportError::ZeroViewportExtent);
         }
         if parts.item_count == 0 {
+            if parts.cursor != 0 {
+                return Err(ViewportError::CursorOutOfBounds {
+                    index: parts.cursor,
+                });
+            }
+            if parts.scroll_offset != 0 {
+                return Err(ViewportError::ScrollOutOfBounds {
+                    offset: parts.scroll_offset,
+                });
+            }
+            if let Some(anchor_index) = parts.anchor {
+                return Err(ViewportError::AnchorOutOfBounds {
+                    index: anchor_index,
+                });
+            }
+            if let Some(selection_range) = parts.selection {
+                return Err(ViewportError::SelectionOutOfBounds {
+                    index: selection_range.anchor,
+                });
+            }
             return Ok(Self {
                 item_count: parts.item_count,
                 viewport_extent: parts.viewport_extent,

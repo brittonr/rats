@@ -56,6 +56,7 @@ fn selection_extends_and_clamps_after_shrink() {
         .move_cursor(Movement::Delta(THIRD_INDEX.try_into().unwrap()))
         .begin_selection()
         .extend_selection(Movement::PageDown);
+    assert_eq!(state.anchor(), Some(THIRD_INDEX));
     assert_eq!(
         state.selection().unwrap().normalized(),
         VisibleRange::new(THIRD_INDEX, 7)
@@ -92,6 +93,104 @@ fn malformed_ranges_and_geometry_are_rejected() {
         Err(ViewportError::SelectionOutOfBounds {
             index: OUT_OF_BOUNDS_INDEX,
         })
+    );
+}
+
+#[test]
+fn empty_external_state_rejects_noncanonical_indices_and_ranges() {
+    let canonical = ViewportParts {
+        item_count: EMPTY_COUNT,
+        viewport_extent: VIEWPORT_SMALL,
+        cursor: START_INDEX,
+        scroll_offset: START_INDEX,
+        anchor: None,
+        selection: None,
+    };
+
+    let empty = ViewportState::from_parts(canonical).unwrap();
+    assert_eq!(empty.visible_range(), VisibleRange::new(0, 0));
+    assert_eq!(empty.cursor(), 0);
+    assert_eq!(empty.scroll_offset(), 0);
+
+    assert_eq!(
+        ViewportState::from_parts(ViewportParts {
+            cursor: SECOND_INDEX,
+            ..canonical
+        }),
+        Err(ViewportError::CursorOutOfBounds {
+            index: SECOND_INDEX,
+        })
+    );
+    assert_eq!(
+        ViewportState::from_parts(ViewportParts {
+            scroll_offset: SECOND_INDEX,
+            ..canonical
+        }),
+        Err(ViewportError::ScrollOutOfBounds {
+            offset: SECOND_INDEX,
+        })
+    );
+    assert_eq!(
+        ViewportState::from_parts(ViewportParts {
+            anchor: Some(START_INDEX),
+            ..canonical
+        }),
+        Err(ViewportError::AnchorOutOfBounds { index: START_INDEX })
+    );
+    assert_eq!(
+        ViewportState::from_parts(ViewportParts {
+            selection: Some(SelectionRange {
+                anchor: START_INDEX,
+                focus: START_INDEX,
+            }),
+            ..canonical
+        }),
+        Err(ViewportError::SelectionOutOfBounds { index: START_INDEX })
+    );
+}
+
+#[test]
+fn external_parts_accessors_report_values_and_repair_scroll_above_cursor() {
+    let selection = SelectionRange::new(SECOND_INDEX, THIRD_INDEX, NORMAL_COUNT).unwrap();
+    let state = ViewportState::from_parts(ViewportParts {
+        item_count: NORMAL_COUNT,
+        viewport_extent: VIEWPORT_SMALL,
+        cursor: THIRD_INDEX,
+        scroll_offset: SIXTH_INDEX,
+        anchor: Some(SECOND_INDEX),
+        selection: Some(selection),
+    })
+    .unwrap();
+
+    assert_eq!(state.item_count(), NORMAL_COUNT);
+    assert_eq!(state.viewport_extent(), VIEWPORT_SMALL);
+    assert_eq!(state.cursor(), THIRD_INDEX);
+    assert_eq!(state.scroll_offset(), THIRD_INDEX);
+    assert_eq!(state.anchor(), Some(SECOND_INDEX));
+    assert_eq!(state.selection(), Some(selection));
+    assert_eq!(state.visible_range(), VisibleRange::new(THIRD_INDEX, 6));
+}
+
+#[test]
+fn maximum_counts_and_extreme_deltas_clamp_without_overflow() {
+    let state = ViewportState::new(u32::MAX, u32::MAX).unwrap();
+    assert_eq!(state.visible_range(), VisibleRange::new(0, u32::MAX));
+
+    let last = state.clone().move_cursor(Movement::Last);
+    assert_eq!(last.cursor(), u32::MAX - 1);
+    assert!(last.visible_range().contains(u32::MAX - 1));
+    assert_eq!(last.clone().move_cursor(Movement::Delta(i32::MAX)), last);
+
+    let middle = state.move_cursor(Movement::Delta(i32::MAX));
+    assert_eq!(middle.cursor(), i32::MAX as u32);
+    let first = middle.move_cursor(Movement::Delta(i32::MIN));
+    assert_eq!(first.cursor(), 0);
+    assert_eq!(first.scroll_offset(), 0);
+
+    let full_selection = SelectionRange::new(u32::MAX - 1, START_INDEX, u32::MAX).unwrap();
+    assert_eq!(
+        full_selection.normalized(),
+        VisibleRange::new(START_INDEX, u32::MAX)
     );
 }
 
