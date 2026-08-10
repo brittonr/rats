@@ -2382,6 +2382,7 @@ dependencies = [
  "dioxus",
  "dioxus-primitives",
  "met-core",
+ "rat-test-kit",
  "ratcore",
  "serde_json",
  "wasm-bindgen",
@@ -2830,9 +2831,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "rat-backlinks"
+version = "0.1.0"
+dependencies = [
+ "ratatui",
+]
+
+[[package]]
 name = "rat-chrome"
 version = "0.1.0"
 dependencies = [
+ "ratatui",
+ "unicode-width",
+]
+
+[[package]]
+name = "rat-editor"
+version = "0.1.0"
+dependencies = [
+ "ratatui",
+ "unicode-width",
+]
+
+[[package]]
+name = "rat-fuzzy"
+version = "0.1.0"
+dependencies = [
+ "ratatui",
+ "ratcore",
+]
+
+[[package]]
+name = "rat-outline"
+version = "0.1.0"
+dependencies = [
+ "rat-editor",
  "ratatui",
  "unicode-width",
 ]
@@ -2842,8 +2875,12 @@ name = "rat-ratzilla"
 version = "0.1.0"
 dependencies = [
  "critical-section",
+ "rat-backlinks",
  "rat-chrome",
+ "rat-fuzzy",
+ "rat-outline",
  "rat-spinner",
+ "rat-tags",
  "rat-widgets",
  "ratatui",
  "ratcore",
@@ -2865,6 +2902,21 @@ dependencies = [
 [[package]]
 name = "rat-spinner"
 version = "0.1.0"
+
+[[package]]
+name = "rat-tags"
+version = "0.1.0"
+dependencies = [
+ "ratatui",
+ "ratcore",
+]
+
+[[package]]
+name = "rat-test-kit"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+]
 
 [[package]]
 name = "rat-widgets"

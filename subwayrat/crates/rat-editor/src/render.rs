@@ -105,11 +105,45 @@ pub fn render_editor(
 
     frame.render_widget(paragraph, area);
 
-    // Place the cursor accounting for wrapping and borders
+    // Place the cursor only when its wrapped position is inside the visible editor body.
+    // The paragraph clips content outside `area`; the backend cursor must follow the same rule.
     let inner_width = area.width.saturating_sub(2) as usize; // subtract left+right border
-    let (cx, cy) = editor.visual_cursor_position(inner_width, indicator.len());
-    frame.set_cursor_position((
-        area.x + 1 + cx, // +1 for left border
-        area.y + 1 + cy, // +1 for top border
-    ));
+    let cursor = editor.visual_cursor_position(inner_width, indicator.len());
+    if let Some(position) = visible_cursor_position(area, cursor) {
+        frame.set_cursor_position(position);
+    }
+}
+
+fn visible_cursor_position(area: Rect, (column, row): (u16, u16)) -> Option<(u16, u16)> {
+    let inner_width = area.width.saturating_sub(2);
+    let inner_height = area.height.saturating_sub(2);
+    if column >= inner_width || row >= inner_height {
+        return None;
+    }
+    Some((
+        area.x.saturating_add(1).saturating_add(column),
+        area.y.saturating_add(1).saturating_add(row),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::layout::Rect;
+
+    use super::visible_cursor_position;
+
+    #[test]
+    fn visible_cursor_stays_inside_editor_border() {
+        let area = Rect::new(10, 20, 10, 5);
+        assert_eq!(visible_cursor_position(area, (0, 0)), Some((11, 21)));
+        assert_eq!(visible_cursor_position(area, (7, 2)), Some((18, 23)));
+    }
+
+    #[test]
+    fn clipped_cursor_is_hidden_from_terminal_backend() {
+        let area = Rect::new(10, 20, 10, 5);
+        assert_eq!(visible_cursor_position(area, (8, 0)), None);
+        assert_eq!(visible_cursor_position(area, (0, 3)), None);
+        assert_eq!(visible_cursor_position(Rect::new(0, 0, 2, 2), (0, 0)), None);
+    }
 }

@@ -8,11 +8,10 @@ const PACKAGE_MET_SHOWCASE: &str = "met-showcase";
 const PACKAGE_RAT_RATZILLA: &str = "rat-ratzilla";
 const PATH_MET_SHOWCASE: &str = "meteorite/crates/met-showcase";
 const PATH_RAT_RATZILLA: &str = "subwayrat/crates/rat-ratzilla";
-const METEORITE_LAUNCH_COMMAND: &str =
-    "cd meteorite/crates/met-showcase && nix develop ../.. -c dx serve";
+const METEORITE_LAUNCH_COMMAND: &str = "nix run .#met-showcase";
 const METEORITE_BUNDLE_COMMAND: &str =
     "cd meteorite/crates/met-showcase && nix develop ../.. -c dx build --platform web";
-const RATZILLA_LAUNCH_COMMAND: &str = "cd subwayrat/crates/rat-ratzilla && nix develop ../../../meteorite -c trunk serve --config Trunk.toml";
+const RATZILLA_LAUNCH_COMMAND: &str = "nix run .#rat-ratzilla";
 const RATZILLA_BUNDLE_COMMAND: &str = "cd subwayrat/crates/rat-ratzilla && nix develop ../../../meteorite -c trunk build --config Trunk.toml";
 const PROFILE_MET_SHOWCASE: &str = "meteorite-showcase-web";
 const PROFILE_SUBWAYRAT_WEB: &str = "subwayrat-web";

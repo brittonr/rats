@@ -70,6 +70,7 @@ const CHROMIUM_NO_SANDBOX_ARG: &str = "--no-sandbox";
 const CHROMIUM_DISABLE_DEV_SHM_ARG: &str = "--disable-dev-shm-usage";
 const CHROMIUM_ENABLE_LOGGING_ARG: &str = "--enable-logging=stderr";
 const CHROMIUM_LOG_LEVEL_ARG: &str = "--v=0";
+const CHROMIUM_WINDOW_SIZE_ARG: &str = "--window-size=2048,1280";
 const CHROMIUM_DUMP_DOM_ARG: &str = "--dump-dom";
 const CHROMIUM_USER_DATA_DIR_PREFIX: &str = "--user-data-dir=";
 const CHROMIUM_VIRTUAL_TIME_PREFIX: &str = "--virtual-time-budget=";
@@ -977,6 +978,7 @@ fn run_browser_process(
             CHROMIUM_DISABLE_DEV_SHM_ARG,
             CHROMIUM_ENABLE_LOGGING_ARG,
             CHROMIUM_LOG_LEVEL_ARG,
+            CHROMIUM_WINDOW_SIZE_ARG,
             &virtual_time_arg,
             &user_data_dir_arg,
             CHROMIUM_DUMP_DOM_ARG,

@@ -135,21 +135,25 @@ Showcase packages were renamed to avoid duplicate package names in one workspace
 
 `rat-showcase` includes a `Chrome` tab for the `rat-chrome` structural UI primitives: title bars, menu/dropdown navigation, context menus, toolbars, status bars, breadcrumbs, tooltips, split panes, overlay frames, and dialog frames.
 
-Useful showcase commands:
+Run the native Subwayrat showcase through its Nix app:
+
+```bash
+nix run .#rat-showcase
+```
+
+Use the Cargo command only for checks and Typst export from an active Rust development shell:
 
 ```bash
 cargo check -p rat-showcase
-cargo run -p rat-showcase
 cargo run -p rat-showcase -- --export-typst showcase.typ
 ```
 
 Discover browser showcase entrypoints, fixture coverage, launch commands, and evidence status in `docs/browser-showcase-portal.md`. The Arlan Vault contract and current semantic-only/unsupported grades are in `docs/arlan-vault-port-plan.md`; the checked Glyph Protocol boundary is in `docs/terminal-glyph-protocol.md`.
 
-Serve the Subwayrat Ratzilla web showcase manually with Trunk:
+Run the Subwayrat Ratzilla web showcase through its Nix app:
 
 ```bash
-cd subwayrat/crates/rat-ratzilla
-nix develop ../../../meteorite -c trunk serve --config Trunk.toml
+nix run .#rat-ratzilla
 ```
 
 The `subwayrat-web` validation profile also runs headless Chromium render and interaction smoke checks for the Ratzilla bundle.

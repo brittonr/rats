@@ -8,7 +8,7 @@ This landing surface is backed by `ratcore::showcase_fixtures::built_in_browser_
 - **Renderer**: `meteorite-dom`
 - **Package**: `met-showcase`
 - **Path**: `meteorite/crates/met-showcase`
-- **Launch**: `cd meteorite/crates/met-showcase && nix develop ../.. -c dx serve`
+- **Launch**: `nix run .#met-showcase`
 - **Bundle**: `cd meteorite/crates/met-showcase && nix develop ../.. -c dx build --platform web`
 - **Validation**: `meteorite-showcase-web`
 - **Evidence**: `complete`
@@ -26,7 +26,7 @@ The separate `browser-accessibility-runtime` profile mounts only maintained Ratc
 - **Renderer**: `subwayrat-ratzilla-web`
 - **Package**: `rat-ratzilla`
 - **Path**: `subwayrat/crates/rat-ratzilla`
-- **Launch**: `cd subwayrat/crates/rat-ratzilla && nix develop ../../../meteorite -c trunk serve --config Trunk.toml`
+- **Launch**: `nix run .#rat-ratzilla`
 - **Bundle**: `cd subwayrat/crates/rat-ratzilla && nix develop ../../../meteorite -c trunk build --config Trunk.toml`
 - **Validation**: `subwayrat-web`
 - **Evidence**: `complete`

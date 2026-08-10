@@ -259,7 +259,7 @@ fn default_model_uses_shared_fixture_navigation() {
             .evidence_text
             .contains("docs/subwayrat-web-renderer.md")
     );
-    assert!(selected.launch_context.contains("trunk serve"));
+    assert!(selected.launch_context.contains("nix run .#rat-ratzilla"));
 }
 
 #[test]

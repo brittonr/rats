@@ -12,6 +12,13 @@ for command_name in cargo rustc rustfmt dx chromium git jq rg awk sort cmp; do
   }
 done
 
+dioxus_version="$(awk -F '"' '/^dioxus = "/ { print $2; exit }' "$ROOT/meteorite/Cargo.toml")"
+dx_version="$(dx --version | awk '{ print $2 }')"
+if [[ -z "$dioxus_version" || "$dx_version" != "$dioxus_version" ]]; then
+  echo "Meteorite showcase requires dx $dioxus_version, but the dev shell provides $dx_version" >&2
+  exit 65
+fi
+
 TARGET="${CARGO_TARGET_DIR:-$ROOT/target/meteorite-showcase-web}"
 CRATE="$ROOT/meteorite/crates/met-showcase"
 DIST="$TARGET/dx/met-showcase/debug/web/public"

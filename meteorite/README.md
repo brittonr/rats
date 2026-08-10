@@ -148,9 +148,10 @@ The `web` feature gates `dioxus-primitives/web` (time/wasm-bindgen). Library cra
 
 ## Running the Showcase
 
+Run this command from the combined Rats workspace root:
+
 ```bash
-cd crates/met-showcase
-dx serve
+nix run .#met-showcase
 ```
 
 From the combined Rats workspace root, the maintained exact-WASM build and mounted Chromium interaction profile is:

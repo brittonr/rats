@@ -3,6 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    dioxusCliNixpkgs.url = "github:NixOS/nixpkgs/70ce234312134a463ba7728e94da2486a1d237ac";
     crane.url = "github:ipetkov/crane";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -19,6 +20,7 @@
     {
       self,
       nixpkgs,
+      dioxusCliNixpkgs,
       crane,
       rust-overlay,
       flake-utils,
@@ -36,6 +38,9 @@
         rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
 
         craneLib = (crane.mkLib pkgs).overrideToolchain rustToolchain;
+        dioxusCli = dioxusCliNixpkgs.legacyPackages.${system}.dioxus-cli;
+        workspaceManifest = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+        dioxusVersion = workspaceManifest.workspace.dependencies.dioxus;
 
         # Combine meteorite source with ratcore (path dep at ../ratcore)
         rawSrc = pkgs.lib.fileset.toSource {
@@ -126,6 +131,18 @@
         checks = {
           inherit meteorite;
 
+          dioxus-cli-version = pkgs.runCommand "dioxus-cli-version" { nativeBuildInputs = [ dioxusCli ]; } ''
+            version_output="$(dx --version)"
+            case "$version_output" in
+              "dioxus ${dioxusVersion} "*) ;;
+              *)
+                echo "Dioxus CLI mismatch: expected ${dioxusVersion}, got $version_output" >&2
+                exit 1
+                ;;
+            esac
+            touch "$out"
+          '';
+
           nextest = craneLib.cargoNextest {
             inherit
               src
@@ -162,7 +179,7 @@
               cargo-nextest
               cargo-watch
               rust-analyzer
-              dioxus-cli
+              dioxusCli
               trunk
               wasm-bindgen-cli
             ]

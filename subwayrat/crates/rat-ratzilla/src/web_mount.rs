@@ -10,8 +10,11 @@ use ratcore::subwayrat_web_renderer::{
     RatzillaKeyInput, RatzillaMouseInput, adapt_ratzilla_key_input, adapt_ratzilla_mouse_input,
 };
 use ratzilla::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use ratzilla::ratatui::Terminal;
-use ratzilla::{DomBackend, WebRenderer};
+use ratzilla::ratatui::backend::{Backend, ClearType, WindowSize};
+use ratzilla::ratatui::buffer::Cell as RatatuiCell;
+use ratzilla::ratatui::layout::{Position, Rect, Size};
+use ratzilla::ratatui::{Terminal, TerminalOptions, Viewport};
+use ratzilla::{CellSized, DomBackend, WebEventHandler, WebRenderer};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{Event, EventTarget};
@@ -31,7 +34,7 @@ thread_local! {
     static RETIRED_MOUNTS: RefCell<Vec<Rc<WasmMount>>> = const { RefCell::new(Vec::new()) };
 }
 
-type WebTerminal = Terminal<DomBackend>;
+type WebTerminal = Terminal<MountedBackend>;
 
 pub fn run_standalone() -> std::io::Result<()> {
     let backend = DomBackend::new().map_err(std::io::Error::other)?;
@@ -219,6 +222,7 @@ struct RuntimeState {
     measurement_dirty: bool,
     cleanup_requested: Option<&'static str>,
     pointer_moved: bool,
+    embedded_terminal_size: Option<(u16, u16)>,
 }
 
 impl Default for RuntimeState {
@@ -232,8 +236,175 @@ impl Default for RuntimeState {
             measurement_dirty: true,
             cleanup_requested: None,
             pointer_moved: false,
+            embedded_terminal_size: None,
         }
     }
+}
+
+// `DomBackend::size` reports the browser window even when the backend renders into a host
+// element. Keep Ratatui's viewport and every backend operation inside that host's cell bounds.
+struct MountedBackend {
+    inner: DomBackend,
+    embedded_size: Option<Size>,
+    cursor_in_bounds: bool,
+}
+
+impl MountedBackend {
+    fn new(inner: DomBackend, embedded_size: Option<Size>) -> Self {
+        Self {
+            inner,
+            embedded_size,
+            cursor_in_bounds: true,
+        }
+    }
+
+    fn set_embedded_size(&mut self, size: Size) {
+        self.embedded_size = Some(size);
+    }
+}
+
+impl CellSized for MountedBackend {
+    fn cell_size_px(&self) -> (f32, f32) {
+        self.inner.cell_size_px()
+    }
+
+    fn cell_size_css_px(&self) -> (f32, f32) {
+        self.inner.cell_size_css_px()
+    }
+}
+
+impl WebEventHandler for MountedBackend {
+    fn on_mouse_event<F>(&mut self, callback: F) -> Result<(), ratzilla::error::Error>
+    where
+        F: FnMut(MouseEvent) + 'static,
+    {
+        self.inner.on_mouse_event(callback)
+    }
+
+    fn clear_mouse_events(&mut self) {
+        self.inner.clear_mouse_events();
+    }
+
+    fn on_key_event<F>(&mut self, callback: F) -> Result<(), ratzilla::error::Error>
+    where
+        F: FnMut(KeyEvent) + 'static,
+    {
+        self.inner.on_key_event(callback)
+    }
+
+    fn clear_key_events(&mut self) {
+        self.inner.clear_key_events();
+    }
+}
+
+impl Backend for MountedBackend {
+    type Error = std::io::Error;
+
+    fn draw<'a, I>(&mut self, content: I) -> Result<(), Self::Error>
+    where
+        I: Iterator<Item = (u16, u16, &'a RatatuiCell)>,
+    {
+        let embedded_size = self.embedded_size;
+        self.inner.draw(content.filter(move |(x, y, _)| {
+            embedded_size
+                .map(|size| *x < size.width && *y < size.height)
+                .unwrap_or(true)
+        }))
+    }
+
+    fn append_lines(&mut self, lines: u16) -> Result<(), Self::Error> {
+        self.inner.append_lines(lines)
+    }
+
+    fn hide_cursor(&mut self) -> Result<(), Self::Error> {
+        self.inner.hide_cursor()
+    }
+
+    fn show_cursor(&mut self) -> Result<(), Self::Error> {
+        if self.cursor_in_bounds {
+            self.inner.show_cursor()
+        } else {
+            self.inner.hide_cursor()
+        }
+    }
+
+    fn get_cursor_position(&mut self) -> Result<Position, Self::Error> {
+        self.inner.get_cursor_position()
+    }
+
+    fn set_cursor_position<P: Into<Position>>(&mut self, position: P) -> Result<(), Self::Error> {
+        let position = position.into();
+        self.cursor_in_bounds = self
+            .embedded_size
+            .map(|size| position.x < size.width && position.y < size.height)
+            .unwrap_or(true);
+        if self.cursor_in_bounds {
+            self.inner.set_cursor_position(position)
+        } else {
+            self.inner.hide_cursor()
+        }
+    }
+
+    fn clear(&mut self) -> Result<(), Self::Error> {
+        self.inner.clear()
+    }
+
+    fn clear_region(&mut self, _clear_type: ClearType) -> Result<(), Self::Error> {
+        // DomBackend only implements ClearType::All. A full host clear preserves the
+        // required semantics for Ratatui's fixed viewport during resize.
+        self.inner.clear()
+    }
+
+    fn size(&self) -> Result<Size, Self::Error> {
+        self.embedded_size
+            .map(Ok)
+            .unwrap_or_else(|| self.inner.size())
+    }
+
+    fn window_size(&mut self) -> Result<WindowSize, Self::Error> {
+        let mut window_size = self.inner.window_size()?;
+        if let Some(size) = self.embedded_size {
+            window_size.columns_rows = size;
+        }
+        Ok(window_size)
+    }
+
+    fn flush(&mut self) -> Result<(), Self::Error> {
+        self.inner.flush()
+    }
+}
+
+fn embedded_terminal_area(host_id: &str, backend: &impl CellSized) -> std::io::Result<Rect> {
+    let document = web_sys::window()
+        .and_then(|window| window.document())
+        .ok_or_else(|| std::io::Error::other("embedded terminal document unavailable"))?;
+    let host = document
+        .get_element_by_id(host_id)
+        .ok_or_else(|| std::io::Error::other("embedded terminal host unavailable"))?;
+    let rect = host.get_bounding_client_rect();
+    let (cell_width, cell_height) = backend.cell_size_css_px();
+    let columns = embedded_cell_count(rect.width(), f64::from(cell_width))?
+        .saturating_sub(1)
+        .max(1);
+    let rows = embedded_cell_count(rect.height(), f64::from(cell_height))?
+        .saturating_sub(1)
+        .max(1);
+    Ok(Rect::new(0, 0, columns, rows))
+}
+
+fn embedded_cell_count(pixels: f64, cell_size: f64) -> std::io::Result<u16> {
+    let count = (pixels / cell_size).floor();
+    if !pixels.is_finite()
+        || !cell_size.is_finite()
+        || cell_size <= 0.0
+        || count < 1.0
+        || count > f64::from(u16::MAX)
+    {
+        return Err(std::io::Error::other(
+            "embedded terminal geometry is invalid",
+        ));
+    }
+    Ok(count as u16)
 }
 
 impl WasmMount {
@@ -248,13 +419,29 @@ impl WasmMount {
             selected_widget: selected_widget.unwrap_or(0),
             ..crate::WebShowcaseState::default()
         }));
-        let terminal = Terminal::new(backend)?;
+        let embedded_area = host_id
+            .as_deref()
+            .map(|id| embedded_terminal_area(id, &backend))
+            .transpose()?;
+        let backend = MountedBackend::new(backend, embedded_area.map(Rect::as_size));
+        let terminal = if let Some(area) = embedded_area {
+            Terminal::with_options(
+                backend,
+                TerminalOptions {
+                    viewport: Viewport::Fixed(area),
+                },
+            )?
+        } else {
+            Terminal::new(backend)?
+        };
+        let mut runtime = RuntimeState::default();
+        runtime.embedded_terminal_size = embedded_area.map(|area| (area.width, area.height));
         let mount = Rc::new(Self {
             model,
             host_id,
             grid_id,
             state,
-            runtime: RefCell::new(RuntimeState::default()),
+            runtime: RefCell::new(runtime),
             terminal: RefCell::new(Some(terminal)),
             listeners: RefCell::new(Vec::new()),
             redraw: RefCell::new(None),
@@ -580,13 +767,37 @@ impl WasmMount {
             self.record_runtime_diagnostic("backend-unavailable");
             return;
         };
-        if terminal.autoresize().is_err() {
-            self.record_runtime_diagnostic("backend-resize-failed");
-            return;
-        }
-        let Ok(size) = terminal.size() else {
-            self.record_runtime_diagnostic("backend-size-failed");
-            return;
+        let embedded_size = if let Some(host_id) = self.host_id.as_deref() {
+            let Ok(area) = embedded_terminal_area(host_id, terminal.backend()) else {
+                self.record_runtime_diagnostic("backend-size-failed");
+                return;
+            };
+            let next_size = (area.width, area.height);
+            let needs_resize = self.runtime.borrow().embedded_terminal_size != Some(next_size);
+            if needs_resize {
+                terminal.backend_mut().set_embedded_size(area.as_size());
+                if terminal.resize(area).is_err() {
+                    self.record_runtime_diagnostic("backend-resize-failed");
+                    return;
+                }
+                self.runtime.borrow_mut().embedded_terminal_size = Some(next_size);
+            }
+            Some(next_size)
+        } else {
+            if terminal.autoresize().is_err() {
+                self.record_runtime_diagnostic("backend-resize-failed");
+                return;
+            }
+            None
+        };
+        let size = if let Some((columns, rows)) = embedded_size {
+            Size::new(columns, rows)
+        } else {
+            let Ok(size) = terminal.size() else {
+                self.record_runtime_diagnostic("backend-size-failed");
+                return;
+            };
+            size
         };
         self.refresh_geometry(size.width, size.height);
         let model = self.model.clone();

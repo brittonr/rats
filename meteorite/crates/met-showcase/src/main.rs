@@ -1254,7 +1254,7 @@ fn RatzillaEmbeddingDemo() -> Element {
                 "data-ratzilla-selected-fixture": "{selected_fixture}",
                 "data-meteorite-native-dom-parity": "partial",
                 tabindex: 0,
-                style: "width: 100%; min-height: 480px; overflow: auto; border: 1px solid var(--met-color-border);",
+                style: "width: 100%; height: 480px; min-height: 480px; overflow: auto; border: 1px solid var(--met-color-border);",
             }
             for row in rows {
                 Card { hoverable: true,
