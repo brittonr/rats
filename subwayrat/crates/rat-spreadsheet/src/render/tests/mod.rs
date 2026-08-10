@@ -221,6 +221,105 @@ fn widget_renders_formula_name_and_status_chrome() {
 }
 
 #[test]
+fn repeated_render_changes_only_renderer_owned_viewport_facts() {
+    let area = ratatui::layout::Rect::new(
+        u16::default(),
+        u16::default(),
+        CHROME_BUFFER_WIDTH,
+        CHROME_BUFFER_HEIGHT,
+    );
+    let mut buffer = ratatui::buffer::Buffer::empty(area);
+    let mut state = sheet_state_with_chrome_data();
+    state.edit.start_edit("draft".into());
+    state.last_undo = Some((
+        crate::cell::CellAddr::from_host(0, 0),
+        crate::cell::CellValue::Text("undo".into()),
+    ));
+
+    let before_cursor = state.cursor.clone();
+    let before_edit = (
+        state.edit.editing,
+        state.edit.buffer.clone(),
+        state.edit.cursor_pos,
+        state.edit.previous_value.clone(),
+    );
+    let before_undo = state.last_undo.clone();
+    let before_dimensions = (state.grid.col_count(), state.grid.row_count());
+    let before_values = [
+        state
+            .grid
+            .get(crate::cell::CellAddr::from_host(0, 0))
+            .clone(),
+        state
+            .grid
+            .get(crate::cell::CellAddr::from_host(
+                CHROME_ACTIVE_COL,
+                CHROME_ACTIVE_ROW,
+            ))
+            .clone(),
+        state
+            .grid
+            .get(crate::cell::CellAddr::from_host(
+                CHROME_ANCHOR_COL,
+                CHROME_ACTIVE_ROW,
+            ))
+            .clone(),
+    ];
+
+    ratatui::widgets::StatefulWidget::render(
+        super::widget::Spreadsheet::new(),
+        area,
+        &mut buffer,
+        &mut state,
+    );
+    ratatui::widgets::StatefulWidget::render(
+        super::widget::Spreadsheet::new(),
+        area,
+        &mut buffer,
+        &mut state,
+    );
+
+    assert_eq!(state.cursor, before_cursor);
+    assert_eq!(
+        (
+            state.edit.editing,
+            state.edit.buffer.clone(),
+            state.edit.cursor_pos,
+            state.edit.previous_value.clone(),
+        ),
+        before_edit
+    );
+    assert_eq!(state.last_undo, before_undo);
+    assert_eq!(
+        (state.grid.col_count(), state.grid.row_count()),
+        before_dimensions
+    );
+    assert_eq!(
+        [
+            state
+                .grid
+                .get(crate::cell::CellAddr::from_host(0, 0))
+                .clone(),
+            state
+                .grid
+                .get(crate::cell::CellAddr::from_host(
+                    CHROME_ACTIVE_COL,
+                    CHROME_ACTIVE_ROW
+                ))
+                .clone(),
+            state
+                .grid
+                .get(crate::cell::CellAddr::from_host(
+                    CHROME_ANCHOR_COL,
+                    CHROME_ACTIVE_ROW
+                ))
+                .clone(),
+        ],
+        before_values
+    );
+}
+
+#[test]
 fn widget_omits_chrome_when_height_is_tiny() {
     let area = ratatui::layout::Rect::new(
         u16::default(),

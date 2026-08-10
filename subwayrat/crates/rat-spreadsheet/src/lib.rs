@@ -42,6 +42,7 @@ pub mod edit_state {
 }
 pub mod event;
 pub mod formula;
+pub mod interaction;
 pub mod nav;
 pub mod render;
 
@@ -52,13 +53,24 @@ pub use editor::EditState;
 pub use event::{Action, Clipboard, handle_action};
 pub use formula::{DependencyGraph, Expr, FunctionRegistry, Op};
 pub use formula::{evaluate, evaluate_with_registry};
+pub use interaction::{
+    ClipboardReadResult, DomainProposalKind, DomainProposalResult, DomainRejection, DomainRevision,
+    DraftMessage, EditDraft, EditSource, PendingKind, PendingOperation, ProposalId,
+    SpreadsheetDiagnostic, SpreadsheetDisposition, SpreadsheetDomainFacts,
+    SpreadsheetDomainProposal, SpreadsheetEligibleAction, SpreadsheetIntent,
+    SpreadsheetInteraction, SpreadsheetInteractionPolicy, SpreadsheetInteractionProjection,
+    SpreadsheetInvalidation, SpreadsheetMessage, SpreadsheetMessageKind, SpreadsheetMove,
+    SpreadsheetTransition, project_interaction, update_interaction,
+};
 
 /// Parse a formula expression.
 pub fn parse_formula(input: &str) -> Result<formula::Expr, CellError> {
     formula::parse(input)
 }
 pub use nav::{CursorState, ScrollState, Selection};
-pub use render::{Spreadsheet, SpreadsheetState, SpreadsheetStyle};
+pub use render::{
+    Spreadsheet, SpreadsheetHitTarget, SpreadsheetRendererState, SpreadsheetState, SpreadsheetStyle,
+};
 
 #[cfg(feature = "org-compat")]
 pub mod org_table;
