@@ -5,6 +5,7 @@
 use std::rc::Rc;
 
 use dioxus::prelude::*;
+use ratcore::headless_components as shared;
 
 const INITIAL_CONTEXT_MENU_X: f64 = 0.0;
 const INITIAL_CONTEXT_MENU_Y: f64 = 0.0;
@@ -20,22 +21,62 @@ const CONTEXT_MENU_ITEM_STYLE: &str = "padding: 0.5rem 1rem; cursor: pointer; us
 /// A menu item for the context menu.
 #[derive(Clone)]
 pub struct ContextMenuItem {
+    /// Stable shared item identity.
+    pub id: shared::MenuItemId,
+    /// Stable caller action identity.
+    pub action_id: shared::MenuActionId,
     /// Display label for the menu item.
     pub label: String,
-    /// The action to execute when clicked.
-    pub action: Rc<dyn Fn()>,
+    /// Renderer-local payload resolved only after a typed activation intent.
+    action: Rc<dyn Fn()>,
 }
 
 impl ContextMenuItem {
-    /// Create a new menu item.
+    /// Create a legacy compatibility item.
+    ///
+    /// New code should use [`Self::new_typed`] and dispatch through
+    /// [`Self::execute_intent`].
     pub fn new(label: impl Into<String>, action: impl Fn() + 'static) -> Self {
+        let label = label.into();
+        Self::new_typed(
+            shared::MenuItemId::new(format!("legacy-item:{label}")),
+            shared::MenuActionId::new(format!("legacy-action:{label}")),
+            label,
+            action,
+        )
+    }
+
+    /// Create a renderer-local payload adapter with stable typed identities.
+    pub fn new_typed(
+        id: shared::MenuItemId,
+        action_id: shared::MenuActionId,
+        label: impl Into<String>,
+        action: impl Fn() + 'static,
+    ) -> Self {
         Self {
+            id,
+            action_id,
             label: label.into(),
             action: Rc::new(action),
         }
     }
 
-    /// Execute the menu item's action.
+    /// Resolve and execute the current payload after an accepted typed intent.
+    ///
+    /// Returns false for another item, action, or intent family.
+    pub fn execute_intent(&self, intent: &shared::OverlayIntent) -> bool {
+        let shared::OverlayIntent::MenuActivation { item, action, .. } = intent else {
+            return false;
+        };
+        if item != &self.id || action != &self.action_id {
+            return false;
+        }
+        (self.action)();
+        true
+    }
+
+    /// Execute directly for legacy compatibility.
+    #[deprecated(note = "dispatch an accepted OverlayIntent through execute_intent")]
     pub fn execute(&self) {
         (self.action)();
     }
@@ -43,13 +84,15 @@ impl ContextMenuItem {
 
 impl PartialEq for ContextMenuItem {
     fn eq(&self, other: &Self) -> bool {
-        self.label == other.label
+        self.id == other.id && self.action_id == other.action_id && self.label == other.label
     }
 }
 
 impl std::fmt::Debug for ContextMenuItem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ContextMenuItem")
+            .field("id", &self.id)
+            .field("action_id", &self.action_id)
             .field("label", &self.label)
             .field("action", &"<function>")
             .finish()
@@ -69,6 +112,7 @@ pub struct ContextMenuProps {
 }
 
 #[component]
+#[allow(deprecated)]
 pub fn ContextMenu(props: ContextMenuProps) -> Element {
     let mut visible = use_signal(|| false);
     let mut position = use_signal(|| (INITIAL_CONTEXT_MENU_X, INITIAL_CONTEXT_MENU_Y));
@@ -96,7 +140,7 @@ pub fn ContextMenu(props: ContextMenuProps) -> Element {
                         onmousedown: move |evt| { evt.stop_propagation(); },
                         for item in items().clone() {
                             div {
-                                key: "{item.label}",
+                                key: "{item.id.as_str()}",
                                 class: "{props.item_class}",
                                 style: CONTEXT_MENU_ITEM_STYLE,
                                 onclick: move |_| {
@@ -142,6 +186,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn context_menu_item_executes_action() {
         let called = Rc::new(Cell::new(false));
         let called_for_action = called.clone();
@@ -149,6 +194,32 @@ mod tests {
 
         item.execute();
 
+        assert!(called.get());
+    }
+
+    #[test]
+    fn typed_intent_resolves_current_payload_only() {
+        let called = Rc::new(Cell::new(false));
+        let called_for_action = called.clone();
+        let item = ContextMenuItem::new_typed(
+            shared::MenuItemId::new("copy"),
+            shared::MenuActionId::new("copy-action"),
+            MENU_LABEL,
+            move || called_for_action.set(true),
+        );
+        let wrong = shared::OverlayIntent::MenuActivation {
+            generation: shared::OverlayGeneration::new(1),
+            item: shared::MenuItemId::new("paste"),
+            action: shared::MenuActionId::new("copy-action"),
+        };
+        assert!(!item.execute_intent(&wrong));
+        assert!(!called.get());
+        let accepted = shared::OverlayIntent::MenuActivation {
+            generation: shared::OverlayGeneration::new(1),
+            item: shared::MenuItemId::new("copy"),
+            action: shared::MenuActionId::new("copy-action"),
+        };
+        assert!(item.execute_intent(&accepted));
         assert!(called.get());
     }
 

@@ -10,5 +10,6 @@ documentation = "https://docs.rs/rat-chrome"
 readme = "README.md"
 
 [dependencies]
+ratcore = { workspace = true }
 ratatui = { workspace = true }
 unicode-width = { workspace = true }
