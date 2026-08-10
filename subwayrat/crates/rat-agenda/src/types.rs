@@ -92,13 +92,11 @@ impl DateRange {
     }
 
     /// Inclusive range start.
-    #[must_use]
     pub const fn start(self) -> Date {
         self.start
     }
 
     /// Exclusive range end.
-    #[must_use]
     pub const fn end(self) -> Date {
         self.end
     }
@@ -126,7 +124,7 @@ impl std::fmt::Display for DateRangeError {
 impl std::error::Error for DateRangeError {}
 
 /// A single agenda item.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgendaItem {
     pub id: AgendaItemId,
     pub title: String,

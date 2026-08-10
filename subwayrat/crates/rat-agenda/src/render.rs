@@ -9,6 +9,9 @@ use ratatui::widgets::{Block, StatefulWidget, Widget};
 use crate::state::{AgendaState, ViewMode};
 use crate::types::{AgendaItem, Date};
 
+// r[impl agenda_update.renderer_state]
+// r[verify agenda_update.renderer_state.scenario]
+
 /// Style for the agenda widget.
 #[derive(Debug, Clone)]
 pub struct AgendaStyle {
@@ -82,7 +85,7 @@ impl StatefulWidget for Agenda<'_> {
             return;
         }
 
-        match state.view_mode {
+        match state.view_mode() {
             ViewMode::Day => render_day_view(inner, buf, state, &self.style),
             ViewMode::Week => render_week_view(inner, buf, state, &self.style),
             ViewMode::Month => render_month_view(inner, buf, state, &self.style),
@@ -91,8 +94,8 @@ impl StatefulWidget for Agenda<'_> {
 }
 
 fn render_day_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &AgendaStyle) {
-    let date = state.selected_date;
-    let is_today = date == state.today;
+    let date = state.selected_date();
+    let is_today = date == state.today();
 
     // Header
     let header_style = if is_today {
@@ -113,12 +116,12 @@ fn render_day_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &Ag
     // Items
     let items = state.items_for_date(date);
     let start_row = area.y + 1;
-    for (i, item) in items.iter().enumerate() {
-        let y = start_row + i as u16;
+    for (index, item) in items.iter().enumerate() {
+        let y = start_row + index as u16;
         if y >= area.y + area.height {
             break;
         }
-        let is_selected = i == state.selected_item;
+        let is_selected = state.selected_item() == Some(&item.id);
         let line = render_item_line(item, style, area.width as usize);
 
         if is_selected {
@@ -139,7 +142,10 @@ fn render_day_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &Ag
 }
 
 fn render_week_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &AgendaStyle) {
-    let week_start = state.selected_date.week_start();
+    let week_start = state
+        .visible_range()
+        .map(|range| range.start())
+        .unwrap_or_else(|_| state.selected_date().week_start());
     let col_width = area.width / 7;
     if col_width < 4 {
         return;
@@ -149,8 +155,8 @@ fn render_week_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &A
         let date = week_start.add_days(day_offset as i32);
         let x = area.x + (day_offset as u16) * col_width;
         let col_area = Rect::new(x, area.y, col_width, area.height);
-        let is_today = date == state.today;
-        let is_selected = date == state.selected_date;
+        let is_today = date == state.today();
+        let is_selected = date == state.selected_date();
 
         // Day header
         let header_style = if is_today {
@@ -190,7 +196,7 @@ fn render_week_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &A
 }
 
 fn render_month_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &AgendaStyle) {
-    let first = state.selected_date.first_of_month();
+    let first = state.selected_date().first_of_month();
     let dim = first.days_in_month();
     let first_weekday = first.weekday(); // 0=Mon
     let col_width = area.width / 7;
@@ -231,8 +237,8 @@ fn render_month_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &
             break;
         }
 
-        let is_today = date == state.today;
-        let is_selected = date == state.selected_date;
+        let is_today = date == state.today();
+        let is_selected = date == state.selected_date();
         let item_count = state.items_for_date(date).len();
 
         let cell_style = if is_today {
@@ -264,7 +270,7 @@ fn render_item_line(item: &AgendaItem, style: &AgendaStyle, _width: usize) -> Li
 
     // Time
     if let Some(t) = &item.time_start {
-        spans.push(Span::styled(format!("{} ", t.to_string()), style.time_slot));
+        spans.push(Span::styled(format!("{t} "), style.time_slot));
     } else {
         spans.push(Span::styled("      ", style.time_slot));
     }

@@ -2654,7 +2654,7 @@ fn draw_agenda_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .split(area);
 
     // View mode hint
-    let mode_str = match app.agenda_state.view_mode {
+    let mode_str = match app.agenda_state.view_mode() {
         ViewMode::Day => "Day",
         ViewMode::Week => "Week",
         ViewMode::Month => "Month",
