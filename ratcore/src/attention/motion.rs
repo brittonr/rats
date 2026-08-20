@@ -58,12 +58,25 @@ impl FocusGraph {
     }
 
     pub(super) fn node_allowed_by_modal(&self, node: &FocusNode) -> bool {
-        self.modal_scope
-            .as_ref()
+        self.modal_frames
+            .last()
+            .map(|frame| &frame.scope)
             .is_none_or(|scope_id| self.scope_contains(scope_id, &node.scope))
     }
 
-    fn scope_contains(&self, ancestor: &FocusScopeId, child: &FocusScopeId) -> bool {
+    pub(super) fn first_eligible_in_boundary(
+        &self,
+        boundary: Option<&FocusScopeId>,
+    ) -> Option<FocusNodeId> {
+        self.order
+            .iter()
+            .filter_map(|id| self.nodes.get(id))
+            .filter(|node| node.eligible())
+            .find(|node| boundary.is_none_or(|scope_id| self.scope_contains(scope_id, &node.scope)))
+            .map(|node| node.id.clone())
+    }
+
+    pub(super) fn scope_contains(&self, ancestor: &FocusScopeId, child: &FocusScopeId) -> bool {
         if ancestor == child {
             return true;
         }

@@ -47,14 +47,21 @@ impl FocusGraph {
                 ));
             }
         }
-        if let Some(scope_id) = &self.modal_scope
-            && !self.scopes.contains_key(scope_id)
-        {
-            return Err(FocusError::new(
-                FocusErrorCode::UnknownScope,
-                Some(FocusErrorId::Scope(scope_id.clone())),
-                "modal focus scope is missing",
-            ));
+        for frame in &self.modal_frames {
+            let Some(scope) = self.scopes.get(&frame.scope) else {
+                return Err(FocusError::new(
+                    FocusErrorCode::UnknownScope,
+                    Some(FocusErrorId::Scope(frame.scope.clone())),
+                    "modal focus scope is missing",
+                ));
+            };
+            if !scope.modal {
+                return Err(FocusError::new(
+                    FocusErrorCode::ScopeNotModal,
+                    Some(FocusErrorId::Scope(frame.scope.clone())),
+                    "open modal frame references a non-modal focus scope",
+                ));
+            }
         }
         Ok(())
     }

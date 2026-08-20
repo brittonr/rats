@@ -190,6 +190,12 @@ pub enum FocusErrorCode {
     NoEligibleTarget,
     /// A requested focus target is outside the active modal scope.
     ModalEscape,
+    /// A requested modal scope exists but is not classified modal.
+    ScopeNotModal,
+    /// A requested modal scope is already open below the top modal frame.
+    DuplicateModalScope,
+    /// A modal close was requested while no modal frame is open.
+    NoActiveModal,
 }
 
 /// Typed identity associated with a focus diagnostic.
@@ -242,6 +248,9 @@ pub struct FocusTransition {
     pub active: Option<FocusNodeId>,
     /// Announcement text for status/live-region adapters.
     pub announcement: Option<String>,
+    /// True when a modal close could not restore the saved focus and selected
+    /// the first eligible target inside the restored boundary instead.
+    pub fallback: bool,
 }
 
 mod accessibility;
