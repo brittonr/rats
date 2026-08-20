@@ -35,6 +35,7 @@ const PREVIEW_STATES: &[&str] = &[
 ];
 
 mod adaptive;
+pub mod contrast;
 mod generated;
 mod validation;
 
@@ -60,6 +61,10 @@ pub enum ThemeIssueCode {
     MissingGeneratedArtifact,
     /// Generator metadata is unsupported.
     UnsupportedGenerator,
+    /// A checked role pair measures below its declared contrast floor.
+    InsufficientContrast,
+    /// Background and surface use equal RGB values.
+    EqualBackgroundSurface,
 }
 
 /// Deterministic theme validation issue.
@@ -214,6 +219,7 @@ pub fn validate_theme_presets(
         }
         issues.extend(validation::token_issues(preset));
         issues.extend(validation::css_freshness_issues(preset));
+        issues.extend(contrast::contrast_issues(preset));
     }
     ThemeValidationReport { issues }
 }
