@@ -90,6 +90,8 @@ pub(crate) struct InputDiagnostic {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PointerInput {
     PrimaryDown { column: u16, row: u16 },
+    PrimaryUp { column: u16, row: u16 },
+    DragUpdate { column: u16, row: u16 },
     ScrollUp,
     ScrollDown,
 }
@@ -162,6 +164,7 @@ pub(crate) enum DiagnosticCode {
     WorkReplaced,
     SourceClosed,
     UnsupportedInput,
+    SurfaceCommitRejected,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,6 +237,12 @@ fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Inst
         }
         Input::Pointer(PointerInput::PrimaryDown { column, row }) => {
             app.handle_mouse_click(column, row);
+        }
+        Input::Pointer(PointerInput::PrimaryUp { column, row }) => {
+            app.handle_pointer_release(column, row);
+        }
+        Input::Pointer(PointerInput::DragUpdate { column, row }) => {
+            app.handle_pointer_drag(column, row);
         }
         Input::Pointer(PointerInput::ScrollUp) => app.handle_scroll(false),
         Input::Pointer(PointerInput::ScrollDown) => app.handle_scroll(true),

@@ -14,6 +14,7 @@ mod arlan_vault;
 mod cli;
 mod effects;
 mod export;
+mod interaction_surface;
 mod sheet;
 mod tab_shell;
 mod terminal;
@@ -734,10 +735,9 @@ struct App {
     tick: u64,
     focus: usize,
 
-    /// Stored rects for hit-testing mouse clicks.
-    tab_bar_area: Rect,
-    /// Per-widget areas for the current tab (for mouse focus).
-    widget_areas: Vec<Rect>,
+    /// Retained renderer-owned interaction surface from the last successful
+    /// draw; the only geometry pointer input routes through.
+    interaction: interaction_surface::RetainedSurfaceState,
 
     // Widgets tab
     progress: f64,
@@ -1165,8 +1165,7 @@ impl App {
             running: true,
             tick: 0,
             focus: 0,
-            tab_bar_area: Rect::default(),
-            widget_areas: Vec::new(),
+            interaction: interaction_surface::RetainedSurfaceState::new(),
             progress: 0.0,
             progress_dir: 0.004,
             slider_val: 0.35,
@@ -1752,33 +1751,76 @@ impl App {
     }
 
     fn handle_mouse_click(&mut self, x: u16, y: u16) {
-        // Click on tab bar?
-        if y >= self.tab_bar_area.y
-            && y < self.tab_bar_area.y + self.tab_bar_area.height
-            && x >= self.tab_bar_area.x
-            && x < self.tab_bar_area.x + self.tab_bar_area.width
-        {
-            // Approximate which tab was clicked by dividing the bar evenly
-            let tab_count = self.tab_bar.len() as u16;
-            if tab_count > 0 {
-                let rel_x = x.saturating_sub(self.tab_bar_area.x);
-                let idx = (rel_x * tab_count / self.tab_bar_area.width) as usize;
-                self.switch_tab(idx.min(self.tab_bar.len() - 1));
+        // Pointer input routes through the last committed interaction
+        // surface; the application then revalidates current authority.
+        match self.interaction.route_activation(x, y) {
+            interaction_surface::SurfaceRouteOutcome::Routed(proposal) => {
+                self.apply_routed_activation(&proposal, x, y);
             }
+            interaction_surface::SurfaceRouteOutcome::Unavailable
+            | interaction_surface::SurfaceRouteOutcome::SwallowedAfterCaptureCancel
+            | interaction_surface::SurfaceRouteOutcome::Diagnosed(_) => {}
+        }
+    }
+
+    fn handle_pointer_drag(&mut self, x: u16, y: u16) {
+        if let interaction_surface::SurfaceRouteOutcome::Routed(proposal) =
+            self.interaction.route_drag_update(x, y)
+        {
+            // The showcase has no drag-activated actions; validation only.
+            let _ = self.interaction.validate_proposal(&proposal);
+        }
+    }
+
+    fn handle_pointer_release(&mut self, x: u16, y: u16) {
+        if let interaction_surface::SurfaceRouteOutcome::Routed(proposal) =
+            self.interaction.route_release(x, y)
+        {
+            // The showcase has no release-activated actions; validation only.
+            let _ = self.interaction.validate_proposal(&proposal);
+        }
+    }
+
+    /// Applies a routed activation after revalidating current authority.
+    ///
+    /// The last visible frame only selects a geometric target; current
+    /// application state still decides whether that target is addressable.
+    fn apply_routed_activation(
+        &mut self,
+        proposal: &interaction_surface::RoutedProposal,
+        column: u16,
+        row: u16,
+    ) {
+        if self.interaction.validate_proposal(proposal).is_err() {
             return;
         }
-
-        // Click on a widget area to focus it?
-        for (i, area) in self.widget_areas.iter().enumerate() {
-            if x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height {
-                self.focus = i;
-
-                // For spreadsheet, translate click to cell address
-                if self.tab_bar.active_index() == 3 {
-                    self.handle_sheet_click(x, y, *area);
-                }
+        let tab_index = self.tab_bar.active_index();
+        if proposal.target_id.as_str() == TAB_BAR_TARGET_ID {
+            let tab_count = tab_shell::TAB_REGISTRY.len();
+            let bounds = proposal.bounds;
+            if bounds.width <= 0 {
                 return;
             }
+            let relative = (i32::from(column).saturating_sub(bounds.x)).max(0) as u32;
+            let clicked = (relative * u32::try_from(tab_count).unwrap_or(1))
+                / u32::try_from(bounds.width).unwrap_or(1);
+            let index = usize::try_from(clicked).unwrap_or(0).min(tab_count - 1);
+            self.switch_tab(index);
+            return;
+        }
+        let Some(targets) = active_tab_pointer_targets(tab_index) else {
+            return;
+        };
+        let Some(index) = targets
+            .iter()
+            .position(|target| *target == proposal.target_id.as_str())
+        else {
+            // Old geometry named a target the current tab no longer owns.
+            return;
+        };
+        self.focus = index;
+        if tab_index == 3 {
+            self.handle_sheet_click(column, row, rect_from_bounds(proposal.bounds));
         }
     }
 
@@ -1834,6 +1876,42 @@ impl App {
 
 // ── Drawing ──────────────────────────────────────────────────────────────────
 
+/// Target identity of the tab bar region.
+const TAB_BAR_TARGET_ID: &str = "tabs.bar";
+
+/// Pointer-routable widget targets for one tab in draw order.
+///
+/// This is the current-authority view the application validates routed
+/// proposals against; keyboard focusability can be wider than pointer
+/// targeting because some widgets own their own key handling.
+fn active_tab_pointer_targets(tab_index: usize) -> Option<&'static [&'static str]> {
+    let targets: &[&str] = match tab_index {
+        0 => &[
+            "widgets.slider",
+            "widgets.loader",
+            "widgets.list",
+            "widgets.grid",
+        ],
+        1 => &["inputs.text", "inputs.select"],
+        2 => &["table.data"],
+        3 => &["sheet.grid"],
+        9 => &["outline.tree"],
+        10 => &["agenda.view"],
+        11 => &["datepicker.calendar", "datepicker.time"],
+        _ => &[],
+    };
+    Some(targets)
+}
+
+fn rect_from_bounds(bounds: ratcore::pointer_input_routing::PointerRect) -> Rect {
+    Rect::new(
+        u16::try_from(bounds.x.max(0)).unwrap_or(0),
+        u16::try_from(bounds.y.max(0)).unwrap_or(0),
+        u16::try_from(bounds.width.max(0)).unwrap_or(0),
+        u16::try_from(bounds.height.max(0)).unwrap_or(0),
+    )
+}
+
 fn border_style(focused: bool) -> Style {
     if focused {
         Style::default().fg(Color::Rgb(100, 149, 237))
@@ -1845,6 +1923,14 @@ fn border_style(focused: bool) -> Style {
 fn draw(frame: &mut Frame, app: &mut App) {
     let size = frame.area();
     frame.render_widget(Clear, size);
+
+    // One draw pass builds one candidate surface; it commits only after
+    // this draw returns success.
+    app.interaction
+        .begin_candidate(interaction_surface::ViewportFacts {
+            width: size.width,
+            height: size.height,
+        });
 
     let outer = Layout::default()
         .direction(Direction::Vertical)
@@ -1871,8 +1957,8 @@ fn draw(frame: &mut Frame, app: &mut App) {
     ]);
     frame.render_widget(Paragraph::new(title), outer[0]);
 
-    // Tab bar — store area for mouse hit-testing
-    app.tab_bar_area = outer[1];
+    // Tab bar — retained as a hit region above widget regions
+    app.interaction.push_tab_bar_region(outer[1]);
     app.tab_bar.render(frame, outer[1], None);
 
     // Content area
@@ -1882,8 +1968,8 @@ fn draw(frame: &mut Frame, app: &mut App) {
     let content_area = content_block.inner(outer[2]);
     frame.render_widget(content_block, outer[2]);
 
-    // Clear widget areas before each tab populates them
-    app.widget_areas.clear();
+    // Widget regions for the active tab populate the candidate during the
+    // same single draw pass.
 
     match app.tab_bar.active_index() {
         0 => draw_widgets_tab(frame, content_area, app),
@@ -1906,6 +1992,9 @@ fn draw(frame: &mut Frame, app: &mut App) {
         CHROME_TAB_INDEX => draw_chrome_tab(frame, content_area, app),
         _ => {}
     }
+
+    // The focused widget index becomes the surface focus projection.
+    app.interaction.set_focus_index(app.focus);
 
     // Status bar
     let mut status = Line::from(vec![
@@ -1982,7 +2071,8 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(app.focus == 0));
     let sl_inner = sl_block.inner(left[1]);
     frame.render_widget(sl_block, left[1]);
-    app.widget_areas.push(left[1]); // index 0
+    app.interaction
+        .push_widget_region("widgets.slider", left[1]); // focus 0
     let sl = Slider::new(app.slider_val)
         .with_left_label("Vol")
         .with_right_label(format!("{:.0}%", app.slider_val * 100.0))
@@ -2002,7 +2092,8 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(app.focus == 1));
     let ld_inner = ld_block.inner(left[2]);
     frame.render_widget(ld_block, left[2]);
-    app.widget_areas.push(left[2]); // index 1
+    app.interaction
+        .push_widget_region("widgets.loader", left[2]); // focus 1
     let loader_rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -2052,7 +2143,7 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         ))
         .borders(Borders::ALL)
         .border_style(border_style(app.focus == 2));
-    app.widget_areas.push(left[3]); // index 2
+    app.interaction.push_widget_region("widgets.list", left[3]); // focus 2
     app.scrollable.render(frame, left[3], Some(list_block));
 
     // Right column
@@ -2113,7 +2204,7 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .borders(Borders::ALL)
         .border_style(border_style(app.focus == 3));
     frame.render_widget(grid_block, right[1]);
-    app.widget_areas.push(right[1]); // index 3
+    app.interaction.push_widget_region("widgets.grid", right[1]); // focus 3
     app.grid.render_themed(frame, right[1], &app.theme);
 }
 
@@ -2137,7 +2228,7 @@ fn draw_inputs_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         ))
         .borders(Borders::ALL)
         .border_style(border_style(app.focus == 0));
-    app.widget_areas.push(rows[0]); // index 0
+    app.interaction.push_widget_region("inputs.text", rows[0]); // focus 0
     app.text_input.render(frame, rows[0], Some(input_block));
 
     // Label
@@ -2170,7 +2261,7 @@ fn draw_inputs_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .borders(Borders::ALL)
         .border_style(border_style(app.focus == 1));
     frame.render_widget(select_block, rows[2]);
-    app.widget_areas.push(rows[2]); // index 1
+    app.interaction.push_widget_region("inputs.select", rows[2]); // focus 1
     app.select_list.render_themed(frame, rows[2], &app.theme);
 }
 
@@ -2211,7 +2302,7 @@ fn draw_table_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .constraints([Constraint::Min(5), Constraint::Length(1)])
         .split(area);
 
-    app.widget_areas.push(outer[0]); // index 0
+    app.interaction.push_widget_region("table.data", outer[0]); // focus 0
     app.data_table
         .render(frame, outer[0], Some(block), &table_style);
 
@@ -2256,7 +2347,7 @@ fn draw_sheet_tab(frame: &mut Frame, area: Rect, app: &mut App) {
     };
 
     let widget = Spreadsheet::new().block(block).style(sheet_style);
-    app.widget_areas.push(outer[0]); // index 0
+    app.interaction.push_widget_region("sheet.grid", outer[0]); // focus 0
     frame.render_stateful_widget(widget, outer[0], &mut app.sheet_state);
 
     // Info line
@@ -2570,7 +2661,7 @@ fn draw_outline_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(true));
 
     let outline_widget = Outline::new(OutlineStyle::default()).block(outline_block);
-    app.widget_areas.push(cols[0]);
+    app.interaction.push_widget_region("outline.tree", cols[0]);
     frame.render_stateful_widget(outline_widget, cols[0], &mut app.outline_state);
 
     // Help panel
@@ -2693,7 +2784,7 @@ fn draw_agenda_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(true));
 
     let widget = Agenda::new(AgendaStyle::default()).block(block);
-    app.widget_areas.push(rows[1]);
+    app.interaction.push_widget_region("agenda.view", rows[1]);
     frame.render_stateful_widget(widget, rows[1], &mut app.agenda_state);
 }
 
@@ -2715,7 +2806,8 @@ fn draw_datepicker_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(app.focus == 0));
 
     let cal_widget = CalendarGrid::new(CalendarStyle::default()).block(cal_block);
-    app.widget_areas.push(cols[0]);
+    app.interaction
+        .push_widget_region("datepicker.calendar", cols[0]); // focus 0
     frame.render_stateful_widget(cal_widget, cols[0], &mut app.calendar_state);
 
     // Time + info
@@ -2735,7 +2827,8 @@ fn draw_datepicker_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(app.focus == 1));
 
     let time_widget = TimeInput::new().block(time_block);
-    app.widget_areas.push(right[0]);
+    app.interaction
+        .push_widget_region("datepicker.time", right[0]); // focus 1
     frame.render_stateful_widget(time_widget, right[0], &mut app.time_state);
 
     // Info
@@ -4577,5 +4670,85 @@ mod tests {
             terminal_ide_showcase_config(TERMINAL_IDE_TEST_WIDTH, TERMINAL_IDE_TEST_HEIGHT),
             IdeAdapterSet::all_available(),
         )
+    }
+
+    const SURFACE_VIEWPORT: interaction_surface::ViewportFacts =
+        interaction_surface::ViewportFacts {
+            width: 80,
+            height: 24,
+        };
+
+    #[test]
+    fn startup_pointer_input_before_any_surface_is_ignored() {
+        let mut app = App::new();
+
+        app.handle_mouse_click(5, 5);
+        app.handle_pointer_drag(5, 5);
+        app.handle_pointer_release(5, 5);
+
+        assert!(app.interaction.committed().is_none());
+        assert_eq!(app.focus, 0);
+        assert_eq!(app.tab_bar.active_index(), 0);
+    }
+
+    #[test]
+    fn routed_activation_from_a_stale_generation_has_no_effect() {
+        let mut app = App::new();
+        app.interaction.begin_candidate(SURFACE_VIEWPORT);
+        app.interaction
+            .push_widget_region("widgets.slider", Rect::new(2, 4, 40, 3));
+        assert!(matches!(
+            app.interaction.commit_successful_draw(),
+            interaction_surface::CommitOutcome::Committed { .. }
+        ));
+        let proposal = match app.interaction.route_activation(5, 5) {
+            interaction_surface::SurfaceRouteOutcome::Routed(proposal) => proposal,
+            other => panic!("expected a routed proposal: {other:?}"),
+        };
+        assert_eq!(proposal.target_id.as_str(), "widgets.slider");
+
+        // A later successful draw replaces the surface and removes the target.
+        app.interaction.begin_candidate(SURFACE_VIEWPORT);
+        app.interaction
+            .push_widget_region("widgets.grid", Rect::new(2, 4, 40, 3));
+        assert!(matches!(
+            app.interaction.commit_successful_draw(),
+            interaction_surface::CommitOutcome::Committed { .. }
+        ));
+
+        let focus_before = app.focus;
+        app.apply_routed_activation(&proposal, 5, 5);
+        assert_eq!(
+            app.focus, focus_before,
+            "a stale-generation proposal produced an application effect"
+        );
+    }
+
+    #[test]
+    fn routed_activation_is_rejected_when_current_authority_changed() {
+        let mut app = App::new();
+        app.interaction.begin_candidate(SURFACE_VIEWPORT);
+        app.interaction
+            .push_widget_region("widgets.slider", Rect::new(2, 4, 40, 3));
+        assert!(matches!(
+            app.interaction.commit_successful_draw(),
+            interaction_surface::CommitOutcome::Committed { .. }
+        ));
+        let proposal = match app.interaction.route_activation(5, 5) {
+            interaction_surface::SurfaceRouteOutcome::Routed(proposal) => proposal,
+            other => panic!("expected a routed proposal: {other:?}"),
+        };
+
+        // The surface still validates the proposal, but the application
+        // switched tabs without a redraw: old visible geometry must not
+        // focus a target the current tab does not own.
+        app.switch_tab(2);
+        let focus_before = app.focus;
+        app.apply_routed_activation(&proposal, 5, 5);
+        assert_eq!(
+            app.focus, focus_before,
+            "old visible enabled state overrode current authority"
+        );
+        assert_eq!(app.tab_bar.active_index(), 2);
     }
 }

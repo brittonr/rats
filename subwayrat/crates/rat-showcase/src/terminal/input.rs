@@ -167,6 +167,18 @@ fn normalize_mouse(
                 row: event.row,
             }
         }
+        crossterm::event::MouseEventKind::Up(crossterm::event::MouseButton::Left) => {
+            crate::application::PointerInput::PrimaryUp {
+                column: event.column,
+                row: event.row,
+            }
+        }
+        crossterm::event::MouseEventKind::Drag(crossterm::event::MouseButton::Left) => {
+            crate::application::PointerInput::DragUpdate {
+                column: event.column,
+                row: event.row,
+            }
+        }
         crossterm::event::MouseEventKind::ScrollDown => {
             crate::application::PointerInput::ScrollDown
         }

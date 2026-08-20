@@ -272,6 +272,7 @@ impl rat_test_kit::ApplicationAdapter for ShowcaseTestAdapter {
                     DiagnosticCode::WorkReplaced => "showcase.work-replaced",
                     DiagnosticCode::SourceClosed => "showcase.source-closed",
                     DiagnosticCode::UnsupportedInput => "showcase.unsupported",
+                    DiagnosticCode::SurfaceCommitRejected => "showcase.surface-commit-rejected",
                 },
                 "present",
             )

@@ -91,12 +91,27 @@ fn drive_loop(
                 },
             )?;
             if let Err(error) = tui.draw(|frame| crate::draw(frame, app)) {
+                // A failed draw leaves the candidate uncommitted and the
+                // last good surface routable.
+                app.interaction.discard_failed_draw();
                 if let Ok(outcome) =
                     registry.fail(draw_id, crate::application::FailureCode::Execution)
                 {
                     observe_outcome(app, timing, outcome);
                 }
                 return Err(error);
+            }
+            // The draw succeeded: commit the candidate surface built during
+            // that pass. An invalid candidate is rejected and the previous
+            // surface remains committed and routable.
+            if let crate::interaction_surface::CommitOutcome::Rejected(diagnostics) =
+                app.interaction.commit_successful_draw()
+                && !diagnostics.is_empty()
+            {
+                timing.record_diagnostic(crate::application::Diagnostic {
+                    code: crate::application::DiagnosticCode::SurfaceCommitRejected,
+                    subject: None,
+                });
             }
             let completed = registry
                 .complete(draw_id)
