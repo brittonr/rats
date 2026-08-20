@@ -7,6 +7,7 @@ use ratatui::style::{Color, Modifier, Style};
 /// Pass to any widget's `render_themed()` method to override the default
 /// hardcoded colors.  All fields have sensible defaults that match the
 /// original widget colors.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidgetTheme {
     /// Primary accent (borders, highlights)
     pub primary: Color,

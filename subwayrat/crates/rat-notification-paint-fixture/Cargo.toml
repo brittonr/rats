@@ -1,0 +1,12 @@
+[package]
+name = "rat-notification-paint-fixture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "External-style compile fixture for the public notification paint widget and deadline projection"
+publish = false
+
+[dependencies]
+ratatui = { workspace = true }
+ratcore = { workspace = true }
+rat-widgets = { path = "../rat-widgets" }

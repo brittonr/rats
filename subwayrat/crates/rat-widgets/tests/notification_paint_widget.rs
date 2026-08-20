@@ -1,0 +1,223 @@
+//! Paint-only notification stack widget boundary tests.
+//!
+//! These tests bind the public paint contract: repeated reference rendering
+//! is deterministic and mutation-free, stacked terminal layout stays bounded
+//! under Unicode content and hostile viewports, hit-tested input becomes
+//! typed notification commands outside paint, and legacy render methods
+//! delegate to the same paint core.
+
+use rat_widgets::notification::{Notification, NotificationMoment};
+use rat_widgets::notification_paint::{
+    LEGACY_NOTIFICATION_PAINT_ID, NotificationStackIntent, NotificationStackOptions,
+    NotificationStackWidget, layout_notification_stack, notification_stack_command,
+    notification_stack_hit,
+};
+use rat_widgets::theme::WidgetTheme;
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+use ratatui::widgets::Widget as _;
+use ratcore::notification_activity_center::{
+    NotificationActionId, NotificationCommand, NotificationId, NotificationSeverity,
+    ToastItemProjection,
+};
+
+const VIEWPORT_WIDTH: u16 = 80;
+const VIEWPORT_HEIGHT: u16 = 12;
+
+fn toast(id: &str, title: &str, severity: NotificationSeverity) -> ToastItemProjection {
+    ToastItemProjection {
+        notification_id: NotificationId::new(id),
+        title: title.to_string(),
+        severity,
+        action_ids: vec![NotificationActionId::new("open.log")],
+    }
+}
+
+fn render_stack_to_buffer(widget: &NotificationStackWidget<'_>, area: Rect) -> Buffer {
+    let mut buffer = Buffer::empty(area);
+    widget.render(area, &mut buffer);
+    buffer
+}
+
+#[test]
+fn reference_rendering_is_deterministic_and_leaves_state_unchanged() {
+    let toasts = vec![
+        toast("build.failed", "Build failed", NotificationSeverity::Error),
+        toast(
+            "deploy.finished",
+            "Deploy finished",
+            NotificationSeverity::Success,
+        ),
+    ];
+    let before = toasts.clone();
+    let widget = NotificationStackWidget::new(&toasts).with_theme(WidgetTheme::default());
+    let viewport = Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+
+    let first = render_stack_to_buffer(&widget, viewport);
+    let second = render_stack_to_buffer(&widget, viewport);
+
+    assert_eq!(first, second, "repeated reference rendering diverged");
+    assert_eq!(toasts, before, "rendering mutated shared projection state");
+}
+
+#[test]
+fn stacked_layout_is_top_right_bounded_and_identity_bound() {
+    let toasts = vec![
+        toast("build.failed", "Build failed", NotificationSeverity::Error),
+        toast("deploy.done", "Deploy done", NotificationSeverity::Success),
+    ];
+    let viewport = Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+
+    let layout = layout_notification_stack(&toasts, viewport, options());
+
+    assert_eq!(layout.toasts.len(), 2);
+    let first = &layout.toasts[0];
+    let second = &layout.toasts[1];
+    assert_eq!(first.notification_id, NotificationId::new("build.failed"));
+    assert_eq!(second.notification_id, NotificationId::new("deploy.done"));
+    assert_eq!(first.outer.y, viewport.y + 1);
+    assert_eq!(second.outer.y, first.outer.bottom() + options().gap);
+    let viewport_right = viewport.right();
+    assert_eq!(first.outer.right(), viewport_right.saturating_sub(2));
+    assert!(first.outer.bottom() <= viewport.bottom());
+    assert!(second.outer.bottom() <= viewport.bottom());
+}
+
+#[test]
+fn zero_narrow_short_and_unicode_viewports_stay_bounded() {
+    let unicode_toasts = vec![
+        toast(
+            "unicode.family",
+            "👨‍💻 deployed 🇺🇸 site",
+            NotificationSeverity::Info,
+        ),
+        toast(
+            "unicode.wide",
+            "构建完成 たたき台 🎉",
+            NotificationSeverity::Warning,
+        ),
+    ];
+
+    for viewport in [
+        Rect::new(0, 0, 0, 0),
+        Rect::new(0, 0, 1, 1),
+        Rect::new(0, 0, 3, 2),
+        Rect::new(0, 0, 6, 3),
+        Rect::new(0, 0, 12, 4),
+    ] {
+        let widget =
+            NotificationStackWidget::new(&unicode_toasts).with_theme(WidgetTheme::default());
+        let mut buffer = Buffer::empty(viewport);
+
+        widget.render(viewport, &mut buffer);
+
+        let layout = layout_notification_stack(&unicode_toasts, viewport, options());
+        for laid_out in &layout.toasts {
+            assert!(laid_out.outer.right() <= viewport.right());
+            assert!(laid_out.outer.bottom() <= viewport.bottom());
+        }
+    }
+}
+
+#[test]
+fn wrapped_rows_never_split_graphemes() {
+    let title = "👨‍💻 deployed 🇺🇸 site 👩‍💻 done";
+    let toasts = vec![toast("unicode.wrap", title, NotificationSeverity::Info)];
+    let viewport = Rect::new(0, 0, 20, 12);
+
+    let layout = layout_notification_stack(&toasts, viewport, options());
+
+    // A ZWJ family and a regional-indicator flag are each one extended
+    // grapheme cluster; wrapping at 14 cells must keep them whole.
+    assert_eq!(
+        layout.toasts[0].title_rows,
+        vec!["👨‍💻 deployed 🇺🇸".to_string(), "site 👩‍💻 done".to_string()]
+    );
+}
+
+#[test]
+fn hit_tests_route_identity_and_commands_stay_typed() {
+    let toasts = vec![
+        toast("build.failed", "Build failed", NotificationSeverity::Error),
+        toast("deploy.done", "Deploy done", NotificationSeverity::Success),
+    ];
+    let viewport = Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    let layout = layout_notification_stack(&toasts, viewport, options());
+    let first = &layout.toasts[0];
+
+    let hit = notification_stack_hit(&layout, Position::new(first.inner.x, first.inner.y));
+
+    assert_eq!(hit, Some(&NotificationId::new("build.failed")));
+    assert_eq!(
+        notification_stack_hit(
+            &layout,
+            Position::new(first.outer.x.saturating_sub(1), first.outer.y)
+        ),
+        None
+    );
+
+    let dismiss = notification_stack_command(
+        NotificationId::new("build.failed"),
+        NotificationStackIntent::Dismiss,
+    );
+    let invoke = notification_stack_command(
+        NotificationId::new("build.failed"),
+        NotificationStackIntent::InvokeAction {
+            action_id: NotificationActionId::new("open.log"),
+        },
+    );
+
+    assert_eq!(
+        dismiss,
+        NotificationCommand::Dismiss(NotificationId::new("build.failed"))
+    );
+    assert_eq!(
+        invoke,
+        NotificationCommand::InvokeAction {
+            notification_id: NotificationId::new("build.failed"),
+            action_id: NotificationActionId::new("open.log"),
+        }
+    );
+}
+
+#[test]
+fn compatibility_wrapper_matches_direct_widget_output() {
+    let legacy = Notification::info_at("Saved", NotificationMoment::from_millis(0));
+    let viewport = Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    let theme = WidgetTheme::default();
+
+    let backend = TestBackend::new(viewport.width, viewport.height);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| legacy.render_themed(frame, frame.area(), &theme))
+        .unwrap();
+    let wrapper_buffer = terminal.backend().buffer().clone();
+
+    let projection = legacy.to_toast_projection();
+    let widget = NotificationStackWidget::new(std::slice::from_ref(&projection)).with_theme(theme);
+    let direct_buffer = render_stack_to_buffer(&widget, viewport);
+
+    assert_eq!(
+        wrapper_buffer, direct_buffer,
+        "compatibility wrapper diverged from the direct paint widget"
+    );
+}
+
+#[test]
+fn legacy_paint_projection_uses_reserved_identity_and_no_actions() {
+    let legacy = Notification::warning_at("Heads up", NotificationMoment::from_millis(0));
+    let projection = legacy.to_toast_projection();
+
+    assert_eq!(
+        projection.notification_id,
+        NotificationId::new(LEGACY_NOTIFICATION_PAINT_ID)
+    );
+    assert_eq!(projection.severity, NotificationSeverity::Warning);
+    assert!(projection.action_ids.is_empty());
+}
+
+fn options() -> NotificationStackOptions {
+    NotificationStackOptions::default()
+}

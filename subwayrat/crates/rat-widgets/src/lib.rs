@@ -6,6 +6,7 @@ pub mod grid_select;
 pub mod input;
 pub mod loader;
 pub mod notification;
+pub mod notification_paint;
 pub mod path_complete;
 mod popup_chrome;
 pub mod progress_bar;
@@ -28,6 +29,11 @@ pub use grid_select::{GridItem, GridSelect, GridSelectModel};
 pub use input::{InputDialog, InputDialogModel};
 pub use loader::{Loader, LoaderStyle};
 pub use notification::{Notification, NotificationLevel, NotificationMoment};
+pub use notification_paint::{
+    NotificationStackIntent, NotificationStackLayout, NotificationStackOptions,
+    NotificationStackWidget, NotificationToastLayout, layout_notification_stack,
+    notification_stack_command, notification_stack_hit,
+};
 pub use path_complete::{
     CompletionCandidate, CompletionCasePolicy, CompletionDiagnostic, CompletionEntryEligibility,
     CompletionEntryId, CompletionEntrySnapshot, CompletionInputError, CompletionProjection,

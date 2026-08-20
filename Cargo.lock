@@ -4254,6 +4254,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rat-notification-paint-fixture"
+version = "0.1.0"
+dependencies = [
+ "rat-widgets",
+ "ratatui",
+ "ratcore",
+]
+
+[[package]]
 name = "rat-outline"
 version = "0.1.0"
 dependencies = [

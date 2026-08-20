@@ -1,26 +1,21 @@
-//! Toast notification overlay
+//! Toast notification overlay.
 
 use std::time::Duration;
 
-use rat_chrome::overlay_frame;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::text::Line;
-use ratatui::widgets::{Paragraph, Wrap};
+use ratcore::notification_activity_center::{
+    NotificationId, NotificationSeverity, ToastItemProjection,
+};
 
-use crate::popup_chrome::{
-    POPUP_MARGIN, clamped_axis, themed_overlay_style, top_right_overlay_model,
+use crate::notification_paint::{
+    LEGACY_NOTIFICATION_PAINT_ID, NotificationStackOptions, NotificationStackWidget,
 };
 use crate::theme::WidgetTheme;
 
 const INFO_TTL_SECS: u64 = 3;
 const WARNING_TTL_SECS: u64 = 5;
 const ERROR_TTL_SECS: u64 = 8;
-const NOTIFICATION_WIDTH: u16 = 50;
-const NOTIFICATION_HEIGHT: u16 = 3;
-const INFO_TITLE: &str = " Info ";
-const WARNING_TITLE: &str = " Warning ";
-const ERROR_TITLE: &str = " Error ";
 
 pub enum NotificationLevel {
     Info,
@@ -42,6 +37,12 @@ impl NotificationMoment {
     }
 }
 
+/// Legacy single-toast notification with compatibility render methods.
+///
+/// New code should project shared notification state with Ratcore and paint
+/// it through [`crate::notification_paint::NotificationStackWidget`]. The
+/// constructors and render methods below remain available as documented
+/// compatibility wrappers; removal has a separate migration.
 pub struct Notification {
     pub message: String,
     pub level: NotificationLevel,
@@ -84,90 +85,99 @@ impl Notification {
         Duration::from_millis(elapsed) >= self.ttl
     }
 
+    /// Builds shared paint input under the reserved compatibility identity.
+    ///
+    /// Legacy notifications carry no shared lifecycle identity and no
+    /// actions. The reserved [`LEGACY_NOTIFICATION_PAINT_ID`] keeps paint
+    /// geometry identical to shared projections; adapters MUST NOT route
+    /// commands from legacy-path hit tests because the reserved id
+    /// addresses no notification record.
+    #[must_use]
+    pub fn to_toast_projection(&self) -> ToastItemProjection {
+        ToastItemProjection {
+            notification_id: NotificationId::new(LEGACY_NOTIFICATION_PAINT_ID),
+            title: self.message.clone(),
+            severity: shared_severity(&self.level),
+            action_ids: Vec::new(),
+        }
+    }
+
+    /// Renders through the shared paint widget (compatibility wrapper).
+    ///
+    /// Documented differences from the removed legacy paint: the toast
+    /// grows to wrapped content rows instead of a fixed one-line height,
+    /// and wrapping is grapheme-safe.
     pub fn render(&self, frame: &mut Frame, area: Rect) {
         self.render_themed(frame, area, &WidgetTheme::default());
     }
 
+    /// Renders through the shared paint widget with an explicit theme.
     pub fn render_themed(&self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
-        let chrome = notification_chrome(&self.level, theme);
-        let model = notification_overlay_model(area, chrome.title);
-        let style = themed_overlay_style(theme, chrome.border_color);
-        let layout = overlay_frame(frame, area, &model, &style);
-
-        if layout.inner.width == 0 || layout.inner.height == 0 {
-            return;
-        }
-
-        let paragraph = Paragraph::new(Line::from(self.message.clone())).wrap(Wrap { trim: true });
-        frame.render_widget(paragraph, layout.inner);
+        let projection = self.to_toast_projection();
+        let widget = NotificationStackWidget::new(std::slice::from_ref(&projection))
+            .with_options(NotificationStackOptions::default())
+            .with_theme(theme.clone());
+        frame.render_widget(&widget, area);
     }
 }
 
-struct NotificationChrome {
-    border_color: ratatui::style::Color,
-    title: &'static str,
-}
-
-fn notification_chrome(level: &NotificationLevel, theme: &WidgetTheme) -> NotificationChrome {
+fn shared_severity(level: &NotificationLevel) -> NotificationSeverity {
     match level {
-        NotificationLevel::Info => NotificationChrome {
-            border_color: theme.primary,
-            title: INFO_TITLE,
-        },
-        NotificationLevel::Warning => NotificationChrome {
-            border_color: theme.warning,
-            title: WARNING_TITLE,
-        },
-        NotificationLevel::Error => NotificationChrome {
-            border_color: theme.error,
-            title: ERROR_TITLE,
-        },
+        NotificationLevel::Info => NotificationSeverity::Info,
+        NotificationLevel::Warning => NotificationSeverity::Warning,
+        NotificationLevel::Error => NotificationSeverity::Error,
     }
-}
-
-fn notification_overlay_model(area: Rect, title: impl Into<String>) -> rat_chrome::OverlayModel {
-    let width = clamped_axis(area.width, NOTIFICATION_WIDTH, POPUP_MARGIN);
-    let height = NOTIFICATION_HEIGHT.min(area.height);
-
-    top_right_overlay_model(width, height, title)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rat_chrome::compute_overlay_layout;
+    use crate::notification_paint::layout_notification_stack;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use ratatui::buffer::Buffer;
     use ratatui::style::Color;
-    use ratatui::text::Line;
 
     const VIEWPORT_WIDTH: u16 = 80;
     const VIEWPORT_HEIGHT: u16 = 12;
     const TINY_VIEWPORT_WIDTH: u16 = 1;
     const TINY_VIEWPORT_HEIGHT: u16 = 1;
-    const BACKGROUND_CELL: &str = "x";
     const MESSAGE: &str = "Saved";
 
     #[test]
     fn warning_notification_uses_top_right_chrome() {
         let notification = Notification::warning_at(MESSAGE, moment(0));
-
+        let layout = layout_notification_stack(
+            &[notification.to_toast_projection()],
+            viewport(),
+            NotificationStackOptions::default(),
+        );
         let buffer = render_notification(&notification, viewport());
-        let layout = notification_layout(viewport(), &notification);
 
-        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Yellow);
-        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "S");
+        assert_eq!(
+            buffer[(layout.toasts[0].outer.x, layout.toasts[0].outer.y)].fg,
+            Color::Yellow
+        );
+        assert_eq!(
+            buffer[(layout.toasts[0].inner.x, layout.toasts[0].inner.y)].symbol(),
+            "S"
+        );
     }
 
     #[test]
     fn error_notification_uses_error_border() {
         let notification = Notification::error_at(MESSAGE, moment(0));
-
+        let layout = layout_notification_stack(
+            &[notification.to_toast_projection()],
+            viewport(),
+            NotificationStackOptions::default(),
+        );
         let buffer = render_notification(&notification, viewport());
-        let layout = notification_layout(viewport(), &notification);
 
-        assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Red);
+        assert_eq!(
+            buffer[(layout.toasts[0].outer.x, layout.toasts[0].outer.y)].fg,
+            Color::Red
+        );
     }
 
     #[test]
@@ -198,31 +208,9 @@ mod tests {
         let backend = TestBackend::new(viewport.width.max(1), viewport.height.max(1));
         let mut terminal = Terminal::new(backend).unwrap();
         terminal
-            .draw(|frame| {
-                let area = frame.area();
-                render_test_background(frame, area);
-                notification.render(frame, area);
-            })
+            .draw(|frame| notification.render_themed(frame, frame.area(), &WidgetTheme::default()))
             .unwrap();
         terminal.backend().buffer().clone()
-    }
-
-    fn render_test_background(frame: &mut Frame, area: Rect) {
-        let line = Line::from(BACKGROUND_CELL.repeat(usize::from(area.width)));
-        let rows = vec![line; usize::from(area.height)];
-        frame.render_widget(Paragraph::new(rows), area);
-    }
-
-    fn notification_layout(
-        viewport: Rect,
-        notification: &Notification,
-    ) -> rat_chrome::OverlayLayout {
-        let theme = WidgetTheme::default();
-        let chrome = notification_chrome(&notification.level, &theme);
-        compute_overlay_layout(
-            viewport,
-            &notification_overlay_model(viewport, chrome.title),
-        )
     }
 
     fn viewport() -> Rect {

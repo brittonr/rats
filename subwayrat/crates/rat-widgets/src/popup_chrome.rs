@@ -23,16 +23,6 @@ pub fn centered_overlay_model(width: u16, height: u16, title: impl Into<String>)
         .with_title(title)
 }
 
-pub fn top_right_overlay_model(width: u16, height: u16, title: impl Into<String>) -> OverlayModel {
-    OverlayModel::default()
-        .with_anchor(OverlayAnchor::TopRight)
-        .with_offsets(TOAST_OFFSET_X, TOAST_OFFSET_Y)
-        .with_width(OverlaySize::Fixed(width))
-        .with_height(OverlaySize::Fixed(height))
-        .with_clear(true)
-        .with_title(title)
-}
-
 pub fn themed_overlay_style(theme: &WidgetTheme, border: ratatui::style::Color) -> OverlayStyle {
     OverlayStyle::default()
         .with_border(Style::default().fg(border))

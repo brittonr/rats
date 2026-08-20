@@ -641,6 +641,26 @@ pub fn apply_notification_command(
     }
 }
 
+/// Projects the earliest future toast expiry from accepted state.
+///
+/// The projection reads no clock and starts no timer. Callers supply the
+/// current notification-timeline instant. Persistent records and records
+/// that are already expired, dismissed, snoozed, or acknowledged do not
+/// produce a future deadline. State is neither mutated nor pruned.
+#[must_use]
+pub fn next_notification_deadline(
+    state: &NotificationActivityState,
+    now: NotificationTime,
+) -> Option<NotificationTime> {
+    state
+        .notifications
+        .iter()
+        .filter(|notification| is_toast_visible(notification, now))
+        .filter_map(|notification| notification.expires_at)
+        .filter(|expires_at| *expires_at > now)
+        .min()
+}
+
 /// Wraps shared notification surfaces for a renderer.
 #[must_use]
 pub fn project_notification_renderer(
@@ -1223,5 +1243,109 @@ mod tests {
         let tui = project_notification_renderer(NotificationRenderer::Subwayrat, &state, NOW);
 
         assert_eq!(web.surfaces, tui.surfaces);
+    }
+
+    #[test]
+    fn one_identity_flows_through_every_surface_and_paint_input() {
+        let state = valid_state();
+
+        let surfaces = project_notification_surfaces(&state, NOW);
+        let toast_id = surfaces.toast_stack[0].notification_id.clone();
+
+        assert!(
+            surfaces
+                .inbox_rows
+                .iter()
+                .any(|row| row.notification_id == toast_id)
+        );
+        assert!(
+            surfaces
+                .action_targets
+                .iter()
+                .any(|target| target.notification_id == toast_id)
+        );
+        assert_eq!(surfaces.status_badge.unread_count, 1);
+
+        let renderer = project_notification_renderer(NotificationRenderer::Subwayrat, &state, NOW);
+        assert_eq!(renderer.surfaces.toast_stack, surfaces.toast_stack);
+    }
+
+    #[test]
+    fn next_deadline_is_none_without_future_visible_expiry() {
+        let empty = NotificationActivityState::default();
+        assert_eq!(next_notification_deadline(&empty, NOW), None);
+
+        let persistent = valid_state();
+        assert_eq!(next_notification_deadline(&persistent, NOW), None);
+
+        let dismissed = NotificationRecord::new(
+            "build.dismissed",
+            "Dismissed build",
+            NotificationSeverity::Info,
+            CREATED_AT,
+        )
+        .with_expires_at(NotificationTime::from_timeline_tick(30))
+        .with_lifecycle(NotificationLifecycle::Dismissed);
+        let expired = valid_notification().with_expires_at(EXPIRED_AT);
+        let snoozed = NotificationRecord::new(
+            "build.snoozed",
+            "Snoozed build",
+            NotificationSeverity::Info,
+            CREATED_AT,
+        )
+        .with_expires_at(NotificationTime::from_timeline_tick(30))
+        .with_lifecycle(NotificationLifecycle::Snoozed);
+        let state = NotificationActivityState::new(vec![dismissed, expired, snoozed], Vec::new());
+
+        assert_eq!(next_notification_deadline(&state, NOW), None);
+    }
+
+    #[test]
+    fn next_deadline_returns_earliest_future_visible_expiry() {
+        let later = NotificationRecord::new(
+            "build.later",
+            "Later failure",
+            NotificationSeverity::Error,
+            CREATED_AT,
+        )
+        .with_expires_at(NotificationTime::from_timeline_tick(30));
+        let sooner = NotificationRecord::new(
+            "build.sooner",
+            "Sooner failure",
+            NotificationSeverity::Warning,
+            CREATED_AT,
+        )
+        .with_expires_at(NotificationTime::from_timeline_tick(25));
+        let state = NotificationActivityState::new(vec![later.clone(), sooner.clone()], Vec::new());
+
+        assert_eq!(
+            next_notification_deadline(&state, NOW),
+            Some(NotificationTime::from_timeline_tick(25))
+        );
+
+        let tied_a = NotificationRecord::new(
+            "deploy.tied-a",
+            "Tied deploy",
+            NotificationSeverity::Info,
+            CREATED_AT,
+        )
+        .with_expires_at(NotificationTime::from_timeline_tick(40));
+        let tied_b = NotificationRecord::new(
+            "deploy.tied-b",
+            "Tied deploy",
+            NotificationSeverity::Success,
+            CREATED_AT,
+        )
+        .with_expires_at(NotificationTime::from_timeline_tick(40));
+        let tied = NotificationActivityState::new(vec![tied_a, tied_b], Vec::new());
+
+        assert_eq!(
+            next_notification_deadline(&tied, NOW),
+            Some(NotificationTime::from_timeline_tick(40))
+        );
+
+        let before = state.clone();
+        let _ = next_notification_deadline(&state, NOW);
+        assert_eq!(state, before);
     }
 }
