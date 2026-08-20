@@ -1,0 +1,279 @@
+    Checking met-widgets v0.1.0 (/home/brittonr/git/rats-worktrees/complete-seaglass-compatibility-controls-20260820-pi/meteorite/crates/met-widgets)
+error: using `clone` on type `Option<Callback<String>>` which implements the `Copy` trait
+  --> meteorite/crates/met-widgets/src/chrome.rs:51:55
+   |
+51 |                     ItemView { item: item, on_intent: props.on_intent.clone() }
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+   = note: `-D clippy::clone-on-copy` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::clone_on_copy)]`
+
+error: using `clone` on type `Option<Callback<String>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/chrome.rs:137:19
+    |
+137 |     let handler = props.on_intent.clone();
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: this `if` statement can be collapsed
+   --> meteorite/crates/met-widgets/src/data_table.rs:130:41
+    |
+130 | / ...                   if sortable {
+131 | | ...                       if let Some(handler) = &on_sort {
+132 | | ...                           handler.call(column_key.clone());
+133 | | ...                       }
+134 | | ...                   }
+    | |_______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#collapsible_if
+    = note: `-D clippy::collapsible-if` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::collapsible_if)]`
+help: collapse nested if block
+    |
+130 ~                                         if sortable
+131 ~                                             && let Some(handler) = &on_sort {
+132 |                                                 handler.call(column_key.clone());
+133 ~                                             }
+    |
+
+error: redundant closure
+  --> meteorite/crates/met-widgets/src/mobile/overlays.rs:73:14
+   |
+73 |         .map(|item| intent_for_action_item(item))
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the function itself: `intent_for_action_item`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#redundant_closure
+   = note: `-D clippy::redundant-closure` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::redundant_closure)]`
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/mobile/shell.rs:107:82
+    |
+107 |                 PrimitiveItem { item: item, intents: intents.clone(), on_intent: props.on_intent.clone() }
+    |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/mobile/shell.rs:136:19
+    |
+136 |     let handler = props.on_intent.clone();
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: this `if` statement can be collapsed
+   --> meteorite/crates/met-widgets/src/parameter_input.rs:352:5
+    |
+352 | /     if let Some(description) = &definition.description {
+353 | |         if !description.is_empty() {
+354 | |             parts.push(description.clone());
+355 | |         }
+356 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+352 ~     if let Some(description) = &definition.description
+353 ~         && !description.is_empty() {
+354 |             parts.push(description.clone());
+355 ~         }
+    |
+
+error: this `if` statement can be collapsed
+   --> meteorite/crates/met-widgets/src/parameter_input.rs:389:5
+    |
+389 | /     if let Some(minimum) = min {
+390 | |         if parsed < minimum {
+391 | |             return Err(ParameterValidationError::BelowMinimum {
+392 | |                 min: minimum.to_string(),
+...   |
+395 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+389 ~     if let Some(minimum) = min
+390 ~         && parsed < minimum {
+391 |             return Err(ParameterValidationError::BelowMinimum {
+392 |                 min: minimum.to_string(),
+393 |             });
+394 ~         }
+    |
+
+error: this `if` statement can be collapsed
+   --> meteorite/crates/met-widgets/src/parameter_input.rs:396:5
+    |
+396 | /     if let Some(maximum) = max {
+397 | |         if parsed > maximum {
+398 | |             return Err(ParameterValidationError::AboveMaximum {
+399 | |                 max: maximum.to_string(),
+...   |
+402 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+396 ~     if let Some(maximum) = max
+397 ~         && parsed > maximum {
+398 |             return Err(ParameterValidationError::AboveMaximum {
+399 |                 max: maximum.to_string(),
+400 |             });
+401 ~         }
+    |
+
+error: this `if` statement can be collapsed
+   --> meteorite/crates/met-widgets/src/parameter_input.rs:408:5
+    |
+408 | /     if let Some(minimum) = min {
+409 | |         if parsed < minimum {
+410 | |             return Err(ParameterValidationError::BelowMinimum {
+411 | |                 min: minimum.to_string(),
+...   |
+414 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+408 ~     if let Some(minimum) = min
+409 ~         && parsed < minimum {
+410 |             return Err(ParameterValidationError::BelowMinimum {
+411 |                 min: minimum.to_string(),
+412 |             });
+413 ~         }
+    |
+
+error: this `if` statement can be collapsed
+   --> meteorite/crates/met-widgets/src/parameter_input.rs:415:5
+    |
+415 | /     if let Some(maximum) = max {
+416 | |         if parsed > maximum {
+417 | |             return Err(ParameterValidationError::AboveMaximum {
+418 | |                 max: maximum.to_string(),
+...   |
+421 | |     }
+    | |_____^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#collapsible_if
+help: collapse nested if block
+    |
+415 ~     if let Some(maximum) = max
+416 ~         && parsed > maximum {
+417 |             return Err(ParameterValidationError::AboveMaximum {
+418 |                 max: maximum.to_string(),
+419 |             });
+420 ~         }
+    |
+
+error: the following explicit lifetimes could be elided: 'a
+  --> meteorite/crates/met-widgets/src/status_badge.rs:99:17
+   |
+99 | fn status_label<'a>(variant: StatusVariant, text: &'a str) -> &'a str {
+   |                 ^^                                 ^^          ^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#needless_lifetimes
+   = note: `-D clippy::needless-lifetimes` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::needless_lifetimes)]`
+help: elide the lifetimes
+   |
+99 - fn status_label<'a>(variant: StatusVariant, text: &'a str) -> &'a str {
+99 + fn status_label(variant: StatusVariant, text: &str) -> &str {
+   |
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+  --> meteorite/crates/met-widgets/src/workspace_shell.rs:46:21
+   |
+46 |     let on_intent = props.on_intent.clone();
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+  --> meteorite/crates/met-widgets/src/workspace_shell.rs:53:32
+   |
+53 |                     on_intent: on_intent.clone(),
+   |                                ^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `on_intent`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+  --> meteorite/crates/met-widgets/src/workspace_shell.rs:58:28
+   |
+58 |                 on_intent: on_intent.clone(),
+   |                            ^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `on_intent`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+  --> meteorite/crates/met-widgets/src/workspace_shell.rs:92:32
+   |
+92 |                     on_intent: props.on_intent.clone(),
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/workspace_shell.rs:115:26
+    |
+115 |     let select_handler = props.on_intent.clone();
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/workspace_shell.rs:130:32
+    |
+130 |                     on_intent: props.on_intent.clone(),
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/workspace_shell.rs:154:25
+    |
+154 |     let focus_handler = props.on_intent.clone();
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/workspace_shell.rs:155:27
+    |
+155 |     let context_handler = props.on_intent.clone();
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/workspace_shell.rs:156:25
+    |
+156 |     let split_handler = props.on_intent.clone();
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/workspace_shell.rs:230:32
+    |
+230 |                     on_intent: props.on_intent.clone(),
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: using `clone` on type `Option<Callback<Intent>>` which implements the `Copy` trait
+   --> meteorite/crates/met-widgets/src/workspace_shell.rs:250:26
+    |
+250 |     let action_handler = props.on_intent.clone();
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^ help: try removing the `clone` call: `props.on_intent`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#clone_on_copy
+
+error: could not compile `met-widgets` (lib) due to 23 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `met-widgets` (lib test) due to 23 previous errors

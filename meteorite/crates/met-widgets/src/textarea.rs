@@ -32,6 +32,9 @@ pub struct TextareaProps {
     /// Called on every input change
     #[props(default)]
     pub oninput: EventHandler<String>,
+    /// Called when the control commits a changed value
+    #[props(default)]
+    pub onchange: Option<EventHandler<String>>,
     /// Called on blur
     #[props(default)]
     pub onblur: EventHandler<()>,
@@ -64,6 +67,11 @@ pub fn Textarea(props: TextareaProps) -> Element {
             required: props.required,
             rows: props.rows,
             oninput: move |evt| props.oninput.call(evt.value()),
+            onchange: move |evt| {
+                if let Some(handler) = &props.onchange {
+                    handler.call(evt.value());
+                }
+            },
             onfocus: move |_| props.onfocus.call(()),
             onblur: move |_| props.onblur.call(()),
         }

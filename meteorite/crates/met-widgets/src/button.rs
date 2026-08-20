@@ -22,6 +22,8 @@ pub struct ButtonProps {
     pub class: String,
     #[props(default)]
     pub testid: Option<&'static str>,
+    #[props(default)]
+    pub aria_label: Option<String>,
     pub onclick: Option<EventHandler<MouseEvent>>,
     pub children: Element,
 }
@@ -35,12 +37,11 @@ pub fn Button(props: ButtonProps) -> Element {
         button {
             class: "{class}",
             "data-testid": props.testid.unwrap_or_default(),
+            "aria-label": accessible_label(props.aria_label.as_deref()),
             disabled,
             onclick: move |evt| {
-                if !disabled {
-                    if let Some(handler) = &props.onclick {
-                        handler.call(evt);
-                    }
+                if !disabled && let Some(handler) = &props.onclick {
+                    handler.call(evt);
                 }
             },
             if props.loading {
@@ -66,6 +67,10 @@ fn button_classes(variant: Variant, size: Size, full_width: bool, extra_class: &
 
 fn button_disabled(disabled: bool, loading: bool) -> bool {
     disabled || loading
+}
+
+fn accessible_label(label: Option<&str>) -> Option<&str> {
+    label.filter(|value| !value.is_empty())
 }
 
 fn join_classes(classes: &[&str]) -> String {
@@ -101,5 +106,16 @@ mod tests {
     #[test]
     fn button_enabled_when_not_disabled_or_loading() {
         assert!(!button_disabled(false, false));
+    }
+
+    #[test]
+    fn accessible_label_preserves_non_empty_value() {
+        assert_eq!(accessible_label(Some("Save pipeline")), Some("Save pipeline"));
+    }
+
+    #[test]
+    fn accessible_label_rejects_empty_or_absent_value() {
+        assert_eq!(accessible_label(Some("")), None);
+        assert_eq!(accessible_label(None), None);
     }
 }

@@ -1,6 +1,5 @@
 //! Shared pure data model for Meteorite mobile primitives.
 
-const EMPTY_TEXT: &str = "";
 const PROGRESS_PER_MILLE: u32 = 1_000;
 const DEFAULT_TOUCH_TARGET_PX: u32 = 44;
 
@@ -270,8 +269,4 @@ pub(super) fn progress_per_mille(value_px: u32, threshold_px: u32) -> u32 {
 
 pub(super) fn touch_target_px() -> u32 {
     DEFAULT_TOUCH_TARGET_PX
-}
-
-pub(super) fn empty_text() -> &'static str {
-    EMPTY_TEXT
 }
