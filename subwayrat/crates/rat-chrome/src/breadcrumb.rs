@@ -3,15 +3,14 @@
 //! Breadcrumbs display path-like segments with clamped navigation and left-side
 //! truncation when the path is wider than the available terminal cells.
 
+use crate::terminal_text;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthChar;
 
 const DEFAULT_SEPARATOR: char = '/';
-const ELLIPSIS: &str = "…";
-const ELLIPSIS_WIDTH: u16 = 1;
 const MIN_SEGMENTS_FOR_ELLIPSIS: usize = 2;
 
 /// Pure breadcrumb state.
@@ -186,7 +185,8 @@ pub fn compute_breadcrumb_layout(area: Rect, model: &BreadcrumbModel) -> Breadcr
     let mut segments = Vec::new();
 
     if has_ellipsis {
-        cursor = cursor.saturating_add(ELLIPSIS_WIDTH.min(right.saturating_sub(cursor)));
+        cursor =
+            cursor.saturating_add(terminal_text::ELLIPSIS_WIDTH.min(right.saturating_sub(cursor)));
         if cursor < right {
             cursor =
                 cursor.saturating_add(separator_width(model).min(right.saturating_sub(cursor)));
@@ -202,7 +202,8 @@ pub fn compute_breadcrumb_layout(area: Rect, model: &BreadcrumbModel) -> Breadcr
             break;
         }
 
-        let width = text_width_u16(&model.segments[index]).min(right.saturating_sub(cursor));
+        let width =
+            terminal_text::text_width(&model.segments[index]).min(right.saturating_sub(cursor));
         if width == 0 {
             break;
         }
@@ -254,10 +255,10 @@ fn render_breadcrumb_content(
         buffer.set_string(
             cursor,
             area.y,
-            ELLIPSIS,
+            terminal_text::ELLIPSIS,
             style.ellipsis.patch(style.background),
         );
-        cursor = cursor.saturating_add(ELLIPSIS_WIDTH);
+        cursor = cursor.saturating_add(terminal_text::ELLIPSIS_WIDTH);
         render_separator(buffer, &mut cursor, right, area.y, model, style);
     }
 
@@ -275,7 +276,10 @@ fn render_breadcrumb_content(
             style.segment
         }
         .patch(style.background);
-        let text = truncate_to_width(&model.segments[segment.index], segment.rect.width);
+        let text = terminal_text::truncate_to_width_with_ellipsis(
+            &model.segments[segment.index],
+            segment.rect.width,
+        );
         buffer.set_string(segment.rect.x, segment.rect.y, text, segment_style);
         cursor = segment.rect.x.saturating_add(segment.rect.width);
     }
@@ -316,7 +320,11 @@ fn visible_start_for_width(model: &BreadcrumbModel, width: u16) -> usize {
 }
 
 fn total_width(model: &BreadcrumbModel, start: usize, ellipsis: bool) -> u16 {
-    let mut width = if ellipsis { ELLIPSIS_WIDTH } else { 0 };
+    let mut width = if ellipsis {
+        terminal_text::ELLIPSIS_WIDTH
+    } else {
+        0
+    };
     if ellipsis && start < model.segments.len() {
         width = width.saturating_add(separator_width(model));
     }
@@ -325,7 +333,7 @@ fn total_width(model: &BreadcrumbModel, start: usize, ellipsis: bool) -> u16 {
         if index > start {
             width = width.saturating_add(separator_width(model));
         }
-        width = width.saturating_add(text_width_u16(&model.segments[index]));
+        width = width.saturating_add(terminal_text::text_width(&model.segments[index]));
     }
     width
 }
@@ -334,40 +342,6 @@ fn separator_width(model: &BreadcrumbModel) -> u16 {
     UnicodeWidthChar::width(model.separator)
         .unwrap_or_default()
         .min(usize::from(u16::MAX)) as u16
-}
-
-fn truncate_to_width(text: &str, max_width: u16) -> String {
-    let max_width = usize::from(max_width);
-    if UnicodeWidthStr::width(text) <= max_width {
-        return text.to_string();
-    }
-
-    if max_width == 0 {
-        return String::new();
-    }
-
-    if max_width <= usize::from(ELLIPSIS_WIDTH) {
-        return ELLIPSIS.to_string();
-    }
-
-    let content_width = max_width - usize::from(ELLIPSIS_WIDTH);
-    let mut used_width = 0usize;
-    let mut output = String::new();
-    for character in text.chars() {
-        let width = UnicodeWidthChar::width(character).unwrap_or_default();
-        if used_width + width > content_width {
-            break;
-        }
-        used_width += width;
-        output.push(character);
-    }
-    output.push_str(ELLIPSIS);
-    output
-}
-
-fn text_width_u16(text: &str) -> u16 {
-    let width = UnicodeWidthStr::width(text);
-    width.min(usize::from(u16::MAX)) as u16
 }
 
 fn fill_area(buffer: &mut Buffer, area: Rect, style: Style) {

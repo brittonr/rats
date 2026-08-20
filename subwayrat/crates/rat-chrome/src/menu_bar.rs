@@ -10,13 +10,13 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[path = "menu_bar/layout.rs"]
 mod layout;
 #[path = "menu_bar/reducer.rs"]
 mod reducer;
 
+use crate::terminal_text;
 use crate::{MenuItem, MenuNav};
 
 const MENU_LABEL_HORIZONTAL_PADDING: u16 = 1;
@@ -28,8 +28,6 @@ const DROPDOWN_ACCEL_GAP: usize = 2;
 const DROPDOWN_SUBMENU_MARKER_GAP: usize = 1;
 const DROPDOWN_SUBMENU_MARKER: &str = "›";
 const DROPDOWN_SEPARATOR: &str = "─";
-const ELLIPSIS: &str = "…";
-const ELLIPSIS_WIDTH: usize = 1;
 
 /// Pure data model for a top menu bar and its active dropdown.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -594,7 +592,7 @@ pub fn render_dropdown(
 }
 
 fn menu_label_width(label: &str) -> u16 {
-    text_width_u16(label).saturating_add(MENU_LABEL_HORIZONTAL_PADDING.saturating_mul(2))
+    terminal_text::text_width(label).saturating_add(MENU_LABEL_HORIZONTAL_PADDING.saturating_mul(2))
 }
 
 fn padded_menu_label(label: &str) -> String {
@@ -619,17 +617,18 @@ fn dropdown_item_content_width(item: &MenuItem) -> usize {
     match item {
         MenuItem::Action { label, accel, .. } => item_text_width(label, accel.as_deref(), false),
         MenuItem::Submenu { label, accel, .. } => item_text_width(label, accel.as_deref(), true),
-        MenuItem::Separator => UnicodeWidthStr::width(DROPDOWN_SEPARATOR),
+        MenuItem::Separator => usize::from(terminal_text::text_width(DROPDOWN_SEPARATOR)),
     }
 }
 
 fn item_text_width(label: &str, accel: Option<&str>, submenu: bool) -> usize {
-    let label_width = UnicodeWidthStr::width(label);
+    let label_width = usize::from(terminal_text::text_width(label));
     let accel_width = accel
-        .map(|value| DROPDOWN_ACCEL_GAP + UnicodeWidthStr::width(value))
+        .map(|value| DROPDOWN_ACCEL_GAP + usize::from(terminal_text::text_width(value)))
         .unwrap_or_default();
     let submenu_width = if submenu {
-        DROPDOWN_SUBMENU_MARKER_GAP + UnicodeWidthStr::width(DROPDOWN_SUBMENU_MARKER)
+        DROPDOWN_SUBMENU_MARKER_GAP
+            + usize::from(terminal_text::text_width(DROPDOWN_SUBMENU_MARKER))
     } else {
         0
     };
@@ -710,7 +709,7 @@ fn render_dropdown_item_text(
     let content_x = rect.x.saturating_add(DROPDOWN_ITEM_HORIZONTAL_PADDING);
     let content_right = content_x.saturating_add(available_width);
     let marker_width = if submenu {
-        text_width_u16(DROPDOWN_SUBMENU_MARKER)
+        terminal_text::text_width(DROPDOWN_SUBMENU_MARKER)
     } else {
         0
     };
@@ -730,7 +729,9 @@ fn render_dropdown_item_text(
         );
     }
 
-    let accel_width = accel.map(text_width_u16).unwrap_or_default();
+    let accel_width = accel
+        .map(|value| terminal_text::text_width(value))
+        .unwrap_or_default();
     let reserved_right = marker_width.saturating_add(marker_gap);
     let accel_x = if accel_width > 0 {
         content_right
@@ -747,7 +748,7 @@ fn render_dropdown_item_text(
         let available = content_right
             .saturating_sub(reserved_right)
             .saturating_sub(accel_x);
-        let text = truncate_to_width(accel, available);
+        let text = terminal_text::truncate_to_width_with_ellipsis(accel, available);
         buffer.set_string(accel_x, rect.y, text, style.accel.patch(row_style));
     }
 
@@ -757,7 +758,7 @@ fn render_dropdown_item_text(
         content_right.saturating_sub(reserved_right)
     };
     let label_width = label_right.saturating_sub(content_x);
-    let label_text = truncate_to_width(label, label_width);
+    let label_text = terminal_text::truncate_to_width_with_ellipsis(label, label_width);
     if !label_text.is_empty() {
         buffer.set_string(content_x, rect.y, label_text, row_style);
     }
@@ -775,42 +776,6 @@ fn render_separator(buffer: &mut Buffer, rect: Rect, style: Style) {
         &Line::from(Span::styled(line, style)),
         rect.width,
     );
-}
-
-fn truncate_to_width(text: &str, max_width: u16) -> String {
-    let max_width = usize::from(max_width);
-    if UnicodeWidthStr::width(text) <= max_width {
-        return text.to_string();
-    }
-
-    if max_width == 0 {
-        return String::new();
-    }
-
-    if max_width <= ELLIPSIS_WIDTH {
-        return ELLIPSIS.to_string();
-    }
-
-    let content_width = max_width - ELLIPSIS_WIDTH;
-    let mut used_width = 0usize;
-    let mut truncated = String::new();
-
-    for character in text.chars() {
-        let character_width = UnicodeWidthChar::width(character).unwrap_or_default();
-        if used_width + character_width > content_width {
-            break;
-        }
-        used_width += character_width;
-        truncated.push(character);
-    }
-
-    truncated.push_str(ELLIPSIS);
-    truncated
-}
-
-fn text_width_u16(text: &str) -> u16 {
-    let width = UnicodeWidthStr::width(text);
-    width.min(usize::from(u16::MAX)) as u16
 }
 
 fn usize_to_u16(value: usize) -> u16 {

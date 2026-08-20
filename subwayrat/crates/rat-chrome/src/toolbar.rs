@@ -4,12 +4,12 @@
 //! item in a pure model. Rendering updates the first visible item just enough to
 //! keep the focused control visible in the supplied area.
 
+use crate::terminal_text;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 const TOOLBAR_ITEM_PADDING: u16 = 1;
 const TOOLBAR_ITEM_PADDING_TOTAL: u16 = TOOLBAR_ITEM_PADDING * 2;
@@ -23,8 +23,6 @@ const HORIZONTAL_TRAILING_OVERFLOW: &str = "›";
 const VERTICAL_LEADING_OVERFLOW: &str = "▲";
 const VERTICAL_TRAILING_OVERFLOW: &str = "▼";
 const ICON_LABEL_GAP: &str = " ";
-const ELLIPSIS: &str = "…";
-const ELLIPSIS_WIDTH: usize = 1;
 
 /// Toolbar primary-axis orientation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -629,14 +627,14 @@ fn render_text(
             if rect.width == 0 || rect.height == 0 {
                 return;
             }
-            let clipped = truncate_to_width(text, rect.width);
+            let clipped = terminal_text::truncate_to_width_with_ellipsis(text, rect.width);
             buffer.set_string(rect.x, rect.y, clipped, style);
         }
         ToolbarOrientation::Vertical => {
             if rect.width == 0 || rect.height == 0 {
                 return;
             }
-            let clipped = truncate_to_width(text, rect.width);
+            let clipped = terminal_text::truncate_to_width_with_ellipsis(text, rect.width);
             buffer.set_string(rect.x, rect.y, clipped, style);
         }
     }
@@ -673,7 +671,8 @@ fn item_primary_len(item: &ToolbarItem, orientation: ToolbarOrientation) -> u16 
         ToolbarOrientation::Horizontal => match item {
             ToolbarItem::Separator => TOOLBAR_SEPARATOR_LEN,
             ToolbarItem::Button { .. } | ToolbarItem::Toggle { .. } => {
-                text_width_u16(&item.content_text()).saturating_add(TOOLBAR_ITEM_PADDING_TOTAL)
+                terminal_text::text_width(&item.content_text())
+                    .saturating_add(TOOLBAR_ITEM_PADDING_TOTAL)
             }
         },
         ToolbarOrientation::Vertical => TOOLBAR_ITEM_CROSS_LEN,
@@ -743,42 +742,6 @@ fn combine_icon_label(icon: Option<&str>, label: Option<&str>) -> String {
 
 fn padded_toolbar_text(text: String) -> String {
     format!(" {text} ")
-}
-
-fn truncate_to_width(text: &str, max_width: u16) -> String {
-    let max_width = usize::from(max_width);
-    if UnicodeWidthStr::width(text) <= max_width {
-        return text.to_string();
-    }
-
-    if max_width == 0 {
-        return String::new();
-    }
-
-    if max_width <= ELLIPSIS_WIDTH {
-        return ELLIPSIS.to_string();
-    }
-
-    let content_width = max_width - ELLIPSIS_WIDTH;
-    let mut used_width = 0usize;
-    let mut truncated = String::new();
-
-    for character in text.chars() {
-        let character_width = UnicodeWidthChar::width(character).unwrap_or_default();
-        if used_width + character_width > content_width {
-            break;
-        }
-        used_width += character_width;
-        truncated.push(character);
-    }
-
-    truncated.push_str(ELLIPSIS);
-    truncated
-}
-
-fn text_width_u16(text: &str) -> u16 {
-    let width = UnicodeWidthStr::width(text);
-    width.min(usize::from(u16::MAX)) as u16
 }
 
 fn fill_area(buffer: &mut Buffer, area: Rect, style: Style) {

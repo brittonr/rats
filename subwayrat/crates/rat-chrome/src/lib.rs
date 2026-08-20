@@ -74,6 +74,7 @@ mod layer;
 pub mod menu_bar;
 pub mod menu_item;
 pub mod shared_interaction;
+pub mod terminal_text;
 pub mod overlay {
     pub use crate::layer::{
         OverlayAnchor, OverlayLayout, OverlayModel, OverlaySize, OverlayStyle, frame, layout,

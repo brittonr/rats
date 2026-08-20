@@ -3,12 +3,12 @@
 //! Tooltips render below their anchor by default and flip above the anchor when
 //! the requested box would overflow the viewport bottom edge.
 
+use crate::terminal_text;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::{Block, Borders, Clear};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 const MIN_TOOLTIP_CONTENT_WIDTH: u16 = 1;
 const DEFAULT_TOOLTIP_MAX_WIDTH: u16 = 40;
@@ -166,7 +166,7 @@ pub fn compute_tooltip_layout(viewport: Rect, tooltip: &Tooltip) -> TooltipLayou
     );
     let content_width = lines
         .iter()
-        .map(|line| text_width_u16(line))
+        .map(|line| terminal_text::text_width(line))
         .max()
         .unwrap_or(MIN_TOOLTIP_CONTENT_WIDTH)
         .max(MIN_TOOLTIP_CONTENT_WIDTH)
@@ -244,50 +244,13 @@ fn render_tooltip_lines(buffer: &mut Buffer, layout: &TooltipLayout, style: Styl
         if y >= rect_bottom(layout.inner) {
             break;
         }
-        let text = truncate_to_width(line, layout.inner.width);
+        let text = terminal_text::truncate_to_width(line, layout.inner.width);
         buffer.set_string(layout.inner.x, y, text, style);
     }
 }
 
 fn wrap_tooltip_content(content: &str, max_width: u16) -> Vec<String> {
-    let max_width = max_width.max(MIN_TOOLTIP_CONTENT_WIDTH);
-    let mut lines = Vec::new();
-
-    for raw_line in content.split('\n') {
-        wrap_single_line(raw_line, max_width, &mut lines);
-    }
-
-    if lines.is_empty() {
-        lines.push(String::new());
-    }
-
-    lines
-}
-
-fn wrap_single_line(raw_line: &str, max_width: u16, lines: &mut Vec<String>) {
-    if raw_line.is_empty() {
-        lines.push(String::new());
-        return;
-    }
-
-    let max_width = usize::from(max_width);
-    let mut current = String::new();
-    let mut current_width = 0usize;
-
-    for character in raw_line.chars() {
-        let width = UnicodeWidthChar::width(character).unwrap_or_default();
-        if current_width > 0 && current_width.saturating_add(width) > max_width {
-            lines.push(current);
-            current = String::new();
-            current_width = 0;
-        }
-        current.push(character);
-        current_width = current_width.saturating_add(width);
-    }
-
-    if !current.is_empty() {
-        lines.push(current);
-    }
+    terminal_text::wrap_bounded(content, max_width.max(MIN_TOOLTIP_CONTENT_WIDTH))
 }
 
 fn tooltip_border_size(border: TooltipBorder) -> u16 {
@@ -302,34 +265,6 @@ fn tooltip_inner_rect(outer: Rect, border: TooltipBorder) -> Rect {
         TooltipBorder::None => outer,
         TooltipBorder::Plain => Block::default().borders(Borders::ALL).inner(outer),
     }
-}
-
-fn truncate_to_width(text: &str, max_width: u16) -> String {
-    let max_width = usize::from(max_width);
-    if UnicodeWidthStr::width(text) <= max_width {
-        return text.to_string();
-    }
-
-    if max_width == 0 {
-        return String::new();
-    }
-
-    let mut output = String::new();
-    let mut used_width = 0usize;
-    for character in text.chars() {
-        let width = UnicodeWidthChar::width(character).unwrap_or_default();
-        if used_width.saturating_add(width) > max_width {
-            break;
-        }
-        output.push(character);
-        used_width = used_width.saturating_add(width);
-    }
-    output
-}
-
-fn text_width_u16(text: &str) -> u16 {
-    let width = UnicodeWidthStr::width(text);
-    width.min(usize::from(u16::MAX)) as u16
 }
 
 fn usize_to_u16(value: usize) -> u16 {

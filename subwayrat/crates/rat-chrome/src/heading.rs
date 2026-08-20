@@ -4,13 +4,11 @@
 //! currently focused indicator. Rendering is a thin shell around the pure
 //! layout/truncation helpers in this module.
 
+use crate::terminal_text;
 use ratatui::layout::Rect;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 const TITLE_BAR_ROW_HEIGHT: u16 = 1;
 const INDICATOR_GAP: u16 = 1;
-const ELLIPSIS: &str = "…";
-const ELLIPSIS_WIDTH: usize = 1;
 
 /// Horizontal title alignment inside the label region.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -166,8 +164,9 @@ pub fn compute_title_bar_layout(area: Rect, model: &TitleBarModel) -> TitleBarLa
         .map(|indicator| indicator.rect.x.saturating_sub(INDICATOR_GAP).max(area.x))
         .unwrap_or_else(|| rect_right(area));
     let label_region_width = label_region_right.saturating_sub(area.x);
-    let rendered_label = truncate_to_width(&model.label, label_region_width);
-    let rendered_label_width = text_width_u16(&rendered_label).min(label_region_width);
+    let rendered_label =
+        terminal_text::truncate_to_width_with_ellipsis(&model.label, label_region_width);
+    let rendered_label_width = terminal_text::text_width(&rendered_label).min(label_region_width);
     let label_x = align_label_x(
         area.x,
         label_region_width,
@@ -191,7 +190,7 @@ fn compute_indicator_layouts(area: Rect, indicators: &[String]) -> Vec<TitleBarI
     let mut layouts = Vec::with_capacity(indicators.len());
 
     for (index, label) in indicators.iter().enumerate().rev() {
-        let width = text_width_u16(label);
+        let width = terminal_text::text_width(label);
         if width == 0 {
             continue;
         }
@@ -226,42 +225,6 @@ fn align_label_x(
         }
         TitleAlignment::Right => label_region_x + label_region_width.saturating_sub(label_width),
     }
-}
-
-fn truncate_to_width(text: &str, max_width: u16) -> String {
-    let max_width = usize::from(max_width);
-    if UnicodeWidthStr::width(text) <= max_width {
-        return text.to_string();
-    }
-
-    if max_width == 0 {
-        return String::new();
-    }
-
-    if max_width <= ELLIPSIS_WIDTH {
-        return ELLIPSIS.to_string();
-    }
-
-    let content_width = max_width - ELLIPSIS_WIDTH;
-    let mut used_width = 0usize;
-    let mut truncated = String::new();
-
-    for character in text.chars() {
-        let character_width = UnicodeWidthChar::width(character).unwrap_or(0);
-        if used_width + character_width > content_width {
-            break;
-        }
-        used_width += character_width;
-        truncated.push(character);
-    }
-
-    truncated.push_str(ELLIPSIS);
-    truncated
-}
-
-fn text_width_u16(text: &str) -> u16 {
-    let width = UnicodeWidthStr::width(text);
-    width.min(usize::from(u16::MAX)) as u16
 }
 
 fn rect_right(rect: Rect) -> u16 {
