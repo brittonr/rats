@@ -33,7 +33,7 @@ active_files() {
       -o -path "$root/.local-history" \
       -o -path "$root/.pi" \
       -o -path "$root/target" \
-      -o -path "$root/cairn/archive" \
+      -o -path "$root/.cairn/archive" \
       -o -path "$root/subwayrat/openspec/changes/archive" \
     \) -prune \
     -o -type f -name "$name_pattern" -print0

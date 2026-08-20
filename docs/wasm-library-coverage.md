@@ -2,7 +2,7 @@
 
 This profile proves compile-only portability for generated reusable package sets on exact target `wasm32-unknown-unknown`. It does not prove browser mounting, JavaScript glue, interaction, host effects, WASI, threads, accessibility, release readiness, or downstream support.
 
-Accepted requirements are in `cairn/specs/wasm-library-coverage/spec.md`. The generated source of truth is [`generated/wasm-library-coverage/profiles.tsv`](generated/wasm-library-coverage/profiles.tsv), derived from the host-portability package inventory rather than a handwritten allowlist.
+Accepted requirements are in `.cairn/specs/wasm-library-coverage/spec.md`. The generated source of truth is [`generated/wasm-library-coverage/profiles.tsv`](generated/wasm-library-coverage/profiles.tsv), derived from the host-portability package inventory rather than a handwritten allowlist.
 
 ## Generated inventories
 

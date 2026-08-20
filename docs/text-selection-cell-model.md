@@ -2,7 +2,7 @@
 
 `rat-selection` now uses one finite immutable snapshot from renderer hit testing through exact extraction. The canonical API does not interchange display cells, graphemes, UTF-8 bytes, logical rows, or visual rows even when ASCII gives them equal backing values.
 
-Accepted requirements are in `cairn/specs/text-selection/spec.md`; implementation history is archived with `make-text-selection-cell-aware`.
+Accepted requirements are in `.cairn/specs/text-selection/spec.md`; implementation history is archived with `make-text-selection-cell-aware`.
 
 ## Source and dependency record
 

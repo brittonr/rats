@@ -68,4 +68,4 @@ Checked receipt:
 
 The focused profile passes eight Ratcore prompt tests, 18 command-palette/replay tests, four rat-fuzzy adapter tests, six Meteorite palette tests and 12 met-hooks tests. Root metadata, hygiene, maintained `all`, deterministic artifact regeneration and strict Cairn validation pass. The fail-closed workspace quality run names no interaction/prompt, rat-fuzzy or met-command-palette path; it remains blocked only by existing stable IDs absent from the workspace baseline.
 
-Accepted requirements are in `cairn/specs/prompt-completion-sessions/spec.md`; completed planning and task evidence is archived under `cairn/archive/2026-08-02-unify-prompt-completion-sessions/`.
+Accepted requirements are in `.cairn/specs/prompt-completion-sessions/spec.md`; completed planning and task evidence is archived under `.cairn/archive/2026-08-02-unify-prompt-completion-sessions/`.

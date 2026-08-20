@@ -88,7 +88,7 @@ The focused profile passes strict formatting and five private-fixture tests, all
 
 The fail-closed workspace quality run retains the existing stable IDs absent from `tools/octet-baseline-stable-ids.txt`; it names no editor-document-view evaluation path. No baseline, dependency, runtime source or public API changed.
 
-The accepted requirements are `cairn/specs/editor-document-view-contract/spec.md`; completed planning/task evidence is archived under `cairn/archive/2026-08-02-evaluate-editor-document-view-contract/`.
+The accepted requirements are `.cairn/specs/editor-document-view-contract/spec.md`; completed planning/task evidence is archived under `.cairn/archive/2026-08-02-evaluate-editor-document-view-contract/`.
 
 ## Validation
 

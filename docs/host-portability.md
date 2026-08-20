@@ -2,7 +2,7 @@
 
 Ratcore exposes the pure policy as `ratcore::host_portability`. This document defines classification and evidence vocabulary. It does **not** claim whole-workspace, whole-OS, all-architecture, graphical-runtime, mobile, embedded, release, or downstream application support. Classification and exact evidence are separate; missing direct-host cells remain intentionally non-passing.
 
-Accepted requirements are in `cairn/specs/host-portability/spec.md`; completed proposal/design/tasks are archived at `cairn/archive/1970-01-01-define-rats-host-portability-boundaries/`.
+Accepted requirements are in `.cairn/specs/host-portability/spec.md`; completed proposal/design/tasks are archived at `.cairn/archive/1970-01-01-define-rats-host-portability-boundaries/`.
 
 Generated source-of-truth views:
 
@@ -63,7 +63,7 @@ Repository-owned commands:
 
 Matching direct-host execution uses `tools/run-host-portability-profile.sh`; `.github/workflows/host-portability.yml` selects Linux, Windows, Apple Silicon macOS, and Linux-hosted WASM/browser jobs without putting CI authority into Ratcore. Missing toolchains, linkers, browsers, PTY/ConPTY capability, private dependency resolution, or workflow artifacts are blocked/failed—not successful skips.
 
-The evidence policy is accepted in `cairn/specs/host-portability-evidence/spec.md`. Its implementation is archived without promoting the current matrix: fresh direct `x86_64-pc-windows-msvc` and `aarch64-apple-darwin` compile/test/terminal receipts are still required before those maintained cells or any broader portability claim can pass.
+The evidence policy is accepted in `.cairn/specs/host-portability-evidence/spec.md`. Its implementation is archived without promoting the current matrix: fresh direct `x86_64-pc-windows-msvc` and `aarch64-apple-darwin` compile/test/terminal receipts are still required before those maintained cells or any broader portability claim can pass.
 
 ## Package and source ownership inventory
 

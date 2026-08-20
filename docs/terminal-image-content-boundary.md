@@ -75,7 +75,7 @@ The original focused profile passed package formatting, 19 unit tests, doc tests
 
 The fail-closed workspace quality run still reports the existing stable IDs absent from `tools/octet-baseline-stable-ids.txt`, but the current Octet artifact has **zero `rat_image` findings** after splitting the boundary/tests and replacing every finding in the touched package. No lint, baseline or quality policy was weakened.
 
-The accepted requirements are `cairn/specs/terminal-image-content-boundary/spec.md`; completed planning/task evidence is archived under `cairn/archive/2026-08-02-harden-terminal-image-content-boundary/`.
+The accepted requirements are `.cairn/specs/terminal-image-content-boundary/spec.md`; completed planning/task evidence is archived under `.cairn/archive/2026-08-02-harden-terminal-image-content-boundary/`.
 
 ## Validation and claim boundary
 

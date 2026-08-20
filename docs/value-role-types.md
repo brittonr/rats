@@ -1,9 +1,9 @@
 # High-value value-type roles
 
 Closeout evidence for the `type-high-value-newtypes` cairn change.
-Accepted requirements are in `cairn/specs/value-role-types/spec.md`;
+Accepted requirements are in `.cairn/specs/value-role-types/spec.md`;
 completed planning and task evidence is archived under
-`cairn/archive/2026-08-04-type-high-value-newtypes/`.
+`.cairn/archive/2026-08-04-type-high-value-newtypes/`.
 
 Each value that crosses a public or module boundary must carry its own
 semantic role instead of sharing a plain primitive. This document records the

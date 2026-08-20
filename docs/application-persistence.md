@@ -73,7 +73,7 @@ The native pilot profile passes 11 isolated native tests, native reset/flush exe
 
 The fail-closed workspace quality run still reports the existing stable IDs absent from `tools/octet-baseline-stable-ids.txt`, while the touched `met-hooks` storage/API slice has zero current Octet findings. The isolated standalone harness is outside root Octet metadata and passes strict Clippy. No baseline or lint was weakened.
 
-The accepted requirements are `cairn/specs/application-persistence/spec.md`; completed planning/task evidence is archived under `cairn/archive/2026-08-02-pilot-versioned-application-persistence/`.
+The accepted requirements are `.cairn/specs/application-persistence/spec.md`; completed planning/task evidence is archived under `.cairn/archive/2026-08-02-pilot-versioned-application-persistence/`.
 
 ## Validation and evidence boundary
 

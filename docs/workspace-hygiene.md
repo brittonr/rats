@@ -29,7 +29,7 @@ Run the focused hygiene profile from the repository root:
 ./tools/check-workspace.sh hygiene
 ```
 
-The profile delegates to `tools/check-workspace-hygiene.sh`, which checks active files while pruning `.git/`, `.local-history/`, `.pi/`, `target/`, `cairn/archive/`, and archived `subwayrat/openspec` changes.
+The profile delegates to `tools/check-workspace-hygiene.sh`, which checks active files while pruning `.git/`, `.local-history/`, `.pi/`, `target/`, `.cairn/archive/`, and archived `subwayrat/openspec` changes.
 
 Positive coverage:
 

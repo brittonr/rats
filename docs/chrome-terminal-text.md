@@ -2,7 +2,7 @@
 
 `rat-chrome` now measures, truncates, ellipsizes, and wraps terminal text through one renderer-owned module: `rat_chrome::terminal_text`. Every operation segments text into extended grapheme clusters first and measures each cluster with the workspace Unicode cell-width policy (`unicode_width` over the whole cluster, the same policy as `rat-selection` snapshots). No render module keeps a private replacement helper.
 
-Accepted requirements are in `cairn/specs/chrome-primitives/spec.md`; implementation history is archived with `make-terminal-text-grapheme-safe`.
+Accepted requirements are in `.cairn/specs/chrome-primitives/spec.md`; implementation history is archived with `make-terminal-text-grapheme-safe`.
 
 ## Source and dependency record
 

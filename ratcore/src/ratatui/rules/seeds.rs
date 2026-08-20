@@ -138,7 +138,7 @@ fn experimental_rows() -> Vec<super::types::FeaturePolicyRow> {
             fallback: "public crates require a follow-up Cairn before exposing unstable behavior",
         })
         .with_evidence("docs/ratatui-coverage.md")
-        .with_evidence("cairn/changes/define-ratatui-feature-policy"),
+        .with_evidence(".cairn/archive/2026-07-01-define-ratatui-feature-policy"),
     );
     rows.push(row(RowSeed {
         crate_family: super::types::WORKSPACE_POLICY_FAMILY,

@@ -91,7 +91,7 @@ Private fixture determinism proves only the evaluated pure validation and neutra
 
 ## Closeout evidence
 
-The accepted evaluation requirements are `cairn/specs/component-inspection-evaluation/spec.md`; completed proposal/design/tasks are archived at `cairn/archive/2026-08-02-evaluate-on-demand-component-inspection/`. The focused profile, metadata, hygiene and updated maintained `all` aggregate pass. Five strict private-fixture tests cover validation, stale/malformed joins, privacy/resource failures, deterministic closed vocabulary and observer neutrality. Strict Cairn validation passed before and after semantic sync/archive with no issues or findings.
+The accepted evaluation requirements are `.cairn/specs/component-inspection-evaluation/spec.md`; completed proposal/design/tasks are archived at `.cairn/archive/2026-08-02-evaluate-on-demand-component-inspection/`. The focused profile, metadata, hygiene and updated maintained `all` aggregate pass. Five strict private-fixture tests cover validation, stale/malformed joins, privacy/resource failures, deterministic closed vocabulary and observer neutrality. Strict Cairn validation passed before and after semantic sync/archive with no issues or findings.
 
 Fail-closed root `quality` still reports the existing workspace stable IDs absent from `tools/octet-baseline-stable-ids.txt`; it names no component-inspection path. No baseline, lint, public API, dependency or maintained support scope changes here.
 

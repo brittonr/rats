@@ -2,7 +2,7 @@
 
 Reusable Rats behavior now exchanges bounded plain data with an application shell. It does not choose or acquire clipboard, terminal, filesystem, persistence, or clock mechanisms. The contracts do not assert that any native or browser mechanism works; mechanism support requires exact target-scoped runtime evidence.
 
-Accepted requirements are in `cairn/specs/reusable-host-effects/spec.md`; completed proposal/design/tasks are archived at `cairn/archive/1970-01-01-isolate-reusable-host-effects/`.
+Accepted requirements are in `.cairn/specs/reusable-host-effects/spec.md`; completed proposal/design/tasks are archived at `.cairn/archive/1970-01-01-isolate-reusable-host-effects/`.
 
 ## Typed request and later-message contracts
 

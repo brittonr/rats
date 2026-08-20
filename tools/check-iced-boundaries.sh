@@ -25,7 +25,7 @@ fi
 
 if rg -n '^[[:space:]]*iced([[:space:]]*=|\.)' \
   ratcore/Cargo.toml subwayrat meteorite \
-  -g 'Cargo.toml' -g '!target' -g '!cairn/archive' >/tmp/rats-iced-manifest-leaks.txt; then
+  -g 'Cargo.toml' -g '!target' -g '!.cairn/archive' >/tmp/rats-iced-manifest-leaks.txt; then
   echo "Iced dependency declaration leaked outside iced-showcase:" >&2
   cat /tmp/rats-iced-manifest-leaks.txt >&2
   exit 1

@@ -4,7 +4,7 @@ Reusable Rats key behavior consumes Ratcore's validated `LogicalKey`, `KeyModifi
 
 This boundary does not claim universal keyboard layouts, IME correctness, global shortcuts, equal physical-key locations, accessibility delivery, mobile keyboards, or OS-reserved shortcut support.
 
-Accepted requirements are in `cairn/specs/backend-neutral-input/spec.md`; completed proposal/design/tasks are archived at `cairn/archive/1970-01-01-make-reusable-input-backend-neutral/`.
+Accepted requirements are in `.cairn/specs/backend-neutral-input/spec.md`; completed proposal/design/tasks are archived at `.cairn/archive/1970-01-01-make-reusable-input-backend-neutral/`.
 
 ## Ownership and authority
 

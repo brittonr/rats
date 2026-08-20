@@ -2,7 +2,7 @@
 
 `ratcore::focus::FocusGraph` now stores each open modal as one aligned frame — typed scope identity plus the focus snapshot observed before entry — instead of a split `modal_scope` field and a flat restore list. Only the top frame is the active trap; closing it removes exactly one stack edge and reactivates the next lower trap.
 
-Accepted requirements are in `cairn/specs/focus-accessibility/spec.md`; implementation history is archived with `support-nested-modal-focus`.
+Accepted requirements are in `.cairn/specs/focus-accessibility/spec.md`; implementation history is archived with `support-nested-modal-focus`.
 
 ## Source and dependency record
 

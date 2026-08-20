@@ -56,6 +56,6 @@ Checked receipt:
 
 The focused profile passes 84 all-feature unit tests, one doc test, strict all-target Clippy, downstream showcase compilation, compile-fail role swaps and checked evidence freshness. Root metadata, hygiene, maintained `all`, and strict Cairn validation pass. The final fail-closed workspace quality run names no `rat-spreadsheet` or touched `rat-showcase` path; it remains blocked only by existing stable IDs absent from the workspace baseline.
 
-Accepted requirements are in `cairn/specs/spreadsheet-address-types/spec.md`; completed planning and task evidence is archived under `cairn/archive/2026-08-02-type-spreadsheet-addresses/`.
+Accepted requirements are in `.cairn/specs/spreadsheet-address-types/spec.md`; completed planning and task evidence is archived under `.cairn/archive/2026-08-02-type-spreadsheet-addresses/`.
 
 This is coordinate type and conversion evidence. It does not change grid storage, add insertion/deletion semantics, define persistence DTOs, remove operation-level grid bounds, or claim that terminal geometry is logical spreadsheet state.

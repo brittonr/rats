@@ -70,7 +70,7 @@ The focused profile passes 15 Ratcore shared-behavior tests, three Subwayrat ada
 
 The fail-closed workspace quality run retains the existing stable IDs absent from `tools/octet-baseline-stable-ids.txt`; it names no component-IR evaluation path. No baseline, lint, dependency, runtime source or public API changed.
 
-The accepted evaluation requirements are `cairn/specs/rats-component-ir/spec.md`; completed planning and gate evidence is archived under `cairn/archive/2026-08-02-pilot-rats-component-ir-codegen/`.
+The accepted evaluation requirements are `.cairn/specs/rats-component-ir/spec.md`; completed planning and gate evidence is archived under `.cairn/archive/2026-08-02-pilot-rats-component-ir-codegen/`.
 
 ## Validation
 

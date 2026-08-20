@@ -109,7 +109,7 @@ An explicit standalone application that selects Ratcore as sole authority can an
 
 ## Closeout evidence
 
-The accepted contract is `cairn/specs/downstream-application-authority/spec.md`; completed proposal/design/tasks are archived at `cairn/archive/2026-08-02-codify-downstream-application-authority-boundaries/`.
+The accepted contract is `.cairn/specs/downstream-application-authority/spec.md`; completed proposal/design/tasks are archived at `.cairn/archive/2026-08-02-codify-downstream-application-authority-boundaries/`.
 
 `./tools/check-workspace.sh downstream-authority`, `metadata`, `hygiene`, and the updated maintained `all` aggregate pass. The profile runs two positive/stale/capability/authorization example tests, a compiler-rejected nominal-ID assignment, six forbidden dependency/DTO/callback/persistence seeds, an ambiguous-owner matrix seed, checked inventory/matrix/receipt freshness, downstream-free metadata, and ordinary Ratcore/Subwayrat/Meteorite package checks. The plain example also passes `rustc -D warnings`.
 
