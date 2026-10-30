@@ -9,8 +9,8 @@
 
 ## Phase 2: Capture, adapters, and accessibility
 
-- [ ] [serial] r[iced_native_renderer.visual_capture] Add offscreen capture with the embedded font and exact-target binding, deterministic PNG artifacts, the `iced-visual` adapter, and snapshot manifest entries for the supported fixtures.
-- [ ] [parallel] r[iced_native_renderer.visual_capture.scenario] Test determinism across repeated renders and rejection of drifted bytes, size, font, renderer, version, target, and relabeled semantic bytes.
+- [x] [serial] r[iced_native_renderer.visual_capture] Add offscreen capture with the embedded font and exact-target binding, deterministic PNG artifacts, the `iced-visual` adapter, and snapshot manifest entries for the supported fixtures.
+- [x] [parallel] r[iced_native_renderer.visual_capture.scenario] Test determinism across repeated renders and rejection of drifted bytes, size, font, renderer, version, target, and relabeled semantic bytes.
 - [x] [serial] r[iced_native_renderer.component_adapters] Add the tabs, date picker, time input, tree, listbox, menu, and dialog adapters delegating to the shared reducers and projections, with headless inventory rows graded by evidence.
 - [x] [parallel] r[iced_native_renderer.component_adapters.scenario] Reproduce the checked tabs adapter receipt byte for byte and test malformed, stale, hidden, and disabled input for every adapter.
 - [ ] [serial] r[iced_native_renderer.accessibility_ownership] Add the Iced semantic projection with explicit limitation and document ownership, the unsupported native status, and the revisit trigger.

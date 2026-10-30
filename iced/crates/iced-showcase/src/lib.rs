@@ -11,6 +11,8 @@ pub mod fixtures;
 pub mod replay;
 pub mod runtime;
 pub mod smoke;
+pub mod views;
+pub mod visual;
 
 /// Iced release pinned by the pilot dependency audit.
 pub const ICED_VERSION: &str = "0.14.0";

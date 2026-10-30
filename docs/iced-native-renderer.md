@@ -14,7 +14,7 @@ r[iced_native_renderer.dependency_audit]
 | Declared MSRV | Rust 1.88; validated with Rust/Cargo 1.96.0 |
 | Features | `default-features = false`, `advanced`, `fira-sans`, `thread-pool`, `tiny-skia`, and `x11`; the audited set is enforced exactly by `tools/check-iced-boundaries.sh` |
 | Omitted defaults | `wgpu`, `crisp`, `web-colors`, `linux-theme-detection`, and `wayland` are absent. Image, SVG, canvas, system-information, and multi-window features are also absent. |
-| Added by this stack | `advanced` and `fira-sans` add no crates. `iced_runtime = "=0.14.0"` is a direct dependency of `iced-widgets` for the headless `UserInterface`; it was already in the lockfile as a dependency of `iced`. |
+| Added by this stack | `advanced` and `fira-sans` add no crates. `iced_runtime = "=0.14.0"` is a direct dependency of `iced-widgets` for the headless `UserInterface`, and `png = "0.18"` is a direct dependency of `iced-widgets` for deterministic snapshot encoding with no optional feature enabled. Both were already in the lockfile, `iced_runtime` as a dependency of `iced` and `png 0.18.1` as a dependency of `image` through `rat-image`, so the lockfile gained one edge and no crate. |
 | Embedded font | `FiraSans-Regular.ttf`, version 4.203, shipped inside `iced_graphics 0.14.0` behind `fira-sans`. Its name table states "Licensed under the Open Font License, version 1.1 or later" and "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A."; designed by Carrois Corporate GbR and Edenspiekermann AG; "Fira Sans is a trademark of The Mozilla Corporation." The crate ships no separate license file. |
 | Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's thread-pool executor, and one X11 `winit` 0.30 window |
 | First evidence platform | `x86_64-unknown-linux-gnu`, X11/Xvfb native window path |
@@ -147,9 +147,25 @@ r[iced_native_renderer.replay_evidence] r[interaction_replay.iced_renderer_artif
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-positive.iced-semantic.txt` | `8988e083ebaac36f9d6949b5e99f42f614fd0c1af44e28902a12f5e6b0551640` |
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-negative.iced-semantic.txt` | `11a6308d2b878819217bd390e1c76995b7f4fd1cafc57c20d737cf7921fd35b5` |
 | Native render smoke | `iced-native-smoke` | complete on Linux X11/Xvfb | `docs/generated/iced/native-smoke-receipt.json` | `433ac4ed78ed30637b07d90ee8e1f573e1f27c9c4ebc46a3b4663360481128e9` |
-| Visual snapshot | no approved adapter | unsupported | none | none |
+| Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/chrome-shell.iced-visual.png` | `cb409a1b0ff110cc92d815aebe583fc8f2f6c8a19195fb6e4f9a4717a1cf3076` |
+| Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/theme-tokens.iced-visual.png` | `e877bd0422daf16677dddcf6fed2fdb1234a87d645aa6625fe93172951fbd929` |
+| Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/workspace-shell-negative.iced-visual.png` | `c31e37ba0f4614f0fb4dc6cb2168a8f026a6cd26fcf9bb1e7a6bfea9189fdadc` |
+| Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/workspace-shell-positive.iced-visual.png` | `6ef6f73f8fe1df16e7a32a011b2dcb180616b6cd6fa396acb8302e78f3bf9661` |
+| Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual-manifest.json` | `93e91234bcff5761e49bf0029e02ffc10704013cbae0df4cf04249f95373798a` |
 
 The positive and negative state/snapshot hashes equal the existing Ratcore workspace replay evidence. Iced semantic bytes separately bind fixture, adapter, generator, state, focus, task rollup, effect markers, diagnostics, and BLAKE3. Validation rejects missing/duplicate/unknown fixtures, mismatched shared outcomes, stale bytes/hash, wrong adapters, and semantic output reclassified as visual evidence.
+
+## Visual capture
+
+r[iced_native_renderer.visual_capture]
+
+`iced-widgets::snapshot` and `iced-showcase::visual` produce visual snapshots without a window. Each supported fixture is drawn by the same `iced-showcase::views` functions as the native shell into the tiny-skia software renderer at a fixed logical size and a scale of one, using the Fira Sans that Iced embeds. A surface refuses to construct when that font is not registered, and a test proves every character the fixtures draw exists in it, because a missing glyph would fall back to the host's fonts and make the bytes host-dependent. The pixels are encoded as an 8-bit RGBA PNG at one compression level with only the critical chunks, so the bytes depend on the pixels and the pinned `png` release alone.
+
+`docs/generated/iced/visual-manifest.json` binds each PNG to its fixture, the `iced-visual` adapter, the exact Cargo target triple, the Iced release, the renderer, the font family and a BLAKE3 over the font bytes Iced's font system holds, the pixel size, and the BLAKE3 of the PNG. Bytes are exact per target. The checked captures belong to `x86_64-unknown-linux-gnu`, the generator refuses to run from any other target, and every other target reports the visual role pending instead of comparing against bytes another target produced.
+
+Validation only reads. It checks the manifest's shape (one entry per supported fixture, all under the `iced-visual` adapter), every artifact against its entry (present, a PNG, the recorded size, the recorded BLAKE3), and a fresh offscreen capture of each fixture against the same entry. Each kind of difference has its own stable code: `BytesDrifted`, `SizeDrifted`, `FontDrifted`, `RendererDrifted`, `VersionDrifted`, `TargetDrifted`, `SemanticAsVisual`, `WrongAdapter`, `MissingArtifact`, `NotPng`, and `OrphanArtifact`, plus manifest-shape codes. A drifted artifact is reported and never rewritten: only `iced-showcase --generate-evidence` writes captures, so a re-baseline is always a reviewed, explicit act. The Ratcore snapshot validator accepts the same entries and rejects one relabeled as the semantic adapter.
+
+These are software-rendered captures of fixture views. They are not screenshots of a native window and do not show what a window displays on a real screen. The native smoke receipt remains the only native-window evidence.
 
 ## Native smoke and platform matrix
 
@@ -166,7 +182,7 @@ r[iced_native_renderer.native_smoke]
 | Windows | unverified | no build/window/runtime receipt |
 | Browser/mobile | unsupported by this pilot | separate targets and backend policy required |
 | Native accessibility/platform semantics | unsupported | no AccessKit/platform API or assistive-technology receipt |
-| Pixel/visual snapshot | unsupported | no approved renderer capture path |
+| Pixel/visual snapshot | complete for offscreen software rendering on Linux x86_64 | exact per target; not a native-window screenshot or physical display capture; other targets pending |
 
 A missing display, invalid receipt, runtime-library failure, backend/window initialization failure, timeout, early close, missing initial frame, rejected interaction, or missing post-interaction frame cannot produce a passing receipt. Compile and semantic evidence do not satisfy this role.
 

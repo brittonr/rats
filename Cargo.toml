@@ -34,6 +34,7 @@ dioxus-primitives = { git = "ssh://git@github.com/DioxusLabs/components.git", re
 iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }
 iced_runtime = "=0.14.0"
 octet = { git = "ssh://git@github.com/OnixResearch/octet.git" }
+png = "0.18"
 ratatui = { version = "0.30", default-features = false }
 ratzilla = "0.3.1"
 serde = { version = "1.0", features = ["derive"] }

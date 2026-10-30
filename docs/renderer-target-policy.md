@@ -42,8 +42,9 @@ r[renderer_target_policy.catalog]
 | evidence adapter | `iced-replay` | target `iced-native`; pure replay | experimental |
 | evidence adapter | `iced-semantic` | target `iced-native`; semantic projection | experimental |
 | evidence adapter | `iced-native-smoke` | target `iced-native`; native render smoke | experimental |
+| evidence adapter | `iced-visual` | target `iced-native`; visual snapshot | experimental |
 
-`RendererFamilyId`, `RendererTargetId`, `EvidenceAdapterId`, and `RendererScopeId` are distinct types. Descriptors carry labels, lifecycle, optional reason, and optional replacement identity. Registry validation reports stable domain/subject diagnostics for empty or duplicate identities, unknown parents/replacements, lifecycle mismatch, retirement without a reason, and duplicate target/evidence-role mappings. Test-only malformed registries cover these failures. The Iced family/native target and its four non-visual adapters are experimental built-ins and never enter a maintained scope.
+`RendererFamilyId`, `RendererTargetId`, `EvidenceAdapterId`, and `RendererScopeId` are distinct types. Descriptors carry labels, lifecycle, optional reason, and optional replacement identity. Registry validation reports stable domain/subject diagnostics for empty or duplicate identities, unknown parents/replacements, lifecycle mismatch, retirement without a reason, and duplicate target/evidence-role mappings. Test-only malformed registries cover these failures. The Iced family/native target and its five adapters, including the `iced-visual` software-rendered snapshot adapter, are experimental built-ins and never enter a maintained scope.
 
 ## Ordered requirement scopes
 
@@ -58,9 +59,9 @@ r[renderer_target_policy.scopes]
 | `browser-showcase.targets` | target | maintained | `subwayrat-ratzilla`, `meteorite-dom` |
 | `embedded-ratzilla.targets` | target | maintained | `subwayrat-terminal`, `subwayrat-ratzilla`, `meteorite-embedded-ratzilla`, `meteorite-native-dom` |
 | `iced-pilot.target` | target | experimental | `iced-native` |
-| `iced-pilot.evidence` | evidence adapter | experimental | `iced-compile`, `iced-replay`, `iced-semantic`, `iced-native-smoke` |
+| `iced-pilot.evidence` | evidence adapter | experimental | `iced-compile`, `iced-replay`, `iced-semantic`, `iced-native-smoke`, `iced-visual` |
 
-Scopes reject empty IDs/member lists, duplicate members, wrong nominal kinds, unknown members, retired requirements, and experimental members in maintained completion. Experimental targets remain visible only in explicitly experimental scopes. Scope order determines projection and required-cell order. Iced semantic bytes cannot satisfy native or visual roles, and no Iced visual adapter exists until a reviewed capture path produces visual bytes.
+Scopes reject empty IDs/member lists, duplicate members, wrong nominal kinds, unknown members, retired requirements, and experimental members in maintained completion. Experimental targets remain visible only in explicitly experimental scopes. Scope order determines projection and required-cell order. Iced semantic bytes cannot satisfy native or visual roles, and `iced-visual` is not a member of the maintained `snapshot-docs.visual` scope while the Iced family is experimental.
 
 ## Validation and consumer migration
 

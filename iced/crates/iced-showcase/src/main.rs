@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use iced::widget::{Column, Row, button, column, container, scrollable, text};
-use iced::{Background, Element, Event, Length, Subscription, Task, Theme, event};
+use iced::widget::{column, scrollable, text};
+use iced::{Element, Event, Subscription, Task, event};
 
 use iced_showcase::evidence::{
     iced_evidence_matrix, validate_iced_evidence, write_portable_evidence,
@@ -15,6 +15,7 @@ use iced_showcase::smoke::{
     NativeSmokeReceipt, read_native_smoke_receipt, validate_native_smoke_receipt,
     write_native_smoke_receipt,
 };
+use iced_showcase::views;
 use iced_widgets::input::{
     IcedGeometryContext, IcedInputAdapter, IcedNormalizedInput, IcedWindowInput,
 };
@@ -142,7 +143,7 @@ fn run_application(smoke_receipt: Option<PathBuf>) -> Result<(), String> {
     iced::application(move || (state.clone(), Task::none()), update, view)
         .title("Rats Iced Native Pilot")
         .subscription(subscription)
-        .theme(Theme::Dark)
+        .theme(views::shell_theme())
         .window_size((DEFAULT_WIDTH, DEFAULT_HEIGHT))
         .exit_on_close_request(false)
         .run()
@@ -243,10 +244,6 @@ fn handle_native_inputs(
 
 fn view(state: &ShowcaseState) -> Element<'_, Message> {
     let selected_theme = &state.theme_fixture.themes[0];
-    let background = selected_theme.color("background").unwrap_or_default();
-    let text_color = selected_theme.color("text").unwrap_or_default();
-    let border = selected_theme.border;
-    let shadow = selected_theme.raised_shadow;
 
     let body = column![
         text("Rats · experimental Iced native pilot").size(28),
@@ -256,125 +253,18 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
             iced_showcase::ICED_VERSION,
             iced_showcase::ICED_BACKEND
         )),
-        theme_preview(&state.theme_fixture),
-        chrome_preview(&state.chrome_fixture),
-        workspace_preview(state),
+        views::theme_tokens(&state.theme_fixture),
+        views::chrome_shell(&state.chrome_fixture, &Message::NoOp),
+        views::workspace_shell(
+            state.shell.model.accepted_transitions,
+            &state.workspace_fixture
+        ),
     ]
     .spacing(selected_theme.gap)
     .padding(selected_theme.padding)
     .max_width(1100);
 
-    container(scrollable(body))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(move |_| container::Style {
-            text_color: Some(text_color),
-            background: Some(Background::Color(background)),
-            border,
-            shadow,
-            snap: false,
-        })
-        .into()
-}
-
-fn theme_preview(fixture: &IcedThemeFixture) -> Element<'_, Message> {
-    let mut themes = Row::new().spacing(12);
-    for theme in &fixture.themes {
-        let background = theme.color("surface").unwrap_or_default();
-        let text_color = theme.color("text").unwrap_or_default();
-        let border = theme.border;
-        let mut roles = Column::new()
-            .push(text(format!("{} ({})", theme.name, theme.variant)).size(20))
-            .spacing(4);
-        for role in [
-            "primary",
-            "secondary",
-            "success",
-            "warning",
-            "error",
-            "text-muted",
-        ] {
-            let color = theme.color(role).unwrap_or_default();
-            roles = roles.push(text(role).color(color));
-        }
-        roles = roles
-            .push(text("focused").color(theme.interactions.focused))
-            .push(text("disabled").color(theme.interactions.disabled));
-        themes = themes.push(
-            container(roles)
-                .padding(theme.padding)
-                .width(Length::FillPortion(1))
-                .style(move |_| container::Style {
-                    text_color: Some(text_color),
-                    background: Some(Background::Color(background)),
-                    border,
-                    shadow: theme.raised_shadow,
-                    snap: false,
-                }),
-        );
-    }
-    section("theme.tokens", themes.into())
-}
-
-fn chrome_preview(fixture: &IcedChromeFixture) -> Element<'_, Message> {
-    let mut surfaces = Column::new().spacing(6);
-    for surface in &fixture.surfaces {
-        let mut items = Row::new().spacing(6).push(text(&surface.title));
-        for item in &surface.items {
-            let control =
-                button(text(&item.label)).on_press_maybe(item.enabled.then_some(Message::NoOp));
-            items = items.push(control);
-        }
-        surfaces = surfaces.push(items);
-    }
-    surfaces = surfaces.push(text(format!(
-        "caller-slot={} · diagnostics={}",
-        fixture.content_slot_id,
-        fixture.diagnostics.len()
-    )));
-    section("chrome.shell", surfaces.into())
-}
-
-fn workspace_preview(state: &ShowcaseState) -> Element<'_, Message> {
-    let mut cards = Row::new().spacing(12);
-    for replay in &state.workspace_fixture {
-        let focus = replay.state.get("focus_pane").map_or("-", String::as_str);
-        let status = replay
-            .state
-            .get("workspace_status")
-            .map_or("-", String::as_str);
-        cards = cards.push(
-            container(column![
-                text(&replay.fixture_id).size(18),
-                text(format!("focus={focus}")),
-                text(format!("task-rollup={status}")),
-                text(format!("effects={}", replay.effects.join(","))),
-                text(format!("diagnostics={}", replay.diagnostics.join(","))),
-                text(format!("semantic-blake3={}", replay.blake3)),
-            ])
-            .padding(8)
-            .width(Length::FillPortion(1)),
-        );
-    }
-    section(
-        "workspace-shell replay",
-        column![
-            text(format!(
-                "accepted-transitions={}",
-                state.shell.model.accepted_transitions
-            )),
-            cards,
-        ]
-        .spacing(6)
-        .into(),
-    )
-}
-
-fn section<'a>(title: &'a str, content: Element<'a, Message>) -> Element<'a, Message> {
-    container(column![text(title).size(22), content].spacing(6))
-        .width(Length::Fill)
-        .padding(8)
-        .into()
+    views::themed_frame(selected_theme, scrollable(body))
 }
 
 fn workspace_root() -> PathBuf {

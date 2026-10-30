@@ -1,0 +1,65 @@
+{
+  "schema": "iced.visual-manifest.v1",
+  "entries": [
+    {
+      "fixture_id": "chrome.shell",
+      "adapter": "iced-visual",
+      "artifact_path": "docs/generated/iced/visual/chrome-shell.iced-visual.png",
+      "blake3": "cb409a1b0ff110cc92d815aebe583fc8f2f6c8a19195fb6e4f9a4717a1cf3076",
+      "width": 900,
+      "height": 220,
+      "binding": {
+        "target_triple": "x86_64-unknown-linux-gnu",
+        "iced_version": "0.14.0",
+        "renderer": "tiny-skia",
+        "font_family": "Fira Sans",
+        "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
+      }
+    },
+    {
+      "fixture_id": "theme.tokens",
+      "adapter": "iced-visual",
+      "artifact_path": "docs/generated/iced/visual/theme-tokens.iced-visual.png",
+      "blake3": "e877bd0422daf16677dddcf6fed2fdb1234a87d645aa6625fe93172951fbd929",
+      "width": 900,
+      "height": 330,
+      "binding": {
+        "target_triple": "x86_64-unknown-linux-gnu",
+        "iced_version": "0.14.0",
+        "renderer": "tiny-skia",
+        "font_family": "Fira Sans",
+        "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
+      }
+    },
+    {
+      "fixture_id": "workspace-shell.negative",
+      "adapter": "iced-visual",
+      "artifact_path": "docs/generated/iced/visual/workspace-shell-negative.iced-visual.png",
+      "blake3": "c31e37ba0f4614f0fb4dc6cb2168a8f026a6cd26fcf9bb1e7a6bfea9189fdadc",
+      "width": 900,
+      "height": 170,
+      "binding": {
+        "target_triple": "x86_64-unknown-linux-gnu",
+        "iced_version": "0.14.0",
+        "renderer": "tiny-skia",
+        "font_family": "Fira Sans",
+        "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
+      }
+    },
+    {
+      "fixture_id": "workspace-shell.positive",
+      "adapter": "iced-visual",
+      "artifact_path": "docs/generated/iced/visual/workspace-shell-positive.iced-visual.png",
+      "blake3": "6ef6f73f8fe1df16e7a32a011b2dcb180616b6cd6fa396acb8302e78f3bf9661",
+      "width": 900,
+      "height": 170,
+      "binding": {
+        "target_triple": "x86_64-unknown-linux-gnu",
+        "iced_version": "0.14.0",
+        "renderer": "tiny-skia",
+        "font_family": "Fira Sans",
+        "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
+      }
+    }
+  ]
+}

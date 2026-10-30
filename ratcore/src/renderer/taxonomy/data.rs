@@ -28,6 +28,8 @@ pub const ADAPTER_ICED_REPLAY: &str = "iced-replay";
 pub const ADAPTER_ICED_SEMANTIC: &str = "iced-semantic";
 /// Experimental Iced native render-smoke evidence adapter.
 pub const ADAPTER_ICED_NATIVE_SMOKE: &str = "iced-native-smoke";
+/// Experimental Iced software-rendered visual snapshot evidence adapter.
+pub const ADAPTER_ICED_VISUAL: &str = "iced-visual";
 
 /// Named built-in renderer scopes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -46,7 +48,7 @@ pub enum BuiltInRendererScope {
     EmbeddedRatzillaTargets,
     /// Experimental Iced native target.
     IcedPilotTarget,
-    /// Experimental Iced compile, replay, semantic, and native-smoke adapters.
+    /// Experimental Iced compile, replay, semantic, native-smoke, and visual adapters.
     IcedPilotEvidenceAdapters,
 }
 
@@ -147,6 +149,13 @@ pub fn built_in_renderer_registry() -> super::RendererRegistry {
             "Iced native render smoke",
             super::RendererLifecycle::Experimental,
         ))
+        .with_evidence_adapter(super::EvidenceAdapterDescriptor::new(
+            ADAPTER_ICED_VISUAL,
+            TARGET_ICED_NATIVE,
+            super::EvidenceRole::VisualSnapshot,
+            "Iced software-rendered snapshot",
+            super::RendererLifecycle::Experimental,
+        ))
 }
 
 /// Builds one ordered built-in renderer requirement scope.
@@ -244,6 +253,7 @@ fn iced_adapter_scope() -> super::RendererRequirementScope {
         ADAPTER_ICED_REPLAY,
         ADAPTER_ICED_SEMANTIC,
         ADAPTER_ICED_NATIVE_SMOKE,
+        ADAPTER_ICED_VISUAL,
     ]
     .into_iter()
     .map(|adapter| super::RendererSubject::EvidenceAdapter(super::EvidenceAdapterId::new(adapter)))

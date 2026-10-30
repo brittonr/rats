@@ -80,6 +80,8 @@ pub enum IcedEvidenceIssueCode {
     NativeSmokeIncomplete,
     /// Semantic bytes were mislabeled as visual evidence.
     SemanticAsVisual,
+    /// Visual evidence is required on this target, or its checked capture is invalid.
+    VisualSnapshotInvalid,
 }
 
 /// Deterministic evidence matrix validation issue.
@@ -124,8 +126,8 @@ struct ReplayReceiptArtifact<'a> {
     semantic_blake3: &'a str,
 }
 
-/// Writes deterministic compile, replay, and semantic artifacts. Native smoke
-/// is produced only by the live binary path and visual bytes are not generated.
+/// Writes deterministic compile, replay, semantic, and visual artifacts. Native
+/// smoke is produced only by the live binary path.
 ///
 /// # Errors
 ///
@@ -141,7 +143,8 @@ pub fn write_portable_evidence(root: impl AsRef<Path>) -> Result<(), String> {
     for artifact in &artifacts {
         write_bytes(root.join(&artifact.path), &artifact.bytes)?;
     }
-    write_json(root.join(REPLAY_RECEIPT_PATH), &replay_receipt(&artifacts))
+    write_json(root.join(REPLAY_RECEIPT_PATH), &replay_receipt(&artifacts))?;
+    crate::visual::write_visual_evidence(root)
 }
 
 /// Builds the current evidence matrix from repository artifacts.
@@ -176,18 +179,48 @@ pub fn iced_evidence_matrix(_root: impl AsRef<Path>) -> Vec<IcedEvidenceRecord> 
         complete_record(IcedEvidenceRole::PureReplay, vec![replay_receipt]),
         complete_record(IcedEvidenceRole::SemanticProjection, semantic),
         complete_record(IcedEvidenceRole::NativeRenderSmoke, vec![native]),
-        IcedEvidenceRecord {
-            role: IcedEvidenceRole::VisualSnapshot,
-            status: IcedEvidenceStatus::Unsupported,
-            artifacts: Vec::new(),
-            reason: Some(
-                "the pilot has no approved Iced framebuffer or window capture adapter".to_string(),
-            ),
-            next_action: Some(
-                "add a reviewed renderer-capture path before claiming visual snapshots".to_string(),
-            ),
-        },
+        visual_record(),
     ]
+}
+
+/// Builds the visual role row. Bytes are exact per target, so a target without checked
+/// captures reports the role pending instead of comparing against another target's bytes.
+fn visual_record() -> IcedEvidenceRecord {
+    let pending = |next_action: String| IcedEvidenceRecord {
+        role: IcedEvidenceRole::VisualSnapshot,
+        status: IcedEvidenceStatus::Pending,
+        artifacts: Vec::new(),
+        reason: None,
+        next_action: Some(next_action),
+    };
+    if !crate::visual::VISUAL_TARGETS.contains(&crate::TARGET_TRIPLE) {
+        return pending(format!(
+            "record and review offscreen captures on {}; checked captures are exact for {}",
+            crate::TARGET_TRIPLE,
+            crate::visual::VISUAL_TARGETS.join(", ")
+        ));
+    }
+    match crate::visual::capture_supported() {
+        Err(error) => pending(format!("repair the offscreen capture: {error}")),
+        Ok(captures) => {
+            let mut artifacts = captures
+                .iter()
+                .map(|capture| {
+                    expected_artifact(
+                        ratcore::renderer_target_policy::ADAPTER_ICED_VISUAL,
+                        &crate::visual::artifact_path(&capture.fixture_id),
+                        &capture.png,
+                    )
+                })
+                .collect::<Vec<_>>();
+            artifacts.push(expected_artifact(
+                ratcore::renderer_target_policy::ADAPTER_ICED_VISUAL,
+                crate::visual::VISUAL_MANIFEST_PATH,
+                &json_bytes(&crate::visual::manifest_for(&captures)),
+            ));
+            complete_record(IcedEvidenceRole::VisualSnapshot, artifacts)
+        }
+    }
 }
 
 /// Validates role cardinality, approved adapters, bytes/hashes, native receipt,
@@ -217,6 +250,36 @@ pub fn validate_iced_evidence(
     }
     for record in records {
         validate_record(root, record, &mut issues);
+    }
+    if let Some(visual) = records
+        .iter()
+        .find(|record| record.role == IcedEvidenceRole::VisualSnapshot)
+    {
+        if crate::visual::VISUAL_TARGETS.contains(&crate::TARGET_TRIPLE)
+            && visual.status != IcedEvidenceStatus::Complete
+        {
+            issues.push(evidence_issue(
+                IcedEvidenceIssueCode::VisualSnapshotInvalid,
+                "VisualSnapshot",
+                format!(
+                    "visual evidence is required on {} and must be complete",
+                    crate::TARGET_TRIPLE
+                ),
+            ));
+        }
+        if visual.status == IcedEvidenceStatus::Complete {
+            issues.extend(
+                crate::visual::validate_visual_evidence(root)
+                    .into_iter()
+                    .map(|found| {
+                        evidence_issue(
+                            IcedEvidenceIssueCode::VisualSnapshotInvalid,
+                            found.subject,
+                            format!("{:?}: {}", found.code, found.message),
+                        )
+                    }),
+            );
+        }
     }
     issues.sort_by(|left, right| {
         format!("{:?}:{}", left.code, left.subject)
@@ -332,7 +395,9 @@ fn adapter_for_role(role: IcedEvidenceRole) -> Option<&'static str> {
         IcedEvidenceRole::NativeRenderSmoke => {
             Some(ratcore::renderer_target_policy::ADAPTER_ICED_NATIVE_SMOKE)
         }
-        IcedEvidenceRole::VisualSnapshot => None,
+        IcedEvidenceRole::VisualSnapshot => {
+            Some(ratcore::renderer_target_policy::ADAPTER_ICED_VISUAL)
+        }
     }
 }
 
@@ -394,14 +459,14 @@ fn write_json(path: impl AsRef<Path>, value: &impl Serialize) -> Result<(), Stri
     write_bytes(path, &json_bytes(value))
 }
 
-fn json_bytes(value: &impl Serialize) -> Vec<u8> {
+pub(crate) fn json_bytes(value: &impl Serialize) -> Vec<u8> {
     let mut bytes = serde_json::to_vec_pretty(value)
         .expect("built-in Iced receipt values are JSON serializable");
     bytes.push(b'\n');
     bytes
 }
 
-fn write_bytes(path: impl AsRef<Path>, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_bytes(path: impl AsRef<Path>, bytes: &[u8]) -> Result<(), String> {
     let path = path.as_ref();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -430,7 +495,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn role_adapters_are_distinct_and_visual_remains_unsupported() {
+    fn role_adapters_are_distinct_and_visual_is_complete_only_where_captures_are_checked_in() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let mut records = iced_evidence_matrix(&root);
         assert_eq!(records.len(), 5);
@@ -442,13 +507,30 @@ mod tests {
             .iter()
             .flat_map(|record| record.artifacts.iter().map(|artifact| &artifact.adapter))
             .collect::<std::collections::BTreeSet<_>>();
-        assert!(adapters.len() >= 4);
         let visual = records
             .iter()
             .find(|record| record.role == IcedEvidenceRole::VisualSnapshot)
             .unwrap();
-        assert_eq!(visual.status, IcedEvidenceStatus::Unsupported);
-        assert!(visual.reason.is_some());
+        if crate::visual::VISUAL_TARGETS.contains(&crate::TARGET_TRIPLE) {
+            assert!(adapters.len() >= 5, "{adapters:?}");
+            assert_eq!(visual.status, IcedEvidenceStatus::Complete);
+            assert!(
+                visual.artifacts.iter().all(|artifact| artifact.adapter
+                    == ratcore::renderer_target_policy::ADAPTER_ICED_VISUAL),
+                "visual evidence comes only from the visual adapter"
+            );
+            assert!(
+                visual
+                    .artifacts
+                    .iter()
+                    .any(|artifact| artifact.path == crate::visual::VISUAL_MANIFEST_PATH),
+                "the manifest is part of the role"
+            );
+        } else {
+            assert_eq!(visual.status, IcedEvidenceStatus::Pending);
+            assert!(visual.artifacts.is_empty());
+            assert!(visual.next_action.is_some());
+        }
 
         records
             .iter_mut()
@@ -495,5 +577,59 @@ mod tests {
                 .iter()
                 .any(|issue| issue.code == IcedEvidenceIssueCode::SemanticAsVisual)
         );
+    }
+
+    #[test]
+    fn visual_evidence_is_required_on_the_target_that_owns_the_captures() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let mut records = iced_evidence_matrix(&root);
+        let visual = records
+            .iter_mut()
+            .find(|record| record.role == IcedEvidenceRole::VisualSnapshot)
+            .expect("visual row");
+        visual.status = IcedEvidenceStatus::Pending;
+        visual.artifacts.clear();
+        visual.next_action = Some("capture later".to_string());
+        let issues = validate_iced_evidence(&root, &records);
+        assert_eq!(
+            issues
+                .iter()
+                .any(|issue| issue.code == IcedEvidenceIssueCode::VisualSnapshotInvalid),
+            crate::visual::VISUAL_TARGETS.contains(&crate::TARGET_TRIPLE),
+            "a pending visual role is a gap only on targets that own no checked captures: {issues:?}"
+        );
+    }
+
+    #[test]
+    fn a_drifted_visual_capture_fails_the_matrix_with_the_visual_diagnostic() {
+        if !crate::visual::VISUAL_TARGETS.contains(&crate::TARGET_TRIPLE) {
+            return; // Checked captures are exact for the listed targets only.
+        }
+        let root =
+            std::env::temp_dir().join(format!("iced-evidence-visual-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write_portable_evidence(&root).expect("generate");
+        let records = iced_evidence_matrix(&root);
+        let artifact = root.join(crate::visual::artifact_path("theme.tokens"));
+        let mut bytes = std::fs::read(&artifact).expect("artifact");
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0x01;
+        std::fs::write(&artifact, bytes).expect("drift");
+        let issues = validate_iced_evidence(&root, &records);
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue.code == IcedEvidenceIssueCode::StaleArtifact
+                    && issue.subject.ends_with("theme-tokens.iced-visual.png")),
+            "{issues:?}"
+        );
+        assert!(
+            issues.iter().any(
+                |issue| issue.code == IcedEvidenceIssueCode::VisualSnapshotInvalid
+                    && issue.message.starts_with("BytesDrifted")
+            ),
+            "{issues:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

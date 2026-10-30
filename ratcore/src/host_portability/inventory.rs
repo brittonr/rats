@@ -1065,7 +1065,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         FS_SCAN,
-        3
+        7
     ),
     effect!(
         "effect.iced.smoke.filesystem",
@@ -1083,6 +1083,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         None,
         FS_SCAN,
         3
+    ),
+    effect!(
+        "effect.iced.visual.filesystem",
+        "iced-showcase",
+        "iced/crates/iced-showcase/src/visual.rs",
+        super::SourceSurface::Evidence,
+        FILESYSTEM,
+        READ_WRITE,
+        ICED_OWNER,
+        HARNESS,
+        super::SCOPE_LINUX_X86_64,
+        NA,
+        "iced.evidence-files",
+        EVIDENCE_ONLY,
+        None,
+        FS_SCAN,
+        21
     ),
     effect!(
         "effect.rat-showcase.export-files",
@@ -1749,7 +1766,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         PATH_SCAN,
-        3
+        4
     ),
     effect!(
         "effect.iced.main-paths",
@@ -1784,6 +1801,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         None,
         PATH_SCAN,
         1
+    ),
+    effect!(
+        "effect.iced.visual-paths",
+        "iced-showcase",
+        "iced/crates/iced-showcase/src/visual.rs",
+        super::SourceSurface::Evidence,
+        PATH,
+        READ,
+        ICED_OWNER,
+        HARNESS,
+        super::SCOPE_LINUX_X86_64,
+        NA,
+        "iced.evidence-files",
+        EVIDENCE_ONLY,
+        None,
+        PATH_SCAN,
+        2
     ),
     effect!(
         "effect.rat-showcase.cli-paths",

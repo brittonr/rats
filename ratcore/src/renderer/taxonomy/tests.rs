@@ -212,7 +212,7 @@ fn experimental_target_isolated_to_explicit_pilot_scope() {
     assert_eq!(embedded.members.len(), 4);
     let evidence =
         super::built_in_renderer_scope(super::BuiltInRendererScope::IcedPilotEvidenceAdapters);
-    assert_eq!(evidence.members.len(), 4);
+    assert_eq!(evidence.members.len(), 5);
     assert!(super::validate_renderer_scope(&registry, &evidence).is_valid());
     assert!(
         registry
@@ -220,5 +220,21 @@ fn experimental_target_isolated_to_explicit_pilot_scope() {
                 super::ADAPTER_ICED_NATIVE_SMOKE,
             ))
             .is_some()
+    );
+    let visual = registry
+        .evidence_adapter(&super::EvidenceAdapterId::new(super::ADAPTER_ICED_VISUAL))
+        .expect("the Iced visual adapter is registered");
+    assert_eq!(visual.role, super::EvidenceRole::VisualSnapshot);
+    assert_eq!(visual.lifecycle, super::RendererLifecycle::Experimental);
+    assert_eq!(visual.target.as_str(), super::TARGET_ICED_NATIVE);
+    let maintained_visual =
+        super::built_in_renderer_scope(super::BuiltInRendererScope::SnapshotVisualAdapters);
+    assert!(
+        maintained_visual.members.iter().all(|member| !matches!(
+            member,
+            super::RendererSubject::EvidenceAdapter(id)
+                if id.as_str() == super::ADAPTER_ICED_VISUAL
+        )),
+        "an experimental adapter never joins the maintained visual snapshot scope"
     );
 }
