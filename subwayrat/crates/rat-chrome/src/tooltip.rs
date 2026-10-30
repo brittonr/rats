@@ -160,10 +160,15 @@ pub fn compute_tooltip_layout(viewport: Rect, tooltip: &Tooltip) -> TooltipLayou
         return TooltipLayout::default();
     }
 
-    let lines = wrap_tooltip_content(
-        &tooltip.content,
-        tooltip.max_width.max(MIN_TOOLTIP_CONTENT_WIDTH),
-    );
+    let border_size = tooltip_border_size(tooltip.border);
+    let available_content_width = viewport.width.saturating_sub(border_size);
+    let max_content_width = tooltip.max_width.max(MIN_TOOLTIP_CONTENT_WIDTH);
+    let wrap_width = if available_content_width == 0 {
+        max_content_width
+    } else {
+        max_content_width.min(available_content_width)
+    };
+    let lines = wrap_tooltip_content(&tooltip.content, wrap_width);
     let content_width = lines
         .iter()
         .map(|line| terminal_text::text_width(line))
@@ -172,7 +177,6 @@ pub fn compute_tooltip_layout(viewport: Rect, tooltip: &Tooltip) -> TooltipLayou
         .max(MIN_TOOLTIP_CONTENT_WIDTH)
         .min(viewport.width);
     let content_height = usize_to_u16(lines.len()).max(1).min(viewport.height);
-    let border_size = tooltip_border_size(tooltip.border);
     let outer_width = content_width
         .saturating_add(border_size)
         .min(viewport.width);
@@ -347,6 +351,52 @@ mod tests {
         assert_eq!(layout.lines, vec!["abc".to_string(), "def".to_string()]);
         assert_eq!(layout.lines.len(), EXPECTED_WRAP_LINES);
         assert_eq!(layout.outer.width, WRAP_WIDTH);
+    }
+
+    #[test]
+    fn narrow_viewport_rewraps_instead_of_truncating_content() {
+        for (border, viewport_width) in [(TooltipBorder::Plain, 6), (TooltipBorder::None, 4)] {
+            let tooltip = Tooltip::new("abcdef")
+                .with_border(border)
+                .with_max_width(DEFAULT_TOOLTIP_MAX_WIDTH);
+            let mut terminal = Terminal::new(TestBackend::new(viewport_width, 10)).unwrap();
+            let mut rendered = None;
+            terminal
+                .draw(|frame| {
+                    rendered = Some(render_tooltip(
+                        frame,
+                        frame.area(),
+                        &tooltip,
+                        &TooltipStyle::default(),
+                    ));
+                })
+                .unwrap();
+            let layout = rendered.unwrap();
+            assert_eq!(layout.inner.width, 4);
+            assert_eq!(layout.lines, vec!["abcd".to_string(), "ef".to_string()]);
+            let buffer = terminal.backend().buffer();
+            assert_eq!(
+                buffer
+                    .cell((layout.inner.x, layout.inner.y))
+                    .unwrap()
+                    .symbol(),
+                "a"
+            );
+            assert_eq!(
+                buffer
+                    .cell((layout.inner.x, layout.inner.y + 1))
+                    .unwrap()
+                    .symbol(),
+                "e"
+            );
+            assert_eq!(
+                buffer
+                    .cell((layout.inner.x + 1, layout.inner.y + 1))
+                    .unwrap()
+                    .symbol(),
+                "f"
+            );
+        }
     }
 
     #[test]
