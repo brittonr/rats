@@ -2,6 +2,8 @@
 //!
 //! Renders a row of tab labels with active/inactive styling.
 //! Supports optional count badges like "Tracks (42)".
+//! If tabs are removed, the effective active index clamps to the last
+//! remaining tab; navigation resumes from that tab.
 
 mod animation_runtime;
 mod behavior;
@@ -48,32 +50,32 @@ impl TabBarModel {
 
     /// Advance to the next tab, wrapping around.
     pub fn select_next(&mut self) {
-        if !self.tabs.is_empty() {
-            self.active = (self.active + 1) % self.tabs.len();
-        }
+        let len = self.tabs.len();
+        let next = self.active_index() + 1;
+        self.active = if len == 0 || next == len { 0 } else { next };
     }
 
     /// Move to the previous tab, wrapping around.
     pub fn select_prev(&mut self) {
-        if !self.tabs.is_empty() {
-            self.active = if self.active == 0 {
-                self.tabs.len() - 1
-            } else {
-                self.active - 1
-            };
-        }
+        let current = self.active_index();
+        self.active = if self.tabs.is_empty() {
+            0
+        } else if current == 0 {
+            self.tabs.len() - 1
+        } else {
+            current - 1
+        };
     }
 
+    /// Effective active index after direct changes to the public tab list; 0 when empty.
     pub fn active_index(&self) -> usize {
-        self.active
+        self.active.min(self.tabs.len().saturating_sub(1))
     }
 
     pub fn active_label(&self) -> &str {
-        if self.tabs.is_empty() {
-            ""
-        } else {
-            &self.tabs[self.active].label
-        }
+        self.tabs
+            .get(self.active_index())
+            .map_or("", |tab| tab.label.as_str())
     }
 
     /// Update the count badge for a specific tab.
@@ -132,9 +134,7 @@ impl TabBar {
 
     /// Set the active tab index (clamped to valid range).
     pub fn with_active(mut self, idx: usize) -> Self {
-        if !self.model.tabs.is_empty() {
-            self.model.active = idx.min(self.model.tabs.len() - 1);
-        }
+        self.model.active = idx.min(self.model.tabs.len().saturating_sub(1));
         self
     }
 
@@ -196,13 +196,14 @@ impl TabBar {
     fn build_line(&self) -> Line<'_> {
         let sep_style = Style::default().fg(Color::DarkGray);
         let mut spans: Vec<Span<'_>> = Vec::new();
+        let active = self.model.active_index();
 
         for (i, tab) in self.model.tabs.iter().enumerate() {
             if i > 0 {
                 spans.push(Span::styled(self.separator.as_str(), sep_style));
             }
 
-            let style = if i == self.model.active {
+            let style = if i == active {
                 self.active_style
             } else {
                 self.inactive_style
@@ -232,6 +233,8 @@ impl TabBar {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
 
     #[test]
     fn new_sets_defaults() {
@@ -336,5 +339,44 @@ mod tests {
         // First span is "A" (inactive), then separator, then "B" (active)
         assert_eq!(line.spans[0].style, bar.inactive_style);
         assert_eq!(line.spans[2].style, bar.active_style);
+    }
+
+    #[test]
+    fn removing_active_tab_keeps_last_valid_tab_selected_and_painted() {
+        let mut bar = TabBar::new(vec!["A", "B", "C"]).with_active(2);
+        bar.model.tabs.pop();
+
+        assert_eq!(bar.active_index(), 1);
+        assert_eq!(bar.active_label(), "B");
+        let mut terminal = Terminal::new(TestBackend::new(20, 1)).unwrap();
+        terminal
+            .draw(|frame| bar.render(frame, frame.area(), None))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let b = (0..buffer.area.width)
+            .map(|x| &buffer[(x, 0)])
+            .find(|cell| cell.symbol() == "B")
+            .unwrap();
+        assert!(b.modifier.contains(Modifier::BOLD));
+
+        bar.select_next();
+        assert_eq!(bar.active_label(), "A");
+        bar.select_prev();
+        assert_eq!(bar.active_label(), "B");
+
+        bar.model.tabs.clear();
+        assert_eq!(bar.active_index(), 0);
+        assert_eq!(bar.active_label(), "");
+    }
+
+    #[test]
+    fn out_of_range_public_active_index_reconciles_before_navigation() {
+        let mut bar = TabBar::new(vec!["A", "B"]);
+        bar.model.active = usize::MAX;
+        assert_eq!(bar.active_index(), 1);
+        assert_eq!(bar.active_label(), "B");
+        bar.select_next();
+        assert_eq!(bar.active_index(), 0);
+        assert_eq!(bar.active_label(), "A");
     }
 }
