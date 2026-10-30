@@ -115,52 +115,94 @@ fn invalid_browser_index_reports_deterministic_diagnostics() {
 }
 
 #[test]
-fn experimental_browser_target_requires_an_explicit_scope() {
-    let registry = crate::targeting_core::built_in_renderer_registry();
+fn an_experimental_browser_target_requires_an_explicit_scope() {
+    let registry = crate::targeting_core::built_in_renderer_registry()
+        .with_family(crate::targeting_core::RendererFamilyDescriptor::new(
+            "probe",
+            "Probe",
+            crate::targeting_core::RendererLifecycle::Experimental,
+        ))
+        .with_target(crate::targeting_core::RendererTargetDescriptor::new(
+            "probe-browser",
+            "probe",
+            "Probe browser",
+            crate::targeting_core::RendererLifecycle::Experimental,
+        ));
     let entry = BrowserShowcaseEntry::new(
-        "iced.browser.pilot",
-        "Iced browser pilot",
-        "iced-native",
-        "iced-pilot",
-        "experimental/iced-pilot",
+        "probe.browser",
+        "Probe browser",
+        "probe-browser",
+        "probe",
+        "experimental/probe",
     )
-    .with_commands("run iced pilot", "build iced pilot")
-    .with_validation_profile("iced-pilot")
+    .with_commands("run probe", "build probe")
+    .with_validation_profile("probe")
     .with_supported_fixture_ids(&[FIXTURE_DIALOG_BASIC])
     .with_evidence_links(&[DOC_WORKSPACE_VALIDATION]);
-    let default =
-        validate_browser_showcase_index(&[entry.clone()], &super::super::built_in_fixtures());
+    let default_scope = crate::targeting_core::built_in_renderer_scope(
+        crate::targeting_core::BuiltInRendererScope::BrowserTargets,
+    );
+    let default = validate_browser_showcase_index_with_policy(
+        &[entry.clone()],
+        &super::super::built_in_fixtures(),
+        &registry,
+        &default_scope,
+    );
     assert!(
         default
             .iter()
             .any(|issue| issue.code == BrowserShowcaseIssueCode::InvalidRendererTarget)
     );
 
-    let pilot = crate::targeting_core::RendererRequirementScope::new(
-        "browser.pilot",
+    let experimental = crate::targeting_core::RendererRequirementScope::new(
+        "browser.probe",
         crate::targeting_core::RendererSubjectKind::Target,
         crate::targeting_core::RendererScopeCompletion::Experimental,
     )
     .with_member(crate::targeting_core::RendererSubject::Target(
-        crate::targeting_core::RendererTargetId::new("iced-native"),
+        crate::targeting_core::RendererTargetId::new("probe-browser"),
     ));
     let scoped = validate_browser_showcase_index_with_policy(
         &[entry],
         &super::super::built_in_fixtures(),
         &registry,
-        &pilot,
+        &experimental,
     );
     assert!(scoped.is_empty(), "issues: {scoped:?}");
     let missing = validate_browser_showcase_index_with_policy(
         &[],
         &super::super::built_in_fixtures(),
         &registry,
-        &pilot,
+        &experimental,
     );
     assert!(missing.iter().any(|issue| {
         issue.code == BrowserShowcaseIssueCode::InvalidRendererTarget
-            && issue.message.contains("iced-native")
+            && issue.message.contains("probe-browser")
     }));
+}
+
+#[test]
+fn a_maintained_native_target_is_not_a_browser_target() {
+    let entry = BrowserShowcaseEntry::new(
+        "iced.native",
+        "Iced native",
+        crate::targeting_core::TARGET_ICED_NATIVE,
+        "iced",
+        "iced/crates/iced-showcase",
+    )
+    .with_commands("run iced", "build iced")
+    .with_validation_profile("iced")
+    .with_supported_fixture_ids(&[FIXTURE_DIALOG_BASIC])
+    .with_evidence_links(&[DOC_WORKSPACE_VALIDATION]);
+
+    let issues = validate_browser_showcase_index(&[entry], &super::super::built_in_fixtures());
+
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == BrowserShowcaseIssueCode::InvalidRendererTarget),
+        "Iced is maintained but is not in the browser scope: {issues:?}"
+    );
 }
 
 #[test]

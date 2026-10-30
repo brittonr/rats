@@ -2,7 +2,7 @@
 pub const FAMILY_SUBWAYRAT: &str = "subwayrat";
 /// Built-in Meteorite family identity.
 pub const FAMILY_METEORITE: &str = "meteorite";
-/// Experimental Iced pilot family identity.
+/// Maintained Iced native family identity.
 pub const FAMILY_ICED: &str = "iced";
 /// Maintained Subwayrat terminal target.
 pub const TARGET_SUBWAYRAT_TERMINAL: &str = "subwayrat-terminal";
@@ -14,21 +14,21 @@ pub const TARGET_METEORITE_DOM: &str = "meteorite-dom";
 pub const TARGET_METEORITE_EMBEDDED_RATZILLA: &str = "meteorite-embedded-ratzilla";
 /// Explicit native-DOM column used by embedding parity.
 pub const TARGET_METEORITE_NATIVE_DOM: &str = "meteorite-native-dom";
-/// Experimental Iced native pilot target.
+/// Maintained Iced native target.
 pub const TARGET_ICED_NATIVE: &str = "iced-native";
 /// Built-in Subwayrat Typst visual evidence adapter.
 pub const ADAPTER_SUBWAYRAT_TYPST: &str = "subwayrat-typst";
 /// Built-in Meteorite DOM visual evidence adapter.
 pub const ADAPTER_METEORITE_DOM: &str = "meteorite-dom";
-/// Experimental Iced compile evidence adapter.
+/// Iced compile evidence adapter.
 pub const ADAPTER_ICED_COMPILE: &str = "iced-compile";
-/// Experimental Iced pure replay evidence adapter.
+/// Iced pure replay evidence adapter.
 pub const ADAPTER_ICED_REPLAY: &str = "iced-replay";
-/// Experimental Iced semantic projection evidence adapter.
+/// Iced semantic projection evidence adapter.
 pub const ADAPTER_ICED_SEMANTIC: &str = "iced-semantic";
-/// Experimental Iced native render-smoke evidence adapter.
+/// Iced native render-smoke evidence adapter.
 pub const ADAPTER_ICED_NATIVE_SMOKE: &str = "iced-native-smoke";
-/// Experimental Iced software-rendered visual snapshot evidence adapter.
+/// Iced software-rendered visual snapshot evidence adapter.
 pub const ADAPTER_ICED_VISUAL: &str = "iced-visual";
 
 /// Named built-in renderer scopes.
@@ -46,10 +46,10 @@ pub enum BuiltInRendererScope {
     BrowserTargets,
     /// Meteorite-hosted Ratzilla concrete targets.
     EmbeddedRatzillaTargets,
-    /// Experimental Iced native target.
-    IcedPilotTarget,
-    /// Experimental Iced compile, replay, semantic, native-smoke, and visual adapters.
-    IcedPilotEvidenceAdapters,
+    /// Maintained Iced native target.
+    IcedTarget,
+    /// Maintained Iced compile, replay, semantic, native-smoke, and visual adapters.
+    IcedEvidenceAdapters,
 }
 
 /// Builds the deterministic maintained renderer registry.
@@ -69,7 +69,7 @@ pub fn built_in_renderer_registry() -> super::RendererRegistry {
         .with_family(super::RendererFamilyDescriptor::new(
             FAMILY_ICED,
             "Iced",
-            super::RendererLifecycle::Experimental,
+            super::RendererLifecycle::Maintained,
         ))
         .with_target(super::RendererTargetDescriptor::new(
             TARGET_SUBWAYRAT_TERMINAL,
@@ -104,8 +104,8 @@ pub fn built_in_renderer_registry() -> super::RendererRegistry {
         .with_target(super::RendererTargetDescriptor::new(
             TARGET_ICED_NATIVE,
             FAMILY_ICED,
-            "Iced native pilot",
-            super::RendererLifecycle::Experimental,
+            "Iced native",
+            super::RendererLifecycle::Maintained,
         ))
         .with_evidence_adapter(super::EvidenceAdapterDescriptor::new(
             ADAPTER_SUBWAYRAT_TYPST,
@@ -126,35 +126,35 @@ pub fn built_in_renderer_registry() -> super::RendererRegistry {
             TARGET_ICED_NATIVE,
             super::EvidenceRole::Compile,
             "Iced package compile receipt",
-            super::RendererLifecycle::Experimental,
+            super::RendererLifecycle::Maintained,
         ))
         .with_evidence_adapter(super::EvidenceAdapterDescriptor::new(
             ADAPTER_ICED_REPLAY,
             TARGET_ICED_NATIVE,
             super::EvidenceRole::PureReplay,
             "Iced pure replay receipt",
-            super::RendererLifecycle::Experimental,
+            super::RendererLifecycle::Maintained,
         ))
         .with_evidence_adapter(super::EvidenceAdapterDescriptor::new(
             ADAPTER_ICED_SEMANTIC,
             TARGET_ICED_NATIVE,
             super::EvidenceRole::SemanticProjection,
             "Iced semantic projection",
-            super::RendererLifecycle::Experimental,
+            super::RendererLifecycle::Maintained,
         ))
         .with_evidence_adapter(super::EvidenceAdapterDescriptor::new(
             ADAPTER_ICED_NATIVE_SMOKE,
             TARGET_ICED_NATIVE,
             super::EvidenceRole::NativeRenderSmoke,
             "Iced native render smoke",
-            super::RendererLifecycle::Experimental,
+            super::RendererLifecycle::Maintained,
         ))
         .with_evidence_adapter(super::EvidenceAdapterDescriptor::new(
             ADAPTER_ICED_VISUAL,
             TARGET_ICED_NATIVE,
             super::EvidenceRole::VisualSnapshot,
             "Iced software-rendered snapshot",
-            super::RendererLifecycle::Experimental,
+            super::RendererLifecycle::Maintained,
         ))
 }
 
@@ -168,8 +168,8 @@ pub fn built_in_renderer_scope(scope: BuiltInRendererScope) -> super::RendererRe
         BuiltInRendererScope::FullMouseTargets => full_mouse_scope(),
         BuiltInRendererScope::BrowserTargets => browser_scope(),
         BuiltInRendererScope::EmbeddedRatzillaTargets => embedded_scope(),
-        BuiltInRendererScope::IcedPilotTarget => iced_target_scope(),
-        BuiltInRendererScope::IcedPilotEvidenceAdapters => iced_adapter_scope(),
+        BuiltInRendererScope::IcedTarget => iced_target_scope(),
+        BuiltInRendererScope::IcedEvidenceAdapters => iced_adapter_scope(),
     }
 }
 
@@ -185,6 +185,9 @@ fn family_scope(id: &'static str) -> super::RendererRequirementScope {
     .with_member(super::RendererSubject::Family(
         super::RendererFamilyId::new(FAMILY_METEORITE),
     ))
+    .with_member(super::RendererSubject::Family(
+        super::RendererFamilyId::new(FAMILY_ICED),
+    ))
 }
 
 fn adapter_scope() -> super::RendererRequirementScope {
@@ -198,6 +201,9 @@ fn adapter_scope() -> super::RendererRequirementScope {
     ))
     .with_member(super::RendererSubject::EvidenceAdapter(
         super::EvidenceAdapterId::new(ADAPTER_METEORITE_DOM),
+    ))
+    .with_member(super::RendererSubject::EvidenceAdapter(
+        super::EvidenceAdapterId::new(ADAPTER_ICED_VISUAL),
     ))
 }
 
@@ -233,9 +239,9 @@ fn embedded_scope() -> super::RendererRequirementScope {
 
 fn iced_target_scope() -> super::RendererRequirementScope {
     super::RendererRequirementScope::new(
-        "iced-pilot.target",
+        "iced.target",
         super::RendererSubjectKind::Target,
-        super::RendererScopeCompletion::Experimental,
+        super::RendererScopeCompletion::Maintained,
     )
     .with_member(super::RendererSubject::Target(
         super::RendererTargetId::new(TARGET_ICED_NATIVE),
@@ -244,9 +250,9 @@ fn iced_target_scope() -> super::RendererRequirementScope {
 
 fn iced_adapter_scope() -> super::RendererRequirementScope {
     let mut scope = super::RendererRequirementScope::new(
-        "iced-pilot.evidence",
+        "iced.evidence",
         super::RendererSubjectKind::EvidenceAdapter,
-        super::RendererScopeCompletion::Experimental,
+        super::RendererScopeCompletion::Maintained,
     );
     scope.members = [
         ADAPTER_ICED_COMPILE,

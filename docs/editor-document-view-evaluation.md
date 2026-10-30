@@ -4,7 +4,7 @@
 
 **Defer a shared Ratcore document/view contract and localize any immediate editor work in Subwayrat.** No public document, view, position, range, decoration, edit, transaction, or history API is added.
 
-The maintained consumer gate is not met. `rat-editor` is a terminal prompt editor; `rat-outline` embeds it but adds terminal-specific heading/fold behavior rather than independently consuming the same renderer-neutral contract. The terminal IDE kit has only a buffer-adapter capability/summary seam. Meteorite has no maintained editor component, and Iced is experimental with no editor consumer. Tile is an externally authoritative downstream application, not a second Rats consumer.
+The maintained consumer gate is not met. `rat-editor` is a terminal prompt editor; `rat-outline` embeds it but adds terminal-specific heading/fold behavior rather than independently consuming the same renderer-neutral contract. The terminal IDE kit has only a buffer-adapter capability/summary seam. Meteorite has no maintained editor component, and Iced has no editor consumer. Tile is an externally authoritative downstream application, not a second Rats consumer.
 
 Revisit only through a separate Cairn when two maintained semantic consumers and a named application integration need the same pure contract, at least 100 equivalent maintained lines would be removed, identity/authority evidence exists, and a canonical position plus conversion/stale policy is chosen. Until then, Unicode cursor/range or outline improvements belong to focused `rat-editor`/`rat-outline` work.
 

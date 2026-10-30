@@ -68,7 +68,7 @@ The private fixture clones one ordinary behavior receipt, derives inspection, an
 - Tabs facts can be composed from the accepted headless projection and semantics in Subwayrat and Meteorite, but there is no mounted inspector or physical-focus evidence.
 - Workspace/action facts can be composed from contextual route probes and binding introspection in both maintained stacks, but route explanation must remain non-authorizing.
 - The overlap is header-level rather than meaningful family payload/validation duplication.
-- Iced is experimental and cannot satisfy the maintained gate.
+- Iced is maintained but has no component-inspection adapter, and its evidence stays separate from the Subwayrat and Meteorite feasibility evidence the gate requires.
 - Existing semantic/replay bytes are not rendered inspector or runtime UX evidence.
 
 Any current debug presentation belongs in its renderer/showcase and should call existing authoritative APIs rather than reconstructing decisions.

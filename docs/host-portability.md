@@ -46,7 +46,7 @@ The matrix defines 30 required evidence grades across 15 maintained profile/targ
 | `meteorite-showcase-web` | production `met-showcase` application shell | exact WASM compile + real Dioxus bundle + mounted exact-Chromium accepted-state interactions |
 | `experimental`, `evidence-only` | inventory-derived excluded packages | visible as experimental/irrelevant and never accepted for maintained cells |
 
-Checked normalized receipts currently support 9 of 15 exact cells: the three profiles on `x86_64-unknown-linux-gnu`, plus `pure-core`, `reusable-subwayrat`, `meteorite-components-wasm`, `ratzilla-web`, `meteorite-web`, and `meteorite-showcase-web` on `wasm32-unknown-unknown` with browser harness runners recorded separately as `x86_64-unknown-linux-gnu`. The six Windows/macOS cells remain `missing`: no Linux compile, browser receipt, test backend, semantic receipt, screenshot, or experimental Iced evidence substitutes for matching Windows/macOS execution.
+Checked normalized receipts currently support 9 of 15 exact cells: the three profiles on `x86_64-unknown-linux-gnu`, plus `pure-core`, `reusable-subwayrat`, `meteorite-components-wasm`, `ratzilla-web`, `meteorite-web`, and `meteorite-showcase-web` on `wasm32-unknown-unknown` with browser harness runners recorded separately as `x86_64-unknown-linux-gnu`. The six Windows/macOS cells remain `missing`: no Linux compile, browser receipt, test backend, semantic receipt, screenshot, or Linux Iced evidence substitutes for matching Windows/macOS execution.
 
 The separate `browser-delivery` profile records exact Chromium and Firefox release-bundle cells, paths, headers, budgets, and scenarios in `docs/browser-delivery-evidence.md`. It does not promote or replace a host-portability profile/cell, and neither browser engine can satisfy the other's receipt.
 
@@ -89,7 +89,7 @@ Mixed-package rows are not flattened:
 - `rat-inline` is explicitly a native backend adapter rather than a reusable-default package;
 - `rat-nodegraph` production remains reusable and its Crossterm dependency/event loop is example-only;
 - `met-hooks` browser storage is an exact WASM adapter with an explicit native `Unsupported` outcome;
-- `rat-ratzilla`, `rat-showcase`, `met-showcase`, browser accessibility, and experimental Iced shell/evidence slices retain distinct roles.
+- `rat-ratzilla`, `rat-showcase`, `met-showcase`, browser accessibility, and Iced shell/evidence slices retain distinct roles.
 
 The package checker compares generated base rows against live Cargo metadata, including package path and default feature names. Added, removed, renamed, or feature-changed packages fail closed.
 

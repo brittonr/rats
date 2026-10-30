@@ -15,8 +15,8 @@ fn built_in_registry_and_named_scopes_are_valid_and_ordered() {
         super::BuiltInRendererScope::FullMouseTargets,
         super::BuiltInRendererScope::BrowserTargets,
         super::BuiltInRendererScope::EmbeddedRatzillaTargets,
-        super::BuiltInRendererScope::IcedPilotTarget,
-        super::BuiltInRendererScope::IcedPilotEvidenceAdapters,
+        super::BuiltInRendererScope::IcedTarget,
+        super::BuiltInRendererScope::IcedEvidenceAdapters,
     ] {
         let scope = super::built_in_renderer_scope(scope_name);
         assert!(super::validate_renderer_scope(&registry, &scope).is_valid());
@@ -25,6 +25,8 @@ fn built_in_registry_and_named_scopes_are_valid_and_ordered() {
         super::built_in_renderer_scope(super::BuiltInRendererScope::GeneralParityFamilies);
     assert_eq!(general.members[0].as_str(), super::FAMILY_SUBWAYRAT);
     assert_eq!(general.members[1].as_str(), super::FAMILY_METEORITE);
+    assert_eq!(general.members[2].as_str(), super::FAMILY_ICED);
+    assert_eq!(general.members.len(), 3);
     let embedded =
         super::built_in_renderer_scope(super::BuiltInRendererScope::EmbeddedRatzillaTargets);
     assert_eq!(embedded.members.len(), 4);
@@ -167,7 +169,12 @@ fn malformed_scope_rejects_empty_duplicate_unknown_wrong_kind_and_retired_member
 
 #[test]
 fn scoped_cells_reject_missing_duplicate_out_of_scope_and_incomplete_evidence() {
-    let registry = super::built_in_renderer_registry();
+    let registry =
+        super::built_in_renderer_registry().with_family(super::RendererFamilyDescriptor::new(
+            "probe",
+            "Probe",
+            super::RendererLifecycle::Maintained,
+        ));
     let scope = super::built_in_renderer_scope(super::BuiltInRendererScope::GeneralParityFamilies);
     let subwayrat =
         super::RendererSubject::Family(super::RendererFamilyId::new(super::FAMILY_SUBWAYRAT));
@@ -175,7 +182,7 @@ fn scoped_cells_reject_missing_duplicate_out_of_scope_and_incomplete_evidence() 
         super::ScopedRendererCell::new(subwayrat.clone(), super::RendererCellStatus::Complete),
         super::ScopedRendererCell::new(subwayrat, super::RendererCellStatus::Unsupported),
         super::ScopedRendererCell::new(
-            super::RendererSubject::Family(super::RendererFamilyId::new("iced")),
+            super::RendererSubject::Family(super::RendererFamilyId::new("probe")),
             super::RendererCellStatus::Missing,
         ),
     ];
@@ -191,18 +198,175 @@ fn scoped_cells_reject_missing_duplicate_out_of_scope_and_incomplete_evidence() 
 }
 
 #[test]
-fn experimental_target_isolated_to_explicit_pilot_scope() {
+fn iced_is_maintained_and_named_by_the_maintained_scopes_in_order() {
     let registry = super::built_in_renderer_registry();
-    let member =
-        super::RendererSubject::Target(super::RendererTargetId::new(super::TARGET_ICED_NATIVE));
-    let pilot = super::built_in_renderer_scope(super::BuiltInRendererScope::IcedPilotTarget);
+    let family = registry
+        .family(&super::RendererFamilyId::new(super::FAMILY_ICED))
+        .expect("the Iced family is registered");
+    assert_eq!(family.lifecycle, super::RendererLifecycle::Maintained);
+    let target = registry
+        .target(&super::RendererTargetId::new(super::TARGET_ICED_NATIVE))
+        .expect("the Iced target is registered");
+    assert_eq!(target.lifecycle, super::RendererLifecycle::Maintained);
+    assert_eq!(target.family.as_str(), super::FAMILY_ICED);
+
+    let adapters = [
+        (super::ADAPTER_ICED_COMPILE, super::EvidenceRole::Compile),
+        (super::ADAPTER_ICED_REPLAY, super::EvidenceRole::PureReplay),
+        (
+            super::ADAPTER_ICED_SEMANTIC,
+            super::EvidenceRole::SemanticProjection,
+        ),
+        (
+            super::ADAPTER_ICED_NATIVE_SMOKE,
+            super::EvidenceRole::NativeRenderSmoke,
+        ),
+        (
+            super::ADAPTER_ICED_VISUAL,
+            super::EvidenceRole::VisualSnapshot,
+        ),
+    ];
+    for (id, role) in adapters {
+        let adapter = registry
+            .evidence_adapter(&super::EvidenceAdapterId::new(id))
+            .unwrap_or_else(|| panic!("{id} is registered"));
+        assert_eq!(
+            adapter.lifecycle,
+            super::RendererLifecycle::Maintained,
+            "{id}"
+        );
+        assert_eq!(adapter.role, role, "{id} keeps its own role");
+        assert_eq!(adapter.target.as_str(), super::TARGET_ICED_NATIVE, "{id}");
+    }
+
+    let target_scope = super::built_in_renderer_scope(super::BuiltInRendererScope::IcedTarget);
+    assert_eq!(target_scope.id, "iced.target");
+    assert_eq!(
+        target_scope.completion,
+        super::RendererScopeCompletion::Maintained
+    );
+    assert_eq!(
+        target_scope
+            .members
+            .iter()
+            .map(super::RendererSubject::as_str)
+            .collect::<Vec<_>>(),
+        [super::TARGET_ICED_NATIVE]
+    );
+    let evidence_scope =
+        super::built_in_renderer_scope(super::BuiltInRendererScope::IcedEvidenceAdapters);
+    assert_eq!(evidence_scope.id, "iced.evidence");
+    assert_eq!(
+        evidence_scope.completion,
+        super::RendererScopeCompletion::Maintained
+    );
+    assert_eq!(
+        evidence_scope
+            .members
+            .iter()
+            .map(super::RendererSubject::as_str)
+            .collect::<Vec<_>>(),
+        adapters.map(|(id, _)| id)
+    );
+
+    for (name, scope) in [
+        (
+            "renderer-parity.default",
+            super::BuiltInRendererScope::GeneralParityFamilies,
+        ),
+        (
+            "showcase-fixtures.default",
+            super::BuiltInRendererScope::FixtureParityFamilies,
+        ),
+    ] {
+        let scope = super::built_in_renderer_scope(scope);
+        assert_eq!(scope.id, name);
+        assert_eq!(
+            scope
+                .members
+                .iter()
+                .map(super::RendererSubject::as_str)
+                .collect::<Vec<_>>(),
+            [
+                super::FAMILY_SUBWAYRAT,
+                super::FAMILY_METEORITE,
+                super::FAMILY_ICED
+            ],
+            "{name} requires Iced after the two existing families"
+        );
+    }
+}
+
+#[test]
+fn only_the_iced_visual_adapter_joins_the_visual_snapshot_scope() {
+    let visual =
+        super::built_in_renderer_scope(super::BuiltInRendererScope::SnapshotVisualAdapters);
+    assert_eq!(visual.id, "snapshot-docs.visual");
+    assert_eq!(
+        visual
+            .members
+            .iter()
+            .map(super::RendererSubject::as_str)
+            .collect::<Vec<_>>(),
+        [
+            super::ADAPTER_SUBWAYRAT_TYPST,
+            super::ADAPTER_METEORITE_DOM,
+            super::ADAPTER_ICED_VISUAL
+        ]
+    );
+    for other in [
+        super::ADAPTER_ICED_COMPILE,
+        super::ADAPTER_ICED_REPLAY,
+        super::ADAPTER_ICED_SEMANTIC,
+        super::ADAPTER_ICED_NATIVE_SMOKE,
+    ] {
+        assert!(
+            visual.members.iter().all(|member| member.as_str() != other),
+            "{other} cannot satisfy the visual role"
+        );
+    }
+}
+
+/// A registry with one experimental family, target, and visual adapter next to the built-ins.
+fn registry_with_experimental_probe() -> super::RendererRegistry {
+    super::built_in_renderer_registry()
+        .with_family(super::RendererFamilyDescriptor::new(
+            "probe",
+            "Probe",
+            super::RendererLifecycle::Experimental,
+        ))
+        .with_target(super::RendererTargetDescriptor::new(
+            "probe-native",
+            "probe",
+            "Probe native",
+            super::RendererLifecycle::Experimental,
+        ))
+        .with_evidence_adapter(super::EvidenceAdapterDescriptor::new(
+            "probe-visual",
+            "probe-native",
+            super::EvidenceRole::VisualSnapshot,
+            "Probe snapshot",
+            super::RendererLifecycle::Experimental,
+        ))
+}
+
+#[test]
+fn an_experimental_target_stays_isolated_to_an_explicit_experimental_scope() {
+    let registry = registry_with_experimental_probe();
+    let member = || super::RendererSubject::Target(super::RendererTargetId::new("probe-native"));
+    let experimental = super::RendererRequirementScope::new(
+        "probe.target",
+        super::RendererSubjectKind::Target,
+        super::RendererScopeCompletion::Experimental,
+    )
+    .with_member(member());
     let maintained = super::RendererRequirementScope::new(
         "global.invalid",
         super::RendererSubjectKind::Target,
         super::RendererScopeCompletion::Maintained,
     )
-    .with_member(member);
-    assert!(super::validate_renderer_scope(&registry, &pilot).is_valid());
+    .with_member(member());
+    assert!(super::validate_renderer_scope(&registry, &experimental).is_valid());
     assert!(
         issue_codes(&super::validate_renderer_scope(&registry, &maintained))
             .contains(&super::RendererPolicyIssueCode::ExperimentalInMaintainedScope)
@@ -210,31 +374,28 @@ fn experimental_target_isolated_to_explicit_pilot_scope() {
     let embedded =
         super::built_in_renderer_scope(super::BuiltInRendererScope::EmbeddedRatzillaTargets);
     assert_eq!(embedded.members.len(), 4);
-    let evidence =
-        super::built_in_renderer_scope(super::BuiltInRendererScope::IcedPilotEvidenceAdapters);
-    assert_eq!(evidence.members.len(), 5);
-    assert!(super::validate_renderer_scope(&registry, &evidence).is_valid());
     assert!(
-        registry
-            .evidence_adapter(&super::EvidenceAdapterId::new(
-                super::ADAPTER_ICED_NATIVE_SMOKE,
-            ))
-            .is_some()
+        embedded
+            .members
+            .iter()
+            .all(|member| member.as_str() != "probe-native"),
+        "registering an experimental target never edits a built-in scope"
     );
-    let visual = registry
-        .evidence_adapter(&super::EvidenceAdapterId::new(super::ADAPTER_ICED_VISUAL))
-        .expect("the Iced visual adapter is registered");
-    assert_eq!(visual.role, super::EvidenceRole::VisualSnapshot);
-    assert_eq!(visual.lifecycle, super::RendererLifecycle::Experimental);
-    assert_eq!(visual.target.as_str(), super::TARGET_ICED_NATIVE);
-    let maintained_visual =
-        super::built_in_renderer_scope(super::BuiltInRendererScope::SnapshotVisualAdapters);
+}
+
+#[test]
+fn an_experimental_adapter_cannot_join_a_maintained_visual_scope() {
+    let registry = registry_with_experimental_probe();
+    let scope = super::RendererRequirementScope::new(
+        "snapshot-docs.invalid",
+        super::RendererSubjectKind::EvidenceAdapter,
+        super::RendererScopeCompletion::Maintained,
+    )
+    .with_member(super::RendererSubject::EvidenceAdapter(
+        super::EvidenceAdapterId::new("probe-visual"),
+    ));
     assert!(
-        maintained_visual.members.iter().all(|member| !matches!(
-            member,
-            super::RendererSubject::EvidenceAdapter(id)
-                if id.as_str() == super::ADAPTER_ICED_VISUAL
-        )),
-        "an experimental adapter never joins the maintained visual snapshot scope"
+        issue_codes(&super::validate_renderer_scope(&registry, &scope))
+            .contains(&super::RendererPolicyIssueCode::ExperimentalInMaintainedScope)
     );
 }

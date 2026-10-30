@@ -20,7 +20,7 @@ input.subwayrat.terminal	rat-showcase	subwayrat/crates/rat-showcase/src/terminal
 input.ratzilla.browser	ratcore	ratcore/src/subwayrat_web/events/normalization.rs	browser-adapter	Ratzilla-facts	Ratcore-LogicalKeystroke	Ratzilla-shell	backend	adapter-owned	repeat-and-composition-rejected
 input.meteorite.dom	met-widgets	meteorite/crates/met-widgets/src/key_sequence.rs	DOM-adapter	Dioxus-DOM-facts	Ratcore-LogicalKeystroke	Meteorite-adapter	backend	adapter-owned	global-shortcut-and-IME-delivery-unclaimed
 input.meteorite.leader	met-leaderkey	meteorite/crates/met-leaderkey/src/overlay.rs	DOM-widget-adapter	Dioxus-Key	MenuInput	Meteorite-widget-adapter	backend	adapter-owned	feature-specific-not-layered-dispatch
-input.iced.pilot	iced-widgets	iced/crates/iced-widgets/src/input.rs	experimental-adapter	Iced-keyboard-event	Ratcore-LogicalKeystroke	Iced-pilot	backend	experimental	no-maintained-parity-claim
+input.iced.native	iced-widgets	iced/crates/iced-widgets/src/input.rs	native-adapter	Iced-keyboard-event	Ratcore-LogicalKeystroke	Iced-adapter	backend	adapter-owned	repeat-and-composition-rejected-native-evidence-linux-only
 input.showcase.dispatch	rat-showcase	subwayrat/crates/rat-showcase/src/application.rs	application-shell	application-key-view	logical-stroke-plus-shell-view	application-shell	application	conforming	contextual-effects-remain-application-owned
 dep.rat-keymap.ratcore	rat-keymap	subwayrat/crates/rat-keymap/Cargo.toml	manifest	Ratatui-crossterm-feature	Ratcore-only	reusable-component	direct	conforming	-
 dep.rat-tree.logical	rat-tree	subwayrat/crates/rat-tree/Cargo.toml	manifest	transitive-Crossterm-via-keymap	Ratcore-logical-via-keymap	reusable-component	transitive	conforming	Ratatui-rendering-remains

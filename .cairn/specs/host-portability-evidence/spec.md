@@ -4,7 +4,7 @@
 
 Defines exact target/package profiles and direct evidence required before Rats makes bounded native or browser portability claims.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Maintained portability scope names exact targets and package profiles
 

@@ -1,5 +1,6 @@
 package	role	maturity	publication	target	documentation
-iced-showcase	experimental-package	experimental	non-publishable	linux-x86_64	./docs/iced-native-renderer.md
+iced-showcase	application	maintained	non-publishable	linux-x86_64	./docs/iced-native-renderer.md
+iced-widgets	public-library	preview	not-approved	linux-x86_64	./docs/iced-native-renderer.md
 met-accessibility-runtime-fixture	evidence-fixture	evidence-only	non-publishable	browser-wasm	./docs/browser-accessibility-runtime.md
 met-cache	public-library	preview	not-approved	portable	./docs/host-portability.md
 met-command-palette	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md

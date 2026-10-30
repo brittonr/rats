@@ -6,6 +6,8 @@ const OWNER_RATCORE: &str = "ratcore";
 const NEXT_DONE: &str = "maintain parity evidence";
 const NEXT_METEORITE: &str = "build Meteorite adapter";
 const EVIDENCE_DOCS: &str = "docs/showcase-fixture-coverage.md";
+const EVIDENCE_ICED: &str = "iced-showcase fixture coverage";
+const EVIDENCE_ICED_MOTION: &str = "iced-widgets motion mapping";
 const REASON_TERMINAL: &str = "terminal-only chrome primitive";
 const SHARED_FEATURE_ACTIONS: &str = "shared.actions";
 const SHARED_FEATURE_CHROME: &str = "chrome.menu.navigation";
@@ -56,6 +58,10 @@ fn complete_shared_rows_pass_with_evidence() {
             .with_renderer(
                 crate::renderer_parity::Support::new("meteorite", "complete")
                     .with_evidence(EVIDENCE_DOCS),
+            )
+            .with_renderer_cell(
+                crate::renderer_parity::FamilySupport::new("iced", "complete")
+                    .with_evidence(EVIDENCE_ICED),
             ),
     ];
 
@@ -125,6 +131,10 @@ fn animation_rows_accept_logical_parity_with_renderer_specific_evidence() {
     )
     .with_renderer(
         crate::renderer_parity::Support::new("meteorite", "complete").with_evidence(EVIDENCE_CSS),
+    )
+    .with_renderer_cell(
+        crate::renderer_parity::FamilySupport::new("iced", "complete")
+            .with_evidence(EVIDENCE_ICED_MOTION),
     );
 
     let outcome = crate::renderer_parity::validate(&[row]);
@@ -347,6 +357,10 @@ fn missing_label_is_reported() {
             .with_renderer(
                 crate::renderer_parity::Support::new("subwayrat", "complete")
                     .with_evidence(EVIDENCE_DOCS),
+            )
+            .with_renderer_cell(
+                crate::renderer_parity::FamilySupport::new("iced", "complete")
+                    .with_evidence(EVIDENCE_ICED),
             );
 
     let outcome = crate::renderer_parity::validate(&[row]);

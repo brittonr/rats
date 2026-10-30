@@ -13,7 +13,7 @@ r[wasm_library_coverage.inventory]
 | `reusable-subwayrat` | 27 | each package's checked default-feature row (`serde` only where recorded) | `wasm32-unknown-unknown` | direct locked compile only |
 | `meteorite-components-wasm` | 13 | checked defaults plus explicit `meteorite/web`, `met-overlay/web`, and `met-widgets/web` | `wasm32-unknown-unknown` | direct locked compile only |
 
-`rat-inline`, `rat-showcase`, `met-showcase`, browser harnesses, experimental Iced, and evidence-only packages are not library-profile members. Profile validation rejects omitted, duplicate, reordered, role-incompatible, native-scoped, feature-changed, and stale rows. A changed inventory invalidates the package-set hash and matching receipt.
+`rat-inline`, `rat-showcase`, `met-showcase`, browser harnesses, the Iced packages, and evidence-only packages are not library-profile members. Profile validation rejects omitted, duplicate, reordered, role-incompatible, native-scoped, feature-changed, and stale rows. A changed inventory invalidates the package-set hash and matching receipt.
 
 r[wasm_library_coverage.inventory.scenario]
 

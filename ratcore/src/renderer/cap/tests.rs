@@ -82,27 +82,27 @@ fn full_mouse_matrix_reports_missing_renderer_labels() {
 }
 
 #[test]
-fn experimental_native_target_does_not_expand_full_mouse_without_opt_in() {
+fn a_native_target_does_not_expand_full_mouse_without_opt_in() {
     let registry = crate::targeting_core::built_in_renderer_registry();
     let row = complete_row(CAPABILITY_CLICK, EVENT_CLICK, SURFACE_CHROME);
     assert!(validate_full_mouse_support_matrix(&[row.clone()]).is_valid());
 
-    let mut pilot = crate::targeting_core::built_in_renderer_scope(
+    let mut opted_in = crate::targeting_core::built_in_renderer_scope(
         crate::targeting_core::BuiltInRendererScope::FullMouseTargets,
     );
-    pilot.id = crate::targeting_core::RendererScopeId::new("full-mouse.pilot");
-    pilot.completion = crate::targeting_core::RendererScopeCompletion::Experimental;
-    pilot
+    opted_in.id = crate::targeting_core::RendererScopeId::new("full-mouse.iced");
+    opted_in
         .members
         .push(crate::targeting_core::RendererSubject::Target(
             crate::targeting_core::RendererTargetId::new("iced-native"),
         ));
-    let missing = validate_full_mouse_support_matrix_with_policy(&[row.clone()], &registry, &pilot);
+    let missing =
+        validate_full_mouse_support_matrix_with_policy(&[row.clone()], &registry, &opted_in);
     assert_issue(&missing, FullMouseSupportIssueCode::MissingRenderer);
 
     let extra = row.with_renderer(
         FullMouseRendererStatus::new("iced-native", STATUS_UNSUPPORTED)
-            .with_reason("pilot is outside maintained full-mouse scope"),
+            .with_reason("Iced is outside the maintained full-mouse scope"),
     );
     let default_scope = crate::targeting_core::built_in_renderer_scope(
         crate::targeting_core::BuiltInRendererScope::FullMouseTargets,

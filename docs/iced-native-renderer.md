@@ -1,12 +1,12 @@
-# Experimental Iced native renderer pilot
+# Iced native renderer
 
-This document records the bounded `pilot-iced-native-renderer` result. The package is **experimental** and opt-in. It does not add Iced to maintained Subwayrat/Meteorite scopes or establish a stable third component stack.
+Iced is a maintained renderer family (`iced`), target (`iced-native`), and set of five evidence adapters, promoted from the earlier bounded `pilot-iced-native-renderer` result by the Cairn change `promote-iced-first-class`. `iced-widgets` is the stable library and `iced-showcase` is the application shell and evidence harness. Iced is the third required family of the default parity and fixture scopes, and its visual adapter joins the visual snapshot scope. It is not proof of platform support: the promotion record below lists each condition that has no receipt as missing or unsupported, with an owner and a revisit trigger.
 
 ## Dependency and source audit
 
 r[iced_native_renderer.dependency_audit]
 
-| Item | Accepted pilot value |
+| Item | Accepted value |
 | --- | --- |
 | Crate | `iced = 0.14.0`, exact Cargo pin `=0.14.0` |
 | Immutable source | Iced tag identity `3997291f318a8bc06fa522f5579836fb3feb94df`; crates.io release timestamp `2025-12-07T20:51:51.386769Z` |
@@ -23,7 +23,7 @@ r[iced_native_renderer.dependency_audit]
 
 Iced 0.14 requires an explicit renderer, executor, and window backend when default features are disabled. The workspace enables `tiny-skia`, `thread-pool`, and `x11`, plus the dependency-free `advanced` (window-free `UserInterface` and `Headless` access) and `fira-sans` (embedded default-capable font) features. It does not enable Tokio, Smol, WGPU, or Wayland.
 
-The selected graphics and window graph contains one Iced 0.14 family. It uses `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and X11. There is no `wgpu` or `iced_wgpu` node. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, and text dependencies. These dependencies contribute to the defer decision.
+The selected graphics and window graph contains one Iced 0.14 family. It uses `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and X11. There is no `wgpu` or `iced_wgpu` node. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, and text dependencies, and they are part of the accepted dependency cost recorded in the promotion record.
 
 `tools/check-iced-boundaries.sh` checks the exact `=0.14.0` pin and audited feature set, then inverse and package trees. Iced, Iced runtime, Winit, and Softbuffer packages are reachable only from the two Iced packages, `iced-widgets` and `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees. `tools/check-iced-boundaries.sh --self-test` proves the rail rejects a floating requirement, an unaudited feature, a missing feature, restored default features, and an Iced manifest outside the Iced packages.
 
@@ -101,7 +101,7 @@ r[iced_native_renderer.pilot_shell] r[iced_native_renderer.runtime_boundary]
 - `smoke` owns the checked native receipt schema;
 - the binary owns `Element`, widgets, subscriptions, tasks, window settings, native event lifetime, redraw scheduling, and exit.
 
-Ratcore contains no Iced value or executor type. Its only pilot-aware additions are pure experimental family/target/evidence identities, an experimental scope, adaptive capability metadata, and the renderer-neutral `PointerRenderer::Iced` marker.
+Ratcore contains no Iced value or executor type. Its only Iced-aware additions are pure plain-text identities (the `iced` family, the `iced-native` target, and five evidence adapters), their maintained scopes and cells, the embedded bytes of the three shared checked captures, the adaptive capability metadata under the `iced` field, `ActionRendererAdapter::Iced`, `RendererKeyCapabilities::iced()`, the `IcedNative` semantic target, and the renderer-neutral `PointerRenderer::Iced` marker.
 
 Accepted `RunWorkspaceFixture` messages execute the authoritative Ratcore target and return semantic evidence publication plus redraw intents. Unsupported fixture messages preserve the model with deterministic diagnostics. Selecting the current fixture and `NoOp` preserve state, effects, diagnostics, and invalidation. Tests compare all three paths and prove the shell appends effects only after receiving the pure output.
 
@@ -187,33 +187,42 @@ r[iced_native_renderer.native_smoke]
 | Target/platform | Status | Evidence / limitation |
 | --- | --- | --- |
 | Linux `x86_64-unknown-linux-gnu`, X11/Xvfb | complete for bounded native smoke | initial and post-interaction frame receipt; fixed fixtures/version/backend/target |
-| Linux Wayland | unsupported by this pilot build | The `wayland` feature is disabled, and there is no checked Wayland smoke receipt |
+| Linux Wayland | missing | The `wayland` feature is disabled, and there is no checked Wayland smoke receipt; a Wayland cell is separate from the X11 cell |
 | Linux physical desktop/display | untested | Xvfb is a real native window/backend path but not a physical display or screenshot |
 | macOS | unverified | no build/window/runtime receipt |
 | Windows | unverified | no build/window/runtime receipt |
-| Browser/mobile | unsupported by this pilot | separate targets and backend policy required |
+| Browser/mobile | unsupported | separate targets and backend policy required |
 | Native accessibility/platform semantics | unsupported | no AccessKit/platform API or assistive-technology receipt |
 | Pixel/visual snapshot | complete for offscreen software rendering on Linux x86_64 | exact per target; not a native-window screenshot or physical display capture; other targets pending |
 
 A missing display, invalid receipt, runtime-library failure, backend/window initialization failure, timeout, early close, missing initial frame, rejected interaction, or missing post-interaction frame cannot produce a passing receipt. Compile and semantic evidence do not satisfy this role.
 
-## Experimental parity and decision
+## Promotion record
 
 r[renderer_parity_matrix.iced_pilot_rows] r[iced_native_renderer.promotion_gate]
 
-| Capability | Iced status | Evidence role | Diagnostics / gap | Next action |
+**Decision: promote.** This replaces the earlier decision to defer, which rested on a missing owner, an unaccepted dependency budget, one-platform evidence, and the lack of visual and accessibility policy. The owner and the visual and accessibility policy now exist, and the evidence that exists is exact per target. Promotion records the work done. It does not claim a platform or a native accessibility path that has no receipt.
+
+**Owner:** `iced-maintainers`, the owner recorded for both Iced packages in the host-portability inventory. The owner is responsible for the Iced projection of Ratcore semantic snapshots, the Iced keyboard path, the support window, and every revisit trigger below. The renderer registry carries no owner field for any family, so the owner is recorded here and in that inventory.
+
+**Accepted dependency budget:** the exact `iced =0.14.0` pin with the audited feature set, the direct `iced_runtime` and `png` dependencies, and the duplicate transitive generations in the audit above. Any further Iced feature, a floating requirement, or an Iced manifest outside `iced-widgets` and `iced-showcase` fails `tools/check-iced-boundaries.sh`; an upgrade is a focused change as described under the support window.
+
+| Condition | Status | Evidence | Owner | Revisit trigger |
 | --- | --- | --- | --- | --- |
-| Package/native target | complete experimental | compile + native smoke | Linux X11 only | Add platform receipts before maintenance consideration. |
-| Shared themes | complete for bounded presets | pure tests + native smoke | exact font metrics and forced colors remain local/untested | Add platform preference and font evidence if promoted. |
-| Chrome shell | partial | semantic projection + native smoke | one fixture; no dialog/overlay/accessibility commitment | Name an application consumer before broader widgets. |
-| Workspace shell | complete for two logical scripts | pure replay + semantic projection + native smoke interaction | no executor/effect service beyond bounded publication/redraw | Wire only app-owned effects through another Cairn. |
-| Keyboard/text/pointer/window input | partial | adapter tests | no IME, pen, full key catalog, physical multi-window, or platform runtime matrix | Add only events required by a maintained native app. |
-| Visual snapshots | unsupported | none | no approved capture adapter | Review a capture path separately. |
-| Native accessibility | unsupported | none | no platform semantics receipt | Establish an accessibility owner and runtime harness. |
+| Maintained lifecycle | met | registry lifecycles, the `iced.target` and `iced.evidence` scopes, the third family of both default scopes, and the negative cell tests in `docs/renderer-target-policy.md` | `iced-maintainers` | none |
+| Stable library | met | `iced-widgets`: theme, input, semantics, snapshot, and seven component adapters, driven by an external consumer test without the showcase | `iced-maintainers` | none |
+| Fixture commitments | met | `theme.tokens`, `chrome.shell`, `dialog.basic`, and two workspace replay fixtures supported with captures; every other fixture visible as unsupported with a reason and next action | `iced-maintainers` | a maintained consumer names another fixture |
+| Visual evidence | met on `x86_64-unknown-linux-gnu` only | five byte-exact PNG captures bound to target, release, renderer, font, size, and BLAKE3; the three shared captures are in the shared snapshot baseline and parity gate | `iced-maintainers` | another target needs its own captures generated on that target |
+| Native render smoke, Linux X11 | met on Xvfb | checked smoke receipt | `iced-maintainers` | none |
+| Native render smoke, Linux Wayland | missing | no receipt; the `wayland` feature is disabled | `iced-maintainers` | a headless-compositor smoke produces a direct receipt |
+| Native render smoke, Windows x86_64 MSVC | missing | no receipt; Linux evidence never satisfies this path | `iced-maintainers` | a Windows runner produces matching direct receipts |
+| Native render smoke, macOS aarch64 | missing | no receipt; Linux evidence never satisfies this path | `iced-maintainers` | a macOS runner produces matching direct receipts |
+| Accessibility ownership | met for the projection | `iced_widgets::semantics` projects the shared semantic summary with an explicit limitation; valid and invalid snapshots are tested | `iced-maintainers` | none for the projection |
+| Native platform accessibility | unsupported | Iced 0.14.0 exposes no accessibility API, and no assistive-technology receipt exists | `iced-maintainers` | an Iced release exposes an accessibility API, adopted by a separate Cairn |
+| Dependency audit refresh | in progress in this change | the audit above is still being updated for the added features, the Wayland decision, and the duplicate generations | `iced-maintainers` | closeout of this change |
+| Iced profiles in `./tools/check-workspace.sh all` | in progress in this change | the focused `iced-showcase` profile exists and passes | `iced-maintainers` | closeout of this change |
 
-**Decision: defer.** Keep `iced-showcase` as an experimental, opt-in package and preserve its focused validation profile, but do not promote Iced into maintained renderer scopes or a public component API. The pilot demonstrates meaningful reuse of theme, chrome, pointer, and workspace semantics and a reliable bounded Linux software-rendered smoke. It also adds a large dependency/compile surface, serves no named maintained native application, has one-platform evidence, and lacks visual and native accessibility proof.
-
-Revisit only when a maintained native application names an owner and needs this exact shared slice, the dependency/compile budget is accepted, Linux plus at least one additional platform has native receipts, accessibility ownership is explicit, and visual evidence policy is resolved. Promotion then requires a separate Cairn for maintained scopes, stable API/naming, support window, platform matrix, accessibility, visual capture, and broader fixture commitments. Deferral does not authorize additional Iced dependencies elsewhere.
+Promotion is not evidence of any row marked missing or unsupported. Xvfb, cross compilation, replay, semantic, and visual bytes never satisfy another platform path or grade.
 
 ## Validation
 
@@ -227,12 +236,12 @@ Focused commands:
 ./tools/check-workspace.sh met-showcase
 ./tools/check-workspace.sh rat-showcase
 ./tools/check-workspace.sh metadata hygiene quality
-cairn gate proposal pilot-iced-native-renderer --root . --policy cairn-policy/generated/cairn-policy.json
-cairn gate design pilot-iced-native-renderer --root . --policy cairn-policy/generated/cairn-policy.json
-cairn gate tasks pilot-iced-native-renderer --root . --policy cairn-policy/generated/cairn-policy.json
+cairn gate proposal promote-iced-first-class --root . --policy cairn-policy/generated/cairn-policy.json
+cairn gate design promote-iced-first-class --root . --policy cairn-policy/generated/cairn-policy.json
+cairn gate tasks promote-iced-first-class --root . --policy cairn-policy/generated/cairn-policy.json
 cairn validate --root . --strict
 ```
 
-The dedicated profile format-checks and tests all package targets, builds the native binary, validates checked evidence, proves dependency direction, and runs the bounded native window smoke. Maintained renderer regressions remain separate and unchanged; the experimental profile is not added to `all`.
+The dedicated profile format-checks and tests all package targets, builds the native binary, validates checked evidence, proves dependency direction, and runs the bounded native window smoke. Maintained renderer regressions remain separate and unchanged. The Iced profiles are not yet part of `all`; that is the verification task of the promotion change.
 
-The root quality gate was run fail-closed. Its first pass identified one touched build-script `.expect()`; that production panic path was removed. The repeat run reported 1,692 workspace findings and failed on the current unbaselined stable-ID queue in pre-existing Ratcore/Subwayrat debt; it reported no `iced-showcase` path before that queue stopped the gate. Existing strict findings in touched adaptive/policy source remain visible. No baseline ID, lint, or Cargo quality policy was added or weakened to close this pilot.
+At the original pilot closeout the root quality gate was run fail-closed. Its first pass identified one touched build-script `.expect()`; that production panic path was removed. The repeat run reported 1,692 workspace findings and failed on the current unbaselined stable-ID queue in pre-existing Ratcore/Subwayrat debt; it reported no `iced-showcase` path before that queue stopped the gate. Existing strict findings in touched adaptive/policy source remain visible. No baseline ID, lint, or Cargo quality policy was added or weakened to close the pilot, and none is added or weakened by the promotion.

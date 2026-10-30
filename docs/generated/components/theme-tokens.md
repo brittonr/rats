@@ -5,6 +5,7 @@
 
 - `subwayrat-typst` `docs/generated/snapshots/theme-tokens.subwayrat.typ` 80x24 `9760650a06e8244f7dd4cf1bbee0018fca56d68e306f1f0c3652d38eb1d15b19`
 - `meteorite-dom` `docs/generated/snapshots/theme-tokens.meteorite.html` 640x480 `e3fa1121f6130dafbf84b22840f58dfeb92bfd357d37fac00d254c1bb1b55252`
+- `iced-visual` `docs/generated/iced/visual/theme-tokens.iced-visual.png` 900x330 `e877bd0422daf16677dddcf6fed2fdb1234a87d645aa6625fe93172951fbd929`
 
 ## States
 

@@ -169,6 +169,9 @@ fn fixture(id: &str) -> crate::showcase_fixtures::ShowcaseFixture {
         .with_renderer(crate::showcase_fixtures::RendererSupport::supported(
             crate::showcase_fixtures::ShowcaseRenderer::Meteorite,
         ))
+        .with_renderer_cell(crate::showcase_fixtures::FixtureRendererCell::supported(
+            crate::targeting_core::FAMILY_ICED,
+        ))
 }
 
 fn assert_issue(

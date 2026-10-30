@@ -4,7 +4,7 @@
 
 Defines the inventory, safety, consumer, downstream-authority, and decision evidence required before Rats adds any shared on-demand component inspection projection.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Component inspection fact inventory
 

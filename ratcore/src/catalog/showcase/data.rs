@@ -1,5 +1,10 @@
 use super::*;
 
+/// Why Iced has no knowledge-workflow cell yet, with the action that would change that.
+const ICED_KNOWLEDGE_REASON: &str = "no maintained Iced knowledge consumer or adapter; next action: name an application consumer before adapting";
+/// Why Iced has no Vault fixture cell yet, with the action that would change that.
+const ICED_VAULT_REASON: &str = "semantic-only Vault catalog row with no Iced adapter; next action: add a defining Iced adapter and exact-target evidence";
+
 /// Builds the built-in showcase fixtures used by parity showcase surfaces.
 #[must_use]
 pub fn built_in_fixtures() -> Vec<ShowcaseFixture> {
@@ -47,7 +52,11 @@ pub fn built_in_fixtures() -> Vec<ShowcaseFixture> {
             KNOWLEDGE_CONTROL_CAPTURE_LABEL,
         ))
         .with_renderer(RendererSupport::supported(ShowcaseRenderer::Subwayrat))
-        .with_renderer(RendererSupport::supported(ShowcaseRenderer::Meteorite)),
+        .with_renderer(RendererSupport::supported(ShowcaseRenderer::Meteorite))
+        .with_renderer_cell(FixtureRendererCell::unsupported(
+            crate::targeting_core::FAMILY_ICED,
+            ICED_KNOWLEDGE_REASON,
+        )),
         shared_fixture(SharedFixtureSpec {
             id: FIXTURE_THEME_TOKENS,
             family: FAMILY_THEME,
@@ -149,6 +158,10 @@ pub fn built_in_arlan_vault_fixtures() -> Vec<ShowcaseFixture> {
                     ShowcaseRenderer::Meteorite,
                     "defining adapter or mounted browser evidence is pending",
                 ))
+                .with_renderer_cell(FixtureRendererCell::unsupported(
+                    crate::targeting_core::FAMILY_ICED,
+                    ICED_VAULT_REASON,
+                ))
         })
         .collect()
 }
@@ -171,6 +184,10 @@ pub fn built_in_arlan_vault_parity_rows() -> Vec<FixtureParityRow> {
             .with_renderer(FixtureParityRenderer::unsupported(
                 ShowcaseRenderer::Meteorite,
                 "semantic-only catalog row; browser adapter evidence pending",
+            ))
+            .with_renderer_cell(FixtureParityCell::unsupported(
+                crate::targeting_core::FAMILY_ICED,
+                ICED_VAULT_REASON,
             ))
         })
         .collect()
@@ -202,6 +219,10 @@ pub fn built_in_fixture_parity_rows() -> Vec<FixtureParityRow> {
         .with_renderer(FixtureParityRenderer::supported(
             ShowcaseRenderer::Meteorite,
             FixtureParityEvidenceStatus::Complete,
+        ))
+        .with_renderer_cell(FixtureParityCell::unsupported(
+            crate::targeting_core::FAMILY_ICED,
+            ICED_KNOWLEDGE_REASON,
         )),
         shared_parity_row(SharedParitySpec {
             id: FIXTURE_THEME_TOKENS,
@@ -225,6 +246,9 @@ fn shared_fixture(spec: SharedFixtureSpec) -> ShowcaseFixture {
         .with_control(FixtureControl::new("inspect", "Inspect fixture evidence"))
         .with_renderer(RendererSupport::supported(ShowcaseRenderer::Subwayrat))
         .with_renderer(RendererSupport::supported(ShowcaseRenderer::Meteorite))
+        .with_renderer_cell(FixtureRendererCell::supported(
+            crate::targeting_core::FAMILY_ICED,
+        ))
 }
 
 struct SharedParitySpec {
@@ -241,6 +265,10 @@ fn shared_parity_row(spec: SharedParitySpec) -> FixtureParityRow {
         ))
         .with_renderer(FixtureParityRenderer::supported(
             ShowcaseRenderer::Meteorite,
+            FixtureParityEvidenceStatus::Complete,
+        ))
+        .with_renderer_cell(FixtureParityCell::supported(
+            crate::targeting_core::FAMILY_ICED,
             FixtureParityEvidenceStatus::Complete,
         ))
 }

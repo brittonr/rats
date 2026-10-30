@@ -8,7 +8,7 @@ Promotes the Iced native renderer from an experimental pilot to a maintained, ow
 
 ### Requirement: Iced maintained lifecycle
 
-r[iced_native_renderer.maintained_lifecycle] The renderer registry MUST register family `iced`, target `iced-native`, and the Iced compile, pure-replay, semantic-projection, native-smoke, and visual-snapshot evidence adapters with lifecycle Maintained under owner `iced-maintainers`. Maintained scopes `iced.target` and `iced.evidence` MUST name them, and `renderer-parity.default` and `showcase-fixtures.default` MUST require an Iced cell after the Subwayrat and Meteorite cells. Ratcore MUST contain no Iced framework type.
+r[iced_native_renderer.maintained_lifecycle] The renderer registry MUST register family `iced`, target `iced-native`, and the Iced compile, pure-replay, semantic-projection, native-smoke, and visual-snapshot evidence adapters with lifecycle Maintained, and `iced-maintainers` MUST be recorded as the owner of the Iced packages in the host-portability inventory and the promotion record because registry descriptors carry no owner field. Maintained scopes `iced.target` and `iced.evidence` MUST name them, `renderer-parity.default` and `showcase-fixtures.default` MUST require an Iced cell after the Subwayrat and Meteorite cells, and `snapshot-docs.visual` MUST contain the Iced visual adapter and none of the other four. Ratcore MUST contain no Iced framework type.
 
 #### Scenario: A maintained row without Iced evidence fails
 

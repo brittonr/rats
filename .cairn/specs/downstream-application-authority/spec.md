@@ -4,7 +4,7 @@
 
 Defines how Rats components, renderers, and optional compatibility evidence compose with applications that already own canonical identity, state, protocol, persistence, focus/input/accessibility policy, diagnostics, and effects.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Pinned downstream authority inventory
 

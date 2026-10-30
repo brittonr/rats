@@ -1082,17 +1082,23 @@ mod tests {
             .map(|capture| FixtureId::new(capture.fixture_id.as_str()))
             .collect::<BTreeSet<_>>();
         let registry = built_in_renderer_registry();
-        let scope = built_in_renderer_scope(BuiltInRendererScope::IcedPilotEvidenceAdapters);
-        let report = validate_snapshot_manifest_with_policy(
-            &entries, &fixtures, &artifacts, &registry, &scope,
-        );
-        assert_eq!(
-            report.issues,
-            [],
-            "the shared validator accepts the Iced visual entries"
-        );
+        let evidence = built_in_renderer_scope(BuiltInRendererScope::IcedEvidenceAdapters);
+        let maintained = built_in_renderer_scope(BuiltInRendererScope::SnapshotVisualAdapters);
+        for scope in [&evidence, &maintained] {
+            let report = validate_snapshot_manifest_with_policy(
+                &entries, &fixtures, &artifacts, &registry, scope,
+            );
+            assert_eq!(
+                report.issues,
+                [],
+                "the shared validator accepts the Iced visual entries under {}",
+                scope.id
+            );
+        }
 
-        // The shared validator also rejects the same entry relabeled as semantic bytes.
+        // The shared validator also rejects the same entry relabeled as semantic bytes: the
+        // Iced evidence scope knows the adapter but not for this role, and the maintained
+        // visual scope does not contain it at all.
         let relabeled = SnapshotManifestEntry::for_evidence_adapter(
             captures[0].fixture_id.as_str(),
             ratcore::renderer_target_policy::EvidenceAdapterId::new(ADAPTER_ICED_SEMANTIC),
@@ -1100,22 +1106,60 @@ mod tests {
             &captures[0].png,
             SnapshotSize::new(1, 1),
         );
-        let report = validate_snapshot_manifest_with_policy(
-            &[relabeled],
+        for scope in [&evidence, &maintained] {
+            let report = validate_snapshot_manifest_with_policy(
+                std::slice::from_ref(&relabeled),
+                &fixtures,
+                &artifacts,
+                &registry,
+                scope,
+            );
+            assert!(
+                report.issues.iter().any(|found| found.code
+                    == ratcore::snapshot_docs::SnapshotIssueCode::WrongEvidenceRole),
+                "{}: {:?}",
+                scope.id,
+                report.issues
+            );
+        }
+        let outside = validate_snapshot_manifest_with_policy(
+            std::slice::from_ref(&relabeled),
             &fixtures,
             &artifacts,
             &registry,
-            &scope,
+            &maintained,
         );
         assert!(
-            report
-                .issues
-                .iter()
-                .any(|found| found.code
-                    == ratcore::snapshot_docs::SnapshotIssueCode::WrongEvidenceRole),
+            outside.issues.iter().any(|found| found.code
+                == ratcore::snapshot_docs::SnapshotIssueCode::UnknownEvidenceAdapter),
             "{:?}",
-            report.issues
+            outside.issues
         );
+    }
+
+    #[test]
+    fn the_shared_baseline_embeds_exactly_the_captures_this_target_produces() {
+        if !VISUAL_TARGETS.contains(&crate::TARGET_TRIPLE) {
+            // Captures are exact per target and the checked bytes belong only to the listed
+            // targets, so another target has nothing to compare against.
+            return;
+        }
+        let captures = capture_supported().expect("captures");
+        let baseline = ratcore::snapshot_docs::built_in_snapshot_artifacts();
+        for fixture in ["chrome.shell", "dialog.basic", "theme.tokens"] {
+            let capture = captures
+                .iter()
+                .find(|capture| capture.fixture_id == fixture)
+                .unwrap_or_else(|| panic!("{fixture} is captured"));
+            let embedded = baseline
+                .iter()
+                .find(|artifact| artifact.path == artifact_path(fixture))
+                .unwrap_or_else(|| panic!("{fixture} is in the Ratcore baseline"));
+            assert!(
+                embedded.bytes == capture.png,
+                "{fixture}: the Ratcore snapshot baseline must equal a fresh capture"
+            );
+        }
     }
 
     #[test]

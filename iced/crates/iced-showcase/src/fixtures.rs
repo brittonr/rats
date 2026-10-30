@@ -509,6 +509,55 @@ mod tests {
     }
 
     #[test]
+    fn the_shared_catalog_and_the_iced_coverage_agree_on_what_iced_supports() {
+        let iced = ratcore::renderer_target_policy::FAMILY_ICED;
+        let coverage = iced_fixture_coverage();
+        let parity_rows = ratcore::showcase_fixtures::built_in_fixture_parity_rows();
+        let fixtures = built_in_fixtures();
+        assert!(!fixtures.is_empty());
+        for fixture in fixtures {
+            let id = fixture.id.as_str();
+            let cell = fixture
+                .renderer_cells
+                .iter()
+                .find(|cell| cell.family.as_str() == iced)
+                .unwrap_or_else(|| panic!("{id} has an Iced catalog cell"));
+            let row = coverage
+                .iter()
+                .find(|row| row.fixture_id == id)
+                .unwrap_or_else(|| panic!("{id} has an Iced coverage row"));
+            let parity = parity_rows
+                .iter()
+                .find(|row| row.fixture_id.as_str() == id)
+                .unwrap_or_else(|| panic!("{id} has a parity row"))
+                .renderer_cells
+                .iter()
+                .find(|cell| cell.family.as_str() == iced)
+                .unwrap_or_else(|| panic!("{id} has an Iced parity cell"));
+
+            let supported = row.status == IcedFixtureStatus::Supported;
+            assert_eq!(cell.supported, supported, "{id}: catalog cell vs coverage");
+            assert_eq!(parity.supported, supported, "{id}: parity cell vs coverage");
+            let expected_evidence = if supported {
+                ratcore::showcase_fixtures::FixtureParityEvidenceStatus::Complete
+            } else {
+                ratcore::showcase_fixtures::FixtureParityEvidenceStatus::Unsupported
+            };
+            assert_eq!(parity.evidence, expected_evidence, "{id}: parity evidence");
+            if !supported {
+                assert!(
+                    cell.reason
+                        .as_deref()
+                        .is_some_and(|reason| reason.contains("next action:")),
+                    "{id}: the catalog reason names the next action: {:?}",
+                    cell.reason
+                );
+                assert!(row.reason.is_some() && row.next_action.is_some(), "{id}");
+            }
+        }
+    }
+
+    #[test]
     fn the_dialog_fixture_is_exactly_the_shared_dialog_basic_snapshot_content() {
         let fixture = iced_dialog_fixture().expect("built-in dialog fixture");
         let projection = fixture.adapter.projection();

@@ -14,7 +14,31 @@ const TUI_SNAPSHOT_WIDTH: u16 = 80;
 const TUI_SNAPSHOT_HEIGHT: u16 = 24;
 const WEB_SNAPSHOT_WIDTH: u16 = 640;
 const WEB_SNAPSHOT_HEIGHT: u16 = 480;
-const EXPECTED_BASELINE_ENTRY_COUNT: usize = 8;
+const EXPECTED_BASELINE_ENTRY_COUNT: usize = 11;
+const EXPECTED_ICED_ENTRY_COUNT: usize = 3;
+const ICED_VISUAL: &str = "iced-visual";
+/// BLAKE3 of `docs/generated/snapshot-manifest.md` before Iced joined the maintained scope.
+const PRE_PROMOTION_MANIFEST_BLAKE3: &str =
+    "e5afb6db1803d7e1b021c13972d437dbbdaf8d82c6b458b12a0d67b619e13101";
+/// BLAKE3 of each generated component page before Iced joined the maintained scope.
+const PRE_PROMOTION_PAGE_BLAKE3: [(&str, &str); 4] = [
+    (
+        "docs/generated/components/dialog-basic.md",
+        "a5ad8b1c80ddd693a35a0c46ab74ccb2bc5a9699560ed5fedce5847fea027ccd",
+    ),
+    (
+        "docs/generated/components/chrome-shell.md",
+        "67309446b3fa8d37be0065314360a7bb98e3140f317e177468d3fb720ff4aed7",
+    ),
+    (
+        "docs/generated/components/knowledge-workflow.md",
+        "e5c21ef7dc56a9ac07bfa91ef569472481c6b21cead52425eb43ecf79a805128",
+    ),
+    (
+        "docs/generated/components/theme-tokens.md",
+        "90f624cb98534f0c2ce1d06568f2725f2472bf1b3fa482b21083b37786e146cd",
+    ),
+];
 const SNAPSHOT_MANIFEST_DOC: &str = "docs/generated/snapshot-manifest.md";
 const DIALOG_DOC: &str = "docs/generated/components/dialog-basic.md";
 const CHROME_DOC: &str = "docs/generated/components/chrome-shell.md";
@@ -29,6 +53,8 @@ const CHECKED_IN_KNOWLEDGE_DOC: &str =
     include_str!("../../../docs/generated/components/knowledge-workflow.md");
 const CHECKED_IN_THEME_DOC: &str =
     include_str!("../../../docs/generated/components/theme-tokens.md");
+const CHECKED_IN_ICED_VISUAL_MANIFEST: &str =
+    include_str!("../../../docs/generated/iced/visual-manifest.json");
 
 #[test]
 fn manifest_validates_with_matching_artifact_hash() {
@@ -233,6 +259,162 @@ fn generated_document_validation_rejects_stale_bytes() {
 
     assert!(!outcome.is_valid());
     assert_issue(&outcome, SnapshotIssueCode::StaleGeneratedDoc);
+}
+
+fn without_iced(entries: Vec<SnapshotManifestEntry>) -> Vec<SnapshotManifestEntry> {
+    entries
+        .into_iter()
+        .filter(|entry| entry.renderer != ICED_VISUAL)
+        .collect()
+}
+
+#[test]
+fn iced_baseline_entries_equal_the_iced_visual_manifest() {
+    let iced = built_in_snapshot_manifest_entries()
+        .into_iter()
+        .filter(|entry| entry.renderer == ICED_VISUAL)
+        .collect::<Vec<_>>();
+    assert_eq!(iced.len(), EXPECTED_ICED_ENTRY_COUNT);
+    let lines = CHECKED_IN_ICED_VISUAL_MANIFEST.lines().collect::<Vec<_>>();
+    for entry in iced {
+        let at = lines
+            .iter()
+            .position(|line| {
+                line.contains(&format!("\"artifact_path\": \"{}\"", entry.artifact_path))
+            })
+            .unwrap_or_else(|| panic!("{} is in the Iced manifest", entry.artifact_path));
+        // fixture_id, adapter, artifact_path, blake3, width, height
+        assert!(
+            lines[at - 2].contains(&format!("\"fixture_id\": \"{}\"", entry.fixture_id)),
+            "{}",
+            lines[at - 2]
+        );
+        assert!(lines[at - 1].contains(&format!("\"adapter\": \"{ICED_VISUAL}\"")));
+        assert!(
+            lines[at + 1].contains(&format!("\"blake3\": \"{}\"", entry.blake3)),
+            "{}",
+            lines[at + 1]
+        );
+        assert!(lines[at + 2].contains(&format!("\"width\": {}", entry.size.width)));
+        assert!(lines[at + 3].contains(&format!("\"height\": {}", entry.size.height)));
+        assert_eq!(entry.generator, "iced-visual-v1");
+    }
+}
+
+#[test]
+fn subwayrat_and_meteorite_generated_output_is_byte_identical_to_the_pre_promotion_docs() {
+    let existing = without_iced(built_in_snapshot_manifest_entries());
+    assert_eq!(
+        existing.len(),
+        EXPECTED_BASELINE_ENTRY_COUNT - EXPECTED_ICED_ENTRY_COUNT
+    );
+
+    assert_eq!(
+        crate::interaction_replay::blake3_hex(
+            generate_snapshot_manifest_page(&existing).as_bytes()
+        ),
+        PRE_PROMOTION_MANIFEST_BLAKE3
+    );
+    let documents = build_generated_component_documents(
+        &built_in_component_doc_sources(),
+        &built_in_component_pages(),
+        &existing,
+    );
+    for (path, expected) in PRE_PROMOTION_PAGE_BLAKE3 {
+        let document = documents
+            .iter()
+            .find(|document| document.page.path == path)
+            .unwrap_or_else(|| panic!("{path} is generated"));
+        assert_eq!(
+            crate::interaction_replay::blake3_hex(document.content.as_bytes()),
+            expected,
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn an_unsupported_iced_fixture_needs_no_iced_artifact() {
+    let entries = built_in_snapshot_manifest_entries();
+    assert!(
+        entries
+            .iter()
+            .all(|entry| entry.fixture_id != "knowledge.workflow" || entry.renderer != ICED_VISUAL),
+        "Iced does not support knowledge.workflow, so no capture of it may be claimed"
+    );
+    let outcome = validate_parity_manifest_gate(
+        &built_in_snapshot_parity_rows(),
+        &entries,
+        &built_in_component_pages(),
+        &built_in_snapshot_artifacts(),
+    );
+    assert!(outcome.is_valid(), "{:?}", outcome.issues);
+}
+
+#[test]
+fn the_parity_gate_requires_visual_evidence_for_every_supported_iced_cell() {
+    let outcome = validate_parity_manifest_gate(
+        &built_in_snapshot_parity_rows(),
+        &without_iced(built_in_snapshot_manifest_entries()),
+        &built_in_component_pages(),
+        &built_in_snapshot_artifacts(),
+    );
+
+    let mut missing = outcome
+        .issues
+        .iter()
+        .filter(|issue| issue.code == SnapshotIssueCode::MissingManifestEntry)
+        .map(|issue| issue.subject.as_str())
+        .collect::<Vec<_>>();
+    missing.sort_unstable();
+    assert_eq!(
+        missing,
+        [
+            "chrome.shell:iced-visual",
+            "dialog.basic:iced-visual",
+            "theme.tokens:iced-visual"
+        ]
+    );
+}
+
+#[test]
+fn a_drifted_iced_capture_fails_with_a_stale_hash() {
+    let entries = built_in_snapshot_manifest_entries();
+    let fixtures = built_in_snapshot_fixture_ids();
+    let mut artifacts = built_in_snapshot_artifacts();
+    let capture = artifacts
+        .iter_mut()
+        .find(|artifact| artifact.path.ends_with(".iced-visual.png"))
+        .expect("an embedded Iced capture");
+    let path = capture.path.clone();
+    capture.bytes.push(0);
+
+    let outcome = validate_snapshot_manifest(&entries, &fixtures, &artifacts);
+
+    let stale = outcome
+        .issues
+        .iter()
+        .find(|issue| issue.code == SnapshotIssueCode::StaleHash)
+        .expect("drifted bytes are reported");
+    assert_eq!(stale.subject, path);
+}
+
+#[test]
+fn an_iced_capture_relabeled_as_another_iced_adapter_is_rejected() {
+    let mut entries = built_in_snapshot_manifest_entries();
+    let fixtures = built_in_snapshot_fixture_ids();
+    let artifacts = built_in_snapshot_artifacts();
+    let entry = entries
+        .iter_mut()
+        .find(|entry| entry.renderer == ICED_VISUAL)
+        .expect("an Iced entry");
+    entry.renderer = "iced-semantic".to_string();
+    entry.evidence_adapter = crate::targeting_core::EvidenceAdapterId::new("iced-semantic");
+
+    let outcome = validate_snapshot_manifest(&entries, &fixtures, &artifacts);
+
+    assert_issue(&outcome, SnapshotIssueCode::WrongEvidenceRole);
+    assert_issue(&outcome, SnapshotIssueCode::UnknownEvidenceAdapter);
 }
 
 fn sample_entry() -> SnapshotManifestEntry {

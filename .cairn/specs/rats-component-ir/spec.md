@@ -4,7 +4,7 @@
 
 Defines a bounded, deterministic pilot for generating cross-renderer semantic adapter code from a versioned Rats component IR while preserving Ratcore behavior authority and renderer-owned lifecycle, input, layout, rendering, focus, effects, and caller content.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Component generation inventory
 

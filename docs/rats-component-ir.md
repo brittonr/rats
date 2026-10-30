@@ -16,10 +16,10 @@ No `rats.component-ir/v1` source, `rats-codegen` package, runtime API, generated
 - Subwayrat and Meteorite state wrappers are possible generation candidates, but their bodies are already thin delegations.
 - Physical key vocabularies/normalization, pointer hit testing, lifecycle, focus, layout, cells/RSX, style and caller content are renderer-owned leaves.
 - Adapter receipts combine a Ratcore fixture with one target normalization and remain evidence adapters.
-- Iced remains experimental and has no tabs adapter evidence.
+- When this evaluation ran, Iced was experimental and had no tabs adapter evidence. The later promotion added a hand-written tabs adapter in `iced-widgets`; it is not generated, and the checked inventory keeps its evaluation-time classification.
 - Application identities, revisions, capabilities, authorization, persistence and effects remain downstream-owned.
 
-Every row names one authority, path, evidence role, divergence and disposition. Iced is never classified as maintained, and renderer leaves are not counted as generic removable boilerplate.
+Every row names one authority, path, evidence role, divergence and disposition. The checked inventory classifies Iced as experimental, its state when this evaluation ran, and renderer leaves are not counted as generic removable boilerplate.
 
 `docs/generated/component-ir-pilot/duplication-baseline.tsv` records the pre-pilot line measurement by responsibility. The full adapter files are 123 Subwayrat lines and 128 Meteorite lines. Only 52 lines in each are structurally equivalent after excluding target documentation, physical vocabulary and renderer ownership; normalization and receipt wiring are included in that maximum even though they intentionally preserve target identity.
 

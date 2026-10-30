@@ -125,7 +125,7 @@ for marker in \
   'Map::resolve(mode, &LogicalKeystroke)' \
   'Control+s' \
   'Meta+s' \
-  'experimental Iced pilot'; do
+  'Iced adapter'; do
   if ! rg -Fq "$marker" docs/backend-neutral-input.md; then
     echo "backend-neutral input documentation is missing marker: $marker" >&2
     exit 1
