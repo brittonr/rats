@@ -66,6 +66,8 @@ Promotion, demotion, insertion, TODO cycling, and subtree movement operate on a 
 
 The compatibility shell also returns `Noop` before changing text when demotion would move any heading in the subtree beyond level 64 or subheading insertion would create level 65. It still permits a same-level sibling at level 64. These actions cannot turn an accepted-depth document into one the pure model rejects for heading depth.
 
+`project` offers `EligibleAction::Demote` only when every heading in the current subtree can advance one level. It uses the same depth preflight as `OutlineMessage::Demote`, so a level-64 descendant removes that action from the renderer-facing projection before an update would reject it; promotion remains independently eligible.
+
 A no-op, such as promotion at level 1 or movement without a sibling, is `Ignored`. Invalid or stale input is `Rejected`. An applied change is `Accepted`.
 
 ### Viewport and rendering

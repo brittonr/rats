@@ -1012,6 +1012,14 @@ fn subtree_end(headings: &[HeadingFact], index: usize, total_lines: usize) -> us
         .map_or(total_lines, |heading| heading.line.get())
 }
 
+fn can_demote_subtree(model: &OutlineModel, index: usize) -> bool {
+    let end = subtree_end(&model.headings, index, model.lines.len());
+    model.headings[index..]
+        .iter()
+        .take_while(|heading| heading.line.get() < end)
+        .all(|heading| heading.level.get() < MAX_HEADING_LEVEL)
+}
+
 fn adjust_current_subtree(
     candidate: &mut OutlineModel,
     delta: i8,
@@ -1022,14 +1030,7 @@ fn adjust_current_subtree(
     if delta < 0 && candidate.headings[index].level.get() == 1 {
         return Ok(false);
     }
-    if delta > 0
-        && candidate.headings[index..]
-            .iter()
-            .take_while(|heading| {
-                heading.line.get() < subtree_end(&candidate.headings, index, candidate.lines.len())
-            })
-            .any(|heading| heading.level.get() >= MAX_HEADING_LEVEL)
-    {
+    if delta > 0 && !can_demote_subtree(candidate, index) {
         return Err(OutlineDiagnostic::InvalidStructure);
     }
     let start = candidate.headings[index].line.get();
@@ -1185,7 +1186,7 @@ pub enum EligibleAction {
     CycleTodo,
     /// Promotion is available.
     Promote,
-    /// Demotion is available.
+    /// Demotion is available without exceeding the accepted heading depth.
     Demote,
     /// Subtree movement is available.
     MoveSubtree,
@@ -1254,7 +1255,10 @@ pub fn project(model: &OutlineModel, viewport: ViewportFacts) -> OutlineProjecti
     if let Some(index) = current_heading_index(model) {
         eligible_actions.push(EligibleAction::Fold);
         if !matches!(model.parser, ParserStrategy::Custom(_)) {
-            eligible_actions.extend([EligibleAction::CycleTodo, EligibleAction::Demote]);
+            eligible_actions.push(EligibleAction::CycleTodo);
+            if can_demote_subtree(model, index) {
+                eligible_actions.push(EligibleAction::Demote);
+            }
         }
         eligible_actions.push(EligibleAction::MoveSubtree);
         if !matches!(model.parser, ParserStrategy::Custom(_))
@@ -1581,6 +1585,62 @@ mod tests {
             },
         );
         assert_eq!(moved.lines()[2], "* IN_PROGRESS Child");
+    }
+
+    #[test]
+    fn demote_eligibility_tracks_deepest_subtree_heading() {
+        let parent = "*".repeat(MAX_HEADING_LEVEL - 2);
+        let child = "*".repeat(MAX_HEADING_LEVEL - 1);
+        let original = model(&format!("{parent} Parent\n{child} Child\n* Sibling"));
+
+        assert!(
+            project(&original, ViewportFacts::default())
+                .eligible_actions
+                .contains(&EligibleAction::Demote)
+        );
+        let demoted = accepted(
+            &original,
+            OutlineMessage::Demote {
+                expected_revision: original.revision(),
+            },
+        );
+        assert_eq!(demoted.headings()[0].level.get(), MAX_HEADING_LEVEL - 1);
+        assert_eq!(demoted.headings()[1].level.get(), MAX_HEADING_LEVEL);
+
+        let projection = project(&demoted, ViewportFacts::default());
+        assert!(
+            !projection
+                .eligible_actions
+                .contains(&EligibleAction::Demote)
+        );
+        assert!(
+            projection
+                .eligible_actions
+                .contains(&EligibleAction::Promote)
+        );
+        let rejected = update(
+            &demoted,
+            OutlineMessage::Demote {
+                expected_revision: demoted.revision(),
+            },
+            None,
+        );
+        assert_eq!(rejected.disposition, TransitionDisposition::Rejected);
+        assert_eq!(
+            rejected.diagnostics,
+            vec![OutlineDiagnostic::InvalidStructure]
+        );
+        assert_eq!(rejected.model, demoted);
+
+        let at_max_child = accepted(
+            &demoted,
+            OutlineMessage::MoveCursor(CursorMove::To(CursorFacts { line: 1, column: 0 })),
+        );
+        assert!(
+            !project(&at_max_child, ViewportFacts::default())
+                .eligible_actions
+                .contains(&EligibleAction::Demote)
+        );
     }
 
     #[test]
