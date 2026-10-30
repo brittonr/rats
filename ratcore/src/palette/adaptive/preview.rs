@@ -229,7 +229,7 @@ fn required_renderers() -> [super::model::AdaptiveRendererTarget; RENDERER_COUNT
     [
         super::model::AdaptiveRendererTarget::Ratatui,
         super::model::AdaptiveRendererTarget::MeteoriteCss,
-        super::model::AdaptiveRendererTarget::IcedPilot,
+        super::model::AdaptiveRendererTarget::IcedNative,
     ]
 }
 
@@ -253,7 +253,7 @@ fn hash_for_renderer<'a>(
     match renderer {
         super::model::AdaptiveRendererTarget::Ratatui => &hashes.ratatui,
         super::model::AdaptiveRendererTarget::MeteoriteCss => &hashes.meteorite_css,
-        super::model::AdaptiveRendererTarget::IcedPilot => &hashes.iced_pilot,
+        super::model::AdaptiveRendererTarget::IcedNative => &hashes.iced,
     }
 }
 

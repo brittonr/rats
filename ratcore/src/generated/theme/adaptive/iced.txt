@@ -1,11 +1,11 @@
 generator=rats-adaptive-theme-v1
-source-blake3=463e69cf119ca95615d1080aca2096cf4d87dfcd8425bbaf088cb9b00d23dfe8
-renderer=iced-pilot
-scope=experimental-mounted
+source-blake3=f1eb068f6f593ed8f1657fe3324775a44c5203098e1c3a1581e36da06b06c2a6
+renderer=iced
+scope=mounted
 mapping.surface-elevation=supported fallback=- reason=-
 mapping.typography=approximated fallback=weight-and-size reason=font discovery and exact metrics remain platform-owned
 mapping.control-metrics=supported fallback=- reason=-
 mapping.focus-indicator=supported fallback=- reason=-
 mapping.interaction-state=supported fallback=- reason=-
-mapping.contrast=approximated fallback=authored-palette-emphasis reason=native forced-color observation is outside the pilot
+mapping.contrast=approximated fallback=authored-palette-emphasis reason=native forced-color observation is not exposed by the pinned Iced release
 mapping.motion=supported fallback=- reason=-

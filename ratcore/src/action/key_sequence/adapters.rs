@@ -113,11 +113,11 @@ impl RendererKeyCapabilities {
         }
     }
 
-    /// Conservative capability profile for the mounted experimental Iced pilot.
+    /// Conservative capability profile for the mounted Iced native target.
     #[must_use]
-    pub fn iced_pilot() -> Self {
+    pub fn iced() -> Self {
         Self {
-            renderer: super::super::ActionRendererAdapter::IcedPilot,
+            renderer: super::super::ActionRendererAdapter::Iced,
             modifiers: vec![KeyModifier::Control, KeyModifier::Alt, KeyModifier::Shift],
             characters: KeyCapabilityStatus::Available,
             max_function_key: Some(DEFAULT_MAX_FUNCTION_KEY),

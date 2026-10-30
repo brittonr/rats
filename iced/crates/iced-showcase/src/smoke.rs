@@ -121,7 +121,7 @@ impl NativeSmokeReceipt {
 pub enum NativeSmokeIssueCode {
     /// Receipt schema is unsupported.
     UnsupportedSchema,
-    /// Target, Iced release, or backend differs from the pinned pilot.
+    /// Target, Iced release, or backend differs from the pinned configuration.
     EnvironmentMismatch,
     /// Fixed fixture identity or order is stale.
     FixtureMismatch,
@@ -163,7 +163,7 @@ pub fn validate_native_smoke_receipt(receipt: &NativeSmokeReceipt) -> Vec<Native
         issues.push(smoke_issue(
             NativeSmokeIssueCode::EnvironmentMismatch,
             "environment",
-            "native Iced target, version, or backend does not match the pinned pilot",
+            "native Iced target, version, or backend does not match the pinned configuration",
         ));
     }
     let expected = NATIVE_SMOKE_FIXTURES

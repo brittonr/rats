@@ -102,7 +102,7 @@ fn renderer_observations_normalize_without_ambient_reads() {
     for renderer in [
         AdaptiveRendererTarget::Ratatui,
         AdaptiveRendererTarget::MeteoriteCss,
-        AdaptiveRendererTarget::IcedPilot,
+        AdaptiveRendererTarget::IcedNative,
     ] {
         let accepted = normalize_theme_observation(
             ThemePreferenceObservation {

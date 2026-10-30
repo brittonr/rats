@@ -17,7 +17,7 @@ This record satisfies `r[theme_tokens.adaptive_source_adoption]`: there are no c
 
 | Artifact | Baseline BLAKE3 | Compatibility result |
 | --- | --- | --- |
-| `themes/rats-theme-tokens.ncl` | `a65495702897ca4de3f240a66fe6e5c8dbd0e2e523e38e5031e916d6ea462d02` | Intentionally changed to schema v2. The adaptive baseline hash was `152f78e6716eb69789fd5225f8ca35bbb3f65fd75571503dc0bd89d7878371c1`; mounting the bounded Iced mapping changes the current source hash to `463e69cf119ca95615d1080aca2096cf4d87dfcd8425bbaf088cb9b00d23dfe8`. Existing light/dark Rust/CSS output remains byte-identical. |
+| `themes/rats-theme-tokens.ncl` | `a65495702897ca4de3f240a66fe6e5c8dbd0e2e523e38e5031e916d6ea462d02` | Intentionally changed to schema v2. The adaptive baseline hash was `152f78e6716eb69789fd5225f8ca35bbb3f65fd75571503dc0bd89d7878371c1`; mounting the bounded Iced mapping changed the source hash to `463e69cf119ca95615d1080aca2096cf4d87dfcd8425bbaf088cb9b00d23dfe8`, and renaming that mapping to the maintained `iced` field with a reworded contrast reason changes the current source hash to `f1eb068f6f593ed8f1657fe3324775a44c5203098e1c3a1581e36da06b06c2a6`. Existing light/dark Rust/CSS output remains byte-identical. |
 | `ratcore/src/generated/theme/tokens.rs` | `4807ff2a516e637750d2476480cbbfec739b76726066c0d63e8b8d0d23de8a83` | Byte-identical. Existing light/dark generated colors and CSS constants did not change. |
 | `meteorite/crates/met-core/generated/theme-tokens.css` | `f09964062c16eda2587f9e3b147a4988822511f7897d6de622fc09ff302e4c92` | Byte-identical. Adaptive CSS is additive in a separate generated file. |
 | `docs/generated/snapshots/theme-tokens.subwayrat.typ` (80x24) | `9760650a06e8244f7dd4cf1bbee0018fca56d68e306f1f0c3652d38eb1d15b19` | Byte-identical; no default terminal restyle. |
@@ -50,7 +50,7 @@ The Nickel v2 contract is executable with Nickel 1.17 and covers:
 - body/label/heading/code typography emphasis;
 - positive bounded logical control/focus metrics with unit metadata;
 - semantic state roles and deterministic precedence; and
-- complete Ratatui, Meteorite CSS, and experimental Iced-pilot mapping rows.
+- complete Ratatui, Meteorite CSS, and Iced mapping rows.
 
 Ratcore validates generation, all required profiles/tokens, positive `1..=64` logical metrics, contrast emphasis/deferral, complete state coverage and safety precedence, complete renderer-family coverage, units, fallbacks, and reasons. Missing/duplicate profiles, zero/wrong-unit metrics, unsafe/incomplete precedence, contradictory observations, unknown raw strings, stale generations, missing mappings/reasons, unsupported renderer metrics, and stale artifacts fail deterministically.
 
@@ -70,23 +70,23 @@ The resolved record also retains independent `is_disabled_visible`, `is_invalid_
 
 Status vocabulary is `supported`, `approximated`, `deferred-to-platform`, and `unsupported`.
 
-| Family | Ratatui | Meteorite CSS | Iced pilot |
+| Family | Ratatui | Meteorite CSS | Iced |
 | --- | --- | --- | --- |
-| Surface/elevation | approximated: border/emphasis; no shadow claim | supported semantic variables; exact shadows remain component-owned | supported by Iced-owned border/shadow values in the experimental pilot |
+| Surface/elevation | approximated: border/emphasis; no shadow claim | supported semantic variables; exact shadows remain component-owned | supported by Iced-owned border/shadow values |
 | Typography | approximated: terminal modifiers; font selection local | supported semantic emphasis variables; fonts local | approximated by weight/size; font discovery and exact metrics remain platform-owned |
 | Control metrics | supported terminal-cell units (`2/3/4` target steps) | supported CSS-pixel units (`16/24/32px`) | supported native-logical-pixel units (`16/24/32px`) |
 | Focus indicator | supported semantic modifier/role | supported CSS width/role; forced colors use `Highlight` | supported native-logical-pixel role/width projection |
 | Interaction state | supported shared precedence and role projection | supported shared precedence and role projection | supported by checked Iced-owned state colors |
-| Contrast | approximated by palette/modifier emphasis | deferred to platform in forced-colors mode while structure remains authored | approximated by authored palette emphasis; native forced colors untested |
+| Contrast | approximated by palette/modifier emphasis | deferred to platform in forced-colors mode while structure remains authored | approximated by authored palette emphasis; native forced-color observation is not exposed by the pinned Iced release |
 | Motion | supported bridge to existing animation policy | supported bridge to existing animation policy | supported semantic mapping; execution remains Iced-owned |
 
 Checked-in adaptive artifacts are:
 
 | Artifact | BLAKE3 | Evidence meaning |
 | --- | --- | --- |
-| `ratcore/src/generated/theme/adaptive/ratatui.txt` | `580e59cc61aa762f4d951c611d1494a3305d0efb948e52545a7da4c1247bca3d` | Unchanged Ratatui mapping metadata with refreshed source identity. |
-| `meteorite/crates/met-core/generated/adaptive-theme-tokens.css` | `a82e901927d5c7c45abe167c5c1bbd490e85b475d03cd6b82de6403e282e9e6f` | Unchanged additive mappings/media rules with refreshed source identity. |
-| `ratcore/src/generated/theme/adaptive/iced-pilot.txt` | `33ae467fec163e124fd4b3732cffecb1cedcb14cefed27d7479d9e359bf7c3b1` | Mounted experimental capability record; actual checked Iced values and runtime evidence remain package-owned. |
+| `ratcore/src/generated/theme/adaptive/ratatui.txt` | `6af4b79432cb7061c76f2e9eef41ea8c26eb19526b5890972dd69d67639526cb` | Unchanged Ratatui mapping metadata with refreshed source identity. |
+| `meteorite/crates/met-core/generated/adaptive-theme-tokens.css` | `b4f606cb999389298e472e1b6807a7034f5d385d2aa8326de8ca6daa5f78c2e6` | Unchanged additive mappings/media rules with refreshed source identity. |
+| `ratcore/src/generated/theme/adaptive/iced.txt` | `81b64bd957891f323343959ab15e0aa566160a9bdcb3b0a67aa8b621063c51b0` | Mounted capability record for the maintained `iced` target; actual checked Iced values and runtime evidence remain package-owned. |
 
 Fresh bytes prove deterministic semantic generation only. They do not prove terminal, browser, native, pixel, font, shadow, or platform accessibility behavior.
 

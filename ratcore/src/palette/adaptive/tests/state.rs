@@ -75,9 +75,9 @@ fn density_metrics_use_explicit_renderer_units_for_all_mounted_profiles() {
     let iced = project_control_metrics(
         &generated(),
         DensityPreference::Comfortable,
-        AdaptiveRendererTarget::IcedPilot,
+        AdaptiveRendererTarget::IcedNative,
     )
-    .expect("mounted Iced pilot metrics should resolve");
+    .expect("mounted Iced metrics should resolve");
     assert_eq!(iced.minimum_target.amount, 24);
     assert_eq!(
         iced.minimum_target.unit,
@@ -124,9 +124,9 @@ fn renderer_projection_keeps_approximation_deferral_and_experimental_scope_visib
         &theme,
         "custom-preset",
         preference(MotionPreference::Full),
-        AdaptiveRendererTarget::IcedPilot,
+        AdaptiveRendererTarget::IcedNative,
     )
-    .expect("mounted Iced pilot profile should resolve experimentally");
+    .expect("mounted Iced profile should resolve");
     assert!(iced.mappings.iter().any(|mapping| {
         mapping.family == AdaptiveTokenFamily::Typography
             && mapping.status == AdaptiveMappingStatus::Approximated

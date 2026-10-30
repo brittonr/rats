@@ -5,11 +5,11 @@ const BASELINE_CSS_BLAKE3: &str =
 const BASELINE_RUST_BLAKE3: &str =
     "4807ff2a516e637750d2476480cbbfec739b76726066c0d63e8b8d0d23de8a83";
 const ADAPTIVE_RATATUI_BLAKE3: &str =
-    "580e59cc61aa762f4d951c611d1494a3305d0efb948e52545a7da4c1247bca3d";
+    "6af4b79432cb7061c76f2e9eef41ea8c26eb19526b5890972dd69d67639526cb";
 const ADAPTIVE_CSS_BLAKE3: &str =
-    "a82e901927d5c7c45abe167c5c1bbd490e85b475d03cd6b82de6403e282e9e6f";
+    "b4f606cb999389298e472e1b6807a7034f5d385d2aa8326de8ca6daa5f78c2e6";
 const ADAPTIVE_ICED_BLAKE3: &str =
-    "33ae467fec163e124fd4b3732cffecb1cedcb14cefed27d7479d9e359bf7c3b1";
+    "81b64bd957891f323343959ab15e0aa566160a9bdcb3b0a67aa8b621063c51b0";
 
 fn generated() -> AdaptiveThemeDefinition<'static> {
     crate::generated_adaptive_theme_tokens::GENERATED_ADAPTIVE_THEME
@@ -19,7 +19,7 @@ fn artifacts() -> AdaptiveGeneratedArtifacts<'static> {
     AdaptiveGeneratedArtifacts {
         ratatui: crate::generated_adaptive_theme_tokens::ADAPTIVE_RATATUI_MAPPING.as_bytes(),
         meteorite_css: crate::generated_adaptive_theme_tokens::ADAPTIVE_METEORITE_CSS.as_bytes(),
-        iced_pilot: crate::generated_adaptive_theme_tokens::ADAPTIVE_ICED_PILOT_MAPPING.as_bytes(),
+        iced: crate::generated_adaptive_theme_tokens::ADAPTIVE_ICED_MAPPING.as_bytes(),
     }
 }
 
@@ -37,16 +37,25 @@ fn adaptive_renderer_artifacts_are_fresh_and_truthfully_scoped() {
         crate::generated_adaptive_theme_tokens::ADAPTIVE_METEORITE_CSS
     );
     assert_eq!(
-        export_adaptive_iced_pilot(&generated()).expect("generated schema should export"),
-        crate::generated_adaptive_theme_tokens::ADAPTIVE_ICED_PILOT_MAPPING
+        export_adaptive_iced(&generated()).expect("generated schema should export"),
+        crate::generated_adaptive_theme_tokens::ADAPTIVE_ICED_MAPPING
     );
     assert!(
         crate::generated_adaptive_theme_tokens::ADAPTIVE_METEORITE_CSS
             .contains("@media (forced-colors: active)")
     );
+    let iced = crate::generated_adaptive_theme_tokens::ADAPTIVE_ICED_MAPPING;
+    assert!(iced.contains("renderer=iced\nscope=mounted\n"));
     assert!(
-        crate::generated_adaptive_theme_tokens::ADAPTIVE_ICED_PILOT_MAPPING
-            .contains("scope=experimental-mounted")
+        !iced.contains("pilot") && !iced.contains("experimental"),
+        "the maintained mapping carries no pilot or experimental label"
+    );
+    assert!(
+        iced.contains("mapping.contrast=approximated")
+            && iced.contains(
+                "native forced-color observation is not exposed by the pinned Iced release"
+            ),
+        "native forced-color observation stays an explicit, truthful limitation"
     );
 }
 
@@ -55,7 +64,7 @@ fn adaptive_artifact_hashes_are_deterministic_semantic_evidence() {
     let hashes = adaptive_artifact_hashes(artifacts());
     assert_eq!(hashes.ratatui, ADAPTIVE_RATATUI_BLAKE3);
     assert_eq!(hashes.meteorite_css, ADAPTIVE_CSS_BLAKE3);
-    assert_eq!(hashes.iced_pilot, ADAPTIVE_ICED_BLAKE3);
+    assert_eq!(hashes.iced, ADAPTIVE_ICED_BLAKE3);
 }
 
 #[test]
@@ -114,7 +123,7 @@ fn adaptive_preview_matrix_covers_profiles_malformed_input_and_mapping_status() 
                 .contains(&AdaptiveMappingStatus::DeferredToPlatform)
     }));
     assert!(rows.iter().any(|row| {
-        row.renderer == AdaptiveRendererTarget::IcedPilot
+        row.renderer == AdaptiveRendererTarget::IcedNative
             && row
                 .mapping_statuses
                 .contains(&AdaptiveMappingStatus::Approximated)

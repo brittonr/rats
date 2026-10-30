@@ -11,7 +11,7 @@ pub use data::GENERATED_ADAPTIVE_THEME;
 
 /// BLAKE3 identity of the typed Nickel source used for adaptive generation.
 pub const ADAPTIVE_THEME_SOURCE_BLAKE3: &str =
-    "463e69cf119ca95615d1080aca2096cf4d87dfcd8425bbaf088cb9b00d23dfe8";
+    "f1eb068f6f593ed8f1657fe3324775a44c5203098e1c3a1581e36da06b06c2a6";
 pub(crate) const ADAPTIVE_THEME_SOURCE_BYTES: &[u8] =
     include_bytes!("../../../../themes/rats-theme-tokens.ncl");
 
@@ -20,5 +20,5 @@ pub const ADAPTIVE_RATATUI_MAPPING: &str = include_str!("adaptive/ratatui.txt");
 /// Generated Meteorite adaptive CSS properties.
 pub const ADAPTIVE_METEORITE_CSS: &str =
     include_str!("../../../../meteorite/crates/met-core/generated/adaptive-theme-tokens.css");
-/// Generated bounded Iced-pilot mapping metadata.
-pub const ADAPTIVE_ICED_PILOT_MAPPING: &str = include_str!("adaptive/iced-pilot.txt");
+/// Generated bounded Iced mapping metadata.
+pub const ADAPTIVE_ICED_MAPPING: &str = include_str!("adaptive/iced.txt");

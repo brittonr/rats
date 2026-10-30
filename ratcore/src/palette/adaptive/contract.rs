@@ -179,8 +179,8 @@ pub struct AdaptiveGeneratedArtifacts<'a> {
     pub ratatui: &'a [u8],
     /// Meteorite CSS bytes.
     pub meteorite_css: &'a [u8],
-    /// Iced-pilot capability mapping bytes.
-    pub iced_pilot: &'a [u8],
+    /// Iced capability mapping bytes.
+    pub iced: &'a [u8],
 }
 
 /// Deterministic adaptive artifact identities.
@@ -190,8 +190,8 @@ pub struct AdaptiveArtifactHashes {
     pub ratatui: String,
     /// Meteorite CSS BLAKE3.
     pub meteorite_css: String,
-    /// Iced-pilot mapping BLAKE3.
-    pub iced_pilot: String,
+    /// Iced mapping BLAKE3.
+    pub iced: String,
 }
 
 /// Resolved adaptive profile for one renderer.

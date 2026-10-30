@@ -36,7 +36,7 @@ pub enum IcedThemeIssueCode {
     DuplicateRole,
     /// A color is not canonical `#rrggbb` syntax.
     MalformedColor,
-    /// The preset variant is not supported by the pilot.
+    /// The preset variant is not supported by the Iced theme projection.
     UnsupportedVariant,
     /// Shared capability metadata still marks a required Iced family unsupported.
     UnsupportedMapping,
@@ -123,9 +123,9 @@ pub struct IcedThemeProjection {
     pub colors: BTreeMap<String, Color>,
     /// Component interaction state colors.
     pub interactions: IcedInteractionStyles,
-    /// Container border used by the pilot.
+    /// Container border resolved from the shared theme.
     pub border: Border,
-    /// Raised surface shadow used by the pilot.
+    /// Raised surface shadow resolved from the shared theme.
     pub raised_shadow: Shadow,
     /// Comfortable native-logical-pixel control target.
     pub minimum_target: f32,
@@ -251,7 +251,7 @@ fn metadata_issues(input: IcedThemeInput<'_>) -> Vec<IcedThemeIssue> {
         issues.push(IcedThemeIssue::new(
             IcedThemeIssueCode::UnsupportedVariant,
             input.preset.variant,
-            "Iced pilot supports only the shared light and dark variants",
+            "Iced supports only the shared light and dark variants",
         ));
     }
     issues
@@ -299,7 +299,7 @@ fn mapping_issues() -> Vec<IcedThemeIssue> {
     ratcore::generated_adaptive_theme_tokens::GENERATED_ADAPTIVE_THEME
         .renderer_mappings
         .iter()
-        .filter(|mapping| mapping.renderer == AdaptiveRendererTarget::IcedPilot)
+        .filter(|mapping| mapping.renderer == AdaptiveRendererTarget::IcedNative)
         .filter(|mapping| mapping.status == AdaptiveMappingStatus::Unsupported)
         .map(|mapping| {
             IcedThemeIssue::new(
@@ -317,7 +317,7 @@ fn projected_metrics(issues: &mut Vec<IcedThemeIssue>) -> Option<(f32, f32, f32)
     match project_control_metrics(
         &ratcore::generated_adaptive_theme_tokens::GENERATED_ADAPTIVE_THEME,
         DensityPreference::Comfortable,
-        AdaptiveRendererTarget::IcedPilot,
+        AdaptiveRendererTarget::IcedNative,
     ) {
         Ok(metrics)
             if metrics.minimum_target.unit == ThemeMetricUnit::NativeLogicalPixel

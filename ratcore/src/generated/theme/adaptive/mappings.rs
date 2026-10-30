@@ -115,7 +115,7 @@ pub const ADAPTIVE_RENDERER_MAPPINGS: &[crate::theme_tokens::AdaptiveRendererMap
         unit: None,
     },
     crate::theme_tokens::AdaptiveRendererMapping {
-        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
+        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedNative,
         family: crate::theme_tokens::AdaptiveTokenFamily::SurfaceElevation,
         status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
@@ -123,7 +123,7 @@ pub const ADAPTIVE_RENDERER_MAPPINGS: &[crate::theme_tokens::AdaptiveRendererMap
         unit: None,
     },
     crate::theme_tokens::AdaptiveRendererMapping {
-        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
+        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedNative,
         family: crate::theme_tokens::AdaptiveTokenFamily::Typography,
         status: crate::theme_tokens::AdaptiveMappingStatus::Approximated,
         fallback: Some("weight-and-size"),
@@ -131,7 +131,7 @@ pub const ADAPTIVE_RENDERER_MAPPINGS: &[crate::theme_tokens::AdaptiveRendererMap
         unit: Some(crate::theme_tokens::ThemeMetricUnit::NativeLogicalPixel),
     },
     crate::theme_tokens::AdaptiveRendererMapping {
-        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
+        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedNative,
         family: crate::theme_tokens::AdaptiveTokenFamily::ControlMetrics,
         status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
@@ -139,7 +139,7 @@ pub const ADAPTIVE_RENDERER_MAPPINGS: &[crate::theme_tokens::AdaptiveRendererMap
         unit: Some(crate::theme_tokens::ThemeMetricUnit::NativeLogicalPixel),
     },
     crate::theme_tokens::AdaptiveRendererMapping {
-        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
+        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedNative,
         family: crate::theme_tokens::AdaptiveTokenFamily::FocusIndicator,
         status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
@@ -147,7 +147,7 @@ pub const ADAPTIVE_RENDERER_MAPPINGS: &[crate::theme_tokens::AdaptiveRendererMap
         unit: Some(crate::theme_tokens::ThemeMetricUnit::NativeLogicalPixel),
     },
     crate::theme_tokens::AdaptiveRendererMapping {
-        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
+        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedNative,
         family: crate::theme_tokens::AdaptiveTokenFamily::InteractionState,
         status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,
@@ -155,15 +155,15 @@ pub const ADAPTIVE_RENDERER_MAPPINGS: &[crate::theme_tokens::AdaptiveRendererMap
         unit: None,
     },
     crate::theme_tokens::AdaptiveRendererMapping {
-        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
+        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedNative,
         family: crate::theme_tokens::AdaptiveTokenFamily::Contrast,
         status: crate::theme_tokens::AdaptiveMappingStatus::Approximated,
         fallback: Some("authored-palette-emphasis"),
-        reason: Some("native forced-color observation is outside the pilot"),
+        reason: Some("native forced-color observation is not exposed by the pinned Iced release"),
         unit: None,
     },
     crate::theme_tokens::AdaptiveRendererMapping {
-        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedPilot,
+        renderer: crate::theme_tokens::AdaptiveRendererTarget::IcedNative,
         family: crate::theme_tokens::AdaptiveTokenFamily::Motion,
         status: crate::theme_tokens::AdaptiveMappingStatus::Supported,
         fallback: None,

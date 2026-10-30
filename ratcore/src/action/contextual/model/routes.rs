@@ -22,8 +22,8 @@ pub enum ActionRendererAdapter {
     Subwayrat,
     /// Meteorite Dioxus adapter.
     Meteorite,
-    /// Bounded Iced pilot adapter.
-    IcedPilot,
+    /// Iced native adapter.
+    Iced,
 }
 
 /// Generation-bound contextual action invocation.

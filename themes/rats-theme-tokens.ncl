@@ -67,7 +67,7 @@ let AdaptiveTokens = {
   renderer_mappings | {
     ratatui | Array RendererMapping,
     meteorite_css | Array RendererMapping,
-    iced_pilot | Array RendererMapping,
+    iced | Array RendererMapping,
   },
 } in
 let adaptive_defaults = {
@@ -153,13 +153,13 @@ let adaptive_defaults = {
       { family = "contrast", status = "deferred-to-platform", fallback = "", reason = "forced-colors system values supersede authored colors", unit = "" },
       { family = "motion", status = "supported", fallback = "", reason = "", unit = "" },
     ],
-    iced_pilot = [
+    iced = [
       { family = "surface-elevation", status = "supported", fallback = "", reason = "", unit = "" },
       { family = "typography", status = "approximated", fallback = "weight-and-size", reason = "font discovery and exact metrics remain platform-owned", unit = "native-logical-pixel" },
       { family = "control-metrics", status = "supported", fallback = "", reason = "", unit = "native-logical-pixel" },
       { family = "focus-indicator", status = "supported", fallback = "", reason = "", unit = "native-logical-pixel" },
       { family = "interaction-state", status = "supported", fallback = "", reason = "", unit = "" },
-      { family = "contrast", status = "approximated", fallback = "authored-palette-emphasis", reason = "native forced-color observation is outside the pilot", unit = "" },
+      { family = "contrast", status = "approximated", fallback = "authored-palette-emphasis", reason = "native forced-color observation is not exposed by the pinned Iced release", unit = "" },
       { family = "motion", status = "supported", fallback = "", reason = "", unit = "" },
     ],
   },

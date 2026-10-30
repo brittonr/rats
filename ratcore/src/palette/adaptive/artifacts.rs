@@ -30,9 +30,9 @@ pub fn validate_adaptive_artifact_freshness(
         &mut diagnostics,
     );
     compare_export(
-        super::exports::export_adaptive_iced_pilot(theme),
-        actual.iced_pilot,
-        "iced-pilot",
+        super::exports::export_adaptive_iced(theme),
+        actual.iced,
+        "iced",
         &mut diagnostics,
     );
     super::contract::AdaptiveThemeValidationReport { diagnostics }
@@ -46,7 +46,7 @@ pub fn adaptive_artifact_hashes(
     super::contract::AdaptiveArtifactHashes {
         ratatui: crate::interaction_replay::blake3_hex(artifacts.ratatui),
         meteorite_css: crate::interaction_replay::blake3_hex(artifacts.meteorite_css),
-        iced_pilot: crate::interaction_replay::blake3_hex(artifacts.iced_pilot),
+        iced: crate::interaction_replay::blake3_hex(artifacts.iced),
     }
 }
 

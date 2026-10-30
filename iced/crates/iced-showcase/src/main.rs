@@ -10,7 +10,7 @@ use iced_showcase::fixtures::{
     IcedChromeFixture, IcedThemeFixture, iced_chrome_fixture, iced_theme_fixture,
     iced_workspace_fixture,
 };
-use iced_showcase::runtime::{PilotMessage, PilotShellState};
+use iced_showcase::runtime::{IcedShellMessage, IcedShellState};
 use iced_showcase::smoke::{
     NativeSmokeReceipt, read_native_smoke_receipt, validate_native_smoke_receipt,
     write_native_smoke_receipt,
@@ -36,7 +36,7 @@ struct ShowcaseState {
     theme_fixture: IcedThemeFixture,
     chrome_fixture: IcedChromeFixture,
     workspace_fixture: Vec<iced_showcase::replay::IcedReplayArtifact>,
-    shell: PilotShellState,
+    shell: IcedShellState,
     input: IcedInputAdapter,
     smoke_receipt: Option<PathBuf>,
     initial_render_seen: bool,
@@ -50,7 +50,7 @@ impl ShowcaseState {
                 .map_err(|issues| format!("theme projection failed: {issues:?}"))?,
             chrome_fixture: iced_chrome_fixture(120),
             workspace_fixture: iced_workspace_fixture(),
-            shell: PilotShellState::default(),
+            shell: IcedShellState::default(),
             input: IcedInputAdapter::new(IcedGeometryContext::logical(
                 f64::from(DEFAULT_WIDTH),
                 f64::from(DEFAULT_HEIGHT),
@@ -141,7 +141,7 @@ fn run_native_smoke(receipt_path: PathBuf) -> Result<(), String> {
 fn run_application(smoke_receipt: Option<PathBuf>) -> Result<(), String> {
     let state = ShowcaseState::new(smoke_receipt)?;
     iced::application(move || (state.clone(), Task::none()), update, view)
-        .title("Rats Iced Native Pilot")
+        .title("Rats Iced")
         .subscription(subscription)
         .theme(views::shell_theme())
         .window_size((DEFAULT_WIDTH, DEFAULT_HEIGHT))
@@ -161,14 +161,14 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
     match message {
         Message::Frame => handle_frame(state),
         Message::RunPositiveFixture => {
-            let output = state.shell.update(&PilotMessage::RunWorkspaceFixture(
+            let output = state.shell.update(&IcedShellMessage::RunWorkspaceFixture(
                 "workspace-shell.positive".to_string(),
             ));
             state.interaction_accepted = output.accepted;
             Task::none()
         }
         Message::NoOp => {
-            let _ = state.shell.update(&PilotMessage::NoOp);
+            let _ = state.shell.update(&IcedShellMessage::NoOp);
             Task::none()
         }
         Message::Native(native) => match state.input.normalize_event(native) {
@@ -246,7 +246,7 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
     let selected_theme = &state.theme_fixture.themes[0];
 
     let body = column![
-        text("Rats · experimental Iced native pilot").size(28),
+        text("Rats · Iced native").size(28),
         text(format!(
             "target={} · iced={} · backend={}",
             iced_showcase::TARGET_TRIPLE,

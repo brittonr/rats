@@ -52,7 +52,7 @@ fn required_renderers() -> [super::model::AdaptiveRendererTarget; 3] {
     [
         super::model::AdaptiveRendererTarget::Ratatui,
         super::model::AdaptiveRendererTarget::MeteoriteCss,
-        super::model::AdaptiveRendererTarget::IcedPilot,
+        super::model::AdaptiveRendererTarget::IcedNative,
     ]
 }
 

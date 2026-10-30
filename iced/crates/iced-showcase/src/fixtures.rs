@@ -18,23 +18,23 @@ const SUPPORTED_FIXTURES: &[&str] = &[
     "workspace-shell.negative",
 ];
 
-/// Iced pilot fixture support status.
+/// Iced fixture support status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IcedFixtureStatus {
     /// Shared fixture has an implemented Iced adapter and evidence.
     Supported,
-    /// Fixture is intentionally outside the bounded pilot.
+    /// Fixture is outside the supported Iced fixture set.
     Unsupported,
     /// Selected fixture is expected but evidence is missing.
     Missing,
 }
 
-/// One visible Iced pilot fixture coverage row.
+/// One visible Iced fixture coverage row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IcedFixtureCoverage {
     /// Shared fixture or replay identity.
     pub fixture_id: String,
-    /// Pilot support status.
+    /// Support status.
     pub status: IcedFixtureStatus,
     /// Iced evidence paths.
     pub evidence: Vec<String>,
@@ -96,7 +96,7 @@ pub struct IcedFixtureIssue {
     pub message: String,
 }
 
-/// Builds the complete visible coverage inventory for the bounded pilot.
+/// Builds the complete visible coverage inventory.
 #[must_use]
 pub fn iced_fixture_coverage() -> Vec<IcedFixtureCoverage> {
     let mut rows = built_in_fixtures()
@@ -164,7 +164,7 @@ pub fn validate_iced_fixture_coverage(rows: &[IcedFixtureCoverage]) -> Vec<IcedF
             issues.push(fixture_issue(
                 IcedFixtureIssueCode::UnsupportedClaim,
                 &row.fixture_id,
-                "fixture is outside the bounded Iced pilot slice",
+                "fixture is outside the supported Iced fixture set",
             ));
         }
         if row.status == IcedFixtureStatus::Supported
@@ -218,7 +218,7 @@ pub struct IcedThemeFixture {
     pub fixture_id: String,
     /// Light and dark Iced projections.
     pub themes: Vec<IcedThemeProjection>,
-    /// Shared state labels rendered by the pilot.
+    /// Shared state labels rendered by the Iced shell.
     pub state_labels: Vec<String>,
 }
 

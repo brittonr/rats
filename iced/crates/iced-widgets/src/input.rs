@@ -75,7 +75,7 @@ pub enum IcedInputIssueCode {
     MissingPointerPosition,
     /// Iced reported an unsupported mouse button.
     UnsupportedButton,
-    /// Iced reported an event class or phase outside the pilot.
+    /// Iced reported an event class or phase outside the supported set.
     UnsupportedEvent,
 }
 
@@ -104,7 +104,7 @@ impl IcedInputIssue {
     }
 }
 
-/// Logical keyboard phase supplied to the pilot shell.
+/// Logical keyboard phase supplied to the Iced shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IcedKeyPhase {
     /// Key press.
@@ -259,7 +259,7 @@ impl IcedInputAdapter {
             Event::InputMethod(_) => Err(IcedInputIssue::new(
                 IcedInputIssueCode::UnsupportedEvent,
                 "input-method",
-                "Iced pilot does not normalize input method events",
+                "Iced does not normalize input method events",
             )),
         }
     }
@@ -426,7 +426,7 @@ impl IcedInputAdapter {
                 return Err(IcedInputIssue::new(
                     IcedInputIssueCode::UnsupportedEvent,
                     "window",
-                    "Iced pilot does not normalize this window event class",
+                    "Iced does not normalize this window event class",
                 ));
             }
         };
@@ -579,7 +579,7 @@ fn normalize_button(button: mouse::Button) -> Result<PointerButton, IcedInputIss
         mouse::Button::Other(number) => Err(IcedInputIssue::new(
             IcedInputIssueCode::UnsupportedButton,
             number.to_string(),
-            "Iced pilot does not normalize this mouse button",
+            "Iced does not normalize this mouse button",
         )),
     }
 }
@@ -640,7 +640,7 @@ fn normalize_logical_key(
     }
     let mut input = RendererKeyInput::new(key, modifier_names);
     input.location = Some(format!("{location:?}"));
-    match normalize_renderer_key_input(&input, &RendererKeyCapabilities::iced_pilot()) {
+    match normalize_renderer_key_input(&input, &RendererKeyCapabilities::iced()) {
         Ok(stroke) => (Some(stroke), Vec::new()),
         Err(diagnostics) => (None, diagnostics),
     }

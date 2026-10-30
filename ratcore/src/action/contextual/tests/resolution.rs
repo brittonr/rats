@@ -155,7 +155,7 @@ fn route_probe_and_every_activation_surface_choose_one_target() {
     let renderers = [
         ActionRendererAdapter::Subwayrat,
         ActionRendererAdapter::Meteorite,
-        ActionRendererAdapter::IcedPilot,
+        ActionRendererAdapter::Iced,
     ];
 
     let targets = surfaces

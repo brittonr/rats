@@ -180,7 +180,7 @@ fn renderer_scale(renderer: super::model::AdaptiveRendererTarget) -> u16 {
     match renderer {
         super::model::AdaptiveRendererTarget::Ratatui => 1,
         super::model::AdaptiveRendererTarget::MeteoriteCss => CSS_PIXEL_SCALE,
-        super::model::AdaptiveRendererTarget::IcedPilot => NATIVE_PIXEL_SCALE,
+        super::model::AdaptiveRendererTarget::IcedNative => NATIVE_PIXEL_SCALE,
     }
 }
 

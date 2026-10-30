@@ -11,7 +11,7 @@ const COMPILE_RECEIPT_PATH: &str = "docs/generated/iced/compile-receipt.json";
 const REPLAY_RECEIPT_PATH: &str = "docs/generated/iced/replay-receipt.json";
 const NATIVE_RECEIPT_PATH: &str = "docs/generated/iced/native-smoke-receipt.json";
 
-/// Distinct Iced pilot evidence role.
+/// Distinct Iced evidence role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum IcedEvidenceRole {
     /// Package compile evidence only.
@@ -33,7 +33,7 @@ pub enum IcedEvidenceStatus {
     Complete,
     /// Role remains pending and names a next action.
     Pending,
-    /// Role is unsupported in this pilot and names a reason.
+    /// Role is unsupported and names a reason.
     Unsupported,
 }
 
@@ -48,7 +48,7 @@ pub struct IcedEvidenceArtifact {
     pub blake3: String,
 }
 
-/// One typed role row in the pilot evidence matrix.
+/// One typed role row in the Iced evidence matrix.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IcedEvidenceRecord {
     /// Distinct evidence role.

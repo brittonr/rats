@@ -109,16 +109,16 @@ Accepted `RunWorkspaceFixture` messages execute the authoritative Ratcore target
 
 r[iced_native_renderer.theme_projection] r[theme_tokens.iced_projection]
 
-The Nickel v2 source now records the mounted experimental Iced capability mapping. Shared Ratatui and Meteorite mappings remain unchanged except for refreshed source identities. The checked Iced mapping reports:
+The Nickel v2 source records the mounted Iced capability mapping under the `iced` field. Shared Ratatui and Meteorite mappings are unchanged except for refreshed source identities. The checked Iced mapping reports:
 
-| Family | Iced pilot mapping |
+| Family | Iced mapping |
 | --- | --- |
 | Surface/elevation | supported through Iced-owned border/shadow values |
 | Typography | approximated by weight/size; font discovery and exact metrics remain platform-owned |
 | Control metrics | supported in native logical pixels |
 | Focus indicator | supported in native logical pixels |
 | Interaction state | supported for base, hover, press, selected, focused, disabled, and invalid roles |
-| Contrast | approximated by authored palette emphasis; native forced-color observation is outside the pilot |
+| Contrast | approximated by authored palette emphasis; native forced-color observation is not exposed by the pinned Iced release |
 | Motion | supported as semantic metadata; animation execution remains renderer-owned |
 
 `project_iced_theme` validates source BLAKE3, schema generation, variant, complete and unique role sets, canonical `#rrggbb` colors, capability status, and native metric units before constructing any style set. Negative tests cover stale source/generation, unsupported variant, duplicate/missing roles, malformed colors, and unsupported mapping behavior. Light and dark previews expose primary/secondary/background/surface/text/muted/success/warning/error roles, focus, disabled state, and error-as-danger semantics. No Iced value is generated in Ratcore.

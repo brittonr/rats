@@ -14,7 +14,7 @@ pub mod smoke;
 pub mod views;
 pub mod visual;
 
-/// Iced release pinned by the pilot dependency audit.
+/// Iced release pinned by the dependency audit.
 pub const ICED_VERSION: &str = "0.14.0";
 /// Selected renderer and window backend description.
 pub const ICED_BACKEND: &str = "tiny-skia+x11+winit";

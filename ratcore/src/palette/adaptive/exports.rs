@@ -40,18 +40,18 @@ pub fn export_adaptive_meteorite_css(
     Ok(output)
 }
 
-/// Exports bounded Iced-pilot capability metadata without Iced values.
-pub fn export_adaptive_iced_pilot(
+/// Exports bounded Iced capability metadata without Iced values.
+pub fn export_adaptive_iced(
     theme: &super::contract::AdaptiveThemeDefinition<'_>,
 ) -> Result<String, super::contract::AdaptiveThemeDiagnostic> {
     ensure_valid(theme)?;
     let mut output = String::with_capacity(EXPORT_CAPACITY);
     output.push_str("generator=rats-adaptive-theme-v1\nsource-blake3=");
     output.push_str(crate::generated_adaptive_theme_tokens::ADAPTIVE_THEME_SOURCE_BLAKE3);
-    output.push_str("\nrenderer=iced-pilot\nscope=experimental-mounted\n");
+    output.push_str("\nrenderer=iced\nscope=mounted\n");
     append_mappings(
         theme,
-        super::model::AdaptiveRendererTarget::IcedPilot,
+        super::model::AdaptiveRendererTarget::IcedNative,
         &mut output,
     );
     Ok(output)

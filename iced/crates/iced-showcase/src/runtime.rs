@@ -8,9 +8,9 @@ use ratcore::interaction_replay::{
 const POSITIVE_FIXTURE: &str = "workspace-shell.positive";
 const NEGATIVE_FIXTURE: &str = "workspace-shell.negative";
 
-/// Iced-owned application message vocabulary for the bounded pilot.
+/// Iced-owned application message vocabulary for the shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PilotMessage {
+pub enum IcedShellMessage {
     /// Select a fixture for presentation without running a transition.
     SelectFixture(String),
     /// Run one accepted workspace-shell script through Ratcore.
@@ -19,9 +19,9 @@ pub enum PilotMessage {
     NoOp,
 }
 
-/// Declarative effect returned after a pure pilot transition.
+/// Declarative effect returned after a pure shell transition.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PilotEffect {
+pub enum IcedShellEffect {
     /// Persist or publish semantic evidence after the reducer completes.
     PublishSemanticEvidence {
         /// Source fixture.
@@ -35,7 +35,7 @@ pub enum PilotEffect {
 
 /// Renderer invalidation intent returned by a pure transition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PilotInvalidation {
+pub enum IcedShellInvalidation {
     /// Accepted state is unchanged.
     None,
     /// Semantic data changed and the Iced view should rebuild.
@@ -44,7 +44,7 @@ pub enum PilotInvalidation {
 
 /// Authoritative semantic state consumed by the Iced view.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PilotModel {
+pub struct IcedShellModel {
     /// Selected fixture identity.
     pub selected_fixture: String,
     /// Count of accepted semantic fixture runs.
@@ -53,7 +53,7 @@ pub struct PilotModel {
     pub replay: Option<IcedReplayArtifact>,
 }
 
-impl Default for PilotModel {
+impl Default for IcedShellModel {
     fn default() -> Self {
         Self {
             selected_fixture: "theme.tokens".to_string(),
@@ -63,17 +63,17 @@ impl Default for PilotModel {
     }
 }
 
-/// Pure pilot transition output. Iced tasks are intentionally absent.
+/// Pure shell transition output. Iced tasks are intentionally absent.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PilotUpdateOutput {
+pub struct IcedShellUpdateOutput {
     /// Accepted or preserved model.
-    pub model: PilotModel,
+    pub model: IcedShellModel,
     /// Declarative effects for the Iced shell to execute later.
-    pub effects: Vec<PilotEffect>,
+    pub effects: Vec<IcedShellEffect>,
     /// Stable transition diagnostics.
     pub diagnostics: Vec<String>,
     /// Renderer invalidation intent.
-    pub invalidation: PilotInvalidation,
+    pub invalidation: IcedShellInvalidation,
     /// Whether the semantic transition was accepted.
     pub accepted: bool,
 }
@@ -81,29 +81,32 @@ pub struct PilotUpdateOutput {
 /// Applies one Iced-owned message while delegating workspace behavior to the
 /// authoritative Ratcore target.
 #[must_use]
-pub fn update_pilot(model: &PilotModel, message: &PilotMessage) -> PilotUpdateOutput {
+pub fn update_iced_shell(
+    model: &IcedShellModel,
+    message: &IcedShellMessage,
+) -> IcedShellUpdateOutput {
     match message {
-        PilotMessage::NoOp => unchanged(model, true, Vec::new()),
-        PilotMessage::SelectFixture(fixture_id) if fixture_id == &model.selected_fixture => {
+        IcedShellMessage::NoOp => unchanged(model, true, Vec::new()),
+        IcedShellMessage::SelectFixture(fixture_id) if fixture_id == &model.selected_fixture => {
             unchanged(model, true, Vec::new())
         }
-        PilotMessage::SelectFixture(fixture_id) if is_pilot_fixture(fixture_id) => {
+        IcedShellMessage::SelectFixture(fixture_id) if is_shell_fixture(fixture_id) => {
             let mut next = model.clone();
             next.selected_fixture.clone_from(fixture_id);
-            PilotUpdateOutput {
+            IcedShellUpdateOutput {
                 model: next,
-                effects: vec![PilotEffect::RequestRedraw],
+                effects: vec![IcedShellEffect::RequestRedraw],
                 diagnostics: Vec::new(),
-                invalidation: PilotInvalidation::View,
+                invalidation: IcedShellInvalidation::View,
                 accepted: true,
             }
         }
-        PilotMessage::SelectFixture(fixture_id) => unchanged(
+        IcedShellMessage::SelectFixture(fixture_id) => unchanged(
             model,
             false,
             vec![format!("unsupported-fixture:{fixture_id}")],
         ),
-        PilotMessage::RunWorkspaceFixture(fixture_id) => {
+        IcedShellMessage::RunWorkspaceFixture(fixture_id) => {
             let script = match fixture_id.as_str() {
                 POSITIVE_FIXTURE => workspace_shell_positive_replay_script(),
                 NEGATIVE_FIXTURE => workspace_shell_negative_replay_script(),
@@ -119,16 +122,16 @@ pub fn update_pilot(model: &PilotModel, message: &PilotMessage) -> PilotUpdateOu
             let mut next = model.clone();
             next.selected_fixture.clone_from(fixture_id);
             next.accepted_transitions = next.accepted_transitions.saturating_add(1);
-            let evidence_effect = PilotEffect::PublishSemanticEvidence {
+            let evidence_effect = IcedShellEffect::PublishSemanticEvidence {
                 fixture_id: fixture_id.clone(),
                 blake3: replay.blake3.clone(),
             };
             next.replay = Some(replay);
-            PilotUpdateOutput {
+            IcedShellUpdateOutput {
                 model: next,
-                effects: vec![evidence_effect, PilotEffect::RequestRedraw],
+                effects: vec![evidence_effect, IcedShellEffect::RequestRedraw],
                 diagnostics: Vec::new(),
-                invalidation: PilotInvalidation::View,
+                invalidation: IcedShellInvalidation::View,
                 accepted: true,
             }
         }
@@ -137,19 +140,19 @@ pub fn update_pilot(model: &PilotModel, message: &PilotMessage) -> PilotUpdateOu
 
 /// Iced shell state proving effects are handled only after pure update returns.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct PilotShellState {
+pub struct IcedShellState {
     /// Authoritative semantic model.
-    pub model: PilotModel,
+    pub model: IcedShellModel,
     /// Effects already interpreted by the renderer-owned shell.
-    pub executed_effects: Vec<PilotEffect>,
+    pub executed_effects: Vec<IcedShellEffect>,
     /// Diagnostics surfaced by the shell.
     pub diagnostics: Vec<String>,
 }
 
-impl PilotShellState {
+impl IcedShellState {
     /// Runs pure update first and then executes the returned declarative effects.
-    pub fn update(&mut self, message: &PilotMessage) -> PilotUpdateOutput {
-        let output = update_pilot(&self.model, message);
+    pub fn update(&mut self, message: &IcedShellMessage) -> IcedShellUpdateOutput {
+        let output = update_iced_shell(&self.model, message);
         self.model = output.model.clone();
         self.diagnostics.extend(output.diagnostics.iter().cloned());
         self.executed_effects.extend(output.effects.iter().cloned());
@@ -157,17 +160,21 @@ impl PilotShellState {
     }
 }
 
-fn unchanged(model: &PilotModel, accepted: bool, diagnostics: Vec<String>) -> PilotUpdateOutput {
-    PilotUpdateOutput {
+fn unchanged(
+    model: &IcedShellModel,
+    accepted: bool,
+    diagnostics: Vec<String>,
+) -> IcedShellUpdateOutput {
+    IcedShellUpdateOutput {
         model: model.clone(),
         effects: Vec::new(),
         diagnostics,
-        invalidation: PilotInvalidation::None,
+        invalidation: IcedShellInvalidation::None,
         accepted,
     }
 }
 
-fn is_pilot_fixture(fixture_id: &str) -> bool {
+fn is_shell_fixture(fixture_id: &str) -> bool {
     matches!(
         fixture_id,
         "theme.tokens" | "chrome.shell" | POSITIVE_FIXTURE | NEGATIVE_FIXTURE
@@ -180,14 +187,14 @@ mod tests {
 
     #[test]
     fn accepted_rejected_and_noop_messages_preserve_shared_transition_shape() {
-        let baseline = PilotModel::default();
-        let accepted = update_pilot(
+        let baseline = IcedShellModel::default();
+        let accepted = update_iced_shell(
             &baseline,
-            &PilotMessage::RunWorkspaceFixture(POSITIVE_FIXTURE.to_string()),
+            &IcedShellMessage::RunWorkspaceFixture(POSITIVE_FIXTURE.to_string()),
         );
         assert!(accepted.accepted);
         assert_eq!(accepted.model.accepted_transitions, 1);
-        assert_eq!(accepted.invalidation, PilotInvalidation::View);
+        assert_eq!(accepted.invalidation, IcedShellInvalidation::View);
         assert_eq!(accepted.effects.len(), 2);
         assert_eq!(
             accepted
@@ -199,16 +206,16 @@ mod tests {
             Some("pane:task")
         );
 
-        let rejected = update_pilot(
+        let rejected = update_iced_shell(
             &baseline,
-            &PilotMessage::RunWorkspaceFixture("missing".to_string()),
+            &IcedShellMessage::RunWorkspaceFixture("missing".to_string()),
         );
         assert!(!rejected.accepted);
         assert_eq!(rejected.model, baseline);
         assert!(rejected.effects.is_empty());
-        assert_eq!(rejected.invalidation, PilotInvalidation::None);
+        assert_eq!(rejected.invalidation, IcedShellInvalidation::None);
 
-        let no_op = update_pilot(&baseline, &PilotMessage::NoOp);
+        let no_op = update_iced_shell(&baseline, &IcedShellMessage::NoOp);
         assert!(no_op.accepted);
         assert_eq!(no_op.model, baseline);
         assert!(no_op.effects.is_empty());
@@ -217,8 +224,8 @@ mod tests {
 
     #[test]
     fn shell_executes_declarative_effects_after_pure_update() {
-        let mut shell = PilotShellState::default();
-        let output = shell.update(&PilotMessage::RunWorkspaceFixture(
+        let mut shell = IcedShellState::default();
+        let output = shell.update(&IcedShellMessage::RunWorkspaceFixture(
             NEGATIVE_FIXTURE.to_string(),
         ));
         assert_eq!(shell.model, output.model);
