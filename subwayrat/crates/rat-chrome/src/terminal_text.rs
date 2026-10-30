@@ -117,20 +117,29 @@ pub fn wrap_bounded(text: &str, max_width: u16) -> Vec<String> {
 
 fn wrap_single_line(raw_line: &str, max_width: u16, rows: &mut Vec<String>) {
     let budget = usize::from(max_width);
+    let rows_before_line = rows.len();
     let mut row: Vec<&str> = Vec::new();
     let mut used: usize = 0;
     let mut boundary_space: Option<usize> = None;
+    let mut skip_boundary_spaces = false;
 
     for grapheme in raw_line.graphemes(true) {
+        if skip_boundary_spaces && grapheme == WRAP_BOUNDARY {
+            continue;
+        }
+        skip_boundary_spaces = false;
         let width = UnicodeWidthStr::width(grapheme);
         if !row.is_empty() && used.saturating_add(width) > budget {
             if grapheme == WRAP_BOUNDARY {
-                // The boundary space itself does not fit; emit the row with
-                // trailing boundary spaces trimmed and drop this space.
-                rows.push(trim_boundary_spaces(&row));
+                // Drop the entire run of boundary spaces, not just its first.
+                let trimmed = trim_boundary_spaces(&row);
+                if !trimmed.is_empty() {
+                    rows.push(trimmed);
+                }
                 row.clear();
                 used = 0;
                 boundary_space = None;
+                skip_boundary_spaces = true;
                 continue;
             }
             if let Some(space_index) = boundary_space
@@ -161,9 +170,11 @@ fn wrap_single_line(raw_line: &str, max_width: u16, rows: &mut Vec<String>) {
         used = used.saturating_add(width);
     }
 
-    // Every explicit input line contributes exactly one final row; an empty
-    // line contributes an empty row.
-    rows.push(row.concat());
+    // A dropped terminal boundary space is not another row, but an explicit
+    // empty input line still contributes one.
+    if !row.is_empty() || rows.len() == rows_before_line {
+        rows.push(row.concat());
+    }
 }
 
 fn trim_boundary_spaces(row: &[&str]) -> String {
@@ -301,6 +312,14 @@ mod tests {
         );
         assert_eq!(wrap_bounded("a  b", NARROW), vec!["a", "b"]);
         assert_eq!(wrap_bounded("aa  bb", WIDE), vec!["aa", "bb"]);
+    }
+
+    #[test]
+    fn wrapping_drops_overflow_boundary_spaces_without_adding_rows() {
+        assert_eq!(wrap_bounded("abc ", NARROW), vec!["abc"]);
+        assert_eq!(wrap_bounded("abc    ", NARROW), vec!["abc"]);
+        assert_eq!(wrap_bounded("abc    def", NARROW), vec!["abc", "def"]);
+        assert_eq!(wrap_bounded("abc \n", NARROW), vec!["abc", ""]);
     }
 
     #[test]
