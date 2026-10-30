@@ -30,6 +30,8 @@ An out-of-range numeric draft remains visible for correction. It cannot change t
 
 Terminal digit entry uses a two-digit sequence. Complete hour entry requests minute focus without executing a focus API.
 
+A move past the first or last field is ignored without clearing an unfinished terminal digit sequence. The next digit still completes the same two-digit draft.
+
 Increment and decrement wrap hours in `0..=23`. They wrap minutes in `0..=59`.
 
 A valid candidate returns `TimeChangeProposed`. Only `Commit` or a newer controlled replacement changes accepted time.

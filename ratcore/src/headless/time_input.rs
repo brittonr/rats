@@ -165,7 +165,8 @@ pub enum TimeInputMessage {
         /// Generation observed by the adapter.
         expected_generation: u64,
     },
-    /// Move focus in stable field order.
+    /// Move focus in stable field order; a move past either end is ignored
+    /// without discarding an unfinished terminal digit sequence.
     MoveField {
         /// Direction in stable field order.
         movement: TimeFieldMovement,
@@ -485,10 +486,10 @@ fn move_field(
         TimeFieldMovement::Next => state.active.next(),
         TimeFieldMovement::Previous => state.active.previous(),
     };
-    state.pending_terminal_digit = None;
     if field == state.active {
         return ignored();
     }
+    state.pending_terminal_digit = None;
     state.active = field;
     accepted(
         vec![TimeInputIntent::FocusRequested(field)],
@@ -946,6 +947,53 @@ mod tests {
             },
         );
         assert_eq!(state.draft(TimeFieldRole::Hour), "23");
+    }
+
+    #[test]
+    fn ignored_boundary_move_preserves_pending_terminal_digit() {
+        for (field, movement, first, second, complete) in [
+            (TimeFieldRole::Hour, TimeFieldMovement::Previous, 1, 2, "12"),
+            (TimeFieldRole::Minute, TimeFieldMovement::Next, 4, 5, "45"),
+        ] {
+            let mut state = model(TimeCommitPolicy::Explicit);
+            if field == TimeFieldRole::Minute {
+                let focus = reduce_time_input(
+                    &mut state,
+                    TimeInputMessage::Focus {
+                        field,
+                        expected_generation: 7,
+                    },
+                );
+                assert_eq!(focus.kind, TimeInputTransitionKind::Accepted);
+            }
+            let first_digit = reduce_time_input(
+                &mut state,
+                TimeInputMessage::Digit {
+                    digit: first,
+                    expected_generation: 7,
+                },
+            );
+            assert_eq!(first_digit.kind, TimeInputTransitionKind::Accepted);
+            let before = state.clone();
+            let boundary = reduce_time_input(
+                &mut state,
+                TimeInputMessage::MoveField {
+                    movement,
+                    expected_generation: 7,
+                },
+            );
+            assert_eq!(boundary.kind, TimeInputTransitionKind::Ignored);
+            assert_eq!(state, before);
+            let second_digit = reduce_time_input(
+                &mut state,
+                TimeInputMessage::Digit {
+                    digit: second,
+                    expected_generation: 7,
+                },
+            );
+            assert_eq!(second_digit.kind, TimeInputTransitionKind::Accepted);
+            assert_eq!(state.draft(field), complete);
+        }
     }
 
     #[test]
