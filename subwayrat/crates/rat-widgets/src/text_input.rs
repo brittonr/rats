@@ -3,8 +3,9 @@
 //! Unlike [`InputDialog`](crate::InputDialog) (which renders as a centered popup),
 //! this widget renders within its given `Rect` — suitable for search boxes,
 //! filter inputs, and other inline text fields.
-//! The model stores UTF-8 byte cursor positions; the renderer projects them
-//! to whole graphemes and terminal-cell widths without changing model state.
+//! The model stores UTF-8 byte cursor positions but moves and deletes whole
+//! grapheme clusters. The renderer projects those positions to whole
+//! graphemes and terminal-cell widths without changing model state.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -17,6 +18,10 @@ use unicode_width::UnicodeWidthStr;
 pub type Completer = Box<dyn Fn(&str) -> Vec<String>>;
 
 /// Pure data model for text input — no ratatui dependency.
+///
+/// Cursor positions are UTF-8 byte offsets. Navigation, Backspace, and Delete
+/// act on extended grapheme clusters, including joined emoji and combining
+/// sequences; inserting a scalar can join neighboring clusters.
 pub struct TextInputModel {
     pub value: String,
     pub cursor_pos: usize,
@@ -47,45 +52,30 @@ impl TextInputModel {
     }
 
     pub fn backspace(&mut self) {
-        if self.cursor_pos == 0 {
+        let Some((start, end)) = preceding_grapheme(&self.value, self.cursor_pos) else {
             return;
-        }
-        // Walk back one char boundary.
-        let prev = self.value[..self.cursor_pos]
-            .char_indices()
-            .next_back()
-            .map(|(i, _)| i)
-            .unwrap_or(0);
-        self.value.remove(prev);
-        self.cursor_pos = prev;
+        };
+        self.value.replace_range(start..end, "");
+        self.cursor_pos = start;
     }
 
     pub fn delete(&mut self) {
-        if self.cursor_pos >= self.value.len() {
+        let Some((start, end)) = following_grapheme(&self.value, self.cursor_pos) else {
             return;
-        }
-        self.value.remove(self.cursor_pos);
+        };
+        self.value.replace_range(start..end, "");
+        self.cursor_pos = start;
     }
 
     pub fn move_left(&mut self) {
-        if self.cursor_pos == 0 {
-            return;
-        }
-        self.cursor_pos = self.value[..self.cursor_pos]
-            .char_indices()
-            .next_back()
-            .map(|(i, _)| i)
+        self.cursor_pos = preceding_grapheme(&self.value, self.cursor_pos)
+            .map(|(start, _)| start)
             .unwrap_or(0);
     }
 
     pub fn move_right(&mut self) {
-        if self.cursor_pos >= self.value.len() {
-            return;
-        }
-        self.cursor_pos = self.value[self.cursor_pos..]
-            .char_indices()
-            .nth(1)
-            .map(|(i, _)| self.cursor_pos + i)
+        self.cursor_pos = following_grapheme(&self.value, self.cursor_pos)
+            .map(|(_, end)| end)
             .unwrap_or(self.value.len());
     }
 
@@ -140,6 +130,21 @@ impl Default for TextInputModel {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn preceding_grapheme(value: &str, cursor: usize) -> Option<(usize, usize)> {
+    value
+        .grapheme_indices(true)
+        .take_while(|(start, _)| *start < cursor)
+        .last()
+        .map(|(start, grapheme)| (start, start + grapheme.len()))
+}
+
+fn following_grapheme(value: &str, cursor: usize) -> Option<(usize, usize)> {
+    value
+        .grapheme_indices(true)
+        .find(|(start, grapheme)| *start + grapheme.len() > cursor)
+        .map(|(start, grapheme)| (start, start + grapheme.len()))
 }
 
 pub struct TextInput {
@@ -563,6 +568,62 @@ mod tests {
         input.delete(); // remove 'é'
         assert_eq!(input.value(), "ab");
         assert_eq!(input.model.cursor_pos, 1);
+    }
+
+    #[test]
+    fn navigation_and_deletion_keep_composed_graphemes_whole() {
+        for grapheme in ["e\u{301}", "👩‍💻"] {
+            let value = format!("a{grapheme}b");
+            let mut input = TextInput::new().with_value(value.clone());
+            input.move_home();
+            input.move_right();
+            assert_eq!(input.model.cursor_pos, 1);
+
+            input.move_right();
+            assert_eq!(input.model.cursor_pos, 1 + grapheme.len(), "{grapheme}");
+            input.move_left();
+            assert_eq!(input.model.cursor_pos, 1, "{grapheme}");
+
+            input.move_right();
+            input.backspace();
+            assert_eq!(input.value(), "ab", "{grapheme}");
+            assert_eq!(input.model.cursor_pos, 1);
+
+            input.set_value(&value);
+            input.move_home();
+            input.move_right();
+            input.delete();
+            assert_eq!(input.value(), "ab", "{grapheme}");
+            assert_eq!(input.model.cursor_pos, 1);
+        }
+    }
+
+    #[test]
+    fn insertion_that_joins_graphemes_keeps_backspace_atomic() {
+        let mut input = TextInput::new().with_value("a👩💻b");
+        input.move_home();
+        input.move_right();
+        input.move_right();
+        input.type_char('\u{200d}');
+        assert_eq!(input.value(), "a👩‍💻b");
+        assert_eq!(input.model.cursor_pos, "a👩‍".len());
+
+        input.backspace();
+
+        assert_eq!(input.value(), "ab");
+        assert_eq!(input.model.cursor_pos, 1);
+    }
+
+    #[test]
+    fn rendered_cursor_advances_over_combining_grapheme_in_one_step() {
+        let mut input = TextInput::new().with_value("e\u{301}a").with_focused(true);
+        input.move_home();
+        input.move_right();
+        assert_eq!(input.model.cursor_pos, "e\u{301}".len());
+
+        let buffer = render_text_input(&input);
+        assert_eq!(buffer[(2, 1)].symbol(), "a");
+        assert!(buffer[(2, 1)].modifier.contains(Modifier::SLOW_BLINK));
     }
 
     #[test]
