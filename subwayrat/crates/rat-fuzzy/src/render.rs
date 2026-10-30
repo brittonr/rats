@@ -86,13 +86,17 @@ impl<S: FuzzySource> StatefulWidget for FuzzyFinder<'_, S> {
         let total = candidates.len();
         let filtered = state.results.len();
         let count_str = format!("{}/{}", filtered, total);
-        let count_x = inner.x + inner.width - count_str.len() as u16;
-        buf.set_line(
-            count_x,
-            inner.y,
-            &Line::from(Span::styled(count_str, self.style.count)),
-            inner.width,
-        );
+        // A partial count is misleading; leave the prompt visible when it cannot fit.
+        if count_str.len() <= usize::from(inner.width) {
+            let count_width = count_str.len() as u16;
+            let count_x = inner.x + inner.width - count_width;
+            buf.set_line(
+                count_x,
+                inner.y,
+                &Line::from(Span::styled(count_str, self.style.count)),
+                count_width,
+            );
+        }
 
         // Result list
         let list_height = (inner.height - 1) as usize;
@@ -157,6 +161,54 @@ impl<S: FuzzySource> StatefulWidget for FuzzyFinder<'_, S> {
                 }
 
                 buf.set_line(inner.x, y, &Line::from(spans), inner.width);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    use super::{FuzzyFinder, FuzzyStyle};
+    use crate::action::{Action, handle_action};
+    use crate::state::FuzzyState;
+    use crate::types::FuzzyCandidate;
+
+    #[test]
+    fn count_wider_than_viewport_keeps_prompt_and_results() {
+        let source: Vec<FuzzyCandidate> = (0..100)
+            .map(|index| FuzzyCandidate {
+                id: format!("id-{index}"),
+                text: format!("Item {index}"),
+                context: None,
+                icon: None,
+            })
+            .collect();
+        let mut state = FuzzyState::new();
+        handle_action(&mut state, Action::Open, &source);
+        assert_eq!(state.result_count(), 100);
+
+        for (width, count_fits) in [(5, false), (8, true)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, 3)).unwrap();
+            terminal
+                .draw(|frame| {
+                    frame.render_stateful_widget(
+                        FuzzyFinder::new(&source, FuzzyStyle::default()),
+                        frame.area(),
+                        &mut state,
+                    );
+                })
+                .unwrap();
+            let buffer = terminal.backend().buffer();
+            assert_eq!(buffer.cell((0, 0)).unwrap().symbol(), ">");
+            assert_eq!(buffer.cell((0, 1)).unwrap().symbol(), "I");
+            if count_fits {
+                assert_eq!(buffer.cell((1, 0)).unwrap().symbol(), "1");
+                assert_eq!(buffer.cell((7, 0)).unwrap().symbol(), "0");
+            } else {
+                assert_eq!(buffer.cell((1, 0)).unwrap().symbol(), " ");
             }
         }
     }
