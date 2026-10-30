@@ -93,9 +93,14 @@ impl CommandHistory {
 
     /// Creates a command history from existing entries.
     ///
-    /// Useful for restoring from persistence. Entries are taken as-is,
-    /// no deduplication or filtering is performed.
-    pub fn with_entries(entries: Vec<String>, max_entries: usize) -> Self {
+    /// Useful for restoring from persistence. Retains the newest
+    /// `max_entries`, dropping older overflow; retained entries are not
+    /// deduplicated or filtered. Unlike [`Self::apply_load_outcome`], this
+    /// legacy constructor does not validate an external snapshot.
+    pub fn with_entries(mut entries: Vec<String>, max_entries: usize) -> Self {
+        if entries.len() > max_entries {
+            entries = entries.split_off(entries.len() - max_entries);
+        }
         let index = entries.len();
         Self {
             entries,
@@ -544,6 +549,36 @@ mod tests {
         assert_eq!(history.entries(), &entries);
         assert_eq!(history.len(), 2);
         assert!(!history.is_browsing());
+    }
+
+    #[test]
+    fn constructor_restores_only_newest_entries_within_capacity() {
+        let mut history = CommandHistory::with_entries(
+            vec![
+                "first".into(),
+                "second".into(),
+                "third".into(),
+                "fourth".into(),
+            ],
+            2,
+        );
+        assert_eq!(history.entries(), &["third", "fourth"]);
+        assert_eq!(history.position(), (2, 2));
+        assert_eq!(history.storage_snapshot().entries, ["third", "fourth"]);
+        assert_eq!(history.prev(), Some("fourth"));
+        assert_eq!(history.prev(), Some("third"));
+        history.add("fifth".into());
+        assert_eq!(history.entries(), &["fourth", "fifth"]);
+    }
+
+    #[test]
+    fn constructor_with_zero_capacity_discards_supplied_entries() {
+        let mut history = CommandHistory::with_entries(vec!["old".into()], 0);
+        assert!(history.is_empty());
+        assert_eq!(history.position(), (0, 0));
+        assert_eq!(history.prev(), None);
+        history.add("new".into());
+        assert!(history.is_empty());
     }
 
     #[test]
