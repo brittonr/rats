@@ -104,7 +104,7 @@ struct CompileReceipt<'a> {
     target: &'a str,
     backend: &'a str,
     default_features: bool,
-    features: [&'a str; 3],
+    features: [&'a str; 5],
     command: &'a str,
     boundary: &'a str,
 }
@@ -431,9 +431,9 @@ fn compile_receipt() -> CompileReceipt<'static> {
         target: crate::TARGET_TRIPLE,
         backend: crate::ICED_BACKEND,
         default_features: false,
-        features: ["thread-pool", "tiny-skia", "x11"],
-        command: "cargo test -p iced-showcase --all-targets",
-        boundary: "Iced, winit, tiny-skia, and executor dependencies terminate in iced-showcase",
+        features: crate::ICED_FEATURES,
+        command: "cargo test -p iced-widgets -p iced-showcase --all-targets",
+        boundary: "Iced, winit, tiny-skia, and executor dependencies terminate in iced-widgets and iced-showcase",
     }
 }
 
@@ -631,5 +631,49 @@ mod tests {
             "{issues:?}"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The root manifest is the audited requirement: an exact pin, defaults off, these features.
+    const ROOT_MANIFEST: &str = include_str!("../../../../Cargo.toml");
+
+    #[test]
+    fn the_compile_receipt_the_constants_and_the_workspace_manifest_agree_on_the_audited_iced_requirement()
+     {
+        let line = ROOT_MANIFEST
+            .lines()
+            .find(|line| line.starts_with("iced = {"))
+            .expect("the workspace declares the iced requirement");
+        assert!(
+            line.contains(&format!("version = \"={}\"", crate::ICED_VERSION)),
+            "{line}"
+        );
+        assert!(line.contains("default-features = false"), "{line}");
+        let manifest_features = line
+            .split("features = [")
+            .nth(1)
+            .and_then(|rest| rest.split(']').next())
+            .expect("a feature list")
+            .split(',')
+            .map(|feature| feature.trim().trim_matches('"'))
+            .collect::<std::collections::BTreeSet<_>>();
+        let audited = crate::ICED_FEATURES
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(
+            manifest_features, audited,
+            "the manifest and ICED_FEATURES list the same features"
+        );
+        let mut sorted = crate::ICED_FEATURES;
+        sorted.sort_unstable();
+        assert_eq!(crate::ICED_FEATURES, sorted, "ICED_FEATURES stays sorted");
+
+        let receipt = serde_json::to_value(compile_receipt()).expect("serializable receipt");
+        assert_eq!(receipt["features"], serde_json::json!(crate::ICED_FEATURES));
+        assert_eq!(receipt["iced_version"], crate::ICED_VERSION);
+        let boundary = receipt["boundary"].as_str().expect("a boundary statement");
+        assert!(
+            boundary.contains("iced-widgets") && boundary.contains("iced-showcase"),
+            "the boundary names both Iced packages: {boundary}"
+        );
     }
 }

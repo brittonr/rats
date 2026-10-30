@@ -16,6 +16,9 @@ pub mod visual;
 
 /// Iced release pinned by the dependency audit.
 pub const ICED_VERSION: &str = "0.14.0";
+/// Iced features the dependency audit enables, sorted. The workspace manifest, the boundary
+/// rail, and the compile receipt must all list exactly these, and a test compares them.
+pub const ICED_FEATURES: [&str; 5] = ["advanced", "fira-sans", "thread-pool", "tiny-skia", "x11"];
 /// Selected renderer and window backend description.
 pub const ICED_BACKEND: &str = "tiny-skia+x11+winit";
 /// First evidenced native target platform.

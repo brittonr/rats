@@ -7,10 +7,12 @@
   "backend": "tiny-skia+x11+winit",
   "default_features": false,
   "features": [
+    "advanced",
+    "fira-sans",
     "thread-pool",
     "tiny-skia",
     "x11"
   ],
-  "command": "cargo test -p iced-showcase --all-targets",
-  "boundary": "Iced, winit, tiny-skia, and executor dependencies terminate in iced-showcase"
+  "command": "cargo test -p iced-widgets -p iced-showcase --all-targets",
+  "boundary": "Iced, winit, tiny-skia, and executor dependencies terminate in iced-widgets and iced-showcase"
 }

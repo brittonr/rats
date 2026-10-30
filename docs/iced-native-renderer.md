@@ -11,21 +11,59 @@ r[iced_native_renderer.dependency_audit]
 | Crate | `iced = 0.14.0`, exact Cargo pin `=0.14.0` |
 | Immutable source | Iced tag identity `3997291f318a8bc06fa522f5579836fb3feb94df`; crates.io release timestamp `2025-12-07T20:51:51.386769Z` |
 | License | MIT |
-| Declared MSRV | Rust 1.88; validated with Rust/Cargo 1.96.0 |
+| Declared MSRV | Rust 1.88; built and tested only with Rust/Cargo 1.96.1, so the declared MSRV itself is not exercised |
 | Features | `default-features = false`, `advanced`, `fira-sans`, `thread-pool`, `tiny-skia`, and `x11`; the audited set is enforced exactly by `tools/check-iced-boundaries.sh` |
-| Omitted defaults | `wgpu`, `crisp`, `web-colors`, `linux-theme-detection`, and `wayland` are absent. Image, SVG, canvas, system-information, and multi-window features are also absent. |
+| Resolved graph | 141 unique crates are reachable from `iced-showcase` and 134 from `iced-widgets` on the Linux host, counting normal and build dependencies. Resolving only the Iced requirement with this feature set gives 118 crates. The per-feature costs and the duplicate generations are listed below. |
+| Omitted defaults | `wgpu`, `crisp`, `web-colors`, `linux-theme-detection`, and `wayland` are absent. Image, SVG, canvas, system-information, and multi-window features are also absent. `wayland` is absent by an explicit decision recorded below, not by oversight. |
 | Added by this stack | `advanced` and `fira-sans` add no crates. `iced_runtime = "=0.14.0"` is a direct dependency of `iced-widgets` for the headless `UserInterface`, and `png = "0.18"` is a direct dependency of `iced-widgets` for deterministic snapshot encoding with no optional feature enabled. Both were already in the lockfile, `iced_runtime` as a dependency of `iced` and `png 0.18.1` as a dependency of `image` through `rat-image`, so the lockfile gained one edge and no crate. |
 | Embedded font | `FiraSans-Regular.ttf`, version 4.203, shipped inside `iced_graphics 0.14.0` behind `fira-sans`. Its name table states "Licensed under the Open Font License, version 1.1 or later" and "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A."; designed by Carrois Corporate GbR and Edenspiekermann AG; "Fira Sans is a trademark of The Mozilla Corporation." The crate ships no separate license file. |
 | Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's thread-pool executor, and one X11 `winit` 0.30 window |
 | First evidence platform | `x86_64-unknown-linux-gnu`, X11/Xvfb native window path |
 | Runtime assumptions | X11 display; dynamically loadable X11 libraries; native text-stack fonts; software-renderable surface |
-| Update owner | Rats workspace maintainers through a focused follow-up Cairn; no automatic semver drift |
+| Update owner | `iced-maintainers` through a focused change; no automatic semver drift |
 
 Iced 0.14 requires an explicit renderer, executor, and window backend when default features are disabled. The workspace enables `tiny-skia`, `thread-pool`, and `x11`, plus the dependency-free `advanced` (window-free `UserInterface` and `Headless` access) and `fira-sans` (embedded default-capable font) features. It does not enable Tokio, Smol, WGPU, or Wayland.
 
 The selected graphics and window graph contains one Iced 0.14 family. It uses `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and X11. There is no `wgpu` or `iced_wgpu` node. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, and text dependencies, and they are part of the accepted dependency cost recorded in the promotion record.
 
 `tools/check-iced-boundaries.sh` checks the exact `=0.14.0` pin and audited feature set, then inverse and package trees. Iced, Iced runtime, Winit, and Softbuffer packages are reachable only from the two Iced packages, `iced-widgets` and `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees. `tools/check-iced-boundaries.sh --self-test` proves the rail rejects a floating requirement, an unaudited feature, a missing feature, restored default features, and an Iced manifest outside the Iced packages.
+
+### Enabled features and their need
+
+r[iced_native_renderer.dependency_audit.scenario]
+
+Each feature was measured by resolving only the Iced requirement with that feature removed, so the counts are the crates that feature alone contributes to the 118-crate Iced graph. The workspace manifest, the boundary rail, `iced_showcase::ICED_FEATURES`, and the compile receipt must all list exactly these five features, and an `iced-showcase` test compares the manifest, the constant, and the receipt.
+
+| Feature | Need | Crates it alone adds |
+| --- | --- | --- |
+| `tiny-skia` | the software renderer used by the native shell and by offscreen capture; selecting it keeps GPU dependencies out | 11: `iced_tiny_skia`, `tiny-skia`, `tiny-skia-path`, `softbuffer`, `kurbo`, `arrayref`, `arrayvec`, `strict-num`, and `ctor`, `fastrand`, `tiny-xlib` shared with `x11` |
+| `x11` | the only windowing path with a receipt: one X11 `winit` window plus the clipboard backend it needs | 11: `x11rb`, `x11rb-protocol`, `x11-dl`, `as-raw-xcb-connection`, `clipboard_x11`, `gethostname`, `percent-encoding`, `pkg-config`, and the three shared with `tiny-skia` |
+| `thread-pool` | the executor that runs Iced tasks and subscriptions; without an executor feature futures do not run | 1: `futures-executor` |
+| `advanced` | window-free `UserInterface` and `Headless` access, which offscreen capture and the component tests drive | 0 |
+| `fira-sans` | the embedded default font, so captures do not depend on host fonts | 0; the font ships inside `iced_graphics` |
+
+Both Iced packages also depend directly on Ratcore. `iced-widgets` adds `iced_runtime =0.14.0` and `png 0.18`, and `iced-showcase` adds `serde` and `serde_json` for the checked receipts.
+
+### Duplicate transitive generations
+
+Two generations of one crate are visible on the Linux host in these pairs, and each pair comes from a single upstream choice rather than from Rats code:
+
+| Crate | Generations | Pulled in by |
+| --- | --- | --- |
+| `rustc-hash` | 1.1.0, 2.1.3 | `cosmic-text` 0.15.0 (1.1.0); the `iced_*` crates (2.1.3) |
+| `skrifa` | 0.37.0, 0.44.0 | `cosmic-text` 0.15.0 (0.37.0); `swash` 0.2.10 (0.44.0) |
+| `read-fonts` | 0.35.0, 0.41.0 | `skrifa` 0.37.0 and `harfrust` (0.35.0); `skrifa` 0.44.0 (0.41.0) |
+| `font-types` | 0.10.1, 0.12.2 | each `read-fonts` generation |
+| `rustix` | 0.38.44, 1.1.4 | `winit` 0.30.13 and `calloop` 0.13.0 (0.38.44); `softbuffer`, `polling`, `x11rb`, `gethostname` (1.1.4) |
+| `linux-raw-sys` | 0.4.15, 0.12.1 | each `rustix` generation |
+| `thiserror` and `thiserror-impl` | 1.0.69, 2.0.20 | `calloop` 0.13.0 (1.0.69); `iced`, `iced_core`, `iced_graphics`, `iced_renderer`, `clipboard_x11` (2.0.20) |
+| `syn` | 2.0.119, 3.0.3 | `thiserror-impl` 1.0.69, `futures-macro`, and others (2.0.119); `thiserror-impl` 2.0.20, `serde_derive`, `bytemuck_derive` (3.0.3) |
+
+The text-shaping, `rustix`, and `thiserror` pairs are Iced-internal and cannot be unified without an Iced release, which is why an upgrade is a focused change. Resolving for every target adds target-specific pairs that exist only on other platforms: `bitflags`, `jni-sys`, `objc2`, `objc2-foundation`, `redox_syscall`, and `windows-sys`.
+
+### Wayland decision
+
+The `wayland` feature stays disabled. Resolving the same requirement with `wayland` added gives 149 crates instead of 118, which is 31 more. They include the Wayland client stack (`wayland-client`, `wayland-backend`, five `wayland-protocols*` crates, `smithay-client-toolkit`, `sctk-adwaita`, `smithay-clipboard`, `clipboard_wayland`, `calloop-wayland-source`) and new duplicate generations of `smithay-client-toolkit` (0.19.2 and 0.20.0) and `calloop-wayland-source` (0.3.0 and 0.4.1). At runtime it also needs the Wayland client library, so a headless compositor is required to exercise it, and none is available in the validation environment: the only candidate present is Xwayland, which is an X server, not a Wayland compositor. Enabling the feature would take that cost without producing a receipt, so a Wayland cell stays `missing` in the platform matrix and is a separate cell from X11. The revisit trigger is a runner with a headless Wayland compositor, at which point a focused change enables the feature, adds the smoke, and re-audits the 31 crates.
 
 ## Support window and upgrades
 
@@ -152,7 +190,7 @@ r[iced_native_renderer.replay_evidence] r[interaction_replay.iced_renderer_artif
 
 | Role | Adapter | Status | Artifact / receipt | BLAKE3 |
 | --- | --- | --- | --- | --- |
-| Compile | `iced-compile` | complete | `docs/generated/iced/compile-receipt.json` | `bf2457a3781079724e014280601233dac326d2620e3cd749c50fcbbb5ace7527` |
+| Compile | `iced-compile` | complete | `docs/generated/iced/compile-receipt.json` | `1e5274abf737f5d75add0ec1fc12be7e8f55a1f1f654ddddc665166a096af4c1` |
 | Pure replay | `iced-replay` | complete | `docs/generated/iced/replay-receipt.json` | `6e363089cb4220b06f8e5654ce508e5fd507a0fbdedbced05d3463c5d7c24a70` |
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-positive.iced-semantic.txt` | `8988e083ebaac36f9d6949b5e99f42f614fd0c1af44e28902a12f5e6b0551640` |
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-negative.iced-semantic.txt` | `11a6308d2b878819217bd390e1c76995b7f4fd1cafc57c20d737cf7921fd35b5` |
