@@ -100,6 +100,9 @@ pub(super) fn predicate_matches<R: QueryRecord>(record: &R, predicate: &Predicat
 }
 
 fn operator_matches(actual: &QueryValue, operator: QueryOperator, expected: &QueryValue) -> bool {
+    if actual.field_type() != expected.field_type() {
+        return false;
+    }
     match operator {
         QueryOperator::Equals => actual == expected,
         QueryOperator::NotEquals => actual != expected,

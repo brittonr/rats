@@ -40,6 +40,9 @@ pub struct QueryEvaluation {
 
 /// Evaluates records with a schema-backed structured query.
 ///
+/// A field predicate does not match a record value of the wrong type, including
+/// `NotEquals` predicates. Record values are not otherwise schema-validated.
+///
 /// # Errors
 ///
 /// Returns [`QueryError`] when validation finds unknown fields, unsupported

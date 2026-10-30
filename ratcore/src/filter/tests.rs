@@ -264,6 +264,39 @@ fn type_mismatch_is_rejected() {
 }
 
 #[test]
+fn field_predicates_do_not_match_record_values_with_the_wrong_type() {
+    let mut invalid = row("Malformed", vec![TAG_UI], START_DATE, HIGH_PRIORITY, false);
+    invalid.insert(FIELD_PRIORITY.to_string(), QueryValue::Bool(true));
+    invalid.insert(FIELD_TAGS.to_string(), QueryValue::Bool(true));
+    let valid = row("Valid", vec![TAG_UI], MIDDLE_DATE, HIGH_PRIORITY, false);
+    let records = [invalid, valid];
+    let schema = surface_schema(QuerySurface::Agenda);
+
+    for predicate in [
+        Predicate::field(
+            FIELD_PRIORITY,
+            QueryOperator::GreaterThan,
+            QueryValue::Number(MEDIUM_PRIORITY),
+        ),
+        Predicate::field(
+            FIELD_PRIORITY,
+            QueryOperator::NotEquals,
+            QueryValue::Number(MEDIUM_PRIORITY),
+        ),
+        Predicate::field(
+            FIELD_TAGS,
+            QueryOperator::Contains,
+            QueryValue::Tags(Vec::new()),
+        ),
+    ] {
+        let query = Query::new().with_predicate(predicate);
+        let output = evaluate_records(&schema, &query, &records).unwrap();
+        assert_eq!(output.rows.len(), 1);
+        assert_eq!(output.rows[0].index, SECOND_INDEX);
+    }
+}
+
+#[test]
 fn invalid_date_range_is_rejected() {
     let query = Query::new().with_date_range(DateRangeClause::new(
         FIELD_DATE,
