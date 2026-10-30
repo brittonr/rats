@@ -186,6 +186,11 @@ impl GridSelect {
         let visible_rows = rows.min(usize::from(area.height));
         let selected_row = (self.model.selected / self.model.columns).min(rows - 1);
         let first_row = selected_row.saturating_add(1).saturating_sub(visible_rows);
+        let visible_columns = self.model.columns.min(usize::from(area.width));
+        let selected_column = self.model.selected % self.model.columns;
+        let first_column = selected_column
+            .saturating_add(1)
+            .saturating_sub(visible_columns);
         let row_constraints: Vec<Constraint> =
             (0..visible_rows).map(|_| Constraint::Length(1)).collect();
 
@@ -197,11 +202,13 @@ impl GridSelect {
         for (visible_row, row) in (first_row..rows).take(visible_rows).enumerate() {
             let row_area = row_layout[visible_row];
 
-            // Create column constraints for this row
-            let items_in_row = ((row + 1) * self.model.columns).min(self.model.items.len())
-                - row * self.model.columns;
-            let col_constraints: Vec<Constraint> = (0..items_in_row)
-                .map(|_| Constraint::Ratio(1, items_in_row as u32))
+            let row_start = row * self.model.columns;
+            let items_in_row = (self.model.items.len() - row_start).min(self.model.columns);
+            if first_column >= items_in_row {
+                continue;
+            }
+            let col_constraints: Vec<Constraint> = (0..visible_columns)
+                .map(|_| Constraint::Ratio(1, visible_columns as u32))
                 .collect();
 
             let col_layout = Layout::default()
@@ -209,14 +216,15 @@ impl GridSelect {
                 .constraints(col_constraints)
                 .split(row_area);
 
-            for col in 0..items_in_row {
-                let item_index = row * self.model.columns + col;
-                if item_index >= self.model.items.len() {
+            for visible_col in 0..visible_columns {
+                let col = first_column + visible_col;
+                if col >= items_in_row {
                     break;
                 }
 
+                let item_index = row_start + col;
                 let item = &self.model.items[item_index];
-                let cell_area = col_layout[col];
+                let cell_area = col_layout[visible_col];
 
                 let is_selected = item_index == self.model.selected;
                 self.render_cell(frame, cell_area, item, is_selected, theme);
@@ -580,6 +588,35 @@ mod tests {
         let selected = &buffer[(selected_x, inner.y)];
         assert_eq!(selected.symbol(), "D");
         assert!(selected.modifier.contains(ratatui::style::Modifier::BOLD));
+    }
+
+    #[test]
+    fn selected_grid_column_stays_visible_and_aligned_in_narrow_popup() {
+        let viewport = Rect::new(0, 0, 8, 8);
+        let labels = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
+        let items = labels.into_iter().map(GridItem::new).collect();
+        let mut grid = GridSelect::new(GRID_TITLE, items, 6);
+        let inner = grid_layout(viewport, &grid).inner;
+        assert_eq!(inner.width, 2);
+        assert_eq!(inner.height, 2);
+
+        for (index, label) in labels.iter().enumerate() {
+            grid.set_selected(index);
+            let buffer = render_grid_select(&grid, viewport);
+            let selected_y = inner.y + u16::try_from(index / 6).unwrap();
+            assert!(
+                (inner.x..inner.right()).any(|x| {
+                    let cell = &buffer[(x, selected_y)];
+                    cell.symbol() == *label
+                        && cell.modifier.contains(ratatui::style::Modifier::BOLD)
+                }),
+                "selected column {index} was not painted"
+            );
+        }
+
+        let buffer = render_grid_select(&grid, viewport);
+        assert_eq!(buffer[(inner.x + 1, inner.y)].symbol(), "F");
+        assert_eq!(buffer[(inner.x + 1, inner.y + 1)].symbol(), "L");
     }
 
     #[test]

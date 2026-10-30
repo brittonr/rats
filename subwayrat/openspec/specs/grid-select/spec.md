@@ -98,6 +98,12 @@ the selected cell highlighted, and optional color swatches.
 - **WHEN** navigation moves up to the second row
 - **THEN** the second row is painted with its second item highlighted
 
+#### Scenario: Selection remains visible when grid columns are clipped
+
+- **WHEN** a six-column, two-row grid has room for only two item columns and navigation selects any column
+- **THEN** the selected cell is painted highlighted within a two-column window
+- **AND** both rows use the same column window so their cells remain aligned
+
 ### Requirement: GridItem type
 
 Each grid item SHALL be a `GridItem` struct with a `label: String` and
