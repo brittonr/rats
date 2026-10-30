@@ -67,6 +67,7 @@ impl FuzzyState {
         );
         if transition.accepted {
             self.prompt = transition.session;
+            self.result = None;
             self.open = true;
             self.project(source);
         }

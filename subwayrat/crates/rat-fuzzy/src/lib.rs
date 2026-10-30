@@ -66,6 +66,22 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_reopened_session_does_not_return_previous_selection() {
+        let source = candidates();
+        let mut state = FuzzyState::new();
+        handle_action(&mut state, Action::Open, &source);
+        handle_action(&mut state, Action::SelectNext, &source);
+        handle_action(&mut state, Action::Confirm, &source);
+        assert!(!state.open);
+
+        handle_action(&mut state, Action::Open, &source);
+        assert!(state.open);
+        handle_action(&mut state, Action::Cancel, &source);
+        assert!(!state.open);
+        assert!(state.take_result().is_none());
+    }
+
+    #[test]
     fn excessive_catalog_preserves_the_closed_adapter() {
         let candidate = FuzzyCandidate {
             id: "item".to_string(),
