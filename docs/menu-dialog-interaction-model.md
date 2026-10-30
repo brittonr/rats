@@ -64,6 +64,8 @@ Meteorite `ContextMenuItem::new_typed` stores stable item and action identities 
 
 `met-overlay` remains caller-controlled for open state. `met-leaderkey` already consumes a Ratcore model and remains a separate family adapter.
 
+`iced-widgets::menu::IcedMenuAdapter` and `iced-widgets::dialog::IcedDialogAdapter` each own one accepted model, normalize Iced input into the shared messages, and draw only the shared projection. Open state stays caller-controlled. `MenuModel::policy` and `DialogInteractionModel::policy` expose the accepted policy read-only, so the dialog adapter draws a close button only when the policy lets it dismiss without keeping a second copy. Neither adapter positions the overlay, blocks the interface behind a modal dialog, detects the outside press that becomes `Backdrop`, or executes `FocusRequest` and `FocusReturn`; those stay with the application's overlay layer. Shift+Tab is the only modified key either adapter accepts, because a dialog traps focus.
+
 ## Authority boundary
 
 Menu and dialog catalogs contain no closures, payloads, renderer nodes, geometry, focus handles, clocks, executors, I/O, persistence, or authorization.
@@ -72,7 +74,8 @@ An application must resolve the current payload and attach current identity, cap
 
 ## Verification
 
-- 13 focused Ratcore menu/dialog tests cover nested, disabled, stale, activation, dismissal, focus-return, empty, and semantic cases.
+- 14 focused Ratcore menu/dialog tests cover nested, disabled, stale, activation, dismissal, focus-return, empty, semantic, and accepted-policy cases.
+- The `iced-widgets` menu and dialog tests apply the shared reducer both ways, press the center and edges of every enabled, disabled, and separator cell through a real Iced interface loop, and compare rendered pixel regions. Manual mutation testing killed 35 of 35 menu mutants and 32 of 32 dialog mutants.
 - The full Ratcore test suite passes.
 - Focused `rat-chrome` and Meteorite context-menu adapter tests pass.
 - `met-overlay`, `met-leaderkey`, and the Subwayrat showcase compile.

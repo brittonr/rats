@@ -66,7 +66,7 @@ The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
 | Ratcore | tabs | shared | Full pilot contract, reducer, projection, semantics, diagnostics, fixtures |
 | Meteorite | tabs | adapter | Physical browser/Dioxus translation and caller-owned `Element` content |
 | Subwayrat | tabs | adapter | Physical terminal translation and caller/application-owned panel rendering |
-| Iced | tabs, date picker, time input, tree, listbox | adapter (candidate) | Native Iced translation through `iced-widgets`; focus is partial until a mounted native-window receipt exists, and semantics is partial until the Iced projection of the shared snapshot exists |
+| Iced | tabs, date picker, time input, tree, listbox, menu, dialog | adapter (candidate) | Native Iced translation through `iced-widgets`; focus is partial until a mounted native-window receipt exists, and semantics is partial until the Iced projection of the shared snapshot exists |
 | Meteorite | accordion | candidate | Selection-like behavior; not adopted without family-specific evidence |
 | Subwayrat | selectable lists/tree | candidate | Roving selection/focus overlap; no forced universal trait |
 | Meteorite/Subwayrat | input/completion | excluded for this change | Depends on editor/session contracts and is reviewed by later Cairns |

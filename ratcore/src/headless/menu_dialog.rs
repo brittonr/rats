@@ -285,6 +285,12 @@ impl MenuModel {
     pub fn items(&self) -> &[MenuItemDescriptor] {
         &self.catalog.items
     }
+
+    /// Accepted traversal and dismissal policy.
+    #[must_use]
+    pub const fn policy(&self) -> MenuPolicy {
+        self.policy
+    }
 }
 
 /// Typed menu input.
@@ -931,6 +937,10 @@ impl DialogInteractionModel {
     #[must_use]
     pub fn controls(&self) -> &[DialogControlDescriptor] {
         &self.catalog.controls
+    }
+    #[must_use]
+    pub const fn policy(&self) -> DialogPolicy {
+        self.policy
     }
 }
 
@@ -1594,6 +1604,46 @@ mod tests {
         assert_eq!(
             update_dialog(&open, DialogMessage::Backdrop).disposition,
             OverlayDisposition::Ignored
+        );
+    }
+    #[test]
+    fn accepted_policies_are_readable_and_survive_every_transition() {
+        let menu_policy = MenuPolicy {
+            dismiss_on_activation: false,
+            dismiss_on_escape: false,
+            dismiss_on_backdrop: false,
+        };
+        let opened_menu = update_menu(
+            &MenuModel::try_new(menu_catalog(1), menu_policy).unwrap(),
+            MenuMessage::Open { trigger: None },
+        )
+        .model;
+        assert_eq!(opened_menu.policy(), menu_policy);
+        assert_eq!(
+            update_menu(&opened_menu, MenuMessage::Next).model.policy(),
+            menu_policy
+        );
+
+        let dialog_policy = DialogPolicy {
+            modal: false,
+            escape_dismiss: false,
+            backdrop_dismiss: true,
+            close_button_dismiss: false,
+        };
+        let opened_dialog = update_dialog(
+            &DialogInteractionModel::try_new(dialog_catalog(1), dialog_policy).unwrap(),
+            DialogMessage::SyncOpen {
+                open: true,
+                trigger: None,
+            },
+        )
+        .model;
+        assert_eq!(opened_dialog.policy(), dialog_policy);
+        assert_eq!(
+            update_dialog(&opened_dialog, DialogMessage::Next)
+                .model
+                .policy(),
+            dialog_policy
         );
     }
     #[test]

@@ -71,14 +71,16 @@ for entry in \
   date_picker.rs:reduce_date_picker:project_date_picker \
   time_input.rs:reduce_time_input:project_time_input \
   tree.rs:reduce_tree:project_tree \
-  listbox.rs:reduce_listbox:project_listbox; do
+  listbox.rs:reduce_listbox:project_listbox \
+  menu.rs:update_menu:project_menu \
+  dialog.rs:update_dialog:project_dialog; do
   IFS=: read -r file reducer projector <<<"$entry"
   if ! rg -q "\\b${reducer}\\(" "$ICED_SRC/$file" || ! rg -q "\\b${projector}\\(" "$ICED_SRC/$file"; then
     echo "Iced adapter does not delegate to shared production behavior: $file" >&2
     exit 1
   fi
 done
-if rg -n 'fn (reduce|project)_(tabs|date_picker|time_input|tree|listbox|menu|dialog)\b' "$ICED_SRC"; then
+if rg -n 'fn ((reduce|project)_(tabs|date_picker|time_input|tree|listbox|menu|dialog)|update_(menu|dialog))\b' "$ICED_SRC"; then
   echo "Iced package defined a second reducer or projection" >&2
   exit 1
 fi
