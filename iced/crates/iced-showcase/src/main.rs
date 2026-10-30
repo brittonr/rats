@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use iced::widget::{column, scrollable, text};
 use iced::{Element, Event, Subscription, Task, event};
@@ -12,8 +13,9 @@ use iced_showcase::fixtures::{
 };
 use iced_showcase::runtime::{IcedShellMessage, IcedShellState};
 use iced_showcase::smoke::{
-    NativeSmokeReceipt, read_native_smoke_receipt, validate_native_smoke_receipt,
-    write_native_smoke_receipt,
+    DisplaySession, NativeSmokeReceipt, SMOKE_DEADLINE_SECONDS, SmokeEvent, SmokeProgress,
+    SmokeRun, contain_backend_panic, read_native_smoke_receipt, validate_native_smoke_receipt,
+    windowing_backend, write_native_smoke_receipt,
 };
 use iced_showcase::views;
 use iced_widgets::dialog::IcedDialogEvent;
@@ -28,6 +30,7 @@ const DEFAULT_HEIGHT: f32 = 650.0;
 enum Message {
     Native(Event),
     Frame,
+    Deadline,
     RunPositiveFixture,
     Dialog(IcedDialogEvent),
     NoOp,
@@ -43,12 +46,16 @@ struct ShowcaseState {
     shell: IcedShellState,
     input: IcedInputAdapter,
     smoke_receipt: Option<PathBuf>,
-    initial_render_seen: bool,
-    interaction_accepted: bool,
+    run: SmokeRun,
 }
 
 impl ShowcaseState {
-    fn new(smoke_receipt: Option<PathBuf>) -> Result<Self, String> {
+    /// Builds the shell. A smoke run supplies its receipt path and the window path it took.
+    fn new(smoke: Option<(PathBuf, &'static str)>) -> Result<Self, String> {
+        let (smoke_receipt, backend) = match smoke {
+            Some((path, backend)) => (Some(path), backend),
+            None => (None, iced_showcase::iced_backend()),
+        };
         Ok(Self {
             theme_fixture: iced_theme_fixture()
                 .map_err(|issues| format!("theme projection failed: {issues:?}"))?,
@@ -64,8 +71,7 @@ impl ShowcaseState {
                 1.0,
             )),
             smoke_receipt,
-            initial_render_seen: false,
-            interaction_accepted: false,
+            run: SmokeRun::new(backend),
         })
     }
 
@@ -117,25 +123,23 @@ fn run_cli() -> Result<(), String> {
 }
 
 fn run_native_smoke(receipt_path: PathBuf) -> Result<(), String> {
-    if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-        let receipt = NativeSmokeReceipt::failed(
-            "display-preflight",
-            "no X11 DISPLAY or Wayland display was supplied",
-        );
-        write_native_smoke_receipt(&receipt_path, &receipt)?;
-        return Err("native smoke display preflight failed".to_string());
-    }
-    match run_application(Some(receipt_path.clone())) {
-        Ok(()) => {
-            let receipt = read_native_smoke_receipt(&receipt_path)?;
-            if receipt == NativeSmokeReceipt::passed() {
-                Ok(())
-            } else {
-                Err("native smoke exited without an accepted pass receipt".to_string())
-            }
+    let session = DisplaySession::from_variables(env_is_set);
+    let backend = match windowing_backend(iced_showcase::TARGET_TRIPLE, session) {
+        Ok(backend) => backend,
+        Err((stage, diagnostic)) => {
+            let receipt =
+                NativeSmokeReceipt::failed(iced_showcase::iced_backend(), stage, diagnostic);
+            write_native_smoke_receipt(&receipt_path, &receipt)?;
+            return Err(format!(
+                "native smoke failed at stage {stage}: {diagnostic}"
+            ));
         }
+    };
+    match contain_backend_panic(|| run_application(Some((receipt_path.clone(), backend)))) {
+        Ok(()) => accepted_receipt(&receipt_path, backend),
         Err(error) => {
             let receipt = NativeSmokeReceipt::failed(
+                backend,
                 "backend-initialization",
                 "Iced native window or renderer initialization failed",
             );
@@ -145,9 +149,30 @@ fn run_native_smoke(receipt_path: PathBuf) -> Result<(), String> {
     }
 }
 
-fn run_application(smoke_receipt: Option<PathBuf>) -> Result<(), String> {
-    let state = ShowcaseState::new(smoke_receipt)?;
-    iced::application(move || (state.clone(), Task::none()), update, view)
+/// Accepts the receipt a run left behind only when it is the pass receipt. A failure receipt is
+/// reported with the stage it names.
+fn accepted_receipt(path: &Path, backend: &str) -> Result<(), String> {
+    let receipt = read_native_smoke_receipt(path)?;
+    if receipt == NativeSmokeReceipt::passed(backend) {
+        return Ok(());
+    }
+    Err(match receipt.diagnostic {
+        Some(diagnostic) => format!(
+            "native smoke failed at stage {}: {diagnostic}",
+            receipt.stage
+        ),
+        None => "native smoke exited without an accepted pass receipt".to_string(),
+    })
+}
+
+/// A variable counts only when it is set and non-empty, the way `winit` reads the session.
+fn env_is_set(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|value| !value.is_empty())
+}
+
+fn run_application(smoke: Option<(PathBuf, &'static str)>) -> Result<(), String> {
+    let state = ShowcaseState::new(smoke)?;
+    iced::application(move || (state.clone(), startup_task(&state)), update, view)
         .title("Rats Iced")
         .subscription(subscription)
         .theme(views::shell_theme())
@@ -155,6 +180,23 @@ fn run_application(smoke_receipt: Option<PathBuf>) -> Result<(), String> {
         .exit_on_close_request(false)
         .run()
         .map_err(|_| "Iced application runtime failed".to_string())
+}
+
+/// Starts the bounded wait that turns a stalled smoke into a named failure stage.
+///
+/// The `thread-pool` executor has no timer, and sleeping inside a pool task would starve a
+/// one-CPU pool, so a dedicated thread sleeps and then drops the sender, which completes the
+/// receiver the task awaits.
+fn startup_task(state: &ShowcaseState) -> Task<Message> {
+    if !state.is_smoke() {
+        return Task::none();
+    }
+    let (expire, expired) = iced::futures::channel::oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(SMOKE_DEADLINE_SECONDS));
+        drop(expire);
+    });
+    Task::perform(expired, |_| Message::Deadline)
 }
 
 fn subscription(_state: &ShowcaseState) -> Subscription<Message> {
@@ -167,12 +209,22 @@ fn subscription(_state: &ShowcaseState) -> Subscription<Message> {
 fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
     match message {
         Message::Frame => handle_frame(state),
+        Message::Deadline => {
+            let ended = state.run.deadline_elapsed();
+            finish(state, ended)
+        }
         Message::RunPositiveFixture => {
             let output = state.shell.update(&IcedShellMessage::RunWorkspaceFixture(
                 "workspace-shell.positive".to_string(),
             ));
-            state.interaction_accepted = output.accepted;
-            Task::none()
+            settle(
+                state,
+                if output.accepted {
+                    SmokeEvent::InteractionAccepted
+                } else {
+                    SmokeEvent::InteractionRejected
+                },
+            )
         }
         Message::NoOp => {
             let _ = state.shell.update(&IcedShellMessage::NoOp);
@@ -198,22 +250,42 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
 }
 
 fn handle_frame(state: &mut ShowcaseState) -> Task<Message> {
-    if !state.initial_render_seen {
-        state.initial_render_seen = true;
+    let first_frame = state.run.progress() == SmokeProgress::Starting;
+    let task = settle(state, SmokeEvent::Frame);
+    if first_frame {
         return Task::done(Message::RunPositiveFixture);
     }
-    if state.is_smoke() && state.interaction_accepted {
-        if let Some(path) = &state.smoke_receipt
-            && write_native_smoke_receipt(path, &NativeSmokeReceipt::passed()).is_err()
-        {
-            state
-                .shell
-                .diagnostics
-                .push("native-receipt-write-failed".to_string());
-        }
-        return iced::exit();
+    task
+}
+
+/// Feeds one observation to the smoke run and exits when it ends a smoke.
+fn settle(state: &mut ShowcaseState, event: SmokeEvent) -> Task<Message> {
+    let ended = state.run.observe(event);
+    finish(state, ended)
+}
+
+/// Records the receipt that ends a smoke run and asks the runtime to exit. An interactive
+/// session has no receipt path, so it records nothing and keeps running.
+fn finish(state: &mut ShowcaseState, ended: Option<NativeSmokeReceipt>) -> Task<Message> {
+    let Some(receipt) = ended else {
+        return Task::none();
+    };
+    if !state.is_smoke() {
+        return Task::none();
     }
-    Task::none()
+    record_receipt(state, &receipt);
+    iced::exit()
+}
+
+fn record_receipt(state: &mut ShowcaseState, receipt: &NativeSmokeReceipt) {
+    if let Some(path) = &state.smoke_receipt
+        && write_native_smoke_receipt(path, receipt).is_err()
+    {
+        state
+            .shell
+            .diagnostics
+            .push("native-receipt-write-failed".to_string());
+    }
 }
 
 fn handle_native_inputs(
@@ -224,16 +296,10 @@ fn handle_native_inputs(
         match input {
             IcedNormalizedInput::Window(IcedWindowInput::RedrawRequested) => {}
             IcedNormalizedInput::Window(IcedWindowInput::CloseRequested) => {
-                if state.is_smoke()
-                    && let Some(path) = &state.smoke_receipt
+                if let Some(receipt) = state.run.close_requested()
+                    && state.is_smoke()
                 {
-                    let _ = write_native_smoke_receipt(
-                        path,
-                        &NativeSmokeReceipt::failed(
-                            "close-before-complete",
-                            "native close arrived before bounded smoke completion",
-                        ),
-                    );
+                    record_receipt(state, &receipt);
                 }
                 return iced::exit();
             }
@@ -264,7 +330,7 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
             "target={} · iced={} · backend={}",
             iced_showcase::TARGET_TRIPLE,
             iced_showcase::ICED_VERSION,
-            iced_showcase::ICED_BACKEND
+            iced_showcase::iced_backend()
         )),
         views::theme_tokens(&state.theme_fixture),
         views::chrome_shell(&state.chrome_fixture, &Message::NoOp),

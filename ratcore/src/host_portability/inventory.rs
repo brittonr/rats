@@ -1006,6 +1006,7 @@ const PROCESS: super::HostEffectKind = super::HostEffectKind::Process;
 const TERMINAL: super::HostEffectKind = super::HostEffectKind::TerminalDevice;
 const BROWSER: super::HostEffectKind = super::HostEffectKind::BrowserGlobal;
 const CLOCK: super::HostEffectKind = super::HostEffectKind::Clock;
+const THREAD: super::HostEffectKind = super::HostEffectKind::ThreadExecutor;
 const BACKEND_EVENT: super::HostEffectKind = super::HostEffectKind::BackendEvent;
 const PATH: super::HostEffectKind = super::HostEffectKind::PathSemantics;
 const TARGET_BRANCH: super::HostEffectKind = super::HostEffectKind::TargetBranch;
@@ -1016,6 +1017,7 @@ const PROCESS_SCAN: super::EffectScanClass = super::EffectScanClass::Process;
 const TERMINAL_SCAN: super::EffectScanClass = super::EffectScanClass::TerminalDevice;
 const BROWSER_SCAN: super::EffectScanClass = super::EffectScanClass::BrowserGlobal;
 const CLOCK_SCAN: super::EffectScanClass = super::EffectScanClass::Clock;
+const THREAD_SCAN: super::EffectScanClass = super::EffectScanClass::ThreadExecutor;
 const EVENT_SCAN: super::EffectScanClass = super::EffectScanClass::BackendEvent;
 const PATH_SCAN: super::EffectScanClass = super::EffectScanClass::PathSemantics;
 const TARGET_SCAN: super::EffectScanClass = super::EffectScanClass::TargetBranch;
@@ -1065,7 +1067,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         FS_SCAN,
-        7
+        12
     ),
     effect!(
         "effect.iced.smoke.filesystem",
@@ -1766,7 +1768,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         PATH_SCAN,
-        4
+        5
     ),
     effect!(
         "effect.iced.main-paths",
@@ -1905,6 +1907,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         1
     ),
     // Executors and target-conditional implementation branches.
+    effect!(
+        "effect.iced.main.smoke-deadline-thread",
+        "iced-showcase",
+        "iced/crates/iced-showcase/src/main.rs",
+        PRODUCTION,
+        THREAD,
+        WRITE,
+        ICED_OWNER,
+        SHELL,
+        super::SCOPE_LINUX_X86_64,
+        INCLUDED,
+        "iced.smoke-deadline",
+        EVIDENCE_ONLY,
+        None,
+        THREAD_SCAN,
+        1
+    ),
     effect!(
         "effect.met-hooks.storage-target-branch",
         "met-hooks",

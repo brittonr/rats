@@ -31,7 +31,7 @@ base64 = "0.23"
 blake3 = "1.8.6"
 dioxus = "0.7.10"
 dioxus-primitives = { git = "ssh://git@github.com/DioxusLabs/components.git", rev = "ccdb07f69383de008a0afadda0e5ab7ec14c1a9c", package = "dioxus-primitives" }
-iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }
+iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
 iced_runtime = "=0.14.0"
 octet = { git = "ssh://git@github.com/OnixResearch/octet.git" }
 png = "0.18"

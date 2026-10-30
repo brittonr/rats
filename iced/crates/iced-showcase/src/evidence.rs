@@ -9,7 +9,14 @@ use crate::smoke::{NativeSmokeStatus, read_native_smoke_receipt, validate_native
 
 const COMPILE_RECEIPT_PATH: &str = "docs/generated/iced/compile-receipt.json";
 const REPLAY_RECEIPT_PATH: &str = "docs/generated/iced/replay-receipt.json";
-const NATIVE_RECEIPT_PATH: &str = "docs/generated/iced/native-smoke-receipt.json";
+const NATIVE_X11_RECEIPT_PATH: &str = "docs/generated/iced/native-smoke-x11-receipt.json";
+const NATIVE_WAYLAND_RECEIPT_PATH: &str = "docs/generated/iced/native-smoke-wayland-receipt.json";
+/// Checked native receipts and the window path each one must record. A path without a passing
+/// receipt keeps the native role incomplete; one path never stands in for another.
+const NATIVE_RECEIPTS: [(&str, &str); 2] = [
+    (NATIVE_X11_RECEIPT_PATH, crate::BACKEND_X11),
+    (NATIVE_WAYLAND_RECEIPT_PATH, crate::BACKEND_WAYLAND),
+];
 
 /// Distinct Iced evidence role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -104,7 +111,7 @@ struct CompileReceipt<'a> {
     target: &'a str,
     backend: &'a str,
     default_features: bool,
-    features: [&'a str; 5],
+    features: &'a [&'a str],
     command: &'a str,
     boundary: &'a str,
 }
@@ -169,16 +176,21 @@ pub fn iced_evidence_matrix(_root: impl AsRef<Path>) -> Vec<IcedEvidenceRecord> 
             blake3: artifact.blake3.clone(),
         })
         .collect::<Vec<_>>();
-    let native = expected_artifact(
-        ratcore::renderer_target_policy::ADAPTER_ICED_NATIVE_SMOKE,
-        NATIVE_RECEIPT_PATH,
-        &json_bytes(&crate::smoke::NativeSmokeReceipt::passed()),
-    );
+    let native = NATIVE_RECEIPTS
+        .iter()
+        .map(|(path, backend)| {
+            expected_artifact(
+                ratcore::renderer_target_policy::ADAPTER_ICED_NATIVE_SMOKE,
+                path,
+                &json_bytes(&crate::smoke::NativeSmokeReceipt::passed(backend)),
+            )
+        })
+        .collect::<Vec<_>>();
     vec![
         complete_record(IcedEvidenceRole::Compile, vec![compile]),
         complete_record(IcedEvidenceRole::PureReplay, vec![replay_receipt]),
         complete_record(IcedEvidenceRole::SemanticProjection, semantic),
-        complete_record(IcedEvidenceRole::NativeRenderSmoke, vec![native]),
+        complete_record(IcedEvidenceRole::NativeRenderSmoke, native),
         visual_record(),
     ]
 }
@@ -364,24 +376,30 @@ fn validate_record(root: &Path, record: &IcedEvidenceRecord, issues: &mut Vec<Ic
 }
 
 fn validate_native_record(root: &Path, issues: &mut Vec<IcedEvidenceIssue>) {
-    match read_native_smoke_receipt(root.join(NATIVE_RECEIPT_PATH)) {
-        Ok(receipt)
-            if receipt.status == NativeSmokeStatus::Pass
-                && validate_native_smoke_receipt(&receipt).is_empty() => {}
-        Ok(receipt) => issues.push(evidence_issue(
-            IcedEvidenceIssueCode::NativeSmokeIncomplete,
-            NATIVE_RECEIPT_PATH,
-            format!(
-                "native receipt is not passing: status={:?} issues={:?}",
-                receipt.status,
-                validate_native_smoke_receipt(&receipt)
-            ),
-        )),
-        Err(error) => issues.push(evidence_issue(
-            IcedEvidenceIssueCode::NativeSmokeIncomplete,
-            NATIVE_RECEIPT_PATH,
-            format!("native receipt cannot be read: {error}"),
-        )),
+    for (path, backend) in NATIVE_RECEIPTS {
+        match read_native_smoke_receipt(root.join(path)) {
+            Ok(receipt)
+                if receipt.status == NativeSmokeStatus::Pass
+                    && receipt.backend == backend
+                    && validate_native_smoke_receipt(&receipt).is_empty() => {}
+            Ok(receipt) => issues.push(evidence_issue(
+                IcedEvidenceIssueCode::NativeSmokeIncomplete,
+                path,
+                format!(
+                    "native receipt is not a passing {backend} run: status={:?} backend={} stage={} diagnostic={} issues={:?}",
+                    receipt.status,
+                    receipt.backend,
+                    receipt.stage,
+                    receipt.diagnostic.as_deref().unwrap_or("none"),
+                    validate_native_smoke_receipt(&receipt)
+                ),
+            )),
+            Err(error) => issues.push(evidence_issue(
+                IcedEvidenceIssueCode::NativeSmokeIncomplete,
+                path,
+                format!("native receipt cannot be read: {error}"),
+            )),
+        }
     }
 }
 
@@ -429,9 +447,9 @@ fn compile_receipt() -> CompileReceipt<'static> {
         package_version: env!("CARGO_PKG_VERSION"),
         iced_version: crate::ICED_VERSION,
         target: crate::TARGET_TRIPLE,
-        backend: crate::ICED_BACKEND,
+        backend: crate::iced_backend(),
         default_features: false,
-        features: crate::ICED_FEATURES,
+        features: &crate::ICED_FEATURES,
         command: "cargo test -p iced-widgets -p iced-showcase --all-targets",
         boundary: "Iced, winit, tiny-skia, and executor dependencies terminate in iced-widgets and iced-showcase",
     }
@@ -631,6 +649,124 @@ mod tests {
             "{issues:?}"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_native_smoke_keeps_the_native_role_incomplete_and_names_the_path_and_stage() {
+        let root = native_scratch_root("failed");
+        let records = iced_evidence_matrix(&root);
+        let baseline = validate_iced_evidence(&root, &records);
+        assert!(
+            baseline.is_empty(),
+            "the evidence with a passing receipt per path is consistent before the failure: {baseline:?}"
+        );
+        crate::smoke::write_native_smoke_receipt(
+            root.join(NATIVE_WAYLAND_RECEIPT_PATH),
+            &crate::smoke::NativeSmokeReceipt::deadline_exceeded(
+                crate::BACKEND_WAYLAND,
+                crate::smoke::SmokeProgress::InitialRender,
+            ),
+        )
+        .expect("overwrite the Wayland receipt with a stalled run");
+        let issues = validate_iced_evidence(&root, &records);
+        let native = |path: &str| {
+            issues
+                .iter()
+                .filter(|issue| {
+                    issue.code == IcedEvidenceIssueCode::NativeSmokeIncomplete
+                        && issue.subject == path
+                })
+                .collect::<Vec<_>>()
+        };
+        let wayland = native(NATIVE_WAYLAND_RECEIPT_PATH);
+        assert!(
+            wayland
+                .iter()
+                .any(|issue| issue.message.contains("status=Fail")
+                    && issue.message.contains("backend=tiny-skia+wayland+winit")
+                    && issue.message.contains("stage=interaction")
+                    && issue.message.contains("did not complete within")),
+            "a stalled run must be reported with its path and stage, not as a generic mismatch: {issues:?}"
+        );
+        assert!(
+            native(NATIVE_X11_RECEIPT_PATH).is_empty(),
+            "a failing Wayland run must not taint the passing X11 receipt: {issues:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_passing_receipt_for_one_window_path_cannot_satisfy_the_other_path() {
+        let root = native_scratch_root("cross-path");
+        let records = iced_evidence_matrix(&root);
+        crate::smoke::write_native_smoke_receipt(
+            root.join(NATIVE_WAYLAND_RECEIPT_PATH),
+            &crate::smoke::NativeSmokeReceipt::passed(crate::BACKEND_X11),
+        )
+        .expect("copy the X11 pass into the Wayland slot");
+        let issues = validate_iced_evidence(&root, &records);
+        assert!(
+            issues.iter().any(
+                |issue| issue.code == IcedEvidenceIssueCode::NativeSmokeIncomplete
+                    && issue.subject == NATIVE_WAYLAND_RECEIPT_PATH
+                    && issue
+                        .message
+                        .contains("not a passing tiny-skia+wayland+winit run")
+            ),
+            "{issues:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_window_path_with_no_receipt_keeps_the_native_role_incomplete() {
+        for (index, (path, _)) in BOTH_WINDOW_PATHS.iter().enumerate() {
+            let root = native_scratch_root(&format!("missing-{index}"));
+            let records = iced_evidence_matrix(&root);
+            std::fs::remove_file(root.join(path)).expect("remove the receipt");
+            let issues = validate_iced_evidence(&root, &records);
+            assert!(
+                issues.iter().any(|issue| issue.code
+                    == IcedEvidenceIssueCode::NativeSmokeIncomplete
+                    && issue.subject == *path
+                    && issue.message.contains("cannot be read")),
+                "the native role must require a receipt for {path}: {issues:?}"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    /// Both Linux window paths and the backend each receipt must record. The list is spelled
+    /// out here, not taken from the implementation's own list, so that dropping a path from
+    /// the implementation fails the tests instead of silently shrinking them.
+    const BOTH_WINDOW_PATHS: [(&str, &str); 2] = [
+        (
+            "docs/generated/iced/native-smoke-x11-receipt.json",
+            "tiny-skia+x11+winit",
+        ),
+        (
+            "docs/generated/iced/native-smoke-wayland-receipt.json",
+            "tiny-skia+wayland+winit",
+        ),
+    ];
+
+    /// A scratch root holding generated evidence plus the live-run receipts for both Linux
+    /// window paths, which native runs place rather than generation.
+    fn native_scratch_root(name: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "iced-evidence-native-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        write_portable_evidence(&root).expect("generate");
+        for (path, backend) in BOTH_WINDOW_PATHS {
+            crate::smoke::write_native_smoke_receipt(
+                root.join(path),
+                &crate::smoke::NativeSmokeReceipt::passed(backend),
+            )
+            .expect("place the live-run receipt");
+        }
+        root
     }
 
     /// The root manifest is the audited requirement: an exact pin, defaults off, these features.

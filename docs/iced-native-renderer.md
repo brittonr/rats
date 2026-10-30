@@ -12,32 +12,33 @@ r[iced_native_renderer.dependency_audit]
 | Immutable source | Iced tag identity `3997291f318a8bc06fa522f5579836fb3feb94df`; crates.io release timestamp `2025-12-07T20:51:51.386769Z` |
 | License | MIT |
 | Declared MSRV | Rust 1.88; built and tested only with Rust/Cargo 1.96.1, so the declared MSRV itself is not exercised |
-| Features | `default-features = false`, `advanced`, `fira-sans`, `thread-pool`, `tiny-skia`, and `x11`; the audited set is enforced exactly by `tools/check-iced-boundaries.sh` |
-| Resolved graph | 141 unique crates are reachable from `iced-showcase` and 134 from `iced-widgets` on the Linux host, counting normal and build dependencies. Resolving only the Iced requirement with this feature set gives 118 crates. The per-feature costs and the duplicate generations are listed below. |
-| Omitted defaults | `wgpu`, `crisp`, `web-colors`, `linux-theme-detection`, and `wayland` are absent. Image, SVG, canvas, system-information, and multi-window features are also absent. `wayland` is absent by an explicit decision recorded below, not by oversight. |
+| Features | `default-features = false`, `advanced`, `fira-sans`, `thread-pool`, `tiny-skia`, `wayland`, and `x11`; the audited set is enforced exactly by `tools/check-iced-boundaries.sh` |
+| Resolved graph | 169 unique crates are reachable from `iced-showcase` and 162 from `iced-widgets` on the Linux host, counting normal and build dependencies; enabling `wayland` added 28 to each (141 and 134 before). Resolving only the Iced requirement with this feature set gives 149 crates, 31 more than without `wayland`. The per-feature costs and the duplicate generations are listed below. |
+| Omitted defaults | `wgpu`, `crisp`, `web-colors`, and `linux-theme-detection` are absent. Image, SVG, canvas, system-information, and multi-window features are also absent. |
 | Added by this stack | `advanced` and `fira-sans` add no crates. `iced_runtime = "=0.14.0"` is a direct dependency of `iced-widgets` for the headless `UserInterface`, and `png = "0.18"` is a direct dependency of `iced-widgets` for deterministic snapshot encoding with no optional feature enabled. Both were already in the lockfile, `iced_runtime` as a dependency of `iced` and `png 0.18.1` as a dependency of `image` through `rat-image`, so the lockfile gained one edge and no crate. |
 | Embedded font | `FiraSans-Regular.ttf`, version 4.203, shipped inside `iced_graphics 0.14.0` behind `fira-sans`. Its name table states "Licensed under the Open Font License, version 1.1 or later" and "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A."; designed by Carrois Corporate GbR and Edenspiekermann AG; "Fira Sans is a trademark of The Mozilla Corporation." The crate ships no separate license file. |
-| Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's thread-pool executor, and one X11 `winit` 0.30 window |
-| First evidence platform | `x86_64-unknown-linux-gnu`, X11/Xvfb native window path |
-| Runtime assumptions | X11 display; dynamically loadable X11 libraries; native text-stack fonts; software-renderable surface |
+| Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's thread-pool executor, and one `winit` 0.30 window on the X11 or the Wayland path |
+| First evidence platform | `x86_64-unknown-linux-gnu`: the X11 path under Xvfb and the Wayland path against a desktop compositor |
+| Runtime assumptions | A display session, `DISPLAY` for X11 or `WAYLAND_DISPLAY` for Wayland, with Wayland preferred when both are set; the X11 libraries, `libwayland-client`, and `libxkbcommon` are opened with `dlopen` and must be on the loader path; native text-stack fonts; a software-renderable surface |
 | Update owner | `iced-maintainers` through a focused change; no automatic semver drift |
 
-Iced 0.14 requires an explicit renderer, executor, and window backend when default features are disabled. The workspace enables `tiny-skia`, `thread-pool`, and `x11`, plus the dependency-free `advanced` (window-free `UserInterface` and `Headless` access) and `fira-sans` (embedded default-capable font) features. It does not enable Tokio, Smol, WGPU, or Wayland.
+Iced 0.14 requires an explicit renderer, executor, and window backend when default features are disabled. The workspace enables `tiny-skia`, `thread-pool`, `x11`, and `wayland`, plus the dependency-free `advanced` (window-free `UserInterface` and `Headless` access) and `fira-sans` (embedded default-capable font) features. It does not enable Tokio, Smol, or WGPU.
 
-The selected graphics and window graph contains one Iced 0.14 family. It uses `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and X11. There is no `wgpu` or `iced_wgpu` node. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, and text dependencies, and they are part of the accepted dependency cost recorded in the promotion record.
+The selected graphics and window graph contains one Iced 0.14 family. It uses `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and the X11 and Wayland window backends. There is no `wgpu` or `iced_wgpu` node. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, Wayland toolkit, and text dependencies, and they are part of the accepted dependency cost recorded in the promotion record.
 
-`tools/check-iced-boundaries.sh` checks the exact `=0.14.0` pin and audited feature set, then inverse and package trees. Iced, Iced runtime, Winit, and Softbuffer packages are reachable only from the two Iced packages, `iced-widgets` and `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees. `tools/check-iced-boundaries.sh --self-test` proves the rail rejects a floating requirement, an unaudited feature, a missing feature, restored default features, and an Iced manifest outside the Iced packages.
+`tools/check-iced-boundaries.sh` checks the exact `=0.14.0` pin and audited feature set, then inverse and package trees. Iced, Iced runtime, Winit, Softbuffer, and Wayland client packages are reachable only from the two Iced packages, `iced-widgets` and `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees. `tools/check-iced-boundaries.sh --self-test` proves the rail rejects a floating requirement, an unaudited feature, a missing feature, a missing Wayland feature, restored default features, and an Iced manifest outside the Iced packages.
 
 ### Enabled features and their need
 
 r[iced_native_renderer.dependency_audit.scenario]
 
-Each feature was measured by resolving only the Iced requirement with that feature removed, so the counts are the crates that feature alone contributes to the 118-crate Iced graph. The workspace manifest, the boundary rail, `iced_showcase::ICED_FEATURES`, and the compile receipt must all list exactly these five features, and an `iced-showcase` test compares the manifest, the constant, and the receipt.
+Each feature was measured by resolving only the Iced requirement with that one feature removed from the full set, so the counts are the crates that disappear from the 149-crate Iced graph. Features overlap, so a crate needed by two features is counted under neither alone. The workspace manifest, the boundary rail, `iced_showcase::ICED_FEATURES`, and the compile receipt must all list exactly these six features, and an `iced-showcase` test compares the manifest, the constant, and the receipt.
 
 | Feature | Need | Crates it alone adds |
 | --- | --- | --- |
-| `tiny-skia` | the software renderer used by the native shell and by offscreen capture; selecting it keeps GPU dependencies out | 11: `iced_tiny_skia`, `tiny-skia`, `tiny-skia-path`, `softbuffer`, `kurbo`, `arrayref`, `arrayvec`, `strict-num`, and `ctor`, `fastrand`, `tiny-xlib` shared with `x11` |
-| `x11` | the only windowing path with a receipt: one X11 `winit` window plus the clipboard backend it needs | 11: `x11rb`, `x11rb-protocol`, `x11-dl`, `as-raw-xcb-connection`, `clipboard_x11`, `gethostname`, `percent-encoding`, `pkg-config`, and the three shared with `tiny-skia` |
+| `wayland` | the Wayland window path: `winit` takes it whenever `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` is set, and it has its own receipt and platform cell | 31, described under the Wayland path below |
+| `x11` | the X11 window path: one X11 `winit` window plus the clipboard backend it needs | 9: `x11rb`, `x11rb-protocol`, `x11-dl`, `as-raw-xcb-connection`, `clipboard_x11`, `gethostname`, `percent-encoding`, and `ctor` and `tiny-xlib`, which need both `x11` and `tiny-skia` |
+| `tiny-skia` | the software renderer used by the native shell and by offscreen capture; selecting it keeps GPU dependencies out | 6: `iced_tiny_skia`, `softbuffer`, `kurbo`, `fastrand`, and `ctor` and `tiny-xlib` shared with `x11`. `tiny-skia` and its helpers are no longer unique to this feature because `sctk-adwaita` draws Wayland window decorations with them. |
 | `thread-pool` | the executor that runs Iced tasks and subscriptions; without an executor feature futures do not run | 1: `futures-executor` |
 | `advanced` | window-free `UserInterface` and `Headless` access, which offscreen capture and the component tests drive | 0 |
 | `fira-sans` | the embedded default font, so captures do not depend on host fonts | 0; the font ships inside `iced_graphics` |
@@ -54,16 +55,25 @@ Two generations of one crate are visible on the Linux host in these pairs, and e
 | `skrifa` | 0.37.0, 0.44.0 | `cosmic-text` 0.15.0 (0.37.0); `swash` 0.2.10 (0.44.0) |
 | `read-fonts` | 0.35.0, 0.41.0 | `skrifa` 0.37.0 and `harfrust` (0.35.0); `skrifa` 0.44.0 (0.41.0) |
 | `font-types` | 0.10.1, 0.12.2 | each `read-fonts` generation |
-| `rustix` | 0.38.44, 1.1.4 | `winit` 0.30.13 and `calloop` 0.13.0 (0.38.44); `softbuffer`, `polling`, `x11rb`, `gethostname` (1.1.4) |
+| `rustix` | 0.38.44, 1.1.4 | `winit` 0.30.13, `calloop` 0.13.0, `calloop-wayland-source` 0.3.0, and `smithay-client-toolkit` 0.19.2 (0.38.44); `softbuffer`, `polling`, `x11rb`, `gethostname`, the `wayland-*` client crates, `calloop` 0.14.5, `calloop-wayland-source` 0.4.1, and `smithay-client-toolkit` 0.20.0 (1.1.4) |
 | `linux-raw-sys` | 0.4.15, 0.12.1 | each `rustix` generation |
-| `thiserror` and `thiserror-impl` | 1.0.69, 2.0.20 | `calloop` 0.13.0 (1.0.69); `iced`, `iced_core`, `iced_graphics`, `iced_renderer`, `clipboard_x11` (2.0.20) |
+| `thiserror` and `thiserror-impl` | 1.0.69, 2.0.20 | `calloop` 0.13.0 and `smithay-client-toolkit` 0.19.2 (1.0.69); the `iced_*` crates, `window_clipboard`, `clipboard_x11`, and `smithay-client-toolkit` 0.20.0 (2.0.20) |
 | `syn` | 2.0.119, 3.0.3 | `thiserror-impl` 1.0.69, `futures-macro`, and others (2.0.119); `thiserror-impl` 2.0.20, `serde_derive`, `bytemuck_derive` (3.0.3) |
+| `smithay-client-toolkit` | 0.19.2, 0.20.0 | `winit` 0.30.13 and `sctk-adwaita` (0.19.2); `smithay-clipboard` 0.7.3 (0.20.0) |
+| `calloop` | 0.13.0, 0.14.5 | `winit`, `smithay-client-toolkit` 0.19.2, and `calloop-wayland-source` 0.3.0 (0.13.0); `smithay-client-toolkit` 0.20.0 and `calloop-wayland-source` 0.4.1 (0.14.5) |
+| `calloop-wayland-source` | 0.3.0, 0.4.1 | each `smithay-client-toolkit` generation |
 
-The text-shaping, `rustix`, and `thiserror` pairs are Iced-internal and cannot be unified without an Iced release, which is why an upgrade is a focused change. Resolving for every target adds target-specific pairs that exist only on other platforms: `bitflags`, `jni-sys`, `objc2`, `objc2-foundation`, `redox_syscall`, and `windows-sys`.
+The text-shaping, `rustix`, `thiserror`, and Wayland toolkit pairs are Iced-internal and cannot be unified without an Iced or `winit` release, which is why an upgrade is a focused change. Resolving for every target adds target-specific pairs that exist only on other platforms: `bitflags`, `jni-sys`, `objc2`, `objc2-foundation`, `redox_syscall`, and `windows-sys`.
 
-### Wayland decision
+### Wayland path
 
-The `wayland` feature stays disabled. Resolving the same requirement with `wayland` added gives 149 crates instead of 118, which is 31 more. They include the Wayland client stack (`wayland-client`, `wayland-backend`, five `wayland-protocols*` crates, `smithay-client-toolkit`, `sctk-adwaita`, `smithay-clipboard`, `clipboard_wayland`, `calloop-wayland-source`) and new duplicate generations of `smithay-client-toolkit` (0.19.2 and 0.20.0) and `calloop-wayland-source` (0.3.0 and 0.4.1). At runtime it also needs the Wayland client library, so a headless compositor is required to exercise it, and none is available in the validation environment: the only candidate present is Xwayland, which is an X server, not a Wayland compositor. Enabling the feature would take that cost without producing a receipt, so a Wayland cell stays `missing` in the platform matrix and is a separate cell from X11. The revisit trigger is a runner with a headless Wayland compositor, at which point a focused change enables the feature, adds the smoke, and re-audits the 31 crates.
+The `wayland` feature is enabled, so Linux has two window paths in one binary. `winit` 0.30.13 takes Wayland whenever `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` is set and non-empty, and X11 only when `DISPLAY` is set and neither Wayland variable is. The native smoke reads the session the same way and records the path it took in the receipt's `backend` field, `tiny-skia+wayland+winit` or `tiny-skia+x11+winit`. The two paths have separate checked receipts and separate platform cells, and a receipt for one path never satisfies the other.
+
+Measured cost: resolving the Iced requirement with `wayland` added gives 149 crates instead of 118, which is 31 more. Four of them (`cc`, `find-msvc-tools`, `shlex`, and `getrandom` 0.3.4) were already in `Cargo.lock`, so the lockfile gained 27 package entries and no existing package changed version. They are the Wayland client stack (`wayland-client`, `wayland-backend`, `wayland-sys`, `wayland-scanner`, `wayland-cursor`, `wayland-csd-frame`, and five `wayland-protocols*` crates), the toolkit (`smithay-client-toolkit`, `smithay-clipboard`, `clipboard_wayland`, `sctk-adwaita`, `calloop` 0.14.5, and `calloop-wayland-source`), decoration and cursor support (`ab_glyph`, `ab_glyph_rasterizer`, `owned_ttf_parser`, `xcursor`, and `quick-xml`), and small helpers (`ahash`, `downcast-rs`, and `scoped-tls`). The duplicate generations are in the table above.
+
+At runtime the Wayland path opens `libwayland-client` and `libxkbcommon` with `dlopen`, so a missing library fails startup instead of the build. The smoke reports that, an unreachable compositor, and any other startup failure as a `backend-initialization` failure on the Wayland path; both were observed directly with the `NoWaylandLib` and `NoCompositor` errors `winit` returns. The boundary rail confines `wayland-client` to the two Iced packages like `winit` and `softbuffer`.
+
+The checked Wayland receipt was produced against the desktop session's compositor (niri) with `DISPLAY` unset so X11 could not be used, not against a headless compositor. `tools/run-iced-wayland-smoke.sh` does not start a compositor, so a headless runner has to start one first and export `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`.
 
 ## Support window and upgrades
 
@@ -190,11 +200,12 @@ r[iced_native_renderer.replay_evidence] r[interaction_replay.iced_renderer_artif
 
 | Role | Adapter | Status | Artifact / receipt | BLAKE3 |
 | --- | --- | --- | --- | --- |
-| Compile | `iced-compile` | complete | `docs/generated/iced/compile-receipt.json` | `1e5274abf737f5d75add0ec1fc12be7e8f55a1f1f654ddddc665166a096af4c1` |
+| Compile | `iced-compile` | complete | `docs/generated/iced/compile-receipt.json` | `14765e46fbea85499b0aaa4aa3c0568f1b53251b7fe1ddaf15c367bea9e5b603` |
 | Pure replay | `iced-replay` | complete | `docs/generated/iced/replay-receipt.json` | `6e363089cb4220b06f8e5654ce508e5fd507a0fbdedbced05d3463c5d7c24a70` |
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-positive.iced-semantic.txt` | `8988e083ebaac36f9d6949b5e99f42f614fd0c1af44e28902a12f5e6b0551640` |
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-negative.iced-semantic.txt` | `11a6308d2b878819217bd390e1c76995b7f4fd1cafc57c20d737cf7921fd35b5` |
-| Native render smoke | `iced-native-smoke` | complete on Linux X11/Xvfb | `docs/generated/iced/native-smoke-receipt.json` | `433ac4ed78ed30637b07d90ee8e1f573e1f27c9c4ebc46a3b4663360481128e9` |
+| Native render smoke | `iced-native-smoke` | complete on Linux X11 under Xvfb | `docs/generated/iced/native-smoke-x11-receipt.json` | `433ac4ed78ed30637b07d90ee8e1f573e1f27c9c4ebc46a3b4663360481128e9` |
+| Native render smoke | `iced-native-smoke` | complete on Linux Wayland against the niri desktop compositor | `docs/generated/iced/native-smoke-wayland-receipt.json` | `35f57968c33bb3ed5270510c1130237bcc9b8a698008feef776edb37a8d74c58` |
 | Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/chrome-shell.iced-visual.png` | `cb409a1b0ff110cc92d815aebe583fc8f2f6c8a19195fb6e4f9a4717a1cf3076` |
 | Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/dialog-basic.iced-visual.png` | `02ce7f98b03e404c31671130098605888b0378c8cb1b83e1ac6bf70989348176` |
 | Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/theme-tokens.iced-visual.png` | `e877bd0422daf16677dddcf6fed2fdb1234a87d645aa6625fe93172951fbd929` |
@@ -214,26 +225,32 @@ r[iced_native_renderer.visual_capture]
 
 Validation only reads. It checks the manifest's shape (one entry per supported fixture, all under the `iced-visual` adapter), every artifact against its entry (present, a PNG, the recorded size, the recorded BLAKE3), and a fresh offscreen capture of each fixture against the same entry. Each kind of difference has its own stable code: `BytesDrifted`, `SizeDrifted`, `FontDrifted`, `RendererDrifted`, `VersionDrifted`, `TargetDrifted`, `SemanticAsVisual`, `WrongAdapter`, `MissingArtifact`, `NotPng`, and `OrphanArtifact`, plus manifest-shape codes. A drifted artifact is reported and never rewritten: only `iced-showcase --generate-evidence` writes captures, so a re-baseline is always a reviewed, explicit act. The Ratcore snapshot validator accepts the same entries and rejects one relabeled as the semantic adapter.
 
-These are software-rendered captures of fixture views. They are not screenshots of a native window and do not show what a window displays on a real screen. The native smoke receipt remains the only native-window evidence.
+These are software-rendered captures of fixture views. They are not screenshots of a native window and do not show what a window displays on a real screen. The native smoke receipts remain the only native-window evidence.
 
 ## Native smoke and platform matrix
 
 r[iced_native_renderer.native_smoke]
 
-`tools/run-iced-native-smoke.sh` builds an isolated X11 display with Xvfb, supplies explicit Nix X11 runtime libraries, applies a 45-second timeout, opens one 900x650 Iced window, receives an initial native frame, sends `workspace-shell.positive` through the application message/update path, observes a subsequent frame, writes the receipt, exits through an Iced task, validates the schema, and compares bytes with the checked receipt. Tiny Skia is software-rendered, so no GPU adapter is selected or claimed.
+Every window path runs the same bounded sequence: the shell opens one 900x650 window, receives an initial native frame, sends `workspace-shell.positive` through the application message/update path, observes a subsequent frame, writes the receipt, and exits through an Iced task. Tiny Skia is software-rendered, so no GPU adapter is selected or claimed. The sequence is a pure state machine, `iced_showcase::smoke::SmokeRun`, so its order is unit-tested: only a frame, then an accepted interaction, then another frame passes, and the first ending wins, so a recorded pass is never overwritten by a later close or deadline.
+
+The path is selected from the session the way `winit` selects it: Wayland when `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` is non-empty, otherwise X11 when `DISPLAY` is non-empty, otherwise a `display-preflight` failure. Windows and macOS need no display variable. The receipt's `backend` names the path actually taken.
+
+`tools/run-iced-native-smoke.sh` runs the X11 path. It builds an isolated X11 display with Xvfb, supplies explicit Nix X11 runtime libraries, unsets `WAYLAND_DISPLAY`, applies a 45-second timeout, validates the schema, and compares bytes with `native-smoke-x11-receipt.json`. `tools/run-iced-wayland-smoke.sh` runs the Wayland path against an existing compositor with `DISPLAY` unset, validates the receipt, and compares bytes with `native-smoke-wayland-receipt.json`. It does not start a compositor.
 
 | Target/platform | Status | Evidence / limitation |
 | --- | --- | --- |
 | Linux `x86_64-unknown-linux-gnu`, X11/Xvfb | complete for bounded native smoke | initial and post-interaction frame receipt; fixed fixtures/version/backend/target |
-| Linux Wayland | missing | The `wayland` feature is disabled, and there is no checked Wayland smoke receipt; a Wayland cell is separate from the X11 cell |
-| Linux physical desktop/display | untested | Xvfb is a real native window/backend path but not a physical display or screenshot |
+| Linux `x86_64-unknown-linux-gnu`, Wayland | complete for bounded native smoke on one compositor | the same receipt, recorded as `tiny-skia+wayland+winit`, produced against niri with `DISPLAY` unset; no headless-compositor run and no second compositor; a separate cell from X11 |
+| Linux window screenshot | untested | neither path captured the window; Xvfb is not a physical display, and the Wayland run was not captured |
 | macOS | unverified | no build/window/runtime receipt |
 | Windows | unverified | no build/window/runtime receipt |
 | Browser/mobile | unsupported | separate targets and backend policy required |
 | Native accessibility/platform semantics | unsupported | no AccessKit/platform API or assistive-technology receipt |
 | Pixel/visual snapshot | complete for offscreen software rendering on Linux x86_64 | exact per target; not a native-window screenshot or physical display capture; other targets pending |
 
-A missing display, invalid receipt, runtime-library failure, backend/window initialization failure, timeout, early close, missing initial frame, rejected interaction, or missing post-interaction frame cannot produce a passing receipt. Compile and semantic evidence do not satisfy this role.
+Every failure ends in a validated receipt that names its stage, and none produces a passing receipt. A missing display is `display-preflight`, an unsupported target is `unsupported-platform`, and a window or renderer that cannot start is `backend-initialization`. That includes the panic `winit` raises instead of returning an error when it cannot create its event loop, which the runner contains so the receipt is still written. A close before completion is `close-before-complete`, a rejected interaction is `interaction`, and a 30-second deadline names the stage that never completed: `initial-render`, `interaction`, or `post-interaction-render`. The 45-second outer timeout is longer than that deadline, so a stalled run writes a named-stage receipt before anything kills it. A failure receipt records how far the run got and is rejected when its progress flags contradict its stage. The evidence matrix reports a failing receipt with its path, stage, and diagnostic, and compile and semantic evidence never satisfy the role.
+
+Observed directly: no display variable, an X11 server that does not exist, a Wayland socket that does not exist (`NoCompositor`), and a missing `libwayland-client` (`NoWaylandLib`) each produced a receipt naming `display-preflight` or `backend-initialization`. The deadline, early close, and rejected interaction are covered by unit tests of the state machine; the deadline thread was not driven to expiry in a live window.
 
 ## Promotion record
 
@@ -251,13 +268,13 @@ r[renderer_parity_matrix.iced_pilot_rows] r[iced_native_renderer.promotion_gate]
 | Stable library | met | `iced-widgets`: theme, input, semantics, snapshot, and seven component adapters, driven by an external consumer test without the showcase | `iced-maintainers` | none |
 | Fixture commitments | met | `theme.tokens`, `chrome.shell`, `dialog.basic`, and two workspace replay fixtures supported with captures; every other fixture visible as unsupported with a reason and next action | `iced-maintainers` | a maintained consumer names another fixture |
 | Visual evidence | met on `x86_64-unknown-linux-gnu` only | five byte-exact PNG captures bound to target, release, renderer, font, size, and BLAKE3; the three shared captures are in the shared snapshot baseline and parity gate | `iced-maintainers` | another target needs its own captures generated on that target |
-| Native render smoke, Linux X11 | met on Xvfb | checked smoke receipt | `iced-maintainers` | none |
-| Native render smoke, Linux Wayland | missing | no receipt; the `wayland` feature is disabled | `iced-maintainers` | a headless-compositor smoke produces a direct receipt |
+| Native render smoke, Linux X11 | met on Xvfb | `native-smoke-x11-receipt.json`, byte-identical on a fresh run | `iced-maintainers` | none |
+| Native render smoke, Linux Wayland | met on one compositor | `native-smoke-wayland-receipt.json`, produced against niri with `DISPLAY` unset | `iced-maintainers` | a runner with a headless compositor reproduces it; another compositor is a separate claim |
 | Native render smoke, Windows x86_64 MSVC | missing | no receipt; Linux evidence never satisfies this path | `iced-maintainers` | a Windows runner produces matching direct receipts |
 | Native render smoke, macOS aarch64 | missing | no receipt; Linux evidence never satisfies this path | `iced-maintainers` | a macOS runner produces matching direct receipts |
 | Accessibility ownership | met for the projection | `iced_widgets::semantics` projects the shared semantic summary with an explicit limitation; valid and invalid snapshots are tested | `iced-maintainers` | none for the projection |
 | Native platform accessibility | unsupported | Iced 0.14.0 exposes no accessibility API, and no assistive-technology receipt exists | `iced-maintainers` | an Iced release exposes an accessibility API, adopted by a separate Cairn |
-| Dependency audit refresh | in progress in this change | the audit above is still being updated for the added features, the Wayland decision, and the duplicate generations | `iced-maintainers` | closeout of this change |
+| Dependency audit refresh | met | the audit records each feature's measured need, the resolved graph, the Wayland cost, the direct dependencies, and the duplicate generations with their dependents | `iced-maintainers` | an Iced or `winit` upgrade or a feature change |
 | Iced profiles in `./tools/check-workspace.sh all` | in progress in this change | the focused `iced-showcase` profile exists and passes | `iced-maintainers` | closeout of this change |
 
 Promotion is not evidence of any row marked missing or unsupported. Xvfb, cross compilation, replay, semantic, and visual bytes never satisfy another platform path or grade.

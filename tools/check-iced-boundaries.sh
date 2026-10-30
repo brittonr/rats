@@ -3,7 +3,7 @@
 #
 # Enforces r[iced_native_renderer.boundary] and r[iced_native_renderer.support_window]:
 #   * the audited exact Iced release and feature set (docs/iced-native-renderer.md);
-#   * Iced, Winit, and Softbuffer reachable only from the two Iced packages;
+#   * Iced, Winit, Softbuffer, and the Wayland client reachable only from the two Iced packages;
 #   * no Iced manifest entry or framework type in Ratcore, Subwayrat, or Meteorite.
 #
 # Usage:
@@ -17,7 +17,7 @@ cd "$ROOT"
 # The audited release and feature set. Changing either is a focused change that
 # updates the dependency audit, regenerates visual artifacts, and reruns every rail.
 EXPECTED_ICED_VERSION="0.14.0"
-EXPECTED_ICED_FEATURES="advanced fira-sans thread-pool tiny-skia x11"
+EXPECTED_ICED_FEATURES="advanced fira-sans thread-pool tiny-skia wayland x11"
 # cargo tree marks an already-printed node with a trailing " (*)".
 ICED_MEMBER_PATTERN='\(.*/iced/crates/(iced-widgets|iced-showcase)\)( \(\*\))?$'
 
@@ -40,20 +40,21 @@ scan_manifest_leaks() {
 
 if [[ "${1:-}" == "--self-test" ]]; then
   fail() { echo "iced boundary self-test failed: $1" >&2; exit 1; }
-  good='iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }'
+  good='iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }'
   validate_iced_requirement "$good" || fail "the audited requirement was rejected"
-  reordered='iced = { version = "=0.14.0", default-features = false, features = ["x11", "thread-pool", "tiny-skia", "fira-sans", "advanced"] }'
+  reordered='iced = { version = "=0.14.0", default-features = false, features = ["x11", "wayland", "thread-pool", "tiny-skia", "fira-sans", "advanced"] }'
   validate_iced_requirement "$reordered" || fail "feature order must not matter"
   while IFS='|' read -r label bad; do
     if validate_iced_requirement "$bad"; then
       fail "accepted a $label requirement"
     fi
   done <<'FIXTURES'
-floating pin|iced = { version = "0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }
-newer release|iced = { version = "=0.14.1", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }
-unaudited feature|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wgpu", "x11"] }
-missing feature|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "tiny-skia", "thread-pool", "x11"] }
-default features|iced = { version = "=0.14.0", features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }
+floating pin|iced = { version = "0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
+newer release|iced = { version = "=0.14.1", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
+unaudited feature|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "wgpu", "x11"] }
+missing feature|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "tiny-skia", "thread-pool", "wayland", "x11"] }
+missing wayland feature|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }
+default features|iced = { version = "=0.14.0", features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
 FIXTURES
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' EXIT
@@ -86,13 +87,13 @@ if ! rg -Fxq "iced_runtime = \"=$EXPECTED_ICED_VERSION\"" Cargo.toml; then
 fi
 
 for package in ratcore rat-showcase met-showcase rat-widgets met-widgets; do
-  if cargo tree -p "$package" -e normal --prefix none | grep -Eq '^iced v|^iced_(core|futures|graphics|renderer|runtime|tiny_skia|widget|winit) v|^winit v|^softbuffer v'; then
+  if cargo tree -p "$package" -e normal --prefix none | grep -Eq '^iced v|^iced_(core|futures|graphics|renderer|runtime|tiny_skia|widget|winit) v|^winit v|^softbuffer v|^wayland-client v'; then
     echo "Iced native dependency leaked into existing package: $package" >&2
     exit 1
   fi
 done
 
-for crate in iced iced_runtime winit softbuffer; do
+for crate in iced iced_runtime winit softbuffer wayland-client; do
   inverse="$(cargo tree -i "$crate" -e normal --prefix none)"
   while IFS= read -r member; do
     if ! grep -Eq "$ICED_MEMBER_PATTERN" <<<"$member"; then
