@@ -83,8 +83,12 @@ impl SplitRatio {
     /// Projects the ratio as a renderer-owned legacy `f32` value.
     #[must_use]
     pub fn as_legacy_f32(self) -> f32 {
-        let numerator = self.numerator.to_string().parse::<f32>().unwrap_or(0.0);
-        let denominator = self.denominator.to_string().parse::<f32>().unwrap_or(1.0);
+        let numerator = u16::try_from(self.numerator)
+            .map(f32::from)
+            .unwrap_or_else(|_| self.numerator.to_string().parse::<f32>().unwrap_or(0.0));
+        let denominator = u16::try_from(self.denominator)
+            .map(f32::from)
+            .unwrap_or_else(|_| self.denominator.to_string().parse::<f32>().unwrap_or(1.0));
         debug_assert!(denominator > 0.0);
         numerator / denominator
     }

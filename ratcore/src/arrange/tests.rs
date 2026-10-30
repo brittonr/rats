@@ -97,6 +97,15 @@ fn canonical_ratio_rejects_legacy_edges_and_preserves_geometry() {
 }
 
 #[test]
+fn wide_split_ratio_keeps_a_small_positive_renderer_fraction() {
+    let ratio = SplitRatio::new(1_u32, u32::MAX).unwrap();
+    let projected = ratio.as_legacy_f32();
+    assert!(projected.is_finite());
+    assert!(projected > 0.0);
+    assert!(projected < 1.0);
+}
+
+#[test]
 fn insertion_positions_check_host_bounds_and_apply_explicit_policy() {
     let position = DockInsertionIndex::new(8);
     assert_eq!(position.checked_for_len(7), None);
