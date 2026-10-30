@@ -1,5 +1,7 @@
 //! Input handling, text editing, and cursor movement
 
+use std::borrow::Cow;
+
 use crate::Editor;
 use crate::layout::{CellPosition, byte_at_cell, line_layout};
 
@@ -19,16 +21,43 @@ impl Editor {
         self.history_index = None;
     }
 
-    /// Insert a string at the cursor position (used for paste operations)
+    /// Insert pasted text at the cursor without per-character edits.
+    /// Carriage returns are ignored; line feeds create editor lines. A paste
+    /// containing only ignored characters leaves history navigation unchanged.
     pub fn insert_str(&mut self, s: &str) {
-        for c in s.chars() {
-            // Skip carriage returns – they are invisible control chars that
-            // mess up rendering when pasted from Windows-style line endings.
-            if c == '\r' {
-                continue;
-            }
-            self.insert_char(c);
+        if s.bytes().all(|byte| byte == b'\r') {
+            return;
         }
+
+        // Skip carriage returns without copying the common CR-free paste.
+        let text = if s.contains('\r') {
+            Cow::Owned(s.replace('\r', ""))
+        } else {
+            Cow::Borrowed(s)
+        };
+
+        let line_idx = self.cursor_line;
+        if let Some((before_last, last)) = text.rsplit_once('\n') {
+            let suffix = self.lines[line_idx].split_off(self.cursor_col);
+            let mut added = if let Some((first, middle)) = before_last.split_once('\n') {
+                self.lines[line_idx].push_str(first);
+                middle.split('\n').map(str::to_owned).collect::<Vec<_>>()
+            } else {
+                self.lines[line_idx].push_str(before_last);
+                Vec::new()
+            };
+            let mut final_line = suffix;
+            final_line.insert_str(0, last);
+            added.push(final_line);
+
+            self.cursor_line += added.len();
+            self.cursor_col = last.len();
+            self.lines.splice(line_idx + 1..line_idx + 1, added);
+        } else {
+            self.lines[line_idx].insert_str(self.cursor_col, &text);
+            self.cursor_col += text.len();
+        }
+        self.history_index = None;
     }
 
     pub fn delete_back(&mut self) {

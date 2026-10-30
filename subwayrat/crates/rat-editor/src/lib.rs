@@ -142,6 +142,70 @@ mod tests {
     }
 
     #[test]
+    fn paste_crlf_and_empty_lines_at_utf8_cursor_preserves_suffix() {
+        let mut editor = Editor::new();
+        editor.insert_str("αtail\nunchanged");
+        editor.set_cursor(0, "α".len());
+
+        editor.insert_str("Z\r\n中\r\n\r\né");
+        assert_eq!(editor.content().join("\n"), "αZ\n中\n\nétail\nunchanged");
+        assert_eq!((editor.cursor_line(), editor.cursor_col()), (3, "é".len()));
+
+        editor.insert_char('!');
+        assert_eq!(editor.content()[3], "é!tail");
+    }
+
+    #[test]
+    fn paste_single_line_and_ignored_returns_preserve_history_draft() {
+        let mut editor = Editor::new();
+        editor.insert_str("saved");
+        assert_eq!(editor.submit().as_deref(), Some("saved"));
+        editor.insert_str("a中z");
+        editor.set_cursor(0, 1);
+
+        editor.insert_str("é\rx");
+        assert_eq!(editor.content()[0], "aéx中z");
+        assert_eq!(editor.cursor_col(), 4);
+
+        editor.history_up();
+        editor.insert_str("\r\r");
+        editor.insert_str("");
+        editor.history_down();
+        assert_eq!(editor.content()[0], "aéx中z");
+        assert_eq!(editor.cursor_col(), 4);
+    }
+
+    #[test]
+    fn batch_paste_matches_character_edits_at_line_boundaries() {
+        for (initial, line, column, paste) in [
+            ("", 0, 0, ""),
+            ("head", 0, 4, "\n"),
+            ("left💡right", 0, 4, "Z\nQ"),
+            ("a\nb", 1, 0, "\n"),
+            ("αtail\nunchanged", 0, 2, "\r\n中\r\n\r\né"),
+            ("prefix", 0, 2, "a\rb\r\nc\nd\r"),
+            ("prefix", 0, 2, "\r\r"),
+        ] {
+            let mut editor = Editor::new();
+            editor.insert_str(initial);
+            editor.set_cursor(line, column);
+            let mut reference = editor.clone();
+
+            editor.insert_str(paste);
+            for character in paste.chars().filter(|&c| c != '\r') {
+                reference.insert_char(character);
+            }
+
+            assert_eq!(editor.content(), reference.content(), "paste {paste:?}");
+            assert_eq!(
+                (editor.cursor_line(), editor.cursor_col()),
+                (reference.cursor_line(), reference.cursor_col()),
+                "paste {paste:?}"
+            );
+        }
+    }
+
+    #[test]
     fn set_cursor_snaps_inside_utf8_character_before_edit() {
         let mut editor = Editor::new();
         editor.insert_str("é中");
