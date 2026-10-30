@@ -88,7 +88,8 @@ run_native_tests() {
 }
 
 run_terminal_runtime() {
-  cargo run --locked --manifest-path tools/host-portability-terminal-smoke/Cargo.toml -- --parent
+  cargo run --locked --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
+    --bin rats-host-portability-terminal-smoke -- --parent
 }
 
 # Bounded native smoke of the Iced showcase on the window path the profile names. Linux uses the

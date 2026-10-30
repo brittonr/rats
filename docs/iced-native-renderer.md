@@ -287,6 +287,7 @@ Focused commands:
 
 ```bash
 ./tools/check-workspace.sh iced-showcase
+ICED_WAYLAND_SMOKE=1 ./tools/check-workspace.sh iced-showcase
 ./tools/check-workspace.sh ratcore
 ./tools/check-workspace.sh met-showcase
 ./tools/check-workspace.sh rat-showcase
@@ -297,6 +298,6 @@ cairn gate tasks promote-iced-first-class --root . --policy cairn-policy/generat
 cairn validate --root . --strict
 ```
 
-The dedicated profile format-checks and tests all package targets, builds the native binary, validates checked evidence, proves dependency direction, and runs the bounded native window smoke. Maintained renderer regressions remain separate and unchanged. The Iced profiles are not yet part of `all`; that is the verification task of the promotion change.
+The dedicated profile format-checks and tests all package targets, builds the native binary, validates checked evidence, proves dependency direction, and runs the bounded X11 window smoke. Maintained renderer regressions remain separate and unchanged. `./tools/check-workspace.sh all` runs the `iced-showcase` profile. Its Wayland smoke is opt-in with `ICED_WAYLAND_SMOKE=1`, because it opens a window on the compositor named by `WAYLAND_DISPLAY`, and the first command above skips it with a note instead of a receipt.
 
 At the original pilot closeout the root quality gate was run fail-closed. Its first pass identified one touched build-script `.expect()`; that production panic path was removed. The repeat run reported 1,692 workspace findings and failed on the current unbaselined stable-ID queue in pre-existing Ratcore/Subwayrat debt; it reported no `iced-showcase` path before that queue stopped the gate. Existing strict findings in touched adaptive/policy source remain visible. No baseline ID, lint, or Cargo quality policy was added or weakened to close the pilot, and none is added or weakened by the promotion.
