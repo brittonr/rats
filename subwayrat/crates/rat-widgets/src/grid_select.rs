@@ -183,21 +183,19 @@ impl GridSelect {
 
     fn render_grid(&self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
         let rows = self.model.items.len().div_ceil(self.model.columns);
-
-        // Create row constraints
-        let row_constraints: Vec<Constraint> = (0..rows).map(|_| Constraint::Length(1)).collect();
+        let visible_rows = rows.min(usize::from(area.height));
+        let selected_row = (self.model.selected / self.model.columns).min(rows - 1);
+        let first_row = selected_row.saturating_add(1).saturating_sub(visible_rows);
+        let row_constraints: Vec<Constraint> =
+            (0..visible_rows).map(|_| Constraint::Length(1)).collect();
 
         let row_layout = Layout::default()
             .direction(Direction::Vertical)
             .constraints(row_constraints)
             .split(area);
 
-        for row in 0..rows {
-            if row >= row_layout.len() {
-                break;
-            }
-
-            let row_area = row_layout[row];
+        for (visible_row, row) in (first_row..rows).take(visible_rows).enumerate() {
+            let row_area = row_layout[visible_row];
 
             // Create column constraints for this row
             let items_in_row = ((row + 1) * self.model.columns).min(self.model.items.len())
@@ -546,6 +544,42 @@ mod tests {
                 .modifier
                 .contains(ratatui::style::Modifier::BOLD)
         );
+    }
+
+    #[test]
+    fn selected_grid_row_stays_visible_in_one_row_popup() {
+        let viewport = Rect::new(0, 0, 24, 7);
+        let items = ["A", "B", "C", "D", "E", "F"]
+            .into_iter()
+            .map(GridItem::new)
+            .collect();
+        let mut grid = GridSelect::new(GRID_TITLE, items, 2);
+        let inner = grid_layout(viewport, &grid).inner;
+        assert_eq!(inner.height, 1);
+        assert_eq!(inner.width, 18);
+        let selected_x = inner.x + inner.width / 2;
+
+        grid.set_selected(1);
+        grid.move_down();
+        grid.move_down();
+        assert_eq!(
+            grid.selected_item().map(|item| item.label.as_str()),
+            Some("F")
+        );
+        let buffer = render_grid_select(&grid, viewport);
+        let selected = &buffer[(selected_x, inner.y)];
+        assert_eq!(selected.symbol(), "F");
+        assert!(selected.modifier.contains(ratatui::style::Modifier::BOLD));
+
+        grid.move_up();
+        assert_eq!(
+            grid.selected_item().map(|item| item.label.as_str()),
+            Some("D")
+        );
+        let buffer = render_grid_select(&grid, viewport);
+        let selected = &buffer[(selected_x, inner.y)];
+        assert_eq!(selected.symbol(), "D");
+        assert!(selected.modifier.contains(ratatui::style::Modifier::BOLD));
     }
 
     #[test]

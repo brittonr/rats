@@ -91,6 +91,13 @@ the selected cell highlighted, and optional color swatches.
 - **WHEN** a longer CJK label follows a color swatch with three label cells available
 - **THEN** truncation keeps whole graphemes and a trailing ellipsis within those three cells
 
+#### Scenario: Selection remains visible when grid rows are clipped
+
+- **WHEN** a two-column, three-row grid has room for only one item row and navigation selects the second item in the third row
+- **THEN** that third row is painted with its second item highlighted
+- **WHEN** navigation moves up to the second row
+- **THEN** the second row is painted with its second item highlighted
+
 ### Requirement: GridItem type
 
 Each grid item SHALL be a `GridItem` struct with a `label: String` and
