@@ -729,9 +729,7 @@ fn render_dropdown_item_text(
         );
     }
 
-    let accel_width = accel
-        .map(|value| terminal_text::text_width(value))
-        .unwrap_or_default();
+    let accel_width = accel.map(terminal_text::text_width).unwrap_or_default();
     let reserved_right = marker_width.saturating_add(marker_gap);
     let accel_x = if accel_width > 0 {
         content_right
@@ -819,7 +817,6 @@ mod tests {
     const DROPDOWN_HEIGHT: u16 = 6;
     const DROPDOWN_ROW_X: u16 = 1;
     const DROPDOWN_CONTENT_X: u16 = 2;
-    const DROPDOWN_FIRST_ROW_Y: u16 = 1;
     const DROPDOWN_SECOND_ROW_Y: u16 = 2;
     const DROPDOWN_THIRD_ROW_Y: u16 = 3;
     const EXPECTED_FILE_LABEL_WIDTH: u16 = 6;

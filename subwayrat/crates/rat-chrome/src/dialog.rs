@@ -38,7 +38,7 @@ impl Default for DialogSize {
 }
 
 /// Pure dialog frame state.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DialogModel {
     /// Dialog title.
     pub title: String,
@@ -50,18 +50,6 @@ pub struct DialogModel {
     pub size: DialogSize,
     /// Whether to dim the viewport behind the dialog.
     pub dim: bool,
-}
-
-impl Default for DialogModel {
-    fn default() -> Self {
-        Self {
-            title: String::new(),
-            buttons: Vec::new(),
-            focused_button: 0,
-            size: DialogSize::default(),
-            dim: false,
-        }
-    }
 }
 
 impl DialogModel {

@@ -691,8 +691,8 @@ fn next_selectable_index(items: &[ToolbarItem], current: Option<usize>) -> Optio
     let start = current
         .unwrap_or_default()
         .min(items.len().saturating_sub(1));
-    for index in start.saturating_add(1)..items.len() {
-        if items[index].is_selectable() {
+    for (index, item) in items.iter().enumerate().skip(start.saturating_add(1)) {
+        if item.is_selectable() {
             return Some(index);
         }
     }
@@ -769,7 +769,6 @@ mod tests {
     const SAVE_INDEX: usize = 2;
     const BOLD_INDEX: usize = 4;
     const LAST_SELECTABLE_INDEX: usize = 4;
-    const FIRST_SELECTABLE_INDEX: usize = 2;
     const OUT_OF_RANGE_INDEX: usize = 99;
     const HORIZONTAL_WIDTH: u16 = 10;
     const HORIZONTAL_HEIGHT: u16 = 1;
@@ -777,7 +776,6 @@ mod tests {
     const VERTICAL_HEIGHT: u16 = 4;
     const OVERFLOW_INDICATOR_X: u16 = HORIZONTAL_WIDTH - 1;
     const FIRST_ROW: u16 = 0;
-    const SECOND_ROW: u16 = 1;
     const THIRD_ROW: u16 = 2;
     const FOURTH_ROW: u16 = 3;
     const BUTTON_TEXT_X: u16 = 1;
