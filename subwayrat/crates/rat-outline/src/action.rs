@@ -2,6 +2,7 @@
 
 use crate::fold::{cycle_visibility, cycle_visibility_global};
 use crate::index::{FoldState, subtree_range};
+use crate::model::MAX_HEADING_LEVEL;
 use crate::parse::HeadingSyntax;
 use crate::state::OutlineState;
 use crate::structure::{demote, move_subtree_down, move_subtree_up, promote};
@@ -162,14 +163,8 @@ pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
                 ActionResult::Noop
             }
         }
-        Action::InsertHeading => {
-            insert_heading_after(state, false);
-            ActionResult::Handled
-        }
-        Action::InsertSubheading => {
-            insert_heading_after(state, true);
-            ActionResult::Handled
-        }
+        Action::InsertHeading => insert_heading_after(state, false),
+        Action::InsertSubheading => insert_heading_after(state, true),
 
         // ── Text editing delegation ──
         Action::InsertChar(c) => {
@@ -246,10 +241,13 @@ fn load_buffer_lines(state: &mut OutlineState, lines: &[String]) {
 }
 
 /// Insert a new heading after the current subtree or line.
-fn insert_heading_after(state: &mut OutlineState, sub: bool) {
+fn insert_heading_after(state: &mut OutlineState, sub: bool) -> ActionResult {
     let current = state.current_heading_idx();
     let level = if let Some(hi) = current {
         let base = state.headings[hi.get()].level.get();
+        if sub && base >= MAX_HEADING_LEVEL {
+            return ActionResult::Noop;
+        }
         if sub { base + 1 } else { base }
     } else {
         1
@@ -275,4 +273,5 @@ fn insert_heading_after(state: &mut OutlineState, sub: bool) {
     lines.insert(insert_at, new_line);
     load_buffer_lines(state, &lines);
     state.editor.set_cursor(insert_at, marker.len() + 1);
+    ActionResult::Handled
 }

@@ -1,6 +1,7 @@
 //! Structural editing: promote, demote, move subtree.
 
 use crate::index::{HeadingIndex, HeadingInfo, OutlineLine, subtree_range};
+use crate::model::MAX_HEADING_LEVEL;
 use crate::parse::HeadingSyntax;
 
 /// Promote heading at `heading_idx` and its entire subtree (decrease level by 1).
@@ -28,7 +29,8 @@ pub fn promote(
 }
 
 /// Demote heading at `heading_idx` and its entire subtree (increase level by 1).
-/// Returns `true` if the operation was applied.
+/// Returns `true` if applied, or `false` without editing if any descendant
+/// is already at the accepted maximum heading level.
 pub fn demote(
     lines: &mut [String],
     headings: &[HeadingInfo],
@@ -36,6 +38,13 @@ pub fn demote(
     syntax: HeadingSyntax,
 ) -> bool {
     let range = subtree_range(headings, heading_idx, lines.len());
+    if headings[heading_idx.get()..]
+        .iter()
+        .take_while(|heading| heading.line < range.end)
+        .any(|heading| heading.level.get() >= MAX_HEADING_LEVEL)
+    {
+        return false;
+    }
 
     for hi in headings.iter() {
         if hi.line >= range.start && hi.line < range.end {

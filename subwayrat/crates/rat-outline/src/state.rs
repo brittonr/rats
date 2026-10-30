@@ -497,4 +497,57 @@ mod tests {
         );
         assert_eq!(state.lines()[0], "* Top");
     }
+
+    #[test]
+    fn demote_rejects_subtree_with_max_depth_descendant() {
+        use crate::action::{Action, ActionResult, handle_action};
+        use crate::model::MAX_HEADING_LEVEL;
+
+        for (syntax, marker) in [(HeadingSyntax::Org, "*"), (HeadingSyntax::Markdown, "#")] {
+            let parent = marker.repeat(MAX_HEADING_LEVEL - 1);
+            let child = marker.repeat(MAX_HEADING_LEVEL);
+            let text = format!("{parent} Parent\n{child} Child\n{marker} Other");
+            let mut state = OutlineState::with_syntax(syntax);
+            state.load_text(&text);
+            state.editor.set_cursor(0, 0);
+
+            assert_eq!(
+                handle_action(&mut state, Action::Demote),
+                ActionResult::Noop
+            );
+            assert_eq!(state.lines().join("\n"), text);
+            assert_eq!(state.headings.len(), 3);
+            assert_eq!(state.headings[0].level.get(), MAX_HEADING_LEVEL - 1);
+            assert_eq!(state.headings[1].level.get(), MAX_HEADING_LEVEL);
+        }
+    }
+
+    #[test]
+    fn insert_subheading_rejects_max_depth_but_same_level_sibling_remains_available() {
+        use crate::action::{Action, ActionResult, handle_action};
+        use crate::model::MAX_HEADING_LEVEL;
+
+        for (syntax, marker) in [(HeadingSyntax::Org, "*"), (HeadingSyntax::Markdown, "#")] {
+            let max_marker = marker.repeat(MAX_HEADING_LEVEL);
+            let text = format!("{max_marker} Max\nbody");
+            let mut state = OutlineState::with_syntax(syntax);
+            state.load_text(&text);
+            state.editor.set_cursor(0, 0);
+
+            assert_eq!(
+                handle_action(&mut state, Action::InsertSubheading),
+                ActionResult::Noop
+            );
+            assert_eq!(state.lines().join("\n"), text);
+            assert_eq!(state.headings.len(), 1);
+
+            assert_eq!(
+                handle_action(&mut state, Action::InsertHeading),
+                ActionResult::Handled
+            );
+            assert_eq!(state.lines().join("\n"), format!("{text}\n{max_marker} "));
+            assert_eq!(state.headings.len(), 2);
+            assert_eq!(state.headings[1].level.get(), MAX_HEADING_LEVEL);
+        }
+    }
 }
