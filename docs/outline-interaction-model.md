@@ -94,6 +94,8 @@ Compatibility actions now complete index rebuilds at the action boundary. `mark_
 
 `OutlineState::load_text` treats one final `\n` as a file terminator, including after multibyte UTF-8 text; earlier blank lines remain in the editor. This is a compatibility-shell text-loading rule, not a change to `OutlineModel`'s line-vector input.
 
+Compatibility structural actions reload in-memory line vectors with a separate final terminator for `load_text` to consume. Subtree moves, promotion/demotion, and heading insertion therefore retain any existing trailing empty lines.
+
 New code should use these owners:
 
 1. Store `OutlineModel` as semantic state.

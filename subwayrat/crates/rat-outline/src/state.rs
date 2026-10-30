@@ -170,6 +170,54 @@ mod tests {
     }
 
     #[test]
+    fn moving_a_subtree_preserves_the_trailing_blank_line() {
+        use crate::action::{Action, ActionResult, handle_action};
+
+        for (syntax, marker) in [(HeadingSyntax::Org, "*"), (HeadingSyntax::Markdown, "#")] {
+            let mut state = OutlineState::with_syntax(syntax);
+            let first = format!("{marker} First");
+            let second = format!("{marker} Second");
+            let third = format!("{marker} Third");
+            state.load_text(&format!("{first}\n{second}\n{third}\n\n"));
+            assert_eq!(
+                state.lines(),
+                [first.clone(), second.clone(), third.clone(), String::new()]
+            );
+
+            assert_eq!(
+                handle_action(&mut state, Action::MoveSubtreeDown),
+                ActionResult::Handled
+            );
+            assert_eq!(state.lines(), [second, first, third, String::new()]);
+            assert_eq!(state.headings.len(), 3);
+        }
+    }
+
+    #[test]
+    fn inserting_a_heading_preserves_the_trailing_blank_line() {
+        use crate::action::{Action, ActionResult, handle_action};
+
+        for (syntax, marker) in [(HeadingSyntax::Org, "*"), (HeadingSyntax::Markdown, "#")] {
+            for action in [Action::InsertHeading, Action::InsertSubheading] {
+                let mut state = OutlineState::with_syntax(syntax);
+                let root = format!("{marker} Root");
+                let inserted = if action == Action::InsertSubheading {
+                    format!("{marker}{marker} ")
+                } else {
+                    format!("{marker} ")
+                };
+                state.load_text(&format!("{root}\n\n"));
+                assert_eq!(state.lines(), [root.clone(), String::new()]);
+
+                assert_eq!(handle_action(&mut state, action), ActionResult::Handled);
+                assert_eq!(state.lines(), [root.clone(), inserted, String::new()]);
+                assert_eq!(state.headings.len(), 2);
+                assert_eq!(state.editor.cursor_line(), 1);
+            }
+        }
+    }
+
+    #[test]
     fn current_heading_at_body() {
         let mut state = OutlineState::new();
         state.load_text("* A\nbody line\n** B\n");

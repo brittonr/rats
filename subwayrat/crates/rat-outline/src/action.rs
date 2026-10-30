@@ -231,9 +231,18 @@ pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
 fn replace_buffer(state: &mut OutlineState, new_lines: &[String]) {
     let cursor_line = state.editor.cursor_line();
     let cursor_col = state.editor.cursor_col();
-    let text = new_lines.join("\n");
-    state.load_text(&text);
+    load_buffer_lines(state, new_lines);
     state.editor.set_cursor(cursor_line, cursor_col);
+}
+
+/// Preserve every in-memory line while retaining `load_text`'s file terminator rule.
+fn load_buffer_lines(state: &mut OutlineState, lines: &[String]) {
+    let mut text = String::with_capacity(lines.iter().map(|line| line.len() + 1).sum());
+    for line in lines {
+        text.push_str(line);
+        text.push('\n');
+    }
+    state.load_text(&text);
 }
 
 /// Insert a new heading after the current subtree or line.
@@ -255,7 +264,6 @@ fn insert_heading_after(state: &mut OutlineState, sub: bool) {
 
     let mut lines = state.lines().to_vec();
     lines.insert(insert_at, new_line);
-    let text = lines.join("\n");
-    state.load_text(&text);
+    load_buffer_lines(state, &lines);
     state.editor.set_cursor(insert_at, marker.len() + 1);
 }
