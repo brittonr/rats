@@ -6,8 +6,8 @@
 //! The model stores UTF-8 byte cursor positions but moves and deletes whole
 //! grapheme clusters. The renderer projects those positions to whole
 //! graphemes and terminal-cell widths without changing model state.
-//! Multi-match completion inserts only complete graphemes shared by every
-//! candidate.
+//! Multi-match completion only extends the current text with complete
+//! graphemes shared by every candidate; it never shortens or replaces it.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -94,8 +94,10 @@ impl TextInputModel {
         self.cursor_pos = 0;
     }
 
-    /// Applies a unique completion or the longest complete-grapheme prefix
-    /// shared by multiple candidates; returns the supplied candidates.
+    /// Applies a unique completion or extends the input by a complete-grapheme
+    /// prefix shared by multiple candidates. When that prefix does not extend
+    /// the current value, both text and cursor stay unchanged. Returns the
+    /// supplied candidates.
     pub fn complete(&mut self) -> Vec<String> {
         let Some(ref completer) = self.completer else {
             return Vec::new();
@@ -114,7 +116,9 @@ impl TextInputModel {
             _ => {
                 // Multiple matches: find longest common prefix
                 let common_prefix = longest_common_prefix(&matches);
-                if !common_prefix.is_empty() && common_prefix != self.value {
+                if common_prefix.len() > self.value.len()
+                    && common_prefix.starts_with(self.value.as_str())
+                {
                     self.value = common_prefix;
                     self.cursor_pos = self.value.len();
                 }
@@ -753,6 +757,22 @@ mod tests {
         let matches = input.complete();
         assert_eq!(matches, vec!["testing", "tester"]);
         assert_eq!(input.value(), "test"); // common prefix is still just "test"
+    }
+
+    #[test]
+    fn multiple_completions_preserve_text_and_cursor_without_a_shared_extension() {
+        for (typed, first, second) in [("teeth", "team", "test"), ("x", "alpha", "alpine")] {
+            let mut input = TextInput::new()
+                .with_value(typed)
+                .with_completer(Box::new(move |_| vec![first.into(), second.into()]));
+            input.move_left();
+            let cursor = input.model.cursor_pos;
+
+            input.complete();
+
+            assert_eq!(input.value(), typed, "candidates: {first:?}, {second:?}");
+            assert_eq!(input.model.cursor_pos, cursor);
+        }
     }
 
     #[test]
