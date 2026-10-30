@@ -43,7 +43,7 @@ Generated node identity remains outside Ratcore. Meteorite's `generated_node_id`
 
 `SplitRatio::new(numerator, denominator)` accepts only `0 < numerator < denominator`, reduces exact fractions, and cannot represent a collapsed pane. Legacy conversion rejects NaN, positive or negative infinity, negative values, zero, one, and overfull values. `complement` preserves the non-collapsing invariant. Ratcore computes integer projection without unchecked division.
 
-Meteorite stores `SplitRatio` in flexible tree nodes, split/resize operations, operation results, and presets. Renderer-local rectangle code receives `as_legacy_f32`; it does not become a second domain ratio. Reduced numerator and denominator components that fit `u16` project without decimal formatting or heap allocation; larger components keep the existing decimal conversion. Representative `7/20` conversion remains `0.35`, and Ratcore projection tests preserve expected dimensions.
+Meteorite stores `SplitRatio` in flexible tree nodes, split/resize operations, operation results, and presets. Renderer-local geometry and v1 DTO serialization both use `as_legacy_f32`; neither stores a second domain ratio. Reduced numerator and denominator components that fit `u16` project without decimal formatting or heap allocation; larger components keep the existing decimal conversion. Canonical fractions finer than the legacy millionth grid clamp to its nearest non-collapsing endpoint when projected, so even extreme splits remain deserializable, although v1 cannot retain their exact fraction. Representative `7/20` conversion remains `0.35`, and Ratcore projection tests preserve expected dimensions.
 
 ## Version-one persistence
 

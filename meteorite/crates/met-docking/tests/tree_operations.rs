@@ -87,6 +87,24 @@ fn split_zone_invalid_ratio_errors() {
 }
 
 #[test]
+fn extreme_valid_split_ratios_survive_v1_json_round_trip() {
+    for ratio in [
+        SplitRatio::new(1_u32, u32::MAX).unwrap(),
+        SplitRatio::new(u32::MAX - 1, u32::MAX).unwrap(),
+    ] {
+        let mut tree = LayoutTree::new();
+        let root_id = tree.get_all_zone_ids()[0].clone();
+        tree.split_zone(&root_id, SplitDirection::Horizontal, ratio, false, split_creation(tree.generation()))
+            .expect("valid split");
+
+        let json = serde_json::to_string(&tree).expect("v1 JSON");
+        let restored: LayoutTree = serde_json::from_str(&json).expect("valid v1 split");
+        assert_eq!(restored.get_all_zone_ids(), tree.get_all_zone_ids());
+        assert!(restored.root().is_split());
+    }
+}
+
+#[test]
 fn merge_zones_restores_single_zone() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();

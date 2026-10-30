@@ -1,4 +1,6 @@
 const LEGACY_RATIO_SCALE: u32 = 1_000_000;
+const MIN_LEGACY_RATIO_F32: f32 = 0.000_001;
+const MAX_LEGACY_RATIO_F32: f32 = 0.999_999;
 
 /// Canonical non-collapsing split and resize ratio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +82,9 @@ impl SplitRatio {
         self.denominator
     }
 
-    /// Projects the ratio as a renderer-owned legacy `f32` value.
+    /// Projects into the representable legacy `f32` range for renderer geometry
+    /// and version-one persistence. Extreme canonical fractions are clamped to
+    /// the nearest non-collapsing millionth on the legacy grid.
     #[must_use]
     pub fn as_legacy_f32(self) -> f32 {
         let numerator = u16::try_from(self.numerator)
@@ -90,7 +94,7 @@ impl SplitRatio {
             .map(f32::from)
             .unwrap_or_else(|_| self.denominator.to_string().parse::<f32>().unwrap_or(1.0));
         debug_assert!(denominator > 0.0);
-        numerator / denominator
+        (numerator / denominator).clamp(MIN_LEGACY_RATIO_F32, MAX_LEGACY_RATIO_F32)
     }
 
     pub(super) fn first_len(self, total: u16) -> u16 {

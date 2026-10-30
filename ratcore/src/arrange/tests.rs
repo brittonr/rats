@@ -106,6 +106,18 @@ fn wide_split_ratio_keeps_a_small_positive_renderer_fraction() {
 }
 
 #[test]
+fn extreme_canonical_ratios_project_to_accepted_legacy_values() {
+    for (numerator, denominator) in [(1_u32, u32::MAX), (u32::MAX - 1, u32::MAX)] {
+        let ratio = SplitRatio::new(numerator, denominator).unwrap();
+        let legacy = ratio.as_legacy_f32();
+        assert!(
+            SplitRatio::try_from_legacy_f32(legacy).is_ok(),
+            "{numerator}/{denominator} projected to unrepresentable {legacy}"
+        );
+    }
+}
+
+#[test]
 fn insertion_positions_check_host_bounds_and_apply_explicit_policy() {
     let position = DockInsertionIndex::new(8);
     assert_eq!(position.checked_for_len(7), None);
