@@ -125,8 +125,8 @@ impl Editor {
     /// Move the cursor to the position corresponding to a mouse click
     /// inside the editor's inner area. `rel_col` and `rel_row` are relative
     /// to the inner area (after removing borders). `inner_width` is the
-    /// available character width and `indicator_len` is the prompt prefix
-    /// length on the first line.
+    /// available terminal-cell width and `indicator_len` is the prompt
+    /// prefix's terminal-cell width on the first line.
     pub fn click_to_cursor(
         &mut self,
         rel_col: u16,

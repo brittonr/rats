@@ -1,6 +1,7 @@
 //! Rendering and visual position calculations
 
 use ratatui::Frame;
+use ratatui::buffer::CellWidth;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::style::Style;
@@ -15,7 +16,7 @@ use crate::Editor;
 
 impl Editor {
     /// Compute the number of visual (wrapped) lines given an available width.
-    /// `indicator_len` is the length of the prompt indicator on the first line.
+    /// `indicator_len` is the prompt indicator's terminal-cell width on the first line.
     pub fn visual_line_count(&self, width: usize, indicator_len: usize) -> usize {
         if width == 0 {
             return self.lines.len();
@@ -37,6 +38,7 @@ impl Editor {
 
     /// Compute the visual (x, y) cursor position accounting for wrapping.
     /// Returns (col, row) relative to the inner area of the editor widget.
+    /// `indicator_len` is the prompt indicator's terminal-cell width.
     pub fn visual_cursor_position(&self, width: usize, indicator_len: usize) -> (u16, u16) {
         if width == 0 {
             return (0, 0);
@@ -72,7 +74,7 @@ impl Editor {
     }
 }
 
-/// Render the editor widget
+/// Render the editor widget, measuring the prompt indicator in terminal cells.
 pub fn render_editor(
     frame: &mut Frame,
     editor: &Editor,
@@ -108,7 +110,7 @@ pub fn render_editor(
     // Place the cursor only when its wrapped position is inside the visible editor body.
     // The paragraph clips content outside `area`; the backend cursor must follow the same rule.
     let inner_width = area.width.saturating_sub(2) as usize; // subtract left+right border
-    let cursor = editor.visual_cursor_position(inner_width, indicator.len());
+    let cursor = editor.visual_cursor_position(inner_width, usize::from(indicator.cell_width()));
     if let Some(position) = visible_cursor_position(area, cursor) {
         frame.set_cursor_position(position);
     }
@@ -128,9 +130,14 @@ fn visible_cursor_position(area: Rect, (column, row): (u16, u16)) -> Option<(u16
 
 #[cfg(test)]
 mod tests {
-    use ratatui::layout::Rect;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::layout::{Position, Rect};
+    use ratatui::style::Color;
 
-    use super::visible_cursor_position;
+    use crate::Editor;
+
+    use super::{render_editor, visible_cursor_position};
 
     #[test]
     fn visible_cursor_stays_inside_editor_border() {
@@ -145,5 +152,42 @@ mod tests {
         assert_eq!(visible_cursor_position(area, (8, 0)), None);
         assert_eq!(visible_cursor_position(area, (0, 3)), None);
         assert_eq!(visible_cursor_position(Rect::new(0, 0, 2, 2), (0, 0)), None);
+    }
+
+    #[test]
+    fn unicode_indicator_places_cursor_after_rendered_text() {
+        let mut editor = Editor::new();
+        editor.insert_str("ab");
+
+        for (indicator, expected_x) in [("❯ ", 5), ("中 ", 6)] {
+            let mut terminal = Terminal::new(TestBackend::new(12, 3)).unwrap();
+            terminal
+                .draw(|frame| {
+                    render_editor(
+                        frame,
+                        &editor,
+                        Rect::new(0, 0, 12, 3),
+                        indicator,
+                        Color::White,
+                        "",
+                    );
+                })
+                .unwrap();
+
+            let backend = terminal.backend();
+            assert!(backend.cursor_visible());
+            assert_eq!(
+                backend.cursor_position(),
+                Position {
+                    x: expected_x,
+                    y: 1
+                },
+                "indicator {indicator:?}"
+            );
+            assert_eq!(
+                backend.buffer().cell((expected_x - 1, 1)).unwrap().symbol(),
+                "b"
+            );
+        }
     }
 }

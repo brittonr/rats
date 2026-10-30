@@ -68,6 +68,8 @@ The terminal-local `rat-editor` uses UTF-8 byte cursor columns. `Editor::set_cur
 
 Backward-word deletion treats a multibyte whitespace character as one separator: deleting the word after it leaves the byte cursor immediately after that separator. `rat-outline::Action::DeleteWordBack` shares this editor behavior.
 
+`render_editor` measures its prompt indicator in terminal cells before placing the backend cursor; a UTF-8 glyph need not occupy `indicator.len()` cells. The public editor geometry methods likewise take indicator *cell width*, not byte length. This does not change the byte-based content cursor or Ratatui's word-wrapping policy.
+
 ## Decorations and transactions
 
 `docs/generated/editor-document-view/decoration-matrix.tsv` permits only a future bounded, revision-bound semantic vocabulary for diagnostic, search, link, selection, fold, and annotation facts. Renderer style, geometry, tooltip content, arbitrary payloads and callbacks remain local. Stale revisions, missing sources/documents, invalid ranges and unknown roles reject.
