@@ -41,7 +41,7 @@ pub enum DateBoundsPolicy {
 /// Synchronization behavior for caller-selected value replacement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExternalDateSyncPolicy {
-    /// Synchronize selected, active, and displayed month.
+    /// Synchronize active and displayed month when the selected value changes.
     ActiveAndDisplay,
     /// Synchronize selected value only.
     SelectedOnly,
@@ -379,6 +379,7 @@ fn replace_facts(state: &mut DatePickerState, facts: DatePickerFacts) -> DatePic
     let selected = facts.selected;
     let mut active = state.active;
     if state.policy.external_sync == ExternalDateSyncPolicy::ActiveAndDisplay
+        && selected != state.facts.selected
         && let Some(selected) = selected
     {
         active = selected;
@@ -843,6 +844,49 @@ mod tests {
         let _ = reduce_date_picker(&mut state, DatePickerMessage::ReplaceFacts(replacement));
         assert_eq!(state.active(), date(2025, 1, 1));
         assert_eq!(state.selected(), None);
+    }
+
+    #[test]
+    fn unrelated_fact_replacement_preserves_browsing_but_bounds_and_selection_still_apply() {
+        let mut state = state(Some(date(2024, 2, 29)));
+        let _ = reduce_date_picker(&mut state, DatePickerMessage::NextMonth);
+        assert_eq!(state.active(), date(2024, 3, 29));
+
+        let new_today = DatePickerFacts {
+            today: date(2024, 3, 1),
+            generation: 2,
+            ..state.facts()
+        };
+        let transition = reduce_date_picker(&mut state, DatePickerMessage::ReplaceFacts(new_today));
+        assert_eq!(transition.kind, DatePickerTransitionKind::Accepted);
+        assert_eq!(state.selected(), Some(date(2024, 2, 29)));
+        assert_eq!(state.active(), date(2024, 3, 29));
+        assert_eq!(state.displayed(), date(2024, 3, 1));
+        let today_cell = project_date_picker(&state)
+            .slots
+            .into_iter()
+            .filter_map(|slot| slot.day)
+            .find(|day| day.date == date(2024, 3, 1))
+            .expect("today is in the browsed month");
+        assert!(today_cell.is_today);
+
+        let narrowed_bounds = DatePickerFacts {
+            maximum: Some(date(2024, 3, 15)),
+            generation: 3,
+            ..state.facts()
+        };
+        let _ = reduce_date_picker(&mut state, DatePickerMessage::ReplaceFacts(narrowed_bounds));
+        assert_eq!(state.active(), date(2024, 3, 15));
+        assert_eq!(state.displayed(), date(2024, 3, 1));
+
+        let new_selection = DatePickerFacts {
+            selected: Some(date(2024, 2, 20)),
+            generation: 4,
+            ..state.facts()
+        };
+        let _ = reduce_date_picker(&mut state, DatePickerMessage::ReplaceFacts(new_selection));
+        assert_eq!(state.active(), date(2024, 2, 20));
+        assert_eq!(state.displayed(), date(2024, 2, 1));
     }
 
     // r[verify date_picker_model.projection.scenario]

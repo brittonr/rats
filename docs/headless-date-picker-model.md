@@ -33,7 +33,7 @@ The pilot includes calendar date-picker interaction only. It excludes `TimeInput
 6. The default bounds policy clamps navigation to the nearest accepted date. The reject policy preserves state and returns a diagnostic.
 7. Navigation changes active date and displayed month. It never changes selected date.
 8. Activation returns `SelectionProposed(active)`. Only `CommitSelection` changes the caller-controlled selection.
-9. The default external replacement policy synchronizes selected, active, and displayed month. A selected-only policy is also explicit.
+9. The default external replacement policy synchronizes active date and displayed month when the selected value changes. Updating today or still-satisfied bounds does not reset a browsed month; newly restrictive bounds still clamp the active date. A selected-only policy is also explicit.
 10. Replacement facts require a newer generation. Pointer focus and selection commits require the current generation.
 11. Confirm returns the selected date when present. Otherwise, it returns the active date. Confirm and cancel then return `CloseRequested`.
 12. The projection always contains 42 slots. It derives weekday headers, blanks, day cells, row, column, active, selected, today, disabled, actions, focus facts, and semantics from accepted state.
@@ -62,7 +62,7 @@ Subwayrat owns Ratatui layout and drawing. Meteorite owns Dioxus signals, DOM fo
 <!-- r[verify date_picker_model.verification.scenario] -->
 ## Evidence
 
-- Ratcore tests cover leap dates, short months, year limits, day, week, month, bounds, stale generation, invalid replacement, navigation, activation, commit, confirm, cancel, external repair, fixed grid slots, actions, focus, and semantic validation.
+- Ratcore tests cover leap dates, short months, year limits, day, week, month, bounds, stale generation, invalid replacement, navigation, activation, commit, confirm, cancel, today-only replacement without month jumps, external bounds repair and selection synchronization, fixed grid slots, actions, focus, and semantic validation.
 - `rat-datepicker` tests preserve terminal behavior and prove navigation, proposal, and immediate commit order.
 - `met-datepicker` tests prove controlled selection, rejected-state preservation, confirmation order, cancellation order, and close order.
 - Boundary scans reject clock, locale, timezone, framework, callback, executor, I/O, and application authority in the shared module.
