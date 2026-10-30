@@ -6,6 +6,8 @@
 //! The model stores UTF-8 byte cursor positions but moves and deletes whole
 //! grapheme clusters. The renderer projects those positions to whole
 //! graphemes and terminal-cell widths without changing model state.
+//! Multi-match completion inserts only complete graphemes shared by every
+//! candidate.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -92,6 +94,8 @@ impl TextInputModel {
         self.cursor_pos = 0;
     }
 
+    /// Applies a unique completion or the longest complete-grapheme prefix
+    /// shared by multiple candidates; returns the supplied candidates.
     pub fn complete(&mut self) -> Vec<String> {
         let Some(ref completer) = self.completer else {
             return Vec::new();
@@ -390,25 +394,24 @@ fn visible_cell_suffix(text: &str, width: usize) -> (&str, usize) {
 }
 
 fn longest_common_prefix(strings: &[String]) -> String {
-    if strings.is_empty() {
+    let Some(first) = strings.first() else {
         return String::new();
-    }
-    if strings.len() == 1 {
-        return strings[0].clone();
-    }
-
-    let mut prefix = String::new();
-    let first_chars: Vec<char> = strings[0].chars().collect();
-
-    for (i, &ch) in first_chars.iter().enumerate() {
-        if strings.iter().skip(1).all(|s| s.chars().nth(i) == Some(ch)) {
-            prefix.push(ch);
-        } else {
+    };
+    let mut end = first.len();
+    for candidate in strings.iter().skip(1) {
+        let mut common = 0;
+        for (left, right) in first[..end].graphemes(true).zip(candidate.graphemes(true)) {
+            if left != right {
+                break;
+            }
+            common += left.len();
+        }
+        end = common;
+        if end == 0 {
             break;
         }
     }
-
-    prefix
+    first[..end].to_owned()
 }
 
 #[cfg(test)]
@@ -750,6 +753,30 @@ mod tests {
         let matches = input.complete();
         assert_eq!(matches, vec!["testing", "tester"]);
         assert_eq!(input.value(), "test"); // common prefix is still just "test"
+    }
+
+    #[test]
+    fn multiple_completions_never_insert_a_partial_grapheme() {
+        for (first, second) in [
+            ("e\u{301}clair", "e\u{302}cole"),
+            ("👩‍💻 coding", "👩‍🔬 research"),
+        ] {
+            let mut input = TextInput::new().with_completer(Box::new(move |_| {
+                vec![first.to_string(), second.to_string()]
+            }));
+            input.complete();
+            assert_eq!(input.value(), "", "candidates: {first:?}, {second:?}");
+            assert_eq!(input.model.cursor_pos, 0);
+        }
+
+        let mut input = TextInput::new()
+            .with_value("e\u{301}")
+            .with_completer(Box::new(|_| {
+                vec!["e\u{301}clair".into(), "e\u{301}cole".into()]
+            }));
+        input.complete();
+        assert_eq!(input.value(), "e\u{301}c");
+        assert_eq!(input.model.cursor_pos, "e\u{301}c".len());
     }
 
     #[test]
