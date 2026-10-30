@@ -517,10 +517,12 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let mut records = iced_evidence_matrix(&root);
         assert_eq!(records.len(), 5);
-        assert!(
-            validate_iced_evidence(&root, &records).is_empty(),
-            "checked evidence should match canonical generation"
-        );
+        if owns_checked_evidence() {
+            assert!(
+                validate_iced_evidence(&root, &records).is_empty(),
+                "checked evidence should match canonical generation"
+            );
+        }
         let adapters = records
             .iter()
             .flat_map(|record| record.artifacts.iter().map(|artifact| &artifact.adapter))
@@ -653,6 +655,9 @@ mod tests {
 
     #[test]
     fn a_failed_native_smoke_keeps_the_native_role_incomplete_and_names_the_path_and_stage() {
+        if !owns_checked_evidence() {
+            return; // The receipts and their backend labels are exact for the checked target.
+        }
         let root = native_scratch_root("failed");
         let records = iced_evidence_matrix(&root);
         let baseline = validate_iced_evidence(&root, &records);
@@ -697,6 +702,9 @@ mod tests {
 
     #[test]
     fn a_passing_receipt_for_one_window_path_cannot_satisfy_the_other_path() {
+        if !owns_checked_evidence() {
+            return;
+        }
         let root = native_scratch_root("cross-path");
         let records = iced_evidence_matrix(&root);
         crate::smoke::write_native_smoke_receipt(
@@ -720,6 +728,9 @@ mod tests {
 
     #[test]
     fn a_window_path_with_no_receipt_keeps_the_native_role_incomplete() {
+        if !owns_checked_evidence() {
+            return;
+        }
         for (index, (path, _)) in BOTH_WINDOW_PATHS.iter().enumerate() {
             let root = native_scratch_root(&format!("missing-{index}"));
             let records = iced_evidence_matrix(&root);
@@ -749,6 +760,12 @@ mod tests {
             "tiny-skia+wayland+winit",
         ),
     ];
+
+    /// Checked evidence is exact per target. A target that owns none skips the comparisons
+    /// against it, the way the visual role reports itself pending there.
+    fn owns_checked_evidence() -> bool {
+        crate::visual::VISUAL_TARGETS.contains(&crate::TARGET_TRIPLE)
+    }
 
     /// A scratch root holding generated evidence plus the live-run receipts for both Linux
     /// window paths, which native runs place rather than generation.

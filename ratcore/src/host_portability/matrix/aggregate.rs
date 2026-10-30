@@ -58,13 +58,7 @@ pub fn build_portability_matrix(
             let key = (profile.id.clone(), target.id.clone());
             let requirements = requirement_map.get(&key).cloned().unwrap_or_default();
             if requirements.is_empty() {
-                let status = if profile.role == super::PortabilityProfileRole::Experimental
-                    && target.id == super::super::TARGET_X86_64_LINUX_GNU
-                {
-                    super::PortabilityMatrixStatus::Experimental
-                } else {
-                    super::PortabilityMatrixStatus::Irrelevant
-                };
+                let status = super::PortabilityMatrixStatus::Irrelevant;
                 cells.push(super::PortabilityMatrixCell {
                     profile: profile.id.clone(),
                     target: target.id.clone(),

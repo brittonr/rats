@@ -91,6 +91,35 @@ run_terminal_runtime() {
   cargo run --locked --manifest-path tools/host-portability-terminal-smoke/Cargo.toml -- --parent
 }
 
+# Bounded native smoke of the Iced showcase on the window path the profile names. Linux uses the
+# checked wrappers (X11 under Xvfb, or Wayland against the compositor in WAYLAND_DISPLAY) and
+# compares the receipt with the checked one. Windows and macOS run the binary and validate the
+# receipt it wrote, because the checked receipts belong to Linux.
+run_iced_runtime() {
+  local receipt="target/portability-receipts/iced-$PROFILE-$TARGET.json"
+  mkdir -p "$(dirname "$receipt")"
+  case "$TARGET" in
+    x86_64-unknown-linux-gnu)
+      local binary
+      binary="$(cargo build --locked --target "$TARGET" -p iced-showcase --bin iced-showcase \
+        --message-format=json-render-diagnostics \
+        | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -n 1)" || return $?
+      [[ -x "$binary" ]] || { echo "iced-showcase binary was not built" >&2; return 1; }
+      if [[ "$PROFILE" == "native-iced-wayland" ]]; then
+        bash tools/run-iced-wayland-smoke.sh "$binary" "$receipt"
+      else
+        bash tools/run-iced-native-smoke.sh "$binary" "$receipt"
+      fi
+      ;;
+    *)
+      cargo run --locked --target "$TARGET" -p iced-showcase --bin iced-showcase -- \
+        --smoke --receipt "$receipt" || return $?
+      cargo run --locked --target "$TARGET" -p iced-showcase --bin iced-showcase -- \
+        --validate-receipt "$receipt"
+      ;;
+  esac
+}
+
 run_browser_runtime() {
   case "$PROFILE" in
     ratzilla-web)
@@ -121,11 +150,18 @@ case "$GRADE" in
     fi
     ;;
   native-runtime-smoke)
-    if [[ "$PROFILE" != "native-terminal" || "$HOST_TARGET" != "$TARGET" ]]; then
-      echo "terminal runtime requires native-terminal on matching host" >&2
+    if [[ "$HOST_TARGET" != "$TARGET" ]]; then
+      echo "native runtime requires a matching host: runner=$HOST_TARGET target=$TARGET" >&2
       command_status=65
     else
-      run_terminal_runtime
+      case "$PROFILE" in
+        native-terminal) run_terminal_runtime ;;
+        native-iced | native-iced-wayland) run_iced_runtime ;;
+        *)
+          echo "profile has no native runtime command: $PROFILE" >&2
+          command_status=64
+          ;;
+      esac
     fi
     ;;
   browser-runtime)

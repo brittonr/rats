@@ -6,11 +6,12 @@ use std::fmt::Write as _;
 const PROFILE_PURE_CORE: &str = "pure-core";
 const PROFILE_REUSABLE_SUBWAYRAT: &str = "reusable-subwayrat";
 const PROFILE_NATIVE_TERMINAL: &str = "native-terminal";
+const PROFILE_NATIVE_ICED: &str = "native-iced";
+const PROFILE_NATIVE_ICED_WAYLAND: &str = "native-iced-wayland";
 const PROFILE_RATZILLA_WEB: &str = "ratzilla-web";
 const PROFILE_METEORITE_WEB: &str = "meteorite-web";
 const PROFILE_METEORITE_COMPONENTS: &str = "meteorite-components-wasm";
 const PROFILE_METEORITE_SHOWCASE_WEB: &str = "meteorite-showcase-web";
-const PROFILE_EXPERIMENTAL: &str = "experimental";
 const PROFILE_EVIDENCE_ONLY: &str = "evidence-only";
 
 /// Returns generated ordered package profiles from the accepted inventory.
@@ -89,8 +90,15 @@ pub fn built_in_portability_profiles() -> Vec<super::PortabilityPackageProfile> 
             }),
         ),
         profile(
-            PROFILE_EXPERIMENTAL,
-            super::PortabilityProfileRole::Experimental,
+            PROFILE_NATIVE_ICED,
+            super::PortabilityProfileRole::NativeIced,
+            base.iter()
+                .copied()
+                .filter(|row| row.owner == "iced-maintainers"),
+        ),
+        profile(
+            PROFILE_NATIVE_ICED_WAYLAND,
+            super::PortabilityProfileRole::NativeIcedWayland,
             base.iter()
                 .copied()
                 .filter(|row| row.owner == "iced-maintainers"),
@@ -180,19 +188,29 @@ pub fn built_in_portability_matrix_requirements() -> Vec<super::PortabilityMatri
                 false,
             ));
         }
-        for grade in [
-            super::super::HostEvidenceGrade::Compile,
-            super::super::HostEvidenceGrade::NativeHostTest,
-            super::super::HostEvidenceGrade::NativeRuntimeSmoke,
-        ] {
-            requirements.push(requirement(
-                PROFILE_NATIVE_TERMINAL,
-                target,
-                grade,
-                grade == super::super::HostEvidenceGrade::Compile,
-            ));
+        for profile in [PROFILE_NATIVE_TERMINAL, PROFILE_NATIVE_ICED] {
+            for grade in [
+                super::super::HostEvidenceGrade::Compile,
+                super::super::HostEvidenceGrade::NativeHostTest,
+                super::super::HostEvidenceGrade::NativeRuntimeSmoke,
+            ] {
+                requirements.push(requirement(
+                    profile,
+                    target,
+                    grade,
+                    grade == super::super::HostEvidenceGrade::Compile,
+                ));
+            }
         }
     }
+    // Wayland exists only on Linux, and its compile and test evidence is the same build as the
+    // X11 path, so the separate cell requires only a runtime smoke on that window path.
+    requirements.push(requirement(
+        PROFILE_NATIVE_ICED_WAYLAND,
+        super::super::TARGET_X86_64_LINUX_GNU,
+        super::super::HostEvidenceGrade::NativeRuntimeSmoke,
+        false,
+    ));
 
     for profile in [
         PROFILE_PURE_CORE,
@@ -296,34 +314,7 @@ pub fn validate_portability_profiles(
             ));
         }
         for package in &profile.packages {
-            let role_matches = match profile.role {
-                super::PortabilityProfileRole::PureCore => {
-                    package.role == super::super::PortabilityRole::PureCore
-                }
-                super::PortabilityProfileRole::ReusableSubwayrat
-                | super::PortabilityProfileRole::MeteoriteComponents => {
-                    package.role == super::super::PortabilityRole::ReusableLibrary
-                        && package.target_scope != super::super::SCOPE_NATIVE_UNCLAIMED
-                }
-                super::PortabilityProfileRole::NativeTerminal => matches!(
-                    package.role,
-                    super::super::PortabilityRole::BackendAdapter
-                        | super::super::PortabilityRole::ApplicationShell
-                ),
-                super::PortabilityProfileRole::RatzillaWeb => {
-                    package.target_scope == super::super::SCOPE_BROWSER_WASM
-                }
-                super::PortabilityProfileRole::MeteoriteWeb => {
-                    package.role == super::super::PortabilityRole::ReusableLibrary
-                }
-                super::PortabilityProfileRole::MeteoriteShowcaseWeb => {
-                    package.role == super::super::PortabilityRole::ApplicationShell
-                        && package.target_scope == super::super::SCOPE_BROWSER_WASM
-                }
-                super::PortabilityProfileRole::Experimental
-                | super::PortabilityProfileRole::EvidenceOnly => true,
-            };
-            if !role_matches {
+            if !profile_accepts_package(profile.role, package) {
                 issues.push(issue(
                     super::PortabilityMatrixIssueCode::PackageSetMismatch,
                     format!("{}:{}", profile.id, package.package),
@@ -369,6 +360,45 @@ pub fn validate_portability_profiles(
     }
     issues.sort();
     issues
+}
+
+/// Whether a profile role may contain a package of this inventory role and target scope.
+fn profile_accepts_package(
+    profile_role: super::PortabilityProfileRole,
+    package: &super::PortabilityProfilePackage,
+) -> bool {
+    match profile_role {
+        super::PortabilityProfileRole::PureCore => {
+            package.role == super::super::PortabilityRole::PureCore
+        }
+        super::PortabilityProfileRole::ReusableSubwayrat
+        | super::PortabilityProfileRole::MeteoriteComponents => {
+            package.role == super::super::PortabilityRole::ReusableLibrary
+                && package.target_scope != super::super::SCOPE_NATIVE_UNCLAIMED
+        }
+        super::PortabilityProfileRole::NativeTerminal => matches!(
+            package.role,
+            super::super::PortabilityRole::BackendAdapter
+                | super::super::PortabilityRole::ApplicationShell
+        ),
+        super::PortabilityProfileRole::NativeIced
+        | super::PortabilityProfileRole::NativeIcedWayland => matches!(
+            package.role,
+            super::super::PortabilityRole::ReusableLibrary
+                | super::super::PortabilityRole::ApplicationShell
+        ),
+        super::PortabilityProfileRole::RatzillaWeb => {
+            package.target_scope == super::super::SCOPE_BROWSER_WASM
+        }
+        super::PortabilityProfileRole::MeteoriteWeb => {
+            package.role == super::super::PortabilityRole::ReusableLibrary
+        }
+        super::PortabilityProfileRole::MeteoriteShowcaseWeb => {
+            package.role == super::super::PortabilityRole::ApplicationShell
+                && package.target_scope == super::super::SCOPE_BROWSER_WASM
+        }
+        super::PortabilityProfileRole::EvidenceOnly => true,
+    }
 }
 
 fn issue(

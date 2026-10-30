@@ -6,8 +6,6 @@ evidence-only	evidence-only	met-storage-runtime-fixture	-	evidence-harness	scope
 evidence-only	evidence-only	rat-notification-paint-fixture	-	evidence-harness	scope.host-independent-values	c56c792b1b5150bfa3e2d36fc4dda17797373903410d42d978348c449b12aa49
 evidence-only	evidence-only	rat-performance-evidence	-	evidence-harness	scope.linux-x86_64-implementation	c56c792b1b5150bfa3e2d36fc4dda17797373903410d42d978348c449b12aa49
 evidence-only	evidence-only	rat-test-kit	-	evidence-harness	scope.host-independent-values	c56c792b1b5150bfa3e2d36fc4dda17797373903410d42d978348c449b12aa49
-experimental	experimental	iced-showcase	-	application-shell	scope.linux-x86_64-implementation	762d9c979cbb1ac905901d3a758d27b479acef651875983855e36fd6ec0f8c65
-experimental	experimental	iced-widgets	-	reusable-library	scope.linux-x86_64-implementation	762d9c979cbb1ac905901d3a758d27b479acef651875983855e36fd6ec0f8c65
 meteorite-components-wasm	meteorite-components-wasm	met-cache	-	reusable-library	scope.host-independent-values	e8584b29a0b4ad16b79c41f3d0e1c7604b53946269b0e5e383fbbc9459750f64
 meteorite-components-wasm	meteorite-components-wasm	met-command-palette	-	reusable-library	scope.renderer-managed-unclaimed	e8584b29a0b4ad16b79c41f3d0e1c7604b53946269b0e5e383fbbc9459750f64
 meteorite-components-wasm	meteorite-components-wasm	met-core	-	reusable-library	scope.renderer-managed-unclaimed	e8584b29a0b4ad16b79c41f3d0e1c7604b53946269b0e5e383fbbc9459750f64
@@ -24,6 +22,10 @@ meteorite-components-wasm	meteorite-components-wasm	meteorite	-	reusable-library
 meteorite-showcase-web	meteorite-showcase-web	met-showcase	-	application-shell	scope.browser-wasm-implementation	335739dd308965b9777e3df3fb19da8385554108270c59925455486cb2f2dcb2
 meteorite-web	meteorite-web	met-core	-	reusable-library	scope.renderer-managed-unclaimed	4f38a0b443700ba35d04ecb0fa0a624674734126b5e073d5898914605ffa2c9a
 meteorite-web	meteorite-web	met-widgets	-	reusable-library	scope.renderer-managed-unclaimed	4f38a0b443700ba35d04ecb0fa0a624674734126b5e073d5898914605ffa2c9a
+native-iced	native-iced	iced-showcase	-	application-shell	scope.linux-x86_64-implementation	4c92e188cc5cfa17e7f2ad5ee2d8d8e569dddb11b3c1989fe7cbc0d698d8950b
+native-iced	native-iced	iced-widgets	-	reusable-library	scope.linux-x86_64-implementation	4c92e188cc5cfa17e7f2ad5ee2d8d8e569dddb11b3c1989fe7cbc0d698d8950b
+native-iced-wayland	native-iced-wayland	iced-showcase	-	application-shell	scope.linux-x86_64-implementation	9636daf0eb484366e2fd9bac1b1a858b9abb7da1ac1bf5dea86428861cf26c1a
+native-iced-wayland	native-iced-wayland	iced-widgets	-	reusable-library	scope.linux-x86_64-implementation	9636daf0eb484366e2fd9bac1b1a858b9abb7da1ac1bf5dea86428861cf26c1a
 native-terminal	native-terminal	rat-inline	-	backend-adapter	scope.native-unclaimed	2ddea47530330a1ac8413220680cc09fa5a5c89f12fc0043bc5aa877ef695bc6
 native-terminal	native-terminal	rat-showcase	-	application-shell	scope.native-unclaimed	2ddea47530330a1ac8413220680cc09fa5a5c89f12fc0043bc5aa877ef695bc6
 native-terminal	native-terminal	rat-starter	-	application-shell	scope.native-unclaimed	2ddea47530330a1ac8413220680cc09fa5a5c89f12fc0043bc5aa877ef695bc6

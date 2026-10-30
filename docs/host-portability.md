@@ -33,7 +33,7 @@ Unit tests construct equal-label identities in all nominal domains, distinguish 
 
 ## Exact maintained evidence matrix
 
-The matrix defines 30 required evidence grades across 15 maintained profile/target cells:
+The matrix defines 40 required evidence grades across 19 maintained profile/target cells:
 
 | Profile | Generated membership | Required target/grades |
 | --- | --- | --- |
@@ -41,10 +41,12 @@ The matrix defines 30 required evidence grades across 15 maintained profile/targ
 | `reusable-subwayrat` | conforming production Subwayrat packages classified `reusable-library` | compile + matching native tests on each exact native target; exact browser-WASM compile |
 | `meteorite-components-wasm` | all conforming reusable Meteorite component packages plus the umbrella | exact browser-WASM compile with explicit web/default features |
 | `native-terminal` | native-scoped Subwayrat adapter/shell packages (`rat-inline`, `rat-showcase`) | compile + matching native tests + actual PTY/ConPTY lifecycle smoke on each native target |
+| `native-iced` | the Iced packages `iced-widgets` and `iced-showcase`, owned by `iced-maintainers` | compile + matching native tests + the bounded native window smoke on each native target; on Linux the smoke takes the X11 path under Xvfb |
+| `native-iced-wayland` | the same two Iced packages | the bounded Wayland window smoke against a compositor, Linux only; a separate cell from X11 whose compile and test evidence is the same build as `native-iced` and is not repeated |
 | `ratzilla-web` | exact browser-scoped Ratzilla package | WASM compile/link + mounted Chromium render/Enter/Escape/pointer smoke |
 | `meteorite-web` | maintained mounted Meteorite core/widget slice (`met-core`, `met-widgets`) | WASM compile + mounted Dioxus/Chromium render and local interaction smoke |
 | `meteorite-showcase-web` | production `met-showcase` application shell | exact WASM compile + real Dioxus bundle + mounted exact-Chromium accepted-state interactions |
-| `experimental`, `evidence-only` | inventory-derived excluded packages | visible as experimental/irrelevant and never accepted for maintained cells |
+| `evidence-only` | inventory-derived excluded packages | visible as irrelevant and never accepted for maintained cells |
 
 Checked normalized receipts currently support 9 of 15 exact cells: the three profiles on `x86_64-unknown-linux-gnu`, plus `pure-core`, `reusable-subwayrat`, `meteorite-components-wasm`, `ratzilla-web`, `meteorite-web`, and `meteorite-showcase-web` on `wasm32-unknown-unknown` with browser harness runners recorded separately as `x86_64-unknown-linux-gnu`. The six Windows/macOS cells remain `missing`: no Linux compile, browser receipt, test backend, semantic receipt, screenshot, or Linux Iced evidence substitutes for matching Windows/macOS execution.
 

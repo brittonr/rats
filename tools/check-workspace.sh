@@ -52,7 +52,7 @@ Supported checks:
   meteorite-showcase-web build and mount the production Meteorite showcase with exact Chromium interactions
   meteorite-ratzilla-embedding mount the Ratzilla DOM terminal in the Meteorite-owned Dioxus host
   browser-delivery build repeated self-contained release bundles and verify budgets, paths, headers, and exact engines
-  iced-showcase  format/test the experimental package, verify evidence/boundaries, and run bounded Xvfb native smoke
+  iced-showcase  format/test the Iced packages, verify evidence/boundaries, and run the bounded X11 (Xvfb) native smoke; ICED_WAYLAND_SMOKE=1 adds the Wayland smoke
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
   date-picker-model test the shared date-picker reducer, projection, adapters, authority boundary, and strict adapter lint
   mounted-tabs-policy validate closed mounted-tabs scenarios, checked receipt roles, privacy, and boundaries
@@ -435,6 +435,7 @@ check_iced_showcase() {
   local boundary_command_text="bash tools/check-iced-boundaries.sh"
   local boundary_self_test_command_text="bash tools/check-iced-boundaries.sh --self-test"
   local smoke_command_text="bash tools/run-iced-native-smoke.sh"
+  local wayland_smoke_command_text="bash tools/run-iced-wayland-smoke.sh"
   echo "== iced-showcase: format =="
   run_cargo iced-showcase format "$ROOT/ratcore" "$ROOT" fmt --check -p iced-widgets -p iced-showcase
   emit_receipt iced-showcase format "$fmt_command_text" pass "-"
@@ -456,11 +457,20 @@ check_iced_showcase() {
   run_devshell_command iced-showcase dependency-boundary-negatives "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/check-iced-boundaries.sh" --self-test
   emit_receipt iced-showcase dependency-boundary-negatives "$boundary_self_test_command_text" pass "-"
-  echo "== iced-showcase: bounded native render smoke =="
+  echo "== iced-showcase: bounded X11 native render smoke =="
   run_devshell_command iced-showcase native-smoke "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/run-iced-native-smoke.sh" \
-    "$TARGET_ROOT/debug/iced-showcase" "$TARGET_ROOT/iced-native-smoke-receipt.json"
+    "$TARGET_ROOT/debug/iced-showcase" "$TARGET_ROOT/iced-native-smoke-x11-receipt.json"
   emit_receipt iced-showcase native-smoke "$smoke_command_text" pass "-"
+  if [[ "${ICED_WAYLAND_SMOKE:-0}" == "1" ]]; then
+    echo "== iced-showcase: bounded Wayland native render smoke =="
+    run_devshell_command iced-showcase wayland-smoke "$ROOT/ratcore" "$ROOT" \
+      bash "$ROOT/tools/run-iced-wayland-smoke.sh" \
+      "$TARGET_ROOT/debug/iced-showcase" "$TARGET_ROOT/iced-native-smoke-wayland-receipt.json"
+    emit_receipt iced-showcase wayland-smoke "$wayland_smoke_command_text" pass "-"
+  else
+    echo "== iced-showcase: Wayland native render smoke not run; ICED_WAYLAND_SMOKE=1 opens a window on the compositor named by WAYLAND_DISPLAY =="
+  fi
 }
 
 check_headless_components() {
@@ -1151,6 +1161,7 @@ run_check() {
       check_ratcore
       check_met_showcase
       check_rat_showcase
+      check_iced_showcase
       check_starter
       check_consumer_test_kit
       check_performance_short

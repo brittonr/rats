@@ -32,6 +32,10 @@ pub enum PortabilityProfileRole {
     ReusableSubwayrat,
     /// Native terminal adapter/application shell.
     NativeTerminal,
+    /// Native Iced widget library and shell on the window path each native target provides.
+    NativeIced,
+    /// Native Iced shell on the Linux Wayland window path, graded apart from X11.
+    NativeIcedWayland,
     /// Ratzilla WASM/browser shell.
     RatzillaWeb,
     /// Meteorite WASM/browser runtime slice.
@@ -40,8 +44,6 @@ pub enum PortabilityProfileRole {
     MeteoriteComponents,
     /// Mounted production Meteorite showcase application.
     MeteoriteShowcaseWeb,
-    /// Experimental packages that cannot satisfy maintained cells.
-    Experimental,
     /// Evidence-only packages and slices.
     EvidenceOnly,
 }
@@ -54,11 +56,12 @@ impl PortabilityProfileRole {
             Self::PureCore => "pure-core",
             Self::ReusableSubwayrat => "reusable-subwayrat",
             Self::NativeTerminal => "native-terminal",
+            Self::NativeIced => "native-iced",
+            Self::NativeIcedWayland => "native-iced-wayland",
             Self::RatzillaWeb => "ratzilla-web",
             Self::MeteoriteWeb => "meteorite-web",
             Self::MeteoriteComponents => "meteorite-components-wasm",
             Self::MeteoriteShowcaseWeb => "meteorite-showcase-web",
-            Self::Experimental => "experimental",
             Self::EvidenceOnly => "evidence-only",
         }
     }
@@ -235,8 +238,6 @@ pub enum PortabilityMatrixStatus {
     Stale,
     /// Only cross-compiled evidence exists.
     CrossOnly,
-    /// Cell belongs only to an experimental package profile.
-    Experimental,
     /// Profile/target pairing is not meaningful.
     Irrelevant,
 }
@@ -254,7 +255,6 @@ impl PortabilityMatrixStatus {
             Self::Failed => "failed",
             Self::Stale => "stale",
             Self::CrossOnly => "cross-only",
-            Self::Experimental => "experimental",
             Self::Irrelevant => "irrelevant",
         }
     }

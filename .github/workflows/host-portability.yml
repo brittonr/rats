@@ -9,12 +9,15 @@ on:
       - "ratcore/**"
       - "subwayrat/crates/**"
       - "meteorite/crates/**"
+      - "iced/**"
       - "tools/host-portability-*"
       - "tools/run-host-portability-profile.sh"
+      - "tools/run-iced-*.sh"
       - "tools/browser-delivery-*"
       - "tools/check-browser-delivery-evidence.sh"
       - "docs/browser-delivery-evidence.md"
       - "docs/generated/browser-delivery/**"
+      - "docs/generated/iced/**"
       - ".github/workflows/host-portability.yml"
 
 permissions:
@@ -28,6 +31,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-gnu,wasm32-unknown-unknown
+      - name: Install Iced native smoke prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb weston libx11-6 libxcursor1 libxi6 libxrandr2 \
+            libxkbcommon0 libxkbcommon-x11-0 libwayland-client0
       - name: Run exact Linux grades
         shell: bash
         run: |
@@ -39,16 +47,39 @@ jobs:
             "pure-core compile" "pure-core native-host-test" \
             "reusable-subwayrat compile" "reusable-subwayrat native-host-test" \
             "native-terminal compile" "native-terminal native-host-test" \
-            "native-terminal native-runtime-smoke"; do
+            "native-terminal native-runtime-smoke" \
+            "native-iced compile" "native-iced native-host-test" \
+            "native-iced native-runtime-smoke"; do
             set -- $profile_grade
             tools/run-host-portability-profile.sh "$1" x86_64-unknown-linux-gnu "$2" "$receipt" || status=1
           done
+          exit "$status"
+      - name: Run exact Linux Wayland grade under a headless compositor
+        shell: bash
+        run: |
+          set +e
+          mkdir -p target/portability-receipts
+          receipt=target/portability-receipts/linux.tsv
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --socket=iced-smoke --idle-time=0 >target/weston.log 2>&1 &
+          weston_pid=$!
+          for _ in $(seq 1 50); do
+            [[ -S "$XDG_RUNTIME_DIR/iced-smoke" ]] && break
+            sleep 0.2
+          done
+          status=0
+          WAYLAND_DISPLAY=iced-smoke tools/run-host-portability-profile.sh \
+            native-iced-wayland x86_64-unknown-linux-gnu native-runtime-smoke "$receipt" || status=1
+          kill "$weston_pid" 2>/dev/null
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: portability-linux
-          path: target/portability-receipts/*.tsv
+          path: |
+            target/portability-receipts/*.tsv
+            target/weston.log
 
   native-windows:
     runs-on: windows-2025
@@ -68,7 +99,9 @@ jobs:
             "pure-core compile" "pure-core native-host-test" \
             "reusable-subwayrat compile" "reusable-subwayrat native-host-test" \
             "native-terminal compile" "native-terminal native-host-test" \
-            "native-terminal native-runtime-smoke"; do
+            "native-terminal native-runtime-smoke" \
+            "native-iced compile" "native-iced native-host-test" \
+            "native-iced native-runtime-smoke"; do
             set -- $profile_grade
             tools/run-host-portability-profile.sh "$1" x86_64-pc-windows-msvc "$2" "$receipt" || status=1
           done
@@ -99,7 +132,9 @@ jobs:
             "pure-core compile" "pure-core native-host-test" \
             "reusable-subwayrat compile" "reusable-subwayrat native-host-test" \
             "native-terminal compile" "native-terminal native-host-test" \
-            "native-terminal native-runtime-smoke"; do
+            "native-terminal native-runtime-smoke" \
+            "native-iced compile" "native-iced native-host-test" \
+            "native-iced native-runtime-smoke"; do
             set -- $profile_grade
             tools/run-host-portability-profile.sh "$1" aarch64-apple-darwin "$2" "$receipt" || status=1
           done

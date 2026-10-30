@@ -26,8 +26,8 @@
 - [x] [parallel] r[iced_native_renderer.input_adapters.scenario] Keep the invalid-geometry, scale, button, phase, and stale-target negatives passing after the move.
 - [x] [serial] r[iced_native_renderer.pilot_shell] Keep `iced-showcase` as the shell and binary for the maintained target and update its description and window title.
 - [x] [parallel] r[iced_native_renderer.pilot_shell.scenario] Verify the existing Subwayrat, Ratzilla, and Meteorite launch and dependency behavior is unchanged.
-- [ ] [serial] r[iced_native_renderer.native_smoke] Keep the bounded X11 smoke, add a Wayland smoke with a headless compositor, and wire the per-OS smoke for Windows and macOS CI.
-- [ ] [parallel] r[iced_native_renderer.native_smoke.scenario] Verify a missing display, backend failure, early close, and missing frame each fail with a named stage.
+- [x] [serial] r[iced_native_renderer.native_smoke] Keep the bounded X11 smoke, add a Wayland smoke with a headless compositor, and wire the per-OS smoke for Windows and macOS CI.
+- [x] [parallel] r[iced_native_renderer.native_smoke.scenario] Verify a missing display, backend failure, early close, and missing frame each fail with a named stage.
 - [ ] [serial] r[iced_native_renderer.platform_matrix] Add the maintained `native-iced` host-portability profile, run direct Linux grades, wire Windows and macOS jobs, and publish the per-path matrix with missing cells visible.
 - [ ] [parallel] r[iced_native_renderer.platform_matrix.scenario] Verify Linux receipts leave Windows and macOS missing and a Wayland cell separate from X11.
 - [ ] [serial] r[iced_native_renderer.boundary] Update the boundary rail and inventory so Iced terminates in `iced-widgets` and `iced-showcase` only.

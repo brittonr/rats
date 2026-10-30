@@ -116,7 +116,7 @@ pub fn render_portability_profiles_markdown(
 #[must_use]
 pub fn render_portability_matrix_markdown(build: &super::PortabilityMatrixBuild) -> String {
     let mut output = String::from(
-        "# Generated Rats host portability matrix\n\nOnly `supported` exact profile/target cells are claims. Missing, failed, stale, blocked, unsupported, partial, cross-only, experimental, and irrelevant states never promote another cell.\n\n",
+        "# Generated Rats host portability matrix\n\nOnly `supported` exact profile/target cells are claims. Missing, failed, stale, blocked, unsupported, partial, cross-only, and irrelevant states never promote another cell.\n\n",
     );
     writeln!(output, "Non-claims: `{}`.\n", super::MATRIX_NON_CLAIMS)
         .expect("writing to String cannot fail");
