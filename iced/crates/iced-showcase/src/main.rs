@@ -10,13 +10,13 @@ use iced_showcase::fixtures::{
     IcedChromeFixture, IcedThemeFixture, iced_chrome_fixture, iced_theme_fixture,
     iced_workspace_fixture,
 };
-use iced_showcase::input::{
-    IcedGeometryContext, IcedInputAdapter, IcedNormalizedInput, IcedWindowInput,
-};
 use iced_showcase::runtime::{PilotMessage, PilotShellState};
 use iced_showcase::smoke::{
     NativeSmokeReceipt, read_native_smoke_receipt, validate_native_smoke_receipt,
     write_native_smoke_receipt,
+};
+use iced_widgets::input::{
+    IcedGeometryContext, IcedInputAdapter, IcedNormalizedInput, IcedWindowInput,
 };
 
 const DEFAULT_WIDTH: f32 = 900.0;
@@ -189,13 +189,13 @@ fn handle_frame(state: &mut ShowcaseState) -> Task<Message> {
         return Task::done(Message::RunPositiveFixture);
     }
     if state.is_smoke() && state.interaction_accepted {
-        if let Some(path) = &state.smoke_receipt {
-            if write_native_smoke_receipt(path, &NativeSmokeReceipt::passed()).is_err() {
-                state
-                    .shell
-                    .diagnostics
-                    .push("native-receipt-write-failed".to_string());
-            }
+        if let Some(path) = &state.smoke_receipt
+            && write_native_smoke_receipt(path, &NativeSmokeReceipt::passed()).is_err()
+        {
+            state
+                .shell
+                .diagnostics
+                .push("native-receipt-write-failed".to_string());
         }
         return iced::exit();
     }
@@ -210,16 +210,16 @@ fn handle_native_inputs(
         match input {
             IcedNormalizedInput::Window(IcedWindowInput::RedrawRequested) => {}
             IcedNormalizedInput::Window(IcedWindowInput::CloseRequested) => {
-                if state.is_smoke() {
-                    if let Some(path) = &state.smoke_receipt {
-                        let _ = write_native_smoke_receipt(
-                            path,
-                            &NativeSmokeReceipt::failed(
-                                "close-before-complete",
-                                "native close arrived before bounded smoke completion",
-                            ),
-                        );
-                    }
+                if state.is_smoke()
+                    && let Some(path) = &state.smoke_receipt
+                {
+                    let _ = write_native_smoke_receipt(
+                        path,
+                        &NativeSmokeReceipt::failed(
+                            "close-before-complete",
+                            "native close arrived before bounded smoke completion",
+                        ),
+                    );
                 }
                 return iced::exit();
             }

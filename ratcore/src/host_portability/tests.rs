@@ -28,7 +28,8 @@ fn built_in_taxonomy_inventory_roles_and_capabilities_are_valid() {
         .iter()
         .filter(|row| row.id.as_str().starts_with("package."))
         .collect::<Vec<_>>();
-    assert_eq!(base_rows.len(), 54);
+    assert_eq!(base_rows.len(), 55);
+    assert!(base_rows.iter().any(|row| row.package == "iced-widgets"));
     assert!(
         base_rows
             .iter()

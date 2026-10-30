@@ -9,7 +9,7 @@ use ratcore::chrome_primitives::{
 use ratcore::showcase_fixtures::built_in_fixtures;
 
 use crate::replay::{IcedReplayArtifact, iced_workspace_replay_artifacts};
-use crate::theme::{IcedThemeInput, IcedThemeProjection, project_iced_theme};
+use iced_widgets::theme::{IcedThemeProjection, built_in_iced_themes};
 
 const SUPPORTED_FIXTURES: &[&str] = &[
     "theme.tokens",
@@ -104,7 +104,7 @@ pub fn iced_fixture_coverage() -> Vec<IcedFixtureCoverage> {
         .map(|fixture| match fixture.id.as_str() {
             "theme.tokens" => IcedFixtureCoverage::supported(
                 fixture.id.to_string(),
-                "iced-showcase::theme::project_iced_theme",
+                "iced-widgets::theme::project_iced_theme",
             ),
             "chrome.shell" => IcedFixtureCoverage::supported(
                 fixture.id.to_string(),
@@ -227,18 +227,8 @@ pub struct IcedThemeFixture {
 /// # Errors
 ///
 /// Returns checked theme diagnostics if any preset is malformed or stale.
-pub fn iced_theme_fixture() -> Result<IcedThemeFixture, Vec<crate::theme::IcedThemeIssue>> {
-    let mut themes = Vec::new();
-    let mut issues = Vec::new();
-    for preset in ratcore::generated_theme_tokens::GENERATED_THEME_PRESETS {
-        match project_iced_theme(IcedThemeInput::built_in(preset)) {
-            Ok(projected) => themes.push(projected),
-            Err(mut preset_issues) => issues.append(&mut preset_issues),
-        }
-    }
-    if !issues.is_empty() {
-        return Err(issues);
-    }
+pub fn iced_theme_fixture() -> Result<IcedThemeFixture, Vec<iced_widgets::theme::IcedThemeIssue>> {
+    let themes = built_in_iced_themes()?;
     Ok(IcedThemeFixture {
         fixture_id: "theme.tokens".to_string(),
         themes,
@@ -272,7 +262,7 @@ pub struct IcedChromeFixture {
 /// Builds title, menu, and status chrome projections at a caller-supplied width.
 #[must_use]
 pub fn iced_chrome_fixture(width: u16) -> IcedChromeFixture {
-    let models = vec![
+    let models = [
         MeteoriteChromeModel::new(
             "iced.chrome.title",
             ChromeSurfaceKind::TitleBar,

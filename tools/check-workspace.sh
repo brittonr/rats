@@ -428,17 +428,18 @@ check_meteorite_showcase_web() {
 }
 
 check_iced_showcase() {
-  local fmt_command_text="cargo fmt --check -p iced-showcase"
-  local test_command_text="cargo test -p iced-showcase --all-targets"
+  local fmt_command_text="cargo fmt --check -p iced-widgets -p iced-showcase"
+  local test_command_text="cargo test -p iced-widgets -p iced-showcase --all-targets"
   local build_command_text="cargo build -p iced-showcase --bin iced-showcase"
   local evidence_command_text="iced-showcase --validate-evidence"
   local boundary_command_text="bash tools/check-iced-boundaries.sh"
+  local boundary_self_test_command_text="bash tools/check-iced-boundaries.sh --self-test"
   local smoke_command_text="bash tools/run-iced-native-smoke.sh"
   echo "== iced-showcase: format =="
-  run_cargo iced-showcase format "$ROOT/ratcore" "$ROOT" fmt --check -p iced-showcase
+  run_cargo iced-showcase format "$ROOT/ratcore" "$ROOT" fmt --check -p iced-widgets -p iced-showcase
   emit_receipt iced-showcase format "$fmt_command_text" pass "-"
   echo "== iced-showcase: tests =="
-  run_cargo iced-showcase tests "$ROOT/ratcore" "$ROOT" test -p iced-showcase --all-targets
+  run_cargo iced-showcase tests "$ROOT/ratcore" "$ROOT" test -p iced-widgets -p iced-showcase --all-targets
   emit_receipt iced-showcase tests "$test_command_text" pass "-"
   echo "== iced-showcase: native binary build =="
   run_cargo iced-showcase native-build "$ROOT/ratcore" "$ROOT" build -p iced-showcase --bin iced-showcase
@@ -451,6 +452,10 @@ check_iced_showcase() {
   run_devshell_command iced-showcase dependency-boundary "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/check-iced-boundaries.sh"
   emit_receipt iced-showcase dependency-boundary "$boundary_command_text" pass "-"
+  echo "== iced-showcase: dependency boundary negatives =="
+  run_devshell_command iced-showcase dependency-boundary-negatives "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-iced-boundaries.sh" --self-test
+  emit_receipt iced-showcase dependency-boundary-negatives "$boundary_self_test_command_text" pass "-"
   echo "== iced-showcase: bounded native render smoke =="
   run_devshell_command iced-showcase native-smoke "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/run-iced-native-smoke.sh" \

@@ -2315,9 +2315,19 @@ name = "iced-showcase"
 version = "0.1.0"
 dependencies = [
  "iced",
+ "iced-widgets",
  "ratcore",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "iced-widgets"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "iced_runtime",
+ "ratcore",
 ]
 
 [[package]]

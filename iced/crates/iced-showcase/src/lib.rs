@@ -1,16 +1,16 @@
-//! Experimental Iced-native adapter and evidence pilot.
+//! Iced application shell and evidence harness.
 //!
-//! Framework values, native events, tasks, windows, and rendering remain in
-//! this package. Ratcore remains the authority for shared fixtures, pointer
-//! routes, theme source data, and workspace-shell replay transitions.
+//! The reusable theme projection and input normalization live in
+//! `iced-widgets`. This package owns the native runtime, tasks, windows,
+//! redraw scheduling, fixture coverage, replay artifacts, and checked evidence.
+//! Ratcore remains the authority for shared fixtures, pointer routes, theme
+//! source data, and workspace-shell replay transitions.
 
 pub mod evidence;
 pub mod fixtures;
-pub mod input;
 pub mod replay;
 pub mod runtime;
 pub mod smoke;
-pub mod theme;
 
 /// Iced release pinned by the pilot dependency audit.
 pub const ICED_VERSION: &str = "0.14.0";

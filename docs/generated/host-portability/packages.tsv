@@ -1,5 +1,6 @@
 id	package	path	owner	role	surface	target_scope	defaults	default_features	disposition	dependent_change
 package.iced-showcase.production	iced-showcase	iced/crates/iced-showcase	iced-pilot-maintainers	application-shell	production	scope.linux-x86_64-implementation	included	-	evidence-only	-
+package.iced-widgets.production	iced-widgets	iced/crates/iced-widgets	iced-pilot-maintainers	reusable-library	production	scope.linux-x86_64-implementation	included	-	evidence-only	-
 package.met-accessibility-runtime-fixture.production	met-accessibility-runtime-fixture	meteorite/crates/met-accessibility-runtime-fixture	meteorite-maintainers	evidence-harness	production	scope.browser-wasm-implementation	included	-	evidence-only	-
 package.met-cache.production	met-cache	meteorite/crates/met-cache	meteorite-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.met-command-palette.production	met-command-palette	meteorite/crates/met-command-palette	meteorite-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-

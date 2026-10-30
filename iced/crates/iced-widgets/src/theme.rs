@@ -145,6 +145,28 @@ impl IcedThemeProjection {
     }
 }
 
+/// Projects every checked-in shared theme preset.
+///
+/// # Errors
+///
+/// Returns the diagnostics of every preset that is malformed or stale; no
+/// partial set is returned.
+pub fn built_in_iced_themes() -> Result<Vec<IcedThemeProjection>, Vec<IcedThemeIssue>> {
+    let mut themes = Vec::new();
+    let mut issues = Vec::new();
+    for preset in ratcore::generated_theme_tokens::GENERATED_THEME_PRESETS {
+        match project_iced_theme(IcedThemeInput::built_in(preset)) {
+            Ok(projected) => themes.push(projected),
+            Err(mut preset_issues) => issues.append(&mut preset_issues),
+        }
+    }
+    if issues.is_empty() {
+        Ok(themes)
+    } else {
+        Err(issues)
+    }
+}
+
 /// Projects one shared preset into Iced-owned style values.
 ///
 /// # Errors

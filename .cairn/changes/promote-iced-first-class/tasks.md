@@ -1,9 +1,9 @@
 ## Phase 1: Library split and dependency record
 
 - [ ] [serial] r[iced_native_renderer.widgets_package] Add `iced/crates/iced-widgets`, move the theme and input modules from `iced-showcase` by clean cutover with every caller, script, inventory row, and doc path updated and no re-export, and rename the host-portability owner to `iced-maintainers`.
-- [ ] [parallel] r[iced_native_renderer.widgets_package.scenario] Prove an external consumer builds and drives an Iced element for a shared family using only `iced-widgets` and Ratcore, with no showcase, evidence file, or window.
-- [ ] [serial] r[iced_native_renderer.support_window] Keep the exact Iced pin, enable only the audited feature set, extend the dependency-boundary rail to both Iced packages and the exact pin and feature list, and record the update procedure.
-- [ ] [parallel] r[iced_native_renderer.support_window.scenario] Add negative boundary cases for a floating requirement, an unaudited feature, and an Iced manifest outside the Iced packages.
+- [x] [parallel] r[iced_native_renderer.widgets_package.scenario] Prove an external consumer builds and drives an Iced element for a shared family using only `iced-widgets` and Ratcore, with no showcase, evidence file, or window.
+- [x] [serial] r[iced_native_renderer.support_window] Keep the exact Iced pin, enable only the audited feature set, extend the dependency-boundary rail to both Iced packages and the exact pin and feature list, and record the update procedure.
+- [x] [parallel] r[iced_native_renderer.support_window.scenario] Add negative boundary cases for a floating requirement, an unaudited feature, and an Iced manifest outside the Iced packages.
 - [ ] [serial] r[iced_native_renderer.dependency_audit] Update the dependency audit for the added features, the direct `iced_runtime` and `png` dependencies, the Wayland stack, the font, and the support window.
 - [ ] [parallel] r[iced_native_renderer.dependency_audit.scenario] Record each enabled feature's need and the duplicate transitive generations in `docs/iced-native-renderer.md`.
 

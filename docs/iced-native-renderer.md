@@ -12,27 +12,47 @@ r[iced_native_renderer.dependency_audit]
 | Immutable source | Iced tag identity `3997291f318a8bc06fa522f5579836fb3feb94df`; crates.io release timestamp `2025-12-07T20:51:51.386769Z` |
 | License | MIT |
 | Declared MSRV | Rust 1.88; validated with Rust/Cargo 1.96.0 |
-| Features | `default-features = false`, `thread-pool`, `tiny-skia`, and `x11` |
+| Features | `default-features = false`, `advanced`, `fira-sans`, `thread-pool`, `tiny-skia`, and `x11`; the audited set is enforced exactly by `tools/check-iced-boundaries.sh` |
 | Omitted defaults | `wgpu`, `crisp`, `web-colors`, `linux-theme-detection`, and `wayland` are absent. Image, SVG, canvas, system-information, and multi-window features are also absent. |
+| Added by this stack | `advanced` and `fira-sans` add no crates. `iced_runtime = "=0.14.0"` is a direct dependency of `iced-widgets` for the headless `UserInterface`; it was already in the lockfile as a dependency of `iced`. |
+| Embedded font | `FiraSans-Regular.ttf`, version 4.203, shipped inside `iced_graphics 0.14.0` behind `fira-sans`. Its name table states "Licensed under the Open Font License, version 1.1 or later" and "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A."; designed by Carrois Corporate GbR and Edenspiekermann AG; "Fira Sans is a trademark of The Mozilla Corporation." The crate ships no separate license file. |
 | Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's thread-pool executor, and one X11 `winit` 0.30 window |
 | First evidence platform | `x86_64-unknown-linux-gnu`, X11/Xvfb native window path |
 | Runtime assumptions | X11 display; dynamically loadable X11 libraries; native text-stack fonts; software-renderable surface |
 | Update owner | Rats workspace maintainers through a focused follow-up Cairn; no automatic semver drift |
 
-Iced 0.14 requires an explicit renderer, executor, and window backend when default features are disabled. The pilot enables `tiny-skia`, `thread-pool`, and `x11`. It does not enable Tokio, Smol, WGPU, or Wayland.
+Iced 0.14 requires an explicit renderer, executor, and window backend when default features are disabled. The workspace enables `tiny-skia`, `thread-pool`, and `x11`, plus the dependency-free `advanced` (window-free `UserInterface` and `Headless` access) and `fira-sans` (embedded default-capable font) features. It does not enable Tokio, Smol, WGPU, or Wayland.
 
 The selected graphics and window graph contains one Iced 0.14 family. It uses `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and X11. There is no `wgpu` or `iced_wgpu` node. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, and text dependencies. These dependencies contribute to the defer decision.
 
-`tools/check-iced-boundaries.sh` checks inverse and package trees. Iced, Winit, Softbuffer, Tiny Skia, and Iced runtime packages terminate in `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees.
+`tools/check-iced-boundaries.sh` checks the exact `=0.14.0` pin and audited feature set, then inverse and package trees. Iced, Iced runtime, Winit, and Softbuffer packages are reachable only from the two Iced packages, `iced-widgets` and `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees. `tools/check-iced-boundaries.sh --self-test` proves the rail rejects a floating requirement, an unaudited feature, a missing feature, restored default features, and an Iced manifest outside the Iced packages.
+
+## Support window and upgrades
+
+r[iced_native_renderer.support_window]
+
+The supported Iced release is exactly the pinned `=0.14.0` with the audited feature set above, and the declared Rust MSRV is 1.88, validated with the workspace toolchain. There is no range: a GUI toolkit's API and raster output change between releases, so an exact pin keeps byte-exact evidence meaningful.
+
+`tools/check-iced-boundaries.sh` fails on a floating requirement, any feature outside the audited set, restored default features, a non-exact `iced_runtime`, an Iced manifest outside the Iced packages, or a workspace dependent outside them. An upgrade is a focused change that:
+
+1. updates the audit table: release, tag identity, MSRV, features, duplicate transitive generations, and license and font terms;
+2. changes the workspace requirement together with `EXPECTED_ICED_VERSION` and `EXPECTED_ICED_FEATURES` in the boundary rail, which the self-test keeps honest;
+3. regenerates every checked Iced artifact: the replay and semantic receipts, the native smoke receipt, and any visual snapshot, because a new rasterizer or font can change bytes;
+4. reruns `./tools/check-workspace.sh iced-showcase` and every claimed platform smoke; and
+5. refreshes the host-portability receipts for each platform that claims support.
 
 ## Package and runtime boundary
 
 r[iced_native_renderer.pilot_shell] r[iced_native_renderer.runtime_boundary]
 
-`iced/crates/iced-showcase` is a library-plus-binary package:
+`iced/crates/iced-widgets` is the reusable library. It never opens a window:
 
 - `theme` projects checked shared source data into Iced `Color`, `Border`, `Shadow`, state color, and native-logical-pixel values;
 - `input` owns actual `iced::Event` conversion plus renderer-local cursor, button, modifier, and capture state;
+- `headless` builds, updates, and draws an `Element` through `iced_runtime::UserInterface` into the tiny-skia renderer and reads straight RGBA pixels back. It refuses to construct unless the embedded Fira Sans is registered, and keeps the interface alive until the pixels are read because the renderer holds only weak references to text paragraphs.
+
+`iced/crates/iced-showcase` is a library-plus-binary package for the shell and evidence:
+
 - `replay` runs the existing workspace scripts through `WorkspaceShellReplayTarget` and `run_replay`;
 - `runtime` defines Iced-owned messages and a pure update output; returned effects are interpreted only after update returns;
 - `fixtures` adapts the bounded shared fixture slice;

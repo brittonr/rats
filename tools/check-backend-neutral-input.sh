@@ -114,8 +114,8 @@ for expected in \
   'normalize_renderer_key_input' \
   'IcedKeyInput' \
   'location'; do
-  if ! rg -q "$expected" iced/crates/iced-showcase/src/input.rs; then
-    echo "Iced pilot adapter is missing typed fact: $expected" >&2
+  if ! rg -q "$expected" iced/crates/iced-widgets/src/input.rs; then
+    echo "Iced adapter is missing typed fact: $expected" >&2
     exit 1
   fi
 done
@@ -154,7 +154,7 @@ cargo test -p rat-leaderkey
 cargo test -p ratcore binding_core --lib
 cargo test -p ratcore sr_core::events --lib
 cargo test -p met-widgets key_sequence::tests
-cargo test -p iced-showcase input::tests
+cargo test -p iced-widgets input::tests
 cargo test -p rat-showcase
 
 cargo clippy --locked -p rat-keymap -p rat-tree -p rat-leaderkey --no-deps -- -D warnings

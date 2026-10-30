@@ -421,6 +421,10 @@ fn evidence_issue(
     }
 }
 
+fn replay_hash(bytes: &[u8]) -> String {
+    ratcore::interaction_replay::blake3_hex(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -492,8 +496,4 @@ mod tests {
                 .any(|issue| issue.code == IcedEvidenceIssueCode::SemanticAsVisual)
         );
     }
-}
-
-fn replay_hash(bytes: &[u8]) -> String {
-    ratcore::interaction_replay::blake3_hex(bytes)
 }
