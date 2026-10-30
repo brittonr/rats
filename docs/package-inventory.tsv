@@ -36,6 +36,7 @@ rat-layers	public-library	preview	not-approved	portable	./docs/backend-neutral-i
 rat-leaderkey	public-library	preview	not-approved	linux-terminal	./docs/backend-neutral-input.md
 rat-markdown	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
 rat-nodegraph	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
+rat-notification-paint-fixture	evidence-fixture	evidence-only	non-publishable	portable	./docs/notification-paint-widget.md
 rat-outline	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
 rat-performance-evidence	evidence-fixture	evidence-only	non-publishable	linux-terminal	./docs/performance-evidence.md
 rat-ratzilla	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md

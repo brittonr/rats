@@ -13,7 +13,7 @@ The root `Cargo.toml` is the unified Cargo workspace entrypoint. The old per-pro
 
 The maintained first application path is the `rat-starter` Linux terminal application. It uses public Ratcore/Subwayrat contracts and keeps Crossterm lifecycle and physical input in the application shell.
 
-Browser entrypoints are separate. See the [browser showcase portal](docs/browser-showcase-portal.md) for Meteorite and Ratzilla commands and evidence. The native Iced renderer is maintained, with native evidence for Linux x86_64 only. This quickstart does not claim Windows or macOS support.
+Browser entrypoints are separate. See the [browser showcase portal](docs/browser-showcase-portal.md) for Meteorite and Ratzilla commands and evidence. The native Iced renderer is maintained, with native evidence for Linux x86_64 on the X11 and Wayland window paths only. This quickstart does not claim Windows or macOS support.
 
 ## Quickstart
 

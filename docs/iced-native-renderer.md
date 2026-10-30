@@ -252,6 +252,21 @@ Every failure ends in a validated receipt that names its stage, and none produce
 
 Observed directly: no display variable, an X11 server that does not exist, a Wayland socket that does not exist (`NoCompositor`), and a missing `libwayland-client` (`NoWaylandLib`) each produced a receipt naming `display-preflight` or `backend-initialization`. The deadline, early close, and rejected interaction are covered by unit tests of the state machine; the deadline thread was not driven to expiry in a live window.
 
+### Platform matrix cells
+
+The host-portability matrix grades Iced with two maintained profiles generated from the inventory and owned by `iced-maintainers`:
+
+| Profile | Cells | Required grades |
+| --- | --- | --- |
+| `native-iced` | `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`, `aarch64-apple-darwin` | compile, native tests, and the bounded window smoke; on Linux that is the X11 path |
+| `native-iced-wayland` | `x86_64-unknown-linux-gnu` | the bounded Wayland window smoke; compile and tests are the same build and are not repeated |
+
+`tools/run-host-portability-profile.sh` runs each grade on a matching host and writes a receipt bound to the source hash. The Linux grades call the checked wrappers and compare their receipts. The Windows and macOS grades run the binary and validate the receipt it wrote, because the checked receipts belong to Linux. `.github/workflows/host-portability.yml` runs the Linux X11 grades, the Linux Wayland grade under a headless Weston, and the Windows and macOS grades.
+
+At the refresh recorded in `docs/generated/host-portability-matrix/receipt.txt` (source hash `dd44836d88a76f6bc54d70a4c2a5d31adc90cb6f`), the Linux `native-iced` cell and the separate `native-iced-wayland` cell are `supported` by direct receipts from this machine, refreshed together with the other Linux profiles. The Windows and macOS cells are `missing`, and no Linux receipt satisfies them. The Windows and macOS grades and the headless-Weston step have never run, so they are wiring and not evidence. The tests that compare against checked evidence skip on targets that own none, so the native-test grade should not fail there for that reason; that is untested.
+
+A receipt is bound to a source hash that covers the Iced crates, so any later change to them makes these receipts `stale` until the grades are run again. Before the refresh, an earlier set of these receipts showed this on real data: its compile receipt predated a workflow edit, and the matrix reported `compile=stale` and demoted the whole X11 cell while the Wayland cell stayed `supported`.
+
 ## Promotion record
 
 r[renderer_parity_matrix.iced_pilot_rows] r[iced_native_renderer.promotion_gate]
@@ -272,10 +287,11 @@ r[renderer_parity_matrix.iced_pilot_rows] r[iced_native_renderer.promotion_gate]
 | Native render smoke, Linux Wayland | met on one compositor | `native-smoke-wayland-receipt.json`, produced against niri with `DISPLAY` unset | `iced-maintainers` | a runner with a headless compositor reproduces it; another compositor is a separate claim |
 | Native render smoke, Windows x86_64 MSVC | missing | no receipt; Linux evidence never satisfies this path | `iced-maintainers` | a Windows runner produces matching direct receipts |
 | Native render smoke, macOS aarch64 | missing | no receipt; Linux evidence never satisfies this path | `iced-maintainers` | a macOS runner produces matching direct receipts |
+| Platform matrix cells | met for Linux, missing for Windows and macOS | `native-iced` and `native-iced-wayland` are defined; their Linux cells are supported by direct receipts refreshed with the other Linux profiles; the Windows and macOS cells are missing and wired in the workflow | `iced-maintainers` | a Windows or macOS runner produces matching receipts |
 | Accessibility ownership | met for the projection | `iced_widgets::semantics` projects the shared semantic summary with an explicit limitation; valid and invalid snapshots are tested | `iced-maintainers` | none for the projection |
 | Native platform accessibility | unsupported | Iced 0.14.0 exposes no accessibility API, and no assistive-technology receipt exists | `iced-maintainers` | an Iced release exposes an accessibility API, adopted by a separate Cairn |
 | Dependency audit refresh | met | the audit records each feature's measured need, the resolved graph, the Wayland cost, the direct dependencies, and the duplicate generations with their dependents | `iced-maintainers` | an Iced or `winit` upgrade or a feature change |
-| Iced profiles in `./tools/check-workspace.sh all` | in progress in this change | the focused `iced-showcase` profile exists and passes | `iced-maintainers` | closeout of this change |
+| Iced profiles in `./tools/check-workspace.sh all` | met | `check_iced_showcase` is part of `all`; its Wayland smoke is opt-in because it opens a window | `iced-maintainers` | none |
 
 Promotion is not evidence of any row marked missing or unsupported. Xvfb, cross compilation, replay, semantic, and visual bytes never satisfy another platform path or grade.
 

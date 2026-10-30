@@ -1,6 +1,6 @@
-revision=ab4a6a6786ed0c480585676cba7dc785f103f4fc
-source_hash=489bac9cb2353290f2fd95ecd08bf222709c3808
+revision=98706389a2f4876ec178db364b3ae45f9cfbc583
+source_hash=dd44836d88a76f6bc54d70a4c2a5d31adc90cb6f
 required_grades=40
 required_cells=19
-supported_cells=6
+supported_cells=5
 verdict=BLOCKED
