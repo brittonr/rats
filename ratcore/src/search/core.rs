@@ -325,8 +325,8 @@ mod tests {
     fn offsets_route_highlighting_not_candidate_access() {
         let scored = score(("Ship docs", "sd")).unwrap();
         let label_chars: Vec<char> = "Ship docs".chars().collect();
-        for MatchOffset_value in &scored.positions {
-            assert!(MatchOffset_value.get() < label_chars.len());
+        for match_offset in &scored.positions {
+            assert!(match_offset.get() < label_chars.len());
         }
         // Rendering highlight consumes MatchOffset values.
         let highlighted: Vec<usize> = scored.positions.iter().map(|offset| offset.get()).collect();

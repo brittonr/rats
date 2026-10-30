@@ -38,7 +38,6 @@ const SUBWAYRAT_COMPLETE: &str = "subwayrat complete";
 const METEORITE_COMPLETE: &str = "meteorite complete";
 const METEORITE_PARTIAL: &str = "meteorite partial";
 const SHARED_TEST_EVIDENCE: &str = "positive and negative ratcore tests";
-const NEXT_EXTRACT_WORKSPACE: &str = "extract workspace shell modules";
 const MALFORMED_ROW_COUNT: usize = 3;
 const MIN_MALFORMED_ISSUES: usize = 5;
 const SHARED_VALID_ROW_COUNT: usize = 2;
