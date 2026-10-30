@@ -147,6 +147,69 @@ fn facet_counts_each_matched_record_once_per_tag() {
 }
 
 #[test]
+fn malformed_projection_values_are_missing_without_rejecting_sparse_records() {
+    let mut malformed = row("Malformed", vec![TAG_RUST], START_DATE, LOW_PRIORITY, false);
+    malformed.insert(FIELD_PRIORITY.to_string(), QueryValue::Bool(true));
+    malformed.insert(FIELD_DONE.to_string(), QueryValue::Number(1));
+    malformed.insert(FIELD_TAGS.to_string(), QueryValue::Bool(true));
+    let valid = row("Valid", vec![TAG_UI], MIDDLE_DATE, HIGH_PRIORITY, false);
+    let sparse = std::collections::BTreeMap::new();
+    let query = Query::new()
+        .with_sort(SortKey::new(FIELD_PRIORITY, SortDirection::Ascending))
+        .with_group_by(FIELD_DONE)
+        .with_facet(FIELD_TAGS);
+
+    let output = evaluate_records(
+        &surface_schema(QuerySurface::Agenda),
+        &query,
+        &[malformed, valid, sparse],
+    )
+    .unwrap();
+    let order: Vec<_> = output.rows.iter().map(|row| row.index).collect();
+    assert_eq!(order, [FIRST_INDEX, THIRD_INDEX, SECOND_INDEX]);
+    assert_eq!(output.groups.len(), 1);
+    assert_eq!(output.groups.get("false"), Some(&vec![SECOND_INDEX]));
+    let tags = output.facets.get(FIELD_TAGS).unwrap();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags.get(TAG_UI), Some(&1));
+}
+
+#[test]
+fn search_ignores_text_and_tag_values_in_the_wrong_schema_fields() {
+    let mut malformed = row("Malformed", vec![], START_DATE, LOW_PRIORITY, false);
+    malformed.insert(
+        FIELD_TITLE.to_string(),
+        QueryValue::Tags(vec![SEARCH_TERM.to_string()]),
+    );
+    malformed.insert(
+        FIELD_TAGS.to_string(),
+        QueryValue::Text(SEARCH_TERM.to_string()),
+    );
+    let valid = row(
+        "Ship docs",
+        vec![SEARCH_TERM],
+        MIDDLE_DATE,
+        HIGH_PRIORITY,
+        false,
+    );
+    let query = Query::new().with_search(SearchTerm::new(
+        vec![FIELD_TITLE.to_string(), FIELD_TAGS.to_string()],
+        SEARCH_TERM,
+    ));
+
+    let output = evaluate_records(
+        &surface_schema(QuerySurface::Agenda),
+        &query,
+        &[malformed, valid],
+    )
+    .unwrap();
+    assert_eq!(output.rows.len(), 1);
+    assert_eq!(output.rows[0].index, SECOND_INDEX);
+    assert_eq!(output.rows[0].matched_fields, [FIELD_TAGS, FIELD_TITLE]);
+    assert_eq!(output.rows[0].score, FIELD_MATCH_SCORE * 2);
+}
+
+#[test]
 fn search_score_counts_unique_fields_per_term() {
     let rows = vec![
         row("Ship now", vec!["ship"], START_DATE, LOW_PRIORITY, false),

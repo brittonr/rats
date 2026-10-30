@@ -48,6 +48,16 @@ pub use checks::{QueryError, QueryErrorCode, validate_query};
 pub use parts::{DateRange, DateRangeClause, Predicate, Query, SearchTerm, SortDirection, SortKey};
 pub use runtime::{QueryEvaluation, QueryRecord, QueryRow, evaluate_records};
 
+fn typed_record_value<'a, R: QueryRecord>(
+    record: &'a R,
+    field: &str,
+    expected_type: FieldType,
+) -> Option<&'a QueryValue> {
+    record
+        .get_value(field)
+        .filter(|value| value.field_type() == expected_type)
+}
+
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;

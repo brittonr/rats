@@ -41,7 +41,8 @@ pub struct QueryEvaluation {
 /// Evaluates records with a schema-backed structured query.
 ///
 /// A field predicate does not match a record value of the wrong type, including
-/// `NotEquals` predicates. Record values are not otherwise schema-validated.
+/// `NotEquals` predicates. Wrong-typed values are treated as absent for search,
+/// sorting, grouping, and facets; records are not otherwise schema-validated.
 ///
 /// # Errors
 ///
@@ -53,6 +54,16 @@ pub fn evaluate_records<R: QueryRecord>(
     records: &[R],
 ) -> Result<QueryEvaluation, QueryError> {
     validate_query(schema, query)?;
+    let searches = matching::prepare_searches(schema, &query.search_terms);
+    let group_by = query.group_by.as_deref().map(|field| {
+        (
+            field,
+            schema
+                .field(field)
+                .expect("validated group field")
+                .value_type,
+        )
+    });
     let mut rows = Vec::with_capacity(records.len());
     debug_assert!(rows.capacity() >= records.len());
     debug_assert!(rows.len() <= records.len());
@@ -63,37 +74,55 @@ pub fn evaluate_records<R: QueryRecord>(
         if !matching::date_ranges_match(record, &query.date_ranges) {
             continue;
         }
-        let (search_matches, score) = matching::search_matches(record, &query.search_terms);
+        let (search_matches, score) = matching::search_matches(record, &searches);
         if !search_matches {
             continue;
         }
-        let group_key = query
-            .group_by
-            .as_ref()
-            .and_then(|field| record.get_value(field))
+        let group_key = group_by
+            .and_then(|(field, expected_type)| typed_record_value(record, field, expected_type))
             .map(group_key_for_value);
         rows.push(QueryRow {
             index,
             score,
-            matched_fields: matching::matched_fields(record, &query.search_terms),
+            matched_fields: matching::matched_fields(record, &searches),
             group_key,
         });
     }
     debug_assert!(rows.len() <= records.len());
     debug_assert!(rows.iter().all(|row| row.index < records.len()));
-    sort_rows(&mut rows, records, &query.sort_keys);
+    sort_rows(schema, &mut rows, records, &query.sort_keys);
     Ok(QueryEvaluation {
         groups: collect_groups(&rows),
-        facets: collect_facets(&rows, records, &query.facets),
+        facets: collect_facets(schema, &rows, records, &query.facets),
         rows,
     })
 }
 
-fn sort_rows<R: QueryRecord>(rows: &mut [QueryRow], records: &[R], sort_keys: &[SortKey]) {
+fn sort_rows<R: QueryRecord>(
+    schema: &QuerySchema,
+    rows: &mut [QueryRow],
+    records: &[R],
+    sort_keys: &[SortKey],
+) {
+    if rows.len() < 2 || sort_keys.is_empty() {
+        return;
+    }
+    let typed_sort_keys: Vec<_> = sort_keys
+        .iter()
+        .map(|sort| {
+            (
+                sort,
+                schema
+                    .field(&sort.field)
+                    .expect("validated sort field")
+                    .value_type,
+            )
+        })
+        .collect();
     rows.sort_by(|left, right| {
-        for sort in sort_keys {
-            let left_value = records[left.index].get_value(&sort.field);
-            let right_value = records[right.index].get_value(&sort.field);
+        for &(sort, expected_type) in &typed_sort_keys {
+            let left_value = typed_record_value(&records[left.index], &sort.field, expected_type);
+            let right_value = typed_record_value(&records[right.index], &sort.field, expected_type);
             let ordering = left_value.cmp(&right_value);
             let ordering = match sort.direction {
                 SortDirection::Ascending => ordering,
@@ -127,6 +156,7 @@ fn collect_groups(rows: &[QueryRow]) -> std::collections::BTreeMap<String, Vec<u
 }
 
 fn collect_facets<R: QueryRecord>(
+    schema: &QuerySchema,
     rows: &[QueryRow],
     records: &[R],
     facet_fields: &[String],
@@ -134,9 +164,13 @@ fn collect_facets<R: QueryRecord>(
     facet_fields
         .iter()
         .map(|field| {
+            let expected_type = schema
+                .field(field)
+                .expect("validated facet field")
+                .value_type;
             let mut counts = std::collections::BTreeMap::new();
             for row in rows {
-                if let Some(value) = records[row.index].get_value(field) {
+                if let Some(value) = typed_record_value(&records[row.index], field, expected_type) {
                     let mut facet_values = value.facet_values();
                     if facet_values.len() > 1 {
                         facet_values.sort_unstable();

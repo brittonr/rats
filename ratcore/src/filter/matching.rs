@@ -135,7 +135,42 @@ pub(super) fn date_ranges_match<R: QueryRecord>(record: &R, clauses: &[DateRange
     })
 }
 
-pub(super) fn search_matches<R: QueryRecord>(record: &R, searches: &[SearchTerm]) -> (bool, u16) {
+pub(super) struct PreparedSearch<'a> {
+    term: &'a str,
+    fields: Vec<(&'a str, FieldType)>,
+}
+
+pub(super) fn prepare_searches<'a>(
+    schema: &QuerySchema,
+    searches: &'a [SearchTerm],
+) -> Vec<PreparedSearch<'a>> {
+    searches
+        .iter()
+        .filter(|search| !search.term.is_empty())
+        .map(|search| {
+            let mut fields = Vec::with_capacity(search.fields.len());
+            for field in &search.fields {
+                if fields.iter().any(|&(seen, _)| seen == field) {
+                    continue;
+                }
+                let expected_type = schema
+                    .field(field)
+                    .expect("validated search field")
+                    .value_type;
+                fields.push((field.as_str(), expected_type));
+            }
+            PreparedSearch {
+                term: &search.term,
+                fields,
+            }
+        })
+        .collect()
+}
+
+pub(super) fn search_matches<R: QueryRecord>(
+    record: &R,
+    searches: &[PreparedSearch<'_>],
+) -> (bool, u16) {
     if searches.is_empty() {
         return (true, EMPTY_SEARCH_SCORE);
     }
@@ -143,16 +178,9 @@ pub(super) fn search_matches<R: QueryRecord>(record: &R, searches: &[SearchTerm]
     debug_assert_eq!(score, EMPTY_SEARCH_SCORE);
     debug_assert!(searches.len() <= searches.len().saturating_add(1));
     for search in searches {
-        if search.term.is_empty() {
-            continue;
-        }
         let mut has_term_match = false;
-        for (index, field) in search.fields.iter().enumerate() {
-            if search.fields[..index].contains(field) {
-                continue;
-            }
-            if record
-                .get_value(field)
+        for &(field, expected_type) in &search.fields {
+            if typed_record_value(record, field, expected_type)
                 .is_some_and(|value| value.text_contains(&search.term))
             {
                 has_term_match = true;
@@ -166,18 +194,17 @@ pub(super) fn search_matches<R: QueryRecord>(record: &R, searches: &[SearchTerm]
     (true, score)
 }
 
-pub(super) fn matched_fields<R: QueryRecord>(record: &R, searches: &[SearchTerm]) -> Vec<String> {
+pub(super) fn matched_fields<R: QueryRecord>(
+    record: &R,
+    searches: &[PreparedSearch<'_>],
+) -> Vec<String> {
     let mut fields = std::collections::BTreeSet::new();
     for search in searches {
-        if search.term.is_empty() {
-            continue;
-        }
-        for field in &search.fields {
-            if record
-                .get_value(field)
+        for &(field, expected_type) in &search.fields {
+            if typed_record_value(record, field, expected_type)
                 .is_some_and(|value| value.text_contains(&search.term))
             {
-                fields.insert(field.clone());
+                fields.insert(field.to_string());
             }
         }
     }
