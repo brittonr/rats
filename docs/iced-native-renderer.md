@@ -41,6 +41,30 @@ The supported Iced release is exactly the pinned `=0.14.0` with the audited feat
 4. reruns `./tools/check-workspace.sh iced-showcase` and every claimed platform smoke; and
 5. refreshes the host-portability receipts for each platform that claims support.
 
+## Component adapters
+
+r[iced_native_renderer.component_adapters]
+
+`iced-widgets` provides one adapter per shared headless family. Each adapter owns one accepted Ratcore state value, converts normalized Iced input into the shared message, applies the shared reducer, and returns the shared transition. Its `view` turns only the shared projection into Iced elements, and an event type carries the element callbacks back to the caller. No adapter recomputes selection, traversal, bounds, arithmetic, validation, or diagnostics. `tools/check-headless-components.sh` requires each adapter to call the shared reducer and projection and rejects a reducer or projection defined anywhere in the package.
+
+| Family | Module | Keyboard (unmodified keystrokes only) | Pointer events | Caller-owned |
+| --- | --- | --- | --- | --- |
+| tabs | `tabs` | orientation arrows, Home, End, Enter, Space | `Activate(TabId)` | selection commit |
+| date picker | `date_picker` | arrows, Page Up, Page Down, Home, End, Enter, Space, Escape | previous and next month, `DayPressed` with date and generation, confirm | selection commit, confirm |
+| time input | `time_input` | digits, Up, Down, Left, Right, Enter, Escape | field focus, increment, decrement, commit, cancel, each with generation | value commit |
+
+Every adapter follows the same rules:
+
+- A keystroke carrying any modifier is not a component key, and an unrelated key returns `None` so the caller can route it elsewhere.
+- A selection or value change is a proposal. The caller commits it with the generation it observed.
+- An event built for an older generation is rejected by the shared reducer with the shared stale diagnostic and leaves state unchanged.
+- Disabled, hidden, and out-of-bounds items are drawn without a press message. Hidden items are not drawn at all.
+- Every interactive cell takes its colors from one shared style resolver, so selected, focused, disabled, emphasized, and invalid have one visual meaning across adapters. Focus draws a ring that always reserves its width, so focus never shifts layout.
+
+The tabs adapter reproduces the checked adapter receipt byte for byte, and the headless rail compares it with the Subwayrat and Meteorite receipts. The other adapters are proven against the shared reducer by applying the same message script both ways and comparing every transition and the resulting state. Pointer presses through a real Iced `UserInterface` loop confirm that each projected control publishes exactly its event and that every disabled, absent, or blank cell publishes none.
+
+The headless inventory grades each Iced row `candidate`. Keyboard, pointer, dynamic replacement, and fixtures are direct. Physical focus is partial because no mounted native-window receipt proves keyboard focus reaching the focus ring, and semantics is partial because no Iced projection of the shared snapshot exists yet. The snapshot an adapter exposes is shared Ratcore data, not native accessibility; the Iced release pinned here provides no accessibility API.
+
 ## Package and runtime boundary
 
 r[iced_native_renderer.pilot_shell] r[iced_native_renderer.runtime_boundary]

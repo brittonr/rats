@@ -48,6 +48,8 @@ The browser model waits for a newer controlled property before accepted time cha
 
 Both adapters use `project_time_input` for labels, roles, validity, active state, relationships, and actions.
 
+The Iced adapter `iced-widgets::time_input` maps unmodified digits, Up, Down, Left, Right, Enter, and Escape to shared messages at the current generation. Its view carries the generation it observed with every pointer event, draws step controls only on the active field, and draws the commit control only while the projection lists the commit action. A valid candidate is proposed and waits for the caller's `Commit`. `Tab` is not mapped, so leaving the control belongs to the application's focus traversal.
+
 ## Boundary
 
 <!-- r[verify time_input_model.model.scenario] -->

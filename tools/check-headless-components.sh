@@ -5,6 +5,7 @@ export LC_ALL=C
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
 TARGET="${CARGO_TARGET_DIR:-$ROOT/target/headless-components}"
 TMP="$TARGET/headless-components-evidence"
+ICED_SRC="$ROOT/iced/crates/iced-widgets/src"
 mkdir -p "$TMP"
 
 if rg -n 'dioxus::|ratatui::|crossterm::|iced::|winit::|web_sys::|HtmlElement|Element<' \
@@ -34,13 +35,16 @@ fi
   cargo run -q -p ratcore --example headless_component_evidence > "$TMP/tabs-fixtures.txt"
   cargo run -q -p met-widgets --example meteorite_headless_tabs_receipt > "$TMP/meteorite-tabs.txt"
   cargo run -q -p rat-widgets --example subwayrat_headless_tabs_receipt > "$TMP/subwayrat-tabs.txt"
+  cargo run -q -p iced-widgets --example iced_headless_tabs_receipt > "$TMP/iced-tabs.txt"
   cargo test -q -p ratcore tree_interaction
   cargo test -q -p ratcore convergence_tests
   cargo test -q -p rat-tree
   cargo test -q -p met-tree
+  cargo test -q -p iced-widgets
 )
 cmp "$ROOT/docs/generated/headless/tabs-fixtures.txt" "$TMP/tabs-fixtures.txt"
 cmp "$TMP/meteorite-tabs.txt" "$TMP/subwayrat-tabs.txt"
+cmp "$TMP/iced-tabs.txt" "$TMP/subwayrat-tabs.txt"
 cmp "$ROOT/docs/generated/headless/tabs-adapter-receipt.txt" "$TMP/meteorite-tabs.txt"
 
 for adapter in \
@@ -56,6 +60,23 @@ if rg -n 'compute_visible_rows' \
   "$ROOT/subwayrat/crates/rat-tree/src/state.rs" \
   "$ROOT/meteorite/crates/met-tree/src/tree.rs"; then
   echo "tree adapter retained a second visible traversal" >&2
+  exit 1
+fi
+
+# Every Iced adapter must call the shared reducer and projection, and the Iced
+# package must not define a reducer or projection of its own.
+for entry in \
+  tabs.rs:reduce_tabs:project_tabs \
+  date_picker.rs:reduce_date_picker:project_date_picker \
+  time_input.rs:reduce_time_input:project_time_input; do
+  IFS=: read -r file reducer projector <<<"$entry"
+  if ! rg -q "\\b${reducer}\\(" "$ICED_SRC/$file" || ! rg -q "\\b${projector}\\(" "$ICED_SRC/$file"; then
+    echo "Iced adapter does not delegate to shared production behavior: $file" >&2
+    exit 1
+  fi
+done
+if rg -n 'fn (reduce|project)_(tabs|date_picker|time_input|tree|listbox|menu|dialog)\b' "$ICED_SRC"; then
+  echo "Iced package defined a second reducer or projection" >&2
   exit 1
 fi
 

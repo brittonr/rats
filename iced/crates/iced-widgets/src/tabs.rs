@@ -10,14 +10,15 @@
 //! meaning: reduction, projection, and semantics all come from Ratcore.
 
 use iced::widget::{button, row, text};
-use iced::{Background, Border, Color, Element, Shadow, Theme};
+use iced::{Element, Theme};
 use ratcore::action_registry::{LogicalKey, LogicalKeystroke};
 use ratcore::headless_components::{
-    TabId, TabTriggerPart, TabsActivationPolicy, TabsAdapterReceipt, TabsCatalog, TabsDiagnostic,
-    TabsMessage, TabsOrientation, TabsProjection, TabsState, TabsTransition, canonical_tabs_state,
-    project_tabs, reduce_tabs, run_tabs_adapter_script,
+    TabId, TabsActivationPolicy, TabsAdapterReceipt, TabsCatalog, TabsDiagnostic, TabsMessage,
+    TabsOrientation, TabsProjection, TabsState, TabsTransition, canonical_tabs_state, project_tabs,
+    reduce_tabs, run_tabs_adapter_script,
 };
 
+use crate::look::{ControlLook, ControlState};
 use crate::theme::IcedThemeProjection;
 
 /// Pointer events produced by the elements of [`IcedTabsAdapter::view`].
@@ -111,7 +112,15 @@ impl IcedTabsAdapter {
             .iter()
             .filter(|trigger| !trigger.is_hidden())
         {
-            let look = TriggerLook::new(theme, trigger);
+            let look = ControlLook::new(
+                theme,
+                ControlState {
+                    selected: trigger.is_selected(),
+                    focused: trigger.is_focused(),
+                    disabled: trigger.is_disabled(),
+                    ..ControlState::default()
+                },
+            );
             let message = (!trigger.is_disabled())
                 .then(|| on_event(IcedTabsEvent::Activate(trigger.id.clone())));
             triggers = triggers.push(
@@ -171,80 +180,12 @@ pub fn iced_tabs_adapter_receipt() -> Result<TabsAdapterReceipt, Vec<TabsDiagnos
     Ok(run_tabs_adapter_script(&mut state, messages))
 }
 
-/// Iced style values for one trigger, resolved once from the theme and its states.
-#[derive(Debug, Clone, Copy)]
-struct TriggerLook {
-    surface: Color,
-    background: Color,
-    base: Color,
-    hovered: Color,
-    pressed: Color,
-    selected: Color,
-    focus: Color,
-    disabled: Color,
-    focus_width: f32,
-    is_selected: bool,
-    is_focused: bool,
-    is_disabled: bool,
-}
-
-impl TriggerLook {
-    fn new(theme: &IcedThemeProjection, trigger: &TabTriggerPart) -> Self {
-        Self {
-            surface: theme.color("surface").unwrap_or_default(),
-            background: theme.color("background").unwrap_or_default(),
-            base: theme.interactions.base,
-            hovered: theme.interactions.hovered,
-            pressed: theme.interactions.pressed,
-            selected: theme.interactions.selected,
-            focus: theme.interactions.focused,
-            disabled: theme.interactions.disabled,
-            focus_width: theme.focus_width,
-            is_selected: trigger.is_selected(),
-            is_focused: trigger.is_focused(),
-            is_disabled: trigger.is_disabled(),
-        }
-    }
-
-    /// Selected triggers fill with the selected accent, focus draws a ring that
-    /// always reserves its width, and disabled triggers ignore pointer state.
-    fn style(self, status: button::Status) -> button::Style {
-        let (background, text_color) = if self.is_selected {
-            (self.selected, self.background)
-        } else if self.is_disabled {
-            (self.surface, self.disabled)
-        } else {
-            let accent = match status {
-                button::Status::Hovered => self.hovered,
-                button::Status::Pressed => self.pressed,
-                button::Status::Active | button::Status::Disabled => self.base,
-            };
-            (self.surface, accent)
-        };
-        button::Style {
-            background: Some(Background::Color(background)),
-            text_color,
-            border: Border {
-                color: if self.is_focused {
-                    self.focus
-                } else {
-                    Color::TRANSPARENT
-                },
-                width: self.focus_width,
-                radius: 0.0.into(),
-            },
-            shadow: Shadow::default(),
-            snap: false,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use iced::{Event, Point, Size, mouse};
+    use iced::{Color, Event, Point, Size, mouse};
     use ratcore::headless_components::{
         TabDescriptor, TabPanelDescriptor, TabPanelId, TabSlotId, TabsDiagnosticCode,
-        TabsTransitionEvent,
+        TabsTransitionEvent, TabsTransitionKind,
     };
 
     use super::*;
@@ -313,6 +254,58 @@ mod tests {
             }
         }
         seen
+    }
+
+    #[test]
+    fn replacing_the_catalog_applies_the_shared_repair_and_redraws() {
+        let mut adapter = adapter();
+        let mut direct = canonical_tabs_state(TabsActivationPolicy::Automatic).expect("fixture");
+        let initially_selected = adapter.state.selected().clone();
+        assert!(reachable_by_pointer(&adapter).contains(&TabId::new("tab.details")));
+
+        // Hiding a tab redraws without its trigger and matches the shared reducer exactly.
+        let hidden = catalog("", "details");
+        let through_adapter = adapter.replace_catalog(hidden.clone());
+        let through_reducer = reduce_tabs(&mut direct, TabsMessage::ReplaceCatalog(hidden));
+        assert_eq!(through_adapter, through_reducer);
+        assert_eq!(adapter.state, direct);
+        assert!(!reachable_by_pointer(&adapter).contains(&TabId::new("tab.details")));
+
+        // Removing the selected tab and its panel repairs selection exactly as the shared
+        // reducer repairs it. Removing the tab alone would leave an orphan panel, which the
+        // shared catalog validation rejects.
+        let mut without_selected = catalog("", "");
+        let removed_panel = without_selected
+            .tabs
+            .iter()
+            .find(|tab| tab.id == initially_selected)
+            .expect("the selected tab is in the fixture")
+            .panel_id
+            .clone();
+        without_selected
+            .tabs
+            .retain(|tab| tab.id != initially_selected);
+        without_selected
+            .panels
+            .retain(|panel| panel.id != removed_panel);
+        let through_adapter = adapter.replace_catalog(without_selected.clone());
+        let through_reducer =
+            reduce_tabs(&mut direct, TabsMessage::ReplaceCatalog(without_selected));
+        assert_eq!(through_adapter, through_reducer);
+        assert_eq!(
+            through_adapter.kind,
+            TabsTransitionKind::Accepted,
+            "{through_adapter:?}"
+        );
+        assert_eq!(adapter.state, direct);
+        assert_ne!(adapter.state.selected(), &initially_selected);
+        assert!(!reachable_by_pointer(&adapter).contains(&initially_selected));
+
+        // An identical catalog is ignored and draws the same bar.
+        let settled = adapter.state.clone();
+        let identical = adapter.replace_catalog(adapter.state.catalog().clone());
+        assert_eq!(identical.kind, TabsTransitionKind::Ignored);
+        assert_eq!(adapter.state, settled);
     }
 
     #[test]

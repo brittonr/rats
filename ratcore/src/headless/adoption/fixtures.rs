@@ -5,6 +5,9 @@ pub fn built_in_headless_inventory() -> Vec<super::model::HeadlessComponentInven
         conforming_tabs_row("ratcore"),
         adapter_tabs_row("meteorite"),
         adapter_tabs_row("subwayrat"),
+        iced_adapter_row("headless.tabs.v1", "headless-tabs.iced.v1"),
+        iced_adapter_row("headless.date-picker.v1", "headless-date-picker.iced.v1"),
+        iced_adapter_row("headless.time-input.v1", "headless-time-input.iced.v1"),
         incomplete_row(IncompleteRow {
             component_id: "headless.command-palette.v1",
             owner: "ratcore",
@@ -92,6 +95,74 @@ fn adapter_capabilities(owner: &str) -> Vec<super::model::HeadlessCapabilityEntr
             next_action: None,
         })
         .collect()
+}
+
+/// Inventory owner of the Iced adapters in the `iced-widgets` package.
+const ICED_OWNER: &str = "iced";
+const ICED_FOCUS_REASON: &str = "roving focus is shared state drawn as a focus ring, but no mounted native-window receipt proves keyboard focus reaching it";
+const ICED_FOCUS_NEXT_ACTION: &str =
+    "add a mounted native-window focus receipt for each claimed windowing path";
+const ICED_SEMANTICS_REASON: &str = "the adapter exposes the shared semantic snapshot, but no Iced projection of it exists yet and Iced 0.14 has no accessibility API";
+const ICED_SEMANTICS_NEXT_ACTION: &str =
+    "add the Iced semantic projection with its explicit non-native limitation";
+const ICED_ROW_NEXT_ACTION: &str = "close the partial cells: a mounted native-window focus receipt and the Iced semantic projection";
+
+/// Builds one Iced adapter row graded by the evidence that exists.
+///
+/// Keyboard, pointer, dynamic replacement, and fixtures are direct because the
+/// adapter tests exercise them through a real Iced interface loop. Physical
+/// focus and semantics are partial, so the row is a candidate rather than
+/// conforming: focus until a mounted native-window receipt closes it the way the
+/// Subwayrat and Meteorite rows are closed, and semantics until an Iced
+/// projection of the shared snapshot exists.
+fn iced_adapter_row(
+    component_id: &str,
+    evidence: &str,
+) -> super::model::HeadlessComponentInventoryRow {
+    super::model::HeadlessComponentInventoryRow {
+        component_id: component_id.to_string(),
+        owner: ICED_OWNER.to_string(),
+        classification: super::model::HeadlessComponentClassification::Candidate
+            .as_str()
+            .to_string(),
+        reason: None,
+        next_action: Some(ICED_ROW_NEXT_ACTION.to_string()),
+        capabilities: super::model::HeadlessComponentCapability::all()
+            .into_iter()
+            .map(|capability| {
+                let gap = iced_gap(capability);
+                super::model::HeadlessCapabilityEntry {
+                    capability,
+                    support: if gap.is_some() {
+                        super::model::HeadlessCapabilitySupport::Partial
+                    } else {
+                        super::model::HeadlessCapabilitySupport::Direct
+                    },
+                    evidence: Some(evidence.to_string()),
+                    reason: gap.map(|(reason, _)| reason.to_string()),
+                    next_action: gap.map(|(_, next_action)| next_action.to_string()),
+                }
+            })
+            .collect(),
+    }
+}
+
+/// Returns the reason and next action for a capability the Iced adapters do not yet evidence.
+fn iced_gap(
+    capability: super::model::HeadlessComponentCapability,
+) -> Option<(&'static str, &'static str)> {
+    match capability {
+        super::model::HeadlessComponentCapability::Focus => {
+            Some((ICED_FOCUS_REASON, ICED_FOCUS_NEXT_ACTION))
+        }
+        super::model::HeadlessComponentCapability::Semantics => {
+            Some((ICED_SEMANTICS_REASON, ICED_SEMANTICS_NEXT_ACTION))
+        }
+        super::model::HeadlessComponentCapability::Keyboard
+        | super::model::HeadlessComponentCapability::Pointer
+        | super::model::HeadlessComponentCapability::DynamicCollection
+        | super::model::HeadlessComponentCapability::Fixtures => None,
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

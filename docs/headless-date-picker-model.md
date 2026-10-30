@@ -45,6 +45,7 @@ The pilot includes calendar date-picker interaction only. It excludes `TimeInput
 - Meteorite remains controlled. It calls `on_change` after a proposal and waits for a changed `value` property before the shared selection changes.
 - Meteorite month controls now move the active date through shared month-clamping policy. They do not own independent display signals.
 - Both adapters support active date independently from selected date.
+- The Iced adapter `iced-widgets::date_picker` follows the controlled Meteorite contract. A day press sends `FocusDate` with the generation observed when the view was built and sends `Activate` only if that focus was accepted. The result is a proposal; the caller commits it with the generation it observed. A press built for an older generation or outside the bounds returns the shared rejection and proposes nothing. Disabled days and blank slots publish no press.
 - Browser arrow keys move by day or week. Page Up and Page Down move by month. Home and End move to month boundaries.
 - Rejected dates do not call selection callbacks and do not mutate selected state.
 - Optional confirm, cancel, and close callbacks follow reducer intent order.

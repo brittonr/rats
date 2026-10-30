@@ -66,6 +66,7 @@ The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
 | Ratcore | tabs | shared | Full pilot contract, reducer, projection, semantics, diagnostics, fixtures |
 | Meteorite | tabs | adapter | Physical browser/Dioxus translation and caller-owned `Element` content |
 | Subwayrat | tabs | adapter | Physical terminal translation and caller/application-owned panel rendering |
+| Iced | tabs, date picker, time input | adapter (candidate) | Native Iced translation through `iced-widgets`; focus is partial until a mounted native-window receipt exists, and semantics is partial until the Iced projection of the shared snapshot exists |
 | Meteorite | accordion | candidate | Selection-like behavior; not adopted without family-specific evidence |
 | Subwayrat | selectable lists/tree | candidate | Roving selection/focus overlap; no forced universal trait |
 | Meteorite/Subwayrat | input/completion | excluded for this change | Depends on editor/session contracts and is reviewed by later Cairns |
@@ -74,6 +75,8 @@ The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
 Ratcore's tabs row conforms for shared focus state and projection. The Meteorite and Subwayrat rows now also conform for their exact admitted mounted targets: pinned Chromium DOM focus and a Linux PTY Crossterm/Ratatui focused frame. The original byte-identical adapter receipt remains semantic evidence only; the separate bounded mounted receipts close only those exact focus cells.
 
 Claims that a family is shared must name all required evidence roles. Unsupported claims, unknown families, duplicate rows, and adapter rows without evidence fail validation.
+
+The Iced rows are `candidate`, not `conforming`. Keyboard, pointer, dynamic replacement, and fixtures are direct for each family because the adapter tests drive them through a real Iced interface loop. Two cells are partial. Focus: roving focus is shared state drawn as a focus ring, but no mounted native-window receipt proves keyboard focus reaching it, unlike the exact Chromium and PTY receipts behind the Subwayrat and Meteorite rows. Semantics: each adapter exposes the shared snapshot, but no Iced projection of it exists yet and the pinned Iced release has no accessibility API. A row cannot be promoted to `conforming` while either cell is partial, and the inventory tests reject the promotion.
 
 ## Promotion decision
 
