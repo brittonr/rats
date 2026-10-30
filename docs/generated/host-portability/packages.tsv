@@ -1,6 +1,6 @@
 id	package	path	owner	role	surface	target_scope	defaults	default_features	disposition	dependent_change
-package.iced-showcase.production	iced-showcase	iced/crates/iced-showcase	iced-pilot-maintainers	application-shell	production	scope.linux-x86_64-implementation	included	-	evidence-only	-
-package.iced-widgets.production	iced-widgets	iced/crates/iced-widgets	iced-pilot-maintainers	reusable-library	production	scope.linux-x86_64-implementation	included	-	evidence-only	-
+package.iced-showcase.production	iced-showcase	iced/crates/iced-showcase	iced-maintainers	application-shell	production	scope.linux-x86_64-implementation	included	-	evidence-only	-
+package.iced-widgets.production	iced-widgets	iced/crates/iced-widgets	iced-maintainers	reusable-library	production	scope.linux-x86_64-implementation	included	-	evidence-only	-
 package.met-accessibility-runtime-fixture.production	met-accessibility-runtime-fixture	meteorite/crates/met-accessibility-runtime-fixture	meteorite-maintainers	evidence-harness	production	scope.browser-wasm-implementation	included	-	evidence-only	-
 package.met-cache.production	met-cache	meteorite/crates/met-cache	meteorite-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.met-command-palette.production	met-command-palette	meteorite/crates/met-command-palette	meteorite-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
@@ -54,8 +54,8 @@ package.rat-tree.production	rat-tree	subwayrat/crates/rat-tree	subwayrat-maintai
 package.rat-typst.production	rat-typst	subwayrat/crates/rat-typst	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-widgets.production	rat-widgets	subwayrat/crates/rat-widgets	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.ratcore.production	ratcore	ratcore	ratcore-maintainers	pure-core	production	scope.host-independent-values	included	-	conforming	-
-slice.iced-showcase.build	iced-showcase	iced/crates/iced-showcase/build.rs	iced-pilot-maintainers	evidence-harness	build-script	scope.linux-x86_64-implementation	n/a	-	evidence-only	-
-slice.iced-showcase.evidence	iced-showcase	iced/crates/iced-showcase/src/evidence.rs	iced-pilot-maintainers	evidence-harness	evidence	scope.linux-x86_64-implementation	n/a	-	evidence-only	-
+slice.iced-showcase.build	iced-showcase	iced/crates/iced-showcase/build.rs	iced-maintainers	evidence-harness	build-script	scope.linux-x86_64-implementation	n/a	-	evidence-only	-
+slice.iced-showcase.evidence	iced-showcase	iced/crates/iced-showcase/src/evidence.rs	iced-maintainers	evidence-harness	evidence	scope.linux-x86_64-implementation	n/a	-	evidence-only	-
 slice.met-hooks.browser-storage	met-hooks	meteorite/crates/met-hooks/src/use/local/storage.rs	meteorite-maintainers	backend-adapter	production	scope.browser-wasm-implementation	included	-	conforming	-
 slice.rat-image.preparation	rat-image	subwayrat/crates/rat-image/src/boundary	subwayrat-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 slice.rat-inline.example	rat-inline	subwayrat/crates/rat-inline/examples/inline_demo.rs	subwayrat-maintainers	evidence-harness	example	scope.native-unclaimed	n/a	-	evidence-only	-

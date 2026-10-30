@@ -110,7 +110,7 @@ pub fn built_in_package_surfaces() -> Vec<super::PackageSurface> {
 const CORE_OWNER: &str = "ratcore-maintainers";
 const SUBWAY_OWNER: &str = "subwayrat-maintainers";
 const MET_OWNER: &str = "meteorite-maintainers";
-const ICED_OWNER: &str = "iced-pilot-maintainers";
+const ICED_OWNER: &str = "iced-maintainers";
 const CONFORMING: super::PortabilityDisposition = super::PortabilityDisposition::Conforming;
 const EVIDENCE_ONLY: super::PortabilityDisposition = super::PortabilityDisposition::EvidenceOnly;
 const INCLUDED: super::DefaultFeatureDisposition = super::DefaultFeatureDisposition::Included;

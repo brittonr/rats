@@ -93,7 +93,7 @@ pub fn built_in_portability_profiles() -> Vec<super::PortabilityPackageProfile> 
             super::PortabilityProfileRole::Experimental,
             base.iter()
                 .copied()
-                .filter(|row| row.owner == "iced-pilot-maintainers"),
+                .filter(|row| row.owner == "iced-maintainers"),
         ),
         profile(
             PROFILE_EVIDENCE_ONLY,
