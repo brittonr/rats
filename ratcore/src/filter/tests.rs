@@ -107,6 +107,46 @@ fn evaluates_predicates_sorting_grouping_facets_and_search() {
 }
 
 #[test]
+fn facet_counts_each_matched_record_once_per_tag() {
+    let rows = vec![
+        row(
+            "First",
+            vec![TAG_RUST, TAG_RUST, TAG_DOCS],
+            START_DATE,
+            LOW_PRIORITY,
+            false,
+        ),
+        row(
+            "Second",
+            vec![TAG_RUST],
+            MIDDLE_DATE,
+            MEDIUM_PRIORITY,
+            false,
+        ),
+        row(
+            "Filtered out",
+            vec![TAG_DOCS],
+            END_DATE,
+            HIGH_PRIORITY,
+            true,
+        ),
+    ];
+    let query = Query::new()
+        .with_predicate(Predicate::field(
+            FIELD_DONE,
+            QueryOperator::Equals,
+            QueryValue::Bool(false),
+        ))
+        .with_facet(FIELD_TAGS);
+
+    let output = evaluate_records(&surface_schema(QuerySurface::Agenda), &query, &rows).unwrap();
+    assert_eq!(output.rows.len(), 2);
+    let tags = output.facets.get(FIELD_TAGS).unwrap();
+    assert_eq!(tags.get(TAG_RUST), Some(&2));
+    assert_eq!(tags.get(TAG_DOCS), Some(&1));
+}
+
+#[test]
 fn compound_or_and_not_predicates_work() {
     let query = Query::new().with_predicate(Predicate::And(vec![
         Predicate::Or(vec![

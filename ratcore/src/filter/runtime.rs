@@ -32,7 +32,8 @@ pub struct QueryEvaluation {
     pub rows: Vec<QueryRow>,
     /// Group key to original record indices.
     pub groups: std::collections::BTreeMap<String, Vec<usize>>,
-    /// Facet field to facet value counts.
+    /// Facet field to matched-record counts per value. Repeated tags in one
+    /// record contribute only once to that tag's count.
     pub facets: std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>>,
 }
 
@@ -132,7 +133,12 @@ fn collect_facets<R: QueryRecord>(
             let mut counts = std::collections::BTreeMap::new();
             for row in rows {
                 if let Some(value) = records[row.index].get_value(field) {
-                    for facet_value in value.facet_values() {
+                    let mut facet_values = value.facet_values();
+                    if facet_values.len() > 1 {
+                        facet_values.sort_unstable();
+                        facet_values.dedup();
+                    }
+                    for facet_value in facet_values {
                         *counts.entry(facet_value).or_insert(0) += 1;
                     }
                 }
