@@ -977,6 +977,9 @@ fn cycle_current_todo(candidate: &mut OutlineModel) -> Result<bool, OutlineDiagn
     let Some(index) = current_heading_index(candidate) else {
         return Err(OutlineDiagnostic::NoCurrentHeading);
     };
+    if matches!(candidate.parser, ParserStrategy::Custom(_)) {
+        return Err(OutlineDiagnostic::InvalidStructure);
+    }
     if candidate.todo_keywords.is_empty() {
         return Ok(false);
     }
@@ -1266,13 +1269,14 @@ pub fn project(model: &OutlineModel, viewport: ViewportFacts) -> OutlineProjecti
         .collect();
     let mut eligible_actions = vec![EligibleAction::RequestSave];
     if let Some(index) = current_heading_index(model) {
-        eligible_actions.extend([
-            EligibleAction::Fold,
-            EligibleAction::CycleTodo,
-            EligibleAction::Demote,
-            EligibleAction::MoveSubtree,
-        ]);
-        if model.headings[index].level.get() > 1 {
+        eligible_actions.push(EligibleAction::Fold);
+        if !matches!(model.parser, ParserStrategy::Custom(_)) {
+            eligible_actions.extend([EligibleAction::CycleTodo, EligibleAction::Demote]);
+        }
+        eligible_actions.push(EligibleAction::MoveSubtree);
+        if !matches!(model.parser, ParserStrategy::Custom(_))
+            && model.headings[index].level.get() > 1
+        {
             eligible_actions.push(EligibleAction::Promote);
         }
     }
@@ -1393,13 +1397,19 @@ mod tests {
 
     impl HeadingParser for BangParser {
         fn parse_line(&self, line: &str) -> Option<ParsedHeading> {
-            line.strip_prefix("! ").map(|title| ParsedHeading {
-                level: 1,
-                todo: None,
-                priority: None,
-                tags: Vec::new(),
-                title: title.into(),
-            })
+            let level = line.bytes().take_while(|&byte| byte == b'!').count();
+            if level == 0 {
+                return None;
+            }
+            line.get(level..)?
+                .strip_prefix(' ')
+                .map(|title| ParsedHeading {
+                    level,
+                    todo: None,
+                    priority: None,
+                    tags: Vec::new(),
+                    title: title.into(),
+                })
         }
     }
 
@@ -1436,6 +1446,79 @@ mod tests {
         assert_eq!(transition.model.revision(), ContentRevision::new(1));
         assert_eq!(transition.model.headings()[0].title, "Custom");
         assert_eq!(transition.model.parser(), &ParserStrategy::Custom(identity));
+    }
+
+    #[test]
+    fn custom_parser_rejects_todo_marker_edits_and_hides_unsupported_actions() {
+        let identity = ParserIdentity::new("bang", 1);
+        let model = OutlineModel::try_new(
+            vec!["! Custom".into()],
+            ParserStrategy::Custom(identity.clone()),
+            Some(CustomParserCapability {
+                identity: &identity,
+                parser: &BangParser,
+            }),
+        )
+        .unwrap();
+        let transition = update(
+            &model,
+            OutlineMessage::CycleTodo {
+                expected_revision: model.revision(),
+            },
+            Some(CustomParserCapability {
+                identity: &identity,
+                parser: &BangParser,
+            }),
+        );
+        assert_eq!(transition.disposition, TransitionDisposition::Rejected);
+        assert_eq!(
+            transition.diagnostics,
+            vec![OutlineDiagnostic::InvalidStructure]
+        );
+        assert_eq!(transition.model, model);
+
+        let projection = project(
+            &model,
+            ViewportFacts {
+                visible_rows: 5,
+                ..ViewportFacts::default()
+            },
+        );
+        assert!(
+            !projection
+                .eligible_actions
+                .contains(&EligibleAction::CycleTodo)
+        );
+        assert!(
+            !projection
+                .eligible_actions
+                .contains(&EligibleAction::Demote)
+        );
+        assert!(
+            projection
+                .eligible_actions
+                .contains(&EligibleAction::MoveSubtree)
+        );
+
+        let nested = OutlineModel::try_new(
+            vec!["! Parent".into(), "!! Child".into()],
+            ParserStrategy::Custom(identity.clone()),
+            Some(CustomParserCapability {
+                identity: &identity,
+                parser: &BangParser,
+            }),
+        )
+        .unwrap();
+        let nested = accepted(
+            &nested,
+            OutlineMessage::MoveCursor(CursorMove::To(CursorFacts { line: 1, column: 0 })),
+        );
+        let projection = project(&nested, ViewportFacts::default());
+        assert!(
+            !projection
+                .eligible_actions
+                .contains(&EligibleAction::Promote)
+        );
     }
 
     #[test]

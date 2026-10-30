@@ -60,7 +60,7 @@ Built-in Org and Markdown parsers recognize the configured TODO cycle keywords a
 
 ### Structural edits
 
-Promotion, demotion, insertion, TODO cycling, and subtree movement operate on a copied model. Built-in marker edits are bounded to levels 1 through 64. Custom parsers do not imply marker-edit authority, so built-in structural marker edits reject custom strategies.
+Promotion, demotion, insertion, TODO cycling, and subtree movement operate on a copied model. Built-in marker edits are bounded to levels 1 through 64. Custom parsers do not imply marker-edit authority: the model rejects applicable TODO cycling, promotion, demotion, and insertion with `InvalidStructure` (level-one promotion remains an `Ignored` no-op). `project` does not offer TODO cycling, promotion, or demotion for a custom strategy. The compatibility `handle_action` returns `Noop` for those marker edits and leaves the text and index intact. Folding and subtree moves remain available because they do not rewrite marker syntax.
 
 A no-op, such as promotion at level 1 or movement without a sibling, is `Ignored`. Invalid or stale input is `Rejected`. An applied change is `Accepted`.
 

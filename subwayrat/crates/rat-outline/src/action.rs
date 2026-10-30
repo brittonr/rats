@@ -65,6 +65,19 @@ pub enum ActionResult {
 pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
     state.ensure_index();
 
+    // A custom parser does not grant authority to rewrite built-in markers.
+    if matches!(
+        action,
+        Action::Promote
+            | Action::Demote
+            | Action::CycleTodo
+            | Action::InsertHeading
+            | Action::InsertSubheading
+    ) && state.uses_custom_parser()
+    {
+        return ActionResult::Noop;
+    }
+
     match action {
         Action::CycleVisibility => {
             if let Some(hi) = state.current_heading_idx() {

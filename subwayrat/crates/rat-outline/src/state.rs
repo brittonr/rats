@@ -122,6 +122,10 @@ impl OutlineState {
     pub fn syntax(&self) -> HeadingSyntax {
         self.syntax
     }
+
+    pub(crate) fn uses_custom_parser(&self) -> bool {
+        self.custom_parser.is_some()
+    }
 }
 
 impl HeadingParser for OutlineState {
@@ -226,6 +230,61 @@ mod tests {
                 Some("NEXT")
             );
         }
+    }
+
+    #[test]
+    fn custom_parser_compatibility_marker_edits_leave_text_and_index_untouched() {
+        use crate::action::{Action, ActionResult, handle_action};
+
+        struct BangParser;
+        impl HeadingParser for BangParser {
+            fn parse_line(&self, line: &str) -> Option<ParsedHeading> {
+                let level = line.bytes().take_while(|&byte| byte == b'!').count();
+                if level == 0 {
+                    return None;
+                }
+                let title = line.get(level..)?.strip_prefix(' ')?;
+                Some(ParsedHeading {
+                    level,
+                    todo: None,
+                    priority: None,
+                    tags: Vec::new(),
+                    title: title.into(),
+                })
+            }
+        }
+
+        for (text, action) in [
+            ("!! Child", Action::Promote),
+            ("! Parent", Action::Demote),
+            ("! Parent", Action::CycleTodo),
+            ("! Parent", Action::InsertHeading),
+            ("! Parent", Action::InsertSubheading),
+        ] {
+            let mut state = OutlineState::with_parser(Box::new(BangParser));
+            state.load_text(text);
+            assert_eq!(
+                handle_action(&mut state, action.clone()),
+                ActionResult::Noop,
+                "{action:?}"
+            );
+            assert_eq!(state.lines(), [text], "{action:?}");
+            assert_eq!(state.headings.len(), 1, "{action:?}");
+            assert_eq!(
+                state.headings[0].title,
+                text.trim_start_matches('!').trim(),
+                "{action:?}"
+            );
+        }
+
+        let mut state = OutlineState::with_parser(Box::new(BangParser));
+        state.load_text("! First\n! Second");
+        assert_eq!(
+            handle_action(&mut state, Action::MoveSubtreeDown),
+            ActionResult::Handled
+        );
+        assert_eq!(state.lines(), ["! Second", "! First"]);
+        assert_eq!(state.headings.len(), 2);
     }
 
     #[test]
