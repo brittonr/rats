@@ -4433,6 +4433,8 @@ dependencies = [
  "rat-spinner",
  "ratatui",
  "ratcore",
+ "unicode-segmentation",
+ "unicode-width",
 ]
 
 [[package]]

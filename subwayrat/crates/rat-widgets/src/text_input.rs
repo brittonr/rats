@@ -3,12 +3,16 @@
 //! Unlike [`InputDialog`](crate::InputDialog) (which renders as a centered popup),
 //! this widget renders within its given `Rect` — suitable for search boxes,
 //! filter inputs, and other inline text fields.
+//! The model stores UTF-8 byte cursor positions; the renderer projects them
+//! to whole graphemes and terminal-cell widths without changing model state.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
+use unicode_segmentation::UnicodeSegmentation as _;
+use unicode_width::UnicodeWidthStr;
 
 pub type Completer = Box<dyn Fn(&str) -> Vec<String>>;
 
@@ -266,6 +270,10 @@ impl TextInput {
 
     // -- rendering --
 
+    /// Render a grapheme-aligned viewport around the byte-based model cursor.
+    ///
+    /// A focused cursor keeps one visible cell even when its next grapheme is
+    /// wider than the field; an unfocused field uses the full width for text.
     pub fn render(&self, frame: &mut Frame, area: Rect, block: Option<Block>) {
         let border_color = if self.focused {
             self.focused_border
@@ -286,48 +294,56 @@ impl TextInput {
             return;
         }
 
-        let visible_width = inner.width as usize;
+        let visible_width = usize::from(inner.width);
 
         // Empty + unfocused → placeholder
         if self.model.value.is_empty() && !self.focused {
-            let shown: String = self.placeholder.chars().take(visible_width).collect();
+            let shown = visible_cell_prefix(&self.placeholder, visible_width);
             let line = Line::from(Span::styled(shown, self.placeholder_style));
             frame.render_widget(Paragraph::new(line), inner);
             return;
         }
 
-        // Compute scroll offset so the cursor stays visible.
-        let char_count = self.model.value[..self.model.cursor_pos].chars().count();
-        let scroll_offset = if char_count >= visible_width {
-            char_count - visible_width + 1
+        let value = self.model.value.as_str();
+        let (cursor_start, cursor_end, cursor_grapheme) = value
+            .grapheme_indices(true)
+            .find(|(start, grapheme)| *start + grapheme.len() > self.model.cursor_pos)
+            .map_or((value.len(), value.len(), " "), |(start, grapheme)| {
+                (start, start + grapheme.len(), grapheme)
+            });
+
+        let (cursor, cursor_width) = if self.focused {
+            let width = UnicodeWidthStr::width(cursor_grapheme);
+            if width == 0 || width > visible_width {
+                (" ", 1)
+            } else {
+                (cursor_grapheme, width)
+            }
         } else {
-            0
+            ("", 0)
         };
 
-        // Build visible slice: skip `scroll_offset` chars, take `visible_width`.
-        let visible_chars: Vec<char> = self.model.value.chars().skip(scroll_offset).collect();
-        let cursor_col = char_count - scroll_offset; // column within visible region
+        let (before, before_width) =
+            visible_cell_suffix(&value[..cursor_start], visible_width - cursor_width);
+        let after_start = if self.focused {
+            cursor_end
+        } else {
+            cursor_start
+        };
+        let after = visible_cell_prefix(
+            &value[after_start..],
+            visible_width - before_width - cursor_width,
+        );
 
         if self.focused {
-            let before: String = visible_chars[..cursor_col].iter().collect();
-            let cursor_char = visible_chars
-                .get(cursor_col)
-                .map(|c| c.to_string())
-                .unwrap_or_else(|| " ".to_string());
-            let after_start = (cursor_col + 1).min(visible_chars.len());
-            let after: String = visible_chars[after_start..]
-                .iter()
-                .take(visible_width.saturating_sub(cursor_col + 1))
-                .collect();
-
             let spans = vec![
                 Span::styled(before, self.text_style),
-                Span::styled(cursor_char, self.cursor_style),
+                Span::styled(cursor, self.cursor_style),
                 Span::styled(after, self.text_style),
             ];
             frame.render_widget(Paragraph::new(Line::from(spans)), inner);
         } else {
-            let shown: String = visible_chars.iter().take(visible_width).collect();
+            let shown = &value[cursor_start - before.len()..after_start + after.len()];
             let line = Line::from(Span::styled(shown, self.text_style));
             frame.render_widget(Paragraph::new(line), inner);
         }
@@ -338,6 +354,34 @@ impl Default for TextInput {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn visible_cell_prefix(text: &str, width: usize) -> &str {
+    let mut end = 0;
+    let mut used = 0;
+    for (start, grapheme) in text.grapheme_indices(true) {
+        let cells = UnicodeWidthStr::width(grapheme);
+        if cells > width - used {
+            break;
+        }
+        used += cells;
+        end = start + grapheme.len();
+    }
+    &text[..end]
+}
+
+fn visible_cell_suffix(text: &str, width: usize) -> (&str, usize) {
+    let mut start = text.len();
+    let mut used = 0;
+    for (index, grapheme) in text.grapheme_indices(true).rev() {
+        let cells = UnicodeWidthStr::width(grapheme);
+        if cells > width - used {
+            break;
+        }
+        used += cells;
+        start = index;
+    }
+    (&text[start..], used)
 }
 
 fn longest_common_prefix(strings: &[String]) -> String {
@@ -365,6 +409,9 @@ fn longest_common_prefix(strings: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
 
     #[test]
     fn type_char_inserts_at_cursor() {
@@ -516,6 +563,44 @@ mod tests {
         input.delete(); // remove 'é'
         assert_eq!(input.value(), "ab");
         assert_eq!(input.model.cursor_pos, 1);
+    }
+
+    #[test]
+    fn focused_cursor_stays_visible_after_wide_glyph_in_narrow_field() {
+        let mut input = TextInput::new().with_value("界a").with_focused(true);
+        input.move_home();
+        input.move_right();
+        assert_eq!(input.model.cursor_pos, "界".len());
+
+        let buffer = render_text_input(&input);
+        assert_eq!(buffer[(1, 1)].symbol(), "a");
+        assert!(buffer[(1, 1)].modifier.contains(Modifier::SLOW_BLINK));
+
+        input.set_value("界");
+        let buffer = render_text_input(&input);
+        assert!(buffer[(1, 1)].modifier.contains(Modifier::SLOW_BLINK));
+
+        input.blur();
+        let buffer = render_text_input(&input);
+        assert_eq!(buffer[(1, 1)].symbol(), "界");
+    }
+
+    #[test]
+    fn unfocused_combining_grapheme_and_ascii_both_fit_two_cells() {
+        let input = TextInput::new().with_value("e\u{301}a");
+
+        let buffer = render_text_input(&input);
+
+        assert!(buffer[(1, 1)].symbol().starts_with('e'));
+        assert_eq!(buffer[(2, 1)].symbol(), "a");
+    }
+
+    fn render_text_input(input: &TextInput) -> Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(4, 3)).unwrap();
+        terminal
+            .draw(|frame| input.render(frame, frame.area(), None))
+            .unwrap();
+        terminal.backend().buffer().clone()
     }
 
     #[test]
