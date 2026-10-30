@@ -113,13 +113,13 @@ r[renderer_parity_matrix.renderer_scope_policy.scenario]
 - WHEN general feature parity, full mouse, browser, and embedded-Ratzilla rows are validated
 - THEN only scopes that explicitly include the experimental family or target MUST require its cell, and existing specialized matrices MUST NOT gain or omit columns implicitly.
 
-### Requirement: Iced pilot parity rows
+### Requirement: Iced parity cells
 
-r[renderer_parity_matrix.iced_pilot_rows] The renderer parity evidence MUST publish an experimental `iced-native` pilot matrix for the selected theme, chrome, workspace, input, and replay capabilities, including target/platform status, evidence roles, unsupported or untested reasons, diagnostics coverage, and next action.
+r[renderer_parity_matrix.iced_pilot_rows] The renderer parity evidence MUST publish an Iced cell for every general parity row after the Subwayrat and Meteorite cells, and an Iced capability matrix for the selected theme, chrome, dialog, workspace, input, replay, visual, and accessibility capabilities, including target and platform status, evidence roles, unsupported or untested reasons, diagnostics coverage, and next action.
 
-#### Scenario: Pilot evidence does not imply global parity
+#### Scenario: Iced evidence does not imply parity it lacks
 
 r[renderer_parity_matrix.iced_pilot_rows.scenario]
-- GIVEN an Iced pilot capability has compile, replay, semantic projection, native-smoke, partial, or unsupported status
+- GIVEN an Iced capability has compile, replay, semantic projection, native-smoke, visual, partial, missing, or unsupported status
 - WHEN renderer parity is published
-- THEN the Iced status and evidence role MUST remain visible in the experimental scope and MUST NOT change a maintained global row or claim full Iced component parity.
+- THEN each Iced status and evidence role MUST stay visible beside the Subwayrat and Meteorite cells, a Windows, macOS, or Wayland path without a direct receipt MUST stay missing, and no Iced status MAY change a Subwayrat or Meteorite cell or claim full Iced component parity.

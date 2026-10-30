@@ -15,7 +15,7 @@ r[rats_component_ir.inventory] The pilot MUST inventory the current Ratcore, Sub
 r[rats_component_ir.inventory.scenario]
 - GIVEN tabs behavior and views span shared and renderer packages
 - WHEN the generation inventory is validated
-- THEN every responsibility MUST have one authority and evidence path, Iced MUST remain experimental, renderer event/layout/style/focus/content work MUST NOT be counted as removable shared duplication without justification, and baseline/generated/retained lines MUST remain separately reported.
+- THEN every responsibility MUST have one authority and evidence path, Iced MUST be recorded with the lifecycle it had when the inventory was taken, renderer event/layout/style/focus/content work MUST NOT be counted as removable shared duplication without justification, and baseline/generated/retained lines MUST remain separately reported.
 
 ### Requirement: Simpler-reuse alternatives gate
 
@@ -63,14 +63,14 @@ r[rats_component_ir.boundary.scenario]
 
 ### Requirement: Explicit renderer emitters
 
-r[rats_component_ir.emitters] V1 SHALL provide explicit emitters for maintained Subwayrat, maintained Meteorite, and experimental Iced pilot bindings, each with closed normalized input mappings, target-owned naming, capability validation, and declared outputs; registering another renderer SHALL NOT opt it into generation automatically.
+r[rats_component_ir.emitters] V1 SHALL provide explicit emitters for Subwayrat, Meteorite, and Iced bindings, each labeled with its registered renderer lifecycle and each with closed normalized input mappings, target-owned naming, capability validation, and declared outputs; registering another renderer SHALL NOT opt it into generation automatically.
 
 #### Scenario: Target support remains truthful
 
 r[rats_component_ir.emitters.scenario]
-- GIVEN a source requests an unknown or out-of-scope target, omits a required binding, marks an unsupported operation supported, collides with another output, or labels Iced maintained/visual
+- GIVEN a source requests an unknown or out-of-scope target, omits a required binding, marks an unsupported operation supported, collides with another output, or labels an Iced binding with a lifecycle or visual evidence role the registry does not grant
 - WHEN target validation runs
-- THEN generation MUST fail with deterministic diagnostics and MUST NOT modify maintained renderer scopes, evidence roles, or artifacts.
+- THEN generation MUST fail with deterministic diagnostics and MUST NOT modify renderer scopes, evidence roles, or artifacts.
 
 ### Requirement: Deterministic and path-safe generation
 
@@ -96,7 +96,7 @@ r[rats_component_ir.artifacts.scenario]
 
 ### Requirement: Generated tabs adapter pilot
 
-r[rats_component_ir.tabs_pilot] One accepted tabs IR source MUST generate maintained Subwayrat and Meteorite adapter/binding modules and an isolated experimental Iced binding while delegating accepted model construction, reduction, projection, semantics, and diagnostics to the existing Ratcore tabs contract.
+r[rats_component_ir.tabs_pilot] One accepted tabs IR source MUST generate maintained Subwayrat and Meteorite adapter/binding modules and an isolated Iced binding while delegating accepted model construction, reduction, projection, semantics, and diagnostics to the existing Ratcore tabs contract.
 
 #### Scenario: Equivalent semantic input converges across generated bindings
 
@@ -136,7 +136,7 @@ r[rats_component_ir.evidence] The pilot MUST report source/manifest freshness, c
 r[rats_component_ir.evidence.scenario]
 - GIVEN canonical IR and generated artifact hashes are fresh and generated packages compile
 - WHEN renderer support is summarized
-- THEN semantic behavior MUST still require adapter receipts, runtime/visual/focus/accessibility claims MUST retain their own evidence or unsupported status, and experimental Iced artifacts MUST NOT complete maintained scopes.
+- THEN semantic behavior MUST still require adapter receipts, runtime/visual/focus/accessibility claims MUST retain their own evidence or unsupported status, and generated Iced artifacts MUST NOT complete an Iced cell without its own adapter receipts and evidence roles.
 
 ### Requirement: Measured promotion gate
 

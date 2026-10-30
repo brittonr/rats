@@ -125,7 +125,7 @@ r[pointer_input_routing.renderer_hit_map_wiring.scenario]
 
 ### Requirement: Iced native input adapter
 
-r[pointer_input_routing.iced_adapter] The Iced pilot SHALL normalize required native pointer, wheel, drag/capture, button, modifier, coordinate, scale, resize, focus, and close events into shared pointer or application inputs while leaving native event lifetimes and window behavior renderer-owned.
+r[pointer_input_routing.iced_adapter] The Iced adapter SHALL normalize required native pointer, wheel, drag/capture, button, modifier, coordinate, scale, resize, focus, and close events into shared pointer or application inputs while leaving native event lifetimes and window behavior renderer-owned.
 
 #### Scenario: Iced coordinate conversion fails safely
 

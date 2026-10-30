@@ -161,7 +161,7 @@ r[theme_tokens.adaptive_verification.scenario]
 
 ### Requirement: Iced semantic theme export
 
-r[theme_tokens.iced_projection] The Iced pilot SHALL project shared semantic color, emphasis, spacing, border, variant, focus, disabled, warning, danger, and success roles into Iced-owned style values without exposing Iced types from Ratcore.
+r[theme_tokens.iced_projection] The Iced projection SHALL project shared semantic color, emphasis, spacing, border, variant, focus, disabled, warning, danger, and success roles into Iced-owned style values without exposing Iced types from Ratcore.
 
 #### Scenario: Iced theme preview preserves semantics
 

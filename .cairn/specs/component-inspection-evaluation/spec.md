@@ -63,7 +63,7 @@ r[component_inspection.on_demand.scenario]
 
 ### Requirement: Multi-family and maintained-renderer gate
 
-r[component_inspection.family_matrix] Promotion MUST require at least two component families with meaningful common validation/presentation needs and maintained Subwayrat and Meteorite feasibility evidence; experimental Iced evidence MUST remain separate and cannot satisfy the gate.
+r[component_inspection.family_matrix] Promotion MUST require at least two component families with meaningful common validation/presentation needs and maintained Subwayrat and Meteorite feasibility evidence; Iced evidence MUST remain separate and cannot satisfy the gate.
 
 #### Scenario: One inspected component cannot justify a generic contract
 

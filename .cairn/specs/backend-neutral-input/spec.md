@@ -52,7 +52,7 @@ r[backend_neutral_input.widgets.scenario]
 
 ### Requirement: Physical event normalization remains adapter-owned
 
-r[backend_neutral_input.adapters] Crossterm, Ratzilla, DOM/Dioxus, and experimental Iced events MUST be normalized only in their declared adapters, which MUST report unsupported event kind, composition, repeat, modifier, location, or backend capability instead of fabricating logical facts.
+r[backend_neutral_input.adapters] Crossterm, Ratzilla, DOM/Dioxus, and Iced events MUST be normalized only in their declared adapters, which MUST report unsupported event kind, composition, repeat, modifier, location, or backend capability instead of fabricating logical facts.
 
 #### Scenario: Unsupported composition does not become a shortcut
 

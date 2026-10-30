@@ -80,7 +80,7 @@ r[downstream_authority.dependency_boundary] Ratcore and reusable Rats default pa
 
 r[downstream_authority.dependency_boundary.scenario]
 - GIVEN Tile and every optional downstream source are absent
-- WHEN normal Rats metadata, Ratcore, Subwayrat, Meteorite, Iced-pilot, and selected workspace checks run
+- WHEN normal Rats metadata, Ratcore, Subwayrat, Meteorite, Iced, and selected workspace checks run
 - THEN dependency resolution and public APIs MUST remain valid and no generated file, build script, environment lookup, or hidden path MAY require the downstream application.
 
 ### Requirement: Optional downstream compatibility evidence
