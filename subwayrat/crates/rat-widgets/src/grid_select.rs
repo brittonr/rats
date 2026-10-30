@@ -1,6 +1,6 @@
 //! Grid selection dialog with 2D navigation.
 
-use rat_chrome::overlay_frame;
+use rat_chrome::{overlay_frame, terminal_text};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Style};
@@ -256,13 +256,8 @@ impl GridSelect {
             area.width.saturating_sub(2) // Account for swatch + space
         } else {
             area.width
-        } as usize;
-
-        let label = if item.label.len() > available_width {
-            format!("{}…", &item.label[..available_width.saturating_sub(1)])
-        } else {
-            item.label.clone()
         };
+        let label = terminal_text::truncate_to_width_with_ellipsis(&item.label, available_width);
 
         spans.push(Span::styled(label, style));
 
@@ -551,6 +546,34 @@ mod tests {
                 .modifier
                 .contains(ratatui::style::Modifier::BOLD)
         );
+    }
+
+    #[test]
+    fn unicode_grid_labels_fit_and_truncate_at_cell_boundaries() {
+        let narrow = Rect::new(0, 0, 8, 8);
+        let grid = GridSelect::new(GRID_TITLE, vec![GridItem::new("界")], 1);
+        let layout = grid_layout(narrow, &grid);
+        assert_eq!(layout.inner.width, 2);
+
+        let buffer = render_grid_select(&grid, narrow);
+        let selected = &buffer[(layout.inner.x, layout.inner.y)];
+        assert_eq!(selected.symbol(), "界");
+        assert!(selected.modifier.contains(ratatui::style::Modifier::BOLD));
+
+        let with_swatch = Rect::new(0, 0, 11, 8);
+        let grid = GridSelect::new(
+            GRID_TITLE,
+            vec![GridItem::new("界甲").with_color(Color::Red)],
+            1,
+        );
+        let layout = grid_layout(with_swatch, &grid);
+        assert_eq!(layout.inner.width, 5);
+
+        let buffer = render_grid_select(&grid, with_swatch);
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "█");
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].fg, Color::Red);
+        assert_eq!(buffer[(layout.inner.x + 2, layout.inner.y)].symbol(), "界");
+        assert_eq!(buffer[(layout.inner.x + 4, layout.inner.y)].symbol(), "…");
     }
 
     #[test]

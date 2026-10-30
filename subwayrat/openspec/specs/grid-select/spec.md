@@ -84,6 +84,13 @@ the selected cell highlighted, and optional color swatches.
 - **WHEN** an item has `color: Some(Color::Red)`
 - **THEN** a colored `█` block is rendered before the item's label
 
+#### Scenario: Unicode labels at terminal-cell boundaries
+
+- **WHEN** a selected two-cell CJK label fits a two-cell grid cell
+- **THEN** the whole glyph is rendered highlighted without truncation or panic
+- **WHEN** a longer CJK label follows a color swatch with three label cells available
+- **THEN** truncation keeps whole graphemes and a trailing ellipsis within those three cells
+
 ### Requirement: GridItem type
 
 Each grid item SHALL be a `GridItem` struct with a `label: String` and
