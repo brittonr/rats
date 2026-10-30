@@ -68,6 +68,7 @@ impl Editor {
 }
 
 /// Render the editor widget, measuring the prompt indicator in terminal cells.
+/// Subsequent lines display a two-cell indent without altering stored text.
 pub fn render_editor(
     frame: &mut Frame,
     editor: &Editor,
@@ -84,7 +85,7 @@ pub fn render_editor(
             if i == 0 {
                 Line::from(vec![Span::raw(indicator), Span::raw(line.as_str())])
             } else {
-                Line::from(Span::raw(format!("  {}", line)))
+                Line::from(vec![Span::raw("  "), Span::raw(line.as_str())])
             }
         })
         .collect();
@@ -92,7 +93,7 @@ pub fn render_editor(
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(border_color))
-        .title(title.to_string());
+        .title(title);
 
     let paragraph = Paragraph::new(lines)
         .block(block)
@@ -182,6 +183,36 @@ mod tests {
                 "b"
             );
         }
+    }
+
+    #[test]
+    fn multiline_unicode_and_title_keep_their_rendered_cells() {
+        let mut editor = Editor::new();
+        editor.insert_str("one\n中é");
+
+        let mut terminal = Terminal::new(TestBackend::new(14, 5)).unwrap();
+        terminal
+            .draw(|frame| {
+                render_editor(
+                    frame,
+                    &editor,
+                    Rect::new(0, 0, 14, 5),
+                    "> ",
+                    Color::White,
+                    "Notes",
+                );
+            })
+            .unwrap();
+
+        let backend = terminal.backend();
+        assert_eq!(backend.buffer().cell((1, 0)).unwrap().symbol(), "N");
+        assert_eq!(backend.buffer().cell((5, 0)).unwrap().symbol(), "s");
+        assert_eq!(backend.buffer().cell((3, 1)).unwrap().symbol(), "o");
+        assert_eq!(backend.buffer().cell((1, 2)).unwrap().symbol(), " ");
+        assert_eq!(backend.buffer().cell((2, 2)).unwrap().symbol(), " ");
+        assert_eq!(backend.buffer().cell((3, 2)).unwrap().symbol(), "中");
+        assert_eq!(backend.buffer().cell((5, 2)).unwrap().symbol(), "é");
+        assert_eq!(backend.cursor_position(), Position { x: 6, y: 2 });
     }
 
     #[test]
