@@ -118,6 +118,11 @@ impl CaptureState {
     fn selected_template(&self) -> Option<&CaptureTemplate> {
         self.templates.get(self.template_idx)
     }
+
+    fn body_enabled(&self) -> bool {
+        self.selected_template()
+            .is_some_and(|template| template.include_body)
+    }
 }
 
 impl Default for CaptureState {
@@ -169,9 +174,13 @@ pub fn handle_action(state: &mut CaptureState, action: Action) {
                 state.phase = Phase::Closed;
             }
             Action::FocusNext => {
-                state.edit_focus = match state.edit_focus {
-                    EditFocus::Title => EditFocus::Body,
-                    EditFocus::Body => EditFocus::Title,
+                state.edit_focus = if state.body_enabled() {
+                    match state.edit_focus {
+                        EditFocus::Title => EditFocus::Body,
+                        EditFocus::Body => EditFocus::Title,
+                    }
+                } else {
+                    EditFocus::Title
                 };
             }
             Action::TitleChar(c) => {
@@ -180,25 +189,30 @@ pub fn handle_action(state: &mut CaptureState, action: Action) {
             Action::TitleBackspace => {
                 state.title.pop();
             }
-            Action::BodyChar(c) => {
+            Action::BodyChar(c) if state.body_enabled() => {
                 state.body_editor.insert_char(c);
             }
-            Action::BodyBackspace => {
+            Action::BodyBackspace if state.body_enabled() => {
                 state.body_editor.delete_back();
             }
             Action::Confirm if !state.title.trim().is_empty() => {
                 let Some(tmpl) = state.selected_template().cloned() else {
                     return;
                 };
-                let body_text = state.body_editor.content().join("\n");
-                state.result = Some(CaptureResult {
-                    template: tmpl,
-                    title: state.title.clone(),
-                    body: if body_text.trim().is_empty() {
+                let body = if tmpl.include_body {
+                    let body_text = state.body_editor.content().join("\n");
+                    if body_text.trim().is_empty() {
                         None
                     } else {
                         Some(body_text)
-                    },
+                    }
+                } else {
+                    None
+                };
+                state.result = Some(CaptureResult {
+                    template: tmpl,
+                    title: state.title.clone(),
+                    body,
                     timestamp_epoch_secs: 0, // caller sets real timestamp
                 });
                 state.phase = Phase::Closed;
@@ -381,11 +395,7 @@ fn render_editing(buf: &mut Buffer, area: Rect, style: &CaptureStyle, state: &Ca
     ));
     write_line_if_visible(buf, area, TITLE_INPUT_ROW, title_line);
 
-    if !state
-        .selected_template()
-        .map(|template| template.include_body)
-        .unwrap_or(true)
-    {
+    if !state.body_enabled() {
         return;
     }
 
@@ -492,6 +502,62 @@ mod tests {
         assert_eq!(state.phase, Phase::Closed);
         let result = state.take_result().unwrap();
         assert_eq!(result.title, "Hi");
+    }
+
+    #[test]
+    fn title_only_template_never_focuses_or_submits_hidden_body() {
+        let mut template = CaptureTemplate::new(FIRST_TEMPLATE_NAME);
+        template.include_body = false;
+        let mut state = CaptureState::new();
+        state.open(vec![template]);
+        handle_action(&mut state, Action::TitleChar('N'));
+        handle_action(&mut state, Action::FocusNext);
+        handle_action(&mut state, Action::BodyChar('x'));
+        let buffer = render_capture(&mut state, viewport(), CaptureStyle::default());
+        let layout = capture_layout(viewport(), Phase::Editing);
+        assert_eq!(
+            buffer[(layout.inner.x, layout.inner.y + BODY_LABEL_ROW)].symbol(),
+            " "
+        );
+        assert!(
+            buffer[(
+                layout.inner.x + TITLE_INPUT_COLUMN_OFFSET,
+                layout.inner.y + TITLE_INPUT_ROW
+            )]
+                .modifier
+                .contains(Modifier::REVERSED)
+        );
+        handle_action(&mut state, Action::Confirm);
+
+        let result = state.take_result().unwrap();
+        assert_eq!(result.body, None);
+        assert_eq!(state.edit_focus, EditFocus::Title);
+    }
+
+    #[test]
+    fn disabling_body_before_confirmation_discards_hidden_draft() {
+        let mut state = CaptureState::new();
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
+        handle_action(&mut state, Action::TitleChar('N'));
+        handle_action(&mut state, Action::BodyChar('x'));
+        state.templates[0].include_body = false;
+        handle_action(&mut state, Action::Confirm);
+
+        assert_eq!(state.take_result().unwrap().body, None);
+    }
+
+    #[test]
+    fn hidden_body_backspace_preserves_draft_if_body_is_reenabled() {
+        let mut state = CaptureState::new();
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
+        handle_action(&mut state, Action::TitleChar('N'));
+        handle_action(&mut state, Action::BodyChar('x'));
+        state.templates[0].include_body = false;
+        handle_action(&mut state, Action::BodyBackspace);
+        state.templates[0].include_body = true;
+        handle_action(&mut state, Action::Confirm);
+
+        assert_eq!(state.take_result().unwrap().body.as_deref(), Some("x"));
     }
 
     #[test]

@@ -35,11 +35,23 @@ The system SHALL provide a `CaptureOverlay` widget that renders as a centered po
 - **THEN** the state transitions to closed with no result (content is discarded)
 
 ### Requirement: Capture editing phase
-During the editing phase, the overlay SHALL show: the template name as a title bar, a `TextInput` for the item title, and (if `include_body` is true) a `rat-editor::Editor` for the body text. Tab SHALL move focus between title and body. Enter on the title field with a non-empty title and a selected caller-supplied template SHALL confirm the capture. The overlay SHALL NOT fabricate a template when none is selected.
+During the editing phase, the overlay SHALL show: the template name as a title bar, a `TextInput` for the item title, and (if `include_body` is true) a `rat-editor::Editor` for the body text. Tab SHALL move focus between title and body only when the selected template includes a body; otherwise focus remains on the title and body-editing actions have no effect. Enter on the title field with a non-empty title and a selected caller-supplied template SHALL confirm the capture. The overlay SHALL NOT fabricate a template when none is selected or return hidden body text for a title-only template.
 
 #### Scenario: Fill title and body
 - **WHEN** the user types "Meeting notes" in the title and "Discussed Q2 roadmap" in the body and presses Ctrl+Enter
 - **THEN** the capture result contains title="Meeting notes", body="Discussed Q2 roadmap", and the selected template
+
+#### Scenario: Title-only template
+- **WHEN** the selected template has `include_body=false` and the user tabs, sends a body character, and confirms a non-empty title
+- **THEN** the title remains focused, the body is not rendered, and the result has `body=None`
+
+#### Scenario: Body disabled after entering a draft
+- **WHEN** the caller turns `include_body` off after a draft was entered and confirms the capture
+- **THEN** the result has `body=None`
+
+#### Scenario: Hidden body editing does not change a draft
+- **WHEN** the caller turns `include_body` off after a draft was entered, sends body backspace while hidden, then re-enables the body and confirms
+- **THEN** the result contains the original draft
 
 #### Scenario: Empty title rejects confirm
 - **WHEN** the user presses Enter/Ctrl+Enter with an empty title
