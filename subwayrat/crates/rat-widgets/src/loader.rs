@@ -1,4 +1,8 @@
-//! Loading/spinner indicator
+//! Loading/spinner indicator.
+//!
+//! A message's [`Line`] style overrides [`LoaderStyle::message_style`] for
+//! message text, and individual span styles override the line style. The
+//! spinner and separator retain their own styles.
 
 use rat_spinner::{SpinnerSpec, SpinnerState};
 use ratatui::Frame;
@@ -102,7 +106,10 @@ impl<'a> Loader<'a> {
                     spinner_span,
                     Span::styled(style.separator, style.message_style),
                 ];
-                spans.extend(message.spans.clone());
+                spans.extend(message.spans.iter().cloned().map(|mut span| {
+                    span.style = message.style.patch(span.style);
+                    span
+                }));
 
                 let mut line = Line::from(spans);
                 line.style = style.message_style;
@@ -185,6 +192,36 @@ mod tests {
         assert_eq!(spinner.fg, Color::Blue);
         assert_eq!(message.symbol(), "L");
         assert_eq!(message.fg, Color::DarkGray);
+    }
+
+    #[test]
+    fn loader_preserves_line_style_and_span_overrides_without_recoloring_spinner() {
+        let backend = TestBackend::new(12, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut message = Line::from(vec![
+            Span::raw("Base"),
+            Span::styled("!", Style::default().fg(Color::Green)),
+        ]);
+        message.style = Style::default().fg(Color::Red);
+        let loader = Loader::new(message).with_style(LoaderStyle {
+            spinner_style: Style::default().fg(Color::Blue),
+            message_style: Style::default().fg(Color::DarkGray),
+            separator: " ",
+        });
+        let state = SpinnerState::new();
+
+        terminal
+            .draw(|frame| loader.render(frame, Rect::new(0, 0, 12, 1), &state))
+            .unwrap();
+
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer.cell(Position::new(0, 0)).unwrap().fg, Color::Blue);
+        assert_eq!(
+            buffer.cell(Position::new(1, 0)).unwrap().fg,
+            Color::DarkGray
+        );
+        assert_eq!(buffer.cell(Position::new(2, 0)).unwrap().fg, Color::Red);
+        assert_eq!(buffer.cell(Position::new(6, 0)).unwrap().fg, Color::Green);
     }
 
     #[test]
