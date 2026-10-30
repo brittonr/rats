@@ -1112,25 +1112,16 @@ fn move_current_subtree(
     let current_start = candidate.headings[index].line.get();
     let current_end = subtree_end(&candidate.headings, index, candidate.lines.len());
     let sibling_start = candidate.headings[sibling].line.get();
-    let sibling_end = subtree_end(&candidate.headings, sibling, candidate.lines.len());
     if down {
-        let current = candidate.lines[current_start..current_end].to_vec();
-        let next = candidate.lines[sibling_start..sibling_end].to_vec();
-        let new_line = current_start + next.len();
-        candidate
-            .lines
-            .splice(current_start..sibling_end, next.into_iter().chain(current));
+        let sibling_end = subtree_end(&candidate.headings, sibling, candidate.lines.len());
+        let next_len = sibling_end - sibling_start;
+        candidate.lines[current_start..sibling_end].rotate_left(current_end - current_start);
         candidate.cursor = CursorFacts {
-            line: new_line,
+            line: current_start + next_len,
             column: 0,
         };
     } else {
-        let previous = candidate.lines[sibling_start..sibling_end].to_vec();
-        let current = candidate.lines[current_start..current_end].to_vec();
-        candidate.lines.splice(
-            sibling_start..current_end,
-            current.into_iter().chain(previous),
-        );
+        candidate.lines[sibling_start..current_end].rotate_right(current_end - current_start);
         candidate.cursor = CursorFacts {
             line: sibling_start,
             column: 0,
@@ -1802,6 +1793,49 @@ mod tests {
         );
         assert_eq!(moved.headings()[1].title, "A");
         assert_eq!(moved.headings()[1].id, first_id);
+    }
+
+    #[test]
+    fn uneven_subtree_move_round_trip_keeps_content_cursor_and_heading_identity() {
+        let original_text = "* Alpha\nα\n** Child\nnested\n\n* Beta\nβ";
+        let original = model(original_text);
+        let ids: Vec<_> = original
+            .headings()
+            .iter()
+            .map(|heading| heading.id)
+            .collect();
+
+        let moved = accepted(
+            &original,
+            OutlineMessage::MoveSubtreeDown {
+                expected_revision: original.revision(),
+            },
+        );
+        assert_eq!(
+            moved.lines().join("\n"),
+            "* Beta\nβ\n* Alpha\nα\n** Child\nnested\n"
+        );
+        assert_eq!(moved.cursor(), CursorFacts { line: 2, column: 0 });
+        assert_eq!(moved.headings()[0].id, ids[2]);
+        assert_eq!(moved.headings()[1].id, ids[0]);
+        assert_eq!(moved.headings()[2].id, ids[1]);
+
+        let restored = accepted(
+            &moved,
+            OutlineMessage::MoveSubtreeUp {
+                expected_revision: moved.revision(),
+            },
+        );
+        assert_eq!(restored.lines().join("\n"), original_text);
+        assert_eq!(restored.cursor(), CursorFacts::default());
+        assert_eq!(
+            restored
+                .headings()
+                .iter()
+                .map(|heading| heading.id)
+                .collect::<Vec<_>>(),
+            ids
+        );
     }
 
     #[test]

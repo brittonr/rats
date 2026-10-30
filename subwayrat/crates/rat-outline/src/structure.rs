@@ -55,9 +55,10 @@ pub fn demote(
 }
 
 /// Move the subtree at `heading_idx` up (swap with previous sibling).
+/// Rotates the adjacent line slices without copying subtree text.
 /// Returns the new heading line number if moved, or `None`.
 pub fn move_subtree_up(
-    lines: &mut Vec<String>,
+    lines: &mut [String],
     headings: &[HeadingInfo],
     heading_idx: HeadingIndex,
 ) -> Option<OutlineLine> {
@@ -67,28 +68,19 @@ pub fn move_subtree_up(
     // that shares the same parent.
     let prev_sibling_idx = find_prev_sibling(headings, heading_idx)?;
 
-    let prev_range = subtree_range(headings, prev_sibling_idx, total);
+    let previous_start = headings[prev_sibling_idx.get()].line;
     let cur_range = subtree_range(headings, heading_idx, total);
+    let current_len = cur_range.end.get() - cur_range.start.get();
+    lines[previous_start.get()..cur_range.end.get()].rotate_right(current_len);
 
-    // Extract both subtrees, put current before previous
-    let cur_lines: Vec<String> = lines[cur_range.start.get()..cur_range.end.get()].to_vec();
-    let prev_lines: Vec<String> = lines[prev_range.start.get()..prev_range.end.get()].to_vec();
-
-    // Replace the combined range
-    let combined_start = prev_range.start;
-    let combined_end = cur_range.end;
-    let mut replacement = Vec::with_capacity(cur_lines.len() + prev_lines.len());
-    replacement.extend(cur_lines);
-    replacement.extend(prev_lines);
-    lines.splice(combined_start.get()..combined_end.get(), replacement);
-
-    Some(combined_start)
+    Some(previous_start)
 }
 
 /// Move the subtree at `heading_idx` down (swap with next sibling).
+/// Rotates the adjacent line slices without copying subtree text.
 /// Returns the new heading line number if moved, or `None`.
 pub fn move_subtree_down(
-    lines: &mut Vec<String>,
+    lines: &mut [String],
     headings: &[HeadingInfo],
     heading_idx: HeadingIndex,
 ) -> Option<OutlineLine> {
@@ -100,19 +92,12 @@ pub fn move_subtree_down(
     let cur_range = subtree_range(headings, heading_idx, total);
     let next_range = subtree_range(headings, next_sibling_idx, total);
 
-    // Extract both subtrees, put next before current
-    let cur_lines: Vec<String> = lines[cur_range.start.get()..cur_range.end.get()].to_vec();
-    let next_lines: Vec<String> = lines[next_range.start.get()..next_range.end.get()].to_vec();
-
-    let combined_start = cur_range.start;
-    let combined_end = next_range.end;
-    let mut replacement = Vec::with_capacity(cur_lines.len() + next_lines.len());
-    replacement.extend(next_lines.iter().cloned());
-    replacement.extend(cur_lines);
-    lines.splice(combined_start.get()..combined_end.get(), replacement);
+    let current_len = cur_range.end.get() - cur_range.start.get();
+    let next_len = next_range.end.get() - next_range.start.get();
+    lines[cur_range.start.get()..next_range.end.get()].rotate_left(current_len);
 
     Some(OutlineLine::from_zero_based(
-        combined_start.get() + next_lines.len(),
+        cur_range.start.get() + next_len,
     ))
 }
 
@@ -248,5 +233,22 @@ mod tests {
     fn move_subtree_down_last_sibling_noop() {
         let (mut buf, headings) = make("* A\n* B");
         assert!(move_subtree_down(&mut buf, &headings, HeadingIndex::from_zero_based(1)).is_none());
+    }
+
+    #[test]
+    fn uneven_sibling_moves_preserve_nested_and_blank_body_lines() {
+        let original = "* Alpha\nα\n** Child\nnested\n\n* Beta\nβ";
+        let (mut buf, headings) = make(original);
+
+        let moved = move_subtree_down(&mut buf, &headings, HeadingIndex::from_zero_based(0))
+            .expect("next sibling");
+        assert_eq!(moved.get(), 2);
+        assert_eq!(buf.join("\n"), "* Beta\nβ\n* Alpha\nα\n** Child\nnested\n");
+
+        let moved_headings = build_heading_index(&buf, &OrgParser, &[]);
+        let restored = move_subtree_up(&mut buf, &moved_headings, HeadingIndex::from_zero_based(1))
+            .expect("previous sibling");
+        assert_eq!(restored.get(), 0);
+        assert_eq!(buf.join("\n"), original);
     }
 }

@@ -68,6 +68,8 @@ The compatibility shell also returns `Noop` before changing text when demotion w
 
 `project` offers `EligibleAction::Demote` only when every heading in the current subtree can advance one level. It uses the same depth preflight as `OutlineMessage::Demote`, so a level-64 descendant removes that action from the renderer-facing projection before an update would reject it; promotion remains independently eligible.
 
+Sibling moves rotate the adjacent line slices in both the typed candidate and compatibility helpers. This preserves unequal-sized subtrees, nested headings, and blank body lines without cloning the subtree strings again. The exported helpers accept mutable slices; the typed update's accepted-state copy and the compatibility action's buffer reload remain separate ownership boundaries.
+
 A no-op, such as promotion at level 1 or movement without a sibling, is `Ignored`. Invalid or stale input is `Rejected`. An applied change is `Accepted`.
 
 ### Viewport and rendering
