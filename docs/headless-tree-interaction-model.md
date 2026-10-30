@@ -31,7 +31,7 @@ The prior implementations duplicated movement, expansion, traversal, active repa
 4. `FirstChild` expands an eligible branch and activates its first eligible child. Parent and sibling movement use accepted catalog identities.
 5. Expand, collapse, and toggle apply only to the active branch. A leaf operation is a no-op.
 6. If collapse hides the active node, repair selects the nearest visible eligible ancestor. If none exists, repair selects the first eligible visible node.
-7. A valid newer catalog replacement preserves active identity when possible. Otherwise, it uses ancestor-first repair and then the first eligible row.
+7. A valid newer catalog replacement preserves active identity when possible. Otherwise, it uses ancestor-first repair and then the first eligible row. It always emits `CatalogReplaced`, but emits `ExpansionChanged` only when the expanded identity set actually differs; any active repair follows those events.
 8. Duplicate IDs, missing parents, invalid order, cycles, excessive node count, excessive depth, unknown expansion IDs, and stale generations are rejected. Rejection preserves the complete accepted state.
 9. Activation returns `SelectionProposed(TreeNodeId)`. Cancellation returns `Cancelled`. Ratcore does not invoke a callback or authorize an application effect.
 10. Visual rows and semantic nodes come from one projection. Disabled nodes have no focus, select, activate, expand, or collapse action.
@@ -58,7 +58,7 @@ Subwayrat owns logical-key mapping, cursor-to-scroll behavior, terminal geometry
 <!-- r[verify tree_interaction.verification.scenario] -->
 ## Evidence
 
-- Ratcore tests cover valid, empty, duplicate, missing-parent, invalid-order, cyclic, oversized, disabled, stale, replacement, repair, projection, action, semantic, and rejected-state cases.
+- Ratcore tests cover valid, empty, duplicate, missing-parent, invalid-order, cyclic, oversized, disabled, stale, replacement with and without changed expansion facts, repair, projection, action, semantic, and rejected-state cases.
 - `rat-tree` tests prove terminal compatibility and shared reducer delegation.
 - `met-tree` tests prove browser adapter message conversion and malformed-catalog diagnostics.
 - Replay convergence tests compare the production state and projection for accepted, rejected, empty, and replacement paths.

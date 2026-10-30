@@ -686,10 +686,14 @@ fn replace_catalog(
     }
     let ancestors = active_ancestors(&state.catalog, state.active.as_ref());
     let previous = state.active.clone();
+    let expansion_changed = state.expanded != expanded;
     state.catalog = catalog;
     state.expanded = expanded;
     repair_active(state, &ancestors);
-    let mut events = vec![TreeEvent::CatalogReplaced, TreeEvent::ExpansionChanged];
+    let mut events = vec![TreeEvent::CatalogReplaced];
+    if expansion_changed {
+        events.push(TreeEvent::ExpansionChanged);
+    }
     if state.active != previous
         && let Some(active) = &state.active
     {
@@ -1181,6 +1185,35 @@ mod tests {
                 TreeEvent::ActiveChanged("a".into())
             ]
         );
+    }
+
+    #[test]
+    fn catalog_replacement_reports_expansion_only_when_expanded_set_changes() {
+        let mut state = state();
+        let _ = reduce_tree(&mut state, TreeMessage::Expand);
+        let expanded = state.expanded().clone();
+        let unchanged = reduce_tree(
+            &mut state,
+            TreeMessage::ReplaceCatalog {
+                catalog: catalog(2),
+                expanded: expanded.clone(),
+            },
+        );
+        assert_eq!(unchanged.events, vec![TreeEvent::CatalogReplaced]);
+        assert_eq!(state.expanded(), &expanded);
+
+        let changed = reduce_tree(
+            &mut state,
+            TreeMessage::ReplaceCatalog {
+                catalog: catalog(3),
+                expanded: BTreeSet::new(),
+            },
+        );
+        assert_eq!(
+            changed.events,
+            vec![TreeEvent::CatalogReplaced, TreeEvent::ExpansionChanged]
+        );
+        assert!(state.expanded().is_empty());
     }
 
     #[test]
