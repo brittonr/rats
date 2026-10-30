@@ -66,12 +66,16 @@ impl ScrollableListModel {
         self.selected = self.selected.saturating_sub(page_size);
     }
 
-    /// Move down by `page_size` items, stopping at the last item.
+    /// Move down by `page_size` items, stopping at the last item even when
+    /// adding the page size to the selected index would overflow.
     pub fn page_down(&mut self, page_size: usize) {
         if self.items.is_empty() {
             return;
         }
-        self.selected = (self.selected + page_size).min(self.items.len() - 1);
+        self.selected = self
+            .selected
+            .saturating_add(page_size)
+            .min(self.items.len() - 1);
     }
 
     pub fn move_to_top(&mut self) {
@@ -94,8 +98,8 @@ impl ScrollableListModel {
         self.items.get(self.selected).map(|s| s.as_str())
     }
 
-    /// Replace the item list. Clamps selection if out of bounds and resets
-    /// scroll offset if the selected item would no longer be visible.
+    /// Replace the item list, clamping an out-of-bounds selection. An empty
+    /// list resets the scroll offset; rendering adjusts it for a nonempty list.
     pub fn set_items(&mut self, items: Vec<String>) {
         self.items = items;
         if self.items.is_empty() {
@@ -186,7 +190,8 @@ impl ScrollableList {
         self.model.page_up(page_size);
     }
 
-    /// Move down by `page_size` items, stopping at the last item.
+    /// Move down by `page_size` items, stopping at the last item even when
+    /// adding the page size to the selected index would overflow.
     pub fn page_down(&mut self, page_size: usize) {
         self.model.page_down(page_size);
     }
@@ -209,8 +214,8 @@ impl ScrollableList {
         self.model.selected_item()
     }
 
-    /// Replace the item list. Clamps selection if out of bounds and resets
-    /// scroll offset if the selected item would no longer be visible.
+    /// Replace the item list, clamping an out-of-bounds selection. An empty
+    /// list resets the scroll offset; rendering adjusts it for a nonempty list.
     pub fn set_items(&mut self, items: Vec<String>) {
         self.model.set_items(items);
     }
@@ -301,6 +306,8 @@ impl ScrollableList {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
 
     fn items_5() -> Vec<String> {
         (1..=5).map(|i| format!("Item {i}")).collect()
@@ -414,6 +421,24 @@ mod tests {
     }
 
     #[test]
+    fn oversized_page_down_clamps_and_paints_last_item() {
+        let mut list = ScrollableList::new(items_5());
+        list.move_to(2);
+
+        list.page_down(usize::MAX);
+
+        assert_eq!(list.selected_item(), Some("Item 5"));
+        let mut terminal = Terminal::new(TestBackend::new(20, 3)).unwrap();
+        terminal
+            .draw(|frame| list.render(frame, frame.area(), None))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(2, 2)].symbol(), "I");
+        assert_eq!(buffer[(7, 2)].symbol(), "5");
+        assert!(buffer[(2, 2)].modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
     fn page_up_clamps_to_zero() {
         let mut list = ScrollableList::new(items_5());
         list.model.selected = 1;
@@ -481,32 +506,5 @@ mod tests {
 
         assert_eq!(list.highlight_symbol, ">> ");
         assert_eq!(list.border_color, Color::Red);
-    }
-
-    // -- scroll_offset adjustment --
-
-    #[test]
-    fn scroll_offset_adjusts_down() {
-        let mut list = ScrollableList::new(items_5());
-        // Simulate a 3-row visible area: selected=4 should push offset to 2.
-        list.model.selected = 4;
-        list.model.scroll_offset = 0;
-        let visible_height: usize = 3;
-        // Replicate the adjustment logic from render.
-        if list.model.selected >= list.model.scroll_offset + visible_height {
-            list.model.scroll_offset = list.model.selected - visible_height + 1;
-        }
-        assert_eq!(list.model.scroll_offset, 2);
-    }
-
-    #[test]
-    fn scroll_offset_adjusts_up() {
-        let mut list = ScrollableList::new(items_5());
-        list.model.scroll_offset = 3;
-        list.model.selected = 1;
-        if list.model.selected < list.model.scroll_offset {
-            list.model.scroll_offset = list.model.selected;
-        }
-        assert_eq!(list.model.scroll_offset, 1);
     }
 }
