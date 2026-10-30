@@ -26,7 +26,9 @@
 //! # Wrapping policy
 //!
 //! Bounded wrapping preserves explicit newlines, prefers ASCII-space
-//! boundaries, and trims the spaces at those boundaries. An overwide
+//! boundaries after non-space content, and trims the spaces at those
+//! boundaries. Leading indentation is not a soft-wrap boundary: using it
+//! could create an empty row or overflow the next wide grapheme. An overwide
 //! grapheme occupies one output row by itself so wrapping always makes
 //! progress and never drops content. A zero-cell width returns exactly one
 //! bounded row per explicit input line.
@@ -131,7 +133,9 @@ fn wrap_single_line(raw_line: &str, max_width: u16, rows: &mut Vec<String>) {
                 boundary_space = None;
                 continue;
             }
-            if let Some(space_index) = boundary_space {
+            if let Some(space_index) = boundary_space
+                .filter(|&index| row[..index].iter().any(|part| *part != WRAP_BOUNDARY))
+            {
                 // Emit the row before the boundary space; the space is trimmed
                 // and the remainder starts the next row.
                 rows.push(trim_boundary_spaces(&row[..space_index]));
@@ -297,6 +301,20 @@ mod tests {
         );
         assert_eq!(wrap_bounded("a  b", NARROW), vec!["a", "b"]);
         assert_eq!(wrap_bounded("aa  bb", WIDE), vec!["aa", "bb"]);
+    }
+
+    #[test]
+    fn wrapping_leading_spaces_preserves_width_without_empty_rows() {
+        for (text, width, expected) in [
+            (" abc漢", 4, vec![" abc", "漢"]),
+            ("  abc漢", 5, vec!["  abc", "漢"]),
+        ] {
+            let rows = wrap_bounded(text, width);
+            assert_eq!(rows, expected);
+            assert!(rows.iter().all(|row| {
+                !row.is_empty() && UnicodeWidthStr::width(row.as_str()) <= usize::from(width)
+            }));
+        }
     }
 
     #[test]
