@@ -13,6 +13,7 @@ use ratatui::widgets::Wrap;
 ///
 /// Wraps text at the given width, painting each newline-separated line on
 /// its own row (including empty interior lines), with an optional style.
+/// Measured height saturates at the `u16` terminal-geometry limit.
 pub struct InlineText {
     content: String,
     style: Style,
@@ -37,21 +38,18 @@ impl InlineWidget for InlineText {
         if width == 0 || self.content.is_empty() {
             return if self.content.is_empty() { 0 } else { 1 };
         }
-        // Compute wrapped line count.
-        let mut lines = 0u16;
+        let width = usize::from(width);
+        let max_height = usize::from(u16::MAX);
+        let mut lines = 0usize;
         for line in self.content.lines() {
-            if line.is_empty() {
-                lines += 1;
-                continue;
+            let line_width = unicode_width::UnicodeWidthStr::width(line);
+            let additional = line_width.div_ceil(width).max(1);
+            if additional >= max_height - lines {
+                return u16::MAX;
             }
-            let line_width = unicode_width::UnicodeWidthStr::width(line) as u16;
-            lines += (line_width + width - 1) / width; // ceil division
+            lines += additional;
         }
-        // If content ends without a trailing newline and has at least one line.
-        if lines == 0 {
-            lines = 1;
-        }
-        lines
+        u16::try_from(lines.max(1)).expect("height is below u16::MAX")
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
@@ -87,6 +85,17 @@ mod tests {
     fn height_multiline() {
         let text = InlineText::new("line1\nline2\nline3");
         assert_eq!(text.height(80), 3);
+    }
+
+    #[test]
+    fn height_handles_maximum_width_and_saturates_oversized_content() {
+        assert_eq!(InlineText::new("ab").height(u16::MAX), 1);
+
+        let long_line = InlineText::new("a".repeat(usize::from(u16::MAX) + 1));
+        assert_eq!(long_line.height(1), u16::MAX);
+
+        let many_lines = InlineText::new("\n".repeat(usize::from(u16::MAX)) + "x");
+        assert_eq!(many_lines.height(80), u16::MAX);
     }
 
     #[test]
