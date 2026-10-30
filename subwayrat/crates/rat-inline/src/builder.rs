@@ -37,8 +37,8 @@ impl InlineView {
         self
     }
 
-    /// Push a keyed widget node. The key provides stable identity
-    /// across rebuilds for reconciliation.
+    /// Push a keyed widget node. The key preserves state across reorders when
+    /// the widget type is unchanged; changing types starts with fresh state.
     pub fn keyed<W: InlineWidget + 'static>(mut self, key: impl Into<String>, widget: W) -> Self {
         self.nodes.push(BuilderNode {
             key: Some(NodeKey(key.into())),

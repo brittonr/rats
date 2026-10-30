@@ -4,9 +4,9 @@
 //! used by both ratatui (rat-inline) and dioxus (met-inline) backends
 //! for inline scrollback rendering.
 //!
-//! The reconciler matches nodes by key (stable identity across reorders)
-//! then by position + type (fast path for static layouts). Matched nodes
-//! preserve their opaque state blob across rebuilds.
+//! The reconciler matches nodes by key and type (stable identity across
+//! reorders) then by position and type (fast path for static layouts).
+//! Matched nodes preserve their opaque state blob across rebuilds.
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -31,7 +31,7 @@ impl<S: Into<String>> From<S> for NodeKey {
 pub struct ViewNode {
     /// Optional key for stable identity across rebuilds.
     pub key: Option<NodeKey>,
-    /// Type discriminant — used for positional matching when no key is set.
+    /// Type discriminant — prevents transferring state across widget types.
     pub type_tag: std::any::TypeId,
     /// Opaque state preserved across reconciliation. `None` for new nodes.
     pub state: Option<Box<dyn std::any::Any>>,
@@ -91,7 +91,7 @@ pub struct ReconcileResult {
 /// Reconcile a new view tree against an old one.
 ///
 /// Two-pass O(N) algorithm:
-/// 1. Match keyed new nodes against keyed old nodes by key.
+/// 1. Match keyed new nodes against keyed old nodes by key and `type_tag`.
 /// 2. Match remaining unkeyed new nodes by position + `type_tag`.
 ///
 /// Unkeyed nodes that move to another position lose their state; assign keys
@@ -123,6 +123,7 @@ pub fn reconcile(mut old: Vec<ViewNode>, new: Vec<ViewNode>) -> ReconcileResult 
         if let Some(ref key) = new_node.key
             && let Some(&old_idx) = old_by_key.get(key)
             && !old_consumed[old_idx]
+            && old[old_idx].type_tag == new_node.type_tag
         {
             old_consumed[old_idx] = true;
             matched_old.push(Some(old_idx));

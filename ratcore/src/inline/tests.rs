@@ -63,6 +63,29 @@ fn keyed_nodes_preserve_state_on_reorder() {
 }
 
 #[test]
+fn changing_a_keyed_widget_type_discards_only_its_old_state() {
+    let old = vec![
+        node_with_state::<TypeA>(Some("changed"), 42),
+        node_with_state::<TypeA>(Some("stable"), 99),
+    ];
+    let new = vec![
+        node::<TypeA>(Some("stable")),
+        node::<TypeB>(Some("changed")),
+    ];
+
+    let result = reconcile(old, new);
+    let stable = result.nodes[0]
+        .state
+        .as_ref()
+        .expect("same type retains state");
+    assert_eq!(*stable.downcast_ref::<u64>().unwrap(), 99);
+    assert!(
+        result.nodes[1].state.is_none(),
+        "new widget type must not inherit old state"
+    );
+}
+
+#[test]
 fn keyed_node_removed() {
     let old = vec![
         node_with_state::<TypeA>(Some("a"), 1),

@@ -43,6 +43,7 @@ Decision: **keep `rat-inline` specialized for now, with documented divergence fr
 
 | Inline concern | Current evidence | Native `Viewport::Inline` decision |
 | --- | --- | --- |
+| keyed widget reconciliation | Ratcore retains opaque state across keyed reorders only when the widget type also matches; type changes discard old state | Preserve type-safe state ownership if a native viewport replaces the current reconciler. |
 | scrollback growth | `rat-inline` tests cover commit callbacks when content overflows | Preserve current semantics before wrapping native inline viewport. |
 | frame diffing | `identical_frames_produce_empty_diff` proves deterministic no-op diffs | Native viewport does not replace the existing diff contract. |
 | resize / width changes | rat-inline owns width-sensitive rendering and markdown/text output | Keep specialized until width-change behavior is compared against native viewport output. |
