@@ -155,7 +155,9 @@ pub fn handle_action(state: &mut CaptureState, action: Action) {
                 state.template_idx = state.template_idx.saturating_sub(1);
             }
             Action::ConfirmTemplate | Action::Confirm => {
-                state.phase = Phase::Editing;
+                if state.selected_template().is_some() {
+                    state.phase = Phase::Editing;
+                }
             }
             Action::Cancel => {
                 state.phase = Phase::Closed;
@@ -184,25 +186,22 @@ pub fn handle_action(state: &mut CaptureState, action: Action) {
             Action::BodyBackspace => {
                 state.body_editor.delete_back();
             }
-            Action::Confirm => {
-                if !state.title.trim().is_empty() {
-                    let tmpl = state
-                        .selected_template()
-                        .cloned()
-                        .unwrap_or_else(|| CaptureTemplate::new(""));
-                    let body_text = state.body_editor.content().join("\n");
-                    state.result = Some(CaptureResult {
-                        template: tmpl,
-                        title: state.title.clone(),
-                        body: if body_text.trim().is_empty() {
-                            None
-                        } else {
-                            Some(body_text)
-                        },
-                        timestamp_epoch_secs: 0, // caller sets real timestamp
-                    });
-                    state.phase = Phase::Closed;
-                }
+            Action::Confirm if !state.title.trim().is_empty() => {
+                let Some(tmpl) = state.selected_template().cloned() else {
+                    return;
+                };
+                let body_text = state.body_editor.content().join("\n");
+                state.result = Some(CaptureResult {
+                    template: tmpl,
+                    title: state.title.clone(),
+                    body: if body_text.trim().is_empty() {
+                        None
+                    } else {
+                        Some(body_text)
+                    },
+                    timestamp_epoch_secs: 0, // caller sets real timestamp
+                });
+                state.phase = Phase::Closed;
             }
             _ => {}
         },
@@ -502,6 +501,30 @@ mod tests {
         handle_action(&mut state, Action::Confirm);
         assert_eq!(state.phase, Phase::Editing); // still open
         assert!(state.take_result().is_none());
+    }
+
+    #[test]
+    fn empty_template_catalog_cannot_confirm_a_capture() {
+        let mut state = CaptureState::new();
+        state.open(Vec::new());
+        handle_action(&mut state, Action::ConfirmTemplate);
+        handle_action(&mut state, Action::TitleChar('X'));
+        handle_action(&mut state, Action::Confirm);
+
+        assert!(state.take_result().is_none());
+        assert_eq!(state.phase, Phase::TemplateSelect);
+    }
+
+    #[test]
+    fn removed_selected_template_cannot_be_submitted() {
+        let mut state = CaptureState::new();
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
+        state.templates.clear();
+        handle_action(&mut state, Action::TitleChar('X'));
+        handle_action(&mut state, Action::Confirm);
+
+        assert!(state.take_result().is_none());
+        assert_eq!(state.phase, Phase::Editing);
     }
 
     #[test]

@@ -22,6 +22,10 @@ The system SHALL provide a `CaptureOverlay` widget that renders as a centered po
 - **WHEN** `state.open(templates)` is called with exactly 1 template
 - **THEN** the state skips template-select and goes directly to editing phase
 
+#### Scenario: Empty template list cannot be confirmed
+- **WHEN** `state.open(templates)` is called with no templates and the user confirms template selection
+- **THEN** the state remains in template-select phase and returns no result
+
 #### Scenario: Cancel during template selection
 - **WHEN** Escape is pressed during template-select phase
 - **THEN** the state transitions to closed with no result
@@ -31,7 +35,7 @@ The system SHALL provide a `CaptureOverlay` widget that renders as a centered po
 - **THEN** the state transitions to closed with no result (content is discarded)
 
 ### Requirement: Capture editing phase
-During the editing phase, the overlay SHALL show: the template name as a title bar, a `TextInput` for the item title, and (if `include_body` is true) a `rat-editor::Editor` for the body text. Tab SHALL move focus between title and body. Enter on the title field with a non-empty title SHALL confirm the capture.
+During the editing phase, the overlay SHALL show: the template name as a title bar, a `TextInput` for the item title, and (if `include_body` is true) a `rat-editor::Editor` for the body text. Tab SHALL move focus between title and body. Enter on the title field with a non-empty title and a selected caller-supplied template SHALL confirm the capture. The overlay SHALL NOT fabricate a template when none is selected.
 
 #### Scenario: Fill title and body
 - **WHEN** the user types "Meeting notes" in the title and "Discussed Q2 roadmap" in the body and presses Ctrl+Enter
@@ -40,6 +44,10 @@ During the editing phase, the overlay SHALL show: the template name as a title b
 #### Scenario: Empty title rejects confirm
 - **WHEN** the user presses Enter/Ctrl+Enter with an empty title
 - **THEN** the capture is not confirmed and the title input shows an error indicator
+
+#### Scenario: Selected template removed before confirmation
+- **WHEN** the caller removes the selected template while editing and the user confirms a non-empty title
+- **THEN** the overlay remains in editing phase and returns no result
 
 ### Requirement: CaptureResult type
 The system SHALL define a `CaptureResult` struct containing: `template` (CaptureTemplate used), `title` (String), `body` (Option<String>), `timestamp` (the time of capture). The caller uses this to actually write to a file — the widget does not do I/O.
