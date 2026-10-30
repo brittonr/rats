@@ -11,6 +11,8 @@ use ratatui::layout::Rect;
 use ratcore::inline::{self, NodeKey, ViewTree};
 use std::io::Write;
 
+type CommitCallback = Box<dyn FnMut(&NodeKey)>;
+
 /// Inline renderer that writes styled content into terminal scrollback.
 pub struct InlineRenderer {
     /// Current frame buffer.
@@ -26,7 +28,7 @@ pub struct InlineRenderer {
     /// The widgets corresponding to each node in the tree.
     widgets: Vec<Box<dyn InlineWidget>>,
     /// Callback fired when nodes scroll off the viewport.
-    on_commit: Option<Box<dyn FnMut(&NodeKey)>>,
+    on_commit: Option<CommitCallback>,
 }
 
 impl InlineRenderer {
@@ -66,13 +68,14 @@ impl InlineRenderer {
 
     /// Check for terminal width changes and update if needed.
     pub fn update_width(&mut self) {
-        if let Ok((w, _)) = crossterm::terminal::size() {
-            if w != self.width && w > 0 {
-                self.width = w;
-                // Force full re-render by resetting previous buffer.
-                self.previous = Buffer::empty(Rect::new(0, 0, self.width, 0));
-                self.claimed_rows = 0;
-            }
+        if let Ok((w, _)) = crossterm::terminal::size()
+            && w != self.width
+            && w > 0
+        {
+            self.width = w;
+            // Force full re-render by resetting previous buffer.
+            self.previous = Buffer::empty(Rect::new(0, 0, self.width, 0));
+            self.claimed_rows = 0;
         }
     }
 

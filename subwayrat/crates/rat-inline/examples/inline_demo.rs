@@ -36,7 +36,7 @@ fn main() -> io::Result<()> {
     }
 
     // Reset style at end.
-    write!(stdout, "\x1b[0m\n")?;
+    writeln!(stdout, "\x1b[0m")?;
     stdout.flush()?;
     Ok(())
 }

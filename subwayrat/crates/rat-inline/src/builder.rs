@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn build_each() {
-        let items = vec!["a", "b", "c"];
+        let items = ["a", "b", "c"];
         let (tree, _) = InlineView::new()
             .each(items.iter().enumerate(), |v, (i, item)| {
                 v.keyed(format!("item-{i}"), InlineText::new(*item))
