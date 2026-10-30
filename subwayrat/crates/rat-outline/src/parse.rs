@@ -40,17 +40,7 @@ pub struct OrgParser;
 
 impl HeadingParser for OrgParser {
     fn parse_line(&self, line: &str) -> Option<ParsedHeading> {
-        // Count leading stars
-        let star_count = line.bytes().take_while(|&b| b == b'*').count();
-        if star_count == 0 {
-            return None;
-        }
-        // Must be followed by a space
-        if line.as_bytes().get(star_count) != Some(&b' ') {
-            return None;
-        }
-        let rest = &line[star_count + 1..];
-        parse_heading_content(star_count, rest)
+        parse_builtin_line(HeadingSyntax::Org, line, &[])
     }
 }
 
@@ -63,24 +53,13 @@ pub struct MarkdownParser;
 
 impl HeadingParser for MarkdownParser {
     fn parse_line(&self, line: &str) -> Option<ParsedHeading> {
-        let hash_count = line.bytes().take_while(|&b| b == b'#').count();
-        if hash_count == 0 {
-            return None;
-        }
-        if line.as_bytes().get(hash_count) != Some(&b' ') {
-            return None;
-        }
-        let rest = &line[hash_count + 1..];
-        // Markdown headings don't have TODO/priority/tags natively, but we
-        // still attempt to parse them for interop.
-        parse_heading_content(hash_count, rest)
+        parse_builtin_line(HeadingSyntax::Markdown, line, &[])
     }
 }
 
 // ── Shared content parser ───────────────────────────────────────────────────
 
-/// Default TODO keywords recognized when parsing headings. Callers can pass a
-/// custom list through `OutlineState`.
+/// Default TODO keywords recognized even when a caller supplies a cycle policy.
 pub const DEFAULT_TODO_KEYWORDS: &[&str] = &[
     "TODO",
     "IN_PROGRESS",
@@ -92,12 +71,33 @@ pub const DEFAULT_TODO_KEYWORDS: &[&str] = &[
     "HOLD",
 ];
 
+/// Parse a built-in heading using configured TODO keywords and the defaults.
+pub(crate) fn parse_builtin_line(
+    syntax: HeadingSyntax,
+    line: &str,
+    todo_keywords: &[String],
+) -> Option<ParsedHeading> {
+    let marker = match syntax {
+        HeadingSyntax::Org => b'*',
+        HeadingSyntax::Markdown => b'#',
+    };
+    let level = line.bytes().take_while(|&byte| byte == marker).count();
+    if level == 0 || line.as_bytes().get(level) != Some(&b' ') {
+        return None;
+    }
+    parse_heading_content(level, &line[level + 1..], todo_keywords)
+}
+
 /// Parse the content after the heading marker (stars/hashes + space).
-fn parse_heading_content(level: usize, content: &str) -> Option<ParsedHeading> {
+fn parse_heading_content(
+    level: usize,
+    content: &str,
+    todo_keywords: &[String],
+) -> Option<ParsedHeading> {
     let mut rest = content;
 
     // Try to extract TODO keyword (first word if it matches known keywords)
-    let todo = extract_todo(&mut rest);
+    let todo = extract_todo(&mut rest, todo_keywords);
 
     // Try to extract priority cookie [#A]
     let priority = extract_priority(&mut rest);
@@ -116,9 +116,16 @@ fn parse_heading_content(level: usize, content: &str) -> Option<ParsedHeading> {
     })
 }
 
-fn extract_todo(rest: &mut &str) -> Option<String> {
+fn extract_todo(rest: &mut &str, todo_keywords: &[String]) -> Option<String> {
     let trimmed = rest.trim_start();
-    for &kw in DEFAULT_TODO_KEYWORDS {
+    for kw in todo_keywords
+        .iter()
+        .map(String::as_str)
+        .chain(DEFAULT_TODO_KEYWORDS.iter().copied())
+    {
+        if kw.is_empty() {
+            continue;
+        }
         if let Some(after) = trimmed.strip_prefix(kw) {
             // Keyword must be followed by space, end-of-string, or [#
             if after.is_empty() || after.starts_with(' ') || after.starts_with(" [#") {

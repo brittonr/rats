@@ -5,7 +5,7 @@ use rat_editor::Editor;
 use crate::index::{
     HeadingIndex, HeadingInfo, OutlineLine, build_heading_index, heading_at_or_before,
 };
-use crate::parse::{HeadingParser, HeadingSyntax, MarkdownParser, OrgParser};
+use crate::parse::{HeadingParser, HeadingSyntax, ParsedHeading, parse_builtin_line};
 
 /// Top-level state for the outline editor.
 pub struct OutlineState {
@@ -17,7 +17,7 @@ pub struct OutlineState {
     syntax: HeadingSyntax,
     /// Custom parser (overrides syntax if set).
     custom_parser: Option<Box<dyn HeadingParser>>,
-    /// Ordered list of TODO keywords for cycling.
+    /// Ordered list of TODO keywords for cycling and built-in heading parsing.
     pub todo_keywords: Vec<String>,
     /// Compatibility renderer scroll input (in visible lines).
     ///
@@ -53,9 +53,13 @@ impl OutlineState {
         s
     }
 
-    /// Set the TODO keyword cycle list.
+    /// Set the TODO keyword cycle list and reparse existing headings.
     pub fn set_todo_keywords(&mut self, keywords: Vec<String>) {
+        if self.todo_keywords == keywords {
+            return;
+        }
         self.todo_keywords = keywords;
+        self.rebuild_index();
     }
 
     /// Load text into the editor and rebuild the heading index.
@@ -70,16 +74,9 @@ impl OutlineState {
         self.rebuild_index();
     }
 
-    /// Get a reference to the parser in use.
+    /// Get a reference to the parser in use, including configured TODO keywords.
     pub fn parser(&self) -> &dyn HeadingParser {
-        if let Some(ref p) = self.custom_parser {
-            p.as_ref()
-        } else {
-            match self.syntax {
-                HeadingSyntax::Org => &OrgParser,
-                HeadingSyntax::Markdown => &MarkdownParser,
-            }
-        }
+        self
     }
 
     /// Rebuild the heading index from the current buffer content.
@@ -87,18 +84,7 @@ impl OutlineState {
     /// This compatibility boundary uses ordinary scoped borrows. It never
     /// stores or dereferences a raw parser pointer.
     pub fn rebuild_index(&mut self) {
-        let next = if let Some(parser) = self.custom_parser.as_deref() {
-            build_heading_index(self.editor.content(), parser, &self.headings)
-        } else {
-            match self.syntax {
-                HeadingSyntax::Org => {
-                    build_heading_index(self.editor.content(), &OrgParser, &self.headings)
-                }
-                HeadingSyntax::Markdown => {
-                    build_heading_index(self.editor.content(), &MarkdownParser, &self.headings)
-                }
-            }
-        };
+        let next = build_heading_index(self.editor.content(), self.parser(), &self.headings);
         self.headings = next;
     }
 
@@ -135,6 +121,16 @@ impl OutlineState {
     /// Get the heading syntax in use.
     pub fn syntax(&self) -> HeadingSyntax {
         self.syntax
+    }
+}
+
+impl HeadingParser for OutlineState {
+    fn parse_line(&self, line: &str) -> Option<ParsedHeading> {
+        if let Some(parser) = self.custom_parser.as_deref() {
+            parser.parse_line(line)
+        } else {
+            parse_builtin_line(self.syntax, line, &self.todo_keywords)
+        }
     }
 }
 
@@ -187,6 +183,49 @@ mod tests {
         assert_eq!(state.headings.len(), 2);
         assert_eq!(state.headings[0].level.get(), 1);
         assert_eq!(state.headings[1].level.get(), 2);
+    }
+
+    #[test]
+    fn custom_todo_keywords_remain_headings_across_compatibility_cycles() {
+        use crate::action::{Action, ActionResult, handle_action};
+
+        for (syntax, marker) in [(HeadingSyntax::Org, "*"), (HeadingSyntax::Markdown, "#")] {
+            let mut state = OutlineState::with_syntax(syntax);
+            state.load_text(&format!("{marker} Task"));
+            state.set_todo_keywords(vec!["NEXT".into(), "DONE".into()]);
+
+            for (line, todo) in [
+                (format!("{marker} NEXT Task"), Some("NEXT")),
+                (format!("{marker} DONE Task"), Some("DONE")),
+                (format!("{marker} Task"), None),
+            ] {
+                assert_eq!(
+                    handle_action(&mut state, Action::CycleTodo),
+                    ActionResult::Handled
+                );
+                assert_eq!(state.lines()[0], line);
+                assert_eq!(state.headings[0].todo.as_deref(), todo);
+                assert_eq!(state.headings[0].title, "Task");
+            }
+
+            state.load_text(&format!("{marker} WAIT Task"));
+            assert_eq!(state.headings[0].todo.as_deref(), Some("WAIT"));
+            let mut existing = OutlineState::with_syntax(syntax);
+            existing.load_text(&format!("{marker} NEXT Task"));
+            assert_eq!(existing.headings[0].todo.as_deref(), None);
+            existing.set_todo_keywords(vec!["NEXT".into(), "DONE".into()]);
+            assert_eq!(existing.headings[0].todo.as_deref(), Some("NEXT"));
+            assert_eq!(existing.headings[0].title, "Task");
+            assert_eq!(
+                existing
+                    .parser()
+                    .parse_line(&existing.lines()[0])
+                    .unwrap()
+                    .todo
+                    .as_deref(),
+                Some("NEXT")
+            );
+        }
     }
 
     #[test]

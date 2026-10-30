@@ -6,7 +6,9 @@
 //! scoped caller capability whose identity must match the stored parser facts.
 
 use crate::index::{FoldState, HeadingLevel, OutlineLine};
-use crate::parse::{HeadingParser, HeadingSyntax, MarkdownParser, OrgParser, ParsedHeading};
+use crate::parse::{
+    HeadingParser, HeadingSyntax, MarkdownParser, OrgParser, ParsedHeading, parse_builtin_line,
+};
 
 /// Maximum accepted line count.
 pub const MAX_OUTLINE_LINES: usize = 100_000;
@@ -23,7 +25,7 @@ pub const MAX_TODO_KEYWORD_BYTES: usize = 64;
 /// Maximum visible-row fact accepted from a renderer.
 pub const MAX_VISIBLE_ROWS: usize = 1_000_000;
 
-/// Revision of accepted content and parser facts.
+/// Revision of accepted content, parser, and built-in TODO policy facts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ContentRevision(u64);
 
@@ -166,13 +168,21 @@ impl OutlineModel {
         validate_lines(&lines)?;
         let lines = normalize_lines(lines);
         let mut next_heading_id = 1;
-        let headings = build_index(&lines, &parser, custom, &[], &mut next_heading_id)?;
+        let todo_keywords = vec!["TODO".into(), "IN_PROGRESS".into(), "DONE".into()];
+        let headings = build_index(
+            &lines,
+            &parser,
+            custom,
+            &todo_keywords,
+            &[],
+            &mut next_heading_id,
+        )?;
         Ok(Self {
             revision: ContentRevision::default(),
             lines,
             cursor: CursorFacts::default(),
             headings,
-            todo_keywords: vec!["TODO".into(), "IN_PROGRESS".into(), "DONE".into()],
+            todo_keywords,
             parser,
             next_heading_id,
         })
@@ -326,7 +336,8 @@ pub enum OutlineMessage {
         /// Candidate parser strategy.
         parser: ParserStrategy,
     },
-    /// Replace the bounded TODO cycle policy.
+    /// Replace the bounded TODO cycle policy; built-in parsers reindex and
+    /// advance the accepted revision.
     SetTodoKeywords(Vec<String>),
     /// Validate logical viewport facts. The renderer still owns them.
     ViewportChanged(ViewportFacts),
@@ -531,7 +542,11 @@ pub fn update(
             }
             let mut candidate = model.clone();
             candidate.todo_keywords = keywords;
-            OutlineTransition::accepted(candidate, vec![OutlineInvalidation::Projection])
+            if matches!(model.parser, ParserStrategy::Custom(_)) {
+                OutlineTransition::accepted(candidate, vec![OutlineInvalidation::Projection])
+            } else {
+                finish_content_update(model, candidate, None)
+            }
         }
         OutlineMessage::ViewportChanged(viewport) => {
             if viewport.visible_rows > MAX_VISIBLE_ROWS {
@@ -589,6 +604,7 @@ fn finish_content_update(
         &candidate.lines,
         &candidate.parser,
         custom,
+        &candidate.todo_keywords,
         &previous.headings,
         &mut candidate.next_heading_id,
     ) {
@@ -671,13 +687,21 @@ fn build_index(
     lines: &[String],
     strategy: &ParserStrategy,
     custom: Option<CustomParserCapability<'_>>,
+    todo_keywords: &[String],
     previous: &[HeadingFact],
     next_heading_id: &mut u64,
 ) -> Result<Vec<HeadingFact>, OutlineDiagnostic> {
     let parser = parser_for(strategy, custom.as_ref())?;
     let mut parsed = Vec::new();
     for (line_number, line) in lines.iter().enumerate() {
-        if let Some(heading) = parser.parse_line(line) {
+        let heading = match strategy {
+            ParserStrategy::Org => parse_builtin_line(HeadingSyntax::Org, line, todo_keywords),
+            ParserStrategy::Markdown => {
+                parse_builtin_line(HeadingSyntax::Markdown, line, todo_keywords)
+            }
+            ParserStrategy::Custom(_) => parser.parse_line(line),
+        };
+        if let Some(heading) = heading {
             if heading.level == 0 || heading.level > MAX_HEADING_LEVEL {
                 return Err(OutlineDiagnostic::MalformedParserOutput);
             }
@@ -1491,6 +1515,43 @@ mod tests {
             },
         );
         assert_eq!(moved.lines()[2], "* IN_PROGRESS Child");
+    }
+
+    #[test]
+    fn custom_todo_keywords_reindex_and_cycle_without_duplicate_prefixes() {
+        for (parser, marker) in [(ParserStrategy::Org, "*"), (ParserStrategy::Markdown, "#")] {
+            let original =
+                OutlineModel::try_new(vec![format!("{marker} Task")], parser.clone(), None)
+                    .unwrap();
+            let policy = vec!["NEXT".into(), "DONE".into()];
+            let mut current = accepted(&original, OutlineMessage::SetTodoKeywords(policy.clone()));
+            for (line, todo) in [
+                (format!("{marker} NEXT Task"), Some("NEXT")),
+                (format!("{marker} DONE Task"), Some("DONE")),
+                (format!("{marker} Task"), None),
+            ] {
+                current = accepted(
+                    &current,
+                    OutlineMessage::CycleTodo {
+                        expected_revision: current.revision(),
+                    },
+                );
+                assert_eq!(current.lines()[0], line);
+                assert_eq!(current.headings()[0].todo.as_deref(), todo);
+                assert_eq!(current.headings()[0].title, "Task");
+            }
+
+            let existing =
+                OutlineModel::try_new(vec![format!("{marker} NEXT Task")], parser.clone(), None)
+                    .unwrap();
+            let reparsed = accepted(&existing, OutlineMessage::SetTodoKeywords(policy));
+            assert_eq!(reparsed.headings()[0].todo.as_deref(), Some("NEXT"));
+            assert_eq!(reparsed.headings()[0].title, "Task");
+            assert_eq!(reparsed.revision(), ContentRevision::new(1));
+            let fallback =
+                OutlineModel::try_new(vec![format!("{marker} WAIT Task")], parser, None).unwrap();
+            assert_eq!(fallback.headings()[0].todo.as_deref(), Some("WAIT"));
+        }
     }
 
     #[test]

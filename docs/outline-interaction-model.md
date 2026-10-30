@@ -23,7 +23,7 @@
 
 ### Revisions and atomic index updates
 
-`ContentRevision` identifies accepted content and parser facts. A stale message is rejected.
+`ContentRevision` identifies accepted content, parser, and built-in TODO policy facts. A stale message is rejected.
 
 An accepted content or parser change follows this sequence:
 
@@ -51,6 +51,12 @@ Org and Markdown parsing use explicit `ParserStrategy` values.
 A custom strategy stores only `ParserIdentity { key, revision }`. The caller supplies a scoped `CustomParserCapability` to creation or update. Identity facts must match exactly. The model does not store a callback or a raw pointer.
 
 A missing capability, identity mismatch, zero level, excessive level, excessive heading count, or parser failure rejects the complete candidate.
+
+### TODO policy and parsed headings
+
+Built-in Org and Markdown parsers recognize the configured TODO cycle keywords as well as the default keywords. A default keyword such as `WAIT` remains a parsed TODO even if it is not in the current cycle; cycling it replaces it with the first configured keyword.
+
+`SetTodoKeywords` reparses existing built-in headings before committing the new policy and advances `ContentRevision`, so a following content edit must use the new revision. The compatibility `OutlineState::set_todo_keywords` also rebuilds immediately, and `parser()` reflects the configured keywords. Custom parsers own their own heading facts: changing their TODO cycle does not reparse headings or advance the content revision.
 
 ### Structural edits
 
