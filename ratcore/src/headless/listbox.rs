@@ -413,9 +413,17 @@ fn open(state: &mut ListboxState) -> ListboxTransition {
     if state.is_open {
         return ignored();
     }
-    state.is_open = true;
+    let mut events = Vec::new();
+    open_if_closed(state, &mut events);
     repair_active(state);
-    accepted(vec![], vec![ListboxEvent::Opened])
+    accepted(vec![], events)
+}
+
+fn open_if_closed(state: &mut ListboxState, events: &mut Vec<ListboxEvent>) {
+    if !state.is_open {
+        state.is_open = true;
+        events.push(ListboxEvent::Opened);
+    }
 }
 
 fn close(state: &mut ListboxState, cancelled: bool) -> ListboxTransition {
@@ -454,10 +462,11 @@ fn replace_query(state: &mut ListboxState, query: String) -> ListboxTransition {
         return ignored();
     }
     state.query = query;
-    state.is_open = true;
+    let mut events = Vec::new();
+    open_if_closed(state, &mut events);
     let previous = state.active.take();
     repair_active(state);
-    let mut events = vec![ListboxEvent::QueryChanged];
+    events.push(ListboxEvent::QueryChanged);
     if state.active != previous
         && let Some(active) = &state.active
     {
@@ -501,12 +510,18 @@ fn move_active(state: &mut ListboxState, target: MoveTarget) -> ListboxTransitio
         },
     };
     let next = ids[index].clone();
-    state.is_open = true;
+    let mut events = Vec::new();
+    open_if_closed(state, &mut events);
     if state.active.as_ref() == Some(&next) {
-        ignored()
+        if events.is_empty() {
+            ignored()
+        } else {
+            accepted(vec![], events)
+        }
     } else {
         state.active = Some(next.clone());
-        accepted(vec![], vec![ListboxEvent::ActiveChanged(next)])
+        events.push(ListboxEvent::ActiveChanged(next));
+        accepted(vec![], events)
     }
 }
 
@@ -514,12 +529,18 @@ fn focus(state: &mut ListboxState, id: ListboxOptionId) -> ListboxTransition {
     if !eligible_filtered_ids(state).contains(&id) {
         return rejected(ListboxDiagnosticCode::IneligibleTarget, id.as_str());
     }
-    state.is_open = true;
+    let mut events = Vec::new();
+    open_if_closed(state, &mut events);
     if state.active.as_ref() == Some(&id) {
-        ignored()
+        if events.is_empty() {
+            ignored()
+        } else {
+            accepted(vec![], events)
+        }
     } else {
         state.active = Some(id.clone());
-        accepted(vec![], vec![ListboxEvent::ActiveChanged(id)])
+        events.push(ListboxEvent::ActiveChanged(id));
+        accepted(vec![], events)
     }
 }
 
@@ -902,12 +923,53 @@ mod tests {
     #[test]
     fn traversal_skips_disabled_and_wraps() {
         let mut state = state();
-        let transition = reduce_listbox(&mut state, ListboxMessage::Previous);
+        let _ = reduce_listbox(&mut state, ListboxMessage::Previous);
         assert_eq!(state.active(), Some(&ListboxOptionId::new("c")));
+    }
+
+    #[test]
+    fn implicit_popup_open_is_accepted_and_precedes_navigation_focus_or_query_events() {
+        let mut navigation = state();
+        let initial_generation = navigation.generation();
+        let still_first = reduce_listbox(&mut navigation, ListboxMessage::First);
+        assert_eq!(still_first.kind, ListboxTransitionKind::Accepted);
+        assert_eq!(still_first.events, [ListboxEvent::Opened]);
+        assert!(navigation.is_open());
+        assert_eq!(navigation.generation(), initial_generation + 1);
+
+        let mut focus = state();
+        let focused = reduce_listbox(&mut focus, ListboxMessage::FocusOption("a".into()));
+        assert_eq!(focused.kind, ListboxTransitionKind::Accepted);
+        assert_eq!(focused.events, [ListboxEvent::Opened]);
+        let generation = focus.generation();
+        let repeated = reduce_listbox(&mut focus, ListboxMessage::FocusOption("a".into()));
+        assert_eq!(repeated.kind, ListboxTransitionKind::Ignored);
+        assert_eq!(focus.generation(), generation);
+
+        let mut moved = state();
+        let previous = reduce_listbox(&mut moved, ListboxMessage::Previous);
+        assert_eq!(previous.kind, ListboxTransitionKind::Accepted);
         assert_eq!(
-            transition.events,
-            vec![ListboxEvent::ActiveChanged("c".into())]
+            previous.events,
+            [
+                ListboxEvent::Opened,
+                ListboxEvent::ActiveChanged("c".into())
+            ]
         );
+
+        let mut queried = state();
+        let changed = reduce_listbox(&mut queried, ListboxMessage::ReplaceQuery("gam".into()));
+        assert_eq!(changed.kind, ListboxTransitionKind::Accepted);
+        assert_eq!(
+            changed.events,
+            [
+                ListboxEvent::Opened,
+                ListboxEvent::QueryChanged,
+                ListboxEvent::ActiveChanged("c".into()),
+            ]
+        );
+        assert!(queried.is_open());
+        assert_eq!(queried.generation(), initial_generation + 1);
     }
 
     #[test]
