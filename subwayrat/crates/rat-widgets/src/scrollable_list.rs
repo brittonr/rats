@@ -2,7 +2,8 @@
 //!
 //! Unlike [`SelectList`](crate::SelectList) (which renders as a centered popup), this widget
 //! renders within its given [`Rect`] — suitable for main content panels like track lists,
-//! queues, and search results.
+//! queues, and search results. Its scroll offset tracks Ratatui's resolved
+//! viewport after rendering, including multi-line item adjustments.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -16,6 +17,7 @@ use crate::theme::WidgetTheme;
 pub struct ScrollableListModel {
     pub items: Vec<String>,
     pub selected: usize,
+    /// Ratatui's resolved item offset after the last render.
     pub scroll_offset: usize,
 }
 
@@ -234,8 +236,8 @@ impl ScrollableList {
     ///
     /// If `block` is `Some`, the block is drawn around the list and the
     /// visible height is reduced by the border rows. The selected item is
-    /// kept visible by adjusting the internal scroll offset before each
-    /// render.
+    /// kept visible by adjusting the offset before rendering and retaining
+    /// Ratatui's final offset afterward.
     pub fn render(&mut self, frame: &mut Frame, area: Rect, block: Option<Block>) {
         let inner = match &block {
             Some(b) => b.inner(area),
@@ -273,6 +275,7 @@ impl ScrollableList {
             .with_offset(self.model.scroll_offset);
 
         frame.render_stateful_widget(widget, area, &mut state);
+        self.model.scroll_offset = state.offset();
     }
 
     /// Build a `ScrollableList` styled from a [`WidgetTheme`].
@@ -436,6 +439,32 @@ mod tests {
         assert_eq!(buffer[(2, 2)].symbol(), "I");
         assert_eq!(buffer[(7, 2)].symbol(), "5");
         assert!(buffer[(2, 2)].modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
+    fn multiline_item_scroll_offset_matches_painted_selected_row() {
+        let mut list = ScrollableList::new(vec![
+            "Line 0\nLine 1".into(),
+            "Chosen".into(),
+            "After".into(),
+        ]);
+        list.move_to(1);
+        let mut terminal = Terminal::new(TestBackend::new(20, 2)).unwrap();
+
+        terminal
+            .draw(|frame| list.render(frame, frame.area(), None))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(2, 0)].symbol(), "C");
+        assert!(buffer[(2, 0)].modifier.contains(Modifier::BOLD));
+        assert_eq!(list.model.scroll_offset, 1);
+
+        list.move_to_top();
+        terminal
+            .draw(|frame| list.render(frame, frame.area(), None))
+            .unwrap();
+        assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "L");
+        assert_eq!(list.model.scroll_offset, 0);
     }
 
     #[test]
