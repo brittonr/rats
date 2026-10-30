@@ -1,4 +1,5 @@
 //! Multi-line input editor with history.
+//! Returning from history restores the draft text and cursor position.
 //!
 //! Cursor columns are UTF-8 byte offsets. Explicit and click-based positions
 //! snap to the preceding character boundary before text edits.
@@ -12,6 +13,13 @@ mod render;
 pub use render::render_editor;
 
 const MAX_HISTORY: usize = 100;
+
+#[derive(Debug, Clone)]
+pub(crate) struct SavedDraft {
+    lines: Vec<String>,
+    cursor_line: usize,
+    cursor_col: usize,
+}
 
 pub(crate) fn clamp_column_to_char_boundary(line: &str, column: usize) -> usize {
     let mut column = column.min(line.len());
@@ -29,7 +37,7 @@ pub struct Editor {
     pub(crate) cursor_col: usize,
     pub(crate) history: VecDeque<String>,
     pub(crate) history_index: Option<usize>,
-    pub(crate) saved_input: Option<Vec<String>>,
+    pub(crate) saved_draft: Option<SavedDraft>,
 }
 
 impl Default for Editor {
@@ -46,7 +54,7 @@ impl Editor {
             cursor_col: 0,
             history: VecDeque::new(),
             history_index: None,
-            saved_input: None,
+            saved_draft: None,
         }
     }
 
@@ -90,6 +98,7 @@ impl Editor {
         self.cursor_line = 0;
         self.cursor_col = 0;
         self.history_index = None;
+        self.saved_draft = None;
     }
 }
 
@@ -419,6 +428,26 @@ mod tests {
         editor.history_down();
         assert_eq!(editor.content().join("\n"), "draft\n");
         assert_eq!(editor.cursor_line(), 1);
+    }
+
+    #[test]
+    fn history_navigation_restores_multiline_draft_cursor_before_edit() {
+        let mut editor = Editor::new();
+        editor.insert_str("older");
+        assert_eq!(editor.submit().as_deref(), Some("older"));
+        editor.insert_str("newer");
+        assert_eq!(editor.submit().as_deref(), Some("newer"));
+        editor.insert_str("αx\nβy");
+        editor.set_cursor(0, "α".len());
+
+        editor.history_up();
+        editor.history_up();
+        editor.history_down();
+        editor.history_down();
+
+        assert_eq!((editor.cursor_line(), editor.cursor_col()), (0, "α".len()));
+        editor.insert_char('!');
+        assert_eq!(editor.content().join("\n"), "α!x\nβy");
     }
 
     #[test]
