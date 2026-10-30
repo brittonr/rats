@@ -78,10 +78,13 @@ impl Notification {
         }
     }
 
+    /// Expiry follows the caller's timeline: an observation before creation
+    /// is never expired, even when the TTL is zero.
     pub fn is_expired_at(&self, observed: NotificationMoment) -> bool {
-        let elapsed = observed
-            .as_millis()
-            .saturating_sub(self.created.as_millis());
+        if observed < self.created {
+            return false;
+        }
+        let elapsed = observed.as_millis() - self.created.as_millis();
         Duration::from_millis(elapsed) >= self.ttl
     }
 
@@ -198,6 +201,17 @@ mod tests {
         assert!(!notification.is_expired_at(created));
         assert!(!notification.is_expired_at(moment(9_000)));
         assert!(notification.is_expired_at(moment(13_000)));
+    }
+
+    #[test]
+    fn zero_ttl_expires_at_creation_but_not_before_it() {
+        let created = moment(10_000);
+        let mut notification = Notification::info_at(MESSAGE, created);
+        notification.ttl = Duration::ZERO;
+
+        assert!(!notification.is_expired_at(moment(9_999)));
+        assert!(notification.is_expired_at(created));
+        assert!(notification.is_expired_at(moment(10_001)));
     }
 
     const fn moment(milliseconds: u64) -> NotificationMoment {
