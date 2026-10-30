@@ -73,7 +73,7 @@ The system SHALL define a `CaptureResult` struct containing: `template` (Capture
 - **THEN** `state.take_result()` returns None
 
 ### Requirement: Capture rendering
-The system SHALL implement `StatefulWidget` for ratatui. The overlay SHALL render as a bordered box, centered horizontally and vertically, taking 60% width and 50% height of the available area (configurable). A `CaptureStyle` struct SHALL configure: border style, title bar style, input styles, and template list styles.
+The system SHALL implement `StatefulWidget` for ratatui. The overlay SHALL render as a bordered box, centered horizontally and vertically, taking 60% width and 50% height of the available area (configurable). A `CaptureStyle` struct SHALL configure: border style, title bar style, input styles, and template list styles. When templates exceed the visible rows, the template list SHALL keep the selected row in view.
 
 #### Scenario: Overlay size
 - **WHEN** the overlay renders in an 80×24 terminal
@@ -82,6 +82,10 @@ The system SHALL implement `StatefulWidget` for ratatui. The overlay SHALL rende
 #### Scenario: Template select rendering
 - **WHEN** the overlay is in template-select phase with 3 templates
 - **THEN** the popup shows a bordered list with template names, the selected one highlighted
+
+#### Scenario: Navigating past the visible template rows
+- **WHEN** the user moves to a template beyond the initial viewport and then moves back one row
+- **THEN** the selected template stays visible and highlighted after each movement, and confirmation chooses that template
 
 ### Requirement: CaptureState and Action enum
 The system SHALL expose `CaptureState` containing: phase (closed/template-select/editing), templates list, selected template index, title input, body editor, and result. An `Action` enum SHALL include: `Open(Vec<CaptureTemplate>)`, `SelectTemplate(usize)`, `ConfirmTemplate`, `SetTitle(String)`, `Confirm`, `Cancel`, `FocusNext`, `FocusPrev`. A `handle_action(state, action)` function SHALL process actions.

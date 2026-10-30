@@ -357,13 +357,19 @@ fn render_template_select(
     templates: &[CaptureTemplate],
     selected_index: usize,
 ) {
-    for (index, template) in templates.iter().enumerate() {
-        let row_offset = usize_to_u16_saturating(index);
-        if row_offset >= area.height {
-            break;
-        }
-
-        let row = area.y.saturating_add(row_offset);
+    let first_visible = if selected_index < templates.len() {
+        selected_index
+            .saturating_add(1)
+            .saturating_sub(usize::from(area.height))
+    } else {
+        0
+    };
+    for (row_offset, index) in (first_visible..templates.len())
+        .take(usize::from(area.height))
+        .enumerate()
+    {
+        let row = area.y.saturating_add(row_offset as u16);
+        let template = &templates[index];
         let is_selected = index == selected_index;
         let row_style = if is_selected {
             style.template_selected
@@ -742,6 +748,56 @@ mod tests {
             "N"
         );
         assert!(layout.inner.height < state.templates.len() as u16);
+    }
+
+    #[test]
+    fn selected_template_remains_visible_when_list_exceeds_viewport() {
+        let mut state = CaptureState::new();
+        state.open(vec![
+            CaptureTemplate::new(FIRST_TEMPLATE_NAME),
+            CaptureTemplate::new(SECOND_TEMPLATE_NAME),
+            CaptureTemplate::new(THIRD_TEMPLATE_NAME),
+            CaptureTemplate::new("Finish"),
+        ]);
+        let area = Rect::new(0, 0, CONSTRAINED_WIDTH, CONSTRAINED_HEIGHT);
+        let layout = capture_layout(area, Phase::TemplateSelect);
+        assert!(layout.inner.height > 0);
+        assert!(usize::from(layout.inner.height) < state.templates.len());
+        for _ in 1..state.templates.len() {
+            handle_action(&mut state, Action::SelectNext);
+        }
+
+        let style = CaptureStyle::default();
+        let selected_bg = style.template_selected.bg;
+        let buffer = render_capture(&mut state, area, style);
+        let selected_row = (layout.inner.y..rect_bottom(layout.inner))
+            .find(|&row| {
+                buffer[(layout.inner.x + TEMPLATE_NAME_COLUMN_OFFSET, row)].symbol() == "F"
+            })
+            .expect("selected final template must be visible");
+        assert_eq!(
+            buffer[(layout.inner.x + TEMPLATE_NAME_COLUMN_OFFSET, selected_row)].bg,
+            selected_bg.unwrap()
+        );
+
+        handle_action(&mut state, Action::SelectPrev);
+        let buffer = render_capture(&mut state, area, CaptureStyle::default());
+        let selected_row = (layout.inner.y..rect_bottom(layout.inner))
+            .find(|&row| {
+                buffer[(layout.inner.x + TEMPLATE_NAME_COLUMN_OFFSET, row)].symbol() == "I"
+            })
+            .expect("previous template must remain visible");
+        assert_eq!(
+            buffer[(layout.inner.x + TEMPLATE_NAME_COLUMN_OFFSET, selected_row)].bg,
+            selected_bg.unwrap()
+        );
+        handle_action(&mut state, Action::ConfirmTemplate);
+        handle_action(&mut state, Action::TitleChar('X'));
+        handle_action(&mut state, Action::Confirm);
+        assert_eq!(
+            state.take_result().unwrap().template.name,
+            THIRD_TEMPLATE_NAME
+        );
     }
 
     fn template_select_state() -> CaptureState {
