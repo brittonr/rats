@@ -216,12 +216,9 @@ impl InlineRenderer {
         false
     }
 
-    /// Process commit callbacks for nodes that have scrolled off-screen.
+    /// Drop nodes fully above the viewport, whether or not a callback is set.
+    /// Notify the optional callback about keyed nodes before removing them.
     pub fn process_commits(&mut self, viewport_height: u16) {
-        if self.on_commit.is_none() {
-            return;
-        }
-
         let heights: Vec<u16> = self.widgets.iter().map(|w| w.height(self.width)).collect();
 
         let scroll_offset = self.claimed_rows.saturating_sub(viewport_height);

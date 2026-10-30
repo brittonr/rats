@@ -101,6 +101,19 @@ fn commit_callback_fires_on_overflow() {
     assert_eq!(keys[0], "line-0");
 }
 
+#[test]
+fn scrolled_off_unkeyed_nodes_are_released_without_a_callback() {
+    let mut renderer = InlineRenderer::new(40);
+    let view = InlineView::new().each(0..20, |view, index| view.text(format!("Line {index}")));
+    renderer.rebuild(view);
+    renderer.render();
+
+    renderer.process_commits(5);
+    assert_eq!(renderer.node_count(), 5);
+    renderer.process_commits(5);
+    assert_eq!(renderer.node_count(), 5);
+}
+
 /// Test: changing content produces minimal diff (only changed cells).
 #[test]
 fn changed_content_produces_partial_diff() {
