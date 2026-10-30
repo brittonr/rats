@@ -148,7 +148,10 @@ impl SelectList {
             return;
         }
 
-        frame.render_widget(select_list_items(&self.model, theme), layout.inner);
+        frame.render_widget(
+            select_list_items(&self.model, theme, usize::from(layout.inner.height)),
+            layout.inner,
+        );
     }
 }
 
@@ -164,11 +167,23 @@ fn select_overlay_model(
     centered_overlay_model(width, height, title(title_text))
 }
 
-fn select_list_items<'a>(model: &'a SelectListModel, theme: &WidgetTheme) -> List<'a> {
-    let items: Vec<ListItem> = model
-        .projection()
+fn select_list_items<'a>(
+    model: &'a SelectListModel,
+    theme: &WidgetTheme,
+    visible_height: usize,
+) -> List<'a> {
+    let projection = model.projection();
+    let first_visible = projection
+        .options
+        .iter()
+        .position(|option| option.is_active)
+        .map(|active| active.saturating_add(1).saturating_sub(visible_height))
+        .unwrap_or(0);
+    let items: Vec<ListItem> = projection
         .options
         .into_iter()
+        .skip(first_visible)
+        .take(visible_height)
         .map(|option| {
             let style = if option.is_active {
                 theme.highlight_style()
@@ -218,6 +233,36 @@ mod tests {
                 .modifier
                 .contains(Modifier::BOLD)
         );
+    }
+
+    #[test]
+    fn selected_option_stays_visible_when_popup_has_one_item_row() {
+        let viewport = Rect::new(0, 0, 20, 7);
+        let mut list = SelectList::new(
+            TITLE,
+            ["Alpha", "Beta", "Gamma", "Delta"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+        );
+        let inner = select_layout(viewport, &list).inner;
+        assert_eq!(inner.height, 1);
+
+        for _ in 0..3 {
+            list.move_down();
+        }
+        assert_eq!(list.select().as_deref(), Some("Delta"));
+        let buffer = render_select_list(&list, viewport);
+        let selected = &buffer[(inner.x, inner.y)];
+        assert_eq!(selected.symbol(), "D");
+        assert!(selected.modifier.contains(Modifier::BOLD));
+
+        list.move_up();
+        assert_eq!(list.select().as_deref(), Some("Gamma"));
+        let buffer = render_select_list(&list, viewport);
+        let selected = &buffer[(inner.x, inner.y)];
+        assert_eq!(selected.symbol(), "G");
+        assert!(selected.modifier.contains(Modifier::BOLD));
     }
 
     #[test]

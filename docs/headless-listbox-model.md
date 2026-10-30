@@ -84,6 +84,8 @@ The existing `Vec<String>` property does not expose caller IDs. The compatibilit
 
 `SelectListModel` keeps its public `items`, `selected`, and `visible` compatibility fields. Its navigation, activation, and render option list use the shared reducer and projection. It disables wrapping to preserve the previous terminal behavior.
 
+If the terminal popup is shorter than the option list, the adapter paints a window of projected options that includes the active option. This keeps the selected label visible without changing reducer state or keeping a second scroll offset.
+
 The compatibility constructor also derives `option-<position>` IDs. The current static list has no catalog-replacement API. Direct writes to legacy public fields cannot update Ratcore state. New code should use model methods and `projection()`.
 
 Terminal rendering is not terminal accessibility evidence. The semantic snapshot is available to a caller, but the current Ratatui adapter does not deliver it to a screen reader.
