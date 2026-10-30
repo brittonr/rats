@@ -37,6 +37,7 @@ This slice makes units, finite/range policy, and calendar validity explicit wher
 - Animation still projects exact ten-thousandth values and uses the previous integer linear/quadratic rounding. Millisecond helpers convert exactly to `Duration`.
 - The clockless player uses `AnimationTime`, `AnimationDuration`, and `AnimationDelay` for new lifecycle inputs.
 - Cache MiB conversion remains `1 MiB = 1_048_576 bytes`; replacement, eviction, clear, statistics, and display continue accounting in bytes. Accepted raw DTO fields retain byte and millisecond names/scales.
+- `TieredCache::put` plans eviction before it mutates anything. A rejected put leaves entries, byte accounting, eviction counters, and the memory-pressure budget unchanged; the replaced key is never its own eviction victim; and an accepted put leaves the cache within the byte budget adapted for that request and within the 10,000-entry bound. A put is rejected only when entries old enough to evict cannot cover the shortfall between the projected size and that budget, so the error reports the shortfall and the evictable bytes.
 - `UnitInterval` split projection preserves floor-to-integer percentage behavior and a total of 100. Progress display preserves rounded whole percentages.
 - Default/custom Typst output retains `pt`/`em` spelling and previous scalar precision; tests assert default generation plus custom `2pt`, `12pt`, `0.5em`, and `1.25em` output.
 - Accepted dates round-trip exactly as canonical `YYYY-MM-DD`; impossible dates and noncanonical text now fail instead of participating in lexical comparison. Agenda date range end remains exclusive, while knowledge item end remains inclusive.
@@ -63,7 +64,7 @@ Focused positive and negative evidence covers:
 - duration delay/completion, zero duration, explicit millisecond conversion, bounded easing, and reduced-motion behavior;
 - clockless animation time roles, time regression, invalid transitions, lifecycle outputs, playback, and schedule intent;
 - notification expiry boundaries and overfull activity progress;
-- byte/MiB exact conversion, overflow/saturation, zero entry rejection, replacement/clear/eviction accounting, typed statistics, and malformed raw DTO retention;
+- byte/MiB exact conversion, overflow/saturation, zero entry rejection, replacement/clear/eviction accounting, rejected-put atomicity, budget and entry-bound enforcement across replacement and memory pressure, typed statistics, and malformed raw DTO retention;
 - finite/range/zero/min-max relation checks for intervals, layout fractions, pixels, aspect ratios, progress bars, and repeaters;
 - default/custom Typst generation and NaN/infinity/negative/zero rejection before option mutation;
 - Gregorian leap years, impossible dates/times, canonical parse/display/order, range endpoint policy, and malformed raw knowledge conversion.

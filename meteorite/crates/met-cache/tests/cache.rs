@@ -20,6 +20,43 @@ const EXPECTED_PREDICTION_COUNT: usize = 2;
 const CACHE_KEY: &str = "key";
 const EMPTY_KEY_ERROR: &str = "cache key cannot be empty";
 const ZERO_BYTE_ERROR: &str = "cache entry size_bytes must be greater than zero";
+const AGED_SECONDS: u64 = 120;
+const TWO_MEBIBYTES: u64 = 2;
+const FIRST_AGED_BYTES: u64 = 500_000;
+const SECOND_AGED_BYTES: u64 = 400_000;
+const EVICTABLE_BYTES: u64 = 100_000;
+const PROTECTED_BYTES: u64 = 800_000;
+const INCOMING_BYTES: u64 = 200_000;
+const REPLACED_BYTES: u64 = 400_000;
+const NEIGHBOR_BYTES: u64 = 600_000;
+const GROWN_REPLACEMENT_BYTES: u64 = 450_000;
+const PRESSURE_ENTRY_BYTES: u64 = 500_000;
+const TINY_BYTES: u64 = 10;
+const GROWTH_BLOCKED_BYTES: u64 = 1_300_000;
+const COUNT_ENTRY_BYTES: u64 = 100;
+const BUDGET_BREAKING_BYTES: u64 = 100_000;
+const FIRST_KEY: &str = "first";
+const SECOND_KEY: &str = "second";
+const THIRD_KEY: &str = "third";
+const OVERSIZED_KEY: &str = "oversized";
+const EVICTABLE_KEY: &str = "evictable";
+const PROTECTED_KEY: &str = "protected";
+const INCOMING_KEY: &str = "incoming";
+const REPLACED_KEY: &str = "replaced";
+const NEIGHBOR_KEY: &str = "neighbor";
+const TINY_KEY: &str = "tiny";
+const OLDEST_COUNT_KEY: &str = "key-00000";
+const ACCEPTED_COUNT_KEY: &str = "accepted";
+const REPLACED_COUNT_INDEX: u32 = 42;
+const REPLACEMENT_COUNT_BYTES: u64 = 150;
+const MODEL_STEPS: u32 = 3_000;
+const MODEL_KEY_COUNT: u64 = 24;
+const MODEL_MAX_ENTRY_BYTES: u64 = 1_200_000;
+const MODEL_STEP_SECONDS: u64 = 15;
+const MODEL_SEED: u64 = 0x5EED_CA5E_0000_0001;
+const LCG_MULTIPLIER: u64 = 6_364_136_223_846_793_005;
+const LCG_INCREMENT: u64 = 1_442_695_040_888_963_407;
+const PRIORITY_COUNT: u64 = 4;
 
 fn cache() -> met_cache::TieredCache<Vec<u8>> {
     met_cache::TieredCache::new(met_cache::ByteSize::from_mib(TEST_CACHE_SIZE_MEBIBYTES).unwrap()).unwrap()
@@ -201,6 +238,188 @@ fn score_and_tier_rules_handle_positive_and_negative_cases() {
     assert_eq!(cold_tier, met_cache::CacheTier::Cold);
 }
 
+#[test]
+fn rejected_put_preserves_aged_entries_and_eviction_counters() {
+    let created_at = observed_at();
+    let later = created_at + std::time::Duration::from_secs(AGED_SECONDS);
+    let mut cache = cache();
+    for (key, bytes) in [(FIRST_KEY, FIRST_AGED_BYTES), (SECOND_KEY, SECOND_AGED_BYTES)] {
+        cache.put(sized_request(key, bytes, met_cache::CachePriority::Normal, created_at)).unwrap();
+    }
+
+    let rejected =
+        cache.put(sized_request(OVERSIZED_KEY, OVERSIZED_ENTRY_BYTES, met_cache::CachePriority::Normal, later));
+
+    assert!(rejected.is_err());
+    assert_eq!(cache.len(), 2);
+    assert_eq!(cache.current_size().bytes(), FIRST_AGED_BYTES + SECOND_AGED_BYTES);
+    assert_eq!(cache.stats().total_evictions, 0);
+    assert!(cache.get_entry(FIRST_KEY).is_some());
+    assert!(cache.get_entry(SECOND_KEY).is_some());
+}
+
+#[test]
+fn put_fits_after_evicting_only_the_budget_shortfall() {
+    let created_at = observed_at();
+    let later = created_at + std::time::Duration::from_secs(AGED_SECONDS);
+    let mut cache = cache();
+    cache
+        .put(sized_request(EVICTABLE_KEY, EVICTABLE_BYTES, met_cache::CachePriority::Normal, created_at))
+        .unwrap();
+    cache
+        .put(sized_request(PROTECTED_KEY, PROTECTED_BYTES, met_cache::CachePriority::Normal, later))
+        .unwrap();
+
+    cache
+        .put(sized_request(INCOMING_KEY, INCOMING_BYTES, met_cache::CachePriority::Normal, later))
+        .expect("only 51,424 bytes of the 100,000-byte evictable entry are needed");
+
+    assert!(cache.get_entry(EVICTABLE_KEY).is_none());
+    assert!(cache.get_entry(PROTECTED_KEY).is_some());
+    assert!(cache.get_entry(INCOMING_KEY).is_some());
+    assert_eq!(cache.current_size().bytes(), PROTECTED_BYTES + INCOMING_BYTES);
+    assert_eq!(cache.stats().total_evictions, 1);
+}
+
+#[test]
+fn replacing_a_key_never_evicts_it_and_stays_within_budget() {
+    let created_at = observed_at();
+    let later = created_at + std::time::Duration::from_secs(AGED_SECONDS);
+    let mut cache = cache();
+    cache
+        .put(sized_request(REPLACED_KEY, REPLACED_BYTES, met_cache::CachePriority::Low, created_at))
+        .unwrap();
+    cache
+        .put(sized_request(NEIGHBOR_KEY, NEIGHBOR_BYTES, met_cache::CachePriority::High, created_at))
+        .unwrap();
+
+    let replacement = met_cache::PutEntry {
+        data: vec![REPLACEMENT_BYTE],
+        ..sized_request(REPLACED_KEY, GROWN_REPLACEMENT_BYTES, met_cache::CachePriority::Low, later)
+    };
+    cache.put(replacement).unwrap();
+
+    assert!(cache.current_size() <= cache.max_size());
+    assert_eq!(cache.current_size().bytes(), GROWN_REPLACEMENT_BYTES);
+    assert_eq!(cache.len(), 1);
+    assert_eq!(cache.get_entry(REPLACED_KEY).map(|entry| entry.data.clone()), Some(vec![REPLACEMENT_BYTE]));
+}
+
+#[test]
+fn memory_pressure_budget_is_enforced_by_the_put_that_observes_it() {
+    let created_at = observed_at();
+    let later = created_at + std::time::Duration::from_secs(AGED_SECONDS);
+    let mut cache: met_cache::TieredCache<Vec<u8>> =
+        met_cache::TieredCache::new(met_cache::ByteSize::from_mib(TWO_MEBIBYTES).unwrap()).unwrap();
+    for key in [FIRST_KEY, SECOND_KEY, THIRD_KEY] {
+        cache
+            .put(sized_request(key, PRESSURE_ENTRY_BYTES, met_cache::CachePriority::Normal, created_at))
+            .unwrap();
+    }
+    cache.set_pressure_fn(|| Some(met_cache::MemoryPressure::Critical));
+
+    cache.put(sized_request(TINY_KEY, TINY_BYTES, met_cache::CachePriority::Normal, later)).unwrap();
+
+    assert_eq!(cache.max_size().bytes(), BYTES_PER_MEBIBYTE);
+    assert!(cache.current_size() <= cache.max_size());
+    assert!(cache.get_entry(TINY_KEY).is_some());
+}
+
+#[test]
+fn rejected_put_leaves_the_adaptive_budget_unchanged() {
+    let mut cache = cache();
+    cache.set_pressure_fn(|| Some(met_cache::MemoryPressure::Low));
+
+    let rejected =
+        cache.put(sized_request(OVERSIZED_KEY, GROWTH_BLOCKED_BYTES, met_cache::CachePriority::Normal, observed_at()));
+
+    assert!(rejected.is_err());
+    assert_eq!(cache.max_size().bytes(), BYTES_PER_MEBIBYTE);
+    cache
+        .put(sized_request(TINY_KEY, TINY_BYTES, met_cache::CachePriority::Normal, observed_at()))
+        .unwrap();
+    assert!(cache.max_size().bytes() > BYTES_PER_MEBIBYTE);
+}
+
+#[test]
+fn rejected_put_does_not_evict_for_the_entry_count_bound() {
+    let created_at = observed_at();
+    let mut cache = count_bound_cache(created_at);
+    let full = u64::from(met_cache::MAX_CACHE_ENTRIES);
+    let now = created_at + std::time::Duration::from_millis(full);
+
+    let rejected =
+        cache.put(sized_request(OVERSIZED_KEY, BUDGET_BREAKING_BYTES, met_cache::CachePriority::Normal, now));
+
+    assert!(rejected.is_err());
+    assert_eq!(cache.len(), full);
+    assert_eq!(cache.stats().total_evictions, 0);
+    cache
+        .put(sized_request(ACCEPTED_COUNT_KEY, COUNT_ENTRY_BYTES, met_cache::CachePriority::Normal, now))
+        .unwrap();
+    assert_eq!(cache.len(), full);
+    assert!(cache.get_entry(OLDEST_COUNT_KEY).is_none());
+    assert!(cache.get_entry(ACCEPTED_COUNT_KEY).is_some());
+    assert_eq!(cache.stats().total_evictions, 1);
+}
+
+#[test]
+fn replacing_a_key_at_the_entry_bound_evicts_nothing() {
+    let created_at = observed_at();
+    let mut cache = count_bound_cache(created_at);
+    let full = u64::from(met_cache::MAX_CACHE_ENTRIES);
+    let now = created_at + std::time::Duration::from_millis(full);
+    let replaced_key = count_key(REPLACED_COUNT_INDEX);
+
+    cache
+        .put(sized_request(&replaced_key, REPLACEMENT_COUNT_BYTES, met_cache::CachePriority::Normal, now))
+        .unwrap();
+
+    assert_eq!(cache.len(), full);
+    assert_eq!(cache.stats().total_evictions, 0);
+    assert!(cache.get_entry(OLDEST_COUNT_KEY).is_some());
+    assert_eq!(cache.get_entry(&replaced_key).map(|entry| entry.size.bytes()), Some(REPLACEMENT_COUNT_BYTES));
+}
+
+#[test]
+fn deterministic_put_sequences_stay_within_budget_and_reject_atomically() {
+    let priorities = [
+        met_cache::CachePriority::Low,
+        met_cache::CachePriority::Normal,
+        met_cache::CachePriority::High,
+        met_cache::CachePriority::Critical,
+    ];
+    let created_at = observed_at();
+    let mut cache = cache();
+    let mut seed = MODEL_SEED;
+    let mut accepted = 0_u32;
+    let mut rejected = 0_u32;
+    for step in 0..MODEL_STEPS {
+        seed = seed.wrapping_mul(LCG_MULTIPLIER).wrapping_add(LCG_INCREMENT);
+        let key = format!("model-{}", (seed >> 33) % MODEL_KEY_COUNT);
+        let bytes = (seed >> 11) % MODEL_MAX_ENTRY_BYTES + 1;
+        let priority = priorities[usize::try_from((seed >> 7) % PRIORITY_COUNT).unwrap()];
+        let now = created_at + std::time::Duration::from_secs(u64::from(step) * MODEL_STEP_SECONDS);
+        let before = model_snapshot(&cache);
+
+        match cache.put(sized_request(&key, bytes, priority, now)) {
+            Ok(()) => {
+                accepted += 1;
+                assert!(cache.current_size() <= cache.max_size(), "step {step} exceeded the budget");
+                assert_eq!(cache.get_entry(&key).map(|entry| entry.size.bytes()), Some(bytes));
+                let after = model_snapshot(&cache);
+                assert_eq!(after.current_bytes, after.accounted_bytes, "step {step} desynchronized byte accounting");
+            }
+            Err(_) => {
+                rejected += 1;
+                assert_eq!(model_snapshot(&cache), before, "step {step} rejected a put but changed the cache");
+            }
+        }
+    }
+    assert!(accepted > 0 && rejected > 0, "sequence must exercise both outcomes: {accepted}/{rejected}");
+    assert!(cache.stats().total_evictions > 0);
+}
+
 fn observed_at() -> web_time::Instant {
     web_time::Instant::now()
 }
@@ -228,5 +447,60 @@ fn put_request(
         computation_cost,
         priority: met_cache::CachePriority::Normal,
         observed_at,
+    }
+}
+
+fn sized_request(
+    key: &str,
+    bytes: u64,
+    priority: met_cache::CachePriority,
+    observed_at: web_time::Instant,
+) -> met_cache::PutEntry<Vec<u8>> {
+    met_cache::PutEntry {
+        priority,
+        ..put_request(
+            key,
+            sample_bytes(),
+            met_cache::ByteSize::from_bytes(bytes),
+            std::time::Duration::from_millis(COMPUTE_MILLIS),
+            observed_at,
+        )
+    }
+}
+
+fn count_key(index: u32) -> String {
+    format!("key-{index:05}")
+}
+
+fn count_bound_cache(created_at: web_time::Instant) -> met_cache::TieredCache<Vec<u8>> {
+    let mut cache = cache();
+    for index in 0..met_cache::MAX_CACHE_ENTRIES {
+        let observed_at = created_at + std::time::Duration::from_millis(u64::from(index));
+        let request =
+            sized_request(&count_key(index), COUNT_ENTRY_BYTES, met_cache::CachePriority::Normal, observed_at);
+        cache.put(request).unwrap();
+    }
+    cache
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ModelSnapshot {
+    entries: u64,
+    current_bytes: u64,
+    accounted_bytes: u64,
+    evictions: u64,
+    sizes: Vec<Option<u64>>,
+}
+
+fn model_snapshot(cache: &met_cache::TieredCache<Vec<u8>>) -> ModelSnapshot {
+    let sizes: Vec<Option<u64>> = (0..MODEL_KEY_COUNT)
+        .map(|index| cache.get_entry(&format!("model-{index}")).map(|entry| entry.size.bytes()))
+        .collect();
+    ModelSnapshot {
+        entries: cache.len(),
+        current_bytes: cache.current_size().bytes(),
+        accounted_bytes: sizes.iter().flatten().sum(),
+        evictions: cache.stats().total_evictions,
+        sizes,
     }
 }

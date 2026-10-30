@@ -10,6 +10,8 @@
 //!   prefetch hints
 //! - **Adaptive sizing** — optional memory pressure callback lets the cache grow or shrink based on
 //!   system conditions
+//! - **Atomic, budget-bound admission** — `put` plans eviction before mutating, so a rejected entry
+//!   never evicts anything, and an accepted one leaves the cache within its byte and entry budgets
 //! - **Comprehensive statistics** — atomic hit/miss/eviction counters with optimization suggestions
 //!
 //! The cache is generic over the value type `V: Clone`. Keys are `String`.
@@ -124,7 +126,8 @@ pub use value::ByteSizeError;
 /// Memory pressure levels for adaptive cache sizing.
 ///
 /// When provided via [`TieredCache::set_pressure_fn`], the cache adjusts its
-/// maximum size on each [`TieredCache::put`]:
+/// maximum size on each accepted [`TieredCache::put`], and that put evicts down to the adjusted
+/// size. A rejected put leaves the maximum size unchanged:
 ///
 /// - `Low` — grow 10%
 /// - `Medium` — hold steady

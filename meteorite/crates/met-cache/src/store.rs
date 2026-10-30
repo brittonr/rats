@@ -28,6 +28,14 @@ pub struct TieredCache<V: Clone> {
     pressure_fn: Option<Box<dyn Fn() -> Option<crate::MemoryPressure>>>,
 }
 
+/// Eviction decisions for one accepted [`TieredCache::put`], computed without mutating the cache.
+struct PutPlan {
+    /// Byte budget after this request's memory-pressure adaptation.
+    max_size_bytes: u64,
+    /// Keys to evict, in eviction order.
+    victims: Vec<String>,
+}
+
 impl<V: Clone> TieredCache<V> {
     /// Create a cache with an explicit byte-size budget.
     pub fn new(initial_size: crate::ByteSize) -> Result<Self, CacheCreationError> {
@@ -97,18 +105,23 @@ impl<V: Clone> TieredCache<V> {
     }
 
     /// Store a value and metadata.
+    ///
+    /// Eviction is planned before anything changes, so a rejected request leaves the entries, size
+    /// accounting, statistics, and adaptive budget exactly as they were. A replaced key is never an
+    /// eviction candidate because the replacement releases its own bytes. After `Ok`, the cache is
+    /// within the byte budget as adapted by the memory-pressure callback for this request, and within
+    /// [`MAX_CACHE_ENTRIES`](crate::MAX_CACHE_ENTRIES).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an empty key or a zero size, or when entries old enough to evict cannot
+    /// free the bytes the request needs.
     pub fn put(&mut self, request: PutEntry<V>) -> Result<(), String> {
         crate::support::validate_put(&request)?;
         debug_assert!(self.entries.len() <= crate::support::MAX_CACHE_ENTRY_CAPACITY, "entries count exceeds maximum");
 
-        let is_existing_key = self.entries.contains_key(&request.key);
-        if !is_existing_key && self.entries.len() >= crate::support::MAX_CACHE_ENTRY_CAPACITY {
-            self.evict_oldest_entry()?;
-        }
-
-        let additional_bytes = self.additional_bytes_needed(&request);
-        self.evict_if_needed(additional_bytes, request.observed_at)?;
-        self.adapt_cache_size();
+        let plan = self.plan_put(&request)?;
+        self.apply_plan(plan);
 
         let record = crate::item::CacheEntry::new(
             request.data,
@@ -127,6 +140,7 @@ impl<V: Clone> TieredCache<V> {
             self.entries.len() <= crate::support::MAX_CACHE_ENTRY_CAPACITY,
             "entry count still within bounds"
         );
+        debug_assert!(self.current_size().bytes() <= self.max_size().bytes(), "put keeps the cache within budget");
         debug_assert_eq!(
             self.current_size().bytes(),
             crate::support::entry_size_sum(&self.entries),
@@ -207,93 +221,96 @@ impl<V: Clone> TieredCache<V> {
         self.entries.get(key)
     }
 
-    fn additional_bytes_needed(&self, request: &PutEntry<V>) -> u64 {
-        let existing_size_bytes = self.entries.get(&request.key).map_or(0, |entry| entry.size.bytes());
-        request.size.bytes().saturating_sub(existing_size_bytes)
+    fn plan_put(&self, request: &PutEntry<V>) -> Result<PutPlan, String> {
+        let max_size_bytes = self.budget_after_pressure();
+        let mut victims = self.select_byte_victims(request, max_size_bytes)?;
+        if let Some(oldest_key) = self.count_victim(request, &victims) {
+            victims.push(oldest_key);
+        }
+        Ok(PutPlan {
+            max_size_bytes,
+            victims,
+        })
     }
 
-    fn evict_if_needed(&mut self, needed_bytes: u64, now: web_time::Instant) -> Result<(), String> {
-        debug_assert!(self.max_size().bytes() >= crate::support::MIN_CACHE_SIZE_BYTES, "max_size_bytes below minimum");
-
-        let max_size_bytes = self.max_size_bytes.load(std::sync::atomic::Ordering::Relaxed);
-        let current_size_bytes = self.current_size_bytes.load(std::sync::atomic::Ordering::Relaxed);
-        let initial_entries = self.entries.len();
-        if current_size_bytes.saturating_add(needed_bytes) <= max_size_bytes {
-            return Ok(());
-        }
-
-        let mut candidates = Vec::with_capacity(self.entries.len());
-        for (key, entry) in &self.entries {
-            if now.duration_since(entry.created_at).as_secs() >= self.eviction_policy.min_age_seconds {
-                candidates.push((
-                    key.clone(),
-                    crate::rules::calculate_eviction_score(&self.eviction_policy, entry, now),
-                    entry.size.bytes(),
-                ));
-            }
-        }
-        candidates.sort_by(|left, right| left.1.total_cmp(&right.1));
-
-        let mut freed_bytes = 0_u64;
-        let target_bytes = needed_bytes.saturating_add(max_size_bytes / crate::support::SIZE_ADJUSTMENT_DIVISOR);
-        for (key, _score, size_bytes) in candidates {
-            if freed_bytes >= target_bytes {
-                break;
-            }
-            if self.entries.remove(&key).is_some() {
-                freed_bytes = freed_bytes.saturating_add(size_bytes);
-                self.current_size_bytes.fetch_sub(size_bytes, std::sync::atomic::Ordering::Relaxed);
+    fn apply_plan(&mut self, plan: PutPlan) {
+        for key in plan.victims {
+            let removed = self.entries.remove(&key);
+            debug_assert!(removed.is_some(), "planned eviction victim must exist");
+            if let Some(entry) = removed {
+                self.current_size_bytes.fetch_sub(entry.size.bytes(), std::sync::atomic::Ordering::Relaxed);
                 self.stats.record_eviction();
             }
         }
-
-        debug_assert!(self.entries.len() <= initial_entries, "entry count should not increase during eviction");
-        debug_assert!(
-            freed_bytes == 0 || self.current_size().bytes() < current_size_bytes,
-            "size should decrease if entries were freed"
-        );
-        if freed_bytes < needed_bytes {
-            Err(format!("Could not free enough space. Needed: {needed_bytes}, Freed: {freed_bytes}"))
-        } else {
-            Ok(())
-        }
+        self.max_size_bytes.store(plan.max_size_bytes, std::sync::atomic::Ordering::Relaxed);
     }
 
-    fn evict_oldest_entry(&mut self) -> Result<(), String> {
-        debug_assert!(self.entries.len() <= crate::support::MAX_CACHE_ENTRY_CAPACITY, "entries count exceeds maximum");
-
-        let initial_count = self.entries.len();
-        let initial_size = self.current_size().bytes();
-        let oldest_key = self.entries.iter().min_by_key(|(_, entry)| entry.last_access).map(|(key, _)| key.clone());
-        let Some(key) = oldest_key else {
-            debug_assert!(self.entries.is_empty(), "if no oldest key found, cache should be empty");
-            return Ok(());
-        };
-        let Some(entry) = self.entries.remove(&key) else {
-            return Err("Failed to remove oldest entry".to_string());
-        };
-
-        self.current_size_bytes.fetch_sub(entry.size.bytes(), std::sync::atomic::Ordering::Relaxed);
-        self.stats.record_eviction();
-        debug_assert!(self.entries.len() < initial_count, "entry count should decrease");
-        debug_assert!(self.current_size().bytes() < initial_size, "size should decrease");
-        Ok(())
-    }
-
-    fn adapt_cache_size(&mut self) {
-        debug_assert!(
-            self.max_size().bytes() >= crate::support::MIN_CACHE_SIZE_BYTES,
-            "max size below minimum cache size"
-        );
-
-        let pressure = self.pressure_fn.as_ref().and_then(|pressure_fn| pressure_fn());
-        let Some(pressure) = pressure else { return };
+    fn budget_after_pressure(&self) -> u64 {
         let current_max = self.max_size_bytes.load(std::sync::atomic::Ordering::Relaxed);
-        let new_max = crate::support::adjusted_max_size_bytes(current_max, pressure);
-        self.max_size_bytes.store(new_max, std::sync::atomic::Ordering::Relaxed);
-        debug_assert!(
-            self.max_size().bytes() >= crate::support::MIN_CACHE_SIZE_BYTES,
-            "new max size still above minimum"
-        );
+        let adapted_max = match self.pressure_fn.as_ref().and_then(|pressure_fn| pressure_fn()) {
+            Some(pressure) => crate::support::adjusted_max_size_bytes(current_max, pressure),
+            None => current_max,
+        };
+        debug_assert!(adapted_max >= crate::support::MIN_CACHE_SIZE_BYTES, "adapted max size below minimum");
+        adapted_max
+    }
+
+    /// Picks the lowest-score evictable entries until the byte shortfall plus headroom is covered.
+    ///
+    /// The shortfall is the amount by which the cache would exceed `max_size_bytes` after the request
+    /// replaces any existing entry with its key. Fails without choosing victims when every evictable
+    /// entry together cannot cover it.
+    fn select_byte_victims(&self, request: &PutEntry<V>, max_size_bytes: u64) -> Result<Vec<String>, String> {
+        let released_bytes = self.entries.get(&request.key).map_or(0, |entry| entry.size.bytes());
+        let projected_bytes =
+            self.current_size().bytes().saturating_sub(released_bytes).saturating_add(request.size.bytes());
+        let shortfall_bytes = projected_bytes.saturating_sub(max_size_bytes);
+        if shortfall_bytes == 0 {
+            return Ok(Vec::new());
+        }
+
+        let target_bytes = shortfall_bytes.saturating_add(max_size_bytes / crate::support::SIZE_ADJUSTMENT_DIVISOR);
+        let mut freed_bytes = 0_u64;
+        let mut victims = Vec::new();
+        for (key, _score, size_bytes) in self.eviction_candidates(request) {
+            if freed_bytes >= target_bytes {
+                break;
+            }
+            freed_bytes = freed_bytes.saturating_add(size_bytes);
+            victims.push(key.clone());
+        }
+        if freed_bytes < shortfall_bytes {
+            return Err(format!("Could not free enough space. Needed: {shortfall_bytes}, Evictable: {freed_bytes}"));
+        }
+        Ok(victims)
+    }
+
+    /// Entries old enough to evict, lowest score first, excluding the key being replaced.
+    fn eviction_candidates(&self, request: &PutEntry<V>) -> Vec<(&String, f64, u64)> {
+        let now = request.observed_at;
+        let mut candidates = Vec::with_capacity(self.entries.len());
+        for (key, entry) in &self.entries {
+            let is_old_enough = now.duration_since(entry.created_at).as_secs() >= self.eviction_policy.min_age_seconds;
+            if *key != request.key && is_old_enough {
+                let score = crate::rules::calculate_eviction_score(&self.eviction_policy, entry, now);
+                candidates.push((key, score, entry.size.bytes()));
+            }
+        }
+        candidates.sort_by(|left, right| left.1.total_cmp(&right.1).then_with(|| left.0.cmp(right.0)));
+        candidates
+    }
+
+    /// The least recently accessed entry, when a new key would otherwise exceed the entry bound.
+    fn count_victim(&self, request: &PutEntry<V>, byte_victims: &[String]) -> Option<String> {
+        let is_replacement = self.entries.contains_key(&request.key);
+        let retained_entries = self.entries.len().saturating_sub(byte_victims.len());
+        if is_replacement || retained_entries < crate::support::MAX_CACHE_ENTRY_CAPACITY {
+            return None;
+        }
+        debug_assert!(byte_victims.is_empty(), "a full cache reaches the entry bound only without byte victims");
+        self.entries
+            .iter()
+            .min_by(|left, right| left.1.last_access.cmp(&right.1.last_access).then_with(|| left.0.cmp(right.0)))
+            .map(|(key, _entry)| key.clone())
     }
 }
