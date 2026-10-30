@@ -4,10 +4,13 @@
 //! renders within its given [`Rect`] — suitable for main content panels like track lists,
 //! queues, and search results. Its scroll offset tracks Ratatui's resolved
 //! viewport after rendering, including multi-line item adjustments.
+//! An item taller than the viewport displays its first fitting lines rather
+//! than disappearing; navigation still advances by whole item.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::Text;
 use ratatui::widgets::{Block, HighlightSpacing, List, ListItem, ListState};
 
 use crate::theme::WidgetTheme;
@@ -237,7 +240,8 @@ impl ScrollableList {
     /// If `block` is `Some`, the block is drawn around the list and the
     /// visible height is reduced by the border rows. The selected item is
     /// kept visible by adjusting the offset before rendering and retaining
-    /// Ratatui's final offset afterward.
+    /// Ratatui's final offset afterward. Items taller than the visible height
+    /// show only their first fitting lines without changing the model text.
     pub fn render(&mut self, frame: &mut Frame, area: Rect, block: Option<Block>) {
         let inner = match &block {
             Some(b) => b.inner(area),
@@ -258,7 +262,14 @@ impl ScrollableList {
             .model
             .items
             .iter()
-            .map(|item| ListItem::new(item.as_str()).style(self.normal_style))
+            .map(|item| {
+                let text: Text<'_> = if item.is_empty() {
+                    Text::raw("")
+                } else {
+                    item.lines().take(visible_height).collect()
+                };
+                ListItem::new(text).style(self.normal_style)
+            })
             .collect();
 
         let mut widget = List::new(list_items)
@@ -465,6 +476,28 @@ mod tests {
             .unwrap();
         assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "L");
         assert_eq!(list.model.scroll_offset, 0);
+    }
+
+    #[test]
+    fn selected_item_taller_than_viewport_paints_visible_lines_and_remains_navigable() {
+        let mut list = ScrollableList::new(vec!["Line 0\nLine 1\nLine 2".into(), "Next".into()]);
+        let mut terminal = Terminal::new(TestBackend::new(20, 2)).unwrap();
+        terminal
+            .draw(|frame| list.render(frame, frame.area(), None))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(2, 0)].symbol(), "L");
+        assert_eq!(buffer[(2, 1)].symbol(), "L");
+        assert!(buffer[(2, 0)].modifier.contains(Modifier::BOLD));
+        assert_eq!(list.model.scroll_offset, 0);
+        assert_eq!(list.selected_item(), Some("Line 0\nLine 1\nLine 2"));
+
+        list.move_down();
+        terminal
+            .draw(|frame| list.render(frame, frame.area(), None))
+            .unwrap();
+        assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "N");
+        assert_eq!(list.model.scroll_offset, 1);
     }
 
     #[test]
