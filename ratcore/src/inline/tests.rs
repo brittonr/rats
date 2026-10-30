@@ -108,6 +108,54 @@ fn positional_match_by_type() {
 }
 
 #[test]
+fn unkeyed_state_requires_the_same_position_and_type() {
+    let old = vec![
+        node_with_state::<TypeA>(None, 10),
+        node_with_state::<TypeB>(None, 20),
+        node_with_state::<TypeA>(None, 30),
+    ];
+    let new = vec![
+        node::<TypeB>(None),
+        node::<TypeA>(None),
+        node::<TypeA>(None),
+    ];
+
+    let result = reconcile(old, new);
+    assert!(result.nodes[0].state.is_none());
+    assert!(result.nodes[1].state.is_none());
+    assert_eq!(
+        *result.nodes[2]
+            .state
+            .as_ref()
+            .unwrap()
+            .downcast_ref::<u64>()
+            .unwrap(),
+        30
+    );
+}
+
+#[test]
+fn keyed_reorder_does_not_rebind_displaced_unkeyed_state() {
+    let old = vec![
+        node_with_state::<TypeA>(Some("stable"), 10),
+        node_with_state::<TypeB>(None, 20),
+    ];
+    let new = vec![node::<TypeB>(None), node::<TypeA>(Some("stable"))];
+
+    let result = reconcile(old, new);
+    assert!(result.nodes[0].state.is_none());
+    assert_eq!(
+        *result.nodes[1]
+            .state
+            .as_ref()
+            .unwrap()
+            .downcast_ref::<u64>()
+            .unwrap(),
+        10
+    );
+}
+
+#[test]
 fn unmatched_keyed_state_does_not_flow_to_an_unkeyed_node() {
     let old = vec![node_with_state::<TypeA>(Some("old"), 10)];
     let new = vec![node::<TypeA>(None)];

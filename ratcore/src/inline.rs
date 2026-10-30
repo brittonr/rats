@@ -94,6 +94,9 @@ pub struct ReconcileResult {
 /// 1. Match keyed new nodes against keyed old nodes by key.
 /// 2. Match remaining unkeyed new nodes by position + `type_tag`.
 ///
+/// Unkeyed nodes that move to another position lose their state; assign keys
+/// to preserve identity across reorders.
+///
 /// Matched nodes get their `state` transferred from the old node.
 /// Unmatched new nodes keep `state: None`.
 /// Unmatched old nodes are dropped.
@@ -131,31 +134,18 @@ pub fn reconcile(mut old: Vec<ViewNode>, new: Vec<ViewNode>) -> ReconcileResult 
     debug_assert_eq!(matched_old.len(), new.len());
     debug_assert!(old_by_key.len() <= old.len());
 
-    // Pass 2: match remaining unkeyed nodes by position + type.
-    // Build a list of unconsumed old nodes grouped by type for positional matching.
-    // We iterate unconsumed old nodes in order, tracking position per type.
-    let mut positional_queues: std::collections::HashMap<std::any::TypeId, Vec<usize>> =
-        std::collections::HashMap::new();
-    for (i, node) in old.iter().enumerate() {
-        if !old_consumed[i] && node.key.is_none() {
-            positional_queues.entry(node.type_tag).or_default().push(i);
-        }
-    }
-
-    // For each unmatched new node (no key match), try positional match.
+    // Pass 2: unkeyed state belongs to this position and type, not just to
+    // the next old node of the same type after a reorder.
     for (new_idx, new_node) in new.iter().enumerate() {
-        if matched_old[new_idx].is_some() {
-            continue; // already matched by key
-        }
-        if new_node.key.is_some() {
-            continue; // keyed but no match found — stays unmatched
-        }
-        if let Some(queue) = positional_queues.get_mut(&new_node.type_tag)
-            && let Some(old_idx) = queue.first().copied()
+        if new_node.key.is_none()
+            && matched_old[new_idx].is_none()
+            && let Some(old_node) = old.get(new_idx)
+            && old_node.key.is_none()
+            && old_node.type_tag == new_node.type_tag
+            && !old_consumed[new_idx]
         {
-            queue.remove(0);
-            old_consumed[old_idx] = true;
-            matched_old[new_idx] = Some(old_idx);
+            old_consumed[new_idx] = true;
+            matched_old[new_idx] = Some(new_idx);
         }
     }
 

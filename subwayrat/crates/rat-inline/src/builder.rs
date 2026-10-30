@@ -26,7 +26,8 @@ impl InlineView {
         Self { nodes: Vec::new() }
     }
 
-    /// Push an unkeyed widget node.
+    /// Push an unkeyed widget node. State survives only while its position and
+    /// type stay the same; use [`Self::keyed`] for nodes that may move.
     pub fn push<W: InlineWidget + 'static>(mut self, widget: W) -> Self {
         self.nodes.push(BuilderNode {
             key: None,
