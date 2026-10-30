@@ -3,6 +3,7 @@
 use crate::{Editor, MAX_HISTORY};
 
 impl Editor {
+    /// Recall older submitted input without discarding trailing blank lines.
     pub fn history_up(&mut self) {
         if self.history.is_empty() {
             return;
@@ -18,24 +19,19 @@ impl Editor {
 
         if let Some(idx) = self.history_index {
             let text = &self.history[idx];
-            self.lines = text.lines().map(|s| s.to_string()).collect();
-            if self.lines.is_empty() {
-                self.lines.push(String::new());
-            }
+            self.lines = text.split('\n').map(str::to_owned).collect();
             self.cursor_line = self.lines.len() - 1;
             self.cursor_col = self.lines[self.cursor_line].len();
         }
     }
 
+    /// Navigate toward newer submissions, then restore the saved draft.
     pub fn history_down(&mut self) {
         if let Some(idx) = self.history_index {
             if idx < self.history.len() - 1 {
                 self.history_index = Some(idx + 1);
                 let text = &self.history[idx + 1];
-                self.lines = text.lines().map(|s| s.to_string()).collect();
-                if self.lines.is_empty() {
-                    self.lines.push(String::new());
-                }
+                self.lines = text.split('\n').map(str::to_owned).collect();
             } else {
                 self.history_index = None;
                 if let Some(saved) = self.saved_input.take() {

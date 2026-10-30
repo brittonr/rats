@@ -395,6 +395,33 @@ mod tests {
     }
 
     #[test]
+    fn history_navigation_preserves_submitted_trailing_blank_lines() {
+        let mut editor = Editor::new();
+        editor.insert_str("first\n");
+        assert_eq!(editor.submit().as_deref(), Some("first\n"));
+        editor.insert_str("second\n\n");
+        assert_eq!(editor.submit().as_deref(), Some("second\n\n"));
+        editor.insert_str("draft\n");
+
+        editor.history_up();
+        assert_eq!(editor.content().join("\n"), "second\n\n");
+        assert_eq!(editor.cursor_line(), 2);
+        assert_eq!(editor.cursor_col(), 0);
+
+        editor.history_up();
+        assert_eq!(editor.content().join("\n"), "first\n");
+        assert_eq!(editor.cursor_line(), 1);
+
+        editor.history_down();
+        assert_eq!(editor.content().join("\n"), "second\n\n");
+        assert_eq!(editor.cursor_line(), 2);
+
+        editor.history_down();
+        assert_eq!(editor.content().join("\n"), "draft\n");
+        assert_eq!(editor.cursor_line(), 1);
+    }
+
+    #[test]
     fn test_delete_word_back() {
         let mut editor = Editor::new();
         editor.insert_char('h');

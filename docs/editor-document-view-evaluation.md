@@ -76,6 +76,8 @@ Backward-word deletion treats a multibyte whitespace character as one separator:
 
 `transaction-matrix.tsv` separates prompt submission history, text edit undo, outline structural edits, docking/layout undo, workspace commands, persistence migrations, and downstream commands. Their revisions, grouping, inverses/checkpoints, dirty effects and authorities differ; one untyped global history is rejected.
 
+The terminal-local `rat-editor` submission history restores every logical line of a recalled entry, including trailing blank lines. Navigating back down to the saved draft restores its original lines; this widget-local history is not document edit undo.
+
 ## Renderer and evidence feasibility
 
 `docs/generated/editor-document-view/renderer-matrix.tsv` separates model fixtures, editing, input, rendering, positions, decorations, transactions, accessibility and persistence:
