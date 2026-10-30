@@ -72,8 +72,10 @@ impl GridSelectModel {
         self.selected = self.selected.saturating_sub(self.columns);
     }
 
+    /// Advance by one row, clamping to the final item when the column step
+    /// exceeds the remaining items or the index range.
     pub fn move_down(&mut self) {
-        let new_pos = self.selected + self.columns;
+        let new_pos = self.selected.saturating_add(self.columns);
         if new_pos < self.items.len() {
             self.selected = new_pos;
         } else if !self.items.is_empty() {
@@ -408,6 +410,36 @@ mod tests {
         grid.set_selected(2); // Third item in first row
         grid.move_down();
         assert_eq!(grid.model.selected, 4); // Should clamp to last item (index 4)
+    }
+
+    #[test]
+    fn huge_column_count_clamps_downward_navigation_and_paints_selection() {
+        let mut grid = GridSelect::new(
+            GRID_TITLE,
+            vec![GridItem::new("A"), GridItem::new("B")],
+            usize::MAX,
+        );
+        grid.set_selected(1);
+        grid.move_down();
+        assert_eq!(
+            grid.selected_item().map(|item| item.label.as_str()),
+            Some("B")
+        );
+
+        let viewport = Rect::new(0, 0, 24, 8);
+        let inner = grid_layout(viewport, &grid).inner;
+        let buffer = render_grid_select(&grid, viewport);
+        assert!((inner.x..inner.right()).any(|x| {
+            let cell = &buffer[(x, inner.y)];
+            cell.symbol() == "B" && cell.modifier.contains(ratatui::style::Modifier::BOLD)
+        }));
+
+        grid.move_left();
+        grid.move_down();
+        assert_eq!(
+            grid.selected_item().map(|item| item.label.as_str()),
+            Some("B")
+        );
     }
 
     #[test]
