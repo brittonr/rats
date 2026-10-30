@@ -66,6 +66,8 @@ ASCII is the only corpus case where all basic units coincide. Multibyte scripts,
 
 The terminal-local `rat-editor` uses UTF-8 byte cursor columns. `Editor::set_cursor` and mouse-click placement snap an offset inside a character to its preceding boundary; this also makes `rat-outline` vertical cursor moves safe before the next edit. It is not a grapheme, terminal-cell, UTF-16, or renderer-neutral position contract.
 
+Backward-word deletion treats a multibyte whitespace character as one separator: deleting the word after it leaves the byte cursor immediately after that separator. `rat-outline::Action::DeleteWordBack` shares this editor behavior.
+
 ## Decorations and transactions
 
 `docs/generated/editor-document-view/decoration-matrix.tsv` permits only a future bounded, revision-bound semantic vocabulary for diagnostic, search, link, selection, fold, and annotation facts. Renderer style, geometry, tooltip content, arbitrary payloads and callbacks remain local. Stale revisions, missing sources/documents, invalid ranges and unknown roles reject.

@@ -417,6 +417,21 @@ mod tests {
     }
 
     #[test]
+    fn delete_word_back_preserves_multibyte_whitespace_boundary() {
+        for separator in ["\u{00a0}", "\u{3000}"] {
+            let mut editor = Editor::new();
+            editor.insert_str(&format!("left{separator}right"));
+
+            editor.delete_word_back();
+            assert_eq!(editor.content()[0], format!("left{separator}"));
+            assert_eq!(editor.cursor_col(), 4 + separator.len());
+
+            editor.insert_char('x');
+            assert_eq!(editor.content()[0], format!("left{separator}x"));
+        }
+    }
+
+    #[test]
     fn test_history_max_size() {
         let mut editor = Editor::new();
 

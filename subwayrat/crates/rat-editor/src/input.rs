@@ -60,6 +60,8 @@ impl Editor {
         self.history_index = None;
     }
 
+    /// Delete back to the preceding whitespace boundary. A separator before
+    /// the deleted word remains; trailing whitespace is removed with that word.
     pub fn delete_word_back(&mut self) {
         let line = &self.lines[self.cursor_line];
         let before_cursor = &line[..self.cursor_col];
@@ -70,7 +72,7 @@ impl Editor {
         for (i, c) in before_cursor.char_indices().rev() {
             if c.is_whitespace() {
                 if found_word {
-                    new_pos = i + 1;
+                    new_pos = i + c.len_utf8();
                     break;
                 }
             } else {
