@@ -4,6 +4,9 @@
 //! Supports optional count badges like "Tracks (42)".
 //! If tabs are removed, the effective active index clamps to the last
 //! remaining tab; navigation resumes from that tab.
+//! Narrow bars show a contiguous window of whole tabs around the active tab.
+//! If even the active tab does not fit, its label is painted without padding
+//! or count; full rows remain centered when they fit.
 
 mod animation_runtime;
 mod behavior;
@@ -22,6 +25,7 @@ use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
+use unicode_width::UnicodeWidthStr;
 
 /// A single tab entry.
 #[derive(Debug, Clone)]
@@ -194,16 +198,20 @@ impl TabBar {
 
     /// Build the line of styled spans for the tab bar.
     fn build_line(&self) -> Line<'_> {
+        self.build_line_range(0, self.model.tabs.len())
+    }
+
+    fn build_line_range(&self, start: usize, end: usize) -> Line<'_> {
         let sep_style = Style::default().fg(Color::DarkGray);
         let mut spans: Vec<Span<'_>> = Vec::new();
         let active = self.model.active_index();
 
-        for (i, tab) in self.model.tabs.iter().enumerate() {
-            if i > 0 {
+        for (index, tab) in self.model.tabs[start..end].iter().enumerate() {
+            if index > 0 {
                 spans.push(Span::styled(self.separator.as_str(), sep_style));
             }
 
-            let style = if i == active {
+            let style = if start + index == active {
                 self.active_style
             } else {
                 self.inactive_style
@@ -219,14 +227,71 @@ impl TabBar {
         Line::from(spans)
     }
 
+    fn visible_tab_range(&self, available_width: u16) -> (usize, usize, bool) {
+        let active = self.model.active_index();
+        let Some(tab) = self.model.tabs.get(active) else {
+            return (0, 0, false);
+        };
+        let width = usize::from(available_width);
+        let mut used = tab_width(tab);
+        if used > width {
+            return (active, active + 1, true);
+        }
+        let separator_width = UnicodeWidthStr::width(self.separator.as_str());
+        let mut start = active;
+        let mut end = active + 1;
+
+        while start > 0 {
+            let cost = separator_width.saturating_add(tab_width(&self.model.tabs[start - 1]));
+            if cost > width.saturating_sub(used) {
+                break;
+            }
+            used = used.saturating_add(cost);
+            start -= 1;
+        }
+        while end < self.model.tabs.len() {
+            let cost = separator_width.saturating_add(tab_width(&self.model.tabs[end]));
+            if cost > width.saturating_sub(used) {
+                break;
+            }
+            used = used.saturating_add(cost);
+            end += 1;
+        }
+        (start, end, false)
+    }
+
     /// Render the tab bar into the given area.
     pub fn render(&self, frame: &mut Frame, area: Rect, block: Option<Block>) {
-        let line = self.build_line();
+        let available_width = block
+            .as_ref()
+            .map_or(area.width, |block| block.inner(area).width);
+        let (start, end, unpadded_active) = self.visible_tab_range(available_width);
+        let line = if unpadded_active {
+            Line::from(Span::styled(
+                self.model.tabs[start].label.as_str(),
+                self.active_style,
+            ))
+        } else if start == 0 && end == self.model.tabs.len() {
+            self.build_line()
+        } else {
+            self.build_line_range(start, end)
+        };
         let mut paragraph = Paragraph::new(line).alignment(Alignment::Center);
         if let Some(b) = block {
             paragraph = paragraph.block(b);
         }
         frame.render_widget(paragraph, area);
+    }
+}
+
+fn tab_width(tab: &Tab) -> usize {
+    let label_width = UnicodeWidthStr::width(tab.label.as_str());
+    match tab.count {
+        Some(count) => {
+            let digits = count.checked_ilog10().unwrap_or(0) + 1;
+            label_width + usize::try_from(digits).expect("digit count fits usize") + 5
+        }
+        None => label_width + 2,
     }
 }
 
@@ -367,6 +432,78 @@ mod tests {
         bar.model.tabs.clear();
         assert_eq!(bar.active_index(), 0);
         assert_eq!(bar.active_label(), "");
+    }
+
+    #[test]
+    fn narrow_tab_bar_keeps_active_label_painted_after_navigation() {
+        let mut bar = TabBar::new(vec!["A", "B", "C", "D"]).with_active(3);
+        for label in ["D", "C"] {
+            let mut terminal = Terminal::new(TestBackend::new(8, 1)).unwrap();
+            terminal
+                .draw(|frame| bar.render(frame, frame.area(), None))
+                .unwrap();
+            assert!(
+                terminal.backend().buffer().content().iter().any(|cell| {
+                    cell.symbol() == label && cell.modifier.contains(Modifier::BOLD)
+                }),
+                "active {label} was clipped"
+            );
+            bar.select_prev();
+        }
+
+        let bar = TabBar::new(vec!["A", "B", "C", "D"]).with_active(3);
+        let mut terminal = Terminal::new(TestBackend::new(10, 3)).unwrap();
+        terminal
+            .draw(|frame| bar.render(frame, frame.area(), Some(Block::bordered())))
+            .unwrap();
+        assert!(
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .any(|cell| { cell.symbol() == "D" && cell.modifier.contains(Modifier::BOLD) })
+        );
+
+        let mut terminal = Terminal::new(TestBackend::new(1, 1)).unwrap();
+        terminal
+            .draw(|frame| bar.render(frame, frame.area(), None))
+            .unwrap();
+        assert!(
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .any(|cell| { cell.symbol() == "D" && cell.modifier.contains(Modifier::BOLD) }),
+            "the only cell should show the active label, not padding"
+        );
+    }
+
+    #[test]
+    fn tab_window_uses_cell_width_for_wide_labels_and_count_badges() {
+        let bar = TabBar::new(vec!["界", "B"])
+            .with_counts(vec![Some(0), None])
+            .with_active(1)
+            .with_separator("|");
+        for (width, show_neighbor) in [(11, false), (12, true)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, 1)).unwrap();
+            terminal
+                .draw(|frame| bar.render(frame, frame.area(), None))
+                .unwrap();
+            let cells = terminal.backend().buffer().content();
+            assert_eq!(
+                cells.iter().any(|cell| cell.symbol() == "界"),
+                show_neighbor,
+                "wrong neighbor visibility at width {width}"
+            );
+            assert!(
+                cells
+                    .iter()
+                    .any(|cell| cell.symbol() == "B" && cell.modifier.contains(Modifier::BOLD)),
+                "active tab missing at width {width}"
+            );
+        }
     }
 
     #[test]
