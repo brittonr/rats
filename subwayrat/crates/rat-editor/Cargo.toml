@@ -7,4 +7,5 @@ description = "Multi-line text editor widget for ratatui"
 
 [dependencies]
 ratatui = { workspace = true }
+unicode-segmentation = { workspace = true }
 unicode-width = { workspace = true }

@@ -1,6 +1,7 @@
 //! Input handling, text editing, and cursor movement
 
-use crate::{Editor, clamp_column_to_char_boundary};
+use crate::Editor;
+use crate::layout::{CellPosition, byte_at_cell, line_layout};
 
 impl Editor {
     pub fn insert_char(&mut self, c: char) {
@@ -127,6 +128,7 @@ impl Editor {
     /// to the inner area (after removing borders). `inner_width` is the
     /// available terminal-cell width and `indicator_len` is the prompt
     /// prefix's terminal-cell width on the first line.
+    /// A click inside a wide grapheme selects its starting byte offset.
     pub fn click_to_cursor(
         &mut self,
         rel_col: u16,
@@ -144,23 +146,22 @@ impl Editor {
 
         for (line_idx, line) in self.lines.iter().enumerate() {
             let prefix_len = if line_idx == 0 { indicator_len } else { 2 };
-            let content_len = prefix_len + line.len();
-            let wrapped_rows = if content_len == 0 {
-                1
-            } else {
-                content_len.div_ceil(inner_width)
-            };
+            let wrapped_rows = line_layout(line, inner_width, prefix_len).rows;
 
-            if target_visual_row < visual_row + wrapped_rows {
-                // The click is in this logical line
-                let row_within_line = target_visual_row - visual_row;
-                let abs_offset = row_within_line * inner_width + target_col;
-                let char_offset = abs_offset.saturating_sub(prefix_len);
+            if target_visual_row.saturating_sub(visual_row) < wrapped_rows {
                 self.cursor_line = line_idx;
-                self.cursor_col = clamp_column_to_char_boundary(line, char_offset);
+                self.cursor_col = byte_at_cell(
+                    line,
+                    inner_width,
+                    prefix_len,
+                    CellPosition {
+                        row: target_visual_row - visual_row,
+                        col: target_col,
+                    },
+                );
                 return;
             }
-            visual_row += wrapped_rows;
+            visual_row = visual_row.saturating_add(wrapped_rows);
         }
 
         // Click is past the last line — put cursor at the end

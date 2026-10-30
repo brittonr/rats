@@ -12,10 +12,12 @@ use ratatui::widgets::Borders;
 use ratatui::widgets::Paragraph;
 use ratatui::widgets::Wrap;
 
-use crate::Editor;
+use crate::layout::line_layout;
+use crate::{Editor, clamp_column_to_char_boundary};
 
 impl Editor {
-    /// Compute the number of visual (wrapped) lines given an available width.
+    /// Compute the number of display-cell-wrapped rows given an available width.
+    /// Paragraph may wrap earlier at word boundaries when the text contains spaces.
     /// `indicator_len` is the prompt indicator's terminal-cell width on the first line.
     pub fn visual_line_count(&self, width: usize, indicator_len: usize) -> usize {
         if width == 0 {
@@ -24,19 +26,11 @@ impl Editor {
         self.lines
             .iter()
             .enumerate()
-            .map(|(i, line)| {
-                let prefix_len = if i == 0 { indicator_len } else { 2 }; // "  " indent
-                let content_len = prefix_len + line.len();
-                if content_len == 0 {
-                    1
-                } else {
-                    content_len.div_ceil(width) // ceil division
-                }
-            })
+            .map(|(i, line)| line_layout(line, width, if i == 0 { indicator_len } else { 2 }).rows)
             .sum()
     }
 
-    /// Compute the visual (x, y) cursor position accounting for wrapping.
+    /// Compute the display-cell (x, y) cursor position accounting for wrapping.
     /// Returns (col, row) relative to the inner area of the editor widget.
     /// `indicator_len` is the prompt indicator's terminal-cell width.
     pub fn visual_cursor_position(&self, width: usize, indicator_len: usize) -> (u16, u16) {
@@ -52,25 +46,24 @@ impl Editor {
                 break;
             }
             let prefix_len = if i == 0 { indicator_len } else { 2 };
-            let content_len = prefix_len + line.len();
-            visual_row += if content_len == 0 {
-                1
-            } else {
-                content_len.div_ceil(width)
-            };
+            visual_row = visual_row.saturating_add(line_layout(line, width, prefix_len).rows);
         }
 
-        // Now compute position within the cursor line
         let prefix_len = if self.cursor_line == 0 {
             indicator_len
         } else {
             2
         };
-        let offset_in_line = prefix_len + self.cursor_col;
-        visual_row += offset_in_line / width;
-        let visual_col = offset_in_line % width;
+        let line = &self.lines[self.cursor_line];
+        let cursor_col = clamp_column_to_char_boundary(line, self.cursor_col);
+        let position = line_layout(&line[..cursor_col], width, prefix_len).position;
 
-        (visual_col as u16, visual_row as u16)
+        (
+            position.col.min(usize::from(u16::MAX)) as u16,
+            visual_row
+                .saturating_add(position.row)
+                .min(usize::from(u16::MAX)) as u16,
+        )
     }
 }
 
@@ -189,5 +182,59 @@ mod tests {
                 "b"
             );
         }
+    }
+
+    #[test]
+    fn unicode_content_places_cursor_after_rendered_cells() {
+        let mut editor = Editor::new();
+        editor.insert_str("é中x");
+
+        let mut terminal = Terminal::new(TestBackend::new(12, 3)).unwrap();
+        terminal
+            .draw(|frame| {
+                render_editor(
+                    frame,
+                    &editor,
+                    Rect::new(0, 0, 12, 3),
+                    "> ",
+                    Color::White,
+                    "",
+                );
+            })
+            .unwrap();
+
+        let backend = terminal.backend();
+        assert_eq!(backend.buffer().cell((6, 1)).unwrap().symbol(), "x");
+        assert!(backend.cursor_visible());
+        assert_eq!(backend.cursor_position(), Position { x: 7, y: 1 });
+    }
+
+    #[test]
+    fn wide_graphemes_fit_on_one_visual_row() {
+        let mut editor = Editor::new();
+        editor.insert_str("中中");
+        assert_eq!(editor.visual_line_count(4, 0), 1);
+    }
+
+    #[test]
+    fn wide_grapheme_wraps_before_the_last_cell_of_a_row() {
+        let mut editor = Editor::new();
+        editor.insert_str("aa中xyz");
+        editor.set_cursor(0, "aa中xy".len());
+        assert_eq!(editor.visual_line_count(4, 1), 3);
+        assert_eq!(editor.visual_cursor_position(4, 1), (0, 2));
+
+        let mut terminal = Terminal::new(TestBackend::new(6, 6)).unwrap();
+        terminal
+            .draw(|frame| {
+                render_editor(frame, &editor, Rect::new(0, 0, 6, 6), ">", Color::White, "");
+            })
+            .unwrap();
+
+        let backend = terminal.backend();
+        assert_eq!(backend.buffer().cell((1, 2)).unwrap().symbol(), "中");
+        assert_eq!(backend.buffer().cell((3, 2)).unwrap().symbol(), "x");
+        assert_eq!(backend.buffer().cell((1, 3)).unwrap().symbol(), "z");
+        assert_eq!(backend.cursor_position(), Position { x: 1, y: 3 });
     }
 }

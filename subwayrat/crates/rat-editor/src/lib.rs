@@ -1,13 +1,15 @@
 //! Multi-line input editor with history.
 //! Returning from history restores the draft text and cursor position.
 //!
-//! Cursor columns are UTF-8 byte offsets. Explicit and click-based positions
-//! snap to the preceding character boundary before text edits.
+//! Cursor columns are UTF-8 byte offsets; visual coordinates and clicks use
+//! terminal display cells. Clicks inside a wide grapheme select its start.
+//! Explicit byte offsets inside a character snap to its preceding boundary.
 
 use std::collections::VecDeque;
 
 mod history;
 mod input;
+mod layout;
 mod render;
 
 pub use render::render_editor;
@@ -626,5 +628,34 @@ mod tests {
         editor.click_to_cursor(3, 1, 10, 2);
         assert_eq!(editor.cursor_line, 0);
         assert_eq!(editor.cursor_col, 11);
+    }
+
+    #[test]
+    fn click_to_cursor_maps_display_cells_to_utf8_boundaries_across_wraps() {
+        let mut editor = Editor::new();
+        editor.insert_str("é中x");
+        editor.click_to_cursor(5, 0, 10, 2);
+        assert_eq!(editor.cursor_col(), "é中".len());
+        editor.insert_char('!');
+        assert_eq!(editor.content()[0], "é中!x");
+
+        let mut wrapped = Editor::new();
+        wrapped.insert_str("中中x");
+        wrapped.click_to_cursor(0, 1, 4, 0);
+        assert_eq!(wrapped.cursor_col(), "中中".len());
+        wrapped.insert_char('!');
+        assert_eq!(wrapped.content()[0], "中中!x");
+    }
+
+    #[test]
+    fn click_inside_emoji_cluster_selects_a_grapheme_boundary() {
+        let mut editor = Editor::new();
+        editor.insert_str("👩‍💻x");
+        editor.click_to_cursor(1, 0, 8, 0);
+        assert_eq!(editor.cursor_col(), 0);
+        editor.click_to_cursor(2, 0, 8, 0);
+        assert_eq!(editor.cursor_col(), "👩‍💻".len());
+        editor.insert_char('!');
+        assert_eq!(editor.content()[0], "👩‍💻!x");
     }
 }
