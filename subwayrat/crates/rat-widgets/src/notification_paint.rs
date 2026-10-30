@@ -79,7 +79,7 @@ pub struct NotificationToastLayout {
     pub outer: Rect,
     /// Content rect inside the border.
     pub inner: Rect,
-    /// Grapheme-safe wrapped title rows clipped to the content rect.
+    /// Grapheme-safe wrapped title rows; paint draws only rows inside `inner`.
     pub title_rows: Vec<String>,
 }
 
@@ -93,8 +93,9 @@ pub struct NotificationStackLayout {
 /// Computes the bounded stack layout without rendering.
 ///
 /// Toasts anchor at the viewport's top right and stack downward with the
-/// configured gap. Every rect is clamped inside the viewport; toasts that
-/// do not fit collapse to zero extent instead of overflowing.
+/// configured gap. Every rect is clamped inside the viewport; toasts without
+/// a content column or enough rows for their border and full wrapped title
+/// collapse to zero height instead of painting partial chrome.
 #[must_use]
 pub fn layout_notification_stack(
     toasts: &[ToastItemProjection],
@@ -118,7 +119,14 @@ pub fn layout_notification_stack(
             .saturating_add(usize::from(TOAST_BORDER_CELLS));
         let top = next_top.min(stack_bottom);
         let available_height = stack_bottom.saturating_sub(top);
-        let height = (wanted_height.min(usize::from(u16::MAX)) as u16).min(available_height);
+        let height = if inner_width == 0 {
+            0
+        } else {
+            u16::try_from(wanted_height)
+                .ok()
+                .filter(|&height| height <= available_height)
+                .unwrap_or(0)
+        };
         let outer = Rect::new(
             viewport
                 .right()

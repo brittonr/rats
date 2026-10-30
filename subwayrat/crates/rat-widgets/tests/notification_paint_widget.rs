@@ -86,6 +86,70 @@ fn stacked_layout_is_top_right_bounded_and_identity_bound() {
 }
 
 #[test]
+fn stacked_toast_without_room_for_title_is_neither_painted_nor_hit_testable() {
+    let toasts = vec![
+        toast("build.done", "Built", NotificationSeverity::Info),
+        toast("deploy.done", "Deployed", NotificationSeverity::Success),
+    ];
+    let widget = NotificationStackWidget::new(&toasts);
+    let short = Rect::new(0, 0, VIEWPORT_WIDTH, 7);
+
+    let layout = widget.layout(short);
+    let first = &layout.toasts[0];
+    let second = &layout.toasts[1];
+    assert_eq!(first.outer.height, 3);
+    assert_eq!(second.outer.height, 0);
+    let buffer = render_stack_to_buffer(&widget, short);
+    assert_eq!(buffer[(first.inner.x, first.inner.y)].symbol(), "B");
+    assert_eq!(buffer[(second.outer.x, second.outer.y)].symbol(), " ");
+    assert_eq!(
+        notification_stack_hit(&layout, Position::new(second.outer.x, second.outer.y)),
+        None
+    );
+
+    let tall = Rect::new(0, 0, VIEWPORT_WIDTH, 8);
+    let layout = widget.layout(tall);
+    let second = &layout.toasts[1];
+    assert_eq!(second.outer.height, 3);
+    let buffer = render_stack_to_buffer(&widget, tall);
+    assert_eq!(buffer[(second.inner.x, second.inner.y)].symbol(), "D");
+    assert_eq!(
+        notification_stack_hit(&layout, Position::new(second.inner.x, second.inner.y)),
+        Some(&NotificationId::new("deploy.done"))
+    );
+}
+
+#[test]
+fn toast_without_content_width_is_neither_painted_nor_hit_testable() {
+    let toasts = vec![toast("narrow", "A", NotificationSeverity::Info)];
+    let widget = NotificationStackWidget::new(&toasts);
+    let narrow = Rect::new(0, 0, 6, 8);
+
+    let layout = widget.layout(narrow);
+    let toast = &layout.toasts[0];
+    assert_eq!(toast.outer.width, 2);
+    assert_eq!(toast.outer.height, 0);
+    let buffer = render_stack_to_buffer(&widget, narrow);
+    assert_eq!(buffer[(toast.outer.x, toast.outer.y)].symbol(), " ");
+    assert_eq!(
+        notification_stack_hit(&layout, Position::new(toast.outer.x, toast.outer.y)),
+        None
+    );
+
+    let wide = Rect::new(0, 0, 7, 8);
+    let layout = widget.layout(wide);
+    let toast = &layout.toasts[0];
+    assert_eq!(toast.inner.width, 1);
+    assert_eq!(toast.outer.height, 3);
+    let buffer = render_stack_to_buffer(&widget, wide);
+    assert_eq!(buffer[(toast.inner.x, toast.inner.y)].symbol(), "A");
+    assert_eq!(
+        notification_stack_hit(&layout, Position::new(toast.inner.x, toast.inner.y)),
+        Some(&NotificationId::new("narrow"))
+    );
+}
+
+#[test]
 fn zero_narrow_short_and_unicode_viewports_stay_bounded() {
     let unicode_toasts = vec![
         toast(
