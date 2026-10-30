@@ -82,7 +82,7 @@ The existing `Vec<String>` property does not expose caller IDs. The compatibilit
 
 ### Subwayrat
 
-`SelectListModel` keeps its public `items`, `selected`, and `visible` compatibility fields. Its navigation, activation, and render option list use the shared reducer and projection. It disables wrapping to preserve the previous terminal behavior.
+`SelectListModel` keeps its public `items`, `selected`, and `visible` compatibility fields. Its navigation, activation, and render option list use the shared reducer and projection. Activation resolves the proposed ID to the shared catalog label, and popup height uses the same catalog count; edits to the legacy `items` field cannot change the selected result or hide projected options. It disables wrapping to preserve the previous terminal behavior.
 
 If the terminal popup is shorter than the option list, the adapter paints a window of projected options that includes the active option. This keeps the selected label visible without changing reducer state or keeping a second scroll offset.
 

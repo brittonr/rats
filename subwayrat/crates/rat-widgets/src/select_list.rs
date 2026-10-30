@@ -82,14 +82,17 @@ impl SelectListModel {
             .catalog()
             .options()
             .iter()
-            .position(|option| option.id == proposed)
-            .and_then(|index| self.items.get(index))
-            .cloned()
+            .find(|option| option.id == proposed)
+            .map(|option| option.label.clone())
     }
 
     /// Returns the shared visual and semantic projection used by this adapter.
     pub fn projection(&self) -> ListboxProjection {
         project_listbox(&self.shared)
+    }
+
+    fn option_count(&self) -> usize {
+        self.shared.catalog().options().len()
     }
 
     fn sync_selected(&mut self) {
@@ -140,7 +143,7 @@ impl SelectList {
             return;
         }
 
-        let model = select_overlay_model(area, &self.title, self.model.items.len());
+        let model = select_overlay_model(area, &self.title, self.model.option_count());
         let style = themed_overlay_style(theme, theme.primary);
         let layout = overlay_frame(frame, area, &model, &style);
 
@@ -266,6 +269,23 @@ mod tests {
     }
 
     #[test]
+    fn legacy_items_edits_cannot_rebind_or_hide_projected_selection() {
+        let mut list = SelectList::new(TITLE, vec!["Safe".into(), "Other".into()]);
+        let inner = select_layout(viewport(), &list).inner;
+        assert_eq!(list.select().as_deref(), Some("Safe"));
+
+        list.model.items[0] = "Wrong".into();
+        assert_eq!(list.select().as_deref(), Some("Safe"));
+
+        list.model.items.clear();
+        assert_eq!(list.select().as_deref(), Some("Safe"));
+        let buffer = render_select_list(&list, viewport());
+        let selected = &buffer[(inner.x, inner.y)];
+        assert_eq!(selected.symbol(), "S");
+        assert!(selected.modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
     fn hidden_select_list_is_noop() {
         let mut list = sample_list();
         list.model.visible = false;
@@ -324,7 +344,7 @@ mod tests {
     fn select_layout(viewport: Rect, list: &SelectList) -> rat_chrome::OverlayLayout {
         compute_overlay_layout(
             viewport,
-            &select_overlay_model(viewport, &list.title, list.model.items.len()),
+            &select_overlay_model(viewport, &list.title, list.model.option_count()),
         )
     }
 
