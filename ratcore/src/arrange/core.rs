@@ -190,7 +190,7 @@ pub fn apply_intent(layout: DockLayout, intent: DockIntent) -> Result<DockLayout
 pub enum DockingError {
     /// Split ratio is invalid.
     InvalidRatio,
-    /// Panel does not exist.
+    /// Panel does not exist, or a new/retained panel ID is empty.
     UnknownPanel(PanelId),
     /// Panel already exists.
     DuplicatePanel(PanelId),

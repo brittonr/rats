@@ -89,7 +89,7 @@ impl DockLayout {
     /// # Errors
     ///
     /// Returns [`super::DockingError`] when there is no focus, the focused panel is
-    /// unknown, the new panel already exists, or the ratio is invalid.
+    /// unknown, the new panel ID is empty or already exists, or the ratio is invalid.
     pub fn split_focused(
         mut self,
         new_panel: impl Into<super::PanelId>,
@@ -111,7 +111,7 @@ impl DockLayout {
     /// # Errors
     ///
     /// Returns [`super::DockingError`] when there is no focus, the focused panel is
-    /// unknown, or the new panel already exists.
+    /// unknown, or the new panel ID is empty or already exists.
     pub fn tab_focused(
         mut self,
         new_panel: impl Into<super::PanelId>,
@@ -130,7 +130,8 @@ impl DockLayout {
     ///
     /// # Errors
     ///
-    /// Returns [`super::DockingError::DuplicatePanel`] when the panel already exists.
+    /// Returns [`super::DockingError::UnknownPanel`] for an empty panel ID, or
+    /// [`super::DockingError::DuplicatePanel`] when the panel already exists.
     pub fn float_panel(mut self, floating: FloatingPanel) -> Result<Self, super::DockingError> {
         self.require_new_panel(&floating.panel)?;
         self.focus = Some(floating.panel.clone());
@@ -188,11 +189,14 @@ impl DockLayout {
     ///
     /// # Errors
     ///
-    /// Returns [`super::DockingError`] for duplicate panels, invalid tabs, missing focus,
-    /// or impossible constraints.
+    /// Returns [`super::DockingError`] for empty or duplicate panel IDs, invalid tabs,
+    /// missing focus, or impossible constraints.
     pub fn validate(&self) -> Result<(), super::DockingError> {
         validate_node(&self.root)?;
         let panels = self.panel_ids();
+        if let Some(panel) = panels.iter().find(|panel| panel.is_empty()) {
+            return Err(super::DockingError::UnknownPanel(panel.clone()));
+        }
         let unique = panels.iter().collect::<std::collections::BTreeSet<_>>();
         if unique.len() != panels.len() {
             return Err(super::DockingError::DuplicatePanel(super::PanelId::new(
@@ -242,6 +246,9 @@ impl DockLayout {
     }
 
     fn require_new_panel(&self, panel: &super::PanelId) -> Result<(), super::DockingError> {
+        if panel.is_empty() {
+            return Err(super::DockingError::UnknownPanel(panel.clone()));
+        }
         if self.contains_panel(panel) {
             return Err(super::DockingError::DuplicatePanel(panel.clone()));
         }
@@ -271,11 +278,7 @@ fn validate_node(node: &super::DockNode) -> Result<(), super::DockingError> {
     debug_assert!(pending.capacity() >= pending.len());
     while let Some(current) = pending.pop() {
         match current {
-            super::DockNode::Leaf(panel) => {
-                if panel.is_empty() {
-                    return Err(super::DockingError::UnknownPanel(panel.clone()));
-                }
-            }
+            super::DockNode::Leaf(_) => {}
             super::DockNode::Split { first, second, .. } => {
                 pending.push(first);
                 pending.push(second);

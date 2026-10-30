@@ -31,6 +31,8 @@ Identifier wrappers expose stable text, ordering, hashing, map-key behavior, and
 
 Generated node identity remains outside Ratcore. Meteorite's `generated_node_id` obtains a UUID and passes the resulting explicit text into `DockNodeId::generated`.
 
+`PanelId::new` wraps caller-supplied text without validating it. Ratcore layout operations reject an empty new panel ID with `DockingError::UnknownPanel`, and `DockLayout::validate`/`restore` reject empty IDs in leaves, tabs, and floating panels. `DockLayout::new` is infallible, so callers constructing a root from untrusted text must validate it before using the layout. Meteorite's legacy shared-core adapter rejects an empty root or tab ID before building the layout and returns its safe fallback with a `MissingPanel` diagnostic.
+
 ## Insertion policy
 
 `DockInsertionIndex` hides its host representation and supports checked `u32`, `u64`, and `u128` conversion. A value larger than `usize::MAX` fails with `DockingError::InvalidInsertionIndex`; there is no truncating cast. Collection operations choose policy explicitly:

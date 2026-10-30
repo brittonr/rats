@@ -193,6 +193,18 @@ pub fn restore_legacy_snapshot(snapshot: &LegacyDockingSnapshot, fallback_panel:
         };
     }
 
+    if snapshot.panels.iter().any(String::is_empty) {
+        diagnostics.push(SharedDockDiagnostic::new(
+            SharedDockDiagnosticCode::MissingPanel,
+            MISSING_PANEL_SUBJECT,
+            "legacy docking snapshot contains an empty panel ID",
+        ));
+        return SharedDockOutcome {
+            layout: fallback,
+            diagnostics,
+        };
+    }
+
     if has_duplicate_panels(&snapshot.panels) {
         diagnostics.push(SharedDockDiagnostic::new(
             SharedDockDiagnosticCode::DuplicatePanel,
@@ -410,6 +422,25 @@ mod tests {
 
         assert_eq!(outcome.layout, DockLayout::new(ROOT_PANEL));
         assert_eq!(outcome.diagnostics[0].code, SharedDockDiagnosticCode::DuplicatePanel);
+    }
+
+    #[test]
+    fn empty_legacy_root_or_tab_falls_back_with_missing_panel_diagnostic() {
+        for panels in [
+            vec![String::new(), TERMINAL_PANEL.to_string()],
+            vec![ROOT_PANEL.to_string(), String::new()],
+        ] {
+            let snapshot = LegacyDockingSnapshot {
+                schema_version: LEGACY_DOCKING_SCHEMA_VERSION,
+                panels,
+                focused_panel: None,
+            };
+            let outcome = restore_legacy_snapshot(&snapshot, ROOT_PANEL);
+            assert_eq!(outcome.layout, DockLayout::new(ROOT_PANEL));
+            assert_eq!(outcome.diagnostics.len(), 1);
+            assert_eq!(outcome.diagnostics[0].code, SharedDockDiagnosticCode::MissingPanel);
+            assert_eq!(outcome.diagnostics[0].subject, "panels");
+        }
     }
 
     #[test]

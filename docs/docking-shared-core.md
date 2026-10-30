@@ -18,7 +18,7 @@ Renderer-specific hit testing and visuals remain outside the shared core. The ad
 | Rejected operations | Stable `SharedDockDiagnosticCode::OperationRejected` with previous layout preserved | `rejected_adapter_intent_reports_diagnostic_and_keeps_layout` |
 | Pointer drag route bridge | Shared pointer drag outcomes become docking `DragEvent` phases without mutating renderer layout state | `pointer_drag_route_becomes_docking_session_event`; `non_drag_and_diagnostic_outcomes_fail_closed` |
 | Legacy persisted panel list | Shared `DockLayout` tab group restore | `supported_legacy_snapshot_restores_as_shared_tabs` |
-| Unsupported/invalid persisted layouts | Safe fallback plus deterministic migration diagnostics | Unsupported schema, duplicate panel, and missing focus tests |
+| Unsupported/invalid persisted layouts | Safe fallback plus deterministic migration diagnostics | Unsupported schema, duplicate panel, empty panel ID, and missing focus tests |
 
 ## Preset and persistence inventory
 
@@ -31,6 +31,7 @@ Renderer-specific hit testing and visuals remain outside the shared core. The ad
 | Legacy schema version `1` | Supported | `LEGACY_DOCKING_SCHEMA_VERSION` and restore test. |
 | Unsupported schema version | Fallback with diagnostic | `unsupported_legacy_schema_falls_back_with_diagnostic`. |
 | Duplicate panel IDs | Fallback with diagnostic | `duplicate_legacy_panels_fall_back_with_diagnostic`. |
+| Empty legacy root or tab ID | Fallback with `MissingPanel` diagnostic on `panels` | `empty_legacy_root_or_tab_falls_back_with_missing_panel_diagnostic`. |
 | Missing focused panel | Fallback with diagnostic | `missing_legacy_focus_falls_back_with_diagnostic`. |
 
 ## Validation commands

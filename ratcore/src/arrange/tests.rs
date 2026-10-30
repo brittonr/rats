@@ -232,6 +232,49 @@ fn snapshot_restore_validates_version_duplicates_focus_and_constraints() {
 }
 
 #[test]
+fn empty_panel_ids_are_rejected_in_mutations_and_restored_nodes() {
+    let layout = DockLayout::new(EDITOR);
+    let empty = panel("");
+    let invalid = DockingError::UnknownPanel(empty.clone());
+    assert_eq!(
+        layout
+            .clone()
+            .split_focused(empty.clone(), DockAxis::Horizontal, half()),
+        Err(invalid.clone())
+    );
+    assert_eq!(
+        layout.clone().tab_focused(empty.clone()),
+        Err(invalid.clone())
+    );
+    assert_eq!(
+        layout
+            .clone()
+            .float_panel(FloatingPanel::new(empty.clone())),
+        Err(invalid.clone())
+    );
+    assert_eq!(DockLayout::new("").validate(), Err(invalid.clone()));
+
+    let mut inactive_tab = layout.snapshot();
+    inactive_tab.root = DockNode::Tabs {
+        panels: vec![panel(EDITOR), empty.clone()],
+        active: panel(EDITOR),
+    };
+    assert_eq!(DockLayout::restore(inactive_tab), Err(invalid.clone()));
+
+    let mut active_tab = layout.snapshot();
+    active_tab.root = DockNode::Tabs {
+        panels: vec![empty.clone()],
+        active: empty.clone(),
+    };
+    active_tab.focus = None;
+    assert_eq!(DockLayout::restore(active_tab), Err(invalid.clone()));
+
+    let mut floating = layout.snapshot();
+    floating.floating.push(FloatingPanel::new(empty));
+    assert_eq!(DockLayout::restore(floating), Err(invalid));
+}
+
+#[test]
 fn tui_and_web_intents_share_semantics() {
     let start = DockLayout::new(EDITOR);
     let tui = apply_intent(
