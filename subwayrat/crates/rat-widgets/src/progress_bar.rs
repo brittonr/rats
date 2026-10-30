@@ -2,13 +2,15 @@
 //!
 //! Renders a text-based progress bar with optional elapsed/total labels
 //! and percentage display. Suitable for media playback position and
-//! download progress.
+//! download progress. Label space is measured in terminal cells rather than
+//! UTF-8 bytes, avoiding needless loss of bar width for Unicode labels.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
+use unicode_width::UnicodeWidthStr;
 
 pub struct ProgressBar {
     /// Validated progress in `0.0..=1.0`.
@@ -139,11 +141,11 @@ impl ProgressBar {
 
         // Figure out how much space the labels and chrome eat.
         let left_cost = match &self.left_label {
-            Some(l) => l.len() + 1, // label + trailing space
+            Some(l) => UnicodeWidthStr::width(l.as_str()) + 1, // label + trailing space
             None => 0,
         };
         let right_cost = match &self.right_label {
-            Some(l) => 1 + l.len(), // leading space + label
+            Some(l) => 1 + UnicodeWidthStr::width(l.as_str()), // leading space + label
             None => 0,
         };
         let pct_cost = if self.show_percentage { 5 } else { 0 }; // " XXX%" or " 100%"
@@ -250,6 +252,24 @@ mod tests {
         for (width, height) in [(0, 1), (40, 0), (1, 1), (10, 1), (40, 1)] {
             render_in_area(&bar, width, height);
         }
+    }
+
+    #[test]
+    fn unicode_labels_leave_cell_width_for_bar_and_percentage() {
+        let bar = ProgressBar::new(interval(1.0))
+            .with_chars('=', '-')
+            .with_left_label("界")
+            .with_right_label("e\u{301}")
+            .with_percentage(true);
+        let mut terminal = Terminal::new(TestBackend::new(13, 1)).unwrap();
+        terminal
+            .draw(|frame| bar.render(frame, Rect::new(0, 0, 13, 1)))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        for x in 3..6 {
+            assert_eq!(buffer[(x, 0)].symbol(), "=", "bar cell {x}");
+        }
+        assert_eq!(buffer[(12, 0)].symbol(), "%");
     }
 
     #[test]

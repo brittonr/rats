@@ -2,7 +2,8 @@
 //!
 //! Renders a track with a draggable-looking knob/thumb at the current
 //! position. Designed for parameter editors and settings panels where
-//! the user adjusts a value within a range.
+//! the user adjusts a value within a range. Label space is measured in terminal
+//! cells rather than UTF-8 bytes, preserving track width beside Unicode labels.
 //!
 //! ```text
 //!  ━━━━━━━●─────────        (default)
@@ -15,6 +16,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
+use unicode_width::UnicodeWidthStr;
 
 pub struct Slider {
     /// Current value as fraction 0.0..=1.0
@@ -116,11 +118,11 @@ impl Slider {
         let total_width = area.width as usize;
 
         let left_cost = match &self.left_label {
-            Some(l) => l.len() + 1,
+            Some(l) => UnicodeWidthStr::width(l.as_str()) + 1,
             None => 0,
         };
         let right_cost = match &self.right_label {
-            Some(l) => 1 + l.len(),
+            Some(l) => 1 + UnicodeWidthStr::width(l.as_str()),
             None => 0,
         };
         let chrome = left_cost + right_cost;
@@ -337,6 +339,23 @@ mod tests {
         );
         // 12 - 6 left - 6 right = 0 track → no thumb/track rendered
         assert!(!rendered.contains('O'), "got: {rendered}");
+    }
+
+    #[test]
+    fn unicode_labels_leave_cell_width_for_three_cell_track() {
+        let slider = Slider::new(0.5)
+            .with_chars('=', '-', 'O')
+            .with_left_label("界")
+            .with_right_label("e\u{301}");
+        let mut terminal = Terminal::new(TestBackend::new(8, 1)).unwrap();
+        terminal
+            .draw(|frame| slider.render(frame, Rect::new(0, 0, 8, 1)))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(3, 0)].symbol(), "=");
+        assert_eq!(buffer[(4, 0)].symbol(), "O");
+        assert_eq!(buffer[(5, 0)].symbol(), "-");
+        assert_eq!(buffer[(6, 0)].symbol(), " ");
     }
 
     // -- builder chaining --
