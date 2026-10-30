@@ -484,32 +484,32 @@ enum MoveTarget {
 }
 
 fn move_active(state: &mut ListboxState, target: MoveTarget) -> ListboxTransition {
-    let ids = eligible_filtered_ids(state);
-    if ids.is_empty() {
+    let options = eligible_filtered_options(state);
+    if options.is_empty() {
         return rejected(ListboxDiagnosticCode::NoActiveOption, "active");
     }
     let current = state
         .active
         .as_ref()
-        .and_then(|active| ids.iter().position(|id| id == active));
+        .and_then(|active| options.iter().position(|option| &option.id == active));
     let index = match target {
         MoveTarget::First => 0,
-        MoveTarget::Last => ids.len().saturating_sub(1),
+        MoveTarget::Last => options.len().saturating_sub(1),
         MoveTarget::Previous => match current {
             Some(0) if state.policy.boundary == ListboxBoundaryPolicy::Wrap => {
-                ids.len().saturating_sub(1)
+                options.len().saturating_sub(1)
             }
             Some(index) => index.saturating_sub(1),
             None => 0,
         },
         MoveTarget::Next => match current {
-            Some(index) if index.saturating_add(1) < ids.len() => index.saturating_add(1),
+            Some(index) if index.saturating_add(1) < options.len() => index.saturating_add(1),
             Some(_) if state.policy.boundary == ListboxBoundaryPolicy::Wrap => 0,
             Some(index) => index,
             None => 0,
         },
     };
-    let next = ids[index].clone();
+    let next = options[index].id.clone();
     let mut events = Vec::new();
     open_if_closed(state, &mut events);
     if state.active.as_ref() == Some(&next) {
@@ -526,7 +526,7 @@ fn move_active(state: &mut ListboxState, target: MoveTarget) -> ListboxTransitio
 }
 
 fn focus(state: &mut ListboxState, id: ListboxOptionId) -> ListboxTransition {
-    if !eligible_filtered_ids(state).contains(&id) {
+    if !eligible_filtered_id(state, &id) {
         return rejected(ListboxDiagnosticCode::IneligibleTarget, id.as_str());
     }
     let mut events = Vec::new();
@@ -545,12 +545,13 @@ fn focus(state: &mut ListboxState, id: ListboxOptionId) -> ListboxTransition {
 }
 
 fn activate(state: &mut ListboxState) -> ListboxTransition {
-    let Some(active) = state.active.clone() else {
+    let Some(active) = state.active.as_ref() else {
         return rejected(ListboxDiagnosticCode::NoActiveOption, "active");
     };
-    if !eligible_filtered_ids(state).contains(&active) {
+    if !eligible_filtered_id(state, active) {
         return rejected(ListboxDiagnosticCode::IneligibleTarget, active.as_str());
     }
+    let active = active.clone();
     let closes = state.policy.activation == ListboxActivationPolicy::Close && state.is_open;
     if closes {
         state.is_open = false;
@@ -656,24 +657,30 @@ fn filtered_options(state: &ListboxState) -> Vec<&ListboxOption> {
     options
 }
 
-fn eligible_filtered_ids(state: &ListboxState) -> Vec<ListboxOptionId> {
-    filtered_options(state)
-        .into_iter()
-        .filter(|option| option_eligible(option))
-        .map(|option| option.id.clone())
-        .collect()
+fn eligible_filtered_options(state: &ListboxState) -> Vec<&ListboxOption> {
+    let mut options = filtered_options(state);
+    options.retain(|option| option_eligible(option));
+    options
+}
+
+fn eligible_filtered_id(state: &ListboxState, id: &ListboxOptionId) -> bool {
+    state
+        .catalog
+        .option(id)
+        .is_some_and(|option| option_eligible(option) && matches(option, &state.query))
 }
 
 fn repair_active(state: &mut ListboxState) {
-    if state.active.as_ref().is_some_and(|active| {
-        state
-            .catalog
-            .option(active)
-            .is_some_and(|option| option_eligible(option) && matches(option, &state.query))
-    }) {
+    if state
+        .active
+        .as_ref()
+        .is_some_and(|active| eligible_filtered_id(state, active))
+    {
         return;
     }
-    state.active = eligible_filtered_ids(state).into_iter().next();
+    state.active = eligible_filtered_options(state)
+        .first()
+        .map(|option| option.id.clone());
 }
 
 fn accepted(intents: Vec<ListboxIntent>, events: Vec<ListboxEvent>) -> ListboxTransition {
@@ -1026,6 +1033,27 @@ mod tests {
             vec!["a", "ab"]
         );
         assert_eq!(state.active(), Some(&ListboxOptionId::new("a")));
+    }
+
+    #[test]
+    fn direct_focus_rejects_disabled_missing_and_filtered_out_options() {
+        let mut state = state();
+        let before = state.clone();
+        for id in ["b", "missing"] {
+            let transition = reduce_listbox(&mut state, ListboxMessage::FocusOption(id.into()));
+            assert_eq!(transition.kind, ListboxTransitionKind::Rejected);
+            assert_eq!(
+                transition.diagnostics[0].code,
+                ListboxDiagnosticCode::IneligibleTarget
+            );
+            assert_eq!(state, before);
+        }
+
+        let _ = reduce_listbox(&mut state, ListboxMessage::ReplaceQuery("gam".into()));
+        let before = state.clone();
+        let transition = reduce_listbox(&mut state, ListboxMessage::FocusOption("a".into()));
+        assert_eq!(transition.kind, ListboxTransitionKind::Rejected);
+        assert_eq!(state, before);
     }
 
     #[test]

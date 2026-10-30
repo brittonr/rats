@@ -41,6 +41,8 @@ An empty catalog and a catalog with only disabled options are valid. They projec
 
 The reducer supports open, close, query replacement, previous, next, first, last, direct focus, activation, cancel, caller commit, catalog replacement, and policy replacement. Rejected messages do not change state. Navigation, direct focus, and changed-query messages that open a closed popup emit `Opened` before any `ActiveChanged` or `QueryChanged` event. Opening is `Accepted` and advances the semantic generation even if the active option does not change; repeating the same focus while already open remains `Ignored`.
 
+Traversal preserves exact-match-first order with borrowed filtered options and clones only the destination ID. Direct focus and activation check the catalog option against availability and the committed query without cloning every eligible ID.
+
 Catalog replacement is atomic. Its generation must increase. The reducer validates the new selected ID before it replaces any accepted fact. `CatalogReplaced` occurs before a dependent `ActiveChanged` repair event.
 
 ## Proposal and commit order
