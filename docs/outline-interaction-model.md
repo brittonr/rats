@@ -86,6 +86,8 @@ Existing code can continue to use `OutlineState`, `handle_action`, and `Outline`
 
 Compatibility actions now complete index rebuilds at the action boundary. `mark_dirty` performs an immediate rebuild. `ensure_index` remains as a no-op for source compatibility. Rendering no longer repairs semantic facts.
 
+`OutlineState::load_text` treats one final `\n` as a file terminator, including after multibyte UTF-8 text; earlier blank lines remain in the editor. This is a compatibility-shell text-loading rule, not a change to `OutlineModel`'s line-vector input.
+
 New code should use these owners:
 
 1. Store `OutlineModel` as semantic state.

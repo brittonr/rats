@@ -59,13 +59,10 @@ impl OutlineState {
     }
 
     /// Load text into the editor and rebuild the heading index.
+    /// One final newline is omitted; earlier blank lines are preserved.
     pub fn load_text(&mut self, text: &str) {
         self.editor.clear();
-        for (i, ch) in text.chars().enumerate() {
-            // Skip trailing newline to avoid an empty final line
-            if ch == '\n' && i == text.len() - 1 && !text.is_empty() {
-                continue;
-            }
+        for ch in text.strip_suffix('\n').unwrap_or(text).chars() {
             self.editor.insert_char(ch);
         }
         // Reset cursor to top
@@ -158,6 +155,18 @@ mod tests {
         assert_eq!(state.headings.len(), 2);
         assert_eq!(state.headings[0].title, "A");
         assert_eq!(state.headings[1].title, "B");
+    }
+
+    #[test]
+    fn load_text_omits_only_the_final_newline_after_unicode() {
+        let mut state = OutlineState::new();
+        state.load_text("* Étude\n** 星\n");
+        assert_eq!(state.lines(), ["* Étude", "** 星"]);
+        assert_eq!(state.headings.len(), 2);
+
+        state.load_text("* Étude\n\n");
+        assert_eq!(state.lines(), ["* Étude", ""]);
+        assert_eq!(state.headings.len(), 1);
     }
 
     #[test]
