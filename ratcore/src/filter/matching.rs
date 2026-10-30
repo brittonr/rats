@@ -144,7 +144,10 @@ pub(super) fn search_matches<R: QueryRecord>(record: &R, searches: &[SearchTerm]
             continue;
         }
         let mut has_term_match = false;
-        for field in &search.fields {
+        for (index, field) in search.fields.iter().enumerate() {
+            if search.fields[..index].contains(field) {
+                continue;
+            }
             if record
                 .get_value(field)
                 .is_some_and(|value| value.text_contains(&search.term))

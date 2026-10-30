@@ -147,6 +147,42 @@ fn facet_counts_each_matched_record_once_per_tag() {
 }
 
 #[test]
+fn search_score_counts_unique_fields_per_term() {
+    let rows = vec![
+        row("Ship now", vec!["ship"], START_DATE, LOW_PRIORITY, false),
+        row(
+            "Ship later",
+            vec![TAG_DOCS],
+            MIDDLE_DATE,
+            MEDIUM_PRIORITY,
+            false,
+        ),
+        row("Write docs", vec![TAG_DOCS], END_DATE, HIGH_PRIORITY, false),
+    ];
+    let query = Query::new().with_search(SearchTerm::new(
+        vec![
+            FIELD_TITLE.to_string(),
+            FIELD_TITLE.to_string(),
+            FIELD_TAGS.to_string(),
+            FIELD_TAGS.to_string(),
+        ],
+        SEARCH_TERM,
+    ));
+
+    let output = evaluate_records(&surface_schema(QuerySurface::Agenda), &query, &rows).unwrap();
+    assert_eq!(output.rows.len(), 2);
+    assert_eq!(output.rows[0].index, FIRST_INDEX);
+    assert_eq!(output.rows[0].score, 2);
+    assert_eq!(
+        output.rows[0].matched_fields,
+        vec![FIELD_TAGS.to_string(), FIELD_TITLE.to_string()]
+    );
+    assert_eq!(output.rows[1].index, SECOND_INDEX);
+    assert_eq!(output.rows[1].score, 1);
+    assert_eq!(output.rows[1].matched_fields, vec![FIELD_TITLE.to_string()]);
+}
+
+#[test]
 fn compound_or_and_not_predicates_work() {
     let query = Query::new().with_predicate(Predicate::And(vec![
         Predicate::Or(vec![

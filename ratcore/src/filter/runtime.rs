@@ -17,7 +17,8 @@ impl QueryRecord for std::collections::BTreeMap<String, QueryValue> {
 pub struct QueryRow {
     /// Original record index.
     pub index: usize,
-    /// Search score from matched search fields.
+    /// Search score from distinct matching fields within each search term.
+    /// Repeating a field name in one term does not increase its score.
     pub score: u16,
     /// Fields that matched search terms.
     pub matched_fields: Vec<String>,
