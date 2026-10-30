@@ -114,9 +114,9 @@ impl CommandHistory {
     /// Adds an entry to the history.
     ///
     /// - Skips empty or whitespace-only entries
-    /// - Skips consecutive duplicates
+    /// - Skips consecutive duplicates without changing stored entries
     /// - Evicts oldest entries if over max_entries limit
-    /// - Resets browsing state
+    /// - Resets browsing for accepted or duplicate submissions
     pub fn add(&mut self, entry: String) {
         if entry.trim().is_empty() {
             return;
@@ -124,6 +124,7 @@ impl CommandHistory {
 
         // Skip consecutive duplicate
         if self.entries.last().map(|s| s == &entry).unwrap_or(false) {
+            self.reset_browse();
             return;
         }
 
@@ -135,9 +136,7 @@ impl CommandHistory {
             self.entries.remove(0);
         }
 
-        // Reset navigation
-        self.index = self.entries.len();
-        self.browsing = false;
+        self.reset_browse();
     }
 
     /// Navigate to the previous entry (Up key behavior).
@@ -459,6 +458,23 @@ mod tests {
 
         history.add("cmd2".to_string());
         assert!(!history.is_browsing());
+    }
+
+    #[test]
+    fn duplicate_submission_starts_next_history_browse_at_newest_entry() {
+        let mut history = CommandHistory::new(5);
+        history.add("first".into());
+        history.add("latest".into());
+        assert_eq!(history.prev(), Some("latest"));
+        assert_eq!(history.prev(), Some("first"));
+        let before = history.storage_snapshot();
+
+        history.add("latest".into());
+
+        assert_eq!(history.storage_snapshot(), before);
+        assert!(!history.is_browsing());
+        assert_eq!(history.current(), None);
+        assert_eq!(history.prev(), Some("latest"));
     }
 
     #[test]
