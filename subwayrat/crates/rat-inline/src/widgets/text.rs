@@ -4,14 +4,15 @@ use crate::widget::InlineWidget;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
-use ratatui::text::Line;
+use ratatui::text::Text;
 use ratatui::widgets::Paragraph;
 use ratatui::widgets::Widget;
 use ratatui::widgets::Wrap;
 
 /// A simple styled text widget for inline rendering.
 ///
-/// Wraps text at the given width and renders with an optional style.
+/// Wraps text at the given width, painting each newline-separated line on
+/// its own row (including empty interior lines), with an optional style.
 pub struct InlineText {
     content: String,
     style: Style,
@@ -54,7 +55,7 @@ impl InlineWidget for InlineText {
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        let paragraph = Paragraph::new(Line::styled(self.content.clone(), self.style))
+        let paragraph = Paragraph::new(Text::styled(self.content.as_str(), self.style))
             .wrap(Wrap { trim: false });
         paragraph.render(area, buf);
     }
@@ -86,5 +87,33 @@ mod tests {
     fn height_multiline() {
         let text = InlineText::new("line1\nline2\nline3");
         assert_eq!(text.height(80), 3);
+    }
+
+    #[test]
+    fn multiline_text_paints_each_line_on_its_measured_row() {
+        let text = InlineText::new("top\nmiddle\nbottom")
+            .style(Style::default().fg(ratatui::style::Color::Yellow));
+        let area = Rect::new(0, 0, 20, text.height(20));
+        let mut buffer = Buffer::empty(area);
+        text.render(area, &mut buffer);
+
+        for (row, symbol) in ["t", "m", "b"].into_iter().enumerate() {
+            let cell = &buffer[(0, u16::try_from(row).unwrap())];
+            assert_eq!(cell.symbol(), symbol, "wrong text on row {row}");
+            assert_eq!(cell.fg, ratatui::style::Color::Yellow);
+        }
+    }
+
+    #[test]
+    fn empty_interior_line_does_not_hide_following_text() {
+        let text = InlineText::new("top\n\nbottom");
+        let area = Rect::new(0, 0, 20, text.height(20));
+        assert_eq!(area.height, 3);
+        let mut buffer = Buffer::empty(area);
+        text.render(area, &mut buffer);
+
+        assert_eq!(buffer[(0, 0)].symbol(), "t");
+        assert_eq!(buffer[(0, 1)].symbol(), " ");
+        assert_eq!(buffer[(0, 2)].symbol(), "b");
     }
 }
