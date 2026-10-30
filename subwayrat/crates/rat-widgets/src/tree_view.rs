@@ -30,6 +30,8 @@ pub struct TreeNode {
 /// Pure data model for a tree view — no ratatui dependency.
 pub struct TreeViewModel {
     pub root: Vec<TreeNode>,
+    /// Selected visible-row index. Out-of-range values read as the last
+    /// visible row and navigation resumes from there; empty trees read as none.
     pub selected: usize,
     pub visible: bool,
     pub flat_cache: Vec<(String, String, usize)>, // (label, id, depth)
@@ -108,17 +110,24 @@ impl TreeViewModel {
             .unwrap_or_else(|| self.selected.min(self.flat_cache.len().saturating_sub(1)));
     }
 
+    fn selected_index(&self) -> usize {
+        self.selected.min(self.flat_cache.len().saturating_sub(1))
+    }
+
     pub fn move_up(&mut self) {
-        self.selected = self.selected.saturating_sub(1);
+        self.selected = self.selected_index().saturating_sub(1);
     }
 
     pub fn move_down(&mut self) {
-        self.selected = (self.selected + 1).min(self.flat_cache.len().saturating_sub(1));
+        self.selected = self
+            .selected_index()
+            .saturating_add(1)
+            .min(self.flat_cache.len().saturating_sub(1));
     }
 
     pub fn selected_id(&self) -> Option<&str> {
         self.flat_cache
-            .get(self.selected)
+            .get(self.selected_index())
             .map(|(_, id, _)| id.as_str())
     }
 }
@@ -214,10 +223,8 @@ fn tree_lines(
     normal_style: Style,
     visible_height: usize,
 ) -> Vec<Line<'static>> {
-    let first_visible = model
-        .selected
-        .saturating_add(1)
-        .saturating_sub(visible_height);
+    let selected = model.selected_index();
+    let first_visible = selected.saturating_add(1).saturating_sub(visible_height);
     model
         .flat_cache
         .iter()
@@ -226,7 +233,7 @@ fn tree_lines(
         .take(visible_height)
         .map(|(index, (label, _, depth))| {
             let indent = TREE_INDENT.repeat(*depth);
-            let style = if index == model.selected {
+            let style = if index == selected {
                 selected_style
             } else {
                 normal_style
@@ -327,6 +334,48 @@ mod tests {
         let selected = &buffer[(inner.x, inner.y + 1)];
         assert_eq!(selected.symbol(), "G");
         assert!(selected.modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
+    fn stale_public_selection_still_paints_and_navigates_visible_nodes() {
+        let viewport = Rect::new(0, 0, 20, 8);
+        let mut tree = TreeView::new(
+            TREE_TITLE,
+            ["Alpha", "Beta", "Gamma"]
+                .into_iter()
+                .map(|label| TreeNode {
+                    label: label.into(),
+                    id: label.into(),
+                    children: Vec::new(),
+                    expanded: false,
+                    depth: 0,
+                })
+                .collect(),
+        );
+        tree.model.visible = true;
+        tree.model.selected = usize::MAX;
+
+        let inner = tree_layout(viewport, &tree).inner;
+        assert_eq!(inner.height, 2);
+        let buffer = render_tree(&tree, viewport);
+        let selected = &buffer[(inner.x, inner.y + 1)];
+        assert_eq!(selected.symbol(), "G");
+        assert!(selected.modifier.contains(Modifier::BOLD));
+        assert_eq!(tree.selected_id(), Some("Gamma"));
+
+        tree.move_up();
+        assert_eq!(tree.selected_id(), Some("Beta"));
+        tree.model.selected = usize::MAX;
+        tree.move_down();
+        assert_eq!(tree.selected_id(), Some("Gamma"));
+
+        let mut empty = TreeViewModel::new(Vec::new());
+        empty.selected = usize::MAX;
+        empty.move_down();
+        assert_eq!(empty.selected, 0);
+        empty.move_up();
+        assert_eq!(empty.selected, 0);
+        assert_eq!(empty.selected_id(), None);
     }
 
     #[test]
