@@ -1,4 +1,5 @@
-//! Tree view for session navigation
+//! Tree view for session navigation. Short popups show the selected row
+//! instead of leaving the highlight outside the visible viewport.
 
 use rat_chrome::overlay_frame;
 use ratatui::Frame;
@@ -45,6 +46,7 @@ impl TreeViewModel {
         model
     }
 
+    /// Rebuild visible rows after expansion changes, clamping the selected index.
     pub fn rebuild_cache(&mut self) {
         self.flat_cache.clear();
         fn flatten(nodes: &[TreeNode], cache: &mut Vec<(String, String, usize)>) {
@@ -56,6 +58,7 @@ impl TreeViewModel {
             }
         }
         flatten(&self.root, &mut self.flat_cache);
+        self.selected = self.selected.min(self.flat_cache.len().saturating_sub(1));
     }
 
     pub fn move_up(&mut self) {
@@ -116,7 +119,12 @@ impl TreeView {
             .bg(Color::DarkGray)
             .add_modifier(Modifier::BOLD);
         frame.render_widget(
-            Paragraph::new(tree_lines(&self.model, selected_style, Style::default())),
+            Paragraph::new(tree_lines(
+                &self.model,
+                selected_style,
+                Style::default(),
+                usize::from(layout.inner.height),
+            )),
             layout.inner,
         );
     }
@@ -139,6 +147,7 @@ impl TreeView {
                 &self.model,
                 theme.highlight_style(),
                 Style::default(),
+                usize::from(layout.inner.height),
             )),
             layout.inner,
         );
@@ -156,11 +165,18 @@ fn tree_lines(
     model: &TreeViewModel,
     selected_style: Style,
     normal_style: Style,
+    visible_height: usize,
 ) -> Vec<Line<'static>> {
+    let first_visible = model
+        .selected
+        .saturating_add(1)
+        .saturating_sub(visible_height);
     model
         .flat_cache
         .iter()
         .enumerate()
+        .skip(first_visible)
+        .take(visible_height)
         .map(|(index, (label, _, depth))| {
             let indent = TREE_INDENT.repeat(*depth);
             let style = if index == model.selected {
@@ -227,6 +243,70 @@ mod tests {
 
         assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
         assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    #[test]
+    fn selected_node_stays_visible_in_two_row_popup_while_navigating() {
+        let viewport = Rect::new(0, 0, 20, 8);
+        let mut tree = TreeView::new(
+            TREE_TITLE,
+            ["Alpha", "Beta", "Gamma", "Delta"]
+                .into_iter()
+                .map(|label| TreeNode {
+                    label: label.into(),
+                    id: label.into(),
+                    children: Vec::new(),
+                    expanded: false,
+                    depth: 0,
+                })
+                .collect(),
+        );
+        tree.model.visible = true;
+        let inner = tree_layout(viewport, &tree).inner;
+        assert_eq!(inner.height, 2);
+
+        for _ in 0..3 {
+            tree.move_down();
+        }
+        assert_eq!(tree.selected_id(), Some("Delta"));
+        let buffer = render_tree(&tree, viewport);
+        let selected = &buffer[(inner.x, inner.y + 1)];
+        assert_eq!(selected.symbol(), "D");
+        assert!(selected.modifier.contains(Modifier::BOLD));
+
+        tree.move_up();
+        assert_eq!(tree.selected_id(), Some("Gamma"));
+        let buffer = render_tree(&tree, viewport);
+        let selected = &buffer[(inner.x, inner.y + 1)];
+        assert_eq!(selected.symbol(), "G");
+        assert!(selected.modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
+    fn collapsing_selected_child_reselects_visible_parent() {
+        let mut tree = TreeView::new(
+            TREE_TITLE,
+            vec![TreeNode {
+                label: "Parent".into(),
+                id: "parent".into(),
+                children: vec![TreeNode {
+                    label: "Child".into(),
+                    id: "child".into(),
+                    children: Vec::new(),
+                    expanded: false,
+                    depth: 1,
+                }],
+                expanded: true,
+                depth: 0,
+            }],
+        );
+        tree.move_down();
+        assert_eq!(tree.selected_id(), Some("child"));
+
+        tree.model.root[0].expanded = false;
+        tree.model.rebuild_cache();
+        assert_eq!(tree.selected_id(), Some("parent"));
+        assert_eq!(tree.model.selected, 0);
     }
 
     fn sample_tree() -> TreeView {
