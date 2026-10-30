@@ -52,12 +52,15 @@ r[iced_native_renderer.component_adapters]
 | tabs | `tabs` | orientation arrows, Home, End, Enter, Space | `Activate(TabId)` | selection commit |
 | date picker | `date_picker` | arrows, Page Up, Page Down, Home, End, Enter, Space, Escape | previous and next month, `DayPressed` with date and generation, confirm | selection commit, confirm |
 | time input | `time_input` | digits, Up, Down, Left, Right, Enter, Escape | field focus, increment, decrement, commit, cancel, each with generation | value commit |
+| tree | `tree` | Up, Down, Home, End, Enter, Escape, Space, and Left and Right by the active row's branch state | row press and disclosure press, each with catalog generation | selection proposal |
+| listbox | `listbox` | Up, Down, Home, End, Enter, Escape | open, close, query text, option press | selection commit |
 
 Every adapter follows the same rules:
 
 - A keystroke carrying any modifier is not a component key, and an unrelated key returns `None` so the caller can route it elsewhere.
-- A selection or value change is a proposal. The caller commits it with the generation it observed.
-- An event built for an older generation is rejected by the shared reducer with the shared stale diagnostic and leaves state unchanged.
+- A selection or value change is only a proposal. The caller owns the accepted value and commits it through the shared commit message where the family defines one, with the generation or identity that message requires. The tree defines no commit message, so the caller keeps its own selection.
+- An event built for an older generation is rejected by the shared reducer with the shared stale diagnostic and leaves state unchanged. Listbox messages carry no generation, so a stale option press is rejected as an ineligible target instead.
+- A pointer press applies a focus message first and the action second. A rejected focus is returned instead of acting, so a press on a stale, disabled, hidden, filtered-out, or removed item never proposes whichever item was active.
 - Disabled, hidden, and out-of-bounds items are drawn without a press message. Hidden items are not drawn at all.
 - Every interactive cell takes its colors from one shared style resolver, so selected, focused, disabled, emphasized, and invalid have one visual meaning across adapters. Focus draws a ring that always reserves its width, so focus never shifts layout.
 

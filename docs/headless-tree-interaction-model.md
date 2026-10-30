@@ -41,6 +41,7 @@ The prior implementations duplicated movement, expansion, traversal, active repa
 - Subwayrat no longer stores durable active meaning as a cursor index. Its public cursor is now a projection of Ratcore active identity.
 - Meteorite now has an explicit active identity and roving `tabindex`. Arrow keys, Home, End, Enter, Escape, and Space use the shared reducer.
 - Meteorite rejects malformed item catalogs and reports a deterministic diagnostic attribute. It does not repair missing parents in the renderer.
+- The Iced adapter `iced-widgets::tree` maps keys by the active row's branch state as Meteorite does, and carries the catalog generation observed when the view was built on every pointer event. A row press sends `FocusNode` then `Activate`, and a disclosure press sends `FocusNode` then `Toggle`. A rejected focus is returned instead of acting, so a stale, disabled, hidden, or removed node never proposes the active node.
 - Replay keeps rejected boundary movement, but the production default clamps. This difference is an explicit policy value, not a second navigation algorithm.
 - Collapse and replacement repair by identity. They do not clamp an old index to an unrelated row.
 - Disabled nodes remain visible but cannot become active or emit selection proposals.

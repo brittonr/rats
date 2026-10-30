@@ -58,7 +58,8 @@ for adapter in \
 done
 if rg -n 'compute_visible_rows' \
   "$ROOT/subwayrat/crates/rat-tree/src/state.rs" \
-  "$ROOT/meteorite/crates/met-tree/src/tree.rs"; then
+  "$ROOT/meteorite/crates/met-tree/src/tree.rs" \
+  "$ICED_SRC/tree.rs"; then
   echo "tree adapter retained a second visible traversal" >&2
   exit 1
 fi
@@ -68,7 +69,9 @@ fi
 for entry in \
   tabs.rs:reduce_tabs:project_tabs \
   date_picker.rs:reduce_date_picker:project_date_picker \
-  time_input.rs:reduce_time_input:project_time_input; do
+  time_input.rs:reduce_time_input:project_time_input \
+  tree.rs:reduce_tree:project_tree \
+  listbox.rs:reduce_listbox:project_listbox; do
   IFS=: read -r file reducer projector <<<"$entry"
   if ! rg -q "\\b${reducer}\\(" "$ICED_SRC/$file" || ! rg -q "\\b${projector}\\(" "$ICED_SRC/$file"; then
     echo "Iced adapter does not delegate to shared production behavior: $file" >&2

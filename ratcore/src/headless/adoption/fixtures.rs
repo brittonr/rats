@@ -8,6 +8,8 @@ pub fn built_in_headless_inventory() -> Vec<super::model::HeadlessComponentInven
         iced_adapter_row("headless.tabs.v1", "headless-tabs.iced.v1"),
         iced_adapter_row("headless.date-picker.v1", "headless-date-picker.iced.v1"),
         iced_adapter_row("headless.time-input.v1", "headless-time-input.iced.v1"),
+        iced_adapter_row("headless.tree.v1", "headless-tree.iced.v1"),
+        iced_adapter_row("headless.listbox.v1", "headless-listbox.iced.v1"),
         incomplete_row(IncompleteRow {
             component_id: "headless.command-palette.v1",
             owner: "ratcore",

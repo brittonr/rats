@@ -94,6 +94,10 @@ The compatibility constructor also derives `option-<position>` IDs. The current 
 
 Terminal rendering is not terminal accessibility evidence. The semantic snapshot is available to a caller, but the current Ratatui adapter does not deliver it to a screen reader.
 
+### Iced
+
+`iced-widgets::listbox` owns one `ListboxState`. Its view draws a query field and one toggle that offers `Open` while the popup is closed and `Close` while it is open, then the projected options while the popup is visible. A typed character reaches the reducer as `ReplaceQuery`, which opens a closed popup. An option press sends `FocusOption` then `Activate`. A rejected focus is returned instead of activating, so an option that is absent, disabled, hidden, or filtered out never proposes whichever option was active. Listbox messages carry no generation, so stale input is rejected by identity rather than by generation. The adapter maps Arrow Up and Down, Home, End, Enter, and Escape, and leaves Space and printable characters to the query field.
+
 ## Evidence
 
 Run the focused checks from the repository root:

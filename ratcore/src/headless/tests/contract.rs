@@ -32,8 +32,10 @@ fn iced_adapter_rows_are_candidates_graded_by_the_evidence_that_exists() {
         families,
         [
             "headless.date-picker.v1",
+            "headless.listbox.v1",
             "headless.tabs.v1",
-            "headless.time-input.v1"
+            "headless.time-input.v1",
+            "headless.tree.v1"
         ]
     );
     for row in iced {
