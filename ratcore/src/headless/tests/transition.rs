@@ -154,6 +154,38 @@ fn traversal_wraps_supports_home_end_and_skips_disabled_hidden_tabs() {
 }
 
 #[test]
+fn traversal_with_one_eligible_tab_keeps_focus_and_generation_unchanged() {
+    let mut candidate = catalog();
+    candidate.tabs[1].is_disabled = true;
+    candidate.tabs[2].is_hidden = true;
+    candidate.tabs[3].is_disabled = true;
+    let mut accepted = TabsState::new(
+        candidate,
+        TabId::new("tab.one"),
+        TabId::new("tab.one"),
+        TabsOrientation::Vertical,
+        TabsActivationPolicy::Manual,
+    )
+    .expect("one eligible tab remains");
+    let generation = accepted.generation();
+
+    for message in [
+        TabsMessage::MovePrevious,
+        TabsMessage::MoveNext,
+        TabsMessage::MoveFirst,
+        TabsMessage::MoveLast,
+    ] {
+        let transition = reduce_tabs(&mut accepted, message);
+        assert_eq!(transition.kind, TabsTransitionKind::Ignored);
+        assert_eq!(transition.invalidation, TabsInvalidation::None);
+        assert!(transition.events.is_empty());
+        assert!(transition.intents.is_empty());
+        assert_eq!(accepted.focused().as_str(), "tab.one");
+        assert_eq!(accepted.generation(), generation);
+    }
+}
+
+#[test]
 fn catalog_replacement_preserves_valid_identity_and_repairs_removed_identity() {
     let mut accepted = state(TabsActivationPolicy::Automatic);
     let _ = reduce_tabs(&mut accepted, TabsMessage::FocusTab(TabId::new("tab.two")));

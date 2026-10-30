@@ -16,30 +16,37 @@ pub(super) fn move_focus(
     state: &mut super::super::model::TabsState,
     target: MoveTarget,
 ) -> super::TabsTransition {
-    let eligible = state
-        .catalog
-        .eligible_tabs()
-        .map(|tab| tab.id.clone())
-        .collect::<Vec<_>>();
-    let Some(current) = eligible.iter().position(|id| id == &state.focused) else {
+    let mut first = None;
+    let mut last = None;
+    let mut previous = None;
+    let mut next = None;
+    let mut found_current = false;
+    for tab in state.catalog.eligible_tabs() {
+        if first.is_none() {
+            first = Some(tab);
+        }
+        if found_current && next.is_none() {
+            next = Some(tab);
+        }
+        if tab.id == state.focused {
+            previous = last;
+            found_current = true;
+        }
+        last = Some(tab);
+    }
+    if !found_current {
         return super::rejected(
             super::super::model::TabsDiagnosticCode::IneligibleFocus,
             state.focused.as_str(),
         );
-    };
-    debug_assert!(!eligible.is_empty());
-    debug_assert!(current < eligible.len());
-    let last = eligible.len().saturating_sub(1);
-    let index = match target {
-        MoveTarget::Previous => current.checked_sub(1).unwrap_or(last),
-        MoveTarget::Next => {
-            let next = current.saturating_add(1);
-            if next >= eligible.len() { 0 } else { next }
-        }
-        MoveTarget::First => 0,
+    }
+    let destination = match target {
+        MoveTarget::Previous => previous.or(last),
+        MoveTarget::Next => next.or(first),
+        MoveTarget::First => first,
         MoveTarget::Last => last,
     };
-    let Some(target_id) = eligible.get(index).cloned() else {
+    let Some(target_id) = destination.map(|tab| tab.id.clone()) else {
         return super::rejected(
             super::super::model::TabsDiagnosticCode::IneligibleFocus,
             state.focused.as_str(),

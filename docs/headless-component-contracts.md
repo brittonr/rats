@@ -31,7 +31,7 @@ Declarations fail closed for missing ownership, hidden diagnostics, adapter reco
 
 `ratcore::headless_components` contains the pilot. `TabsState` owns a validated catalog, selected identity, focused identity, orientation, and activation policy. Selection remains caller-controlled: automatic focus movement or pointer activation emits a typed `SelectionProposed` intent, and accepted selection changes only after `CommitSelection`. Focus is therefore never inferred from selection.
 
-The pilot has stable `TabId`, `TabPanelId`, and `TabSlotId` values. Catalogs reject empty, duplicate, missing, empty-label, disabled-selected, hidden-selected, and no-eligible-focus states. Traversal wraps, supports first/last movement, and skips disabled and hidden triggers. Replacement preserves valid selected/focused identities and otherwise repairs them deterministically to the first eligible trigger while emitting explicit repair events.
+The pilot has stable `TabId`, `TabPanelId`, and `TabSlotId` values. Catalogs reject empty, duplicate, missing, empty-label, disabled-selected, hidden-selected, and no-eligible-focus states. Traversal wraps, supports first/last movement, and skips disabled and hidden triggers. The navigation scan borrows eligible triggers in one pass and materializes only the destination ID before the focus transition instead of cloning every eligible ID on each keypress. Replacement preserves valid selected/focused identities and otherwise repairs them deterministically to the first eligible trigger while emitting explicit repair events.
 
 The immutable projection exposes:
 
