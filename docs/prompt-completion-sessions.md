@@ -39,7 +39,7 @@ Secret entry is not introduced. Applications must classify namespaces, prevent u
 
 `rat-fuzzy` now translates each `FuzzySource` slice into an immutable snapshot and delegates open/reset, committed query replacement, movement, stable-ID acceptance and cancellation to the shared reducer. The adapter maps an accepted ID back to the caller candidate only after the transition borrow ends. Ratatui rendering, match highlights, scroll offset, physical events and any surrounding editor cursor/focus remain local. History is explicitly disabled in this pilot.
 
-The terminal renderer shows its filtered/total count only when the entire count fits the inner viewport width. At renderable widths too narrow for the count, it keeps the prompt and candidate rows visible instead of truncating the count or placing it outside the buffer. This is renderer-local layout, not a Ratcore catalog policy.
+The terminal renderer shows its filtered/total count only when the complete count fits beside the visible prompt and query with at least one separating cell. It measures query width in terminal cells rather than UTF-8 bytes. If there is not enough room, it omits the count while keeping the prompt, query and candidate rows visible. This is renderer-local layout, not a Ratcore catalog policy.
 
 The source trait remains a Subwayrat ingestion seam; it is never stored or called by Ratcore. Async/external providers must finish outside Ratcore and deliver a new snapshot generation.
 

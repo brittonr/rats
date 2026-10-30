@@ -78,16 +78,17 @@ impl<S: FuzzySource> StatefulWidget for FuzzyFinder<'_, S> {
         // Input line
         let prompt_line = Line::from(vec![
             Span::styled("> ", self.style.prompt),
-            Span::styled(state.query.clone(), self.style.query),
+            Span::styled(state.query.as_str(), self.style.query),
         ]);
+        let prompt_width = prompt_line.width();
         buf.set_line(inner.x, inner.y, &prompt_line, inner.width);
 
         // Count
         let total = candidates.len();
         let filtered = state.results.len();
         let count_str = format!("{}/{}", filtered, total);
-        // A partial count is misleading; leave the prompt visible when it cannot fit.
-        if count_str.len() <= usize::from(inner.width) {
+        // Keep one cell between the input and the complete count.
+        if prompt_width.saturating_add(count_str.len()) < usize::from(inner.width) {
             let count_width = count_str.len() as u16;
             let count_x = inner.x + inner.width - count_width;
             buf.set_line(
@@ -190,7 +191,40 @@ mod tests {
         handle_action(&mut state, Action::Open, &source);
         assert_eq!(state.result_count(), 100);
 
-        for (width, count_fits) in [(5, false), (8, true)] {
+        let mut terminal = Terminal::new(TestBackend::new(5, 3)).unwrap();
+        terminal
+            .draw(|frame| {
+                frame.render_stateful_widget(
+                    FuzzyFinder::new(&source, FuzzyStyle::default()),
+                    frame.area(),
+                    &mut state,
+                );
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer.cell((0, 0)).unwrap().symbol(), ">");
+        assert_eq!(buffer.cell((1, 0)).unwrap().symbol(), " ");
+        assert_eq!(buffer.cell((0, 1)).unwrap().symbol(), "I");
+    }
+
+    #[test]
+    fn fitting_count_does_not_overwrite_a_longer_query() {
+        let source: Vec<FuzzyCandidate> = (0..100)
+            .map(|index| FuzzyCandidate {
+                id: format!("id-{index}"),
+                text: format!("alpha {index}"),
+                context: None,
+                icon: None,
+            })
+            .collect();
+        let mut state = FuzzyState::new();
+        handle_action(&mut state, Action::Open, &source);
+        for character in "alpha".chars() {
+            handle_action(&mut state, Action::TypeChar(character), &source);
+        }
+        assert_eq!(state.result_count(), 100);
+
+        for (width, count_fits_beside_query) in [(12, false), (16, true)] {
             let mut terminal = Terminal::new(TestBackend::new(width, 3)).unwrap();
             terminal
                 .draw(|frame| {
@@ -203,12 +237,53 @@ mod tests {
                 .unwrap();
             let buffer = terminal.backend().buffer();
             assert_eq!(buffer.cell((0, 0)).unwrap().symbol(), ">");
-            assert_eq!(buffer.cell((0, 1)).unwrap().symbol(), "I");
-            if count_fits {
-                assert_eq!(buffer.cell((1, 0)).unwrap().symbol(), "1");
-                assert_eq!(buffer.cell((7, 0)).unwrap().symbol(), "0");
+            assert_eq!(buffer.cell((2, 0)).unwrap().symbol(), "a");
+            assert_eq!(buffer.cell((5, 0)).unwrap().symbol(), "h");
+            assert_eq!(buffer.cell((6, 0)).unwrap().symbol(), "a");
+            assert_eq!(buffer.cell((0, 1)).unwrap().symbol(), "a");
+            if count_fits_beside_query {
+                assert_eq!(buffer.cell((9, 0)).unwrap().symbol(), "1");
+                assert_eq!(buffer.cell((15, 0)).unwrap().symbol(), "0");
             } else {
-                assert_eq!(buffer.cell((1, 0)).unwrap().symbol(), " ");
+                assert_eq!(buffer.cell((9, 0)).unwrap().symbol(), " ");
+            }
+        }
+    }
+
+    #[test]
+    fn unicode_query_reserves_terminal_cells_not_utf8_bytes_for_count() {
+        let source: Vec<FuzzyCandidate> = (0..100)
+            .map(|index| FuzzyCandidate {
+                id: format!("id-{index}"),
+                text: format!("界 {index}"),
+                context: None,
+                icon: None,
+            })
+            .collect();
+        let mut state = FuzzyState::new();
+        handle_action(&mut state, Action::Open, &source);
+        handle_action(&mut state, Action::TypeChar('界'), &source);
+        assert_eq!(state.result_count(), 100);
+
+        for (width, count_fits) in [(11, false), (12, true)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, 3)).unwrap();
+            terminal
+                .draw(|frame| {
+                    frame.render_stateful_widget(
+                        FuzzyFinder::new(&source, FuzzyStyle::default()),
+                        frame.area(),
+                        &mut state,
+                    );
+                })
+                .unwrap();
+            let buffer = terminal.backend().buffer();
+            assert_eq!(buffer.cell((2, 0)).unwrap().symbol(), "界");
+            assert_eq!(buffer.cell((0, 1)).unwrap().symbol(), "界");
+            if count_fits {
+                assert_eq!(buffer.cell((5, 0)).unwrap().symbol(), "1");
+                assert_eq!(buffer.cell((11, 0)).unwrap().symbol(), "0");
+            } else {
+                assert_eq!(buffer.cell((5, 0)).unwrap().symbol(), " ");
             }
         }
     }
