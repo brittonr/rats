@@ -26,6 +26,7 @@ const BORDER_ROWS: u16 = 2;
 pub struct SelectListModel {
     pub items: Vec<String>,
     pub selected: usize,
+    /// Compatibility paint/input gate; hiding preserves shared selection.
     pub visible: bool,
     shared: ListboxState,
 }
@@ -59,16 +60,25 @@ impl SelectListModel {
     }
 
     pub fn move_up(&mut self) {
+        if !self.visible {
+            return;
+        }
         let _ = reduce_listbox(&mut self.shared, ListboxMessage::Previous);
         self.sync_selected();
     }
 
     pub fn move_down(&mut self) {
+        if !self.visible {
+            return;
+        }
         let _ = reduce_listbox(&mut self.shared, ListboxMessage::Next);
         self.sync_selected();
     }
 
     pub fn select(&self) -> Option<String> {
+        if !self.visible {
+            return None;
+        }
         let mut state = self.shared.clone();
         let transition = reduce_listbox(&mut state, ListboxMessage::Activate);
         let proposed = transition
@@ -294,6 +304,23 @@ mod tests {
         let actual = render_select_list(&list, viewport());
 
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn hidden_select_list_rejects_activation_and_navigation_until_shown() {
+        let mut list = sample_list();
+        list.move_down();
+        assert_eq!(list.select().as_deref(), Some(SECOND_ITEM));
+
+        list.model.visible = false;
+        assert_eq!(list.select(), None);
+        list.move_up();
+        assert_eq!(list.model.selected, 1);
+        list.move_down();
+        assert_eq!(list.model.selected, 1);
+
+        list.model.visible = true;
+        assert_eq!(list.select().as_deref(), Some(SECOND_ITEM));
     }
 
     #[test]

@@ -84,6 +84,8 @@ The existing `Vec<String>` property does not expose caller IDs. The compatibilit
 
 `SelectListModel` keeps its public `items`, `selected`, and `visible` compatibility fields. Its navigation, activation, and render option list use the shared reducer and projection. Activation resolves the proposed ID to the shared catalog label, and popup height uses the same catalog count; edits to the legacy `items` field cannot change the selected result or hide projected options. It disables wrapping to preserve the previous terminal behavior.
 
+When `visible` is false, the terminal adapter paints nothing and ignores navigation and activation. This does not close or rewrite the shared listbox: showing it again preserves the active option, and `projection()` still describes shared state rather than terminal visibility.
+
 If the terminal popup is shorter than the option list, the adapter paints a window of projected options that includes the active option. This keeps the selected label visible without changing reducer state or keeping a second scroll offset.
 
 The compatibility constructor also derives `option-<position>` IDs. The current static list has no catalog-replacement API. Direct writes to legacy public fields cannot update Ratcore state. New code should use model methods and `projection()`.
