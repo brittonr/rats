@@ -58,6 +58,8 @@ Built-in Org and Markdown parsers recognize the configured TODO cycle keywords a
 
 `SetTodoKeywords` reparses existing built-in headings before committing the new policy and advances `ContentRevision`, so a following content edit must use the new revision. The compatibility `OutlineState::set_todo_keywords` also rebuilds immediately, and `parser()` reflects the configured keywords. Custom parsers own their own heading facts: changing their TODO cycle does not reparse headings or advance the content revision.
 
+The pure model and compatibility shell use the same TODO token rewriter. Cycling preserves whitespace before the keyword and the remaining heading bytes (including priority, title, and tags); removing a keyword consumes only its token and one following space, if present.
+
 ### Structural edits
 
 Promotion, demotion, insertion, TODO cycling, and subtree movement operate on a copied model. Built-in marker edits are bounded to levels 1 through 64. Custom parsers do not imply marker-edit authority: the model rejects applicable TODO cycling, promotion, demotion, and insertion with `InvalidStructure` (level-one promotion remains an `Ignored` no-op). `project` does not offer TODO cycling, promotion, or demotion for a custom strategy. The compatibility `handle_action` returns `Noop` for those marker edits and leaves the text and index intact. Folding and subtree moves remain available because they do not rewrite marker syntax.

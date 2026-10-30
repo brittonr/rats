@@ -9,6 +9,7 @@ use crate::index::{FoldState, HeadingLevel, OutlineLine};
 use crate::parse::{
     HeadingParser, HeadingSyntax, MarkdownParser, OrgParser, ParsedHeading, parse_builtin_line,
 };
+use crate::todo::replace_todo_in_line;
 
 /// Maximum accepted line count.
 pub const MAX_OUTLINE_LINES: usize = 100_000;
@@ -999,26 +1000,8 @@ fn cycle_current_todo(candidate: &mut OutlineModel) -> Result<bool, OutlineDiagn
         None => Some(candidate.todo_keywords[0].as_str()),
     };
     let line_index = heading.line.get();
-    candidate.lines[line_index] = replace_todo(&candidate.lines[line_index], current, next);
+    candidate.lines[line_index] = replace_todo_in_line(&candidate.lines[line_index], current, next);
     Ok(true)
-}
-
-fn replace_todo(line: &str, current: Option<&str>, next: Option<&str>) -> String {
-    let marker_end = line
-        .bytes()
-        .take_while(|byte| *byte == b'*' || *byte == b'#')
-        .count();
-    let marker = &line[..marker_end];
-    let content = line[marker_end..].trim_start();
-    let content = current
-        .and_then(|keyword| content.strip_prefix(keyword))
-        .map_or(content, str::trim_start);
-    match next {
-        Some(keyword) if content.is_empty() => format!("{marker} {keyword}"),
-        Some(keyword) => format!("{marker} {keyword} {content}"),
-        None if content.is_empty() => format!("{marker} "),
-        None => format!("{marker} {content}"),
-    }
 }
 
 fn subtree_end(headings: &[HeadingFact], index: usize, total_lines: usize) -> usize {
@@ -1634,6 +1617,49 @@ mod tests {
             let fallback =
                 OutlineModel::try_new(vec![format!("{marker} WAIT Task")], parser, None).unwrap();
             assert_eq!(fallback.headings()[0].todo.as_deref(), Some("WAIT"));
+        }
+    }
+
+    #[test]
+    fn todo_cycle_preserves_heading_spacing_priority_and_tags() {
+        for (parser, marker) in [(ParserStrategy::Org, "*"), (ParserStrategy::Markdown, "#")] {
+            let original = OutlineModel::try_new(
+                vec![format!("{marker}  TODO  [#A] Café :tag:")],
+                parser.clone(),
+                None,
+            )
+            .unwrap();
+            let mut current = original;
+            for (line, todo) in [
+                (
+                    format!("{marker}  IN_PROGRESS  [#A] Café :tag:"),
+                    Some("IN_PROGRESS"),
+                ),
+                (format!("{marker}  DONE  [#A] Café :tag:"), Some("DONE")),
+                (format!("{marker}   [#A] Café :tag:"), None),
+            ] {
+                current = accepted(
+                    &current,
+                    OutlineMessage::CycleTodo {
+                        expected_revision: current.revision(),
+                    },
+                );
+                assert_eq!(current.lines()[0], line);
+                assert_eq!(current.headings()[0].todo.as_deref(), todo);
+                assert_eq!(current.headings()[0].priority, Some('A'));
+                assert_eq!(current.headings()[0].title, "Café");
+                assert_eq!(current.headings()[0].tags, ["tag"]);
+            }
+
+            let unmarked =
+                OutlineModel::try_new(vec![format!("{marker}   Draft")], parser, None).unwrap();
+            let marked = accepted(
+                &unmarked,
+                OutlineMessage::CycleTodo {
+                    expected_revision: unmarked.revision(),
+                },
+            );
+            assert_eq!(marked.lines()[0], format!("{marker}   TODO Draft"));
         }
     }
 

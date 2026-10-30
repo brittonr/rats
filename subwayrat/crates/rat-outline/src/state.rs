@@ -337,6 +337,37 @@ mod tests {
     }
 
     #[test]
+    fn todo_cycle_preserves_heading_spacing_and_does_not_duplicate_keyword() {
+        use crate::action::{Action, ActionResult, handle_action};
+
+        for (syntax, marker) in [(HeadingSyntax::Org, "*"), (HeadingSyntax::Markdown, "#")] {
+            let mut state = OutlineState::with_syntax(syntax);
+            state.load_text(&format!("{marker}  TODO  [#A] Café :tag:"));
+            assert_eq!(state.headings[0].todo.as_deref(), Some("TODO"));
+
+            assert_eq!(
+                handle_action(&mut state, Action::CycleTodo),
+                ActionResult::Handled
+            );
+            assert_eq!(
+                state.lines()[0],
+                format!("{marker}  IN_PROGRESS  [#A] Café :tag:")
+            );
+            assert_eq!(state.headings[0].todo.as_deref(), Some("IN_PROGRESS"));
+            assert_eq!(state.headings[0].title, "Café");
+
+            state.load_text(&format!("{marker} \tTODO  Task"));
+            assert_eq!(state.headings[0].todo.as_deref(), Some("TODO"));
+            assert_eq!(
+                handle_action(&mut state, Action::CycleTodo),
+                ActionResult::Handled
+            );
+            assert_eq!(state.lines()[0], format!("{marker} \tIN_PROGRESS  Task"));
+            assert_eq!(state.headings[0].title, "Task");
+        }
+    }
+
+    #[test]
     fn custom_parser_compatibility_marker_edits_leave_text_and_index_untouched() {
         use crate::action::{Action, ActionResult, handle_action};
 
