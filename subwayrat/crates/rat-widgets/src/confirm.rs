@@ -1,5 +1,6 @@
 //! Confirmation dialog. The choice row stays visible below a wrapped prompt;
 //! if the popup has only one interior row, it shows the choices instead of the prompt.
+//! Narrow popups abbreviate both choices, down to the selected initial in one cell.
 
 use rat_chrome::{OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, overlay_frame};
 use ratatui::Frame;
@@ -16,6 +17,7 @@ const DIALOG_HORIZONTAL_MARGIN: u16 = 4;
 const CONFIRM_TITLE: &str = " Confirm ";
 const CONFIRM_YES_LABEL: &str = "  [Yes] ";
 const CONFIRM_NO_LABEL: &str = "  [No] ";
+const FULL_CHOICES_WIDTH: usize = CONFIRM_YES_LABEL.len() + CONFIRM_NO_LABEL.len();
 
 pub struct ConfirmDialog {
     pub message: String,
@@ -69,7 +71,7 @@ impl ConfirmDialog {
             ..layout.inner
         };
         frame.render_widget(
-            Paragraph::new(confirm_buttons(self.selected, theme)),
+            Paragraph::new(confirm_buttons(self.selected, theme, button_area.width)),
             button_area,
         );
     }
@@ -98,12 +100,29 @@ fn dialog_axis_size(available: u16, preferred: u16, margin: u16) -> u16 {
     preferred.min(available.saturating_sub(margin))
 }
 
-fn confirm_buttons(selected: bool, theme: &WidgetTheme) -> Line<'static> {
+fn confirm_buttons(selected: bool, theme: &WidgetTheme, width: u16) -> Line<'static> {
     let (yes_style, no_style) = confirm_button_styles(selected, theme);
 
+    if width == 1 {
+        return Line::from(if selected {
+            Span::styled("Y", yes_style)
+        } else {
+            Span::styled("N", no_style)
+        });
+    }
+
+    let (yes, no) = if usize::from(width) >= FULL_CHOICES_WIDTH {
+        (CONFIRM_YES_LABEL, CONFIRM_NO_LABEL)
+    } else if width >= 6 {
+        ("Yes ", "No")
+    } else if width >= 3 {
+        ("Y ", "N")
+    } else {
+        ("Y", "N")
+    };
     Line::from(vec![
-        Span::styled(CONFIRM_YES_LABEL, yes_style),
-        Span::styled(CONFIRM_NO_LABEL, no_style),
+        Span::styled(yes, yes_style),
+        Span::styled(no, no_style),
     ])
 }
 
@@ -206,6 +225,38 @@ mod tests {
         let no = &buffer[(layout.inner.x + NO_LABEL_COLUMN_OFFSET, layout.inner.y + 1)];
         assert_eq!(no.symbol(), "N");
         assert!(no.modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
+    fn compact_choices_keep_selected_action_visible_in_narrow_popups() {
+        for (viewport_width, inner_width, no_column) in
+            [(7, 1, 0), (8, 2, 1), (9, 3, 2), (12, 6, 4)]
+        {
+            let viewport = Rect::new(0, 0, viewport_width, 5);
+            let layout = confirm_layout(viewport);
+            assert_eq!(layout.inner.width, inner_width);
+            let button_y = layout.inner.y + layout.inner.height - 1;
+            let mut dialog = ConfirmDialog::new(CONFIRM_MESSAGE);
+
+            let buffer = render_confirm(&dialog, &WidgetTheme::default(), viewport);
+            let no = &buffer[(layout.inner.x + no_column, button_y)];
+            assert_eq!(no.symbol(), "N", "viewport width {viewport_width}");
+            assert_eq!(no.fg, Color::Red);
+            assert!(no.modifier.contains(Modifier::BOLD));
+            if inner_width > 1 {
+                assert_eq!(buffer[(layout.inner.x, button_y)].symbol(), "Y");
+            }
+
+            dialog.toggle();
+            let buffer = render_confirm(&dialog, &WidgetTheme::default(), viewport);
+            let yes = &buffer[(layout.inner.x, button_y)];
+            assert_eq!(yes.symbol(), "Y", "viewport width {viewport_width}");
+            assert_eq!(yes.fg, Color::Green);
+            assert!(yes.modifier.contains(Modifier::BOLD));
+            if inner_width > 1 {
+                assert_eq!(buffer[(layout.inner.x + no_column, button_y)].symbol(), "N");
+            }
+        }
     }
 
     #[test]
