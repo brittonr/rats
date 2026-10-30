@@ -182,13 +182,29 @@ pub struct CollectionSemanticProjection<Id> {
 }
 
 /// Projects bounded semantic collection metadata without constructing nodes.
+///
+/// # Errors
+///
+/// Returns [`CollectionDiagnosticCode::LimitExceeded`] when either input slice
+/// exceeds [`MAX_COLLECTION_ITEMS`]. Duplicate identities, invalid positions,
+/// and an empty materialized-only support reason also return diagnostics.
 pub fn project_collection_semantics<Id: Clone + Ord>(
     inputs: &[CollectionSemanticInput<Id>],
     materialized: &[MaterializedItem<Id>],
     policy: &OffscreenSemanticPolicy,
 ) -> Result<Vec<CollectionSemanticProjection<Id>>, CollectionDiagnostic> {
-    debug_assert!(inputs.len() <= MAX_COLLECTION_ITEMS);
-    debug_assert!(materialized.len() <= MAX_COLLECTION_ITEMS);
+    if inputs.len() > MAX_COLLECTION_ITEMS {
+        return Err(CollectionDiagnostic::new(
+            CollectionDiagnosticCode::LimitExceeded,
+            "collection-semantics",
+        ));
+    }
+    if materialized.len() > MAX_COLLECTION_ITEMS {
+        return Err(CollectionDiagnostic::new(
+            CollectionDiagnosticCode::LimitExceeded,
+            "materialized-semantics",
+        ));
+    }
     if matches!(policy, OffscreenSemanticPolicy::MaterializedOnly { reason } if reason.trim().is_empty())
     {
         return Err(CollectionDiagnostic::new(

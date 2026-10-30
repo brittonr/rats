@@ -36,7 +36,7 @@ The algorithms in `ratcore/src/window/virtualization/` derive from the requireme
 
 The sparse extent index combines an estimate with measured deltas and binary-searches the first intersecting item. It allocates only identity/measurement indexes and the requested window, rather than one position record per collection item. `MaterializationPlan` contains ordered visible IDs, bounded overscan items, logical offsets/extents, before/after/total estimates, measurement facts, anchor correction, and scroll request. It contains no content, text measurement, widget, DOM/native object, draw command, fetch, cache, or scroll handle.
 
-`reconcile_collection_state` preserves surviving active, selected, and anchor IDs across reorder/reset. Removed or disabled active IDs use explicit nearest-survivor or clear policy; selected removed IDs disappear; every repair emits `IdentityRepaired`. `project_collection_semantics` emits level, position, set size, selected, expanded, disabled, and visual-materialization facts under either full-collection or reasoned materialized-only support.
+`reconcile_collection_state` preserves surviving active, selected, and anchor IDs across reorder/reset. Removed or disabled active IDs use explicit nearest-survivor or clear policy; selected removed IDs disappear; every repair emits `IdentityRepaired`. `project_collection_semantics` emits level, position, set size, selected, expanded, disabled, and visual-materialization facts under either full-collection or reasoned materialized-only support. Direct semantic and materialized slices are each capped at 1,000,000 entries; oversized inputs return `LimitExceeded` with the offending slice named before allocating a projection, in both debug and release builds.
 
 ## Compatibility and evidence
 

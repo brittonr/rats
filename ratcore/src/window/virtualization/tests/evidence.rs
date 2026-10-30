@@ -82,6 +82,49 @@ fn semantics_can_outlive_visual_materialization_with_explicit_support_policy() {
 }
 
 #[test]
+fn oversized_semantic_and_materialized_inputs_return_bounded_diagnostics() {
+    let inputs = vec![
+        CollectionSemanticInput {
+            id: 1u8,
+            level: 1,
+            position: 1,
+            set_size: 1,
+            selected: false,
+            expanded: None,
+            disabled: false,
+        };
+        MAX_COLLECTION_ITEMS + 1
+    ];
+    assert_eq!(
+        project_collection_semantics(&inputs, &[], &OffscreenSemanticPolicy::FullCollection),
+        Err(CollectionDiagnostic::new(
+            CollectionDiagnosticCode::LimitExceeded,
+            "collection-semantics"
+        ))
+    );
+    drop(inputs);
+
+    let materialized = vec![
+        MaterializedItem {
+            id: 1u8,
+            index: 0,
+            offset: 0.0,
+            extent: 1.0,
+            measured: false,
+            visible: false,
+        };
+        MAX_COLLECTION_ITEMS + 1
+    ];
+    assert_eq!(
+        project_collection_semantics(&[], &materialized, &OffscreenSemanticPolicy::FullCollection),
+        Err(CollectionDiagnostic::new(
+            CollectionDiagnosticCode::LimitExceeded,
+            "materialized-semantics"
+        ))
+    );
+}
+
+#[test]
 fn evidence_hashes_semantics_and_refuses_cross_unit_exact_window_equivalence() {
     let plan = materialize_collection(&snapshot(vec![0, 1, 2, 3, 4]), &request()).unwrap();
     let state = CollectionIdentityState {
