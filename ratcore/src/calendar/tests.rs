@@ -76,3 +76,21 @@ fn day_offsets_cross_boundaries() {
     assert_eq!(current.add_days(20), date(2026, 4, 4));
     assert_eq!(current.add_days(-15), date(2026, 2, 28));
 }
+
+#[test]
+fn day_offsets_cover_gregorian_century_and_leap_boundaries() {
+    assert_eq!(date(1900, 2, 28).add_days(1), date(1900, 3, 1));
+    assert_eq!(date(2000, 2, 28).add_days(1), date(2000, 2, 29));
+    assert_eq!(date(2000, 2, 29).add_days(366), date(2001, 3, 1));
+    assert_eq!(date(2000, 2, 29).add_days(146_097), date(2400, 2, 29));
+    assert_eq!(date(2400, 2, 29).add_days(-146_097), date(2000, 2, 29));
+}
+
+#[test]
+fn extreme_day_offsets_saturate_at_supported_years_without_iterating_the_offset() {
+    let middle = date(5000, 6, 15);
+    assert_eq!(middle.add_days(i32::MAX), date(9999, 12, 31));
+    assert_eq!(middle.add_days(i32::MIN), date(1, 1, 1));
+    assert_eq!(date(1, 1, 1).add_days(i32::MAX), date(9999, 12, 31));
+    assert_eq!(date(9999, 12, 31).add_days(i32::MIN), date(1, 1, 1));
+}

@@ -20,6 +20,10 @@ const DAYS_IN_LONG_MONTH: u32 = 31;
 const DAYS_IN_SHORT_MONTH: u32 = 30;
 const DAYS_IN_FEBRUARY_COMMON: u32 = 28;
 const DAYS_IN_FEBRUARY_LEAP: u32 = 29;
+const DAYS_IN_COMMON_YEAR: i32 = 365;
+const DAYS_BEFORE_MONTH: [i32; LAST_MONTH_INDEX] =
+    [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+const LAST_DATE_ORDINAL: i32 = days_before_year(LAST_YEAR + 1) - 1;
 const MONTH_OFFSETS: [i32; LAST_MONTH_INDEX] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
 const MONTH_NAMES: [&str; LAST_MONTH_INDEX] = [
     "January",
@@ -76,6 +80,13 @@ fn is_leap_year(year: i32) -> bool {
     year % LEAP_YEAR_DIVISOR == 0 && (year % CENTURY_DIVISOR != 0 || year % GREGORIAN_DIVISOR == 0)
 }
 
+const fn days_before_year(year: i32) -> i32 {
+    let previous_year = year - 1;
+    previous_year * DAYS_IN_COMMON_YEAR + previous_year / LEAP_YEAR_DIVISOR
+        - previous_year / CENTURY_DIVISOR
+        + previous_year / GREGORIAN_DIVISOR
+}
+
 fn days_in_month(year: i32, month: u32) -> Option<u32> {
     match month {
         FIRST_MONTH | 3 | 5 | 7 | 8 | 10 | LAST_MONTH => Some(DAYS_IN_LONG_MONTH),
@@ -96,6 +107,41 @@ pub struct CalDate {
 }
 
 impl CalDate {
+    fn ordinal(self) -> i32 {
+        let index = month_index(self.month).expect("validated month has an index");
+        days_before_year(self.year)
+            + DAYS_BEFORE_MONTH[index]
+            + i32::try_from(self.day - 1).expect("validated day fits i32")
+            + i32::from(self.month > SECOND_MONTH && is_leap_year(self.year))
+    }
+
+    fn from_ordinal(ordinal: i32) -> Self {
+        let mut lower_year = FIRST_YEAR;
+        let mut upper_year = LAST_YEAR + 1;
+        while lower_year + 1 < upper_year {
+            let middle_year = i32::midpoint(lower_year, upper_year);
+            if days_before_year(middle_year) <= ordinal {
+                lower_year = middle_year;
+            } else {
+                upper_year = middle_year;
+            }
+        }
+
+        let mut remaining = ordinal - days_before_year(lower_year);
+        for month in FIRST_MONTH..=LAST_MONTH {
+            let length = days_in_month(lower_year, month).expect("month is valid");
+            if remaining < i32::try_from(length).expect("month length fits i32") {
+                return Self {
+                    year: lower_year,
+                    month,
+                    day: u32::try_from(remaining).expect("day is nonnegative") + 1,
+                };
+            }
+            remaining -= i32::try_from(length).expect("month length fits i32");
+        }
+        unreachable!("bounded ordinal lies within a supported year")
+    }
+
     /// Validates Gregorian date components.
     pub fn new(year: i32, month: u32, day: u32) -> Result<Self, CalendarDateError> {
         if !(FIRST_YEAR..=LAST_YEAR).contains(&year) {
@@ -210,16 +256,29 @@ impl CalDate {
     }
 
     /// Returns the date offset by `n` days, saturating at supported year bounds.
+    ///
+    /// Work is bounded by the supported calendar range, not by the magnitude
+    /// of `n`.
+    ///
+    /// # Panics
+    ///
+    /// Only if the internal validated-date or bounded-ordinal invariant is
+    /// broken.
     pub fn add_days(self, n: i32) -> Self {
-        let mut date = self;
-        for _ in 0..n.unsigned_abs() {
-            date = if n.is_negative() {
-                date.prev_day()
-            } else {
-                date.next_day()
+        if n == 0 {
+            return self;
+        }
+        let day = i64::from(self.day) + i64::from(n);
+        if (1..=i64::from(self.days_in_month())).contains(&day) {
+            return Self {
+                day: u32::try_from(day).expect("day fits current month"),
+                ..self
             };
         }
-        date
+
+        let ordinal =
+            (i64::from(self.ordinal()) + i64::from(n)).clamp(0, i64::from(LAST_DATE_ORDINAL));
+        Self::from_ordinal(i32::try_from(ordinal).expect("ordinal is within supported years"))
     }
 
     /// Returns the first day of this date's month.
