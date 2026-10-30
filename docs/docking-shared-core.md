@@ -14,6 +14,7 @@ Renderer-specific hit testing and visuals remain outside the shared core. The ad
 | TUI keyboard adapter | `SharedDockAdapter::Tui` → `DockRenderer::Tui` | `web_and_tui_adapters_apply_equivalent_shared_intents` |
 | `SplitDirection::Horizontal` / `Vertical` | `DockAxis::Horizontal` / `Vertical` | `SharedDockIntent::SplitFocused` translation |
 | Split/tab/focus/resize intents | `DockOperation::{SplitFocused, TabFocused, Focus, ResizeRoot}` | `apply_shared_intents` |
+| Split a focused tab in a restored group | Preserve the entire existing tab group as the first split child and insert the new panel as the second | `splitting_a_focused_tab_keeps_its_group_and_allows_nested_splits`; `restored_tab_group_can_split_through_web_and_tui_intents` |
 | Rejected operations | Stable `SharedDockDiagnosticCode::OperationRejected` with previous layout preserved | `rejected_adapter_intent_reports_diagnostic_and_keeps_layout` |
 | Pointer drag route bridge | Shared pointer drag outcomes become docking `DragEvent` phases without mutating renderer layout state | `pointer_drag_route_becomes_docking_session_event`; `non_drag_and_diagnostic_outcomes_fail_closed` |
 | Legacy persisted panel list | Shared `DockLayout` tab group restore | `supported_legacy_snapshot_restores_as_shared_tabs` |

@@ -127,7 +127,7 @@ pub enum DockRenderer {
 pub enum DockOperation {
     /// Focus an existing panel.
     Focus(PanelId),
-    /// Split the focused panel.
+    /// Split the focused panel's node, retaining its tab group when present.
     SplitFocused {
         /// New panel ID.
         panel: PanelId,

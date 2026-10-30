@@ -83,7 +83,8 @@ impl DockLayout {
         Ok(self)
     }
 
-    /// Splits the focused panel and inserts `new_panel` as the second child.
+    /// Splits the node containing the focused panel and inserts `new_panel` as
+    /// the second child. A focused tab keeps its entire tab group in the first.
     ///
     /// # Errors
     ///
@@ -97,15 +98,9 @@ impl DockLayout {
     ) -> Result<Self, super::DockingError> {
         let new_panel = new_panel.into();
         self.require_new_panel(&new_panel)?;
-        let focus = self.focus.clone().ok_or(super::DockingError::NoFocus)?;
-        let replacement = super::DockNode::Split {
-            axis,
-            ratio,
-            first: Box::new(super::DockNode::leaf(focus.clone())),
-            second: Box::new(super::DockNode::leaf(new_panel.clone())),
-        };
-        if !self.root.replace_panel(&focus, replacement) {
-            return Err(super::DockingError::UnknownPanel(focus));
+        let focus = self.focus.as_ref().ok_or(super::DockingError::NoFocus)?;
+        if !self.root.split_panel(focus, &new_panel, axis, ratio) {
+            return Err(super::DockingError::UnknownPanel(focus.clone()));
         }
         self.focus = Some(new_panel);
         Ok(self)

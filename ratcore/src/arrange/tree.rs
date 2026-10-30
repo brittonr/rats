@@ -53,18 +53,32 @@ impl DockNode {
         }
     }
 
-    pub(super) fn replace_panel(&mut self, target: &super::PanelId, replacement: DockNode) -> bool {
+    pub(super) fn split_panel(
+        &mut self,
+        target: &super::PanelId,
+        new_panel: &super::PanelId,
+        axis: super::DockAxis,
+        ratio: super::SplitRatio,
+    ) -> bool {
         match self {
-            Self::Leaf(id) if id == target => {
-                *self = replacement;
-                true
-            }
-            Self::Leaf(_) | Self::Tabs { .. } => false,
+            Self::Leaf(id) if id == target => {}
+            Self::Tabs { panels, .. } if panels.iter().any(|panel| panel == target) => {}
+            Self::Leaf(_) | Self::Tabs { .. } => return false,
             Self::Split { first, second, .. } => {
-                first.replace_panel(target, replacement.clone())
-                    || second.replace_panel(target, replacement)
+                return first.split_panel(target, new_panel, axis, ratio)
+                    || second.split_panel(target, new_panel, axis, ratio);
             }
         }
+        let second = Box::new(Self::Leaf(new_panel.clone()));
+        let mut first = Box::new(Self::Leaf(target.clone()));
+        std::mem::swap(self, first.as_mut());
+        *self = Self::Split {
+            axis,
+            ratio,
+            first,
+            second,
+        };
+        true
     }
 
     pub(super) fn add_tab(&mut self, target: &super::PanelId, panel: super::PanelId) -> bool {

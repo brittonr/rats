@@ -52,6 +52,47 @@ fn layout_tree_represents_splits_tabs_floating_and_focus() {
 }
 
 #[test]
+fn splitting_a_focused_tab_keeps_its_group_and_allows_nested_splits() {
+    let layout = DockLayout::new(EDITOR)
+        .tab_focused(TERMINAL)
+        .unwrap()
+        .split_focused(SIDEBAR, DockAxis::Horizontal, half())
+        .expect("split the focused tab group");
+    assert_eq!(
+        layout.panel_ids(),
+        vec![panel(EDITOR), panel(SIDEBAR), panel(TERMINAL)]
+    );
+    assert_eq!(layout.focus, Some(panel(SIDEBAR)));
+    let DockNode::Split { first, second, .. } = &layout.root else {
+        panic!("tab group should become one split child");
+    };
+    assert!(matches!(&**first, DockNode::Tabs { panels, active } if
+        panels == &vec![panel(EDITOR), panel(TERMINAL)] && active == &panel(TERMINAL)));
+    assert_eq!(**second, DockNode::leaf(SIDEBAR));
+    let regions = layout.project_regions(DockRect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT));
+    assert!(regions.contains_key(TERMINAL));
+    assert!(regions.contains_key(SIDEBAR));
+    assert!(!regions.contains_key(EDITOR));
+
+    let nested = layout
+        .focus_panel(&panel(EDITOR))
+        .unwrap()
+        .split_focused(SEARCH, DockAxis::Vertical, half())
+        .expect("split the nested tab group");
+    assert_eq!(
+        nested.panel_ids(),
+        vec![
+            panel(EDITOR),
+            panel(SEARCH),
+            panel(SIDEBAR),
+            panel(TERMINAL)
+        ]
+    );
+    assert_eq!(nested.focus, Some(panel(SEARCH)));
+    assert_eq!(DockLayout::restore(nested.snapshot()).unwrap(), nested);
+}
+
+#[test]
 fn invalid_operations_are_rejected_without_mutating_previous_layout() {
     let layout = DockLayout::new(EDITOR);
     assert_eq!(
