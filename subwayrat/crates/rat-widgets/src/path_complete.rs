@@ -1,5 +1,7 @@
 //! Pure completion projection over caller-supplied resource facts.
 
+use std::borrow::Cow;
+
 /// Maximum entries accepted in one immutable snapshot.
 pub const MAX_COMPLETION_ENTRIES: usize = 4_096;
 /// Maximum candidates returned by one projection.
@@ -178,6 +180,8 @@ pub enum CompletionProjection {
 }
 
 /// Filters an immutable snapshot without parsing paths or acquiring resources.
+/// Eligible entries are sorted by display text, insertion text, then identity
+/// before the result limit is applied. Only returned candidates are copied.
 pub fn project_path_completions(
     query: &CompletionQuery,
     snapshot: &CompletionSnapshot,
@@ -203,13 +207,8 @@ pub fn project_path_completions(
         .iter()
         .filter(|entry| entry.eligibility == CompletionEntryEligibility::Eligible)
         .filter(|entry| {
-            normalize_for_case(&entry.match_text, query.case_policy).starts_with(&normalized_prefix)
-        })
-        .map(|entry| CompletionCandidate {
-            id: entry.id.clone(),
-            display_text: entry.display_text.clone(),
-            insertion_text: entry.insertion_text.clone(),
-            is_container: entry.is_container,
+            normalize_for_case(&entry.match_text, query.case_policy)
+                .starts_with(normalized_prefix.as_ref())
         })
         .collect();
     matches.sort_by(|left, right| {
@@ -218,14 +217,23 @@ pub fn project_path_completions(
             .then(left.insertion_text.cmp(&right.insertion_text))
             .then(left.id.cmp(&right.id))
     });
-    matches.truncate(query.result_limit);
-    CompletionProjection::Candidates(matches)
+    let candidates = matches
+        .into_iter()
+        .take(query.result_limit)
+        .map(|entry| CompletionCandidate {
+            id: entry.id.clone(),
+            display_text: entry.display_text.clone(),
+            insertion_text: entry.insertion_text.clone(),
+            is_container: entry.is_container,
+        })
+        .collect();
+    CompletionProjection::Candidates(candidates)
 }
 
-fn normalize_for_case(value: &str, policy: CompletionCasePolicy) -> String {
+fn normalize_for_case(value: &str, policy: CompletionCasePolicy) -> Cow<'_, str> {
     match policy {
-        CompletionCasePolicy::Sensitive => value.to_string(),
-        CompletionCasePolicy::Insensitive => value.to_lowercase(),
+        CompletionCasePolicy::Sensitive => Cow::Borrowed(value),
+        CompletionCasePolicy::Insensitive => Cow::Owned(value.to_lowercase()),
     }
 }
 
@@ -323,6 +331,31 @@ mod tests {
             project_path_completions(&sensitive, &snapshot),
             CompletionProjection::Candidates(Vec::new())
         );
+    }
+
+    #[test]
+    fn result_limit_one_selects_identity_tie_break_after_global_sort() {
+        let snapshot = CompletionSnapshot::try_ready(
+            12,
+            vec![
+                entry("z", "file", "same", "insert", false),
+                entry("b", "file", "same", "insert", true),
+                entry("later", "file", "z-last", "insert", false),
+                entry("a", "file", "same", "insert", false),
+            ],
+        )
+        .unwrap();
+        let query =
+            CompletionQuery::try_new(12, "file", CompletionCasePolicy::Sensitive, 1).unwrap();
+
+        let CompletionProjection::Candidates(candidates) =
+            project_path_completions(&query, &snapshot)
+        else {
+            panic!("ready snapshot must project");
+        };
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].id.as_str(), "a");
+        assert_eq!(candidates[0].insertion_text, "insert");
     }
 
     #[test]
