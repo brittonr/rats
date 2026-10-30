@@ -11,6 +11,8 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 /// Inline markdown widget — renders markdown source into styled ratatui lines.
 ///
 /// Wraps `rat_markdown::render_markdown` to satisfy `InlineWidget`.
+/// Height counts source lines up to `u16::MAX`; additional word wrapping
+/// within each line is not included in the measurement.
 pub struct InlineMarkdown {
     source: String,
     style: MarkdownStyle,
@@ -42,11 +44,8 @@ impl InlineMarkdown {
 
 impl InlineWidget for InlineMarkdown {
     fn height(&self, _width: u16) -> u16 {
-        // Each markdown line produces one visual line.
-        // Word wrapping within lines is not yet handled — that would
-        // require width-aware measurement per line.
-        let lines = render_markdown(&self.source, &self.style, self.highlighter.as_ref());
-        lines.len() as u16
+        let count = self.source.lines().take(usize::from(u16::MAX)).count();
+        u16::try_from(count).expect("line count is bounded by u16::MAX")
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
@@ -78,5 +77,12 @@ mod tests {
     fn height_single_line() {
         let md = InlineMarkdown::new("hello world");
         assert_eq!(md.height(80), 1);
+    }
+
+    #[test]
+    fn height_clamps_large_markdown_instead_of_wrapping_to_zero() {
+        let markdown = "x\n".repeat(usize::from(u16::MAX) + 1);
+        let md = InlineMarkdown::new(markdown);
+        assert_eq!(md.height(80), u16::MAX);
     }
 }
