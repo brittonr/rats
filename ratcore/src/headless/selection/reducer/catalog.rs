@@ -2,6 +2,9 @@ pub(super) fn replace(
     state: &mut super::super::model::TabsState,
     catalog: super::super::model::TabsCatalog,
 ) -> super::TabsTransition {
+    if state.catalog == catalog {
+        return super::ignored();
+    }
     let first = catalog.eligible_tabs().next().map(|tab| tab.id.clone());
     let Some(repair) = first else {
         let issues =

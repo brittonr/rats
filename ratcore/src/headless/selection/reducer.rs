@@ -20,7 +20,8 @@ pub enum TabsMessage {
     PointerActivate(super::model::TabId),
     /// Commit one caller-accepted selection proposal.
     CommitSelection(super::model::TabId),
-    /// Atomically replace the catalog and deterministically repair identities.
+    /// Atomically replace a changed catalog and deterministically repair identities.
+    /// An identical catalog is ignored without changing state or emitting events.
     ReplaceCatalog(super::model::TabsCatalog),
     /// Change tab-list orientation.
     SetOrientation(super::model::TabsOrientation),

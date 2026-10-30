@@ -217,6 +217,34 @@ fn catalog_replacement_preserves_valid_identity_and_repairs_removed_identity() {
 }
 
 #[test]
+fn catalog_replacement_ignores_identical_snapshot_but_accepts_label_changes() {
+    let mut accepted = state(TabsActivationPolicy::Manual);
+    let before = accepted.clone();
+    let repeated = reduce_tabs(
+        &mut accepted,
+        TabsMessage::ReplaceCatalog(before.catalog().clone()),
+    );
+    assert_eq!(repeated.kind, TabsTransitionKind::Ignored);
+    assert_eq!(repeated.invalidation, TabsInvalidation::None);
+    assert!(repeated.events.is_empty());
+    assert!(repeated.intents.is_empty());
+    assert_eq!(accepted, before);
+
+    let mut relabeled = accepted.catalog().clone();
+    relabeled.tabs[0].label = "Renamed".to_string();
+    let changed = reduce_tabs(
+        &mut accepted,
+        TabsMessage::ReplaceCatalog(relabeled.clone()),
+    );
+    assert_eq!(changed.kind, TabsTransitionKind::Accepted);
+    assert_eq!(changed.events, [TabsTransitionEvent::CatalogReplaced]);
+    assert!(changed.intents.is_empty());
+    assert_eq!(changed.invalidation, TabsInvalidation::Immediate);
+    assert_eq!(accepted.catalog(), &relabeled);
+    assert_eq!(accepted.generation(), before.generation() + 1);
+}
+
+#[test]
 fn rejected_focus_pointer_and_selection_preserve_accepted_state() {
     let mut accepted = state(TabsActivationPolicy::Manual);
     let before = accepted.clone();
