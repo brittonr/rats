@@ -133,10 +133,10 @@ r[iced_native_renderer.fixture_slice] r[showcase_fixtures.iced_pilot]
 | `chrome.shell` | supported | shared chrome IDs, action IDs, disabled Help control, title/menu/status surfaces, caller slot, and narrow overflow/truncation tests | Add another shell only through a focused consumer slice. |
 | `workspace-shell.positive` | supported | authoritative state/replay hash, focus `pane:task`, task rollup `working`, split/status/focus effects | Keep semantic bytes fresh when shared replay changes. |
 | `workspace-shell.negative` | supported | disabled, stale, unsupported-wait, and impossible-geometry diagnostics with preserved accepted state | Keep negative diagnostics visible. |
-| `dialog.basic` | unsupported | dialog lifetime, focus trap, and native accessibility are outside the pilot | Open a focused dialog Cairn only for a maintained consumer. |
+| `dialog.basic` | supported | the shared `DialogInteractionModel` through `IcedDialogAdapter`: title, caller-owned body copy, an enabled primary Delete that starts focused, and Cancel; Enter accepts and Esc closes; a pressed control reports its proposed action and the fixture opens again with initial focus; the title, body, labels, order, and focus must equal the shared `dialog-basic.meteorite.html` snapshot, so drift on either side fails a test; a tiny surface clips without panicking | Keep the content equal to the shared snapshot. Native accessibility stays a documented non-claim. |
 | `knowledge.workflow` | unsupported | no maintained Iced knowledge-app consumer | Name a consumer before adaptation. |
 
-The coverage validator requires every built-in showcase fixture and both selected replay fixtures to remain visible. Only the four evidenced rows may be supported; unsupported rows require reasons and next actions.
+The coverage validator requires every built-in showcase fixture and both selected replay fixtures to remain visible. Only the five evidenced rows may be supported, each naming its adapter and its visual capture; unsupported rows require reasons and next actions.
 
 ## Input and pointer boundary
 
@@ -158,10 +158,11 @@ r[iced_native_renderer.replay_evidence] r[interaction_replay.iced_renderer_artif
 | Semantic projection | `iced-semantic` | complete | `workspace-shell-negative.iced-semantic.txt` | `11a6308d2b878819217bd390e1c76995b7f4fd1cafc57c20d737cf7921fd35b5` |
 | Native render smoke | `iced-native-smoke` | complete on Linux X11/Xvfb | `docs/generated/iced/native-smoke-receipt.json` | `433ac4ed78ed30637b07d90ee8e1f573e1f27c9c4ebc46a3b4663360481128e9` |
 | Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/chrome-shell.iced-visual.png` | `cb409a1b0ff110cc92d815aebe583fc8f2f6c8a19195fb6e4f9a4717a1cf3076` |
+| Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/dialog-basic.iced-visual.png` | `02ce7f98b03e404c31671130098605888b0378c8cb1b83e1ac6bf70989348176` |
 | Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/theme-tokens.iced-visual.png` | `e877bd0422daf16677dddcf6fed2fdb1234a87d645aa6625fe93172951fbd929` |
 | Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/workspace-shell-negative.iced-visual.png` | `c31e37ba0f4614f0fb4dc6cb2168a8f026a6cd26fcf9bb1e7a6bfea9189fdadc` |
 | Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual/workspace-shell-positive.iced-visual.png` | `6ef6f73f8fe1df16e7a32a011b2dcb180616b6cd6fa396acb8302e78f3bf9661` |
-| Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual-manifest.json` | `93e91234bcff5761e49bf0029e02ffc10704013cbae0df4cf04249f95373798a` |
+| Visual snapshot | `iced-visual` | complete on `x86_64-unknown-linux-gnu` | `docs/generated/iced/visual-manifest.json` | `7f28caccdd750bee7baead1d071b1793bcf4cbcdca044163487cbfb77023e350` |
 
 The positive and negative state/snapshot hashes equal the existing Ratcore workspace replay evidence. Iced semantic bytes separately bind fixture, adapter, generator, state, focus, task rollup, effect markers, diagnostics, and BLAKE3. Validation rejects missing/duplicate/unknown fixtures, mismatched shared outcomes, stale bytes/hash, wrong adapters, and semantic output reclassified as visual evidence.
 

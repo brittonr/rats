@@ -90,7 +90,9 @@ pub fn update_iced_shell(
         IcedShellMessage::SelectFixture(fixture_id) if fixture_id == &model.selected_fixture => {
             unchanged(model, true, Vec::new())
         }
-        IcedShellMessage::SelectFixture(fixture_id) if is_shell_fixture(fixture_id) => {
+        IcedShellMessage::SelectFixture(fixture_id)
+            if crate::fixtures::is_supported_fixture(fixture_id) =>
+        {
             let mut next = model.clone();
             next.selected_fixture.clone_from(fixture_id);
             IcedShellUpdateOutput {
@@ -174,16 +176,47 @@ fn unchanged(
     }
 }
 
-fn is_shell_fixture(fixture_id: &str) -> bool {
-    matches!(
-        fixture_id,
-        "theme.tokens" | "chrome.shell" | POSITIVE_FIXTURE | NEGATIVE_FIXTURE
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selecting_a_fixture_follows_the_supported_fixture_set() {
+        let baseline = IcedShellModel::default();
+        for fixture_id in [
+            "chrome.shell",
+            "dialog.basic",
+            POSITIVE_FIXTURE,
+            NEGATIVE_FIXTURE,
+        ] {
+            let output = update_iced_shell(
+                &baseline,
+                &IcedShellMessage::SelectFixture(fixture_id.to_string()),
+            );
+            assert!(output.accepted, "{fixture_id} is selectable");
+            assert_eq!(output.model.selected_fixture, fixture_id);
+            assert_eq!(output.effects, vec![IcedShellEffect::RequestRedraw]);
+            assert_eq!(output.invalidation, IcedShellInvalidation::View);
+        }
+
+        let rejected = update_iced_shell(
+            &baseline,
+            &IcedShellMessage::SelectFixture("knowledge.workflow".to_string()),
+        );
+        assert!(!rejected.accepted);
+        assert_eq!(rejected.model, baseline);
+        assert_eq!(
+            rejected.diagnostics,
+            vec!["unsupported-fixture:knowledge.workflow".to_string()]
+        );
+
+        let again = update_iced_shell(
+            &baseline,
+            &IcedShellMessage::SelectFixture(baseline.selected_fixture.clone()),
+        );
+        assert!(again.accepted, "reselecting the shown fixture is accepted");
+        assert!(again.effects.is_empty(), "and needs no redraw");
+    }
 
     #[test]
     fn accepted_rejected_and_noop_messages_preserve_shared_transition_shape() {

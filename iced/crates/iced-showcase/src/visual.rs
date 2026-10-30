@@ -23,8 +23,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::evidence::{json_bytes, write_bytes};
 use crate::fixtures::{
-    IcedChromeFixture, IcedFixtureStatus, IcedThemeFixture, iced_chrome_fixture,
-    iced_fixture_coverage, iced_theme_fixture, iced_workspace_fixture,
+    IcedChromeFixture, IcedDialogFixture, IcedFixtureStatus, IcedThemeFixture, iced_chrome_fixture,
+    iced_dialog_fixture, iced_fixture_coverage, iced_theme_fixture, iced_workspace_fixture,
 };
 use crate::replay::IcedReplayArtifact;
 use crate::views;
@@ -209,6 +209,7 @@ pub fn current_identity() -> Result<CaptureIdentity, String> {
 struct FixtureData {
     theme: IcedThemeFixture,
     chrome: IcedChromeFixture,
+    dialog: IcedDialogFixture,
     workspace: Vec<IcedReplayArtifact>,
 }
 
@@ -218,6 +219,8 @@ impl FixtureData {
             theme: iced_theme_fixture()
                 .map_err(|issues| format!("theme projection failed: {issues:?}"))?,
             chrome: iced_chrome_fixture(CHROME_CELLS),
+            dialog: iced_dialog_fixture()
+                .map_err(|issue| format!("dialog fixture failed: {issue:?}"))?,
             workspace: iced_workspace_fixture(),
         })
     }
@@ -228,6 +231,7 @@ fn capture_size(fixture_id: &str) -> Option<(u32, u32)> {
     match fixture_id {
         "theme.tokens" => Some((FRAME_WIDTH, 330)),
         "chrome.shell" => Some((FRAME_WIDTH, 220)),
+        "dialog.basic" => Some((FRAME_WIDTH, 240)),
         "workspace-shell.positive" | "workspace-shell.negative" => Some((FRAME_WIDTH, 170)),
         _ => None,
     }
@@ -238,6 +242,7 @@ fn fixture_element<'a>(fixture_id: &str, data: &'a FixtureData) -> Option<Elemen
     let content: Element<'a, ()> = match fixture_id {
         "theme.tokens" => views::theme_tokens(&data.theme),
         "chrome.shell" => views::chrome_shell(&data.chrome, &()),
+        "dialog.basic" => views::dialog_basic(&data.dialog, theme, |_| ()),
         "workspace-shell.positive" | "workspace-shell.negative" => views::workspace_card(
             data.workspace
                 .iter()
@@ -1125,6 +1130,10 @@ mod tests {
             texts.extend(surface.items.iter().map(|item| item.label.clone()));
         }
         texts.push(data.chrome.content_slot_id.clone());
+        let dialog = data.dialog.adapter.projection();
+        texts.push(dialog.title.clone());
+        texts.push(data.dialog.body.clone());
+        texts.extend(dialog.controls.iter().map(|control| control.label.clone()));
         for replay in &data.workspace {
             texts.push(replay.fixture_id.clone());
             texts.push(replay.blake3.clone());
@@ -1138,5 +1147,17 @@ mod tests {
             Vec::<char>::new(),
             "a missing glyph would fall back to the host's fonts and make bytes host-dependent"
         );
+    }
+
+    #[test]
+    fn the_dialog_clips_in_a_tiny_surface_instead_of_panicking() {
+        let data = FixtureData::new().expect("fixture data");
+        let theme = data.theme.themes.first().expect("a projected theme");
+        let mut surface = HeadlessSurface::new(24, 12, Color::BLACK).expect("tiny surface");
+        let pixels = surface.render(
+            views::themed_frame(theme, views::dialog_basic(&data.dialog, theme, |_| ())),
+            &views::shell_theme(),
+        );
+        assert_eq!((pixels.width(), pixels.height()), (24, 12));
     }
 }

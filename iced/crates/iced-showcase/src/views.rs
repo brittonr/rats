@@ -8,15 +8,18 @@
 
 use iced::widget::{Column, Row, button, column, container, text};
 use iced::{Background, Element, Length, Theme};
+use iced_widgets::dialog::IcedDialogEvent;
 use iced_widgets::theme::IcedThemeProjection;
 
-use crate::fixtures::{IcedChromeFixture, IcedThemeFixture};
+use crate::fixtures::{IcedChromeFixture, IcedDialogFixture, IcedThemeFixture};
 use crate::replay::IcedReplayArtifact;
 
 /// Title of the `theme.tokens` section.
 pub const THEME_TOKENS_TITLE: &str = "theme.tokens";
 /// Title of the `chrome.shell` section.
 pub const CHROME_SHELL_TITLE: &str = "chrome.shell";
+/// Title of the `dialog.basic` section.
+pub const DIALOG_BASIC_TITLE: &str = "dialog.basic";
 /// Title of the workspace replay section.
 pub const WORKSPACE_TITLE: &str = "workspace-shell replay";
 
@@ -121,6 +124,34 @@ pub fn chrome_shell<'a, Message: Clone + 'a>(
         fixture.diagnostics.len()
     )));
     section(CHROME_SHELL_TITLE, surfaces.into())
+}
+
+/// The open `dialog.basic` modal on the projected raised surface.
+///
+/// The Iced dialog adapter draws the title and the controls around the fixture's body copy,
+/// and every control publishes the message `on_event` builds from the adapter's event.
+pub fn dialog_basic<'a, Message: Clone + 'a>(
+    fixture: &'a IcedDialogFixture,
+    theme: &IcedThemeProjection,
+    on_event: impl Fn(IcedDialogEvent) -> Message,
+) -> Element<'a, Message> {
+    let surface = theme.color("surface").unwrap_or_default();
+    let text_color = theme.color("text").unwrap_or_default();
+    let border = theme.border;
+    let shadow = theme.raised_shadow;
+    let body = container(text(&fixture.body))
+        .padding([8, 0])
+        .width(Length::Fill);
+    let panel = container(fixture.adapter.view_with_body(theme, body, on_event))
+        .padding(theme.padding)
+        .style(move |_| container::Style {
+            text_color: Some(text_color),
+            background: Some(Background::Color(surface)),
+            border,
+            shadow,
+            snap: false,
+        });
+    section(DIALOG_BASIC_TITLE, panel.into())
 }
 
 /// One replayed workspace-shell fixture: focus, task rollup, effects, diagnostics, and hash.

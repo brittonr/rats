@@ -7,8 +7,8 @@ use iced_showcase::evidence::{
     iced_evidence_matrix, validate_iced_evidence, write_portable_evidence,
 };
 use iced_showcase::fixtures::{
-    IcedChromeFixture, IcedThemeFixture, iced_chrome_fixture, iced_theme_fixture,
-    iced_workspace_fixture,
+    IcedChromeFixture, IcedDialogFixture, IcedThemeFixture, iced_chrome_fixture,
+    iced_dialog_fixture, iced_theme_fixture, iced_workspace_fixture,
 };
 use iced_showcase::runtime::{IcedShellMessage, IcedShellState};
 use iced_showcase::smoke::{
@@ -16,6 +16,7 @@ use iced_showcase::smoke::{
     write_native_smoke_receipt,
 };
 use iced_showcase::views;
+use iced_widgets::dialog::IcedDialogEvent;
 use iced_widgets::input::{
     IcedGeometryContext, IcedInputAdapter, IcedNormalizedInput, IcedWindowInput,
 };
@@ -28,6 +29,7 @@ enum Message {
     Native(Event),
     Frame,
     RunPositiveFixture,
+    Dialog(IcedDialogEvent),
     NoOp,
 }
 
@@ -35,6 +37,8 @@ enum Message {
 struct ShowcaseState {
     theme_fixture: IcedThemeFixture,
     chrome_fixture: IcedChromeFixture,
+    dialog_fixture: IcedDialogFixture,
+    dialog_outcome: String,
     workspace_fixture: Vec<iced_showcase::replay::IcedReplayArtifact>,
     shell: IcedShellState,
     input: IcedInputAdapter,
@@ -49,6 +53,9 @@ impl ShowcaseState {
             theme_fixture: iced_theme_fixture()
                 .map_err(|issues| format!("theme projection failed: {issues:?}"))?,
             chrome_fixture: iced_chrome_fixture(120),
+            dialog_fixture: iced_dialog_fixture()
+                .map_err(|issue| format!("dialog fixture failed: {issue:?}"))?,
+            dialog_outcome: "none".to_string(),
             workspace_fixture: iced_workspace_fixture(),
             shell: IcedShellState::default(),
             input: IcedInputAdapter::new(IcedGeometryContext::logical(
@@ -171,6 +178,12 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
             let _ = state.shell.update(&IcedShellMessage::NoOp);
             Task::none()
         }
+        Message::Dialog(event) => {
+            let outcome = state.dialog_fixture.apply(event);
+            state.dialog_outcome = outcome.label();
+            state.shell.diagnostics.extend(outcome.diagnostics);
+            Task::none()
+        }
         Message::Native(native) => match state.input.normalize_event(native) {
             Ok(inputs) => handle_native_inputs(state, &inputs),
             Err(issue) => {
@@ -255,6 +268,8 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
         )),
         views::theme_tokens(&state.theme_fixture),
         views::chrome_shell(&state.chrome_fixture, &Message::NoOp),
+        views::dialog_basic(&state.dialog_fixture, selected_theme, Message::Dialog),
+        text(format!("dialog-outcome={}", state.dialog_outcome)),
         views::workspace_shell(
             state.shell.model.accepted_transitions,
             &state.workspace_fixture

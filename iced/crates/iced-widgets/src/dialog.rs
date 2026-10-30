@@ -159,6 +159,34 @@ impl IcedDialogAdapter {
     where
         Message: Clone + 'a,
     {
+        self.panel(theme, None, on_event)
+    }
+
+    /// Builds the panel with caller-owned `body` content between the title row and the controls.
+    ///
+    /// The body is the application's content, so its height is the caller's: it shifts the
+    /// controls down by exactly that height and the adapter reserves no space of its own.
+    pub fn view_with_body<'a, Message>(
+        &self,
+        theme: &IcedThemeProjection,
+        body: impl Into<Element<'a, Message>>,
+        on_event: impl Fn(IcedDialogEvent) -> Message,
+    ) -> Element<'a, Message>
+    where
+        Message: Clone + 'a,
+    {
+        self.panel(theme, Some(body.into()), on_event)
+    }
+
+    fn panel<'a, Message>(
+        &self,
+        theme: &IcedThemeProjection,
+        body: Option<Element<'a, Message>>,
+        on_event: impl Fn(IcedDialogEvent) -> Message,
+    ) -> Element<'a, Message>
+    where
+        Message: Clone + 'a,
+    {
         let projection = self.projection();
         if !projection.open {
             return space().width(0.0).height(0.0).into();
@@ -206,9 +234,10 @@ impl IcedDialogAdapter {
                     .style(move |_: &Theme, status| look.style(status)),
             )
         });
-        column![row(title_row), row(controls)]
-            .width(PANEL_WIDTH)
-            .into()
+        let mut parts: Vec<Element<'a, Message>> = vec![row(title_row).into()];
+        parts.extend(body);
+        parts.push(row(controls).into());
+        column(parts).width(PANEL_WIDTH).into()
     }
 }
 
@@ -926,5 +955,66 @@ mod tests {
                 "cell {index} is untouched"
             );
         }
+    }
+
+    #[test]
+    fn a_caller_body_sits_between_the_title_and_the_controls_and_shifts_them_by_its_height() {
+        const BODY_HEIGHT: f32 = 40.0;
+        let adapter = opened();
+        let mut surface = HeadlessSurface::new(
+            SURFACE_WIDTH as u32,
+            (VIEW_HEIGHT + BODY_HEIGHT) as u32,
+            Color::WHITE,
+        )
+        .expect("headless surface");
+        let press = [
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ];
+        let mut publish_at = |point: Point| -> Vec<IcedDialogEvent> {
+            let body: Element<'_, IcedDialogEvent> =
+                space().width(Length::Fill).height(BODY_HEIGHT).into();
+            surface.dispatch(
+                adapter.view_with_body(&theme(), body, |event| event),
+                &press,
+                mouse::Cursor::Available(point),
+            )
+        };
+        let shifted = |index: usize| {
+            let point = control_point(index);
+            Point::new(point.x, point.y + BODY_HEIGHT)
+        };
+
+        assert_eq!(
+            publish_at(shifted(2)),
+            vec![IcedDialogEvent::ControlPressed(id("delete"))],
+            "controls move down by exactly the body height"
+        );
+        assert!(
+            publish_at(shifted(3)).is_empty(),
+            "a disabled control still publishes nothing"
+        );
+        assert!(
+            publish_at(control_point(2)).is_empty(),
+            "the old control position is now body content"
+        );
+        assert_eq!(
+            publish_at(close_point()),
+            vec![IcedDialogEvent::ClosePressed],
+            "the title row stays above the body"
+        );
+
+        // A closed dialog draws nothing, body included.
+        let closed = IcedDialogAdapter::new(catalog(1), DialogPolicy::default()).expect("fixture");
+        let capture = surface.render(
+            closed.view_with_body(&theme(), text("body"), |event: IcedDialogEvent| event),
+            &Theme::Light,
+        );
+        let white = Some([u8::MAX; 4]);
+        assert!(
+            (0..capture.height())
+                .all(|y| (0..capture.width()).all(|x| capture.pixel(x, y) == white)),
+            "a closed dialog draws neither its panel nor its body"
+        );
     }
 }

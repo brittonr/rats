@@ -6,17 +6,34 @@ use ratcore::chrome_primitives::{
     ChromeDiagnostic, ChromeItem, ChromeSurfaceKind, MeteoriteChromeModel,
     MeteoriteChromeProjection, validate_meteorite_chrome_model,
 };
+use ratcore::headless_components::{
+    DialogActionId, DialogCatalog, DialogControlDescriptor, DialogControlId, DialogControlKind,
+    DialogPolicy, OverlayDiagnostic, OverlayDisposition, OverlayGeneration, OverlayIntent,
+};
 use ratcore::showcase_fixtures::built_in_fixtures;
 
 use crate::replay::{IcedReplayArtifact, iced_workspace_replay_artifacts};
+use iced_widgets::dialog::{IcedDialogAdapter, IcedDialogEvent};
 use iced_widgets::theme::{IcedThemeProjection, built_in_iced_themes};
 
 const SUPPORTED_FIXTURES: &[&str] = &[
     "theme.tokens",
     "chrome.shell",
+    "dialog.basic",
     "workspace-shell.positive",
     "workspace-shell.negative",
 ];
+
+/// Title of the shared `dialog.basic` snapshot. A test pins it to the shared artifact.
+pub const DIALOG_BASIC_TITLE: &str = "Delete note?";
+/// Body copy of the shared `dialog.basic` snapshot. A test pins it to the shared artifact.
+pub const DIALOG_BASIC_BODY: &str = "This action keeps the deterministic fixture body visible.";
+
+/// Whether `fixture_id` names a shared fixture this crate projects, draws, and captures.
+#[must_use]
+pub fn is_supported_fixture(fixture_id: &str) -> bool {
+    SUPPORTED_FIXTURES.contains(&fixture_id)
+}
 
 /// Iced fixture support status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,14 +127,13 @@ pub fn iced_fixture_coverage() -> Vec<IcedFixtureCoverage> {
                 fixture.id.to_string(),
                 "iced-showcase::fixtures::iced_chrome_fixture",
             ),
-            "dialog.basic" => IcedFixtureCoverage::unsupported(
+            "dialog.basic" => IcedFixtureCoverage::supported(
                 fixture.id.to_string(),
-                "dialog lifecycle, focus trap, and native accessibility are outside the pilot",
-                "open a focused Iced dialog Cairn only if a maintained consumer needs it",
+                "iced-showcase::fixtures::iced_dialog_fixture",
             ),
             _ => IcedFixtureCoverage::unsupported(
                 fixture.id.to_string(),
-                "knowledge workflow widgets are outside the bounded Iced fixture slice",
+                "knowledge workflow widgets have no Iced adapter",
                 "add a maintained application consumer before adapting this fixture",
             ),
         })
@@ -132,6 +148,12 @@ pub fn iced_fixture_coverage() -> Vec<IcedFixtureCoverage> {
             "docs/generated/iced/workspace-shell-negative.iced-semantic.txt",
         ),
     ]);
+    for row in &mut rows {
+        if row.status == IcedFixtureStatus::Supported {
+            row.evidence
+                .push(crate::visual::artifact_path(&row.fixture_id));
+        }
+    }
     rows.sort_by(|left, right| left.fixture_id.cmp(&right.fixture_id));
     rows
 }
@@ -322,6 +344,115 @@ pub fn iced_workspace_fixture() -> Vec<IcedReplayArtifact> {
     iced_workspace_replay_artifacts()
 }
 
+/// The shared `dialog.basic` fixture projected into the Iced dialog adapter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IcedDialogFixture {
+    /// Shared fixture identity.
+    pub fixture_id: String,
+    /// Caller-owned body copy drawn between the title and the controls.
+    pub body: String,
+    /// Open modal dialog whose focus starts on the primary action.
+    pub adapter: IcedDialogAdapter,
+}
+
+/// Builds `dialog.basic`: an open modal with a primary Delete and a Cancel.
+///
+/// # Errors
+///
+/// Returns the shared overlay diagnostic if the built-in catalog is rejected.
+pub fn iced_dialog_fixture() -> Result<IcedDialogFixture, OverlayDiagnostic> {
+    let catalog = DialogCatalog {
+        generation: OverlayGeneration::new(1),
+        title: DIALOG_BASIC_TITLE.to_string(),
+        controls: vec![
+            dialog_control(
+                "delete",
+                1,
+                "Delete",
+                DialogControlKind::Accept(DialogActionId::new("dialog.basic.delete")),
+            ),
+            dialog_control(
+                "cancel",
+                2,
+                "Cancel",
+                DialogControlKind::Cancel(Some(DialogActionId::new("dialog.basic.cancel"))),
+            ),
+        ],
+    };
+    let mut adapter = IcedDialogAdapter::new(catalog, DialogPolicy::default())?;
+    let _ = adapter.sync_open(true, None);
+    Ok(IcedDialogFixture {
+        fixture_id: "dialog.basic".to_string(),
+        body: DIALOG_BASIC_BODY.to_string(),
+        adapter,
+    })
+}
+
+fn dialog_control(
+    id: &str,
+    order: u16,
+    label: &str,
+    kind: DialogControlKind,
+) -> DialogControlDescriptor {
+    DialogControlDescriptor {
+        id: DialogControlId::new(id),
+        order,
+        label: label.to_string(),
+        kind,
+        enabled: true,
+    }
+}
+
+/// What one dialog event did, for the shell to show or record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IcedDialogOutcome {
+    /// Intents the shared dialog model proposed.
+    pub intents: Vec<OverlayIntent>,
+    /// Stable diagnostics, empty unless the shared model rejected the event.
+    pub diagnostics: Vec<String>,
+}
+
+impl IcedDialogOutcome {
+    /// Short stable label: the proposed action, the dismissal reason, or `none`.
+    #[must_use]
+    pub fn label(&self) -> String {
+        self.intents
+            .iter()
+            .find_map(|intent| match intent {
+                OverlayIntent::DialogActivation { action, .. } => {
+                    Some(format!("activated:{}", action.as_str()))
+                }
+                OverlayIntent::Dismissed(reason) => Some(format!("dismissed:{reason:?}")),
+                _ => None,
+            })
+            .unwrap_or_else(|| "none".to_string())
+    }
+}
+
+impl IcedDialogFixture {
+    /// Applies one adapter event and keeps the fixture on screen.
+    ///
+    /// A showcase fixture is always visible, so an accepted or dismissed dialog opens again
+    /// with its initial focus. The returned outcome still reports what the event did.
+    pub fn apply(&mut self, event: IcedDialogEvent) -> IcedDialogOutcome {
+        let transition = self.adapter.handle_event(event);
+        let diagnostics = if transition.disposition == OverlayDisposition::Rejected {
+            transition
+                .diagnostics
+                .iter()
+                .map(|diagnostic| format!("dialog:{diagnostic:?}"))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let _ = self.adapter.sync_open(true, None);
+        IcedDialogOutcome {
+            intents: transition.intents,
+            diagnostics,
+        }
+    }
+}
+
 fn fixture_issue(
     code: IcedFixtureIssueCode,
     fixture_id: impl Into<String>,
@@ -347,13 +478,207 @@ mod tests {
             rows.iter()
                 .filter(|row| row.status == IcedFixtureStatus::Supported)
                 .count(),
-            4
+            5
         );
         assert!(rows.iter().any(|row| {
-            row.fixture_id == "dialog.basic"
+            row.fixture_id == "knowledge.workflow"
                 && row.status == IcedFixtureStatus::Unsupported
                 && row.reason.is_some()
+                && row.next_action.is_some()
         }));
+    }
+
+    #[test]
+    fn every_supported_row_carries_its_adapter_and_its_visual_capture_as_evidence() {
+        for row in iced_fixture_coverage()
+            .into_iter()
+            .filter(|row| row.status == IcedFixtureStatus::Supported)
+        {
+            assert!(
+                row.evidence
+                    .contains(&crate::visual::artifact_path(&row.fixture_id)),
+                "{} names its visual capture",
+                row.fixture_id
+            );
+            assert!(
+                row.evidence.len() >= 2,
+                "{} names an adapter or artifact besides the capture",
+                row.fixture_id
+            );
+        }
+    }
+
+    #[test]
+    fn the_dialog_fixture_is_exactly_the_shared_dialog_basic_snapshot_content() {
+        let fixture = iced_dialog_fixture().expect("built-in dialog fixture");
+        let projection = fixture.adapter.projection();
+        assert!(projection.open, "the shared snapshot shows an open dialog");
+
+        let mut expected = vec![
+            format!(
+                "    <h1 id=\"dialog-basic-title\">{}</h1>",
+                projection.title
+            ),
+            format!("    <p>{}</p>", fixture.body),
+        ];
+        expected.extend(projection.controls.iter().map(|control| {
+            if control.focused {
+                format!("    <button data-focus=\"true\">{}</button>", control.label)
+            } else {
+                format!("    <button>{}</button>", control.label)
+            }
+        }));
+        let block = expected.join("\n");
+
+        let artifact = ratcore::snapshot_docs::built_in_snapshot_artifacts()
+            .into_iter()
+            .find(|artifact| {
+                artifact.path == "docs/generated/snapshots/dialog-basic.meteorite.html"
+            })
+            .expect("shared dialog.basic Meteorite artifact");
+        let text = String::from_utf8(artifact.bytes.clone()).expect("artifact is UTF-8 text");
+        assert!(
+            text.contains(&block),
+            "the Iced dialog must project the shared snapshot content in order:\n{block}\n--- shared artifact ---\n{text}"
+        );
+    }
+
+    #[test]
+    fn the_dialog_fixture_opens_with_the_primary_action_focused_and_both_actions_enabled() {
+        let fixture = iced_dialog_fixture().expect("built-in dialog fixture");
+        assert_eq!(fixture.fixture_id, "dialog.basic");
+        let projection = fixture.adapter.projection();
+        let controls = projection
+            .controls
+            .iter()
+            .map(|control| (control.id.as_str(), control.focused, control.enabled))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            controls,
+            vec![("delete", true, true), ("cancel", false, true)]
+        );
+    }
+
+    #[test]
+    fn the_dialog_fixture_keeps_the_shared_controls_enter_accepts_and_escape_closes() {
+        use ratcore::action_registry::{LogicalKey, LogicalKeystroke};
+        use ratcore::headless_components::{DismissalReason, OverlayIntent};
+
+        let stroke =
+            |key| LogicalKeystroke::try_new(key, Vec::new()).expect("unmodified keystroke");
+
+        let mut accepting = iced_dialog_fixture()
+            .expect("built-in dialog fixture")
+            .adapter;
+        let accepted = accepting
+            .handle_keystroke(&stroke(LogicalKey::Enter))
+            .expect("Enter is a dialog key");
+        assert!(
+            accepted.intents.contains(&OverlayIntent::DialogActivation {
+                generation: OverlayGeneration::new(1),
+                control: DialogControlId::new("delete"),
+                action: DialogActionId::new("dialog.basic.delete"),
+            }),
+            "Enter activates the focused primary action: {:?}",
+            accepted.intents
+        );
+
+        let mut closing = iced_dialog_fixture()
+            .expect("built-in dialog fixture")
+            .adapter;
+        let escaped = closing
+            .handle_keystroke(&stroke(LogicalKey::Escape))
+            .expect("Escape is a dialog key");
+        assert!(
+            escaped
+                .intents
+                .contains(&OverlayIntent::Dismissed(DismissalReason::Escape)),
+            "Escape dismisses: {:?}",
+            escaped.intents
+        );
+        assert!(!closing.projection().open, "Escape closes the dialog");
+    }
+
+    #[test]
+    fn a_pressed_control_reports_its_action_and_the_fixture_stays_open_with_initial_focus() {
+        let mut fixture = iced_dialog_fixture().expect("built-in dialog fixture");
+        let initial = fixture.adapter.projection();
+        let press = |id: &str| IcedDialogEvent::ControlPressed(DialogControlId::new(id));
+
+        let accepted = fixture.apply(press("delete"));
+        assert_eq!(accepted.label(), "activated:dialog.basic.delete");
+        assert!(accepted.diagnostics.is_empty());
+        assert_eq!(
+            fixture.adapter.projection(),
+            initial,
+            "open again as at the start"
+        );
+
+        let cancelled = fixture.apply(press("cancel"));
+        assert_eq!(cancelled.label(), "activated:dialog.basic.cancel");
+        assert_eq!(
+            fixture.adapter.projection(),
+            initial,
+            "pointer focus on Cancel does not outlive the reopen"
+        );
+
+        let closed = fixture.apply(IcedDialogEvent::ClosePressed);
+        assert_eq!(closed.label(), "dismissed:CloseButton");
+        assert_eq!(fixture.adapter.projection(), initial);
+    }
+
+    #[test]
+    fn an_event_the_shared_model_rejects_becomes_a_stable_diagnostic_and_changes_nothing() {
+        let mut fixture = iced_dialog_fixture().expect("built-in dialog fixture");
+        let initial = fixture.adapter.projection();
+
+        let rejected = fixture.apply(IcedDialogEvent::ControlPressed(DialogControlId::new(
+            "missing",
+        )));
+        assert_eq!(rejected.label(), "none");
+        assert!(
+            !rejected.diagnostics.is_empty()
+                && rejected
+                    .diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.starts_with("dialog:")),
+            "rejection is reported: {:?}",
+            rejected.diagnostics
+        );
+        assert_eq!(fixture.adapter.projection(), initial);
+
+        let ignored = fixture.apply(IcedDialogEvent::Backdrop);
+        assert_eq!(ignored.label(), "none");
+        assert!(
+            ignored.diagnostics.is_empty(),
+            "an ignored event is not a rejection"
+        );
+        assert_eq!(fixture.adapter.projection(), initial);
+    }
+
+    #[test]
+    fn the_dialog_fixture_wires_its_default_accept_and_cancel_controls() {
+        let mut fixture = iced_dialog_fixture().expect("built-in dialog fixture");
+        let accepted = fixture.adapter.accept();
+        assert!(
+            accepted.intents.iter().any(|intent| matches!(
+                intent,
+                OverlayIntent::DialogActivation { control, .. } if control.as_str() == "delete"
+            )),
+            "accept activates Delete: {:?}",
+            accepted.intents
+        );
+
+        let mut fixture = iced_dialog_fixture().expect("built-in dialog fixture");
+        let cancelled = fixture.adapter.cancel();
+        assert!(
+            cancelled.intents.iter().any(|intent| matches!(
+                intent,
+                OverlayIntent::DialogActivation { control, .. } if control.as_str() == "cancel"
+            )),
+            "cancel activates Cancel: {:?}",
+            cancelled.intents
+        );
     }
 
     #[test]

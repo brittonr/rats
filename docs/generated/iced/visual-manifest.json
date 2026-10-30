@@ -17,6 +17,21 @@
       }
     },
     {
+      "fixture_id": "dialog.basic",
+      "adapter": "iced-visual",
+      "artifact_path": "docs/generated/iced/visual/dialog-basic.iced-visual.png",
+      "blake3": "02ce7f98b03e404c31671130098605888b0378c8cb1b83e1ac6bf70989348176",
+      "width": 900,
+      "height": 240,
+      "binding": {
+        "target_triple": "x86_64-unknown-linux-gnu",
+        "iced_version": "0.14.0",
+        "renderer": "tiny-skia",
+        "font_family": "Fira Sans",
+        "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
+      }
+    },
+    {
       "fixture_id": "theme.tokens",
       "adapter": "iced-visual",
       "artifact_path": "docs/generated/iced/visual/theme-tokens.iced-visual.png",
