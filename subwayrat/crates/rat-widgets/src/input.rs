@@ -1,4 +1,5 @@
-//! Single-line input dialog
+//! Single-line input dialog. Narrow popups show the latest complete graphemes
+//! that fit beside the end cursor without changing the submitted value.
 
 use rat_chrome::{OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, overlay_frame};
 use ratatui::Frame;
@@ -6,6 +7,8 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
+use unicode_segmentation::UnicodeSegmentation as _;
+use unicode_width::UnicodeWidthStr;
 
 use crate::theme::WidgetTheme;
 
@@ -32,8 +35,15 @@ impl InputDialogModel {
         self.value.push(c);
     }
 
+    /// Remove the last complete grapheme, including combining marks or joined emoji.
     pub fn backspace(&mut self) {
-        self.value.pop();
+        let start = self
+            .value
+            .grapheme_indices(true)
+            .next_back()
+            .map(|(start, _)| start)
+            .unwrap_or(0);
+        self.value.truncate(start);
     }
 
     pub fn submit(&mut self) -> String {
@@ -78,6 +88,7 @@ impl InputDialog {
         self.render_themed(frame, area, &WidgetTheme::default());
     }
 
+    /// Render a suffix of the value that fits beside the one-cell end cursor.
     pub fn render_themed(&self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
         if !self.model.visible {
             return;
@@ -91,10 +102,8 @@ impl InputDialog {
             return;
         }
 
-        frame.render_widget(
-            Paragraph::new(input_line(&self.model.value, theme)),
-            layout.inner,
-        );
+        let shown = visible_value_suffix(&self.model.value, layout.inner.width.saturating_sub(1));
+        frame.render_widget(Paragraph::new(input_line(shown, theme)), layout.inner);
     }
 }
 
@@ -123,6 +132,20 @@ fn dialog_axis_size(available: u16, preferred: u16, margin: u16) -> u16 {
 
 fn input_title(title: &str) -> String {
     format!(" {title} ")
+}
+
+fn visible_value_suffix(value: &str, width: u16) -> &str {
+    let mut start = value.len();
+    let mut remaining = usize::from(width);
+    for (index, grapheme) in value.grapheme_indices(true).rev() {
+        let cells = UnicodeWidthStr::width(grapheme);
+        if cells > remaining {
+            break;
+        }
+        remaining -= cells;
+        start = index;
+    }
+    &value[start..]
 }
 
 fn input_line<'a>(value: &'a str, theme: &WidgetTheme) -> Line<'a> {
@@ -170,6 +193,50 @@ mod tests {
         assert_eq!(buffer[(layout.outer.x, layout.outer.y)].fg, Color::Blue);
         assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "a");
         assert_eq!(buffer[(cursor_x, layout.inner.y)].symbol(), CURSOR_GLYPH);
+    }
+
+    #[test]
+    fn narrow_input_keeps_latest_unicode_value_and_cursor_visible() {
+        let mut dialog = InputDialog::new(INPUT_TITLE);
+        for typed in "界a".chars() {
+            dialog.type_char(typed);
+        }
+        let narrow = Rect::new(0, 0, 8, 5);
+        let layout = input_layout(narrow, INPUT_TITLE);
+        assert_eq!(layout.inner.width, 2);
+
+        let buffer = render_input(&dialog, &WidgetTheme::default(), narrow);
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "a");
+        let cursor = &buffer[(layout.inner.x + 1, layout.inner.y)];
+        assert_eq!(cursor.symbol(), CURSOR_GLYPH);
+        assert!(cursor.modifier.contains(Modifier::SLOW_BLINK));
+        assert_eq!(dialog.model.value, "界a");
+
+        let mut dialog = InputDialog::new(INPUT_TITLE);
+        dialog.type_char('界');
+        let wide = Rect::new(0, 0, 9, 5);
+        let layout = input_layout(wide, INPUT_TITLE);
+        assert_eq!(layout.inner.width, 3);
+        let buffer = render_input(&dialog, &WidgetTheme::default(), wide);
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "界");
+        assert_eq!(
+            buffer[(layout.inner.x + 2, layout.inner.y)].symbol(),
+            CURSOR_GLYPH
+        );
+    }
+
+    #[test]
+    fn input_backspace_removes_whole_composed_grapheme() {
+        for grapheme in ["e\u{301}", "👩‍💻"] {
+            let mut dialog = InputDialog::new(INPUT_TITLE);
+            for typed in format!("a{grapheme}").chars() {
+                dialog.type_char(typed);
+            }
+
+            dialog.backspace();
+
+            assert_eq!(dialog.model.value, "a", "{grapheme}");
+        }
     }
 
     #[test]
