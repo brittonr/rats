@@ -1,7 +1,7 @@
 //! Action enum and dispatch for the outline editor.
 
 use crate::fold::{cycle_visibility, cycle_visibility_global};
-use crate::index::FoldState;
+use crate::index::{FoldState, subtree_range};
 use crate::parse::HeadingSyntax;
 use crate::state::OutlineState;
 use crate::structure::{demote, move_subtree_down, move_subtree_up, promote};
@@ -247,7 +247,8 @@ fn load_buffer_lines(state: &mut OutlineState, lines: &[String]) {
 
 /// Insert a new heading after the current subtree or line.
 fn insert_heading_after(state: &mut OutlineState, sub: bool) {
-    let level = if let Some(hi) = state.current_heading_idx() {
+    let current = state.current_heading_idx();
+    let level = if let Some(hi) = current {
         let base = state.headings[hi.get()].level.get();
         if sub { base + 1 } else { base }
     } else {
@@ -259,7 +260,15 @@ fn insert_heading_after(state: &mut OutlineState, sub: bool) {
         HeadingSyntax::Markdown => "#".repeat(level),
     };
 
-    let insert_at = state.editor.cursor_line() + 1;
+    let insert_at = if sub {
+        state.editor.cursor_line() + 1
+    } else {
+        current.map_or(state.editor.cursor_line() + 1, |hi| {
+            subtree_range(&state.headings, hi, state.line_count())
+                .end
+                .get()
+        })
+    };
     let new_line = format!("{} ", marker);
 
     let mut lines = state.lines().to_vec();

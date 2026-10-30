@@ -194,13 +194,14 @@ mod tests {
     }
 
     #[test]
-    fn inserting_a_heading_preserves_the_trailing_blank_line() {
+    fn inserting_a_heading_preserves_the_existing_blank_line() {
         use crate::action::{Action, ActionResult, handle_action};
 
         for (syntax, marker) in [(HeadingSyntax::Org, "*"), (HeadingSyntax::Markdown, "#")] {
             for action in [Action::InsertHeading, Action::InsertSubheading] {
                 let mut state = OutlineState::with_syntax(syntax);
                 let root = format!("{marker} Root");
+                let same_level = action == Action::InsertHeading;
                 let inserted = if action == Action::InsertSubheading {
                     format!("{marker}{marker} ")
                 } else {
@@ -210,10 +211,65 @@ mod tests {
                 assert_eq!(state.lines(), [root.clone(), String::new()]);
 
                 assert_eq!(handle_action(&mut state, action), ActionResult::Handled);
-                assert_eq!(state.lines(), [root.clone(), inserted, String::new()]);
+                if same_level {
+                    assert_eq!(state.lines(), [root.clone(), String::new(), inserted]);
+                } else {
+                    assert_eq!(state.lines(), [root.clone(), inserted, String::new()]);
+                }
                 assert_eq!(state.headings.len(), 2);
-                assert_eq!(state.editor.cursor_line(), 1);
+                assert_eq!(state.editor.cursor_line(), if same_level { 2 } else { 1 });
             }
+        }
+    }
+
+    #[test]
+    fn insert_heading_follows_current_subtree_and_subheading_follows_current_line() {
+        use crate::action::{Action, ActionResult, handle_action};
+
+        for (syntax, marker) in [(HeadingSyntax::Org, "*"), (HeadingSyntax::Markdown, "#")] {
+            let parent = format!("{marker} Parent");
+            let child = format!("{marker}{marker} Child");
+            let next = format!("{marker} Next");
+            let text = format!("{parent}\nintro\n{child}\nchild body\n{next}");
+
+            for cursor_line in [0, 1, 2] {
+                let mut state = OutlineState::with_syntax(syntax);
+                state.load_text(&text);
+                state.editor.set_cursor(cursor_line, 0);
+                let new_marker = if cursor_line == 2 {
+                    format!("{marker}{marker}")
+                } else {
+                    marker.to_owned()
+                };
+
+                assert_eq!(
+                    handle_action(&mut state, Action::InsertHeading),
+                    ActionResult::Handled
+                );
+                assert_eq!(
+                    state.lines(),
+                    [
+                        parent.clone(),
+                        "intro".into(),
+                        child.clone(),
+                        "child body".into(),
+                        format!("{new_marker} "),
+                        next.clone(),
+                    ]
+                );
+                assert_eq!(state.editor.cursor_line(), 4);
+                assert_eq!(state.headings[1].title, "Child");
+                assert_eq!(state.headings[2].line.get(), 4);
+            }
+
+            let mut state = OutlineState::with_syntax(syntax);
+            state.load_text(&text);
+            assert_eq!(
+                handle_action(&mut state, Action::InsertSubheading),
+                ActionResult::Handled
+            );
+            assert_eq!(state.lines()[1], format!("{marker}{marker} "));
+            assert_eq!(state.lines()[2], "intro");
         }
     }
 

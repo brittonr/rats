@@ -96,6 +96,8 @@ Compatibility actions now complete index rebuilds at the action boundary. `mark_
 
 Compatibility structural actions reload in-memory line vectors with a separate final terminator for `load_text` to consume. Subtree moves, promotion/demotion, and heading insertion therefore retain any existing trailing empty lines.
 
+Compatibility `Action::InsertHeading` places a same-level heading after the current heading's entire subtree, including its body and children. With no current heading it inserts after the cursor line; `Action::InsertSubheading` always inserts after the cursor line. The pure model's `OutlineMessage::InsertHeading` retains its separately specified after-current-line behavior.
+
 New code should use these owners:
 
 1. Store `OutlineModel` as semantic state.
