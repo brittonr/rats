@@ -18,6 +18,14 @@ fn tabs_declaration_and_reviewed_inventory_are_complete() {
 
 #[test]
 fn iced_adapter_rows_are_candidates_graded_by_the_evidence_that_exists() {
+    // Families whose shared projection carries a semantic snapshot that the Iced
+    // projection maps. The rest have named parts only, so their semantics stay partial.
+    const SEMANTICS_MAPPED: [&str; 4] = [
+        "headless.date-picker.v1",
+        "headless.listbox.v1",
+        "headless.tabs.v1",
+        "headless.tree.v1",
+    ];
     let inventory = built_in_headless_inventory();
     let iced = inventory
         .iter()
@@ -57,10 +65,13 @@ fn iced_adapter_rows_are_candidates_graded_by_the_evidence_that_exists() {
         assert_eq!(row.capabilities.len(), 6, "{}", row.component_id);
         for entry in &row.capabilities {
             let subject = format!("{}:{:?}", row.component_id, entry.capability);
-            let partial = matches!(
-                entry.capability,
-                HeadlessComponentCapability::Focus | HeadlessComponentCapability::Semantics
-            );
+            let partial = match entry.capability {
+                HeadlessComponentCapability::Focus => true,
+                HeadlessComponentCapability::Semantics => {
+                    !SEMANTICS_MAPPED.contains(&row.component_id.as_str())
+                }
+                _ => false,
+            };
             if partial {
                 assert_eq!(
                     entry.support,
@@ -83,25 +94,39 @@ fn iced_adapter_rows_are_candidates_graded_by_the_evidence_that_exists() {
 
 #[test]
 fn an_iced_row_cannot_be_promoted_to_conforming_while_focus_or_semantics_is_partial() {
-    let mut rows = built_in_headless_inventory();
-    let tabs = rows
-        .iter_mut()
-        .find(|row| row.owner == "iced" && row.component_id == "headless.tabs.v1")
-        .expect("the reviewed inventory has an Iced tabs row");
-    tabs.classification = HeadlessComponentClassification::Conforming
-        .as_str()
-        .to_string();
+    let promoted = |component_id: &str| {
+        let mut rows = built_in_headless_inventory();
+        rows.iter_mut()
+            .find(|row| row.owner == "iced" && row.component_id == component_id)
+            .expect("the reviewed inventory has the Iced row")
+            .classification = HeadlessComponentClassification::Conforming
+            .as_str()
+            .to_string();
+        validate_headless_inventory(&rows)
+    };
+    let flagged = |issues: &[HeadlessInventoryIssue], subject: &str| {
+        issues.iter().any(|issue| {
+            issue.code == HeadlessInventoryIssueCode::ConformanceEvidenceMissing
+                && issue.subject == subject
+        })
+    };
 
-    let issues = validate_headless_inventory(&rows);
-    for subject in ["headless.tabs.v1:Focus", "headless.tabs.v1:Semantics"] {
-        assert!(
-            issues.iter().any(|issue| {
-                issue.code == HeadlessInventoryIssueCode::ConformanceEvidenceMissing
-                    && issue.subject == subject
-            }),
-            "{subject}: {issues:?}"
-        );
+    // Time input has no shared snapshot to map, so both focus and semantics block promotion.
+    let issues = promoted("headless.time-input.v1");
+    for subject in [
+        "headless.time-input.v1:Focus",
+        "headless.time-input.v1:Semantics",
+    ] {
+        assert!(flagged(&issues, subject), "{subject}: {issues:?}");
     }
+
+    // Tabs maps its snapshot, so only focus blocks promotion.
+    let issues = promoted("headless.tabs.v1");
+    assert!(flagged(&issues, "headless.tabs.v1:Focus"), "{issues:?}");
+    assert!(
+        !flagged(&issues, "headless.tabs.v1:Semantics"),
+        "a mapped semantics cell is direct evidence: {issues:?}"
+    );
 }
 
 #[test]

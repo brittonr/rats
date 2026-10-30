@@ -70,6 +70,7 @@ pub fn validate_semantic_evidence(
     let mut issues = Vec::with_capacity(evidence.support.len().saturating_add(2));
     issues.extend(stale_issue(evidence, snapshot));
     issues.extend(classification_issue(evidence));
+    issues.extend(iced_classification_issue(evidence));
     issues.extend(
         evidence
             .support
@@ -109,6 +110,23 @@ fn classification_issue(evidence: &SemanticEvidence) -> Option<super::super::Sem
             super::super::SemanticIssueCode::MisclassifiedEvidence,
             &evidence.fixture_id,
             "platform runtime evidence requires an external receipt",
+        )
+    })
+}
+
+/// Iced output is shared semantic data because the pinned release exposes no accessibility
+/// API, so evidence built from Iced support rows can only be a semantic projection. It is
+/// never browser, native, or terminal runtime evidence, whatever receipt is attached.
+fn iced_classification_issue(evidence: &SemanticEvidence) -> Option<super::super::SemanticIssue> {
+    let has_iced_rows = evidence
+        .support
+        .iter()
+        .any(|row| row.target == super::super::SemanticRendererTarget::IcedNative);
+    (has_iced_rows && evidence.kind != SemanticEvidenceKind::SemanticProjection).then(|| {
+        super::super::SemanticIssue::new(
+            super::super::SemanticIssueCode::MisclassifiedEvidence,
+            &evidence.fixture_id,
+            "Iced output is shared semantic data; the pinned release exposes no accessibility API, so it cannot be runtime or terminal evidence",
         )
     })
 }

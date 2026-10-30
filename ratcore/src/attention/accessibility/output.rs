@@ -5,6 +5,8 @@ pub enum SemanticRendererTarget {
     MeteoriteDom,
     /// Subwayrat structured terminal summary.
     SubwayratTerminal,
+    /// Iced shared-data projection. The pinned Iced release exposes no accessibility API.
+    IcedNative,
     /// Future renderer-owned native accessibility adapter.
     NativeAccessibility,
 }
@@ -117,6 +119,7 @@ fn support_decision(
     match target {
         SemanticRendererTarget::MeteoriteDom => meteorite_support(feature),
         SemanticRendererTarget::SubwayratTerminal => terminal_support(feature),
+        SemanticRendererTarget::IcedNative => iced_support(feature),
         SemanticRendererTarget::NativeAccessibility => (
             SemanticSupportLevel::Unverified,
             Some(
@@ -147,6 +150,25 @@ fn terminal_support(feature: &SemanticFeature) -> (SemanticSupportLevel, Option<
         _ => (
             SemanticSupportLevel::Summary,
             Some("terminal exposes structured role, state, focus, and status text only".into()),
+        ),
+    }
+}
+
+fn iced_support(feature: &SemanticFeature) -> (SemanticSupportLevel, Option<String>) {
+    match feature {
+        SemanticFeature::Action(_) => (
+            SemanticSupportLevel::Unsupported,
+            Some(
+                "the pinned Iced release has no accessibility action channel; shared actions are reached through the Iced keyboard path"
+                    .into(),
+            ),
+        ),
+        _ => (
+            SemanticSupportLevel::Summary,
+            Some(
+                "Iced exposes shared role, name, state, relation, and value data as typed values only; the pinned release has no accessibility API"
+                    .into(),
+            ),
         ),
     }
 }

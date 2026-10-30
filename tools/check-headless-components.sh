@@ -85,6 +85,17 @@ if rg -n 'fn ((reduce|project)_(tabs|date_picker|time_input|tree|listbox|menu|di
   exit 1
 fi
 
+# The Iced semantic projection must delegate to the shared summary, and the Iced
+# package must not define a semantic summary of its own.
+if ! rg -q '\bproject_semantic_summary\(' "$ICED_SRC/semantics.rs"; then
+  echo "Iced semantic projection does not delegate to the shared summary" >&2
+  exit 1
+fi
+if rg -n 'fn project_semantic_summary\b' "$ICED_SRC"; then
+  echo "Iced package defined a second semantic summary" >&2
+  exit 1
+fi
+
 for revision in \
   f7ecd5ab16f5e1e820eb5786a1419a98a2d594ae \
   d038f46152341b0afb15b191f34a4b60a074d7a8 \

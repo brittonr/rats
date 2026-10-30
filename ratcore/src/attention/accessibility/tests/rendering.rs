@@ -144,3 +144,93 @@ fn malformed_snapshot_emits_diagnostics_instead_of_partial_projection() {
             .any(|issue| issue.code == super::super::SemanticIssueCode::InvalidCollection)
     );
 }
+
+#[test]
+fn iced_support_is_summary_or_unsupported_and_agrees_with_the_other_targets_on_meaning() {
+    for snapshot in [
+        super::super::menu_dialog_semantic_fixture(),
+        super::super::tree_semantic_fixture(),
+    ] {
+        let iced = super::super::project_semantic_summary(
+            &snapshot,
+            super::super::SemanticRendererTarget::IcedNative,
+        );
+        let meteorite = super::super::project_semantic_summary(
+            &snapshot,
+            super::super::SemanticRendererTarget::MeteoriteDom,
+        );
+        assert!(iced.issues.is_empty());
+        assert_eq!(iced.nodes.len(), snapshot.nodes.len());
+        for (iced_node, other) in iced.nodes.iter().zip(&meteorite.nodes) {
+            assert_eq!(iced_node.id, other.id, "stable identity");
+            assert_eq!(iced_node.role, other.role);
+            assert_eq!(iced_node.name, other.name);
+            assert_eq!(iced_node.states, other.states);
+            assert_eq!(iced_node.relations, other.relations);
+            assert_eq!(iced_node.actions, other.actions);
+        }
+        let rows = iced.nodes.iter().flat_map(|node| &node.support);
+        for row in rows {
+            assert_eq!(row.target, super::super::SemanticRendererTarget::IcedNative);
+            let expected = if matches!(row.feature, super::super::SemanticFeature::Action(_)) {
+                super::super::SemanticSupportLevel::Unsupported
+            } else {
+                super::super::SemanticSupportLevel::Summary
+            };
+            assert_eq!(row.level, expected, "{:?}", row.feature);
+            assert!(
+                row.reason
+                    .as_ref()
+                    .is_some_and(|reason| reason.contains("Iced")),
+                "a non-direct row names its reason, and the reason is about Iced: {:?}",
+                row.feature
+            );
+        }
+    }
+}
+
+#[test]
+fn evidence_built_from_iced_rows_can_only_be_a_semantic_projection() {
+    let snapshot = super::super::tree_semantic_fixture();
+    let mut evidence = super::super::semantic_fixture_evidence("accessibility.tree", &snapshot);
+    evidence.support = super::super::project_semantic_summary(
+        &snapshot,
+        super::super::SemanticRendererTarget::IcedNative,
+    )
+    .nodes
+    .into_iter()
+    .flat_map(|node| node.support)
+    .collect();
+    assert!(!evidence.support.is_empty());
+    assert!(super::super::validate_semantic_evidence(&evidence, &snapshot).is_empty());
+
+    // No receipt, however plausible, turns Iced shared data into runtime or terminal evidence.
+    evidence.runtime_receipt =
+        Some("docs/generated/accessibility/browser-runtime-receipt.json".into());
+    for kind in [
+        super::super::SemanticEvidenceKind::BrowserRuntime,
+        super::super::SemanticEvidenceKind::NativeRuntime,
+        super::super::SemanticEvidenceKind::TerminalSummary,
+    ] {
+        evidence.kind = kind;
+        let issues = super::super::validate_semantic_evidence(&evidence, &snapshot);
+        assert!(
+            super::issue_codes(&issues)
+                .contains(&super::super::SemanticIssueCode::MisclassifiedEvidence),
+            "{kind:?}: {issues:?}"
+        );
+    }
+
+    // The same kinds stay valid for evidence without Iced rows, so the rule is specific to Iced.
+    let ordinary = super::super::semantic_fixture_evidence("accessibility.tree", &snapshot);
+    assert!(
+        ordinary
+            .support
+            .iter()
+            .all(|row| row.target != super::super::SemanticRendererTarget::IcedNative)
+    );
+    let mut native = ordinary;
+    native.kind = super::super::SemanticEvidenceKind::NativeRuntime;
+    native.runtime_receipt = Some("receipt.json".into());
+    assert!(super::super::validate_semantic_evidence(&native, &snapshot).is_empty());
+}

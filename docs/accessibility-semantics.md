@@ -59,6 +59,7 @@ For `r[accessibility_semantics.adapters]`:
 
 - `met_widgets::project_dom_semantics` maps checked roles, names/descriptions, selected/checked/expanded/disabled/hidden/current/required/invalid states, relationships, collection positions, ranges, actions, and live-region metadata into Meteorite-owned DOM role/attribute records. Invalid snapshots emit no partial DOM records.
 - `rat_widgets::project_terminal_semantics` emits stable role/name/state/relation/action summaries and structured status announcements. Every output states that terminal summaries are not a native accessibility tree or screen-reader runtime receipt.
+- `iced_widgets::semantics::project_iced_semantics` delegates to `project_semantic_summary` for the `IcedNative` target and carries each node by stable identity with the shared role, name, state, relations, and actions. Invalid snapshots emit no nodes and the shared issues. Every output states that the pinned Iced release exposes no accessibility API, so it is not a native accessibility tree or screen-reader runtime receipt. Iced maintainers own it and the Iced keyboard path.
 - `NativeSemanticJoinKey` contains only accepted generation and semantic node identity. A future native renderer joins measured bounds, platform focus, and platform node/action objects locally. Ratcore contains none of those values or types.
 
 Shared identities, names, roles, states, relations, actions, diagnostics, and generations agree across adapters. DOM attribute spelling and terminal presentation remain local. Native behavior remains unverified.
@@ -86,6 +87,7 @@ Checked hash tests fail on fixture drift. Evidence validation rejects stale gene
 | --- | --- | --- | --- |
 | Meteorite DOM | complete for bounded fixtures | complete for the exact pinned Chromium 149 bounded AX-tree runtime receipt; screen reader remains untested | See `docs/browser-accessibility-runtime.md`; one headless Chromium tree does not prove screen-reader, native, cross-browser/platform, or certification behavior. |
 | Subwayrat terminal | complete structured summary | unsupported as a native accessibility tree | Role/status text is useful but not platform accessibility equivalence. |
+| Iced native | complete shared-data projection for tabs, date picker, tree, and listbox | unsupported: the pinned Iced release exposes no accessibility API | Evidence built from Iced rows is semantic-projection evidence only. The revisit trigger is an Iced release that exposes an accessibility API, adopted by a separate Cairn. |
 | Native accessibility | join key and support boundary only | unverified; no adapter or runtime | A future AccessKit dependency and measured bounds belong to a renderer package and focused Cairn. |
 
 ## Verification

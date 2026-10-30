@@ -5,13 +5,41 @@ pub fn built_in_headless_inventory() -> Vec<super::model::HeadlessComponentInven
         conforming_tabs_row("ratcore"),
         adapter_tabs_row("meteorite"),
         adapter_tabs_row("subwayrat"),
-        iced_adapter_row("headless.tabs.v1", "headless-tabs.iced.v1"),
-        iced_adapter_row("headless.date-picker.v1", "headless-date-picker.iced.v1"),
-        iced_adapter_row("headless.time-input.v1", "headless-time-input.iced.v1"),
-        iced_adapter_row("headless.tree.v1", "headless-tree.iced.v1"),
-        iced_adapter_row("headless.listbox.v1", "headless-listbox.iced.v1"),
-        iced_adapter_row("headless.menu.v1", "headless-menu.iced.v1"),
-        iced_adapter_row("headless.dialog.v1", "headless-dialog.iced.v1"),
+        iced_adapter_row(
+            "headless.tabs.v1",
+            "headless-tabs.iced.v1",
+            IcedSemantics::Mapped,
+        ),
+        iced_adapter_row(
+            "headless.date-picker.v1",
+            "headless-date-picker.iced.v1",
+            IcedSemantics::Mapped,
+        ),
+        iced_adapter_row(
+            "headless.time-input.v1",
+            "headless-time-input.iced.v1",
+            IcedSemantics::NoSharedSnapshot,
+        ),
+        iced_adapter_row(
+            "headless.tree.v1",
+            "headless-tree.iced.v1",
+            IcedSemantics::Mapped,
+        ),
+        iced_adapter_row(
+            "headless.listbox.v1",
+            "headless-listbox.iced.v1",
+            IcedSemantics::Mapped,
+        ),
+        iced_adapter_row(
+            "headless.menu.v1",
+            "headless-menu.iced.v1",
+            IcedSemantics::NoSharedSnapshot,
+        ),
+        iced_adapter_row(
+            "headless.dialog.v1",
+            "headless-dialog.iced.v1",
+            IcedSemantics::NoSharedSnapshot,
+        ),
         incomplete_row(IncompleteRow {
             component_id: "headless.command-palette.v1",
             owner: "ratcore",
@@ -106,22 +134,34 @@ const ICED_OWNER: &str = "iced";
 const ICED_FOCUS_REASON: &str = "roving focus is shared state drawn as a focus ring, but no mounted native-window receipt proves keyboard focus reaching it";
 const ICED_FOCUS_NEXT_ACTION: &str =
     "add a mounted native-window focus receipt for each claimed windowing path";
-const ICED_SEMANTICS_REASON: &str = "the adapter exposes the shared semantic snapshot, but no Iced projection of it exists yet and Iced 0.14 has no accessibility API";
-const ICED_SEMANTICS_NEXT_ACTION: &str =
-    "add the Iced semantic projection with its explicit non-native limitation";
-const ICED_ROW_NEXT_ACTION: &str = "close the partial cells: a mounted native-window focus receipt and the Iced semantic projection";
+const ICED_SEMANTICS_REASON: &str = "the shared projection carries named parts but no semantic snapshot, so the Iced projection has nothing to map, and Iced 0.14 has no accessibility API";
+const ICED_SEMANTICS_NEXT_ACTION: &str = "add a shared semantic snapshot to the Ratcore projection and expose it through the Iced semantic projection with its explicit non-native limitation";
+const ICED_MAPPED_ROW_NEXT_ACTION: &str =
+    "close the partial focus cell with a mounted native-window focus receipt";
+const ICED_UNMAPPED_ROW_NEXT_ACTION: &str = "close the partial cells: a mounted native-window focus receipt and a shared semantic snapshot for the Iced projection";
+
+/// Whether a family's shared projection carries a semantic snapshot for Iced to map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IcedSemantics {
+    /// The projection carries a snapshot that the Iced semantic projection maps by identity.
+    Mapped,
+    /// The projection has named parts but no snapshot, so there is nothing to map yet.
+    NoSharedSnapshot,
+}
 
 /// Builds one Iced adapter row graded by the evidence that exists.
 ///
 /// Keyboard, pointer, dynamic replacement, and fixtures are direct because the
 /// adapter tests exercise them through a real Iced interface loop. Physical
-/// focus and semantics are partial, so the row is a candidate rather than
-/// conforming: focus until a mounted native-window receipt closes it the way the
-/// Subwayrat and Meteorite rows are closed, and semantics until an Iced
-/// projection of the shared snapshot exists.
+/// focus is partial for every family, so every row is a candidate rather than
+/// conforming: focus stays partial until a mounted native-window receipt closes
+/// it the way the Subwayrat and Meteorite rows are closed. Semantics is direct
+/// where the shared projection carries a snapshot that the Iced projection maps,
+/// and partial where it does not.
 fn iced_adapter_row(
     component_id: &str,
     evidence: &str,
+    semantics: IcedSemantics,
 ) -> super::model::HeadlessComponentInventoryRow {
     super::model::HeadlessComponentInventoryRow {
         component_id: component_id.to_string(),
@@ -130,11 +170,17 @@ fn iced_adapter_row(
             .as_str()
             .to_string(),
         reason: None,
-        next_action: Some(ICED_ROW_NEXT_ACTION.to_string()),
+        next_action: Some(
+            match semantics {
+                IcedSemantics::Mapped => ICED_MAPPED_ROW_NEXT_ACTION,
+                IcedSemantics::NoSharedSnapshot => ICED_UNMAPPED_ROW_NEXT_ACTION,
+            }
+            .to_string(),
+        ),
         capabilities: super::model::HeadlessComponentCapability::all()
             .into_iter()
             .map(|capability| {
-                let gap = iced_gap(capability);
+                let gap = iced_gap(capability, semantics);
                 super::model::HeadlessCapabilityEntry {
                     capability,
                     support: if gap.is_some() {
@@ -154,15 +200,19 @@ fn iced_adapter_row(
 /// Returns the reason and next action for a capability the Iced adapters do not yet evidence.
 fn iced_gap(
     capability: super::model::HeadlessComponentCapability,
+    semantics: IcedSemantics,
 ) -> Option<(&'static str, &'static str)> {
     match capability {
         super::model::HeadlessComponentCapability::Focus => {
             Some((ICED_FOCUS_REASON, ICED_FOCUS_NEXT_ACTION))
         }
-        super::model::HeadlessComponentCapability::Semantics => {
+        super::model::HeadlessComponentCapability::Semantics
+            if semantics == IcedSemantics::NoSharedSnapshot =>
+        {
             Some((ICED_SEMANTICS_REASON, ICED_SEMANTICS_NEXT_ACTION))
         }
-        super::model::HeadlessComponentCapability::Keyboard
+        super::model::HeadlessComponentCapability::Semantics
+        | super::model::HeadlessComponentCapability::Keyboard
         | super::model::HeadlessComponentCapability::Pointer
         | super::model::HeadlessComponentCapability::DynamicCollection
         | super::model::HeadlessComponentCapability::Fixtures => None,

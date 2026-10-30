@@ -29,6 +29,7 @@ use ratcore::headless_components::{
 };
 
 use crate::look::{ControlLook, ControlState};
+use crate::semantics::{IcedSemanticProjection, project_iced_semantics};
 use crate::theme::IcedThemeProjection;
 
 const ROW_HEIGHT: f32 = 28.0;
@@ -97,6 +98,14 @@ impl IcedTreeAdapter {
     #[must_use]
     pub fn projection(&self) -> TreeProjection {
         project_tree(&self.state)
+    }
+
+    /// Returns the Iced projection of the shared semantic snapshot.
+    ///
+    /// It is shared data for the Iced keyboard path and tests, not native accessibility.
+    #[must_use]
+    pub fn semantics(&self) -> IcedSemanticProjection {
+        project_iced_semantics(&self.projection().semantics)
     }
 
     /// Normalizes and applies one logical keystroke.
@@ -825,5 +834,31 @@ mod tests {
         assert_eq!(adapter.state().policy(), policy);
         let unchanged = adapter.replace_policy(policy);
         assert_eq!(unchanged.kind, TreeTransitionKind::Ignored);
+    }
+
+    #[test]
+    fn the_shared_semantic_snapshot_projects_every_node_by_identity_in_every_state() {
+        let mut adapter = adapter();
+        for step in 0..2 {
+            let shared = adapter.projection().semantics;
+            let projected = adapter.semantics();
+            assert!(!shared.nodes.is_empty(), "step {step}");
+            assert!(
+                projected.issues.is_empty(),
+                "step {step}: {:?}",
+                projected.issues
+            );
+            assert_eq!(
+                projected.nodes,
+                ratcore::focus::project_semantic_summary(
+                    &shared,
+                    ratcore::focus::SemanticRendererTarget::IcedNative
+                )
+                .nodes,
+                "step {step}: the adapter projects its own current snapshot"
+            );
+            assert_eq!(projected.limitation, crate::semantics::LIMITATION);
+            let _ = adapter.handle_keystroke(&stroke(LogicalKey::ArrowDown));
+        }
     }
 }

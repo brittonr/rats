@@ -70,7 +70,17 @@ Menus and dialogs are overlays. Their open state is caller-controlled (`open` an
 
 The tabs adapter reproduces the checked adapter receipt byte for byte, and the headless rail compares it with the Subwayrat and Meteorite receipts. The other adapters are proven against the shared reducer by applying the same message script both ways and comparing every transition and the resulting state. Pointer presses through a real Iced `UserInterface` loop confirm that each projected control publishes exactly its event and that every disabled, absent, or blank cell publishes none. Presses near the edges as well as the center of each cell confirm that hit areas match what is drawn, and pixel regions confirm that labels, marks, rules, and the disabled look are really drawn.
 
-The headless inventory grades each Iced row `candidate`. Keyboard, pointer, dynamic replacement, and fixtures are direct. Physical focus is partial because no mounted native-window receipt proves keyboard focus reaching the focus ring, and semantics is partial because no Iced projection of the shared snapshot exists yet. The snapshot an adapter exposes is shared Ratcore data, not native accessibility; the Iced release pinned here provides no accessibility API.
+The headless inventory grades each Iced row `candidate`. Keyboard, pointer, dynamic replacement, and fixtures are direct. Physical focus is partial for every family because no mounted native-window receipt proves keyboard focus reaching the focus ring. Semantics is direct for tabs, date picker, tree, and listbox, whose adapters expose `semantics()`, and partial for time input, menu, and dialog, whose shared projections carry no semantic snapshot to map.
+
+## Accessibility ownership
+
+r[iced_native_renderer.accessibility_ownership]
+
+Iced maintainers own `iced-widgets::semantics::project_iced_semantics` and the Iced keyboard path, which is each adapter's `handle_keystroke` and the `input` adapter. The projection delegates to Ratcore: it asks `project_semantic_summary` for the `IcedNative` target, so it validates the snapshot first, emits no nodes for an invalid one and reports the shared issues, and carries every node by its stable identity with the role, name, state, relations, and actions the shared summary computed. It recomputes none of them, and `tools/check-headless-components.sh` rejects a projection that does not delegate or an Iced package that defines a summary of its own.
+
+Every output, valid or not, carries the explicit limitation `the pinned Iced release exposes no accessibility API, so this projection is shared semantic data for the Iced keyboard path and tests, not a native accessibility tree or screen-reader runtime receipt`. Ratcore's `IcedNative` support rows are `summary` for role, name, state, relation, and value, and `unsupported` for actions, never `direct`, each with a reason. Evidence built from Iced rows validates only as a semantic projection: no receipt turns it into browser, native, terminal, or screen-reader evidence.
+
+Native platform accessibility is **unsupported** and is not claimed. The revisit trigger is an Iced release that exposes an accessibility API, adopted by a separate Cairn that adds the platform adapter, measured bounds, and runtime evidence. Until then the Iced `Semantics` inventory cell can be direct only for shared data.
 
 ## Package and runtime boundary
 
