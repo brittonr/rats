@@ -1,4 +1,5 @@
-//! Confirmation dialog
+//! Confirmation dialog. The choice row stays visible below a wrapped prompt;
+//! if the popup has only one interior row, it shows the choices instead of the prompt.
 
 use rat_chrome::{OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, overlay_frame};
 use ratatui::Frame;
@@ -52,9 +53,25 @@ impl ConfirmDialog {
             return;
         }
 
-        let paragraph = Paragraph::new(confirm_content(&self.message, self.selected, theme))
-            .wrap(Wrap { trim: true });
-        frame.render_widget(paragraph, layout.inner);
+        if layout.inner.height > 1 {
+            let message_area = Rect {
+                height: layout.inner.height - 1,
+                ..layout.inner
+            };
+            frame.render_widget(
+                Paragraph::new(self.message.as_str()).wrap(Wrap { trim: true }),
+                message_area,
+            );
+        }
+        let button_area = Rect {
+            y: layout.inner.bottom().saturating_sub(1),
+            height: 1,
+            ..layout.inner
+        };
+        frame.render_widget(
+            Paragraph::new(confirm_buttons(self.selected, theme)),
+            button_area,
+        );
     }
 }
 
@@ -81,17 +98,13 @@ fn dialog_axis_size(available: u16, preferred: u16, margin: u16) -> u16 {
     preferred.min(available.saturating_sub(margin))
 }
 
-fn confirm_content(message: &str, selected: bool, theme: &WidgetTheme) -> Vec<Line<'static>> {
+fn confirm_buttons(selected: bool, theme: &WidgetTheme) -> Line<'static> {
     let (yes_style, no_style) = confirm_button_styles(selected, theme);
 
-    vec![
-        Line::from(message.to_owned()),
-        Line::from(""),
-        Line::from(vec![
-            Span::styled(CONFIRM_YES_LABEL, yes_style),
-            Span::styled(CONFIRM_NO_LABEL, no_style),
-        ]),
-    ]
+    Line::from(vec![
+        Span::styled(CONFIRM_YES_LABEL, yes_style),
+        Span::styled(CONFIRM_NO_LABEL, no_style),
+    ])
 }
 
 fn confirm_button_styles(selected: bool, theme: &WidgetTheme) -> (Style, Style) {
@@ -158,6 +171,41 @@ mod tests {
         assert_eq!(buffer[(yes_x, button_y)].fg, Color::Green);
         assert!(buffer[(yes_x, button_y)].modifier.contains(Modifier::BOLD));
         assert_eq!(buffer[(no_x, button_y)].fg, Color::DarkGray);
+    }
+
+    #[test]
+    fn wrapped_prompt_keeps_selected_choice_visible_on_bottom_row() {
+        let mut dialog = ConfirmDialog::new("explain ".repeat(20));
+        let layout = confirm_layout(viewport());
+        assert_eq!(layout.inner.height, 3);
+        let button_y = layout.inner.y + layout.inner.height - 1;
+
+        let buffer = render_confirm(&dialog, &WidgetTheme::default(), viewport());
+        let no = &buffer[(layout.inner.x + NO_LABEL_COLUMN_OFFSET, button_y)];
+        assert_eq!(no.symbol(), "N");
+        assert_eq!(no.fg, Color::Red);
+        assert!(no.modifier.contains(Modifier::BOLD));
+
+        dialog.toggle();
+        let buffer = render_confirm(&dialog, &WidgetTheme::default(), viewport());
+        let yes = &buffer[(layout.inner.x + YES_LABEL_COLUMN_OFFSET, button_y)];
+        assert_eq!(yes.symbol(), "Y");
+        assert_eq!(yes.fg, Color::Green);
+        assert!(yes.modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
+    fn two_row_popup_shows_message_and_selected_choice() {
+        let viewport = Rect::new(0, 0, 25, 4);
+        let dialog = ConfirmDialog::new(CONFIRM_MESSAGE);
+        let layout = confirm_layout(viewport);
+        assert_eq!(layout.inner.height, 2);
+        let buffer = render_confirm(&dialog, &WidgetTheme::default(), viewport);
+
+        assert_eq!(buffer[(layout.inner.x, layout.inner.y)].symbol(), "A");
+        let no = &buffer[(layout.inner.x + NO_LABEL_COLUMN_OFFSET, layout.inner.y + 1)];
+        assert_eq!(no.symbol(), "N");
+        assert!(no.modifier.contains(Modifier::BOLD));
     }
 
     #[test]
