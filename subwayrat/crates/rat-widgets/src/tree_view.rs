@@ -17,6 +17,7 @@ const TREE_VIEW_WIDTH: u16 = 50;
 const TREE_VIEW_HEIGHT: u16 = 20;
 const TREE_INDENT: &str = "  ";
 
+/// A tree node. IDs must be unique within a tree to preserve selection across rebuilds.
 #[derive(Debug, Clone)]
 pub struct TreeNode {
     pub label: String,
@@ -46,19 +47,65 @@ impl TreeViewModel {
         model
     }
 
-    /// Rebuild visible rows after expansion changes, clamping the selected index.
+    /// Rebuild visible rows after topology changes. Keep the selected ID if it
+    /// remains visible, select its nearest visible ancestor if collapsed, or
+    /// clamp the old index when the node is removed.
     pub fn rebuild_cache(&mut self) {
+        let selected_id = self
+            .flat_cache
+            .get_mut(self.selected)
+            .map(|(_, id, _)| std::mem::take(id));
         self.flat_cache.clear();
-        fn flatten(nodes: &[TreeNode], cache: &mut Vec<(String, String, usize)>) {
+        fn flatten(
+            nodes: &[TreeNode],
+            cache: &mut Vec<(String, String, usize)>,
+            selected_id: Option<&str>,
+            selected_index: &mut Option<usize>,
+        ) {
             for node in nodes {
+                if selected_index.is_none() && selected_id == Some(node.id.as_str()) {
+                    *selected_index = Some(cache.len());
+                }
                 cache.push((node.label.clone(), node.id.clone(), node.depth));
                 if node.expanded {
-                    flatten(&node.children, cache);
+                    flatten(&node.children, cache, selected_id, selected_index);
                 }
             }
         }
-        flatten(&self.root, &mut self.flat_cache);
-        self.selected = self.selected.min(self.flat_cache.len().saturating_sub(1));
+        fn contains_id(nodes: &[TreeNode], id: &str) -> bool {
+            nodes
+                .iter()
+                .any(|node| node.id == id || contains_id(&node.children, id))
+        }
+        fn hidden_parent(nodes: &[TreeNode], id: &str, visible_index: &mut usize) -> Option<usize> {
+            for node in nodes {
+                let index = *visible_index;
+                *visible_index += 1;
+                if node.expanded {
+                    if let Some(parent) = hidden_parent(&node.children, id, visible_index) {
+                        return Some(parent);
+                    }
+                } else if contains_id(&node.children, id) {
+                    return Some(index);
+                }
+            }
+            None
+        }
+
+        let mut selected_index = None;
+        flatten(
+            &self.root,
+            &mut self.flat_cache,
+            selected_id.as_deref(),
+            &mut selected_index,
+        );
+        self.selected = selected_index
+            .or_else(|| {
+                selected_id
+                    .as_deref()
+                    .and_then(|id| hidden_parent(&self.root, id, &mut 0))
+            })
+            .unwrap_or_else(|| self.selected.min(self.flat_cache.len().saturating_sub(1)));
     }
 
     pub fn move_up(&mut self) {
@@ -307,6 +354,85 @@ mod tests {
         tree.model.rebuild_cache();
         assert_eq!(tree.selected_id(), Some("parent"));
         assert_eq!(tree.model.selected, 0);
+    }
+
+    #[test]
+    fn collapsing_selected_child_does_not_select_unrelated_sibling() {
+        let mut tree = TreeView::new(
+            TREE_TITLE,
+            vec![
+                TreeNode {
+                    label: "Parent".into(),
+                    id: "parent".into(),
+                    children: vec![TreeNode {
+                        label: "Child".into(),
+                        id: "child".into(),
+                        children: Vec::new(),
+                        expanded: false,
+                        depth: 1,
+                    }],
+                    expanded: true,
+                    depth: 0,
+                },
+                TreeNode {
+                    label: "Sibling".into(),
+                    id: "sibling".into(),
+                    children: Vec::new(),
+                    expanded: false,
+                    depth: 0,
+                },
+            ],
+        );
+        tree.model.visible = true;
+        tree.move_down();
+        assert_eq!(tree.selected_id(), Some("child"));
+
+        tree.model.root[0].expanded = false;
+        tree.model.rebuild_cache();
+        assert_eq!(tree.selected_id(), Some("parent"));
+        let viewport = Rect::new(0, 0, 20, 8);
+        let inner = tree_layout(viewport, &tree).inner;
+        let buffer = render_tree(&tree, viewport);
+        assert_eq!(buffer[(inner.x, inner.y)].symbol(), "P");
+        assert!(buffer[(inner.x, inner.y)].modifier.contains(Modifier::BOLD));
+        assert!(
+            !buffer[(inner.x, inner.y + 1)]
+                .modifier
+                .contains(Modifier::BOLD)
+        );
+    }
+
+    #[test]
+    fn inserting_node_before_selection_keeps_selected_identity() {
+        let mut tree = TreeView::new(
+            TREE_TITLE,
+            ["Alpha", "Beta"]
+                .into_iter()
+                .map(|label| TreeNode {
+                    label: label.into(),
+                    id: label.into(),
+                    children: Vec::new(),
+                    expanded: false,
+                    depth: 0,
+                })
+                .collect(),
+        );
+        tree.move_down();
+        assert_eq!(tree.selected_id(), Some("Beta"));
+
+        tree.model.root.insert(
+            0,
+            TreeNode {
+                label: "New".into(),
+                id: "new".into(),
+                children: Vec::new(),
+                expanded: false,
+                depth: 0,
+            },
+        );
+        tree.model.rebuild_cache();
+        assert_eq!(tree.selected_id(), Some("Beta"));
+        assert_eq!(tree.model.selected, 2);
     }
 
     fn sample_tree() -> TreeView {
