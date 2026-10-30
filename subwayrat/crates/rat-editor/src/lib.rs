@@ -1,4 +1,7 @@
-//! Multi-line input editor with history
+//! Multi-line input editor with history.
+//!
+//! Cursor columns are UTF-8 byte offsets. Explicit and click-based positions
+//! snap to the preceding character boundary before text edits.
 
 use std::collections::VecDeque;
 
@@ -9,6 +12,14 @@ mod render;
 pub use render::render_editor;
 
 const MAX_HISTORY: usize = 100;
+
+pub(crate) fn clamp_column_to_char_boundary(line: &str, column: usize) -> usize {
+    let mut column = column.min(line.len());
+    while column > 0 && !line.is_char_boundary(column) {
+        column -= 1;
+    }
+    column
+}
 
 /// Multi-line text editor with cursor and history
 #[derive(Debug, Clone)]
@@ -62,11 +73,11 @@ impl Editor {
         self.cursor_col
     }
 
-    /// Set cursor position. Clamps to valid range.
+    /// Set cursor position, clamping to the buffer and snapping byte offsets
+    /// inside UTF-8 characters to the preceding boundary.
     pub fn set_cursor(&mut self, line: usize, col: usize) {
         self.cursor_line = line.min(self.lines.len().saturating_sub(1));
-        let line_len = self.lines[self.cursor_line].len();
-        self.cursor_col = col.min(line_len);
+        self.cursor_col = clamp_column_to_char_boundary(&self.lines[self.cursor_line], col);
     }
 
     /// Check if the editor is empty (no meaningful content)
@@ -117,6 +128,26 @@ mod tests {
         assert_eq!(editor.content()[1], "c");
         assert_eq!(editor.cursor_line, 1);
         assert_eq!(editor.cursor_col, 1);
+    }
+
+    #[test]
+    fn set_cursor_snaps_inside_utf8_character_before_edit() {
+        let mut editor = Editor::new();
+        editor.insert_str("é中");
+
+        editor.set_cursor(0, 1);
+        editor.insert_char('x');
+        assert_eq!(editor.content()[0], "xé中");
+        assert_eq!(editor.cursor_col(), 1);
+
+        editor.set_cursor(0, 4);
+        editor.delete_forward();
+        assert_eq!(editor.content()[0], "xé");
+        assert_eq!(editor.cursor_col(), 3);
+
+        editor.set_cursor(usize::MAX, usize::MAX);
+        assert_eq!(editor.cursor_line(), 0);
+        assert_eq!(editor.cursor_col(), 3);
     }
 
     #[test]

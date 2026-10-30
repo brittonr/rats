@@ -1,6 +1,6 @@
 //! Input handling, text editing, and cursor movement
 
-use crate::Editor;
+use crate::{Editor, clamp_column_to_char_boundary};
 
 impl Editor {
     pub fn insert_char(&mut self, c: char) {
@@ -155,11 +155,7 @@ impl Editor {
                 let abs_offset = row_within_line * inner_width + target_col;
                 let char_offset = abs_offset.saturating_sub(prefix_len);
                 self.cursor_line = line_idx;
-                self.cursor_col = char_offset.min(line.len());
-                // Snap to a char boundary
-                while self.cursor_col > 0 && !line.is_char_boundary(self.cursor_col) {
-                    self.cursor_col -= 1;
-                }
+                self.cursor_col = clamp_column_to_char_boundary(line, char_offset);
                 return;
             }
             visual_row += wrapped_rows;

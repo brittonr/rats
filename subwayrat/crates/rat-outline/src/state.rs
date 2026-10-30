@@ -285,6 +285,37 @@ mod tests {
     }
 
     #[test]
+    fn vertical_cursor_moves_do_not_split_utf8_before_edit() {
+        use crate::action::{Action, ActionResult, handle_action};
+
+        let mut state = OutlineState::new();
+        state.load_text("* é\nbody");
+        state.editor.set_cursor(1, 3);
+        assert_eq!(
+            handle_action(&mut state, Action::MoveUp),
+            ActionResult::Handled
+        );
+        assert_eq!(
+            handle_action(&mut state, Action::InsertChar('x')),
+            ActionResult::Handled
+        );
+        assert_eq!(state.lines()[0], "* xé");
+        assert_eq!(state.headings[0].title, "xé");
+
+        state.load_text("* ascii\né");
+        state.editor.set_cursor(0, 1);
+        assert_eq!(
+            handle_action(&mut state, Action::MoveDown),
+            ActionResult::Handled
+        );
+        assert_eq!(
+            handle_action(&mut state, Action::InsertChar('x')),
+            ActionResult::Handled
+        );
+        assert_eq!(state.lines()[1], "xé");
+    }
+
+    #[test]
     fn markdown_syntax() {
         let mut state = OutlineState::with_syntax(HeadingSyntax::Markdown);
         state.load_text("# Top\n## Sub\n");
