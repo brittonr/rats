@@ -150,7 +150,8 @@ impl StatefulWidget for Outline<'_> {
 
         let vis = visible_lines(&state.headings, state.line_count());
         let visible_height = inner.height as usize;
-        let gw = self.style.gutter_width;
+        // A gutter wider than the area would spill its marker into the neighbouring widget.
+        let gw = self.style.gutter_width.min(inner.width);
         let content_width = inner.width.saturating_sub(gw);
 
         // Derive a local bounded scroll request. Compatibility rendering never
@@ -375,5 +376,22 @@ mod tests {
 
         // Folding hides the body, so the heading must say so.
         assert_eq!(gutter(&mut state, 2), ["▶", "▶"]);
+    }
+
+    #[test]
+    fn a_narrow_area_never_receives_the_gutter_overhang() {
+        let mut state = OutlineState::new();
+        state.load_text("* A\nbody\n* B\nbody");
+        let outer = Rect::new(0, 0, 6, 2);
+        let mut buffer = Buffer::filled(outer, ratatui::buffer::Cell::new("·"));
+
+        // One cell is narrower than the two-cell gutter; its second cell belongs to the neighbour.
+        Outline::new(OutlineStyle::default()).render(Rect::new(1, 0, 1, 2), &mut buffer, &mut state);
+
+        for y in 0..outer.height {
+            for x in [0, 2, 3, 4, 5] {
+                assert_eq!(buffer[(x, y)].symbol(), "·", "cell ({x}, {y}) was overwritten");
+            }
+        }
     }
 }
