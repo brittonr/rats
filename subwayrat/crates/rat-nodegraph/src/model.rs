@@ -129,6 +129,8 @@ pub enum GraphError {
     PortIdExhausted,
     /// Edge not found.
     EdgeNotFound { source: PortId, target: PortId },
+    /// The same source and target are already connected.
+    DuplicateEdge { source: PortId, target: PortId },
 }
 
 impl fmt::Display for GraphError {
@@ -154,6 +156,9 @@ impl fmt::Display for GraphError {
             Self::PortIdExhausted => write!(f, "port identifier space is exhausted"),
             Self::EdgeNotFound { source, target } => {
                 write!(f, "edge {source} → {target} not found")
+            }
+            Self::DuplicateEdge { source, target } => {
+                write!(f, "edge {source} → {target} already exists")
             }
         }
     }
@@ -493,12 +498,19 @@ impl Graph {
         if self.dag_mode && self.would_cycle(target_node, source_node) {
             return Err(GraphError::WouldCycle);
         }
+        if self
+            .edges
+            .iter()
+            .any(|edge| edge.source == source && edge.target == target)
+        {
+            return Err(GraphError::DuplicateEdge { source, target });
+        }
         Ok(())
     }
 
     /// Add a directed edge from `source` (must be Output) to `target` (must be Input).
     ///
-    /// Validates direction, self-loop, type compatibility, and (if dag_mode) cycles.
+    /// Validates direction, self-loop, type compatibility, duplicates, and (if dag_mode) cycles.
     pub fn add_edge(&mut self, source: PortId, target: PortId) -> Result<(), GraphError> {
         self.validate_edge(source, target)?;
         self.edges.push(Edge { source, target });
@@ -862,6 +874,29 @@ mod tests {
         assert!(g.add_edge(b_out, c_in).is_ok());
         assert!(g.add_edge(c_out, a_in).is_ok());
         assert_eq!(g.edge_count(), 3);
+    }
+
+    #[test]
+    fn the_same_connection_cannot_be_added_twice() {
+        let mut g = Graph::new();
+        let a = g.add_node("A", &[], &[string_port("out")]);
+        let b = g.add_node("B", &[string_port("in")], &[]);
+        let out = g.node(a).unwrap().output_ports[0].id;
+        let input = g.node(b).unwrap().input_ports[0].id;
+
+        g.add_edge(out, input).unwrap();
+        let second = g.add_edge(out, input);
+
+        assert_eq!(
+            second,
+            Err(GraphError::DuplicateEdge {
+                source: out,
+                target: input
+            })
+        );
+        assert_eq!(g.edge_count(), 1);
+        g.remove_edge(out, input).unwrap();
+        assert_eq!(g.edge_count(), 0, "one removal deletes the connection");
     }
 
     // -- removal ------------------------------------------------------------
