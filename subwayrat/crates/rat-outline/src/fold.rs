@@ -104,12 +104,13 @@ fn heading_visibility(headings: &[HeadingInfo], heading_idx: HeadingIndex) -> He
                 FoldState::Folded => return HeadingVis::Hidden,
                 FoldState::Children => {
                     if heading.level.get() == ancestor.level.get() + 1 {
-                        // Direct child — visible as heading-only.
-                        // Still check further ancestors.
+                        // Direct child — visible as heading-only, but only while the ancestor
+                        // itself is fully visible: a heading shown as a single line (because
+                        // its own parent is children-folded) cannot reveal its children.
                         return match heading_visibility(headings, HeadingIndex::from_zero_based(i))
                         {
-                            HeadingVis::Hidden => HeadingVis::Hidden,
-                            _ => HeadingVis::HeadingOnly,
+                            HeadingVis::Full => HeadingVis::HeadingOnly,
+                            HeadingVis::HeadingOnly | HeadingVis::Hidden => HeadingVis::Hidden,
                         };
                     } else {
                         return HeadingVis::Hidden;
@@ -204,5 +205,17 @@ mod tests {
         let (_, mut headings) = make_headings("* A\n** B\n* C");
         cycle_visibility_global(&mut headings, FoldState::Folded);
         assert!(headings.iter().all(|h| h.fold == FoldState::Folded));
+    }
+
+    #[test]
+    fn a_heading_shown_as_a_single_line_does_not_reveal_its_children() {
+        // A children-folded parent shows its direct child's line only, so that child's own
+        // children stay hidden even when the child itself is not folded.
+        let (lines, mut headings) = make_headings("* A\n** B\n*** C");
+        headings[0].fold = FoldState::Children;
+        headings[1].fold = FoldState::Children;
+        headings[2].fold = FoldState::All;
+
+        assert_eq!(visible_lines(&headings, lines.len()), vec![0, 1]);
     }
 }
