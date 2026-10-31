@@ -143,6 +143,69 @@ fn stale_candidates_and_activation_preserve_state() {
 }
 
 #[test]
+fn moving_from_a_disabled_active_candidate_steps_to_its_enabled_neighbours() {
+    // Candidates are open, build (disabled), settings; `SetActive` accepts any visible one.
+    let on_build = reduce_prompt(
+        &session(),
+        PromptMessage::SetActive(PromptCandidateId::new("build")),
+    )
+    .session;
+    assert_eq!(
+        on_build.active_candidate(),
+        Some(&PromptCandidateId::new("build"))
+    );
+
+    let previous = reduce_prompt(&on_build, PromptMessage::Move(PromptDirection::Previous));
+    assert_eq!(
+        previous.session.active_candidate(),
+        Some(&PromptCandidateId::new("open"))
+    );
+    let next = reduce_prompt(&on_build, PromptMessage::Move(PromptDirection::Next));
+    assert_eq!(
+        next.session.active_candidate(),
+        Some(&PromptCandidateId::new("settings"))
+    );
+}
+
+#[test]
+fn a_rejecting_boundary_is_judged_from_the_active_candidates_real_position() {
+    let strict = build_prompt_session(
+        PromptSessionId::new("test.strict"),
+        "Command",
+        None,
+        PromptConfiguration {
+            movement: PromptMovementPolicy::Reject,
+            ..configuration()
+        },
+    )
+    .expect("valid fixture");
+    let strict = reduce_prompt(&strict, PromptMessage::ReplaceCandidates(candidates(1))).session;
+    let on_build = reduce_prompt(
+        &strict,
+        PromptMessage::SetActive(PromptCandidateId::new("build")),
+    )
+    .session;
+
+    // "open" lies before the disabled "build", so Previous is not at a boundary.
+    let previous = reduce_prompt(&on_build, PromptMessage::Move(PromptDirection::Previous));
+    assert!(previous.accepted, "{:?}", previous.diagnostics);
+    assert_eq!(
+        previous.session.active_candidate(),
+        Some(&PromptCandidateId::new("open"))
+    );
+
+    // Nothing enabled lies before "open": that is a real boundary.
+    let at_start = reduce_prompt(
+        &previous.session,
+        PromptMessage::Move(PromptDirection::Previous),
+    );
+    assert_eq!(
+        at_start.diagnostics[0].code,
+        PromptDiagnosticCode::MovementBoundary
+    );
+}
+
+#[test]
 fn history_restores_draft_without_persistence() {
     let original = session();
     let drafted = reduce_prompt(

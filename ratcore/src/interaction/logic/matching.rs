@@ -90,51 +90,68 @@ pub(crate) fn move_active(
 ) -> Result<(), super::state::PromptDiagnostic> {
     debug_assert!(session.config.max_candidates > 0);
     debug_assert!(session.lifecycle == super::state::PromptLifecycle::Open);
-    let eligible = filtered_indices(session)
+    // Every visible candidate in order, with whether it can be chosen. The active candidate is
+    // located in this full order, not among the enabled ones only: `SetActive` accepts a
+    // disabled candidate, and stepping from it must go to the nearest enabled one on that side.
+    let visible = filtered_indices(session)
         .into_iter()
         .filter_map(|index| {
             session
                 .completion
                 .as_ref()
                 .and_then(|snapshot| snapshot.candidates.get(index))
-                .filter(|candidate| candidate.enabled)
-                .map(|candidate| candidate.id.clone())
+                .map(|candidate| (candidate.id.clone(), candidate.enabled))
         })
         .collect::<Vec<_>>();
-    if eligible.is_empty() {
+    let first_enabled = visible.iter().position(|(_, enabled)| *enabled);
+    let last_enabled = visible.iter().rposition(|(_, enabled)| *enabled);
+    let (Some(first_enabled), Some(last_enabled)) = (first_enabled, last_enabled) else {
         return Err(super::state::PromptDiagnostic::new(
             super::state::PromptDiagnosticCode::NoEligibleCandidate,
             "no eligible completion candidate is available",
         ));
-    }
+    };
+    // With no usable active candidate the move starts from the first enabled one.
     let current = session
         .active
         .as_ref()
-        .and_then(|active| eligible.iter().position(|id| id == active));
-    let final_index = eligible.len().saturating_sub(1);
-    let current = current.unwrap_or(0);
-    let is_at_boundary = match direction {
-        super::state::PromptDirection::Previous => current == 0,
-        super::state::PromptDirection::Next => current == final_index,
+        .and_then(|active| visible.iter().position(|(id, _)| id == active))
+        .unwrap_or(first_enabled);
+    let neighbour = match direction {
+        super::state::PromptDirection::Previous => {
+            visible[..current].iter().rposition(|(_, enabled)| *enabled)
+        }
+        super::state::PromptDirection::Next => visible[current + 1..]
+            .iter()
+            .position(|(_, enabled)| *enabled)
+            .map(|offset| current + 1 + offset),
     };
-    if is_at_boundary && session.config.movement == super::model::PromptMovementPolicy::Reject {
-        return Err(super::state::PromptDiagnostic::new(
-            super::state::PromptDiagnosticCode::MovementBoundary,
-            "candidate movement reached a rejecting boundary",
-        ));
-    }
-    let next = match (direction, session.config.movement, is_at_boundary) {
-        (
-            super::state::PromptDirection::Previous,
-            super::model::PromptMovementPolicy::Wrap,
-            true,
-        ) => final_index,
-        (super::state::PromptDirection::Next, super::model::PromptMovementPolicy::Wrap, true) => 0,
-        (_, super::model::PromptMovementPolicy::Clamp, true) => current,
-        (super::state::PromptDirection::Previous, _, false) => current.saturating_sub(1),
-        (super::state::PromptDirection::Next, _, false) => current.saturating_add(1),
-        (_, super::model::PromptMovementPolicy::Reject, true) => current,
+    let next = match neighbour {
+        Some(index) => index,
+        // No enabled candidate lies that way: this is the boundary.
+        None => match (direction, session.config.movement) {
+            (_, super::model::PromptMovementPolicy::Reject) => {
+                return Err(super::state::PromptDiagnostic::new(
+                    super::state::PromptDiagnosticCode::MovementBoundary,
+                    "candidate movement reached a rejecting boundary",
+                ));
+            }
+            (super::state::PromptDirection::Previous, super::model::PromptMovementPolicy::Wrap) => {
+                last_enabled
+            }
+            (super::state::PromptDirection::Next, super::model::PromptMovementPolicy::Wrap) => {
+                first_enabled
+            }
+            // Clamp to the edge of the enabled range in the direction of the move.
+            (
+                super::state::PromptDirection::Previous,
+                super::model::PromptMovementPolicy::Clamp,
+            ) => first_enabled,
+            (super::state::PromptDirection::Next, super::model::PromptMovementPolicy::Clamp) => {
+                last_enabled
+            }
+        },
     };
-    session.active = eligible.get(next).cloned();
+    session.active = visible.get(next).map(|(id, _)| id.clone());
     Ok(())
 }
