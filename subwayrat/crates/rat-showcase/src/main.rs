@@ -193,6 +193,7 @@ const TERMINAL_IDE_UNKNOWN_PROJECT_LABEL: &str = "unknown";
 const TERMINAL_IDE_INITIAL_COMMAND_INDEX: usize = 0;
 const TERMINAL_IDE_PALETTE_CHAR: char = 'p';
 const TERMINAL_IDE_PREVIEW_CHAR: char = 'm';
+const TERMINAL_IDE_OPEN_CHAR: char = 'o';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct TerminalIdeShowcaseModel {
@@ -288,6 +289,7 @@ enum TerminalIdeInteraction {
     ProjectDown,
     TogglePreview,
     OpenCommandPalette,
+    OpenSelectedFile,
     SelectPreviousCommand,
     SelectNextCommand,
     InvokeSelectedCommand,
@@ -328,6 +330,9 @@ fn apply_terminal_ide_action(
                 next.selected_command = index;
             }
             next.task_status = TERMINAL_IDE_COMMAND_PALETTE_STATUS.to_string();
+        }
+        TerminalIdeInteraction::OpenSelectedFile => {
+            terminal_ide_open_selected_file(&mut next, model);
         }
         TerminalIdeInteraction::SelectPreviousCommand => {
             next.focus = TerminalIdePanel::Commands;
@@ -428,11 +433,7 @@ fn terminal_ide_invoke_selected_command(
 
     match command.action_id.as_str() {
         TERMINAL_IDE_OPEN_ACTION => {
-            state.focus = TerminalIdePanel::Editor;
-            state.task_status = format!(
-                "{TERMINAL_IDE_OPENED_PROJECT_PREFIX} {}",
-                terminal_ide_project_label(model, state.selected_project),
-            );
+            terminal_ide_open_selected_file(&mut state, model);
         }
         TERMINAL_IDE_PALETTE_ACTION => {
             state.focus = TerminalIdePanel::Commands;
@@ -452,6 +453,19 @@ fn terminal_ide_invoke_selected_command(
         }
     }
     state
+}
+
+/// Opens the selected project file in the editor panel: what the "Open file" action does,
+/// whether it was invoked from the command palette or with its Ctrl+O shortcut.
+fn terminal_ide_open_selected_file(
+    state: &mut TerminalIdeShowcaseState,
+    model: &TerminalIdeShowcaseModel,
+) {
+    state.focus = TerminalIdePanel::Editor;
+    state.task_status = format!(
+        "{TERMINAL_IDE_OPENED_PROJECT_PREFIX} {}",
+        terminal_ide_project_label(model, state.selected_project),
+    );
 }
 
 fn terminal_ide_action_index(model: &TerminalIdeShowcaseModel, action_id: &str) -> Option<usize> {
@@ -511,6 +525,7 @@ fn terminal_ide_key_interaction(
                 Some(TerminalIdeInteraction::OpenCommandPalette)
             }
             KeyCode::Char(TERMINAL_IDE_PREVIEW_CHAR) => Some(TerminalIdeInteraction::TogglePreview),
+            KeyCode::Char(TERMINAL_IDE_OPEN_CHAR) => Some(TerminalIdeInteraction::OpenSelectedFile),
             KeyCode::Enter => Some(TerminalIdeInteraction::RunFocusedTests),
             _ => None,
         };
@@ -4639,6 +4654,34 @@ mod tests {
                 KeyModifiers::empty(),
             ),
             None,
+        );
+    }
+
+    #[test]
+    fn ctrl_o_opens_the_selected_project_file_as_the_palette_action_does() {
+        let mut app = App::new();
+        app.switch_tab(TERMINAL_IDE_TAB_INDEX);
+        let stroke = ratcore::action_registry::LogicalKeystroke::try_new(
+            ratcore::action_registry::LogicalKey::Character('o'),
+            vec![ratcore::action_registry::KeyModifier::Control],
+        )
+        .expect("Ctrl+o is a valid stroke");
+        assert_ne!(app.terminal_ide_state.focus, TerminalIdePanel::Editor);
+
+        // The palette lists "Open file" with this shortcut; the keymap used to ignore it.
+        let observed_at = app.notification_epoch;
+        app.handle_key(
+            KeyCode::Char('o'),
+            KeyModifiers::CONTROL,
+            &stroke,
+            observed_at,
+        );
+
+        assert_eq!(app.terminal_ide_state.focus, TerminalIdePanel::Editor);
+        assert!(
+            app.terminal_ide_state
+                .task_status
+                .starts_with(TERMINAL_IDE_OPENED_PROJECT_PREFIX)
         );
     }
 
