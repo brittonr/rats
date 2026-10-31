@@ -89,7 +89,9 @@ pub fn handle_action(state: &mut State, action: Action) {
             state.popup_selected = state.popup_selected.saturating_sub(1);
         }
         Action::AcceptSuggestion => {
-            if can_accept_more_tags(state) {
+            // A popup the user closed keeps its items; accepting from it would add a tag
+            // nobody can see.
+            if state.popup_visible && can_accept_more_tags(state) {
                 if let Some(tag) = state.popup_items.get(state.popup_selected).cloned() {
                     state.tags.push(tag);
                     state.input.clear();
