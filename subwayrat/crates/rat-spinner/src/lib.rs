@@ -37,7 +37,7 @@ pub enum SpinnerPreset {
 #[derive(Debug, Clone, Default)]
 pub struct SpinnerState {
     frame: usize,
-    elapsed_ms: u128,
+    elapsed_ns: u128,
 }
 
 impl<'a> SpinnerSpec<'a> {
@@ -167,18 +167,21 @@ impl SpinnerState {
             return;
         }
 
-        let interval_ms = nonzero_interval_ms(spinner.interval());
-        if interval_ms == 0 {
+        let interval_ns = nonzero_interval_ns(spinner.interval());
+        if interval_ns == 0 {
             return;
         }
 
-        self.elapsed_ms = self.elapsed_ms.saturating_add(delta.as_millis());
+        // Keep sub-millisecond precision: truncating each delta to whole
+        // milliseconds drops the fraction on every call, so a spinner driven
+        // at 60 fps (16.67 ms) ran about 4% slow.
+        self.elapsed_ns = self.elapsed_ns.saturating_add(delta.as_nanos());
         let elapsed = U128Division {
-            value: self.elapsed_ms,
-            divisor: interval_ms,
+            value: self.elapsed_ns,
+            divisor: interval_ns,
         };
         let steps = checked_quotient_u128(elapsed);
-        self.elapsed_ms = checked_remainder_u128(elapsed);
+        self.elapsed_ns = checked_remainder_u128(elapsed);
 
         if steps > 0 {
             self.frame =
@@ -188,7 +191,7 @@ impl SpinnerState {
 
     pub fn reset(&mut self) {
         self.frame = 0;
-        self.elapsed_ms = 0;
+        self.elapsed_ns = 0;
     }
 
     pub fn current_frame<'a>(&self, spinner: &'a SpinnerSpec<'a>) -> &'a str {
@@ -220,8 +223,8 @@ fn normalize_interval(interval: core::time::Duration) -> core::time::Duration {
     core::time::Duration::from_millis(millis)
 }
 
-fn nonzero_interval_ms(interval: core::time::Duration) -> u128 {
-    interval.as_millis().max(1)
+fn nonzero_interval_ns(interval: core::time::Duration) -> u128 {
+    interval.as_nanos().max(1)
 }
 
 #[derive(Clone, Copy)]

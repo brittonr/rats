@@ -60,6 +60,25 @@ fn advance_respects_interval() {
 }
 
 #[test]
+fn advance_accumulates_sub_millisecond_deltas() {
+    const SUB_MS_DELTA_MICROS: u64 = 500;
+    const SUB_MS_DELTA_COUNT: usize = 1_000;
+    const WHOLE_STEPS: usize = 6;
+    let spec = SpinnerSpec::dots();
+    let mut state = SpinnerState::new();
+
+    for _ in 0..SUB_MS_DELTA_COUNT {
+        state.advance(
+            &spec,
+            core::time::Duration::from_micros(SUB_MS_DELTA_MICROS),
+        );
+    }
+
+    // 500 ms elapsed over 80 ms frames: six whole steps.
+    assert_eq!(state.current_frame(&spec), DOTS_FRAMES[WHOLE_STEPS]);
+}
+
+#[test]
 fn empty_custom_spinner_is_safe() {
     let spec = SpinnerSpec::custom(&[]);
     let mut state = SpinnerState::new();
