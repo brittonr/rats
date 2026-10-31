@@ -120,17 +120,16 @@ impl InlineRenderer {
 
     /// Write the ANSI diff between previous and current buffers.
     fn write_diff(&mut self, output: &mut Vec<u8>, total_height: u16) {
-        // Growth: emit newlines to claim new rows.
+        // Between frames the cursor is parked on the row just below the region, so it sits
+        // `claimed_rows` rows below the region's top. Growth: emit newlines to claim new rows,
+        // which moves the parked cursor down with them.
         let new_rows = total_height.saturating_sub(self.claimed_rows);
-        if new_rows > 0 {
-            for _ in 0..new_rows {
-                output.extend_from_slice(b"\n");
-            }
-            self.claimed_rows = total_height;
-        } else if total_height < self.claimed_rows {
-            // Content shrank — clear excess rows later.
-            self.claimed_rows = total_height;
+        for _ in 0..new_rows {
+            output.extend_from_slice(b"\n");
         }
+        // Rows between the region's top and the cursor right now.
+        let cursor_row = self.claimed_rows.max(total_height);
+        self.claimed_rows = total_height;
 
         // Check if there are any changes.
         let has_changes = self.has_changes(total_height);
@@ -142,16 +141,17 @@ impl InlineRenderer {
         output.extend_from_slice(b"\x1b[?2026h");
 
         // Move cursor to the top of our render region.
-        // We're at the bottom after emitting newlines, so move up.
-        if self.claimed_rows > 0 {
-            write!(output, "\x1b[{}A", self.claimed_rows).ok();
+        // We're below it after emitting newlines, so move up.
+        if cursor_row > 0 {
+            write!(output, "\x1b[{cursor_row}A").ok();
         }
         output.extend_from_slice(b"\r"); // column 0
 
-        // Emit only changed cells.
-        let mut last_row = 0u16;
-        let mut last_col = 0u16;
-        let mut cursor_positioned = true; // we just moved to (0,0)
+        // Emit only changed cells. Every move is relative to the region: `ESC[r;cH` addresses
+        // the *screen*, so rows below the first landed at the top of the terminal whenever the
+        // region did not start there.
+        let mut at_row = 0u16; // region row the cursor is on
+        let mut next_col = 0u16; // column the cursor is at after the last write
 
         for row in 0..total_height {
             for col in 0..self.width {
@@ -169,31 +169,32 @@ impl InlineRenderer {
                 };
 
                 if !changed {
-                    cursor_positioned = false;
                     continue;
                 }
 
                 let cell = current_cell.unwrap();
 
-                // Position cursor if needed.
-                if !cursor_positioned || row != last_row || col != last_col {
-                    // Move to absolute position within our region.
-                    // Row offset from top of region: row
-                    // We're at row 0 of our region, so move down `row` and to col.
-                    write!(output, "\x1b[{};{}H", row + 1, col + 1).ok();
+                // Position the cursor if it is not already where this cell goes.
+                if row != at_row {
+                    write!(output, "\x1b[{}B", row - at_row).ok();
+                    at_row = row;
+                    write!(output, "\x1b[{}G", col + 1).ok();
+                } else if col != next_col {
+                    write!(output, "\x1b[{}G", col + 1).ok();
                 }
 
                 // Emit style + content.
                 write_styled_cell(output, cell);
 
-                last_row = row;
-                last_col = col + 1;
-                cursor_positioned = true;
+                next_col = col + 1;
             }
         }
 
-        // Move cursor to bottom of our region.
-        write!(output, "\x1b[{};1H", self.claimed_rows).ok();
+        // Park on the row just below the region, where the next frame's growth starts.
+        if total_height > at_row {
+            write!(output, "\x1b[{}B", total_height - at_row).ok();
+        }
+        output.extend_from_slice(b"\r");
 
         // DEC synchronized output end.
         output.extend_from_slice(b"\x1b[?2026l");
