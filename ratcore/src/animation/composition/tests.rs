@@ -560,3 +560,49 @@ fn shared_subtrees_cannot_expand_exponentially_during_validation() {
         AnimationCompositionDiagnosticCode::StructureLimit,
     );
 }
+
+#[test]
+fn a_conflict_that_only_exists_under_reduced_motion_is_rejected() {
+    // Full motion: x runs [1000, 1100) and y runs [500, 600), so no overlap. Under
+    // reduced motion `a` shrinks to 500 ms and both start at 500.
+    let validation = validate_animation_plan(raw_plan(
+        "root",
+        vec![
+            AnimationPlanNode::Parallel {
+                id: node_id("root"),
+                children: vec![node_id("s1"), node_id("s2")],
+            },
+            AnimationPlanNode::Sequence {
+                id: node_id("s1"),
+                children: vec![node_id("a"), node_id("x")],
+            },
+            AnimationPlanNode::Sequence {
+                id: node_id("s2"),
+                children: vec![node_id("b"), node_id("y")],
+            },
+            AnimationPlanNode::Clip {
+                id: node_id("a"),
+                clip: clip("clip.a", "target.a", 1000)
+                    .with_reduced_motion(AnimationReducedMotionPolicy::Shorten),
+            },
+            AnimationPlanNode::Clip {
+                id: node_id("x"),
+                clip: clip("clip.x", "target.shared", 100),
+            },
+            AnimationPlanNode::Clip {
+                id: node_id("b"),
+                clip: clip("clip.b", "target.b", 500),
+            },
+            AnimationPlanNode::Clip {
+                id: node_id("y"),
+                clip: clip("clip.y", "target.shared", 100),
+            },
+        ],
+        AnimationPlanLimits::default(),
+    ));
+
+    assert_code(
+        &validation,
+        AnimationCompositionDiagnosticCode::SampleConflict,
+    );
+}

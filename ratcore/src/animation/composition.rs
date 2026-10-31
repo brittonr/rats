@@ -450,6 +450,29 @@ fn validate_full_motion_schedule(
         return None;
     };
     validate_schedule_conflicts(&schedule, diagnostics);
+    // Reduced motion can shorten, snap or drop clips and so move leaves into each other:
+    // a plan must be conflict-free under the schedule it will actually run.
+    let mut reduced_schedule = Vec::new();
+    let mut reduced_order = 0;
+    let reduced_span = derive_schedule(
+        &raw.root,
+        0,
+        AnimationMotionPreference::ReducedMotion,
+        &raw.nodes,
+        node_indexes,
+        &mut reduced_schedule,
+        &mut reduced_order,
+        raw.limits.samples,
+    );
+    if reduced_span.is_some() {
+        let mut reduced_conflicts = Vec::new();
+        validate_schedule_conflicts(&reduced_schedule, &mut reduced_conflicts);
+        for conflict in reduced_conflicts {
+            if !diagnostics.contains(&conflict) {
+                diagnostics.push(conflict);
+            }
+        }
+    }
     Some(span)
 }
 
