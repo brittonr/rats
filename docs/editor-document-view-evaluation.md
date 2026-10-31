@@ -68,7 +68,7 @@ The terminal-local `rat-editor` uses UTF-8 byte cursor columns. `Editor::set_cur
 
 Backward-word deletion treats a multibyte whitespace character as one separator: deleting the word after it leaves the byte cursor immediately after that separator. `rat-outline::Action::DeleteWordBack` shares this editor behavior.
 
-Left, right, backspace and delete step over one grapheme cluster (an emoji ZWJ sequence, a base letter with its accents) so the byte cursor never rests inside a cluster after a key press, matching `rat-widgets::TextInput`. Line breaks are one step.
+Left, right, backspace and delete step over one grapheme cluster (an emoji ZWJ sequence, a base letter with its accents) so the byte cursor never rests inside a cluster after a key press, matching `rat-widgets::TextInput`. Line breaks are one step. Both use the terminal-local `unicode-segmentation` dependency; that is not a shared position contract, and the evaluation gate keeps it out of Ratcore.
 
 `render_editor` measures its prompt indicator in terminal cells before placing the backend cursor; a UTF-8 glyph need not occupy `indicator.len()` cells. The public editor geometry methods likewise take indicator *cell width*, not byte length. This does not change the byte-based content cursor.
 

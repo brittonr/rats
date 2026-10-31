@@ -34,12 +34,20 @@ for forbidden in 'EditorDocumentId' 'DocumentViewId' 'TextPosition' 'TextRange' 
     exit 1
   fi
 done
-for dependency in unicode-segmentation ropey crop xi-rope lsp-types yrs automerge; do
+for dependency in ropey crop xi-rope lsp-types yrs automerge; do
   if cargo metadata --locked --no-deps --format-version 1 | grep -q "\"name\":\"$dependency\""; then
     echo "unapproved editor evaluation dependency found: $dependency" >&2
     exit 1
   fi
 done
+# Grapheme segmentation is not a shared position contract: Ratcore must stay free of it, but the
+# terminal-local widgets (rat-editor, rat-widgets, ...) use unicode-segmentation for their own
+# cursor steps and display cells.
+if cargo metadata --locked --no-deps --format-version 1 \
+  | jq -e '.packages[] | select(.name == "ratcore") | .dependencies[] | select(.name == "unicode-segmentation")' >/dev/null; then
+  echo "unapproved editor evaluation dependency found in ratcore: unicode-segmentation" >&2
+  exit 1
+fi
 if rg -n 'tile[_-](core|protocol)|emacs' "$ROOT/ratcore" "$ROOT/subwayrat/crates" "$ROOT/meteorite/crates" --glob '*.rs' --glob '*.toml'; then
   echo 'Emacs or Tile dependency leaked into reusable source' >&2
   exit 1
