@@ -247,6 +247,22 @@ fn choice_search_and_gesture_validation_reports_failures() {
 }
 
 #[test]
+fn a_stale_or_out_of_range_swipe_reports_a_diagnostic_and_commits_nothing() {
+    let mut stale = swipe_input(Some("archive"));
+    stale.stale_capture = true;
+    let mut overshoot = swipe_input(Some("archive"));
+    overshoot.travel_px = -i32::try_from(SWIPE_MAX_PX + 1).expect("test bound fits i32");
+
+    let stale = project_swipe(&stale);
+    let overshoot = project_swipe(&overshoot);
+
+    assert!(diagnostic_present(&stale, DiagnosticCode::StaleInteraction));
+    assert_eq!(stale.intents, vec![Intent::Cancel]);
+    assert!(diagnostic_present(&overshoot, DiagnosticCode::OutOfBounds));
+    assert_eq!(overshoot.intents, vec![Intent::Cancel]);
+}
+
+#[test]
 fn shell_class_helpers_reflect_projection_and_item_state() {
     let projection = project_segmented(&SegmentedInput {
         options: vec![option("all"), option("open").disabled()],

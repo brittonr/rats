@@ -192,6 +192,12 @@ fn commit_intent_id(input: &SwipeInput, side: SwipeSide) -> Option<String> {
     if travel_abs_px(input.travel_px) < input.threshold_px || input.disabled {
         return None;
     }
+    // `validate_swipe` reports a lost capture and travel beyond the row's bounds; a malformed
+    // swipe must not also commit (the model spec: a diagnostic or no-op intent, accepted state
+    // unchanged). Refresh already refuses to arm on its diagnostics.
+    if input.stale_capture || travel_abs_px(input.travel_px) > input.max_travel_px {
+        return None;
+    }
     if let Some(action_id) = &input.commit_action_id {
         return actions_for_side(input, side)
             .iter()
