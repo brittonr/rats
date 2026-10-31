@@ -508,3 +508,32 @@ fn a_zone_thinner_than_its_padding_collapses_instead_of_going_negative() {
         "{rect:?} escapes {bounds:?}"
     );
 }
+
+#[test]
+fn split_handle_stays_inside_its_parent_and_positions_are_ordered() {
+    let mut tree = LayoutTree::new();
+    let root_id = tree.get_all_zone_ids()[0].clone();
+    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.05), false, split_creation(tree.generation()))
+        .unwrap();
+    let bounds = Rect::new(0.0, 0.0, 80.0, 60.0);
+    let layout = LayoutRenderer::new(&tree).render(bounds);
+    let handle = &layout.split_handles[0];
+
+    assert!(
+        handle.rect.x >= bounds.x - 0.01 && handle.rect.x + handle.rect.width <= bounds.x + bounds.width + 0.01,
+        "handle {:?} leaves the split bounds {bounds:?}",
+        handle.rect
+    );
+    assert!(
+        handle.min_position <= handle.max_position,
+        "resize range {}..={} is inverted",
+        handle.min_position,
+        handle.max_position
+    );
+    assert!(
+        handle.min_position >= bounds.x && handle.max_position <= bounds.x + bounds.width,
+        "resize range {}..={} leaves the split bounds {bounds:?}",
+        handle.min_position,
+        handle.max_position
+    );
+}

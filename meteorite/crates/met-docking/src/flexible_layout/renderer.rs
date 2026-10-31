@@ -15,6 +15,9 @@ use super::node::NodeId;
 use super::node::SplitDirection;
 use super::tree::LayoutTree;
 
+/// Smallest distance a split line may be dragged from its parent's edge.
+const MIN_RESIZE_MARGIN: f32 = 50.0;
+
 /// Represents a rectangular area
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
@@ -184,19 +187,24 @@ impl<'a> LayoutRenderer<'a> {
 
         // Add split handle
         let handle_rect = self.calculate_split_handle_rect(bounds, direction, ratio);
+        // A split narrower than twice the resize margin still needs an ordered, reachable range.
+        let (min_position, max_position) = match direction {
+            SplitDirection::Horizontal => {
+                let margin = MIN_RESIZE_MARGIN.min(bounds.width / 2.0);
+                (bounds.x + margin, bounds.x + bounds.width - margin)
+            }
+            SplitDirection::Vertical => {
+                let margin = MIN_RESIZE_MARGIN.min(bounds.height / 2.0);
+                (bounds.y + margin, bounds.y + bounds.height - margin)
+            }
+        };
 
         layout.split_handles.push(SplitHandle {
             id: id.clone(),
             rect: handle_rect,
             direction,
-            min_position: match direction {
-                SplitDirection::Horizontal => bounds.x + 50.0, // Min 50px
-                SplitDirection::Vertical => bounds.y + 50.0,
-            },
-            max_position: match direction {
-                SplitDirection::Horizontal => bounds.x + bounds.width - 50.0,
-                SplitDirection::Vertical => bounds.y + bounds.height - 50.0,
-            },
+            min_position,
+            max_position,
             parent_bounds: bounds,
         });
 
@@ -329,12 +337,18 @@ impl<'a> LayoutRenderer<'a> {
 
         match direction {
             SplitDirection::Horizontal => {
-                let handle_center_x = bounds.x + bounds.width * ratio - HANDLE_SIZE / 2.0;
-                Rect::new(handle_center_x, bounds.y, HANDLE_SIZE, bounds.height)
+                let size = HANDLE_SIZE.min(bounds.width);
+                let center = bounds.x + bounds.width * ratio;
+                let max_start = (bounds.x + bounds.width - size).max(bounds.x);
+                let start = (center - size / 2.0).clamp(bounds.x, max_start);
+                Rect::new(start, bounds.y, size, bounds.height)
             }
             SplitDirection::Vertical => {
-                let handle_center_y = bounds.y + bounds.height * ratio - HANDLE_SIZE / 2.0;
-                Rect::new(bounds.x, handle_center_y, bounds.width, HANDLE_SIZE)
+                let size = HANDLE_SIZE.min(bounds.height);
+                let center = bounds.y + bounds.height * ratio;
+                let max_start = (bounds.y + bounds.height - size).max(bounds.y);
+                let start = (center - size / 2.0).clamp(bounds.y, max_start);
+                Rect::new(bounds.x, start, bounds.width, size)
             }
         }
     }
