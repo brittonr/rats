@@ -176,6 +176,15 @@ fn feature_use_issues(
             feature_use.crate_name.clone(),
             "Ratatui feature use is explicitly forbidden by policy",
         ));
+    } else if status != super::types::POLICY_APPROVED {
+        // `requires-change` rows are staged, not accepted: using the feature needs a future
+        // Cairn change first, so the use fails closed like one with no row at all.
+        issues.push(super::types::FeaturePolicyIssue::new(
+            super::types::FeaturePolicyIssueCode::UnapprovedFeatureUse,
+            key,
+            feature_use.crate_name.clone(),
+            "Ratatui feature policy is not approved yet and requires a change before use",
+        ));
     }
     issues
 }

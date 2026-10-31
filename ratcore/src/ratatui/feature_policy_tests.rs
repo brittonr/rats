@@ -189,6 +189,26 @@ fn unapproved_unstable_feature_use_is_rejected() {
 }
 
 #[test]
+fn feature_use_that_requires_a_policy_change_is_rejected() {
+    let rows = crate::ratatui_integration::baseline_ratatui_feature_policy_rows();
+    // The baseline stages `macros` as `requires-change`: not accepted policy yet.
+    let feature_uses = vec![crate::ratatui_integration::FeatureUse::new(
+        CRATE_RAT_WIDGETS,
+        "workspace-policy",
+        "macros",
+        crate::ratatui_integration::FeatureUseTarget::NativeOnly,
+    )];
+
+    let outcome = crate::ratatui_integration::validate_ratatui_feature_uses(&rows, &feature_uses);
+
+    assert!(!outcome.is_valid());
+    assert_issue(
+        &outcome.issues,
+        crate::ratatui_integration::FeaturePolicyIssueCode::UnapprovedFeatureUse,
+    );
+}
+
+#[test]
 fn staged_policy_rows_pass_when_next_action_is_named() {
     let row = feature_policy_row(
         "workspace-policy",
