@@ -594,6 +594,20 @@ fn gate_report(
 ) -> Result<(), String> {
     let current = read_json(current)?;
     let baseline = read_json(baseline)?;
+    let ceilings = read_budgets(budgets, ceiling_column)?;
+    gate_values(&current, &baseline, &ceilings, measurement, schema)?;
+    println!("performance report passed reviewed immutable baseline and budgets");
+    Ok(())
+}
+
+/// Compares a current report with the accepted baseline and reviewed ceilings.
+fn gate_values(
+    current: &Value,
+    baseline: &Value,
+    ceilings: &std::collections::BTreeMap<String, u64>,
+    measurement: &str,
+    schema: &str,
+) -> Result<(), String> {
     if current.get("schema").and_then(Value::as_str) != Some(schema)
         || baseline.get("schema").and_then(Value::as_str) != Some(schema)
     {
@@ -606,8 +620,15 @@ fn gate_report(
             ));
         }
     }
-    let ceilings = read_budgets(budgets, ceiling_column)?;
-    let baseline_rows = rows_by_id(&baseline)?;
+    let baseline_rows = rows_by_id(baseline)?;
+    // Every scenario the baseline accepted and the budgets cover must be measured again: a
+    // report that dropped one (or all) of them is not a passing report.
+    let current_rows = rows_by_id(current)?;
+    for id in baseline_rows.keys().chain(ceilings.keys()) {
+        if !current_rows.contains_key(id) {
+            return Err(format!("scenario missing from the current report: {id}"));
+        }
+    }
     for row in current
         .get("scenarios")
         .and_then(Value::as_array)
@@ -648,7 +669,6 @@ fn gate_report(
             ));
         }
     }
-    println!("performance report passed reviewed immutable baseline and budgets");
     Ok(())
 }
 
@@ -665,7 +685,7 @@ fn rows_by_id(report: &Value) -> Result<std::collections::BTreeMap<String, Value
             .ok_or("missing id")?
             .to_string();
         if rows.insert(id, row.clone()).is_some() {
-            return Err("duplicate baseline scenario".into());
+            return Err("duplicate scenario id".into());
         }
     }
     Ok(rows)
@@ -803,5 +823,45 @@ mod tests {
     fn output_hashes_are_stable() {
         assert_eq!(hash(b"fixed"), hash(b"fixed"));
         assert_ne!(hash(b"fixed"), hash(b"changed"));
+    }
+
+    fn native_report(ids: &[&str]) -> Value {
+        let scenarios: Vec<Value> = ids
+            .iter()
+            .map(|id| {
+                json!({
+                    "id": id,
+                    "scenario_hash": "scenario",
+                    "semantic_hash": "semantic",
+                    "median_us": 1,
+                    "status": "pass",
+                })
+            })
+            .collect();
+        json!({ "schema": "rats.performance.native.v1", "scenarios": scenarios })
+    }
+
+    #[test]
+    fn gate_rejects_a_report_missing_accepted_scenarios() {
+        let baseline = native_report(&["a", "b"]);
+        let ceilings =
+            std::collections::BTreeMap::from([("a".to_string(), 10), ("b".to_string(), 10)]);
+        let gate = |current: &Value| {
+            gate_values(
+                current,
+                &baseline,
+                &ceilings,
+                "median_us",
+                "rats.performance.native.v1",
+            )
+        };
+
+        assert_eq!(gate(&native_report(&["a", "b"])), Ok(()));
+        // A scenario the baseline and the budgets cover but the report lacks is not "passing".
+        assert!(
+            gate(&native_report(&["a"])).is_err(),
+            "a report missing scenario b passed"
+        );
+        assert!(gate(&native_report(&[])).is_err(), "an empty report passed");
     }
 }

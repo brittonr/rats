@@ -194,6 +194,11 @@ run_native() {
     "$ROOT/docs/performance-native-budgets.tsv" >/dev/null 2>&1; then
     fail "over-budget native sample unexpectedly passed"
   fi
+  jq '.scenarios |= .[1:]' "$TMP/native-linux.json" >"$TMP/native-missing.json"
+  if "$HARNESS" gate-native "$TMP/native-missing.json" "$NATIVE_BASELINE" \
+    "$ROOT/docs/performance-native-budgets.tsv" >/dev/null 2>&1; then
+    fail "native report missing an accepted scenario unexpectedly passed"
+  fi
   [[ "$(git hash-object "$NATIVE_BASELINE")" == "$baseline_hash" ]] \
     || fail "native negative rewrote the accepted baseline"
   check_policy
