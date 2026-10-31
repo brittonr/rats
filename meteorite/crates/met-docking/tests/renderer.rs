@@ -9,6 +9,7 @@ use met_docking::flexible_layout::LayoutRenderer;
 use met_docking::flexible_layout::LayoutTree;
 use met_docking::flexible_layout::NodeId;
 use met_docking::flexible_layout::Rect;
+use met_docking::flexible_layout::SizeConstraints;
 use met_docking::flexible_layout::SplitDirection;
 use met_docking::flexible_layout::SplitNodeCreation;
 
@@ -484,4 +485,26 @@ fn a_container_with_no_active_child_renders_an_empty_layout() {
 
     assert!(layout.zone_rects.is_empty());
     assert!(layout.containers.contains_key(&NodeId::new("c")));
+}
+
+#[test]
+fn a_zone_thinner_than_its_padding_collapses_instead_of_going_negative() {
+    let tree = LayoutTree::from_root(LayoutNode::Zone {
+        id: NodeId::new("tiny"),
+        content: ZoneContent::new(),
+        constraints: Some(SizeConstraints::new()),
+    });
+    let bounds = Rect::new(10.0, 20.0, 3.0, 1.0);
+
+    let layout = LayoutRenderer::new(&tree).render(bounds);
+
+    let rect = layout.zone_rects[&NodeId::new("tiny")];
+    assert!(rect.width >= 0.0 && rect.height >= 0.0, "negative size: {rect:?}");
+    assert!(
+        rect.x >= bounds.x
+            && rect.x + rect.width <= bounds.x + bounds.width
+            && rect.y >= bounds.y
+            && rect.y + rect.height <= bounds.y + bounds.height,
+        "{rect:?} escapes {bounds:?}"
+    );
 }

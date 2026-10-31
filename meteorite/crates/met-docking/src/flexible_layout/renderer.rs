@@ -56,7 +56,11 @@ impl Rect {
 
     /// Apply padding to the rectangle
     pub fn with_padding(&self, padding: f32) -> Rect {
-        Rect::new(self.x + padding, self.y + padding, self.width - 2.0 * padding, self.height - 2.0 * padding)
+        // A side thinner than twice the padding collapses to zero in the middle of the
+        // rectangle; it never gets a negative size or leaves the original bounds.
+        let inset_x = padding.min(self.width / 2.0);
+        let inset_y = padding.min(self.height / 2.0);
+        Rect::new(self.x + inset_x, self.y + inset_y, self.width - 2.0 * inset_x, self.height - 2.0 * inset_y)
     }
 }
 
