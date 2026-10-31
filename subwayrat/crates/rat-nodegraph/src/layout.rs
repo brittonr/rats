@@ -108,45 +108,7 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
 
     // -- rank assignment via topological BFS (Kahn's algorithm) -------------
 
-    let mut ranks: HashMap<NodeId, usize> = HashMap::new();
-    let mut queue: VecDeque<NodeId> = VecDeque::new();
-
-    for (&id, &deg) in &in_degree {
-        if deg == 0 {
-            queue.push_back(id);
-            ranks.insert(id, 0);
-        }
-    }
-
-    // Handle cycles: if no roots found, pick the first node as root.
-    if queue.is_empty() {
-        let first = node_ids[0];
-        queue.push_back(first);
-        ranks.insert(first, 0);
-    }
-
-    while let Some(current) = queue.pop_front() {
-        let current_rank = ranks[&current];
-        if let Some(succs) = successors.get(&current) {
-            for &s in succs {
-                let new_rank = current_rank + 1;
-                let existing = ranks.entry(s).or_insert(0);
-                if new_rank > *existing {
-                    *existing = new_rank;
-                }
-                let deg = in_degree.get_mut(&s).unwrap();
-                *deg = deg.saturating_sub(1);
-                if *deg == 0 {
-                    queue.push_back(s);
-                }
-            }
-        }
-    }
-
-    // Assign rank 0 to any remaining unranked nodes (disconnected).
-    for &id in &node_ids {
-        ranks.entry(id).or_insert(0);
-    }
+    let ranks = assign_ranks(&node_ids, &successors, &mut in_degree);
 
     // -- order within ranks (barycenter heuristic) --------------------------
 
@@ -273,6 +235,59 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
             }
         }
     }
+}
+
+/// Longest-path ranks via Kahn's algorithm.
+///
+/// Nodes on a cycle never reach in-degree zero. Whenever the queue drains, the
+/// lowest-id node that has not been placed yet is seeded as a root (keeping any
+/// rank its placed predecessors already gave it), and edges that lead back into
+/// a placed node are ignored. Every node is placed exactly once, so the loop
+/// ends and every node ends up with a rank.
+fn assign_ranks(
+    node_ids: &[NodeId],
+    successors: &HashMap<NodeId, Vec<NodeId>>,
+    in_degree: &mut HashMap<NodeId, usize>,
+) -> HashMap<NodeId, usize> {
+    let mut ranks: HashMap<NodeId, usize> = HashMap::new();
+    let mut placed: HashSet<NodeId> = HashSet::new();
+    let mut queue: VecDeque<NodeId> = VecDeque::new();
+
+    for &id in node_ids {
+        if in_degree.get(&id).copied().unwrap_or(0) == 0 {
+            ranks.insert(id, 0);
+            placed.insert(id);
+            queue.push_back(id);
+        }
+    }
+
+    loop {
+        while let Some(current) = queue.pop_front() {
+            let current_rank = ranks.get(&current).copied().unwrap_or(0);
+            for &s in successors.get(&current).into_iter().flatten() {
+                if placed.contains(&s) {
+                    continue;
+                }
+                let rank = ranks.entry(s).or_insert(0);
+                *rank = (*rank).max(current_rank + 1);
+                let degree = in_degree.entry(s).or_insert(0);
+                *degree = degree.saturating_sub(1);
+                if *degree == 0 {
+                    placed.insert(s);
+                    queue.push_back(s);
+                }
+            }
+        }
+
+        let Some(&seed) = node_ids.iter().find(|id| !placed.contains(id)) else {
+            break;
+        };
+        ranks.entry(seed).or_insert(0);
+        placed.insert(seed);
+        queue.push_back(seed);
+    }
+
+    ranks
 }
 
 /// Find connected components (treating edges as undirected for grouping).
@@ -511,5 +526,50 @@ mod tests {
         // B should have been repositioned (no longer UNPOSITIONED).
         let nb = g.node(b).unwrap();
         assert_ne!((nb.x, nb.y), UNPOSITIONED);
+    }
+
+    /// Connect output 0 of `from` to input 0 of `to`.
+    fn connect(g: &mut Graph, from: NodeId, to: NodeId) {
+        let source = g.node(from).unwrap().output_ports[0].id;
+        let target = g.node(to).unwrap().input_ports[0].id;
+        g.add_edge(source, target).unwrap();
+    }
+
+    #[test]
+    fn two_node_cycle_layout_terminates_with_lowest_id_first() {
+        let mut g = Graph::new();
+        let a = g.add_node("A", &[sp("in")], &[sp("out")]);
+        let b = g.add_node("B", &[sp("in")], &[sp("out")]);
+        connect(&mut g, a, b);
+        connect(&mut g, b, a);
+
+        auto_layout(&mut g, &LayoutConfig::default());
+
+        let na = g.node(a).unwrap();
+        let nb = g.node(b).unwrap();
+        assert!(na.x < nb.x, "A.x={} should be < B.x={}", na.x, nb.x);
+    }
+
+    #[test]
+    fn cycle_below_a_root_keeps_nodes_after_their_predecessors() {
+        // A feeds a B<->C cycle: B and C must not fall back to the root rank.
+        let mut g = Graph::new();
+        let a = g.add_node("A", &[], &[sp("out")]);
+        let b = g.add_node("B", &[sp("in"), sp("back")], &[sp("out")]);
+        let c = g.add_node("C", &[sp("in")], &[sp("out")]);
+        connect(&mut g, a, b);
+        connect(&mut g, b, c);
+        let c_out = g.node(c).unwrap().output_ports[0].id;
+        let b_back = g.node(b).unwrap().input_ports[1].id;
+        g.add_edge(c_out, b_back).unwrap();
+
+        auto_layout(&mut g, &LayoutConfig::default());
+
+        let (xa, xb, xc) = (
+            g.node(a).unwrap().x,
+            g.node(b).unwrap().x,
+            g.node(c).unwrap().x,
+        );
+        assert!(xa < xb && xb < xc, "x positions A={xa} B={xb} C={xc}");
     }
 }
