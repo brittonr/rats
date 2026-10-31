@@ -37,6 +37,10 @@ const INDENT_WIDTH: f32 = 20.0;
 const DISCLOSURE_WIDTH: f32 = 24.0;
 const VIEW_WIDTH: f32 = 320.0;
 const LABEL_PADDING: f32 = 6.0;
+/// Room a label keeps at any depth; ratcore admits depth 64, so the indent must saturate.
+const MIN_LABEL_WIDTH: f32 = 60.0;
+/// Deepest indent that still leaves the disclosure slot and `MIN_LABEL_WIDTH` for the label.
+const MAX_INDENT_WIDTH: f32 = VIEW_WIDTH - DISCLOSURE_WIDTH - MIN_LABEL_WIDTH;
 
 /// Pointer events produced by the elements of [`IcedTreeAdapter::view`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -236,7 +240,7 @@ impl IcedTreeAdapter {
                     ..ControlState::default()
                 },
             );
-            let indent = f32::from(u16::try_from(part.depth).unwrap_or(u16::MAX)) * INDENT_WIDTH;
+            let indent = row_indent(part.depth);
             let disclosure: Element<'a, Message> = if part.has_children {
                 let symbol = if part.is_expanded { "v" } else { ">" };
                 button(text(symbol).center())
@@ -274,6 +278,12 @@ impl IcedTreeAdapter {
         }
         column(rows).width(VIEW_WIDTH).into()
     }
+}
+
+/// Left indent of a row, saturated so every depth keeps a label that can be pressed.
+fn row_indent(depth: usize) -> f32 {
+    let indent = f32::from(u16::try_from(depth).unwrap_or(u16::MAX)) * INDENT_WIDTH;
+    indent.min(MAX_INDENT_WIDTH)
 }
 
 /// Maps a shared keystroke to a tree message for the active row's branch state.
@@ -399,15 +409,12 @@ mod tests {
     }
 
     fn disclosure_point(index: usize, depth: usize) -> Point {
-        Point::new(
-            depth as f32 * INDENT_WIDTH + DISCLOSURE_WIDTH / 2.0,
-            row_y(index),
-        )
+        Point::new(row_indent(depth) + DISCLOSURE_WIDTH / 2.0, row_y(index))
     }
 
     fn label_point(index: usize, depth: usize) -> Point {
         Point::new(
-            depth as f32 * INDENT_WIDTH + DISCLOSURE_WIDTH + LABEL_PADDING * 2.0,
+            row_indent(depth) + DISCLOSURE_WIDTH + LABEL_PADDING * 2.0,
             row_y(index),
         )
     }
@@ -887,5 +894,38 @@ mod tests {
             assert_eq!(projected.limitation, crate::semantics::LIMITATION);
             let _ = adapter.handle_keystroke(&stroke(LogicalKey::ArrowDown));
         }
+    }
+
+    #[test]
+    fn a_deep_row_keeps_a_label_wide_enough_to_press() {
+        // A chain d0 -> .. -> d15: valid, since ratcore admits depth 64.
+        let mut nodes = vec![node("d0", None, false)];
+        nodes.extend((1..=15).map(|depth| {
+            node(
+                &format!("d{depth}"),
+                Some(&format!("d{}", depth - 1)),
+                false,
+            )
+        }));
+        let catalog = TreeCatalog::new(1, nodes).expect("chain catalog");
+        let expanded: BTreeSet<TreeNodeId> =
+            (0..15).map(|depth| id(&format!("d{depth}"))).collect();
+        let adapter =
+            IcedTreeAdapter::new(catalog, expanded, TreePolicy::default()).expect("state");
+        let mut surface =
+            HeadlessSurface::new(VIEW_WIDTH as u32, (ROW_HEIGHT * 16.0) as u32, Color::WHITE)
+                .expect("surface");
+
+        // The deepest row's label: without a clamped indent it would be laid out zero wide.
+        let published = press_at(&mut surface, &adapter, label_point(15, 15));
+
+        assert_eq!(
+            published,
+            vec![IcedTreeEvent::RowPressed {
+                id: id("d15"),
+                catalog_generation: 1,
+            }],
+            "the depth-15 label is laid out and pressable"
+        );
     }
 }
