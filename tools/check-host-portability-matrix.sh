@@ -105,7 +105,6 @@ if [[ "$required_cells" -eq "$supported_cells" ]]; then
   verdict="PASS"
 fi
 {
-  printf 'revision=%s\n' "$REVISION"
   printf 'source_hash=%s\n' "$SOURCE_HASH"
   printf 'required_grades=%s\n' "$required_grades"
   printf 'required_cells=%s\n' "$required_cells"
