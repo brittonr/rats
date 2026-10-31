@@ -39,6 +39,21 @@ fn model_rejects_duplicate_missing_empty_ineligible_and_no_eligible_candidates()
 }
 
 #[test]
+fn model_rejects_two_tabs_that_share_one_panel() {
+    // The model pairs each trigger with its own panel: a panel shown by two tabs would be
+    // projected twice with the same identity.
+    let mut shared = catalog();
+    shared.tabs[1].panel_id = shared.tabs[0].panel_id.clone();
+
+    let codes = candidate::codes(shared, candidate::AcceptedIds::same("tab.one"));
+
+    assert!(
+        codes.contains(&TabsDiagnosticCode::DuplicatePanel),
+        "{codes:?}"
+    );
+}
+
+#[test]
 fn manual_and_automatic_activation_keep_selection_caller_controlled() {
     let mut manual = state(TabsActivationPolicy::Manual);
     let unchanged = reduce_tabs(&mut manual, TabsMessage::ActivateFocused);

@@ -72,8 +72,10 @@ fn validate_catalog(catalog: &super::TabsCatalog) -> Vec<super::TabsDiagnostic> 
 fn validate_tabs(catalog: &super::TabsCatalog) -> Vec<super::TabsDiagnostic> {
     let mut issues = Vec::with_capacity(catalog.tabs.len().saturating_mul(3));
     let mut tab_ids = std::collections::BTreeSet::new();
+    let mut referenced_panels = std::collections::BTreeSet::new();
     for tab in &catalog.tabs {
-        if !tab_ids.insert(tab.id.as_str()) {
+        let is_repeated_tab = !tab_ids.insert(tab.id.as_str());
+        if is_repeated_tab {
             issues.push(tabs_issue(
                 super::TabsDiagnosticCode::DuplicateTab,
                 tab.id.as_str(),
@@ -92,6 +94,16 @@ fn validate_tabs(catalog: &super::TabsCatalog) -> Vec<super::TabsDiagnostic> {
             issues.push(tabs_issue(
                 super::TabsDiagnosticCode::MissingPanel,
                 tab.id.as_str(),
+            ));
+        } else if !referenced_panels.insert(tab.panel_id.as_str()) && !is_repeated_tab {
+            // Each tab owns its panel: two *different* triggers for one panel would project
+            // the panel twice under one identity (a duplicate semantic node, and a
+            // debug-build panic in `project_tabs`). A repeated tab entry already reports
+            // `DuplicateTab`, and this is exclusive with `MissingPanel`, so a tab still
+            // raises at most three issues.
+            issues.push(tabs_issue(
+                super::TabsDiagnosticCode::DuplicatePanel,
+                tab.panel_id.as_str(),
             ));
         }
     }
