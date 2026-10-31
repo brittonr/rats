@@ -241,6 +241,7 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
             && chars[i] == chars[i + 1]
             && chars[i] == chars[i + 2]
             && (chars[i] == '*' || chars[i] == '_')
+            && can_open_emphasis(&chars, i)
         {
             let marker = chars[i];
             if let Some((inner, end)) = try_delimited(&chars, i + 3, marker, 3) {
@@ -252,7 +253,11 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
         }
 
         // Bold: **...** or __...__
-        if i + 1 < chars.len() && chars[i] == chars[i + 1] && (chars[i] == '*' || chars[i] == '_') {
+        if i + 1 < chars.len()
+            && chars[i] == chars[i + 1]
+            && (chars[i] == '*' || chars[i] == '_')
+            && can_open_emphasis(&chars, i)
+        {
             let marker = chars[i];
             if let Some((inner, end)) = try_delimited(&chars, i + 2, marker, 2) {
                 flush_text(&mut buf, &mut result);
@@ -263,7 +268,7 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
         }
 
         // Italic: *...* or _..._
-        if chars[i] == '*' || chars[i] == '_' {
+        if (chars[i] == '*' || chars[i] == '_') && can_open_emphasis(&chars, i) {
             let marker = chars[i];
             if let Some((inner, end)) = try_delimited(&chars, i + 1, marker, 1) {
                 flush_text(&mut buf, &mut result);
@@ -288,13 +293,24 @@ fn flush_text(buf: &mut String, result: &mut Vec<Inline>) {
     }
 }
 
+/// Underscore emphasis may only start at a word boundary (CommonMark: no intraword `_`), so
+/// identifiers such as `snake_case_name` stay plain text. `*` may start anywhere.
+fn can_open_emphasis(chars: &[char], index: usize) -> bool {
+    chars[index] != '_' || index == 0 || !chars[index - 1].is_alphanumeric()
+}
+
+/// Underscore emphasis may only end where the next character is not alphanumeric.
+fn can_close_emphasis(chars: &[char], after_delimiter: usize, marker: char) -> bool {
+    marker != '_' || !chars.get(after_delimiter).is_some_and(|next| next.is_alphanumeric())
+}
+
 /// Try to parse `count` repetitions of `marker` as a closing delimiter,
 /// starting at `start` in `chars`. Returns (inner text, index after closing delimiter).
 fn try_delimited(chars: &[char], start: usize, marker: char, count: usize) -> Option<(String, usize)> {
     let mut j = start;
     while j + count <= chars.len() {
         let all_match = (0..count).all(|k| chars[j + k] == marker);
-        if all_match {
+        if all_match && can_close_emphasis(chars, j + count, marker) {
             let inner: String = chars[start..j].iter().collect();
             if !inner.is_empty() {
                 return Some((inner, j + count));
@@ -380,6 +396,17 @@ mod tests {
         assert_eq!(inlines.len(), 4);
         assert!(matches!(&inlines[1], Inline::Bold(..)));
         assert!(matches!(&inlines[3], Inline::Italic(..)));
+    }
+
+    #[test]
+    fn underscores_inside_words_are_not_emphasis() {
+        let text = "call snake_case_name or MAX_VALUE_LIMIT now";
+
+        assert_eq!(parse_inlines(text), vec![Inline::Text(text.to_string())]);
+        // Emphasis at word boundaries still works.
+        let inlines = parse_inlines("an _italic_ word and __bold__ too");
+        assert!(matches!(&inlines[1], Inline::Italic(..)));
+        assert!(matches!(&inlines[3], Inline::Bold(..)));
     }
 
     #[test]
