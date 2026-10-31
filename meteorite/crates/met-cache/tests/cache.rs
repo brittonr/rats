@@ -282,6 +282,47 @@ fn put_fits_after_evicting_only_the_budget_shortfall() {
 }
 
 #[test]
+fn a_read_right_after_insert_keeps_the_entry_hot() {
+    let created_at = observed_at();
+    let mut cache = cache();
+    cache
+        .put(sized_request(FIRST_KEY, ENTRY_SIZE_BYTES, met_cache::CachePriority::Normal, created_at))
+        .unwrap();
+
+    // Two accesses within the first second are a high rate, not a drop to Warm.
+    cache.get(FIRST_KEY, None, created_at + std::time::Duration::from_millis(500));
+
+    assert_eq!(cache.get_entry(FIRST_KEY).unwrap().tier, met_cache::CacheTier::Hot);
+}
+
+#[test]
+fn eviction_ranks_entries_by_how_idle_they_are_now_not_by_the_tier_of_their_last_read() {
+    const IDLE_KEY: &str = "idle";
+    const USED_KEY: &str = "used";
+    const NEW_KEY: &str = "new";
+    const MID_SECONDS: u64 = 120;
+    const LATE_SECONDS: u64 = 700;
+    let created_at = observed_at();
+    let mut cache = cache();
+    for key in [IDLE_KEY, USED_KEY] {
+        cache
+            .put(sized_request(key, SECOND_AGED_BYTES, met_cache::CachePriority::Normal, created_at))
+            .unwrap();
+    }
+    // `used` is read once, `idle` never; later both have gone quiet, `idle` for longer.
+    cache.get(USED_KEY, None, created_at + std::time::Duration::from_secs(MID_SECONDS));
+
+    let late = created_at + std::time::Duration::from_secs(LATE_SECONDS);
+    cache
+        .put(sized_request(NEW_KEY, SECOND_AGED_BYTES, met_cache::CachePriority::Normal, late))
+        .unwrap();
+
+    assert!(cache.get_entry(IDLE_KEY).is_none(), "the entry nobody read is the one to evict");
+    assert!(cache.get_entry(USED_KEY).is_some());
+    assert!(cache.get_entry(NEW_KEY).is_some());
+}
+
+#[test]
 fn replacing_a_key_never_evicts_it_and_stays_within_budget() {
     let created_at = observed_at();
     let later = created_at + std::time::Duration::from_secs(AGED_SECONDS);

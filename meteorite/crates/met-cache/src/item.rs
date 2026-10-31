@@ -100,12 +100,17 @@ impl<V: Clone> CacheEntry<V> {
             self.access_pattern.pop_front();
         }
 
-        let age_minutes = now.duration_since(self.created_at).as_secs() as f64 / SECONDS_PER_MINUTE;
-        self.access_frequency = if age_minutes > 0.0 {
-            self.access_count as f64 / age_minutes
-        } else {
-            self.access_count as f64
-        };
+        self.access_frequency = self.frequency_at(now);
+    }
+
+    /// Accesses per minute over the entry's lifetime up to `now`.
+    ///
+    /// Lifetimes under one second count as one second: truncating them to zero made the rate
+    /// the raw count (two reads in half a second looked like 2 per minute, below the Hot
+    /// threshold) while one second later it jumped to 180 per minute.
+    pub fn frequency_at(&self, now: web_time::Instant) -> f64 {
+        let lifetime_seconds = now.duration_since(self.created_at).as_secs_f64().max(1.0);
+        self.access_count as f64 / (lifetime_seconds / SECONDS_PER_MINUTE)
     }
 
     /// Clone the cached value.

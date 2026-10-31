@@ -292,7 +292,14 @@ impl<V: Clone> TieredCache<V> {
         for (key, entry) in &self.entries {
             let is_old_enough = now.duration_since(entry.created_at).as_secs() >= self.eviction_policy.min_age_seconds;
             if *key != request.key && is_old_enough {
-                let score = crate::rules::calculate_eviction_score(&self.eviction_policy, entry, now);
+                // Score each entry as it stands now: a tier and rate stored at its last read
+                // would keep an entry nobody reads Hot for ever.
+                let standing = crate::rules::EntryStanding {
+                    tier: self.tier_thresholds.current_tier(entry, now),
+                    frequency_per_minute: entry.frequency_at(now),
+                    now,
+                };
+                let score = crate::rules::calculate_eviction_score_at(&self.eviction_policy, entry, standing);
                 candidates.push((key, score, entry.size.bytes()));
             }
         }
