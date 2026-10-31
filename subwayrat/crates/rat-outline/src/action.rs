@@ -6,7 +6,7 @@ use crate::model::MAX_HEADING_LEVEL;
 use crate::parse::HeadingSyntax;
 use crate::state::OutlineState;
 use crate::structure::{demote, move_subtree_down, move_subtree_up, promote};
-use crate::todo::cycle_todo;
+use crate::todo::{cycle_todo, keyword_end_in_line};
 
 /// Actions that can be performed on an outline.
 #[non_exhaustive]
@@ -156,7 +156,26 @@ pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
             if let Some(hi) = state.current_heading_idx() {
                 let heading = state.headings[hi.get()].clone();
                 let kws = state.todo_keywords.clone();
+                let heading_line = heading.line.get();
+                let (cursor_line, cursor_col) =
+                    (state.editor.cursor_line(), state.editor.cursor_col());
+                let old_len = state.lines()[heading_line].len();
+                let keyword_end = keyword_end_in_line(&state.lines()[heading_line], &heading);
                 cycle_todo(state.editor.content_mut(), &heading, &kws);
+                if cursor_line == heading_line {
+                    // The rewrite changes the heading line's length. Text after the keyword
+                    // keeps its place relative to the end of the line, so shift a cursor that
+                    // was past the keyword by the change; `set_cursor` clamps the column and
+                    // snaps it to a character boundary, as a stale column would otherwise
+                    // panic the next edit.
+                    let new_len = state.lines()[heading_line].len();
+                    let column = if cursor_col >= keyword_end {
+                        (cursor_col + new_len).saturating_sub(old_len)
+                    } else {
+                        cursor_col
+                    };
+                    state.editor.set_cursor(cursor_line, column);
+                }
                 state.mark_dirty();
                 ActionResult::Handled
             } else {

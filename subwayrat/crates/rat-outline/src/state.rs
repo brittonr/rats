@@ -399,6 +399,43 @@ mod tests {
     }
 
     #[test]
+    fn cycling_todo_keeps_the_cursor_on_a_valid_place_in_the_rewritten_line() {
+        use crate::action::{Action, ActionResult, handle_action};
+
+        // The cursor at the end of "* IN_PROGRESS Task" (byte 18): cycling shortens the line to
+        // "* DONE Task" (11 bytes) and the next edit used to panic on the stale column.
+        let mut state = OutlineState::new();
+        state.load_text("* IN_PROGRESS Task");
+        handle_action(&mut state, Action::MoveEnd);
+        assert_eq!(
+            handle_action(&mut state, Action::CycleTodo),
+            ActionResult::Handled
+        );
+        assert_eq!(state.lines()[0], "* DONE Task");
+
+        assert_eq!(
+            handle_action(&mut state, Action::InsertChar('!')),
+            ActionResult::Handled
+        );
+        assert_eq!(state.lines()[0], "* DONE Task!");
+
+        // A column inside multi-byte text stays on a character boundary: byte 9 of
+        // "* IN_PROGRESS aé" is the start of "é" after the shortening to "* DONE aé".
+        let mut state = OutlineState::new();
+        state.load_text("* IN_PROGRESS aé");
+        state.editor.set_cursor(0, 15); // before the "é"
+        assert_eq!(
+            handle_action(&mut state, Action::CycleTodo),
+            ActionResult::Handled
+        );
+        assert_eq!(
+            handle_action(&mut state, Action::InsertChar('!')),
+            ActionResult::Handled
+        );
+        assert_eq!(state.lines()[0], "* DONE a!é");
+    }
+
+    #[test]
     fn custom_parser_compatibility_marker_edits_leave_text_and_index_untouched() {
         use crate::action::{Action, ActionResult, handle_action};
 

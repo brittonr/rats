@@ -69,6 +69,15 @@ pub(crate) fn replace_todo_in_line(
     }
 }
 
+/// Byte offset just past the heading's TODO keyword (or past the marker and its padding when
+/// the heading has no keyword): the position `replace_todo_in_line` rewrites from.
+pub(crate) fn keyword_end_in_line(line: &str, heading: &HeadingInfo) -> usize {
+    let marker_end = line.bytes().take_while(|&b| b == b'*' || b == b'#').count();
+    let after_marker = &line[marker_end..];
+    let padding = after_marker.len() - after_marker.trim_start().len();
+    marker_end + padding + heading.todo.as_deref().map_or(0, str::len)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
