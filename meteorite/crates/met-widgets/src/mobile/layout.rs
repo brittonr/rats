@@ -20,6 +20,9 @@ const DIAG_HIDDEN_ROUTE: &str = "selected route is hidden";
 const DIAG_LABEL_OVERFLOW: &str = "bottom navigation labels cannot fit";
 const MIN_APPBAR_WIDTH_PX: u32 = 160;
 const NAV_ITEM_WIDTH_PX: u32 = 72;
+/// Identifier of the synthesized back button; `Intent::Navigate` carries it.
+const BACK_ID: &str = "back";
+const BACK_LABEL: &str = "Back";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SafeAreaInput {
@@ -77,9 +80,13 @@ pub fn project_app_bar(input: &AppBarInput) -> Projection {
     });
     validate_app_bar(input, &mut projection);
     if input.wants_back && input.can_go_back {
-        projection.intents.push(Intent::Navigate("back".to_string()));
+        let back = ActionSpec::new(BACK_ID, BACK_LABEL, ActionRole::Navigation);
+        projection.items.push(action_item(&back, false));
+        projection.intents.push(Intent::Navigate(BACK_ID.to_string()));
     }
-    projection.items = input.actions.iter().map(|action| action_item(action, false)).collect();
+    projection.items.extend(input.actions.iter().map(|action| action_item(action, false)));
+    let enabled_actions = input.actions.iter().filter(|action| !action.disabled);
+    projection.intents.extend(enabled_actions.map(|action| Intent::Activate(action.id.clone())));
     projection
 }
 

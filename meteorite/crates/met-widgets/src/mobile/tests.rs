@@ -262,6 +262,88 @@ fn shell_class_helpers_reflect_projection_and_item_state() {
     assert!(item_classes_text.contains("met-mobile-active"));
 }
 
+/// What a click on every item of `projection` emits, in item order.
+fn clicked_intents(projection: &Projection) -> Vec<Option<Intent>> {
+    projection.items.iter().map(|item| shell::intent_for_item(&projection.intents, item)).collect()
+}
+
+#[test]
+fn action_sheet_cancel_button_emits_the_cancel_intent() {
+    let sheet = project_action_sheet(&ActionSheetInput {
+        groups: vec![vec![
+            action("share", ActionRole::Normal),
+            action("cancel", ActionRole::Cancel),
+        ]],
+        selected_id: None,
+        require_cancel: true,
+        safe_bottom_px: ZERO_PX,
+    });
+
+    assert_eq!(clicked_intents(&sheet), vec![Some(Intent::Activate("share".to_string())), Some(Intent::Cancel)]);
+}
+
+#[test]
+fn app_bar_back_and_action_buttons_emit_intents() {
+    let app_bar = project_app_bar(&AppBarInput {
+        viewport_width_px: VIEWPORT_WIDTH_PX,
+        safe_top_px: ZERO_PX,
+        title: "Inbox".to_string(),
+        subtitle: None,
+        wants_back: true,
+        can_go_back: true,
+        actions: vec![
+            action("compose", ActionRole::Primary),
+            action("archive", ActionRole::Normal).disabled("nothing to archive"),
+        ],
+    });
+
+    let labels: Vec<_> = app_bar.items.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(labels, vec!["back", "compose", "archive"]);
+    // A disabled action stays visible but offers no intent.
+    let expected = vec![
+        Some(Intent::Navigate("back".to_string())),
+        Some(Intent::Activate("compose".to_string())),
+        None,
+    ];
+    assert_eq!(clicked_intents(&app_bar), expected);
+}
+
+#[test]
+fn app_bar_without_back_has_no_back_button() {
+    let app_bar = project_app_bar(&AppBarInput {
+        viewport_width_px: VIEWPORT_WIDTH_PX,
+        safe_top_px: ZERO_PX,
+        title: "Inbox".to_string(),
+        subtitle: None,
+        wants_back: false,
+        can_go_back: true,
+        actions: vec![action("compose", ActionRole::Primary)],
+    });
+
+    assert_eq!(clicked_intents(&app_bar), vec![Some(Intent::Activate("compose".to_string()))]);
+}
+
+#[test]
+fn every_search_suggestion_and_recent_row_emits_a_select_intent() {
+    let mut input = search_input(NORMALIZED_QUERY);
+    input.suggestions.push(SuggestionSpec::new("note-2", "Note two", NORMALIZED_QUERY));
+    input.selected_id = None;
+
+    let results = project_search(&input);
+    let expected = vec![
+        Some(Intent::Select("note-1".to_string())),
+        Some(Intent::Select("note-2".to_string())),
+    ];
+    assert_eq!(clicked_intents(&results), expected);
+
+    // With an empty query the recent rows are listed instead.
+    input.query = String::new();
+    input.allow_empty_submit = true;
+    input.suggestions = Vec::new();
+    let recents = project_search(&input);
+    assert_eq!(clicked_intents(&recents), vec![Some(Intent::Select("recent:recent".to_string()))]);
+}
+
 fn safe_input() -> SafeAreaInput {
     SafeAreaInput {
         viewport: viewport(),

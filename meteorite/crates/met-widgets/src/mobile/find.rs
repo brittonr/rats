@@ -62,7 +62,11 @@ pub fn project_search(input: &SearchInput) -> Projection {
     if valid_submit(input, &normalized) {
         projection.intents.push(Intent::Submit(normalized.clone()));
     }
-    if let Some(selected_id) = &input.selected_id {
+    // Every suggestion and recent row can be chosen, not only the selected one.
+    projection.intents.extend(projection.items.iter().map(|item| Intent::Select(item.id.clone())));
+    if let Some(selected_id) = &input.selected_id
+        && !projection.items.iter().any(|item| item.id == *selected_id)
+    {
         projection.intents.push(Intent::Select(selected_id.clone()));
     }
     projection.intents.push(Intent::Cancel);

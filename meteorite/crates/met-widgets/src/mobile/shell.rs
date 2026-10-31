@@ -132,7 +132,7 @@ fn PrimitiveItem(props: PrimitiveItemProps) -> Element {
     let label = props.item.label.clone();
     let item_id = props.item.id.clone();
     let disabled = props.item.disabled || props.item.hidden;
-    let intent = props.intents.iter().find(|intent| intent_targets_item(intent, &item_id)).cloned();
+    let intent = intent_for_item(&props.intents, &props.item);
     let handler = props.on_intent.clone();
 
     rsx! {
@@ -187,12 +187,19 @@ fn emit_intent(handler: &Option<EventHandler<Intent>>, intent: &Option<Intent>, 
     }
 }
 
-fn intent_targets_item(intent: &Intent, item_id: &str) -> bool {
+/// The projection intent a click on `item` emits, if the projection offers one.
+pub(super) fn intent_for_item(intents: &[Intent], item: &ItemProjection) -> Option<Intent> {
+    intents.iter().find(|intent| intent_targets_item(intent, item)).cloned()
+}
+
+fn intent_targets_item(intent: &Intent, item: &ItemProjection) -> bool {
     match intent {
         Intent::Activate(id) | Intent::Navigate(id) | Intent::Select(id) | Intent::Toggle(id) | Intent::Commit(id) => {
-            id == item_id
+            *id == item.id
         }
-        Intent::Cancel | Intent::Dismiss | Intent::Refresh | Intent::Submit(_) | Intent::DragTo(_) => false,
+        // `Cancel` carries no identifier: it belongs to the item whose role is Cancel.
+        Intent::Cancel => item.role == ActionRole::Cancel,
+        Intent::Dismiss | Intent::Refresh | Intent::Submit(_) | Intent::DragTo(_) => false,
     }
 }
 
