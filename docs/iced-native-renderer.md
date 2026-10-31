@@ -194,6 +194,8 @@ The package directly consumes actual Iced keyboard, text, mouse, touch, window r
 
 Checked geometry accepts logical coordinates or divides physical coordinates by a finite positive scale. It rejects NaN, infinity, negative values, overflow, zero/invalid scale, non-positive surfaces, and out-of-surface points before integer conversion. Unsupported buttons/window phases and a position-dependent event before cursor movement fail with stable diagnostics. Adapter state is restored after every rejected event. Shared route tests additionally cover disabled and stale targets, drag start/update/commit/cancel capture, wheel input, modifiers, and impossible geometry.
 
+Shared wheel deltas are whole units. High-resolution wheels and touchpads report fractions of a line or pixel per event, so the adapter keeps the unemitted fraction per unit (renderer-local, restored with the rest of the adapter state on rejection) and emits a wheel event only once a whole unit has accumulated; a change of unit starts a new remainder.
+
 ## Replay and evidence roles
 
 r[iced_native_renderer.replay_evidence] r[interaction_replay.iced_renderer_artifacts] r[snapshot_docs.iced_pilot_evidence]

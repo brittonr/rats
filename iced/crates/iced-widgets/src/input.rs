@@ -171,6 +171,17 @@ pub struct IcedInputAdapter {
     modifiers: PointerModifiers,
     buttons: PointerButtonSet,
     captured_target: Option<PointerTargetId>,
+    /// Wheel travel below one unit that has not been emitted yet, with the unit it is in.
+    wheel_remainder: WheelRemainder,
+}
+
+/// Fractional wheel travel carried between events. High-resolution wheels and touchpads report
+/// fractions of a line (or pixel) per event; rounding each event on its own drops them all.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct WheelRemainder {
+    unit: Option<PointerWheelUnit>,
+    x: f32,
+    y: f32,
 }
 
 impl IcedInputAdapter {
@@ -183,6 +194,7 @@ impl IcedInputAdapter {
             modifiers: PointerModifiers::default(),
             buttons: PointerButtonSet::none(),
             captured_target: None,
+            wheel_remainder: WheelRemainder::default(),
         }
     }
 
@@ -317,12 +329,42 @@ impl IcedInputAdapter {
                 Ok(output)
             }
             mouse::Event::WheelScrolled { delta } => {
-                let wheel = normalize_wheel(delta)?;
+                let wheel = self.normalize_wheel(delta)?;
                 let mut event = self.pointer_event(PointerButton::None, PointerPhase::Wheel)?;
+                // Travel that has not added up to a whole unit yet emits nothing.
+                if wheel.horizontal == 0 && wheel.vertical == 0 {
+                    return Ok(Vec::new());
+                }
                 event.wheel_delta = Some(wheel);
                 Ok(vec![IcedNormalizedInput::Pointer(event)])
             }
         }
+    }
+
+    /// The whole units of `delta` plus the remainder carried from earlier events; the new
+    /// remainder stays in the adapter. A change of unit starts a fresh remainder.
+    fn normalize_wheel(
+        &mut self,
+        delta: mouse::ScrollDelta,
+    ) -> Result<PointerWheelDelta, IcedInputIssue> {
+        let (x, y, unit) = checked_wheel(delta)?;
+        let carried = &mut self.wheel_remainder;
+        if carried.unit.as_ref() != Some(&unit) {
+            *carried = WheelRemainder {
+                unit: Some(unit.clone()),
+                x: 0.0,
+                y: 0.0,
+            };
+        }
+        let total_x = carried.x + x;
+        let total_y = carried.y + y;
+        let whole_x = total_x.trunc();
+        let whole_y = total_y.trunc();
+        carried.x = total_x - whole_x;
+        carried.y = total_y - whole_y;
+        // The checked inputs are within i32 range; the carried fraction is below one unit.
+        #[allow(clippy::cast_possible_truncation)]
+        Ok(PointerWheelDelta::new(whole_x as i32, whole_y as i32, unit))
     }
 
     fn normalize_keyboard(
@@ -599,7 +641,10 @@ fn normalize_button(button: mouse::Button) -> Result<PointerButton, IcedInputIss
     }
 }
 
-fn normalize_wheel(delta: mouse::ScrollDelta) -> Result<PointerWheelDelta, IcedInputIssue> {
+/// The finite, representable wheel travel of `delta` and its unit.
+fn checked_wheel(
+    delta: mouse::ScrollDelta,
+) -> Result<(f32, f32, PointerWheelUnit), IcedInputIssue> {
     let (x, y, unit) = match delta {
         mouse::ScrollDelta::Lines { x, y } => (x, y, PointerWheelUnit::Lines),
         mouse::ScrollDelta::Pixels { x, y } => (x, y, PointerWheelUnit::Pixels),
@@ -618,12 +663,7 @@ fn normalize_wheel(delta: mouse::ScrollDelta) -> Result<PointerWheelDelta, IcedI
             "Iced wheel delta exceeds shared integer space",
         ));
     }
-    #[allow(clippy::cast_possible_truncation)]
-    Ok(PointerWheelDelta::new(
-        x.round() as i32,
-        y.round() as i32,
-        unit,
-    ))
+    Ok((x, y, unit))
 }
 
 fn normalize_modifiers(modifiers: keyboard::Modifiers) -> PointerModifiers {
@@ -698,6 +738,56 @@ mod tests {
 
     fn adapter() -> IcedInputAdapter {
         IcedInputAdapter::new(IcedGeometryContext::logical(100.0, 80.0, 2.0))
+    }
+
+    /// Wheel deltas emitted for one scroll event.
+    fn wheel_deltas(
+        adapter: &mut IcedInputAdapter,
+        delta: mouse::ScrollDelta,
+    ) -> Vec<(i32, i32, PointerWheelUnit)> {
+        adapter
+            .normalize_event(Event::Mouse(mouse::Event::WheelScrolled { delta }))
+            .unwrap()
+            .into_iter()
+            .map(|input| {
+                let IcedNormalizedInput::Pointer(event) = input else {
+                    panic!("wheel input must be a pointer event");
+                };
+                let wheel = event.wheel_delta.expect("wheel phase carries a delta");
+                (wheel.horizontal, wheel.vertical, wheel.unit)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fractional_wheel_travel_accumulates_instead_of_rounding_away() {
+        let mut adapter = adapter();
+        adapter
+            .normalize_event(Event::Mouse(mouse::Event::CursorMoved {
+                position: Point::new(10.0, 10.0),
+            }))
+            .unwrap();
+
+        // High-resolution wheels and touchpads report fractions of a line per event.
+        let quarter = mouse::ScrollDelta::Lines { x: 0.0, y: 0.25 };
+        let emitted: Vec<_> = (0..4)
+            .flat_map(|_| wheel_deltas(&mut adapter, quarter))
+            .collect();
+        assert_eq!(emitted, [(0, 1, PointerWheelUnit::Lines)]);
+
+        // The remainder keeps its sign and is per unit: pixels start from zero.
+        let back = mouse::ScrollDelta::Lines { x: 0.0, y: -1.5 };
+        assert_eq!(
+            wheel_deltas(&mut adapter, back),
+            [(0, -1, PointerWheelUnit::Lines)]
+        );
+        let half_back = mouse::ScrollDelta::Lines { x: 0.0, y: -0.5 };
+        assert_eq!(
+            wheel_deltas(&mut adapter, half_back),
+            [(0, -1, PointerWheelUnit::Lines)]
+        );
+        let pixels = mouse::ScrollDelta::Pixels { x: 0.0, y: 0.5 };
+        assert_eq!(wheel_deltas(&mut adapter, pixels), []);
     }
 
     #[test]
