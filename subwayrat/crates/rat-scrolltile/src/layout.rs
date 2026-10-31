@@ -12,7 +12,9 @@ pub struct VisibleWindow {
     pub id: WindowId,
     /// Rect in viewport-local coordinates (0,0 = top-left of viewport).
     pub rect: Rect,
-    /// Whether the window is fully visible (not clipped).
+    /// Whether scrolling shows the whole window: true when the viewport did not have to clip
+    /// it on the scrolling axis. A window taller than the viewport still counts as fully
+    /// visible because it cannot be scrolled out of view.
     pub fully_visible: bool,
 }
 
