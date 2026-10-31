@@ -386,11 +386,19 @@ mod tests {
         let mut buffer = Buffer::filled(outer, ratatui::buffer::Cell::new("·"));
 
         // One cell is narrower than the two-cell gutter; its second cell belongs to the neighbour.
-        Outline::new(OutlineStyle::default()).render(Rect::new(1, 0, 1, 2), &mut buffer, &mut state);
+        Outline::new(OutlineStyle::default()).render(
+            Rect::new(1, 0, 1, 2),
+            &mut buffer,
+            &mut state,
+        );
 
         for y in 0..outer.height {
             for x in [0, 2, 3, 4, 5] {
-                assert_eq!(buffer[(x, y)].symbol(), "·", "cell ({x}, {y}) was overwritten");
+                assert_eq!(
+                    buffer[(x, y)].symbol(),
+                    "·",
+                    "cell ({x}, {y}) was overwritten"
+                );
             }
         }
     }
