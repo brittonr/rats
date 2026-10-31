@@ -123,6 +123,12 @@ fn from_quantized_index(index: usize) -> Option<[u8; crate::RGB_CHANNEL_COUNT]> 
     ])
 }
 
+/// Sixel intensity percent of one channel of a quantized palette color.
+///
+/// Palette channels keep only their top five bits, so the brightest bucket
+/// would top out at 248/255 (97%). Repeating the kept high bits into the
+/// dropped low bits lets that bucket reach 100% while zero stays zero.
 pub(crate) fn channel_percent(channel: u8) -> u32 {
-    u32::from(channel).saturating_mul(crate::SIXEL_COLOR_PERCENT_MAX) / crate::COLOR_CHANNEL_MAX
+    let expanded = channel | (channel >> crate::QUANTIZATION_EXPAND_SHIFT);
+    u32::from(expanded).saturating_mul(crate::SIXEL_COLOR_PERCENT_MAX) / crate::COLOR_CHANNEL_MAX
 }

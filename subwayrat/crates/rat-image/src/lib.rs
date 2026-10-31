@@ -42,6 +42,9 @@ pub(crate) const SIXEL_COLOR_PERCENT_MAX: u32 = 100;
 pub(crate) const COLOR_CHANNEL_MAX: u32 = 255;
 pub(crate) const QUANTIZATION_MASK: u8 = 0xF8;
 pub(crate) const QUANTIZATION_SHIFT: u32 = 3;
+/// Shift that moves the kept high bits of a quantized channel into the low
+/// bits it dropped (8 channel bits minus the 3 dropped by quantization).
+pub(crate) const QUANTIZATION_EXPAND_SHIFT: u32 = u8::BITS - QUANTIZATION_SHIFT;
 pub(crate) const QUANTIZED_CHANNEL_LEVELS: usize = 32;
 pub(crate) const QUANTIZED_COLOR_COUNT: usize = 32_768;
 pub(crate) const SIXEL_CHAR_OFFSET: u8 = b'?';

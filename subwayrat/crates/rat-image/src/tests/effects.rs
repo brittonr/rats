@@ -26,6 +26,17 @@ fn sixel_preparation_is_finite_and_never_falls_back() {
 }
 
 #[test]
+fn sixel_palette_reaches_full_intensity_for_saturated_channels() {
+    let data = red_png((2, 2));
+    let profile = crate::TerminalImageLimits::conservative();
+    let prepared = prepare(&data, crate::ImageProtocol::Sixel, bounds(), &profile).expect("sixel");
+    let text = String::from_utf8(prepared.test_bytes().to_vec()).expect("sixel is ASCII");
+    // A solid (255, 0, 0) image has one palette entry. The brightest quantized
+    // bucket must still print as 100%, not as its 248/255 lower edge (97%).
+    assert!(text.contains("#0;2;100;0;0"), "sixel payload: {text:?}");
+}
+
+#[test]
 fn explicit_placeholder_is_content_free_and_bounded() {
     let secret = b"secret terminal text";
     let prepared = prepare(
