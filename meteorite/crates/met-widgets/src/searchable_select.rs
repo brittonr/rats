@@ -7,6 +7,8 @@
 
 use dioxus::prelude::*;
 use met_core::Size;
+use ratcore::headless_components::LISTBOX_MAX_OPTION_TEXT_BYTES;
+use ratcore::headless_components::LISTBOX_MAX_OPTIONS;
 use ratcore::headless_components::ListboxCatalog;
 use ratcore::headless_components::ListboxIntent;
 use ratcore::headless_components::ListboxMessage;
@@ -94,7 +96,7 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                         .options()
                         .iter()
                         .map(|option| option.label.as_str())
-                        .ne(options.iter().map(String::as_str))
+                        .ne(accepted_options(&options).map(|(_, label)| label.as_str()))
             };
             if needs_sync {
                 let generation = state.read().catalog().generation().saturating_add(1);
@@ -225,9 +227,7 @@ fn listbox_state(options: &[String], value: &str) -> ListboxState {
 }
 
 fn listbox_catalog(generation: u64, options: &[String]) -> ListboxCatalog {
-    let options = options
-        .iter()
-        .enumerate()
+    let options = accepted_options(options)
         .map(|(index, label)| ListboxOption {
             id: ListboxOptionId::new(format!("option-{index}")),
             label: label.clone(),
@@ -235,14 +235,25 @@ fn listbox_catalog(generation: u64, options: &[String]) -> ListboxCatalog {
             is_hidden: false,
         })
         .collect();
-    ListboxCatalog::new(generation, options).expect("generated searchable-select catalog is valid")
+    ListboxCatalog::new(generation, options).expect("accepted searchable-select options form a valid catalog")
+}
+
+/// The options the listbox core accepts, with their position in `options`.
+///
+/// An empty or oversized label, or an option past the catalog bound, would make the whole
+/// catalog invalid, so such options are left out rather than failing the component.
+fn accepted_options(options: &[String]) -> impl Iterator<Item = (usize, &String)> {
+    options
+        .iter()
+        .enumerate()
+        .filter(|(_, label)| !label.is_empty() && label.len() <= LISTBOX_MAX_OPTION_TEXT_BYTES)
+        .take(LISTBOX_MAX_OPTIONS)
 }
 
 fn selected_id(options: &[String], value: &str) -> Option<ListboxOptionId> {
-    options
-        .iter()
-        .position(|option| option == value)
-        .map(|index| ListboxOptionId::new(format!("option-{index}")))
+    accepted_options(options)
+        .find(|(_, option)| option.as_str() == value)
+        .map(|(index, _)| ListboxOptionId::new(format!("option-{index}")))
 }
 
 fn apply_and_take_proposal(state: &mut ListboxState, message: ListboxMessage) -> Option<String> {
@@ -332,5 +343,18 @@ mod tests {
         assert_eq!(transition.events[0], ratcore::headless_components::ListboxEvent::CatalogReplaced);
         assert_eq!(state.selected(), Some(&ListboxOptionId::new("option-1")));
         assert_eq!(state.active(), Some(&ListboxOptionId::new("option-1")));
+    }
+
+    #[test]
+    fn options_the_listbox_core_rejects_are_skipped_instead_of_panicking() {
+        let mut options = vec![String::new(), "Alpha".to_string(), "x".repeat(300)];
+        options.extend((0..600).map(|index| format!("Option {index}")));
+
+        let state = listbox_state(&options, "Alpha");
+        let blank = listbox_state(&options, "");
+
+        assert_eq!(state.catalog().options().len(), 512);
+        assert_eq!(state.selected(), Some(&ListboxOptionId::new("option-1")));
+        assert_eq!(blank.selected(), None, "a skipped option is never selected");
     }
 }

@@ -17,6 +17,11 @@ const MAX_OPTIONS: usize = 512;
 const MAX_OPTION_TEXT_BYTES: usize = 256;
 const MAX_QUERY_BYTES: usize = 1_024;
 
+/// Most options one listbox catalog accepts.
+pub const LISTBOX_MAX_OPTIONS: usize = MAX_OPTIONS;
+/// Longest option label, in bytes, one listbox catalog accepts.
+pub const LISTBOX_MAX_OPTION_TEXT_BYTES: usize = MAX_OPTION_TEXT_BYTES;
+
 semantic_string_id! {
     /// Stable identity of one listbox option.
     pub struct ListboxOptionId;
