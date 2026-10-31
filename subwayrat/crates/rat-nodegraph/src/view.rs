@@ -387,22 +387,28 @@ impl NodeBounds {
     }
 }
 
+/// Number of characters in `text`, which is how many cells a label occupies
+/// (labels are drawn one character per cell, so byte length would overstate it).
+fn text_width(text: &str) -> u16 {
+    u16::try_from(text.chars().count()).unwrap_or(u16::MAX)
+}
+
 /// Compute the bounding box for a node based on its label and port count.
 pub fn node_bounds(graph: &Graph, node_id: NodeId) -> Option<NodeBounds> {
     let node = graph.node(node_id)?;
 
     // Width: max of label length, longest input label + longest output label + padding.
-    let label_width = node.label.len() as u16 + 4; // "│ Label │"
+    let label_width = text_width(&node.label).saturating_add(4); // "│ Label │"
     let max_input_label = node
         .input_ports
         .iter()
-        .map(|p| p.label.len() as u16)
+        .map(|p| text_width(&p.label))
         .max()
         .unwrap_or(0);
     let max_output_label = node
         .output_ports
         .iter()
-        .map(|p| p.label.len() as u16)
+        .map(|p| text_width(&p.label))
         .max()
         .unwrap_or(0);
     // "│● label    label ●│" — marker(2) + label + gap(3) + label + marker(2) + borders(2)
@@ -1083,10 +1089,13 @@ fn render_port_cell(
     // Input label.
     if let Some(p) = in_port {
         let label_start = 2u16;
-        let label_end = label_start + p.label.len() as u16;
+        let label_end = label_start.saturating_add(text_width(&p.label));
         if dx >= label_start && dx < label_end {
-            let chars: Vec<char> = p.label.chars().collect();
-            return chars[(dx - label_start) as usize];
+            return p
+                .label
+                .chars()
+                .nth(usize::from(dx - label_start))
+                .unwrap_or(' ');
         }
     }
 
@@ -1101,15 +1110,15 @@ fn render_port_cell(
 
     // Output label (right-aligned before marker).
     if let Some(p) = out_port {
-        let label_len = p.label.len() as u16;
+        let label_len = text_width(&p.label);
         let label_start = (w - 3).saturating_sub(label_len);
         let label_end = w - 3;
         if dx >= label_start && dx < label_end {
-            let chars: Vec<char> = p.label.chars().collect();
-            let idx = dx - label_start;
-            if (idx as usize) < chars.len() {
-                return chars[idx as usize];
-            }
+            return p
+                .label
+                .chars()
+                .nth(usize::from(dx - label_start))
+                .unwrap_or(' ');
         }
     }
 
@@ -1515,6 +1524,23 @@ mod tests {
             assert_eq!(buffer, blank);
             assert_eq!(state.renderer.area, area_before);
         }
+    }
+
+    #[test]
+    fn rendering_multibyte_port_labels_sizes_by_characters_and_does_not_panic() {
+        let mut graph = Graph::new();
+        let node = graph.add_node("Nœud", &[sp("é"), sp("x")], &[sp("sortie"), sp("ü")]);
+        let bounds = node_bounds(&graph, node).unwrap();
+        let mut state = NodeGraphState::new(graph, 80, 24);
+        let area = Rect::new(0, 0, 80, 24);
+        let mut buffer = Buffer::empty(area);
+
+        NodeGraphWidget::default().render(area, &mut buffer, &mut state);
+
+        let text: String = buffer.content().iter().map(|cell| cell.symbol()).collect();
+        assert!(text.contains('é'));
+        // Marker(2) + "é"(1) + gap(3) + "sortie"(6) + marker(2) + borders(2).
+        assert_eq!(bounds.width, 16);
     }
 
     // r[verify nodegraph_interaction.adapter.scenario]
