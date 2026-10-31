@@ -6,6 +6,6 @@ license.workspace = true
 description = "Unified diff viewer widget for ratatui"
 
 [dependencies]
-ratatui = { workspace = true }
+ratatui = { workspace = true, features = ["unstable-rendered-line-info"] }
 rat-widgets = { version = "0.1.0", path = "../rat-widgets" }
 similar = "3.1"

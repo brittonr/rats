@@ -328,7 +328,7 @@ impl DiffView {
             return;
         }
 
-        let rendered: Vec<Line> = self
+        let mut rendered: Vec<Line> = self
             .lines
             .iter()
             .map(|dl| {
@@ -350,15 +350,52 @@ impl DiffView {
             })
             .collect();
 
-        let total = rendered.len() as u16;
-        let max_scroll = total.saturating_sub(area.height);
-        let scroll = self.scroll.clamp(max_scroll);
+        // The paragraph scrolls wrapped rows, so the scroll limit has to count those: a
+        // plain line count stops short of the end of any line that wraps.
+        let heights: Vec<usize> = rendered
+            .iter()
+            .map(|line| wrapped_rows(line, area.width))
+            .collect();
+        let total_rows: usize = heights.iter().sum();
+        let max_scroll = total_rows.saturating_sub(usize::from(area.height));
+        // `FreeScroll` stores a `u16` and `u16::MAX` is what `scroll_to_bottom` sets.
+        let requested = self.scroll.get();
+        let scroll = if requested == u16::MAX {
+            max_scroll
+        } else {
+            usize::from(requested).min(max_scroll)
+        };
+        self.scroll
+            .clamp(u16::try_from(max_scroll).unwrap_or(u16::MAX));
 
-        let para = Paragraph::new(rendered)
-            .scroll((scroll, 0))
-            .wrap(Wrap { trim: false });
+        // The paragraph's own offset is a `u16` too, so a diff taller than that is drawn from
+        // the first logical line that reaches the viewport.
+        let mut first_line = 0;
+        let mut rows_above = 0;
+        while first_line < heights.len() && rows_above + heights[first_line] <= scroll {
+            rows_above += heights[first_line];
+            first_line += 1;
+        }
+        let rows_hidden_in_first_line = u16::try_from(scroll - rows_above).unwrap_or(u16::MAX);
+
+        let para = Paragraph::new(rendered.split_off(first_line))
+            .scroll((rows_hidden_in_first_line, 0))
+            .wrap(DIFF_WRAP);
         frame.render_widget(para, area);
     }
+}
+
+const DIFF_WRAP: Wrap = Wrap { trim: false };
+
+/// Rows `line` occupies when drawn with [`DIFF_WRAP`] in `width` columns.
+fn wrapped_rows(line: &Line<'_>, width: u16) -> usize {
+    if line.width() <= usize::from(width) {
+        return 1;
+    }
+    Paragraph::new(line.clone())
+        .wrap(DIFF_WRAP)
+        .line_count(width)
+        .max(1)
 }
 
 fn validate_snapshot(
@@ -518,6 +555,44 @@ mod tests {
         assert_eq!(view.scroll.get(), 0);
         view.scroll.scroll_to_bottom();
         assert_eq!(view.scroll.get(), u16::MAX);
+    }
+
+    /// Draws `view` into a `width` x `height` terminal and returns its rows as text.
+    fn draw_rows(view: &DiffView, width: u16, height: u16) -> Vec<String> {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| view.draw(frame, frame.area(), Color::Gray))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        (0..height)
+            .map(|y| (0..width).map(|x| buffer[(x, y)].symbol()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn scrolling_to_the_bottom_reaches_the_end_of_wrapped_lines() {
+        // The added line wraps: "+" and 50 'b' make 51 cells, six rows at width 10.
+        let view = DiffView::from_contents("f", "a\n", &format!("{}\n", "b".repeat(50))).unwrap();
+        view.scroll.scroll_to_bottom();
+
+        let rows = draw_rows(&view, 10, 2);
+
+        assert_eq!(rows, ["bbbbbbbbbb", "b         "]);
+    }
+
+    #[test]
+    fn scrolling_to_the_bottom_reaches_the_end_of_a_diff_taller_than_the_scroll_range() {
+        // More lines than a u16 scroll offset can count: the old row count wrapped.
+        let new = (0..70_000)
+            .map(|index| format!("line{index}\n"))
+            .collect::<String>();
+        let view = DiffView::from_contents("big", "", &new).unwrap();
+        view.scroll.scroll_to_bottom();
+
+        let rows = draw_rows(&view, 20, 2);
+
+        assert!(rows[1].starts_with("+line69999"), "{rows:?}");
     }
 
     #[test]
