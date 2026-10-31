@@ -440,6 +440,9 @@ fn close(state: &mut ListboxState, cancelled: bool) -> ListboxTransition {
     let had_query = !state.query.is_empty();
     if state.policy.query_close == ListboxQueryClosePolicy::Reset {
         state.query.clear();
+        // Dropping the filter also drops the option it highlighted: the active option returns to
+        // the committed selection, so a later Activate cannot propose a cancelled option.
+        state.active = state.selected.clone();
         repair_active(state);
     }
     let mut intents = vec![ListboxIntent::Closed];
@@ -1087,6 +1090,23 @@ mod tests {
         assert_eq!(
             transition.intents,
             vec![ListboxIntent::Cancelled, ListboxIntent::Closed]
+        );
+    }
+
+    #[test]
+    fn cancelling_a_filter_returns_the_active_option_to_the_selection() {
+        let mut state = state();
+        let _ = reduce_listbox(&mut state, ListboxMessage::Open);
+        let _ = reduce_listbox(&mut state, ListboxMessage::ReplaceQuery("gam".into()));
+        assert_eq!(state.active(), Some(&ListboxOptionId::new("c")));
+        let _ = reduce_listbox(&mut state, ListboxMessage::Cancel);
+
+        // The filtered option the user abandoned must not stay highlighted: Enter would commit it.
+        assert_eq!(state.active(), Some(&ListboxOptionId::new("a")));
+        let transition = reduce_listbox(&mut state, ListboxMessage::Activate);
+        assert_eq!(
+            transition.intents,
+            vec![ListboxIntent::SelectionProposed("a".into())]
         );
     }
 
