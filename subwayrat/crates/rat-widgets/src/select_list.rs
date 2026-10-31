@@ -10,8 +10,9 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 use ratatui::widgets::{List, ListItem};
 use ratcore::headless_components::{
-    ListboxBoundaryPolicy, ListboxCatalog, ListboxIntent, ListboxMessage, ListboxOption,
-    ListboxPolicy, ListboxProjection, ListboxState, project_listbox, reduce_listbox,
+    LISTBOX_MAX_OPTION_TEXT_BYTES, LISTBOX_MAX_OPTIONS, ListboxBoundaryPolicy, ListboxCatalog,
+    ListboxIntent, ListboxMessage, ListboxOption, ListboxPolicy, ListboxProjection, ListboxState,
+    project_listbox, reduce_listbox,
 };
 
 use crate::popup_chrome::{
@@ -21,6 +22,8 @@ use crate::theme::WidgetTheme;
 
 const SELECT_LIST_WIDTH: u16 = 40;
 const BORDER_ROWS: u16 = 2;
+/// What the shared catalog (which rejects empty labels) shows for an empty item.
+const EMPTY_ITEM_LABEL: &str = " ";
 
 /// Terminal adapter over the shared renderer-neutral listbox reducer.
 pub struct SelectListModel {
@@ -29,16 +32,27 @@ pub struct SelectListModel {
     /// Compatibility paint/input gate; hiding preserves shared selection.
     pub visible: bool,
     shared: ListboxState,
+    /// The items as given at construction, indexed like the catalog options. `items` is a
+    /// public compatibility field callers may edit, and the catalog's labels are sanitised,
+    /// so `select()` answers from this copy.
+    labels: Vec<String>,
 }
 
 impl SelectListModel {
+    /// Builds the model over `items`.
+    ///
+    /// Any list is accepted. The shared listbox catalog holds at most `LISTBOX_MAX_OPTIONS`
+    /// options, so only the first of those can be selected; it also rejects empty and overlong
+    /// labels, so those show as a blank row and a label cut at a character boundary, while
+    /// `select()` still returns the item exactly as given.
     pub fn new(items: Vec<String>) -> Self {
-        let options = items
+        let labels: Vec<String> = items.iter().take(LISTBOX_MAX_OPTIONS).cloned().collect();
+        let options = labels
             .iter()
             .enumerate()
             .map(|(index, label)| ListboxOption {
                 id: format!("option-{index}").into(),
-                label: label.clone(),
+                label: catalog_label(label),
                 is_disabled: false,
                 is_hidden: false,
             })
@@ -56,6 +70,7 @@ impl SelectListModel {
             selected: 0,
             visible: true,
             shared,
+            labels,
         }
     }
 
@@ -88,12 +103,13 @@ impl SelectListModel {
                 ListboxIntent::SelectionProposed(id) => Some(id),
                 ListboxIntent::Cancelled | ListboxIntent::Closed => None,
             })?;
-        self.shared
+        let position = self
+            .shared
             .catalog()
             .options()
             .iter()
-            .find(|option| option.id == proposed)
-            .map(|option| option.label.clone())
+            .position(|option| option.id == proposed)?;
+        self.labels.get(position).cloned()
     }
 
     /// Returns the shared visual and semantic projection used by this adapter.
@@ -122,6 +138,19 @@ impl SelectListModel {
 pub struct SelectList {
     pub model: SelectListModel,
     pub title: String,
+}
+
+/// A label the shared catalog accepts: non-empty and at most `LISTBOX_MAX_OPTION_TEXT_BYTES`
+/// bytes, cut at a character boundary.
+fn catalog_label(label: &str) -> String {
+    if label.is_empty() {
+        return EMPTY_ITEM_LABEL.to_string();
+    }
+    let mut end = label.len().min(LISTBOX_MAX_OPTION_TEXT_BYTES);
+    while !label.is_char_boundary(end) {
+        end -= 1;
+    }
+    label[..end].to_string()
 }
 
 impl SelectList {
@@ -304,6 +333,33 @@ mod tests {
         let actual = render_select_list(&list, viewport());
 
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn empty_and_overlong_items_can_be_listed_and_selected_unchanged() {
+        let long = "x".repeat(300);
+        let mut list = SelectList::new(TITLE, vec!["ok".to_string(), String::new(), long.clone()]);
+        // Rendering must not panic either.
+        let _ = render_select_list(&list, viewport());
+
+        list.move_down();
+        assert_eq!(list.select().as_deref(), Some(""));
+        list.move_down();
+        assert_eq!(list.select().as_deref(), Some(long.as_str()));
+    }
+
+    #[test]
+    fn more_items_than_the_shared_catalog_holds_do_not_panic() {
+        let items: Vec<String> = (0..600).map(|index| index.to_string()).collect();
+        let mut list = SelectList::new(TITLE, items);
+        let _ = render_select_list(&list, viewport());
+
+        assert_eq!(list.select().as_deref(), Some("0"));
+        for _ in 0..700 {
+            list.move_down();
+        }
+        // Navigation stops at the last item the shared catalog can hold.
+        assert_eq!(list.select().as_deref(), Some("511"));
     }
 
     #[test]
