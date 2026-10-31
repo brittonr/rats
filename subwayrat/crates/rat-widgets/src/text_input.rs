@@ -49,8 +49,14 @@ impl TextInputModel {
     }
 
     pub fn type_char(&mut self, c: char) {
-        self.value.insert(self.cursor_pos, c);
-        self.cursor_pos += c.len_utf8();
+        // `value` and `cursor_pos` are public and may have been edited independently: insert at
+        // the nearest valid boundary at or before the cursor instead of panicking in `insert`.
+        let mut at = self.cursor_pos.min(self.value.len());
+        while !self.value.is_char_boundary(at) {
+            at -= 1;
+        }
+        self.value.insert(at, c);
+        self.cursor_pos = at + c.len_utf8();
     }
 
     pub fn backspace(&mut self) {
@@ -443,6 +449,24 @@ mod tests {
         input.type_char('b');
         assert_eq!(input.value(), "abc");
         assert_eq!(input.model.cursor_pos, 2);
+    }
+
+    #[test]
+    fn typing_with_a_cursor_left_stale_by_direct_edits_does_not_panic() {
+        // `value` and `cursor_pos` are public; every other operation tolerates a stale cursor.
+        let mut past_the_end = TextInput::new().with_value("ab");
+        past_the_end.model.value = "a".to_string();
+        past_the_end.type_char('x');
+        assert_eq!(past_the_end.value(), "ax");
+        assert_eq!(past_the_end.model.cursor_pos, 2);
+
+        // A byte offset inside "é" snaps back to the character's start.
+        let mut inside_a_character = TextInput::new();
+        inside_a_character.model.value = "héllo".to_string();
+        inside_a_character.model.cursor_pos = 2;
+        inside_a_character.type_char('x');
+        assert_eq!(inside_a_character.value(), "hxéllo");
+        assert_eq!(inside_a_character.model.cursor_pos, 2);
     }
 
     #[test]
