@@ -8,6 +8,8 @@
 use super::{InteractiveEffect, InteractiveError, InteractiveIntent};
 
 const MAX_SAMPLES: usize = 65_536;
+/// Largest absolute card, pointer or handle coordinate a request may carry.
+const MAX_COORDINATE: u32 = 16_384;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InteractiveSample {
@@ -262,6 +264,13 @@ fn liquid_ui(
     if cards.iter().any(|card| {
         card.width == 0 || card.height == 0 || card.width > 4_096 || card.height > 4_096
     }) {
+        return Err(InteractiveError::InvalidGeometry);
+    }
+    if cards.iter().any(|card| {
+        card.x.unsigned_abs() > MAX_COORDINATE || card.y.unsigned_abs() > MAX_COORDINATE
+    }) || pointer_x.unsigned_abs() > MAX_COORDINATE
+        || pointer_y.unsigned_abs() > MAX_COORDINATE
+    {
         return Err(InteractiveError::InvalidGeometry);
     }
     let mut out = frame(
@@ -554,9 +563,20 @@ fn vector_editor(
     {
         return Err(InteractiveError::OverCapacity);
     }
-    if points
-        .iter()
-        .any(|point| point.x.unsigned_abs() > 16_384 || point.y.unsigned_abs() > 16_384)
+    if points.iter().any(|point| {
+        point.x.unsigned_abs() > MAX_COORDINATE || point.y.unsigned_abs() > MAX_COORDINATE
+    }) {
+        return Err(InteractiveError::InvalidGeometry);
+    }
+    // The dragged handle must stay inside the bound the input points obey.
+    let in_bounds = |value: i32, delta: i32| {
+        value
+            .checked_add(delta)
+            .is_some_and(|moved| moved.unsigned_abs() <= MAX_COORDINATE)
+    };
+    if let Some(index) = selected
+        && !(in_bounds(points[usize::from(index)].x, dx)
+            && in_bounds(points[usize::from(index)].y, dy))
     {
         return Err(InteractiveError::InvalidGeometry);
     }
@@ -748,5 +768,45 @@ mod tests {
         };
         let frame = project(&request, context()).unwrap();
         assert_eq!(frame.intent, Some(InteractiveIntent::RequestPause));
+    }
+
+    #[test]
+    fn extreme_card_pointer_and_drag_values_are_rejected_not_overflowed() {
+        let liquid = |card_x: i32, pointer_x: i32| InteractivePortRequest::LiquidUi {
+            cards: vec![CardGeometry {
+                x: card_x,
+                y: 0,
+                width: 2,
+                height: 2,
+            }],
+            softness_per_mille: 500,
+            pointer_x,
+            pointer_y: 0,
+        };
+        let drag = |dx: i32| InteractivePortRequest::VectorEditor {
+            points: vec![
+                ControlPoint { x: 16_384, y: 0 },
+                ControlPoint { x: 0, y: 0 },
+            ],
+            selected: Some(0),
+            drag_dx: dx,
+            drag_dy: 0,
+        };
+
+        for request in [
+            liquid(i32::MAX, 0),
+            liquid(i32::MIN, 0),
+            liquid(0, i32::MIN),
+            drag(i32::MAX),
+            drag(1),
+        ] {
+            assert_eq!(
+                project(&request, context()),
+                Err(InteractiveError::InvalidGeometry),
+                "{request:?}"
+            );
+        }
+        assert!(project(&liquid(16_384, -16_384), context()).is_ok());
+        assert!(project(&drag(-16_384), context()).is_ok());
     }
 }

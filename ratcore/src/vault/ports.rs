@@ -507,10 +507,12 @@ fn pixel_brushes(
     {
         return Err(RasterError::InvalidBounds);
     }
-    if path
-        .iter()
-        .any(|point| point.progress_per_mille > 1_000 || point.speed_per_mille > 1_000)
-    {
+    if path.iter().any(|point| {
+        point.progress_per_mille > 1_000
+            || point.speed_per_mille > 1_000
+            || point.x.unsigned_abs() > MAX_COORDINATE as u32
+            || point.y.unsigned_abs() > MAX_COORDINATE as u32
+    }) {
         return Err(RasterError::InvalidBounds);
     }
     let mut out = frame(RasterEffect::PixelBrushes, progress);
@@ -1101,8 +1103,9 @@ fn minecraft_fire(
             } else {
                 1_000
             };
-            let cooling =
-                (u16::from(((u64::from(elapsed) + seed + i as u64) % 7) as u8) * 20).min(120);
+            // The seed is arbitrary entropy, so mix it with wrapping arithmetic.
+            let mixed = u64::from(elapsed).wrapping_add(seed).wrapping_add(i as u64);
+            let cooling = (u16::from((mixed % 7) as u8) * 20).min(120);
             let value = below
                 .saturating_sub(cooling)
                 .max(values[i].saturating_sub(20));
@@ -1462,5 +1465,44 @@ mod tests {
             threshold_per_mille: 0,
         };
         assert_eq!(project(&request, config()), Err(RasterError::InvalidBounds));
+    }
+
+    #[test]
+    fn brush_paths_with_extreme_coordinates_are_rejected_not_overflowed() {
+        let point = |x: i32, progress_per_mille: u16| BrushPathPoint {
+            x,
+            y: 0,
+            progress_per_mille,
+            speed_per_mille: 0,
+        };
+        let request = RasterPortRequest::PixelBrushes {
+            path: vec![point(-1, 0), point(i32::MAX, 1_000)],
+            brush: BrushSpec {
+                size: 4,
+                spacing_per_mille: 500,
+                jitter_per_mille: 0,
+                scatter_per_mille: 0,
+                speed_size_per_mille: 0,
+                follow_per_mille: 0,
+                hue_drift: 0,
+            },
+            progress_per_mille: 1_000,
+            seed: 7,
+        };
+
+        assert_eq!(project(&request, config()), Err(RasterError::InvalidBounds));
+    }
+
+    #[test]
+    fn fire_accepts_any_seed_without_overflowing() {
+        let request = RasterPortRequest::MinecraftFire {
+            width: 16,
+            height: 16,
+            values: vec![500; 256],
+            elapsed_millis: 20,
+            seed: u64::MAX,
+        };
+
+        assert!(project(&request, config()).is_ok());
     }
 }
