@@ -65,6 +65,8 @@ fn build_submenus<A>(
             items: menu_items_from_contributions(items),
         });
     }
+    // `submenu_items` is a `HashMap`: sort so the order does not change between builds.
+    submenus.sort_by(|left, right| left.label.cmp(&right.label));
     submenus
 }
 

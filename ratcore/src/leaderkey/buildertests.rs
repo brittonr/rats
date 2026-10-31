@@ -172,3 +172,32 @@ fn empty_build() {
     assert!(conflicts.is_empty());
     assert!(menu.root_def().items.is_empty());
 }
+
+#[test]
+fn submenus_are_ordered_by_label_on_every_build() {
+    let c = TestContributor {
+        items: ["f", "b", "d", "a", "e", "c"]
+            .into_iter()
+            .map(|name| {
+                contrib_in(ContributionSpec {
+                    key: 'x',
+                    label: name,
+                    action: LeaderAction::Action(Act::Save),
+                    placement: MenuPlacement::Submenu(name.into()),
+                    priority: PRIORITY_BUILTIN,
+                    source: "test",
+                })
+            })
+            .collect(),
+    };
+
+    for _ in 0..8 {
+        let (menu, _) = build(&[&c], &empty_hidden());
+        let labels: Vec<_> = menu
+            .submenu_defs()
+            .iter()
+            .map(|submenu| submenu.label.as_str())
+            .collect();
+        assert_eq!(labels, ["a", "b", "c", "d", "e", "f"]);
+    }
+}
