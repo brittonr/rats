@@ -28,6 +28,18 @@ fn focus_left_right() {
 }
 
 #[test]
+fn focus_move_without_focus_picks_the_first_window_even_when_column_zero_is_empty() {
+    let mut strip = zero_gap_strip();
+    // Inserting past the end leaves column 0 empty.
+    let window = insert_default_window(&mut strip, SECOND_COLUMN_INDEX, FIRST_STACK_INDEX);
+    assert_eq!(strip.focused(), None, "inserting does not focus");
+
+    rat_scrolltile::nav::focus_right(&mut strip, VIEWPORT_WIDTH_CELLS, VIEWPORT_HEIGHT_CELLS);
+
+    assert_eq!(strip.focused(), Some(window));
+}
+
+#[test]
 fn focus_up_down() {
     let mut strip = zero_gap_strip();
     let first_id = insert_proportional_window(&mut strip, FIRST_STACK_INDEX);

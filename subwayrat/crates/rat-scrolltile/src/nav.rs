@@ -8,12 +8,9 @@ use crate::types::{Axis, WindowId};
 /// `viewport_width` and `viewport_height` are needed to compute layout for affinity matching.
 pub fn focus_primary(strip: &mut Strip, forward: bool, viewport_width: u16, viewport_height: u16) {
     let Some(focus_id) = strip.focus else {
-        // No focus — try to focus the first window.
-        if let Some(col) = strip.columns.first() {
-            if let Some(w) = col.windows.first() {
-                strip.focus = Some(w.id);
-            }
-        }
+        // No focus — focus the first window. Column 0 may be empty (`insert_window` past the
+        // end creates empty columns), which `focus_first` skips.
+        focus_first(strip);
         return;
     };
 
