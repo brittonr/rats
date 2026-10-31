@@ -68,15 +68,26 @@ impl InlineRenderer {
 
     /// Check for terminal width changes and update if needed.
     pub fn update_width(&mut self) {
-        if let Ok((w, _)) = crossterm::terminal::size()
-            && w != self.width
-            && w > 0
-        {
-            self.width = w;
-            // Force full re-render by resetting previous buffer.
-            self.previous = Buffer::empty(Rect::new(0, 0, self.width, 0));
-            self.claimed_rows = 0;
+        if let Ok((w, _)) = crossterm::terminal::size() {
+            self.set_width(w);
         }
+    }
+
+    /// Set the terminal width, as `update_width` does after reading it. A change makes the
+    /// next frame a full redraw into a new region below the old output (which the terminal
+    /// re-wrapped); a zero width or an unchanged one is ignored.
+    pub fn set_width(&mut self, width: u16) {
+        if width == 0 || width == self.width {
+            return;
+        }
+        self.width = width;
+        // `render` turns `current` into the next frame's `previous`, so that is the buffer
+        // to forget: resetting `previous` alone was overwritten by the old `current` and
+        // the "full redraw" compared against the old frame, repainting only new columns.
+        let empty = Buffer::empty(Rect::new(0, 0, width, 0));
+        self.current = empty.clone();
+        self.previous = empty;
+        self.claimed_rows = 0;
     }
 
     /// Measure total content height.

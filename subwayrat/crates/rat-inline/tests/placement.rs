@@ -206,3 +206,21 @@ fn shrinking_content_erases_the_rows_it_no_longer_uses() {
     );
     assert_eq!((screen.row, screen.col), (12, 0));
 }
+
+#[test]
+fn a_width_change_redraws_the_whole_frame() {
+    let mut screen = Screen::new(50, 30, 5);
+    let mut renderer = InlineRenderer::new(40);
+    renderer.rebuild(InlineView::new().text("Hello"));
+    screen.feed(&renderer.render());
+    assert_eq!(screen.line(5), "Hello");
+
+    // The terminal was resized wider: the next frame is a full redraw in a new region below
+    // the old output (the terminal re-wrapped that), not a diff against the 40-column frame.
+    renderer.set_width(50);
+    renderer.rebuild(InlineView::new().text("Hello"));
+    screen.feed(&renderer.render());
+
+    assert_eq!(screen.line(6), "Hello");
+    assert_eq!((screen.row, screen.col), (7, 0));
+}
