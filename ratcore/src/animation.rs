@@ -1018,10 +1018,14 @@ fn reduce_player_pause(player: &AnimationPlayer, time: AnimationTime) -> Animati
             let mut paused = outcome.player;
             paused.phase = AnimationPlayerPhase::Paused;
             paused.paused_at = Some(time);
+            // Iterations crossed before the pause are reported now: `completed_iterations`
+            // has already advanced, so they would never be emitted later.
+            let mut events = outcome.events;
+            events.push(AnimationLifecycleEvent::Paused { time });
             AnimationPlayerOutcome {
                 player: paused,
                 samples: outcome.samples,
-                events: vec![AnimationLifecycleEvent::Paused { time }],
+                events,
                 diagnostics: outcome.diagnostics,
                 schedule_intent: AnimationScheduleIntent::NoWork,
             }
@@ -1058,7 +1062,9 @@ fn reduce_player_resume(player: &AnimationPlayer, time: AnimationTime) -> Animat
     next.paused_at = None;
     next.total_paused = AnimationDelay::from_millis(total_paused);
     next.phase = AnimationPlayerPhase::Running;
-    evaluate_player_at_time(next, time, vec![AnimationLifecycleEvent::Resumed { time }])
+    // A reduced-motion change made while paused only takes effect here.
+    let mut events = vec![AnimationLifecycleEvent::Resumed { time }];
+    apply_motion_or_evaluate(next, time, &mut events)
 }
 
 fn reduce_player_cancel(player: &AnimationPlayer, time: AnimationTime) -> AnimationPlayerOutcome {

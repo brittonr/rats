@@ -574,3 +574,85 @@ fn runtime_motion_preference_policies_are_deterministic() {
 fn assert_diagnostic(diagnostics: &[AnimationDiagnostic], code: AnimationDiagnosticCode) {
     assert!(diagnostics.iter().any(|diagnostic| diagnostic.code == code));
 }
+
+#[test]
+fn pause_reports_the_iterations_it_crossed() {
+    let playback = AnimationPlayback::repeat(3, AnimationDirection::Forward)
+        .expect("repeat count is positive");
+    let started = reduce_animation_player(
+        &AnimationPlayer::new(player_clip().with_playback(playback)),
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(0),
+            motion_preference: AnimationMotionPreference::FullMotion,
+        },
+    );
+
+    let paused = reduce_animation_player(
+        &started.player,
+        AnimationPlayerInput::Pause {
+            time: AnimationTime::from_millis(150),
+        },
+    );
+
+    assert_eq!(paused.player.completed_iterations(), 1);
+    assert_eq!(
+        paused.events,
+        vec![
+            AnimationLifecycleEvent::IterationCompleted { iteration: 1 },
+            AnimationLifecycleEvent::Paused {
+                time: AnimationTime::from_millis(150)
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_reduced_motion_change_made_while_paused_applies_when_the_player_resumes() {
+    for (policy, expected_family) in [
+        (AnimationReducedMotionPolicy::Snap, Some(SNAP_FAMILY)),
+        (AnimationReducedMotionPolicy::Noop, None),
+    ] {
+        let clip = player_clip().with_reduced_motion(policy);
+        let started = reduce_animation_player(
+            &AnimationPlayer::new(clip),
+            AnimationPlayerInput::Start {
+                time: AnimationTime::from_millis(0),
+                motion_preference: AnimationMotionPreference::FullMotion,
+            },
+        );
+        let paused = reduce_animation_player(
+            &started.player,
+            AnimationPlayerInput::Pause {
+                time: AnimationTime::from_millis(10),
+            },
+        );
+        let preferred = reduce_animation_player(
+            &paused.player,
+            AnimationPlayerInput::MotionPreferenceChanged {
+                time: AnimationTime::from_millis(20),
+                motion_preference: AnimationMotionPreference::ReducedMotion,
+            },
+        );
+
+        let resumed = reduce_animation_player(
+            &preferred.player,
+            AnimationPlayerInput::Resume {
+                time: AnimationTime::from_millis(30),
+            },
+        );
+
+        assert_eq!(
+            resumed.player.phase,
+            AnimationPlayerPhase::Completed,
+            "{policy:?}"
+        );
+        assert_eq!(
+            resumed
+                .samples
+                .first()
+                .map(|sample| sample.effect_family.as_str()),
+            expected_family,
+            "{policy:?}"
+        );
+    }
+}
