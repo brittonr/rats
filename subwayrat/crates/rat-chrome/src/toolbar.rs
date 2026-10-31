@@ -476,6 +476,15 @@ fn ensure_focus_visible(model: &mut ToolbarModel, available_primary_len: u16) {
     }
 
     model.scroll_offset = model.scroll_offset.min(model.items.len().saturating_sub(1));
+    // `items` is public: a focus left past the end after the items shrank
+    // moves to the last selectable item (or clears) instead of indexing out
+    // of range below.
+    if model
+        .focused
+        .is_some_and(|focused| focused >= model.items.len())
+    {
+        model.focused = model.items.iter().rposition(ToolbarItem::is_selectable);
+    }
     let Some(focused) = model.focused else {
         return;
     };
@@ -791,6 +800,22 @@ mod tests {
         assert_eq!(model.move_next(), Some(BOLD_INDEX));
         assert_eq!(model.move_prev(), Some(SAVE_INDEX));
         assert!(!model.set_focus(OUT_OF_RANGE_INDEX));
+    }
+
+    #[test]
+    fn render_clamps_a_stale_focus_after_items_shrink() {
+        let mut model = ToolbarModel::new(vec![
+            ToolbarItem::button("One"),
+            ToolbarItem::button("Two"),
+            ToolbarItem::button("Three"),
+        ]);
+        assert!(model.set_focus(2));
+        model.items.truncate(1);
+        model.toggle_states.truncate(1);
+
+        let (_buffer, _layout) = render_horizontal(&mut model, RENDER_WIDTH);
+
+        assert_eq!(model.focused, Some(0));
     }
 
     #[test]
