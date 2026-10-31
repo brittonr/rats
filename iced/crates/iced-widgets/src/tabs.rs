@@ -9,7 +9,7 @@
 //! execution never enter the shared state, and the adapter recomputes no shared
 //! meaning: reduction, projection, and semantics all come from Ratcore.
 
-use iced::widget::{button, row, text};
+use iced::widget::{Column, Row, button, text};
 use iced::{Element, Theme};
 use ratcore::action_registry::{LogicalKey, LogicalKeystroke};
 use ratcore::headless_components::{
@@ -102,7 +102,8 @@ impl IcedTabsAdapter {
         reduce_tabs(&mut self.state, TabsMessage::ReplaceCatalog(catalog))
     }
 
-    /// Builds the tab bar for the current projection.
+    /// Builds the tab bar for the current projection: a row for horizontal tabs and a column
+    /// for vertical ones, matching the arrow keys that traverse them.
     ///
     /// Hidden triggers are omitted and disabled triggers publish nothing. The
     /// panel content for the selected tab is caller-owned and not drawn here.
@@ -115,31 +116,33 @@ impl IcedTabsAdapter {
         Message: Clone + 'a,
     {
         let projection = self.projection();
-        let mut triggers = row![].spacing(theme.gap);
-        for trigger in projection
+        let triggers: Vec<Element<'a, Message>> = projection
             .tabs
             .iter()
             .filter(|trigger| !trigger.is_hidden())
-        {
-            let look = ControlLook::new(
-                theme,
-                ControlState {
-                    selected: trigger.is_selected(),
-                    focused: trigger.is_focused(),
-                    disabled: trigger.is_disabled(),
-                    ..ControlState::default()
-                },
-            );
-            let message = (!trigger.is_disabled())
-                .then(|| on_event(IcedTabsEvent::Activate(trigger.id.clone())));
-            triggers = triggers.push(
+            .map(|trigger| {
+                let look = ControlLook::new(
+                    theme,
+                    ControlState {
+                        selected: trigger.is_selected(),
+                        focused: trigger.is_focused(),
+                        disabled: trigger.is_disabled(),
+                        ..ControlState::default()
+                    },
+                );
+                let message = (!trigger.is_disabled())
+                    .then(|| on_event(IcedTabsEvent::Activate(trigger.id.clone())));
                 button(text(trigger.label.clone()))
                     .padding(theme.padding)
                     .on_press_maybe(message)
-                    .style(move |_: &Theme, status| look.style(status)),
-            );
+                    .style(move |_: &Theme, status| look.style(status))
+                    .into()
+            })
+            .collect();
+        match self.state.orientation() {
+            TabsOrientation::Horizontal => Row::with_children(triggers).spacing(theme.gap).into(),
+            TabsOrientation::Vertical => Column::with_children(triggers).spacing(theme.gap).into(),
         }
-        triggers.into()
     }
 }
 
@@ -205,6 +208,7 @@ mod tests {
         include_str!("../../../../docs/generated/headless/tabs-adapter-receipt.txt");
     const BAR_WIDTH: u32 = 480;
     const BAR_HEIGHT: u32 = 48;
+    const COLUMN_SURFACE: u32 = 240;
 
     fn stroke(key: LogicalKey) -> LogicalKeystroke {
         LogicalKeystroke::try_new(key, Vec::new()).expect("unmodified keystroke")
@@ -263,6 +267,58 @@ mod tests {
             }
         }
         seen
+    }
+
+    /// Presses the left button at each of `points` on a square surface big enough for a column
+    /// of tabs and returns the distinct ids the view publishes, in first-seen order.
+    fn reachable_at(adapter: &IcedTabsAdapter, points: impl Iterator<Item = Point>) -> Vec<TabId> {
+        let theme = theme();
+        let mut surface =
+            HeadlessSurface::new(COLUMN_SURFACE, COLUMN_SURFACE, Color::WHITE).unwrap();
+        let press = [
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ];
+        let mut seen: Vec<TabId> = Vec::new();
+        for point in points {
+            let cursor = mouse::Cursor::Available(point);
+            for message in surface.dispatch(adapter.view(&theme, |event| event), &press, cursor) {
+                let IcedTabsEvent::Activate(id) = message;
+                if !seen.contains(&id) {
+                    seen.push(id);
+                }
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn a_vertical_tab_list_is_laid_out_as_a_column() {
+        let vertical = IcedTabsAdapter::new(
+            catalog("", ""),
+            TabId::new("tab.overview"),
+            TabId::new("tab.overview"),
+            TabsOrientation::Vertical,
+            TabsActivationPolicy::Automatic,
+        )
+        .expect("vertical fixture");
+        let inset = theme().padding + 2.0;
+        let steps = || (0..COLUMN_SURFACE).step_by(4).map(|at| at as f32);
+
+        // ArrowDown moves focus to the next tab, so the next tab must be below, not to the right.
+        assert_eq!(
+            reachable_at(&vertical, steps().map(|y| Point::new(inset, y))),
+            [
+                TabId::new("tab.overview"),
+                TabId::new("tab.details"),
+                TabId::new("tab.history")
+            ]
+        );
+        assert_eq!(
+            reachable_at(&vertical, steps().map(|x| Point::new(x, inset))),
+            [TabId::new("tab.overview")],
+            "a column has one tab per row"
+        );
     }
 
     #[test]
