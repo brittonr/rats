@@ -213,8 +213,8 @@ impl FlexibleLayoutAdapter {
     ) -> Result<(), IntegrationError> {
         // Check if panel is floating
         if self.floating_panels.contains_key(panel_id) {
-            // Dock the floating panel
-            self.floating_panels.remove(panel_id);
+            // Dock the floating panel. It stays floating until the tree accepted it: a missing
+            // zone or a refused insertion must not leave it in neither place.
             let zone_id = self
                 .get_zone_id(target_zone)
                 .cloned()
@@ -226,6 +226,7 @@ impl FlexibleLayoutAdapter {
             } else {
                 self.tree.add_panel_to_zone(&zone_id, panel_id.clone())?;
             }
+            self.floating_panels.remove(panel_id);
             return Ok(());
         }
 
@@ -278,7 +279,9 @@ impl FlexibleLayoutAdapter {
             .cloned()
             .ok_or_else(|| IntegrationError::LegacyZoneNotFound(legacy_name.to_string()))?;
 
-        self.tree.add_panel_to_zone(&zone_id, panel_id)?;
+        self.tree.add_panel_to_zone(&zone_id, panel_id.clone())?;
+        // Adding a floating panel to a zone docks it: it is no longer floating.
+        self.floating_panels.remove(&panel_id);
         Ok(())
     }
 
