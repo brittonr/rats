@@ -128,11 +128,14 @@ pub fn compare_branches<N: TreeNode>(
     })
 }
 
-/// Truncate text to the first line and a max character count
+/// Truncate text to the first line and a max grapheme count, so clusters stay whole
 pub fn truncate_first_line(text: &str, max: usize) -> String {
+    use unicode_segmentation::UnicodeSegmentation as _;
+
     let first_line = text.lines().next().unwrap_or(text);
-    let preview: String = first_line.chars().take(max).collect();
-    if first_line.chars().count() > max {
+    let mut graphemes = first_line.graphemes(true);
+    let preview: String = graphemes.by_ref().take(max).collect();
+    if graphemes.next().is_some() {
         format!("{}…", preview)
     } else {
         preview
@@ -286,6 +289,19 @@ mod tests {
     #[test]
     fn truncate_first_line_multiline() {
         assert_eq!(truncate_first_line("first\nsecond\nthird", 20), "first");
+    }
+
+    #[test]
+    fn truncate_first_line_keeps_grapheme_clusters_whole() {
+        // Cutting by characters would keep the bare "e" of "é" and half of a flag.
+        assert_eq!(truncate_first_line("e\u{301}tude", 1), "e\u{301}…");
+        assert_eq!(truncate_first_line("🇯🇵🇺🇸", 1), "🇯🇵…");
+        assert_eq!(
+            truncate_first_line("👨\u{200d}👩\u{200d}👧 kids", 1),
+            "👨\u{200d}👩\u{200d}👧…"
+        );
+        // Complete clusters are returned without an ellipsis.
+        assert_eq!(truncate_first_line("🇯🇵", 1), "🇯🇵");
     }
 
     #[test]

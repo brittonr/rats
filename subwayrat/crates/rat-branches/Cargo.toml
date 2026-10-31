@@ -6,5 +6,6 @@ license.workspace = true
 description = "Generic tree branch utilities and comparison widgets for ratatui"
 
 [dependencies]
+unicode-segmentation = { workspace = true }
 rat-chrome = { path = "../rat-chrome" }
 ratatui.workspace = true
