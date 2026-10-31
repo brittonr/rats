@@ -56,7 +56,21 @@ pub(super) fn validate_input(
             );
         }
     }
-    None
+    // Modal blocking is measured along the supplied chain, so a chain that
+    // routes around an open modal would bypass the boundary snapshot
+    // acceptance guarantees (every active modal is on the focus chain).
+    snapshot
+        .contexts
+        .values()
+        .find(|context| context.active && context.modal.is_some() && !chain.contains(&context.id))
+        .map(|modal| {
+            super::super::model::RoutingDiagnostic::new(
+                super::super::model::RoutingDiagnosticCode::InvalidActiveChain,
+                "request.active_chain",
+                "active chain leaves out an open modal context",
+            )
+            .with_context(modal.id.clone())
+        })
 }
 
 pub(super) fn modal_blocks(

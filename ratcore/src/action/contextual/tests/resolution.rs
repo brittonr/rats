@@ -74,6 +74,28 @@ fn modal_boundary_blocks_outer_routes_and_explicit_escape_survives() {
 }
 
 #[test]
+fn an_explicit_chain_cannot_leave_out_the_open_modal() {
+    let mut modal_candidate = candidate(1);
+    modal_candidate.contexts.push(
+        ActionContext::child("context.modal", CONTEXT_EDITOR, ActionContextKind::Modal, 1)
+            .with_modal(ActionContextModalBoundary::blocking()),
+    );
+    modal_candidate.focused_context = ActionContextId::new("context.modal");
+    let snapshot = accept_action_snapshot(modal_candidate, &registry(), None, None)
+        .snapshot
+        .expect("modal candidate is valid");
+    let outer =
+        [CONTEXT_EDITOR, CONTEXT_PANE, CONTEXT_WORKSPACE, CONTEXT_APP].map(ActionContextId::new);
+
+    let probe = probe_action(&snapshot, &action_id(ACTION_FIND), Some(&outer));
+
+    assert_eq!(
+        diagnostic_code(&probe),
+        Some(RoutingDiagnosticCode::InvalidActiveChain)
+    );
+}
+
+#[test]
 fn disabled_owner_unhandled_action_and_invalid_chain_fail_closed() {
     let mut disabled_candidate = candidate(1);
     disabled_candidate.contexts[3] = disabled_candidate.contexts[3]
