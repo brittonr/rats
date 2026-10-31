@@ -180,6 +180,47 @@ fn empty_selection_emits_no_text_or_clipboard_request() {
 }
 
 #[test]
+fn selection_across_a_soft_wrap_point_with_no_text_is_empty() {
+    // "abcdef" wraps into "abc" + "def": the end of row 0 and the start of
+    // row 1 are the same text position, so nothing is selected between them.
+    let snapshot = snapshot(&["abcdef"], 3);
+    let selection = linear(
+        &snapshot,
+        point(&snapshot, 0, 3, BoundaryAffinity::Before),
+        point(&snapshot, 1, 0, BoundaryAffinity::Before),
+    );
+
+    assert_eq!(
+        extract_linear(&snapshot, &selection, CellClampPolicy::Reject),
+        Ok(None)
+    );
+}
+
+#[test]
+fn multi_row_rectangle_containing_no_whole_grapheme_is_empty() {
+    // "界" spans cells 0..2: a rectangle over cells 1..2 contains none of it.
+    let snapshot = snapshot(&["界", "界"], 10);
+    let mut rectangle = RectangularSelection::start(
+        &snapshot,
+        point(&snapshot, 0, 1, BoundaryAffinity::Before),
+        CellClampPolicy::Reject,
+    )
+    .unwrap();
+    rectangle
+        .update(
+            &snapshot,
+            point(&snapshot, 1, 2, BoundaryAffinity::After),
+            CellClampPolicy::Reject,
+        )
+        .unwrap();
+
+    assert_eq!(
+        extract_rectangular(&snapshot, &rectangle, CellClampPolicy::Reject),
+        Ok(None)
+    );
+}
+
+#[test]
 fn stale_and_invalid_updates_preserve_accepted_selection() {
     let snapshot = snapshot(&["value"], 20);
     let mut selection = LinearSelection::start(

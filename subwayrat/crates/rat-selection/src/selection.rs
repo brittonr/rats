@@ -254,6 +254,11 @@ pub fn extract_linear(
                 .ok_or(SelectionError::ExtractionCapacity)?;
         }
     }
+    // Distinct boundaries can still select nothing (the end of a soft-wrapped
+    // row and the start of the next are one text position).
+    if text.is_empty() {
+        return Ok(None);
+    }
     Ok(Some(extraction(
         snapshot,
         SelectionClass::Linear,
@@ -297,7 +302,8 @@ pub fn extract_rectangular(
             .checked_add(1)
             .ok_or(SelectionError::ExtractionCapacity)?;
     }
-    if text.is_empty() {
+    // Row separators alone are not selected text.
+    if grapheme_count == 0 {
         return Ok(None);
     }
     Ok(Some(extraction(
