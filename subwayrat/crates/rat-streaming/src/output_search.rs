@@ -187,7 +187,13 @@ impl OutputSearch {
                     byte_start,
                     byte_end,
                 });
-                search_start = byte_start + 1;
+                // Step over the first character of the match, not one byte, so
+                // the next slice starts on a character boundary.
+                let first_char_len = haystack[byte_start..]
+                    .chars()
+                    .next()
+                    .map_or(1, char::len_utf8);
+                search_start = byte_start + first_char_len;
                 if search_start >= haystack.len() {
                     break;
                 }
@@ -371,6 +377,26 @@ mod tests {
         let lines = vec!["ab cd ab ef ab".to_string()];
         search.update_matches(&lines);
         assert_eq!(search.matches.len(), 3);
+    }
+
+    fn match_spans(search: &OutputSearch) -> Vec<(usize, usize, usize)> {
+        search
+            .matches
+            .iter()
+            .map(|m| (m.row, m.byte_start, m.byte_end))
+            .collect()
+    }
+
+    #[test]
+    fn test_query_starting_with_multibyte_char_finds_every_match() {
+        let mut search = OutputSearch::new();
+        search.activate();
+        search.query = "é".to_string();
+
+        search.update_matches(&["café é".to_string()]);
+
+        // "café é": c=0 a=1 f=2 é=3..5 space=5 é=6..8
+        assert_eq!(match_spans(&search), vec![(0, 3, 5), (0, 6, 8)]);
     }
 
     #[test]
