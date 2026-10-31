@@ -1,6 +1,6 @@
 //! Bounded formula tokenizer.
 
-const UNKNOWN_SKIP_EXTRA_TOKENS: usize = 1;
+const EOF_EXTRA_TOKENS: usize = 1;
 const FIRST_INDEX: usize = 0;
 const SECOND_INDEX: usize = 1;
 
@@ -14,6 +14,9 @@ pub(super) enum Token {
     Comma,
     Colon,
     Function(String),
+    /// A character or word that is not formula syntax. It is kept as a token
+    /// so parsing fails instead of silently dropping it.
+    Invalid,
     Eof,
 }
 
@@ -31,7 +34,7 @@ impl Tokenizer {
     }
 
     pub(super) fn token_bound(&self) -> usize {
-        self.input.len().saturating_add(UNKNOWN_SKIP_EXTRA_TOKENS)
+        self.input.len().saturating_add(EOF_EXTRA_TOKENS)
     }
 
     fn peek(&self) -> Option<char> {
@@ -110,28 +113,30 @@ impl Tokenizer {
     }
 
     pub(super) fn next_token(&mut self) -> Token {
-        let skip_bound = self
-            .input
-            .len()
-            .saturating_sub(self.pos)
-            .saturating_add(UNKNOWN_SKIP_EXTRA_TOKENS);
-        for _ in FIRST_INDEX..skip_bound {
-            self.skip_whitespace();
-            let Some(ch) = self.peek() else {
-                return Token::Eof;
-            };
-            if let Some(token) = self.punctuation_or_operator(ch) {
-                return token;
-            }
-            if ch.is_ascii_digit() {
-                return Token::Number(self.read_number());
-            }
-            if ch.is_ascii_alphabetic() {
-                return self.identifier_token();
-            }
-            self.advance();
+        self.skip_whitespace();
+        let Some(ch) = self.peek() else {
+            return Token::Eof;
+        };
+        if let Some(token) = self.punctuation_or_operator(ch) {
+            return token;
         }
-        Token::Eof
+        if ch.is_ascii_digit() || self.starts_decimal_fraction(ch) {
+            return Token::Number(self.read_number());
+        }
+        if ch.is_ascii_alphabetic() {
+            return self.identifier_token();
+        }
+        self.advance();
+        Token::Invalid
+    }
+
+    /// A `.` that begins a number such as `.5`.
+    fn starts_decimal_fraction(&self, ch: char) -> bool {
+        ch == '.'
+            && self
+                .input
+                .get(self.pos.saturating_add(SECOND_INDEX))
+                .is_some_and(char::is_ascii_digit)
     }
 
     fn punctuation_or_operator(&mut self, ch: char) -> Option<Token> {
@@ -188,10 +193,10 @@ impl Tokenizer {
         } else if Self::is_cell_reference(&identifier) {
             match identifier.parse() {
                 Ok(addr) => Token::CellRef(addr),
-                Err(_) => Token::Eof,
+                Err(_) => Token::Invalid,
             }
         } else {
-            Token::Eof
+            Token::Invalid
         }
     }
 }

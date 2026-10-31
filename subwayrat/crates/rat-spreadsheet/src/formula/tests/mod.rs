@@ -134,6 +134,26 @@ fn test_ranges_near_the_cell_limit_evaluate_without_tripping_bounds() {
 }
 
 #[test]
+fn test_leading_decimal_point_is_part_of_the_number() {
+    let grid = MockGrid::new();
+
+    let result = evaluate(&parse(".5+1").unwrap(), &grid);
+
+    assert_eq!(result, crate::cell::CellValue::Number(1.5));
+}
+
+#[test]
+fn test_unknown_characters_and_identifiers_are_parse_errors() {
+    // Each of these used to parse by silently ignoring the unknown part.
+    for formula in ["1+2#", "1@+2", "A1 foo", "1 foo 2", "foo", "A1 B", "$A1"] {
+        assert!(
+            matches!(parse(formula), Err(crate::cell::CellError::ParseError)),
+            "{formula}"
+        );
+    }
+}
+
+#[test]
 fn test_if_function() {
     let grid = MockGrid::new();
 
