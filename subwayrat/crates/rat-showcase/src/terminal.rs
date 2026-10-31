@@ -41,7 +41,7 @@ fn run_loop(tui: &mut Tui, app: &mut crate::App) -> std::io::Result<()> {
     debug_assert!(!crate::application::FRAME_INTERVAL.is_zero());
     debug_assert!(!crate::tab_shell::TAB_REGISTRY.is_empty());
     let started_at = std::time::Instant::now();
-    let mut timing = LoopTiming::new(app.has_active_animation(), started_at);
+    let mut timing = LoopTiming::new(app.needs_ticks(), started_at);
     let mut registry = crate::application::WorkRegistry::default();
     let capacity = std::num::NonZeroUsize::new(DELIVERY_CAPACITY).expect("positive capacity");
     let mut deliveries = crate::application::DeliveryQueue::new(capacity);

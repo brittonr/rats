@@ -210,7 +210,7 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
             observed_at,
         } => {
             app.tick(elapsed, observed_at);
-            let timer = if app.has_active_animation() {
+            let timer = if app.needs_ticks() {
                 TimerSchedule::After(FRAME_INTERVAL)
             } else {
                 TimerSchedule::Cancel
@@ -230,7 +230,7 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
 }
 
 fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Instant) -> Transition {
-    let was_animation_active = app.has_active_animation();
+    let was_animation_active = app.needs_ticks();
     match input {
         Input::Key(key) => {
             app.handle_key(key.code, key.modifiers, &key.logical_stroke, observed_at)
@@ -247,7 +247,7 @@ fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Inst
         Input::Pointer(PointerInput::ScrollUp) => app.handle_scroll(false),
         Input::Pointer(PointerInput::ScrollDown) => app.handle_scroll(true),
     }
-    let is_animation_active = app.has_active_animation();
+    let is_animation_active = app.needs_ticks();
     let timer = match (was_animation_active, is_animation_active) {
         (false, true) => TimerSchedule::After(FRAME_INTERVAL),
         (true, false) => TimerSchedule::Cancel,

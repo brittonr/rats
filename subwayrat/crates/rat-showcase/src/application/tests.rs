@@ -168,6 +168,37 @@ fn notification_expiry_uses_supplied_time() {
 }
 
 #[test]
+fn a_pending_notification_keeps_the_timer_running_on_tabs_without_animation() {
+    let mut app = crate::App::new();
+    let created = app.notification_epoch;
+    update(
+        &mut app,
+        key_at(KeyCode::Char('n'), KeyModifiers::empty(), created),
+    );
+    assert_eq!(app.notifications.len(), 1);
+
+    // Toasts are drawn on every tab, so they must keep expiring after the animated tab is left.
+    let left = update(
+        &mut app,
+        key_at(KeyCode::Right, KeyModifiers::CONTROL, created),
+    );
+    assert!(!app.has_active_animation());
+    assert_eq!(app.notifications.len(), 1);
+    assert_ne!(left.invalidation.timer, TimerSchedule::Cancel);
+
+    // Once the toast has expired there is nothing left to tick for.
+    let expired = update(
+        &mut app,
+        Message::TimerElapsed {
+            elapsed: FRAME_INTERVAL,
+            observed_at: created + std::time::Duration::from_secs(4),
+        },
+    );
+    assert!(app.notifications.is_empty());
+    assert_eq!(expired.invalidation.timer, TimerSchedule::Cancel);
+}
+
+#[test]
 fn subscription_and_effect_outcomes_are_typed_and_do_not_mutate_app() {
     let mut app = crate::App::new();
     let initial_tick = app.tick;

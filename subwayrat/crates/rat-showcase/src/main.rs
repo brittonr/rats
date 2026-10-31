@@ -1274,6 +1274,12 @@ impl App {
             )
     }
 
+    /// Whether the frame timer must keep running: the Widgets tab animates, and a pending
+    /// toast (drawn on every tab) only expires in `tick`.
+    fn needs_ticks(&self) -> bool {
+        self.has_active_animation() || (self.running && !self.notifications.is_empty())
+    }
+
     fn focusable_count(&self) -> usize {
         tab_shell::focusable_count(self.tab_bar.active_index())
     }
