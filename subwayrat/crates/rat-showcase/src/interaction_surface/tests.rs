@@ -163,7 +163,8 @@ fn resize_replacement_advances_generation_and_updates_viewport() {
     assert_eq!(surface.viewport().width, 40);
     assert_eq!(surface.viewport().height, 12);
     assert_eq!(
-        surface.hit_map().regions[0].bounds.width, 40,
+        surface.hit_map().regions[0].bounds.width,
+        40,
         "old wide geometry survived the resize"
     );
 }
