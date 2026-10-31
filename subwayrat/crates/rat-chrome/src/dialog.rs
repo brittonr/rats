@@ -285,7 +285,8 @@ pub fn render_dialog_frame(
     }
 
     if model.dim {
-        fill_area(frame.buffer_mut(), viewport, style.dim);
+        // Restyle only: dimming must leave the content behind the dialog visible.
+        frame.buffer_mut().set_style(viewport, style.dim);
     }
 
     frame.render_widget(Clear, layout.outer);
@@ -478,6 +479,26 @@ mod tests {
         let buffer = render_to_buffer(&model, &style);
 
         assert_eq!(buffer[(DIM_CHECK_X, DIM_CHECK_Y)].bg, Color::Blue);
+    }
+
+    #[test]
+    fn dimming_keeps_the_content_behind_the_dialog() {
+        let model = sample_model().with_dim(true);
+        let style = DialogStyle::default().with_dim(Style::default().bg(Color::Blue));
+        let mut terminal =
+            Terminal::new(TestBackend::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT)).unwrap();
+
+        terminal
+            .draw(|frame| {
+                let viewport = frame.area();
+                frame.render_widget(ratatui::widgets::Paragraph::new("behind"), viewport);
+                render_dialog_frame(frame, viewport, &model, &style);
+            })
+            .unwrap();
+
+        let cell = &terminal.backend().buffer()[(VIEWPORT_X, VIEWPORT_Y)];
+        assert_eq!(cell.symbol(), "b");
+        assert_eq!(cell.bg, Color::Blue);
     }
 
     #[test]
