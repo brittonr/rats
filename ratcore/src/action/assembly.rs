@@ -76,8 +76,8 @@ fn duplicate_ids(actions: &[ActionDescriptor]) -> std::collections::BTreeSet<Act
     let mut seen = std::collections::BTreeSet::new();
     let mut duplicates = std::collections::BTreeSet::new();
     for action in actions {
-        let id = ActionId::new(action.id.as_str().trim());
-        if id.is_empty() {
+        let id = action.id.clone();
+        if id.as_str().trim().is_empty() {
             continue;
         }
         if !seen.insert(id.clone()) {
@@ -101,6 +101,15 @@ fn validate_descriptor(action: &ActionDescriptor) -> Vec<ActionRegistryIssue> {
             "action id must not be empty",
         ),
     );
+    let id = action.id.as_str();
+    if id.trim() != id && !id.trim().is_empty() {
+        issues.push(ActionRegistryIssue::field_issue(
+            ActionRegistryIssueCode::MalformedId,
+            action.id.clone(),
+            FIELD_ID,
+            "action id must not have leading or trailing whitespace",
+        ));
+    }
     push_if_empty(
         &mut issues,
         action.label.trim(),

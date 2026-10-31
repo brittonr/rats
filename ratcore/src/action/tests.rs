@@ -101,6 +101,31 @@ fn duplicate_ids_are_reported_and_omitted() {
 }
 
 #[test]
+fn ids_with_surrounding_whitespace_are_not_registered() {
+    let padded = |label: &str| ActionDescriptor::new(" file.save", label, source());
+    let build = build_registry(vec![padded("Save"), padded("Save Copy")]);
+    assert!(!build.is_valid());
+    assert!(
+        build
+            .issues
+            .iter()
+            .any(|issue| issue.code == ActionRegistryIssueCode::MalformedId)
+    );
+    assert!(build.snapshot.actions().is_empty(), "{:?}", build.snapshot);
+
+    let trailing = ActionDescriptor::new("file.save ", "Save Copy", source());
+    let build = build_registry(vec![save_action(), trailing]);
+    assert!(!build.is_valid());
+    let ids = build
+        .snapshot
+        .actions()
+        .iter()
+        .map(|action| action.id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, [SAVE_ID]);
+}
+
+#[test]
 fn malformed_descriptor_reports_field_diagnostics() {
     let malformed = ActionDescriptor::new("", "", ActionSource::new(""))
         .with_category("")

@@ -5,6 +5,8 @@ use super::ActionId;
 pub enum ActionRegistryIssueCode {
     /// An action ID is empty after trimming whitespace.
     EmptyId,
+    /// An action ID has leading or trailing whitespace, so it is not a stable identity.
+    MalformedId,
     /// An action label is empty after trimming whitespace.
     EmptyLabel,
     /// An action category is empty after trimming whitespace.
