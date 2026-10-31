@@ -442,12 +442,6 @@ impl ExtendedInputState {
         if self.seen_event_ids.contains(&event_id) {
             return ExtendedInputOutcome::Rejected(ExtendedInputDiagnostic::DuplicateEvent);
         }
-        if self.seen_event_ids.len() >= MAX_EVENT_IDS {
-            let Some(first) = self.seen_event_ids.first().copied() else {
-                return ExtendedInputOutcome::Rejected(ExtendedInputDiagnostic::DuplicateEvent);
-            };
-            self.seen_event_ids.remove(&first);
-        }
         let route = match input {
             ExtendedBrowserInput::Wheel { delta_rows } => {
                 if !delta_rows.is_finite() {
@@ -515,6 +509,13 @@ impl ExtendedInputState {
                 return ExtendedInputOutcome::Rejected(ExtendedInputDiagnostic::RepeatRejected);
             }
         };
+        // Only an accepted input may make room: a rejected one must leave the state
+        // (including the deduplication set) exactly as it was.
+        if self.seen_event_ids.len() >= MAX_EVENT_IDS
+            && let Some(first) = self.seen_event_ids.first().copied()
+        {
+            self.seen_event_ids.remove(&first);
+        }
         self.seen_event_ids.insert(event_id);
         self.route_count = self.route_count.saturating_add(1);
         self.last_route = Some(route);
@@ -859,5 +860,42 @@ mod tests {
         assert!(lifecycle.mounted);
         assert_eq!(lifecycle.cleanup_count, 1);
         assert_eq!(lifecycle.listener_count, 2);
+    }
+
+    #[test]
+    fn a_rejected_input_does_not_evict_a_deduplication_id() {
+        let mut state = ExtendedInputState::default();
+        for id in 1..=MAX_EVENT_IDS as u64 {
+            let wheel = ExtendedBrowserInput::Wheel { delta_rows: 1.0 };
+            assert!(matches!(
+                state.apply(id, BrowserInputSource::DomWheel, wheel),
+                ExtendedInputOutcome::Accepted { .. }
+            ));
+        }
+        let full = state.clone();
+
+        let rejected = state.apply(
+            MAX_EVENT_IDS as u64 + 1,
+            BrowserInputSource::DomKeyCapture,
+            ExtendedBrowserInput::RepeatKey,
+        );
+
+        assert_eq!(
+            rejected,
+            ExtendedInputOutcome::Rejected(ExtendedInputDiagnostic::RepeatRejected)
+        );
+        assert_eq!(
+            state, full,
+            "a rejected input must leave the state unchanged"
+        );
+        let replay = state.apply(
+            1,
+            BrowserInputSource::DomWheel,
+            ExtendedBrowserInput::Wheel { delta_rows: 1.0 },
+        );
+        assert_eq!(
+            replay,
+            ExtendedInputOutcome::Rejected(ExtendedInputDiagnostic::DuplicateEvent)
+        );
     }
 }
