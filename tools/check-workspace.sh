@@ -199,6 +199,13 @@ check_metadata() {
   echo "== metadata: root cargo metadata =="
   run_cargo metadata workspace "$ROOT/ratcore" "$ROOT" metadata --locked --no-deps --format-version 1
   emit_receipt metadata workspace "$command_text" pass "-"
+  # The per-project workspaces are what trunk and dx build from; they must load on their own.
+  echo "== metadata: legacy subwayrat workspace =="
+  run_cargo metadata workspace "$ROOT/ratcore" "$ROOT/subwayrat" metadata --locked --no-deps --format-version 1
+  emit_receipt metadata workspace "cargo metadata --locked --no-deps (subwayrat)" pass "-"
+  echo "== metadata: legacy meteorite workspace =="
+  run_cargo metadata workspace "$ROOT/ratcore" "$ROOT/meteorite" metadata --locked --no-deps --format-version 1
+  emit_receipt metadata workspace "cargo metadata --locked --no-deps (meteorite)" pass "-"
 }
 
 check_ratcore_format() {

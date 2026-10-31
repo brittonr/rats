@@ -1,6 +1,9 @@
 //! Markdown parser — converts markdown text into a block/inline AST.
 
 /// Block-level markdown element.
+///
+/// `Block::OrderedList` also carries the number of its first item (`start`), which the renderer
+/// puts on the list element.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Block {
     Heading { level: u8, inlines: Vec<Inline> },
@@ -8,7 +11,7 @@ pub enum Block {
     CodeBlock { language: Option<String>, code: String },
     Blockquote { blocks: Vec<Block> },
     UnorderedList { items: Vec<Vec<Inline>> },
-    OrderedList { items: Vec<Vec<Inline>> },
+    OrderedList { start: u32, items: Vec<Vec<Inline>> },
     HorizontalRule,
 }
 
@@ -67,13 +70,16 @@ fn parse_blocks(input: &str, quote_depth: usize) -> Vec<Block> {
         }
 
         // Fenced code block.
-        if let Some(fence_suffix) = trimmed.strip_prefix("```") {
-            let lang = fence_suffix.trim();
-            let language = if lang.is_empty() { None } else { Some(lang.to_string()) };
+        if let Some(fence) = fence_opening(trimmed) {
+            let language = if fence.info.is_empty() {
+                None
+            } else {
+                Some(fence.info.to_string())
+            };
             let mut code_lines = Vec::new();
             i += 1;
             while i < lines.len() {
-                if lines[i].trim().starts_with("```") {
+                if fence_closes(lines[i].trim(), fence.length) {
                     i += 1;
                     break;
                 }
@@ -132,17 +138,23 @@ fn parse_blocks(input: &str, quote_depth: usize) -> Vec<Block> {
 
         // Ordered list.
         if is_ordered_list_item(trimmed) {
-            let mut items = Vec::new();
-            while i < lines.len() {
-                let l = lines[i].trim();
-                if let Some(rest) = strip_ordered_prefix(l) {
-                    items.push(parse_inlines(rest));
-                    i += 1;
-                } else {
-                    break;
+            let (start, first_item) = strip_ordered_prefix(trimmed).expect("checked above");
+            let mut items = vec![parse_inlines(first_item)];
+            i += 1;
+            loop {
+                // Blank lines make a list loose; they do not end it while another item follows.
+                let mut next = i;
+                while next < lines.len() && lines[next].trim().is_empty() {
+                    next += 1;
                 }
+                let Some((_, rest)) = lines.get(next).and_then(|line| strip_ordered_prefix(line.trim())) else {
+                    i = next;
+                    break;
+                };
+                items.push(parse_inlines(rest));
+                i = next + 1;
             }
-            blocks.push(Block::OrderedList { items });
+            blocks.push(Block::OrderedList { start, items });
             continue;
         }
 
@@ -153,7 +165,7 @@ fn parse_blocks(input: &str, quote_depth: usize) -> Vec<Block> {
             let lt = l.trim();
             if lt.is_empty()
                 || try_heading(l).is_some()
-                || lt.starts_with("```")
+                || fence_opening(lt).is_some()
                 || lt.starts_with("> ")
                 || lt.starts_with("- ")
                 || lt.starts_with("* ")
@@ -199,15 +211,34 @@ fn is_horizontal_rule(s: &str) -> bool {
         && s.len() >= 3
 }
 
+/// An opening code fence: at least three backticks whose info string holds no backtick.
+struct Fence<'a> {
+    length: usize,
+    info: &'a str,
+}
+
+fn fence_opening(line: &str) -> Option<Fence<'_>> {
+    let length = line.bytes().take_while(|&byte| byte == b'`').count();
+    let info = line.get(length..)?.trim();
+    // A backtick fence's info string may not contain a backtick: such a line is a paragraph.
+    (length >= 3 && !info.contains('`')).then_some(Fence { length, info })
+}
+
+/// A closing fence is a run of at least as many backticks as the opener, and nothing else.
+fn fence_closes(line: &str, length: usize) -> bool {
+    line.len() >= length && line.bytes().all(|byte| byte == b'`')
+}
+
 fn is_ordered_list_item(s: &str) -> bool {
     strip_ordered_prefix(s).is_some()
 }
 
-fn strip_ordered_prefix(s: &str) -> Option<&str> {
+/// Splits `"3. text"` into its number and `"text"`; a marker is one to nine digits.
+fn strip_ordered_prefix(s: &str) -> Option<(u32, &str)> {
     let dot_pos = s.find(". ")?;
     let prefix = &s[..dot_pos];
     if prefix.chars().all(|c| c.is_ascii_digit()) && !prefix.is_empty() {
-        Some(&s[dot_pos + 2..])
+        Some((prefix.parse().ok()?, &s[dot_pos + 2..]))
     } else {
         None
     }
@@ -221,6 +252,16 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
     let mut buf = String::new();
 
     while i < chars.len() {
+        // A backslash escapes ASCII punctuation, so `\*` stays a literal asterisk.
+        if chars[i] == '\\'
+            && let Some(&escaped) = chars.get(i + 1)
+            && escaped.is_ascii_punctuation()
+        {
+            buf.push(escaped);
+            i += 2;
+            continue;
+        }
+
         // Image: ![alt](url)
         if chars[i] == '!'
             && i + 1 < chars.len()
@@ -258,7 +299,7 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
             && chars[i] == chars[i + 1]
             && chars[i] == chars[i + 2]
             && (chars[i] == '*' || chars[i] == '_')
-            && can_open_emphasis(&chars, i)
+            && can_open_emphasis(&chars, i, 3)
         {
             let marker = chars[i];
             if let Some((inner, end)) = try_delimited(&chars, i + 3, marker, 3) {
@@ -273,7 +314,7 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
         if i + 1 < chars.len()
             && chars[i] == chars[i + 1]
             && (chars[i] == '*' || chars[i] == '_')
-            && can_open_emphasis(&chars, i)
+            && can_open_emphasis(&chars, i, 2)
         {
             let marker = chars[i];
             if let Some((inner, end)) = try_delimited(&chars, i + 2, marker, 2) {
@@ -285,7 +326,7 @@ pub fn parse_inlines(input: &str) -> Vec<Inline> {
         }
 
         // Italic: *...* or _..._
-        if (chars[i] == '*' || chars[i] == '_') && can_open_emphasis(&chars, i) {
+        if (chars[i] == '*' || chars[i] == '_') && can_open_emphasis(&chars, i, 1) {
             let marker = chars[i];
             if let Some((inner, end)) = try_delimited(&chars, i + 1, marker, 1) {
                 flush_text(&mut buf, &mut result);
@@ -310,15 +351,23 @@ fn flush_text(buf: &mut String, result: &mut Vec<Inline>) {
     }
 }
 
-/// Underscore emphasis may only start at a word boundary (CommonMark: no intraword `_`), so
-/// identifiers such as `snake_case_name` stay plain text. `*` may start anywhere.
-fn can_open_emphasis(chars: &[char], index: usize) -> bool {
-    chars[index] != '_' || index == 0 || !chars[index - 1].is_alphanumeric()
+/// A delimiter opens emphasis only when text follows it: `2 * 3` keeps its asterisks. Underscore
+/// emphasis must also start at a word boundary, so `snake_case_name` stays plain text.
+fn can_open_emphasis(chars: &[char], index: usize, count: usize) -> bool {
+    let text_follows = chars.get(index + count).is_some_and(|next| !next.is_whitespace());
+    text_follows && (chars[index] != '_' || index == 0 || !chars[index - 1].is_alphanumeric())
 }
 
-/// Underscore emphasis may only end where the next character is not alphanumeric.
-fn can_close_emphasis(chars: &[char], after_delimiter: usize, marker: char) -> bool {
-    marker != '_' || !chars.get(after_delimiter).is_some_and(|next| next.is_alphanumeric())
+/// A delimiter closes emphasis only after text, only as a run of exactly `count` markers (so the
+/// inner `**` of `*a **b** c*` cannot close the outer `*`), and for `_` not before a word.
+fn can_close_emphasis(chars: &[char], index: usize, marker: char, count: usize) -> bool {
+    let text_precedes = index > 0 && !chars[index - 1].is_whitespace();
+    let run_length = chars[index..].iter().take_while(|character| **character == marker).count();
+    let starts_run = index == 0 || chars[index - 1] != marker;
+    text_precedes
+        && starts_run
+        && run_length == count
+        && (marker != '_' || !chars.get(index + count).is_some_and(|next| next.is_alphanumeric()))
 }
 
 /// Try to parse `count` repetitions of `marker` as a closing delimiter,
@@ -327,7 +376,7 @@ fn try_delimited(chars: &[char], start: usize, marker: char, count: usize) -> Op
     let mut j = start;
     while j + count <= chars.len() {
         let all_match = (0..count).all(|k| chars[j + k] == marker);
-        if all_match && can_close_emphasis(chars, j + count, marker) {
+        if all_match && can_close_emphasis(chars, j, marker, count) {
             let inner: String = chars[start..j].iter().collect();
             if !inner.is_empty() {
                 return Some((inner, j + count));
@@ -339,11 +388,23 @@ fn try_delimited(chars: &[char], start: usize, marker: char, count: usize) -> Op
 }
 
 fn try_backtick(chars: &[char], start: usize) -> Option<(String, usize)> {
-    let mut j = start + 1;
+    let length = chars[start..].iter().take_while(|character| **character == '`').count();
+    let mut j = start + length;
     while j < chars.len() {
         if chars[j] == '`' {
-            let code: String = chars[start + 1..j].iter().collect();
-            return Some((code, j + 1));
+            let run = chars[j..].iter().take_while(|character| **character == '`').count();
+            if run == length {
+                let code: String = chars[start + length..j].iter().collect();
+                // A single space on both sides only separates the content from the delimiters.
+                let code = code
+                    .strip_prefix(' ')
+                    .and_then(|inner| inner.strip_suffix(' '))
+                    .filter(|inner| !inner.is_empty())
+                    .map_or(code.clone(), str::to_string);
+                return Some((code, j + run));
+            }
+            j += run;
+            continue;
         }
         j += 1;
     }
@@ -408,6 +469,36 @@ mod tests {
     }
 
     #[test]
+    fn a_backtick_in_the_info_string_is_not_a_fence() {
+        // CommonMark: a backtick fence's info string may not contain a backtick, so this line
+        // starts a paragraph with a code span instead of swallowing the rest of the document.
+        let blocks = parse_markdown("```ls -la```\n\nThen check the output.");
+
+        assert_eq!(blocks.len(), 2, "{blocks:?}");
+        match &blocks[0] {
+            Block::Paragraph { inlines } => {
+                assert!(matches!(inlines.first(), Some(Inline::Code(code)) if code == "ls -la"));
+            }
+            other => panic!("expected a paragraph, got {other:?}"),
+        }
+        assert!(matches!(&blocks[1], Block::Paragraph { .. }), "{blocks:?}");
+    }
+
+    #[test]
+    fn a_longer_fence_holds_inner_fences() {
+        let blocks = parse_markdown("````md\n```rust\nfn main() {}\n```\n````");
+
+        assert_eq!(blocks.len(), 1, "{blocks:?}");
+        match &blocks[0] {
+            Block::CodeBlock { language, code } => {
+                assert_eq!(language.as_deref(), Some("md"));
+                assert_eq!(code, "```rust\nfn main() {}\n```");
+            }
+            other => panic!("expected a code block, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn bold_italic_inline() {
         let inlines = parse_inlines("hello **bold** and *italic*");
         assert_eq!(inlines.len(), 4);
@@ -424,6 +515,31 @@ mod tests {
         let inlines = parse_inlines("an _italic_ word and __bold__ too");
         assert!(matches!(&inlines[1], Inline::Italic(..)));
         assert!(matches!(&inlines[3], Inline::Bold(..)));
+    }
+
+    #[test]
+    fn a_delimiter_next_to_whitespace_is_literal() {
+        let text = "2 * 3 * 4";
+
+        assert_eq!(parse_inlines(text), vec![Inline::Text(text.to_string())]);
+        assert_eq!(parse_inlines("a _ b _ c"), vec![Inline::Text("a _ b _ c".to_string())]);
+    }
+
+    #[test]
+    fn bold_inside_italic_keeps_both() {
+        assert_eq!(
+            parse_inlines("*a **b** c*"),
+            vec![Inline::Italic(vec![
+                Inline::Text("a ".to_string()),
+                Inline::Bold(vec![Inline::Text("b".to_string())]),
+                Inline::Text(" c".to_string()),
+            ])]
+        );
+    }
+
+    #[test]
+    fn a_backslash_escapes_punctuation() {
+        assert_eq!(parse_inlines("\\*not emphasis\\*"), vec![Inline::Text("*not emphasis*".to_string())]);
     }
 
     #[test]
@@ -460,8 +576,37 @@ mod tests {
         let blocks = parse_markdown("1. first\n2. second");
         assert_eq!(blocks.len(), 1);
         match &blocks[0] {
-            Block::OrderedList { items } => assert_eq!(items.len(), 2),
+            Block::OrderedList { start, items } => {
+                assert_eq!(*start, 1);
+                assert_eq!(items.len(), 2);
+            }
             _ => panic!("expected ordered list"),
+        }
+    }
+
+    #[test]
+    fn an_ordered_list_keeps_its_first_number() {
+        let blocks = parse_markdown("3. third\n4. fourth");
+
+        match blocks.as_slice() {
+            [Block::OrderedList { start, items }] => {
+                assert_eq!(*start, 3);
+                assert_eq!(items.len(), 2);
+            }
+            other => panic!("expected one ordered list, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn blank_lines_between_items_do_not_restart_the_list() {
+        let blocks = parse_markdown("1. Install\n\n2. Configure\n\n3. Run");
+
+        match blocks.as_slice() {
+            [Block::OrderedList { start, items }] => {
+                assert_eq!(*start, 1);
+                assert_eq!(items.len(), 3, "{items:?}");
+            }
+            other => panic!("expected one ordered list, got {other:?}"),
         }
     }
 

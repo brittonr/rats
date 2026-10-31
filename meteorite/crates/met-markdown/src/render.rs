@@ -84,9 +84,9 @@ fn render_block(block: &Block) -> Element {
                 }
             }
         }
-        Block::OrderedList { items } => {
+        Block::OrderedList { start, items } => {
             rsx! {
-                ol { class: "met-md-ol",
+                ol { class: "met-md-ol", start: "{start}",
                     for item in items.iter() {
                         li {
                             for inline in item.iter() {
