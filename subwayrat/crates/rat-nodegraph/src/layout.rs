@@ -114,8 +114,10 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
 
     let max_rank = ranks.values().copied().max().unwrap_or(0);
     let mut rank_buckets: Vec<Vec<NodeId>> = vec![Vec::new(); max_rank + 1];
-    for (&id, &rank) in &ranks {
-        rank_buckets[rank].push(id);
+    // Fill in node-id order: hash-map order is random per call and would make
+    // the stable barycenter sort below (and so every position) vary per run.
+    for &id in &node_ids {
+        rank_buckets[ranks[&id]].push(id);
     }
 
     // Sort nodes within each rank by the average position of their predecessors.
@@ -174,6 +176,7 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
     let components = find_components(&node_ids, &successors, graph);
 
     for component in &components {
+        let members: HashSet<NodeId> = component.iter().copied().collect();
         // Get the max cross-axis span of this component.
         let mut max_cross: i32 = 0;
 
@@ -183,8 +186,11 @@ pub fn auto_layout(graph: &mut Graph, config: &LayoutConfig) {
             }
 
             let rank = ranks[&node_id];
+            // Index among this component's nodes of the rank, so a component
+            // is not pushed further away by nodes of other components.
             let order_in_rank = rank_buckets[rank]
                 .iter()
+                .filter(|id| members.contains(id))
                 .position(|&id| id == node_id)
                 .unwrap_or(0);
 
@@ -571,5 +577,20 @@ mod tests {
             g.node(c).unwrap().x,
         );
         assert!(xa < xb && xb < xc, "x positions A={xa} B={xb} C={xc}");
+    }
+
+    #[test]
+    fn isolated_nodes_stack_one_step_apart_in_node_order() {
+        let mut g = Graph::new();
+        let a = g.add_node("A", &[], &[]);
+        let b = g.add_node("B", &[], &[]);
+        let c = g.add_node("C", &[], &[]);
+
+        auto_layout(&mut g, &LayoutConfig::default());
+
+        // Each node is its own component: one node height plus the cross step
+        // (5 + 7 = 12 rows) after the previous one, in node-id order.
+        let rows: Vec<i32> = [a, b, c].iter().map(|&id| g.node(id).unwrap().y).collect();
+        assert_eq!(rows, vec![0, 12, 24]);
     }
 }
