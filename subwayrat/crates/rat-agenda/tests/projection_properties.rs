@@ -1,6 +1,6 @@
 use rat_agenda::types::Priority;
 use rat_agenda::{
-    Action, Agenda, AgendaBounds, AgendaItem, AgendaItemId, AgendaModel, AgendaState, Date,
+    Action, AgendaBounds, AgendaItem, AgendaItemId, AgendaModel, AgendaState, Date,
     FilterSpec, Time, ViewMode, WeekStart, handle_action,
 };
 use std::collections::BTreeSet;
