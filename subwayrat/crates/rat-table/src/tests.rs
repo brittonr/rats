@@ -206,6 +206,24 @@ fn with_min_cell_width_enforces_floor() {
 }
 
 #[test]
+fn min_cell_width_above_the_default_maximum_is_honoured() {
+    // The default maximum is 40: asking for a wider floor must not panic.
+    let table =
+        DataTable::new(vec!["H".to_string()], vec![vec!["X".to_string()]]).with_min_cell_width(50);
+
+    assert_eq!(table.column_widths, vec![50]);
+}
+
+#[test]
+fn max_cell_width_below_the_default_minimum_is_honoured() {
+    // The default minimum is 5: asking for a narrower cap must not panic.
+    let table =
+        DataTable::new(vec!["H".to_string()], vec![vec!["X".to_string()]]).with_max_cell_width(3);
+
+    assert_eq!(table.column_widths, vec![3]);
+}
+
+#[test]
 fn set_data_resets_state() {
     let mut table = DataTable::new(
         vec!["Old".to_string()],

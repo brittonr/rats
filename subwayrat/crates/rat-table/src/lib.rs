@@ -140,6 +140,9 @@ impl DataTable {
     /// Set the maximum cell width (builder pattern)
     pub fn with_max_cell_width(mut self, width: u16) -> Self {
         self.max_cell_width = width;
+        // The bound set last wins: lower the floor rather than let it exceed
+        // the cap, which `calculate_column_widths` cannot clamp into.
+        self.min_cell_width = self.min_cell_width.min(width);
         self.recalculate_widths();
         self
     }
@@ -147,6 +150,9 @@ impl DataTable {
     /// Set the minimum cell width (builder pattern)
     pub fn with_min_cell_width(mut self, width: u16) -> Self {
         self.min_cell_width = width;
+        // The bound set last wins: raise the cap rather than let it fall
+        // below the floor.
+        self.max_cell_width = self.max_cell_width.max(width);
         self.recalculate_widths();
         self
     }
