@@ -839,6 +839,10 @@ impl StatefulWidget for NodeGraphWidget {
     type State = NodeGraphState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+        // Nothing to draw, and the canvas viewport must keep a positive size.
+        if area.width == 0 || area.height == 0 {
+            return;
+        }
         state.renderer.area = area;
         state.renderer.viewport.resize(area.width, area.height);
         state.renderer.bounds_cache = all_node_bounds(&state.graph);
@@ -1492,6 +1496,25 @@ mod tests {
         assert_eq!(state.graph.edges(), edges_before);
         assert_eq!(state.renderer.area, area);
         assert!(!state.renderer.bounds_cache.is_empty());
+    }
+
+    #[test]
+    fn rendering_into_an_empty_area_draws_nothing_and_keeps_the_viewport() {
+        for area in [
+            Rect::new(0, 0, 80, 0),
+            Rect::new(0, 0, 0, 24),
+            Rect::new(0, 0, 0, 0),
+        ] {
+            let mut state = make_state();
+            let area_before = state.renderer.area;
+            let mut buffer = Buffer::empty(Rect::new(0, 0, 80, 24));
+            let blank = buffer.clone();
+
+            NodeGraphWidget::default().render(area, &mut buffer, &mut state);
+
+            assert_eq!(buffer, blank);
+            assert_eq!(state.renderer.area, area_before);
+        }
     }
 
     // r[verify nodegraph_interaction.adapter.scenario]
