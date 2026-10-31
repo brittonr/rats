@@ -6,17 +6,35 @@ use ratcore::leaderkey::LeaderMenu;
 use ratcore::leaderkey::MenuInput;
 
 /// Convert a Dioxus `Key` into a `MenuInput`.
-fn key_to_input(key: &Key) -> MenuInput {
+///
+/// A modifier key on its own is no input at all: the browser reports Shift
+/// before the character it modifies, and treating it as `Other` would dismiss
+/// the menu before a shifted item key (`S`, `?`) could arrive.
+fn key_to_input(key: &Key) -> Option<MenuInput> {
     match key {
-        Key::Escape => MenuInput::Escape,
+        Key::Shift
+        | Key::Control
+        | Key::Alt
+        | Key::AltGraph
+        | Key::Meta
+        | Key::Super
+        | Key::Hyper
+        | Key::CapsLock
+        | Key::Fn
+        | Key::FnLock
+        | Key::NumLock
+        | Key::ScrollLock
+        | Key::Symbol
+        | Key::SymbolLock => None,
+        Key::Escape => Some(MenuInput::Escape),
         Key::Character(s) => {
             let mut chars = s.chars();
             match (chars.next(), chars.next()) {
-                (Some(ch), None) => MenuInput::Char(ch),
-                _ => MenuInput::Other,
+                (Some(ch), None) => Some(MenuInput::Char(ch)),
+                _ => Some(MenuInput::Other),
             }
         }
-        _ => MenuInput::Other,
+        _ => Some(MenuInput::Other),
     }
 }
 
@@ -82,7 +100,9 @@ pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(props: LeaderKeyOverlayP
             onkeydown: move |evt: KeyboardEvent| {
                 evt.prevent_default();
                 evt.stop_propagation();
-                let input = key_to_input(&evt.key());
+                let Some(input) = key_to_input(&evt.key()) else {
+                    return;
+                };
                 let result = menu.write().handle_input(input);
 
                 if let Some(action) = result {
@@ -142,5 +162,25 @@ pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(props: LeaderKeyOverlayP
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bare_modifier_keys_are_not_menu_input() {
+        for key in [Key::Shift, Key::Control, Key::Alt, Key::Meta, Key::CapsLock] {
+            assert_eq!(key_to_input(&key), None, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn characters_escape_and_other_keys_map_to_menu_input() {
+        assert_eq!(key_to_input(&Key::Character("s".to_string())), Some(MenuInput::Char('s')));
+        assert_eq!(key_to_input(&Key::Character("S".to_string())), Some(MenuInput::Char('S')));
+        assert_eq!(key_to_input(&Key::Escape), Some(MenuInput::Escape));
+        assert_eq!(key_to_input(&Key::ArrowDown), Some(MenuInput::Other));
     }
 }
