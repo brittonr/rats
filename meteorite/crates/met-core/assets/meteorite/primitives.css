@@ -43,8 +43,10 @@
     overflow: hidden;
 }
 .met-progress-bar {
+    /* The primitive publishes its value as --progress-value; an indeterminate bar stays full. */
+    width: min(100%, var(--progress-value, 100%));
     height: 100%;
-    background: var(--met-primary);
+    background: var(--_c, var(--met-primary));
     border-radius: 4px;
     transition: width 0.3s;
 }
