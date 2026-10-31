@@ -171,6 +171,8 @@ pub struct IcedInputAdapter {
     modifiers: PointerModifiers,
     buttons: PointerButtonSet,
     captured_target: Option<PointerTargetId>,
+    /// A drag was cancelled (the pointer left the window) and its button has not been released.
+    gesture_cancelled: bool,
     /// Wheel travel below one unit that has not been emitted yet, with the unit it is in.
     wheel_remainder: WheelRemainder,
 }
@@ -194,6 +196,7 @@ impl IcedInputAdapter {
             modifiers: PointerModifiers::default(),
             buttons: PointerButtonSet::none(),
             captured_target: None,
+            gesture_cancelled: false,
             wheel_remainder: WheelRemainder::default(),
         }
     }
@@ -294,6 +297,9 @@ impl IcedInputAdapter {
                 if self.captured_target.is_some() {
                     self.captured_target = None;
                     self.buttons = PointerButtonSet::none();
+                    // The release that ends this gesture is not a click on whatever is under the
+                    // pointer: the gesture was cancelled before the button came up.
+                    self.gesture_cancelled = true;
                 }
                 Ok(output)
             }
@@ -311,11 +317,17 @@ impl IcedInputAdapter {
             }
             mouse::Event::ButtonPressed(button) => {
                 let button = normalize_button(button)?;
+                self.gesture_cancelled = false;
                 self.buttons = button_set_with(&self.buttons, &button, true);
                 self.pointer_at_cursor(button, PointerPhase::Down)
             }
             mouse::Event::ButtonReleased(button) => {
                 let button = normalize_button(button)?;
+                if self.gesture_cancelled {
+                    self.gesture_cancelled = false;
+                    self.buttons = button_set_with(&self.buttons, &button, false);
+                    return Ok(Vec::new());
+                }
                 let phase = if self.captured_target.is_some() {
                     PointerPhase::DragCommit
                 } else {
@@ -1144,5 +1156,65 @@ mod tests {
             .expect_err("unsupported event");
         assert_eq!(issue.code, IcedInputIssueCode::UnsupportedEvent);
         assert_eq!(adapter, accepted);
+    }
+
+    #[test]
+    fn the_release_that_ends_a_cancelled_drag_activates_nothing() {
+        let mut adapter = adapter();
+        let map = HitMap::new(vec![
+            HitRegion::new("a", PointerRect::new(0, 0, 50, 50), 1),
+            HitRegion::new("b", PointerRect::new(50, 0, 50, 50), 1),
+        ]);
+        let route = |adapter: &mut IcedInputAdapter, event: mouse::Event| {
+            let inputs = adapter
+                .normalize_event(Event::Mouse(event))
+                .expect("mouse event");
+            inputs
+                .iter()
+                .map(|input| match input {
+                    IcedNormalizedInput::Pointer(pointer) => {
+                        adapter.route_pointer(pointer, &map).outcome
+                    }
+                    other => panic!("unexpected input {other:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+
+        // Press inside a, then leave the window: the gesture is cancelled.
+        route(
+            &mut adapter,
+            mouse::Event::CursorMoved {
+                position: Point::new(10.0, 10.0),
+            },
+        );
+        route(
+            &mut adapter,
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+        );
+        assert_eq!(
+            adapter.captured_target().map(PointerTargetId::as_str),
+            Some("a")
+        );
+        route(&mut adapter, mouse::Event::CursorLeft);
+        route(&mut adapter, mouse::Event::CursorEntered);
+        route(
+            &mut adapter,
+            mouse::Event::CursorMoved {
+                position: Point::new(60.0, 10.0),
+            },
+        );
+
+        // The release ends the cancelled gesture; it must not activate b, which was never pressed.
+        let outcomes = route(
+            &mut adapter,
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        );
+
+        assert!(
+            outcomes
+                .iter()
+                .all(|outcome| !matches!(outcome, PointerRouteOutcome::Routed { .. })),
+            "a cancelled drag's release routed to a region: {outcomes:?}"
+        );
     }
 }
