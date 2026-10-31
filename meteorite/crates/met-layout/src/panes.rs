@@ -42,7 +42,8 @@ pub fn Split(props: SplitProps) -> Element {
 }
 
 fn split_percentages(ratio: UnitInterval) -> (u32, u32) {
-    let first = (ratio.get() * TOTAL_PERCENT_F64) as u32;
+    // Round: truncating turned 0.29 (28.999999999999996 after the multiply) into 28.
+    let first = (ratio.get() * TOTAL_PERCENT_F64).round() as u32;
     let second = TOTAL_PERCENT.saturating_sub(first);
     (first, second)
 }
@@ -62,6 +63,13 @@ mod tests {
         assert_eq!(split_percentages(quarter), (QUARTER_PERCENT, REMAINING_PERCENT));
         assert_eq!(split_percentages(UnitInterval::ZERO), (0, TOTAL_PERCENT));
         assert_eq!(split_percentages(UnitInterval::FULL), (TOTAL_PERCENT, 0));
+    }
+
+    #[test]
+    fn split_percentages_are_not_off_by_one_from_float_representation_error() {
+        // 0.29 * 100.0 and 0.57 * 100.0 are 28.999999999999996 and 56.99999999999999.
+        assert_eq!(split_percentages(UnitInterval::try_new(0.29).unwrap()), (29, 71));
+        assert_eq!(split_percentages(UnitInterval::try_new(0.57).unwrap()), (57, 43));
     }
 
     #[test]
