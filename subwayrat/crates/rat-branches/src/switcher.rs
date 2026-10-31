@@ -4,6 +4,7 @@
 //! branch switching or general node selection scenarios.
 
 use rat_chrome::overlay_frame;
+use rat_chrome::terminal_text::truncate_to_width_with_ellipsis;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
@@ -12,7 +13,6 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::text::Span;
 use ratatui::widgets::Paragraph;
-use ratatui::widgets::Wrap;
 
 use crate::chrome::{centered_overlay_model, clamped_axis, overlay_style};
 use crate::tree::{TreeNode, find_leaves, walk_to_root};
@@ -22,7 +22,9 @@ const SWITCHER_HEIGHT: u16 = 16;
 const MIN_SWITCHER_INNER_WIDTH: u16 = 4;
 const MIN_SWITCHER_INNER_HEIGHT: u16 = 2;
 const FILTER_HEIGHT: u16 = 1;
+/// Rows one entry occupies: the name line and the (truncated) preview line.
 const ENTRY_VISUAL_HEIGHT: usize = 2;
+const PREVIEW_INDENT: &str = "   ";
 
 /// An item for the switcher overlay
 #[derive(Debug, Clone)]
@@ -306,10 +308,13 @@ impl NodeSwitcher {
                 meta,
             ]));
 
-            // Preview line
+            // Preview line: one row, so an entry is always `ENTRY_VISUAL_HEIGHT` rows tall
+            // and the scroll position below can be computed exactly.
+            let preview_width = list_area.width.saturating_sub(PREVIEW_INDENT.len() as u16);
+            let preview = truncate_to_width_with_ellipsis(&item.preview, preview_width);
             lines.push(Line::from(vec![
-                Span::styled("   ", Style::default().bg(bg)),
-                Span::styled(&item.preview, Style::default().fg(Color::DarkGray).bg(bg)),
+                Span::styled(PREVIEW_INDENT, Style::default().bg(bg)),
+                Span::styled(preview, Style::default().fg(Color::DarkGray).bg(bg)),
             ]));
         }
 
@@ -320,21 +325,22 @@ impl NodeSwitcher {
             )));
         }
 
-        // Scroll to keep selected visible
+        // Keep the whole selected entry in view: once it no longer fits on the first page,
+        // centre it, but never scroll past its first row or leave its last row below the list.
         let visible_height = usize::from(list_area.height);
-        let selected_visual = self.model.selected.saturating_mul(ENTRY_VISUAL_HEIGHT);
-        let scroll = if selected_visual >= visible_height {
-            (selected_visual - visible_height / 2) as u16
+        let selected_top = self.model.selected.saturating_mul(ENTRY_VISUAL_HEIGHT);
+        let selected_bottom = selected_top.saturating_add(ENTRY_VISUAL_HEIGHT);
+        let scroll = if selected_bottom > visible_height {
+            selected_top
+                .saturating_sub(visible_height / 2)
+                .max(selected_bottom - visible_height)
+                .min(selected_top)
         } else {
             0
         };
+        let scroll = u16::try_from(scroll).unwrap_or(u16::MAX);
 
-        frame.render_widget(
-            Paragraph::new(lines)
-                .scroll((scroll, 0))
-                .wrap(Wrap { trim: false }),
-            list_area,
-        );
+        frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), list_area);
     }
 }
 
@@ -542,6 +548,61 @@ mod tests {
 
         assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
         assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    /// Every terminal row of `buffer` as text, newline separated.
+    fn buffer_text(buffer: &ratatui::buffer::Buffer) -> String {
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// A switcher over `leaf_count` leaves whose previews come from `preview`.
+    fn switcher_with_leaves(leaf_count: usize, preview: impl Fn(usize) -> String) -> NodeSwitcher {
+        let mut nodes = vec![TestNode::new(0, "root", None)];
+        nodes.extend((1..=leaf_count).map(|id| TestNode::new(id, &preview(id), Some(0))));
+        let mut switcher = NodeSwitcher::new();
+        switcher.open(&nodes, node_to_item);
+        switcher
+    }
+
+    fn assert_selected_entry_is_drawn(switcher: &NodeSwitcher) {
+        let id = switcher.selected_node_id().unwrap();
+        let text = buffer_text(&render_switcher(switcher, viewport()));
+        for expected in [format!("branch-{id}"), format!("preview-{id}")] {
+            assert!(
+                text.contains(&expected),
+                "{expected:?} is not drawn:\n{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_selected_entry_stays_fully_visible_while_moving_down() {
+        let mut switcher = switcher_with_leaves(8, |id| format!("preview-{id}"));
+
+        for _ in 0..7 {
+            assert_selected_entry_is_drawn(&switcher);
+            switcher.move_down();
+        }
+        assert_selected_entry_is_drawn(&switcher);
+    }
+
+    #[test]
+    fn long_previews_do_not_push_the_selected_entry_out_of_view() {
+        let mut switcher =
+            switcher_with_leaves(8, |id| format!("preview-{id} {}", "word ".repeat(24)));
+
+        for _ in 0..7 {
+            assert_selected_entry_is_drawn(&switcher);
+            switcher.move_down();
+        }
+        assert_selected_entry_is_drawn(&switcher);
     }
 
     fn open_switcher() -> NodeSwitcher {
