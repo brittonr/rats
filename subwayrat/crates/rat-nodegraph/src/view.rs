@@ -416,9 +416,9 @@ pub fn node_bounds(graph: &Graph, node_id: NodeId) -> Option<NodeBounds> {
 
     let width = label_width.max(port_row_width).max(10);
 
-    // Height: border top + label row + separator + max(input_ports, output_ports) + border bottom.
+    // Height: border top + label row + max(input_ports, output_ports) port rows + border bottom.
     let port_rows = node.input_ports.len().max(node.output_ports.len()) as u16;
-    let height = 3 + port_rows; // top border + label + separator + ports (bottom border shares last line)
+    let height = 3 + port_rows;
     let height = height.max(4); // minimum 4 rows
 
     Some(NodeBounds {
@@ -491,7 +491,8 @@ pub fn hit_test(state: &NodeGraphState, point: CanvasPoint) -> HitTarget {
         for (i, port) in node.input_ports.iter().enumerate() {
             let px = bounds.x.get();
             let py = bounds.y.get() + 2 + i as i32;
-            if canvas_x == px && canvas_y == py {
+            // The border cell and the drawn marker one cell inside it are both the port.
+            if (canvas_x == px || canvas_x == px + 1) && canvas_y == py {
                 return HitTarget::Port(port.id);
             }
         }
@@ -500,7 +501,7 @@ pub fn hit_test(state: &NodeGraphState, point: CanvasPoint) -> HitTarget {
         for (i, port) in node.output_ports.iter().enumerate() {
             let px = bounds.x.get() + bounds.width as i32 - 1;
             let py = bounds.y.get() + 2 + i as i32;
-            if canvas_x == px && canvas_y == py {
+            if (canvas_x == px || canvas_x == px - 1) && canvas_y == py {
                 return HitTarget::Port(port.id);
             }
         }
@@ -1051,12 +1052,10 @@ fn render_node(
                 } else {
                     ch = ' ';
                 }
-            } else if dy == 2 && dx > 0 && dx < w - 1 {
-                // Separator line.
-                ch = '─';
             } else {
-                // Port rows.
-                let port_row = (dy as usize).saturating_sub(3);
+                // Port rows start right below the label row, matching `node_bounds`,
+                // `port_canvas_position` and `hit_test` (port `i` is on row `2 + i`).
+                let port_row = (dy as usize).saturating_sub(2);
                 ch = render_port_cell(node, port_row, dx, w, context.widget, &mut style);
             }
 
@@ -1333,6 +1332,51 @@ mod tests {
         // Input port is on the left edge, row = y + 2.
         let hit = hit_test(&state, CanvasPoint::new(b.x, b.y.plus(2)));
         assert!(matches!(hit, HitTarget::Port(pid) if pid == input_port.id));
+    }
+
+    fn rendered_rows(state: &mut NodeGraphState) -> Vec<String> {
+        let area = Rect::new(0, 0, 80, 24);
+        let mut buffer = Buffer::empty(area);
+        NodeGraphWidget::default().render(area, &mut buffer, state);
+        (0..area.height)
+            .map(|y| {
+                (0..area.width)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect::<String>()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_port_is_drawn_on_the_row_where_it_is_hit() {
+        let mut state = make_state();
+        let rows = rendered_rows(&mut state);
+        for label in ["data", "result", "error", "input"] {
+            assert!(
+                rows.iter().any(|row| row.contains(label)),
+                "port `{label}` was never drawn:\n{}",
+                rows[..8].join("\n")
+            );
+        }
+
+        let ids = state.graph.node_ids();
+        let node = state.graph.node(ids[0]).unwrap().clone();
+        let bounds = node_bounds(&state.graph, ids[0]).unwrap();
+        for (index, port) in node.output_ports.iter().enumerate() {
+            let row = bounds.y.get() + 2 + index as i32;
+            assert!(
+                rows[row as usize].contains(&port.label),
+                "`{}` is not drawn on its hit row {row}:\n{}",
+                port.label,
+                rows[..8].join("\n")
+            );
+            // The visible marker, one cell inside the border, hits the same port.
+            let marker = CanvasPoint::new(
+                bounds.x.plus(bounds.width as i32 - 2),
+                bounds.y.plus(2 + index as i32),
+            );
+            assert_eq!(hit_test(&state, marker), HitTarget::Port(port.id));
+        }
     }
 
     #[test]
