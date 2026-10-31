@@ -142,6 +142,44 @@ fn invalid_targets_and_empty_maps_fail_closed() {
 }
 
 #[test]
+fn a_blocked_click_names_the_topmost_region_it_hit() {
+    let disabled_stack = HitMap::new(vec![
+        region("button", HIGH_Z)
+            .with_enabled(false)
+            .with_diagnostic("save disabled"),
+        region("toolbar", LOW_Z)
+            .with_enabled(false)
+            .with_diagnostic("toolbar disabled"),
+    ]);
+    let hidden_stack = HitMap::new(vec![
+        region("popup", HIGH_Z).with_visible(false),
+        region("window", LOW_Z).with_visible(false),
+    ]);
+
+    for (outcome, expected_code, expected_target) in [
+        (
+            route_pointer_event(&click_event(), &disabled_stack),
+            PointerDiagnosticCode::DisabledTarget,
+            "button",
+        ),
+        (
+            route_pointer_event(&click_event(), &hidden_stack),
+            PointerDiagnosticCode::HiddenTarget,
+            "popup",
+        ),
+    ] {
+        let PointerRouteOutcome::Diagnostic(diagnostic) = outcome else {
+            panic!("expected a diagnostic");
+        };
+        assert_eq!(diagnostic.code, expected_code);
+        assert_eq!(
+            diagnostic.target_id,
+            Some(PointerTargetId::new(expected_target))
+        );
+    }
+}
+
+#[test]
 fn route_action_classification_covers_mouse_intents() {
     let hit_map = HitMap::new(vec![region("target", HIGH_Z).with_action("target.action")]);
     let cases = [

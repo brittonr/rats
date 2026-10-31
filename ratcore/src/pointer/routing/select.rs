@@ -125,13 +125,15 @@ fn deferred_route_candidate<'a>(
     let mut deferred_disabled = None;
     let mut deferred_hidden = None;
     let mut deferred_pass_through = None;
+    // `candidates` is ordered top-first: keep the first region of each kind, the one the
+    // pointer actually hit first, rather than overwriting it with the ones below.
     for region in candidates {
         if !region.visible {
-            deferred_hidden = Some(*region);
+            deferred_hidden.get_or_insert(*region);
         } else if region.capture == super::area::HitCapturePolicy::PassThrough {
-            deferred_pass_through = Some(*region);
+            deferred_pass_through.get_or_insert(*region);
         } else if !region.enabled {
-            deferred_disabled = Some(*region);
+            deferred_disabled.get_or_insert(*region);
         }
     }
     deferred_disabled
