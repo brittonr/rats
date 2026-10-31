@@ -84,7 +84,14 @@ fn insert_state_attributes(
     insert_bool(attributes, "aria-required", node.state.is_required());
     insert_bool(attributes, "aria-invalid", node.state.is_invalid());
     if let Some(current) = node.state.current {
-        attributes.insert("aria-current".to_string(), format!("{current:?}").to_lowercase());
+        // `aria-current` takes true/false/page/step/location/date/time; there is no
+        // "item" token, so a plain current item is `true`.
+        let token = match current {
+            ratcore::focus::SemanticCurrent::Item => "true",
+            ratcore::focus::SemanticCurrent::Page => "page",
+            ratcore::focus::SemanticCurrent::Step => "step",
+        };
+        attributes.insert("aria-current".to_string(), token.to_string());
     }
 }
 

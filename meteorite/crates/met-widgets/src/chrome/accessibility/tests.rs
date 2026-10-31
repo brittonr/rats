@@ -41,3 +41,22 @@ fn invalid_snapshot_emits_no_partial_dom_nodes() {
     assert!(projection.nodes.is_empty());
     assert!(projection.issues.iter().any(|issue| issue.code == ratcore::focus::SemanticIssueCode::DuplicateNode));
 }
+
+#[test]
+fn current_item_projects_to_a_valid_aria_current_token() {
+    for (current, expected) in [
+        (ratcore::focus::SemanticCurrent::Item, "true"),
+        (ratcore::focus::SemanticCurrent::Page, "page"),
+        (ratcore::focus::SemanticCurrent::Step, "step"),
+    ] {
+        let mut snapshot = ratcore::focus::tree_semantic_fixture();
+        snapshot.nodes[0].state.current = Some(current);
+        let projection = super::project_dom_semantics(&snapshot);
+        assert!(projection.issues.is_empty(), "{:?}", projection.issues);
+        assert_eq!(
+            projection.nodes[0].attributes.get("aria-current").map(String::as_str),
+            Some(expected),
+            "{current:?}"
+        );
+    }
+}
