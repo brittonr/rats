@@ -25,6 +25,7 @@ const BREADCRUMB_SEPARATOR: &str = " › ";
 const SUBMENU_SUFFIX: &str = "…";
 const ROOT_HINT: &str = "esc close";
 const SUBMENU_HINT: &str = "esc back";
+const HINT_INDENT: &str = "  ";
 
 impl<A> LeaderMenu<A> {
     /// Render the leader menu overlay.
@@ -60,7 +61,7 @@ fn leader_overlay_model<A>(
     title: &str,
     current: &ratcore::leaderkey::LeaderMenuDef<A>,
 ) -> OverlayModel {
-    let content_width = leader_content_width(current);
+    let content_width = leader_content_width(current, title);
     let width = content_width
         .saturating_add(BORDER_COLUMNS)
         .min(area.width.saturating_sub(POPUP_MARGIN));
@@ -87,8 +88,10 @@ fn leader_overlay_style() -> OverlayStyle {
         .with_fill(Style::default())
 }
 
-fn leader_content_width<A>(current: &ratcore::leaderkey::LeaderMenuDef<A>) -> u16 {
-    current
+/// Inner width of the popup: wide enough for the widest item, the hint row (the hint depends
+/// on the menu depth, so the longer of the two counts) and the title drawn on the border.
+fn leader_content_width<A>(current: &ratcore::leaderkey::LeaderMenuDef<A>, title: &str) -> u16 {
+    let items_width = current
         .items
         .iter()
         .map(|item| {
@@ -102,8 +105,13 @@ fn leader_content_width<A>(current: &ratcore::leaderkey::LeaderMenuDef<A>) -> u1
                 .saturating_add(suffix)
         })
         .max()
-        .unwrap_or(MIN_LABEL_WIDTH)
+        .unwrap_or(MIN_LABEL_WIDTH);
+    let hint_chars = ROOT_HINT.chars().count().max(SUBMENU_HINT.chars().count());
+    let hint_width = usize_to_u16(HINT_INDENT.len().saturating_add(hint_chars));
+    items_width
+        .max(hint_width)
         .saturating_add(MENU_BODY_PADDING_COLUMNS)
+        .max(usize_to_u16(title.chars().count()))
 }
 
 fn leader_title(breadcrumb: &[String]) -> String {
@@ -143,7 +151,7 @@ fn leader_lines<A>(current: &ratcore::leaderkey::LeaderMenuDef<A>, depth: u64) -
     lines.push(Line::from(""));
     let hint = if depth > 0 { SUBMENU_HINT } else { ROOT_HINT };
     lines.push(Line::from(vec![
-        Span::raw("  "),
+        Span::raw(HINT_INDENT),
         Span::styled(hint, Style::default().fg(Color::DarkGray)),
     ]));
 
@@ -211,6 +219,49 @@ mod tests {
 
         assert_eq!(buffer.area.width, TINY_VIEWPORT_WIDTH);
         assert_eq!(buffer.area.height, TINY_VIEWPORT_HEIGHT);
+    }
+
+    #[test]
+    fn a_menu_with_short_labels_is_wide_enough_for_its_hint() {
+        let mut menu = menu_with_label("go");
+        menu.open();
+
+        let buffer = render_menu(&menu, viewport());
+
+        let text = (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("esc close"), "{text}");
+    }
+
+    #[test]
+    fn the_popup_is_at_least_as_wide_as_its_title() {
+        let mut menu = menu_with_label("go");
+        menu.open();
+        let current = menu.current().unwrap();
+        let title = " Space › A rather long submenu name ";
+
+        let width = leader_content_width(current, title);
+
+        assert!(usize::from(width) >= title.chars().count(), "{width}");
+    }
+
+    fn menu_with_label(label: &str) -> LeaderMenu<Action> {
+        let root = LeaderMenuDef {
+            label: "Leader".into(),
+            items: vec![LeaderMenuItem {
+                key: 'g',
+                label: label.into(),
+                action: LeaderAction::Action(Action::Save),
+            }],
+        };
+        let core = ratcore::leaderkey::LeaderMenu::test_from_parts(root, Vec::new());
+        LeaderMenu::from_core(core)
     }
 
     fn sample_menu() -> LeaderMenu<Action> {
