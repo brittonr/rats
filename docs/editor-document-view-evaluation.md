@@ -68,7 +68,9 @@ The terminal-local `rat-editor` uses UTF-8 byte cursor columns. `Editor::set_cur
 
 Backward-word deletion treats a multibyte whitespace character as one separator: deleting the word after it leaves the byte cursor immediately after that separator. `rat-outline::Action::DeleteWordBack` shares this editor behavior.
 
-`render_editor` measures its prompt indicator in terminal cells before placing the backend cursor; a UTF-8 glyph need not occupy `indicator.len()` cells. The public editor geometry methods likewise take indicator *cell width*, not byte length. This does not change the byte-based content cursor or Ratatui's word-wrapping policy.
+`render_editor` measures its prompt indicator in terminal cells before placing the backend cursor; a UTF-8 glyph need not occupy `indicator.len()` cells. The public editor geometry methods likewise take indicator *cell width*, not byte length. This does not change the byte-based content cursor.
+
+Row breaks come from one word-aware layout in `rat-editor`: `render_editor` paints exactly the rows it computes, and `visual_line_count`, `visual_cursor_position` and `click_to_cursor` read the same rows, so the cursor and mouse placement cannot drift from the painted text. A word that fits a row moves whole to the next row; a longer word wraps at the last cell; blanks that do not fit hang past the row's edge and paint nothing. A prompt as wide as the editor is clipped to leave one cell for text.
 
 ## Decorations and transactions
 

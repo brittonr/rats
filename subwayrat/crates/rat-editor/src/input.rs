@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use crate::Editor;
-use crate::layout::{CellPosition, byte_at_cell, line_layout};
+use crate::layout::{CONTINUATION_INDENT_CELLS, CellPosition, line_layout};
 
 impl Editor {
     pub fn insert_char(&mut self, c: char) {
@@ -174,15 +174,18 @@ impl Editor {
         let mut visual_row: usize = 0;
 
         for (line_idx, line) in self.lines.iter().enumerate() {
-            let prefix_len = if line_idx == 0 { indicator_len } else { 2 };
-            let wrapped_rows = line_layout(line, inner_width, prefix_len).rows;
+            let prefix_len = if line_idx == 0 {
+                indicator_len
+            } else {
+                CONTINUATION_INDENT_CELLS
+            };
+            let layout = line_layout(line, inner_width, prefix_len);
+            let wrapped_rows = layout.rows();
 
             if target_visual_row.saturating_sub(visual_row) < wrapped_rows {
                 self.cursor_line = line_idx;
-                self.cursor_col = byte_at_cell(
+                self.cursor_col = layout.byte_at(
                     line,
-                    inner_width,
-                    prefix_len,
                     CellPosition {
                         row: target_visual_row - visual_row,
                         col: target_col,
