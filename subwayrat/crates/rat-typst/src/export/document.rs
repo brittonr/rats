@@ -104,14 +104,14 @@ impl RowWriter<'_> {
             }
 
             let symbol = display_symbol(cell);
-            self.write_cell(cell, symbol.as_str());
             let rendered_width = symbol_width(symbol.as_str());
+            self.write_cell(cell, symbol.as_str(), rendered_width);
             debug_assert!(rendered_width >= MIN_VISIBLE_CELL_WIDTH);
             skip_cells = rendered_width.saturating_sub(MIN_VISIBLE_CELL_WIDTH);
         }
     }
 
-    fn write_cell(&mut self, cell: &ratatui::buffer::Cell, symbol: &str) {
+    fn write_cell(&mut self, cell: &ratatui::buffer::Cell, symbol: &str, cells_covered: usize) {
         let style = effective_cell_style(cell, self.options);
         let raw_symbol = escape_string(symbol);
         debug_assert!(!symbol.is_empty());
@@ -139,8 +139,18 @@ impl RowWriter<'_> {
             content = format!("#strike[{content}]");
         }
 
-        self.output
-            .push_str("#box(width: rat-cell-width, height: rat-cell-height");
+        // A wide symbol covers several cells and its box must be as wide, or
+        // every later glyph in the row shifts left by the extra cells.
+        if cells_covered > MIN_VISIBLE_CELL_WIDTH {
+            write!(
+                self.output,
+                "#box(width: rat-cell-width * {cells_covered}, height: rat-cell-height"
+            )
+            .ok();
+        } else {
+            self.output
+                .push_str("#box(width: rat-cell-width, height: rat-cell-height");
+        }
         if let Some(background) = style.bg {
             write!(
                 self.output,

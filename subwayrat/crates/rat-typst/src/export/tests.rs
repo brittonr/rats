@@ -5,6 +5,8 @@ const FIRST_ROW: u16 = 0;
 const SECOND_COLUMN: u16 = 1;
 const WIDE_BUFFER_WIDTH: u16 = 2;
 const WIDE_BUFFER_HEIGHT: u16 = 1;
+const WIDE_THEN_NARROW_WIDTH: u16 = 3;
+const WIDE_THEN_NARROW_COLUMN: u16 = 2;
 const INDEXED_BLUE_BACKGROUND: u8 = 17;
 const INVALID_DIMENSION: f32 = 0.0;
 const NON_FINITE_DIMENSION: f32 = f32::NAN;
@@ -111,6 +113,25 @@ fn skips_overwritten_cells_for_wide_symbols() {
         document
             .as_ref()
             .is_ok_and(|doc| !doc.contains("#raw(\"x\")"))
+    );
+}
+
+#[test]
+fn wide_symbols_take_the_width_of_the_cells_they_cover() {
+    let mut buffer = empty_test_buffer(ratatui::layout::Size::new(
+        WIDE_THEN_NARROW_WIDTH,
+        WIDE_BUFFER_HEIGHT,
+    ));
+    buffer[(FIRST_COLUMN, FIRST_ROW)].set_symbol("界");
+    buffer[(WIDE_THEN_NARROW_COLUMN, FIRST_ROW)].set_symbol("x");
+
+    let document = super::buffer_to_typst(&buffer, &super::Options::new()).expect("export");
+
+    // "界" covers two cells, so its box is two cell widths wide and "x" still
+    // starts in column 2.
+    assert!(
+        document.contains("#box(width: rat-cell-width * 2, height: rat-cell-height)"),
+        "{document}"
     );
 }
 
