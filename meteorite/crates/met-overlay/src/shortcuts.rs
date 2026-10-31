@@ -122,7 +122,17 @@ pub fn ShortcutsOverlay(props: ShortcutsOverlayProps) -> Element {
     rsx! {
         div {
             class: "{backdrop_class}",
-            onclick: move |_| props.on_close.call(()),
+            // Focusable so it receives the Escape the close hint advertises.
+            tabindex: "0",
+            autofocus: true,
+            onclick: move |_| close_overlay(props.visible, props.on_close),
+            onkeydown: move |event: KeyboardEvent| {
+                if is_close_key(&event.key()) {
+                    event.prevent_default();
+                    event.stop_propagation();
+                    close_overlay(props.visible, props.on_close);
+                }
+            },
             div {
                 class: "{props.classes.panel}",
                 "data-testid": props.testid.unwrap_or_default(),
@@ -134,7 +144,7 @@ pub fn ShortcutsOverlay(props: ShortcutsOverlayProps) -> Element {
                         span { class: "{props.classes.hint}", "{props.close_hint}" }
                         button {
                             class: "{props.classes.close}",
-                            onclick: move |_| props.on_close.call(()),
+                            onclick: move |_| close_overlay(props.visible, props.on_close),
                             {CLOSE_LABEL}
                         }
                     }
@@ -155,6 +165,20 @@ pub fn ShortcutsOverlay(props: ShortcutsOverlayProps) -> Element {
             }
         }
     }
+}
+
+/// Closes the overlay on the caller's behalf: hides it and tells the caller.
+///
+/// The component owns its close behaviour, so it hides itself rather than relying on the
+/// caller's `on_close` (which defaults to doing nothing) to flip `visible`.
+fn close_overlay(mut visible: Signal<bool>, on_close: EventHandler<()>) {
+    visible.set(false);
+    on_close.call(());
+}
+
+/// Whether a key press asks the overlay to close.
+fn is_close_key(key: &Key) -> bool {
+    matches!(key, Key::Escape)
 }
 
 const NAVIGATION_SHORTCUTS: &[(&str, &str)] = &[
@@ -239,6 +263,8 @@ fn join_classes(classes: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
 
     const EXTRA_CLASS: &str = "consumer-shortcuts";
@@ -267,5 +293,49 @@ mod tests {
         assert_eq!(sections[0].title, "Navigation");
         assert_eq!(sections[0].shortcuts.len(), NAVIGATION_SHORTCUT_COUNT);
         assert_eq!(sections[0].shortcuts[0].key, "Arrow Keys");
+    }
+
+    thread_local! {
+        static VISIBLE: RefCell<Option<Signal<bool>>> = const { RefCell::new(None) };
+        static CLOSE_CALLS: RefCell<u32> = const { RefCell::new(0) };
+    }
+
+    fn open_overlay() -> Element {
+        let visible = use_signal(|| true);
+        VISIBLE.with(|slot| *slot.borrow_mut() = Some(visible));
+        rsx! { ShortcutsOverlay { visible } }
+    }
+
+    #[test]
+    fn escape_closes_the_overlay_and_other_keys_do_not() {
+        assert!(is_close_key(&Key::Escape));
+        assert!(!is_close_key(&Key::Enter));
+        assert!(!is_close_key(&Key::Character("x".to_string())));
+    }
+
+    #[test]
+    fn the_overlay_listens_for_keys_so_the_advertised_escape_can_close_it() {
+        let mut dom = VirtualDom::new(open_overlay);
+
+        let mutations = dom.rebuild_to_vec();
+
+        assert!(format!("{:?}", mutations.edits).contains("keydown"), "{:?}", mutations.edits);
+    }
+
+    #[test]
+    fn closing_hides_the_overlay_itself_and_notifies_the_caller() {
+        CLOSE_CALLS.with(|calls| *calls.borrow_mut() = 0);
+        let mut dom = VirtualDom::new(open_overlay);
+        dom.rebuild_in_place();
+        let visible = VISIBLE.with(|slot| slot.borrow().expect("overlay mounted"));
+        assert!((visible)());
+
+        dom.in_scope(ScopeId::APP, || {
+            let on_close = EventHandler::new(|()| CLOSE_CALLS.with(|calls| *calls.borrow_mut() += 1));
+            close_overlay(visible, on_close);
+        });
+
+        assert!(!(visible)());
+        assert_eq!(CLOSE_CALLS.with(|calls| *calls.borrow()), 1);
     }
 }
