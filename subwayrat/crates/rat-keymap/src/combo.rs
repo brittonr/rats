@@ -36,17 +36,30 @@ pub fn try_chord(
 /// Parses a human-readable logical key such as `Ctrl+k`, `Alt+Enter`, or `e`.
 ///
 /// Modifier names are explicit policy. Unknown, duplicate, or empty parts are
-/// rejected rather than ignored.
+/// rejected rather than ignored. The `+` key itself is written `+` or `Ctrl++`
+/// (the labels [`format`] produces), so every formatted stroke parses back.
 #[must_use]
 pub fn parse_key_string(value: &str) -> Option<Chord> {
-    let parts = value.split('+').map(str::trim).collect::<Vec<_>>();
-    let (key_part, modifier_parts) = parts.split_last()?;
+    let trimmed = value.trim();
+    let (modifier_text, key_part) = if trimmed == "+" {
+        (None, "+")
+    } else if let Some(modifiers) = trimmed.strip_suffix("++") {
+        (Some(modifiers), "+")
+    } else if let Some((modifiers, key)) = trimmed.rsplit_once('+') {
+        (Some(modifiers), key)
+    } else {
+        (None, trimmed)
+    };
+    let modifier_parts: Vec<&str> = modifier_text
+        .map(|text| text.split('+').map(str::trim).collect())
+        .unwrap_or_default();
+    let key_part = key_part.trim();
     if key_part.is_empty() || modifier_parts.iter().any(|part| part.is_empty()) {
         return None;
     }
 
     let mut modifiers = Vec::with_capacity(modifier_parts.len());
-    for part in modifier_parts {
+    for part in &modifier_parts {
         let modifier = match part.to_ascii_lowercase().as_str() {
             "ctrl" | "control" => KeyModifier::Control,
             "alt" | "option" => KeyModifier::Alt,
@@ -185,6 +198,33 @@ mod tests {
         assert_eq!(bare.modifiers(), &[KeyModifier::Shift]);
         assert_eq!(format(&bare), "Shift+K");
         assert_ne!(bare, parse_key_string("k").expect("plain letter"));
+    }
+
+    #[test]
+    fn the_plus_key_round_trips_through_format_and_parse() {
+        let bare = LogicalKeystroke::try_new(LogicalKey::Character('+'), Vec::new())
+            .expect("plus is a valid key");
+        let zoom =
+            LogicalKeystroke::try_new(LogicalKey::Character('+'), vec![KeyModifier::Control])
+                .expect("Ctrl and plus are a valid stroke");
+        let combined = LogicalKeystroke::try_new(
+            LogicalKey::Character('+'),
+            vec![KeyModifier::Control, KeyModifier::Shift],
+        )
+        .expect("valid stroke");
+
+        for stroke in [bare, zoom, combined] {
+            let label = format(&stroke);
+            assert_eq!(parse_key_string(&label), Some(stroke), "label {label:?}");
+        }
+        assert_eq!(
+            format(&parse_key_string("Ctrl++").expect("Ctrl++")),
+            "Ctrl++"
+        );
+        // The separator still must not appear without a key, or with an empty modifier.
+        assert!(parse_key_string("Ctrl+").is_none());
+        assert!(parse_key_string("++").is_none());
+        assert!(parse_key_string("+k").is_none());
     }
 
     #[test]
