@@ -85,8 +85,21 @@ pub fn menu_input_from_stroke(stroke: &LogicalKeystroke) -> MenuInput {
     match (stroke.key(), stroke.modifiers()) {
         (LogicalKey::Escape, []) => MenuInput::Escape,
         (LogicalKey::Character(value), []) => MenuInput::Char(*value),
-        (LogicalKey::Character(value), [KeyModifier::Shift]) => MenuInput::Char(*value),
+        (LogicalKey::Character(value), [KeyModifier::Shift]) => {
+            MenuInput::Char(shifted_character(*value))
+        }
         _ => MenuInput::Other,
+    }
+}
+
+/// The character a Shift stroke types. Logical strokes keep the base letter
+/// (`s` + Shift), but menu items are keyed by the typed character (`S`).
+/// Characters whose uppercase is not a single character stay as they are.
+fn shifted_character(value: char) -> char {
+    let mut upper = value.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(shifted), None) => shifted,
+        _ => value,
     }
 }
 
@@ -191,5 +204,41 @@ mod tests {
 
         assert_eq!(menu_input_from_stroke(&control), MenuInput::Other);
         assert_eq!(menu_input_from_stroke(&arrow), MenuInput::Other);
+    }
+
+    #[test]
+    fn shifted_letter_strokes_select_uppercase_menu_keys() {
+        let root = LeaderMenuDef {
+            label: "Leader".into(),
+            items: vec![
+                LeaderMenuItem {
+                    key: 's',
+                    label: "save".into(),
+                    action: LeaderAction::Action(Act::Save),
+                },
+                LeaderMenuItem {
+                    key: 'S',
+                    label: "save all".into(),
+                    action: LeaderAction::Action(Act::Open),
+                },
+            ],
+        };
+        let mut menu = LeaderMenu::from_core(ratcore::leaderkey::LeaderMenu::test_from_parts(
+            root,
+            Vec::new(),
+        ));
+        menu.open();
+        // Adapters report Shift+S as the canonical stroke `s` + Shift.
+        let shifted = normalize_renderer_key_input(
+            &RendererKeyInput::new("S", vec!["Shift".to_string()]),
+            &RendererKeyCapabilities::subwayrat(),
+        )
+        .expect("shifted stroke");
+
+        assert_eq!(menu_input_from_stroke(&shifted), MenuInput::Char('S'));
+        assert_eq!(
+            menu.handle_stroke(&shifted),
+            Some(LeaderAction::Action(Act::Open))
+        );
     }
 }
