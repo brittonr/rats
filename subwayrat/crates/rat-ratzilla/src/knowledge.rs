@@ -198,7 +198,15 @@ impl KnowledgeWorkflowAdapter {
     /// Apply one logical action atomically.
     pub fn apply(&mut self, action: KnowledgeAction) -> KnowledgeTransition {
         let generation = action_generation(&action);
-        if generation != self.measurement_generation {
+        // A resize adopts a newer measurement generation, which may skip some (the fixture
+        // shares its generation with this model); every other action must name the current one.
+        let is_current = match &action {
+            KnowledgeAction::Resize {
+                next_generation, ..
+            } => *next_generation > self.measurement_generation,
+            _ => generation == self.measurement_generation,
+        };
+        if !is_current {
             return self.reject(KnowledgeDiagnostic::StaleGeneration);
         }
         if !self.interactions_enabled && !matches!(action, KnowledgeAction::Resize { .. }) {
@@ -235,7 +243,7 @@ impl KnowledgeWorkflowAdapter {
                 rows,
                 next_generation,
             } => {
-                if columns < MIN_COLUMNS || rows < MIN_ROWS || next_generation <= generation {
+                if columns < MIN_COLUMNS || rows < MIN_ROWS {
                     return self.reject(KnowledgeDiagnostic::NarrowGeometry);
                 }
                 self.columns = columns;

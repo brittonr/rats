@@ -481,6 +481,42 @@ fn typed_fixture_transitions_accept_and_reject_atomically() {
 }
 
 #[test]
+fn an_invalidation_that_skips_generations_keeps_the_knowledge_fixture_usable() {
+    let model = default_model();
+    let selected_widget = model
+        .widget_ids
+        .iter()
+        .position(|fixture_id| fixture_id == FIXTURE_KNOWLEDGE)
+        .expect("knowledge fixture is in the catalog");
+    let mut state = WebShowcaseState {
+        selected_widget,
+        ..WebShowcaseState::default()
+    };
+
+    let invalidated = apply_fixture_message(
+        &model,
+        &mut state,
+        FixtureMessage::Invalidate {
+            generation: 1,
+            next_generation: 3,
+        },
+    );
+    let activated = apply_fixture_message(
+        &model,
+        &mut state,
+        FixtureMessage::Activate { generation: 3 },
+    );
+
+    assert_eq!(invalidated, FixtureTransition::Accepted);
+    assert_eq!(
+        activated,
+        FixtureTransition::Accepted,
+        "{:?}",
+        state.last_diagnostic
+    );
+}
+
+#[test]
 fn each_catalog_fixture_renders_unique_real_component_content() {
     let model = default_model();
     let cases = [
