@@ -741,14 +741,23 @@ fn replace_menu(model: &MenuModel, catalog: MenuCatalog) -> MenuTransition {
     }
     let mut candidate = model.clone();
     candidate.catalog = catalog;
-    let submenu_ids: HashSet<_> = candidate
-        .catalog
-        .items
-        .iter()
-        .filter(|item| matches!(item.kind, MenuItemKind::Submenu))
-        .map(|item| item.id.clone())
-        .collect();
-    candidate.open_path.retain(|id| submenu_ids.contains(id));
+    // Keep the longest prefix of the open path that is still a chain of submenus
+    // leading from the root: an entry that survives as a submenu but moved elsewhere
+    // would make the path (and the focus restored by `leave_submenu`) point at items
+    // the projected level does not show.
+    let mut chain: Vec<MenuItemId> = Vec::new();
+    for id in &model.open_path {
+        let continues_chain = candidate.catalog.items.iter().any(|item| {
+            &item.id == id
+                && matches!(item.kind, MenuItemKind::Submenu)
+                && item.parent.as_ref() == chain.last()
+        });
+        if !continues_chain {
+            break;
+        }
+        chain.push(id.clone());
+    }
+    candidate.open_path = chain;
     if candidate.open {
         let focus_valid = candidate.focused.as_ref().is_some_and(|id| {
             level_items(&candidate)
@@ -1518,6 +1527,36 @@ mod tests {
         invalid.items[1].id = MenuItemId::new("open");
         let rejected = update_menu(&open, MenuMessage::Replace(invalid));
         assert_eq!(rejected.model, open);
+    }
+    #[test]
+    fn replacing_the_catalog_cuts_an_open_path_that_no_longer_leads_from_the_root() {
+        let open = update_menu(&menu(), MenuMessage::Open { trigger: None }).model;
+        let more = update_menu(&open, MenuMessage::Next).model;
+        let inside = update_menu(&more, MenuMessage::EnterSubmenu).model;
+        assert_eq!(inside.open_path(), &[MenuItemId::new("more")]);
+        // "more" moves into a new submenu "extra": it is still a submenu but no
+        // longer a child of the root level the open path started from.
+        let mut moved = menu_catalog(2);
+        moved.items.push(MenuItemDescriptor {
+            id: MenuItemId::new("extra"),
+            parent: None,
+            order: 4,
+            label: "Extra".into(),
+            kind: MenuItemKind::Submenu,
+            enabled: true,
+        });
+        moved.items[3].parent = Some(MenuItemId::new("extra"));
+        moved.items[3].order = 0;
+
+        let replaced = update_menu(&inside, MenuMessage::Replace(moved)).model;
+
+        assert_eq!(replaced.open_path(), &[] as &[MenuItemId]);
+        let projection = project_menu(&replaced);
+        let focused = replaced.focused().expect("a focusable item remains");
+        assert!(
+            projection.items.iter().any(|item| &item.id == focused),
+            "focus {focused:?} is not in the projected level"
+        );
     }
     #[test]
     fn missing_parent_cycle_order_and_depth_are_rejected() {
