@@ -21,7 +21,10 @@ pub struct SplitProps {
     pub ratio: UnitInterval,
     #[props(default)]
     pub class: String,
-    pub children: Element,
+    /// Content of the first pane.
+    pub first: Element,
+    /// Content of the second pane.
+    pub second: Element,
 }
 
 #[component]
@@ -34,9 +37,9 @@ pub fn Split(props: SplitProps) -> Element {
 
     rsx! {
         div { class: "met-split {dir} {props.class}",
-            div { class: "met-split-pane", style: "flex: {pct};" }
+            div { class: "met-split-pane", style: "flex: {pct};", {props.first} }
             div { class: "met-split-handle" }
-            div { class: "met-split-pane", style: "flex: {rest};" }
+            div { class: "met-split-pane", style: "flex: {rest};", {props.second} }
         }
     }
 }
@@ -56,6 +59,26 @@ mod tests {
 
     const QUARTER_PERCENT: u32 = 25;
     const REMAINING_PERCENT: u32 = 75;
+
+    fn harness() -> Element {
+        // Static text lives in the compiled template, not in the edits; dynamic text is edited in.
+        let (alpha, beta) = ("alpha", "beta");
+        rsx! {
+            Split {
+                first: rsx! { span { "{alpha}" } },
+                second: rsx! { span { "{beta}" } },
+            }
+        }
+    }
+
+    #[test]
+    fn split_renders_the_content_it_is_given() {
+        let mut dom = VirtualDom::new(harness);
+        let edits = format!("{:?}", dom.rebuild_to_vec().edits);
+
+        assert!(edits.contains("alpha"), "first pane content was dropped: {edits}");
+        assert!(edits.contains("beta"), "second pane content was dropped: {edits}");
+    }
 
     #[test]
     fn split_percentages_preserve_existing_rounding_and_total() {
