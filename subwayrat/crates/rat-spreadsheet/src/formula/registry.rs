@@ -54,7 +54,6 @@ fn sum_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     for arg in args {
         match arg {
             crate::cell::CellValue::Number(n) => sum += n,
-            crate::cell::CellValue::Empty => sum += f64::default(),
             _ => {}
         }
     }
@@ -70,10 +69,6 @@ fn average_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
                 sum += n;
                 count = count.saturating_add(1);
             }
-            crate::cell::CellValue::Empty => {
-                sum += f64::default();
-                count = count.saturating_add(1);
-            }
             _ => {}
         }
     }
@@ -82,7 +77,8 @@ fn average_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     if count > 0 {
         crate::cell::CellValue::Number(sum / f64_from_usize(count))
     } else {
-        crate::cell::CellValue::Number(f64::default())
+        // No numbers to average is the same division as 0/0, as spreadsheets report it.
+        crate::cell::CellValue::Error(crate::cell::CellError::DivByZero)
     }
 }
 
@@ -93,10 +89,6 @@ fn min_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
         match arg {
             crate::cell::CellValue::Number(n) => {
                 min = min.min(*n);
-                has_number = true;
-            }
-            crate::cell::CellValue::Empty => {
-                min = min.min(f64::default());
                 has_number = true;
             }
             _ => {}
@@ -118,10 +110,6 @@ fn max_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
         match arg {
             crate::cell::CellValue::Number(n) => {
                 max = max.max(*n);
-                has_number = true;
-            }
-            crate::cell::CellValue::Empty => {
-                max = max.max(f64::default());
                 has_number = true;
             }
             _ => {}

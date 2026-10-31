@@ -314,3 +314,39 @@ fn test_a_formula_with_more_tokens_than_the_bound_is_a_parse_error() {
     ));
     assert!(parse(&long_enough).is_ok());
 }
+
+#[test]
+fn blank_cells_are_ignored_by_min_max_and_average() {
+    let mut grid = MockGrid::new();
+    let at =
+        |column: u64, row: u64| crate::cell::CellAddr::from_zero_based_u64(column, row).unwrap();
+    grid.set(at(1, 0), crate::cell::CellValue::Number(13.0));
+    // B2 stays empty.
+    grid.set(at(1, 2), crate::cell::CellValue::Text("note".into()));
+    grid.set(at(1, 3), crate::cell::CellValue::Number(7.0));
+    grid.set(at(0, 0), crate::cell::CellValue::Number(-5.0));
+
+    // A blank is not a zero: MIN of {13, blank, text, 7} is 7 and MAX of {-5, blank} is -5.
+    assert_eq!(
+        evaluate(&parse("MIN(B1:B4)").unwrap(), &grid),
+        crate::cell::CellValue::Number(7.0)
+    );
+    assert_eq!(
+        evaluate(&parse("MAX(A1:A2)").unwrap(), &grid),
+        crate::cell::CellValue::Number(-5.0)
+    );
+    // AVERAGE divides by the numbers it has, not by the cells the range spans.
+    assert_eq!(
+        evaluate(&parse("AVG(B1:B4)").unwrap(), &grid),
+        crate::cell::CellValue::Number(10.0)
+    );
+    // Nothing to average is a division by zero, not a zero average.
+    assert_eq!(
+        evaluate(&parse("AVG(B2)").unwrap(), &grid),
+        crate::cell::CellValue::Error(crate::cell::CellError::DivByZero)
+    );
+    assert_eq!(
+        evaluate(&parse("AVG(B3)").unwrap(), &grid),
+        crate::cell::CellValue::Error(crate::cell::CellError::DivByZero)
+    );
+}
