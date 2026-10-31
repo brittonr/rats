@@ -420,7 +420,7 @@ fn validate_full_motion_schedule(
 ) -> Option<u64> {
     let mut schedule = Vec::new();
     let mut order = 0;
-    let Some(span) = derive_schedule(
+    let span = derive_schedule(
         &raw.root,
         0,
         AnimationMotionPreference::FullMotion,
@@ -428,7 +428,20 @@ fn validate_full_motion_schedule(
         node_indexes,
         &mut schedule,
         &mut order,
-    ) else {
+        raw.limits.samples,
+    );
+    // Check the bound first: shared subtrees (a node referenced by several parents) can
+    // expand to far more leaves than the plan has nodes, so derivation stops once the
+    // sample limit is passed and the conflict scan, which is quadratic, never runs.
+    if schedule.len() > raw.limits.samples {
+        diagnostics.push(AnimationCompositionDiagnostic::new(
+            AnimationCompositionDiagnosticCode::StructureLimit,
+            raw.plan_id.as_str(),
+            "animation plan leaf count exceeds the sample limit",
+        ));
+        return None;
+    }
+    let Some(span) = span else {
         diagnostics.push(AnimationCompositionDiagnostic::new(
             AnimationCompositionDiagnosticCode::DurationOverflow,
             raw.plan_id.as_str(),
@@ -436,13 +449,6 @@ fn validate_full_motion_schedule(
         ));
         return None;
     };
-    if schedule.len() > raw.limits.samples {
-        diagnostics.push(AnimationCompositionDiagnostic::new(
-            AnimationCompositionDiagnosticCode::StructureLimit,
-            raw.plan_id.as_str(),
-            "animation plan leaf count exceeds the sample limit",
-        ));
-    }
     validate_schedule_conflicts(&schedule, diagnostics);
     Some(span)
 }
@@ -501,6 +507,7 @@ fn derive_schedule(
     indexes: &BTreeMap<AnimationNodeId, usize>,
     schedule: &mut Vec<ScheduledClip>,
     order: &mut usize,
+    leaf_limit: usize,
 ) -> Option<u64> {
     let node = &nodes[indexes[node_id]];
     match node {
@@ -515,14 +522,18 @@ fn derive_schedule(
                 preference,
             });
             *order = order.checked_add(1)?;
+            if schedule.len() > leaf_limit {
+                return None;
+            }
             Some(span)
         }
         AnimationPlanNode::Sequence { children, .. } => {
             let mut cursor = start;
             let mut total = 0_u64;
             for child in children {
-                let span =
-                    derive_schedule(child, cursor, preference, nodes, indexes, schedule, order)?;
+                let span = derive_schedule(
+                    child, cursor, preference, nodes, indexes, schedule, order, leaf_limit,
+                )?;
                 cursor = cursor.checked_add(span)?;
                 total = total.checked_add(span)?;
             }
@@ -531,8 +542,9 @@ fn derive_schedule(
         AnimationPlanNode::Parallel { children, .. } => {
             let mut longest = 0_u64;
             for child in children {
-                let span =
-                    derive_schedule(child, start, preference, nodes, indexes, schedule, order)?;
+                let span = derive_schedule(
+                    child, start, preference, nodes, indexes, schedule, order, leaf_limit,
+                )?;
                 longest = longest.max(span);
             }
             Some(longest)
@@ -552,6 +564,7 @@ fn derive_schedule(
                     indexes,
                     schedule,
                     order,
+                    leaf_limit,
                 )?;
                 longest = longest.max(child_offset.checked_add(span)?);
             }
@@ -970,6 +983,7 @@ fn evaluate_group(
         &indexes,
         &mut schedule,
         &mut order,
+        player.plan.limits.samples,
     ) else {
         return invalid_group_outcome(
             &player,

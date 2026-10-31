@@ -450,3 +450,63 @@ fn assert_code(validation: &AnimationPlanValidation, code: AnimationCompositionD
             .any(|diagnostic| diagnostic.code == code)
     );
 }
+
+#[test]
+fn a_node_referenced_many_times_is_one_structure_limit_not_thousands_of_conflicts() {
+    let validation = validate_animation_plan(raw_plan(
+        "root",
+        vec![
+            AnimationPlanNode::Parallel {
+                id: node_id("root"),
+                children: vec![node_id("leaf"); 100],
+            },
+            AnimationPlanNode::Clip {
+                id: node_id("leaf"),
+                clip: clip("clip.leaf", "target.leaf", 50),
+            },
+        ],
+        AnimationPlanLimits::default(),
+    ));
+
+    assert_code(
+        &validation,
+        AnimationCompositionDiagnosticCode::StructureLimit,
+    );
+    assert!(
+        validation.diagnostics.len() <= 2,
+        "{} diagnostics for a two-node plan",
+        validation.diagnostics.len()
+    );
+}
+
+#[test]
+fn shared_subtrees_cannot_expand_exponentially_during_validation() {
+    // n0 -> [n1, n1], n1 -> [n2, n2], ... a chain of 24 doublings is 2^24 leaves.
+    let mut nodes = (0..24)
+        .map(|index| AnimationPlanNode::Sequence {
+            id: node_id(&format!("n{index}")),
+            children: vec![node_id(&format!("n{}", index + 1)); 2],
+        })
+        .collect::<Vec<_>>();
+    nodes.push(AnimationPlanNode::Clip {
+        id: node_id("n24"),
+        clip: clip("clip.leaf", "target.leaf", 10),
+    });
+    let plan = raw_plan(
+        "n0",
+        nodes,
+        AnimationPlanLimits {
+            depth: 32,
+            ..AnimationPlanLimits::default()
+        },
+    );
+
+    // Validation must stay proportional to the node count: expanding the shared
+    // subtrees would materialise 2^24 leaves and never return.
+    let validation = validate_animation_plan(plan);
+
+    assert_code(
+        &validation,
+        AnimationCompositionDiagnosticCode::StructureLimit,
+    );
+}
