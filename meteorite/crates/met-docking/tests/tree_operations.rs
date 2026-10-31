@@ -433,3 +433,24 @@ fn cache_consistency_after_operations() {
     assert!(zone2_panels.panels.contains(&panel("p2")));
     assert!(zone2_panels.panels.contains(&panel("p3")));
 }
+
+#[test]
+fn adding_a_panel_docked_elsewhere_moves_it_so_each_panel_has_one_zone() {
+    let mut tree = LayoutTree::new();
+    let root_id = tree.get_all_zone_ids()[0].clone();
+    let other = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
+    tree.add_panel_to_zone(&root_id, panel("p")).unwrap();
+    tree.add_panel_to_zone(&root_id, panel("q")).unwrap();
+
+    tree.add_panel_to_zone(&other, panel("p")).unwrap();
+    tree.add_panel_to_zone_at(&other, panel("q"), met_docking::DockInsertionIndex::new(0)).unwrap();
+
+    let panels_of = |zone: &NodeId| tree.find_zone(zone).unwrap().zone_content().unwrap().panels.clone();
+    assert_eq!(panels_of(&root_id), Vec::<PanelId>::new());
+    assert_eq!(panels_of(&other), vec![panel("q"), panel("p")]);
+    assert_eq!(tree.find_panel_zone(&panel("p")), Some(other.clone()));
+    let json = serde_json::to_string(&tree).expect("serializes");
+    serde_json::from_str::<LayoutTree>(&json).expect("each panel has one owning zone");
+}

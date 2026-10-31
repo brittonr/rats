@@ -179,6 +179,7 @@ impl LayoutTree {
 
     /// Add a panel to a zone
     pub fn add_panel_to_zone(&mut self, zone_id: &NodeId, panel_id: PanelId) -> Result<(), TreeError> {
+        self.leave_other_zone(zone_id, &panel_id)?;
         let zone = self.find_zone_mut(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         let content = zone.zone_content_mut().ok_or(TreeError::NotAZone)?;
@@ -198,6 +199,7 @@ impl LayoutTree {
         panel_id: PanelId,
         index: DockInsertionIndex,
     ) -> Result<(), TreeError> {
+        self.leave_other_zone(zone_id, &panel_id)?;
         let zone = self.find_zone_mut(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
         let content = zone.zone_content_mut().ok_or(TreeError::NotAZone)?;
@@ -205,6 +207,20 @@ impl LayoutTree {
         content.insert_panel_at(panel_id.clone(), index);
         self.panel_cache.insert(panel_id, zone_id.clone());
 
+        Ok(())
+    }
+
+    /// A panel has exactly one owning zone: docking it in `zone_id` takes it out of
+    /// any other zone it was in. The target is validated first, so an add that
+    /// fails removes nothing.
+    fn leave_other_zone(&mut self, zone_id: &NodeId, panel_id: &PanelId) -> Result<(), TreeError> {
+        let target = self.find_zone(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
+        if target.zone_content().is_none() {
+            return Err(TreeError::NotAZone);
+        }
+        if self.find_panel_zone(panel_id).is_some_and(|current| &current != zone_id) {
+            self.remove_panel(panel_id)?;
+        }
         Ok(())
     }
 
