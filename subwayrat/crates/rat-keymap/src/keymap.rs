@@ -81,7 +81,6 @@ where
         }
 
         for (mode, mode_overrides) in overrides {
-            let mode_map = keymap.modes.entry(mode.clone()).or_default();
             // Apply in key-string order: several spellings can name one stroke
             // ("Ctrl+k" and "control+k"), and hash-map order would make the
             // winner change from process to process.
@@ -92,7 +91,9 @@ where
                     crate::combo::parse_key_string(key_string),
                     parse_action(action_string),
                 ) {
-                    mode_map.insert(stroke, action);
+                    // A mode exists once it holds a binding: overrides that all fail to
+                    // parse must not leave an empty one behind.
+                    keymap.set(mode.clone(), stroke, action);
                 }
             }
         }

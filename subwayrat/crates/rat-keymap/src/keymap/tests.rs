@@ -97,6 +97,21 @@ fn builds_with_valid_overrides_and_rejects_malformed_entries() {
 }
 
 #[test]
+fn overrides_that_all_fail_to_parse_do_not_create_a_mode() {
+    let overrides = vec![(TestMode::Insert, {
+        let mut map = std::collections::HashMap::new();
+        map.insert("Hyper+x".to_string(), "quit".to_string());
+        map.insert("x".to_string(), "not-an-action".to_string());
+        map
+    })];
+
+    let keymap = super::Map::build(Vec::new(), &overrides, test_parse_action);
+
+    assert!(!keymap.has_mode(&TestMode::Insert));
+    assert_eq!(keymap.modes().count(), 0);
+}
+
+#[test]
 fn uppercase_override_binds_shift_letter_and_leaves_the_plain_key() {
     let mode_bindings = vec![(TestMode::Normal, {
         let mut map = std::collections::HashMap::new();
