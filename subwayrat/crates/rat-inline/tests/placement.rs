@@ -151,3 +151,22 @@ fn rows_land_under_the_starting_line_not_at_the_top_of_the_screen() {
     assert_eq!(screen.line(0), "history");
     assert_eq!((screen.row, screen.col), (15, 0));
 }
+
+#[test]
+fn a_wide_character_does_not_push_the_rest_of_its_row_to_the_right() {
+    let mut screen = Screen::new(4, 30, 5);
+    let mut renderer = InlineRenderer::new(4);
+    renderer.rebuild(InlineView::new().text("界a"));
+
+    screen.feed(&renderer.render());
+
+    // The blank cell the buffer keeps after a two-column character must not be written.
+    assert_eq!(screen.line(5), "界a");
+    assert_eq!(screen.line(6), "", "nothing wrapped onto the next row");
+
+    // A later change after the wide character still lands in its own column.
+    renderer.rebuild(InlineView::new().text("界b"));
+    screen.feed(&renderer.render());
+    assert_eq!(screen.line(5), "界b");
+    assert_eq!(screen.line(6), "");
+}

@@ -154,7 +154,8 @@ impl InlineRenderer {
         let mut next_col = 0u16; // column the cursor is at after the last write
 
         for row in 0..total_height {
-            for col in 0..self.width {
+            let mut col = 0u16;
+            while col < self.width {
                 let current_cell = self.current.cell(ratatui::layout::Position::new(col, row));
                 let prev_cell = if row < self.previous.area.height {
                     self.previous.cell(ratatui::layout::Position::new(col, row))
@@ -165,14 +166,22 @@ impl InlineRenderer {
                 let changed = match (current_cell, prev_cell) {
                     (Some(c), Some(p)) => c != p,
                     (Some(_), None) => true,
-                    _ => continue,
+                    _ => {
+                        col += 1;
+                        continue;
+                    }
                 };
 
+                let cell = current_cell.unwrap();
+                // A character wider than one cell covers the following cells: the buffer keeps
+                // a blank there, but writing it would land after the character on the terminal
+                // and shift the rest of the row (ratatui's own diff skips those cells too).
+                let cell_width = display_width(cell);
+
                 if !changed {
+                    col = col.saturating_add(cell_width);
                     continue;
                 }
-
-                let cell = current_cell.unwrap();
 
                 // Position the cursor if it is not already where this cell goes.
                 if row != at_row {
@@ -186,7 +195,8 @@ impl InlineRenderer {
                 // Emit style + content.
                 write_styled_cell(output, cell);
 
-                next_col = col + 1;
+                next_col = col.saturating_add(cell_width);
+                col = next_col;
             }
         }
 
@@ -267,6 +277,12 @@ impl InlineRenderer {
 
 fn committed_index_to_usize(index: u64) -> usize {
     usize::try_from(index).expect("committed node index must fit usize")
+}
+
+/// Terminal columns a cell's symbol occupies (at least one, so every cell is stepped over).
+fn display_width(cell: &Cell) -> u16 {
+    let width = unicode_width::UnicodeWidthStr::width(cell.symbol()).max(1);
+    u16::try_from(width).unwrap_or(u16::MAX)
 }
 
 /// Write a styled cell's content as ANSI escape sequences.
