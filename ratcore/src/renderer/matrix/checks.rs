@@ -140,7 +140,7 @@ fn renderer_issues(
     let mut issues = Vec::with_capacity(KNOWN_STATUSES.len());
     let status = renderer.status.as_str();
     debug_assert!(issues.capacity() >= KNOWN_STATUSES.len());
-    debug_assert!(!renderer.renderer.is_empty() || !status.is_empty());
+    debug_assert!(!KNOWN_STATUSES.is_empty());
     if !KNOWN_STATUSES.contains(&status) {
         issues.push(FullMouseSupportIssue::new(
             FullMouseSupportIssueCode::UnknownStatus,

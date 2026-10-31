@@ -212,7 +212,7 @@ fn family_support_issues(row: &Row, support: &FamilySupport) -> Vec<super::Issue
     let mut issues = Vec::with_capacity(super::KNOWN_STATUSES.len());
     let status = support.status.as_str();
     debug_assert!(issues.capacity() == super::KNOWN_STATUSES.len());
-    debug_assert!(!support.family.as_str().is_empty() || !status.is_empty());
+    debug_assert!(!super::KNOWN_STATUSES.is_empty());
     if !super::KNOWN_STATUSES.contains(&status) {
         issues.push(super::Issue::new(
             super::IssueCode::UnknownStatus,

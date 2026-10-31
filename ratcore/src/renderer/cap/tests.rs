@@ -82,6 +82,17 @@ fn full_mouse_matrix_reports_missing_renderer_labels() {
 }
 
 #[test]
+fn full_mouse_matrix_diagnoses_a_blank_renderer_and_status() {
+    let row =
+        FullMouseSupportRow::new("mouse.empty").with_renderer(FullMouseRendererStatus::new("", ""));
+
+    let report = validate_full_mouse_support_matrix(&[row]);
+
+    assert!(!report.is_valid());
+    assert_issue(&report, FullMouseSupportIssueCode::UnknownStatus);
+}
+
+#[test]
 fn a_native_target_does_not_expand_full_mouse_without_opt_in() {
     let registry = crate::targeting_core::built_in_renderer_registry();
     let row = complete_row(CAPABILITY_CLICK, EVENT_CLICK, SURFACE_CHROME);

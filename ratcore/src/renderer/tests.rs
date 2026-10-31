@@ -373,6 +373,20 @@ fn missing_label_is_reported() {
     );
 }
 
+#[test]
+fn blank_renderer_label_and_status_are_diagnosed_not_asserted() {
+    let row = crate::renderer_parity::Row::new("f", "fam", OWNER_RATCORE, NEXT_METEORITE)
+        .with_renderer(crate::renderer_parity::Support::new("", ""));
+
+    let outcome = crate::renderer_parity::validate(&[row]);
+
+    assert!(!outcome.is_valid());
+    assert_issue(
+        &outcome.issues,
+        crate::renderer_parity::IssueCode::UnknownStatus,
+    );
+}
+
 fn assert_issue(issues: &[crate::renderer_parity::Issue], code: crate::renderer_parity::IssueCode) {
     assert!(issues.iter().any(|issue| issue.code == code));
 }

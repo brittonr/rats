@@ -93,8 +93,8 @@ fn validate_artifact_metadata(
     artifact: &super::WorkspaceShellRendererSnapshot,
     fixture_ids: &std::collections::BTreeSet<&str>,
 ) -> (bool, Vec<WorkspaceShellRendererSnapshotIssue>) {
-    debug_assert!(!artifact.artifact_path.is_empty());
-    debug_assert!(!artifact.renderer.is_empty());
+    debug_assert!(!super::SUPPORTED_RENDERERS.is_empty());
+    debug_assert!(!super::GENERATOR_VERSION.is_empty());
     let mut issues = Vec::new();
     if !fixture_ids.contains(artifact.fixture_id.as_str()) {
         issues.push(issue(
@@ -118,8 +118,8 @@ fn validate_artifact_metadata(
 fn validate_artifact_content(
     artifact: &super::WorkspaceShellRendererSnapshot,
 ) -> Vec<WorkspaceShellRendererSnapshotIssue> {
-    debug_assert!(!artifact.artifact_path.is_empty());
-    debug_assert!(!artifact.fixture_id.is_empty());
+    debug_assert!(!super::GENERATOR_VERSION.is_empty());
+    debug_assert!(!super::SUPPORTED_RENDERERS.is_empty());
     let mut issues = Vec::new();
     if artifact.generator != super::GENERATOR_VERSION {
         issues.push(issue(

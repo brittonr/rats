@@ -361,3 +361,27 @@ fn assert_snapshot_issue(
 ) {
     assert!(report.issues.iter().any(|issue| issue.code == code));
 }
+
+#[test]
+fn blank_snapshot_artifact_metadata_is_diagnosed_not_asserted() {
+    let evidence = workspace_shell_replay_evidence();
+    let blank = WorkspaceShellRendererSnapshot::new(
+        "",
+        "",
+        "",
+        "workspace-shell-replay-snapshots-v1",
+        b"x".to_vec(),
+    );
+
+    let report = validate_workspace_shell_renderer_snapshots(&evidence.rows, &[blank]);
+
+    assert!(!report.is_valid());
+    assert_snapshot_issue(
+        &report,
+        WorkspaceShellRendererSnapshotIssueCode::MissingFixture,
+    );
+    assert_snapshot_issue(
+        &report,
+        WorkspaceShellRendererSnapshotIssueCode::UnsupportedRenderer,
+    );
+}
