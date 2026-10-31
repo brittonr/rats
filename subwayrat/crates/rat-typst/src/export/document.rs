@@ -202,7 +202,9 @@ fn effective_cell_style(
     let mut bg = super::color::resolve_or_default(cell.bg, options.default_bg);
 
     if cell.modifier.contains(ratatui::style::Modifier::REVERSED) {
-        let reversed_fg = bg.unwrap_or(super::color::DEFAULT_TEXT_RGB);
+        // With no background the swap cannot reuse the foreground for the glyph
+        // too (it would match its own fill and vanish): pick a readable colour.
+        let reversed_fg = bg.unwrap_or_else(|| super::color::contrasting_text(fg));
         let reversed_bg = Some(fg);
         fg = reversed_fg;
         bg = reversed_bg;

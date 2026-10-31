@@ -22,6 +22,11 @@ const ANSI_256_LEVEL_4: u8 = 215;
 const ANSI_256_LEVEL_5: u8 = 255;
 const ANSI_256_GRAYSCALE_BASE: u8 = 8;
 const ANSI_256_GRAYSCALE_STEP: u8 = 10;
+const LUMA_RED_WEIGHT: u32 = 299;
+const LUMA_GREEN_WEIGHT: u32 = 587;
+const LUMA_BLUE_WEIGHT: u32 = 114;
+const LUMA_WEIGHT_TOTAL: u32 = 1_000;
+const LUMA_LIGHT_THRESHOLD: u32 = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Rgb {
@@ -161,4 +166,20 @@ fn indexed_to_rgb(index: u8) -> Rgb {
         Err(_) => ANSI_256_LEVEL_5,
     };
     Rgb::new(gray, gray, gray)
+}
+
+/// Black or white, whichever reads better on `fill`.
+///
+/// Reverse video of a cell with no background colour has nothing to swap the
+/// foreground into; the glyph needs a colour that contrasts with its new fill.
+pub(super) fn contrasting_text(fill: Rgb) -> Rgb {
+    let luma = (LUMA_RED_WEIGHT * u32::from(fill.red)
+        + LUMA_GREEN_WEIGHT * u32::from(fill.green)
+        + LUMA_BLUE_WEIGHT * u32::from(fill.blue))
+        / LUMA_WEIGHT_TOTAL;
+    if luma >= LUMA_LIGHT_THRESHOLD {
+        Rgb::new(BLACK_COMPONENT, BLACK_COMPONENT, BLACK_COMPONENT)
+    } else {
+        Rgb::new(BRIGHT_COMPONENT, BRIGHT_COMPONENT, BRIGHT_COMPONENT)
+    }
 }

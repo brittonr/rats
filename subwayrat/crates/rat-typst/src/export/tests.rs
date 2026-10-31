@@ -136,6 +136,26 @@ fn wide_symbols_take_the_width_of_the_cells_they_cover() {
 }
 
 #[test]
+fn reversed_text_without_a_background_stays_readable() {
+    let mut buffer = empty_test_buffer(ratatui::layout::Size::new(TEST_WIDTH, TEST_HEIGHT));
+    buffer.set_string(
+        FIRST_COLUMN,
+        FIRST_ROW,
+        "A",
+        ratatui::style::Style::new().add_modifier(ratatui::style::Modifier::REVERSED),
+    );
+
+    let document = super::buffer_to_typst(&buffer, &super::Options::new()).expect("export");
+
+    // The swapped fill is the default foreground (#dcdcdc); the glyph must
+    // not be drawn in that same colour.
+    assert!(
+        document.contains("fill: rgb(\"#dcdcdc\"))[#text(fill: rgb(\"#000000\"))[#raw(\"A\")]]"),
+        "{document}"
+    );
+}
+
+#[test]
 fn escapes_string_content() {
     let mut buffer = empty_test_buffer(ratatui::layout::Size::new(TEST_WIDTH, TEST_HEIGHT));
     buffer[(FIRST_COLUMN, FIRST_ROW)].set_symbol("\\");
