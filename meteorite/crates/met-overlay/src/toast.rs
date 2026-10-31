@@ -53,7 +53,11 @@ pub struct ToastData {
 impl ToastData {
     /// Pure expiry decision over an application-supplied observation.
     pub fn is_expired_at(&self, observed_at_ms: u64) -> bool {
-        observed_at_ms.saturating_sub(self.created_at_ms) >= self.duration_ms
+        // An observation before creation is never expired, even for a zero duration (a
+        // saturating subtraction would read it as zero elapsed time and expire it).
+        observed_at_ms
+            .checked_sub(self.created_at_ms)
+            .is_some_and(|elapsed_ms| elapsed_ms >= self.duration_ms)
     }
 }
 
@@ -212,6 +216,21 @@ mod tests {
         assert!(!toast.is_expired_at(9));
         assert!(!toast.is_expired_at(14));
         assert!(toast.is_expired_at(15));
+    }
+
+    #[test]
+    fn zero_duration_expires_at_creation_but_not_before_it() {
+        let toast = ToastData {
+            id: 1,
+            message: "saved".to_string(),
+            level: ToastLevel::Success,
+            created_at_ms: 10,
+            duration_ms: 0,
+        };
+
+        assert!(!toast.is_expired_at(9));
+        assert!(toast.is_expired_at(10));
+        assert!(toast.is_expired_at(11));
     }
 
     #[test]
