@@ -2,8 +2,26 @@
 
 use std::borrow::Cow;
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use crate::Editor;
 use crate::layout::{CONTINUATION_INDENT_CELLS, CellPosition, line_layout};
+
+/// Start of the grapheme cluster that ends at `cursor`, if the cursor is not at the line start.
+fn previous_grapheme_start(line: &str, cursor: usize) -> Option<usize> {
+    line[..cursor]
+        .grapheme_indices(true)
+        .next_back()
+        .map(|(start, _)| start)
+}
+
+/// End of the grapheme cluster that starts at `cursor`, if the cursor is not at the line end.
+fn next_grapheme_end(line: &str, cursor: usize) -> Option<usize> {
+    line[cursor..]
+        .graphemes(true)
+        .next()
+        .map(|grapheme| cursor + grapheme.len())
+}
 
 impl Editor {
     pub fn insert_char(&mut self, c: char) {
@@ -61,15 +79,9 @@ impl Editor {
     }
 
     pub fn delete_back(&mut self) {
-        if self.cursor_col > 0 {
-            // Find the previous char boundary
-            let line = &self.lines[self.cursor_line];
-            let prev = line[..self.cursor_col]
-                .char_indices()
-                .next_back()
-                .map(|(i, _)| i)
-                .unwrap_or(0);
-            self.lines[self.cursor_line].remove(prev);
+        let line = &self.lines[self.cursor_line];
+        if let Some(prev) = previous_grapheme_start(line, self.cursor_col) {
+            self.lines[self.cursor_line].replace_range(prev..self.cursor_col, "");
             self.cursor_col = prev;
         } else if self.cursor_line > 0 {
             let current = self.lines.remove(self.cursor_line);
@@ -81,8 +93,9 @@ impl Editor {
     }
 
     pub fn delete_forward(&mut self) {
-        if self.cursor_col < self.lines[self.cursor_line].len() {
-            self.lines[self.cursor_line].remove(self.cursor_col);
+        let line = &self.lines[self.cursor_line];
+        if let Some(end) = next_grapheme_end(line, self.cursor_col) {
+            self.lines[self.cursor_line].replace_range(self.cursor_col..end, "");
         } else if self.cursor_line < self.lines.len() - 1 {
             let next = self.lines.remove(self.cursor_line + 1);
             self.lines[self.cursor_line].push_str(&next);
@@ -117,13 +130,9 @@ impl Editor {
     }
 
     pub fn move_left(&mut self) {
-        if self.cursor_col > 0 {
-            let line = &self.lines[self.cursor_line];
-            self.cursor_col = line[..self.cursor_col]
-                .char_indices()
-                .next_back()
-                .map(|(i, _)| i)
-                .unwrap_or(0);
+        let line = &self.lines[self.cursor_line];
+        if let Some(prev) = previous_grapheme_start(line, self.cursor_col) {
+            self.cursor_col = prev;
         } else if self.cursor_line > 0 {
             self.cursor_line -= 1;
             self.cursor_col = self.lines[self.cursor_line].len();
@@ -131,13 +140,9 @@ impl Editor {
     }
 
     pub fn move_right(&mut self) {
-        if self.cursor_col < self.lines[self.cursor_line].len() {
-            let line = &self.lines[self.cursor_line];
-            self.cursor_col = line[self.cursor_col..]
-                .char_indices()
-                .nth(1)
-                .map(|(i, _)| self.cursor_col + i)
-                .unwrap_or(line.len());
+        let line = &self.lines[self.cursor_line];
+        if let Some(end) = next_grapheme_end(line, self.cursor_col) {
+            self.cursor_col = end;
         } else if self.cursor_line < self.lines.len() - 1 {
             self.cursor_line += 1;
             self.cursor_col = 0;

@@ -722,4 +722,44 @@ mod tests {
         editor.insert_char('!');
         assert_eq!(editor.content()[0], "👩‍💻!x");
     }
+
+    #[test]
+    fn left_and_right_step_over_whole_grapheme_clusters() {
+        let mut editor = Editor::new();
+        editor.insert_str("👩‍💻xe\u{301}");
+        editor.move_home();
+
+        editor.move_right();
+        assert_eq!(
+            editor.cursor_col(),
+            "👩‍💻".len(),
+            "the emoji sequence is one step"
+        );
+        editor.insert_char('!');
+        assert_eq!(editor.content()[0], "👩‍💻!xe\u{301}");
+
+        editor.move_end();
+        editor.move_left();
+        assert_eq!(
+            editor.cursor_col(),
+            "👩‍💻!x".len(),
+            "e plus its accent is one step"
+        );
+    }
+
+    #[test]
+    fn backspace_and_delete_remove_whole_grapheme_clusters() {
+        let mut editor = Editor::new();
+        editor.insert_str("a👩‍💻e\u{301}");
+
+        editor.delete_back();
+        assert_eq!(editor.content()[0], "a👩‍💻");
+        editor.delete_back();
+        assert_eq!(editor.content()[0], "a");
+
+        editor.insert_str("e\u{301}b");
+        editor.set_cursor(0, 1);
+        editor.delete_forward();
+        assert_eq!(editor.content()[0], "ab");
+    }
 }
