@@ -498,7 +498,10 @@ fn ghosty_reveal(
                 RevealDirection::TopToBottom => f64::from(y) / f64::from(height),
                 RevealDirection::BottomToTop => 1.0 - f64::from(y) / f64::from(height),
             };
-            let alpha = ((p - t + soft) / (2.0 * soft)).clamp(0.0, 1.0);
+            // The soft band (width 2 * soft, centred on the leading edge) sweeps
+            // from fully before t = 0 at progress 0 to fully past t = 1 at
+            // progress 1, so nothing shows at 0 and everything is opaque at 1.
+            let alpha = ((p * (1.0 + 2.0 * soft) - t) / (2.0 * soft)).clamp(0.0, 1.0);
             if alpha > 0.0 {
                 push(
                     &mut out,
@@ -808,5 +811,34 @@ mod tests {
         }
         assert!(project(&liquid(16_384, -16_384), context()).is_ok());
         assert!(project(&drag(-16_384), context()).is_ok());
+    }
+
+    #[test]
+    fn ghosty_reveal_is_empty_at_zero_and_fully_opaque_at_full_progress() {
+        for direction in [
+            RevealDirection::LeftToRight,
+            RevealDirection::RightToLeft,
+            RevealDirection::TopToBottom,
+            RevealDirection::BottomToTop,
+        ] {
+            let at = |progress_per_mille: u16| {
+                let request = InteractivePortRequest::GhostyReveal {
+                    width: 64,
+                    height: 32,
+                    direction,
+                    softness_per_mille: 200,
+                    progress_per_mille,
+                };
+                project(&request, context()).unwrap()
+            };
+
+            assert!(at(0).samples.is_empty(), "{direction:?} at 0");
+            let full = at(1_000);
+            assert_eq!(full.samples.len(), 16 * 8, "{direction:?} at 1000");
+            assert!(
+                full.samples.iter().all(|sample| sample.alpha == 1_000),
+                "{direction:?} at 1000"
+            );
+        }
     }
 }

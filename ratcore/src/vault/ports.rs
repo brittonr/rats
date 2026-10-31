@@ -765,7 +765,7 @@ fn reveal(
         let diagonal =
             (x as f64 / f64::from(field.width) + y as f64 / f64::from(field.height)) * 0.5;
         let noise = (unit(seed, i as u64) - 0.5) * 0.08;
-        if diagonal + noise <= p {
+        if is_revealed(p, diagonal + noise) {
             let value = field.values[i];
             if value > 0 {
                 push(
@@ -783,6 +783,15 @@ fn reveal(
         }
     }
     Ok(out)
+}
+
+/// Whether a cell with reveal `threshold` is shown at progress `p` (0.0..=1.0).
+///
+/// Seeded noise perturbs thresholds, so a plain `threshold <= p` would hide
+/// perturbed cells at full progress and show others before the reveal starts.
+/// Progress 0 shows nothing and full progress shows everything.
+fn is_revealed(p: f64, threshold: f64) -> bool {
+    p >= 1.0 || (p > 0.0 && threshold <= p)
 }
 
 fn lego_reveal(
@@ -1059,7 +1068,7 @@ fn pixel_scan(
             ScanMode::Diagonal => (nx + ny) * 0.5,
         };
         t += (unit(seed, i as u64) - 0.5) * 0.04;
-        if t <= p {
+        if is_revealed(p, t) {
             push(
                 &mut out,
                 RasterCell {
@@ -1504,5 +1513,46 @@ mod tests {
         };
 
         assert!(project(&request, config()).is_ok());
+    }
+
+    #[test]
+    fn reveals_and_scans_show_nothing_at_zero_and_everything_at_full_progress() {
+        let wide = field(64, 64);
+        let cells = 64 * 64;
+        let reveal = |progress_per_mille: u16, seed: u64| RasterPortRequest::TextReveal {
+            field: wide.clone(),
+            progress_per_mille,
+            seed,
+        };
+        let scan =
+            |mode: ScanMode, progress_per_mille: u16, seed: u64| RasterPortRequest::PixelScan {
+                field: wide.clone(),
+                mode,
+                progress_per_mille,
+                seed,
+            };
+        let shown = |request: &RasterPortRequest| project(request, config()).unwrap().cells.len();
+
+        for seed in 0..16 {
+            assert_eq!(shown(&reveal(0, seed)), 0, "text reveal at 0, seed {seed}");
+            assert_eq!(
+                shown(&reveal(1_000, seed)),
+                cells,
+                "text reveal at 1000, seed {seed}"
+            );
+            for mode in [
+                ScanMode::Horizontal,
+                ScanMode::Vertical,
+                ScanMode::Radial,
+                ScanMode::Diagonal,
+            ] {
+                assert_eq!(shown(&scan(mode, 0, seed)), 0, "{mode:?} at 0, seed {seed}");
+                assert_eq!(
+                    shown(&scan(mode, 1_000, seed)),
+                    cells,
+                    "{mode:?} at 1000, seed {seed}"
+                );
+            }
+        }
     }
 }
