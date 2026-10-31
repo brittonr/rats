@@ -347,3 +347,70 @@ fn where_is_reports_multiple_bindings_and_renderer_support() -> Result<(), Strin
     );
     Ok(())
 }
+
+#[test]
+fn where_is_reports_a_binding_in_an_inactive_layer_as_inactive() -> Result<(), String> {
+    let shortcut = sequence(vec![stroke('s', vec![KeyModifier::Control])?])?;
+    let catalog = accepted_catalog(
+        1,
+        vec![
+            binding(
+                "binding.application.save",
+                ACTION_SAVE,
+                shortcut.clone(),
+                LAYER_APP,
+            ),
+            binding("binding.focus.open", ACTION_OPEN, shortcut, LAYER_FOCUS),
+        ],
+    )?;
+    let application = active(&catalog, 1, &[LAYER_APP])?;
+
+    let found = where_is_action(
+        &catalog,
+        &registry(),
+        &application,
+        &super::super::super::ActionId::new(ACTION_OPEN),
+        &RendererKeyCapabilities::subwayrat(),
+    );
+
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].state, BindingInspectionState::InactiveLayer);
+    Ok(())
+}
+
+#[test]
+fn describe_reports_a_prefix_binding_in_an_active_layer_as_shadowed_not_inactive()
+-> Result<(), String> {
+    let prefix = sequence(vec![stroke('x', vec![KeyModifier::Control])?])?;
+    let longer = sequence(vec![
+        stroke('x', vec![KeyModifier::Control])?,
+        stroke('s', vec![KeyModifier::Control])?,
+    ])?;
+    let catalog = accepted_catalog(
+        1,
+        vec![
+            binding("binding.application.open", ACTION_OPEN, prefix, LAYER_APP),
+            binding(
+                "binding.focus.save",
+                ACTION_SAVE,
+                longer.clone(),
+                LAYER_FOCUS,
+            ),
+        ],
+    )?;
+    let both = active(&catalog, 1, &[LAYER_APP, LAYER_FOCUS])?;
+
+    let described = describe_key_sequence(
+        &catalog,
+        &registry(),
+        &both,
+        &longer,
+        &RendererKeyCapabilities::subwayrat(),
+    );
+
+    assert!(described.bindings.iter().any(|item| {
+        item.binding_id == "binding.application.open"
+            && item.state == BindingInspectionState::Shadowed
+    }));
+    Ok(())
+}

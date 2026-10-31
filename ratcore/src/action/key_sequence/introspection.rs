@@ -93,7 +93,7 @@ pub fn describe_key_sequence(
             let decision = decisions
                 .get(&binding.id)
                 .copied()
-                .unwrap_or(BindingDecision::InactiveLayer);
+                .unwrap_or_else(|| unconsidered_decision(binding, &resolution));
             inspection_from_decision(binding, decision, capabilities)
         })
         .collect::<Vec<_>>();
@@ -120,7 +120,7 @@ pub fn where_is_action(
         .map(|binding| {
             let resolution =
                 super::resolve_key_sequence(catalog, registry, active, &binding.sequence);
-            let (state, reason) = state_for_binding(binding, &resolution.outcome);
+            let (state, reason) = state_for_binding(binding, &resolution);
             inspection(binding, state, reason, capabilities)
         })
         .collect::<Vec<_>>();
@@ -135,12 +135,21 @@ pub fn where_is_action(
 
 fn state_for_binding(
     binding: &ActionBinding,
-    outcome: &BindingResolutionOutcome,
+    resolution: &super::BindingResolution,
 ) -> (BindingInspectionState, Option<String>) {
     if !binding.enabled {
         return (
             BindingInspectionState::Disabled,
             binding.disabled_reason.clone(),
+        );
+    }
+    let outcome = &resolution.outcome;
+    if !matches!(outcome, BindingResolutionOutcome::Stale(_))
+        && !layer_is_active(binding, resolution)
+    {
+        return (
+            BindingInspectionState::InactiveLayer,
+            Some("binding layer is not active".to_string()),
         );
     }
     match outcome {
@@ -169,6 +178,28 @@ fn state_for_binding(
         BindingResolutionOutcome::Stale(reason) => {
             (BindingInspectionState::Stale, Some(reason.clone()))
         }
+    }
+}
+
+fn layer_is_active(binding: &ActionBinding, resolution: &super::BindingResolution) -> bool {
+    resolution
+        .provenance
+        .active_layers
+        .contains(&binding.layer_id)
+}
+
+/// Decision for a related binding the resolver did not consider.
+///
+/// A shorter binding that is a prefix of the described sequence never gets to
+/// fire: its layer is active but the longer sequence controls the input.
+fn unconsidered_decision(
+    binding: &ActionBinding,
+    resolution: &super::BindingResolution,
+) -> BindingDecision {
+    if layer_is_active(binding, resolution) {
+        BindingDecision::Shadowed
+    } else {
+        BindingDecision::InactiveLayer
     }
 }
 
