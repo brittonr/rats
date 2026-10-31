@@ -1,13 +1,17 @@
 //! Replays the renderer's output on a small terminal model to check *where* it lands.
 
-use rat_inline::{InlineRenderer, InlineView};
+use rat_inline::{InlineRenderer, InlineView, InlineWidget};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::Style;
 use std::iter::Peekable;
 use std::str::Chars;
 use unicode_width::UnicodeWidthChar;
 
 /// Just enough of a terminal for the renderer's output: printable text with autowrap, `\n`
 /// and `\r`, cursor moves (CUU, CUD, CUF, CUB, CHA, CUP), erase-below, and SGR and private
-/// modes (ignored). A cell covered by a wide character is `'\0'`.
+/// modes (ignored). A cell covered by a wide character is `'\0'`; overwriting either half of
+/// a wide character blanks all of it, as terminals do.
 struct Screen {
     width: usize,
     rows: Vec<Vec<char>>,
@@ -103,11 +107,30 @@ impl Screen {
             self.col = 0;
             self.line_feed();
         }
+        for cell in self.col..self.col + width {
+            self.blank_wide_character_at(cell);
+        }
         self.rows[self.row][self.col] = ch;
         for covered in 1..width {
             self.rows[self.row][self.col + covered] = '\0';
         }
         self.col += width;
+    }
+
+    /// Blanks the whole wide character that covers `cell`, if there is one.
+    fn blank_wide_character_at(&mut self, cell: usize) {
+        let row = &mut self.rows[self.row];
+        let mut start = cell;
+        while start > 0 && row[start] == '\0' {
+            start -= 1;
+        }
+        let mut end = start + 1;
+        while end < row.len() && row[end] == '\0' {
+            end += 1;
+        }
+        if end - start > 1 {
+            row[start..end].fill(' ');
+        }
     }
 
     /// The visible text of `row`, without trailing blanks.
@@ -251,4 +274,189 @@ fn committed_nodes_stay_on_screen_and_the_live_region_continues_below_them() {
         assert_eq!(screen.line(row), format!("n{row}"), "row {row}");
     }
     assert_eq!((screen.row, screen.col), (21, 0));
+}
+
+/// A leaf that paints fixed rows, one string per row, clipped to the area.
+struct Rows(Vec<String>);
+
+impl InlineWidget for Rows {
+    fn height(&self, _width: u16) -> u16 {
+        u16::try_from(self.0.len()).expect("small test content")
+    }
+
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        for (offset, row) in (0..area.height).zip(&self.0) {
+            buf.set_stringn(
+                area.x,
+                area.y + offset,
+                row,
+                usize::from(area.width),
+                Style::default(),
+            );
+        }
+    }
+}
+
+/// Deterministic xorshift generator: the sequences below are tables, not flaky randomness.
+struct Sequence(u64);
+
+impl Sequence {
+    fn new(seed: u64) -> Self {
+        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
+    fn below(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        let value = self.0.wrapping_mul(0x2545_F491_4F6C_DD1D);
+        usize::try_from(value % u64::try_from(bound).expect("small bound")).expect("fits")
+    }
+}
+
+/// Pieces that mix narrow, wide and blank cells, so rows change in the middle of wide characters.
+const PIECES: [&str; 12] = [
+    "a", "bc", "def", "x y", "中", "界x", "😀", " ", "  ", "-", "Q", "hello",
+];
+
+fn random_row(sequence: &mut Sequence, width: usize) -> String {
+    let mut row = String::new();
+    let target = sequence.below(width + 1);
+    while unicode_width::UnicodeWidthStr::width(row.as_str()) < target {
+        let piece = PIECES[sequence.below(PIECES.len())];
+        let used = unicode_width::UnicodeWidthStr::width(row.as_str());
+        if used + unicode_width::UnicodeWidthStr::width(piece) > width {
+            break;
+        }
+        row.push_str(piece);
+    }
+    row
+}
+
+#[test]
+fn random_frame_sequences_land_exactly_where_the_content_is() {
+    const SCREEN_WIDTH: usize = 24;
+    for seed in 1..=300 {
+        let mut sequence = Sequence::new(seed);
+        let mut width = 6 + sequence.below(18);
+        let start = sequence.below(8);
+        let mut screen = Screen::new(SCREEN_WIDTH, 60, start);
+        for row in 0..start {
+            screen.put_line(row, &format!("H{row}"));
+        }
+        let mut renderer = InlineRenderer::new(u16::try_from(width).expect("small"));
+        let mut region_start = start;
+        let mut claimed = 0;
+
+        for frame in 0..10 {
+            if sequence.below(6) == 0 {
+                let resized = 6 + sequence.below(18);
+                if resized != width {
+                    // A new width starts a new region below the old output.
+                    renderer.set_width(u16::try_from(resized).expect("small"));
+                    width = resized;
+                    region_start += claimed;
+                    claimed = 0;
+                }
+            }
+            let nodes: Vec<Vec<String>> = (0..sequence.below(4))
+                .map(|_| {
+                    (0..1 + sequence.below(3))
+                        .map(|_| random_row(&mut sequence, width))
+                        .collect()
+                })
+                .collect();
+            let expected: Vec<String> = nodes
+                .iter()
+                .flatten()
+                .map(|row| row.trim_end().to_string())
+                .collect();
+            renderer.rebuild(nodes.iter().fold(InlineView::new(), |view, rows| {
+                view.push(Rows(rows.clone()))
+            }));
+            screen.feed(&renderer.render());
+
+            let context = format!("seed {seed} frame {frame} width {width}");
+            for row in 0..start {
+                assert_eq!(screen.line(row), format!("H{row}"), "{context}: history");
+            }
+            for (offset, line) in expected.iter().enumerate() {
+                let row = region_start + offset;
+                assert_eq!(&screen.line(row), line, "{context}: row {row}");
+            }
+            // Whatever the previous frame left below the new content is erased.
+            for row in region_start + expected.len()..=region_start + claimed.max(expected.len()) {
+                assert_eq!(screen.line(row), "", "{context}: stale row {row}");
+            }
+            if !(expected.is_empty() && claimed == 0) {
+                assert_eq!(
+                    (screen.row, screen.col),
+                    (region_start + expected.len(), 0),
+                    "{context}: cursor"
+                );
+            }
+            claimed = expected.len();
+        }
+    }
+}
+
+#[test]
+fn random_commit_flows_keep_the_whole_document_contiguous() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    const SCREEN_HEIGHT: usize = 24;
+    for seed in 1..=300 {
+        let mut sequence = Sequence::new(seed);
+        let mut screen = Screen::new(24, SCREEN_HEIGHT, sequence.below(6));
+        let mut renderer = InlineRenderer::new(24);
+        let committed: Rc<RefCell<Vec<String>>> = Rc::default();
+        let sink = Rc::clone(&committed);
+        renderer.on_commit(move |key| sink.borrow_mut().push(key.0.clone()));
+        let viewport = u16::try_from(4 + sequence.below(8)).expect("small");
+        let mut nodes: Vec<(String, Vec<String>)> = Vec::new();
+        let mut live_from = 0;
+
+        for step in 0..14 {
+            for _ in 0..sequence.below(3) {
+                let rows = (0..1 + sequence.below(3))
+                    .map(|_| random_row(&mut sequence, 20))
+                    .collect();
+                nodes.push((format!("n{}", nodes.len()), rows));
+            }
+            renderer.rebuild(
+                nodes[live_from..]
+                    .iter()
+                    .fold(InlineView::new(), |view, (key, rows)| {
+                        view.keyed(key.clone(), Rows(rows.clone()))
+                    }),
+            );
+            screen.feed(&renderer.render());
+
+            // The document is every node, committed or live, in order, ending just above the
+            // parked cursor: committing never moves, duplicates or drops printed rows.
+            let document: Vec<String> = nodes
+                .iter()
+                .flat_map(|(_, rows)| rows.iter().map(|row| row.trim_end().to_string()))
+                .collect();
+            let parked = screen.row;
+            for back in 1..=document.len().min(parked) {
+                assert_eq!(
+                    screen.line(parked - back),
+                    document[document.len() - back],
+                    "seed {seed} step {step}: {back} rows above the cursor"
+                );
+            }
+            for row in parked..(parked + 3).min(SCREEN_HEIGHT) {
+                assert_eq!(
+                    screen.line(row),
+                    "",
+                    "seed {seed} step {step}: below the cursor"
+                );
+            }
+
+            renderer.process_commits(viewport);
+            live_from += committed.borrow_mut().drain(..).count();
+        }
+    }
 }
