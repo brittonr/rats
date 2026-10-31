@@ -391,7 +391,8 @@ fn project_entry(
         .action_id
         .as_ref()
         .and_then(|action_id| snapshot.action(action_id));
-    if entry.kind == DesktopMenuItemKind::Action && action.is_none() {
+    let missing_action = entry.kind == DesktopMenuItemKind::Action && action.is_none();
+    if missing_action {
         diagnostics.push(DesktopMenuDiagnostic::new(
             DesktopMenuDiagnosticCode::MissingAction,
             Some(entry.id.clone()),
@@ -400,8 +401,16 @@ fn project_entry(
         ));
     }
     let label = resolved_label(entry, action, diagnostics);
-    let registry_enabled = action.map_or(true, |action| snapshot.is_active(action));
-    let registry_disabled_reason = action.and_then(|action| snapshot.inactive_reason(action));
+    let registry_enabled = if missing_action {
+        false
+    } else {
+        action.map_or(true, |action| snapshot.is_active(action))
+    };
+    let registry_disabled_reason = if missing_action {
+        Some("action is not registered".to_string())
+    } else {
+        action.and_then(|action| snapshot.inactive_reason(action))
+    };
     let missing_checked_source =
         entry.checked != DesktopMenuCheckedState::None && entry.action_id.is_none();
     if missing_checked_source {
@@ -713,6 +722,22 @@ mod tests {
 
         assert_eq!(web.menu, tui.menu);
         assert_eq!(web.focus, tui.focus);
+    }
+
+    #[test]
+    fn an_item_for_an_unregistered_action_cannot_be_activated() {
+        let entries = vec![
+            DesktopMenuEntry::action("ghost", "missing.action").with_label("Ghost"),
+            DesktopMenuEntry::action("save", "file.save"),
+        ];
+
+        let menu = build_desktop_menu_projection(&registry(), entries);
+        let focus = project_desktop_menu_focus(&menu);
+
+        let ghost = menu.items.iter().find(|item| item.id == "ghost").unwrap();
+        assert!(!ghost.enabled);
+        assert!(ghost.disabled_reason.is_some());
+        assert_eq!(focus.active_item_id, Some(DesktopMenuItemId::new("save")));
     }
 
     #[test]
