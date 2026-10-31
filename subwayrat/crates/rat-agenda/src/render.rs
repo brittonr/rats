@@ -9,6 +9,8 @@ use ratatui::widgets::{Block, StatefulWidget, Widget};
 use crate::state::{AgendaState, ViewMode};
 use crate::types::{AgendaItem, Date};
 
+const DAYS_PER_WEEK: u32 = 7;
+
 // r[impl agenda_update.renderer_state]
 // r[verify agenda_update.renderer_state.scenario]
 
@@ -221,7 +223,10 @@ fn render_week_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &A
 fn render_month_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &AgendaStyle) {
     let first = state.selected_date().first_of_month();
     let dim = first.days_in_month();
-    let first_weekday = first.weekday(); // 0=Mon
+    // Weekdays count from Monday = 0; the grid's first column is the model's week start.
+    let week_start = u32::from(state.model().week_start().day());
+    let column_of = |weekday: u32| (weekday + DAYS_PER_WEEK - week_start) % DAYS_PER_WEEK;
+    let first_column = column_of(first.weekday());
     let col_width = area.width / 7;
     if col_width < 3 {
         return;
@@ -239,12 +244,13 @@ fn render_month_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &
     // Day name headers
     let day_names = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
     if area.height > 1 {
-        for (i, name) in day_names.iter().enumerate() {
-            let x = area.x + (i as u16) * col_width;
+        for column in 0..DAYS_PER_WEEK {
+            let name = day_names[((column + week_start) % DAYS_PER_WEEK) as usize];
+            let x = area.x + (column as u16) * col_width;
             buf.set_line(
                 x,
                 area.y + 1,
-                &Line::from(Span::styled(*name, style.day_header)),
+                &Line::from(Span::styled(name, style.day_header)),
                 col_width,
             );
         }
@@ -255,8 +261,8 @@ fn render_month_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &
         let date = Date::new(first.year(), first.month(), day)
             .expect("month grid iterates only valid days");
         let wd = date.weekday();
-        let week_row = (first_weekday + day - 1) / 7;
-        let x = area.x + (wd as u16) * col_width;
+        let week_row = (first_column + day - 1) / DAYS_PER_WEEK;
+        let x = area.x + (column_of(wd) as u16) * col_width;
         let y = area.y + 2 + week_row as u16;
         if y >= area.y + area.height {
             break;
@@ -427,5 +433,30 @@ mod tests {
 
         let below: String = (0..outer.width).map(|x| buffer[(x, 1)].symbol()).collect();
         assert_eq!(below, "·".repeat(usize::from(outer.width)));
+    }
+
+    #[test]
+    fn month_view_starts_its_weeks_on_the_configured_weekday() {
+        use crate::update::{AgendaBounds, AgendaModel, WeekStart};
+
+        // 2026-03-01 is a Sunday, so a Sunday-start grid opens with it in the first column.
+        let today = Date::new(2026, 3, 26).unwrap();
+        let sunday = WeekStart::new(6).unwrap();
+        let mut state =
+            AgendaState::from_model(AgendaModel::new(today, sunday, AgendaBounds::default()));
+        state.update(AgendaMessage::SetView(ViewMode::Month));
+        let area = Rect::new(0, 0, 28, 8);
+        let mut buffer = Buffer::empty(area);
+
+        Agenda::new(AgendaStyle::default()).render(area, &mut buffer, &mut state);
+
+        let row = |y: u16| -> String { (0..area.width).map(|x| buffer[(x, y)].symbol()).collect() };
+        assert!(
+            row(1).starts_with("Su  Mo  Tu"),
+            "weekday row: {:?}",
+            row(1)
+        );
+        assert!(row(2).starts_with(" 1"), "first week: {:?}", row(2));
+        assert!(row(3).starts_with(" 8"), "second week: {:?}", row(3));
     }
 }
