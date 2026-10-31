@@ -98,32 +98,65 @@ impl MarkdownStyle {
 
 // ── Block-level rendering helpers ────────────────────────────────────────────
 
+/// An open fenced code block: how its opening fence was written, which decides what closes it
+/// and how much indentation its lines lose.
+struct OpenFence {
+    /// Leading spaces of the opening fence (a fence inside a list item is indented).
+    indent: usize,
+    /// Number of backticks in the opening fence (at least three).
+    run: usize,
+    /// First word of the info string.
+    lang: String,
+}
+
 /// Try to render a code fence line (opening or closing ```).
-/// Returns Some(Line) if this is a fence, updating the in_code_block state.
+/// Returns Some(Line) if this is a fence, updating the open-fence state.
+///
+/// An opening fence is indented spaces, a run of at least three backticks and an info string
+/// without backticks; the language is the info string's first word. Only a line holding a run
+/// of at least as many backticks and nothing else closes it, so a longer outer fence can contain
+/// shorter fences and "```text" inside a block is code.
 fn try_render_code_fence(
     line: &str,
-    in_code_block: &mut bool,
-    code_lang: &mut String,
+    fence: &mut Option<OpenFence>,
     style: &MarkdownStyle,
 ) -> Option<Line<'static>> {
-    let rest = line.strip_prefix("```")?;
-
-    if !*in_code_block {
-        // Opening fence
-        *in_code_block = true;
-        *code_lang = rest.trim().to_string();
-        let label = if code_lang.is_empty() {
-            "───".to_string()
-        } else {
-            format!("─── {} ", code_lang)
-        };
-        Some(Line::from(Span::styled(label, style.code_fence)))
-    } else {
-        // Closing fence
-        *in_code_block = false;
-        code_lang.clear();
-        Some(Line::from(Span::styled("───", style.code_fence)))
+    let indent = leading_spaces(line);
+    let after_indent = &line[indent..];
+    let run = after_indent.chars().take_while(|&c| c == '`').count();
+    if run < 3 {
+        return None;
     }
+    let rest = &after_indent[run..];
+
+    match fence {
+        None => {
+            if rest.contains('`') {
+                // Backticks in the "info string" make this inline code, not a fence.
+                return None;
+            }
+            let lang = rest.split_whitespace().next().unwrap_or("").to_string();
+            let label = if lang.is_empty() {
+                "───".to_string()
+            } else {
+                format!("─── {} ", lang)
+            };
+            *fence = Some(OpenFence { indent, run, lang });
+            Some(Line::from(Span::styled(label, style.code_fence)))
+        }
+        Some(open) => {
+            if run < open.run || !rest.trim().is_empty() {
+                return None;
+            }
+            *fence = None;
+            Some(Line::from(Span::styled("───", style.code_fence)))
+        }
+    }
+}
+
+/// `line` without up to `indent` leading spaces (the opening fence's indentation).
+fn strip_fence_indent(line: &str, indent: usize) -> &str {
+    &line[leading_spaces(line).min(indent)..]
 }
 
 /// Render a line of code inside a code block (with optional syntax highlighting).
@@ -250,22 +283,19 @@ pub fn render_markdown(
     highlighter: &dyn SyntaxHighlighter,
 ) -> Vec<Line<'static>> {
     let mut lines: Vec<Line<'static>> = Vec::new();
-    let mut in_code_block = false;
-    let mut code_lang = String::new();
+    let mut fence: Option<OpenFence> = None;
 
     for raw_line in text.lines() {
         // ── Code fences ──────────────────────────────
-        if let Some(fence_line) =
-            try_render_code_fence(raw_line, &mut in_code_block, &mut code_lang, style)
-        {
+        if let Some(fence_line) = try_render_code_fence(raw_line, &mut fence, style) {
             lines.push(fence_line);
             continue;
         }
 
-        if in_code_block {
+        if let Some(open) = &fence {
             lines.push(render_code_block_line(
-                raw_line,
-                &code_lang,
+                strip_fence_indent(raw_line, open.indent),
+                &open.lang,
                 style,
                 highlighter,
             ));
@@ -765,6 +795,45 @@ mod tests {
         let input = "```python\ndef hello():";
         let lines = plain_lines(input);
         assert_eq!(lines, vec!["─── python ", "  def hello():"]);
+    }
+
+    #[test]
+    fn an_indented_fence_in_a_list_item_is_a_code_block() {
+        let lines = plain_lines("1. Compute:\n   ```python\n   y = a*b*c\n   ```");
+
+        // The fence's indentation is removed from the code, and `*b*` stays literal.
+        assert_eq!(
+            lines,
+            vec!["1. Compute:", "─── python ", "  y = a*b*c", "───"]
+        );
+    }
+
+    #[test]
+    fn a_longer_fence_is_closed_only_by_an_equally_long_one() {
+        let lines = plain_lines("````md\n```rust\nfn main() {}\n```\n````");
+
+        assert_eq!(
+            lines,
+            vec!["─── md ", "  ```rust", "  fn main() {}", "  ```", "───"]
+        );
+    }
+
+    #[test]
+    fn only_the_first_word_after_the_fence_names_the_language() {
+        let lines = plain_lines("```rust title=\"x\"\nlet a = 1;\n```");
+
+        assert_eq!(lines, vec!["─── rust ", "  let a = 1;", "───"]);
+    }
+
+    #[test]
+    fn text_after_closing_backticks_does_not_close_the_block() {
+        // "```not a fence" cannot close a block (a closing fence has nothing after it).
+        let lines = plain_lines("```\ncode\n```not a fence\nmore\n```");
+
+        assert_eq!(
+            lines,
+            vec!["───", "  code", "  ```not a fence", "  more", "───"]
+        );
     }
 
     #[test]
