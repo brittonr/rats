@@ -116,7 +116,6 @@ pub struct ContextMenuProps {
 pub fn ContextMenu(props: ContextMenuProps) -> Element {
     let mut visible = use_signal(|| false);
     let mut position = use_signal(|| (INITIAL_CONTEXT_MENU_X, INITIAL_CONTEXT_MENU_Y));
-    let items = use_signal(|| props.items.clone());
     let mut hide_menu = move || visible.set(false);
 
     rsx! {
@@ -138,7 +137,7 @@ pub fn ContextMenu(props: ContextMenuProps) -> Element {
                         "data-testid": props.testid.unwrap_or_default(),
                         style: context_menu_style(position()),
                         onmousedown: move |evt| { evt.stop_propagation(); },
-                        for item in items().clone() {
+                        for item in props.items.clone() {
                             div {
                                 key: "{item.id.as_str()}",
                                 class: "{props.item_class}",
