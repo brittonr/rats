@@ -272,8 +272,11 @@ impl ScrollableList {
             })
             .collect();
 
+        // Ratatui paints a highlight symbol wider than the area past its right edge.
+        let highlight_symbol =
+            rat_chrome::terminal_text::truncate_to_width(&self.highlight_symbol, inner.width);
         let mut widget = List::new(list_items)
-            .highlight_symbol(self.highlight_symbol.as_str())
+            .highlight_symbol(highlight_symbol.as_str())
             .highlight_style(self.highlight_style)
             .highlight_spacing(HighlightSpacing::Always);
 
@@ -568,5 +571,33 @@ mod tests {
 
         assert_eq!(list.highlight_symbol, ">> ");
         assert_eq!(list.border_color, Color::Red);
+    }
+
+    #[test]
+    fn a_list_narrower_than_its_highlight_symbol_stays_inside_its_area() {
+        let mut terminal = Terminal::new(TestBackend::new(4, 2)).unwrap();
+        let mut list = ScrollableList::new(items_5()).with_highlight_symbol(">> ");
+
+        terminal
+            .draw(|frame| {
+                for y in 0..2 {
+                    for x in 0..4 {
+                        frame.buffer_mut()[(x, y)] = ratatui::buffer::Cell::new("·");
+                    }
+                }
+                list.render(frame, Rect::new(0, 0, 1, 2), None);
+            })
+            .unwrap();
+
+        let buffer = terminal.backend().buffer();
+        for y in 0..2 {
+            for x in 1..4 {
+                assert_eq!(
+                    buffer[(x, y)].symbol(),
+                    "·",
+                    "cell ({x}, {y}) was overwritten"
+                );
+            }
+        }
     }
 }
