@@ -211,26 +211,28 @@ fn compute_scroll_offset(
 
     match strip.scroll_mode {
         ScrollMode::Manual(offset) => offset.min(strip_extent.saturating_sub(vp_primary)),
-        ScrollMode::FocusTracking => {
+        ScrollMode::FocusTracking { offset } => {
             let Some(focus_id) = strip.focus else {
-                return 0;
+                return offset.min(strip_extent.saturating_sub(vp_primary));
             };
             let Some(rect) = rects.get(&focus_id) else {
-                return 0;
+                return offset.min(strip_extent.saturating_sub(vp_primary));
             };
 
             let (win_start, win_size) = match strip.config.axis {
                 Axis::Horizontal => (rect.x, rect.width),
                 Axis::Vertical => (rect.y, rect.height),
             };
-            // Center the window in the viewport.
+            let win_end = win_start.saturating_add(win_size);
+            let viewport_end = offset.saturating_add(vp_primary);
+            // The spec: a focused window that is already fully visible keeps the offset.
+            if win_start >= offset && win_end <= viewport_end {
+                return offset;
+            }
+            // Otherwise center it, clamped so the viewport stays inside the strip.
             let win_center = win_start.saturating_add(win_size / 2);
             let ideal = win_center.saturating_sub(vp_primary / 2);
-            let max_offset = strip_extent.saturating_sub(vp_primary);
-
-            // But don't scroll if the window is already fully visible at offset 0
-            // We need to check against the *computed* offset, so just clamp the centering.
-            ideal.min(max_offset)
+            ideal.min(strip_extent.saturating_sub(vp_primary))
         }
     }
 }

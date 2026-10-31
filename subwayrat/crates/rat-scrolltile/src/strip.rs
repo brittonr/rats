@@ -46,8 +46,8 @@ impl Column {
 /// Scroll mode for the viewport.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum ScrollMode {
-    /// Viewport follows the focused window.
-    FocusTracking,
+    /// Viewport follows the focused window, from the offset the last layout applied.
+    FocusTracking { offset: u16 },
     /// Viewport locked to a manual offset.
     Manual(u16),
 }
@@ -71,7 +71,7 @@ impl Strip {
             config,
             focus: None,
             cross_affinity: None,
-            scroll_mode: ScrollMode::FocusTracking,
+            scroll_mode: ScrollMode::FocusTracking { offset: 0 },
             next_id: 1,
         }
     }
@@ -267,7 +267,9 @@ impl Strip {
         if self.find_window(id).is_some() {
             self.focus = Some(id);
             self.cross_affinity = None;
-            self.scroll_mode = ScrollMode::FocusTracking;
+            self.scroll_mode = ScrollMode::FocusTracking {
+                offset: self.applied_offset(),
+            };
         }
     }
 
@@ -282,14 +284,36 @@ impl Strip {
         self.focus
     }
 
+    /// Lay the strip out, remembering the offset so focus tracking keeps it on the next call.
+    pub fn layout(
+        &mut self,
+        viewport_width: u16,
+        viewport_height: u16,
+    ) -> crate::layout::LayoutResult {
+        let result = crate::layout::compute_layout(self, viewport_width, viewport_height);
+        if let ScrollMode::FocusTracking { offset } = &mut self.scroll_mode {
+            *offset = result.scroll_offset;
+        }
+        result
+    }
+
     /// Set a manual scroll offset, disabling focus tracking.
     pub fn set_scroll_offset(&mut self, offset: u16) {
         self.scroll_mode = ScrollMode::Manual(offset);
     }
 
-    /// Re-enable focus-driven scroll tracking.
+    /// Re-enable focus-driven scroll tracking from the offset the viewport is at.
     pub fn enable_focus_tracking(&mut self) {
-        self.scroll_mode = ScrollMode::FocusTracking;
+        self.scroll_mode = ScrollMode::FocusTracking {
+            offset: self.applied_offset(),
+        };
+    }
+
+    /// Offset the last layout applied, whichever mode produced it.
+    fn applied_offset(&self) -> u16 {
+        match self.scroll_mode {
+            ScrollMode::Manual(offset) | ScrollMode::FocusTracking { offset } => offset,
+        }
     }
 
     /// Find a fallback focus target when a window is removed.

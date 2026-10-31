@@ -342,3 +342,37 @@ fn insert_fixed_column(
     );
     window_id
 }
+
+#[test]
+fn focus_on_an_already_visible_window_keeps_the_offset() {
+    // viewport-scroll: "focus is on a window at x=20 with width 30, viewport at offset 10 with
+    // width 80 -> the offset remains 10".
+    let mut strip = zero_gap_strip();
+    insert_fixed_column(&mut strip, 0, COLUMN_TWENTY_CELLS);
+    let second = insert_fixed_column(&mut strip, 1, COLUMN_TWENTY_CELLS);
+    strip.set_scroll_offset(10);
+    strip.focus_set(second);
+
+    // Laid out twice: the offset the first layout applies is the one the second keeps.
+    let first = strip.layout(VIEWPORT_WIDTH_CELLS, VIEWPORT_HEIGHT_CELLS);
+    let second_layout = strip.layout(VIEWPORT_WIDTH_CELLS, VIEWPORT_HEIGHT_CELLS);
+
+    assert_eq!(first.scroll_offset, 10);
+    assert_eq!(second_layout.scroll_offset, 10);
+}
+
+#[test]
+fn focus_on_an_invisible_window_still_centers_it() {
+    let mut strip = zero_gap_strip();
+    for column_index in 0..COLUMN_COUNT_FOR_FOCUS {
+        insert_fixed_column(&mut strip, column_index, COLUMN_TWENTY_CELLS);
+    }
+    let far = insert_fixed_column(&mut strip, COLUMN_COUNT_FOR_FOCUS, COLUMN_TWENTY_CELLS);
+    strip.focus_set(far);
+
+    let result = strip.layout(VIEWPORT_WIDTH_CELLS, VIEWPORT_HEIGHT_CELLS);
+
+    // Column 10 spans x=200..220; centring in an 80-wide viewport gives 210 - 40 = 170, clamped
+    // by the 220-wide strip to 140.
+    assert_eq!(result.scroll_offset, 140);
+}
