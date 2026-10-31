@@ -86,13 +86,13 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
         })
     });
 
-    use_effect({
-        let value = props.value;
-        let minimum = props.minimum;
-        let maximum = props.maximum;
-        let week_start = props.week_start;
-        move || {
-            let current = state.read().facts();
+    // The controlled facts are plain props, not signals: without `use_reactive` this effect
+    // reran only when `state` changed, so a new `value` or bound was ignored until the next
+    // user action wrote the state.
+    use_effect(use_reactive(
+        (&props.value, &props.minimum, &props.maximum, &props.week_start, &today),
+        move |(value, minimum, maximum, week_start, today)| {
+            let current = state.peek().facts();
             if current.today != today
                 || current.minimum != minimum
                 || current.maximum != maximum
@@ -107,9 +107,9 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                 };
                 let _ = reduce_date_picker(&mut state.write(), DatePickerMessage::ReplaceFacts(facts));
             }
-            let current_policy = state.read().policy();
+            let current_policy = state.peek().policy();
             if current_policy.week_start != week_start {
-                let generation = state.read().generation();
+                let generation = state.peek().generation();
                 let _ = reduce_date_picker(
                     &mut state.write(),
                     DatePickerMessage::ReplacePolicy {
@@ -121,8 +121,8 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                     },
                 );
             }
-        }
-    });
+        },
+    ));
 
     let projection = project_date_picker(&state.read());
     let class = format!("met-datepicker {}", props.class);
@@ -373,5 +373,40 @@ mod adapter_tests {
         assert_eq!(rejected.kind, DatePickerTransitionKind::Rejected);
         assert!(browser_outputs(rejected).is_empty());
         assert_eq!(state.selected(), Some(date(2024, 3, 15)));
+    }
+
+    thread_local! {
+        static VALUE: std::cell::RefCell<Option<Signal<Option<CalDate>>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    fn value_harness() -> Element {
+        let value = use_signal(|| None::<CalDate>);
+        VALUE.with(|slot| *slot.borrow_mut() = Some(value));
+        rsx! { DatePicker { value: value(), today: Some(date(2024, 1, 15)), on_change: move |_| {} } }
+    }
+
+    #[test]
+    fn a_changed_value_prop_is_applied_without_further_user_input() {
+        let mut dom = VirtualDom::new(value_harness);
+        dom.rebuild_in_place();
+        // Let the first effect run happen before the parent changes anything.
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            let _ = dom.render_immediate_to_vec();
+        }
+        let mut value = VALUE.with(|slot| slot.borrow().expect("harness rendered"));
+
+        dom.in_scope(ScopeId::APP, || value.set(Some(date(2024, 1, 20))));
+        let mut edits = String::new();
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            edits.push_str(&format!("{:?}", dom.render_immediate_to_vec().edits));
+        }
+
+        assert!(
+            edits.contains("aria-selected") && edits.contains("Bool(true)"),
+            "the picker kept projecting the old facts: {edits}"
+        );
     }
 }
