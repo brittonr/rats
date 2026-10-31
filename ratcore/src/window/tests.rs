@@ -70,6 +70,22 @@ fn selection_extends_and_clamps_after_shrink() {
 }
 
 #[test]
+fn extending_without_an_anchor_selects_from_where_the_cursor_started() {
+    let state = ViewportState::new(10, 4)
+        .unwrap()
+        .move_cursor(Movement::Delta(2))
+        .extend_selection(Movement::Next);
+
+    // Shift+Down from row 2 selects rows 2 and 3, not just the row it moved to.
+    assert_eq!(state.cursor(), 3);
+    assert_eq!(state.anchor(), Some(2));
+    assert_eq!(
+        state.selection().unwrap().normalized(),
+        VisibleRange::new(2, 4)
+    );
+}
+
+#[test]
 fn malformed_ranges_and_geometry_are_rejected() {
     assert_eq!(
         ViewportState::new(NORMAL_COUNT, 0),

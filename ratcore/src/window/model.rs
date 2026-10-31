@@ -211,14 +211,15 @@ impl ViewportState {
     /// Extends the selection after applying movement.
     #[must_use]
     pub fn extend_selection(mut self, movement: Movement) -> Self {
+        // Without an anchor the selection starts where the cursor was before this move:
+        // anchoring after it dropped the row the user extended from.
+        let origin = self.cursor;
         self = self.move_cursor(movement);
-        let Some(anchor) = self.anchor else {
-            return self.begin_selection();
-        };
         if self.item_count == 0 {
             self.selection = None;
             return self;
         }
+        let anchor = *self.anchor.get_or_insert(origin);
         self.selection = Some(SelectionRange {
             anchor,
             focus: self.cursor,
