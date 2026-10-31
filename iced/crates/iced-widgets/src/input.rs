@@ -350,7 +350,13 @@ impl IcedInputAdapter {
                     stroke,
                     diagnostics,
                 })];
-                if let Some(text) = text.filter(|text| !text.is_empty()) {
+                // Committed text never contains control characters. A key's text can carry its
+                // control character (Enter, Tab, Backspace, Escape, Ctrl chords), which is the
+                // key's business (reported above), not typed text; Iced's own `text_input`
+                // filters `is_control` characters out of key text for the same reason.
+                if let Some(text) =
+                    text.filter(|text| !text.is_empty() && !text.chars().any(char::is_control))
+                {
                     output.push(IcedNormalizedInput::Text(text.to_string()));
                 }
                 Ok(output)
@@ -796,6 +802,65 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn control_characters_in_key_text_are_not_committed_as_text() {
+        let press = |key: Key, modifiers: keyboard::Modifiers, text: &str| {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: key.clone(),
+                modified_key: key,
+                physical_key: keyboard::key::Physical::Unidentified(
+                    keyboard::key::NativeCode::Unidentified,
+                ),
+                location: keyboard::Location::Standard,
+                modifiers,
+                text: Some(text.into()),
+                repeat: false,
+            })
+        };
+        let mut adapter = adapter();
+
+        // Enter, Tab, Backspace, Escape and Ctrl+S all carry a control character as their text.
+        for (key, modifiers, text) in [
+            (Key::Named(Named::Enter), keyboard::Modifiers::empty(), "\r"),
+            (Key::Named(Named::Tab), keyboard::Modifiers::empty(), "\t"),
+            (
+                Key::Named(Named::Backspace),
+                keyboard::Modifiers::empty(),
+                "\u{8}",
+            ),
+            (
+                Key::Named(Named::Escape),
+                keyboard::Modifiers::empty(),
+                "\u{1b}",
+            ),
+            (
+                Key::Character("s".into()),
+                keyboard::Modifiers::CTRL,
+                "\u{13}",
+            ),
+        ] {
+            let output = adapter
+                .normalize_event(press(key.clone(), modifiers, text))
+                .expect("key press");
+            assert_eq!(
+                output.len(),
+                1,
+                "{key:?} {text:?}: only the key is reported"
+            );
+            assert!(matches!(output[0], IcedNormalizedInput::Key(_)), "{key:?}");
+        }
+
+        // Printable text still commits.
+        let output = adapter
+            .normalize_event(press(
+                Key::Character("é".into()),
+                keyboard::Modifiers::empty(),
+                "é",
+            ))
+            .expect("key press");
+        assert_eq!(output[1], IcedNormalizedInput::Text("é".to_string()));
     }
 
     #[test]
