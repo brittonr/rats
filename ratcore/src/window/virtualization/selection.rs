@@ -118,13 +118,27 @@ fn repair_reference<Id: Clone + Ord>(input: RepairInput<'_, Id>) -> (Option<Id>,
         .iter()
         .position(|id| id == current)
         .unwrap_or(0);
+    // Measure distance in the previous order, where `prior_index` lives: the
+    // candidate's indices shift when items before the active one are removed.
+    // Items new to the candidate have no previous position and rank after all
+    // known survivors, ordered by their candidate position.
+    let previous_index: std::collections::BTreeMap<&Id, usize> = input
+        .previous
+        .items
+        .iter()
+        .enumerate()
+        .map(|(index, id)| (id, index))
+        .collect();
     let replacement = input
         .candidate
         .items
         .iter()
         .enumerate()
         .filter(|(_, id)| !input.ineligible.contains(*id))
-        .min_by_key(|(index, _)| index.abs_diff(prior_index))
+        .min_by_key(|(index, id)| match previous_index.get(id) {
+            Some(previous) => (false, previous.abs_diff(prior_index)),
+            None => (true, index.abs_diff(prior_index)),
+        })
         .map(|(_, id)| id.clone());
     (replacement, true)
 }

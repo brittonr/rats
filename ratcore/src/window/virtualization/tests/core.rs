@@ -244,3 +244,34 @@ fn identity_state_survives_reorder_and_repairs_removed_or_disabled_active_item()
     assert_eq!(cleared.state.anchor, None);
     assert!(cleared.state.selected.is_empty());
 }
+
+#[test]
+fn nearest_survivor_is_nearest_in_the_previous_order() {
+    let state = |id| CollectionIdentityState {
+        active: Some(id),
+        selected: std::collections::BTreeSet::new(),
+        anchor: Some(id),
+    };
+    let repair = |previous: Vec<u32>, candidate: Vec<u32>, active: u32| {
+        let previous = snapshot(previous);
+        let candidate = CollectionSnapshot::new(generation(2), candidate).unwrap();
+        reconcile_collection_state(
+            &previous,
+            &candidate,
+            &state(active),
+            &std::collections::BTreeSet::new(),
+            IdentityRepairPolicy::NearestSurvivor,
+        )
+        .unwrap()
+        .state
+    };
+
+    // Items before the active one were removed too: 5 sits next to 4.
+    let after_head_removal = repair(vec![1, 2, 3, 4, 5, 6, 7], vec![5, 6, 7], 4);
+    assert_eq!(after_head_removal.active, Some(5));
+    assert_eq!(after_head_removal.anchor, Some(5));
+
+    // Removing the active item and an earlier one: 4 is its direct successor.
+    let after_middle_removal = repair(vec![1, 2, 3, 4, 5], vec![1, 4, 5], 3);
+    assert_eq!(after_middle_removal.active, Some(4));
+}
