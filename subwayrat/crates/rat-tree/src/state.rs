@@ -274,6 +274,10 @@ fn node_id(id: &TreeNodeId) -> Option<NodeId> {
     id.as_str().parse::<u32>().ok().map(NodeId::new)
 }
 
+/// Most nodes ratcore's `TreeCatalog` accepts. Larger `TreeData` is cut off here, in depth-first
+/// order: every kept node's parent precedes it, so the catalog stays valid.
+const MAX_CATALOG_NODES: usize = 1_024;
+
 fn tree_catalog(data: &dyn TreeData, generation: u64) -> TreeCatalog {
     let mut nodes = Vec::new();
     let mut stack: Vec<_> = (0..data.root_count())
@@ -287,7 +291,7 @@ fn tree_catalog(data: &dyn TreeData, generation: u64) -> TreeCatalog {
             label: data.node_label(id).to_string(),
             is_disabled: false,
         });
-        if nodes.len() > 1_024 {
+        if nodes.len() >= MAX_CATALOG_NODES {
             break;
         }
         stack.extend(
@@ -340,6 +344,19 @@ mod tests {
         assert_eq!(state.scroll_offset, 0);
         assert!(state.expanded.is_empty());
         assert_eq!(state.visible_rows.len(), 1); // just root
+    }
+
+    #[test]
+    fn a_tree_larger_than_the_catalog_bound_is_truncated_instead_of_panicking() {
+        let mut nodes = vec![(node(0), None, "root".into())];
+        nodes.extend((1..2_000).map(|id| (node(id), Some(node(0)), format!("n{id}"))));
+        let tree = SimpleTree::new(nodes);
+
+        let mut state = TreeState::new(&tree);
+        state.expand(&tree);
+
+        // The shared catalog holds 1_024 nodes: the root and the first 1_023 children.
+        assert_eq!(state.visible_rows.len(), 1_024);
     }
 
     #[test]
