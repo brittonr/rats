@@ -750,7 +750,9 @@ fn render_dropdown_item_text(
         buffer.set_string(accel_x, rect.y, text, style.accel.patch(row_style));
     }
 
-    let label_right = if accel_width > 0 && accel_x > content_x {
+    // The same condition as the shortcut's own draw check above: once the shortcut is drawn
+    // (even flush with the content edge) the label must stop before it.
+    let label_right = if accel_width > 0 && accel_x >= content_x {
         accel_x.saturating_sub(usize_to_u16(DROPDOWN_ACCEL_GAP))
     } else {
         content_right.saturating_sub(reserved_right)
@@ -1006,6 +1008,24 @@ mod tests {
 
         assert_eq!(rect_right(area), VIEWPORT_WIDTH);
         assert_eq!(area.y, ANCHOR_HEIGHT);
+    }
+
+    #[test]
+    fn a_shortcut_that_exactly_fills_the_row_is_not_overwritten_by_the_label() {
+        // The 20-column dropdown leaves 16 cells for text: "Ctrl+Shift+Alt+O" fills them.
+        let items = vec![MenuItem::action_with_accel("Open", "Ctrl+Shift+Alt+O")];
+
+        let buffer = render_dropdown_to_buffer(&items, &MenuNav::new(), &DropdownStyle::default());
+
+        let text = (0..DROPDOWN_HEIGHT)
+            .map(|y| {
+                (0..DROPDOWN_WIDTH)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("Ctrl+Shift+Alt+O"), "{text}");
     }
 
     fn sample_model() -> MenuBarModel {
