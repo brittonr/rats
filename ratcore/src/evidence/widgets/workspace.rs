@@ -90,7 +90,7 @@ impl ReplayTarget for WorkspaceShellReplayTarget {
     }
 
     fn action_enabled(&self, action_id: &str) -> bool {
-        self.commands.contains_key(action_id)
+        self.commands.contains_key(action_id) && !self.disabled_actions.contains(action_id)
     }
 
     fn validate_event(&self, event: &ReplayEvent) -> Vec<ReplayIssue> {
@@ -536,4 +536,41 @@ fn join_ids(ids: impl IntoIterator<Item = impl AsRef<str>>) -> String {
 
 fn option_id(id: Option<String>) -> String {
     id.unwrap_or_else(|| EMPTY_MARKER.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disabled_action_is_rejected_even_when_it_has_a_command() {
+        let mut target = WorkspaceShellReplayTarget::new(
+            baseline_model(),
+            baseline_commands(),
+            [ACTION_FOCUS_TASK.to_string()].into_iter().collect(),
+        );
+        let script = ReplayScript::new(ReplayMetadata::new(
+            "workspace-shell.disabled-command",
+            "disabled command",
+            TARGET_WORKSPACE_SHELL,
+        ))
+        .with_event(ReplayEvent::Command {
+            action_id: ACTION_SPLIT_BACKGROUND.to_string(),
+        })
+        .with_event(ReplayEvent::Command {
+            action_id: ACTION_FOCUS_TASK.to_string(),
+        });
+
+        let report = run_replay(&script, &mut target);
+
+        assert!(
+            report
+                .issues
+                .iter()
+                .any(|issue| issue.code == ReplayIssueCode::DisabledAction),
+            "{:?}",
+            report.issues
+        );
+        assert_eq!(report.state["focus_pane"], PANE_EDITOR_LIVE);
+    }
 }
