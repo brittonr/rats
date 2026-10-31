@@ -190,15 +190,20 @@ pub fn compute_tooltip_layout(viewport: Rect, tooltip: &Tooltip) -> TooltipLayou
     let below_y = tooltip.anchor.y.saturating_add(ANCHOR_BELOW_OFFSET);
     let below_bottom = below_y.saturating_add(outer_height);
     let viewport_bottom = rect_bottom(viewport);
-    let should_flip = below_bottom > viewport_bottom && tooltip.anchor.y >= outer_height;
-    let y = if should_flip {
+    // Room above is measured from the viewport's top, not from row 0.
+    let room_above = tooltip.anchor.y.saturating_sub(viewport.y);
+    let should_flip = below_bottom > viewport_bottom && room_above >= outer_height;
+    let preferred_y = if should_flip {
         tooltip.anchor.y.saturating_sub(outer_height)
     } else {
-        below_y.clamp(
-            viewport.y,
-            viewport_bottom.saturating_sub(outer_height).max(viewport.y),
-        )
+        below_y
     };
+    // Either placement stays inside the viewport, even for a stale anchor
+    // outside it.
+    let y = preferred_y.clamp(
+        viewport.y,
+        viewport_bottom.saturating_sub(outer_height).max(viewport.y),
+    );
     let outer = Rect::new(x, y, outer_width, outer_height);
     let inner = tooltip_inner_rect(outer, tooltip.border);
 
@@ -304,6 +309,8 @@ mod tests {
     const ANCHOR_X: u16 = 2;
     const TOP_ANCHOR_Y: u16 = 1;
     const BOTTOM_ANCHOR_Y: u16 = 5;
+    const OFFSET_VIEWPORT_Y: u16 = 10;
+    const OFFSET_VIEWPORT_HEIGHT: u16 = 4;
     const HELLO_WIDTH: u16 = 5;
     const PLAIN_BORDER_OUTER_WIDTH: u16 = HELLO_WIDTH + BORDER_SIZE;
     const PLAIN_BORDER_OUTER_HEIGHT: u16 = 3;
@@ -338,6 +345,35 @@ mod tests {
 
         assert!(layout.flipped);
         assert_eq!(layout.outer.y, EXPECTED_FLIPPED_Y);
+    }
+
+    #[test]
+    fn tooltip_stays_inside_a_viewport_that_does_not_start_at_the_top() {
+        let viewport = Rect::new(
+            VIEWPORT_X,
+            OFFSET_VIEWPORT_Y,
+            VIEWPORT_WIDTH,
+            OFFSET_VIEWPORT_HEIGHT,
+        );
+        // Anchors inside the viewport near its top, and one below it (stale
+        // after the terminal shrank): none may place the tooltip outside.
+        for anchor_y in [
+            OFFSET_VIEWPORT_Y + 1,
+            OFFSET_VIEWPORT_Y + OFFSET_VIEWPORT_HEIGHT + 4,
+        ] {
+            let tooltip = Tooltip::new("hello").with_anchor(TooltipAnchor::new(ANCHOR_X, anchor_y));
+
+            let layout = compute_tooltip_layout(viewport, &tooltip);
+
+            assert!(
+                layout.outer.y >= viewport.y,
+                "anchor {anchor_y}: {layout:?}"
+            );
+            assert!(
+                rect_bottom(layout.outer) <= rect_bottom(viewport),
+                "anchor {anchor_y}: {layout:?}"
+            );
+        }
     }
 
     #[test]
