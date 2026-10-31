@@ -2093,7 +2093,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         DEP_SCAN,
-        1
+        2
     ),
     effect!(
         "dependency.rat-showcase.crossterm",
