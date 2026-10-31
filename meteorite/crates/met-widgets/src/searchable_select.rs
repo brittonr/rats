@@ -83,28 +83,28 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
     let mut state = use_signal(move || listbox_state(&initial_options, &initial_value));
     let mut composing = use_signal(|| false);
 
-    use_effect({
-        let options = props.options.clone();
-        let value = props.value.clone();
-        move || {
-            let selected = selected_id(&options, &value);
-            let needs_sync = {
-                let current = state.read();
-                current.selected() != selected.as_ref()
-                    || current
-                        .catalog()
-                        .options()
-                        .iter()
-                        .map(|option| option.label.as_str())
-                        .ne(accepted_options(&options).map(|(_, label)| label.as_str()))
-            };
-            if needs_sync {
-                let generation = state.read().catalog().generation().saturating_add(1);
-                let catalog = listbox_catalog(generation, &options);
-                let _ = reduce_listbox(&mut state.write(), ListboxMessage::ReplaceCatalog { catalog, selected });
-            }
+    // `options` and `value` are plain props: without `use_reactive` this effect reran only when
+    // `state` changed, so a parent replacing the options or the value was not applied to the
+    // listbox until the next user action. Reading `state` inside still re-enforces the caller's
+    // selection after the user acts.
+    use_effect(use_reactive((&props.options, &props.value), move |(options, value)| {
+        let selected = selected_id(&options, &value);
+        let needs_sync = {
+            let current = state.read();
+            current.selected() != selected.as_ref()
+                || current
+                    .catalog()
+                    .options()
+                    .iter()
+                    .map(|option| option.label.as_str())
+                    .ne(accepted_options(&options).map(|(_, label)| label.as_str()))
+        };
+        if needs_sync {
+            let generation = state.read().catalog().generation().saturating_add(1);
+            let catalog = listbox_catalog(generation, &options);
+            let _ = reduce_listbox(&mut state.write(), ListboxMessage::ReplaceCatalog { catalog, selected });
         }
-    });
+    }));
 
     let projection = project_listbox(&state.read());
     let root_class = searchable_select_root_classes(props.size, &props.class, &props.classes);
