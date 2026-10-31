@@ -588,36 +588,7 @@ impl LayoutTree {
         }
 
         // Replace the parent split with the merged zone
-        if parent_path1.0.is_empty() {
-            // Parent is root
-            self.root = merged_zone;
-        } else {
-            let grandparent_path = parent_path1
-                .parent()
-                .ok_or_else(|| TreeError::InvalidOperation("Cannot get grandparent path".to_string()))?;
-            let parent_index =
-                *parent_path1.0.last().ok_or_else(|| TreeError::InvalidOperation("Empty parent path".to_string()))?;
-
-            let grandparent = self
-                .root
-                .get_at_path_mut(&grandparent_path)
-                .ok_or_else(|| TreeError::NodeNotFound("grandparent".to_string()))?;
-
-            match grandparent {
-                LayoutNode::Split { first, second, .. } => match parent_index {
-                    0 => **first = merged_zone,
-                    1 => **second = merged_zone,
-                    _ => return Err(TreeError::InvalidOperation("Invalid parent index".to_string())),
-                },
-                LayoutNode::Container { children, .. } => {
-                    if parent_index >= children.len() {
-                        return Err(TreeError::InvalidOperation("Parent index out of bounds".to_string()));
-                    }
-                    children[parent_index] = merged_zone;
-                }
-                _ => return Err(TreeError::InvalidOperation("Grandparent is not a split or container".to_string())),
-            }
-        }
+        self.replace_at(&parent_path1, merged_zone)?;
 
         // Rebuild caches
         self.rebuild_caches();
@@ -654,11 +625,37 @@ impl LayoutTree {
             return Err(TreeError::InvalidOperation("Cannot create container from single zone".to_string()));
         }
 
-        // Collect all zones and verify they exist
+        // Collect the zones and verify they exist
         let mut zones_to_container: Vec<LayoutNode> = Vec::new();
+        let mut paths: Vec<NodePath> = Vec::new();
         for zone_id in zone_ids {
             let zone = self.find_zone(zone_id).ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
             zones_to_container.push(zone.clone());
+            let path = self
+                .zone_cache
+                .get(zone_id)
+                .cloned()
+                .ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
+            paths.push(path);
+        }
+
+        // The container takes the zones' place, so they must be distinct children
+        // of one parent; otherwise the zones would stay where they were as well.
+        let parent_path = paths[0]
+            .parent()
+            .ok_or_else(|| TreeError::InvalidOperation("Cannot group the root zone".to_string()))?;
+        let mut indices: Vec<usize> = Vec::with_capacity(paths.len());
+        for path in &paths {
+            if path.parent().as_ref() != Some(&parent_path) {
+                return Err(TreeError::InvalidOperation(
+                    "Zones must be siblings (have the same parent) to form a container".to_string(),
+                ));
+            }
+            let index = path.0.last().copied().unwrap_or_default();
+            if indices.contains(&index) {
+                return Err(TreeError::InvalidOperation("Zones must be distinct to form a container".to_string()));
+            }
+            indices.push(index);
         }
 
         // Create the container
@@ -670,44 +667,32 @@ impl LayoutTree {
             active_child: Some(0),
         };
 
-        // For simplicity, we replace the first zone's position with the container
-        // and remove the other zones
-        let first_zone_id = &zone_ids[0];
-        let first_path = self
-            .zone_cache
-            .get(first_zone_id)
-            .cloned()
-            .ok_or_else(|| TreeError::NodeNotFound(first_zone_id.as_str().to_string()))?;
-
-        if first_path.0.is_empty() {
-            // First zone is root
-            self.root = container;
-        } else {
-            let parent_path = first_path
-                .parent()
-                .ok_or_else(|| TreeError::InvalidOperation("Cannot get parent path".to_string()))?;
-            let first_index =
-                *first_path.0.last().ok_or_else(|| TreeError::InvalidOperation("Empty path".to_string()))?;
-
-            let parent = self
-                .root
-                .get_at_path_mut(&parent_path)
-                .ok_or_else(|| TreeError::NodeNotFound("parent".to_string()))?;
-
-            match parent {
-                LayoutNode::Split { first, second, .. } => match first_index {
-                    0 => **first = container,
-                    1 => **second = container,
-                    _ => return Err(TreeError::InvalidOperation("Invalid index".to_string())),
-                },
-                LayoutNode::Container { children, .. } => {
-                    if first_index >= children.len() {
-                        return Err(TreeError::InvalidOperation("Index out of bounds".to_string()));
-                    }
-                    children[first_index] = container;
-                }
-                _ => return Err(TreeError::InvalidOperation("Parent is not a split or container".to_string())),
+        if let Some(LayoutNode::Container {
+            children, active_child, ..
+        }) = self.root.get_at_path_mut(&parent_path)
+        {
+            // The container replaces the first zone; the other grouped zones leave the parent.
+            let first_index = indices[0];
+            if indices.iter().any(|index| *index >= children.len()) {
+                return Err(TreeError::InvalidOperation("Zone index out of bounds".to_string()));
             }
+            let mut removed: Vec<usize> = indices[1..].to_vec();
+            removed.sort_unstable_by(|left, right| right.cmp(left));
+            children[first_index] = container;
+            for index in &removed {
+                children.remove(*index);
+            }
+            if let Some(active) = active_child {
+                let below = |position: usize| removed.iter().filter(|index| **index < position).count();
+                *active = if *active == first_index || indices.contains(active) {
+                    first_index - below(first_index)
+                } else {
+                    *active - below(*active)
+                };
+            }
+        } else {
+            // The parent is a split holding exactly these two zones: the container replaces it.
+            self.replace_at(&parent_path, container)?;
         }
 
         // Rebuild caches and commit the structural generation after success.
@@ -715,6 +700,36 @@ impl LayoutTree {
         self.generation = next_generation;
 
         Ok(container_id)
+    }
+
+    /// Replace the node at `path` (the root, or a child of a split or container).
+    fn replace_at(&mut self, path: &NodePath, node: LayoutNode) -> Result<(), TreeError> {
+        let Some(parent_path) = path.parent() else {
+            self.root = node;
+            return Ok(());
+        };
+        let index = path.0.last().copied().unwrap_or_default();
+        let parent = self
+            .root
+            .get_at_path_mut(&parent_path)
+            .ok_or_else(|| TreeError::NodeNotFound("parent".to_string()))?;
+        match parent {
+            LayoutNode::Split { first, second, .. } => match index {
+                0 => **first = node,
+                1 => **second = node,
+                _ => return Err(TreeError::InvalidOperation("Invalid child index".to_string())),
+            },
+            LayoutNode::Container { children, .. } => {
+                if index >= children.len() {
+                    return Err(TreeError::InvalidOperation("Child index out of bounds".to_string()));
+                }
+                children[index] = node;
+            }
+            LayoutNode::Zone { .. } => {
+                return Err(TreeError::InvalidOperation("Parent is not a split or container".to_string()));
+            }
+        }
+        Ok(())
     }
 
     /// Check if two zones are siblings (have the same parent)

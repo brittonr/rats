@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 use met_docking::PanelId;
 use met_docking::SplitRatio;
 use met_docking::flexible_layout::ContainerLayout;
+use met_docking::flexible_layout::ContainerNodeCreation;
 use met_docking::flexible_layout::LayoutGeneration;
 use met_docking::flexible_layout::LayoutNode;
 use met_docking::flexible_layout::LayoutTree;
@@ -183,6 +184,54 @@ fn moving_a_panel_to_a_missing_or_non_zone_node_leaves_it_in_place() {
     assert!(tree.move_panel(&panel("p"), &split_id, None).is_err());
 
     assert_eq!(tree.find_panel_zone(&panel("p")), Some(root_id));
+}
+
+fn container_creation(tree: &LayoutTree, id: &str) -> ContainerNodeCreation {
+    ContainerNodeCreation::new(tree.generation(), NodeId::new(id))
+}
+
+#[test]
+fn grouping_sibling_zones_in_a_container_leaves_each_zone_once() {
+    let mut tree = LayoutTree::new();
+    let root_id = tree.get_all_zone_ids()[0].clone();
+    let other = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
+    tree.add_panel_to_zone(&other, panel("p")).unwrap();
+
+    tree.create_container(&[root_id.clone(), other.clone()], ContainerLayout::Tabs, container_creation(&tree, "c"))
+        .expect("siblings can be grouped");
+
+    let mut zones = tree.get_all_zone_ids();
+    zones.sort();
+    let mut expected = vec![root_id, other.clone()];
+    expected.sort();
+    assert_eq!(zones, expected, "each zone must appear exactly once");
+    assert_eq!(tree.find_panel_zone(&panel("p")), Some(other));
+    let json = serde_json::to_string(&tree).expect("serializes");
+    serde_json::from_str::<LayoutTree>(&json).expect("a grouped layout reloads");
+}
+
+#[test]
+fn zones_that_are_not_siblings_cannot_be_grouped() {
+    let mut tree = LayoutTree::new();
+    let root_id = tree.get_all_zone_ids()[0].clone();
+    let other = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
+    let third = tree
+        .split_zone(&other, SplitDirection::Vertical, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
+    let zones_before = tree.get_all_zone_ids();
+
+    let result =
+        tree.create_container(&[root_id.clone(), third.clone()], ContainerLayout::Tabs, container_creation(&tree, "c"));
+    let duplicate =
+        tree.create_container(&[other.clone(), other], ContainerLayout::Tabs, container_creation(&tree, "d"));
+
+    assert!(result.is_err());
+    assert!(duplicate.is_err());
+    assert_eq!(tree.get_all_zone_ids(), zones_before);
 }
 
 #[test]
