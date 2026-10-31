@@ -917,12 +917,24 @@ fn cancel_group(player: &AnimationGroupPlayer, time: AnimationTime) -> Animation
     }
     let mut next = player.clone();
     next.accepted_time = time;
+    let mut events = Vec::new();
     if player.phase != AnimationPlayerPhase::Paused
         && let Some(elapsed) = group_elapsed_at(&next, time)
     {
+        // Bring the children up to the cancel time first (as `pause_group` does), so the
+        // ones that finished or started since the last tick report it and only those still
+        // running are cancelled; a cancel past the end of the plan is a completion.
+        let previous = next.elapsed.as_millis();
         next.elapsed = AnimationDelay::from_millis(elapsed);
+        let evaluated = evaluate_group(next, previous, false, Vec::new());
+        if evaluated.player.phase == AnimationPlayerPhase::Completed
+            || !evaluated.diagnostics.is_empty()
+        {
+            return evaluated;
+        }
+        next = evaluated.player;
+        events = evaluated.events;
     }
-    let mut events = Vec::new();
     for descendant in &mut next.descendants {
         if matches!(
             descendant.phase,

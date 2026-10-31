@@ -606,3 +606,66 @@ fn a_conflict_that_only_exists_under_reduced_motion_is_rejected() {
         AnimationCompositionDiagnosticCode::SampleConflict,
     );
 }
+
+#[test]
+fn cancelling_a_group_first_brings_its_children_up_to_the_cancel_time() {
+    let started = start(&AnimationGroupPlayer::new(sequence_plan()), 0);
+    let ticked = tick(&started.player, 50);
+
+    let cancelled = reduce_animation_group(
+        &ticked.player,
+        AnimationPlayerInput::Cancel {
+            time: AnimationTime::from_millis(150),
+        },
+    );
+
+    let events: Vec<_> = cancelled
+        .events
+        .iter()
+        .map(|event| {
+            (
+                event.node_id.as_ref().map(AnimationNodeId::as_str),
+                event.kind,
+            )
+        })
+        .collect();
+    assert_eq!(
+        events,
+        vec![
+            (Some("first"), AnimationCompositionEventKind::ChildCompleted),
+            (Some("second"), AnimationCompositionEventKind::ChildStarted),
+            (
+                Some("second"),
+                AnimationCompositionEventKind::ChildCancelled
+            ),
+            (None, AnimationCompositionEventKind::GroupCancelled),
+        ]
+    );
+    let phases: Vec<_> = cancelled
+        .player
+        .descendants
+        .iter()
+        .map(|descendant| descendant.phase)
+        .collect();
+    assert_eq!(
+        phases,
+        vec![
+            AnimationPlayerPhase::Completed,
+            AnimationPlayerPhase::Cancelled
+        ]
+    );
+}
+
+#[test]
+fn cancelling_after_the_end_of_the_plan_reports_completion() {
+    let started = start(&AnimationGroupPlayer::new(sequence_plan()), 0);
+
+    let cancelled = reduce_animation_group(
+        &started.player,
+        AnimationPlayerInput::Cancel {
+            time: AnimationTime::from_millis(250),
+        },
+    );
+
+    assert_eq!(cancelled.player.phase, AnimationPlayerPhase::Completed);
+}
