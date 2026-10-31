@@ -78,6 +78,7 @@ impl SelectListModel {
         if !self.visible {
             return;
         }
+        focus_selected(&mut self.shared, self.selected);
         let _ = reduce_listbox(&mut self.shared, ListboxMessage::Previous);
         self.sync_selected();
     }
@@ -86,6 +87,7 @@ impl SelectListModel {
         if !self.visible {
             return;
         }
+        focus_selected(&mut self.shared, self.selected);
         let _ = reduce_listbox(&mut self.shared, ListboxMessage::Next);
         self.sync_selected();
     }
@@ -94,7 +96,7 @@ impl SelectListModel {
         if !self.visible {
             return None;
         }
-        let mut state = self.shared.clone();
+        let mut state = self.with_selected();
         let transition = reduce_listbox(&mut state, ListboxMessage::Activate);
         let proposed = transition
             .intents
@@ -114,11 +116,18 @@ impl SelectListModel {
 
     /// Returns the shared visual and semantic projection used by this adapter.
     pub fn projection(&self) -> ListboxProjection {
-        project_listbox(&self.shared)
+        project_listbox(&self.with_selected())
     }
 
     fn option_count(&self) -> usize {
         self.shared.catalog().options().len()
+    }
+
+    /// A copy of the shared state with `selected` applied, for read-only queries.
+    fn with_selected(&self) -> ListboxState {
+        let mut state = self.shared.clone();
+        focus_selected(&mut state, self.selected);
+        state
     }
 
     fn sync_selected(&mut self) {
@@ -138,6 +147,22 @@ impl SelectListModel {
 pub struct SelectList {
     pub model: SelectListModel,
     pub title: String,
+}
+
+/// Focuses the option `selected` names in `shared`. `selected` is a public compatibility field
+/// callers may write (the model spec selects "b" when it is 1), so the shared state follows it;
+/// an index past the end means the last option.
+fn focus_selected(shared: &mut ListboxState, selected: usize) {
+    let count = shared.catalog().options().len();
+    if count == 0 {
+        return;
+    }
+    let wanted = shared.catalog().options()[selected.min(count - 1)]
+        .id
+        .clone();
+    if shared.active() != Some(&wanted) {
+        let _ = reduce_listbox(shared, ListboxMessage::FocusOption(wanted));
+    }
 }
 
 /// A label the shared catalog accepts: non-empty and at most `LISTBOX_MAX_OPTION_TEXT_BYTES`
@@ -305,6 +330,35 @@ mod tests {
         let selected = &buffer[(inner.x, inner.y)];
         assert_eq!(selected.symbol(), "G");
         assert!(selected.modifier.contains(Modifier::BOLD));
+    }
+
+    #[test]
+    fn a_selected_index_written_to_the_model_is_honoured() {
+        let mut list = SelectList::new(
+            TITLE,
+            ["a", "b", "c"].into_iter().map(str::to_string).collect(),
+        );
+
+        // The select-list-model spec: items ["a", "b", "c"] and `selected` 1 select "b".
+        list.model.selected = 1;
+        assert_eq!(list.select().as_deref(), Some("b"));
+
+        let buffer = render_select_list(&list, viewport());
+        let inner = select_layout(viewport(), &list).inner;
+        assert!(
+            buffer[(inner.x, inner.y + 1)]
+                .modifier
+                .contains(Modifier::BOLD)
+        );
+
+        // Navigation continues from the written index, and a stale one clamps to the last item.
+        list.move_down();
+        assert_eq!(list.model.selected, 2);
+        assert_eq!(list.select().as_deref(), Some("c"));
+        list.model.selected = 99;
+        assert_eq!(list.select().as_deref(), Some("c"));
+        list.move_up();
+        assert_eq!(list.select().as_deref(), Some("b"));
     }
 
     #[test]
