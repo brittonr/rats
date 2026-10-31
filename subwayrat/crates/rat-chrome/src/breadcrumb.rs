@@ -204,9 +204,8 @@ pub fn compute_breadcrumb_layout(area: Rect, model: &BreadcrumbModel) -> Breadcr
 
         let width =
             terminal_text::text_width(&model.segments[index]).min(right.saturating_sub(cursor));
-        if width == 0 {
-            break;
-        }
+        // `cursor < right` here, so a zero width is an empty label (such as the
+        // root of "/home/user"): keep it, with its separator, and carry on.
         segments.push(BreadcrumbSegmentLayout {
             index,
             rect: Rect::new(cursor, area.y, width, 1),
@@ -418,6 +417,27 @@ mod tests {
         assert!(!layout.has_ellipsis);
         assert_eq!(layout.visible_start, 0);
         assert_eq!(layout.segments[0].rect.width, SINGLE_SEGMENT_WIDTH);
+    }
+
+    #[test]
+    fn an_empty_leading_segment_does_not_hide_the_rest_of_the_path() {
+        // "/home/user".split('/') yields an empty first segment.
+        let model = BreadcrumbModel::new(["", "home", "user"]);
+        let area = Rect::new(AREA_X, AREA_Y, WIDE_WIDTH, AREA_HEIGHT);
+
+        let layout = compute_breadcrumb_layout(area, &model);
+
+        let indices: Vec<usize> = layout
+            .segments
+            .iter()
+            .map(|segment| segment.index)
+            .collect();
+        assert_eq!(indices, vec![0, 1, 2]);
+
+        // Rendered as "/home/user": the root's separator precedes "home".
+        let buffer = render_to_buffer(WIDE_WIDTH, &model, &BreadcrumbStyle::default());
+        let rendered: String = (0..10).map(|x| buffer[(x, AREA_Y)].symbol()).collect();
+        assert_eq!(rendered, "/home/user");
     }
 
     #[test]
