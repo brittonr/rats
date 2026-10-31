@@ -266,6 +266,13 @@ fn project_scroll<Id: Clone + Ord>(
         ScrollAlignment::Start => item_origin,
         ScrollAlignment::Center => item_origin - (available_space - item_span) / 2.0,
         ScrollAlignment::End => item_boundary - available_space,
+        // A row taller than the viewport that already spans it needs no scroll: moving to its
+        // origin would jump the viewport back inside the same row.
+        ScrollAlignment::Nearest
+            if item_origin <= request.viewport_start && item_boundary >= current_boundary =>
+        {
+            request.viewport_start
+        }
         ScrollAlignment::Nearest if item_origin < request.viewport_start => item_origin,
         ScrollAlignment::Nearest if item_boundary > current_boundary => {
             item_boundary - available_space

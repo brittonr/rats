@@ -94,6 +94,47 @@ fn exact_boundaries_empty_and_uniform_path_are_deterministic() {
 }
 
 #[test]
+fn nearest_alignment_moves_the_least_and_never_scrolls_off_an_item_that_covers_the_viewport() {
+    // Items 0, 1 and 2 span [0, 10), [10, 110) and [110, 120); the viewport is 20 long.
+    let rows = snapshot(vec![0, 1, 2]);
+    let target_for = |viewport_start: f64, id: u32| {
+        let request = MaterializationRequest {
+            collection_generation: generation(1),
+            measurement_generation: 1,
+            viewport_start,
+            viewport_extent: extent(20.0),
+            uniform_extent: None,
+            measurements: vec![
+                ItemMeasurement {
+                    id: 0,
+                    extent: extent(10.0),
+                },
+                ItemMeasurement {
+                    id: 1,
+                    extent: extent(100.0),
+                },
+            ],
+            estimated_extent: extent(10.0),
+            overscan: 0.0,
+            anchor: None,
+            scroll_to: Some((id, ScrollAlignment::Nearest)),
+        };
+        let plan = materialize_collection(&rows, &request).unwrap();
+        plan.scroll_request.unwrap().viewport_start
+    };
+
+    // Short items align the edge they are outside of, or stay put when inside.
+    assert_eq!(target_for(40.0, 0), 0.0);
+    assert_eq!(target_for(0.0, 2), 100.0);
+    assert_eq!(target_for(5.0, 0), 0.0);
+    // A row taller than the viewport aligns the edge it is beyond.
+    assert_eq!(target_for(0.0, 1), 90.0);
+    assert_eq!(target_for(200.0, 1), 10.0);
+    // The tall item covers [40, 60): the viewport is already inside the row it asked for.
+    assert_eq!(target_for(40.0, 1), 40.0);
+}
+
+#[test]
 fn snapshot_updates_are_atomic_generation_checked_and_identity_unique() {
     let original = snapshot(vec![1, 2, 3]);
     let inserted = original
