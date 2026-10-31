@@ -234,6 +234,17 @@ impl LayoutTree {
         target_zone_id: &NodeId,
         insert_index: Option<DockInsertionIndex>,
     ) -> Result<(), TreeError> {
+        // Validate both ends first: a failed move must not leave the panel in no zone.
+        if self.find_panel_zone(panel_id).is_none() {
+            return Err(TreeError::PanelNotFound(panel_id.clone()));
+        }
+        let target = self
+            .find_zone(target_zone_id)
+            .ok_or_else(|| TreeError::NodeNotFound(target_zone_id.as_str().to_string()))?;
+        if target.zone_content().is_none() {
+            return Err(TreeError::NotAZone);
+        }
+
         // Remove from current zone
         self.remove_panel(panel_id)?;
 

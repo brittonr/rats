@@ -242,21 +242,25 @@ impl DockingLayout {
         target_zone_id: &LegacyZoneName,
         insert_index: Option<DockInsertionIndex>,
     ) -> Result<DropResult, DockingLayoutError> {
+        // Resolve the target first so a failed move leaves the panel floating.
+        let Some(target_zone) = self.zones.get_mut(target_zone_id) else {
+            return Err(DockingLayoutError::ZoneNotFound {
+                zone_id: target_zone_id.clone(),
+            });
+        };
         self.floating_panels.remove(panel_id);
 
-        if let Some(target_zone) = self.zones.get_mut(target_zone_id) {
-            target_zone.add_panel(panel_id.clone());
-            Ok(DropResult::ZoneChange {
-                panel_id: panel_id.clone(),
-                from_zone: None,
-                to_zone: target_zone_id.clone(),
-                insert_index,
-            })
+        if let Some(index) = insert_index {
+            target_zone.insert_panel(panel_id.clone(), index);
         } else {
-            Err(DockingLayoutError::ZoneNotFound {
-                zone_id: target_zone_id.clone(),
-            })
+            target_zone.add_panel(panel_id.clone());
         }
+        Ok(DropResult::ZoneChange {
+            panel_id: panel_id.clone(),
+            from_zone: None,
+            to_zone: target_zone_id.clone(),
+            insert_index,
+        })
     }
 
     /// Reorder a panel within its current zone
@@ -291,6 +295,13 @@ impl DockingLayout {
         target_zone_id: &LegacyZoneName,
         insert_index: Option<DockInsertionIndex>,
     ) -> Result<DropResult, DockingLayoutError> {
+        // Resolve the target first so a failed move leaves the panel in its source zone.
+        if !self.zones.contains_key(target_zone_id) {
+            return Err(DockingLayoutError::ZoneNotFound {
+                zone_id: target_zone_id.clone(),
+            });
+        }
+
         // Remove from source zone
         if let Some(source_zone) = self.zones.get_mut(source_zone_id) {
             source_zone.remove_panel(panel_id);
@@ -407,21 +418,21 @@ impl DockingLayout {
             });
         }
 
+        // Resolve the target first so a failed dock leaves the panel floating.
+        let Some(target_zone) = self.zones.get_mut(target_zone_id) else {
+            return Err(DockingLayoutError::ZoneNotFound {
+                zone_id: target_zone_id.clone(),
+            });
+        };
         self.floating_panels.remove(panel_id);
 
-        if let Some(target_zone) = self.zones.get_mut(target_zone_id) {
-            target_zone.add_panel(panel_id.clone());
-            Ok(DropResult::ZoneChange {
-                panel_id: panel_id.clone(),
-                from_zone: None,
-                to_zone: target_zone_id.clone(),
-                insert_index: None,
-            })
-        } else {
-            Err(DockingLayoutError::ZoneNotFound {
-                zone_id: target_zone_id.clone(),
-            })
-        }
+        target_zone.add_panel(panel_id.clone());
+        Ok(DropResult::ZoneChange {
+            panel_id: panel_id.clone(),
+            from_zone: None,
+            to_zone: target_zone_id.clone(),
+            insert_index: None,
+        })
     }
 
     /// Add a new panel configuration

@@ -171,6 +171,21 @@ fn merging_two_children_of_a_container_keeps_the_other_children() {
 }
 
 #[test]
+fn moving_a_panel_to_a_missing_or_non_zone_node_leaves_it_in_place() {
+    let mut tree = LayoutTree::new();
+    let root_id = tree.get_all_zone_ids()[0].clone();
+    tree.add_panel_to_zone(&root_id, panel("p")).unwrap();
+    tree.split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
+    let split_id = tree.root().id().clone();
+
+    assert!(tree.move_panel(&panel("p"), &NodeId::new("missing"), None).is_err());
+    assert!(tree.move_panel(&panel("p"), &split_id, None).is_err());
+
+    assert_eq!(tree.find_panel_zone(&panel("p")), Some(root_id));
+}
+
+#[test]
 fn swap_zones_exchanges_content() {
     let mut tree = LayoutTree::new();
     let root_id = tree.get_all_zone_ids()[0].clone();
