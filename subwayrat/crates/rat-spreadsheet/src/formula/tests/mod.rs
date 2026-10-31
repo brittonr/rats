@@ -163,6 +163,32 @@ fn test_recalc_order() {
 }
 
 #[test]
+fn test_recalc_order_puts_dependencies_before_dependents() {
+    let mut graph = DependencyGraph::new();
+    // A1 = B1+C1 and D1 = A1*2, so a change to B1 must refresh A1 before D1.
+    graph.update_deps(
+        crate::cell::CellAddr::from_host(0, 0),
+        &parse("B1+C1").unwrap(),
+    );
+    graph.update_deps(
+        crate::cell::CellAddr::from_host(3, 0),
+        &parse("A1*2").unwrap(),
+    );
+
+    let order = graph
+        .get_recalc_order(crate::cell::CellAddr::from_host(1, 0))
+        .unwrap();
+
+    assert_eq!(
+        order,
+        vec![
+            crate::cell::CellAddr::from_host(0, 0),
+            crate::cell::CellAddr::from_host(3, 0),
+        ]
+    );
+}
+
+#[test]
 fn test_cycle_detection() {
     let mut graph = DependencyGraph::new();
 

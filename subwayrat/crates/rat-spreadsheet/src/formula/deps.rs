@@ -41,6 +41,7 @@ impl DependencyGraph {
         self.dependents.get(&cell).cloned().unwrap_or_default()
     }
 
+    /// Cells to recalculate after `changed`, dependencies before dependents.
     pub fn get_recalc_order(
         &self,
         changed: crate::cell::CellAddr,
@@ -70,7 +71,12 @@ impl DependencyGraph {
             }
         }
 
-        Ok(traversal.result)
+        // The traversal finishes a cell only after everything that depends on
+        // it, so the finish order lists dependents first. Reversing it puts
+        // every cell after the cells it reads.
+        let mut order = traversal.result;
+        order.reverse();
+        Ok(order)
     }
 }
 
