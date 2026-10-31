@@ -80,30 +80,32 @@ pub fn compare_branches<N: TreeNode>(
     let path_a = walk_to_root(leaf_a, nodes);
     let path_b = walk_to_root(leaf_b, nodes);
 
-    // Find the last common node (divergence point)
-    let mut divergence_idx = 0;
+    // Find the last common node (divergence point). Branches under different
+    // roots share none, which is not the same as sharing their first node.
+    let mut common: Option<usize> = None;
     for (i, (&a, &b)) in path_a.iter().zip(path_b.iter()).enumerate() {
         if a == b {
-            divergence_idx = i;
+            common = Some(i);
         } else {
             break;
         }
     }
+    let first_unique = common.map_or(0, |i| i + 1);
 
-    let divergence_id = path_a.get(divergence_idx).copied();
+    let divergence_id = common.map(|i| path_a[i]);
     let divergence_summary = divergence_id
         .and_then(|id| nodes.iter().find(|n| n.id() == id))
         .map(|n| summarize(n).preview)
         .unwrap_or_default();
 
     // Unique nodes: everything after the divergence point
-    let unique_a: Vec<CompareBlock> = path_a[divergence_idx + 1..]
+    let unique_a: Vec<CompareBlock> = path_a[first_unique..]
         .iter()
         .filter_map(|&id| nodes.iter().find(|n| n.id() == id))
         .map(&summarize)
         .collect();
 
-    let unique_b: Vec<CompareBlock> = path_b[divergence_idx + 1..]
+    let unique_b: Vec<CompareBlock> = path_b[first_unique..]
         .iter()
         .filter_map(|&id| nodes.iter().find(|n| n.id() == id))
         .map(&summarize)
@@ -196,6 +198,21 @@ mod tests {
         assert_eq!(cmp.branch_b[0].id, 2);
         assert_eq!(cmp.tokens_a, 200);
         assert_eq!(cmp.tokens_b, 150);
+    }
+
+    #[test]
+    fn compare_branches_with_separate_roots_share_no_divergence() {
+        let nodes = vec![
+            TestNode::new(0, "first root", None, 10),
+            TestNode::new(1, "second root", None, 20),
+        ];
+        let cmp = compare_branches(0, 1, &nodes, node_to_compare_block).unwrap();
+
+        assert_eq!(cmp.divergence_id, None);
+        assert_eq!(cmp.branch_a.iter().map(|b| b.id).collect::<Vec<_>>(), [0]);
+        assert_eq!(cmp.branch_b.iter().map(|b| b.id).collect::<Vec<_>>(), [1]);
+        assert_eq!(cmp.tokens_a, 10);
+        assert_eq!(cmp.tokens_b, 20);
     }
 
     #[test]
