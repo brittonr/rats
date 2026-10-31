@@ -95,8 +95,6 @@ fn create_tab(
     model: &super::state::Model,
     request: super::support::CreateTabRequest,
 ) -> super::support::CoreResult {
-    debug_assert!(!request.space.is_empty());
-    debug_assert!(!request.tab.live_id.is_empty());
     let mut candidates = vec![super::validation::CandidateIds {
         live: request.tab.live_id.as_str(),
         persisted: request.tab.persisted_id.as_str(),
@@ -154,8 +152,6 @@ fn split_pane(
     model: &super::state::Model,
     request: super::support::SplitRequest,
 ) -> super::support::CoreResult {
-    debug_assert!(!request.space.is_empty());
-    debug_assert!(!request.target_pane.is_empty());
     super::validation::ensure_unique_ids(
         model,
         &[super::validation::CandidateIds {
@@ -199,8 +195,6 @@ fn focus_pane(
     model: &super::state::Model,
     target: super::support::PaneTarget,
 ) -> super::support::CoreResult {
-    debug_assert!(!target.space.is_empty());
-    debug_assert!(!target.pane.is_empty());
     let mut next = model.clone();
     let position = super::validation::require_tab(
         &next,
@@ -227,8 +221,6 @@ fn close_pane(
     model: &super::state::Model,
     target: super::support::PaneTarget,
 ) -> super::support::CoreResult {
-    debug_assert!(!target.space.is_empty());
-    debug_assert!(!target.pane.is_empty());
     let mut next = model.clone();
     let position = super::validation::require_tab(
         &next,
@@ -274,7 +266,6 @@ fn update_task_status(
     pane_id: &super::types::PaneId,
     status: super::types::TaskStatus,
 ) -> super::support::CoreResult {
-    debug_assert!(!pane_id.is_empty());
     debug_assert!(model.workspaces.len() <= model.workspaces.capacity());
     let mut next = model.clone();
     let Some((space_position, tab_position, pane_position)) =

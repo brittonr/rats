@@ -65,3 +65,53 @@ fn restore_rejects_duplicate_persisted_ids_without_mutating_state() {
         WorkspaceShellDiagnosticCode::UnsupportedRestoreShape,
     );
 }
+
+#[test]
+fn empty_ids_from_application_records_are_diagnosed_not_asserted() {
+    // Role-only IDs accept empty text so the owning validator can diagnose it.
+    let blank_tab_focus = sample_model().with_focus(WorkspaceShellFocus::new(
+        WORKSPACE_LIVE,
+        "",
+        PANE_EDITOR_LIVE,
+    ));
+    let diagnostics = validate_workspace_shell(&blank_tab_focus);
+    assert_diagnostic(&diagnostics, WorkspaceShellDiagnosticCode::UnknownLiveId);
+
+    let restore = WorkspaceShellCommand::RestoreLayout {
+        model: blank_tab_focus,
+    };
+    let output = reduce_workspace_shell_command(&sample_model(), &restore);
+    assert_diagnostic(
+        &output.diagnostics,
+        WorkspaceShellDiagnosticCode::UnsupportedRestoreShape,
+    );
+
+    let focus_blank_pane = WorkspaceShellCommand::FocusPane {
+        workspace: WorkspaceId::new(WORKSPACE_LIVE),
+        tab: WorkspaceTabId::new(TAB_LIVE),
+        pane: WorkspacePaneId::new(""),
+    };
+    let output = reduce_workspace_shell_command(&sample_model(), &focus_blank_pane);
+    assert_diagnostic(
+        &output.diagnostics,
+        WorkspaceShellDiagnosticCode::UnknownLiveId,
+    );
+
+    let focus_blank_tab = WorkspaceShellCommand::FocusPane {
+        workspace: WorkspaceId::new(""),
+        tab: WorkspaceTabId::new(""),
+        pane: WorkspacePaneId::new(PANE_EDITOR_LIVE),
+    };
+    let output = reduce_workspace_shell_command(&sample_model(), &focus_blank_tab);
+    assert_diagnostic(
+        &output.diagnostics,
+        WorkspaceShellDiagnosticCode::UnknownLiveId,
+    );
+
+    let blank_action = project_workspace_shell_actions(vec![WorkspaceShellActionDescriptor::new(
+        "",
+        "",
+        WorkspaceFocusPolicy::Preserve,
+    )]);
+    assert!(blank_action.palette.is_empty());
+}

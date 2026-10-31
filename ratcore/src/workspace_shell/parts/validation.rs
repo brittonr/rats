@@ -82,8 +82,6 @@ pub(crate) fn require_tab(
     model: &super::state::Model,
     target: TabRef<'_>,
 ) -> Result<super::state::TabPosition, super::types::Diagnostic> {
-    debug_assert!(!target.space.is_empty());
-    debug_assert!(!target.tab.is_empty());
     let space = space_index(model, target.space).ok_or_else(|| {
         missing_live_diagnostic(
             model,
@@ -264,7 +262,6 @@ fn tab_focus_diagnostic(
     focus: &super::state::Focus,
 ) -> Option<super::types::Diagnostic> {
     debug_assert!(space_position < model.workspaces.len());
-    debug_assert!(!focus.tab.is_empty());
     let workspace = &model.workspaces[space_position];
     let Some(tab_position) = tab_index(workspace, &focus.tab) else {
         return Some(missing_live_diagnostic(

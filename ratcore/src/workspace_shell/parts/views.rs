@@ -79,8 +79,6 @@ pub struct ViewModel {
 pub fn project_actions(
     actions: Vec<super::commands::ActionDescriptor>,
 ) -> super::commands::ActionSurfaces {
-    debug_assert!(actions.iter().all(|action| !action.id.is_empty()));
-    debug_assert!(actions.iter().all(|action| !action.label.is_empty()));
     let descriptors: Vec<_> = actions.iter().map(descriptor_from_action).collect();
     let registry = crate::action_registry::build_registry(descriptors.clone());
     let snapshot = registry.snapshot;
@@ -127,8 +125,6 @@ pub fn build_view_model(
 fn descriptor_from_action(
     action: &super::commands::ActionDescriptor,
 ) -> crate::action_registry::ActionDescriptor {
-    debug_assert!(!action.id.is_empty());
-    debug_assert!(!action.label.is_empty());
     let mut descriptor = crate::action_registry::ActionDescriptor::new(
         action.id.clone(),
         action.label.clone(),
@@ -156,8 +152,6 @@ fn descriptor_from_action(
 fn action_projection(
     action: &super::commands::ActionDescriptor,
 ) -> super::commands::ActionProjection {
-    debug_assert!(!action.id.is_empty());
-    debug_assert!(!action.label.is_empty());
     let is_enabled = action.enabled;
     let diagnostic = disabled_diagnostic(action, is_enabled);
     let shortcut_label = action
