@@ -165,51 +165,33 @@ impl OutputSearch {
     fn find_substring_matches(&mut self, plain_lines: &[String]) {
         // Smart-case: case-insensitive unless query contains uppercase
         let case_sensitive = self.query.chars().any(|c| c.is_uppercase());
-        let query = if case_sensitive {
-            self.query.clone()
-        } else {
-            self.query.to_lowercase()
-        };
+        let fold = |c: char| if case_sensitive { c } else { fold_case(c) };
+        let query: Vec<char> = self.query.chars().map(fold).collect();
 
+        // Compare character by character against the original line so every
+        // reported byte range indexes that line, whatever the case mapping
+        // does to UTF-8 lengths.
         for (row, line) in plain_lines.iter().enumerate() {
-            let haystack = if case_sensitive {
-                line.clone()
-            } else {
-                line.to_lowercase()
-            };
-
-            let mut search_start = 0;
-            while let Some(pos) = haystack[search_start..].find(&query) {
-                let byte_start = search_start + pos;
-                let byte_end = byte_start + query.len();
-                self.matches.push(SearchMatch {
-                    row,
-                    byte_start,
-                    byte_end,
-                });
-                // Step over the first character of the match, not one byte, so
-                // the next slice starts on a character boundary.
-                let first_char_len = haystack[byte_start..]
-                    .chars()
-                    .next()
-                    .map_or(1, char::len_utf8);
-                search_start = byte_start + first_char_len;
-                if search_start >= haystack.len() {
-                    break;
+            for (byte_start, _) in line.char_indices() {
+                if let Some(match_len) = prefix_match_len(&line[byte_start..], &query, fold) {
+                    self.matches.push(SearchMatch {
+                        row,
+                        byte_start,
+                        byte_end: byte_start + match_len,
+                    });
                 }
             }
         }
     }
 
     fn find_fuzzy_matches(&mut self, plain_lines: &[String]) {
-        let query_chars: Vec<char> = self.query.to_lowercase().chars().collect();
+        let query_chars: Vec<char> = self.query.chars().map(fold_case).collect();
         if query_chars.is_empty() {
             return;
         }
 
         for (row, line) in plain_lines.iter().enumerate() {
-            let line_lower = line.to_lowercase();
-            if let Some((byte_start, byte_end)) = fuzzy_match_range(&line_lower, &query_chars) {
+            if let Some((byte_start, byte_end)) = fuzzy_match_range(line, &query_chars) {
                 self.matches.push(SearchMatch {
                     row,
                     byte_start,
@@ -220,7 +202,38 @@ impl OutputSearch {
     }
 }
 
+/// Fold one character to its single-character lowercase form.
+///
+/// A character whose lowercase form is several characters (for example `İ`)
+/// is kept unchanged. That keeps folding one-to-one with the original text, so
+/// byte offsets found on folded characters still index the original line.
+fn fold_case(c: char) -> char {
+    let mut lower = c.to_lowercase();
+    match (lower.next(), lower.next()) {
+        (Some(folded), None) => folded,
+        _ => c,
+    }
+}
+
+/// Byte length of the prefix of `text` whose characters equal `query` after
+/// `fold`, or `None` when `text` does not start with the query.
+fn prefix_match_len(text: &str, query: &[char], fold: impl Fn(char) -> char) -> Option<usize> {
+    let mut chars = text.char_indices();
+    let mut match_len = 0;
+    for &wanted in query {
+        let (offset, ch) = chars.next()?;
+        if fold(ch) != wanted {
+            return None;
+        }
+        match_len = offset + ch.len_utf8();
+    }
+    Some(match_len)
+}
+
 /// Find the byte range of a fuzzy (subsequence) match.
+///
+/// `needle_chars` must already be case-folded; haystack characters are folded
+/// as they are compared, so the range indexes `haystack` itself.
 /// Returns (start_byte, end_byte) covering from the first to last matched character.
 fn fuzzy_match_range(haystack: &str, needle_chars: &[char]) -> Option<(usize, usize)> {
     if needle_chars.is_empty() {
@@ -232,7 +245,7 @@ fn fuzzy_match_range(haystack: &str, needle_chars: &[char]) -> Option<(usize, us
     let mut last_byte_end;
 
     for (byte_idx, ch) in haystack.char_indices() {
-        if ch == needle_chars[ni] {
+        if fold_case(ch) == needle_chars[ni] {
             if first_byte.is_none() {
                 first_byte = Some(byte_idx);
             }
@@ -397,6 +410,54 @@ mod tests {
 
         // "café é": c=0 a=1 f=2 é=3..5 space=5 é=6..8
         assert_eq!(match_spans(&search), vec![(0, 3, 5), (0, 6, 8)]);
+    }
+
+    fn matched_texts<'a>(search: &OutputSearch, lines: &'a [String]) -> Vec<&'a str> {
+        search
+            .matches
+            .iter()
+            .map(|m| &lines[m.row][m.byte_start..m.byte_end])
+            .collect()
+    }
+
+    #[test]
+    fn test_case_insensitive_offsets_index_the_original_line() {
+        // `ẞ` is three bytes but lowercases to the two-byte `ß`, so offsets
+        // measured on a lowercased copy drift one byte in the original line.
+        let lines = vec!["\u{1E9E}xxab".to_string()];
+        let mut search = OutputSearch::new();
+        search.activate();
+        search.query = "ab".to_string();
+
+        search.update_matches(&lines);
+
+        assert_eq!(matched_texts(&search, &lines), vec!["ab"]);
+    }
+
+    #[test]
+    fn test_case_insensitive_match_spans_whole_original_characters() {
+        // The Kelvin sign is three bytes and lowercases to ASCII `k`.
+        let lines = vec!["\u{212A}ab".to_string()];
+        let mut search = OutputSearch::new();
+        search.activate();
+        search.query = "kab".to_string();
+
+        search.update_matches(&lines);
+
+        assert_eq!(matched_texts(&search, &lines), vec!["\u{212A}ab"]);
+    }
+
+    #[test]
+    fn test_fuzzy_match_range_indexes_the_original_line() {
+        let lines = vec!["\u{212A}ab".to_string()];
+        let mut search = OutputSearch::new();
+        search.activate();
+        search.mode = SearchMode::Fuzzy;
+        search.query = "kb".to_string();
+
+        search.update_matches(&lines);
+
+        assert_eq!(matched_texts(&search, &lines), vec!["\u{212A}ab"]);
     }
 
     #[test]
