@@ -170,3 +170,39 @@ fn a_wide_character_does_not_push_the_rest_of_its_row_to_the_right() {
     assert_eq!(screen.line(5), "界b");
     assert_eq!(screen.line(6), "");
 }
+
+#[test]
+fn shrinking_content_erases_the_rows_it_no_longer_uses() {
+    let mut screen = Screen::new(10, 30, 12);
+    let mut renderer = InlineRenderer::new(10);
+    renderer.rebuild(InlineView::new().text("one").text("two").text("three"));
+    screen.feed(&renderer.render());
+    assert_eq!(screen.line(14), "three");
+
+    renderer.rebuild(InlineView::new().text("one"));
+    screen.feed(&renderer.render());
+
+    assert_eq!(screen.line(12), "one");
+    assert_eq!(screen.line(13), "", "vacated row");
+    assert_eq!(screen.line(14), "", "vacated row");
+    assert_eq!(
+        (screen.row, screen.col),
+        (13, 0),
+        "parked below the remaining row"
+    );
+
+    // The region grows again from where it now ends.
+    renderer.rebuild(InlineView::new().text("one").text("TWO"));
+    screen.feed(&renderer.render());
+    assert_eq!(screen.line(13), "TWO");
+    assert_eq!((screen.row, screen.col), (14, 0));
+
+    // Content that disappears altogether takes its rows with it.
+    renderer.rebuild(InlineView::new());
+    screen.feed(&renderer.render());
+    assert_eq!(
+        (screen.line(12), screen.line(13)),
+        (String::new(), String::new())
+    );
+    assert_eq!((screen.row, screen.col), (12, 0));
+}

@@ -89,7 +89,9 @@ impl InlineRenderer {
     /// resize tracking.
     pub fn render(&mut self) -> Vec<u8> {
         let total_height = self.measure_height();
-        if total_height == 0 {
+        // With nothing to draw and nothing on screen there is nothing to do; with rows
+        // still claimed, the frame must erase them.
+        if total_height == 0 && self.claimed_rows == 0 {
             return Vec::new();
         }
 
@@ -129,11 +131,12 @@ impl InlineRenderer {
         }
         // Rows between the region's top and the cursor right now.
         let cursor_row = self.claimed_rows.max(total_height);
+        // Rows the previous frame used that this one does not: they must be erased.
+        let shrunk = total_height < self.claimed_rows;
         self.claimed_rows = total_height;
 
         // Check if there are any changes.
-        let has_changes = self.has_changes(total_height);
-        if !has_changes {
+        if !shrunk && !self.has_changes(total_height) {
             return;
         }
 
@@ -205,6 +208,11 @@ impl InlineRenderer {
             write!(output, "\x1b[{}B", total_height - at_row).ok();
         }
         output.extend_from_slice(b"\r");
+        if shrunk {
+            // Erase from the parked row to the end of the screen: the rows the region
+            // no longer uses.
+            output.extend_from_slice(b"\x1b[J");
+        }
 
         // DEC synchronized output end.
         output.extend_from_slice(b"\x1b[?2026l");
