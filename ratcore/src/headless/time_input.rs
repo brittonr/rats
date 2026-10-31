@@ -520,7 +520,32 @@ fn commit(
         return rejected(TimeInputDiagnosticCode::CandidateMismatch, "time");
     }
     if state.accepted == value {
-        return ignored();
+        // The value does not change, but committing it still ends the entry: leaving the
+        // half-typed "9" and its pending digit made the next key extend it ("9" then "1" gave
+        // an out-of-range "91"), unlike committing a different value.
+        let mut events = Vec::new();
+        for (role, draft, text) in [
+            (
+                TimeFieldRole::Hour,
+                &mut state.hour_draft,
+                format!("{:02}", value.hour()),
+            ),
+            (
+                TimeFieldRole::Minute,
+                &mut state.minute_draft,
+                format!("{:02}", value.minute()),
+            ),
+        ] {
+            if *draft != text {
+                draft.clone_from(&text);
+                events.push(TimeInputEvent::DraftChanged(role, text));
+            }
+        }
+        let was_pending = state.pending_terminal_digit.take().is_some();
+        if events.is_empty() && !was_pending {
+            return ignored();
+        }
+        return accepted(Vec::new(), events, Vec::new());
     }
     let Some(generation) = state.generation.checked_add(1) else {
         return rejected(TimeInputDiagnosticCode::GenerationExhausted, "generation");
@@ -994,6 +1019,56 @@ mod tests {
             assert_eq!(second_digit.kind, TimeInputTransitionKind::Accepted);
             assert_eq!(state.draft(field), complete);
         }
+    }
+
+    #[test]
+    fn committing_the_accepted_value_still_finishes_a_half_typed_entry() {
+        let mut state = TimeInputModel::new(
+            time(9, 5),
+            7,
+            TimeInputPolicy {
+                commit: TimeCommitPolicy::Explicit,
+            },
+        );
+        let _ = reduce_time_input(
+            &mut state,
+            TimeInputMessage::Digit {
+                digit: 9,
+                expected_generation: 7,
+            },
+        );
+        let request = reduce_time_input(
+            &mut state,
+            TimeInputMessage::RequestCommit {
+                expected_generation: 7,
+            },
+        );
+        assert_eq!(
+            request.intents,
+            vec![TimeInputIntent::TimeChangeProposed(time(9, 5))]
+        );
+
+        // The proposal equals the accepted value, so nothing changes - but the entry is over.
+        let _ = reduce_time_input(
+            &mut state,
+            TimeInputMessage::Commit {
+                value: time(9, 5),
+                expected_generation: 7,
+            },
+        );
+        assert_eq!(state.draft(TimeFieldRole::Hour), "09");
+
+        // The next digit starts a new entry; it used to extend the stale "9" into "91".
+        let _ = reduce_time_input(
+            &mut state,
+            TimeInputMessage::Digit {
+                digit: 1,
+                expected_generation: 7,
+            },
+        );
+        assert_eq!(state.draft(TimeFieldRole::Hour), "1");
+        assert_eq!(state.accepted(), time(9, 5));
+        assert_eq!(state.generation(), 7);
     }
 
     #[test]
