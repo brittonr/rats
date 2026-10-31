@@ -293,10 +293,12 @@ fn compute_visible(
         });
     }
 
-    // Sort by primary axis position for deterministic ordering.
+    // Sort by primary axis, then cross axis position, then id. The rects come
+    // from a hash map, so windows stacked in one column (equal primary
+    // position) would otherwise keep a random iteration order.
     visible.sort_by_key(|v| match axis {
-        Axis::Horizontal => v.rect.x,
-        Axis::Vertical => v.rect.y,
+        Axis::Horizontal => (v.rect.x, v.rect.y, v.id.0),
+        Axis::Vertical => (v.rect.y, v.rect.x, v.id.0),
     });
 
     visible

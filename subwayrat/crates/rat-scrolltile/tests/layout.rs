@@ -21,6 +21,7 @@ const COLUMN_COUNT_FOR_FOCUS: usize = 10;
 const FOCUS_COLUMN_INDEX: usize = 5;
 const RECT_COLUMN_COUNT: usize = 4;
 const RECT_STACK_COUNT: usize = 3;
+const LAYOUT_REPEAT_COUNT: usize = 32;
 
 #[test]
 fn layout_empty_strip() {
@@ -289,6 +290,30 @@ fn rects_never_overlap() {
                 right_rect
             );
         }
+    }
+}
+
+#[test]
+fn visible_windows_in_one_column_are_ordered_top_to_bottom() {
+    let mut strip = zero_gap_strip();
+    let stacked_ids: Vec<_> = (0..RECT_STACK_COUNT)
+        .map(|stack_position| {
+            strip.insert_window(
+                0,
+                stack_position,
+                rat_scrolltile::SizeConstraint::default(),
+                rat_scrolltile::SizeConstraint::Proportion(1.0),
+            )
+        })
+        .collect();
+
+    // Every layout pass builds its own hash map, so an unordered tie shows up
+    // as a different order on some pass.
+    for _pass in 0..LAYOUT_REPEAT_COUNT {
+        let result =
+            rat_scrolltile::compute_layout(&strip, VIEWPORT_WIDTH_CELLS, VIEWPORT_HEIGHT_CELLS);
+        let visible_ids: Vec<_> = result.visible.iter().map(|window| window.id).collect();
+        assert_eq!(visible_ids, stacked_ids);
     }
 }
 
