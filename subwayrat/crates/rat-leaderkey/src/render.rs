@@ -1,5 +1,6 @@
 //! Rendering logic for the leader menu overlay.
 
+use rat_chrome::terminal_text::text_width;
 use rat_chrome::{OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, overlay_frame};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -101,17 +102,17 @@ fn leader_content_width<A>(current: &ratcore::leaderkey::LeaderMenuDef<A>, title
                 0
             };
             LABEL_PREFIX_COLUMNS
-                .saturating_add(usize_to_u16(item.label.chars().count()))
+                .saturating_add(text_width(&item.label))
                 .saturating_add(suffix)
         })
         .max()
         .unwrap_or(MIN_LABEL_WIDTH);
-    let hint_chars = ROOT_HINT.chars().count().max(SUBMENU_HINT.chars().count());
-    let hint_width = usize_to_u16(HINT_INDENT.len().saturating_add(hint_chars));
+    let hint_width =
+        text_width(HINT_INDENT).saturating_add(text_width(ROOT_HINT).max(text_width(SUBMENU_HINT)));
     items_width
         .max(hint_width)
         .saturating_add(MENU_BODY_PADDING_COLUMNS)
-        .max(usize_to_u16(title.chars().count()))
+        .max(text_width(title))
 }
 
 fn leader_title(breadcrumb: &[String]) -> String {
@@ -249,6 +250,27 @@ mod tests {
         let width = leader_content_width(current, title);
 
         assert!(usize::from(width) >= title.chars().count(), "{width}");
+    }
+
+    #[test]
+    fn a_label_of_wide_characters_is_not_clipped() {
+        // Eight characters, sixteen terminal columns.
+        let mut menu = menu_with_label("保存文件到磁盘上");
+        menu.open();
+
+        let buffer = render_menu(&menu, viewport());
+
+        let text = (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        // A wide glyph's second cell is blank in the buffer: compare without blanks.
+        let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(compact.contains("保存文件到磁盘上"), "{text}");
     }
 
     fn menu_with_label(label: &str) -> LeaderMenu<Action> {
