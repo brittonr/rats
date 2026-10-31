@@ -350,12 +350,15 @@ fn projected_metrics(issues: &mut Vec<IcedThemeIssue>) -> Option<(f32, f32, f32)
 }
 
 fn parse_hex_color(value: &str) -> Option<Color> {
-    if value.len() != 7 || !value.starts_with('#') {
+    // Only ASCII hex digits: slicing a token with a multi-byte character at a boundary would
+    // panic, and `from_str_radix` also accepts a leading `+`.
+    let digits = value.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
-    let red = u8::from_str_radix(&value[1..3], 16).ok()?;
-    let green = u8::from_str_radix(&value[3..5], 16).ok()?;
-    let blue = u8::from_str_radix(&value[5..7], 16).ok()?;
+    let red = u8::from_str_radix(&digits[0..2], 16).ok()?;
+    let green = u8::from_str_radix(&digits[2..4], 16).ok()?;
+    let blue = u8::from_str_radix(&digits[4..6], 16).ok()?;
     Some(Color::from_rgb8(red, green, blue))
 }
 
@@ -435,5 +438,20 @@ mod tests {
         assert!(codes.contains(&IcedThemeIssueCode::MalformedColor));
         assert!(codes.contains(&IcedThemeIssueCode::DuplicateRole));
         assert!(codes.contains(&IcedThemeIssueCode::MissingRole));
+    }
+
+    #[test]
+    fn hex_colors_parse_only_canonical_six_digit_tokens() {
+        assert_eq!(
+            parse_hex_color("#0a1B2c"),
+            Some(Color::from_rgb8(0x0a, 0x1b, 0x2c))
+        );
+        for malformed in [
+            "#0é000",  // seven bytes, but a two-byte character straddles a slice boundary
+            "#+f+f+f", // `from_str_radix` accepts a leading sign
+            "#-1-1-1", "# 12345", "0a1b2c1", "#12345", "#1234567", "",
+        ] {
+            assert_eq!(parse_hex_color(malformed), None, "{malformed:?}");
+        }
     }
 }
