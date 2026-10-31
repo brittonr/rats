@@ -222,7 +222,10 @@ impl IcedTreeAdapter {
         Message: Clone + 'a,
     {
         let projection = self.projection();
-        let catalog_generation = self.state.generation();
+        // The press events are checked against the *catalog* generation. The behaviour
+        // generation (`state.generation()`) advances with every accepted transition, so
+        // publishing it made every press after the first accepted change stale.
+        let catalog_generation = self.state.catalog().generation();
         let mut rows: Vec<Element<'a, Message>> = Vec::with_capacity(projection.rows.len());
         for part in &projection.rows {
             let look = ControlLook::new(
@@ -526,7 +529,7 @@ mod tests {
         let mut direct =
             TreeInteractionState::new(catalog(1), expanded(&["docs"]), TreePolicy::default())
                 .unwrap();
-        let generation = direct.generation();
+        let generation = direct.catalog().generation();
         let script = [
             (
                 IcedTreeEvent::RowPressed {
@@ -570,7 +573,7 @@ mod tests {
     #[test]
     fn a_row_press_proposes_selection_and_moves_only_the_active_identity() {
         let mut adapter = adapter();
-        let generation = adapter.state().generation();
+        let generation = adapter.state().catalog().generation();
         let expansion_before = adapter.state().expanded().clone();
         let pressed = adapter.handle_event(IcedTreeEvent::RowPressed {
             id: id("guide"),
@@ -588,7 +591,7 @@ mod tests {
     #[test]
     fn a_disclosure_press_toggles_expansion_and_the_redraw_adds_the_children() {
         let mut adapter = adapter();
-        let generation = adapter.state().generation();
+        let generation = adapter.state().catalog().generation();
         assert_eq!(
             visible_ids(&adapter),
             ["docs", "guide", "api", "draft", "notes"]
@@ -619,7 +622,7 @@ mod tests {
     #[test]
     fn every_enabled_row_and_branch_is_reachable_and_nothing_else_publishes() {
         let adapter = adapter();
-        let generation = adapter.state().generation();
+        let generation = adapter.state().catalog().generation();
         let mut surface = surface();
         let rows = adapter.projection().rows;
         assert_eq!(rows.len(), 5, "docs, guide, api, draft, notes");
@@ -670,9 +673,33 @@ mod tests {
     }
 
     #[test]
+    fn presses_from_a_rebuilt_view_stay_current_after_the_state_has_advanced() {
+        let mut adapter = adapter();
+        // An accepted keystroke advances the behaviour generation, but not the catalog's.
+        assert!(
+            adapter
+                .handle_keystroke(&stroke(LogicalKey::ArrowDown))
+                .is_some()
+        );
+
+        // The view is rebuilt from the advanced state and the user presses the "api" label.
+        let mut surface = surface();
+        let published = press_at(&mut surface, &adapter, label_point(2, 1));
+        assert_eq!(published.len(), 1, "{published:?}");
+        let transition = adapter.handle_event(published[0].clone());
+
+        assert_eq!(
+            transition.kind,
+            TreeTransitionKind::Accepted,
+            "{transition:?}"
+        );
+        assert_eq!(adapter.state().active(), Some(&id("api")));
+    }
+
+    #[test]
     fn a_press_built_for_an_older_catalog_is_rejected_and_preserves_state() {
         let mut adapter = adapter();
-        let stale_generation = adapter.state().generation();
+        let stale_generation = adapter.state().catalog().generation();
         let replaced = adapter.replace_catalog(catalog(2), expanded(&["docs"]));
         assert_eq!(replaced.kind, TreeTransitionKind::Accepted);
         let before = adapter.clone();
@@ -706,7 +733,7 @@ mod tests {
     fn a_press_on_a_disabled_hidden_or_unknown_node_is_rejected_and_never_proposes_the_active_node()
     {
         let mut adapter = adapter();
-        let generation = adapter.state().generation();
+        let generation = adapter.state().catalog().generation();
         assert_eq!(adapter.state().active(), Some(&id("docs")));
         let before = adapter.clone();
         // `core` is hidden under the collapsed `api`; `draft` is disabled; `ghost` is absent.
@@ -750,7 +777,8 @@ mod tests {
             stale.diagnostics[0].code,
             TreeDiagnosticCode::StaleGeneration
         );
-        let invalid = adapter.replace_expanded(expanded(&["notes"]), adapter.state().generation());
+        let catalog_generation = adapter.state().catalog().generation();
+        let invalid = adapter.replace_expanded(expanded(&["notes"]), catalog_generation);
         assert_eq!(invalid.kind, TreeTransitionKind::Rejected);
         assert_eq!(
             invalid.diagnostics[0].code,
@@ -758,8 +786,7 @@ mod tests {
         );
         assert_eq!(adapter, before);
 
-        let accepted =
-            adapter.replace_expanded(expanded(&["docs", "api"]), adapter.state().generation());
+        let accepted = adapter.replace_expanded(expanded(&["docs", "api"]), catalog_generation);
         assert_eq!(accepted.kind, TreeTransitionKind::Accepted);
         assert!(adapter.state().expanded().contains(&id("api")));
     }
