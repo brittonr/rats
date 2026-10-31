@@ -206,14 +206,18 @@ fn compute_control_regions(
     let mut right_edge = frame.x.saturating_add(frame.width);
     for control in controls {
         let step = options.control_width.saturating_add(options.control_gap);
-        right_edge = right_edge.saturating_sub(step);
+        // A control that would start left of x = 0 does not fit, wherever the frame is. The
+        // subtraction used to saturate at 0, so at the origin every extra control "fit" on top
+        // of the others and no overflow was reported.
+        let left_edge = right_edge.checked_sub(step);
+        right_edge = left_edge.unwrap_or(0);
         let rect = ShellRect::new(
             right_edge,
             frame.y,
             options.control_width.min(frame.width),
             options.header_height.min(frame.height),
         );
-        let is_visible = rect.x >= frame.x && !rect.is_empty();
+        let is_visible = left_edge.is_some_and(|x| x >= frame.x) && !rect.is_empty();
         if !is_visible {
             diagnostics.push(ShellDiagnostic::new(
                 ShellDiagnosticCode::ControlOverflow,

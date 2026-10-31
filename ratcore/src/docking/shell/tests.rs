@@ -127,4 +127,38 @@ mod tests {
 
         assert_eq!(web.projection, tui.projection);
     }
+
+    #[test]
+    fn control_overflow_does_not_depend_on_where_the_frame_sits() {
+        let controls = vec![
+            ShellControl::new("close", ShellControlKind::Close, "panel.close"),
+            ShellControl::new("max", ShellControlKind::Maximize, "panel.max"),
+            ShellControl::new("min", ShellControlKind::Minimize, "panel.min"),
+        ];
+        // Six cells hold one three-cell control and its gap; the other two do not fit.
+        let outcome = |x: u16| {
+            let geometry = compute_window_panel_shell_geometry(
+                ShellRect::new(x, FRAME_Y, 6, FRAME_HEIGHT),
+                &controls,
+                ShellFrameOptions::default(),
+                None,
+            );
+            let visible: Vec<&str> = geometry
+                .controls
+                .iter()
+                .filter(|region| region.visible)
+                .map(|region| region.control_id.as_str())
+                .collect();
+            let overflows = geometry
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.code == ShellDiagnosticCode::ControlOverflow)
+                .count();
+            (visible.join(","), overflows)
+        };
+
+        assert_eq!(outcome(FRAME_X), ("close".to_string(), 2));
+        // At the screen's left edge the subtraction used to saturate at 0 and "fit" every control.
+        assert_eq!(outcome(0), outcome(FRAME_X));
+    }
 }
