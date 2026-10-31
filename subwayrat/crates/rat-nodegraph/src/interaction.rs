@@ -838,15 +838,21 @@ fn replace_graph(
     {
         state.selected_edge = None;
     }
-    let session_valid = match state.session {
-        NodeGraphSession::Normal => true,
-        NodeGraphSession::Wiring { source, .. } => snapshot
+    if let NodeGraphSession::Wiring { source, .. } = state.session {
+        if snapshot
             .port(source)
-            .is_some_and(|port| port.direction == PortDirection::Output),
-    };
-    if !session_valid {
-        state.session = NodeGraphSession::Normal;
-        state.focused_port = None;
+            .is_some_and(|port| port.direction == PortDirection::Output)
+        {
+            // The source survived: carry the session to the new generation so
+            // its commit is not rejected as stale.
+            state.session = NodeGraphSession::Wiring {
+                source,
+                source_generation: snapshot.generation,
+            };
+        } else {
+            state.session = NodeGraphSession::Normal;
+            state.focused_port = None;
+        }
     }
     if state
         .focused_port
@@ -1222,6 +1228,44 @@ mod tests {
         assert_eq!(transition.kind, NodeGraphTransitionKind::Accepted);
         assert!(state.selected().is_empty());
         assert_eq!(state.focused(), Some(remaining));
+    }
+
+    #[test]
+    fn wiring_session_that_survives_a_graph_update_can_still_commit() {
+        let mut state = state();
+        let output = PortId(0);
+        let input = PortId(1);
+        let _ = reduce_nodegraph(
+            &mut state,
+            NodeGraphMessage::StartWiring {
+                source: output,
+                graph_generation: 1,
+            },
+        );
+        let updated = reduce_nodegraph(
+            &mut state,
+            NodeGraphMessage::ReplaceGraph {
+                snapshot: NodeGraphSnapshot::from_graph(2, &graph()).unwrap(),
+            },
+        );
+        assert_eq!(updated.kind, NodeGraphTransitionKind::Accepted);
+
+        let proposed = reduce_nodegraph(
+            &mut state,
+            NodeGraphMessage::CommitWiring {
+                target: input,
+                graph_accepts: true,
+                graph_generation: 2,
+            },
+        );
+
+        assert_eq!(
+            proposed.intents,
+            vec![NodeGraphIntent::CreateEdge(GraphEdgeId {
+                source: output,
+                target: input
+            })]
+        );
     }
 
     // r[verify nodegraph_interaction.projection.scenario]
