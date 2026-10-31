@@ -743,6 +743,24 @@ fn stale_copied_changed_unsafe_and_duplicate_receipts_are_rejected() {
 }
 
 #[test]
+fn only_sha1_and_sha256_lengths_are_full_git_object_identities() {
+    let (profiles, requirements, targets) = policy();
+    let accepted = |revision: &str| {
+        let mut context = context(&profiles, &requirements, &targets);
+        context.source_revision = revision;
+        super::validate_portability_receipts(&[], context)
+            .iter()
+            .all(|issue| issue.code != super::PortabilityMatrixIssueCode::MalformedReceipt)
+    };
+
+    assert!(accepted(&"a".repeat(40)));
+    assert!(accepted(&"a".repeat(64)));
+    for length in [0, 39, 41, 63, 65] {
+        assert!(!accepted(&"a".repeat(length)), "{length} digits");
+    }
+}
+
+#[test]
 fn receipt_parser_round_trips_and_rejects_raw_or_oversized_shapes() {
     let (profiles, requirements, _) = policy();
     let requirement = &requirements[0];

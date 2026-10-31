@@ -399,7 +399,8 @@ fn validate_runner(
 }
 
 fn valid_git_oid(value: &str) -> bool {
-    (40..=64).contains(&value.len())
+    // A full object identity is a SHA-1 (40) or SHA-256 (64) digest, not any length between.
+    matches!(value.len(), 40 | 64)
         && value
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
