@@ -309,7 +309,8 @@ fn replay_script() -> Result<(u64, String), String> {
         let mut target = TreeReplayTarget::new(vec![
             ReplayTreeNode::new("src").with_child(ReplayTreeNode::new("src/lib.rs")),
             ReplayTreeNode::new("README.md"),
-        ]);
+        ])
+        .map_err(|_| "fixed Ratcore replay tree was rejected".to_string())?;
         let report = run_replay(&script, &mut target);
         if !report.is_success() {
             return Err("fixed Ratcore replay failed its semantic oracle".into());

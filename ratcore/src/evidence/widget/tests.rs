@@ -329,6 +329,7 @@ fn tree_target() -> TreeReplayTarget {
         ReplayTreeNode::new("src").with_child(ReplayTreeNode::new("src/lib.rs")),
         ReplayTreeNode::new("README.md"),
     ])
+    .expect("fixture tree is valid")
 }
 
 fn command_palette_target() -> CommandPaletteReplayTarget {

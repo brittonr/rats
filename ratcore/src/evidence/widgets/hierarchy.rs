@@ -56,9 +56,15 @@ pub struct TreeReplayTarget {
 
 impl TreeReplayTarget {
     /// Creates a tree replay target from root nodes.
-    #[must_use]
-    pub fn new(roots: Vec<ReplayTreeNode>) -> Self {
-        let catalog = replay_catalog(1, &roots);
+    ///
+    /// # Errors
+    ///
+    /// Returns the catalog diagnostics when the nodes repeat an identity, carry
+    /// an empty or oversized identity, or exceed the tree bounds.
+    pub fn new(
+        roots: Vec<ReplayTreeNode>,
+    ) -> Result<Self, Vec<crate::shared_behavior::TreeDiagnostic>> {
+        let catalog = replay_catalog(1, &roots)?;
         let policy = crate::shared_behavior::TreePolicy {
             boundary: crate::shared_behavior::TreeBoundaryPolicy::Reject,
             ..crate::shared_behavior::TreePolicy::default()
@@ -68,14 +74,14 @@ impl TreeReplayTarget {
             std::collections::BTreeSet::new(),
             policy,
         )
-        .expect("replay tree catalog is valid");
-        Self {
+        .map_err(|diagnostic| vec![diagnostic])?;
+        Ok(Self {
             state,
             selected_node: None,
             cancelled: false,
             width: DEFAULT_REPLAY_WIDTH,
             height: DEFAULT_REPLAY_HEIGHT,
-        }
+        })
     }
 
     /// Returns visible node IDs in display order.
@@ -113,13 +119,26 @@ impl TreeReplayTarget {
     }
 
     /// Replaces replay tree facts through the production reducer.
+    ///
+    /// Roots the tree core cannot accept are rejected with its diagnostics and
+    /// leave the state unchanged.
     #[must_use]
     pub fn replace_roots(
         &mut self,
         roots: Vec<ReplayTreeNode>,
     ) -> crate::shared_behavior::TreeTransition {
         let generation = self.state.catalog().generation().saturating_add(1);
-        let catalog = replay_catalog(generation, &roots);
+        let catalog = match replay_catalog(generation, &roots) {
+            Ok(catalog) => catalog,
+            Err(diagnostics) => {
+                return crate::shared_behavior::TreeTransition {
+                    kind: crate::shared_behavior::TreeTransitionKind::Rejected,
+                    intents: Vec::new(),
+                    events: Vec::new(),
+                    diagnostics,
+                };
+            }
+        };
         let expanded = self
             .state
             .expanded()
@@ -288,7 +307,7 @@ pub fn tree_navigation_replay_script() -> ReplayScript {
 fn replay_catalog(
     generation: u64,
     roots: &[ReplayTreeNode],
-) -> crate::shared_behavior::TreeCatalog {
+) -> Result<crate::shared_behavior::TreeCatalog, Vec<crate::shared_behavior::TreeDiagnostic>> {
     let mut nodes = Vec::new();
     let mut stack: Vec<_> = roots.iter().rev().map(|node| (node, None)).collect();
     while let Some((node, parent)) = stack.pop() {
@@ -306,7 +325,6 @@ fn replay_catalog(
         );
     }
     crate::shared_behavior::TreeCatalog::new(generation, nodes)
-        .expect("replay tree identities and parents are valid")
 }
 
 fn option_id(value: Option<String>) -> String {
@@ -362,7 +380,7 @@ mod convergence_tests {
     // r[verify tree_interaction.replay.scenario]
     #[test]
     fn replay_messages_converge_with_production_reducer() {
-        let mut replay = TreeReplayTarget::new(roots());
+        let mut replay = TreeReplayTarget::new(roots()).expect("fixture roots are valid");
         let mut direct = replay.state.clone();
         for (key, message) in [
             (KEY_ARROW_RIGHT, crate::shared_behavior::TreeMessage::Expand),
@@ -389,12 +407,12 @@ mod convergence_tests {
 
     #[test]
     fn replay_rejection_empty_and_replacement_use_production_state() {
-        let replay = TreeReplayTarget::new(roots());
+        let replay = TreeReplayTarget::new(roots()).expect("fixture roots are valid");
         assert!(!replay.validate_key(KEY_ARROW_UP).is_empty());
-        let empty = TreeReplayTarget::new(vec![]);
+        let empty = TreeReplayTarget::new(vec![]).expect("an empty tree is valid");
         assert!(!empty.validate_key(KEY_ARROW_DOWN).is_empty());
 
-        let mut replaced = TreeReplayTarget::new(roots());
+        let mut replaced = TreeReplayTarget::new(roots()).expect("fixture roots are valid");
         let transition = replaced.replace_roots(vec![ReplayTreeNode::new("new")]);
         assert_eq!(
             transition.kind,
@@ -417,5 +435,43 @@ mod convergence_tests {
             crate::shared_behavior::TreeDiagnosticCode::StaleGeneration
         );
         assert_eq!(replaced.state, before);
+    }
+
+    #[test]
+    fn replacing_roots_with_an_invalid_catalog_is_rejected_and_preserves_state() {
+        let mut replay = TreeReplayTarget::new(roots()).expect("fixture roots are valid");
+        let before = replay.state.clone();
+
+        let transition =
+            replay.replace_roots(vec![ReplayTreeNode::new("dup"), ReplayTreeNode::new("dup")]);
+
+        assert_eq!(
+            transition.kind,
+            crate::shared_behavior::TreeTransitionKind::Rejected
+        );
+        assert_eq!(
+            transition.diagnostics[0].code,
+            crate::shared_behavior::TreeDiagnosticCode::DuplicateNode
+        );
+        assert!(transition.intents.is_empty() && transition.events.is_empty());
+        assert_eq!(replay.state, before);
+    }
+
+    #[test]
+    fn construction_rejects_roots_the_tree_core_cannot_accept() {
+        let duplicates = vec![ReplayTreeNode::new("dup"), ReplayTreeNode::new("dup")];
+        let oversized = vec![ReplayTreeNode::new("x".repeat(257))];
+
+        let duplicate_errors = TreeReplayTarget::new(duplicates).expect_err("duplicate identity");
+        let oversized_errors = TreeReplayTarget::new(oversized).expect_err("oversized identity");
+
+        assert_eq!(
+            duplicate_errors[0].code,
+            crate::shared_behavior::TreeDiagnosticCode::DuplicateNode
+        );
+        assert_eq!(
+            oversized_errors[0].code,
+            crate::shared_behavior::TreeDiagnosticCode::InvalidField
+        );
     }
 }
