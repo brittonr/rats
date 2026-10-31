@@ -160,6 +160,7 @@ fn wrap_single_line(raw_line: &str, max_width: u16, rows: &mut Vec<String>) {
                 rows.push(row.concat());
                 row.clear();
                 used = 0;
+                boundary_space = None;
             }
         }
 
@@ -340,6 +341,15 @@ mod tests {
     fn wrapping_hard_breaks_overlong_words() {
         assert_eq!(wrap_bounded("aaaaaa", NARROW), vec!["aaa", "aaa"]);
         assert_eq!(wrap_bounded("aaaa b", NARROW), vec!["aaa", "a b"]);
+    }
+
+    #[test]
+    fn wrapping_forgets_the_boundary_space_of_a_flushed_leading_run() {
+        // The leading blanks leave as their own row, so the space index recorded for them
+        // must not be reused to split the next row: it used to drop `b` here...
+        assert_eq!(wrap_bounded("  abc", 2), vec!["  ", "ab", "c"]);
+        // ...and to slice past the end of the row here.
+        assert_eq!(wrap_bounded("  漢x", 2), vec!["  ", "漢", "x"]);
     }
 
     #[test]
