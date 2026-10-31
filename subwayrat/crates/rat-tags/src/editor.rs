@@ -240,13 +240,11 @@ fn render_popup(
     debug_assert!(inner.width <= buf.area.width);
     debug_assert!(state.popup_selected < state.popup_items.len());
     let bottom = rect_bottom(inner);
-    for (index, item) in state
-        .popup_items
-        .iter()
-        .take(usize::from(inner.height))
-        .enumerate()
-    {
-        let popup_row_slot = match u16::try_from(index) {
+    let visible = usize::from(inner.height.saturating_sub(POPUP_FIRST_ROW_OFFSET));
+    let start = popup_start(state.popup_selected, visible, state.popup_items.len());
+    for (slot, index) in (start..state.popup_items.len()).take(visible).enumerate() {
+        let item = &state.popup_items[index];
+        let popup_row_slot = match u16::try_from(slot) {
             Ok(value) => value,
             Err(_) => break,
         };
@@ -278,6 +276,15 @@ fn render_popup(
             inner.width,
         );
     }
+}
+
+/// First popup item to draw, so the selected one is among the `visible` rows.
+fn popup_start(selected: usize, visible: usize, item_count: usize) -> usize {
+    if visible == 0 {
+        return 0;
+    }
+    let first = selected.saturating_sub(visible.saturating_sub(1));
+    first.min(item_count.saturating_sub(visible))
 }
 
 fn rect_right(rect: ratatui::layout::Rect) -> u16 {

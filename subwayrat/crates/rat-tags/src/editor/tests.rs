@@ -51,3 +51,32 @@ fn backspace_empty_removes_last() {
     super::handle_action(&mut state, super::Action::Backspace);
     assert_eq!(state.tags, vec!["a"]);
 }
+
+#[test]
+fn the_popup_scrolls_so_the_selected_suggestion_stays_on_screen() {
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+    use ratatui::widgets::StatefulWidget;
+
+    let mut state = super::State::new(vec![
+        "a1".to_string(),
+        "a2".to_string(),
+        "a3".to_string(),
+        "a4".to_string(),
+    ]);
+    super::handle_action(&mut state, super::Action::TypeChar('a'));
+    super::handle_action(&mut state, super::Action::SelectNext);
+    super::handle_action(&mut state, super::Action::SelectNext);
+    assert_eq!(state.popup_selected, 2);
+
+    // Two popup rows below the input row: the selected third item has to be one of them.
+    let area = Rect::new(0, 0, 20, 3);
+    let mut buffer = Buffer::empty(area);
+    super::Widget::new(super::Style::default()).render(area, &mut buffer, &mut state);
+
+    let rows: Vec<String> = (0..area.height)
+        .map(|y| (0..area.width).map(|x| buffer[(x, y)].symbol()).collect())
+        .collect();
+    assert!(rows.iter().any(|row| row.starts_with("  a3")), "{rows:?}");
+    assert!(!rows.iter().any(|row| row.starts_with("  a1")), "{rows:?}");
+}
