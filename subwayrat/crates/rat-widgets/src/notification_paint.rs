@@ -102,7 +102,11 @@ pub fn layout_notification_stack(
     viewport: Rect,
     options: NotificationStackOptions,
 ) -> NotificationStackLayout {
-    let width = clamped_axis(viewport.width, options.width, options.margin);
+    // The toast sits `TOAST_OFFSET_X` cells in from the viewport's right edge, so the width
+    // must leave at least that much room whatever margin was asked for: a margin of 0 or 1
+    // pushed the toast's left edge outside the viewport.
+    let margin = options.margin.max(TOAST_OFFSET_X.unsigned_abs());
+    let width = clamped_axis(viewport.width, options.width, margin);
     let inner_width = width.saturating_sub(TOAST_BORDER_CELLS);
     let stack_bottom = viewport.bottom();
     let mut next_top = viewport.y.saturating_add(TOAST_OFFSET_Y.unsigned_abs());

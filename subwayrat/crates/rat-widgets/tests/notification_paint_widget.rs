@@ -282,6 +282,34 @@ fn legacy_paint_projection_uses_reserved_identity_and_no_actions() {
     assert!(projection.action_ids.is_empty());
 }
 
+#[test]
+fn a_small_margin_never_pushes_a_toast_outside_the_viewport() {
+    let toasts = vec![toast("a", "Hello", NotificationSeverity::Info)];
+    // A viewport that does not start at the origin, a toast wider than it, and no margin:
+    // the toast's right-edge offset used to shift it left of the viewport.
+    let viewport = Rect::new(10, 0, 30, 10);
+    let options = NotificationStackOptions {
+        width: 50,
+        gap: 1,
+        margin: 0,
+    };
+
+    let layout = layout_notification_stack(&toasts, viewport, options);
+
+    for placed in &layout.toasts {
+        assert!(
+            placed.outer.x >= viewport.x && placed.outer.right() <= viewport.right(),
+            "{:?} escapes {viewport:?}",
+            placed.outer
+        );
+    }
+    // Painting into a buffer covering exactly the viewport must not index outside it.
+    let widget = NotificationStackWidget::new(&toasts)
+        .with_options(options)
+        .with_theme(WidgetTheme::default());
+    let _ = render_stack_to_buffer(&widget, viewport);
+}
+
 fn options() -> NotificationStackOptions {
     NotificationStackOptions::default()
 }
