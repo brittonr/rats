@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, StatefulWidget, Widget};
 
 use crate::fold::visible_lines;
-use crate::index::{FoldState, HeadingInfo, OutlineLine};
+use crate::index::{FoldState, HeadingIndex, HeadingInfo, OutlineLine, subtree_range};
 use crate::state::OutlineState;
 
 /// One renderer-owned hit target.
@@ -177,20 +177,25 @@ impl StatefulWidget for Outline<'_> {
             let line_text = &state.lines()[line_idx];
             let is_cursor_line = line_idx == state.editor.cursor_line();
 
-            // Find if this line is a heading
-            let heading_info = state
+            // Find if this line is a heading (the index is sorted by line)
+            let heading_at = state
                 .headings
-                .iter()
-                .find(|h| h.line == OutlineLine::from_zero_based(line_idx));
+                .binary_search_by_key(&line_idx, |h| h.line.get())
+                .ok();
+            let heading_info = heading_at.map(|at| &state.headings[at]);
 
             // ── Gutter ──
             let gutter_area = Rect::new(inner.x, y, gw, 1);
-            if let Some(hi) = heading_info {
-                let has_children = state
-                    .headings
-                    .iter()
-                    .any(|h| h.line > hi.line && h.level > hi.level);
-                if has_children {
+            if let (Some(hi), Some(at)) = (heading_info, heading_at) {
+                // Folding hides the rest of the heading's own subtree (body text and deeper
+                // headings, up to the next heading of the same or a higher level).
+                let subtree = subtree_range(
+                    &state.headings,
+                    HeadingIndex::from_zero_based(at),
+                    state.line_count(),
+                );
+                let is_foldable = subtree.end.get() - subtree.start.get() > 1;
+                if is_foldable {
                     let ch = match hi.fold {
                         FoldState::Folded => self.style.fold_char,
                         _ => self.style.expand_char,
@@ -333,5 +338,42 @@ mod tests {
                 .iter()
                 .any(|heading| heading.fold == FoldState::Folded)
         );
+    }
+
+    /// Gutter text of each rendered row.
+    fn gutter(state: &mut OutlineState, rows: u16) -> Vec<String> {
+        let style = OutlineStyle::default();
+        let gutter_width = style.gutter_width;
+        let area = Rect::new(0, 0, 20, rows);
+        let mut buffer = Buffer::empty(area);
+        Outline::new(style).render(area, &mut buffer, state);
+        (0..rows)
+            .map(|y| {
+                let cells: String = (0..gutter_width).map(|x| buffer[(x, y)].symbol()).collect();
+                cells.trim().to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_a_heading_with_a_subtree_shows_a_fold_marker() {
+        let mut state = OutlineState::new();
+        // A later, deeper heading elsewhere does not make the leaf A foldable.
+        state.load_text("* A\n* B\n** C");
+
+        assert_eq!(gutter(&mut state, 3), ["", "▼", ""]);
+    }
+
+    #[test]
+    fn a_folded_heading_with_only_body_text_still_shows_the_fold_marker() {
+        let mut state = OutlineState::new();
+        state.load_text("* A\nbody\n* B\nbody");
+        assert_eq!(
+            handle_action(&mut state, Action::FoldAll),
+            crate::ActionResult::Handled
+        );
+
+        // Folding hides the body, so the heading must say so.
+        assert_eq!(gutter(&mut state, 2), ["▶", "▶"]);
     }
 }
