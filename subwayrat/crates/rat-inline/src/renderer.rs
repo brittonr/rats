@@ -90,9 +90,12 @@ impl InlineRenderer {
         self.claimed_rows = 0;
     }
 
-    /// Measure total content height.
+    /// Measure total content height, saturating at the `u16` terminal-geometry limit.
     fn measure_height(&self) -> u16 {
-        self.widgets.iter().map(|w| w.height(self.width)).sum()
+        self.widgets
+            .iter()
+            .map(|w| w.height(self.width))
+            .fold(0u16, u16::saturating_add)
     }
 
     /// Render the current frame into the buffer and return the ANSI
@@ -119,7 +122,7 @@ impl InlineRenderer {
             }
             let widget_area = Rect::new(0, y, self.width, h);
             widget.render(widget_area, &mut buf);
-            y += h;
+            y = y.saturating_add(h);
         }
 
         // Swap buffers.

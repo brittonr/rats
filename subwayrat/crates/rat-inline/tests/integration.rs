@@ -164,3 +164,27 @@ fn every_text_modifier_is_written_as_its_sgr_code() {
         );
     }
 }
+
+/// A widget of a fixed height that paints one marker cell at its top.
+struct Tall(u16);
+
+impl rat_inline::InlineWidget for Tall {
+    fn height(&self, _width: u16) -> u16 {
+        self.0
+    }
+
+    fn render(&self, area: ratatui::layout::Rect, buf: &mut ratatui::buffer::Buffer) {
+        buf[(area.x, area.y)].set_symbol("#");
+    }
+}
+
+/// Test: content past the `u16` row limit saturates instead of overflowing the row arithmetic.
+#[test]
+fn content_taller_than_the_u16_row_limit_saturates_instead_of_panicking() {
+    let mut renderer = InlineRenderer::new(1);
+    renderer.rebuild(InlineView::new().push(Tall(40_000)).push(Tall(40_000)));
+
+    let output = renderer.render();
+
+    assert!(!output.is_empty());
+}
