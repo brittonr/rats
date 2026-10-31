@@ -101,6 +101,22 @@ fn move_window_within_column() {
 }
 
 #[test]
+fn move_sole_window_to_its_own_column_changes_nothing() {
+    let mut strip = rat_scrolltile::Strip::new(rat_scrolltile::StripConfig::default());
+    let first_id = insert_default_window(&mut strip, 0, 0);
+    let second_id = insert_default_window(&mut strip, TARGET_COLUMN_INDEX, 0);
+
+    assert!(strip.move_window(first_id, 0, 0));
+
+    assert_eq!(
+        strip.column_count(),
+        usize_from_count(EXPECTED_TWO_COLUMN_COUNT)
+    );
+    assert_eq!(strip.find_window(first_id), Some((0, 0)));
+    assert_eq!(strip.find_window(second_id), Some((TARGET_COLUMN_INDEX, 0)));
+}
+
+#[test]
 fn resize_window_updates_constraints() {
     let mut strip = rat_scrolltile::Strip::new(rat_scrolltile::StripConfig::default());
     let window_id = strip.insert_window(

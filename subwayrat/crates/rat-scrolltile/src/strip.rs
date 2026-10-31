@@ -178,6 +178,13 @@ impl Strip {
             return false;
         };
 
+        // A window that already fills its own target column has nowhere to go.
+        // Removing the emptied column first would shift the target onto its
+        // neighbour and merge the two columns.
+        if target_column == src_col && self.columns[src_col].windows.len() == 1 {
+            return true;
+        }
+
         let window = self.columns[src_col].windows.remove(src_idx);
 
         // Clean up empty source column.
