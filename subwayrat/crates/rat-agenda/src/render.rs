@@ -238,14 +238,16 @@ fn render_month_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &
 
     // Day name headers
     let day_names = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-    for (i, name) in day_names.iter().enumerate() {
-        let x = area.x + (i as u16) * col_width;
-        buf.set_line(
-            x,
-            area.y + 1,
-            &Line::from(Span::styled(*name, style.day_header)),
-            col_width,
-        );
+    if area.height > 1 {
+        for (i, name) in day_names.iter().enumerate() {
+            let x = area.x + (i as u16) * col_width;
+            buf.set_line(
+                x,
+                area.y + 1,
+                &Line::from(Span::styled(*name, style.day_header)),
+                col_width,
+            );
+        }
     }
 
     // Day cells
@@ -412,5 +414,18 @@ mod tests {
         assert!(row_text(1).contains("item-4"), "row 1: {:?}", row_text(1));
         assert!(row_text(2).contains("item-5"), "row 2: {:?}", row_text(2));
         assert_eq!(buffer[(0, 2)].bg, style.selected.bg.unwrap());
+    }
+
+    #[test]
+    fn month_view_in_a_one_row_area_keeps_its_weekday_names_out_of_the_row_below() {
+        let mut state = AgendaState::new(Date::new(2026, 3, 26).unwrap());
+        state.update(AgendaMessage::SetView(ViewMode::Month));
+        let outer = Rect::new(0, 0, 28, 3);
+        let mut buffer = Buffer::filled(outer, ratatui::buffer::Cell::new("·"));
+
+        Agenda::new(AgendaStyle::default()).render(Rect::new(0, 0, 28, 1), &mut buffer, &mut state);
+
+        let below: String = (0..outer.width).map(|x| buffer[(x, 1)].symbol()).collect();
+        assert_eq!(below, "·".repeat(usize::from(outer.width)));
     }
 }
