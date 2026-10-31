@@ -80,7 +80,9 @@ pub(crate) fn resolve_constraints(
     let remaining = usable.saturating_sub(fixed_total);
     if prop_total > 0.0 && !prop_indices.is_empty() {
         // Subtract already-allocated min sizes from remaining.
-        let min_allocated: u16 = prop_indices.iter().map(|&i| sizes[i]).sum();
+        let min_allocated: u16 = prop_indices
+            .iter()
+            .fold(0u16, |total_min, &i| total_min.saturating_add(sizes[i]));
         let distributable = remaining.saturating_sub(min_allocated);
 
         for &i in &prop_indices {
@@ -93,7 +95,8 @@ pub(crate) fn resolve_constraints(
             let base = sizes[i]; // existing min
 
             let resolved = match constraints[i] {
-                SizeConstraint::MinMax(min, max) => (base + alloc).clamp(min, max),
+                // An inverted range lets the minimum win, as in CSS.
+                SizeConstraint::MinMax(min, max) => (base + alloc).clamp(min, max.max(min)),
                 SizeConstraint::Min(min) => (base + alloc).max(min),
                 _ => base + alloc,
             };

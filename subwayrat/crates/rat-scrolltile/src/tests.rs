@@ -11,6 +11,8 @@ const FIVE_GAP_CELLS: u16 = 5;
 const FIRST_PROPORTION: f32 = 1.0;
 const SECOND_PROPORTION: f32 = 2.0;
 const INVALID_WINDOW_ID_VALUE: u64 = 999;
+const LARGE_MIN_CELLS: u16 = 40_000;
+const TOTAL_TWENTY_FOUR_CELLS: u16 = 24;
 
 #[test]
 fn resolve_all_fixed() {
@@ -77,6 +79,34 @@ fn resolve_min_grows() {
     );
 
     assert_eq!(resolved_cells, vec![TOTAL_FORTY_CELLS]);
+}
+
+#[test]
+fn resolve_minmax_with_inverted_bounds_keeps_the_minimum() {
+    let resolved_cells = crate::layout::resolve_constraints(
+        &[crate::types::SizeConstraint::MinMax(
+            FIXED_THIRTY_CELLS,
+            FIXED_TEN_CELLS,
+        )],
+        TOTAL_HUNDRED_CELLS,
+        0,
+    );
+
+    assert_eq!(resolved_cells, vec![FIXED_THIRTY_CELLS]);
+}
+
+#[test]
+fn resolve_minimums_that_overflow_u16_saturate_instead_of_panicking() {
+    let resolved_cells = crate::layout::resolve_constraints(
+        &[
+            crate::types::SizeConstraint::Min(LARGE_MIN_CELLS),
+            crate::types::SizeConstraint::Min(LARGE_MIN_CELLS),
+        ],
+        TOTAL_TWENTY_FOUR_CELLS,
+        0,
+    );
+
+    assert_eq!(resolved_cells, vec![LARGE_MIN_CELLS, LARGE_MIN_CELLS]);
 }
 
 #[test]
