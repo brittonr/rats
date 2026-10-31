@@ -1,5 +1,8 @@
+use super::core::TARGET_FULL_MOUSE;
 use super::*;
-use crate::interaction_replay::{ReplayIssueCode, ReplayReport, run_replay};
+use crate::interaction_replay::{
+    ReplayEvent, ReplayIssueCode, ReplayMetadata, ReplayReport, ReplayScript, run_replay,
+};
 
 const EXPECTED_EVIDENCE_ROWS: usize = 2;
 const EXPECTED_ARTIFACTS: usize = 4;
@@ -115,6 +118,29 @@ fn full_mouse_renderer_artifacts_cover_dom_and_tui() {
 
 fn assert_issue(report: &ReplayReport, code: ReplayIssueCode) {
     assert!(report.issues.iter().any(|issue| issue.code == code));
+}
+
+#[test]
+fn last_surface_names_the_surface_even_when_the_last_route_is_a_hover() {
+    let mut target = pointer_mouse_replay_target();
+    let script = ReplayScript::new(ReplayMetadata::new(
+        "full-mouse.hover-last",
+        "hover last",
+        TARGET_FULL_MOUSE,
+    ))
+    .with_event(ReplayEvent::Mouse {
+        target: TARGET_FULL_MOUSE.to_string(),
+        x: 4,
+        y: 2,
+    });
+
+    let report = run_replay(&script, &mut target);
+
+    assert!(report.is_success(), "issues: {:?}", report.issues);
+    assert_eq!(
+        report.state.get("last_surface").map(String::as_str),
+        Some("workspace-shell")
+    );
 }
 
 fn assert_artifact_bytes(

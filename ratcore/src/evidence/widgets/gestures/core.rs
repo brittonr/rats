@@ -259,6 +259,8 @@ fn last_surface(route_log: &[String]) -> Option<String> {
     route_log
         .last()
         .and_then(|entry| entry.split(':').nth(1))
+        // Hover entries read `hover:<surface>@<x>,<y>`.
+        .and_then(|surface| surface.split('@').next())
         .map(str::to_string)
 }
 
