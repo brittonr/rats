@@ -14,9 +14,12 @@ pub enum PointerWheelUnit {
 }
 
 /// Renderer-neutral wheel delta.
+///
+/// Signs count rightwards and upwards as positive, whichever renderer produced the delta:
+/// a tilt to the right and a scroll up are `+1`, their opposites `-1`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PointerWheelDelta {
-    /// Horizontal wheel delta.
+    /// Horizontal wheel delta, positive to the right.
     pub horizontal: i32,
     /// Vertical wheel delta.
     pub vertical: i32,

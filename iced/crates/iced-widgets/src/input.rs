@@ -368,7 +368,9 @@ impl IcedInputAdapter {
                 y: 0.0,
             };
         }
-        let total_x = carried.x + x;
+        // winit reports a tilt to the left as +x, while the shared wheel delta (and the terminal
+        // bridge, which maps ScrollLeft to -1) counts rightwards as positive.
+        let total_x = carried.x - x;
         let total_y = carried.y + y;
         let whole_x = total_x.trunc();
         let whole_y = total_y.trunc();
@@ -1215,6 +1217,52 @@ mod tests {
                 .iter()
                 .all(|outcome| !matches!(outcome, PointerRouteOutcome::Routed { .. })),
             "a cancelled drag's release routed to a region: {outcomes:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod wheel_sign_tests {
+    use super::*;
+    use iced::{Point, mouse};
+
+    fn deltas(adapter: &mut IcedInputAdapter, delta: mouse::ScrollDelta) -> Vec<(i32, i32)> {
+        adapter
+            .normalize_event(Event::Mouse(mouse::Event::WheelScrolled { delta }))
+            .expect("wheel event")
+            .into_iter()
+            .map(|input| {
+                let IcedNormalizedInput::Pointer(event) = input else {
+                    panic!("wheel input must be a pointer event");
+                };
+                let wheel = event.wheel_delta.expect("wheel phase carries a delta");
+                (wheel.horizontal, wheel.vertical)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_horizontal_wheel_sign_matches_the_terminal_bridge() {
+        let mut adapter = IcedInputAdapter::new(IcedGeometryContext::logical(100.0, 80.0, 2.0));
+        adapter
+            .normalize_event(Event::Mouse(mouse::Event::CursorMoved {
+                position: Point::new(10.0, 10.0),
+            }))
+            .expect("cursor");
+
+        // winit reports a tilt to the left as +x; the terminal bridge reports ScrollLeft as -1.
+        assert_eq!(
+            deltas(&mut adapter, mouse::ScrollDelta::Lines { x: 1.0, y: 0.0 }),
+            [(-1, 0)]
+        );
+        assert_eq!(
+            deltas(&mut adapter, mouse::ScrollDelta::Lines { x: -1.0, y: 0.0 }),
+            [(1, 0)]
+        );
+        // The vertical axis already agrees: up is positive in both.
+        assert_eq!(
+            deltas(&mut adapter, mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 }),
+            [(0, 1)]
         );
     }
 }
