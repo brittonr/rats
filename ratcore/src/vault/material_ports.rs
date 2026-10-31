@@ -374,8 +374,8 @@ fn ai_lights(
         for x in (0..width).step_by(4) {
             let mut value = 0.0;
             for light in lights {
-                if light.x_per_mille.abs() > 1_000
-                    || light.y_per_mille.abs() > 1_000
+                if light.x_per_mille.unsigned_abs() > 1_000
+                    || light.y_per_mille.unsigned_abs() > 1_000
                     || light.intensity_per_mille > 1_000
                     || light.radius == 0
                 {
@@ -923,5 +923,26 @@ mod tests {
         };
         let frame = project(&denied, ctx(), params(), caps()).unwrap();
         assert_eq!(frame.intent, Some(MaterialIntent::ResourceUnavailable));
+    }
+
+    #[test]
+    fn out_of_range_light_coordinates_are_rejected_even_at_the_integer_minimum() {
+        for (x_per_mille, y_per_mille) in [(i16::MIN, 0), (0, i16::MIN), (1_001, 0), (0, -1_001)] {
+            let request = MaterialPortRequest::AiLights {
+                width: 32,
+                height: 16,
+                lights: vec![LightSource {
+                    x_per_mille,
+                    y_per_mille,
+                    intensity_per_mille: 800,
+                    radius: 100,
+                }],
+            };
+            assert_eq!(
+                project(&request, ctx(), params(), caps()),
+                Err(MaterialError::InvalidParameter),
+                "({x_per_mille}, {y_per_mille})"
+            );
+        }
     }
 }
