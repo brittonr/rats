@@ -69,12 +69,16 @@ pub fn Tree(props: TreeProps) -> Element {
             }
         } else if let Some(expanded) = &external_expanded {
             let catalog_generation = state.read().catalog().generation();
-            let expanded =
+            let expanded: BTreeSet<TreeNodeId> =
                 expanded.iter().map(TreeNodeId::from).filter(|id| state.read().catalog().has_children(id)).collect();
-            let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceExpanded {
-                expanded,
-                catalog_generation,
-            });
+            // Dropping a write guard always notifies subscribers, and this effect subscribes to
+            // `state`: writing an expanded set the state already holds re-ran the effect forever.
+            if *state.peek().expanded() != expanded {
+                let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceExpanded {
+                    expanded,
+                    catalog_generation,
+                });
+            }
         }
     }));
 
@@ -313,5 +317,25 @@ mod adapter_tests {
         }
 
         assert!(edits.contains("Beta"), "the new item never reached the tree: {edits}");
+    }
+
+    fn controlled_harness() -> Element {
+        rsx! { Tree { items: items(), expanded: Some(BTreeSet::from(["root".to_string()])) } }
+    }
+
+    #[test]
+    fn a_controlled_expanded_set_settles_instead_of_rewriting_state_forever() {
+        let mut dom = VirtualDom::new(controlled_harness);
+        dom.rebuild_in_place();
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        for _ in 0..10 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            let _ = dom.render_immediate_to_vec();
+        }
+
+        // Re-asserting an expanded set that already holds used to write the state signal anyway,
+        // which re-ran the effect that subscribes to it, forever.
+        let idle = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+        assert!(idle.is_pending(), "the tree still has work queued after settling");
     }
 }
