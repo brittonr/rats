@@ -696,19 +696,19 @@ fn next_selectable_index(items: &[ToolbarItem], current: Option<usize>) -> Optio
     if items.is_empty() {
         return None;
     }
+    // No focus yet: moving forward lands on the first item itself.
+    let Some(current) = current else {
+        return first_selectable_index(items);
+    };
 
-    let start = current
-        .unwrap_or_default()
-        .min(items.len().saturating_sub(1));
+    let start = current.min(items.len().saturating_sub(1));
     for (index, item) in items.iter().enumerate().skip(start.saturating_add(1)) {
         if item.is_selectable() {
             return Some(index);
         }
     }
 
-    if current.is_none() {
-        first_selectable_index(items)
-    } else if items.get(start).is_some_and(ToolbarItem::is_selectable) {
+    if items.get(start).is_some_and(ToolbarItem::is_selectable) {
         Some(start)
     } else {
         first_selectable_index(items)
@@ -719,19 +719,19 @@ fn previous_selectable_index(items: &[ToolbarItem], current: Option<usize>) -> O
     if items.is_empty() {
         return None;
     }
+    // No focus yet: moving back lands on the last item itself.
+    let Some(current) = current else {
+        return items.iter().rposition(ToolbarItem::is_selectable);
+    };
 
-    let start = current
-        .unwrap_or_else(|| items.len().saturating_sub(1))
-        .min(items.len().saturating_sub(1));
+    let start = current.min(items.len().saturating_sub(1));
     for index in (0..start).rev() {
         if items[index].is_selectable() {
             return Some(index);
         }
     }
 
-    if current.is_none() {
-        items.iter().rposition(ToolbarItem::is_selectable)
-    } else if items.get(start).is_some_and(ToolbarItem::is_selectable) {
+    if items.get(start).is_some_and(ToolbarItem::is_selectable) {
         Some(start)
     } else {
         items.iter().rposition(ToolbarItem::is_selectable)
@@ -800,6 +800,21 @@ mod tests {
         assert_eq!(model.move_next(), Some(BOLD_INDEX));
         assert_eq!(model.move_prev(), Some(SAVE_INDEX));
         assert!(!model.set_focus(OUT_OF_RANGE_INDEX));
+    }
+
+    #[test]
+    fn moving_without_focus_lands_on_the_first_or_last_selectable_item() {
+        let mut model = ToolbarModel::new(vec![
+            ToolbarItem::button("One"),
+            ToolbarItem::button("Two"),
+            ToolbarItem::button("Three"),
+        ]);
+
+        model.clear_focus();
+        assert_eq!(model.move_next(), Some(0));
+
+        model.clear_focus();
+        assert_eq!(model.move_prev(), Some(2));
     }
 
     #[test]
