@@ -49,6 +49,9 @@ pub struct BacklinksState {
     pub selected: usize,
     pub scroll_offset: usize,
     pub context_lines: usize,
+    /// Set by the scroll actions: the viewport was moved on purpose, so render keeps it
+    /// there instead of snapping back to the selection until a selection action clears it.
+    scroll_pinned: bool,
     jump_result: Option<(String, usize)>,
 }
 
@@ -62,6 +65,7 @@ impl BacklinksState {
             selected: 0,
             scroll_offset: 0,
             context_lines: 1,
+            scroll_pinned: false,
             jump_result: None,
         }
     }
@@ -73,6 +77,7 @@ impl BacklinksState {
         self.rebuild_groups();
         self.selected = 0;
         self.scroll_offset = 0;
+        self.scroll_pinned = false;
     }
 
     pub fn take_jump(&mut self) -> Option<(String, usize)> {
@@ -137,6 +142,9 @@ pub enum Action {
 
 pub fn handle_action(state: &mut BacklinksState, action: Action) {
     let rows = state.visible_rows();
+    if !matches!(action, Action::ScrollUp | Action::ScrollDown) {
+        state.scroll_pinned = false;
+    }
     match action {
         Action::SelectNext => {
             state.selected = (state.selected + 1).min(rows.len().saturating_sub(1));
@@ -160,9 +168,11 @@ pub fn handle_action(state: &mut BacklinksState, action: Action) {
         }
         Action::ScrollUp => {
             state.scroll_offset = state.scroll_offset.saturating_sub(1);
+            state.scroll_pinned = true;
         }
         Action::ScrollDown => {
-            state.scroll_offset += 1;
+            state.scroll_offset = (state.scroll_offset + 1).min(rows.len().saturating_sub(1));
+            state.scroll_pinned = true;
         }
     }
 }
@@ -239,13 +249,19 @@ impl StatefulWidget for BacklinksPanel<'_> {
         let rows = state.visible_rows();
         let visible_height = inner.height as usize;
 
-        // Adjust scroll
-        if state.selected < state.scroll_offset {
-            state.scroll_offset = state.selected;
+        // Keep the selection in view, unless a scroll action moved the viewport away from it.
+        if !state.scroll_pinned {
+            if state.selected < state.scroll_offset {
+                state.scroll_offset = state.selected;
+            }
+            if state.selected >= state.scroll_offset + visible_height {
+                state.scroll_offset = state.selected.saturating_sub(visible_height - 1);
+            }
         }
-        if state.selected >= state.scroll_offset + visible_height {
-            state.scroll_offset = state.selected.saturating_sub(visible_height - 1);
-        }
+        // Never scroll past the point where the last row sits at the bottom.
+        state.scroll_offset = state
+            .scroll_offset
+            .min(rows.len().saturating_sub(visible_height));
 
         let display =
             &rows[state.scroll_offset..rows.len().min(state.scroll_offset + visible_height)];
@@ -375,5 +391,51 @@ mod tests {
         let (file, line) = state.take_jump().unwrap();
         assert_eq!(file, "notes.org");
         assert_eq!(line, 42);
+    }
+
+    /// Renders into a 4-row buffer: the title takes one row, leaving 3 for the list.
+    fn render_three_rows(state: &mut BacklinksState) {
+        let area = Rect::new(0, 0, 40, 4);
+        let mut buf = Buffer::empty(area);
+        BacklinksPanel::new(BacklinksStyle::default()).render(area, &mut buf, state);
+    }
+
+    #[test]
+    fn scroll_actions_move_the_viewport_instead_of_snapping_back_to_the_selection() {
+        let bls = sample_backlinks();
+        let mut state = BacklinksState::new();
+        state.set_target("id-1", "Ship docs", &bls);
+        render_three_rows(&mut state);
+
+        handle_action(&mut state, Action::ScrollDown);
+        render_three_rows(&mut state);
+        assert_eq!(state.scroll_offset, 1);
+
+        handle_action(&mut state, Action::ScrollUp);
+        render_three_rows(&mut state);
+        assert_eq!(state.scroll_offset, 0);
+    }
+
+    #[test]
+    fn scrolling_stops_at_the_last_row_and_selection_moves_bring_it_back() {
+        let bls = sample_backlinks();
+        let mut state = BacklinksState::new();
+        state.set_target("id-1", "Ship docs", &bls);
+
+        for _ in 0..20 {
+            handle_action(&mut state, Action::ScrollDown);
+        }
+        render_three_rows(&mut state);
+        // Five rows in a three-row viewport: the last row sits at the bottom.
+        assert_eq!(state.scroll_offset, 2);
+
+        handle_action(&mut state, Action::SelectNext);
+        render_three_rows(&mut state);
+        let visible = state.scroll_offset..state.scroll_offset + 3;
+        assert!(
+            visible.contains(&state.selected),
+            "{visible:?} hides {}",
+            state.selected
+        );
     }
 }
