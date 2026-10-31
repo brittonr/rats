@@ -196,6 +196,15 @@ impl Layer {
 /// Ordered layer stack with item ownership tracking.
 #[derive(Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(
+        try_from = "LayerStackRepr<I>",
+        bound(
+            deserialize = "I: serde::Deserialize<'de> + Eq + std::hash::Hash + Copy + std::fmt::Debug"
+        )
+    )
+)]
 pub struct LayerStack<I>
 where
     I: Eq + std::hash::Hash + Copy + std::fmt::Debug,
@@ -203,6 +212,50 @@ where
     layers: Vec<Layer>,
     item_layers: std::collections::HashMap<I, LayerId>,
     generation: LayerGeneration,
+}
+
+/// Wire form of a [`LayerStack`], checked before it becomes one.
+///
+/// The derived field-by-field `Deserialize` would accept a stack with no
+/// layers (so `default_layer` indexes an empty list), repeated layer
+/// identities, or items owned by layers that do not exist: states that
+/// `new`, `add_layer` and `remove_layer` never produce.
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+#[serde(bound(deserialize = "I: serde::Deserialize<'de> + Eq + std::hash::Hash"))]
+struct LayerStackRepr<I>
+where
+    I: Eq + std::hash::Hash + Copy + std::fmt::Debug,
+{
+    layers: Vec<Layer>,
+    item_layers: std::collections::HashMap<I, LayerId>,
+    generation: LayerGeneration,
+}
+
+#[cfg(feature = "serde")]
+impl<I> TryFrom<LayerStackRepr<I>> for LayerStack<I>
+where
+    I: Eq + std::hash::Hash + Copy + std::fmt::Debug,
+{
+    type Error = &'static str;
+
+    fn try_from(repr: LayerStackRepr<I>) -> Result<Self, Self::Error> {
+        if repr.layers.is_empty() {
+            return Err("a layer stack needs at least one layer");
+        }
+        let mut seen = std::collections::HashSet::with_capacity(repr.layers.len());
+        if !repr.layers.iter().all(|layer| seen.insert(layer.id)) {
+            return Err("layer identities must be unique");
+        }
+        if !repr.item_layers.values().all(|owner| seen.contains(owner)) {
+            return Err("every item must be owned by an existing layer");
+        }
+        Ok(Self {
+            layers: repr.layers,
+            item_layers: repr.item_layers,
+            generation: repr.generation,
+        })
+    }
 }
 
 fn u32_to_layer_index(index: u32) -> usize {

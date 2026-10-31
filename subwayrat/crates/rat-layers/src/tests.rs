@@ -205,3 +205,32 @@ fn stack_serialization_round_trip_preserves_generation_and_ownership() {
         deserialized.get_item_layer(&TEST_ITEM)
     );
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn deserializing_rejects_stacks_that_break_the_layer_invariants() {
+    let layer = |value: u128| serde_json::to_value(Layer::new(id(value), "L")).unwrap();
+    let stack_json = |layers: Vec<serde_json::Value>, items: serde_json::Value| serde_json::json!({ "layers": layers, "item_layers": items, "generation": 1 });
+    let parse = |value: serde_json::Value| serde_json::from_value::<LayerStack<u32>>(value);
+    let owner = |value: u128| serde_json::to_value(id(value)).unwrap();
+
+    // No layers: `default_layer` would index an empty list.
+    assert!(parse(stack_json(vec![], serde_json::json!({}))).is_err());
+    // Two layers with one identity.
+    assert!(parse(stack_json(vec![layer(1), layer(1)], serde_json::json!({}))).is_err());
+    // An item owned by a layer that does not exist.
+    assert!(
+        parse(stack_json(
+            vec![layer(1)],
+            serde_json::json!({ "7": owner(9) })
+        ))
+        .is_err()
+    );
+    // A consistent stack still loads.
+    let loaded = parse(stack_json(
+        vec![layer(1), layer(2)],
+        serde_json::json!({ "7": owner(2) }),
+    ))
+    .expect("valid stack");
+    assert_eq!(loaded.layer_count(), 2);
+}
