@@ -281,6 +281,20 @@ impl InlineRenderer {
             self.tree.nodes.remove(index);
             self.widgets.remove(index);
         }
+
+        // The committed rows now belong to the terminal's history. Drop them from the live
+        // region: the region starts below them, so fewer rows are claimed and the last frame
+        // loses its top rows. Without this the next frame addressed the region from its old
+        // top, repainted over the history, and compared rows against the wrong old rows.
+        let committed_rows = committed
+            .iter()
+            .map(|&idx| heights[committed_index_to_usize(idx)])
+            .fold(0u16, u16::saturating_add)
+            .min(self.current.area.height);
+        self.claimed_rows = self.claimed_rows.saturating_sub(committed_rows);
+        let cells = usize::from(committed_rows) * usize::from(self.current.area.width);
+        self.current.content.drain(..cells);
+        self.current.area.height -= committed_rows;
     }
 
     /// Current terminal width.

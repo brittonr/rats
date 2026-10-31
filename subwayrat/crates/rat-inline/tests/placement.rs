@@ -224,3 +224,31 @@ fn a_width_change_redraws_the_whole_frame() {
     assert_eq!(screen.line(6), "Hello");
     assert_eq!((screen.row, screen.col), (7, 0));
 }
+
+#[test]
+fn committed_nodes_stay_on_screen_and_the_live_region_continues_below_them() {
+    let mut screen = Screen::new(10, 40, 0);
+    let mut renderer = InlineRenderer::new(10);
+    let names: Vec<String> = (0..21).map(|number| format!("n{number}")).collect();
+    let view_of = |range: std::ops::Range<usize>| {
+        names[range]
+            .iter()
+            .fold(InlineView::new(), |view, name| view.text(name.as_str()))
+    };
+    renderer.rebuild(view_of(0..20));
+    screen.feed(&renderer.render());
+
+    // Everything above the last five rows is committed: it stays as printed history and the
+    // region it came from is no longer the renderer's to redraw.
+    renderer.process_commits(5);
+    assert_eq!(renderer.node_count(), 5);
+
+    // The survivors plus one new line: the new row goes below them, history is untouched.
+    renderer.rebuild(view_of(15..21));
+    screen.feed(&renderer.render());
+
+    for row in 0..21 {
+        assert_eq!(screen.line(row), format!("n{row}"), "row {row}");
+    }
+    assert_eq!((screen.row, screen.col), (21, 0));
+}
