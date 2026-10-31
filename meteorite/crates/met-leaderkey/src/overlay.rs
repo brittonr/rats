@@ -10,7 +10,12 @@ use ratcore::leaderkey::MenuInput;
 /// A modifier key on its own is no input at all: the browser reports Shift
 /// before the character it modifies, and treating it as `Other` would dismiss
 /// the menu before a shifted item key (`S`, `?`) could arrive.
-fn key_to_input(key: &Key) -> Option<MenuInput> {
+///
+/// Only an unmodified or Shift-modified character and an unmodified Escape are menu keys
+/// (`docs/backend-neutral-input.md`): a Control, Alt or Meta chord (Ctrl+S, Cmd+S) is
+/// `Other`, which closes the menu, instead of being guessed as its character and running
+/// the item bound to it; the terminal version makes the same choice.
+fn key_to_input(key: &Key, modifiers: Modifiers) -> Option<MenuInput> {
     match key {
         Key::Shift
         | Key::Control
@@ -26,8 +31,8 @@ fn key_to_input(key: &Key) -> Option<MenuInput> {
         | Key::ScrollLock
         | Key::Symbol
         | Key::SymbolLock => None,
-        Key::Escape => Some(MenuInput::Escape),
-        Key::Character(s) => {
+        Key::Escape if modifiers.is_empty() => Some(MenuInput::Escape),
+        Key::Character(s) if !modifiers.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META) => {
             let mut chars = s.chars();
             match (chars.next(), chars.next()) {
                 (Some(ch), None) => Some(MenuInput::Char(ch)),
@@ -100,7 +105,7 @@ pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(props: LeaderKeyOverlayP
             onkeydown: move |evt: KeyboardEvent| {
                 evt.prevent_default();
                 evt.stop_propagation();
-                let Some(input) = key_to_input(&evt.key()) else {
+                let Some(input) = key_to_input(&evt.key(), evt.modifiers()) else {
                     return;
                 };
                 let result = menu.write().handle_input(input);
@@ -172,15 +177,34 @@ mod tests {
     #[test]
     fn bare_modifier_keys_are_not_menu_input() {
         for key in [Key::Shift, Key::Control, Key::Alt, Key::Meta, Key::CapsLock] {
-            assert_eq!(key_to_input(&key), None, "{key:?}");
+            assert_eq!(key_to_input(&key, Modifiers::empty()), None, "{key:?}");
         }
     }
 
     #[test]
     fn characters_escape_and_other_keys_map_to_menu_input() {
-        assert_eq!(key_to_input(&Key::Character("s".to_string())), Some(MenuInput::Char('s')));
-        assert_eq!(key_to_input(&Key::Character("S".to_string())), Some(MenuInput::Char('S')));
-        assert_eq!(key_to_input(&Key::Escape), Some(MenuInput::Escape));
-        assert_eq!(key_to_input(&Key::ArrowDown), Some(MenuInput::Other));
+        let none = Modifiers::empty();
+        assert_eq!(key_to_input(&Key::Character("s".to_string()), none), Some(MenuInput::Char('s')));
+        assert_eq!(key_to_input(&Key::Character("S".to_string()), none), Some(MenuInput::Char('S')));
+        assert_eq!(key_to_input(&Key::Escape, none), Some(MenuInput::Escape));
+        assert_eq!(key_to_input(&Key::ArrowDown, none), Some(MenuInput::Other));
+    }
+
+    #[test]
+    fn control_alt_and_meta_chords_are_not_menu_characters() {
+        let character = Key::Character("s".to_string());
+        for chord in [
+            Modifiers::CONTROL,
+            Modifiers::ALT,
+            Modifiers::META,
+            Modifiers::CONTROL | Modifiers::SHIFT,
+        ] {
+            assert_eq!(key_to_input(&character, chord), Some(MenuInput::Other), "{chord:?}");
+            assert_eq!(key_to_input(&Key::Escape, chord), Some(MenuInput::Other), "escape {chord:?}");
+        }
+        // Shift alone still selects a shifted item key, but modifies Escape into no menu key.
+        let shifted = Key::Character("S".to_string());
+        assert_eq!(key_to_input(&shifted, Modifiers::SHIFT), Some(MenuInput::Char('S')));
+        assert_eq!(key_to_input(&Key::Escape, Modifiers::SHIFT), Some(MenuInput::Other));
     }
 }
