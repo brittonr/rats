@@ -17,10 +17,9 @@ pub struct MarkdownProps {
 
 #[component]
 pub fn Markdown(props: MarkdownProps) -> Element {
-    let blocks = use_memo({
-        let content = props.content.clone();
-        move || parse_markdown(&content)
-    });
+    // `content` is a plain prop, not a signal: `use_memo` alone would parse the first value
+    // and never again, so the prop is made a reactive dependency.
+    let blocks = use_memo(use_reactive((&props.content,), |(content,)| parse_markdown(&content)));
 
     let class = format!("met-markdown {}", props.class);
 
@@ -159,5 +158,41 @@ fn render_inline(inline: &Inline) -> Element {
                 img { class: "met-md-img", src: "{url}", alt: "{alt}" }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    thread_local! {
+        static CONTENT: std::cell::RefCell<Option<Signal<String>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    fn harness() -> Element {
+        let content = use_signal(|| "first".to_string());
+        CONTENT.with(|slot| *slot.borrow_mut() = Some(content));
+        rsx! { Markdown { content: content() } }
+    }
+
+    #[test]
+    fn a_changed_content_prop_is_rendered() {
+        let mut dom = VirtualDom::new(harness);
+        dom.rebuild_in_place();
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            let _ = dom.render_immediate_to_vec();
+        }
+        let mut content = CONTENT.with(|slot| slot.borrow().expect("harness rendered"));
+
+        dom.in_scope(ScopeId::APP, || content.set("second".to_string()));
+        let mut edits = String::new();
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            edits.push_str(&format!("{:?}", dom.render_immediate_to_vec().edits));
+        }
+
+        assert!(edits.contains("second"), "the old markdown stayed on screen: {edits}");
     }
 }
