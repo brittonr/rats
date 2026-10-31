@@ -387,10 +387,31 @@ impl NodeBounds {
     }
 }
 
-/// Number of characters in `text`, which is how many cells a label occupies
-/// (labels are drawn one character per cell, so byte length would overstate it).
+/// Cells `text` occupies on screen: a wide character takes two, so counting characters would
+/// under-size a label and let it overlap the border.
 fn text_width(text: &str) -> u16 {
-    u16::try_from(text.chars().count()).unwrap_or(u16::MAX)
+    u16::try_from(unicode_width::UnicodeWidthStr::width(text)).unwrap_or(u16::MAX)
+}
+
+/// The character drawn in each cell of `text`, with `None` for the cell a wide character covers.
+///
+/// A covered cell must not be written: rewriting it would make the terminal advance past the
+/// wide character and shift the rest of the row.
+fn cell_chars(text: &str) -> Vec<Option<char>> {
+    use unicode_width::UnicodeWidthChar as _;
+
+    let mut cells = Vec::new();
+    for ch in text.chars() {
+        match ch.width().unwrap_or(0) {
+            0 => {}
+            1 => cells.push(Some(ch)),
+            width => {
+                cells.push(Some(ch));
+                cells.extend(std::iter::repeat_n(None, width - 1));
+            }
+        }
+    }
+    cells
 }
 
 /// Compute the bounding box for a node based on its label and port count.
@@ -1007,6 +1028,7 @@ fn render_node(
 
     let w = bounds.width;
     let h = bounds.height;
+    let label_cells = cell_chars(&node.label);
 
     // Render each cell of the node box.
     for dy in 0..h {
@@ -1017,49 +1039,55 @@ fn render_node(
                 continue;
             };
 
-            let ch;
             let mut style = context.border_style;
 
-            if dy == 0 {
+            let painted = if dy == 0 {
                 // Top border.
-                ch = if dx == 0 {
+                Some(if dx == 0 {
                     '┌'
                 } else if dx == w - 1 {
                     '┐'
                 } else {
                     '─'
-                };
+                })
             } else if dy == h - 1 {
                 // Bottom border.
-                ch = if dx == 0 {
+                Some(if dx == 0 {
                     '└'
                 } else if dx == w - 1 {
                     '┘'
                 } else {
                     '─'
-                };
+                })
             } else if dx == 0 || dx == w - 1 {
                 // Side borders.
-                ch = '│';
+                Some('│')
             } else if dy == 1 {
-                // Label row.
+                // Label row, laid out in cells: a wide character owns the cell it covers too.
                 let label_start = 2u16;
-                let label_idx = dx.saturating_sub(label_start);
-                let label_bytes: Vec<char> = node.label.chars().collect();
-                if dx >= label_start && (label_idx as usize) < label_bytes.len() {
-                    ch = label_bytes[label_idx as usize];
-                    style = context.border_style.add_modifier(Modifier::BOLD);
+                if dx < label_start {
+                    Some(' ')
                 } else {
-                    ch = ' ';
+                    match label_cells.get(usize::from(dx - label_start)) {
+                        Some(Some(ch)) => {
+                            style = context.border_style.add_modifier(Modifier::BOLD);
+                            Some(*ch)
+                        }
+                        // The cell a wide character covers: leave it alone.
+                        Some(None) => None,
+                        None => Some(' '),
+                    }
                 }
             } else {
                 // Port rows start right below the label row, matching `node_bounds`,
                 // `port_canvas_position` and `hit_test` (port `i` is on row `2 + i`).
                 let port_row = (dy as usize).saturating_sub(2);
-                ch = render_port_cell(node, port_row, dx, w, context.widget, &mut style);
-            }
+                render_port_cell(node, port_row, dx, w, context.widget, &mut style)
+            };
 
-            put_char(buf, area, sx, sy, ch, style);
+            if let Some(ch) = painted {
+                put_char(buf, area, sx, sy, ch, style);
+            }
         }
     }
 }
@@ -1072,7 +1100,7 @@ fn render_port_cell(
     w: u16,
     widget: &NodeGraphWidget,
     style: &mut Style,
-) -> char {
+) -> Option<char> {
     let in_port = node.input_ports.get(port_row);
     let out_port = node.output_ports.get(port_row);
 
@@ -1080,21 +1108,18 @@ fn render_port_cell(
     if dx == 1 {
         if let Some(p) = in_port {
             *style = Style::default().fg(widget.type_color(&p.type_tag));
-            return '●';
+            return Some('●');
         }
-        return ' ';
+        return Some(' ');
     }
 
     // Input label.
     if let Some(p) = in_port {
         let label_start = 2u16;
+        let cells = cell_chars(&p.label);
         let label_end = label_start.saturating_add(text_width(&p.label));
         if dx >= label_start && dx < label_end {
-            return p
-                .label
-                .chars()
-                .nth(usize::from(dx - label_start))
-                .unwrap_or(' ');
+            return cells.get(usize::from(dx - label_start)).copied().flatten();
         }
     }
 
@@ -1102,26 +1127,23 @@ fn render_port_cell(
     if dx == w - 2 {
         if let Some(p) = out_port {
             *style = Style::default().fg(widget.type_color(&p.type_tag));
-            return '●';
+            return Some('●');
         }
-        return ' ';
+        return Some(' ');
     }
 
     // Output label (right-aligned before marker).
     if let Some(p) = out_port {
+        let cells = cell_chars(&p.label);
         let label_len = text_width(&p.label);
         let label_start = (w - 3).saturating_sub(label_len);
         let label_end = w - 3;
         if dx >= label_start && dx < label_end {
-            return p
-                .label
-                .chars()
-                .nth(usize::from(dx - label_start))
-                .unwrap_or(' ');
+            return cells.get(usize::from(dx - label_start)).copied().flatten();
         }
     }
 
-    ' '
+    Some(' ')
 }
 
 /// Edge coordinates for Manhattan routing.
@@ -1701,6 +1723,49 @@ mod tests {
             actions
                 .iter()
                 .any(|a| matches!(a, GraphAction::EdgeDeleted { .. }))
+        );
+    }
+}
+
+#[cfg(test)]
+mod wide_label_tests {
+    use super::*;
+    use crate::model::PortSpec;
+
+    fn wide_state() -> NodeGraphState {
+        let mut graph = Graph::new();
+        let id = graph.add_node("中文节点标题", &[PortSpec::new("中", "string")], &[]);
+        graph.node_mut(id).unwrap().x = 0;
+        graph.node_mut(id).unwrap().y = 0;
+        NodeGraphState::new(graph, 40, 10)
+    }
+
+    #[test]
+    fn a_wide_label_widens_its_node_to_its_display_width() {
+        let state = wide_state();
+        let id = state.graph.node_ids()[0];
+        let bounds = node_bounds(&state.graph, id).expect("bounds");
+
+        // Six wide characters are twelve cells, so the label row needs 12 + 4 cells, not 6 + 4.
+        assert!(bounds.width >= 16, "width {}", bounds.width);
+    }
+
+    #[test]
+    fn a_wide_label_paints_each_character_once_in_its_own_columns() {
+        let mut state = wide_state();
+        let area = Rect::new(0, 0, 40, 10);
+        let mut buffer = Buffer::filled(area, ratatui::buffer::Cell::new("·"));
+        NodeGraphWidget::default().render(area, &mut buffer, &mut state);
+
+        // Label row is row 1, starting two cells inside the border.
+        assert_eq!(buffer[(2, 1)].symbol(), "中");
+        assert_eq!(buffer[(4, 1)].symbol(), "文");
+        // The cell the wide character covers keeps whatever was behind it: writing a blank there
+        // makes the terminal advance three columns for two characters.
+        assert_eq!(
+            buffer[(3, 1)].symbol(),
+            "·",
+            "covered cell must not be rewritten"
         );
     }
 }
