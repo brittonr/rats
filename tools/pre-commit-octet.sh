@@ -50,7 +50,9 @@ if [[ ! -f "$BASELINE_IDS" ]]; then
   exit "$octet_status"
 fi
 
-grep -o '"stable_id":"[^"]*"' "$ARTIFACT_DIR/results.jsonl" \
+# `grep -o` exits 1 when nothing matches, which is the clean state (no findings): that must not
+# abort the pipeline under `pipefail`. Only a real grep error (status 2 or more) should.
+{ grep -o '"stable_id":"[^"]*"' "$ARTIFACT_DIR/results.jsonl" || [[ $? -eq 1 ]]; } \
   | sed 's/"stable_id":"//;s/"$//' \
   | sort -u > "$CURRENT_IDS"
 
