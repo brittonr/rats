@@ -97,6 +97,64 @@ fn builds_with_valid_overrides_and_rejects_malformed_entries() {
 }
 
 #[test]
+fn uppercase_override_binds_shift_letter_and_leaves_the_plain_key() {
+    let mode_bindings = vec![(TestMode::Normal, {
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            stroke(LogicalKey::Character('k'), Vec::new()),
+            TestAction::MoveUp,
+        );
+        map
+    })];
+    let overrides = vec![(TestMode::Normal, {
+        let mut map = std::collections::HashMap::new();
+        map.insert("K".to_string(), "quit".to_string());
+        map
+    })];
+
+    let keymap = super::Map::build(mode_bindings, &overrides, test_parse_action);
+
+    assert_eq!(
+        keymap.resolve(
+            &TestMode::Normal,
+            &stroke(LogicalKey::Character('k'), Vec::new())
+        ),
+        Some(TestAction::MoveUp)
+    );
+    assert_eq!(
+        keymap.resolve(
+            &TestMode::Normal,
+            &stroke(LogicalKey::Character('k'), vec![KeyModifier::Shift])
+        ),
+        Some(TestAction::Quit)
+    );
+}
+
+#[test]
+fn overrides_that_name_the_same_stroke_resolve_in_sorted_key_order() {
+    // Both spellings are Ctrl+k: the later one in sorted order must always win,
+    // not whichever the hash map happens to yield first. Each pass builds a new
+    // map (a new random hash seed) so an order dependence shows up.
+    for _ in 0..32 {
+        let overrides = vec![(TestMode::Normal, {
+            let mut map = std::collections::HashMap::new();
+            map.insert("Ctrl+k".to_string(), "quit".to_string());
+            map.insert("control+k".to_string(), "move_up".to_string());
+            map
+        })];
+        let keymap =
+            super::Map::<TestAction, TestMode>::build(Vec::new(), &overrides, test_parse_action);
+        assert_eq!(
+            keymap.resolve(
+                &TestMode::Normal,
+                &stroke(LogicalKey::Character('k'), vec![KeyModifier::Control])
+            ),
+            Some(TestAction::MoveUp)
+        );
+    }
+}
+
+#[test]
 fn descriptions_are_deterministic_and_use_canonical_modifier_order() {
     let mut keymap = super::Map::new();
     keymap.set(

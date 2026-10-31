@@ -82,7 +82,12 @@ where
 
         for (mode, mode_overrides) in overrides {
             let mode_map = keymap.modes.entry(mode.clone()).or_default();
-            for (key_string, action_string) in mode_overrides {
+            // Apply in key-string order: several spellings can name one stroke
+            // ("Ctrl+k" and "control+k"), and hash-map order would make the
+            // winner change from process to process.
+            let mut ordered: Vec<_> = mode_overrides.iter().collect();
+            ordered.sort_by(|left, right| left.0.cmp(right.0));
+            for (key_string, action_string) in ordered {
                 if let (Some(stroke), Some(action)) = (
                     crate::combo::parse_key_string(key_string),
                     parse_action(action_string),

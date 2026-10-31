@@ -61,7 +61,16 @@ pub fn parse_key_string(value: &str) -> Option<Chord> {
         modifiers.push(modifier);
     }
 
-    LogicalKeystroke::try_new(parse_key(key_part)?, modifiers).ok()
+    let key = parse_key(key_part)?;
+    // A bare uppercase letter ("K") means Shift+k. Stroke identity lowercases
+    // the letter, so without the modifier "K" would silently equal "k".
+    if matches!(key, LogicalKey::Character(letter) if letter.is_ascii_uppercase())
+        && !modifiers.contains(&KeyModifier::Shift)
+    {
+        modifiers.push(KeyModifier::Shift);
+    }
+
+    LogicalKeystroke::try_new(key, modifiers).ok()
 }
 
 fn parse_key(value: &str) -> Option<LogicalKey> {
@@ -164,6 +173,18 @@ mod tests {
         assert_eq!(format(&function), "Ctrl+Shift+F1");
         assert_eq!(format(&parse_key_string("escape").expect("escape")), "Esc");
         assert_eq!(format(&parse_key_string("space").expect("space")), "Space");
+    }
+
+    #[test]
+    fn an_uppercase_letter_means_shift_plus_the_letter() {
+        let bare = parse_key_string("K").expect("uppercase letter");
+        let explicit = parse_key_string("Shift+K").expect("explicit shift");
+
+        assert_eq!(bare, explicit);
+        assert_eq!(bare.key(), &LogicalKey::Character('k'));
+        assert_eq!(bare.modifiers(), &[KeyModifier::Shift]);
+        assert_eq!(format(&bare), "Shift+K");
+        assert_ne!(bare, parse_key_string("k").expect("plain letter"));
     }
 
     #[test]
