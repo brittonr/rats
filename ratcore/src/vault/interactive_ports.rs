@@ -588,10 +588,21 @@ fn vector_editor(
         1_000,
         selected.map(|_| InteractiveIntent::ProposeChange),
     );
-    for (index, point) in points.iter().enumerate() {
+    // The dragged handle moves first, so its segment's midpoint must be taken from where the
+    // handle is now, not from where it was.
+    let moved: Vec<(i32, i32)> = points
+        .iter()
+        .enumerate()
+        .map(|(index, point)| {
+            let dragged = selected == Some(index as u16);
+            (
+                point.x + if dragged { dx } else { 0 },
+                point.y + if dragged { dy } else { 0 },
+            )
+        })
+        .collect();
+    for (index, (x, y)) in moved.iter().copied().enumerate() {
         let selected = selected == Some(index as u16);
-        let x = point.x + if selected { dx } else { 0 };
-        let y = point.y + if selected { dy } else { 0 };
         push(
             &mut out,
             InteractiveSample {
@@ -602,12 +613,12 @@ fn vector_editor(
             },
         )?;
     }
-    for pair in points.windows(2) {
+    for pair in moved.windows(2) {
         push(
             &mut out,
             InteractiveSample {
-                x: (pair[0].x + pair[1].x) / 2,
-                y: (pair[0].y + pair[1].y) / 2,
+                x: (pair[0].0 + pair[1].0) / 2,
+                y: (pair[0].1 + pair[1].1) / 2,
                 value: 400,
                 alpha: 800,
             },
@@ -840,5 +851,28 @@ mod tests {
                 "{direction:?} at 1000"
             );
         }
+    }
+
+    #[test]
+    fn a_dragged_vector_handle_moves_the_midpoint_of_its_segment() {
+        let request = InteractivePortRequest::VectorEditor {
+            points: vec![ControlPoint { x: 0, y: 0 }, ControlPoint { x: 10, y: 10 }],
+            selected: Some(1),
+            drag_dx: 2,
+            drag_dy: 3,
+        };
+
+        let frame = project(&request, context()).unwrap();
+        let at = |x: i32, y: i32| {
+            frame
+                .samples
+                .iter()
+                .any(|sample| sample.x == x && sample.y == y)
+        };
+
+        // The handle moved to (12, 13), so its segment now runs (0, 0)..(12, 13).
+        assert!(at(12, 13), "the handle itself: {:?}", frame.samples);
+        assert!(at(6, 6), "the moved midpoint: {:?}", frame.samples);
+        assert!(!at(5, 5), "the midpoint stayed at the old place");
     }
 }
