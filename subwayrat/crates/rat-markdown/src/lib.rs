@@ -159,13 +159,36 @@ fn strip_fence_indent(line: &str, indent: usize) -> &str {
     &line[leading_spaces(line).min(indent)..]
 }
 
+/// Columns between tab stops in code lines.
+const CODE_TAB_WIDTH: usize = 4;
+
+/// `line` with every tab replaced by spaces up to the next tab stop. ratatui drops control
+/// characters when it paints, so a literal tab would take its indentation with it (Go, Makefiles).
+fn expand_tabs(line: &str) -> String {
+    let mut expanded = String::with_capacity(line.len());
+    let mut column = 0;
+    for ch in line.chars() {
+        if ch == '\t' {
+            let spaces = CODE_TAB_WIDTH - column % CODE_TAB_WIDTH;
+            expanded.extend(std::iter::repeat_n(' ', spaces));
+            column += spaces;
+        } else {
+            expanded.push(ch);
+            column += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+        }
+    }
+    expanded
+}
+
 /// Render a line of code inside a code block (with optional syntax highlighting).
 fn render_code_block_line(
-    line: &str,
+    raw_line: &str,
     code_lang: &str,
     style: &MarkdownStyle,
     highlighter: &dyn SyntaxHighlighter,
 ) -> Line<'static> {
+    let expanded = expand_tabs(raw_line);
+    let line = expanded.as_str();
     if !code_lang.is_empty() {
         // Syntax-highlighted code line
         let mut spans: Vec<Span<'static>> = vec![Span::raw("  ".to_string())];
@@ -834,6 +857,20 @@ mod tests {
             lines,
             vec!["───", "  code", "  ```not a fence", "  more", "───"]
         );
+    }
+
+    #[test]
+    fn tabs_in_code_become_spaces_so_the_indentation_survives_painting() {
+        // ratatui drops control characters when painting, so a literal tab would vanish.
+        for language in ["", "go"] {
+            let lines = plain_lines(&format!("```{language}\n\tif x {{\n\t\ty()\n\ta\tb\n```"));
+
+            assert_eq!(
+                lines[1..4],
+                ["      if x {", "          y()", "      a   b"],
+                "language {language:?}"
+            );
+        }
     }
 
     #[test]
