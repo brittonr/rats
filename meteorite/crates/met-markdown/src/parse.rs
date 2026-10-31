@@ -24,8 +24,17 @@ pub enum Inline {
     Image { alt: String, url: String },
 }
 
+/// Deepest nesting of block quotes. Quotes are parsed recursively and the resulting tree is
+/// rendered and dropped recursively, so untrusted input must not choose the depth.
+const MAX_BLOCKQUOTE_DEPTH: usize = 32;
+
 /// Parse markdown text into a list of blocks.
 pub fn parse_markdown(input: &str) -> Vec<Block> {
+    parse_blocks(input, 0)
+}
+
+/// Parses `input`, which lies inside `quote_depth` levels of block quote.
+fn parse_blocks(input: &str, quote_depth: usize) -> Vec<Block> {
     let mut blocks = Vec::new();
     let lines: Vec<&str> = input.lines().collect();
     let mut i = 0;
@@ -92,7 +101,15 @@ pub fn parse_markdown(input: &str) -> Vec<Block> {
                 }
                 i += 1;
             }
-            let inner = parse_markdown(&quote_lines.join("\n"));
+            let quoted = quote_lines.join("\n");
+            let inner = if quote_depth + 1 < MAX_BLOCKQUOTE_DEPTH {
+                parse_blocks(&quoted, quote_depth + 1)
+            } else {
+                // At the bound the rest of the quote stays text.
+                vec![Block::Paragraph {
+                    inlines: parse_inlines(&quoted),
+                }]
+            };
             blocks.push(Block::Blockquote { blocks: inner });
             continue;
         }
@@ -453,6 +470,31 @@ mod tests {
         let blocks = parse_markdown("> quoted text");
         assert_eq!(blocks.len(), 1);
         assert!(matches!(&blocks[0], Block::Blockquote { .. }));
+    }
+
+    #[test]
+    fn deeply_nested_blockquotes_stop_nesting_instead_of_overflowing_the_stack() {
+        let blocks = parse_markdown(&format!("{}deep", "> ".repeat(100_000)));
+
+        let mut depth = 0;
+        let mut level = &blocks;
+        while let Some(Block::Blockquote { blocks: inner }) = level.first() {
+            depth += 1;
+            level = inner;
+        }
+        assert_eq!(depth, MAX_BLOCKQUOTE_DEPTH);
+        // What lies beyond the bound stays as text in the innermost quote.
+        assert!(matches!(level.first(), Some(Block::Paragraph { .. })));
+    }
+
+    #[test]
+    fn blockquotes_within_the_bound_still_nest() {
+        let blocks = parse_markdown("> > inner");
+
+        let Some(Block::Blockquote { blocks: outer }) = blocks.first() else {
+            panic!("expected a quote");
+        };
+        assert!(matches!(outer.first(), Some(Block::Blockquote { .. })));
     }
 
     #[test]
