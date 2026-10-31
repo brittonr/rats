@@ -205,10 +205,13 @@ impl<'a> DependencyTraversal<'a> {
         let start_row = start.row().host().min(end.row().host());
         let end_row = start.row().host().max(end.row().host());
 
-        for row in start_row..=end_row {
-            for col in start_col..=end_col {
-                self.push_dep(crate::cell::CellAddr::from_host(col, row));
-            }
+        // `push_dep` stops recording at the cap, so stop walking there too: a
+        // range like B1:ZZZZZZ999999 must not be iterated cell by cell.
+        let remaining = MAX_DEPENDENCIES.saturating_sub(self.deps.len());
+        let cells =
+            (start_row..=end_row).flat_map(|row| (start_col..=end_col).map(move |col| (col, row)));
+        for (col, row) in cells.take(remaining) {
+            self.push_dep(crate::cell::CellAddr::from_host(col, row));
         }
     }
 }

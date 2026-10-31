@@ -203,6 +203,21 @@ fn test_cycle_detection() {
 }
 
 #[test]
+fn test_update_deps_stops_walking_a_huge_range_at_the_dependency_cap() {
+    // About 3e14 cells: visiting every one never finishes.
+    let mut graph = DependencyGraph::new();
+    let formula_cell = crate::cell::CellAddr::from_host(0, 0);
+
+    graph.update_deps(formula_cell, &parse("SUM(B1:ZZZZZZ999999)").unwrap());
+
+    // Dependencies are recorded in row-major order up to the cap.
+    assert_eq!(
+        graph.get_dependents(crate::cell::CellAddr::from_host(1, 0)),
+        vec![formula_cell]
+    );
+}
+
+#[test]
 fn test_comparison_operators() {
     let grid = MockGrid::new();
 
