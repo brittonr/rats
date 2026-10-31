@@ -1,5 +1,7 @@
 //! Quick capture overlay: transient popup for fast note/task entry.
 
+use std::borrow::Cow;
+
 use rat_chrome::{OverlayAnchor, OverlayModel, OverlaySize, OverlayStyle, render_overlay_frame};
 use rat_editor::Editor;
 use ratatui::buffer::Buffer;
@@ -278,7 +280,7 @@ impl StatefulWidget for CaptureOverlay {
             return;
         }
 
-        let title = capture_overlay_title(state.phase);
+        let title = capture_overlay_title(state.phase, state.selected_template());
         let model = capture_overlay_model(area, self.width_pct, self.height_pct, title);
         let style = capture_overlay_style(&self.style);
         let layout = render_overlay_frame(buf, area, &model, &style);
@@ -302,11 +304,15 @@ impl StatefulWidget for CaptureOverlay {
     }
 }
 
-fn capture_overlay_title(phase: Phase) -> &'static str {
+/// The title bar: the template picker's own title, then the chosen template's name while
+/// editing (the generic title only when no template is selected).
+fn capture_overlay_title(phase: Phase, template: Option<&CaptureTemplate>) -> Cow<'static, str> {
     match phase {
-        Phase::TemplateSelect => TEMPLATE_SELECT_TITLE,
-        Phase::Editing => CAPTURE_TITLE,
-        Phase::Closed => "",
+        Phase::TemplateSelect => Cow::Borrowed(TEMPLATE_SELECT_TITLE),
+        Phase::Editing => template.map_or(Cow::Borrowed(CAPTURE_TITLE), |template| {
+            Cow::Owned(format!(" {} ", template.name))
+        }),
+        Phase::Closed => Cow::Borrowed(""),
     }
 }
 
@@ -496,6 +502,20 @@ mod tests {
             CaptureTemplate::new(SECOND_TEMPLATE_NAME),
         ]);
         assert_eq!(state.phase, Phase::TemplateSelect);
+    }
+
+    #[test]
+    fn editing_title_bar_shows_the_selected_template_name() {
+        let mut state = CaptureState::new();
+        state.open(vec![CaptureTemplate::new(FIRST_TEMPLATE_NAME)]);
+        let buffer = render_capture(&mut state, viewport(), CaptureStyle::default());
+        let outer = capture_layout(viewport(), Phase::Editing).outer;
+
+        let title_bar: String = (outer.x..outer.x + outer.width)
+            .map(|column| buffer[(column, outer.y)].symbol())
+            .collect();
+
+        assert!(title_bar.contains(FIRST_TEMPLATE_NAME), "{title_bar:?}");
     }
 
     #[test]
@@ -832,7 +852,7 @@ mod tests {
                 area,
                 DEFAULT_CAPTURE_WIDTH_RATIO,
                 DEFAULT_CAPTURE_HEIGHT_RATIO,
-                capture_overlay_title(phase),
+                capture_overlay_title(phase, None),
             ),
         )
     }
