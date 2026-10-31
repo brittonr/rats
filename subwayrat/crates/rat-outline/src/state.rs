@@ -575,6 +575,53 @@ mod tests {
     }
 
     #[test]
+    fn vertical_moves_skip_the_lines_a_fold_hides() {
+        use crate::action::{Action, handle_action};
+        let mut state = OutlineState::new();
+        state.load_text("* A\nbody\n* B");
+        state.editor.set_cursor(0, 0);
+        handle_action(&mut state, Action::CycleVisibility); // fold A: hides "body"
+
+        handle_action(&mut state, Action::MoveDown);
+        assert_eq!(state.editor.cursor_line(), 2, "B, not the hidden body line");
+
+        handle_action(&mut state, Action::MoveUp);
+        assert_eq!(state.editor.cursor_line(), 0);
+    }
+
+    #[test]
+    fn moves_across_a_line_break_do_not_stop_on_a_hidden_line() {
+        use crate::action::{Action, handle_action};
+        let at = |state: &OutlineState| (state.editor.cursor_line(), state.editor.cursor_col());
+        let mut state = OutlineState::new();
+        state.load_text("* A\nbody\n* B");
+        state.editor.set_cursor(0, 0);
+        handle_action(&mut state, Action::CycleVisibility); // fold A: hides "body"
+
+        state.editor.set_cursor(2, 0);
+        handle_action(&mut state, Action::MoveLeft);
+        assert_eq!(
+            at(&state),
+            (0, 3),
+            "end of the folded heading, not the hidden body"
+        );
+
+        handle_action(&mut state, Action::MoveRight);
+        assert_eq!(at(&state), (2, 0));
+
+        // Nothing visible beyond the last heading: the move stays put instead of hiding the cursor.
+        let mut state = OutlineState::new();
+        state.load_text("* A\nbody");
+        state.editor.set_cursor(0, 0);
+        handle_action(&mut state, Action::CycleVisibility);
+        state.editor.set_cursor(0, 3);
+        handle_action(&mut state, Action::MoveRight);
+        assert_eq!(at(&state), (0, 3));
+        handle_action(&mut state, Action::MoveDown);
+        assert_eq!(at(&state), (0, 3));
+    }
+
+    #[test]
     fn promote_at_level_one_rejected_through_state() {
         use crate::action::{Action, handle_action};
         let mut state = OutlineState::new();

@@ -1,6 +1,6 @@
 //! Action enum and dispatch for the outline editor.
 
-use crate::fold::{cycle_visibility, cycle_visibility_global};
+use crate::fold::{cycle_visibility, cycle_visibility_global, visible_lines};
 use crate::index::{FoldState, subtree_range};
 use crate::model::MAX_HEADING_LEVEL;
 use crate::parse::HeadingSyntax;
@@ -207,26 +207,32 @@ pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
             ActionResult::Handled
         }
         Action::MoveLeft => {
+            let before = (state.editor.cursor_line(), state.editor.cursor_col());
             state.editor.move_left();
+            keep_cursor_visible(state, before, Travel::Backward);
             ActionResult::Handled
         }
         Action::MoveRight => {
+            let before = (state.editor.cursor_line(), state.editor.cursor_col());
             state.editor.move_right();
+            keep_cursor_visible(state, before, Travel::Forward);
             ActionResult::Handled
         }
         Action::MoveUp => {
             let cl = state.editor.cursor_line();
-            if cl > 0 {
+            let visible = visible_lines(&state.headings, state.line_count());
+            if let Some(line) = adjacent_visible_line(&visible, cl, Travel::Backward) {
                 let col = state.editor.cursor_col();
-                state.editor.set_cursor(cl - 1, col);
+                state.editor.set_cursor(line, col);
             }
             ActionResult::Handled
         }
         Action::MoveDown => {
             let cl = state.editor.cursor_line();
-            if cl + 1 < state.editor.line_count() {
+            let visible = visible_lines(&state.headings, state.line_count());
+            if let Some(line) = adjacent_visible_line(&visible, cl, Travel::Forward) {
                 let col = state.editor.cursor_col();
-                state.editor.set_cursor(cl + 1, col);
+                state.editor.set_cursor(line, col);
             }
             ActionResult::Handled
         }
@@ -238,6 +244,53 @@ pub fn handle_action(state: &mut OutlineState, action: Action) -> ActionResult {
             state.editor.move_end();
             ActionResult::Handled
         }
+    }
+}
+
+/// Direction of a cursor move through the document.
+#[derive(Clone, Copy)]
+enum Travel {
+    Backward,
+    Forward,
+}
+
+/// The visible line nearest to `line` in `travel`'s direction. `visible` is the ascending list
+/// from [`visible_lines`]; `line` itself need not be in it (a cursor can rest on a hidden line
+/// after a fold or an edit).
+fn adjacent_visible_line(visible: &[usize], line: usize, travel: Travel) -> Option<usize> {
+    match travel {
+        Travel::Backward => {
+            let end = visible.partition_point(|&shown| shown < line);
+            end.checked_sub(1).map(|at| visible[at])
+        }
+        Travel::Forward => visible
+            .get(visible.partition_point(|&shown| shown <= line))
+            .copied(),
+    }
+}
+
+/// After a left/right move that may have crossed a line break: if the cursor landed on a line a
+/// fold hides, move on to the end (backward) or start (forward) of the nearest visible line, or
+/// back to `before` when no visible line lies that way. Editing invisible text is never useful.
+fn keep_cursor_visible(state: &mut OutlineState, before: (usize, usize), travel: Travel) {
+    let (line, col) = before;
+    let landed = state.editor.cursor_line();
+    if landed == line {
+        return;
+    }
+    let visible = visible_lines(&state.headings, state.line_count());
+    if visible.binary_search(&landed).is_ok() {
+        return;
+    }
+    match adjacent_visible_line(&visible, line, travel) {
+        Some(target) => {
+            let col = match travel {
+                Travel::Backward => state.lines()[target].len(),
+                Travel::Forward => 0,
+            };
+            state.editor.set_cursor(target, col);
+        }
+        None => state.editor.set_cursor(line, col),
     }
 }
 
