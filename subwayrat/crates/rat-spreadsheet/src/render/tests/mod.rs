@@ -27,6 +27,10 @@ const TINY_BUFFER_HEIGHT: u16 = 3;
 const NARROW_AREA_X: u16 = 2;
 const NARROW_AREA_RIGHT_EDGE: u16 = 4;
 const NARROW_AREA_HEIGHT: u16 = 3;
+const WIDE_SHEET_WIDTH: u16 = 72;
+const WIDE_SHEET_HEIGHT: u16 = 6;
+const WIDE_SHEET_COLUMNS: u64 = 20;
+const WIDE_SHEET_TARGET_COLUMN: usize = 8;
 const CHROME_FORMULA_ROW: u16 = 0;
 const CHROME_STATUS_ROW: u16 = 1;
 const CHROME_HEADER_ROW: u16 = 2;
@@ -375,6 +379,37 @@ fn widget_stays_inside_an_area_narrower_than_the_row_numbers() {
             assert_eq!(buffer[(x, y)].symbol(), " ");
         }
     }
+}
+
+#[test]
+fn horizontal_scroll_follows_the_cursor_by_whole_columns() {
+    let area = ratatui::layout::Rect::new(0, 0, WIDE_SHEET_WIDTH, WIDE_SHEET_HEIGHT);
+    let mut buffer = ratatui::buffer::Buffer::empty(area);
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(WIDE_SHEET_COLUMNS, TEST_GRID_ROWS)
+            .expect("test dimensions");
+    ratatui::widgets::StatefulWidget::render(
+        super::widget::Spreadsheet::new(),
+        area,
+        &mut buffer,
+        &mut state,
+    );
+
+    // Column I is past the columns that fit: scrolling must move to it.
+    state
+        .scroll
+        .ensure_visible(crate::cell::CellAddr::from_host(
+            WIDE_SHEET_TARGET_COLUMN,
+            0,
+        ));
+    ratatui::widgets::StatefulWidget::render(
+        super::widget::Spreadsheet::new(),
+        area,
+        &mut buffer,
+        &mut state,
+    );
+
+    assert!(buffer_line(&buffer, area, CHROME_HEADER_ROW).contains('I'));
 }
 
 #[test]

@@ -82,7 +82,8 @@ impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
             height: grid_area.height.saturating_sub(super::core::HEADER_HEIGHT),
         };
 
-        state.scroll.visible_cols = crate::ColumnCount::from_host(usize::from(cells_area.width));
+        state.scroll.visible_cols =
+            crate::ColumnCount::from_host(fitting_columns(state, cells_area.width));
         state.scroll.visible_rows = crate::RowCount::from_host(usize::from(cells_area.height));
 
         let projection = super::chrome::project(
@@ -239,4 +240,22 @@ fn bool_label(value: bool) -> &'static str {
     } else {
         BOOL_FALSE_LABEL
     }
+}
+
+/// Columns, from the scroll offset, that fit completely in `width_cells`.
+///
+/// `ScrollState::visible_cols` counts columns, not terminal cells. There is
+/// always at least one so the cursor column can be scrolled into view.
+fn fitting_columns(state: &super::model::SpreadsheetState, width_cells: u16) -> usize {
+    let mut remaining = width_cells;
+    let mut fitting = 0usize;
+    for col in state.scroll.offset_col.host()..state.grid.col_count().host() {
+        let width = state.col_width_at(crate::ColumnIndex::from_host(col));
+        if width > remaining {
+            break;
+        }
+        remaining = remaining.saturating_sub(width);
+        fitting = fitting.saturating_add(1);
+    }
+    fitting.max(1)
 }
