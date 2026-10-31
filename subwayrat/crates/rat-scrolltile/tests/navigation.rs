@@ -211,6 +211,28 @@ fn focus_removal_fallback_crosses_an_empty_column() {
     assert_eq!(strip.focused(), Some(third_id));
 }
 
+#[test]
+fn focus_right_measures_windows_whose_cross_extent_exceeds_the_u16_range() {
+    const TALL_WINDOW_HEIGHT_CELLS: u16 = 60_000;
+    let mut strip = zero_gap_strip();
+    let first_id = insert_default_window(&mut strip, FIRST_COLUMN_INDEX, FIRST_STACK_INDEX);
+    let mut stacked = Vec::new();
+    for stack_index in [FIRST_STACK_INDEX, SECOND_STACK_INDEX] {
+        stacked.push(strip.insert_window(
+            SECOND_COLUMN_INDEX,
+            stack_index,
+            rat_scrolltile::SizeConstraint::default(),
+            rat_scrolltile::SizeConstraint::Fixed(TALL_WINDOW_HEIGHT_CELLS),
+        ));
+    }
+
+    strip.focus_set(first_id);
+    // The second window starts at row 60_000 and is as tall: its end and centre pass u16::MAX.
+    rat_scrolltile::nav::focus_right(&mut strip, VIEWPORT_WIDTH_CELLS, VIEWPORT_HEIGHT_CELLS);
+
+    assert_eq!(strip.focused(), Some(stacked[FIRST_STACK_INDEX]));
+}
+
 fn zero_gap_strip() -> rat_scrolltile::Strip {
     rat_scrolltile::Strip::new(rat_scrolltile::StripConfig {
         column_gap: ZERO_GAP_CELLS,

@@ -145,8 +145,8 @@ fn cross_center(result: &LayoutResult, id: WindowId, axis: Axis) -> u16 {
         .window_rects
         .get(&id)
         .map(|r| match axis {
-            Axis::Horizontal => r.y + r.height / 2,
-            Axis::Vertical => r.x + r.width / 2,
+            Axis::Horizontal => r.y.saturating_add(r.height / 2),
+            Axis::Vertical => r.x.saturating_add(r.width / 2),
         })
         .unwrap_or(0)
 }
@@ -161,7 +161,7 @@ fn cross_contains(result: &LayoutResult, id: WindowId, pos: u16, axis: Axis) -> 
                 Axis::Horizontal => (r.y, r.height),
                 Axis::Vertical => (r.x, r.width),
             };
-            pos >= start && pos < start + size
+            pos >= start && pos < start.saturating_add(size)
         })
         .unwrap_or(false)
 }
