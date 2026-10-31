@@ -132,7 +132,6 @@ impl<'a> LayoutRenderer<'a> {
         };
 
         self.render_node(self.tree.root(), bounds, &mut layout);
-        debug_assert!(!layout.zone_rects.is_empty());
 
         layout
     }
@@ -300,7 +299,9 @@ impl<'a> LayoutRenderer<'a> {
         bounds: Rect,
         layout: &mut RenderedLayout,
     ) {
-        let cols = cols as usize;
+        // A zero-column grid is accepted by the tree and its wire format; show it
+        // as a single column rather than dividing by zero.
+        let cols = (cols as usize).max(1);
         let rows = children.len().div_ceil(cols);
         let cell_width = bounds.width / cols as f32;
         let cell_height = bounds.height / rows as f32;

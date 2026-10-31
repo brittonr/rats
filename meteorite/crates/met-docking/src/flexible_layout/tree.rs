@@ -282,6 +282,10 @@ impl LayoutTree {
             .cloned()
             .ok_or_else(|| TreeError::NodeNotFound(zone_id.as_str().to_string()))?;
 
+        // The new split and zones sit one level below the zone; refuse before mutating
+        // rather than overflowing the bounded cache rebuild.
+        Self::ensure_depth_below(&path)?;
+
         // Create new zone
         let new_zone_id = creation.new_zone_id.clone();
         let new_zone = LayoutNode::Zone {
@@ -644,6 +648,9 @@ impl LayoutTree {
         let parent_path = paths[0]
             .parent()
             .ok_or_else(|| TreeError::InvalidOperation("Cannot group the root zone".to_string()))?;
+        for path in &paths {
+            Self::ensure_depth_below(path)?;
+        }
         let mut indices: Vec<usize> = Vec::with_capacity(paths.len());
         for path in &paths {
             if path.parent().as_ref() != Some(&parent_path) {
@@ -700,6 +707,15 @@ impl LayoutTree {
         self.generation = next_generation;
 
         Ok(container_id)
+    }
+
+    /// Rejects structural edits that would place a node deeper than `MAX_TREE_DEPTH`.
+    fn ensure_depth_below(path: &NodePath) -> Result<(), TreeError> {
+        let depth = u32::try_from(path.0.len()).unwrap_or(u32::MAX);
+        if depth.saturating_add(1) >= MAX_TREE_DEPTH {
+            return Err(TreeError::MaxDepthExceeded(MAX_TREE_DEPTH));
+        }
+        Ok(())
     }
 
     /// Replace the node at `path` (the root, or a child of a split or container).

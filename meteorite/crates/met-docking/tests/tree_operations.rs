@@ -78,6 +78,27 @@ fn split_creation_rejects_duplicate_and_stale_ids_atomically() {
 }
 
 #[test]
+fn splitting_past_the_depth_limit_is_an_error_that_leaves_the_tree_unchanged() {
+    let mut tree = LayoutTree::new();
+    let mut target = tree.get_all_zone_ids()[0].clone();
+
+    for _ in 0..200 {
+        let zones_before = tree.get_all_zone_ids();
+        let split =
+            tree.split_zone(&target, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()));
+        match split {
+            Ok(new_zone) => target = new_zone,
+            Err(error) => {
+                assert!(matches!(error, met_docking::flexible_layout::TreeError::MaxDepthExceeded(_)), "{error:?}");
+                assert_eq!(tree.get_all_zone_ids(), zones_before);
+                return;
+            }
+        }
+    }
+    panic!("the depth limit was never reported");
+}
+
+#[test]
 fn split_zone_invalid_ratio_errors() {
     assert!(SplitRatio::try_from_legacy_f32(0.0).is_err());
     assert!(SplitRatio::try_from_legacy_f32(1.0).is_err());

@@ -452,3 +452,36 @@ fn three_column_preset_puts_the_right_column_on_the_right() {
         assert!((width - expected).abs() < 1.0, "{widths:?}");
     }
 }
+
+fn container_tree(layout: ContainerLayout, active_child: Option<usize>) -> LayoutTree {
+    let zone = |id: &str| LayoutNode::Zone {
+        id: NodeId::new(id),
+        content: ZoneContent::new(),
+        constraints: None,
+    };
+    LayoutTree::from_root(LayoutNode::Container {
+        id: NodeId::new("c"),
+        layout,
+        children: vec![zone("a"), zone("b")],
+        active_child,
+    })
+}
+
+#[test]
+fn a_zero_column_grid_renders_every_child_instead_of_dividing_by_zero() {
+    let tree = container_tree(ContainerLayout::Grid(0), None);
+
+    let layout = LayoutRenderer::new(&tree).render(make_bounds());
+
+    assert_eq!(layout.zone_rects.len(), 2);
+}
+
+#[test]
+fn a_container_with_no_active_child_renders_an_empty_layout() {
+    let tree = container_tree(ContainerLayout::Tabs, None);
+
+    let layout = LayoutRenderer::new(&tree).render(make_bounds());
+
+    assert!(layout.zone_rects.is_empty());
+    assert!(layout.containers.contains_key(&NodeId::new("c")));
+}
