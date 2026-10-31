@@ -123,6 +123,29 @@ fn adapter_script_rejects_messages_beyond_its_fixed_bound() {
 }
 
 #[test]
+fn adapter_script_bounds_diagnostics_even_when_every_message_is_refused() {
+    let mut state = canonical_tabs_state(TabsActivationPolicy::Manual).expect("fixture state");
+    // Each refused replacement reports several issues (empty catalog, no eligible tab, unknown
+    // selection, unknown focus), so 17 of them exceed the receipt's 65 diagnostics.
+    let refused = TabsCatalog {
+        tabs: Vec::new(),
+        panels: Vec::new(),
+    };
+    let messages = vec![TabsMessage::ReplaceCatalog(refused); 17];
+
+    let receipt = run_tabs_adapter_script(&mut state, messages);
+
+    assert!(receipt.diagnostics.len() <= 65);
+    assert!(
+        receipt
+            .diagnostics
+            .iter()
+            .any(|issue| issue.code == TabsDiagnosticCode::ScriptTooLarge),
+        "the receipt says it dropped diagnostics"
+    );
+}
+
+#[test]
 fn fixture_evidence_covers_required_states_and_rejects_visual_claims() {
     let evidence = headless_tabs_fixture_evidence();
 

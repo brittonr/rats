@@ -4,6 +4,9 @@ pub use artifact::*;
 const MAX_ADAPTER_MESSAGES: usize = 64;
 const MAX_ADAPTER_EVENTS: usize = 192;
 const MAX_ADAPTER_DIAGNOSTICS: usize = 65;
+/// Diagnostics recorded before the receipt reserves its last two slots for the "diagnostics
+/// dropped" and "script too long" markers.
+const MAX_RECORDED_DIAGNOSTICS: usize = MAX_ADAPTER_DIAGNOSTICS - 2;
 
 /// Renderer-neutral adapter convergence receipt.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +63,7 @@ pub fn run_tabs_adapter_script(
 ) -> TabsAdapterReceipt {
     let mut events = Vec::with_capacity(MAX_ADAPTER_EVENTS);
     let mut diagnostics = Vec::with_capacity(MAX_ADAPTER_DIAGNOSTICS);
+    let mut dropped_diagnostics = false;
     for (index, message) in messages.into_iter().enumerate() {
         if index >= MAX_ADAPTER_MESSAGES {
             diagnostics.push(super::model::validation::tabs_issue(
@@ -70,12 +74,20 @@ pub fn run_tabs_adapter_script(
         }
         let transition = super::reduce_tabs(state, message);
         events.extend(transition.events);
-        diagnostics.extend(transition.diagnostics);
+        record_diagnostics(
+            &mut diagnostics,
+            &mut dropped_diagnostics,
+            transition.diagnostics,
+        );
         for intent in transition.intents {
             let super::TabsIntent::SelectionProposed { tab_id, .. } = intent;
             let committed = super::reduce_tabs(state, super::TabsMessage::CommitSelection(tab_id));
             events.extend(committed.events);
-            diagnostics.extend(committed.diagnostics);
+            record_diagnostics(
+                &mut diagnostics,
+                &mut dropped_diagnostics,
+                committed.diagnostics,
+            );
         }
     }
     let projection = super::project_tabs(state);
@@ -87,6 +99,28 @@ pub fn run_tabs_adapter_script(
         events,
         diagnostics,
         semantic_identity: crate::attention_core::semantic_snapshot_hash(&projection.semantics),
+    }
+}
+
+/// Appends `reported` to the receipt's diagnostics. One message can report many issues (a
+/// refused catalog replacement lists every violation), so only the first
+/// `MAX_RECORDED_DIAGNOSTICS` are kept and one `ScriptTooLarge` marker says the rest were
+/// dropped, instead of growing past the receipt's fixed bound.
+fn record_diagnostics(
+    recorded: &mut Vec<super::TabsDiagnostic>,
+    dropped: &mut bool,
+    reported: Vec<super::TabsDiagnostic>,
+) {
+    for diagnostic in reported {
+        if recorded.len() < MAX_RECORDED_DIAGNOSTICS {
+            recorded.push(diagnostic);
+        } else if !*dropped {
+            *dropped = true;
+            recorded.push(super::model::validation::tabs_issue(
+                super::TabsDiagnosticCode::ScriptTooLarge,
+                "adapter-diagnostics",
+            ));
+        }
     }
 }
 
