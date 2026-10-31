@@ -335,11 +335,13 @@ impl IcedInputAdapter {
                 location,
                 modifiers,
                 text,
+                repeat,
                 ..
             } => {
                 self.modifiers = normalize_modifiers(modifiers);
                 let key = key_label(&key);
-                let (stroke, diagnostics) = normalize_logical_key(&key, self.modifiers, &location);
+                let (stroke, diagnostics) =
+                    normalize_logical_key(&key, self.modifiers, &location, repeat);
                 let mut output = vec![IcedNormalizedInput::Key(IcedKeyInput {
                     key,
                     phase: IcedKeyPhase::Pressed,
@@ -624,6 +626,7 @@ fn normalize_logical_key(
     key: &str,
     modifiers: PointerModifiers,
     location: &keyboard::Location,
+    repeat: bool,
 ) -> (Option<LogicalKeystroke>, Vec<KeyAdapterDiagnostic>) {
     let mut modifier_names = Vec::new();
     if modifiers.ctrl {
@@ -640,6 +643,7 @@ fn normalize_logical_key(
     }
     let mut input = RendererKeyInput::new(key, modifier_names);
     input.location = Some(format!("{location:?}"));
+    input.repeat = repeat;
     match normalize_renderer_key_input(&input, &RendererKeyCapabilities::iced()) {
         Ok(stroke) => (Some(stroke), Vec::new()),
         Err(diagnostics) => (None, diagnostics),
@@ -767,6 +771,7 @@ mod tests {
                 ..PointerModifiers::default()
             },
             &keyboard::Location::Standard,
+            false,
         );
         assert!(diagnostics.iter().any(|diagnostic| {
             diagnostic.code
@@ -784,6 +789,40 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn repeated_key_presses_do_not_become_shortcuts() {
+        let mut adapter = adapter();
+        let press = |repeat: bool| {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: Key::Named(Named::Enter),
+                modified_key: Key::Named(Named::Enter),
+                physical_key: keyboard::key::Physical::Unidentified(
+                    keyboard::key::NativeCode::Unidentified,
+                ),
+                location: keyboard::Location::Standard,
+                modifiers: keyboard::Modifiers::empty(),
+                text: None,
+                repeat,
+            })
+        };
+
+        let first = adapter.normalize_event(press(false)).expect("first press");
+        let repeated = adapter
+            .normalize_event(press(true))
+            .expect("repeated press");
+
+        let (IcedNormalizedInput::Key(first), IcedNormalizedInput::Key(repeated)) =
+            (&first[0], &repeated[0])
+        else {
+            panic!("key inputs");
+        };
+        assert!(first.stroke.is_some());
+        assert!(repeated.stroke.is_none());
+        assert!(repeated.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == ratcore::action_registry::KeyAdapterDiagnosticCode::RepeatExcluded
+        }));
     }
 
     #[test]
