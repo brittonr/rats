@@ -117,7 +117,10 @@ pub fn handle_action(state: &mut State, action: Action) {
             if state.properties.is_empty() {
                 return;
             }
-            state.properties.remove(state.selected);
+            // `selected` is public, so a list the caller shortened can leave it past the end.
+            if state.selected < state.properties.len() {
+                state.properties.remove(state.selected);
+            }
             state.selected = select_after_delete(state);
             state.edit_mode = EditMode::None;
             state.edit_origin = None;
@@ -440,6 +443,23 @@ mod tests {
         handle_action(&mut state, Action::SelectNext);
         handle_action(&mut state, Action::Cancel);
         assert_eq!(state.properties[FIRST_ENTRY_INDEX].1, "456");
+    }
+
+    #[test]
+    fn deleting_with_a_selection_past_a_shortened_list_does_not_panic() {
+        let mut state = State::new(vec![
+            (KEY_ID.into(), VALUE_ABC.into()),
+            effort_entry(),
+            ("A".into(), "b".into()),
+        ]);
+        state.selected = 2;
+        // The caller replaces the public list with a shorter one.
+        state.properties.truncate(ONE_ENTRY);
+
+        handle_action(&mut state, Action::DeleteProperty);
+
+        assert_eq!(state.properties.len(), ONE_ENTRY);
+        assert_eq!(state.selected, FIRST_ENTRY_INDEX);
     }
 
     /// Text of terminal row `y` in `buf`.
