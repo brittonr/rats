@@ -56,6 +56,13 @@ impl<'a> Writer<'a> {
             "#set text(font: \"{font}\", size: {font_setting})"
         )
         .ok();
+        // Every glyph is emitted as `raw`, which otherwise forces DejaVu Sans Mono at 0.8em and
+        // ignores both options above.
+        writeln!(
+            self.output,
+            "#show raw: set text(font: \"{font}\", size: {font_setting})"
+        )
+        .ok();
         writeln!(
             self.output,
             "#set par(leading: {})",

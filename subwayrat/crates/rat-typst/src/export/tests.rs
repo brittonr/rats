@@ -250,3 +250,18 @@ fn empty_test_buffer(size: ratatui::layout::Size) -> ratatui::buffer::Buffer {
         size.height,
     ))
 }
+
+#[test]
+fn raw_spans_follow_the_configured_font_and_size() {
+    // Typst's `raw` sets its own font (DejaVu Sans Mono) and 0.8em size unless a show rule
+    // overrides it, which would ignore both export options for every glyph.
+    let mut buffer = empty_test_buffer(ratatui::layout::Size::new(TEST_WIDTH, TEST_HEIGHT));
+    buffer.set_string(FIRST_COLUMN, FIRST_ROW, "x", ratatui::style::Style::new());
+
+    let document = super::buffer_to_typst(&buffer, &super::Options::new()).expect("document");
+
+    let show_rule = "#show raw: set text(font:";
+    let rule_at = document.find(show_rule).expect("a raw show rule");
+    let first_raw = document.find("#raw(").expect("a raw span");
+    assert!(rule_at < first_raw, "the show rule must precede the spans");
+}
