@@ -220,3 +220,23 @@ fn multiple_operations_undo_in_order() {
     assert_eq!(tree.get_all_zone_ids().len(), 1);
     assert!(tree.root().is_zone());
 }
+
+#[test]
+fn swapping_a_zone_with_itself_keeps_its_panels() {
+    let mut tree = LayoutTree::new();
+    let root_id = tree.get_all_zone_ids()[0].clone();
+    tree.add_panel_to_zone(&root_id, panel("a")).unwrap();
+    let mut executor = LayoutOperationExecutor::new();
+
+    executor
+        .execute(
+            LayoutOperation::SwapZones {
+                zone1_id: root_id.clone(),
+                zone2_id: root_id.clone(),
+            },
+            &mut tree,
+        )
+        .expect("swapping a zone with itself is the identity");
+
+    assert_eq!(tree.find_panel_zone(&panel("a")), Some(root_id));
+}

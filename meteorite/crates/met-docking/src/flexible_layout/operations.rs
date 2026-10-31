@@ -352,6 +352,14 @@ impl LayoutOperationExecutor {
 
     /// Swap two zones (helper method)
     fn swap_zones(&self, tree: &mut LayoutTree, zone_a: &NodeId, zone_b: &NodeId) -> OperationResult<()> {
+        // Swapping a zone with itself is the identity. Running the exchange would
+        // empty the zone and then fail removing the same panels a second time.
+        if zone_a == zone_b {
+            tree.find_zone(zone_a)
+                .ok_or_else(|| OperationError::InvalidTarget(format!("Zone {} not found", zone_a.as_str())))?;
+            return Ok(());
+        }
+
         // Get panels from both zones
         let zone_a_node = tree
             .find_zone(zone_a)
