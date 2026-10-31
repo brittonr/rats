@@ -31,6 +31,33 @@ fn catalog_accepts_zero_to_many_bindings_per_action() -> Result<(), String> {
 }
 
 #[test]
+fn bindings_longer_than_the_sequence_limit_are_rejected() -> Result<(), String> {
+    // Built under a wider limit than the catalog's default of 8 strokes.
+    let wide = BindingCatalogLimits {
+        sequence_strokes: 16,
+        ..BindingCatalogLimits::default()
+    };
+    let long = super::super::KeySequence::try_new(vec![stroke('a', Vec::new())?; 9], &wide)
+        .map_err(|issues| format!("sequence diagnostics: {issues:?}"))?;
+    let candidate = BindingCatalogCandidate::new(
+        1,
+        layers(1),
+        vec![binding("binding.long", ACTION_SAVE, long, LAYER_APP)],
+    );
+
+    let build = super::super::accept_binding_catalog(candidate, &registry(), None);
+
+    assert!(build.snapshot.is_none());
+    assert!(
+        build
+            .diagnostics
+            .iter()
+            .any(|item| item.code == BindingCatalogDiagnosticCode::LimitExceeded)
+    );
+    Ok(())
+}
+
+#[test]
 fn duplicate_unknown_reserved_and_prefix_conflicts_reject_atomically() -> Result<(), String> {
     let previous = accepted_catalog(
         1,

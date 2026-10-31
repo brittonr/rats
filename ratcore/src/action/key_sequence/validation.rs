@@ -100,6 +100,24 @@ fn limit_diagnostics(candidate: &BindingCatalogCandidate) -> Vec<BindingCatalogD
             ),
         ));
     }
+    let sequence_limit = usize::from(candidate.limits.sequence_strokes);
+    for binding in &candidate.bindings {
+        let strokes = binding.sequence.strokes().len();
+        if strokes > sequence_limit {
+            diagnostics.push(
+                BindingCatalogDiagnostic::new(
+                    BindingCatalogDiagnosticCode::LimitExceeded,
+                    "binding.sequence",
+                    format!(
+                        "sequence has {strokes} strokes; limit is {}",
+                        candidate.limits.sequence_strokes
+                    ),
+                )
+                .with_binding(binding.id.clone())
+                .with_action(binding.action_id.clone()),
+            );
+        }
+    }
     diagnostics
 }
 
