@@ -28,11 +28,18 @@ pub fn reconcile_tree_state(
         ratcore::viewport::CollectionSnapshot::new(first, previous_rows.iter().map(|row| row.id.clone()).collect())?;
     let candidate =
         ratcore::viewport::CollectionSnapshot::new(second, candidate_rows.iter().map(|row| row.id.clone()).collect())?;
-    ratcore::viewport::reconcile_collection_state(
+    // A collapse hides the active row's subtree: repair to the heading that hid it.
+    let rows_by_depth: Vec<(String, usize)> = previous_rows.iter().map(|row| (row.id.clone(), row.depth)).collect();
+    let candidate_ids: Vec<String> = candidate_rows.iter().map(|row| row.id.clone()).collect();
+    let ancestor = state.active.as_ref().and_then(|active| {
+        ratcore::viewport::nearest_surviving_ancestor(&rows_by_depth, &candidate_ids, active, disabled)
+    });
+    ratcore::viewport::reconcile_collection_state_preferring(
         &previous,
         &candidate,
         state,
         disabled,
+        ancestor.as_ref(),
         ratcore::viewport::IdentityRepairPolicy::NearestSurvivor,
     )
 }

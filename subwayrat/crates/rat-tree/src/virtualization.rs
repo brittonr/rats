@@ -37,11 +37,26 @@ pub fn repair_tree_active(
         selected: BTreeSet::new(),
         anchor: None,
     };
-    ratcore::viewport::reconcile_collection_state(
+    // A collapse hides the active row's subtree: repair to the heading that hid it.
+    let previous_rows_by_depth: Vec<(NodeId, usize)> = previous_rows
+        .iter()
+        .map(|row| (row.node_id, row.depth))
+        .collect();
+    let candidate_ids: Vec<NodeId> = candidate_rows.iter().map(|row| row.node_id).collect();
+    let ancestor = active.as_ref().and_then(|active| {
+        ratcore::viewport::nearest_surviving_ancestor(
+            &previous_rows_by_depth,
+            &candidate_ids,
+            active,
+            disabled,
+        )
+    });
+    ratcore::viewport::reconcile_collection_state_preferring(
         &previous,
         &candidate,
         &state,
         disabled,
+        ancestor.as_ref(),
         ratcore::viewport::IdentityRepairPolicy::NearestSurvivor,
     )
     .map(|projection| projection.state.active)
@@ -130,5 +145,29 @@ mod tests {
             projection.offscreen_policy,
             ratcore::viewport::OffscreenSemanticPolicy::MaterializedOnly { .. }
         ));
+    }
+
+    #[test]
+    fn collapsing_a_heading_repairs_the_active_row_to_that_heading() {
+        // 1(root) with children 2 and 3, then 4(root). Expanded rows: 1,2,3,4; collapsed: 1,4.
+        let tree = SimpleTree::new(vec![
+            (NodeId::new(1), None, "root".into()),
+            (NodeId::new(2), Some(NodeId::new(1)), "a".into()),
+            (NodeId::new(3), Some(NodeId::new(1)), "b".into()),
+            (NodeId::new(4), None, "other".into()),
+        ]);
+        let expanded = crate::model::compute_visible_rows(&tree, &BTreeSet::from([NodeId::new(1)]));
+        let collapsed = crate::model::compute_visible_rows(&tree, &BTreeSet::new());
+
+        let repaired = repair_tree_active(
+            &expanded,
+            &collapsed,
+            Some(NodeId::new(3)),
+            &BTreeSet::new(),
+        )
+        .unwrap();
+
+        // The heading that hid the row is its parent (1), not the next visible row (4).
+        assert_eq!(repaired, Some(NodeId::new(1)));
     }
 }

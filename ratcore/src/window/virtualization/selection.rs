@@ -39,6 +39,20 @@ pub fn reconcile_collection_state<Id: Clone + Ord>(
     disabled: &std::collections::BTreeSet<Id>,
     policy: IdentityRepairPolicy,
 ) -> Result<IdentityReconciliation<Id>, CollectionDiagnostic> {
+    reconcile_collection_state_preferring(previous, candidate, state, disabled, None, policy)
+}
+
+/// [`reconcile_collection_state`], but a removed active or anchor identity is first replaced by
+/// `preferred` when that identity survives. Flattened trees pass the collapsed row's ancestor,
+/// which is the row that hid the removed one.
+pub fn reconcile_collection_state_preferring<Id: Clone + Ord>(
+    previous: &CollectionSnapshot<Id>,
+    candidate: &CollectionSnapshot<Id>,
+    state: &CollectionIdentityState<Id>,
+    disabled: &std::collections::BTreeSet<Id>,
+    preferred_replacement: Option<&Id>,
+    policy: IdentityRepairPolicy,
+) -> Result<IdentityReconciliation<Id>, CollectionDiagnostic> {
     if previous.generation.next() != Some(candidate.generation) {
         return Err(CollectionDiagnostic::new(
             CollectionDiagnosticCode::InvalidGeneration,
@@ -54,6 +68,7 @@ pub fn reconcile_collection_state<Id: Clone + Ord>(
         previous,
         candidate,
         ineligible: disabled,
+        preferred: preferred_replacement,
         policy,
     });
     if active_repaired {
@@ -68,6 +83,7 @@ pub fn reconcile_collection_state<Id: Clone + Ord>(
         previous,
         candidate,
         ineligible: &empty,
+        preferred: preferred_replacement,
         policy,
     });
     if anchor_repaired {
@@ -97,7 +113,30 @@ struct RepairInput<'a, Id> {
     previous: &'a CollectionSnapshot<Id>,
     candidate: &'a CollectionSnapshot<Id>,
     ineligible: &'a std::collections::BTreeSet<Id>,
+    preferred: Option<&'a Id>,
     policy: IdentityRepairPolicy,
+}
+
+/// Nearest row that survives in `candidate` and is shallower than `active` in `previous`.
+///
+/// Flattened trees carry a depth per row. Collapsing a heading removes exactly the rows below it,
+/// so the surviving row that hid `active` is its nearest shallower ancestor, not whichever row
+/// happens to be nearest in the previous order (which can be the next sibling).
+#[must_use]
+pub fn nearest_surviving_ancestor<Id: Clone + Ord>(
+    previous: &[(Id, usize)],
+    candidate: &[Id],
+    active: &Id,
+    ineligible: &std::collections::BTreeSet<Id>,
+) -> Option<Id> {
+    let active_index = previous.iter().position(|(id, _)| id == active)?;
+    let active_depth = previous[active_index].1;
+    previous[..active_index]
+        .iter()
+        .rev()
+        .filter(|(_, depth)| *depth < active_depth)
+        .find(|(id, _)| candidate.contains(id) && !ineligible.contains(id))
+        .map(|(id, _)| id.clone())
 }
 
 fn repair_reference<Id: Clone + Ord>(input: RepairInput<'_, Id>) -> (Option<Id>, bool) {
@@ -111,6 +150,12 @@ fn repair_reference<Id: Clone + Ord>(input: RepairInput<'_, Id>) -> (Option<Id>,
     }
     if input.policy == IdentityRepairPolicy::Clear {
         return (None, true);
+    }
+    if let Some(preferred) = input.preferred
+        && input.candidate.items.contains(preferred)
+        && !input.ineligible.contains(preferred)
+    {
+        return (Some(preferred.clone()), true);
     }
     let prior_index = input
         .previous
