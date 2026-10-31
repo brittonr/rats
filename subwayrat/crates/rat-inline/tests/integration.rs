@@ -135,3 +135,32 @@ fn changed_content_produces_partial_diff() {
         output1.len()
     );
 }
+
+/// Test: every text modifier ratatui can paint reaches the terminal as its SGR code.
+#[test]
+fn every_text_modifier_is_written_as_its_sgr_code() {
+    use ratatui::style::{Modifier, Style};
+
+    for (modifier, code) in [
+        (Modifier::BOLD, "\x1b[1m"),
+        (Modifier::DIM, "\x1b[2m"),
+        (Modifier::ITALIC, "\x1b[3m"),
+        (Modifier::UNDERLINED, "\x1b[4m"),
+        (Modifier::SLOW_BLINK, "\x1b[5m"),
+        (Modifier::RAPID_BLINK, "\x1b[6m"),
+        (Modifier::REVERSED, "\x1b[7m"),
+        (Modifier::HIDDEN, "\x1b[8m"),
+        (Modifier::CROSSED_OUT, "\x1b[9m"),
+    ] {
+        let mut renderer = InlineRenderer::new(10);
+        renderer.rebuild(
+            InlineView::new().push(InlineText::new("x").style(Style::new().add_modifier(modifier))),
+        );
+        let output = String::from_utf8(renderer.render()).expect("renderer output is UTF-8");
+
+        assert!(
+            output.contains(&format!("{code}x")),
+            "{modifier:?} was not written before its cell: {output:?}"
+        );
+    }
+}

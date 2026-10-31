@@ -349,22 +349,29 @@ fn write_styled_cell(output: &mut Vec<u8>, cell: &Cell) {
 
     // Modifiers.
     let mods = style.add_modifier;
-    if mods.contains(ratatui::style::Modifier::BOLD) {
-        output.extend_from_slice(b"\x1b[1m");
-    }
-    if mods.contains(ratatui::style::Modifier::DIM) {
-        output.extend_from_slice(b"\x1b[2m");
-    }
-    if mods.contains(ratatui::style::Modifier::ITALIC) {
-        output.extend_from_slice(b"\x1b[3m");
-    }
-    if mods.contains(ratatui::style::Modifier::UNDERLINED) {
-        output.extend_from_slice(b"\x1b[4m");
+    for (modifier, sequence) in MODIFIER_SEQUENCES {
+        if mods.contains(modifier) {
+            output.extend_from_slice(sequence);
+        }
     }
 
     // Content.
     write!(output, "{}", cell.symbol()).ok();
 }
+
+/// SGR sequence for each text modifier ratatui can paint, in code order. Strikethrough
+/// (`~~x~~`) and reverse video (selections) were previously dropped.
+const MODIFIER_SEQUENCES: [(ratatui::style::Modifier, &[u8]); 9] = [
+    (ratatui::style::Modifier::BOLD, b"\x1b[1m"),
+    (ratatui::style::Modifier::DIM, b"\x1b[2m"),
+    (ratatui::style::Modifier::ITALIC, b"\x1b[3m"),
+    (ratatui::style::Modifier::UNDERLINED, b"\x1b[4m"),
+    (ratatui::style::Modifier::SLOW_BLINK, b"\x1b[5m"),
+    (ratatui::style::Modifier::RAPID_BLINK, b"\x1b[6m"),
+    (ratatui::style::Modifier::REVERSED, b"\x1b[7m"),
+    (ratatui::style::Modifier::HIDDEN, b"\x1b[8m"),
+    (ratatui::style::Modifier::CROSSED_OUT, b"\x1b[9m"),
+];
 
 fn ansi_fg_code(color: ratatui::style::Color) -> u8 {
     use ratatui::style::Color;
