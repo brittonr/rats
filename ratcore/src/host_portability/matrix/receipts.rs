@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 const RECEIPT_COLUMNS: usize = 19;
+const RECEIPT_HEADER: &str = "schema\tid\tprofile\ttarget\trunner_host\tgrade\tmethod\tstate\tsource_revision\tsource_hash\tpackage_set_hash\tcommand\tcommand_hash\ttoolchain\tfreshness\tdiagnostic\tnon_claims\tbinding_hash\treserved";
 
 /// Parsed receipt collection plus deterministic malformed-input diagnostics.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -45,9 +46,7 @@ pub fn receipt_binding_hash(receipt: &super::PortabilityReceipt) -> String {
 pub fn render_portability_receipts_tsv(receipts: &[super::PortabilityReceipt]) -> String {
     let mut ordered = receipts.to_vec();
     ordered.sort_by(|left, right| left.id.cmp(&right.id));
-    let mut output = String::from(
-        "schema\tid\tprofile\ttarget\trunner_host\tgrade\tmethod\tstate\tsource_revision\tsource_hash\tpackage_set_hash\tcommand\tcommand_hash\ttoolchain\tfreshness\tdiagnostic\tnon_claims\tbinding_hash\treserved\n",
-    );
+    let mut output = format!("{RECEIPT_HEADER}\n");
     for receipt in ordered {
         writeln!(
             output,
@@ -82,6 +81,15 @@ pub fn parse_portability_receipts_tsv(input: &str) -> PortabilityReceiptParse {
     let mut parsed = PortabilityReceiptParse::default();
     for (index, line) in input.lines().enumerate() {
         if index == 0 {
+            // The first line is the header, not a row: without this check a table that lost
+            // its header would silently lose its first receipt.
+            if line != RECEIPT_HEADER {
+                parsed.issues.push(issue(
+                    super::PortabilityMatrixIssueCode::MalformedReceipt,
+                    "receipt-line-1",
+                    "receipt table header is missing or changed",
+                ));
+            }
             continue;
         }
         if line.trim().is_empty() {

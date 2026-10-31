@@ -789,6 +789,33 @@ fn receipt_parser_round_trips_and_rejects_raw_or_oversized_shapes() {
 }
 
 #[test]
+fn a_receipt_table_without_its_header_is_rejected_instead_of_losing_its_first_row() {
+    let (profiles, requirements, _) = policy();
+    let requirement = &requirements[0];
+    let profile = profiles
+        .iter()
+        .find(|profile| profile.id == requirement.profile)
+        .expect("profile");
+    let receipt = receipt_for(
+        requirement,
+        profile,
+        super::super::HostEvidenceMethod::Direct,
+        super::super::HostEvidenceState::Blocked,
+    );
+    let encoded = super::render_portability_receipts_tsv(&[receipt]);
+    let headerless = encoded.split_once('\n').expect("header line").1;
+
+    let parsed = super::parse_portability_receipts_tsv(headerless);
+
+    assert_eq!(parsed.issues.len(), 1, "{:?}", parsed.issues);
+    assert_eq!(
+        parsed.issues[0].code,
+        super::PortabilityMatrixIssueCode::MalformedReceipt
+    );
+    assert_eq!(parsed.issues[0].subject, "receipt-line-1");
+}
+
+#[test]
 fn generated_profiles_requirements_and_empty_matrix_are_deterministic() {
     let (profiles, requirements, targets) = policy();
     let build = super::build_portability_matrix(&[], context(&profiles, &requirements, &targets));
