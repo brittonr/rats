@@ -304,13 +304,14 @@ impl Strip {
         if win_idx > 0 {
             return Some(col.windows[win_idx - 1].id);
         }
-        // Try adjacent columns (right first, then left).
-        if col_idx + 1 < self.columns.len() && !self.columns[col_idx + 1].windows.is_empty() {
-            return Some(self.columns[col_idx + 1].windows[0].id);
-        }
-        if col_idx > 0 && !self.columns[col_idx - 1].windows.is_empty() {
-            return Some(self.columns[col_idx - 1].windows[0].id);
-        }
-        None
+        // Try the nearest populated column (right first, then left), looking past empty ones.
+        let right = self.columns[col_idx + 1..]
+            .iter()
+            .find_map(|column| column.windows.first());
+        let left = self.columns[..col_idx]
+            .iter()
+            .rev()
+            .find_map(|column| column.windows.first());
+        right.or(left).map(|window| window.id)
     }
 }

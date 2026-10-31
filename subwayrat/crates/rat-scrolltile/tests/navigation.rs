@@ -172,6 +172,33 @@ fn focus_removal_empty_strip() {
     assert_eq!(strip.focused(), None);
 }
 
+#[test]
+fn focus_left_right_skip_an_empty_column() {
+    let mut strip = zero_gap_strip();
+    let first_id = insert_default_window(&mut strip, FIRST_COLUMN_INDEX, FIRST_STACK_INDEX);
+    // Inserting past the end leaves column 1 empty: columns are [[first], [], [third]].
+    let third_id = insert_default_window(&mut strip, THIRD_COLUMN_INDEX, FIRST_STACK_INDEX);
+
+    strip.focus_set(first_id);
+    rat_scrolltile::nav::focus_right(&mut strip, VIEWPORT_WIDTH_CELLS, VIEWPORT_HEIGHT_CELLS);
+    assert_eq!(strip.focused(), Some(third_id));
+
+    rat_scrolltile::nav::focus_left(&mut strip, VIEWPORT_WIDTH_CELLS, VIEWPORT_HEIGHT_CELLS);
+    assert_eq!(strip.focused(), Some(first_id));
+}
+
+#[test]
+fn focus_removal_fallback_crosses_an_empty_column() {
+    let mut strip = zero_gap_strip();
+    let first_id = insert_default_window(&mut strip, FIRST_COLUMN_INDEX, FIRST_STACK_INDEX);
+    let third_id = insert_default_window(&mut strip, THIRD_COLUMN_INDEX, FIRST_STACK_INDEX);
+
+    strip.focus_set(first_id);
+    assert!(strip.remove_window(first_id));
+
+    assert_eq!(strip.focused(), Some(third_id));
+}
+
 fn zero_gap_strip() -> rat_scrolltile::Strip {
     rat_scrolltile::Strip::new(rat_scrolltile::StripConfig {
         column_gap: ZERO_GAP_CELLS,

@@ -21,21 +21,18 @@ pub fn focus_primary(strip: &mut Strip, forward: bool, viewport_width: u16, view
         return;
     };
 
+    // Empty columns hold nothing to focus (`insert_window` past the end creates them), so
+    // move to the nearest column in that direction that has windows.
     let target_col = if forward {
-        if col_idx + 1 >= strip.columns.len() {
-            return; // Already at last column.
-        }
-        col_idx + 1
+        (col_idx + 1..strip.columns.len()).find(|&idx| !strip.columns[idx].windows.is_empty())
     } else {
-        if col_idx == 0 {
-            return; // Already at first column.
-        }
-        col_idx - 1
+        (0..col_idx)
+            .rev()
+            .find(|&idx| !strip.columns[idx].windows.is_empty())
     };
-
-    if strip.columns[target_col].windows.is_empty() {
-        return;
-    }
+    let Some(target_col) = target_col else {
+        return; // No populated column in that direction.
+    };
 
     // Compute layout to get positions for affinity matching.
     let result = compute_layout(strip, viewport_width, viewport_height);
