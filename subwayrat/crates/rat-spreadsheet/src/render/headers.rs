@@ -72,8 +72,9 @@ impl<'a> super::widget::Spreadsheet<'a> {
         header_height: u16,
     ) {
         let max_y = area.y.saturating_add(area.height);
+        // The gutter never paints past the area, however narrow it is.
         let row_number_width =
-            super::core::calculate_row_number_width(state.grid.row_count().host());
+            super::core::calculate_row_number_width(state.grid.row_count().host()).min(area.width);
         let first_row = state.scroll.offset_row.host();
 
         for row in first_row..state.grid.row_count().host() {

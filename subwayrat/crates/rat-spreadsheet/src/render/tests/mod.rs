@@ -24,6 +24,9 @@ const TEST_INVALID_COLUMN: usize = usize::MAX;
 const CHROME_BUFFER_WIDTH: u16 = 72;
 const CHROME_BUFFER_HEIGHT: u16 = 6;
 const TINY_BUFFER_HEIGHT: u16 = 3;
+const NARROW_AREA_X: u16 = 2;
+const NARROW_AREA_RIGHT_EDGE: u16 = 4;
+const NARROW_AREA_HEIGHT: u16 = 3;
 const CHROME_FORMULA_ROW: u16 = 0;
 const CHROME_STATUS_ROW: u16 = 1;
 const CHROME_HEADER_ROW: u16 = 2;
@@ -342,6 +345,36 @@ fn widget_omits_chrome_when_height_is_tiny() {
         "A"
     );
     assert!(!buffer_line(&buffer, area, CHROME_FORMULA_ROW).contains("B2:C2"));
+}
+
+#[test]
+fn widget_stays_inside_an_area_narrower_than_the_row_numbers() {
+    let buffer_area = ratatui::layout::Rect::new(0, 0, NARROW_AREA_RIGHT_EDGE, NARROW_AREA_HEIGHT);
+    let area = ratatui::layout::Rect::new(
+        NARROW_AREA_X,
+        0,
+        NARROW_AREA_RIGHT_EDGE - NARROW_AREA_X,
+        NARROW_AREA_HEIGHT,
+    );
+    let mut buffer = ratatui::buffer::Buffer::empty(buffer_area);
+    let mut state =
+        super::model::SpreadsheetState::from_zero_based_u64(TEST_GRID_COLS, TEST_GRID_ROWS)
+            .expect("test dimensions");
+
+    // The area ends at the buffer edge, so any cell written past it panics.
+    ratatui::widgets::StatefulWidget::render(
+        super::widget::Spreadsheet::new(),
+        area,
+        &mut buffer,
+        &mut state,
+    );
+
+    // Nothing left of the area may be touched either.
+    for y in 0..NARROW_AREA_HEIGHT {
+        for x in 0..NARROW_AREA_X {
+            assert_eq!(buffer[(x, y)].symbol(), " ");
+        }
+    }
 }
 
 #[test]
