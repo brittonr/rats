@@ -288,7 +288,9 @@ impl ViewportState {
                 .saturating_add(1)
                 .saturating_sub(self.viewport_extent);
         }
-        let max_scroll = self.item_count.saturating_sub(1);
+        // The last useful offset shows a full page: `item_count - 1` would leave the viewport
+        // partly blank after the collection shrinks.
+        let max_scroll = self.item_count.saturating_sub(self.viewport_extent);
         self.scroll_offset = self.scroll_offset.min(max_scroll);
         self
     }

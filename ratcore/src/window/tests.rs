@@ -70,6 +70,27 @@ fn selection_extends_and_clamps_after_shrink() {
 }
 
 #[test]
+fn clamping_to_a_shorter_collection_keeps_the_visible_page_full() {
+    // Ten rows, four visible, cursor on the last: the page is rows 6..10.
+    let state = ViewportState::new(10, 4)
+        .unwrap()
+        .move_cursor(Movement::Last);
+    assert_eq!(state.visible_range(), VisibleRange::new(6, 10));
+
+    // Seven rows left: the last full page starts at row 3, not at row 6 with three blank rows.
+    let shrunk = state.clamp_to_item_count(7);
+    assert_eq!(shrunk.visible_range(), VisibleRange::new(3, 7));
+    assert_eq!(shrunk.cursor(), 6);
+
+    // A collection shorter than the viewport starts at the top.
+    let short = ViewportState::new(10, 4)
+        .unwrap()
+        .move_cursor(Movement::Last)
+        .clamp_to_item_count(3);
+    assert_eq!(short.visible_range(), VisibleRange::new(0, 3));
+}
+
+#[test]
 fn extending_without_an_anchor_selects_from_where_the_cursor_started() {
     let state = ViewportState::new(10, 4)
         .unwrap()
