@@ -221,13 +221,17 @@ pub(crate) fn repair_focus_after_close(
     position: TabPosition,
     closed_pane: &super::types::PaneId,
 ) {
-    if model.focus.as_ref().map(|focus| &focus.pane) != Some(closed_pane) {
-        return;
-    }
+    let focus_closed = model.focus.as_ref().map(|focus| &focus.pane) == Some(closed_pane);
     let workspace_id = model.workspaces[position.workspace].live_id.clone();
     let tab = &mut model.workspaces[position.workspace].tabs[position.tab];
     let tab_id = tab.live_id.clone();
     let next_active_pane = tab.panes.first().map(|pane| pane.live_id.clone());
-    tab.active_pane.clone_from(&next_active_pane);
-    model.focus = next_active_pane.map(|pane| Focus::new(workspace_id, tab_id, pane));
+    // The tab's own active pane must not name the retired pane even when the
+    // focus is in another tab.
+    if focus_closed || tab.active_pane.as_ref() == Some(closed_pane) {
+        tab.active_pane.clone_from(&next_active_pane);
+    }
+    if focus_closed {
+        model.focus = next_active_pane.map(|pane| Focus::new(workspace_id, tab_id, pane));
+    }
 }

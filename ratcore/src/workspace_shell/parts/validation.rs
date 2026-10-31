@@ -28,31 +28,52 @@ pub fn validate_model(model: &super::state::Model) -> Vec<super::types::Diagnost
         .collect()
 }
 
+/// Rejects candidate IDs that exist in the model, repeat inside the candidate
+/// set, or reuse a retired live ID.
 pub(crate) fn ensure_unique_ids(
     model: &super::state::Model,
-    candidate: CandidateIds<'_>,
+    candidates: &[CandidateIds<'_>],
 ) -> Result<(), super::types::Diagnostic> {
-    debug_assert!(!candidate.live.is_empty());
-    debug_assert!(!candidate.persisted.is_empty());
-    if all_live_ids(model)
-        .iter()
-        .any(|existing| existing == candidate.live)
-    {
-        return Err(super::types::Diagnostic::new(
-            super::types::DiagnosticCode::DuplicateLiveId,
-            candidate.live,
-            format!("live ID `{}` already exists", candidate.live),
-        ));
-    }
-    if all_persisted_ids(model)
-        .iter()
-        .any(|existing| existing == candidate.persisted)
-    {
-        return Err(super::types::Diagnostic::new(
-            super::types::DiagnosticCode::DuplicatePersistedId,
-            candidate.persisted,
-            format!("persisted ID `{}` already exists", candidate.persisted),
-        ));
+    let live = all_live_ids(model);
+    let persisted = all_persisted_ids(model);
+    for (position, candidate) in candidates.iter().enumerate() {
+        let earlier = &candidates[..position];
+        if live.iter().any(|existing| existing == candidate.live)
+            || earlier.iter().any(|prior| prior.live == candidate.live)
+        {
+            return Err(super::types::Diagnostic::new(
+                super::types::DiagnosticCode::DuplicateLiveId,
+                candidate.live,
+                format!("live ID `{}` already exists", candidate.live),
+            ));
+        }
+        if model
+            .retired_live_ids
+            .iter()
+            .any(|retired| retired.as_str() == candidate.live)
+        {
+            return Err(super::types::Diagnostic::new(
+                super::types::DiagnosticCode::StaleLiveId,
+                candidate.live,
+                format!(
+                    "live ID `{}` was retired and cannot be reused",
+                    candidate.live
+                ),
+            ));
+        }
+        if persisted
+            .iter()
+            .any(|existing| existing == candidate.persisted)
+            || earlier
+                .iter()
+                .any(|prior| prior.persisted == candidate.persisted)
+        {
+            return Err(super::types::Diagnostic::new(
+                super::types::DiagnosticCode::DuplicatePersistedId,
+                candidate.persisted,
+                format!("persisted ID `{}` already exists", candidate.persisted),
+            ));
+        }
     }
     Ok(())
 }

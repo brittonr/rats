@@ -87,6 +87,138 @@ fn invalid_command_preserves_state_and_emits_no_effects() {
 }
 
 #[test]
+fn closing_a_pane_in_a_background_tab_repairs_that_tabs_active_pane() {
+    let log = WorkspaceShellPane::new(
+        PANE_LOG_LIVE,
+        PANE_LOG_PERSISTED,
+        "logs",
+        WorkspaceTaskStatus::Idle,
+    );
+    let model = WorkspaceShellModel::new(vec![WorkspaceShellWorkspace::new(
+        WORKSPACE_LIVE,
+        WORKSPACE_PERSISTED,
+        "workspace",
+        vec![
+            WorkspaceShellTab::new(TAB_LIVE, TAB_PERSISTED, "main", vec![editor_pane(), log]),
+            WorkspaceShellTab::new("tab:2", "tab:2:persisted", "other", vec![task_pane()]),
+        ],
+    )]);
+    let focus_other_tab = WorkspaceShellCommand::FocusPane {
+        workspace: WorkspaceId::new(WORKSPACE_LIVE),
+        tab: WorkspaceTabId::new("tab:2"),
+        pane: WorkspacePaneId::new(PANE_TASK_LIVE),
+    };
+    let model = reduce_workspace_shell_command(&model, &focus_other_tab).model;
+    let close_editor = WorkspaceShellCommand::ClosePane {
+        workspace: WorkspaceId::new(WORKSPACE_LIVE),
+        tab: WorkspaceTabId::new(TAB_LIVE),
+        pane: WorkspacePaneId::new(PANE_EDITOR_LIVE),
+    };
+
+    let output = reduce_workspace_shell_command(&model, &close_editor);
+
+    assert!(output.diagnostics.is_empty());
+    assert_eq!(
+        output.model.workspaces[0].tabs[0].active_pane,
+        Some(WorkspacePaneId::new(PANE_LOG_LIVE))
+    );
+    assert_eq!(
+        output.model.focus.as_ref().map(|focus| focus.pane.as_str()),
+        Some(PANE_TASK_LIVE)
+    );
+}
+
+#[test]
+fn create_tab_rejects_panes_that_reuse_existing_ids() {
+    let model = sample_model();
+    let create = |tab: WorkspaceShellTab| WorkspaceShellCommand::CreateTab {
+        workspace: WorkspaceId::new(WORKSPACE_LIVE),
+        tab,
+        focus_policy: WorkspaceFocusPolicy::Transfer,
+    };
+    let live_copy = WorkspaceShellTab::new(
+        "tab:2",
+        "tab:2:persisted",
+        "copy",
+        vec![WorkspaceShellPane::new(
+            PANE_EDITOR_LIVE,
+            "pane:editor:copy",
+            "copy",
+            WorkspaceTaskStatus::Idle,
+        )],
+    );
+    let persisted_copy = WorkspaceShellTab::new(
+        "tab:3",
+        "tab:3:persisted",
+        "copy",
+        vec![WorkspaceShellPane::new(
+            "pane:fresh",
+            PANE_EDITOR_PERSISTED,
+            "copy",
+            WorkspaceTaskStatus::Idle,
+        )],
+    );
+    let twin_panes = WorkspaceShellTab::new(
+        "tab:4",
+        "tab:4:persisted",
+        "twins",
+        vec![task_pane(), task_pane()],
+    );
+
+    let live = reduce_workspace_shell_command(&model, &create(live_copy));
+    let persisted = reduce_workspace_shell_command(&model, &create(persisted_copy));
+    let twins = reduce_workspace_shell_command(&model, &create(twin_panes));
+
+    for output in [&live, &persisted, &twins] {
+        assert_eq!(output.model, model);
+        assert!(output.effects.is_empty());
+    }
+    assert_diagnostic(
+        &live.diagnostics,
+        WorkspaceShellDiagnosticCode::DuplicateLiveId,
+    );
+    assert_diagnostic(
+        &persisted.diagnostics,
+        WorkspaceShellDiagnosticCode::DuplicatePersistedId,
+    );
+    assert_diagnostic(
+        &twins.diagnostics,
+        WorkspaceShellDiagnosticCode::DuplicateLiveId,
+    );
+}
+
+#[test]
+fn a_retired_pane_id_cannot_be_reused_by_a_new_pane() {
+    let close_log = WorkspaceShellCommand::ClosePane {
+        workspace: WorkspaceId::new(WORKSPACE_LIVE),
+        tab: WorkspaceTabId::new(TAB_LIVE),
+        pane: WorkspacePaneId::new(PANE_LOG_LIVE),
+    };
+    let closed = reduce_workspace_shell_command(&sample_model(), &close_log).model;
+    let reuse = WorkspaceShellCommand::SplitPane {
+        workspace: WorkspaceId::new(WORKSPACE_LIVE),
+        tab: WorkspaceTabId::new(TAB_LIVE),
+        target_pane: WorkspacePaneId::new(PANE_EDITOR_LIVE),
+        pane: WorkspaceShellPane::new(
+            PANE_LOG_LIVE,
+            "pane:log:v2",
+            "logs again",
+            WorkspaceTaskStatus::Idle,
+        ),
+        axis: WorkspaceSplitAxis::Horizontal,
+        focus_policy: WorkspaceFocusPolicy::Preserve,
+    };
+
+    let output = reduce_workspace_shell_command(&closed, &reuse);
+
+    assert_eq!(output.model, closed);
+    assert_diagnostic(
+        &output.diagnostics,
+        WorkspaceShellDiagnosticCode::StaleLiveId,
+    );
+}
+
+#[test]
 fn workspace_actions_project_consistent_metadata_across_surfaces() {
     let surfaces = sample_action_surfaces();
 

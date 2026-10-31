@@ -97,13 +97,32 @@ fn create_tab(
 ) -> super::support::CoreResult {
     debug_assert!(!request.space.is_empty());
     debug_assert!(!request.tab.live_id.is_empty());
-    super::validation::ensure_unique_ids(
-        model,
-        super::validation::CandidateIds {
-            live: request.tab.live_id.as_str(),
-            persisted: request.tab.persisted_id.as_str(),
-        },
-    )?;
+    let mut candidates = vec![super::validation::CandidateIds {
+        live: request.tab.live_id.as_str(),
+        persisted: request.tab.persisted_id.as_str(),
+    }];
+    candidates.extend(
+        request
+            .tab
+            .panes
+            .iter()
+            .map(|pane| super::validation::CandidateIds {
+                live: pane.live_id.as_str(),
+                persisted: pane.persisted_id.as_str(),
+            }),
+    );
+    super::validation::ensure_unique_ids(model, &candidates)?;
+    if let Some(active) = &request.tab.active_pane
+        && super::validation::pane_index(&request.tab, active).is_none()
+    {
+        return Err(super::validation::missing_live_diagnostic(
+            model,
+            super::validation::LiveRef {
+                id: active.as_str(),
+                subject: super::types::SUBJECT_PANE,
+            },
+        ));
+    }
     let mut next = model.clone();
     let space_index = super::validation::space_index(&next, &request.space).ok_or_else(|| {
         super::validation::missing_live_diagnostic(
@@ -139,10 +158,10 @@ fn split_pane(
     debug_assert!(!request.target_pane.is_empty());
     super::validation::ensure_unique_ids(
         model,
-        super::validation::CandidateIds {
+        &[super::validation::CandidateIds {
             live: request.pane.live_id.as_str(),
             persisted: request.pane.persisted_id.as_str(),
-        },
+        }],
     )?;
     let mut next = model.clone();
     let position = super::validation::require_tab(
