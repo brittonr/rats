@@ -405,6 +405,11 @@ fn validate_integer_value(value: &str, min: Option<i64>, max: Option<i64>) -> Re
 
 fn validate_number_value(value: &str, min: Option<f64>, max: Option<f64>) -> Result<(), ParameterValidationError> {
     let parsed = value.parse::<f64>().map_err(|_| ParameterValidationError::InvalidFormat)?;
+    // `f64::from_str` also accepts "NaN", "inf" and "infinity": NaN fails every range
+    // comparison (so it passed any bounds) and an infinity passes an open-ended range.
+    if !parsed.is_finite() {
+        return Err(ParameterValidationError::InvalidFormat);
+    }
     if let Some(minimum) = min {
         if parsed < minimum {
             return Err(ParameterValidationError::BelowMinimum {
@@ -582,6 +587,28 @@ mod tests {
         let result = validate_parameter_value(VALID_NUMBER, &definition, &[]);
 
         assert_eq!(result, Ok(()));
+    }
+
+    #[test]
+    fn validate_number_rejects_non_finite_values() {
+        let bounded = ParameterDefinition::new(REQUIRED_NAME, ParameterKind::Number {
+            min: Some(NUMBER_MINIMUM),
+            max: Some(NUMBER_MAXIMUM),
+        });
+        let unbounded = ParameterDefinition::new(REQUIRED_NAME, ParameterKind::Number {
+            min: None,
+            max: None,
+        });
+
+        for text in ["NaN", "nan", "inf", "-inf", "infinity"] {
+            for definition in [&bounded, &unbounded] {
+                assert_eq!(
+                    validate_parameter_value(text, definition, &[]),
+                    Err(ParameterValidationError::InvalidFormat),
+                    "{text:?} is not a usable number"
+                );
+            }
+        }
     }
 
     #[test]
