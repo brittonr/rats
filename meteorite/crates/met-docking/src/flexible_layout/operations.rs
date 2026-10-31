@@ -435,13 +435,10 @@ impl LayoutTree {
                 );
                 tree.split_zone(&root_id, SplitDirection::Horizontal, left_ratio, true, left_creation)?;
 
-                // Second split for right column
-                let zones = tree.get_all_zone_ids();
-                let center_zone = zones
-                    .iter()
-                    .find(|z| z != &&root_id)
-                    .expect("split_zone created at least one new zone besides root");
-                let center_zone = center_zone.clone();
+                // Second split for the right column. The left split put the new
+                // zone first, so the original zone is the one that now holds
+                // everything right of the left column; split that one.
+                let center_zone = root_id.clone();
                 let right_creation = SplitNodeCreation::new(
                     tree.generation(),
                     NodeId::new("preset.three-column.right-zone"),

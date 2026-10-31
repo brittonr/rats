@@ -430,3 +430,25 @@ fn parent_relative_ratio_differs_from_viewport_ratio() {
          viewport ratio ({wrong_ratio:.4})"
     );
 }
+
+#[test]
+fn three_column_preset_puts_the_right_column_on_the_right() {
+    let tree = LayoutTree::from_preset(LayoutPreset::ThreeColumn {
+        left_ratio: ratio(0.2),
+        right_ratio: ratio(0.25),
+    })
+    .unwrap();
+
+    let layout = LayoutRenderer::new(&tree).render(make_bounds());
+
+    let mut rects: Vec<_> = layout.zone_rects.values().copied().collect();
+    rects.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+    let widths: Vec<f32> = rects.iter().map(|rect| rect.width).collect();
+    // 1000px: a 20% left column, then the right column takes 25% of the
+    // remaining 800px, leaving 600px in the middle (each zone has 2px padding).
+    let expected = [196.0, 596.0, 196.0];
+    assert_eq!(widths.len(), expected.len(), "{widths:?}");
+    for (width, expected) in widths.iter().zip(expected) {
+        assert!((width - expected).abs() < 1.0, "{widths:?}");
+    }
+}
