@@ -233,7 +233,7 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
         Message::Dialog(event) => {
             let outcome = state.dialog_fixture.apply(event);
             state.dialog_outcome = outcome.label();
-            state.shell.diagnostics.extend(outcome.diagnostics);
+            state.shell.record_diagnostics(&outcome.diagnostics);
             Task::none()
         }
         Message::Native(native) => match state.input.normalize_event(native) {
@@ -241,8 +241,7 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
             Err(issue) => {
                 state
                     .shell
-                    .diagnostics
-                    .push(format!("native-input:{:?}", issue.code));
+                    .record_diagnostics(&[format!("native-input:{:?}", issue.code)]);
                 Task::none()
             }
         },
@@ -283,8 +282,7 @@ fn record_receipt(state: &mut ShowcaseState, receipt: &NativeSmokeReceipt) {
     {
         state
             .shell
-            .diagnostics
-            .push("native-receipt-write-failed".to_string());
+            .record_diagnostics(&["native-receipt-write-failed".to_string()]);
     }
 }
 

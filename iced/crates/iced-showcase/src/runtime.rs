@@ -156,11 +156,26 @@ impl IcedShellState {
     pub fn update(&mut self, message: &IcedShellMessage) -> IcedShellUpdateOutput {
         let output = update_iced_shell(&self.model, message);
         self.model = output.model.clone();
-        self.diagnostics.extend(output.diagnostics.iter().cloned());
+        self.record_diagnostics(&output.diagnostics);
         self.executed_effects.extend(output.effects.iter().cloned());
         output
     }
+
+    /// Records diagnostics, keeping only the most recent [`DIAGNOSTIC_HISTORY`] entries.
+    ///
+    /// Native window moves and pointer moves outside the window arrive as unsupported events on
+    /// every frame, so an unbounded list would grow for the life of the process.
+    pub fn record_diagnostics(&mut self, diagnostics: &[String]) {
+        self.diagnostics.extend(diagnostics.iter().cloned());
+        if self.diagnostics.len() > DIAGNOSTIC_HISTORY {
+            let excess = self.diagnostics.len() - DIAGNOSTIC_HISTORY;
+            self.diagnostics.drain(..excess);
+        }
+    }
 }
+
+/// Most shell diagnostics kept for the status line.
+pub const DIAGNOSTIC_HISTORY: usize = 32;
 
 fn unchanged(
     model: &IcedShellModel,
@@ -179,6 +194,22 @@ fn unchanged(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_diagnostics_keep_only_the_most_recent_entries() {
+        let mut state = IcedShellState::default();
+        let unsupported = IcedShellMessage::SelectFixture("knowledge.workflow".to_string());
+
+        for _ in 0..(DIAGNOSTIC_HISTORY * 3) {
+            let _ = state.update(&unsupported);
+        }
+
+        assert_eq!(state.diagnostics.len(), DIAGNOSTIC_HISTORY);
+        assert_eq!(
+            state.diagnostics.last().map(String::as_str),
+            Some("unsupported-fixture:knowledge.workflow")
+        );
+    }
 
     #[test]
     fn selecting_a_fixture_follows_the_supported_fixture_set() {
