@@ -35,6 +35,39 @@ for required in \
   }
 done
 
+# A pull request that changes any file the source hash covers makes the checked receipts stale,
+# so every such file must be able to trigger the exact-host workflow. GitHub path filters match
+# `*` within one path segment and `**` across segments.
+workflow_paths="$(awk '
+  /^  pull_request:/ { in_pull_request = 1; next }
+  in_pull_request && /^    paths:/ { in_paths = 1; next }
+  in_paths && /^      - / { sub(/^      - "/, ""); sub(/"$/, ""); print; next }
+  in_paths { exit }
+' .github/workflows/host-portability.yml)"
+uncovered="$(awk '
+  function regex(glob,    out, i, c) {
+    out = ""
+    for (i = 1; i <= length(glob); i++) {
+      c = substr(glob, i, 1)
+      if (c == "*" && substr(glob, i + 1, 1) == "*") { out = out ".*"; i++ }
+      else if (c == "*") { out = out "[^/]*" }
+      else if (index("[](){}.+^$|?\\", c) > 0) { out = out "\\" c }
+      else { out = out c }
+    }
+    return "^" out "$"
+  }
+  FNR == NR { compiled[++count] = regex($0); next }
+  {
+    for (i = 1; i <= count; i++) if ($0 ~ compiled[i]) next
+    print
+  }
+' <(printf '%s\n' "$workflow_paths") <(bash tools/host-portability-source-hash.sh --paths))"
+if [[ -n "$uncovered" ]]; then
+  echo "host portability workflow paths do not cover these source-hash inputs:" >&2
+  printf '%s\n' "$uncovered" >&2
+  exit 1
+fi
+
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 REVISION="$(git rev-parse HEAD)"

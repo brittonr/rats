@@ -12,7 +12,8 @@ for command_name in git sort awk; do
   }
 done
 
-{
+# Files whose bytes decide receipt freshness.
+source_paths() {
   git ls-files --cached --others --exclude-standard -- \
     Cargo.toml Cargo.lock .cargo dylint.toml \
     ratcore/Cargo.toml ratcore/src ratcore/examples \
@@ -30,8 +31,17 @@ done
     tools/subwayrat-web-browser-smoke.rs \
     tools/check-meteorite-showcase-web.sh \
     tools/meteorite-showcase-browser-smoke.rs \
-    .github/workflows/host-portability.yml
-} | sort -u | while IFS= read -r path; do
+    .github/workflows/host-portability.yml | sort -u
+}
+
+# `--paths` lists the files instead of hashing them, so the workflow trigger can be checked
+# against exactly the inputs that decide freshness.
+if [[ "${1:-}" == "--paths" ]]; then
+  source_paths
+  exit 0
+fi
+
+source_paths | while IFS= read -r path; do
   [[ -f "$path" ]] || continue
   printf '%s\t%s\n' "$(git hash-object -- "$path")" "$path"
 done | git hash-object --stdin
