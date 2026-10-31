@@ -184,4 +184,61 @@ mod tests {
         assert_eq!(rejected.code, DragDiagnosticCode::ImpossibleResize);
         assert_eq!(rejected.target_id, None);
     }
+
+    fn reduce(previous: Option<&DragSession>, phase: DragPhase, at: DragPoint) -> DragTransition {
+        reduce_drag_resize_session(
+            previous,
+            &DragEvent::new(phase, "splitter", at),
+            &[target()],
+        )
+    }
+
+    #[test]
+    fn a_canceled_drag_cannot_be_updated_committed_or_turned_into_an_intent() {
+        let started = reduce(None, DragPhase::Start, point());
+        let canceled = reduce(started.session.as_ref(), DragPhase::Cancel, point());
+        let session = canceled.session.expect("cancel keeps the canceled session");
+        assert_eq!(session.status, DragSessionStatus::Canceled);
+
+        for phase in [DragPhase::Update, DragPhase::Preview, DragPhase::Commit] {
+            let after = reduce(Some(&session), phase.clone(), updated_point());
+            assert_eq!(
+                after.session.as_ref(),
+                Some(&session),
+                "{phase:?} changed it"
+            );
+            assert!(after.diagnostic.is_some(), "{phase:?} was accepted");
+        }
+
+        // Whatever the reducer returned, a canceled session never yields a dock intent.
+        let committed_after_cancel = reduce(Some(&session), DragPhase::Commit, updated_point());
+        let outcome = commit_drag_resize(DragCommitRequest {
+            renderer: DragRenderer::Subwayrat,
+            session: committed_after_cancel.session.expect("session is kept"),
+            operation: DragDockOperation::ResizeSplitter(
+                resize_ratio_from_percent(VALID_RESIZE_PERCENT).expect("valid test percent"),
+            ),
+        });
+        assert!(outcome.intent.is_none());
+    }
+
+    #[test]
+    fn a_committed_drag_ignores_later_updates_and_cancels() {
+        let started = reduce(None, DragPhase::Start, point());
+        let committed = reduce(started.session.as_ref(), DragPhase::Commit, updated_point());
+        let session = committed
+            .session
+            .expect("commit keeps the committed session");
+        assert_eq!(session.status, DragSessionStatus::Committed);
+
+        for phase in [DragPhase::Update, DragPhase::Cancel, DragPhase::Commit] {
+            let after = reduce(Some(&session), phase.clone(), point());
+            assert_eq!(
+                after.session.as_ref(),
+                Some(&session),
+                "{phase:?} changed it"
+            );
+            assert!(after.diagnostic.is_some(), "{phase:?} was accepted");
+        }
+    }
 }

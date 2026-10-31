@@ -28,7 +28,12 @@ pub fn compute_drag_resize_preview(
     zones: &[DropZoneCandidate],
 ) -> DragPreview {
     let mut candidates = zones.to_vec();
-    candidates.sort_by_key(|candidate| (std::cmp::Reverse(candidate.priority), candidate.zone_id.clone()));
+    candidates.sort_by_key(|candidate| {
+        (
+            std::cmp::Reverse(candidate.priority),
+            candidate.zone_id.clone(),
+        )
+    });
     let selected = candidates.iter().find(|candidate| candidate.allowed);
     let diagnostic = selected.is_none().then(|| {
         DragDiagnostic::new(
@@ -151,7 +156,10 @@ fn start_session(event: &DragEvent, targets: &[DragTarget]) -> DragTransition {
 }
 
 fn update_session(previous: Option<&DragSession>, event: &DragEvent) -> DragTransition {
-    debug_assert!(matches!(event.phase, DragPhase::Update | DragPhase::Preview));
+    debug_assert!(matches!(
+        event.phase,
+        DragPhase::Update | DragPhase::Preview
+    ));
     let Some(session) = previous else {
         return rejected(
             None,
@@ -162,6 +170,9 @@ fn update_session(previous: Option<&DragSession>, event: &DragEvent) -> DragTran
             ),
         );
     };
+    if let Some(rejection) = already_finished(session, event) {
+        return rejection;
+    }
     if session.target_id != event.target_id {
         return rejected(
             Some(session.clone()),
@@ -203,6 +214,9 @@ fn cancel_session(previous: Option<&DragSession>, event: &DragEvent) -> DragTran
             ),
         );
     };
+    if let Some(rejection) = already_finished(session, event) {
+        return rejection;
+    }
     let canceled_session = DragSession {
         status: DragSessionStatus::Canceled,
         ..session.clone()
@@ -230,6 +244,9 @@ fn commit_session_transition(previous: Option<&DragSession>, event: &DragEvent) 
             ),
         );
     };
+    if let Some(rejection) = already_finished(session, event) {
+        return rejection;
+    }
     if session.target_id != event.target_id {
         return rejected(
             Some(session.clone()),
@@ -250,6 +267,27 @@ fn commit_session_transition(previous: Option<&DragSession>, event: &DragEvent) 
         session: Some(committed_session),
         diagnostic: None,
     }
+}
+
+/// A canceled or committed session takes no further events: updating it used to revive it, and
+/// committing a canceled one flipped it to `Committed` (so `commit_drag_resize` emitted a dock
+/// intent for a drag the user had canceled). The caller begins a new drag with `Start`.
+fn already_finished(session: &DragSession, event: &DragEvent) -> Option<DragTransition> {
+    let (code, message) = match session.status {
+        DragSessionStatus::Active | DragSessionStatus::Previewing => return None,
+        DragSessionStatus::Canceled => (
+            DragDiagnosticCode::Canceled,
+            "drag session was already canceled",
+        ),
+        DragSessionStatus::Committed => (
+            DragDiagnosticCode::MissingStart,
+            "drag session was already committed",
+        ),
+    };
+    Some(rejected(
+        Some(session.clone()),
+        DragDiagnostic::new(code, Some(event.target_id.clone()), message),
+    ))
 }
 
 fn validate_commit_operation(operation: &DragDockOperation) -> Option<DragDiagnostic> {
