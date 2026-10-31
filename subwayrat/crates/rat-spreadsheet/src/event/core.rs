@@ -52,6 +52,10 @@ fn move_cursor(state: &mut crate::render::SpreadsheetState, action: super::types
     }
     if state.edit.editing {
         commit_edit(state);
+        if state.edit.editing {
+            // The commit was rejected and the edit reopened: stay in the cell.
+            return false;
+        }
     }
     crate::nav::clear_selection(&mut state.cursor);
     apply_cursor_move(state, action);
@@ -232,6 +236,10 @@ fn clear_selection(state: &mut crate::render::SpreadsheetState) -> bool {
 fn click_cell(state: &mut crate::render::SpreadsheetState, addr: crate::cell::CellAddr) -> bool {
     if state.edit.editing {
         commit_edit(state);
+        if state.edit.editing {
+            // The commit was rejected and the edit reopened: stay in the cell.
+            return false;
+        }
     }
     crate::nav::clear_selection(&mut state.cursor);
     state.cursor.position = addr;

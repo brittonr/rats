@@ -13,17 +13,19 @@ pub(super) fn set_text(state: &mut crate::render::SpreadsheetState, input: Strin
 }
 
 pub(super) fn set_target(state: &mut crate::render::SpreadsheetState, label: &str) -> bool {
-    if state.edit.editing {
-        super::core::commit_edit(state);
-        if state.edit.editing {
-            return false;
-        }
-    }
     let Some(addr) = parse_a1_label(label) else {
         return false;
     };
     if !addr_in_grid(state, addr) {
         return false;
+    }
+    // Only commit once the target is known to be reachable, so a bad label
+    // cannot close the edit as a side effect.
+    if state.edit.editing {
+        super::core::commit_edit(state);
+        if state.edit.editing {
+            return false;
+        }
     }
     crate::nav::clear_selection(&mut state.cursor);
     state.cursor.position = addr;

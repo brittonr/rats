@@ -140,3 +140,44 @@ fn validation_rejects_text_and_accepts_number() {
         crate::cell::CellValue::Number(42.0)
     );
 }
+
+#[test]
+fn rejected_commit_keeps_the_cursor_on_tab_and_click() {
+    let mut state = super::new_state();
+    let mut clip = super::new_clipboard();
+    state.set_column_validator(crate::ColumnIndex::ZERO, |input| {
+        if input.parse::<f64>().is_ok() || input.is_empty() {
+            Ok(())
+        } else {
+            Err("Must be numeric".to_string())
+        }
+    });
+    let first_cell = crate::cell::CellAddr::from_host(super::COL_A, super::ROW_ONE);
+    super::dispatch(&mut state, super::super::Action::EnterEdit(None), &mut clip);
+    super::type_text(&mut state, &mut clip, "abc");
+
+    // The invalid commit reopens the edit, so the cursor must stay in the cell.
+    assert!(!super::dispatch(
+        &mut state,
+        super::super::Action::Tab,
+        &mut clip
+    ));
+    assert!(!super::dispatch(
+        &mut state,
+        super::super::Action::ClickCell(crate::cell::CellAddr::from_host(
+            super::COL_C,
+            super::ROW_THREE,
+        )),
+        &mut clip,
+    ));
+
+    assert!(state.edit.editing);
+    assert_eq!(state.cursor.position, first_cell);
+    assert_eq!(
+        *state.grid.get(crate::cell::CellAddr::from_host(
+            super::COL_B,
+            super::ROW_ONE
+        )),
+        crate::cell::CellValue::Empty
+    );
+}

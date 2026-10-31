@@ -86,6 +86,25 @@ fn rejects_invalid_target_validator_parse_and_cancel() {
     reject_cancel(&mut state, &mut clip, active_addr);
 }
 
+#[test]
+fn invalid_target_leaves_the_open_edit_uncommitted() {
+    let mut state = super::new_state();
+    let mut clip = super::new_clipboard();
+    set_text(&mut state, &mut clip, FIRST_VALUE.to_string());
+
+    assert!(!super::dispatch(
+        &mut state,
+        super::super::Action::SetFormulaBarTarget(INVALID_TARGET.to_string()),
+        &mut clip,
+    ));
+
+    assert!(state.edit.editing);
+    assert_eq!(
+        *state.grid.get(active_addr()),
+        crate::cell::CellValue::Empty
+    );
+}
+
 fn reject_validator(
     state: &mut crate::render::SpreadsheetState,
     clip: &mut super::super::Clipboard,
