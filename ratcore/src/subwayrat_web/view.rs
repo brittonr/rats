@@ -287,7 +287,13 @@ pub fn evaluate_embedded_ratzilla_mount(
             "embedded Ratzilla host must have non-zero initial size",
         ));
     }
-    if active_mount_keys.iter().any(|key| key == &mount_key) {
+    // Redraw, resize and unmount act on a mount that is expected to exist; only
+    // a new mount of an already mounted host is a duplicate.
+    let acts_on_existing_mount = matches!(
+        descriptor.lifecycle.as_str(),
+        EMBED_LIFECYCLE_REDRAW | EMBED_LIFECYCLE_RESIZE | EMBED_LIFECYCLE_UNMOUNT
+    );
+    if !acts_on_existing_mount && active_mount_keys.iter().any(|key| key == &mount_key) {
         diagnostics.push(EmbeddedRatzillaDiagnostic::new(
             EmbeddedRatzillaDiagnosticCode::DuplicateMountKey,
             "host_id",
@@ -400,6 +406,42 @@ mod tests {
             plan.fixture_facts.expect("fixture facts").label,
             FIXTURE_CHROME_LABEL
         );
+    }
+
+    #[test]
+    fn operations_on_an_existing_mount_are_not_duplicate_mounts() {
+        let facts = vec![EmbeddedRatzillaFixtureFacts {
+            fixture_id: FIXTURE_CHROME_SHELL.to_string(),
+            label: FIXTURE_CHROME_LABEL.to_string(),
+            renderer_label: RENDERER_RATZILLA.to_string(),
+            support_status: SUPPORT_COMPLETE.to_string(),
+            evidence_text: EVIDENCE_WEB_RENDERER.to_string(),
+            launch_context: LAUNCH_TRUNK_SERVE.to_string(),
+        }];
+        let active = vec![embedded_mount_key(EMBED_HOST_ID)];
+        let descriptor = |lifecycle: &str| {
+            EmbeddedRatzillaMountDescriptor::new(
+                EMBED_HOST_ID,
+                FIXTURE_CHROME_SHELL,
+                EMBED_WIDTH,
+                EMBED_HEIGHT,
+            )
+            .with_lifecycle(lifecycle)
+        };
+
+        for lifecycle in [
+            EMBED_LIFECYCLE_REDRAW,
+            EMBED_LIFECYCLE_RESIZE,
+            EMBED_LIFECYCLE_UNMOUNT,
+        ] {
+            let plan = evaluate_embedded_ratzilla_mount(&descriptor(lifecycle), &facts, &active);
+            assert!(plan.is_accepted(), "{lifecycle}: {:?}", plan.diagnostics);
+        }
+        let second_mount =
+            evaluate_embedded_ratzilla_mount(&descriptor(EMBED_LIFECYCLE_MOUNT), &facts, &active);
+        assert!(second_mount.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == EmbeddedRatzillaDiagnosticCode::DuplicateMountKey
+        }));
     }
 
     #[test]
