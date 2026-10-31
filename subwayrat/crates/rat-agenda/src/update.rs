@@ -945,7 +945,14 @@ fn compare_items(left: &AgendaItem, right: &AgendaItem) -> Ordering {
             (None, Some(_)) => Ordering::Greater,
             (None, None) => Ordering::Equal,
         })
-        .then_with(|| left.priority.cmp(&right.priority))
+        .then_with(|| match (left.priority, right.priority) {
+            (Some(left), Some(right)) => left.cmp(&right),
+            // An item without a priority ranks below every prioritized one (`Option`
+            // would order `None` first).
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        })
         .then_with(|| left.id.cmp(&right.id))
 }
 

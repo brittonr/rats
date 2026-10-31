@@ -243,6 +243,26 @@ mod tests {
     }
 
     #[test]
+    fn unprioritized_items_sort_after_prioritized_ones() {
+        let today = date(2026, 3, 26);
+        let source = vec![
+            make_item("none", today, None, None),
+            make_item("low", today, None, Some(Priority::new_unchecked('C'))),
+            make_item("urgent", today, None, Some(Priority::new_unchecked('A'))),
+        ];
+        let mut state = AgendaState::new(today);
+        state.refresh(&source).unwrap();
+
+        let ids: Vec<_> = state
+            .items_for_date(today)
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect();
+
+        assert_eq!(ids, ["urgent", "low", "none"]);
+    }
+
+    #[test]
     fn visible_ranges_follow_model_policy() {
         let mut state = AgendaState::new(date(2026, 3, 26));
         let range = state.visible_range().unwrap();
