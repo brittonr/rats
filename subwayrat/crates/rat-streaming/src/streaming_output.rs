@@ -4,7 +4,7 @@
 //! auto-follow, and scroll state. Replaces the fixed 8-line tail window
 //! with a rich, interactive streaming output view.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 /// A line item in the display buffer.
 pub enum DisplayLine {
@@ -46,7 +46,7 @@ pub struct StreamingOutput {
     /// Head lines (first N lines of output).
     head: Vec<String>,
     /// Tail lines (last N lines of output — ring buffer).
-    tail: Vec<String>,
+    tail: VecDeque<String>,
     /// Total lines received (including those dropped by truncation).
     total_lines: usize,
     /// Total bytes received.
@@ -73,7 +73,7 @@ impl StreamingOutput {
     pub fn with_config(config: StreamingConfig) -> Self {
         Self {
             head: Vec::new(),
-            tail: Vec::new(),
+            tail: VecDeque::new(),
             total_lines: 0,
             total_bytes: 0,
             omitted: 0,
@@ -92,15 +92,18 @@ impl StreamingOutput {
         if self.head.len() < self.config.head_lines {
             // Still filling the head buffer.
             self.head.push(line.to_string());
+        } else if self.config.tail_lines == 0 {
+            // No tail is kept: every line past the head is omitted.
+            self.omitted += 1;
         } else {
             // Head is full. Accumulate into tail, which acts as a ring buffer
             // keeping the last `tail_lines` entries.
             if self.tail.len() >= self.config.tail_lines {
                 // Tail is full — drop the oldest tail entry.
-                self.tail.remove(0);
+                self.tail.pop_front();
                 self.omitted += 1;
             }
-            self.tail.push(line.to_string());
+            self.tail.push_back(line.to_string());
         }
 
         // Auto-follow: keep scroll at bottom.
@@ -498,6 +501,28 @@ mod tests {
         out.scroll_down(100, 3);
         // Should clamp and re-enable auto-follow.
         assert!(out.auto_follow());
+    }
+
+    #[test]
+    fn zero_tail_lines_count_every_overflow_line_as_omitted() {
+        let config = StreamingConfig {
+            max_lines: 10,
+            head_lines: 1,
+            tail_lines: 0,
+            visible_lines: 5,
+        };
+        let mut out = StreamingOutput::with_config(config);
+
+        for i in 0..4 {
+            out.push_line(&format!("line {}", i));
+        }
+
+        assert_eq!(out.total_lines(), 4);
+        assert_eq!(out.omitted(), 3);
+        // Head line plus the omission marker.
+        assert_eq!(out.display_line_count(), 2);
+        assert!(matches!(out.get_display_line(0), DisplayLine::Text(s) if s == "line 0"));
+        assert!(matches!(out.get_display_line(1), DisplayLine::Omitted(3)));
     }
 
     #[test]
