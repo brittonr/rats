@@ -10,6 +10,15 @@ pub use interactive::*;
 pub use material::*;
 pub use raster::*;
 
+/// Whether a cell with reveal `threshold` is shown at progress `p` (0.0..=1.0).
+///
+/// Seeded noise perturbs thresholds, so a plain `threshold <= p` would hide
+/// perturbed cells at full progress and show others before the reveal starts.
+/// Progress 0 shows nothing and full progress shows everything.
+fn is_revealed(p: f64, threshold: f64) -> bool {
+    p >= 1.0 || (p > 0.0 && threshold <= p)
+}
+
 /// The implementation batch owning one Vault port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum VaultPortBatch {

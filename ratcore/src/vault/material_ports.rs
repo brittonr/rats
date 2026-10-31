@@ -6,6 +6,7 @@
 //! renderer-owned.
 #![allow(missing_docs)]
 
+use super::super::is_revealed;
 use super::{MaterialCapabilities, MaterialEffect, MaterialError, MaterialParameters};
 
 const MAX_SAMPLES: usize = 65_536;
@@ -549,14 +550,16 @@ fn blur_reveal(
     if progress > 1_000 {
         return Err(MaterialError::InvalidParameter);
     }
+    // Reduced motion shows the finished reveal, and says so.
+    let progress = if c.reduced_motion { 1_000 } else { progress };
     let mut out = frame(MaterialEffect::BlurReveal, progress);
-    let p = f64::from(if c.reduced_motion { 1_000 } else { progress }) / 1_000.0;
+    let p = f64::from(progress) / 1_000.0;
     for y in (0..height).step_by(3) {
         for x in (0..width).step_by(3) {
             let diagonal = (f64::from(x) / f64::from(width) + f64::from(y) / f64::from(height))
                 * 0.5
                 + (unit(seed, u64::from(y) * u64::from(width) + u64::from(x)) - 0.5) * 0.08;
-            if diagonal <= p {
+            if is_revealed(p, diagonal) {
                 let edge = (1.0 - (p - diagonal).abs() * 5.0).clamp(0.0, 1.0);
                 add_sample(
                     &mut out,
@@ -944,5 +947,48 @@ mod tests {
                 "({x_per_mille}, {y_per_mille})"
             );
         }
+    }
+
+    #[test]
+    fn blur_reveal_shows_nothing_at_zero_and_every_cell_at_full_progress_for_any_seed() {
+        // Seeded noise perturbs each cell's threshold, so a plain `threshold <= progress` shows
+        // some cells before the reveal starts and hides others when it has finished.
+        let cells = 22 * 22; // a 64x64 field is sampled every third cell
+        let shown = |progress_per_mille: u16, seed: u64| {
+            let request = MaterialPortRequest::BlurReveal {
+                width: 64,
+                height: 64,
+                progress_per_mille,
+                seed,
+            };
+            project(&request, ctx(), params(), caps())
+                .unwrap()
+                .samples
+                .len()
+        };
+
+        for seed in 0..16 {
+            assert_eq!(shown(0, seed), 0, "at 0, seed {seed}");
+            assert_eq!(shown(1_000, seed), cells, "at 1000, seed {seed}");
+        }
+    }
+
+    #[test]
+    fn reduced_motion_reveal_reports_completion_like_the_other_effects() {
+        let request = MaterialPortRequest::BlurReveal {
+            width: 32,
+            height: 16,
+            progress_per_mille: 100,
+            seed: 7,
+        };
+        let reduced = MaterialPortContext {
+            reduced_motion: true,
+            ..ctx()
+        };
+
+        let frame = project(&request, reduced, params(), caps()).unwrap();
+
+        assert!(frame.complete);
+        assert_eq!(frame.progress_per_mille, 1_000);
     }
 }
