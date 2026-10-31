@@ -72,6 +72,22 @@ fn renderer_adapters_preserve_capability_truth_and_logical_parity() -> Result<()
 }
 
 #[test]
+fn renderer_adapters_normalize_a_literal_space_key() -> Result<(), String> {
+    for capabilities in [
+        RendererKeyCapabilities::subwayrat(),
+        RendererKeyCapabilities::meteorite(),
+        RendererKeyCapabilities::ratzilla(),
+    ] {
+        let stroke =
+            normalize_renderer_key_input(&RendererKeyInput::new(" ", Vec::new()), &capabilities)
+                .map_err(|issues| format!("space diagnostics: {issues:?}"))?;
+
+        assert_eq!(stroke.key(), &LogicalKey::Space);
+    }
+    Ok(())
+}
+
+#[test]
 fn composition_repeat_and_duplicate_modifiers_remain_renderer_owned() {
     let mut composing = RendererKeyInput::new("Dead", Vec::new());
     composing.composing = true;

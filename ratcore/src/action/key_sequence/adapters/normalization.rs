@@ -44,9 +44,13 @@ fn parse_modifier(value: &str) -> KeyModifier {
 }
 
 pub(super) fn parse_key(value: &str) -> LogicalKey {
+    // A lone space is the Space key itself; trimming would erase it.
+    if value == " " {
+        return LogicalKey::Space;
+    }
     let normalized = value.trim().to_ascii_lowercase();
     match normalized.as_str() {
-        " " | "space" | "spacebar" => LogicalKey::Space,
+        "space" | "spacebar" => LogicalKey::Space,
         "enter" | "return" => LogicalKey::Enter,
         "escape" | "esc" => LogicalKey::Escape,
         "tab" => LogicalKey::Tab,
