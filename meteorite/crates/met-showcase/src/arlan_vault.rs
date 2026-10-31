@@ -84,6 +84,10 @@ impl VaultGraphicsLifecycle {
     fn remount(&mut self) {
         if !self.mounted {
             self.context_generation = self.context_generation.saturating_add(1);
+            // A fresh mount builds a new canvas and GL context (the old handle, with its
+            // `webglcontextrestored` listener, was dropped by `cleanup`), so a loss recorded
+            // for the previous context must not carry over and keep the graphics stuck.
+            self.context_available = true;
         }
         self.mounted = true;
         self.visible = true;
@@ -504,6 +508,19 @@ mod tests {
         assert!(!lifecycle.mounted);
         lifecycle.remount();
         assert_eq!(lifecycle.context_generation, 3);
+    }
+
+    #[test]
+    fn remounting_after_a_lost_context_gets_a_fresh_working_context() {
+        let mut lifecycle = VaultGraphicsLifecycle::new();
+        lifecycle.context_lost();
+        lifecycle.cleanup();
+
+        // The remount creates a new canvas and context: the old one's loss must not carry over.
+        lifecycle.remount();
+
+        assert_eq!(lifecycle.state(), "normal");
+        assert_eq!(lifecycle.scheduling(), "active");
     }
 
     #[test]
