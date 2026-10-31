@@ -149,8 +149,9 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
 
     use_effect(use_reactive((&props.open,), {
         move |(open,)| {
-            if open && !binding.state().peek().is_open() {
-                let _ = binding.dispatch(CommandPaletteMessage::Open);
+            let model_open = binding.state().peek().is_open();
+            if let Some(message) = sync_open_message(open, model_open) {
+                let _ = binding.dispatch(message);
             }
         }
     }));
@@ -284,6 +285,18 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
 
 fn project_candidates(items: &[PaletteItem]) -> Vec<CommandPaletteCandidate> {
     items.iter().map(PaletteItem::candidate).collect()
+}
+
+/// Message that brings the shared model in line with the controlled `open` prop.
+fn sync_open_message(open: bool, model_open: bool) -> Option<CommandPaletteMessage> {
+    match (open, model_open) {
+        (true, false) => Some(CommandPaletteMessage::Open),
+        // The parent closed the palette itself, not through the model: close the model too,
+        // or it stays open and reopening would skip `Open`, which clears the query and the
+        // active row typed before.
+        (false, true) => Some(CommandPaletteMessage::Cancel),
+        (true, true) | (false, false) => None,
+    }
 }
 
 fn update_command_palette(
@@ -507,5 +520,49 @@ mod tests {
         let selected = update_command_palette(&queried, CommandPaletteMessage::Activate);
 
         assert_eq!(selected.output(), Some(&CommandPaletteOutput::Select(ActionId::new("action.settings"))));
+    }
+
+    /// Applies what the open effect would dispatch for the controlled `open` prop.
+    fn follow_open_prop(model: CommandPaletteModel, open: bool) -> CommandPaletteModel {
+        match sync_open_message(open, model.is_open()) {
+            Some(message) => update_command_palette(&model, message).into_next_model().expect("sync accepted"),
+            None => model,
+        }
+    }
+
+    #[test]
+    fn reopening_after_the_parent_closed_the_palette_starts_empty() {
+        let typed = update_command_palette(
+            &CommandPaletteModel::build(
+                project_candidates(&[
+                    PaletteItem::new("action.open", "Open file"),
+                    PaletteItem::new("action.settings", "Settings"),
+                ]),
+                CommandPaletteNavigationPolicy::Wrap,
+                true,
+            )
+            .model,
+            CommandPaletteMessage::ReplaceQuery("set".to_string()),
+        )
+        .into_next_model()
+        .expect("query accepted");
+        assert_eq!(typed.query(), "set");
+
+        // The parent closes the palette without going through the model, then opens it again.
+        let closed = follow_open_prop(typed, false);
+        assert!(!closed.is_open());
+        let reopened = follow_open_prop(closed, true);
+
+        assert!(reopened.is_open());
+        assert_eq!(reopened.query(), "");
+    }
+
+    #[test]
+    fn the_open_prop_leaves_a_model_that_already_agrees_untouched() {
+        let open =
+            CommandPaletteModel::build(project_candidates(&[]), CommandPaletteNavigationPolicy::Wrap, true).model;
+
+        assert_eq!(sync_open_message(true, open.is_open()), None);
+        assert_eq!(sync_open_message(false, false), None);
     }
 }
