@@ -47,39 +47,36 @@ pub fn Tree(props: TreeProps) -> Element {
     let initial_expanded = props.expanded.clone().unwrap_or_default();
     let mut state = use_signal(move || tree_state(&initial_items, &initial_expanded));
 
-    use_effect({
-        let items = props.items.clone();
-        let external_expanded = props.expanded.clone();
-        move || {
-            let item_facts: Vec<_> = items.iter().map(item_fact).collect();
-            let needs_catalog = {
-                let current = state.read();
-                current.catalog().nodes().iter().map(node_fact).ne(item_facts.iter().cloned())
-            };
-            if needs_catalog {
-                let generation = state.read().catalog().generation().saturating_add(1);
-                if let Ok(catalog) = tree_catalog(generation, &items) {
-                    let expanded = external_expanded
-                        .clone()
-                        .unwrap_or_else(|| state.read().expanded().iter().map(|id| id.as_str().to_string()).collect());
-                    let expanded =
-                        expanded.into_iter().map(TreeNodeId::new).filter(|id| catalog.has_children(id)).collect();
-                    let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceCatalog { catalog, expanded });
-                }
-            } else if let Some(expanded) = &external_expanded {
-                let catalog_generation = state.read().catalog().generation();
-                let expanded = expanded
-                    .iter()
-                    .map(TreeNodeId::from)
-                    .filter(|id| state.read().catalog().has_children(id))
-                    .collect();
-                let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceExpanded {
-                    expanded,
-                    catalog_generation,
-                });
+    // `items` and `expanded` are plain props: without `use_reactive` this effect reran only when
+    // `state` changed, so a parent replacing the items or the expanded set was not applied until
+    // the next user action. Reading `state` inside still re-enforces a controlled `expanded` after
+    // the user toggles a node.
+    use_effect(use_reactive((&props.items, &props.expanded), move |(items, external_expanded)| {
+        let item_facts: Vec<_> = items.iter().map(item_fact).collect();
+        let needs_catalog = {
+            let current = state.read();
+            current.catalog().nodes().iter().map(node_fact).ne(item_facts.iter().cloned())
+        };
+        if needs_catalog {
+            let generation = state.read().catalog().generation().saturating_add(1);
+            if let Ok(catalog) = tree_catalog(generation, &items) {
+                let expanded = external_expanded
+                    .clone()
+                    .unwrap_or_else(|| state.read().expanded().iter().map(|id| id.as_str().to_string()).collect());
+                let expanded =
+                    expanded.into_iter().map(TreeNodeId::new).filter(|id| catalog.has_children(id)).collect();
+                let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceCatalog { catalog, expanded });
             }
+        } else if let Some(expanded) = &external_expanded {
+            let catalog_generation = state.read().catalog().generation();
+            let expanded =
+                expanded.iter().map(TreeNodeId::from).filter(|id| state.read().catalog().has_children(id)).collect();
+            let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceExpanded {
+                expanded,
+                catalog_generation,
+            });
         }
-    });
+    }));
 
     let projection = project_tree(&state.read());
     let class = format!("met-tree {}", props.class);
@@ -283,5 +280,38 @@ mod adapter_tests {
         let invalid = vec![TreeItem::new("child", "Child").parent("missing")];
         let issues = tree_catalog(1, &invalid).unwrap_err();
         assert_eq!(issues[0].code, ratcore::headless_components::TreeDiagnosticCode::MissingParent);
+    }
+
+    thread_local! {
+        static ITEMS: std::cell::RefCell<Option<Signal<Vec<TreeItem>>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    fn items_harness() -> Element {
+        let items = use_signal(|| vec![TreeItem::new("a", "Alpha")]);
+        ITEMS.with(|slot| *slot.borrow_mut() = Some(items));
+        rsx! { Tree { items: items() } }
+    }
+
+    #[test]
+    fn changed_items_are_rendered_without_further_user_input() {
+        let mut dom = VirtualDom::new(items_harness);
+        dom.rebuild_in_place();
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            let _ = dom.render_immediate_to_vec();
+        }
+        let mut signal = ITEMS.with(|slot| slot.borrow().expect("harness rendered"));
+
+        dom.in_scope(ScopeId::APP, || {
+            signal.set(vec![TreeItem::new("a", "Alpha"), TreeItem::new("b", "Beta")]);
+        });
+        let mut edits = String::new();
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            edits.push_str(&format!("{:?}", dom.render_immediate_to_vec().edits));
+        }
+
+        assert!(edits.contains("Beta"), "the new item never reached the tree: {edits}");
     }
 }
