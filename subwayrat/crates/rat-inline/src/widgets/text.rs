@@ -35,27 +35,27 @@ impl InlineText {
 
 impl InlineWidget for InlineText {
     fn height(&self, width: u16) -> u16 {
-        if width == 0 || self.content.is_empty() {
-            return if self.content.is_empty() { 0 } else { 1 };
+        if self.content.is_empty() {
+            return 0;
         }
-        let width = usize::from(width);
-        let max_height = usize::from(u16::MAX);
-        let mut lines = 0usize;
-        for line in self.content.lines() {
-            let line_width = unicode_width::UnicodeWidthStr::width(line);
-            let additional = line_width.div_ceil(width).max(1);
-            if additional >= max_height - lines {
-                return u16::MAX;
-            }
-            lines += additional;
+        if width == 0 {
+            return 1;
         }
-        u16::try_from(lines.max(1)).expect("height is below u16::MAX")
+        // Ask the paragraph itself: it wraps at word boundaries, so counting
+        // `ceil(line width / width)` rows under-measured ("ab cd ef" at width 4 is three rows,
+        // not two) and the renderer, which allocates exactly this many rows, cut off the end.
+        let rows = self.paragraph().line_count(width);
+        u16::try_from(rows.max(1)).unwrap_or(u16::MAX)
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        let paragraph = Paragraph::new(Text::styled(self.content.as_str(), self.style))
-            .wrap(Wrap { trim: false });
-        paragraph.render(area, buf);
+        self.paragraph().render(area, buf);
+    }
+}
+
+impl InlineText {
+    fn paragraph(&self) -> Paragraph<'_> {
+        Paragraph::new(Text::styled(self.content.as_str(), self.style)).wrap(Wrap { trim: false })
     }
 }
 
@@ -71,8 +71,28 @@ mod tests {
 
     #[test]
     fn height_wrapping() {
-        let text = InlineText::new("hello world"); // 11 chars
-        assert_eq!(text.height(5), 3); // "hello" / " worl" / "d"
+        // The paragraph wraps at word boundaries: "hello" / "world".
+        let text = InlineText::new("hello world");
+        assert_eq!(text.height(5), 2);
+    }
+
+    #[test]
+    fn measured_height_covers_every_word_wrapped_row() {
+        // "ab" / "cd" / "ef": three rows. Counting characters (8 cells over 4 columns) gives
+        // two, which cut "ef" off.
+        let text = InlineText::new("ab cd ef");
+        assert_eq!(text.height(4), 3);
+
+        let area = Rect::new(0, 0, 4, text.height(4));
+        let mut buffer = Buffer::empty(area);
+        text.render(area, &mut buffer);
+        for (row, symbol) in ["a", "c", "e"].into_iter().enumerate() {
+            assert_eq!(
+                buffer[(0, u16::try_from(row).unwrap())].symbol(),
+                symbol,
+                "row {row}"
+            );
+        }
     }
 
     #[test]

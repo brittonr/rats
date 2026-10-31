@@ -8,6 +8,6 @@ description = "Native terminal adapter for inline ratatui scrollback rendering"
 [dependencies]
 ratcore = { workspace = true }
 rat-markdown = { path = "../rat-markdown" }
-ratatui = { workspace = true }
+ratatui = { workspace = true, features = ["unstable-rendered-line-info"] }
 crossterm = "0.29"
 unicode-width = { workspace = true }
