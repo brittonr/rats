@@ -99,6 +99,27 @@ fn test_truncation() {
 }
 
 #[test]
+fn truncation_cuts_on_character_boundaries() {
+    // Five accented letters are five cells; one cell of content plus the suffix.
+    assert_eq!(truncate_cell("ééééé", 4, "..."), "é...");
+}
+
+#[test]
+fn truncation_counts_wide_characters_as_two_cells() {
+    // "日本語" is six cells; two cells of content ("日") plus the suffix fit in five.
+    assert_eq!(truncate_cell("日本語", 5, "..."), "日...");
+}
+
+#[test]
+fn column_widths_are_measured_in_terminal_cells() {
+    let table = DataTable::new(vec!["Name".to_string()], vec![vec!["日本語".to_string()]]);
+
+    // Six cells (nine bytes), so nothing is truncated.
+    assert_eq!(table.column_widths, vec![6]);
+    assert!(!table.info().is_truncated);
+}
+
+#[test]
 fn test_clear() {
     let mut table = DataTable::new(vec!["Col1".to_string()], vec![vec!["Row1".to_string()]]);
 

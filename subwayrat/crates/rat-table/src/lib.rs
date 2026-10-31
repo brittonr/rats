@@ -1,6 +1,8 @@
 mod render;
 pub mod virtualization;
 
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
 #[cfg(test)]
 mod tests;
 
@@ -257,7 +259,7 @@ impl DataTable {
         let is_truncated = self.rows.iter().any(|row| {
             row.iter().enumerate().any(|(i, cell)| {
                 if let Some(&width) = self.column_widths.get(i) {
-                    usize_to_u16_saturating(cell.len()) > width
+                    display_width(cell) > width
                 } else {
                     false
                 }
@@ -299,6 +301,11 @@ fn usize_to_u16_saturating(count: usize) -> u16 {
     }
 }
 
+/// Terminal cells `text` occupies (not bytes or characters).
+fn display_width(text: &str) -> u16 {
+    usize_to_u16_saturating(UnicodeWidthStr::width(text))
+}
+
 /// Calculate optimal column widths based on content and constraints
 fn calculate_column_widths(
     columns: &[String],
@@ -307,13 +314,13 @@ fn calculate_column_widths(
 ) -> Vec<u16> {
     let mut widths: Vec<u16> = columns
         .iter()
-        .map(|col| usize_to_u16_saturating(col.len()).clamp(bounds.min, bounds.max))
+        .map(|col| display_width(col).clamp(bounds.min, bounds.max))
         .collect();
 
     for row in rows {
         for (col_idx, cell) in row.iter().enumerate() {
             if let Some(width) = widths.get_mut(col_idx) {
-                let cell_width = usize_to_u16_saturating(cell.len()).clamp(bounds.min, bounds.max);
+                let cell_width = display_width(cell).clamp(bounds.min, bounds.max);
                 *width = (*width).max(cell_width);
             }
         }
@@ -325,13 +332,30 @@ fn calculate_column_widths(
 /// Truncate cell content to fit within the specified width
 fn truncate_cell(content: &str, max_width: u16, suffix: &str) -> String {
     let max_width_cells = usize::from(max_width);
-    let suffix_width_cells = suffix.len();
-    if content.len() <= max_width_cells {
+    let suffix_width_cells = UnicodeWidthStr::width(suffix);
+    if UnicodeWidthStr::width(content) <= max_width_cells {
         content.to_string()
     } else if max_width_cells <= suffix_width_cells {
-        suffix.chars().take(max_width_cells).collect()
+        prefix_fitting(suffix, max_width_cells)
     } else {
-        let content_width = max_width_cells.saturating_sub(suffix_width_cells);
-        format!("{}{}", &content[..content_width], suffix)
+        let mut kept = prefix_fitting(content, max_width_cells.saturating_sub(suffix_width_cells));
+        kept.push_str(suffix);
+        kept
     }
+}
+
+/// The longest prefix of `text` that fits in `cells` terminal cells, cut on a
+/// character boundary.
+fn prefix_fitting(text: &str, cells: usize) -> String {
+    let mut used = 0usize;
+    let mut prefix = String::new();
+    for ch in text.chars() {
+        let width = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if used.saturating_add(width) > cells {
+            break;
+        }
+        used = used.saturating_add(width);
+        prefix.push(ch);
+    }
+    prefix
 }
