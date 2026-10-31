@@ -45,6 +45,104 @@ fn focused_layer_wins_and_application_falls_back_deterministically() -> Result<(
 }
 
 #[test]
+fn a_binding_holding_a_pending_prefix_is_reported_pending() -> Result<(), String> {
+    let prefix = sequence(vec![stroke('x', vec![KeyModifier::Control])?])?;
+    let full = sequence(vec![
+        stroke('x', vec![KeyModifier::Control])?,
+        stroke('s', vec![KeyModifier::Control])?,
+    ])?;
+    let catalog = accepted_catalog(
+        1,
+        vec![binding(
+            "binding.save.sequence",
+            ACTION_SAVE,
+            full,
+            LAYER_APP,
+        )],
+    )?;
+    let layers = active(&catalog, 1, &[LAYER_APP])?;
+
+    let described = describe_key_sequence(
+        &catalog,
+        &registry(),
+        &layers,
+        &prefix,
+        &RendererKeyCapabilities::subwayrat(),
+    );
+
+    assert!(matches!(
+        described.resolution.outcome,
+        BindingResolutionOutcome::Pending(_)
+    ));
+    assert!(
+        described
+            .resolution
+            .provenance
+            .considerations
+            .iter()
+            .any(|item| item.binding_id == "binding.save.sequence"
+                && item.decision == BindingDecision::Pending)
+    );
+    assert!(described.bindings.iter().any(|item| {
+        item.binding_id == "binding.save.sequence" && item.state == BindingInspectionState::Pending
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_disabled_bound_action_is_not_reported_as_a_modal_block() -> Result<(), String> {
+    let shortcut = sequence(vec![stroke('s', vec![KeyModifier::Control])?])?;
+    let catalog = accepted_catalog(
+        1,
+        vec![binding(
+            "binding.application.save",
+            ACTION_SAVE,
+            shortcut.clone(),
+            LAYER_APP,
+        )],
+    )?;
+    let layers = active(&catalog, 1, &[LAYER_APP])?;
+    let read_only = crate::nexus_core::build_registry(vec![
+        crate::nexus_core::ActionDescriptor::new(
+            ACTION_SAVE,
+            "Save",
+            crate::nexus_core::ActionSource::new("test"),
+        )
+        .with_enablement(crate::nexus_core::ActionEnablement::Disabled {
+            reason: "read only".to_string(),
+        }),
+    ])
+    .snapshot;
+
+    let described = describe_key_sequence(
+        &catalog,
+        &read_only,
+        &layers,
+        &shortcut,
+        &RendererKeyCapabilities::subwayrat(),
+    );
+
+    assert_eq!(
+        described.resolution.outcome,
+        BindingResolutionOutcome::Blocked("read only".to_string())
+    );
+    assert!(
+        described
+            .resolution
+            .provenance
+            .considerations
+            .iter()
+            .any(|item| item.binding_id == "binding.application.save"
+                && item.decision == BindingDecision::ActionDisabled)
+    );
+    assert!(described.bindings.iter().any(|item| {
+        item.binding_id == "binding.application.save"
+            && item.state == BindingInspectionState::ActionDisabled
+    }));
+    Ok(())
+}
+
+#[test]
 fn higher_prefix_controls_lower_exact_until_continuation() -> Result<(), String> {
     let prefix = sequence(vec![stroke('x', vec![KeyModifier::Control])?])?;
     let longer = sequence(vec![

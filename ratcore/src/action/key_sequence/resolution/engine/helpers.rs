@@ -35,6 +35,27 @@ pub(super) fn blocked_selection(precedence: i16, reason: String) -> Selection<'s
     }
 }
 
+/// The binding that would resolve names an action that is absent or disabled.
+///
+/// The outcome is blocked, but the blocked binding is the winner and its
+/// decision is `ActionDisabled`; no modal layer is involved.
+pub(super) fn action_unavailable_selection<'a>(
+    winner: Match<'a>,
+    precedence: i16,
+    reason: String,
+) -> Selection<'a> {
+    Selection {
+        winner: None,
+        winner_id: Some(winner.binding.id.clone()),
+        winner_decision: BindingDecision::ActionDisabled,
+        pending: Vec::new(),
+        precedence: Some(precedence),
+        ambiguous_ids: Vec::new(),
+        modal_blocked: false,
+        blocked_reason: Some(reason),
+    }
+}
+
 pub(super) fn empty_selection() -> Selection<'static> {
     Selection {
         winner: None,

@@ -131,6 +131,13 @@ impl<'a> ResolutionView<'a> {
         if selection.ambiguous_ids.contains(&candidate.binding.id) {
             return BindingDecision::Ambiguous;
         }
+        if selection
+            .pending
+            .iter()
+            .any(|pending| pending.binding.id == candidate.binding.id)
+        {
+            return BindingDecision::Pending;
+        }
         if selection.winner_id.as_ref() == Some(&candidate.binding.id) {
             return selection.winner_decision;
         }
@@ -249,13 +256,17 @@ fn select_matches<'a>(
     }
     if let Some(winner) = exact.first().copied() {
         let Some(action) = registry.action(&winner.binding.action_id) else {
-            return helpers::blocked_selection(precedence, "bound action is absent".to_string());
+            return helpers::action_unavailable_selection(
+                winner,
+                precedence,
+                "bound action is absent".to_string(),
+            );
         };
         if !registry.is_active(action) {
             let reason = registry
                 .inactive_reason(action)
                 .unwrap_or_else(|| "bound action is disabled".to_string());
-            return helpers::blocked_selection(precedence, reason);
+            return helpers::action_unavailable_selection(winner, precedence, reason);
         }
         return Selection {
             winner: Some(winner),
