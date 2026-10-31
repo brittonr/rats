@@ -21,10 +21,18 @@ impl DependencyGraph {
         }
     }
 
-    pub fn update_deps(&mut self, cell: crate::cell::CellAddr, expr: &super::ast::Expr) {
+    /// Forget every cell `cell` was recorded as reading.
+    ///
+    /// Call this when `cell` stops holding a formula, so it neither triggers
+    /// recalculation nor shows up as part of a cycle through stale links.
+    pub fn clear_deps(&mut self, cell: crate::cell::CellAddr) {
         for deps in self.dependents.values_mut() {
             deps.retain(|&dep| dep != cell);
         }
+    }
+
+    pub fn update_deps(&mut self, cell: crate::cell::CellAddr, expr: &super::ast::Expr) {
+        self.clear_deps(cell);
 
         if let Ok(dependencies) = extract_dependencies(expr) {
             for dep in dependencies {

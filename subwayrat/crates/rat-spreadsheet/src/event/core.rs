@@ -139,6 +139,10 @@ pub(super) fn commit_edit(state: &mut crate::render::SpreadsheetState) {
     };
     let prev = state.grid.get(addr).clone();
     state.last_undo = Some((addr, prev));
+    if !matches!(value, crate::cell::CellValue::Formula { .. }) {
+        // A plain value reads nothing: drop the links of the formula it replaces.
+        state.dep_graph.clear_deps(addr);
+    }
     state.grid.set(addr, value);
     super::graph::recalc_dependents(state, addr);
 }
@@ -209,6 +213,7 @@ fn undo_last_edit(state: &mut crate::render::SpreadsheetState) -> bool {
         .flatten()
     {
         state.grid.set(addr, prev_value);
+        super::graph::relink_cell(state, addr);
         super::graph::recalc_dependents(state, addr);
     }
     true
@@ -240,6 +245,7 @@ fn delete_content(state: &mut crate::render::SpreadsheetState) -> bool {
         let prev = state.grid.get(addr).clone();
         state.last_undo = Some((addr, prev));
         state.grid.set(addr, crate::cell::CellValue::Empty);
+        state.dep_graph.clear_deps(addr);
         super::graph::recalc_dependents(state, addr);
     }
     true

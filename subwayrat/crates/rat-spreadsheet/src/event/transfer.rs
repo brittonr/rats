@@ -115,14 +115,18 @@ fn update_pasted_formula(
     value: &crate::cell::CellValue,
 ) {
     let crate::cell::CellValue::Formula { expr, .. } = value else {
+        state.dep_graph.clear_deps(target);
         return;
     };
-    if let Ok(parsed) = crate::formula::parse(expr) {
-        state.dep_graph.update_deps(target, &parsed);
-        state.grid.set(
-            target,
-            super::graph::cached_formula_value(expr.clone(), &parsed, state),
-        );
+    match crate::formula::parse(expr) {
+        Ok(parsed) => {
+            state.dep_graph.update_deps(target, &parsed);
+            state.grid.set(
+                target,
+                super::graph::cached_formula_value(expr.clone(), &parsed, state),
+            );
+        }
+        Err(_) => state.dep_graph.clear_deps(target),
     }
 }
 

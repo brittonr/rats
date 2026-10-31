@@ -54,3 +54,25 @@ pub(super) fn cached_formula_value(
         cached: Box::new(cached),
     }
 }
+
+/// Point the dependency links of `addr` at the content it holds now.
+///
+/// A restored formula (undo) is linked again and its cached result refreshed
+/// against the current grid; any other content drops the cell's links.
+pub(super) fn relink_cell(
+    state: &mut crate::render::SpreadsheetState,
+    addr: crate::cell::CellAddr,
+) {
+    let crate::cell::CellValue::Formula { expr, .. } = state.grid.get(addr).clone() else {
+        state.dep_graph.clear_deps(addr);
+        return;
+    };
+    match crate::formula::parse(&expr) {
+        Ok(parsed) => {
+            state.dep_graph.update_deps(addr, &parsed);
+            let value = cached_formula_value(expr, &parsed, state);
+            state.grid.set(addr, value);
+        }
+        Err(_) => state.dep_graph.clear_deps(addr),
+    }
+}
