@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use crate::keymap::TreeAction;
 use crate::model::{NodeId, TreeData, VisibleRow};
 use ratcore::headless_components::{
-    TreeCatalog, TreeIntent, TreeInteractionState, TreeMessage, TreeNode, TreeNodeId, TreePolicy,
-    project_tree, reduce_tree,
+    TREE_MAX_DEPTH, TREE_MAX_NODES, TREE_MAX_TEXT_BYTES, TreeCatalog, TreeIntent,
+    TreeInteractionState, TreeMessage, TreeNode, TreeNodeId, TreePolicy, project_tree, reduce_tree,
 };
 
 // r[impl tree_interaction.adapters]
@@ -274,30 +274,50 @@ fn node_id(id: &TreeNodeId) -> Option<NodeId> {
     id.as_str().parse::<u32>().ok().map(NodeId::new)
 }
 
-/// Most nodes ratcore's `TreeCatalog` accepts. Larger `TreeData` is cut off here, in depth-first
-/// order: every kept node's parent precedes it, so the catalog stays valid.
-const MAX_CATALOG_NODES: usize = 1_024;
+/// What the shared catalog (which rejects empty labels) holds for an empty label.
+const EMPTY_LABEL: &str = " ";
 
+/// A label the shared catalog accepts: non-empty and at most `TREE_MAX_TEXT_BYTES` bytes, cut at
+/// a character boundary. Rows are painted from `TreeData`, so this copy is never displayed.
+fn catalog_label(label: &str) -> String {
+    if label.is_empty() {
+        return EMPTY_LABEL.to_string();
+    }
+    let mut end = label.len().min(TREE_MAX_TEXT_BYTES);
+    while !label.is_char_boundary(end) {
+        end -= 1;
+    }
+    label[..end].to_string()
+}
+
+/// Walks `data` depth-first into the shared catalog.
+///
+/// The catalog bounds its size and nesting, so larger or deeper `TreeData` is cut off here:
+/// every kept node's parent precedes it, so what remains is still a valid catalog. Data that is
+/// not a tree (a node reachable twice) is a caller bug and panics.
 fn tree_catalog(data: &dyn TreeData, generation: u64) -> TreeCatalog {
     let mut nodes = Vec::new();
     let mut stack: Vec<_> = (0..data.root_count())
         .rev()
-        .map(|index| (data.root(index), None))
+        .map(|index| (data.root(index), None, 0))
         .collect();
-    while let Some((id, parent)) = stack.pop() {
+    while let Some((id, parent, ancestors)) = stack.pop() {
         nodes.push(TreeNode {
             id: shared_id(id),
             parent,
-            label: data.node_label(id).to_string(),
+            label: catalog_label(data.node_label(id)),
             is_disabled: false,
         });
-        if nodes.len() >= MAX_CATALOG_NODES {
+        if nodes.len() >= TREE_MAX_NODES {
             break;
+        }
+        if ancestors >= TREE_MAX_DEPTH {
+            continue;
         }
         stack.extend(
             (0..data.child_count(id))
                 .rev()
-                .map(|index| (data.child(id, index), Some(shared_id(id)))),
+                .map(|index| (data.child(id, index), Some(shared_id(id)), ancestors + 1)),
         );
     }
     TreeCatalog::new(generation, nodes).expect("TreeData must describe a valid bounded tree")
@@ -357,6 +377,33 @@ mod tests {
 
         // The shared catalog holds 1_024 nodes: the root and the first 1_023 children.
         assert_eq!(state.visible_rows.len(), 1_024);
+    }
+
+    #[test]
+    fn labels_the_shared_catalog_rejects_do_not_panic_the_state() {
+        let tree = SimpleTree::new(vec![
+            (node(0), None, String::new()),
+            (node(1), Some(node(0)), "x".repeat(400)),
+            (node(2), Some(node(0)), "é".repeat(200)),
+        ]);
+
+        let mut state = TreeState::new(&tree);
+        state.expand(&tree);
+
+        assert_eq!(state.visible_rows.len(), 3);
+    }
+
+    #[test]
+    fn nesting_deeper_than_the_catalog_bound_is_truncated_instead_of_panicking() {
+        let chain = (0..100).map(|id| (node(id), id.checked_sub(1).map(node), format!("n{id}")));
+        let tree = SimpleTree::new(chain.collect());
+
+        let mut state = TreeState::new(&tree);
+        state.expanded = (0..100).map(node).collect();
+        state.recompute(&tree);
+
+        // The root has no ancestors and the catalog accepts nodes with up to 64 of them.
+        assert_eq!(state.visible_rows.len(), 65);
     }
 
     #[test]

@@ -12,6 +12,13 @@ const MAX_TREE_NODES: usize = 1_024;
 const MAX_TREE_DEPTH: usize = 64;
 const MAX_TREE_TEXT_BYTES: usize = 256;
 
+/// Most nodes one tree catalog accepts.
+pub const TREE_MAX_NODES: usize = MAX_TREE_NODES;
+/// Deepest nesting, counted in ancestors of a node, one tree catalog accepts.
+pub const TREE_MAX_DEPTH: usize = MAX_TREE_DEPTH;
+/// Longest node id or label, in bytes, one tree catalog accepts.
+pub const TREE_MAX_TEXT_BYTES: usize = MAX_TREE_TEXT_BYTES;
+
 semantic_string_id! {
     /// Stable identity of one semantic tree node.
     pub struct TreeNodeId;
