@@ -1,28 +1,34 @@
 //! Action-specific compatibility adapter for the production command palette.
 
-/// Runs the accepted command-palette transition through the shared prompt reducer.
+/// Applies one command-palette message with the production reducer.
 ///
-/// The existing command model remains the source-compatible projection during the
-/// staged migration. The shared reducer decides equivalent prompt behavior first;
-/// focused parity tests reject any accepted/output divergence.
+/// The existing command model is the authoritative, source-compatible
+/// projection during the staged migration, so its transition is returned
+/// as is. The shared prompt reducer is held to the behaviour it shares with
+/// the palette by the parity tests below; it is not run (or asserted on) in
+/// application code, because the two reducers intentionally differ for
+/// control characters in a query, movement over disabled rows and matching on
+/// the action id, and a debug assertion there crashed development builds on
+/// ordinary input.
 #[must_use]
 pub fn reduce_command_palette_through_prompt(
     model: &crate::command_palette::CommandPaletteModel,
     message: crate::command_palette::CommandPaletteMessage,
 ) -> crate::command_palette::CommandPaletteTransition {
-    let prompt = prompt_from_palette(model);
-    let prompt_transition = prompt.and_then(|session| apply_palette_message(&session, &message));
-    let legacy = crate::command_palette::reduce_command_palette(model, message);
-    if let Some(prompt_transition) = prompt_transition {
-        debug_assert_eq!(prompt_transition.accepted, legacy.accepted);
-        debug_assert!(outputs_agree(
-            prompt_transition.output.as_ref(),
-            legacy.output.as_ref()
-        ));
-    }
-    legacy
+    crate::command_palette::reduce_command_palette(model, message)
 }
 
+/// Runs the shared prompt reducer on the same palette message, for parity tests.
+#[cfg(test)]
+fn prompt_transition_for(
+    model: &crate::command_palette::CommandPaletteModel,
+    message: &crate::command_palette::CommandPaletteMessage,
+) -> Option<super::state::PromptTransition> {
+    let session = prompt_from_palette(model)?;
+    apply_palette_message(&session, message)
+}
+
+#[cfg(test)]
 fn prompt_from_palette(
     model: &crate::command_palette::CommandPaletteModel,
 ) -> Option<super::state::PromptSession> {
@@ -82,6 +88,7 @@ fn prompt_from_palette(
     Some(prompt)
 }
 
+#[cfg(test)]
 fn snapshot(
     candidates: &[crate::command_palette::CommandPaletteCandidate],
     generation: super::model::PromptGeneration,
@@ -122,6 +129,7 @@ fn snapshot(
     })
 }
 
+#[cfg(test)]
 fn apply_palette_message(
     session: &super::state::PromptSession,
     message: &crate::command_palette::CommandPaletteMessage,
@@ -196,6 +204,7 @@ fn apply_palette_message(
     }
 }
 
+#[cfg(test)]
 fn submit(session: &super::state::PromptSession) -> super::state::PromptTransition {
     super::reducer::reduce_prompt(
         session,
@@ -206,6 +215,7 @@ fn submit(session: &super::state::PromptSession) -> super::state::PromptTransiti
     )
 }
 
+#[cfg(test)]
 fn outputs_agree(
     prompt: Option<&super::state::PromptOutput>,
     palette: Option<&crate::command_palette::CommandPaletteOutput>,
@@ -221,5 +231,104 @@ fn outputs_agree(
             Some(crate::command_palette::CommandPaletteOutput::Select(action)),
         ) => id.as_str() == action.as_str(),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command_palette::{
+        CommandPaletteCandidate, CommandPaletteDirection, CommandPaletteMessage,
+        CommandPaletteModel, CommandPaletteNavigationPolicy, reduce_command_palette,
+    };
+
+    fn model(candidates: Vec<CommandPaletteCandidate>) -> CommandPaletteModel {
+        CommandPaletteModel::build(candidates, CommandPaletteNavigationPolicy::Wrap, true).model
+    }
+
+    fn after(model: &CommandPaletteModel, message: CommandPaletteMessage) -> CommandPaletteModel {
+        reduce_command_palette(model, message).model
+    }
+
+    #[test]
+    fn production_reducer_result_is_returned_for_input_the_prompt_reducer_treats_differently() {
+        // A control character is rejected by the palette but not by the prompt.
+        let files = model(vec![CommandPaletteCandidate::enabled(
+            "action.open",
+            "Open file",
+        )]);
+        let message = CommandPaletteMessage::ReplaceQuery("open\tfile".into());
+        let expected = reduce_command_palette(&files, message.clone());
+        assert_eq!(
+            reduce_command_palette_through_prompt(&files, message),
+            expected
+        );
+
+        // The palette moves over a disabled row; the prompt finds nothing eligible.
+        let disabled = after(
+            &model(vec![CommandPaletteCandidate::disabled(
+                "action.build",
+                "Build project",
+                "busy",
+            )]),
+            CommandPaletteMessage::ReplaceQuery("build".into()),
+        );
+        let message = CommandPaletteMessage::Move(CommandPaletteDirection::Next);
+        let expected = reduce_command_palette(&disabled, message.clone());
+        assert_eq!(
+            reduce_command_palette_through_prompt(&disabled, message),
+            expected
+        );
+
+        // The palette also matches on the action id; the prompt only on the label.
+        let by_id = after(
+            &model(vec![CommandPaletteCandidate::enabled(
+                "workspace.save",
+                "Save",
+            )]),
+            CommandPaletteMessage::ReplaceQuery("work".into()),
+        );
+        let expected = reduce_command_palette(&by_id, CommandPaletteMessage::Activate);
+        assert_eq!(
+            reduce_command_palette_through_prompt(&by_id, CommandPaletteMessage::Activate),
+            expected
+        );
+    }
+
+    #[test]
+    fn shared_prompt_reducer_agrees_with_the_palette_on_enabled_label_matches() {
+        let base = model(vec![
+            CommandPaletteCandidate::enabled("action.open", "Open file"),
+            CommandPaletteCandidate::enabled("action.save", "Save file"),
+        ]);
+        let queried = after(&base, CommandPaletteMessage::ReplaceQuery("file".into()));
+        let cases = [
+            (&base, CommandPaletteMessage::Open),
+            (&base, CommandPaletteMessage::ReplaceQuery("open".into())),
+            (
+                &queried,
+                CommandPaletteMessage::Move(CommandPaletteDirection::Next),
+            ),
+            (
+                &queried,
+                CommandPaletteMessage::Move(CommandPaletteDirection::Previous),
+            ),
+            (&queried, CommandPaletteMessage::Activate),
+            (
+                &queried,
+                CommandPaletteMessage::ActivateAction("action.save".into()),
+            ),
+            (&queried, CommandPaletteMessage::Cancel),
+        ];
+
+        for (model, message) in cases {
+            let prompt = prompt_transition_for(model, &message).expect("prompt projection");
+            let palette = reduce_command_palette(model, message.clone());
+            assert_eq!(prompt.accepted, palette.accepted, "{message:?}");
+            assert!(
+                outputs_agree(prompt.output.as_ref(), palette.output.as_ref()),
+                "{message:?}"
+            );
+        }
     }
 }

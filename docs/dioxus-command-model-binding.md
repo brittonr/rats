@@ -45,7 +45,7 @@ The baseline fixture `command-palette.selection.baseline` still produces state B
 
 - Ratcore owns `CommandPaletteModel`, candidate validation, typed messages, movement policy, fuzzy matching, active repair, outputs, and diagnostics.
 - `met-hooks` owns only signal storage and synchronous accepted/preserved dispatch.
-- `met-command-palette` owns controlled props, RSX, DOM key and pointer conversion, focus, icon/shortcut rendering, and callback execution. Its production update edge now enters `reduce_command_palette_through_prompt`, which runs the shared prompt reducer and verifies compatibility before projecting through the accepted command-model shape; see `docs/prompt-completion-sessions.md`.
+- `met-command-palette` owns controlled props, RSX, DOM key and pointer conversion, focus, icon/shortcut rendering, and callback execution. Its production update edge enters `reduce_command_palette_through_prompt`, which returns the accepted command-model transition; Ratcore's tests keep the shared prompt reducer in parity with it where they overlap; see `docs/prompt-completion-sessions.md`.
 - `CommandPaletteReplayTarget` owns replay focus/bounds checks and snapshot formatting, but delegates query, movement, activation, disabled handling, cancellation, and repair to `reduce_command_palette`.
 
 Direct-model/replay parity tests run equivalent query and activation messages and compare query, active `ActionId`, and selected `ActionId`. Dioxus adapter tests prove key conversion and accepted/preserved mapping; hook `VirtualDom` tests prove synchronous commit/rerender and no write on rejection.

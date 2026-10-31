@@ -33,7 +33,7 @@ Secret entry is not introduced. Applications must classify namespaces, prevent u
 
 ### Meteorite action prompt
 
-`reduce_command_palette_through_prompt` is the source-compatible production adapter used by `met-command-palette`. It translates the accepted action catalog into a generation-bound prompt snapshot, runs query/movement/activation/cancellation through the shared reducer, and verifies parity before applying the existing command-model projection. `ActionId`, contextual disabled reasons, controlled `on_select`/`on_close`, fuzzy matching and wrap policy remain unchanged. The generic prompt is not an action registry or contextual resolver.
+`reduce_command_palette_through_prompt` is the source-compatible production adapter used by `met-command-palette`. It returns the accepted command-model transition, which stays authoritative during the staged migration. Ratcore's tests project the same action catalog into a generation-bound prompt snapshot and hold the shared reducer to the same accepted/output verdicts for query, movement, activation and cancellation over enabled, label-matched candidates. The two reducers intentionally differ for control characters in a query, movement over disabled rows and matching on the action id, so parity is checked in tests rather than asserted at run time (a run-time assertion crashed development builds on ordinary input). `ActionId`, contextual disabled reasons, controlled `on_select`/`on_close`, fuzzy matching and wrap policy remain unchanged. The generic prompt is not an action registry or contextual resolver.
 
 ### Subwayrat fuzzy prompt
 
