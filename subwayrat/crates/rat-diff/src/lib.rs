@@ -175,10 +175,12 @@ impl DiffView {
             let (Some(first), Some(last)) = (group.first(), group.last()) else {
                 continue;
             };
-            let old_start = first.old_range().start + 1;
             let old_len = last.old_range().end - first.old_range().start;
-            let new_start = first.new_range().start + 1;
             let new_len = last.new_range().end - first.new_range().start;
+            // A non-empty range starts at its first (1-based) line; an empty one
+            // starts at the line before it, so the start is 0 for an empty file.
+            let old_start = first.old_range().start + usize::from(old_len > 0);
+            let new_start = first.new_range().start + usize::from(new_len > 0);
             lines.push(DiffLine {
                 kind: DiffLineKind::HunkHeader,
                 text: format!("@@ -{old_start},{old_len} +{new_start},{new_len} @@"),
@@ -198,7 +200,7 @@ impl DiffView {
                         }
                     };
                     let value = change.as_str().unwrap_or("");
-                    let text = format!("{prefix}{}", value.trim_end_matches('\n'));
+                    let text = format!("{prefix}{}", value.trim_end_matches(['\n', '\r']));
                     lines.push(DiffLine { kind, text });
                 }
             }
@@ -394,6 +396,34 @@ mod tests {
         let view = DiffView::from_contents("empty", "", "").unwrap();
         assert!(view.empty);
         assert_eq!(view.kind, DiffViewKind::Unchanged);
+    }
+
+    fn hunk_header(view: &DiffView) -> &str {
+        view.lines
+            .iter()
+            .find(|line| line.kind == DiffLineKind::HunkHeader)
+            .map(|line| line.text.as_str())
+            .expect("a hunk header")
+    }
+
+    #[test]
+    fn hunk_header_uses_the_preceding_line_for_an_empty_range() {
+        // Unified diff: an empty range starts at the line before it (0 when the
+        // file is empty), a non-empty one at its first line.
+        let added = DiffView::from_contents("f", "", "x\n").unwrap();
+        let removed = DiffView::from_contents("f", "x\n", "").unwrap();
+
+        assert_eq!(hunk_header(&added), "@@ -0,0 +1,1 @@");
+        assert_eq!(hunk_header(&removed), "@@ -1,1 +0,0 @@");
+    }
+
+    #[test]
+    fn crlf_line_endings_are_not_part_of_the_line_text() {
+        let view = DiffView::from_contents("f", "a\r\nb\r\n", "a\r\nc\r\n").unwrap();
+
+        let texts: Vec<&str> = view.lines.iter().map(|line| line.text.as_str()).collect();
+        assert!(texts.contains(&"-b"), "{texts:?}");
+        assert!(texts.contains(&"+c"), "{texts:?}");
     }
 
     #[test]
