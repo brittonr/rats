@@ -181,3 +181,23 @@ fn ancestors_last_tracking() {
     assert_eq!(rows[3].ancestors_last, vec![true, false]);
     assert_eq!(rows[4].ancestors_last, vec![true]);
 }
+
+#[test]
+fn a_cyclic_tree_walk_terminates_and_lists_the_repeated_node_without_expanding_it() {
+    // The repeated id 1 makes node 1 its own descendant: 1 -> 2 -> 1 -> 2 -> ...
+    let tree = SimpleTree::new(vec![
+        (node(1), None, "a".into()),
+        (node(2), Some(node(1)), "b".into()),
+        (node(1), Some(node(2)), "a again".into()),
+    ]);
+    let expanded = std::collections::BTreeSet::from([node(1), node(2)]);
+
+    let rows = compute_visible_rows(&tree, &expanded);
+
+    let ids: Vec<_> = rows.iter().map(|row| row.node_id).collect();
+    assert_eq!(ids, [node(1), node(2), node(1)]);
+    assert!(
+        !rows[2].is_expanded,
+        "an ancestor is not expanded a second time"
+    );
+}

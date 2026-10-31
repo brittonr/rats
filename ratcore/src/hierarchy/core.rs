@@ -139,6 +139,9 @@ struct VisibleRowWalker<'a> {
     data: &'a dyn TreeData,
     expanded: &'a std::collections::BTreeSet<NodeId>,
     rows: Vec<VisibleRow>,
+    /// Nodes on the path from a root to the node being walked: a node reached again while
+    /// on this path is its own ancestor (a cycle in the supplied data).
+    on_path: std::collections::BTreeSet<NodeId>,
 }
 
 impl<'a> VisibleRowWalker<'a> {
@@ -147,6 +150,7 @@ impl<'a> VisibleRowWalker<'a> {
             data,
             expanded,
             rows: Vec::new(),
+            on_path: std::collections::BTreeSet::new(),
         }
     }
 
@@ -157,7 +161,11 @@ impl<'a> VisibleRowWalker<'a> {
     fn walk_node(&mut self, node: NodeId, position: WalkPosition, ancestors_last: &[bool]) {
         let child_count = self.data.child_count(node);
         let has_children = child_count > 0;
-        let is_expanded = has_children && self.expanded.contains(&node);
+        // A node that is its own ancestor is listed where it is reached but not expanded again,
+        // or a cyclic `TreeData` (duplicate ids, a link back to an ancestor) would recurse
+        // until the stack overflows.
+        let is_cycle = self.on_path.contains(&node);
+        let is_expanded = has_children && !is_cycle && self.expanded.contains(&node);
 
         self.rows.push(VisibleRow {
             node_id: node,
@@ -173,6 +181,7 @@ impl<'a> VisibleRowWalker<'a> {
         if is_expanded {
             let mut child_ancestors = ancestors_last.to_vec();
             child_ancestors.push(position.is_last_sibling);
+            self.on_path.insert(node);
             for child_index in 0..child_count {
                 let child = self.data.child(node, child_index);
                 self.walk_node(
@@ -186,6 +195,7 @@ impl<'a> VisibleRowWalker<'a> {
                     &child_ancestors,
                 );
             }
+            self.on_path.remove(&node);
         }
     }
 }
