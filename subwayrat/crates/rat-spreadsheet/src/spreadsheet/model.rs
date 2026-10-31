@@ -84,17 +84,14 @@ impl Grid {
     }
 
     pub fn set(&mut self, addr: CellAddr, value: CellValue) {
-        // Grow rows if needed
-        while addr.row().host() >= self.cells.len() {
-            self.cells.push(Vec::new());
-        }
+        // Calculate current column count before adding rows.
+        let current_cols = self.cells.iter().map(Vec::len).max().unwrap_or(0);
 
-        // Calculate current column count
-        let current_cols = if self.cells.is_empty() {
-            0
-        } else {
-            self.cells.iter().map(|row| row.len()).max().unwrap_or(0)
-        };
+        // Grow rows if needed. New rows start as wide as the grid, so a column
+        // inside the current width is still in range below.
+        while addr.row().host() >= self.cells.len() {
+            self.cells.push(vec![CellValue::Empty; current_cols]);
+        }
 
         // Grow columns if needed
         if addr.column().host() >= current_cols {
@@ -232,6 +229,22 @@ mod tests {
         assert_eq!(grid.row_count().host(), 4);
         assert_eq!(grid.col_count().host(), 6);
         assert_eq!(grid.get(addr), &CellValue::Text("test".to_string()));
+    }
+
+    #[test]
+    fn test_grid_growth_by_rows_within_current_width() {
+        let mut grid = Grid::new(
+            crate::ColumnCount::from_host(3),
+            crate::RowCount::from_host(2),
+        );
+
+        // The column is inside the current width, so only rows are added.
+        let addr = CellAddr::from_host(0, 5);
+        grid.set(addr, CellValue::Number(1.0));
+
+        assert_eq!(grid.row_count().host(), 6);
+        assert_eq!(grid.col_count().host(), 3);
+        assert_eq!(grid.get(addr), &CellValue::Number(1.0));
     }
 
     #[test]
