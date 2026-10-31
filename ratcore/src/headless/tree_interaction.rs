@@ -951,19 +951,20 @@ fn tree_semantics(
         SemanticRole::Tree,
         "Tree",
     )];
-    nodes.extend(rows.iter().map(|row| {
+    nodes.extend(rows.iter().enumerate().map(|(index, row)| {
         let mut node = SemanticNode::new(
             &row.semantic_id,
             "surface.headless-tree",
             SemanticRole::TreeItem,
             &row.label,
         )
+        // Every row is a child of the tree root, so the order key must be unique across the
+        // whole list and follow what is on screen. `depth * 1024 + position` repeated for
+        // first children of different parents and sorted level by level; the row index is
+        // both (level, position and set size are carried by `collection`).
         .child_of(
             root_id,
-            u64::try_from(row.depth)
-                .unwrap_or(u64::MAX)
-                .saturating_mul(1_024)
-                .saturating_add(row.position),
+            u64::try_from(index).unwrap_or(u64::MAX).saturating_add(1),
         );
         node.state.selected = Some(row.is_active);
         if row.has_children {
@@ -1266,6 +1267,47 @@ mod tests {
             crate::attention_core::validate_semantic_snapshot(&projection.semantics, None)
                 .is_valid()
         );
+    }
+
+    #[test]
+    fn semantics_of_sibling_branches_are_valid_and_follow_the_visible_order() {
+        // Two branches at the same depth, both expanded: "a1" and "b1" are each the first
+        // child of their parent, so a position-based order key would repeat.
+        let catalog = TreeCatalog::new(
+            1,
+            vec![
+                node("a", None, false),
+                node("a1", Some("a"), false),
+                node("b", None, false),
+                node("b1", Some("b"), false),
+            ],
+        )
+        .unwrap();
+        let expanded = BTreeSet::from(["a".into(), "b".into()]);
+        let state = TreeInteractionState::new(catalog, expanded, TreePolicy::default()).unwrap();
+
+        let projection = project_tree(&state);
+
+        let validation =
+            crate::attention_core::validate_semantic_snapshot(&projection.semantics, None);
+        assert!(validation.is_valid(), "{:?}", validation.issues);
+        let mut by_order: Vec<_> = projection
+            .semantics
+            .nodes
+            .iter()
+            .filter(|semantic| semantic.parent.is_some())
+            .collect();
+        by_order.sort_by_key(|semantic| semantic.order);
+        let semantic_order: Vec<_> = by_order
+            .iter()
+            .map(|semantic| semantic.id.clone())
+            .collect();
+        let visible_order: Vec<_> = projection
+            .rows
+            .iter()
+            .map(|row| crate::attention_core::SemanticNodeId::from(row.semantic_id.clone()))
+            .collect();
+        assert_eq!(semantic_order, visible_order);
     }
 
     #[test]
