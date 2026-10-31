@@ -42,6 +42,8 @@ const PANEL_WIDTH: f32 = 320.0;
 const TITLE_HEIGHT: f32 = 36.0;
 const CONTROL_HEIGHT: f32 = 32.0;
 const CONTROL_WIDTH: f32 = 80.0;
+/// Controls per row: a fifth fixed-width control in one row is laid out zero pixels wide.
+const CONTROLS_PER_ROW: usize = 4;
 const CLOSE_WIDTH: f32 = 36.0;
 const TITLE_PADDING: f32 = 8.0;
 const CLOSE_LABEL: &str = "x";
@@ -212,33 +214,55 @@ impl IcedDialogAdapter {
                     .into(),
             );
         }
-        let controls = projection.controls.iter().map(|control| {
-            let look = ControlLook::new(
-                theme,
-                ControlState {
-                    focused: control.focused,
-                    disabled: !control.enabled,
-                    ..ControlState::default()
-                },
-            );
-            Element::from(
-                button(text(control.label.clone()).center())
-                    .width(CONTROL_WIDTH)
-                    .height(CONTROL_HEIGHT)
-                    .padding(TITLE_PADDING / 2.0)
-                    .on_press_maybe(
-                        control
-                            .enabled
-                            .then(|| on_event(IcedDialogEvent::ControlPressed(control.id.clone()))),
+        let mut controls: Vec<Element<'a, Message>> =
+            projection
+                .controls
+                .iter()
+                .map(|control| {
+                    let look = ControlLook::new(
+                        theme,
+                        ControlState {
+                            focused: control.focused,
+                            disabled: !control.enabled,
+                            ..ControlState::default()
+                        },
+                    );
+                    Element::from(
+                        button(text(control.label.clone()).center())
+                            .width(CONTROL_WIDTH)
+                            .height(CONTROL_HEIGHT)
+                            .padding(TITLE_PADDING / 2.0)
+                            .on_press_maybe(control.enabled.then(|| {
+                                on_event(IcedDialogEvent::ControlPressed(control.id.clone()))
+                            }))
+                            .style(move |_: &Theme, status| look.style(status)),
                     )
-                    .style(move |_: &Theme, status| look.style(status)),
-            )
-        });
+                })
+                .collect();
         let mut parts: Vec<Element<'a, Message>> = vec![row(title_row).into()];
         parts.extend(body);
-        parts.push(row(controls).into());
+        // A row narrower than its controls lays the extra ones out zero pixels wide.
+        let row_lengths = control_row_lengths(controls.len());
+        let mut remaining = controls.drain(..);
+        let mut rows: Vec<Element<'a, Message>> = Vec::with_capacity(row_lengths.len());
+        for length in row_lengths {
+            rows.push(row(remaining.by_ref().take(length)).into());
+        }
+        parts.push(column(rows).into());
         column(parts).width(PANEL_WIDTH).into()
     }
+}
+
+/// How many controls go in each row, so no control lands in a zero-width slot.
+fn control_row_lengths(control_count: usize) -> Vec<usize> {
+    let mut lengths = Vec::new();
+    let mut remaining = control_count;
+    while remaining > 0 {
+        let take = remaining.min(CONTROLS_PER_ROW);
+        lengths.push(take);
+        remaining -= take;
+    }
+    lengths
 }
 
 /// Maps a shared keystroke to a dialog message.
@@ -1015,6 +1039,69 @@ mod tests {
             (0..capture.height())
                 .all(|y| (0..capture.width()).all(|x| capture.pixel(x, y) == white)),
             "a closed dialog draws neither its panel nor its body"
+        );
+    }
+
+    #[test]
+    fn controls_wrap_into_rows_the_panel_can_hold() {
+        assert_eq!(control_row_lengths(0), Vec::<usize>::new());
+        assert_eq!(control_row_lengths(3), vec![3]);
+        assert_eq!(control_row_lengths(4), vec![4]);
+        // A fifth control in the same row would be laid out zero pixels wide.
+        assert_eq!(control_row_lengths(5), vec![4, 1]);
+        assert_eq!(control_row_lengths(9), vec![4, 4, 1]);
+    }
+
+    #[test]
+    fn a_row_of_controls_fits_the_panel() {
+        let row_width = CONTROLS_PER_ROW as f32 * CONTROL_WIDTH;
+
+        assert!(
+            row_width <= PANEL_WIDTH,
+            "a full control row is {row_width} wide in a {PANEL_WIDTH} panel"
+        );
+    }
+
+    #[test]
+    fn a_fifth_control_lands_in_a_second_row_and_still_presses() {
+        let controls = (1..=5)
+            .map(|order| {
+                control(
+                    &format!("c{order}"),
+                    order,
+                    DialogControlKind::Action {
+                        action: DialogActionId::new(format!("dialog.c{order}")),
+                        closes: false,
+                    },
+                    true,
+                )
+            })
+            .collect();
+        let five = DialogCatalog {
+            generation: OverlayGeneration::new(1),
+            title: "Five controls".to_string(),
+            controls,
+        };
+        let mut adapter = IcedDialogAdapter::new(five, DialogPolicy::default()).expect("fixture");
+        let _ = adapter.sync_open(true, None);
+        let mut surface = HeadlessSurface::new(
+            PANEL_WIDTH as u32,
+            (VIEW_HEIGHT + CONTROL_HEIGHT) as u32,
+            Color::WHITE,
+        )
+        .expect("surface");
+
+        // The second row starts one control height below the first.
+        let second_row = Point::new(
+            CONTROL_WIDTH / 2.0,
+            TITLE_HEIGHT + CONTROL_HEIGHT + CONTROL_HEIGHT / 2.0,
+        );
+        let published = press_at(&mut surface, &adapter, second_row);
+
+        assert_eq!(
+            published,
+            vec![IcedDialogEvent::ControlPressed(id("c5"))],
+            "the fifth control is laid out and pressable in its own row"
         );
     }
 }
