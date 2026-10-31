@@ -1475,7 +1475,9 @@ pub fn advance_animation(
     let active_elapsed = elapsed.checked_sub(intent.delay).unwrap_or(Duration::ZERO);
     let linear_progress = normalize_progress(active_elapsed, effective_duration);
     let eased_progress = apply_easing(linear_progress, intent.easing.as_str());
-    let completed = eased_progress >= FULL_PROGRESS;
+    // Completion belongs to the timeline: easing can reach full progress early (quad-out does
+    // for the last fraction of a percent) without extending or shortening the animation.
+    let completed = linear_progress >= FULL_PROGRESS;
     let family = projected_family(intent.effect_family.as_str(), strategy);
     AnimationProgress {
         animation_id: intent.animation_id.clone(),

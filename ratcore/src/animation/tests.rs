@@ -98,6 +98,21 @@ fn reducer_applies_named_easing_without_clocks() {
 }
 
 #[test]
+fn easing_cannot_complete_the_timeline_before_its_duration_has_elapsed() {
+    // Quad-out reaches full progress while 0.9% of the timeline is still left.
+    let model = intent(
+        ANIMATION_HIGHLIGHT,
+        EFFECT_HIGHLIGHT,
+        TARGET_STATUS_BADGE,
+        1_000,
+    )
+    .with_easing(EASING_QUAD_OUT);
+
+    assert!(!advance(&model, 991, false).completed);
+    assert!(advance(&model, 1_000, false).completed);
+}
+
+#[test]
 fn validation_rejects_malformed_animation_inputs() {
     let duplicate = intent(
         ANIMATION_FADE_IN,
