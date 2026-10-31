@@ -312,13 +312,16 @@ pub fn reduce_raster(
         .elapsed_millis
         .checked_add(u64::from(elapsed_millis))
         .ok_or(RasterError::ElapsedOutOfRange)?;
-    let progress = if matches!(intent, Some(RasterIntent::Clear)) {
+    // Clear restarts the animation clock too; otherwise the next step derives
+    // the progress it just reset straight back from the old elapsed time.
+    let cleared = matches!(intent, Some(RasterIntent::Clear));
+    let progress = if cleared {
         0
     } else {
         u16::try_from(next_elapsed % 1_001).map_err(|_| RasterError::ElapsedOutOfRange)?
     };
     Ok(RasterState {
-        elapsed_millis: next_elapsed,
+        elapsed_millis: if cleared { 0 } else { next_elapsed },
         progress_per_mille: progress,
         samples,
         pointer: match intent {
@@ -411,5 +414,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(left, right);
+    }
+
+    #[test]
+    fn clear_restarts_progress_and_an_idle_step_keeps_it_at_zero() {
+        let config = RasterConfig::new(32, 16, 512).unwrap();
+        let generation = RasterResourceGeneration::new(1);
+        let state = RasterState::new(RasterEffect::Datamosh, generation).unwrap();
+        let running = reduce_raster(config, state, generation, 500, 7, None).unwrap();
+        assert_eq!(running.progress_per_mille(), 500);
+
+        let cleared =
+            reduce_raster(config, running, generation, 0, 7, Some(RasterIntent::Clear)).unwrap();
+        let idle = reduce_raster(config, cleared, generation, 0, 7, None).unwrap();
+
+        assert_eq!(cleared.progress_per_mille(), 0);
+        assert_eq!(idle.progress_per_mille(), 0);
     }
 }
