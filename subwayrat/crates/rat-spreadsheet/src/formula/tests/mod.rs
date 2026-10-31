@@ -269,3 +269,48 @@ fn test_comparison_operators() {
     let result = evaluate(&expr, &grid);
     assert_eq!(result, crate::cell::CellValue::Boolean(false));
 }
+
+#[test]
+fn test_deeply_nested_parentheses_are_a_parse_error_not_a_stack_overflow() {
+    // The parser recurses once per level, and a draft may be a mebibyte long.
+    let formula = format!("{}1{}", "(".repeat(100_000), ")".repeat(100_000));
+
+    assert!(matches!(
+        parse(&formula),
+        Err(crate::cell::CellError::ParseError)
+    ));
+}
+
+#[test]
+fn test_nesting_is_allowed_up_to_the_bound() {
+    let nested = |depth: usize| format!("{}1{}", "(".repeat(depth), ")".repeat(depth));
+
+    assert!(parse(&nested(64)).is_ok());
+    assert!(matches!(
+        parse(&nested(65)),
+        Err(crate::cell::CellError::ParseError)
+    ));
+}
+
+#[test]
+fn test_function_arguments_count_towards_the_nesting_bound() {
+    let formula = format!("{}1{}", "SUM(".repeat(100_000), ")".repeat(100_000));
+
+    assert!(matches!(
+        parse(&formula),
+        Err(crate::cell::CellError::ParseError)
+    ));
+}
+
+#[test]
+fn test_a_formula_with_more_tokens_than_the_bound_is_a_parse_error() {
+    // Every operator deepens the parsed tree, and dropping it recurses through it.
+    let too_long = format!("{}1", "1+".repeat(10_000));
+    let long_enough = format!("{}1", "1+".repeat(4_000));
+
+    assert!(matches!(
+        parse(&too_long),
+        Err(crate::cell::CellError::ParseError)
+    ));
+    assert!(parse(&long_enough).is_ok());
+}
