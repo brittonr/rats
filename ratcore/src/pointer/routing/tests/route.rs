@@ -179,6 +179,66 @@ fn a_blocked_click_names_the_topmost_region_it_hit() {
     }
 }
 
+fn with_secondary_held(event: PointerEvent) -> PointerEvent {
+    event.with_buttons(PointerButtonSet {
+        secondary: true,
+        ..PointerButtonSet::none()
+    })
+}
+
+#[test]
+fn holding_the_secondary_button_does_not_turn_a_captured_drag_into_a_context_menu() {
+    let hit_map = HitMap::new(vec![region("splitter", HIGH_Z)]);
+
+    for (phase, expected) in [
+        (
+            PointerPhase::DragUpdate,
+            PointerInteractionClass::DragUpdate,
+        ),
+        (
+            PointerPhase::DragCommit,
+            PointerInteractionClass::DragCommit,
+        ),
+        (
+            PointerPhase::DragCancel,
+            PointerInteractionClass::DragCancel,
+        ),
+    ] {
+        let event = with_secondary_held(
+            PointerEvent::new(
+                PointerPoint::new(POINT_X, POINT_Y),
+                PointerButton::Primary,
+                phase,
+                PointerSource::Mouse,
+            )
+            .with_captured_target("splitter"),
+        );
+
+        assert_routed_interaction(route_pointer_event(&event, &hit_map), "splitter", expected);
+    }
+}
+
+#[test]
+fn the_secondary_button_still_requests_a_context_menu_without_a_capture() {
+    let hit_map = HitMap::new(vec![region("target", HIGH_Z)]);
+    let held_while_pressing_primary = with_secondary_held(click_event());
+    let secondary_press = PointerEvent::new(
+        PointerPoint::new(POINT_X, POINT_Y),
+        PointerButton::Secondary,
+        PointerPhase::Down,
+        PointerSource::Mouse,
+    )
+    .with_captured_target("target");
+
+    for event in [held_while_pressing_primary, secondary_press] {
+        assert_routed_interaction(
+            route_pointer_event(&event, &hit_map),
+            "target",
+            PointerInteractionClass::ContextMenu,
+        );
+    }
+}
+
 #[test]
 fn route_action_classification_covers_mouse_intents() {
     let hit_map = HitMap::new(vec![region("target", HIGH_Z).with_action("target.action")]);

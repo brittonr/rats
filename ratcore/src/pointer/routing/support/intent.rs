@@ -9,8 +9,13 @@ pub(super) fn classify_interaction(
     if event.wheel_delta.is_some() || event.phase == super::input::PointerPhase::Wheel {
         return super::result::PointerInteractionClass::WheelScroll;
     }
-    if event.button == super::input::PointerButton::Secondary || event.buttons.has_context_button()
-    {
+    // A secondary press is a context-menu request. A secondary button merely *held* during a
+    // captured gesture (a primary drag being updated, committed or cancelled) is not: letting
+    // it win turned the drag's commit into a context menu and the drag never completed.
+    let is_secondary_press = event.button == super::input::PointerButton::Secondary;
+    let is_secondary_held_outside_capture =
+        event.buttons.has_context_button() && event.captured_target.is_none();
+    if is_secondary_press || is_secondary_held_outside_capture {
         return super::result::PointerInteractionClass::ContextMenu;
     }
     phase_interaction(event)
