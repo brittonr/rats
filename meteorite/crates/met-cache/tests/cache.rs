@@ -216,6 +216,21 @@ fn predictor_records_and_filters_transitions() {
 }
 
 #[test]
+fn equally_likely_predictions_come_back_in_key_order() {
+    // Every `HashMap` has its own random seed, so an unordered tie shows up as different
+    // orders across fresh predictors.
+    for _ in 0..64 {
+        let mut predictor = met_cache::AccessPredictor::new();
+        predictor.record_access(Some(SOURCE_KEY), SECOND_TARGET_KEY);
+        predictor.record_access(Some(SOURCE_KEY), FIRST_TARGET_KEY);
+
+        let keys: Vec<String> = predictor.predict_all(SOURCE_KEY).into_iter().map(|(key, _)| key).collect();
+
+        assert_eq!(keys, [FIRST_TARGET_KEY, SECOND_TARGET_KEY]);
+    }
+}
+
+#[test]
 fn score_and_tier_rules_handle_positive_and_negative_cases() {
     let observed_at = observed_at();
     let later = observed_at + std::time::Duration::from_secs(FUTURE_SECONDS);

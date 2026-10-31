@@ -104,7 +104,9 @@ impl AccessPredictor {
             .filter(|(_, confidence)| *confidence >= threshold)
             .collect();
 
-        predictions.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // Most likely first; equally likely targets by key, because `transitions` is a
+        // `HashMap` and its iteration order differs between instances and runs.
+        predictions.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         predictions
     }
 }
