@@ -183,7 +183,8 @@ fn render_week_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &A
             }
             // Compact: just show time + truncated title
             let time_str = item.time_start.map(|t| t.to_string()).unwrap_or_default();
-            let title_max = col_width as usize - time_str.len() - 1;
+            // A column narrower than the time prefix leaves no room for a title.
+            let title_max = (col_width as usize).saturating_sub(time_str.len() + 1);
             let title: String = item.title.chars().take(title_max).collect();
             let line = Line::from(vec![
                 Span::styled(time_str, style.time_slot),
@@ -305,4 +306,45 @@ fn render_item_line(item: &AgendaItem, style: &AgendaStyle, _width: usize) -> Li
     }
 
     Line::from(spans)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{AgendaItemId, Time};
+    use crate::update::AgendaMessage;
+
+    const NARROW_WEEK_WIDTH: u16 = 35;
+    const NARROW_WEEK_HEIGHT: u16 = 4;
+
+    #[test]
+    fn week_view_columns_narrower_than_a_time_prefix_do_not_overflow() {
+        let today = Date::new(2026, 3, 26).unwrap();
+        let mut state = AgendaState::new(today);
+        state.update(AgendaMessage::SetView(ViewMode::Week));
+        let item = AgendaItem {
+            id: AgendaItemId::new("standup".into()).unwrap(),
+            title: "Standup".into(),
+            status: None,
+            priority: None,
+            tags: vec![],
+            scheduled: Some(today),
+            deadline: None,
+            time_start: Some(Time::new(9, 0).unwrap()),
+            time_end: None,
+            source_file: None,
+            source_line: None,
+        };
+        state.refresh(&vec![item]).unwrap();
+
+        // 35 cells / 7 days = 5-cell columns: the "09:00" prefix fills one.
+        let area = Rect::new(0, 0, NARROW_WEEK_WIDTH, NARROW_WEEK_HEIGHT);
+        let mut buffer = Buffer::empty(area);
+        Agenda::new(AgendaStyle::default()).render(area, &mut buffer, &mut state);
+
+        let item_row: String = (0..NARROW_WEEK_WIDTH)
+            .map(|x| buffer[(x, 1)].symbol())
+            .collect();
+        assert!(item_row.contains("09:00"), "item row: {item_row:?}");
+    }
 }
