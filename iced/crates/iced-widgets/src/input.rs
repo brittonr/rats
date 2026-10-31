@@ -390,12 +390,19 @@ impl IcedInputAdapter {
         };
         let point = normalize_iced_position(position, self.geometry)?;
         self.cursor = Some(point);
+        let ends_gesture = matches!(phase, PointerPhase::DragCommit | PointerPhase::DragCancel);
         let mut pointer =
             PointerEvent::new(point, PointerButton::Primary, phase, PointerSource::Touch)
                 .with_buttons(PointerButtonSet::from_button(&PointerButton::Primary))
                 .with_modifiers(self.modifiers);
         if let Some(target) = &self.captured_target {
             pointer.captured_target = Some(target.clone());
+        }
+        // A finger that lifts or is lost ends its gesture whatever the route decides
+        // (the mouse release path does the same), or a stale capture would swallow
+        // every later touch.
+        if ends_gesture {
+            self.captured_target = None;
         }
         Ok(vec![IcedNormalizedInput::Pointer(pointer)])
     }
@@ -823,6 +830,60 @@ mod tests {
         assert!(repeated.diagnostics.iter().any(|diagnostic| {
             diagnostic.code == ratcore::action_registry::KeyAdapterDiagnosticCode::RepeatExcluded
         }));
+    }
+
+    #[test]
+    fn a_touch_lift_ends_the_capture_even_when_its_target_became_disabled() {
+        let mut adapter = adapter();
+        let enabled = HitMap::new(vec![
+            HitRegion::new("send", PointerRect::new(0, 0, 50, 50), 1),
+            HitRegion::new("other", PointerRect::new(50, 0, 50, 50), 1),
+        ]);
+        let send_disabled = HitMap::new(vec![
+            HitRegion::new("send", PointerRect::new(0, 0, 50, 50), 1).with_enabled(false),
+            HitRegion::new("other", PointerRect::new(50, 0, 50, 50), 1),
+        ]);
+        let route = |adapter: &mut IcedInputAdapter, event: touch::Event, map: &HitMap| {
+            let inputs = adapter.normalize_event(Event::Touch(event)).unwrap();
+            let IcedNormalizedInput::Pointer(pointer) = &inputs[0] else {
+                panic!("touch pointer");
+            };
+            adapter.route_pointer(pointer, map).outcome
+        };
+        let finger = touch::Finger(1);
+
+        route(
+            &mut adapter,
+            touch::Event::FingerPressed {
+                id: finger,
+                position: Point::new(10.0, 10.0),
+            },
+            &enabled,
+        );
+        assert_eq!(
+            adapter.captured_target().map(PointerTargetId::as_str),
+            Some("send")
+        );
+        // The app disables the button before the finger lifts.
+        route(
+            &mut adapter,
+            touch::Event::FingerLifted {
+                id: finger,
+                position: Point::new(10.0, 10.0),
+            },
+            &send_disabled,
+        );
+
+        assert_eq!(adapter.captured_target(), None);
+        let next = route(
+            &mut adapter,
+            touch::Event::FingerPressed {
+                id: touch::Finger(2),
+                position: Point::new(60.0, 10.0),
+            },
+            &send_disabled,
+        );
+        assert!(matches!(next, PointerRouteOutcome::Routed(_)), "{next:?}");
     }
 
     #[test]
