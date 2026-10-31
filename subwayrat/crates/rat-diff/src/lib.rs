@@ -231,10 +231,13 @@ impl DiffView {
         ];
         let content_lines: Vec<&str> = content.lines().collect();
         let additions = content_lines.len();
-        lines.push(DiffLine {
-            kind: DiffLineKind::HunkHeader,
-            text: format!("@@ -0,0 +1,{additions} @@"),
-        });
+        // An empty file has no hunk: `+1,0` would name a line that does not exist.
+        if additions > 0 {
+            lines.push(DiffLine {
+                kind: DiffLineKind::HunkHeader,
+                text: format!("@@ -0,0 +1,{additions} @@"),
+            });
+        }
         for l in &content_lines {
             lines.push(DiffLine {
                 kind: DiffLineKind::Added,
@@ -266,10 +269,12 @@ impl DiffView {
         ];
         let content_lines: Vec<&str> = content.lines().collect();
         let deletions = content_lines.len();
-        lines.push(DiffLine {
-            kind: DiffLineKind::HunkHeader,
-            text: format!("@@ -1,{deletions} +0,0 @@"),
-        });
+        if deletions > 0 {
+            lines.push(DiffLine {
+                kind: DiffLineKind::HunkHeader,
+                text: format!("@@ -1,{deletions} +0,0 @@"),
+            });
+        }
         for l in &content_lines {
             lines.push(DiffLine {
                 kind: DiffLineKind::Removed,
@@ -452,6 +457,41 @@ mod tests {
 
         assert_eq!(hunk_header(&added), "@@ -0,0 +1,1 @@");
         assert_eq!(hunk_header(&removed), "@@ -1,1 +0,0 @@");
+    }
+
+    #[test]
+    fn an_empty_new_or_deleted_file_has_no_hunk() {
+        let snapshot = |original, current| DiffContentSnapshot {
+            generation: 0,
+            label: "f",
+            original,
+            current,
+        };
+        let created = snapshot(DiffOriginalContent::Absent, DiffCurrentContent::Present(""));
+        let deleted = snapshot(
+            DiffOriginalContent::Present(""),
+            DiffCurrentContent::Deleted,
+        );
+
+        for snapshot in [created, deleted] {
+            let view = DiffView::from_snapshot(0, snapshot).unwrap();
+            // `+1,0` / `-1,0` would name a line that does not exist; git prints no hunk at all.
+            assert!(
+                view.lines
+                    .iter()
+                    .all(|line| line.kind != DiffLineKind::HunkHeader),
+                "{:?}",
+                view.lines
+            );
+        }
+        let one_line = snapshot(
+            DiffOriginalContent::Absent,
+            DiffCurrentContent::Present("x\n"),
+        );
+        assert_eq!(
+            hunk_header(&DiffView::from_snapshot(0, one_line).unwrap()),
+            "@@ -0,0 +1,1 @@"
+        );
     }
 
     #[test]
