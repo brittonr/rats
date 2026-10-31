@@ -72,6 +72,11 @@ pub(super) fn paste_clipboard(
     state: &mut crate::render::SpreadsheetState,
     clipboard: &super::types::Clipboard,
 ) -> bool {
+    // A paste would change cells under an open edit, and cancelling that edit
+    // writes its saved value back without recalculating dependents.
+    if state.edit.editing {
+        return false;
+    }
     if clipboard.cells.is_empty() {
         return true;
     }
