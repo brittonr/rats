@@ -492,6 +492,10 @@ impl LayoutTree {
     /// All panels from both zones are combined into a single zone.
     /// Returns the ID of the merged zone.
     pub fn merge_zones(&mut self, zone1_id: &NodeId, zone2_id: &NodeId) -> Result<NodeId, TreeError> {
+        if zone1_id == zone2_id {
+            return Err(TreeError::InvalidOperation("Cannot merge a zone with itself".to_string()));
+        }
+
         // Find paths to both zones
         let path1 = self
             .zone_cache
@@ -523,6 +527,10 @@ impl LayoutTree {
 
         let panels1 = zone1.zone_content().map(|c| c.panels.clone()).unwrap_or_default();
         let panels2 = zone2.zone_content().map(|c| c.panels.clone()).unwrap_or_default();
+        let constraints = match zone1 {
+            LayoutNode::Zone { constraints, .. } => constraints.clone(),
+            _ => None,
+        };
 
         // Determine which zone to keep (prefer zone1, keep its ID)
         let merged_zone_id = zone1_id.clone();
@@ -540,8 +548,33 @@ impl LayoutTree {
         let merged_zone = LayoutNode::Zone {
             id: merged_zone_id.clone(),
             content: merged_content,
-            constraints: None,
+            constraints,
         };
+
+        // A container may hold more than two children: merge the two zones in
+        // place and keep the rest, instead of replacing the whole container.
+        if let Some(LayoutNode::Container {
+            children, active_child, ..
+        }) = self.root.get_at_path_mut(&parent_path1)
+        {
+            let index1 = path1.0.last().copied().unwrap_or_default();
+            let index2 = path2.0.last().copied().unwrap_or_default();
+            if index1 >= children.len() || index2 >= children.len() {
+                return Err(TreeError::InvalidOperation("Zone index out of bounds".to_string()));
+            }
+            children[index1] = merged_zone;
+            children.remove(index2);
+            if let Some(active) = active_child {
+                let merged_index = if index2 < index1 { index1 - 1 } else { index1 };
+                *active = match (*active).cmp(&index2) {
+                    std::cmp::Ordering::Equal => merged_index,
+                    std::cmp::Ordering::Greater => *active - 1,
+                    std::cmp::Ordering::Less => *active,
+                };
+            }
+            self.rebuild_caches();
+            return Ok(merged_zone_id);
+        }
 
         // Replace the parent split with the merged zone
         if parent_path1.0.is_empty() {

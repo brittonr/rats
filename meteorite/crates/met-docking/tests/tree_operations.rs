@@ -3,11 +3,14 @@ use std::sync::atomic::Ordering;
 
 use met_docking::PanelId;
 use met_docking::SplitRatio;
+use met_docking::flexible_layout::ContainerLayout;
 use met_docking::flexible_layout::LayoutGeneration;
+use met_docking::flexible_layout::LayoutNode;
 use met_docking::flexible_layout::LayoutTree;
 use met_docking::flexible_layout::NodeId;
 use met_docking::flexible_layout::SplitDirection;
 use met_docking::flexible_layout::SplitNodeCreation;
+use met_docking::flexible_layout::ZoneContent;
 
 fn panel(value: &str) -> PanelId {
     PanelId::new(value)
@@ -122,6 +125,49 @@ fn merge_zones_restores_single_zone() {
     assert_eq!(zones.len(), 1, "merge should leave one zone");
     assert!(tree.root().is_zone(), "root should be a zone after merge");
     assert!(tree.find_zone(&merged_id).is_some(), "merged zone should exist");
+}
+
+#[test]
+fn merging_a_zone_with_itself_is_rejected_and_loses_nothing() {
+    let mut tree = LayoutTree::new();
+    let root_id = tree.get_all_zone_ids()[0].clone();
+    let other = tree
+        .split_zone(&root_id, SplitDirection::Horizontal, ratio(0.5), false, split_creation(tree.generation()))
+        .unwrap();
+    tree.add_panel_to_zone(&other, panel("keep")).unwrap();
+
+    let result = tree.merge_zones(&root_id, &root_id);
+
+    assert!(result.is_err());
+    assert_eq!(tree.get_all_zone_ids().len(), 2);
+    assert_eq!(tree.find_panel_zone(&panel("keep")), Some(other));
+}
+
+#[test]
+fn merging_two_children_of_a_container_keeps_the_other_children() {
+    let zone = |id: &str, panel_id: &str| {
+        let mut content = ZoneContent::new();
+        content.add_panel(panel(panel_id));
+        LayoutNode::Zone {
+            id: NodeId::new(id),
+            content,
+            constraints: None,
+        }
+    };
+    let mut tree = LayoutTree::from_root(LayoutNode::Container {
+        id: NodeId::new("c"),
+        layout: ContainerLayout::Tabs,
+        children: vec![zone("a", "pa"), zone("b", "pb"), zone("x", "px")],
+        active_child: Some(0),
+    });
+
+    let merged = tree.merge_zones(&NodeId::new("a"), &NodeId::new("b")).expect("siblings merge");
+
+    assert_eq!(merged, NodeId::new("a"));
+    assert_eq!(tree.get_all_zone_ids().len(), 2);
+    assert_eq!(tree.find_panel_zone(&panel("pa")), Some(NodeId::new("a")));
+    assert_eq!(tree.find_panel_zone(&panel("pb")), Some(NodeId::new("a")));
+    assert_eq!(tree.find_panel_zone(&panel("px")), Some(NodeId::new("x")));
 }
 
 #[test]
