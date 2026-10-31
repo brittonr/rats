@@ -85,6 +85,42 @@ fn changing_a_keyed_widget_type_discards_only_its_old_state() {
     );
 }
 
+fn state_of(node: &ViewNode) -> Option<u64> {
+    node.state
+        .as_ref()
+        .map(|state| *state.downcast_ref::<u64>().unwrap())
+}
+
+#[test]
+fn repeated_keys_pair_up_in_order_instead_of_losing_state() {
+    let old = vec![
+        node_with_state::<TypeA>(Some("a"), 1),
+        node_with_state::<TypeA>(Some("a"), 2),
+    ];
+    let new = vec![node::<TypeA>(Some("a")), node::<TypeA>(Some("a"))];
+
+    let result = reconcile(old, new);
+
+    assert_eq!(
+        result.nodes.iter().map(state_of).collect::<Vec<_>>(),
+        [Some(1), Some(2)]
+    );
+}
+
+#[test]
+fn a_repeated_key_matches_the_old_node_of_its_own_type() {
+    // Only the last old "a" used to be consulted, and it is a TypeB.
+    let old = vec![
+        node_with_state::<TypeA>(Some("a"), 1),
+        node_with_state::<TypeB>(Some("a"), 2),
+    ];
+    let new = vec![node::<TypeA>(Some("a"))];
+
+    let result = reconcile(old, new);
+
+    assert_eq!(state_of(&result.nodes[0]), Some(1));
+}
+
 #[test]
 fn keyed_node_removed() {
     let old = vec![

@@ -104,12 +104,14 @@ pub struct ReconcileResult {
 /// This is a pure function with no side effects.
 #[must_use]
 pub fn reconcile(mut old: Vec<ViewNode>, new: Vec<ViewNode>) -> ReconcileResult {
-    // Build index of keyed old nodes: key -> position in old vec.
-    let mut old_by_key: std::collections::HashMap<NodeKey, usize> =
+    // Build index of keyed old nodes: key -> positions in old vec, in order. A key can repeat
+    // (callers pass their own keys through), and keeping only the last position paired the first
+    // new node with the last old one and dropped the rest.
+    let mut old_by_key: std::collections::HashMap<NodeKey, Vec<usize>> =
         std::collections::HashMap::with_capacity(old.len());
     for (i, node) in old.iter().enumerate() {
         if let Some(ref key) = node.key {
-            old_by_key.insert(key.clone(), i);
+            old_by_key.entry(key.clone()).or_default().push(i);
         }
     }
 
@@ -121,9 +123,12 @@ pub fn reconcile(mut old: Vec<ViewNode>, new: Vec<ViewNode>) -> ReconcileResult 
     let mut matched_old: Vec<Option<usize>> = Vec::with_capacity(new.len());
     for new_node in &new {
         if let Some(ref key) = new_node.key
-            && let Some(&old_idx) = old_by_key.get(key)
-            && !old_consumed[old_idx]
-            && old[old_idx].type_tag == new_node.type_tag
+            && let Some(old_idx) = old_by_key.get(key).and_then(|positions| {
+                positions
+                    .iter()
+                    .copied()
+                    .find(|&idx| !old_consumed[idx] && old[idx].type_tag == new_node.type_tag)
+            })
         {
             old_consumed[old_idx] = true;
             matched_old.push(Some(old_idx));
