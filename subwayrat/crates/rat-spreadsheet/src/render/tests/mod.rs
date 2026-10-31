@@ -413,6 +413,88 @@ fn horizontal_scroll_follows_the_cursor_by_whole_columns() {
 }
 
 #[test]
+fn cell_at_agrees_with_the_painted_cells_of_a_bordered_scrolled_sheet() {
+    const WIDTHS: [u16; 5] = [5, 8, 4, 6, 7];
+    let area = ratatui::layout::Rect::new(3, 2, 34, 12);
+    let widget = || super::widget::Spreadsheet::new().block(ratatui::widgets::Block::bordered());
+    let label = |col: usize, row: usize| format!("{}{row}", char::from(b'a' + col as u8));
+
+    let mut state = super::model::SpreadsheetState::from_zero_based_u64(5, 5).expect("dimensions");
+    for (col, width) in WIDTHS.iter().enumerate() {
+        state.set_col_width(crate::ColumnIndex::from_host(col), *width);
+        for row in 0..5 {
+            state.grid.set(
+                crate::cell::CellAddr::from_host(col, row),
+                crate::cell::CellValue::Text(label(col, row)),
+            );
+        }
+    }
+
+    // Unscrolled, then scrolled by one column and two rows: every painted label is hit at its
+    // first and last cell, whatever the column widths, border, chrome rows and headers.
+    for (offset_col, offset_row) in [(0, 0), (1, 2)] {
+        state.scroll.offset_col = crate::ColumnIndex::from_host(offset_col);
+        state.scroll.offset_row = crate::RowIndex::from_host(offset_row);
+        let mut buffer = ratatui::buffer::Buffer::empty(area);
+        ratatui::widgets::StatefulWidget::render(widget(), area, &mut buffer, &mut state);
+
+        let mut found = 0;
+        for col in offset_col..5 {
+            for row in offset_row..5 {
+                let text = label(col, row);
+                // Below the border, the two chrome rows (which echo the active cell's text) and
+                // the header row.
+                let painted = (area.y + 4..area.bottom() - 1).find_map(|y| {
+                    let line: String = (area.x..area.right())
+                        .map(|x| buffer[(x, y)].symbol().to_string())
+                        .collect();
+                    // The border glyphs are multi-byte: count characters, not bytes.
+                    line.find(&text).map(|byte| {
+                        let columns = line[..byte].chars().count();
+                        (area.x + u16::try_from(columns).unwrap(), y)
+                    })
+                });
+                let Some((x, y)) = painted else { continue };
+                let expected = Some(crate::cell::CellAddr::from_host(col, row));
+                assert_eq!(
+                    widget().cell_at(area, &state, x, y),
+                    expected,
+                    "{text} first cell"
+                );
+                // A column cut off by the block's inner edge is hit up to that edge.
+                let width = state.col_width_at(crate::ColumnIndex::from_host(col));
+                let last = (x + width - 1).min(area.right() - 2);
+                assert_eq!(
+                    widget().cell_at(area, &state, last, y),
+                    expected,
+                    "{text} last cell"
+                );
+                found += 1;
+            }
+        }
+        assert!(
+            found >= 6,
+            "offset ({offset_col}, {offset_row}): only {found} cells painted"
+        );
+
+        // The block border, the chrome rows, the header row and the row numbers are not cells.
+        let inner_x = area.x + 1;
+        for (x, y) in [
+            (area.x, area.y + 5),
+            (inner_x + 6, area.y + 1),
+            (inner_x + 6, area.y + 3),
+        ] {
+            assert_eq!(widget().cell_at(area, &state, x, y), None, "({x}, {y})");
+        }
+        assert_eq!(
+            widget().cell_at(area, &state, inner_x, area.y + 5),
+            None,
+            "row numbers"
+        );
+    }
+}
+
+#[test]
 fn column_width_api_clamps_too_small_widths() {
     let mut state =
         super::model::SpreadsheetState::from_zero_based_u64(TEST_GRID_COLS, TEST_GRID_ROWS)

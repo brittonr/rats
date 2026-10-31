@@ -15,7 +15,7 @@ mod cli;
 mod effects;
 mod export;
 mod interaction_surface;
-mod sheet;
+
 mod tab_shell;
 mod terminal;
 
@@ -1843,18 +1843,10 @@ impl App {
     }
 
     fn handle_sheet_click(&mut self, x: u16, y: u16, area: Rect) {
-        let addr = sheet::cell_for_hit(sheet::HitInput {
-            x_cells: x,
-            y_cells: y,
-            area_x_cells: area.x,
-            area_y_cells: area.y,
-            scroll_col: self.sheet_state.scroll.offset_col,
-            scroll_row: self.sheet_state.scroll.offset_row,
-            default_col_width: self.sheet_state.default_col_width,
-            col_count: self.sheet_state.grid.col_count(),
-            row_count: self.sheet_state.grid.row_count(),
-        });
-        if let Some(addr) = addr {
+        // The widget answers from the layout it paints (block, chrome rows, headers and each
+        // column's own width); the old arithmetic assumed equal columns and no border.
+        let widget = Spreadsheet::new().block(sheet_block());
+        if let Some(addr) = widget.cell_at(area, &self.sheet_state, x, y) {
             handle_action(
                 &mut self.sheet_state,
                 SheetAction::ClickCell(addr),
@@ -2337,16 +2329,6 @@ fn draw_sheet_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .constraints([Constraint::Min(5), Constraint::Length(1)])
         .split(area);
 
-    let block = Block::default()
-        .title(Span::styled(
-            " Spreadsheet (name/formula/status chrome; arrows navigate, Enter edit, Esc cancel) ",
-            Style::default()
-                .fg(Color::Rgb(100, 149, 237))
-                .add_modifier(Modifier::BOLD),
-        ))
-        .borders(Borders::ALL)
-        .border_style(border_style(true));
-
     let sheet_style = SheetStyle {
         header_style: Style::default()
             .fg(Color::Rgb(100, 149, 237))
@@ -2364,7 +2346,7 @@ fn draw_sheet_tab(frame: &mut Frame, area: Rect, app: &mut App) {
             .bg(Color::Rgb(50, 50, 80)),
     };
 
-    let widget = Spreadsheet::new().block(block).style(sheet_style);
+    let widget = Spreadsheet::new().block(sheet_block()).style(sheet_style);
     app.interaction.push_widget_region("sheet.grid", outer[0]); // focus 0
     frame.render_stateful_widget(widget, outer[0], &mut app.sheet_state);
 
@@ -2508,6 +2490,19 @@ fn draw_dialogs_tab(frame: &mut Frame, area: Rect, app: &App) {
         .border_style(border_style(app.focus == 2));
     frame.render_widget(tree_block, cols[2]);
     app.tree_view.render_themed(frame, cols[2], &app.theme);
+}
+
+/// The spreadsheet tab's frame, shared by drawing and by click hit testing.
+fn sheet_block() -> Block<'static> {
+    Block::default()
+        .title(Span::styled(
+            " Spreadsheet (name/formula/status chrome; arrows navigate, Enter edit, Esc cancel) ",
+            Style::default()
+                .fg(Color::Rgb(100, 149, 237))
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(border_style(true))
 }
 
 fn draw_tree_tab(frame: &mut Frame, area: Rect, app: &mut App) {
@@ -4815,9 +4810,9 @@ mod tests {
         let line: String = (0..buffer.area.width)
             .map(|x| buffer[(x, row)].symbol().to_string())
             .collect();
-        // Every cell is one char here (ASCII tab labels), so a byte offset is a column.
+        // Border glyphs are multi-byte, so count characters, not bytes, before the match.
         line.find(needle)
-            .and_then(|offset| u16::try_from(offset).ok())
+            .and_then(|byte| u16::try_from(line[..byte].chars().count()).ok())
     }
 
     #[test]
@@ -4847,6 +4842,31 @@ mod tests {
             assert!(
                 checked >= 2,
                 "width {width}: too few labels were painted to test"
+            );
+        }
+    }
+
+    /// Position (column, row) of the first cell of `needle` anywhere in the buffer.
+    fn position_of(buffer: &ratatui::buffer::Buffer, needle: &str) -> Option<(u16, u16)> {
+        (0..buffer.area.height)
+            .find_map(|row| column_of(buffer, row, needle).map(|column| (column, row)))
+    }
+
+    #[test]
+    fn clicking_a_painted_spreadsheet_cell_selects_that_cell() {
+        let mut app = App::new();
+        app.switch_tab(3);
+        let buffer = draw_committed(&mut app, 120, 30);
+
+        // Data cell A3 ("Widget B") and column header E1 ("Q3"): the columns differ in width, and
+        // the block border and the chrome rows sit above the grid.
+        for (text, column, row) in [("Widget B", 0, 2), ("Q3", 4, 0)] {
+            let (x, y) = position_of(&buffer, text).expect("cell text is painted");
+            app.handle_mouse_click(x, y);
+            assert_eq!(
+                app.sheet_state.cursor.position,
+                CellAddr::from_zero_based_u64(column, row).expect("valid address"),
+                "clicked {text:?} at ({x}, {y})"
             );
         }
     }

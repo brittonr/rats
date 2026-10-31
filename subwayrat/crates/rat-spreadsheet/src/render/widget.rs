@@ -45,6 +45,83 @@ impl<'a> Default for Spreadsheet<'a> {
     }
 }
 
+/// Where the parts of a spreadsheet land inside one area: shared by painting and hit testing.
+struct Layout {
+    /// The area inside the optional block.
+    inner: ratatui::layout::Rect,
+    /// Column headers and row numbers share this area with the cells (below the chrome rows).
+    grid_area: ratatui::layout::Rect,
+    /// The cells themselves: right of the row numbers, below the column headers.
+    cells_area: ratatui::layout::Rect,
+    row_number_width: u16,
+    chrome_height: u16,
+}
+
+impl<'a> Spreadsheet<'a> {
+    fn layout(
+        &self,
+        area: ratatui::layout::Rect,
+        state: &super::model::SpreadsheetState,
+    ) -> Layout {
+        let inner = self.block.as_ref().map_or(area, |block| block.inner(area));
+        let row_number_width =
+            super::core::calculate_row_number_width(state.grid.row_count().host());
+        let chrome_height = chrome_surface_height(inner.height);
+        let grid_area = ratatui::layout::Rect {
+            x: inner.x,
+            y: inner.y.saturating_add(chrome_height),
+            width: inner.width,
+            height: inner.height.saturating_sub(chrome_height),
+        };
+        let cells_area = ratatui::layout::Rect {
+            x: grid_area.x.saturating_add(row_number_width),
+            y: grid_area.y.saturating_add(super::core::HEADER_HEIGHT),
+            width: grid_area.width.saturating_sub(row_number_width),
+            height: grid_area.height.saturating_sub(super::core::HEADER_HEIGHT),
+        };
+        Layout {
+            inner,
+            grid_area,
+            cells_area,
+            row_number_width,
+            chrome_height,
+        }
+    }
+
+    /// The cell painted at terminal position `(x, y)` when this widget is rendered into `area`
+    /// with `state`, or `None` over the block, the chrome rows, the headers, the row numbers and
+    /// the blank space past the last cell. Uses the paint's own layout: the block's inner area,
+    /// the chrome rows, the header row and each column's own width from the scroll offset.
+    #[must_use]
+    pub fn cell_at(
+        &self,
+        area: ratatui::layout::Rect,
+        state: &super::model::SpreadsheetState,
+        x: u16,
+        y: u16,
+    ) -> Option<crate::CellAddr> {
+        let cells = self.layout(area, state).cells_area;
+        if x < cells.x || x >= cells.right() || y < cells.y || y >= cells.bottom() {
+            return None;
+        }
+        let row = state
+            .scroll
+            .offset_row
+            .host()
+            .saturating_add(usize::from(y - cells.y));
+        let mut left = cells.x;
+        for col in state.scroll.offset_col.host()..state.grid.col_count().host() {
+            let right = left.saturating_add(state.col_width_at(crate::ColumnIndex::from_host(col)));
+            if x < right {
+                return (row < state.grid.row_count().host())
+                    .then(|| crate::CellAddr::from_host(col, row));
+            }
+            left = right;
+        }
+        None
+    }
+}
+
 impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
     type State = super::model::SpreadsheetState;
 
@@ -54,33 +131,21 @@ impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
         buf: &mut ratatui::buffer::Buffer,
         state: &mut Self::State,
     ) {
-        let area = if let Some(ref block) = self.block {
-            let inner = block.inner(area);
+        let layout = self.layout(area, state);
+        if let Some(block) = &self.block {
             ratatui::widgets::Widget::render(block, area, buf);
-            inner
-        } else {
-            area
-        };
+        }
+        let Layout {
+            inner: area,
+            grid_area,
+            cells_area,
+            row_number_width,
+            chrome_height,
+        } = layout;
 
         if area.width == 0 || area.height == 0 {
             return;
         }
-
-        let row_number_width =
-            super::core::calculate_row_number_width(state.grid.row_count().host());
-        let chrome_height = chrome_surface_height(area.height);
-        let grid_area = ratatui::layout::Rect {
-            x: area.x,
-            y: area.y.saturating_add(chrome_height),
-            width: area.width,
-            height: area.height.saturating_sub(chrome_height),
-        };
-        let cells_area = ratatui::layout::Rect {
-            x: grid_area.x.saturating_add(row_number_width),
-            y: grid_area.y.saturating_add(super::core::HEADER_HEIGHT),
-            width: grid_area.width.saturating_sub(row_number_width),
-            height: grid_area.height.saturating_sub(super::core::HEADER_HEIGHT),
-        };
 
         state.scroll.visible_cols =
             crate::ColumnCount::from_host(fitting_columns(state, cells_area.width));
