@@ -86,11 +86,33 @@ impl StatefulWidget for Agenda<'_> {
         }
 
         match state.view_mode() {
-            ViewMode::Day => render_day_view(inner, buf, state, &self.style),
+            ViewMode::Day => {
+                state.scroll_offset = day_scroll_offset(state, inner.height);
+                render_day_view(inner, buf, state, &self.style);
+            }
             ViewMode::Week => render_week_view(inner, buf, state, &self.style),
             ViewMode::Month => render_month_view(inner, buf, state, &self.style),
         }
     }
+}
+
+/// Scroll offset (in items) that keeps the selected item inside the rows
+/// below the day header, starting from the state's current offset.
+fn day_scroll_offset(state: &AgendaState, area_height: u16) -> usize {
+    let rows = usize::from(area_height.saturating_sub(1));
+    let items = state.items_for_date(state.selected_date());
+    let mut offset = state.scroll_offset.min(items.len().saturating_sub(rows));
+    let selected = items
+        .iter()
+        .position(|item| state.selected_item() == Some(&item.id));
+    if let Some(index) = selected {
+        if index < offset {
+            offset = index;
+        } else if rows > 0 && index >= offset.saturating_add(rows) {
+            offset = index.saturating_add(1).saturating_sub(rows);
+        }
+    }
+    offset
 }
 
 fn render_day_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &AgendaStyle) {
@@ -116,7 +138,7 @@ fn render_day_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &Ag
     // Items
     let items = state.items_for_date(date);
     let start_row = area.y + 1;
-    for (index, item) in items.iter().enumerate() {
+    for (index, item) in items.iter().skip(state.scroll_offset).enumerate() {
         let y = start_row + index as u16;
         if y >= area.y + area.height {
             break;
@@ -311,11 +333,14 @@ fn render_item_line(item: &AgendaItem, style: &AgendaStyle, _width: usize) -> Li
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::action::{Action, handle_action};
     use crate::types::{AgendaItemId, Time};
     use crate::update::AgendaMessage;
 
     const NARROW_WEEK_WIDTH: u16 = 35;
     const NARROW_WEEK_HEIGHT: u16 = 4;
+    const DAY_WIDTH: u16 = 40;
+    const DAY_HEIGHT: u16 = 3;
 
     #[test]
     fn week_view_columns_narrower_than_a_time_prefix_do_not_overflow() {
@@ -346,5 +371,46 @@ mod tests {
             .map(|x| buffer[(x, 1)].symbol())
             .collect();
         assert!(item_row.contains("09:00"), "item row: {item_row:?}");
+    }
+
+    #[test]
+    fn day_view_scrolls_to_keep_the_selected_item_visible() {
+        let today = Date::new(2026, 3, 26).unwrap();
+        let mut state = AgendaState::new(today);
+        let items: Vec<AgendaItem> = (1..=5)
+            .map(|index| AgendaItem {
+                id: AgendaItemId::new(format!("item-{index}")).unwrap(),
+                title: format!("item-{index}"),
+                status: None,
+                priority: None,
+                tags: vec![],
+                scheduled: Some(today),
+                deadline: None,
+                time_start: None,
+                time_end: None,
+                source_file: None,
+                source_line: None,
+            })
+            .collect();
+        state.refresh(&items).unwrap();
+        for _ in 1..items.len() {
+            handle_action(&mut state, Action::SelectNextItem);
+        }
+        assert_eq!(
+            state.selected_item().map(AgendaItemId::as_str),
+            Some("item-5")
+        );
+
+        // One header row and two item rows: only the last two items fit.
+        let area = Rect::new(0, 0, DAY_WIDTH, DAY_HEIGHT);
+        let mut buffer = Buffer::empty(area);
+        let style = AgendaStyle::default();
+        Agenda::new(style.clone()).render(area, &mut buffer, &mut state);
+
+        let row_text =
+            |y: u16| -> String { (0..DAY_WIDTH).map(|x| buffer[(x, y)].symbol()).collect() };
+        assert!(row_text(1).contains("item-4"), "row 1: {:?}", row_text(1));
+        assert!(row_text(2).contains("item-5"), "row 2: {:?}", row_text(2));
+        assert_eq!(buffer[(0, 2)].bg, style.selected.bg.unwrap());
     }
 }
