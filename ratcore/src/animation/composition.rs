@@ -1101,8 +1101,10 @@ fn composition_boundary_events(
 
 fn event_class_order(kind: AnimationCompositionEventKind) -> u8 {
     match kind {
-        AnimationCompositionEventKind::ChildCompleted => 0,
-        AnimationCompositionEventKind::ChildStarted => 1,
+        // Events are ordered by offset, then node; for one node a child starts before it
+        // completes (a zero-length child does both at the same offset).
+        AnimationCompositionEventKind::ChildStarted => 0,
+        AnimationCompositionEventKind::ChildCompleted => 1,
         AnimationCompositionEventKind::GroupStarted => 2,
         AnimationCompositionEventKind::GroupPaused => 3,
         AnimationCompositionEventKind::GroupResumed => 4,

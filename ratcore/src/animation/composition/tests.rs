@@ -236,6 +236,56 @@ fn conflicts_overflow_and_capacity_fail_closed() {
 }
 
 #[test]
+fn a_zero_length_child_reports_started_before_completed() {
+    let plan = accepted(raw_plan(
+        "root",
+        vec![
+            AnimationPlanNode::Sequence {
+                id: node_id("root"),
+                children: vec![node_id("snap"), node_id("after")],
+            },
+            AnimationPlanNode::Clip {
+                id: node_id("snap"),
+                clip: clip("clip.snap", "target.snap", 100)
+                    .with_reduced_motion(AnimationReducedMotionPolicy::Snap),
+            },
+            AnimationPlanNode::Clip {
+                id: node_id("after"),
+                clip: clip("clip.after", "target.after", 100),
+            },
+        ],
+        AnimationPlanLimits::default(),
+    ));
+
+    let started = reduce_animation_group(
+        &AnimationGroupPlayer::new(plan),
+        AnimationPlayerInput::Start {
+            time: AnimationTime::from_millis(0),
+            motion_preference: AnimationMotionPreference::ReducedMotion,
+        },
+    );
+
+    let snap_events: Vec<_> = started
+        .events
+        .iter()
+        .filter(|event| {
+            event
+                .node_id
+                .as_ref()
+                .is_some_and(|id| id.as_str() == "snap")
+        })
+        .map(|event| event.kind)
+        .collect();
+    assert_eq!(
+        snap_events,
+        vec![
+            AnimationCompositionEventKind::ChildStarted,
+            AnimationCompositionEventKind::ChildCompleted
+        ]
+    );
+}
+
+#[test]
 fn large_and_small_ticks_converge_on_state_and_samples() {
     let plan = sequence_plan();
     let large_start = start(&AnimationGroupPlayer::new(plan.clone()), 0);
