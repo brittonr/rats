@@ -739,12 +739,13 @@ fn previous_selectable_index(items: &[ToolbarItem], current: Option<usize>) -> O
 }
 
 fn combine_icon_label(icon: Option<&str>, label: Option<&str>) -> String {
-    match (icon, label) {
-        (Some(icon), Some(label)) if !icon.is_empty() && !label.is_empty() => {
-            format!("{icon}{ICON_LABEL_GAP}{label}")
-        }
-        (Some(icon), _) => icon.to_string(),
-        (_, Some(label)) => label.to_string(),
+    // An empty icon or label is the same as none, so it cannot hide the other.
+    match (
+        icon.filter(|icon| !icon.is_empty()),
+        label.filter(|label| !label.is_empty()),
+    ) {
+        (Some(icon), Some(label)) => format!("{icon}{ICON_LABEL_GAP}{label}"),
+        (Some(text), None) | (None, Some(text)) => text.to_string(),
         (None, None) => String::new(),
     }
 }
@@ -815,6 +816,12 @@ mod tests {
 
         model.clear_focus();
         assert_eq!(model.move_prev(), Some(2));
+    }
+
+    #[test]
+    fn an_empty_icon_leaves_the_label_as_the_content() {
+        assert_eq!(ToolbarItem::icon_button("", "Save").content_text(), "Save");
+        assert_eq!(ToolbarItem::icon_toggle("", "Bold").content_text(), "Bold");
     }
 
     #[test]
