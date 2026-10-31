@@ -79,6 +79,51 @@ fn an_unsupported_iced_cell_needs_a_reason() {
 }
 
 #[test]
+fn a_missing_evidence_or_reason_is_reported_once_per_cell() {
+    let unevidenced =
+        two_family_row().with_renderer_cell(super::super::FamilySupport::new("iced", "complete"));
+    let unreasoned = two_family_row()
+        .with_renderer_cell(super::super::FamilySupport::new("iced", "unsupported"));
+    let unevidenced_family = two_family_row_without_evidence();
+
+    for (row, code, subject) in [
+        (
+            unevidenced,
+            super::super::IssueCode::MissingEvidence,
+            "iced",
+        ),
+        (unreasoned, super::super::IssueCode::MissingReason, "iced"),
+        (
+            unevidenced_family,
+            super::super::IssueCode::MissingEvidence,
+            "subwayrat",
+        ),
+    ] {
+        let outcome = super::super::validate(&[row]);
+        let reported = outcome
+            .issues
+            .iter()
+            .filter(|issue| issue.code == code && issue.subject == subject)
+            .count();
+        assert_eq!(reported, 1, "{code:?} for {subject}: {:?}", outcome.issues);
+    }
+}
+
+fn two_family_row_without_evidence() -> super::super::Row {
+    super::super::Row::new(
+        "renderer.scope.probe",
+        "renderer",
+        "ratcore",
+        "keep the probe isolated",
+    )
+    .with_renderer(super::super::Support::new("subwayrat", "complete"))
+    .with_renderer(
+        super::super::Support::new("meteorite", "complete").with_evidence("DOM evidence"),
+    )
+    .with_renderer_cell(iced_complete())
+}
+
+#[test]
 fn a_partial_or_missing_iced_cell_needs_the_row_to_name_a_next_action() {
     for status in ["partial", "missing"] {
         let planned = super::super::Row::new("renderer.scope.gap", "renderer", "ratcore", "adapt")

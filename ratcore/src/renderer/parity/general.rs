@@ -192,7 +192,7 @@ fn row_issues(
     }
     let mut has_gap = false;
     for support in &row.renderer_cells {
-        issues.extend(family_support_issues(row, support));
+        issues.extend(family_support_issues(row, support, is_scope_valid));
         if super::GAP_STATUSES.contains(&support.status.as_str()) {
             has_gap = true;
         }
@@ -208,7 +208,16 @@ fn row_issues(
     issues
 }
 
-fn family_support_issues(row: &Row, support: &FamilySupport) -> Vec<super::Issue> {
+/// Status diagnostics for one cell.
+///
+/// Under a valid scope the scoped policy check (`row_cell_issues`) already
+/// reports missing evidence and reasons, so only the status check, which it
+/// does not make, is repeated here.
+fn family_support_issues(
+    row: &Row,
+    support: &FamilySupport,
+    is_scope_valid: bool,
+) -> Vec<super::Issue> {
     let mut issues = Vec::with_capacity(super::KNOWN_STATUSES.len());
     let status = support.status.as_str();
     debug_assert!(issues.capacity() == super::KNOWN_STATUSES.len());
@@ -220,6 +229,9 @@ fn family_support_issues(row: &Row, support: &FamilySupport) -> Vec<super::Issue
             support.family.as_str(),
             format!("unknown renderer parity status `{status}`"),
         ));
+        return issues;
+    }
+    if is_scope_valid {
         return issues;
     }
     if status == super::STATUS_COMPLETE
