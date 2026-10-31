@@ -119,7 +119,15 @@ pub fn SimpleTabs(props: SimpleTabsProps) -> Element {
     let projected_tabs = projection.as_ref().map_or_else(Vec::new, |value| value.tabs.clone());
     let active_panel = projection.as_ref().and_then(|value| value.panels.iter().find(|panel| panel.is_active)).cloned();
     let active_content = active_panel.as_ref().and_then(|panel| active_tab_content(&props.tabs, panel.tab_id.as_str()));
-    let orientation = projection.as_ref().map_or("horizontal", |value| value.list.orientation.as_str());
+    let tabs_orientation = projection
+        .as_ref()
+        .map_or(ratcore::headless_components::TabsOrientation::Horizontal, |value| value.list.orientation);
+    let orientation = tabs_orientation.as_str();
+    let visible_ids: Vec<String> = projected_tabs
+        .iter()
+        .filter(|tab| !tab.is_hidden())
+        .map(|tab| tab.id.as_str().to_string())
+        .collect();
 
     rsx! {
         div {
@@ -142,6 +150,24 @@ pub fn SimpleTabs(props: SimpleTabsProps) -> Element {
                         onclick: {
                             let tab_id = tab.id.as_str().to_string();
                             move |_| props.on_tab_change.call(tab_id.clone())
+                        },
+                        onkeydown: {
+                            let visible_ids = visible_ids.clone();
+                            let tab_id = tab.id.as_str().to_string();
+                            move |evt: KeyboardEvent| {
+                                // Arrow keys move the selection, wrapping like the shared pilot.
+                                let Some(key) = crate::mounted_tabs::browser_key(&evt.key()) else {
+                                    return;
+                                };
+                                let Some(message) = normalize_meteorite_tab_key(tabs_orientation, key) else {
+                                    return;
+                                };
+                                let ids: Vec<&str> = visible_ids.iter().map(String::as_str).collect();
+                                if let Some(target) = tab_move_target(&ids, &tab_id, message) {
+                                    props.on_tab_change.call(target);
+                                    evt.prevent_default();
+                                }
+                            }
                         },
                         if let Some(item) = props.tabs.iter().find(|item| item.id == tab.id.as_str()) {
                             if let Some(icon) = &item.icon {
@@ -181,6 +207,22 @@ fn simple_tab_button_class(tab_id: &str, active_tab: &str, classes: &SimpleTabsC
 
 fn active_tab_content(tabs: &[SimpleTabItem], active_tab: &str) -> Option<Element> {
     tabs.iter().find(|tab| tab.id == active_tab).map(|tab| tab.content.clone())
+}
+
+/// Tab id a movement message selects from `active` among `ids`; arrows wrap like the shared pilot.
+fn tab_move_target(ids: &[&str], active: &str, message: ratcore::headless_components::TabsMessage) -> Option<String> {
+    use ratcore::headless_components::TabsMessage;
+
+    let count = ids.len();
+    let index = ids.iter().position(|id| *id == active)?;
+    let target = match message {
+        TabsMessage::MoveNext => (index + 1) % count,
+        TabsMessage::MovePrevious => (index + count - 1) % count,
+        TabsMessage::MoveFirst => 0,
+        TabsMessage::MoveLast => count - 1,
+        _ => return None,
+    };
+    (count > 1 && target != index).then(|| ids[target].to_string())
 }
 
 fn simple_tabs_projection(
@@ -230,6 +272,7 @@ fn join_classes(classes: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratcore::headless_components::TabsMessage;
 
     const EXTRA_CLASS: &str = "consumer-tabs";
     const ACTIVE_TAB: &str = "active";
@@ -298,5 +341,20 @@ mod tests {
                 icon: None,
             },
         ]
+    }
+
+    #[test]
+    fn arrow_keys_move_between_tabs_and_wrap_like_the_shared_pilot() {
+        let ids = ["overview", "changes", "history"];
+
+        assert_eq!(tab_move_target(&ids, "overview", TabsMessage::MoveNext), Some("changes".to_string()));
+        assert_eq!(tab_move_target(&ids, "history", TabsMessage::MoveNext), Some("overview".to_string()));
+        assert_eq!(tab_move_target(&ids, "overview", TabsMessage::MovePrevious), Some("history".to_string()));
+        assert_eq!(tab_move_target(&ids, "changes", TabsMessage::MoveFirst), Some("overview".to_string()));
+        assert_eq!(tab_move_target(&ids, "changes", TabsMessage::MoveLast), Some("history".to_string()));
+        // A single tab has nowhere to move.
+        assert_eq!(tab_move_target(&["only"], "only", TabsMessage::MoveNext), None);
+        // An active tab that is not in the list cannot be moved from.
+        assert_eq!(tab_move_target(&ids, "gone", TabsMessage::MoveNext), None);
     }
 }

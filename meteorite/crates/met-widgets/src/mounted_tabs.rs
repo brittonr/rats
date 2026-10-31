@@ -228,7 +228,7 @@ fn append_marker(markers: &mut Signal<Vec<&'static str>>, marker: &'static str) 
     }
 }
 
-fn browser_key(key: &Key) -> Option<MeteoriteTabKey> {
+pub(crate) fn browser_key(key: &Key) -> Option<MeteoriteTabKey> {
     match key {
         Key::ArrowLeft => Some(MeteoriteTabKey::ArrowLeft),
         Key::ArrowRight => Some(MeteoriteTabKey::ArrowRight),
