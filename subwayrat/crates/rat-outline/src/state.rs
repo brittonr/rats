@@ -523,6 +523,58 @@ mod tests {
     }
 
     #[test]
+    fn a_fold_follows_its_heading_when_a_subtree_moves() {
+        use crate::action::{Action, ActionResult, handle_action};
+        use crate::index::FoldState;
+        let mut state = OutlineState::new();
+        state.load_text("* A\nbody-a\n* B\nbody-b");
+        state.editor.set_cursor(0, 0);
+        handle_action(&mut state, Action::CycleVisibility);
+        assert_eq!(state.headings[0].fold, FoldState::Folded);
+
+        assert_eq!(
+            handle_action(&mut state, Action::MoveSubtreeDown),
+            ActionResult::Handled
+        );
+
+        assert_eq!(state.lines()[0], "* B");
+        let folds: Vec<_> = state
+            .headings
+            .iter()
+            .map(|heading| (heading.title.as_str(), heading.fold))
+            .collect();
+        assert_eq!(folds, [("B", FoldState::All), ("A", FoldState::Folded)]);
+    }
+
+    #[test]
+    fn an_edit_that_shifts_lines_keeps_each_fold_on_its_own_heading() {
+        use crate::action::{Action, handle_action};
+        use crate::index::FoldState;
+        let mut state = OutlineState::new();
+        state.load_text("* A\n* B\n* C");
+        state.editor.set_cursor(2, 0);
+        handle_action(&mut state, Action::CycleVisibility); // fold C
+
+        // A new line after A pushes B and C down by one.
+        state.editor.set_cursor(0, 3);
+        handle_action(&mut state, Action::InsertChar('\n'));
+
+        let folds: Vec<_> = state
+            .headings
+            .iter()
+            .map(|heading| (heading.title.as_str(), heading.fold))
+            .collect();
+        assert_eq!(
+            folds,
+            [
+                ("A", FoldState::All),
+                ("B", FoldState::All),
+                ("C", FoldState::Folded)
+            ]
+        );
+    }
+
+    #[test]
     fn promote_at_level_one_rejected_through_state() {
         use crate::action::{Action, handle_action};
         let mut state = OutlineState::new();

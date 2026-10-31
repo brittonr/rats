@@ -159,32 +159,65 @@ impl HeadingInfo {
     }
 }
 
+/// What identifies a heading across edits: level, title, TODO keyword, priority and tags.
+type HeadingFacts<'a> = (usize, &'a str, Option<&'a str>, Option<char>, &'a [String]);
+
+fn heading_facts(heading: &HeadingInfo) -> HeadingFacts<'_> {
+    (
+        heading.level.get(),
+        heading.title.as_str(),
+        heading.todo.as_deref(),
+        heading.priority,
+        heading.tags.as_slice(),
+    )
+}
+
 /// Scan buffer lines and produce a heading index.
 ///
-/// Preserves fold state from `prev` for headings that still exist at the same
-/// line with the same level.
+/// Preserves fold state from `prev` so that editing does not reset folds. A heading
+/// inherits the fold of the first not-yet-claimed previous heading with the same level,
+/// title, TODO keyword, priority and tags, wherever it moved to; one whose text changed
+/// inherits the fold of the previous heading at the same line and level. (Matching by line
+/// alone handed a fold to whichever heading moved into the folded heading's old line when
+/// lines were inserted, removed or a subtree was moved.)
 pub fn build_heading_index(
     lines: &[String],
     parser: &dyn HeadingParser,
     prev: &[HeadingInfo],
 ) -> Vec<HeadingInfo> {
-    let mut index = Vec::new();
-    // Build a quick lookup: (line, level) → FoldState from the previous index
-    // so that editing doesn't reset all folds.
-    let prev_folds: std::collections::HashMap<(usize, usize), FoldState> = prev
-        .iter()
-        .map(|h| ((h.line.get(), h.level.get()), h.fold))
-        .collect();
+    let mut by_facts: std::collections::HashMap<HeadingFacts<'_>, Vec<usize>> =
+        std::collections::HashMap::new();
+    let mut by_position: std::collections::HashMap<(usize, usize), usize> =
+        std::collections::HashMap::new();
+    for (position, old) in prev.iter().enumerate() {
+        by_facts
+            .entry(heading_facts(old))
+            .or_default()
+            .push(position);
+        by_position.insert((old.line.get(), old.level.get()), position);
+    }
+    let mut claimed = vec![false; prev.len()];
 
+    let mut index = Vec::new();
     for (line_num, line_text) in lines.iter().enumerate() {
-        if let Some(parsed) = parser.parse_line(line_text) {
-            let mut info = HeadingInfo::from_parsed(line_num, parsed);
-            // Restore fold state if the heading is at the same position and level
-            if let Some(&fold) = prev_folds.get(&(line_num, info.level.get())) {
-                info.fold = fold;
-            }
-            index.push(info);
+        let Some(parsed) = parser.parse_line(line_text) else {
+            continue;
+        };
+        let mut info = HeadingInfo::from_parsed(line_num, parsed);
+        let same_text = by_facts
+            .get(&heading_facts(&info))
+            .and_then(|candidates| candidates.iter().copied().find(|&at| !claimed[at]));
+        let same_place = || {
+            by_position
+                .get(&(line_num, info.level.get()))
+                .copied()
+                .filter(|&at| !claimed[at])
+        };
+        if let Some(at) = same_text.or_else(same_place) {
+            claimed[at] = true;
+            info.fold = prev[at].fold;
         }
+        index.push(info);
     }
     index
 }
