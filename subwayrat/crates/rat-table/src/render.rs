@@ -109,6 +109,11 @@ impl super::DataTable {
                     visible.push((col_name.clone(), col_width));
                     used_width = used_width.saturating_add(needed_width);
                 } else {
+                    if visible.is_empty() && available_width > 0 {
+                        // Not even the first column fits: show it clipped
+                        // instead of drawing an empty table.
+                        visible.push((col_name.clone(), col_width.min(available_width)));
+                    }
                     break;
                 }
             }
