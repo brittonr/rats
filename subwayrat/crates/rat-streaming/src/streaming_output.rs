@@ -162,17 +162,22 @@ impl StreamingOutput {
         }
     }
 
-    /// Scroll up by `n` lines.
-    pub fn scroll_up(&mut self, n: usize) {
+    /// Scroll up by `n` lines within a window of `visible_height` lines.
+    ///
+    /// While following, the stored offset is the "bottom" sentinel set by
+    /// [`scroll_to_bottom`](Self::scroll_to_bottom). It is resolved against the
+    /// window height first, so the scroll moves up from the lines on screen.
+    pub fn scroll_up(&mut self, n: usize, visible_height: usize) {
         self.auto_follow = false;
-        self.scroll_offset = self.scroll_offset.saturating_sub(n);
+        let max = self.display_line_count().saturating_sub(visible_height);
+        self.scroll_offset = self.scroll_offset.min(max).saturating_sub(n);
     }
 
     /// Scroll down by `n` lines within the visible window.
     pub fn scroll_down(&mut self, n: usize, visible_height: usize) {
         self.auto_follow = false;
         let max = self.display_line_count().saturating_sub(visible_height);
-        self.scroll_offset = (self.scroll_offset + n).min(max);
+        self.scroll_offset = self.scroll_offset.min(max).saturating_add(n).min(max);
         // Re-enable auto-follow if we're at the bottom.
         if self.scroll_offset >= max {
             self.auto_follow = true;
@@ -409,7 +414,7 @@ mod tests {
         assert!(out.auto_follow());
 
         // Scroll up disables auto-follow.
-        out.scroll_up(5);
+        out.scroll_up(5, 5);
         assert!(!out.auto_follow());
 
         // Scroll to bottom re-enables.
@@ -500,6 +505,20 @@ mod tests {
         // With visible_height=3 and 5 lines, max offset = 2
         out.scroll_down(100, 3);
         // Should clamp and re-enable auto-follow.
+        assert!(out.auto_follow());
+    }
+
+    #[test]
+    fn scroll_down_while_following_stays_at_the_bottom() {
+        let mut out = StreamingOutput::new();
+        for i in 0..30 {
+            out.push_line(&format!("line {}", i));
+        }
+
+        // Following leaves the offset at its "bottom" sentinel.
+        out.scroll_down(1, 5);
+
+        assert_eq!(out.scroll_offset, 25);
         assert!(out.auto_follow());
     }
 

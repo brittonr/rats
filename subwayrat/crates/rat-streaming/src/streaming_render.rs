@@ -167,6 +167,22 @@ mod tests {
     }
 
     #[test]
+    fn scroll_up_while_following_moves_up_from_the_bottom() {
+        let mut out = StreamingOutput::new();
+        for i in 0..30 {
+            out.push_line(&format!("line {}", i));
+        }
+
+        out.scroll_up(5, 5);
+
+        let border = Style::default().fg(Color::DarkGray);
+        let lines = render_streaming_lines(&mut out, 5, border);
+        let first: String = lines[0].spans.iter().map(|s| s.content.as_ref()).collect();
+        // Bottom window starts at line 25; five lines up starts at line 20.
+        assert!(first.contains("line 20"), "first rendered line: {first}");
+    }
+
+    #[test]
     fn format_bytes_display() {
         assert_eq!(format_bytes(0), "0 B");
         assert_eq!(format_bytes(512), "512 B");
