@@ -188,3 +188,33 @@ fn missing_adapter_unknown_request_and_replacement_class_mismatch_fail() {
         SimulationEffectDiagnosticCode::EffectClassMismatch
     );
 }
+
+#[test]
+fn effect_classes_whose_hash_projections_collide_are_still_different_classes() {
+    assert_eq!(
+        project_simulation_id("liquid"),
+        project_simulation_id("costarring"),
+        "known FNV-1a collision"
+    );
+    let mut tracker = SimulationEffectTracker::default();
+    tracker
+        .observe(
+            "request.x",
+            &SimulationEffectClassId::new("liquid"),
+            SimulationEffectLifecycle::Requested,
+        )
+        .expect("request accepted");
+
+    let error = tracker
+        .observe(
+            "request.x",
+            &SimulationEffectClassId::new("costarring"),
+            SimulationEffectLifecycle::Started,
+        )
+        .expect_err("a different class cannot continue the request");
+
+    assert_eq!(
+        error.code,
+        SimulationEffectDiagnosticCode::EffectClassMismatch
+    );
+}

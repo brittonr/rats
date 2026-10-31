@@ -33,9 +33,9 @@ pub struct SimulationEffectDiagnostic {
     pub request_id: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct EffectStatus {
-    class_projection: u32,
+    effect_class: SimulationEffectClassId,
     started: bool,
     terminal: bool,
 }
@@ -58,7 +58,6 @@ impl SimulationEffectTracker {
         effect_class: &SimulationEffectClassId,
         lifecycle: SimulationEffectLifecycle,
     ) -> Result<(), SimulationEffectDiagnostic> {
-        let class_projection = super::nomenclature::project_simulation_id(effect_class.as_str());
         match lifecycle {
             SimulationEffectLifecycle::Requested => {
                 if self.requests.contains_key(request_id) {
@@ -70,7 +69,7 @@ impl SimulationEffectTracker {
                 self.requests.insert(
                     request_id.to_string(),
                     EffectStatus {
-                        class_projection,
+                        effect_class: effect_class.clone(),
                         started: false,
                         terminal: false,
                     },
@@ -81,7 +80,7 @@ impl SimulationEffectTracker {
                 let status = self.requests.get_mut(request_id).ok_or_else(|| {
                     effect_diagnostic(SimulationEffectDiagnosticCode::UnknownRequest, request_id)
                 })?;
-                require_class(*status, class_projection, request_id)?;
+                require_class(status, effect_class, request_id)?;
                 if status.started {
                     return Err(effect_diagnostic(
                         SimulationEffectDiagnosticCode::DuplicateStart,
@@ -101,7 +100,7 @@ impl SimulationEffectTracker {
                 let status = self.requests.get_mut(request_id).ok_or_else(|| {
                     effect_diagnostic(SimulationEffectDiagnosticCode::UnknownRequest, request_id)
                 })?;
-                require_class(*status, class_projection, request_id)?;
+                require_class(status, effect_class, request_id)?;
                 if status.terminal {
                     return Err(effect_diagnostic(
                         SimulationEffectDiagnosticCode::DuplicateOrLateResult,
@@ -116,11 +115,11 @@ impl SimulationEffectTracker {
 }
 
 fn require_class(
-    status: EffectStatus,
-    class_projection: u32,
+    status: &EffectStatus,
+    effect_class: &SimulationEffectClassId,
     request_id: &str,
 ) -> Result<(), SimulationEffectDiagnostic> {
-    if status.class_projection == class_projection {
+    if &status.effect_class == effect_class {
         Ok(())
     } else {
         Err(effect_diagnostic(
