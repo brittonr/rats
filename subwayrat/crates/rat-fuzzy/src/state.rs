@@ -168,21 +168,27 @@ impl FuzzyState {
     fn project(&mut self, source: &dyn FuzzySource) {
         let projection = ratcore::prompt_completion::project_prompt(&self.prompt);
         self.query = projection.input;
-        self.results = projection
-            .candidates
-            .iter()
-            .filter_map(|projected| {
-                let index = source
-                    .candidates()
-                    .iter()
-                    .position(|candidate| candidate.id == projected.id.as_str())?;
-                if self.query.is_empty() {
-                    return Some(crate::score::ScoredMatch {
-                        index: crate::score::CandidateIndex::from_zero_based(index),
-                        score: 0,
-                        positions: Vec::new(),
-                    });
-                }
+        // The selected row is the active candidate's position among the rows kept below: the
+        // prompt's projection can hold candidates the supplied source no longer has (a refused
+        // replacement leaves the old session in place), and indexing the unfiltered projection
+        // left `selected` past `results`.
+        let mut results = Vec::with_capacity(projection.candidates.len());
+        let mut selected = None;
+        for projected in &projection.candidates {
+            let Some(index) = source
+                .candidates()
+                .iter()
+                .position(|candidate| candidate.id == projected.id.as_str())
+            else {
+                continue;
+            };
+            let matched = if self.query.is_empty() {
+                Some(crate::score::ScoredMatch {
+                    index: crate::score::CandidateIndex::from_zero_based(index),
+                    score: 0,
+                    positions: Vec::new(),
+                })
+            } else {
                 crate::score::fuzzy_score(crate::score::FuzzyScoreInput {
                     text: projected.label.as_str(),
                     query: self.query.as_str(),
@@ -191,13 +197,17 @@ impl FuzzyState {
                     matched.index = crate::score::CandidateIndex::from_zero_based(index);
                     matched
                 })
-            })
-            .collect();
-        self.selected = projection
-            .candidates
-            .iter()
-            .position(|candidate| candidate.active)
-            .unwrap_or_default();
+            };
+            let Some(matched) = matched else {
+                continue;
+            };
+            if projected.active && selected.is_none() {
+                selected = Some(results.len());
+            }
+            results.push(matched);
+        }
+        self.results = results;
+        self.selected = selected.unwrap_or_default();
         self.scroll_offset = self.scroll_offset.min(self.selected);
     }
 }

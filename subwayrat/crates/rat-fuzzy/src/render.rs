@@ -287,4 +287,47 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_refused_candidate_update_never_leaves_the_selection_past_the_rows() {
+        let candidate = |id: String, text: String| FuzzyCandidate {
+            id,
+            text,
+            context: None,
+            icon: None,
+        };
+        let source: Vec<FuzzyCandidate> = (0..30)
+            .map(|index| candidate(format!("a{index}"), format!("Item {index}")))
+            .collect();
+        let mut state = FuzzyState::new();
+        handle_action(&mut state, Action::Open, &source);
+        for _ in 0..20 {
+            handle_action(&mut state, Action::SelectNext, &source);
+        }
+        assert_eq!(state.selected, 20);
+
+        // A replacement the shared reducer refuses (an empty text is not a valid candidate)
+        // that also drops the selected row from the supplied source.
+        let mut replacement: Vec<FuzzyCandidate> = source[..10].to_vec();
+        replacement.push(candidate("blank".to_string(), String::new()));
+        state.update_results(&replacement);
+        assert!(
+            state.selected < state.results.len().max(1),
+            "selected {} past {} rows",
+            state.selected,
+            state.results.len()
+        );
+
+        // Rendering must not slice past the rows.
+        let mut terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+        terminal
+            .draw(|frame| {
+                frame.render_stateful_widget(
+                    FuzzyFinder::new(&replacement, FuzzyStyle::default()),
+                    frame.area(),
+                    &mut state,
+                );
+            })
+            .unwrap();
+    }
 }
