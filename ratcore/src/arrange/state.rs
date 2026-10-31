@@ -197,11 +197,9 @@ impl DockLayout {
         if let Some(panel) = panels.iter().find(|panel| panel.is_empty()) {
             return Err(super::DockingError::UnknownPanel(panel.clone()));
         }
-        let unique = panels.iter().collect::<std::collections::BTreeSet<_>>();
-        if unique.len() != panels.len() {
-            return Err(super::DockingError::DuplicatePanel(super::PanelId::new(
-                "duplicate panel id",
-            )));
+        // `panel_ids` is sorted, so a repeated panel sits next to its twin.
+        if let Some(pair) = panels.windows(2).find(|pair| pair[0] == pair[1]) {
+            return Err(super::DockingError::DuplicatePanel(pair[0].clone()));
         }
         if let Some(focus) = &self.focus
             && !self.contains_panel(focus)

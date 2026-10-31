@@ -232,6 +232,26 @@ fn snapshot_restore_validates_version_duplicates_focus_and_constraints() {
 }
 
 #[test]
+fn restoring_a_layout_with_a_repeated_panel_names_that_panel() {
+    let mut floating_twin = DockLayout::new(EDITOR).snapshot();
+    floating_twin.floating.push(FloatingPanel::new(EDITOR));
+    assert_eq!(
+        DockLayout::restore(floating_twin).unwrap_err(),
+        DockingError::DuplicatePanel(panel(EDITOR))
+    );
+
+    let mut tabbed_twin = DockLayout::new(EDITOR).snapshot();
+    tabbed_twin.root = DockNode::Tabs {
+        panels: vec![panel(EDITOR), panel(SIDEBAR), panel(SIDEBAR)],
+        active: panel(EDITOR),
+    };
+    assert_eq!(
+        DockLayout::restore(tabbed_twin).unwrap_err(),
+        DockingError::DuplicatePanel(panel(SIDEBAR))
+    );
+}
+
+#[test]
 fn empty_panel_ids_are_rejected_in_mutations_and_restored_nodes() {
     let layout = DockLayout::new(EDITOR);
     let empty = panel("");
