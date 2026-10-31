@@ -178,13 +178,18 @@ fn replace_history(
     next.history = Some(snapshot);
     next.history_position = None;
     next.history_draft = None;
-    accepted(next, None, false)
+    // The projection's `history_older_available` / `history_newer_available` follow the
+    // snapshot and the position, so a replacement is renderer-visible.
+    accepted(next, None, true)
 }
 
 fn move_history(
     session: &super::state::PromptSession,
     direction: super::state::PromptHistoryDirection,
 ) -> super::state::PromptTransition {
+    if session.lifecycle != super::state::PromptLifecycle::Open {
+        return rejected(session, invalid_lifecycle());
+    }
     let mut next = session.clone();
     match super::navigation::navigate(&mut next, direction) {
         Ok(()) => accepted(next, None, true),

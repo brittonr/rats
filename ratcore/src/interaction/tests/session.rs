@@ -182,6 +182,52 @@ fn history_restores_draft_without_persistence() {
     );
 }
 
+fn history_snapshot(entries: &[&str]) -> PromptHistorySnapshot {
+    PromptHistorySnapshot {
+        namespace: PromptHistoryNamespace::new("commands"),
+        generation: PromptGeneration(1),
+        entries: entries.iter().map(ToString::to_string).collect(),
+    }
+}
+
+#[test]
+fn history_navigation_is_unavailable_once_the_prompt_is_closing() {
+    let with_history = reduce_prompt(
+        &session(),
+        PromptMessage::ReplaceHistory(history_snapshot(&["first"])),
+    )
+    .session;
+    let closing = reduce_prompt(&with_history, PromptMessage::Cancel).session;
+    assert_eq!(closing.lifecycle(), PromptLifecycle::ClosePending);
+
+    let moved = reduce_prompt(
+        &closing,
+        PromptMessage::MoveHistory(PromptHistoryDirection::Older),
+    );
+
+    assert!(!moved.accepted);
+    assert_eq!(
+        moved.diagnostics[0].code,
+        PromptDiagnosticCode::InvalidLifecycle
+    );
+    assert_eq!(moved.session, closing);
+}
+
+#[test]
+fn replacing_history_reports_the_projection_it_changed() {
+    let original = session();
+    assert!(!project_prompt(&original).history_older_available);
+
+    let replaced = reduce_prompt(
+        &original,
+        PromptMessage::ReplaceHistory(history_snapshot(&["first"])),
+    );
+
+    assert!(replaced.accepted);
+    assert!(project_prompt(&replaced.session).history_older_available);
+    assert!(replaced.invalidated);
+}
+
 #[test]
 fn disabled_and_sensitive_history_never_retains_entries() {
     for policy in [
