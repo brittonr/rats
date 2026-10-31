@@ -1817,16 +1817,13 @@ impl App {
         }
         let tab_index = self.tab_bar.active_index();
         if proposal.target_id.as_str() == TAB_BAR_TARGET_ID {
-            let tab_count = tab_shell::TAB_REGISTRY.len();
-            let bounds = proposal.bounds;
-            if bounds.width <= 0 {
-                return;
+            // The bar paints labels of different widths, centred, and only a window of them on
+            // narrow terminals: ask it which tab is under the click instead of dividing the
+            // bar's width evenly among all tabs.
+            let area = rect_from_bounds(proposal.bounds);
+            if let Some(index) = self.tab_bar.tab_at(area, None, column) {
+                self.switch_tab(index);
             }
-            let relative = (i32::from(column).saturating_sub(bounds.x)).max(0) as u32;
-            let clicked = (relative * u32::try_from(tab_count).unwrap_or(1))
-                / u32::try_from(bounds.width).unwrap_or(1);
-            let index = usize::try_from(clicked).unwrap_or(0).min(tab_count - 1);
-            self.switch_tab(index);
             return;
         }
         let Some(targets) = active_tab_pointer_targets(tab_index) else {
@@ -4799,5 +4796,58 @@ mod tests {
             "old visible enabled state overrode current authority"
         );
         assert_eq!(app.tab_bar.active_index(), 2);
+    }
+
+    /// Draws the app and commits the retained frame, as the terminal loop does after a draw.
+    fn draw_committed(app: &mut App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = ratatui::Terminal::new(backend).expect("test terminal");
+        terminal.draw(|frame| draw(frame, app)).expect("draw");
+        assert!(matches!(
+            app.interaction.commit_successful_draw(),
+            interaction_surface::CommitOutcome::Committed { .. }
+        ));
+        terminal.backend().buffer().clone()
+    }
+
+    /// First column of `needle` on buffer row `row`.
+    fn column_of(buffer: &ratatui::buffer::Buffer, row: u16, needle: &str) -> Option<u16> {
+        let line: String = (0..buffer.area.width)
+            .map(|x| buffer[(x, row)].symbol().to_string())
+            .collect();
+        // Every cell is one char here (ASCII tab labels), so a byte offset is a column.
+        line.find(needle)
+            .and_then(|offset| u16::try_from(offset).ok())
+    }
+
+    #[test]
+    fn clicking_a_painted_tab_label_selects_that_tab() {
+        for width in [80u16, 120, 160] {
+            let mut checked = 0;
+            for (index, tab) in tab_shell::TAB_REGISTRY.iter().enumerate() {
+                let mut app = App::new();
+                let buffer = draw_committed(&mut app, width, 24);
+                // Row 1 is the tab bar; only the tabs the bar has room for are painted.
+                let Some(column) = column_of(&buffer, 1, &format!(" {} ", tab.label())) else {
+                    continue;
+                };
+                // Click the middle of the label, not its padding.
+                app.handle_mouse_click(
+                    column + 1 + u16::try_from(tab.label().len() / 2).unwrap(),
+                    1,
+                );
+                assert_eq!(
+                    app.tab_bar.active_index(),
+                    index,
+                    "width {width}: clicked {:?}",
+                    tab.label()
+                );
+                checked += 1;
+            }
+            assert!(
+                checked >= 2,
+                "width {width}: too few labels were painted to test"
+            );
+        }
     }
 }

@@ -282,6 +282,44 @@ impl TabBar {
         }
         frame.render_widget(paragraph, area);
     }
+
+    /// The tab painted under terminal column `column` when [`Self::render`] draws into `area`
+    /// with `block`: the same visible window, padding and centring as the paint, so a click can
+    /// be mapped to what the user sees. Separators, the margins around the centred labels and
+    /// columns outside the bar give `None`.
+    #[must_use]
+    pub fn tab_at(&self, area: Rect, block: Option<&Block>, column: u16) -> Option<usize> {
+        let inner = block.map_or(area, |block| block.inner(area));
+        if column < inner.x || column >= inner.right() {
+            return None;
+        }
+        let (start, end, unpadded_active) = self.visible_tab_range(inner.width);
+        if end <= start {
+            return None;
+        }
+        // The painted line as (tab index, cells) segments, separated by `self.separator`.
+        let segments: Vec<(usize, usize)> = if unpadded_active {
+            let label = self.model.tabs[start].label.as_str();
+            vec![(start, UnicodeWidthStr::width(label))]
+        } else {
+            (start..end)
+                .map(|index| (index, tab_width(&self.model.tabs[index])))
+                .collect()
+        };
+        let separator_width = UnicodeWidthStr::width(self.separator.as_str());
+        let line_width = segments.iter().map(|(_, width)| width).sum::<usize>()
+            + separator_width * (segments.len() - 1);
+        // `Alignment::Center` starts a line `width / 2 - line_width / 2` cells in.
+        let mut x =
+            usize::from(inner.x) + (usize::from(inner.width) / 2).saturating_sub(line_width / 2);
+        for (index, width) in segments {
+            if (x..x + width).contains(&usize::from(column)) {
+                return Some(index);
+            }
+            x += width + separator_width;
+        }
+        None
+    }
 }
 
 fn tab_width(tab: &Tab) -> usize {
@@ -515,5 +553,41 @@ mod tests {
         bar.select_next();
         assert_eq!(bar.active_index(), 0);
         assert_eq!(bar.active_label(), "A");
+    }
+
+    #[test]
+    fn tab_at_agrees_with_the_painted_labels_for_every_width_and_active_tab() {
+        // No two labels share a character, so a painted symbol identifies its tab.
+        let labels = ["Alpha", "Brevo", "Cyd", "界", "Xmz"];
+        for width in [4u16, 9, 16, 24, 40, 80] {
+            for active in 0..labels.len() {
+                let bar = TabBar::new(labels.to_vec()).with_active(active);
+                let area = Rect::new(2, 0, width, 1);
+                let mut terminal = Terminal::new(TestBackend::new(width + 4, 1)).unwrap();
+                terminal
+                    .draw(|frame| bar.render(frame, area, None))
+                    .unwrap();
+                let buffer = terminal.backend().buffer();
+
+                for column in 0..width + 4 {
+                    let symbol = buffer[(column, 0)].symbol().to_string();
+                    let owner = labels
+                        .iter()
+                        .position(|label| label.contains(symbol.as_str()));
+                    let hit = bar.tab_at(area, None, column);
+                    if symbol.trim().is_empty() || symbol == "|" || owner.is_none() {
+                        continue;
+                    }
+                    // A painted label cell belongs to that tab.
+                    assert_eq!(
+                        hit, owner,
+                        "width {width}, active {active}, column {column}, painted {symbol:?}"
+                    );
+                }
+                // Outside the bar's area nothing is hit.
+                assert_eq!(bar.tab_at(area, None, 0), None);
+                assert_eq!(bar.tab_at(area, None, width + 3), None);
+            }
+        }
     }
 }
