@@ -522,19 +522,21 @@ fn duplicate_mnemonic_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMe
 }
 
 fn shortcut_conflict_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMenuDiagnostic> {
-    let mut grouped: BTreeMap<(String, String), Vec<DesktopMenuItemId>> = BTreeMap::new();
+    let mut grouped: BTreeMap<(String, String, Vec<String>), Vec<DesktopMenuItemId>> =
+        BTreeMap::new();
     for entry in entries {
         let Some(accelerator) = &entry.accelerator else {
             continue;
         };
+        let chord = accelerator.canonical_key();
         grouped
-            .entry((parent_scope(&entry.parent_id), accelerator.display()))
+            .entry((parent_scope(&entry.parent_id), chord.key, chord.modifiers))
             .or_default()
             .push(entry.id.clone());
     }
     grouped
         .into_iter()
-        .filter_map(|((_scope, _shortcut), ids)| {
+        .filter_map(|(_chord, ids)| {
             let (first, rest) = ids.split_first()?;
             (!rest.is_empty()).then(|| {
                 DesktopMenuDiagnostic::new(
@@ -711,5 +713,26 @@ mod tests {
 
         assert_eq!(web.menu, tui.menu);
         assert_eq!(web.focus, tui.focus);
+    }
+
+    #[test]
+    fn accelerator_modifier_order_and_case_do_not_hide_a_conflict() {
+        let accelerator = |modifiers: &[&str], key: &str| {
+            ActionShortcut::global(key, modifiers.iter().map(ToString::to_string).collect())
+        };
+        let entries = vec![
+            DesktopMenuEntry::action("save", "file.save")
+                .with_accelerator(accelerator(&["Ctrl", "Shift"], "k")),
+            DesktopMenuEntry::action("sidebar", "view.sidebar")
+                .with_accelerator(accelerator(&["shift", "ctrl"], "K")),
+        ];
+
+        let menu = build_desktop_menu_projection(&registry(), entries);
+
+        assert!(
+            menu.diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == DesktopMenuDiagnosticCode::ShortcutConflict
+            })
+        );
     }
 }

@@ -420,7 +420,8 @@ fn conflict_diagnostics(
     snapshot: &ActionRegistrySnapshot,
     current: &BTreeMap<ActionId, Option<ActionShortcut>>,
 ) -> Vec<KeybindingEditorDiagnostic> {
-    let mut grouped: BTreeMap<String, Vec<ActionId>> = BTreeMap::new();
+    let mut grouped: BTreeMap<super::assembly::ShortcutConflictKey, Vec<ActionId>> =
+        BTreeMap::new();
     for action in snapshot.actions() {
         if !snapshot.is_active(action) {
             continue;
@@ -429,7 +430,7 @@ fn conflict_diagnostics(
             continue;
         };
         grouped
-            .entry(shortcut_key(shortcut))
+            .entry(shortcut.canonical_key())
             .or_default()
             .push(action.id.clone());
     }
@@ -457,7 +458,7 @@ fn reserved_diagnostics(
         .iter()
         .map(|reserved_shortcut| {
             (
-                shortcut_key(&reserved_shortcut.shortcut),
+                reserved_shortcut.shortcut.canonical_key(),
                 reserved_shortcut.reason.clone(),
             )
         })
@@ -466,7 +467,7 @@ fn reserved_diagnostics(
         .iter()
         .filter_map(|(action_id, shortcut)| {
             let shortcut = shortcut.as_ref()?;
-            let reason = reserved_keys.get(&shortcut_key(shortcut))?;
+            let reason = reserved_keys.get(&shortcut.canonical_key())?;
             Some(KeybindingEditorDiagnostic::new(
                 KeybindingEditorDiagnosticCode::ReservedShortcut,
                 Some(action_id.clone()),
@@ -576,7 +577,7 @@ fn validate_assign_command(
         ));
     }
     if let Some(reserved_shortcut) = reserved.iter().find(|reserved_shortcut| {
-        shortcut_key(&reserved_shortcut.shortcut) == shortcut_key(shortcut)
+        reserved_shortcut.shortcut.canonical_key() == shortcut.canonical_key()
     }) {
         return Some(KeybindingEditorDiagnostic::new(
             KeybindingEditorDiagnosticCode::ReservedShortcut,
@@ -677,20 +678,6 @@ fn upsert_override(overrides: &mut Vec<KeybindingOverride>, next: KeybindingOver
     overrides.sort_by(|left, right| left.action_id.cmp(&right.action_id));
 }
 
-fn shortcut_key(shortcut: &ActionShortcut) -> String {
-    format!(
-        "{}:{}:{}",
-        shortcut.scope.to_ascii_lowercase(),
-        shortcut.key.to_ascii_lowercase(),
-        shortcut
-            .modifiers
-            .iter()
-            .map(|modifier| modifier.to_ascii_lowercase())
-            .collect::<Vec<_>>()
-            .join("+")
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -725,6 +712,46 @@ mod tests {
             Some("Ctrl+k".to_string())
         );
         assert_eq!(model.changed_count, 1);
+    }
+
+    #[test]
+    fn modifier_order_and_case_do_not_hide_conflicts_or_reserved_shortcuts() {
+        let chord = |modifiers: &[&str]| {
+            ActionShortcut::global("s", modifiers.iter().map(ToString::to_string).collect())
+        };
+        let registry = build_registry(vec![
+            ActionDescriptor::new("file.save", "Save", ActionSource::new("test"))
+                .with_shortcut(chord(&["Ctrl", "Shift"])),
+            ActionDescriptor::new("file.open", "Open", ActionSource::new("test"))
+                .with_shortcut(shortcut("o")),
+        ])
+        .snapshot;
+        let assign = |shortcut: ActionShortcut, reserved: &[ReservedShortcut]| {
+            apply_shortcut_edit(
+                &registry,
+                &[],
+                &[],
+                reserved,
+                ShortcutEditCommand::Assign {
+                    action_id: ActionId::new("file.open"),
+                    shortcut,
+                },
+                EMPTY_QUERY,
+            )
+        };
+
+        let conflict = assign(chord(&["shift", "CTRL"]), &[]);
+        assert_eq!(
+            conflict.diagnostic.map(|diagnostic| diagnostic.code),
+            Some(KeybindingEditorDiagnosticCode::ShortcutConflict)
+        );
+
+        let reserved = [ReservedShortcut::new(chord(&["Ctrl", "Shift"]), "reserved")];
+        let rejected = assign(chord(&["Shift", "Ctrl"]), &reserved);
+        assert_eq!(
+            rejected.diagnostic.map(|diagnostic| diagnostic.code),
+            Some(KeybindingEditorDiagnosticCode::ReservedShortcut)
+        );
     }
 
     #[test]

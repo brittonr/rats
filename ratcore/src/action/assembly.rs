@@ -57,7 +57,8 @@ pub fn build_registry(actions: Vec<ActionDescriptor>) -> ActionRegistryBuild {
 }
 
 impl ActionShortcut {
-    fn canonical_key(&self) -> ShortcutConflictKey {
+    /// Case-, padding- and modifier-order-insensitive identity of this shortcut.
+    pub(super) fn canonical_key(&self) -> ShortcutConflictKey {
         let mut modifiers = self
             .modifiers
             .iter()
@@ -253,8 +254,8 @@ fn shortcut_conflicts(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct ShortcutConflictKey {
-    scope: String,
-    key: String,
-    modifiers: Vec<String>,
+pub(super) struct ShortcutConflictKey {
+    pub(super) scope: String,
+    pub(super) key: String,
+    pub(super) modifiers: Vec<String>,
 }
