@@ -12,9 +12,15 @@ pub trait TreeNode {
 /// Returns path in reverse order: [root, ..., parent, leaf]
 pub fn walk_to_root<N: TreeNode>(leaf_id: usize, nodes: &[N]) -> Vec<usize> {
     let mut path = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut current = Some(leaf_id);
 
     while let Some(id) = current {
+        // A parent cycle has no root: stop where it closes instead of looping
+        // (and growing `path`) forever.
+        if !seen.insert(id) {
+            break;
+        }
         path.push(id);
         current = nodes
             .iter()
@@ -29,9 +35,13 @@ pub fn walk_to_root<N: TreeNode>(leaf_id: usize, nodes: &[N]) -> Vec<usize> {
 /// Find the block ID where this branch diverges from a sibling branch.
 /// Returns the parent node ID that has multiple children.
 pub fn find_divergence<N: TreeNode>(leaf_id: usize, nodes: &[N]) -> Option<usize> {
+    let mut seen = std::collections::HashSet::new();
     let mut current = Some(leaf_id);
 
     while let Some(id) = current {
+        if !seen.insert(id) {
+            return None;
+        }
         let node = nodes.iter().find(|n| n.id() == id)?;
         if let Some(parent_id) = node.parent_id() {
             // Count siblings at this level
@@ -110,6 +120,17 @@ mod tests {
         let nodes = vec![TestNode::new(0, None)];
         let path = walk_to_root(0, &nodes);
         assert_eq!(path, vec![0]);
+    }
+
+    #[test]
+    fn parent_cycles_end_the_walk_instead_of_looping() {
+        // 0 and 1 name each other as parent: there is no root to reach.
+        let nodes = vec![TestNode::new(0, Some(1)), TestNode::new(1, Some(0))];
+
+        let path = walk_to_root(1, &nodes);
+
+        assert_eq!(path, vec![0, 1]);
+        assert_eq!(find_divergence(1, &nodes), None);
     }
 
     #[test]
