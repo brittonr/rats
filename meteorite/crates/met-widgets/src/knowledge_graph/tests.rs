@@ -84,6 +84,28 @@ fn dom_keys_normalize_to_logical_graph_input() {
 }
 
 #[test]
+fn enter_and_space_act_on_the_focused_node_while_arrows_move_from_the_selection() {
+    let selected = DocumentId::new("doc");
+    let focused = DocumentId::new("other");
+    let space = Key::Character(" ".to_string());
+
+    // Tabbing to "other" while "doc" is selected, then Space or Enter, is about "other" - as a
+    // click or double-click on it is.
+    for (key, expected) in [
+        (&space, KnowledgeGraphInput::Select(focused.clone())),
+        (&Key::Enter, KnowledgeGraphInput::Activate),
+    ] {
+        assert_eq!(keyboard_input(key, &focused, &selected), Some((expected, focused.clone())), "{key:?}");
+    }
+    // Arrow navigation keeps starting from the selected document.
+    assert_eq!(
+        keyboard_input(&Key::ArrowDown, &focused, &selected),
+        Some((KnowledgeGraphInput::Navigate(KnowledgeGraphNavigation::Next), selected.clone()))
+    );
+    assert_eq!(keyboard_input(&Key::Escape, &focused, &selected), None);
+}
+
+#[test]
 fn selected_and_extra_classes_are_explicit() {
     assert_eq!(node_class(false), "met-knowledge-graph-node");
     assert_eq!(node_class(true), SELECTED_NODE_CLASSES);

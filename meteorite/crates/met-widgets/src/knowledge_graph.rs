@@ -106,6 +106,7 @@ pub fn KnowledgeGraph(props: KnowledgeGraphProps) -> Element {
                         let document_id = node.document_id.clone();
                         let click_id = document_id.clone();
                         let double_click_id = document_id.clone();
+                        let focused_id = document_id.clone();
                         let keyboard_id = selected
                             .as_ref()
                             .filter(|selected_id| model.node(selected_id).is_some())
@@ -144,10 +145,12 @@ pub fn KnowledgeGraph(props: KnowledgeGraphProps) -> Element {
                                     double_click_handler,
                                 ),
                                 onkeydown: move |event: KeyboardEvent| {
-                                    if let Some(input) = input_for_key(&event.key(), &keyboard_id) {
+                                    if let Some((input, subject)) =
+                                        keyboard_input(&event.key(), &focused_id, &keyboard_id)
+                                    {
                                         emit_resolved(
                                             &keyboard_model,
-                                            &keyboard_id,
+                                            &subject,
                                             input,
                                             keyboard_handler,
                                         );
@@ -175,6 +178,24 @@ pub fn KnowledgeGraph(props: KnowledgeGraphProps) -> Element {
             }
         }
     }
+}
+
+/// The logical input a key produces on the node `focused` and the document it is resolved
+/// against. Enter and Space are about the node the key was pressed on, as a click or a
+/// double-click on it is (with another node selected, Space on a focused node used to "select"
+/// the already-selected one and Enter activated it); arrows move from `navigation_origin`, the
+/// selected document (or `focused` without one).
+fn keyboard_input(
+    key: &Key,
+    focused: &DocumentId,
+    navigation_origin: &DocumentId,
+) -> Option<(KnowledgeGraphInput, DocumentId)> {
+    let input = input_for_key(key, focused)?;
+    let subject = match input {
+        KnowledgeGraphInput::Navigate(_) => navigation_origin,
+        _ => focused,
+    };
+    Some((input, subject.clone()))
 }
 
 fn input_for_key(key: &Key, document_id: &DocumentId) -> Option<KnowledgeGraphInput> {
