@@ -261,12 +261,16 @@ impl AgendaModel {
     /// Returns filtered accepted items for one date in deterministic order.
     #[must_use]
     pub fn items_for_date(&self, date: Date) -> Vec<&AgendaItem> {
+        let range = self.visible_range().ok();
         let mut items: Vec<_> = self
             .items
             .iter()
-            .filter(|item| item.display_date() == Some(date) && self.filter.matches(item))
+            .filter(|item| {
+                range.and_then(|range| item.display_date_in(range)) == Some(date)
+                    && self.filter.matches(item)
+            })
             .collect();
-        items.sort_by(|left, right| compare_items(left, right));
+        items.sort_by(|left, right| compare_items(left, right, range));
         items
     }
 }
@@ -920,12 +924,13 @@ fn projected_items(state: &AgendaModel) -> Vec<&AgendaItem> {
         .items
         .iter()
         .filter(|item| {
-            item.display_date()
-                .is_some_and(|date| range.is_some_and(|range| range.contains(&date)))
+            range
+                .and_then(|range| item.display_date_in(range))
+                .is_some()
                 && state.filter.matches(item)
         })
         .collect();
-    items.sort_by(|left, right| compare_items(left, right));
+    items.sort_by(|left, right| compare_items(left, right, range));
     items
 }
 
@@ -936,9 +941,16 @@ fn projected_ids(state: &AgendaModel) -> Vec<AgendaItemId> {
         .collect()
 }
 
-fn compare_items(left: &AgendaItem, right: &AgendaItem) -> Ordering {
-    left.display_date()
-        .cmp(&right.display_date())
+/// Orders items by the date they show on in `range` (see [`AgendaItem::display_date_in`]), then
+/// by start time, priority and id.
+fn compare_items(left: &AgendaItem, right: &AgendaItem, range: Option<DateRange>) -> Ordering {
+    let shown_on = |item: &AgendaItem| {
+        range
+            .and_then(|range| item.display_date_in(range))
+            .or_else(|| item.display_date())
+    };
+    shown_on(left)
+        .cmp(&shown_on(right))
         .then_with(|| match (left.time_start, right.time_start) {
             (Some(left), Some(right)) => left.cmp(&right),
             (Some(_), None) => Ordering::Less,
@@ -1107,7 +1119,7 @@ pub fn project_agenda(state: &AgendaModel) -> Result<AgendaProjection, AgendaDia
         .map(|(index, item)| AgendaItemProjection {
             id: item.id.clone(),
             date: item
-                .display_date()
+                .display_date_in(range)
                 .expect("accepted projected item has a display date"),
             label: item.title.clone(),
             time_start: item.time_start,
@@ -1481,5 +1493,31 @@ mod tests {
         let transition = reduce_agenda(&mut maximum, AgendaMessage::Refresh);
         assert_eq!(transition.kind, AgendaTransitionKind::Rejected);
         assert_eq!(maximum, before);
+    }
+
+    #[test]
+    fn an_item_accepted_for_its_deadline_alone_is_projected_on_that_date() {
+        let today = date(2026, 3, 26);
+        let mut model = model();
+        // Scheduled last week, due today: the load contract accepts it for either date.
+        let mut due = item("due", date(2026, 3, 20));
+        due.deadline = Some(today);
+        let earlier = item("earlier", today);
+        assert_eq!(
+            load(&mut model, vec![due, earlier]).kind,
+            AgendaTransitionKind::Accepted
+        );
+
+        assert_eq!(model.items().len(), 2);
+        let ids: Vec<&str> = model
+            .items_for_date(today)
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect();
+        assert_eq!(ids, ["due", "earlier"], "ordered by id on the shared date");
+        let projection = project_agenda(&model).expect("valid day range");
+        assert_eq!(projection.items.len(), 2);
+        assert!(model.selected_item().is_some());
+        assert!(projection.items.iter().all(|shown| shown.date == today));
     }
 }

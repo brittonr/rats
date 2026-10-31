@@ -145,6 +145,17 @@ impl AgendaItem {
     pub fn display_date(&self) -> Option<Date> {
         self.scheduled.or(self.deadline)
     }
+
+    /// The date the item shows on within `range`: its scheduled date when that falls in the
+    /// range, otherwise its deadline when that does. The data-source contract and load
+    /// validation accept an item for either date, so [`Self::display_date`] alone (scheduled
+    /// first, in range or not) hid an item scheduled earlier but due in range.
+    #[must_use]
+    pub fn display_date_in(&self, range: DateRange) -> Option<Date> {
+        self.scheduled
+            .filter(|date| range.contains(date))
+            .or_else(|| self.deadline.filter(|date| range.contains(date)))
+    }
 }
 
 /// Trait for providing agenda data. Object-safe.
