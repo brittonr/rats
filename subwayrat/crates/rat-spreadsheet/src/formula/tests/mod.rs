@@ -118,6 +118,22 @@ fn test_count_function() {
 }
 
 #[test]
+fn test_ranges_near_the_cell_limit_evaluate_without_tripping_bounds() {
+    let grid = MockGrid::new();
+
+    // Each formula needs more than 4096 evaluation values once its range cells
+    // are counted, which must not trip the frame-bound assertion.
+    for formula in [
+        "SUM(A1:A4095)",
+        "SUM(A1:A4096)",
+        "SUM(B1:B3000)+SUM(C1:C3000)",
+    ] {
+        let result = evaluate(&parse(formula).unwrap(), &grid);
+        assert_eq!(result, crate::cell::CellValue::Number(0.0), "{formula}");
+    }
+}
+
+#[test]
 fn test_if_function() {
     let grid = MockGrid::new();
 

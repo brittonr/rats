@@ -80,7 +80,9 @@ fn evaluate_result(
         .saturating_mul(EVAL_FRAME_MULTIPLIER)
         .min(MAX_EVAL_FRAMES);
     debug_assert!(value_bound > FIRST_INDEX);
-    debug_assert!(frame_bound >= value_bound);
+    // Range cells count towards `value_bound` but need no frames, so the value
+    // bound may exceed the frame cap; only the cap itself is an invariant.
+    debug_assert!(frame_bound <= MAX_EVAL_FRAMES);
     let mut context = EvalContext::new(value_bound, frame_bound);
     context.push_frame(EvalFrame::Expr(expr))?;
 
