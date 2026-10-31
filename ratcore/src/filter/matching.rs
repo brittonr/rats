@@ -108,7 +108,7 @@ fn operator_matches(actual: &QueryValue, operator: QueryOperator, expected: &Que
         QueryOperator::NotEquals => actual != expected,
         QueryOperator::Contains => match expected {
             QueryValue::Text(text) => actual.text_contains(text),
-            QueryValue::Tags(tags) => tags.iter().all(|tag| actual.text_contains(tag)),
+            QueryValue::Tags(tags) => tags.iter().all(|tag| actual.has_tag(tag)),
             QueryValue::Number(_) | QueryValue::Bool(_) | QueryValue::DateOrdinal(_) => false,
         },
         QueryOperator::StartsWith => match expected {

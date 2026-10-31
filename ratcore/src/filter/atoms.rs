@@ -63,6 +63,16 @@ impl QueryValue {
         }
     }
 
+    /// Whether this is a tag list carrying `tag`, ignoring case. Unlike `text_contains`, which
+    /// finds text inside a tag, this needs the whole tag.
+    pub(super) fn has_tag(&self, tag: &str) -> bool {
+        let tag_lower = tag.to_lowercase();
+        match self {
+            Self::Tags(values) => values.iter().any(|value| value.to_lowercase() == tag_lower),
+            Self::Text(_) | Self::Number(_) | Self::Bool(_) | Self::DateOrdinal(_) => false,
+        }
+    }
+
     pub(super) fn facet_values(&self) -> Vec<String> {
         match self {
             Self::Text(value) => vec![value.clone()],
@@ -81,7 +91,7 @@ pub enum QueryOperator {
     Equals,
     /// Field does not equal value.
     NotEquals,
-    /// Text or tags contain value.
+    /// Text contains the value; tags carry every given tag (ignoring case).
     Contains,
     /// Text or tags start with value.
     StartsWith,

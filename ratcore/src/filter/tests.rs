@@ -290,6 +290,42 @@ fn adapter_schemas_share_predicate_semantics() {
 }
 
 #[test]
+fn contains_on_tags_means_membership_not_a_substring_of_some_tag() {
+    let rows = vec![
+        row(
+            "built",
+            vec!["build", "trust"],
+            START_DATE,
+            LOW_PRIORITY,
+            false,
+        ),
+        row(
+            "tagged",
+            vec!["UI", "rust"],
+            START_DATE,
+            LOW_PRIORITY,
+            false,
+        ),
+    ];
+    let matching = |tags: &[&str]| -> Vec<usize> {
+        let query = Query::new().with_predicate(Predicate::field(
+            FIELD_TAGS,
+            QueryOperator::Contains,
+            QueryValue::Tags(tags.iter().map(ToString::to_string).collect()),
+        ));
+        let output = evaluate_records(&surface_schema(QuerySurface::Agenda), &query, &rows);
+        output.unwrap().rows.iter().map(|row| row.index).collect()
+    };
+
+    // "ui" is inside "build", "rust" inside "trust": neither makes a record carry the tag.
+    assert_eq!(matching(&[TAG_UI]), vec![SECOND_INDEX]);
+    assert_eq!(matching(&[TAG_RUST]), vec![SECOND_INDEX]);
+    // Several tags must all be present, whatever their case.
+    assert_eq!(matching(&["ui", "RUST"]), vec![SECOND_INDEX]);
+    assert_eq!(matching(&["build", "ui"]), Vec::<usize>::new());
+}
+
+#[test]
 fn unknown_field_is_rejected() {
     let query = Query::new().with_predicate(Predicate::field(
         UNKNOWN_FIELD,
