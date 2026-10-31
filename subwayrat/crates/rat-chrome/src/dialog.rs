@@ -246,7 +246,9 @@ pub fn compute_dialog_layout(viewport: Rect, model: &DialogModel) -> DialogLayou
         inner.x,
         inner.y,
         inner.width,
-        TITLE_ROW_HEIGHT.min(inner.height),
+        // The button row has priority: with one interior row the title is
+        // dropped rather than drawn under the buttons.
+        TITLE_ROW_HEIGHT.min(inner.height.saturating_sub(BUTTON_ROW_HEIGHT)),
     );
     let buttons = if inner.height == 0 {
         Rect::new(inner.x, inner.y, inner.width, 0)
@@ -404,6 +406,7 @@ mod tests {
     const VIEWPORT_HEIGHT: u16 = 24;
     const FIXED_WIDTH: u16 = 40;
     const FIXED_HEIGHT: u16 = 10;
+    const ONE_INTERIOR_ROW_HEIGHT: u16 = 3;
     const CENTERED_X: u16 = 20;
     const CENTERED_Y: u16 = 7;
     const INNER_X: u16 = CENTERED_X + 1;
@@ -447,6 +450,21 @@ mod tests {
             layout.buttons,
             Rect::new(INNER_X, BUTTON_ROW_Y, CONTENT_WIDTH, BUTTON_ROW_HEIGHT)
         );
+    }
+
+    #[test]
+    fn one_interior_row_shows_the_buttons_not_an_overlapping_title() {
+        let model = DialogModel::new("Publish changes to origin", ["Ok", "Cancel"]).with_size(
+            DialogSize::Fixed {
+                width: FIXED_WIDTH,
+                height: ONE_INTERIOR_ROW_HEIGHT,
+            },
+        );
+
+        let layout = compute_dialog_layout(viewport(), &model);
+
+        assert_eq!(layout.buttons.height, BUTTON_ROW_HEIGHT);
+        assert!(!layout.title.intersects(layout.buttons));
     }
 
     #[test]
