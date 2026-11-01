@@ -41,6 +41,18 @@ struct FileGroup {
     entry_indices: Vec<usize>,
 }
 
+/// What the panel's viewport follows while it is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ScrollAnchor {
+    /// Keep the selected row inside the drawn rows.
+    #[default]
+    Selection,
+    /// Keep the offset a scroll action or the caller set.
+    Offset,
+    /// Keep the last row at the bottom.
+    Bottom,
+}
+
 pub struct BacklinksState {
     pub target_id: String,
     pub target_label: String,
@@ -48,10 +60,11 @@ pub struct BacklinksState {
     groups: Vec<FileGroup>,
     pub selected: usize,
     pub scroll_offset: usize,
+    /// What the viewport follows; drawing resolves it without changing state.
+    pub scroll_anchor: ScrollAnchor,
     pub context_lines: usize,
-    /// Set by the scroll actions: the viewport was moved on purpose, so render keeps it
-    /// there instead of snapping back to the selection until a selection action clears it.
-    scroll_pinned: bool,
+    /// List rows the host last reported; zero until it reports them.
+    viewport_height: usize,
     jump_result: Option<(String, usize)>,
 }
 
@@ -64,8 +77,9 @@ impl BacklinksState {
             groups: Vec::new(),
             selected: 0,
             scroll_offset: 0,
+            scroll_anchor: ScrollAnchor::Selection,
             context_lines: 1,
-            scroll_pinned: false,
+            viewport_height: 0,
             jump_result: None,
         }
     }
@@ -77,7 +91,7 @@ impl BacklinksState {
         self.rebuild_groups();
         self.selected = 0;
         self.scroll_offset = 0;
-        self.scroll_pinned = false;
+        self.scroll_anchor = ScrollAnchor::Selection;
     }
 
     pub fn take_jump(&mut self) -> Option<(String, usize)> {
@@ -86,6 +100,34 @@ impl BacklinksState {
 
     pub fn total_count(&self) -> usize {
         self.backlinks.len()
+    }
+
+    /// Records the list rows the host will draw and reconciles the viewport.
+    pub fn set_viewport_height(&mut self, viewport_height: usize) {
+        self.viewport_height = viewport_height;
+        self.reconcile_scroll();
+    }
+
+    /// Moves the offset so the current anchor holds inside the reported rows.
+    fn reconcile_scroll(&mut self) {
+        let rows = self.visible_rows().len();
+        let max_offset = rows.saturating_sub(self.viewport_height.max(1));
+        let anchored = match self.scroll_anchor {
+            ScrollAnchor::Selection => {
+                if self.selected < self.scroll_offset {
+                    self.selected
+                } else if self.viewport_height > 0
+                    && self.selected >= self.scroll_offset.saturating_add(self.viewport_height)
+                {
+                    self.selected.saturating_sub(self.viewport_height - 1)
+                } else {
+                    self.scroll_offset
+                }
+            }
+            ScrollAnchor::Offset => self.scroll_offset,
+            ScrollAnchor::Bottom => max_offset,
+        };
+        self.scroll_offset = anchored.min(max_offset);
     }
 
     fn rebuild_groups(&mut self) {
@@ -142,9 +184,10 @@ pub enum Action {
 
 pub fn handle_action(state: &mut BacklinksState, action: Action) {
     let rows = state.visible_rows();
-    if !matches!(action, Action::ScrollUp | Action::ScrollDown) {
-        state.scroll_pinned = false;
-    }
+    state.scroll_anchor = match action {
+        Action::ScrollUp | Action::ScrollDown => ScrollAnchor::Offset,
+        _ => ScrollAnchor::Selection,
+    };
     match action {
         Action::SelectNext => {
             state.selected = (state.selected + 1).min(rows.len().saturating_sub(1));
@@ -168,13 +211,12 @@ pub fn handle_action(state: &mut BacklinksState, action: Action) {
         }
         Action::ScrollUp => {
             state.scroll_offset = state.scroll_offset.saturating_sub(1);
-            state.scroll_pinned = true;
         }
         Action::ScrollDown => {
             state.scroll_offset = (state.scroll_offset + 1).min(rows.len().saturating_sub(1));
-            state.scroll_pinned = true;
         }
     }
+    state.reconcile_scroll();
 }
 
 // ── Style ────────────────────────────────────────────────────────────────────
@@ -249,26 +291,15 @@ impl StatefulWidget for BacklinksPanel<'_> {
         let rows = state.visible_rows();
         let visible_height = inner.height as usize;
 
-        // Keep the selection in view, unless a scroll action moved the viewport away from it.
-        if !state.scroll_pinned {
-            if state.selected < state.scroll_offset {
-                state.scroll_offset = state.selected;
-            }
-            if state.selected >= state.scroll_offset + visible_height {
-                state.scroll_offset = state.selected.saturating_sub(visible_height - 1);
-            }
-        }
-        // Never scroll past the point where the last row sits at the bottom.
-        state.scroll_offset = state
-            .scroll_offset
-            .min(rows.len().saturating_sub(visible_height));
-
-        let display =
-            &rows[state.scroll_offset..rows.len().min(state.scroll_offset + visible_height)];
+        // The model owns the offset; this draw resolves its own window from the
+        // anchor and never writes either back.
+        let scroll_offset = drawn_scroll_offset(state, rows.len(), visible_height);
+        let visible_end = rows.len().min(scroll_offset.saturating_add(visible_height));
+        let display = &rows[scroll_offset..visible_end];
 
         for (row_i, &(gi, entry)) in display.iter().enumerate() {
             let y = inner.y + row_i as u16;
-            let is_selected = state.scroll_offset + row_i == state.selected;
+            let is_selected = scroll_offset + row_i == state.selected;
 
             if is_selected {
                 for x in inner.x..inner.x + inner.width {
@@ -304,6 +335,16 @@ impl StatefulWidget for BacklinksPanel<'_> {
             }
         }
     }
+}
+
+/// First row one draw shows, resolved from the anchor without touching the model.
+fn drawn_scroll_offset(state: &BacklinksState, row_count: usize, visible_height: usize) -> usize {
+    let max_offset = row_count.saturating_sub(visible_height);
+    let anchored = match state.scroll_anchor {
+        ScrollAnchor::Selection | ScrollAnchor::Offset => state.scroll_offset,
+        ScrollAnchor::Bottom => max_offset,
+    };
+    anchored.min(max_offset)
 }
 
 fn highlight_link(line: &str, link_text: &str, style: &BacklinksStyle) -> Vec<Span<'static>> {
@@ -393,8 +434,9 @@ mod tests {
         assert_eq!(line, 42);
     }
 
-    /// Renders into a 4-row buffer: the title takes one row, leaving 3 for the list.
+    /// Reports the three list rows a 4-row buffer leaves under the title, then draws them.
     fn render_three_rows(state: &mut BacklinksState) {
+        state.set_viewport_height(3);
         let area = Rect::new(0, 0, 40, 4);
         let mut buf = Buffer::empty(area);
         BacklinksPanel::new(BacklinksStyle::default()).render(area, &mut buf, state);
@@ -437,5 +479,59 @@ mod tests {
             "{visible:?} hides {}",
             state.selected
         );
+    }
+
+    #[test]
+    fn a_pinned_offset_survives_a_tall_render() {
+        let bls = sample_backlinks();
+        let mut state = BacklinksState::new();
+        state.set_target("id-1", "Ship docs", &bls);
+        state.set_viewport_height(3);
+        for _ in 0..20 {
+            handle_action(&mut state, Action::ScrollDown);
+        }
+        assert_eq!(state.scroll_anchor, ScrollAnchor::Offset);
+        assert_eq!(state.scroll_offset, 2);
+
+        // Five rows fit this viewport: only the drawn window may clamp.
+        let area = Rect::new(0, 0, 40, 6);
+        let mut buf = Buffer::empty(area);
+        BacklinksPanel::new(BacklinksStyle::default()).render(area, &mut buf, &mut state);
+
+        assert_eq!(
+            state.scroll_offset, 2,
+            "a tall render must not move the pinned offset"
+        );
+        let first_row: String = (0..40).map(|x| buf[(x, 1)].symbol()).collect();
+        assert!(
+            first_row.contains("notes.org"),
+            "tall draw starts at the first row: {first_row:?}"
+        );
+        assert_eq!(state.scroll_anchor, ScrollAnchor::Offset);
+    }
+
+    #[test]
+    fn a_bottom_anchor_draws_the_last_page_without_moving_the_model() {
+        let bls = sample_backlinks();
+        let mut state = BacklinksState::new();
+        state.set_target("id-1", "Ship docs", &bls);
+        state.scroll_anchor = ScrollAnchor::Bottom;
+
+        let area = Rect::new(0, 0, 40, 4);
+        let mut buf = Buffer::empty(area);
+        BacklinksPanel::new(BacklinksStyle::default()).render(area, &mut buf, &mut state);
+
+        // Five rows in a three-row window: the last page starts at row 2.
+        let first_row: String = (0..40).map(|x| buf[(x, 1)].symbol()).collect();
+        let last_row: String = (0..40).map(|x| buf[(x, 3)].symbol()).collect();
+        assert!(
+            first_row.contains("related to [[Ship docs]]"),
+            "bottom anchor starts at the last page: {first_row:?}"
+        );
+        assert!(
+            last_row.contains("depends on [[Ship docs]]"),
+            "the last row sits at the bottom: {last_row:?}"
+        );
+        assert_eq!(state.scroll_offset, 0, "drawing must not move the offset");
     }
 }
