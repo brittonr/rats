@@ -2,6 +2,8 @@
 
 Iced is a maintained renderer family (`iced`), target (`iced-native`), and set of five evidence adapters, promoted from the earlier bounded `pilot-iced-native-renderer` result by the Cairn change `promote-iced-first-class`. `iced-widgets` is the stable library and `iced-showcase` is the application shell and evidence harness. Iced is the third required family of the default parity and fixture scopes, and its visual adapter joins the visual snapshot scope. It is not proof of platform support: the promotion record below lists each condition that has no receipt as missing or unsupported, with an owner and a revisit trigger.
 
+The shell also renders a `component adapters` gallery with one live example per visual `iced-widgets` adapter. The gallery is UI-only: it adds no shared fixture row, no visual capture, and no evidence role, and the `input` adapter appears only as documentation because it normalizes native events and draws nothing. See `docs/showcase-component-coverage.md`.
+
 ## Dependency and source audit
 
 r[iced_native_renderer.dependency_audit]

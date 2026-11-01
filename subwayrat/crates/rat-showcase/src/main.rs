@@ -14,6 +14,7 @@ mod arlan_vault;
 mod cli;
 mod effects;
 mod export;
+mod extras;
 mod interaction_surface;
 
 mod tab_shell;
@@ -72,8 +73,9 @@ use rat_agenda::{
     Priority, Time, ViewMode, handle_action as agenda_handle_action,
 };
 use rat_datepicker::{
-    CalendarAction, CalendarGrid, CalendarGridState, CalendarStyle, TimeAction, TimeInput,
-    TimeInputState, calendar::CalDate, calendar::handle_calendar_action,
+    CalendarAction, CalendarGrid, CalendarGridState, CalendarStyle, RepeaterAction, RepeaterInput,
+    RepeaterInputState, TimeAction, TimeInput, TimeInputState, calendar::CalDate,
+    calendar::handle_calendar_action, repeater::handle_repeater_action,
     time_input::handle_time_action,
 };
 use rat_outline::{
@@ -104,6 +106,7 @@ const PARITY_STATUS_ISSUES: &str = "diagnostics";
 const CHROME_TAB_INDEX: usize = tab_shell::CHROME_TAB_INDEX;
 const TERMINAL_IDE_TAB_INDEX: usize = tab_shell::TERMINAL_IDE_TAB_INDEX;
 const PARITY_TAB_INDEX: usize = tab_shell::PARITY_TAB_INDEX;
+const EXTRAS_TAB_INDEX: usize = tab_shell::EXTRAS_TAB_INDEX;
 const CHROME_HEADER_HEIGHT: u16 = 3;
 const CHROME_TOP_ROW_HEIGHT: u16 = 10;
 const CHROME_MIDDLE_ROW_HEIGHT: u16 = 9;
@@ -811,12 +814,16 @@ struct App {
     // DatePicker tab
     calendar_state: CalendarGridState,
     time_state: TimeInputState,
+    repeater_state: RepeaterInputState,
 
     // Terminal IDE tab
     terminal_ide_state: TerminalIdeShowcaseState,
 
     // Misc tab
     last_key: String,
+
+    // Extras tab
+    extras: extras::ExtrasState,
 }
 
 impl App {
@@ -1170,6 +1177,9 @@ impl App {
         let cal_today = CalDate::new(2026, 3, 26).expect("showcase date is valid");
         let calendar_state = CalendarGridState::new(cal_today);
         let time_state = TimeInputState::new(14, 30).expect("showcase time is valid");
+        let mut repeater_state = RepeaterInputState::new();
+        handle_repeater_action(&mut repeater_state, RepeaterAction::Toggle);
+        handle_repeater_action(&mut repeater_state, RepeaterAction::IncrementCount);
 
         Self {
             tab_bar: TabBar::new(tab_shell::tab_labels())
@@ -1218,8 +1228,10 @@ impl App {
             agenda_items,
             calendar_state,
             time_state,
+            repeater_state,
             terminal_ide_state: TerminalIdeShowcaseState::default(),
             last_key: String::new(),
+            extras: extras::ExtrasState::new(),
         }
     }
 
@@ -1959,7 +1971,7 @@ fn border_style(focused: bool) -> Style {
     }
 }
 
-fn draw(frame: &mut Frame, app: &App) -> interaction_surface::SurfaceCandidate {
+fn draw(frame: &mut Frame, app: &mut App) -> interaction_surface::SurfaceCandidate {
     // The model owns the viewport; the frame only bounds what can be written.
     // Clipping keeps a frame that lags behind the last resize from panicking.
     let size = frame
@@ -2029,6 +2041,7 @@ fn draw(frame: &mut Frame, app: &App) -> interaction_surface::SurfaceCandidate {
         10 => draw_agenda_tab(frame, content_area, app, &mut candidate),
         11 => draw_datepicker_tab(frame, content_area, app, &mut candidate),
         12 => draw_misc_tab(frame, content_area, app),
+        EXTRAS_TAB_INDEX => app.extras.draw(frame, content_area, &app.theme),
         PARITY_TAB_INDEX => draw_parity_tab(frame, content_area),
         TERMINAL_IDE_TAB_INDEX => {
             draw_terminal_ide_tab(frame, content_area, &app.terminal_ide_state)
@@ -2882,7 +2895,7 @@ fn draw_agenda_tab(
 fn draw_datepicker_tab(
     frame: &mut Frame,
     area: Rect,
-    app: &App,
+    app: &mut App,
     candidate: &mut interaction_surface::SurfaceCandidate,
 ) {
     let cols = Layout::default()
@@ -2908,7 +2921,11 @@ fn draw_datepicker_tab(
     // Time + info
     let right = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(4)])
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Length(3),
+            Constraint::Min(4),
+        ])
         .split(cols[1]);
 
     let time_block = Block::default()
@@ -2925,6 +2942,21 @@ fn draw_datepicker_tab(
     candidate.push_widget_region("datepicker.time", right[0]); // focus 1
     time_widget.render_ref(right[0], frame.buffer_mut(), &app.time_state);
 
+    let repeater_block = Block::default()
+        .title(Span::styled(
+            " Repeater ",
+            Style::default()
+                .fg(Color::Rgb(100, 149, 237))
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Rgb(60, 60, 60)));
+    frame.render_stateful_widget(
+        RepeaterInput::new().block(repeater_block),
+        right[1],
+        &mut app.repeater_state,
+    );
+
     // Info
     let info_block = Block::default()
         .title(Span::styled(
@@ -2935,8 +2967,8 @@ fn draw_datepicker_tab(
         ))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(Color::Rgb(60, 60, 60)));
-    let info_inner = info_block.inner(right[1]);
-    frame.render_widget(info_block, right[1]);
+    let info_inner = info_block.inner(right[2]);
+    frame.render_widget(info_block, right[2]);
 
     let sel = &app.calendar_state.selected;
     let info = Paragraph::new(vec![
@@ -3236,13 +3268,13 @@ fn draw_misc_tab(frame: &mut Frame, area: Rect, app: &App) {
         ]),
         Line::from(vec![
             Span::styled(
-                "+ 11 more       ",
+                "Extras tab      ",
                 Style::default()
                     .fg(Color::Rgb(80, 80, 80))
                     .add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                "fuzzy, capture, backlinks, tags, keymap, leaderkey, etc.",
+                "fuzzy, backlinks, leaderkey, capture, streaming, nodegraph, diff",
                 Style::default().fg(Color::Rgb(100, 100, 100)),
             ),
         ]),
@@ -4584,7 +4616,7 @@ fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
         ratatui::layout::Size::new(SHOWCASE_EXPORT_WIDTH, SHOWCASE_EXPORT_HEIGHT),
         &TypstExportOptions::default(),
         |frame| {
-            let _candidate = draw(frame, &app);
+            let _candidate = draw(frame, &mut app);
         },
     )
     .map_err(io::Error::other)?;
@@ -4849,6 +4881,40 @@ mod tests {
             app.focus, focus_before,
             "a stale-generation proposal produced an application effect"
         );
+    }
+
+    #[test]
+    fn extras_tab_paints_every_extended_component() {
+        let mut app = App::new();
+        app.switch_tab(EXTRAS_TAB_INDEX);
+        let buffer = draw_committed(&mut app, 120, 36);
+        let painted: String = buffer.content().iter().map(|cell| cell.symbol()).collect();
+        for expected in [
+            "FuzzyFinder",
+            "BacklinksPanel",
+            "LeaderMenu",
+            "CaptureOverlay",
+            "NotificationStackWidget",
+            "StreamingOutput",
+            "NodeGraphWidget",
+            "src/main.rs",
+            "Build finished",
+        ] {
+            assert!(
+                painted.contains(expected),
+                "extras tab is missing {expected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn datepicker_tab_paints_the_repeater_example() {
+        let mut app = App::new();
+        app.switch_tab(11);
+        let buffer = draw_committed(&mut app, 100, 24);
+        let painted: String = buffer.content().iter().map(|cell| cell.symbol()).collect();
+        assert!(painted.contains("Repeater"), "repeater pane missing");
+        assert!(painted.contains("+2w"), "repeater value missing");
     }
 
     #[test]

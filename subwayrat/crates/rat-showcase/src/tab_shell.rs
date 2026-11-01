@@ -13,6 +13,7 @@ const OUTLINE_FOCUSABLE_COUNT: usize = 1;
 const AGENDA_FOCUSABLE_COUNT: usize = 1;
 const DATE_PICKER_FOCUSABLE_COUNT: usize = 2;
 const MISC_FOCUSABLE_COUNT: usize = 0;
+const EXTRAS_FOCUSABLE_COUNT: usize = 0;
 const PARITY_FOCUSABLE_COUNT: usize = 0;
 const TERMINAL_IDE_FOCUSABLE_COUNT: usize = 5;
 const CHROME_FOCUSABLE_COUNT: usize = 0;
@@ -35,6 +36,7 @@ pub enum ShowcaseTab {
     Agenda,
     DatePick,
     Misc,
+    Extras,
     Parity,
     TerminalIde,
     Chrome,
@@ -77,6 +79,7 @@ pub const TAB_REGISTRY: &[ShowcaseTab] = &[
     ShowcaseTab::Agenda,
     ShowcaseTab::DatePick,
     ShowcaseTab::Misc,
+    ShowcaseTab::Extras,
     ShowcaseTab::Parity,
     ShowcaseTab::TerminalIde,
     ShowcaseTab::Chrome,
@@ -86,6 +89,7 @@ pub const WIDGETS_TAB_INDEX: usize = 0;
 pub const CHROME_TAB_INDEX: usize = TAB_REGISTRY.len() - LAST_TAB_OFFSET;
 pub const TERMINAL_IDE_TAB_INDEX: usize = TAB_REGISTRY.len() - TERMINAL_IDE_TAB_OFFSET_FROM_END;
 pub const PARITY_TAB_INDEX: usize = TAB_REGISTRY.len() - PARITY_TAB_OFFSET_FROM_END;
+pub const EXTRAS_TAB_INDEX: usize = PARITY_TAB_INDEX - 1;
 
 impl ShowcaseTab {
     pub const fn label(self) -> &'static str {
@@ -103,6 +107,7 @@ impl ShowcaseTab {
             Self::Agenda => "Agenda",
             Self::DatePick => "DatePick",
             Self::Misc => "Misc",
+            Self::Extras => "Extras",
             Self::Parity => "Parity",
             Self::TerminalIde => "Terminal IDE",
             Self::Chrome => "Chrome",
@@ -124,6 +129,7 @@ impl ShowcaseTab {
             Self::Agenda => AGENDA_FOCUSABLE_COUNT,
             Self::DatePick => DATE_PICKER_FOCUSABLE_COUNT,
             Self::Misc => MISC_FOCUSABLE_COUNT,
+            Self::Extras => EXTRAS_FOCUSABLE_COUNT,
             Self::Parity => PARITY_FOCUSABLE_COUNT,
             Self::TerminalIde => TERMINAL_IDE_FOCUSABLE_COUNT,
             Self::Chrome => CHROME_FOCUSABLE_COUNT,
@@ -144,6 +150,7 @@ impl ShowcaseTab {
             Self::Agenda => TabKeyRoute::Agenda,
             Self::DatePick => TabKeyRoute::DatePicker,
             Self::TerminalIde => TabKeyRoute::TerminalIde,
+            Self::Extras => TabKeyRoute::Noop,
             Self::Markdown | Self::Misc | Self::Parity | Self::Chrome => TabKeyRoute::Noop,
         }
     }
@@ -203,7 +210,7 @@ mod tests {
     use super::*;
 
     const UNKNOWN_TAB_INDEX: usize = usize::MAX;
-    const EXPECTED_TAB_COUNT: usize = 16;
+    const EXPECTED_TAB_COUNT: usize = 17;
     const EXPECTED_EXPORT_CONTRIBUTOR_COUNT: usize = 3;
 
     #[test]
@@ -212,6 +219,7 @@ mod tests {
 
         assert_eq!(labels.len(), EXPECTED_TAB_COUNT);
         assert_eq!(labels.first(), Some(&"Widgets"));
+        assert_eq!(labels.get(EXTRAS_TAB_INDEX), Some(&"Extras"));
         assert_eq!(labels.get(PARITY_TAB_INDEX), Some(&"Parity"));
         assert_eq!(labels.get(TERMINAL_IDE_TAB_INDEX), Some(&"Terminal IDE"));
         assert_eq!(labels.get(CHROME_TAB_INDEX), Some(&"Chrome"));
@@ -235,6 +243,7 @@ mod tests {
             TabKeyRoute::TerminalIde
         );
         assert_eq!(key_route_for_index(CHROME_TAB_INDEX), TabKeyRoute::Noop);
+        assert_eq!(key_route_for_index(EXTRAS_TAB_INDEX), TabKeyRoute::Noop);
     }
 
     #[test]

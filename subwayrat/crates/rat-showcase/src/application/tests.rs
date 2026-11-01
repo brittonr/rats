@@ -111,7 +111,7 @@ fn draw_stays_inside_the_model_viewport_instead_of_the_frame_area() {
 
     terminal
         .draw(|frame| {
-            let _candidate = crate::draw(frame, &app);
+            let _candidate = crate::draw(frame, &mut app);
         })
         .expect("an empty model viewport renders");
 
@@ -520,7 +520,7 @@ fn consumer_test_kit_drives_accepted_showcase_flow() {
     let mut terminal = ratatui::Terminal::new(backend).expect("test backend");
     terminal
         .draw(|frame| {
-            let _candidate = crate::draw(frame, &adapter.app);
+            let _candidate = crate::draw(frame, &mut adapter.app);
         })
         .expect("showcase render");
     let buffer = terminal.backend().buffer();

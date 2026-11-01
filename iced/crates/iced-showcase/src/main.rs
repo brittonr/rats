@@ -11,6 +11,7 @@ use iced_showcase::fixtures::{
     IcedChromeFixture, IcedDialogFixture, IcedThemeFixture, iced_chrome_fixture,
     iced_dialog_fixture, iced_theme_fixture, iced_workspace_fixture,
 };
+use iced_showcase::gallery;
 use iced_showcase::runtime::{IcedShellMessage, IcedShellState};
 use iced_showcase::smoke::{
     DisplaySession, NativeSmokeReceipt, SMOKE_DEADLINE_SECONDS, SmokeEvent, SmokeProgress,
@@ -334,6 +335,7 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
         views::chrome_shell(&state.chrome_fixture, &Message::NoOp),
         views::dialog_basic(&state.dialog_fixture, selected_theme, Message::Dialog),
         text(format!("dialog-outcome={}", state.dialog_outcome)),
+        gallery::adapter_gallery(selected_theme, &Message::NoOp),
         views::workspace_shell(
             state.shell.model.accepted_transitions,
             &state.workspace_fixture

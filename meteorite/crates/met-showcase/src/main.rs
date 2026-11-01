@@ -49,6 +49,7 @@ use met_widgets::MeteoriteChromeDialogFrame;
 use met_widgets::MeteoriteChromeMenuBar;
 use met_widgets::MeteoriteChromeOverlayFrame;
 use met_widgets::MeteoriteChromeStatusBar;
+use met_widgets::MeteoriteChromeSurface;
 use met_widgets::MeteoriteChromeTitleBar;
 use met_widgets::MeteoriteChromeToolbar;
 use met_widgets::ParameterDefinition;
@@ -83,8 +84,15 @@ mod animation;
 mod arlan_vault;
 mod browser_effects;
 mod chrome;
+mod collections;
+#[cfg(test)]
+mod coverage;
+mod forms;
 mod knowledge;
+mod layout_examples;
 mod mobile;
+mod navigation;
+mod overlays;
 mod ratzilla_embed;
 mod state;
 mod workspace_shell;
@@ -254,6 +262,34 @@ fn Showcase() -> Element {
 
             SectionDivider { title: "Mobile UI Primitives" }
             mobile::Demo {}
+
+            SectionDivider { title: "Accordion, Date & Time, Markdown, Palette" }
+            navigation::AccordionDemo {}
+            navigation::DateTimeDemo {}
+            navigation::MarkdownDemo {}
+            navigation::CommandPaletteDemo {}
+
+            SectionDivider { title: "Data Tables & Tree" }
+            collections::BasicDataTableDemo {}
+            collections::EditDataTableDemo {}
+            collections::TreeDemo {}
+
+            SectionDivider { title: "Form & Status Primitives" }
+            forms::FormExtrasDemo {}
+            forms::RadioGroupDemo {}
+            forms::StatusExtrasDemo {}
+            forms::SimpleTabsDemo {}
+            forms::SizeVariantsDemo {}
+            forms::ThemeSwitcherDemo {}
+
+            SectionDivider { title: "Modal, Shortcuts & Leader Key" }
+            overlays::ModalDemo {}
+            overlays::ShortcutsDemo {}
+            overlays::LeaderKeyDemo {}
+            overlays::ToastContainerDemo {}
+
+            SectionDivider { title: "Layout Primitives" }
+            layout_examples::LayoutPrimitivesDemo {}
 
             SectionDivider { title: "Animation Parity" }
             AnimationParityDemo {}
@@ -559,6 +595,15 @@ fn ChromeDemo() -> Element {
     rsx! {
         VStack {
             Badge { variant: Variant::Primary, "Last chrome intent: {last_intent}" }
+            if let Some(generic) = models.first().cloned() {
+                div { "data-met-showcase-component": "chrome-surface",
+                    MeteoriteChromeSurface {
+                        model: generic,
+                        on_intent: move |intent: String| dispatch(model, state::AppMessage::ChromeIntent(intent)),
+                        "Caller-owned generic Surface body"
+                    }
+                }
+            }
             for surface in models {
                 ChromeSurfaceDemo {
                     model: surface,
@@ -1370,6 +1415,45 @@ mod tests {
         let mutations = dom.rebuild_to_vec();
 
         assert!(!mutations.edits.is_empty(), "the showcase rendered no DOM edits");
+    }
+
+    #[test]
+    fn the_extended_sections_mount_their_components() {
+        // Each added demo constructs its real component with deterministic
+        // state on mount: a missing required prop, a lost context, or a
+        // panic in a controlled reducer fails this rebuild.
+        let mut dom = VirtualDom::new(app);
+        dom.rebuild_in_place();
+        let edits = format!("{:?}", dom.render_immediate_to_vec().edits);
+
+        assert!(!edits.is_empty(), "the extended sections rendered nothing");
+    }
+
+    #[test]
+    fn each_extended_demo_renders_on_its_own() {
+        fn assert_mounts(name: &str, root: fn() -> Element) {
+            let mut dom = VirtualDom::new(root);
+            let mutations = dom.rebuild_to_vec();
+            assert!(!mutations.edits.is_empty(), "{name} rendered no edits");
+        }
+
+        assert_mounts("accordion", navigation::AccordionDemo);
+        assert_mounts("date-time", navigation::DateTimeDemo);
+        assert_mounts("markdown", navigation::MarkdownDemo);
+        assert_mounts("command-palette", navigation::CommandPaletteDemo);
+        assert_mounts("data-table-basic", collections::BasicDataTableDemo);
+        assert_mounts("data-table-edit", collections::EditDataTableDemo);
+        assert_mounts("tree", collections::TreeDemo);
+        assert_mounts("form-controls", forms::FormExtrasDemo);
+        assert_mounts("radio-group", forms::RadioGroupDemo);
+        assert_mounts("status-overlay", forms::StatusExtrasDemo);
+        assert_mounts("simple-tabs", forms::SimpleTabsDemo);
+        assert_mounts("theme-switcher", forms::ThemeSwitcherDemo);
+        assert_mounts("modal", overlays::ModalDemo);
+        assert_mounts("shortcuts-overlay", overlays::ShortcutsDemo);
+        assert_mounts("leader-key", overlays::LeaderKeyDemo);
+        assert_mounts("toast-container", overlays::ToastContainerDemo);
+        assert_mounts("layout", layout_examples::LayoutPrimitivesDemo);
     }
 
     #[test]
