@@ -329,3 +329,102 @@ fn visibility_cycling_follows_folded_children_all() {
     );
     assert_eq!(state.lines().join("\n"), "* A\n** B\n* C");
 }
+
+/// The line range of the subtree rooted at heading `index` (exclusive end).
+fn subtree_lines(state: &OutlineState, index: usize) -> (usize, usize) {
+    let level = state.headings[index].level.get();
+    let start = state.headings[index].line.get();
+    let mut end = state.lines().len();
+    for fact in &state.headings[index + 1..] {
+        if fact.level.get() <= level {
+            end = fact.line.get();
+            break;
+        }
+    }
+    (start, end)
+}
+
+/// The index of the previous or next sibling heading, using the parent boundary.
+fn sibling(state: &OutlineState, index: usize, forward: bool) -> Option<usize> {
+    let level = state.headings[index].level.get();
+    if forward {
+        for (offset, fact) in state.headings[index + 1..].iter().enumerate() {
+            if fact.level.get() == level {
+                return Some(index + 1 + offset);
+            }
+            if fact.level.get() < level {
+                return None;
+            }
+        }
+        None
+    } else {
+        for offset in (0..index).rev() {
+            let fact_level = state.headings[offset].level.get();
+            if fact_level == level {
+                return Some(offset);
+            }
+            if fact_level < level {
+                return None;
+            }
+        }
+        None
+    }
+}
+
+#[test]
+fn moves_swap_adjacent_sibling_subtrees_exactly() {
+    let mut failures = Vec::new();
+    let mut moves = 0usize;
+    for seed in 1..=300u64 {
+        let mut rng = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1);
+        let mut state = OutlineState::new();
+        state.load_text(&document(&mut rng));
+        for _ in 0..8 {
+            let index = rng.below(state.headings.len());
+            let title = state.headings[index].title.clone();
+            if !set_cursor_to_title(&mut state, &title) {
+                continue;
+            }
+            let forward = rng.below(2) == 0;
+            let (start, end) = subtree_lines(&state, index);
+            let Some(sibling_index) = sibling(&state, index, forward) else {
+                continue;
+            };
+            let (sibling_start, sibling_end) = subtree_lines(&state, sibling_index);
+            let before: Vec<String> = state.lines().to_vec();
+            let mut expected = before.clone();
+            let (left_start, left_end, right_start, right_end) = if forward {
+                (start, end, sibling_start, sibling_end)
+            } else {
+                (sibling_start, sibling_end, start, end)
+            };
+            let mut swapped = Vec::with_capacity(right_end - left_start);
+            swapped.extend_from_slice(&before[right_start..right_end]);
+            swapped.extend_from_slice(&before[left_end..right_start]);
+            swapped.extend_from_slice(&before[left_start..left_end]);
+            expected.splice(left_start..right_end, swapped);
+
+            let action = if forward {
+                Action::MoveSubtreeDown
+            } else {
+                Action::MoveSubtreeUp
+            };
+            if handle_action(&mut state, action.clone()) != ActionResult::Handled {
+                failures.push(format!("seed {seed} {title:?}: {action:?} was rejected with a sibling present"));
+                continue;
+            }
+            moves += 1;
+            if state.lines() != expected.as_slice() {
+                failures.push(format!(
+                    "seed {seed} {title:?} {action:?}: lines {:?} != expected {:?}",
+                    state.lines(),
+                    expected
+                ));
+                break;
+            }
+        }
+    }
+    for f in failures.iter().take(4) { eprintln!("FUZZ {f}"); }
+    assert!(moves > 100, "only {moves} moves were exercised");
+    assert!(failures.is_empty());
+}
