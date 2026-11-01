@@ -32,13 +32,15 @@ pub(super) fn range_cell_count(
         .ok_or(crate::cell::CellError::ValueError)
 }
 
-pub(super) fn resolve_cell_value(value: &crate::cell::CellValue) -> crate::cell::CellValue {
+/// One cell read as a value by an expression or a range.
+///
+/// A cell keeps its own value here: formulas contribute their cached result, text and blanks stay
+/// as they are, and an error stays an error. `SUM` and friends ignore text and blanks and propagate
+/// errors; resolving text to `#VALUE!` first would make a word and an error indistinguishable, and
+/// arithmetic with text still reports `#VALUE!` at the operator.
+pub(super) fn cell_value(value: &crate::cell::CellValue) -> crate::cell::CellValue {
     match value {
         crate::cell::CellValue::Formula { cached, .. } => (**cached).clone(),
-        crate::cell::CellValue::Text(s) => match s.parse::<f64>() {
-            Ok(n) => crate::cell::CellValue::Number(n),
-            Err(_) => crate::cell::CellValue::Error(crate::cell::CellError::ValueError),
-        },
         other => other.clone(),
     }
 }

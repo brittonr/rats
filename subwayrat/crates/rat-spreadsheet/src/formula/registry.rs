@@ -1,4 +1,8 @@
 //! Function registry and built-in spreadsheet functions.
+//!
+//! `SUM`, `AVG`, `MIN` and `MAX` compute a number from their arguments, so an error value in
+//! those arguments is the result: ignoring it would report a total that contradicts the error
+//! the user can see. `COUNT` reports how many cells hold a value, so it counts an error instead.
 
 const BUILTIN_FUNCTION_COUNT: usize = 6;
 const IF_ARG_COUNT: usize = 3;
@@ -50,6 +54,9 @@ impl FunctionRegistry {
 }
 
 fn sum_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
+    if let Some(error) = first_error(args) {
+        return crate::cell::CellValue::Error(error);
+    }
     let mut sum = f64::default();
     for arg in args {
         match arg {
@@ -61,6 +68,9 @@ fn sum_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
 }
 
 fn average_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
+    if let Some(error) = first_error(args) {
+        return crate::cell::CellValue::Error(error);
+    }
     let mut sum = f64::default();
     let mut count = 0usize;
     for arg in args {
@@ -83,6 +93,9 @@ fn average_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
 }
 
 fn min_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
+    if let Some(error) = first_error(args) {
+        return crate::cell::CellValue::Error(error);
+    }
     let mut min = f64::INFINITY;
     let mut has_number = false;
     for arg in args {
@@ -104,6 +117,9 @@ fn min_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
 }
 
 fn max_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
+    if let Some(error) = first_error(args) {
+        return crate::cell::CellValue::Error(error);
+    }
     let mut max = f64::NEG_INFINITY;
     let mut has_number = false;
     for arg in args {
@@ -158,4 +174,12 @@ fn f64_from_usize(value: usize) -> f64 {
         Ok(value_u32) => f64::from(value_u32),
         Err(_) => f64::from(u32::MAX),
     }
+}
+
+/// The first error value among `args`, in argument order.
+fn first_error(args: &[crate::cell::CellValue]) -> Option<crate::cell::CellError> {
+    args.iter().find_map(|arg| match arg {
+        crate::cell::CellValue::Error(error) => Some(error.clone()),
+        _ => None,
+    })
 }

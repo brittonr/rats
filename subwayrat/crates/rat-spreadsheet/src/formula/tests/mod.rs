@@ -350,3 +350,40 @@ fn blank_cells_are_ignored_by_min_max_and_average() {
         crate::cell::CellValue::Error(crate::cell::CellError::DivByZero)
     );
 }
+
+#[test]
+fn numeric_aggregates_propagate_a_cell_error_instead_of_ignoring_it() {
+    let mut grid = MockGrid::new();
+    let at =
+        |column: u64, row: u64| crate::cell::CellAddr::from_zero_based_u64(column, row).unwrap();
+    grid.set(at(0, 0), crate::cell::CellValue::Number(1.0));
+    grid.set(
+        at(0, 1),
+        crate::cell::CellValue::Error(crate::cell::CellError::DivByZero),
+    );
+    grid.set(at(0, 2), crate::cell::CellValue::Number(3.0));
+
+    // An error inside the range is the range's value, not missing data: silently summing the
+    // other cells would report a plausible total that contradicts the cell the user can see.
+    for formula in ["SUM(A1:A3)", "AVG(A1:A3)", "MIN(A1:A3)", "MAX(A1:A3)"] {
+        assert_eq!(
+            evaluate(&parse(formula).unwrap(), &grid),
+            crate::cell::CellValue::Error(crate::cell::CellError::DivByZero),
+            "{formula}"
+        );
+    }
+    // COUNT reports how many cells hold something, so an error is counted, not propagated.
+    assert_eq!(
+        evaluate(&parse("COUNT(A1:A3)").unwrap(), &grid),
+        crate::cell::CellValue::Number(3.0)
+    );
+
+    // Text is not data for a numeric aggregate, even when it looks like a number.
+    let mut text_grid = MockGrid::new();
+    text_grid.set(at(1, 0), crate::cell::CellValue::Text("12".into()));
+    text_grid.set(at(1, 1), crate::cell::CellValue::Number(4.0));
+    assert_eq!(
+        evaluate(&parse("SUM(B1:B2)").unwrap(), &text_grid),
+        crate::cell::CellValue::Number(4.0)
+    );
+}

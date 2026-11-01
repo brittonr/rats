@@ -113,7 +113,7 @@ fn eval_expr_frame<'a>(
     match expr {
         super::ast::Expr::Number(n) => context.push_value(crate::cell::CellValue::Number(*n)),
         super::ast::Expr::CellRef(addr) => {
-            context.push_value(super::span::resolve_cell_value(grid.get(*addr)))
+            context.push_value(super::span::cell_value(grid.get(*addr)))
         }
         super::ast::Expr::Range(_, _) => context.push_value(crate::cell::CellValue::Error(
             crate::cell::CellError::ValueError,
@@ -221,7 +221,7 @@ fn collect_range_values_into(
     }
 
     for address in range {
-        context.push_value(super::span::resolve_cell_value(grid.get(address)))?;
+        context.push_value(super::span::cell_value(grid.get(address)))?;
     }
     Ok(())
 }
