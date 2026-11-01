@@ -55,14 +55,16 @@ The terminal loop remains the sole physical event reader. It resolves a ready ph
 ### Invalidation policy
 
 - Initial mount redraws once.
-- Accepted normalized keyboard/pointer input redraws immediately.
+- Every transition carries `kind: Accepted | Rejected`. `Rejected` means the reducer refused the message and the model is exactly as it was.
+- Accepted normalized keyboard/pointer input redraws immediately. Pointer input that routes to no target, a stale target, or an unsupported target is rejected and does not redraw.
+- Keyboard input is accepted conservatively: several legacy widgets do not report whether a key changed them.
 - Resize redraws immediately.
 - The animated Widgets tab maintains a 50 ms timer deadline.
 - Leaving the animated tab cancels that deadline; returning schedules it again.
 - A timer message carries measured elapsed duration into spinner/progress logic, redraws the resulting frame, and schedules the next frame only while animation is active.
-- Ignored input, subscription observations, and effect lifecycle diagnostics do not redraw by themselves.
+- Ignored input is rejected; subscription observations and effect lifecycle diagnostics are accepted without a redraw.
 
-The showcase conservatively treats every supported key/pointer message as accepted because several legacy widgets do not expose change results. Unsupported backend events are the proven no-op path. A later widget-specific migration may narrow accepted-input invalidation without changing this runtime contract.
+The showcase conservatively treats every supported key message as accepted because several legacy widgets do not expose change results; pointer input reports acceptance from its route, so an unroutable or stale click is a `Rejected` transition. Unsupported backend events are also rejected. A later widget-specific migration may narrow accepted-input invalidation without changing this runtime contract.
 
 ### Effect and subscription ownership
 

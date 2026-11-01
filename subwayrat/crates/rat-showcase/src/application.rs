@@ -173,16 +173,27 @@ pub(crate) struct Diagnostic {
     pub(crate) subject: Option<WorkId>,
 }
 
+/// Whether one update consumed the message or refused it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransitionKind {
+    /// The reducer ran and the model may have changed.
+    Accepted,
+    /// The reducer refused the message; the model is exactly as it was.
+    Rejected,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Transition {
+    pub(crate) kind: TransitionKind,
     pub(crate) effects: Vec<operation::WorkRequest>,
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) invalidation: Invalidation,
 }
 
 impl Transition {
-    fn with_invalidation(invalidation: Invalidation) -> Self {
+    fn accepted(invalidation: Invalidation) -> Self {
         Self {
+            kind: TransitionKind::Accepted,
             effects: Vec::new(),
             diagnostics: Vec::new(),
             invalidation,
@@ -191,6 +202,16 @@ impl Transition {
 
     fn diagnostic(code: DiagnosticCode, subject: Option<WorkId>) -> Self {
         Self {
+            kind: TransitionKind::Accepted,
+            effects: Vec::new(),
+            diagnostics: vec![Diagnostic { code, subject }],
+            invalidation: Invalidation::none(),
+        }
+    }
+
+    fn rejected(code: DiagnosticCode, subject: Option<WorkId>) -> Self {
+        Self {
+            kind: TransitionKind::Rejected,
             effects: Vec::new(),
             diagnostics: vec![Diagnostic { code, subject }],
             invalidation: Invalidation::none(),
@@ -203,7 +224,7 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
         Message::Input { input, observed_at } => update_input(app, input, observed_at),
         Message::Resize { columns, rows } => {
             app.viewport = ratcore::viewport::Viewport::new(columns, rows);
-            Transition::with_invalidation(Invalidation::redraw(TimerSchedule::Keep))
+            Transition::accepted(Invalidation::redraw(TimerSchedule::Keep))
         }
         Message::TimerElapsed {
             elapsed,
@@ -215,7 +236,7 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
             } else {
                 TimerSchedule::Cancel
             };
-            Transition::with_invalidation(Invalidation::redraw(timer))
+            Transition::accepted(Invalidation::redraw(timer))
         }
         Message::SubscriptionItem { id, sequence } => {
             let _ordered_sequence = sequence;
@@ -223,29 +244,35 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
         }
         Message::EffectOutcome(outcome) => transition_for_outcome(outcome),
         Message::UnsupportedInput(_diagnostic) => {
-            Transition::diagnostic(DiagnosticCode::UnsupportedInput, None)
+            Transition::rejected(DiagnosticCode::UnsupportedInput, None)
         }
-        Message::IgnoredInput => Transition::diagnostic(DiagnosticCode::IgnoredInput, None),
+        Message::IgnoredInput => Transition::rejected(DiagnosticCode::IgnoredInput, None),
     }
 }
 
 fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Instant) -> Transition {
     let was_animation_active = app.needs_ticks();
-    match input {
+    // Key reducers do not report whether they changed the model, so a key is
+    // accepted conservatively; pointer reducers report refusal exactly.
+    let accepted = match input {
         Input::Key(key) => {
-            app.handle_key(key.code, key.modifiers, &key.logical_stroke, observed_at)
+            app.handle_key(key.code, key.modifiers, &key.logical_stroke, observed_at);
+            true
         }
         Input::Pointer(PointerInput::PrimaryDown { column, row }) => {
-            app.handle_mouse_click(column, row);
+            app.handle_mouse_click(column, row)
         }
         Input::Pointer(PointerInput::PrimaryUp { column, row }) => {
-            app.handle_pointer_release(column, row);
+            app.handle_pointer_release(column, row)
         }
         Input::Pointer(PointerInput::DragUpdate { column, row }) => {
-            app.handle_pointer_drag(column, row);
+            app.handle_pointer_drag(column, row)
         }
         Input::Pointer(PointerInput::ScrollUp) => app.handle_scroll(false),
         Input::Pointer(PointerInput::ScrollDown) => app.handle_scroll(true),
+    };
+    if !accepted {
+        return Transition::rejected(DiagnosticCode::IgnoredInput, None);
     }
     let is_animation_active = app.needs_ticks();
     let timer = match (was_animation_active, is_animation_active) {
@@ -253,7 +280,7 @@ fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Inst
         (true, false) => TimerSchedule::Cancel,
         (false, false) | (true, true) => TimerSchedule::Keep,
     };
-    Transition::with_invalidation(Invalidation::redraw(timer))
+    Transition::accepted(Invalidation::redraw(timer))
 }
 
 fn transition_for_outcome(outcome: WorkOutcome) -> Transition {

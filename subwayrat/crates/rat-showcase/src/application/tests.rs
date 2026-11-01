@@ -57,6 +57,7 @@ fn typed_messages_accept_preserve_and_ignore_without_terminal_setup() {
 
     let ignored = update(&mut app, Message::IgnoredInput);
     assert_eq!(app.tick, initial_tick);
+    assert_eq!(ignored.kind, TransitionKind::Rejected);
     assert_eq!(ignored.invalidation, Invalidation::none());
     assert!(ignored.effects.is_empty());
     assert_eq!(ignored.diagnostics[0].code, DiagnosticCode::IgnoredInput);
@@ -68,6 +69,7 @@ fn typed_messages_accept_preserve_and_ignore_without_terminal_setup() {
         }),
     );
     assert_eq!(app.tick, initial_tick);
+    assert_eq!(unsupported.kind, TransitionKind::Rejected);
     assert_eq!(unsupported.invalidation, Invalidation::none());
     assert_eq!(
         unsupported.diagnostics[0].code,
@@ -82,12 +84,14 @@ fn typed_messages_accept_preserve_and_ignore_without_terminal_setup() {
         },
     );
     assert!(resized.invalidation.should_redraw);
+    assert_eq!(resized.kind, TransitionKind::Accepted);
     assert_eq!(resized.invalidation.timer, TimerSchedule::Keep);
     assert!(resized.effects.is_empty());
     assert!(resized.diagnostics.is_empty());
 
     let quit = update(&mut app, key(KeyCode::Char('q'), KeyModifiers::CONTROL));
     assert!(!app.running);
+    assert_eq!(quit.kind, TransitionKind::Accepted);
     assert!(quit.invalidation.should_redraw);
     assert_eq!(quit.invalidation.timer, TimerSchedule::Cancel);
 }
@@ -158,6 +162,42 @@ fn resize_reduces_to_the_exact_viewport_the_model_owns() {
     );
     assert_eq!(app.viewport, ratcore::viewport::Viewport::default());
     assert!(collapsed.invalidation.should_redraw);
+}
+
+/// Fields a rejected message must leave exactly as it found them.
+fn model_projection(app: &crate::App) -> (bool, u64, usize, usize, ratcore::viewport::Viewport) {
+    (
+        app.running,
+        app.tick,
+        app.focus,
+        app.tab_bar.active_index(),
+        app.viewport,
+    )
+}
+
+#[test]
+fn input_that_routes_to_no_target_is_rejected_without_touching_the_model() {
+    let mut app = crate::App::new();
+    let before = model_projection(&app);
+
+    // No draw has committed a surface, so a click has no geometry to route through.
+    let transition = update(
+        &mut app,
+        Message::Input {
+            input: Input::Pointer(PointerInput::PrimaryDown { column: 3, row: 3 }),
+            observed_at: std::time::Instant::now(),
+        },
+    );
+
+    assert_eq!(
+        transition.invalidation,
+        Invalidation::none(),
+        "an unroutable click must not request a redraw"
+    );
+    assert_eq!(transition.kind, TransitionKind::Rejected);
+    assert_eq!(transition.diagnostics[0].code, DiagnosticCode::IgnoredInput);
+    assert!(transition.effects.is_empty());
+    assert_eq!(model_projection(&app), before);
 }
 
 #[test]

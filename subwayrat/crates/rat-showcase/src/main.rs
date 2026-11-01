@@ -1777,35 +1777,39 @@ impl App {
         }
     }
 
-    fn handle_mouse_click(&mut self, x: u16, y: u16) {
+    /// Routes one click through the committed surface. Returns whether the
+    /// application accepted a target.
+    fn handle_mouse_click(&mut self, x: u16, y: u16) -> bool {
         // Pointer input routes through the last committed interaction
         // surface; the application then revalidates current authority.
         match self.interaction.route_activation(x, y) {
             interaction_surface::SurfaceRouteOutcome::Routed(proposal) => {
-                self.apply_routed_activation(&proposal, x, y);
+                self.apply_routed_activation(&proposal, x, y)
             }
             interaction_surface::SurfaceRouteOutcome::Unavailable
             | interaction_surface::SurfaceRouteOutcome::SwallowedAfterCaptureCancel
-            | interaction_surface::SurfaceRouteOutcome::Diagnosed(_) => {}
+            | interaction_surface::SurfaceRouteOutcome::Diagnosed(_) => false,
         }
     }
 
-    fn handle_pointer_drag(&mut self, x: u16, y: u16) {
+    fn handle_pointer_drag(&mut self, x: u16, y: u16) -> bool {
         if let interaction_surface::SurfaceRouteOutcome::Routed(proposal) =
             self.interaction.route_drag_update(x, y)
         {
             // The showcase has no drag-activated actions; validation only.
-            let _ = self.interaction.validate_proposal(&proposal);
+            return self.interaction.validate_proposal(&proposal).is_ok();
         }
+        false
     }
 
-    fn handle_pointer_release(&mut self, x: u16, y: u16) {
+    fn handle_pointer_release(&mut self, x: u16, y: u16) -> bool {
         if let interaction_surface::SurfaceRouteOutcome::Routed(proposal) =
             self.interaction.route_release(x, y)
         {
             // The showcase has no release-activated actions; validation only.
-            let _ = self.interaction.validate_proposal(&proposal);
+            return self.interaction.validate_proposal(&proposal).is_ok();
         }
+        false
     }
 
     /// Applies a routed activation after revalidating current authority.
@@ -1817,9 +1821,9 @@ impl App {
         proposal: &interaction_surface::RoutedProposal,
         column: u16,
         row: u16,
-    ) {
+    ) -> bool {
         if self.interaction.validate_proposal(proposal).is_err() {
-            return;
+            return false;
         }
         let tab_index = self.tab_bar.active_index();
         if proposal.target_id.as_str() == TAB_BAR_TARGET_ID {
@@ -1829,23 +1833,25 @@ impl App {
             let area = rect_from_bounds(proposal.bounds);
             if let Some(index) = self.tab_bar.tab_at(area, None, column) {
                 self.switch_tab(index);
+                return true;
             }
-            return;
+            return false;
         }
         let Some(targets) = active_tab_pointer_targets(tab_index) else {
-            return;
+            return false;
         };
         let Some(index) = targets
             .iter()
             .position(|target| *target == proposal.target_id.as_str())
         else {
             // Old geometry named a target the current tab no longer owns.
-            return;
+            return false;
         };
         self.focus = index;
         if tab_index == 3 {
             self.handle_sheet_click(column, row, rect_from_bounds(proposal.bounds));
         }
+        true
     }
 
     fn handle_sheet_click(&mut self, x: u16, y: u16, area: Rect) {
@@ -1861,7 +1867,7 @@ impl App {
         }
     }
 
-    fn handle_scroll(&mut self, down: bool) {
+    fn handle_scroll(&mut self, down: bool) -> bool {
         match self.tab_bar.active_index() {
             0 if self.focus == 2 => {
                 if down {
@@ -1869,6 +1875,7 @@ impl App {
                 } else {
                     self.scrollable.move_up();
                 }
+                true
             }
             2 => {
                 if down {
@@ -1876,6 +1883,7 @@ impl App {
                 } else {
                     self.data_table.select_prev();
                 }
+                true
             }
             3 => {
                 let action = if down {
@@ -1884,8 +1892,9 @@ impl App {
                     SheetAction::MoveUp
                 };
                 handle_action(&mut self.sheet_state, action, &mut self.sheet_clip);
+                true
             }
-            _ => {}
+            _ => false,
         }
     }
 }
@@ -4804,7 +4813,10 @@ mod tests {
         // focus a target the current tab does not own.
         app.switch_tab(2);
         let focus_before = app.focus;
-        app.apply_routed_activation(&proposal, 5, 5);
+        assert!(
+            !app.apply_routed_activation(&proposal, 5, 5),
+            "a target the current tab no longer owns must be rejected"
+        );
         assert_eq!(
             app.focus, focus_before,
             "old visible enabled state overrode current authority"
