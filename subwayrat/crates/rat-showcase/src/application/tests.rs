@@ -85,15 +85,22 @@ fn typed_messages_accept_preserve_and_ignore_without_terminal_setup() {
     );
     assert!(resized.invalidation.should_redraw);
     assert_eq!(resized.kind, TransitionKind::Accepted);
-    assert_eq!(resized.invalidation.timer, TimerSchedule::Keep);
     assert!(resized.effects.is_empty());
     assert!(resized.diagnostics.is_empty());
+    assert_eq!(
+        subscriptions(&app).len(),
+        1,
+        "the animated tab keeps its frame subscription"
+    );
 
     let quit = update(&mut app, key(KeyCode::Char('q'), KeyModifiers::CONTROL));
     assert!(!app.running);
     assert_eq!(quit.kind, TransitionKind::Accepted);
     assert!(quit.invalidation.should_redraw);
-    assert_eq!(quit.invalidation.timer, TimerSchedule::Cancel);
+    assert!(
+        subscriptions(&app).is_empty(),
+        "a quit leaves nothing to subscribe to"
+    );
 }
 
 #[test]
@@ -135,10 +142,7 @@ fn resize_reduces_to_the_exact_viewport_the_model_owns() {
         },
     );
     assert_eq!(app.viewport, ratcore::viewport::Viewport::new(132, 43));
-    assert_eq!(
-        grown.invalidation,
-        Invalidation::redraw(TimerSchedule::Keep)
-    );
+    assert_eq!(grown.invalidation, Invalidation::redraw());
 
     update(
         &mut app,
@@ -251,30 +255,35 @@ fn elapsed_timer_input_advances_animation_and_requests_next_frame() {
 
     assert_eq!(app.tick, 1);
     assert!(app.progress > initial_progress);
+    assert_eq!(transition.invalidation, Invalidation::redraw());
     assert_eq!(
-        transition.invalidation,
-        Invalidation::redraw(TimerSchedule::After(FRAME_INTERVAL))
+        subscriptions(&app).len(),
+        1,
+        "the animation timer stays subscribed across frames"
     );
 }
 
 #[test]
-fn leaving_animated_tab_cancels_timer_and_returning_restarts_it() {
+fn leaving_the_animated_tab_drops_the_timer_subscription() {
     let mut app = crate::App::new();
+    assert_eq!(subscriptions(&app).len(), 1);
 
     let left = update(&mut app, key(KeyCode::Right, KeyModifiers::CONTROL));
     assert!(!app.has_active_animation());
-    assert_eq!(left.invalidation.timer, TimerSchedule::Cancel);
+    assert!(left.invalidation.should_redraw);
+    assert!(
+        subscriptions(&app).is_empty(),
+        "a static tab declares no frames"
+    );
 
     let returned = update(&mut app, key(KeyCode::Left, KeyModifiers::CONTROL));
     assert!(app.has_active_animation());
-    assert_eq!(
-        returned.invalidation.timer,
-        TimerSchedule::After(FRAME_INTERVAL)
-    );
+    assert!(returned.invalidation.should_redraw);
+    assert_eq!(subscriptions(&app).len(), 1);
 }
 
 #[test]
-fn completed_animation_does_not_schedule_idle_ticks() {
+fn a_static_tab_declares_no_frame_subscription() {
     let mut app = crate::App::new();
     app.switch_tab(1);
 
@@ -287,7 +296,7 @@ fn completed_animation_does_not_schedule_idle_ticks() {
     );
 
     assert!(transition.invalidation.should_redraw);
-    assert_eq!(transition.invalidation.timer, TimerSchedule::Cancel);
+    assert!(subscriptions(&app).is_empty());
 }
 
 #[test]
@@ -328,7 +337,12 @@ fn a_pending_notification_keeps_the_timer_running_on_tabs_without_animation() {
     );
     assert!(!app.has_active_animation());
     assert_eq!(app.notifications.len(), 1);
-    assert_ne!(left.invalidation.timer, TimerSchedule::Cancel);
+    assert!(left.invalidation.should_redraw);
+    assert_eq!(
+        subscriptions(&app).len(),
+        1,
+        "a pending toast still needs frames on a static tab"
+    );
 
     // Once the toast has expired there is nothing left to tick for.
     let expired = update(
@@ -339,7 +353,8 @@ fn a_pending_notification_keeps_the_timer_running_on_tabs_without_animation() {
         },
     );
     assert!(app.notifications.is_empty());
-    assert_eq!(expired.invalidation.timer, TimerSchedule::Cancel);
+    assert!(expired.invalidation.should_redraw);
+    assert!(subscriptions(&app).is_empty());
 }
 
 #[test]

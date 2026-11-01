@@ -19,6 +19,33 @@ pub(crate) const ANIMATION_TIMER_SUBSCRIPTION: &str = "subscription.animation-ti
 /// The runtime's terminal-draw effect identity.
 pub(crate) const TERMINAL_DRAW_EFFECT: &str = "effect.terminal-draw";
 
+/// One subscription the model declares for as long as it appears in
+/// [`subscriptions`]. The runtime owns the stream; the model owns the set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Subscription {
+    pub(crate) id: WorkId,
+}
+
+/// Subscriptions the model currently declares.
+///
+/// This is a projection, not a transition side effect: the runtime diffs it
+/// against the work registry after every update, so a frame timer exists exactly
+/// while the model says a frame is still due.
+#[must_use]
+pub(crate) fn subscriptions(app: &crate::App) -> Vec<Subscription> {
+    if app.needs_ticks() {
+        vec![Subscription {
+            id: declared_subscription_id(ANIMATION_TIMER_SUBSCRIPTION),
+        }]
+    } else {
+        Vec::new()
+    }
+}
+
+fn declared_subscription_id(value: &str) -> WorkId {
+    WorkId::try_new(value).expect("built-in subscription identities are valid")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyCode {
     Backspace,
@@ -132,30 +159,20 @@ pub(crate) enum Message {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TimerSchedule {
-    Keep,
-    After(std::time::Duration),
-    Cancel,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Invalidation {
     pub(crate) should_redraw: bool,
-    pub(crate) timer: TimerSchedule,
 }
 
 impl Invalidation {
     const fn none() -> Self {
         Self {
             should_redraw: false,
-            timer: TimerSchedule::Keep,
         }
     }
 
-    const fn redraw(timer: TimerSchedule) -> Self {
+    const fn redraw() -> Self {
         Self {
             should_redraw: true,
-            timer,
         }
     }
 }
@@ -230,19 +247,14 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
         Message::Input { input, observed_at } => update_input(app, input, observed_at),
         Message::Resize { columns, rows } => {
             app.viewport = ratcore::viewport::Viewport::new(columns, rows);
-            Transition::accepted(Invalidation::redraw(TimerSchedule::Keep))
+            Transition::accepted(Invalidation::redraw())
         }
         Message::TimerElapsed {
             elapsed,
             observed_at,
         } => {
             app.tick(elapsed, observed_at);
-            let timer = if app.needs_ticks() {
-                TimerSchedule::After(FRAME_INTERVAL)
-            } else {
-                TimerSchedule::Cancel
-            };
-            Transition::accepted(Invalidation::redraw(timer))
+            Transition::accepted(Invalidation::redraw())
         }
         Message::SubscriptionItem { id, sequence } => {
             let _ordered_sequence = sequence;
@@ -257,7 +269,6 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
 }
 
 fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Instant) -> Transition {
-    let was_animation_active = app.needs_ticks();
     // Key reducers do not report whether they changed the model, so a key is
     // accepted conservatively; pointer reducers report refusal exactly.
     let accepted = match input {
@@ -280,13 +291,7 @@ fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Inst
     if !accepted {
         return Transition::rejected(DiagnosticCode::IgnoredInput, None);
     }
-    let is_animation_active = app.needs_ticks();
-    let timer = match (was_animation_active, is_animation_active) {
-        (false, true) => TimerSchedule::After(FRAME_INTERVAL),
-        (true, false) => TimerSchedule::Cancel,
-        (false, false) | (true, true) => TimerSchedule::Keep,
-    };
-    Transition::accepted(Invalidation::redraw(timer))
+    Transition::accepted(Invalidation::redraw())
 }
 
 fn transition_for_outcome(outcome: WorkOutcome) -> Transition {

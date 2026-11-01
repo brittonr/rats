@@ -157,6 +157,18 @@ impl WorkRegistry {
         self.active.len()
     }
 
+    pub(crate) fn is_active(&self, id: &WorkId) -> bool {
+        self.active.contains_key(id)
+    }
+
+    pub(crate) fn active_subscriptions(&self) -> Vec<WorkId> {
+        self.active
+            .iter()
+            .filter(|(_, class)| **class == WorkClass::Subscription)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     fn take(&mut self, id: &WorkId) -> Result<WorkClass, RegistryError> {
         self.active.remove(id).ok_or(RegistryError::UnknownWork)
     }

@@ -86,17 +86,12 @@ fn drive_loop(
     timer_id: &crate::application::WorkId,
     draw_id: &crate::application::WorkId,
 ) -> std::io::Result<()> {
-    start_work(
-        registry,
-        deliveries,
-        crate::application::WorkRequest {
-            id: timer_id.clone(),
-            class: crate::application::WorkClass::Subscription,
-        },
-    )?;
     let mut timer_sequence = 0_u64;
 
     while app.running {
+        // Subscriptions are a projection of the model: start what it declares
+        // and cancel what it dropped before any rendering or waiting.
+        sync_subscriptions(app, registry, deliveries)?;
         if timing.take_redraw() {
             start_work(
                 registry,
@@ -135,6 +130,7 @@ fn drive_loop(
             enqueue(deliveries, completed)?;
         }
         drain_deliveries(app, timing, registry, deliveries)?;
+        timing.schedule_timer(registry.is_active(timer_id), std::time::Instant::now());
         let message = match next_message(timing) {
             Ok(message) => message,
             Err(error) => {
@@ -159,9 +155,6 @@ fn drive_loop(
         apply_transition(transition, timing, registry, deliveries)?;
     }
 
-    if let Ok(outcome) = registry.cancel(timer_id) {
-        observe_outcome(app, timing, registry, deliveries, outcome)?;
-    }
     Ok(())
 }
 
@@ -182,7 +175,37 @@ fn apply_transition(
     for diagnostic in transition.diagnostics {
         timing.record_diagnostic(diagnostic);
     }
-    timing.apply(transition.invalidation, std::time::Instant::now());
+    timing.apply(transition.invalidation);
+    Ok(())
+}
+
+/// Starts subscriptions the model declares and cancels the ones it dropped.
+fn sync_subscriptions(
+    app: &crate::App,
+    registry: &mut crate::application::WorkRegistry,
+    deliveries: &mut crate::application::DeliveryQueue,
+) -> std::io::Result<()> {
+    let declared = crate::application::subscriptions(app);
+    for id in registry.active_subscriptions() {
+        if !declared.iter().any(|subscription| subscription.id == id) {
+            if let Ok(outcome) = registry.cancel(&id) {
+                enqueue(deliveries, outcome)?;
+            }
+        }
+    }
+    for subscription in declared {
+        if registry.is_active(&subscription.id) {
+            continue;
+        }
+        start_work(
+            registry,
+            deliveries,
+            crate::application::WorkRequest {
+                id: subscription.id,
+                class: crate::application::WorkClass::Subscription,
+            },
+        )?;
+    }
     Ok(())
 }
 
@@ -277,10 +300,10 @@ struct LoopTiming {
 }
 
 impl LoopTiming {
-    fn new(is_animation_active: bool, now: std::time::Instant) -> Self {
+    fn new(timer_subscribed: bool, now: std::time::Instant) -> Self {
         Self {
             should_redraw: true,
-            timer_deadline: if is_animation_active {
+            timer_deadline: if timer_subscribed {
                 now.checked_add(crate::application::FRAME_INTERVAL)
             } else {
                 None
@@ -298,15 +321,18 @@ impl LoopTiming {
         std::mem::take(&mut self.should_redraw)
     }
 
-    fn apply(&mut self, invalidation: crate::application::Invalidation, now: std::time::Instant) {
+    fn apply(&mut self, invalidation: crate::application::Invalidation) {
         self.should_redraw |= invalidation.should_redraw;
-        match invalidation.timer {
-            crate::application::TimerSchedule::Keep => {}
-            crate::application::TimerSchedule::After(delay) => {
-                self.timer_started = now;
-                self.timer_deadline = now.checked_add(delay);
-            }
-            crate::application::TimerSchedule::Cancel => self.timer_deadline = None,
+    }
+
+    /// The frame deadline follows the declared subscriptions: a due frame exists
+    /// exactly while the model keeps the animation-timer subscription.
+    fn schedule_timer(&mut self, subscribed: bool, now: std::time::Instant) {
+        if subscribed {
+            self.timer_started = now;
+            self.timer_deadline = now.checked_add(crate::application::FRAME_INTERVAL);
+        } else {
+            self.timer_deadline = None;
         }
     }
 }

@@ -19,7 +19,7 @@ A feature may keep its own meaningful types; no universal Ratcore `App` or runti
 2. accepted state or exact previous state;
 3. zero or more declarative effect requests;
 4. deterministic typed diagnostics;
-5. logical invalidation that distinguishes redraw from timer scheduling;
+5. a logical redraw invalidation plus a subscription projection the runtime diffs;
 6. effect results returned through later typed messages.
 
 Existing mappings remain valid:
@@ -28,7 +28,7 @@ Existing mappings remain valid:
 | --- | --- | --- | --- |
 | Ratcore workspace shell | `WorkspaceShellModel` + `WorkspaceShellCommand`; key input may first produce a generation-bound `ResolvedActionBinding`, contextual actions then produce an accepted `ActionRoute` and `WorkspaceContextualActionMessage` | `WorkspaceShellCommandOutput::{effects, diagnostics}`; binding and contextual invocation receipts remain non-executing | An adapter requests redraw only when accepted model/projection state changes; effects remain declarative, and stale catalog/context/route generations produce no runtime message. |
 | Meteorite command model | Feature model/message through `met_hooks::use_command_model` | Feature-owned output and diagnostic vectors | Accepted signal commit schedules Dioxus rendering; preserved transitions avoid a signal write. Dioxus owns task and component scheduling. |
-| Subwayrat showcase pilot | `application::{Message, Transition}` | Checked work identities, bounded effect delivery, and typed runtime diagnostics | `Invalidation { should_redraw, timer: Keep | After | Cancel }` is interpreted only by the terminal shell. |
+| Subwayrat showcase pilot | `application::{Message, Transition}` | Checked work identities, bounded effect delivery, and typed runtime diagnostics | `Invalidation { should_redraw }` is interpreted only by the terminal shell; the frame timer is the `subscriptions(&App)` projection the registry diffs. |
 
 `ratcore` still owns no terminal, renderer, Dioxus signal, executor, filesystem, process, clock read, or async runtime. The provider-neutral deterministic-simulation adapter now observes this transition shape through immutable message/outcome/diagnostic/invalidation/state facts and supplies logical tick, finite choice, event order, and effect result only through separate explicit controls. No observer or ChaosControl handle is stored in authoritative state; see `docs/deterministic-simulation-hooks.md`. The layered key-sequence reducer accepts explicit expiry messages but owns no waiting/timer behavior; see `docs/layered-key-sequence-resolution.md`. The showcase's `App` still contains Ratatui widget/hit-map state for this bounded pilot; mutable frame layout and widget rendering are renderer-owned and are not represented as a reusable immutable domain view. When a downstream daemon/service already owns canonical state, even a typed Rats effect remains only a component intent until a frontend adapter attaches current downstream identity, revision, capability, and authorization; see `docs/downstream-application-authority.md`.
 
@@ -59,22 +59,22 @@ The terminal loop remains the sole physical event reader. It resolves a ready ph
 - Accepted normalized keyboard/pointer input redraws immediately. Pointer input that routes to no target, a stale target, or an unsupported target is rejected and does not redraw.
 - Keyboard input is accepted conservatively: several legacy widgets do not report whether a key changed them.
 - Resize redraws immediately.
-- The animated Widgets tab maintains a 50 ms timer deadline.
-- Leaving the animated tab cancels that deadline; returning schedules it again.
-- A timer message carries measured elapsed duration into spinner/progress logic, redraws the resulting frame, and schedules the next frame only while animation is active.
+- `subscriptions(&App)` is a projection: the animation-timer subscription exists exactly while the model still needs frames (the animated tab, or a pending toast). The shell diffs it against the work registry after every update and starts or cancels work to match; there is no per-transition timer command.
+- A due frame exists only while that subscription is active, so the 50 ms deadline appears when the animated tab or a pending toast needs it and disappears when it does not.
+- A timer message carries measured elapsed duration into spinner/progress logic and redraws the resulting frame.
 - Ignored input is rejected; subscription observations and effect lifecycle diagnostics are accepted without a redraw.
 
 The showcase conservatively treats every supported key message as accepted because several legacy widgets do not expose change results; pointer input reports acceptance from its route, so an unroutable or stale click is a `Rejected` transition. Unsupported backend events are also rejected. A later widget-specific migration may narrow accepted-input invalidation without changing this runtime contract.
 
 ### Effect and subscription ownership
 
-Work IDs are checked, non-whitespace strings capped at 96 bytes. The registry rejects more than 64 active records, and a `BTreeMap` gives deterministic shutdown order. The bounded pilot registers `subscription.animation-timer` and wraps each draw as `effect.terminal-draw`:
+Work IDs are checked, non-whitespace strings capped at 96 bytes. The registry rejects more than 64 active records, and a `BTreeMap` gives deterministic shutdown order. The bounded pilot diffs the `subscriptions(&App)` projection into `subscription.animation-timer` records and wraps each draw as `effect.terminal-draw`:
 
 - completion, execution failure, cancellation, replacement, and source closure are typed `WorkOutcome` values;
 - keyed replacement terminates the prior ownership record before installing the replacement;
 - a bounded FIFO of 16 outcomes preserves completion order and reports pressure instead of blocking or allocating without limit;
 - draw and event-source failures return outcomes through `Message::EffectOutcome` before the primary I/O error leaves the loop where practical;
-- normal quit cancels the timer and then cancels remaining work in stable ID order;
+- normal quit leaves the timer to the shutdown sweep, which cancels remaining work in stable ID order;
 - no task, subscription, or delivery mutates `App` outside `application::update`.
 
 The pilot adds no executor, thread, future, coroutine, or channel dependency. A future real async effect adapter must preserve these identities/outcomes and requires a focused dependency review.
