@@ -43,15 +43,17 @@ impl Editor {
     /// Returns (col, row) relative to the inner area of the editor widget.
     /// `indicator_len` is the prompt indicator's terminal-cell width.
     pub fn visual_cursor_position(&self, width: usize, indicator_len: usize) -> (u16, u16) {
-        if width == 0 {
+        if width == 0 || self.lines.is_empty() {
             return (0, 0);
         }
 
+        // `content_mut` may have removed lines under the cached cursor since the last edit.
+        let (cursor_line, cursor_col) = self.reconciled_cursor();
         let mut visual_row: usize = 0;
 
         // Count visual rows from lines before the cursor line
         for (i, line) in self.lines.iter().enumerate() {
-            if i == self.cursor_line {
+            if i == cursor_line {
                 break;
             }
             let prefix_len = if i == 0 {
@@ -62,13 +64,13 @@ impl Editor {
             visual_row = visual_row.saturating_add(line_layout(line, width, prefix_len).rows());
         }
 
-        let prefix_len = if self.cursor_line == 0 {
+        let prefix_len = if cursor_line == 0 {
             indicator_len
         } else {
             CONTINUATION_INDENT_CELLS
         };
-        let line = &self.lines[self.cursor_line];
-        let cursor_col = clamp_column_to_char_boundary(line, self.cursor_col);
+        let line = &self.lines[cursor_line];
+        let cursor_col = clamp_column_to_char_boundary(line, cursor_col);
         let position = line_layout(line, width, prefix_len).cursor(line, cursor_col);
 
         (

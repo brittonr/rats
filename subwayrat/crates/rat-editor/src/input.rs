@@ -25,6 +25,7 @@ fn next_grapheme_end(line: &str, cursor: usize) -> Option<usize> {
 
 impl Editor {
     pub fn insert_char(&mut self, c: char) {
+        self.reconcile_cursor();
         if c == '\n' {
             let current = &self.lines[self.cursor_line];
             let remainder = current[self.cursor_col..].to_string();
@@ -46,6 +47,7 @@ impl Editor {
         if s.bytes().all(|byte| byte == b'\r') {
             return;
         }
+        self.reconcile_cursor();
 
         // Skip carriage returns without copying the common CR-free paste.
         let text = if s.contains('\r') {
@@ -79,6 +81,7 @@ impl Editor {
     }
 
     pub fn delete_back(&mut self) {
+        self.reconcile_cursor();
         let line = &self.lines[self.cursor_line];
         if let Some(prev) = previous_grapheme_start(line, self.cursor_col) {
             self.lines[self.cursor_line].replace_range(prev..self.cursor_col, "");
@@ -93,6 +96,7 @@ impl Editor {
     }
 
     pub fn delete_forward(&mut self) {
+        self.reconcile_cursor();
         let line = &self.lines[self.cursor_line];
         if let Some(end) = next_grapheme_end(line, self.cursor_col) {
             self.lines[self.cursor_line].replace_range(self.cursor_col..end, "");
@@ -106,6 +110,7 @@ impl Editor {
     /// Delete back to the preceding whitespace boundary. A separator before
     /// the deleted word remains; trailing whitespace is removed with that word.
     pub fn delete_word_back(&mut self) {
+        self.reconcile_cursor();
         let line = &self.lines[self.cursor_line];
         let before_cursor = &line[..self.cursor_col];
 
@@ -130,6 +135,7 @@ impl Editor {
     }
 
     pub fn move_left(&mut self) {
+        self.reconcile_cursor();
         let line = &self.lines[self.cursor_line];
         if let Some(prev) = previous_grapheme_start(line, self.cursor_col) {
             self.cursor_col = prev;
@@ -140,6 +146,7 @@ impl Editor {
     }
 
     pub fn move_right(&mut self) {
+        self.reconcile_cursor();
         let line = &self.lines[self.cursor_line];
         if let Some(end) = next_grapheme_end(line, self.cursor_col) {
             self.cursor_col = end;
@@ -150,10 +157,12 @@ impl Editor {
     }
 
     pub fn move_home(&mut self) {
+        self.reconcile_cursor();
         self.cursor_col = 0;
     }
 
     pub fn move_end(&mut self) {
+        self.reconcile_cursor();
         self.cursor_col = self.lines[self.cursor_line].len();
     }
 
@@ -173,6 +182,7 @@ impl Editor {
         if inner_width == 0 {
             return;
         }
+        self.reconcile_cursor();
 
         let target_visual_row = rel_row as usize;
         let target_col = rel_col as usize;

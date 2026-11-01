@@ -90,6 +90,29 @@ impl Editor {
         self.cursor_col = clamp_column_to_char_boundary(&self.lines[self.cursor_line], col);
     }
 
+    /// The cached cursor moved inside the current line buffer, without mutating anything.
+    ///
+    /// [`Self::content_mut`] hands out the line buffer, so a caller can remove lines or shorten
+    /// the current one while the cached cursor still points past it. Cursor-indexing operations
+    /// repair the cache with [`Self::reconcile_cursor`] instead of panicking.
+    pub(crate) fn reconciled_cursor(&self) -> (usize, usize) {
+        let line = self.cursor_line.min(self.lines.len().saturating_sub(1));
+        let column = self.lines.get(line).map_or(0, |text| {
+            clamp_column_to_char_boundary(text, self.cursor_col)
+        });
+        (line, column)
+    }
+
+    /// Repairs the cached cursor after the caller edited the line buffer directly.
+    pub(crate) fn reconcile_cursor(&mut self) {
+        if self.lines.is_empty() {
+            self.lines.push(String::new());
+        }
+        let (line, column) = self.reconciled_cursor();
+        self.cursor_line = line;
+        self.cursor_col = column;
+    }
+
     /// Check if the editor is empty (no meaningful content)
     pub fn is_empty(&self) -> bool {
         self.lines.iter().all(|l| l.is_empty())
@@ -761,5 +784,40 @@ mod tests {
         editor.set_cursor(0, 1);
         editor.delete_forward();
         assert_eq!(editor.content()[0], "ab");
+    }
+}
+
+#[cfg(test)]
+mod cursor_reconciliation_tests {
+    use super::*;
+
+    #[test]
+    fn a_shrunken_line_buffer_does_not_panic_editing() {
+        let mut editor = Editor::new();
+        editor.insert_char('a');
+        editor.insert_char('\n');
+        editor.insert_char('b');
+
+        // Public mutable access may leave the cached cursor past the buffer.
+        editor.content_mut().clear();
+        editor.content_mut().push("kept".to_string());
+        editor.insert_char('c');
+
+        assert_eq!(editor.cursor_line(), 0);
+        assert_eq!(editor.content()[0].len(), 5);
+        assert!(editor.cursor_col() <= editor.content()[0].len());
+    }
+
+    #[test]
+    fn an_empty_line_buffer_still_accepts_typing_and_places_no_cursor() {
+        let mut editor = Editor::new();
+        editor.content_mut().clear();
+
+        // An empty buffer has no row to place the cursor on; the next edit restores a line.
+        assert_eq!(editor.visual_cursor_position(10, 2), (0, 0));
+        editor.insert_char('a');
+
+        assert_eq!(editor.content(), ["a"]);
+        assert_eq!(editor.cursor_col(), 1);
     }
 }
