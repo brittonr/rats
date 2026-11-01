@@ -61,8 +61,8 @@ fn run_loop(tui: &mut Tui, app: &mut crate::App) -> std::io::Result<()> {
     let mut registry = crate::application::WorkRegistry::default();
     let capacity = std::num::NonZeroUsize::new(DELIVERY_CAPACITY).expect("positive capacity");
     let mut deliveries = crate::application::DeliveryQueue::new(capacity);
-    let timer_id = work_id("subscription.animation-timer")?;
-    let draw_id = work_id("effect.terminal-draw")?;
+    let timer_id = work_id(crate::application::ANIMATION_TIMER_SUBSCRIPTION)?;
+    let draw_id = work_id(crate::application::TERMINAL_DRAW_EFFECT)?;
     let primary = drive_loop(
         tui,
         app,
@@ -72,9 +72,9 @@ fn run_loop(tui: &mut Tui, app: &mut crate::App) -> std::io::Result<()> {
         &timer_id,
         &draw_id,
     );
-    shutdown_work(app, &mut timing, &mut registry);
+    let shutdown = shutdown_work(app, &mut timing, &mut registry, &mut deliveries);
     debug_assert_eq!(registry.active_count(), 0);
-    primary
+    primary.and(shutdown)
 }
 
 fn drive_loop(
@@ -113,7 +113,7 @@ fn drive_loop(
                 if let Ok(outcome) =
                     registry.fail(draw_id, crate::application::FailureCode::Execution)
                 {
-                    observe_outcome(app, timing, outcome);
+                    let _ = observe_outcome(app, timing, registry, deliveries, outcome);
                 }
                 return Err(error);
             }
@@ -134,12 +134,12 @@ fn drive_loop(
                 .map_err(|_| std::io::Error::other("draw effect ownership was lost"))?;
             enqueue(deliveries, completed)?;
         }
-        drain_deliveries(app, timing, deliveries);
+        drain_deliveries(app, timing, registry, deliveries)?;
         let message = match next_message(timing) {
             Ok(message) => message,
             Err(error) => {
                 if let Ok(outcome) = registry.source_closed(timer_id) {
-                    observe_outcome(app, timing, outcome);
+                    let _ = observe_outcome(app, timing, registry, deliveries, outcome);
                 }
                 return Err(error);
             }
@@ -160,7 +160,7 @@ fn drive_loop(
     }
 
     if let Ok(outcome) = registry.cancel(timer_id) {
-        observe_outcome(app, timing, outcome);
+        observe_outcome(app, timing, registry, deliveries, outcome)?;
     }
     Ok(())
 }
@@ -217,35 +217,39 @@ fn enqueue(
 fn drain_deliveries(
     app: &mut crate::App,
     timing: &mut LoopTiming,
+    registry: &mut crate::application::WorkRegistry,
     deliveries: &mut crate::application::DeliveryQueue,
-) {
+) -> std::io::Result<()> {
     while let Some(outcome) = deliveries.pop() {
         debug_assert!(!outcome.id().as_str().is_empty());
-        observe_outcome(app, timing, outcome);
+        observe_outcome(app, timing, registry, deliveries, outcome)?;
     }
+    Ok(())
 }
 
 fn observe_outcome(
     app: &mut crate::App,
     timing: &mut LoopTiming,
+    registry: &mut crate::application::WorkRegistry,
+    deliveries: &mut crate::application::DeliveryQueue,
     outcome: crate::application::WorkOutcome,
-) {
+) -> std::io::Result<()> {
     let transition =
         crate::application::update(app, crate::application::Message::EffectOutcome(outcome));
-    for diagnostic in transition.diagnostics {
-        timing.record_diagnostic(diagnostic);
-    }
-    timing.apply(transition.invalidation, std::time::Instant::now());
+    apply_transition(transition, timing, registry, deliveries)
 }
 
 fn shutdown_work(
     app: &mut crate::App,
     timing: &mut LoopTiming,
     registry: &mut crate::application::WorkRegistry,
-) {
+    deliveries: &mut crate::application::DeliveryQueue,
+) -> std::io::Result<()> {
     for outcome in registry.cancel_for_quit() {
-        observe_outcome(app, timing, outcome);
+        // Quit is in progress: an unstartable re-request cannot become new work.
+        let _ = observe_outcome(app, timing, registry, deliveries, outcome);
     }
+    Ok(())
 }
 
 fn next_message(timing: &LoopTiming) -> std::io::Result<crate::application::Message> {

@@ -13,6 +13,12 @@ pub(crate) use operation::{
 
 pub(crate) const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 
+/// The app's animation-timer subscription identity.
+pub(crate) const ANIMATION_TIMER_SUBSCRIPTION: &str = "subscription.animation-timer";
+
+/// The runtime's terminal-draw effect identity.
+pub(crate) const TERMINAL_DRAW_EFFECT: &str = "effect.terminal-draw";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyCode {
     Backspace,
@@ -284,6 +290,17 @@ fn update_input(app: &mut crate::App, input: Input, observed_at: std::time::Inst
 }
 
 fn transition_for_outcome(outcome: WorkOutcome) -> Transition {
+    // The app declares the animation timer, so it re-declares the subscription
+    // when the runtime reports that source failed or closed. The draw effect is
+    // runtime-owned and is never re-requested from here.
+    let re_request_timer = match &outcome {
+        WorkOutcome::Failed { id, .. } | WorkOutcome::SourceClosed { id } => {
+            id.as_str() == ANIMATION_TIMER_SUBSCRIPTION
+        }
+        WorkOutcome::Completed { .. }
+        | WorkOutcome::Cancelled { .. }
+        | WorkOutcome::Replaced { .. } => false,
+    };
     let (code, id) = match outcome {
         WorkOutcome::Completed { id } => (DiagnosticCode::WorkCompleted, id),
         WorkOutcome::Failed { id, .. } => (DiagnosticCode::WorkFailed, id),
@@ -291,7 +308,14 @@ fn transition_for_outcome(outcome: WorkOutcome) -> Transition {
         WorkOutcome::Replaced { id, .. } => (DiagnosticCode::WorkReplaced, id),
         WorkOutcome::SourceClosed { id } => (DiagnosticCode::SourceClosed, id),
     };
-    Transition::diagnostic(code, Some(id))
+    let mut transition = Transition::diagnostic(code, Some(id.clone()));
+    if re_request_timer {
+        transition.effects.push(WorkRequest {
+            id,
+            class: WorkClass::Subscription,
+        });
+    }
+    transition
 }
 
 #[cfg(test)]

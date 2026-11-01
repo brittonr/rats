@@ -201,6 +201,42 @@ fn input_that_routes_to_no_target_is_rejected_without_touching_the_model() {
 }
 
 #[test]
+fn a_lost_animation_timer_subscription_requests_work_again() {
+    let mut app = crate::App::new();
+    let timer = WorkId::try_new("subscription.animation-timer").expect("valid work id");
+
+    let closed = update(
+        &mut app,
+        Message::EffectOutcome(WorkOutcome::SourceClosed { id: timer.clone() }),
+    );
+    assert_eq!(closed.kind, TransitionKind::Accepted);
+    assert_eq!(
+        closed.effects,
+        vec![WorkRequest {
+            id: timer.clone(),
+            class: WorkClass::Subscription,
+        }],
+        "a closed animation timer must be requested again"
+    );
+
+    // The draw effect is runtime-owned: its outcomes never request work.
+    let draw = WorkId::try_new("effect.terminal-draw").expect("valid work id");
+    for outcome in [
+        WorkOutcome::Failed {
+            id: draw.clone(),
+            code: FailureCode::Execution,
+        },
+        WorkOutcome::SourceClosed { id: draw },
+    ] {
+        let transition = update(&mut app, Message::EffectOutcome(outcome));
+        assert!(
+            transition.effects.is_empty(),
+            "the draw effect must not be re-requested by the app"
+        );
+    }
+}
+
+#[test]
 fn elapsed_timer_input_advances_animation_and_requests_next_frame() {
     let mut app = crate::App::new();
     let initial_progress = app.progress;
