@@ -10,5 +10,6 @@ default = []
 org-compat = []
 
 [dependencies]
+ratcore = { workspace = true }
 ratatui = { workspace = true }
 unicode-width = { workspace = true }

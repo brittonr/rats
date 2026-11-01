@@ -45,6 +45,7 @@ pub mod formula;
 pub mod interaction;
 pub mod nav;
 pub mod render;
+pub mod semantics;
 
 // Re-export primary types at crate root for convenience
 pub use address::{A1ParseError, ColumnCount, ColumnIndex, CoordinateError, RowCount, RowIndex};
@@ -71,6 +72,7 @@ pub use nav::{CursorState, ScrollState, Selection};
 pub use render::{
     Spreadsheet, SpreadsheetHitTarget, SpreadsheetRendererState, SpreadsheetState, SpreadsheetStyle,
 };
+pub use semantics::project_spreadsheet_semantics;
 
 #[cfg(feature = "org-compat")]
 pub mod org_table;

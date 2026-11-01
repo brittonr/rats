@@ -124,6 +124,12 @@ The old boolean handler remains a compatibility shell. Typed callers no longer u
 
 The existing compatibility handler retains its current behavior while callers migrate.
 
+## Semantic grid projection
+
+`rat_spreadsheet::project_spreadsheet_semantics` turns accepted compatibility state into a `SemanticSnapshot` with one `Grid` root (`spreadsheet.grid`) and one `GridCell` child per visible cell. The caller supplies the viewport row and column counts; the projection clamps them to the grid and to `MAX_SEMANTIC_CELLS`. The cursor cell is the only node with `selected = true`, empty cells use their A1 address as the accessible name, and every cell carries its collection position. No geometry, clock, focus handle, or renderer state enters the snapshot.
+
+The key map stays the APG/Carbon split already implemented by the compatibility handler: arrows navigate, Enter starts editing, and navigation during edit is rejected; there is no third key map. The projection is the terminal's structured accessibility summary, not a platform accessibility tree.
+
 ## Authority boundary
 
 A proposal or clipboard intent is not authorization. Before mutation or an external effect, the receiver must attach its current domain identity, revision, capability, validation policy, and application authorization.
