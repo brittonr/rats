@@ -41,3 +41,9 @@ Focused command:
 ```bash
 ./tools/check-workspace.sh ratcore
 ```
+
+## Tooltip contract
+
+`met-overlay::Tooltip` stays a thin wrapper around `dioxus_primitives::tooltip`. The primitive owns `role="tooltip"` on the content, `aria-describedby` from the trigger to that content, focus retention, and Escape dismissal. The wrapper adds no second focus path.
+
+A tooltip is never the only accessible name of a control: an icon trigger must carry its own `aria-label` (or visible text), and the tooltip only adds a description. The `met-widgets::Button` `aria_label` prop is the supported path. A test mounts a tooltip trigger with an `aria_label` and asserts the rendered edits keep both the label and `aria-describedby`. Pointer movement onto the tooltip content is still owned by the pinned primitive; the showcase does not claim a hover bridge beyond it.

@@ -35,3 +35,32 @@ pub fn Tooltip(props: TooltipProps) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use met_widgets::Button;
+
+    use super::*;
+
+    fn open_tooltip() -> Element {
+        rsx! {
+            Tooltip {
+                default_open: true,
+                TooltipTrigger {
+                    Button { aria_label: Some("Settings".to_string()), "⚙" }
+                }
+                TooltipContent { "Opens settings" }
+            }
+        }
+    }
+
+    #[test]
+    fn the_trigger_is_described_by_the_tooltip_and_keeps_its_name() {
+        let mut dom = VirtualDom::new(open_tooltip);
+        let mutations = dom.rebuild_to_vec();
+        let rendered = format!("{:?}", mutations.edits);
+
+        assert!(rendered.contains("aria-describedby"), "{rendered}");
+        assert!(rendered.contains("Settings"), "the trigger keeps its own accessible name: {rendered}");
+    }
+}
