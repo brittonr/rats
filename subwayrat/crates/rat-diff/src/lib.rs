@@ -16,7 +16,7 @@ use ratatui::text::Span;
 use ratatui::widgets::Paragraph;
 use ratatui::widgets::Wrap;
 
-use rat_widgets::FreeScroll;
+use rat_widgets::ScrollAnchor;
 
 // ── Diff line classification ────────────────────────────────────────────────
 
@@ -99,8 +99,10 @@ pub struct DiffView {
     pub file_path: String,
     /// Parsed diff lines
     pub lines: Vec<DiffLine>,
-    /// Scroll state (interior-mutable for draw)
-    pub scroll: FreeScroll,
+    /// What the viewport follows; drawing resolves it without changing state.
+    pub scroll_anchor: ScrollAnchor,
+    /// Row offset [`ScrollAnchor::Offset`] holds the viewport at.
+    pub scroll_offset: usize,
     /// Stats: lines added
     pub additions: usize,
     /// Stats: lines removed
@@ -209,7 +211,8 @@ impl DiffView {
         Self {
             file_path: file_path.to_string(),
             lines,
-            scroll: FreeScroll::new(),
+            scroll_anchor: ScrollAnchor::Offset,
+            scroll_offset: 0,
             additions,
             deletions,
             empty: false,
@@ -247,7 +250,8 @@ impl DiffView {
         Self {
             file_path: file_path.to_string(),
             lines,
-            scroll: FreeScroll::new(),
+            scroll_anchor: ScrollAnchor::Offset,
+            scroll_offset: 0,
             additions,
             deletions: 0,
             empty: false,
@@ -284,7 +288,8 @@ impl DiffView {
         Self {
             file_path: file_path.to_string(),
             lines,
-            scroll: FreeScroll::new(),
+            scroll_anchor: ScrollAnchor::Offset,
+            scroll_offset: 0,
             additions: 0,
             deletions,
             empty: false,
@@ -296,7 +301,8 @@ impl DiffView {
         Self {
             file_path: file_path.to_string(),
             lines: Vec::new(),
-            scroll: FreeScroll::new(),
+            scroll_anchor: ScrollAnchor::Offset,
+            scroll_offset: 0,
             additions: 0,
             deletions: 0,
             empty: true,
@@ -314,6 +320,29 @@ impl DiffView {
                 self.file_path, self.additions, self.deletions
             )
         }
+    }
+
+    /// Scrolls up `rows` from the current offset, anchoring there.
+    pub fn scroll_up(&mut self, rows: usize) {
+        self.scroll_anchor = ScrollAnchor::Offset;
+        self.scroll_offset = self.scroll_offset.saturating_sub(rows);
+    }
+
+    /// Scrolls down `rows` from the current offset, anchoring there.
+    pub fn scroll_down(&mut self, rows: usize) {
+        self.scroll_anchor = ScrollAnchor::Offset;
+        self.scroll_offset = self.scroll_offset.saturating_add(rows);
+    }
+
+    /// Anchors the viewport at the first row.
+    pub fn scroll_to_top(&mut self) {
+        self.scroll_anchor = ScrollAnchor::Offset;
+        self.scroll_offset = 0;
+    }
+
+    /// Anchors the viewport at the last row, whatever height it is drawn at.
+    pub fn scroll_to_bottom(&mut self) {
+        self.scroll_anchor = ScrollAnchor::Bottom;
     }
 
     /// Render the diff content into `area`.
@@ -363,15 +392,13 @@ impl DiffView {
             .collect();
         let total_rows: usize = heights.iter().sum();
         let max_scroll = total_rows.saturating_sub(usize::from(area.height));
-        // `FreeScroll` stores a `u16` and `u16::MAX` is what `scroll_to_bottom` sets.
-        let requested = self.scroll.get();
-        let scroll = if requested == u16::MAX {
-            max_scroll
-        } else {
-            usize::from(requested).min(max_scroll)
+        // The model keeps the anchor; this draw resolves its own window and
+        // leaves the stored offset alone.
+        let scroll = match self.scroll_anchor {
+            ScrollAnchor::Bottom => max_scroll,
+            // A diff has no selection, so `Selection` behaves like `Offset`.
+            ScrollAnchor::Selection | ScrollAnchor::Offset => self.scroll_offset.min(max_scroll),
         };
-        self.scroll
-            .clamp(u16::try_from(max_scroll).unwrap_or(u16::MAX));
 
         // The paragraph's own offset is a `u16` too, so a diff taller than that is drawn from
         // the first logical line that reaches the viewport.
@@ -585,16 +612,57 @@ mod tests {
 
     #[test]
     fn test_scroll_operations() {
-        let view = DiffView::diff_texts("f.rs", "a\n", "b\n");
-        assert_eq!(view.scroll.get(), 0);
-        view.scroll.scroll_down(5);
-        assert_eq!(view.scroll.get(), 5);
-        view.scroll.scroll_up(2);
-        assert_eq!(view.scroll.get(), 3);
-        view.scroll.scroll_to_top();
-        assert_eq!(view.scroll.get(), 0);
-        view.scroll.scroll_to_bottom();
-        assert_eq!(view.scroll.get(), u16::MAX);
+        let mut view = DiffView::diff_texts("f.rs", "a\n", "b\n");
+        assert_eq!(view.scroll_offset, 0);
+        assert_eq!(view.scroll_anchor, ScrollAnchor::Offset);
+        view.scroll_down(5);
+        assert_eq!(
+            (view.scroll_offset, view.scroll_anchor),
+            (5, ScrollAnchor::Offset)
+        );
+        view.scroll_up(2);
+        assert_eq!(
+            (view.scroll_offset, view.scroll_anchor),
+            (3, ScrollAnchor::Offset)
+        );
+        view.scroll_to_top();
+        assert_eq!(
+            (view.scroll_offset, view.scroll_anchor),
+            (0, ScrollAnchor::Offset)
+        );
+        view.scroll_to_bottom();
+        assert_eq!(view.scroll_anchor, ScrollAnchor::Bottom);
+        assert_eq!(
+            view.scroll_offset, 0,
+            "bottom anchoring must not need a sentinel offset"
+        );
+    }
+
+    #[test]
+    fn drawing_never_clamps_the_stored_offset() {
+        let mut view = DiffView::diff_texts("f.rs", "a\n", "b\nc\n");
+        view.scroll_offset = 1_000;
+
+        let _ = draw_rows(&view, 20, 2);
+
+        assert_eq!(
+            view.scroll_offset, 1_000,
+            "the draw clamped the stored offset"
+        );
+    }
+
+    #[test]
+    fn a_bottom_anchor_stays_at_the_bottom_across_two_heights() {
+        let mut view = DiffView::from_contents("f", "a\n", "b\nc\nd\ne\n").unwrap();
+        view.scroll_to_bottom();
+
+        let short = draw_rows(&view, 20, 2);
+        assert_eq!(view.scroll_anchor, ScrollAnchor::Bottom);
+        assert!(short[1].starts_with("+e"), "short: {short:?}");
+
+        let tall = draw_rows(&view, 20, 4);
+        assert_eq!(view.scroll_anchor, ScrollAnchor::Bottom);
+        assert!(tall[3].starts_with("+e"), "tall: {tall:?}");
     }
 
     /// Draws `view` into a `width` x `height` terminal and returns its rows as text.
@@ -613,8 +681,9 @@ mod tests {
     #[test]
     fn scrolling_to_the_bottom_reaches_the_end_of_wrapped_lines() {
         // The added line wraps: "+" and 50 'b' make 51 cells, six rows at width 10.
-        let view = DiffView::from_contents("f", "a\n", &format!("{}\n", "b".repeat(50))).unwrap();
-        view.scroll.scroll_to_bottom();
+        let mut view =
+            DiffView::from_contents("f", "a\n", &format!("{}\n", "b".repeat(50))).unwrap();
+        view.scroll_to_bottom();
 
         let rows = draw_rows(&view, 10, 2);
 
@@ -627,8 +696,8 @@ mod tests {
         let new = (0..70_000)
             .map(|index| format!("line{index}\n"))
             .collect::<String>();
-        let view = DiffView::from_contents("big", "", &new).unwrap();
-        view.scroll.scroll_to_bottom();
+        let mut view = DiffView::from_contents("big", "", &new).unwrap();
+        view.scroll_to_bottom();
 
         let rows = draw_rows(&view, 20, 2);
 

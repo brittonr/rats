@@ -42,7 +42,7 @@ Blocked on a human decision (public API removal, design fork, `.cairn` change): 
 - [x] 4. rat-fuzzy: same treatment for `src/render.rs:106-111`. Test: render twice, state unchanged.
 - [x] 5. rat-backlinks: replace `scroll_pinned` with `ScrollAnchor { Selection, Offset, Bottom }`; render never writes (`src/lib.rs:52-54,253-262`). Regression test: pinned scroll survives a tall render.
 - [x] 6. rat-widgets `ScrollableList`: model keeps `ScrollAnchor`; add `ListView<'_>: Widget` computing the offset locally; `render(&mut self)` becomes a delegating shell (`src/scrollable_list.rs:245-292`). Test: repeated renders at varying heights never change the model.
-- [ ] 7. rat-diff: replace `FreeScroll` with `ScrollAnchor`; `scroll_to_bottom` sets `Bottom`; `draw(&self)` resolves locally and stops clamping (`rat-widgets/src/scroll.rs:16,74`; `rat-diff/src/lib.rs:322,366-374`). Test: anchor stays `Bottom` across two heights.
+- [x] 7. rat-diff: replace `FreeScroll` with `ScrollAnchor`; `scroll_to_bottom` sets `Bottom`; `draw(&self)` resolves locally and stops clamping (`rat-widgets/src/scroll.rs:16,74`; `rat-diff/src/lib.rs:322,366-374`). Test: anchor stays `Bottom` across two heights.
 - [ ] 8. rat-widgets: delete `FreeScroll` and its re-export once no caller remains.
 - [ ] 9. rat-showcase: `fn draw(frame, &App) -> SurfaceCandidate`; drop `begin_candidate` on persistent state (`main.rs:1933-1942`, `interaction_surface.rs:321`); runtime commits the returned candidate. Test: failed draw leaves the previous surface routable.
 - [ ] 10. rat-showcase: `Transition.kind: Accepted | Rejected`; failing reducers return the previous model (match rat-outline). Test: rejected transition leaves the model identical.
