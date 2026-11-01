@@ -38,7 +38,8 @@ pub struct AgendaState {
     pending_load: Option<AgendaLoadRequest>,
     /// Whether the compatibility filter control is focused.
     pub filter_active: bool,
-    /// Renderer-owned vertical scroll offset.
+    /// Caller-owned vertical scroll offset the day view starts from; rendering
+    /// derives and never writes a newer one.
     pub scroll_offset: usize,
 }
 

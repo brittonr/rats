@@ -89,8 +89,8 @@ impl StatefulWidget for Agenda<'_> {
 
         match state.view_mode() {
             ViewMode::Day => {
-                state.scroll_offset = day_scroll_offset(state, inner.height);
-                render_day_view(inner, buf, state, &self.style);
+                let offset = day_scroll_offset(state, inner.height);
+                render_day_view(inner, buf, state, &self.style, offset);
             }
             ViewMode::Week => render_week_view(inner, buf, state, &self.style),
             ViewMode::Month => render_month_view(inner, buf, state, &self.style),
@@ -100,6 +100,9 @@ impl StatefulWidget for Agenda<'_> {
 
 /// Scroll offset (in items) that keeps the selected item inside the rows
 /// below the day header, starting from the state's current offset.
+///
+/// The result belongs to one render pass; the model's offset is caller-owned
+/// and is never written back from here.
 fn day_scroll_offset(state: &AgendaState, area_height: u16) -> usize {
     let rows = usize::from(area_height.saturating_sub(1));
     let items = state.items_for_date(state.selected_date());
@@ -117,7 +120,13 @@ fn day_scroll_offset(state: &AgendaState, area_height: u16) -> usize {
     offset
 }
 
-fn render_day_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &AgendaStyle) {
+fn render_day_view(
+    area: Rect,
+    buf: &mut Buffer,
+    state: &AgendaState,
+    style: &AgendaStyle,
+    offset: usize,
+) {
     let date = state.selected_date();
     let is_today = date == state.today();
 
@@ -140,7 +149,7 @@ fn render_day_view(area: Rect, buf: &mut Buffer, state: &AgendaState, style: &Ag
     // Items
     let items = state.items_for_date(date);
     let start_row = area.y + 1;
-    for (index, item) in items.iter().skip(state.scroll_offset).enumerate() {
+    for (index, item) in items.iter().skip(offset).enumerate() {
         let y = start_row + index as u16;
         if y >= area.y + area.height {
             break;
@@ -420,6 +429,79 @@ mod tests {
         assert!(row_text(1).contains("item-4"), "row 1: {:?}", row_text(1));
         assert!(row_text(2).contains("item-5"), "row 2: {:?}", row_text(2));
         assert_eq!(buffer[(0, 2)].bg, style.selected.bg.unwrap());
+    }
+
+    #[test]
+    fn day_view_derives_its_scroll_offset_without_writing_state() {
+        let today = Date::new(2026, 3, 26).unwrap();
+        let mut state = AgendaState::new(today);
+        let items: Vec<AgendaItem> = (1..=5)
+            .map(|index| AgendaItem {
+                id: AgendaItemId::new(format!("item-{index}")).unwrap(),
+                title: format!("item-{index}"),
+                status: None,
+                priority: None,
+                tags: vec![],
+                scheduled: Some(today),
+                deadline: None,
+                time_start: None,
+                time_end: None,
+                source_file: None,
+                source_line: None,
+            })
+            .collect();
+        state.refresh(&items).unwrap();
+        for _ in 1..items.len() {
+            handle_action(&mut state, Action::SelectNextItem);
+        }
+        let before = state.clone();
+        let style = AgendaStyle::default();
+        let row_text = |buffer: &Buffer, y: u16| -> String {
+            (0..DAY_WIDTH).map(|x| buffer[(x, y)].symbol()).collect()
+        };
+
+        // One header row and two item rows: the selection sits on the last row.
+        let short = Rect::new(0, 0, DAY_WIDTH, DAY_HEIGHT);
+        let mut short_buffer = Buffer::empty(short);
+        Agenda::new(style.clone()).render(short, &mut short_buffer, &mut state);
+        assert_eq!(
+            state, before,
+            "rendering must not move the model's scroll offset"
+        );
+        assert!(
+            row_text(&short_buffer, 1).contains("item-4"),
+            "short row 1: {:?}",
+            row_text(&short_buffer, 1)
+        );
+        assert!(
+            row_text(&short_buffer, 2).contains("item-5"),
+            "short row 2: {:?}",
+            row_text(&short_buffer, 2)
+        );
+
+        // One more item row fits, so the same selection shows one extra item above it.
+        let tall = Rect::new(0, 0, DAY_WIDTH, DAY_HEIGHT + 1);
+        let mut tall_buffer = Buffer::empty(tall);
+        Agenda::new(style).render(tall, &mut tall_buffer, &mut state);
+        assert_eq!(
+            state, before,
+            "a second height must not move the model either"
+        );
+        assert!(
+            row_text(&tall_buffer, 1).contains("item-3"),
+            "tall row 1: {:?}",
+            row_text(&tall_buffer, 1)
+        );
+        assert!(
+            row_text(&tall_buffer, 2).contains("item-4"),
+            "tall row 2: {:?}",
+            row_text(&tall_buffer, 2)
+        );
+        assert!(
+            row_text(&tall_buffer, 3).contains("item-5"),
+            "tall row 3: {:?}",
+            row_text(&tall_buffer, 3)
+        );
     }
 
     #[test]
