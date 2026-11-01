@@ -5,6 +5,8 @@
 // r[impl listbox_model.browser_ordering]
 // r[verify listbox_model.browser_ordering.scenario]
 
+use std::rc::Rc;
+
 use dioxus::prelude::*;
 use met_core::Size;
 use ratcore::headless_components::LISTBOX_MAX_OPTION_TEXT_BYTES;
@@ -76,45 +78,24 @@ pub struct SearchableSelectProps {
 }
 
 /// Filterable dropdown select backed by the shared listbox reducer.
+///
+/// The component is controlled: `options` and `value` are props. The only local
+/// state is the open flag, the query, and the active row while the popup is open;
+/// the reducer state is rebuilt from the props on every render.
 #[component]
 pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
-    let initial_options = props.options.clone();
-    let initial_value = props.value.clone();
-    let mut state = use_signal(move || listbox_state(&initial_options, &initial_value));
+    let interaction = use_signal(Interaction::default);
     let mut composing = use_signal(|| false);
-
-    // `options` and `value` are plain props: without `use_reactive` this effect reran only when
-    // `state` changed, so a parent replacing the options or the value was not applied to the
-    // listbox until the next user action. Reading `state` inside still re-enforces the caller's
-    // selection after the user acts.
-    use_effect(use_reactive((&props.options, &props.value), move |(options, value)| {
-        let selected = selected_id(&options, &value);
-        let needs_sync = {
-            let current = state.read();
-            current.selected() != selected.as_ref()
-                || current
-                    .catalog()
-                    .options()
-                    .iter()
-                    .map(|option| option.label.as_str())
-                    .ne(accepted_options(&options).map(|(_, label)| label.as_str()))
-        };
-        if needs_sync {
-            let generation = state.read().catalog().generation().saturating_add(1);
-            let catalog = listbox_catalog(generation, &options);
-            let _ = reduce_listbox(&mut state.write(), ListboxMessage::ReplaceCatalog { catalog, selected });
-        }
-    }));
-
-    let projection = project_listbox(&state.read());
+    let options = Rc::new(props.options.clone());
+    let value = props.value.clone();
+    let projection = project_listbox(&project_state(&options, &value, &interaction.read()));
     let root_class = searchable_select_root_classes(props.size, &props.class, &props.classes);
     let input_value = if projection.control.is_open {
         projection.control.query.clone()
     } else {
-        props.value.clone()
+        value.clone()
     };
-    let on_change_for_key = props.on_change;
-    let on_change_for_pointer = props.on_change;
+    let on_change = props.on_change;
 
     rsx! {
         div {
@@ -134,28 +115,48 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                 autocomplete: "off",
                 oncompositionstart: move |_| composing.set(true),
                 oncompositionend: move |_| composing.set(false),
-                onfocus: move |_| { let _ = reduce_listbox(&mut state.write(), ListboxMessage::Open); },
-                onblur: move |_| { let _ = reduce_listbox(&mut state.write(), ListboxMessage::Close); },
-                oninput: move |evt| {
-                    if !composing() {
-                        let _ = reduce_listbox(&mut state.write(), ListboxMessage::ReplaceQuery(evt.value()));
+                onfocus: {
+                    let options = options.clone();
+                    let value = value.clone();
+                    move |_| apply(&options, &value, interaction, [ListboxMessage::Open], on_change)
+                },
+                onblur: {
+                    let options = options.clone();
+                    let value = value.clone();
+                    move |_| apply(&options, &value, interaction, [ListboxMessage::Close], on_change)
+                },
+                oninput: {
+                    let options = options.clone();
+                    let value = value.clone();
+                    move |evt| {
+                        if !composing() {
+                            apply(
+                                &options,
+                                &value,
+                                interaction,
+                                [ListboxMessage::ReplaceQuery(evt.value())],
+                                on_change,
+                            );
+                        }
                     }
                 },
-                onkeydown: move |evt: KeyboardEvent| {
-                    let message = match evt.key() {
-                        Key::Escape => Some(ListboxMessage::Cancel),
-                        Key::Enter => Some(ListboxMessage::Activate),
-                        Key::ArrowDown => Some(ListboxMessage::Next),
-                        Key::ArrowUp => Some(ListboxMessage::Previous),
-                        Key::Home => Some(ListboxMessage::First),
-                        Key::End => Some(ListboxMessage::Last),
-                        _ => None,
-                    };
-                    if let Some(message) = message {
-                        if let Some(label) = apply_and_take_proposal(&mut state.write(), message) {
-                            on_change_for_key.call(label);
+                onkeydown: {
+                    let options = options.clone();
+                    let value = value.clone();
+                    move |evt: KeyboardEvent| {
+                        let message = match evt.key() {
+                            Key::Escape => Some(ListboxMessage::Cancel),
+                            Key::Enter => Some(ListboxMessage::Activate),
+                            Key::ArrowDown => Some(ListboxMessage::Next),
+                            Key::ArrowUp => Some(ListboxMessage::Previous),
+                            Key::Home => Some(ListboxMessage::First),
+                            Key::End => Some(ListboxMessage::Last),
+                            _ => None,
+                        };
+                        if let Some(message) = message {
+                            apply(&options, &value, interaction, [message], on_change);
+                            evt.prevent_default();
                         }
-                        evt.prevent_default();
                     }
                 },
             }
@@ -171,6 +172,8 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                             {
                                 let option_id = option.id.clone();
                                 let option_id_attr = option.id.as_str().to_string();
+                                let row_options = options.clone();
+                                let row_value = value.clone();
                                 rsx! {
                                     div {
                                         id: "{option.semantic_id}",
@@ -180,10 +183,13 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                                         "aria-disabled": option.is_disabled,
                                         "data-listbox-option-id": "{option_id_attr}",
                                         onmousedown: move |_| {
-                                            let _ = reduce_listbox(&mut state.write(), ListboxMessage::FocusOption(option_id.clone()));
-                                            if let Some(label) = apply_and_take_proposal(&mut state.write(), ListboxMessage::Activate) {
-                                                on_change_for_pointer.call(label);
-                                            }
+                                            apply(
+                                                &row_options,
+                                                &row_value,
+                                                interaction,
+                                                [ListboxMessage::FocusOption(option_id.clone()), ListboxMessage::Activate],
+                                                on_change,
+                                            );
                                         },
                                         {option.label}
                                     }
@@ -256,13 +262,74 @@ fn selected_id(options: &[String], value: &str) -> Option<ListboxOptionId> {
         .map(|(index, _)| ListboxOptionId::new(format!("option-{index}")))
 }
 
-fn apply_and_take_proposal(state: &mut ListboxState, message: ListboxMessage) -> Option<String> {
-    let transition = reduce_listbox(state, message);
-    let proposed = transition.intents.into_iter().find_map(|intent| match intent {
-        ListboxIntent::SelectionProposed(id) => Some(id),
-        ListboxIntent::Cancelled | ListboxIntent::Closed => None,
-    })?;
-    state.catalog().option(&proposed).map(|option| option.label.clone())
+/// Local interaction state the parent does not own.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Interaction {
+    is_open: bool,
+    query: String,
+    active: Option<ListboxOptionId>,
+}
+
+impl Interaction {
+    fn from_state(state: &ListboxState) -> Self {
+        Self {
+            is_open: state.is_open(),
+            query: state.query().to_string(),
+            active: state.active().cloned(),
+        }
+    }
+}
+
+/// Rebuilds the reducer state from the controlled props and the local interaction.
+fn project_state(options: &[String], value: &str, interaction: &Interaction) -> ListboxState {
+    let mut state = listbox_state(options, value);
+    if interaction.is_open {
+        let _ = reduce_listbox(&mut state, ListboxMessage::Open);
+    }
+    if !interaction.query.is_empty() {
+        let _ = reduce_listbox(&mut state, ListboxMessage::ReplaceQuery(interaction.query.clone()));
+    }
+    if let Some(active) = &interaction.active {
+        let _ = reduce_listbox(&mut state, ListboxMessage::FocusOption(active.clone()));
+    }
+    state
+}
+
+/// Applies messages against the props-derived state and returns the next
+/// interaction plus any proposed label.
+fn reduce_interaction(
+    options: &[String],
+    value: &str,
+    interaction: &Interaction,
+    messages: impl IntoIterator<Item = ListboxMessage>,
+) -> (Interaction, Option<String>) {
+    let mut state = project_state(options, value, interaction);
+    let mut proposal = None;
+    for message in messages {
+        let transition = reduce_listbox(&mut state, message);
+        if proposal.is_none() {
+            proposal = transition.intents.into_iter().find_map(|intent| match intent {
+                ListboxIntent::SelectionProposed(id) => state.catalog().option(&id).map(|option| option.label.clone()),
+                ListboxIntent::Cancelled | ListboxIntent::Closed => None,
+            });
+        }
+    }
+    (Interaction::from_state(&state), proposal)
+}
+
+/// Stores the interaction a message produced and reports any proposed label.
+fn apply(
+    options: &[String],
+    value: &str,
+    mut interaction: Signal<Interaction>,
+    messages: impl IntoIterator<Item = ListboxMessage>,
+    on_change: EventHandler<String>,
+) {
+    let (next, proposal) = reduce_interaction(options, value, &interaction.peek(), messages);
+    interaction.set(next);
+    if let Some(label) = proposal {
+        on_change.call(label);
+    }
 }
 
 fn searchable_select_root_classes(size: Size, extra_class: &str, classes: &SearchableSelectClasses) -> String {
@@ -294,6 +361,25 @@ mod tests {
     }
 
     #[test]
+    fn the_select_mounts_without_queued_work() {
+        fn harness() -> Element {
+            rsx! { SearchableSelect {
+                value: "Alpha".to_string(),
+                options: vec!["Alpha".to_string(), "Beta".to_string()],
+                on_change: move |_: String| {},
+            } }
+        }
+
+        let mut dom = VirtualDom::new(harness);
+        let edits = format!("{:?}", dom.rebuild_to_vec().edits);
+        assert!(edits.contains("met-searchable-select"), "the select did not render: {edits}");
+
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let idle = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+        assert!(idle.is_pending(), "the select still has work queued after mounting");
+    }
+
+    #[test]
     fn filter_empty_term_returns_all() {
         let opts = vec!["A".into(), "B".into()];
         assert_eq!(filter_options(&opts, ""), opts);
@@ -315,34 +401,60 @@ mod tests {
     #[test]
     fn keyboard_adapter_proposes_before_controlled_commit() {
         let options = vec!["Alpha".to_string(), "Beta".to_string()];
-        let mut state = listbox_state(&options, "Alpha");
-        let _ = reduce_listbox(&mut state, ListboxMessage::Open);
-        let _ = reduce_listbox(&mut state, ListboxMessage::Next);
-        assert_eq!(apply_and_take_proposal(&mut state, ListboxMessage::Activate), Some("Beta".to_string()));
-        assert_eq!(state.selected(), Some(&ListboxOptionId::new("option-0")));
-        assert!(!state.is_open());
+        let (opened, _) = reduce_interaction(&options, "Alpha", &Interaction::default(), [ListboxMessage::Open]);
+        let (moved, _) = reduce_interaction(&options, "Alpha", &opened, [ListboxMessage::Next]);
+        let (closed, proposal) = reduce_interaction(&options, "Alpha", &moved, [ListboxMessage::Activate]);
+
+        assert_eq!(proposal, Some("Beta".to_string()));
+        assert!(!closed.is_open);
+        assert_eq!(
+            project_state(&options, "Alpha", &closed).selected(),
+            Some(&ListboxOptionId::new("option-0")),
+            "the caller's value still owns the selection"
+        );
     }
 
     #[test]
     fn pointer_adapter_focuses_target_before_proposal() {
         let options = vec!["Alpha".to_string(), "Beta".to_string()];
-        let mut state = listbox_state(&options, "Alpha");
-        let _ = reduce_listbox(&mut state, ListboxMessage::Open);
-        let _ = reduce_listbox(&mut state, ListboxMessage::FocusOption("option-1".into()));
-        assert_eq!(apply_and_take_proposal(&mut state, ListboxMessage::Activate), Some("Beta".to_string()));
+        let (opened, _) = reduce_interaction(&options, "Alpha", &Interaction::default(), [ListboxMessage::Open]);
+        let (_, proposal) = reduce_interaction(
+            &options,
+            "Alpha",
+            &opened,
+            [ListboxMessage::FocusOption("option-1".into()), ListboxMessage::Activate],
+        );
+
+        assert_eq!(proposal, Some("Beta".to_string()));
     }
 
     #[test]
-    fn prop_catalog_sync_can_commit_the_caller_selection() {
+    fn the_props_decide_the_selected_identity() {
         let options = vec!["Alpha".to_string(), "Beta".to_string()];
-        let mut state = listbox_state(&options, "Alpha");
-        let transition = reduce_listbox(&mut state, ListboxMessage::ReplaceCatalog {
-            catalog: listbox_catalog(2, &options),
-            selected: selected_id(&options, "Beta"),
-        });
-        assert_eq!(transition.events[0], ratcore::headless_components::ListboxEvent::CatalogReplaced);
-        assert_eq!(state.selected(), Some(&ListboxOptionId::new("option-1")));
-        assert_eq!(state.active(), Some(&ListboxOptionId::new("option-1")));
+
+        let alpha = project_state(&options, "Alpha", &Interaction::default());
+        let beta = project_state(&options, "Beta", &Interaction::default());
+
+        assert_eq!(alpha.selected(), Some(&ListboxOptionId::new("option-0")));
+        assert_eq!(beta.selected(), Some(&ListboxOptionId::new("option-1")));
+        assert_eq!(beta.active(), Some(&ListboxOptionId::new("option-1")));
+    }
+
+    #[test]
+    fn the_projection_matches_the_incremental_reduction() {
+        let options = vec!["Alpha".to_string(), "Beta".to_string(), "Gamma".to_string()];
+        let mut reduced = listbox_state(&options, "Alpha");
+        for message in [
+            ListboxMessage::Open,
+            ListboxMessage::ReplaceQuery("a".to_string()),
+            ListboxMessage::Next,
+        ] {
+            let _ = reduce_listbox(&mut reduced, message);
+        }
+
+        let derived = project_state(&options, "Alpha", &Interaction::from_state(&reduced));
+
+        assert_eq!(derived, reduced, "the props-derived projection must rebuild the reduced state");
     }
 
     #[test]
