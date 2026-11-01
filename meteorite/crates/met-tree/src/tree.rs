@@ -1,6 +1,12 @@
 //! Tree Dioxus component.
+//!
+//! The component is controlled: `items` and `expanded` are props and every
+//! expansion change leaves through `on_toggle`. The tree owns one thing, which
+//! row has DOM focus, and derives catalog, expansion, and projection from the
+//! props on each render. No effect reconciles props with internal state.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use dioxus::prelude::*;
 use ratcore::headless_components::TreeCatalog;
@@ -24,15 +30,16 @@ use crate::model::TreeItem;
 pub struct TreeProps {
     /// Flat list of tree items with parent pointers.
     pub items: Vec<TreeItem>,
+    /// Externally controlled expanded set. The tree renders exactly this and
+    /// owns no expansion of its own.
+    pub expanded: BTreeSet<String>,
     /// Called when a node is selected (clicked or Enter pressed).
     #[props(default)]
     pub on_select: Option<EventHandler<String>>,
-    /// Called when expand/collapse state changes. Receives the full set.
+    /// Called with the complete expanded set a toggle produced. The parent owns
+    /// applying it.
     #[props(default)]
     pub on_toggle: Option<EventHandler<BTreeSet<String>>>,
-    /// Externally controlled expanded set. If omitted, the tree manages its own.
-    #[props(default)]
-    pub expanded: Option<BTreeSet<String>>,
     /// Show guide lines (│ ├ └) connecting nodes. Default true.
     #[props(default = true)]
     pub show_guides: bool,
@@ -43,48 +50,16 @@ pub struct TreeProps {
 
 #[component]
 pub fn Tree(props: TreeProps) -> Element {
-    let initial_items = props.items.clone();
-    let initial_expanded = props.expanded.clone().unwrap_or_default();
-    let mut state = use_signal(move || tree_state(&initial_items, &initial_expanded));
+    // The only local state: which row the browser focuses. Everything else is
+    // derived from props during this render.
+    let mut active = use_signal(|| None::<String>);
+    let items = Rc::new(props.items.clone());
+    let expanded = Rc::new(props.expanded.clone());
 
-    // `items` and `expanded` are plain props: without `use_reactive` this effect reran only when
-    // `state` changed, so a parent replacing the items or the expanded set was not applied until
-    // the next user action. Reading `state` inside still re-enforces a controlled `expanded` after
-    // the user toggles a node.
-    use_effect(use_reactive((&props.items, &props.expanded), move |(items, external_expanded)| {
-        let item_facts: Vec<_> = items.iter().map(item_fact).collect();
-        let needs_catalog = {
-            let current = state.read();
-            current.catalog().nodes().iter().map(node_fact).ne(item_facts.iter().cloned())
-        };
-        if needs_catalog {
-            let generation = state.read().catalog().generation().saturating_add(1);
-            if let Ok(catalog) = tree_catalog(generation, &items) {
-                let expanded = external_expanded
-                    .clone()
-                    .unwrap_or_else(|| state.read().expanded().iter().map(|id| id.as_str().to_string()).collect());
-                let expanded =
-                    expanded.into_iter().map(TreeNodeId::new).filter(|id| catalog.has_children(id)).collect();
-                let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceCatalog { catalog, expanded });
-            }
-        } else if let Some(expanded) = &external_expanded {
-            let catalog_generation = state.read().catalog().generation();
-            let expanded: BTreeSet<TreeNodeId> =
-                expanded.iter().map(TreeNodeId::from).filter(|id| state.read().catalog().has_children(id)).collect();
-            // Dropping a write guard always notifies subscribers, and this effect subscribes to
-            // `state`: writing an expanded set the state already holds re-ran the effect forever.
-            if *state.peek().expanded() != expanded {
-                let _ = reduce_tree(&mut state.write(), TreeMessage::ReplaceExpanded {
-                    expanded,
-                    catalog_generation,
-                });
-            }
-        }
-    }));
-
-    let projection = project_tree(&state.read());
+    let state = tree_state(&items, &expanded, active.read().as_deref());
+    let projection = project_tree(&state);
     let class = format!("met-tree {}", props.class);
-    let diagnostic = tree_catalog(state.read().catalog().generation(), &props.items)
+    let diagnostic = tree_catalog(1, &props.items)
         .err()
         .and_then(|issues| issues.first().map(|issue| format!("{:?}", issue.code)))
         .unwrap_or_default();
@@ -126,17 +101,17 @@ pub fn Tree(props: TreeProps) -> Element {
                             style: "padding-left: {depth as f32 * 1.25}rem;",
                             tabindex: if row.is_active { "0" } else { "-1" },
                             onfocus: {
-                                let id = row_id.clone();
+                                let id = row_id_text.clone();
                                 move |_| {
-                                    let generation = state.read().catalog().generation();
-                                    let _ = reduce_tree(&mut state.write(), TreeMessage::FocusNode { id: id.clone(), catalog_generation: generation });
+                                    let mut active = active;
+                                    active.set(Some(id.clone()));
                                 }
                             },
                             onkeydown: {
-                                let id = row_id.clone();
+                                let id = row_id_text.clone();
+                                let items = items.clone();
+                                let expanded = expanded.clone();
                                 move |evt: KeyboardEvent| {
-                                    let generation = state.read().catalog().generation();
-                                    let _ = reduce_tree(&mut state.write(), TreeMessage::FocusNode { id: id.clone(), catalog_generation: generation });
                                     let message = match evt.key() {
                                         Key::ArrowDown => Some(TreeMessage::Next),
                                         Key::ArrowUp => Some(TreeMessage::Previous),
@@ -151,11 +126,22 @@ pub fn Tree(props: TreeProps) -> Element {
                                         Key::Character(ref value) if value == " " => Some(TreeMessage::Toggle),
                                         _ => None,
                                     };
-                                    if let Some(message) = message {
-                                        let transition = reduce_tree(&mut state.write(), message);
-                                        emit_tree_outputs(&state.read(), transition, on_select_key, on_toggle_key);
-                                        evt.prevent_default();
-                                    }
+                                    let Some(message) = message else {
+                                        let mut active = active;
+                                        active.set(Some(id.clone()));
+                                        return;
+                                    };
+                                    let (state, transition) = reduced_state(
+                                        &items,
+                                        &expanded,
+                                        active.peek().as_deref(),
+                                        Some(&id),
+                                        message,
+                                    );
+                                    emit_tree_outputs(&state, transition, on_select_key, on_toggle_key);
+                                    let mut active = active;
+                                    active.set(state.active().map(|id| id.as_str().to_string()));
+                                    evt.prevent_default();
                                 }
                             },
                             if show_guides {
@@ -174,13 +160,21 @@ pub fn Tree(props: TreeProps) -> Element {
                                 span {
                                     class: "met-tree-toggle",
                                     onclick: {
-                                        let id = row_id.clone();
+                                        let id = row_id_text.clone();
+                                        let items = items.clone();
+                                        let expanded = expanded.clone();
                                         move |evt: MouseEvent| {
                                             evt.stop_propagation();
-                                            let generation = state.read().catalog().generation();
-                                            let _ = reduce_tree(&mut state.write(), TreeMessage::FocusNode { id: id.clone(), catalog_generation: generation });
-                                            let transition = reduce_tree(&mut state.write(), TreeMessage::Toggle);
-                                            emit_tree_outputs(&state.read(), transition, None, on_toggle_pointer);
+                                            let (state, transition) = reduced_state(
+                                                &items,
+                                                &expanded,
+                                                active.peek().as_deref(),
+                                                Some(&id),
+                                                TreeMessage::Toggle,
+                                            );
+                                            emit_tree_outputs(&state, transition, None, on_toggle_pointer);
+                                            let mut active = active;
+                                            active.set(state.active().map(|id| id.as_str().to_string()));
                                         }
                                     },
                                     if is_expanded { "▾" } else { "▸" }
@@ -190,12 +184,20 @@ pub fn Tree(props: TreeProps) -> Element {
                             span {
                                 class: "met-tree-label",
                                 onclick: {
-                                    let id = row_id.clone();
+                                    let id = row_id_text.clone();
+                                    let items = items.clone();
+                                    let expanded = expanded.clone();
                                     move |_| {
-                                        let generation = state.read().catalog().generation();
-                                        let _ = reduce_tree(&mut state.write(), TreeMessage::FocusNode { id: id.clone(), catalog_generation: generation });
-                                        let transition = reduce_tree(&mut state.write(), TreeMessage::Activate);
-                                        emit_tree_outputs(&state.read(), transition, on_select_pointer, None);
+                                        let (state, transition) = reduced_state(
+                                            &items,
+                                            &expanded,
+                                            active.peek().as_deref(),
+                                            Some(&id),
+                                            TreeMessage::Activate,
+                                        );
+                                        emit_tree_outputs(&state, transition, on_select_pointer, None);
+                                        let mut active = active;
+                                        active.set(state.active().map(|id| id.as_str().to_string()));
                                     }
                                 },
                                 "{row_label}"
@@ -208,10 +210,46 @@ pub fn Tree(props: TreeProps) -> Element {
     }
 }
 
-fn tree_state(items: &[TreeItem], expanded: &BTreeSet<String>) -> TreeInteractionState {
+/// State derived from the controlled props plus the local focus row.
+fn tree_state(items: &[TreeItem], expanded: &BTreeSet<String>, active: Option<&str>) -> TreeInteractionState {
     let catalog = tree_catalog(1, items).unwrap_or_else(|_| TreeCatalog::new(1, vec![]).unwrap());
     let expanded = expanded.iter().map(TreeNodeId::from).filter(|id| catalog.has_children(id)).collect();
-    TreeInteractionState::new(catalog, expanded, TreePolicy::default()).expect("filtered tree state is valid")
+    let mut state =
+        TreeInteractionState::new(catalog, expanded, TreePolicy::default()).expect("filtered tree state is valid");
+    if let Some(active) = active {
+        let generation = state.generation();
+        let _ = reduce_tree(
+            &mut state,
+            TreeMessage::FocusNode {
+                id: TreeNodeId::from(active),
+                catalog_generation: generation,
+            },
+        );
+    }
+    state
+}
+
+/// Applies one message against props-derived state, focusing `focus` first.
+fn reduced_state(
+    items: &[TreeItem],
+    expanded: &BTreeSet<String>,
+    active: Option<&str>,
+    focus: Option<&str>,
+    message: TreeMessage,
+) -> (TreeInteractionState, TreeTransition) {
+    let mut state = tree_state(items, expanded, active);
+    if let Some(focus) = focus {
+        let generation = state.generation();
+        let _ = reduce_tree(
+            &mut state,
+            TreeMessage::FocusNode {
+                id: TreeNodeId::from(focus),
+                catalog_generation: generation,
+            },
+        );
+    }
+    let transition = reduce_tree(&mut state, message);
+    (state, transition)
 }
 
 fn tree_catalog(
@@ -230,13 +268,6 @@ fn tree_catalog(
             })
             .collect(),
     )
-}
-
-fn item_fact(item: &TreeItem) -> (&str, Option<&str>, &str) {
-    (item.id.as_str(), item.parent_id.as_deref(), item.label.as_str())
-}
-fn node_fact(node: &TreeNode) -> (&str, Option<&str>, &str) {
-    (node.id.as_str(), node.parent.as_ref().map(TreeNodeId::as_str), node.label.as_str())
 }
 
 fn emit_tree_outputs(
@@ -270,9 +301,13 @@ mod adapter_tests {
         ]
     }
 
+    fn expanded_ids(state: &TreeInteractionState) -> BTreeSet<String> {
+        state.expanded().iter().map(|id| id.as_str().to_string()).collect()
+    }
+
     #[test]
     fn browser_messages_use_shared_navigation_and_selection() {
-        let mut state = tree_state(&items(), &BTreeSet::new());
+        let mut state = tree_state(&items(), &BTreeSet::new(), None);
         let _ = reduce_tree(&mut state, TreeMessage::FirstChild);
         assert_eq!(state.active(), Some(&TreeNodeId::new("child")));
         let transition = reduce_tree(&mut state, TreeMessage::Activate);
@@ -286,55 +321,120 @@ mod adapter_tests {
         assert_eq!(issues[0].code, ratcore::headless_components::TreeDiagnosticCode::MissingParent);
     }
 
+    #[test]
+    fn a_toggle_reports_the_expanded_set_the_parent_must_apply() {
+        let items = items();
+
+        let (state, transition) = reduced_state(&items, &BTreeSet::new(), None, Some("root"), TreeMessage::Toggle);
+        assert!(transition.events.contains(&TreeEvent::ExpansionChanged));
+        assert_eq!(expanded_ids(&state), BTreeSet::from(["root".to_string()]));
+
+        // The parent applies that set: the next derivation collapses it again.
+        let applied = expanded_ids(&state);
+        let (collapsed, transition) = reduced_state(&items, &applied, None, Some("root"), TreeMessage::Toggle);
+        assert!(transition.events.contains(&TreeEvent::ExpansionChanged));
+        assert!(expanded_ids(&collapsed).is_empty());
+    }
+
+    #[test]
+    fn a_toggle_calls_the_parent_handler_with_the_new_set() {
+        let received = Rc::new(std::cell::RefCell::new(None));
+        let mut dom = VirtualDom::new(|| rsx! { div {} });
+        dom.rebuild_in_place();
+        let slot = Rc::clone(&received);
+        let on_toggle = dom.in_scope(ScopeId::APP, || {
+            EventHandler::new(move |next: BTreeSet<String>| {
+                *slot.borrow_mut() = Some(next);
+            })
+        });
+
+        let (state, transition) = reduced_state(&items(), &BTreeSet::new(), None, Some("root"), TreeMessage::Toggle);
+        emit_tree_outputs(&state, transition, None, Some(on_toggle));
+
+        assert_eq!(
+            received.borrow().clone(),
+            Some(BTreeSet::from(["root".to_string()])),
+            "the parent never received the toggled set"
+        );
+    }
+
+    #[test]
+    fn props_alone_decide_which_rows_are_visible() {
+        let items = items();
+        let collapsed = tree_state(&items, &BTreeSet::new(), None);
+        let expanded = tree_state(&items, &BTreeSet::from(["root".to_string()]), None);
+
+        assert_eq!(collapsed.catalog().nodes().len(), 2);
+        assert_eq!(expanded.catalog().nodes().len(), 2);
+        assert_ne!(collapsed.expanded(), expanded.expanded());
+    }
+
     thread_local! {
         static ITEMS: std::cell::RefCell<Option<Signal<Vec<TreeItem>>>> = const { std::cell::RefCell::new(None) };
+        static EXPANDED: std::cell::RefCell<Option<Signal<BTreeSet<String>>>> = const { std::cell::RefCell::new(None) };
     }
 
     fn items_harness() -> Element {
         let items = use_signal(|| vec![TreeItem::new("a", "Alpha")]);
         ITEMS.with(|slot| *slot.borrow_mut() = Some(items));
-        rsx! { Tree { items: items() } }
+        rsx! { Tree { items: items(), expanded: BTreeSet::new() } }
+    }
+
+    fn settle(dom: &mut VirtualDom) -> String {
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let mut edits = String::new();
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            edits.push_str(&format!("{:?}", dom.render_immediate_to_vec().edits));
+        }
+        edits
     }
 
     #[test]
     fn changed_items_are_rendered_without_further_user_input() {
         let mut dom = VirtualDom::new(items_harness);
         dom.rebuild_in_place();
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        for _ in 0..3 {
-            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
-            let _ = dom.render_immediate_to_vec();
-        }
+        settle(&mut dom);
         let mut signal = ITEMS.with(|slot| slot.borrow().expect("harness rendered"));
 
         dom.in_scope(ScopeId::APP, || {
             signal.set(vec![TreeItem::new("a", "Alpha"), TreeItem::new("b", "Beta")]);
         });
-        let mut edits = String::new();
-        for _ in 0..3 {
-            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
-            edits.push_str(&format!("{:?}", dom.render_immediate_to_vec().edits));
-        }
+        let edits = settle(&mut dom);
 
         assert!(edits.contains("Beta"), "the new item never reached the tree: {edits}");
     }
 
     fn controlled_harness() -> Element {
-        rsx! { Tree { items: items(), expanded: Some(BTreeSet::from(["root".to_string()])) } }
+        let expanded = use_signal(BTreeSet::<String>::new);
+        EXPANDED.with(|slot| *slot.borrow_mut() = Some(expanded));
+        rsx! { Tree { items: items(), expanded: expanded() } }
     }
 
     #[test]
-    fn a_controlled_expanded_set_settles_instead_of_rewriting_state_forever() {
+    fn a_parent_expanded_change_reaches_the_tree_without_running_effects() {
         let mut dom = VirtualDom::new(controlled_harness);
         dom.rebuild_in_place();
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        for _ in 0..10 {
-            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
-            let _ = dom.render_immediate_to_vec();
-        }
+        let initial = settle(&mut dom);
+        assert!(!initial.contains("node.child"), "the tree started expanded: {initial}");
+        let mut signal = EXPANDED.with(|slot| slot.borrow().expect("harness rendered"));
 
-        // Re-asserting an expanded set that already holds used to write the state signal anyway,
-        // which re-ran the effect that subscribes to it, forever.
+        dom.in_scope(ScopeId::APP, || {
+            signal.set(BTreeSet::from(["root".to_string()]));
+        });
+        // No effect polling: a controlled tree must render the new props now.
+        let edits = format!("{:?}", dom.render_immediate_to_vec().edits);
+
+        assert!(edits.contains("node.child"), "the parent's expanded set did not reach the tree: {edits}");
+    }
+
+    #[test]
+    fn a_controlled_tree_settles_instead_of_rewriting_state_forever() {
+        let mut dom = VirtualDom::new(controlled_harness);
+        dom.rebuild_in_place();
+        settle(&mut dom);
+
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         let idle = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
         assert!(idle.is_pending(), "the tree still has work queued after settling");
     }

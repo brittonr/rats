@@ -5,6 +5,7 @@
 //!
 //! ```rust,ignore
 //! use met_tree::{Tree, TreeItem};
+//! use std::collections::BTreeSet;
 //!
 //! let items = vec![
 //!     TreeItem::new("0", "Documents"),
@@ -13,10 +14,13 @@
 //!     TreeItem::new("3", "Work").parent("0"),
 //!     TreeItem::new("4", "Music"),
 //! ];
+//! let mut expanded = use_signal(BTreeSet::<String>::new);
 //!
 //! rsx! {
 //!     Tree {
-//!         items: items,
+//!         items,
+//!         expanded: expanded(),
+//!         on_toggle: move |next| expanded.set(next),
 //!         on_select: move |id: String| log::info!("selected {id}"),
 //!     }
 //! }
