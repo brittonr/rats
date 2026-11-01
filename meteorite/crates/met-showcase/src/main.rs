@@ -86,6 +86,7 @@ mod chrome;
 mod knowledge;
 mod mobile;
 mod ratzilla_embed;
+mod state;
 mod workspace_shell;
 
 const SEARCHABLE_SELECT_DEFAULT_VALUE: &str = "Alpha";
@@ -132,9 +133,16 @@ fn app() -> Element {
 
 // ── Main showcase ───────────────────────────────────────────────────
 
+/// Applies one message to the single showcase model.
+fn dispatch(mut model: Signal<state::AppModel>, message: state::AppMessage) {
+    model.write().apply(message);
+}
+
 #[component]
 fn Showcase() -> Element {
     let mut theme_sig = use_theme_signal();
+    let model = use_signal(state::AppModel::default);
+    use_context_provider(|| model);
     let is_dark = theme_sig.read().name == "dark";
 
     rsx! {
@@ -376,11 +384,12 @@ fn theme_mode_for_showcase_theme_name(theme_name: &str) -> ThemeMode {
 
 #[component]
 fn RuntimeEvidencePanel() -> Element {
-    let mut pointer_count = use_signal(|| 0_u32);
-    let mut keyboard_count = use_signal(|| 0_u32);
-    let mut selected_tab = use_signal(|| "overview".to_string());
-    let mut dialog_open = use_signal(|| false);
-    let mut rejected_count = use_signal(|| 0_u32);
+    let model = use_context::<Signal<state::AppModel>>();
+    let pointer_count = model.read().runtime_pointer;
+    let keyboard_count = model.read().runtime_keyboard;
+    let selected_tab = model.read().runtime_tab.clone();
+    let dialog_open = model.read().runtime_dialog_open;
+    let rejected_count = model.read().runtime_rejected;
 
     rsx! {
         Card {
@@ -389,33 +398,41 @@ fn RuntimeEvidencePanel() -> Element {
                 "data-met-runtime-pointer": "{pointer_count}",
                 "data-met-runtime-keyboard": "{keyboard_count}",
                 "data-met-runtime-tab": "{selected_tab}",
-                "data-met-runtime-dialog": if dialog_open() { "open" } else { "closed" },
+                "data-met-runtime-dialog": if dialog_open { "open" } else { "closed" },
                 "data-met-runtime-rejected": "{rejected_count}",
                 tabindex: 0,
                 onkeydown: move |event: KeyboardEvent| {
                     if event.key() == Key::Enter {
-                        keyboard_count += 1;
+                        dispatch(model, state::AppMessage::EnterPressed);
                     }
                 },
                 CardHeader { "Mounted runtime evidence" }
                 CardBody {
                     HStack {
                         div { "data-met-runtime-action": "pointer",
-                            Button { onclick: move |_| pointer_count += 1, "Pointer transition" }
+                            Button {
+                                onclick: move |_| dispatch(model, state::AppMessage::PointerPressed),
+                                "Pointer transition"
+                            }
                         }
                         div { "data-met-runtime-action": "tab",
                             Button {
-                                onclick: move |_| selected_tab.set("details".to_string()),
+                                onclick: move |_| {
+                                    dispatch(model, state::AppMessage::TabSelected("details".to_string()));
+                                },
                                 "Select details"
                             }
                         }
                         div { "data-met-runtime-action": "dialog-open",
-                            Button { onclick: move |_| dialog_open.set(true), "Open evidence dialog" }
+                            Button {
+                                onclick: move |_| dispatch(model, state::AppMessage::DialogOpened(true)),
+                                "Open evidence dialog"
+                            }
                         }
                         div { "data-met-runtime-action": "disabled",
                             Button {
                                 disabled: true,
-                                onclick: move |_| rejected_count += 1,
+                                onclick: move |_| dispatch(model, state::AppMessage::RejectedAction),
                                 "Rejected disabled action"
                             }
                         }
@@ -426,13 +443,16 @@ fn RuntimeEvidencePanel() -> Element {
                 }
             }
             Dialog {
-                open: dialog_open(),
-                on_open_change: move |open| dialog_open.set(open),
+                open: dialog_open,
+                on_open_change: move |open| dispatch(model, state::AppMessage::DialogOpened(open)),
                 DialogContent {
                     DialogTitle { "Runtime evidence dialog" }
                     DialogDescription { "Production met-overlay lifecycle." }
                     div { "data-met-runtime-action": "dialog-close",
-                        Button { onclick: move |_| dialog_open.set(false), "Close evidence dialog" }
+                        Button {
+                            onclick: move |_| dispatch(model, state::AppMessage::DialogOpened(false)),
+                            "Close evidence dialog"
+                        }
                     }
                 }
             }
@@ -455,12 +475,16 @@ fn SectionDivider(title: String) -> Element {
 
 #[component]
 fn ButtonDemo() -> Element {
-    let mut count = use_signal(|| 0);
+    let model = use_context::<Signal<state::AppModel>>();
+    let count = model.read().button_clicks;
 
     rsx! {
         VStack {
             HStack {
-                Button { onclick: move |_| count += 1, "Clicked {count} times" }
+                Button {
+                    onclick: move |_| dispatch(model, state::AppMessage::ButtonClicked),
+                    "Clicked {count} times"
+                }
                 Button { variant: Variant::Primary, "Primary" }
                 Button { variant: Variant::Success, "Success" }
                 Button { variant: Variant::Warning, "Warning" }
@@ -527,17 +551,18 @@ fn CardDemo() -> Element {
 #[component]
 fn ChromeDemo() -> Element {
     let projection = chrome::projection();
-    let mut last_intent = use_signal(|| "none".to_string());
+    let model = use_context::<Signal<state::AppModel>>();
+    let last_intent = model.read().chrome_intent.clone();
     let models = projection.models.clone();
     let rows = projection.rows.clone();
 
     rsx! {
         VStack {
             Badge { variant: Variant::Primary, "Last chrome intent: {last_intent}" }
-            for model in models {
+            for surface in models {
                 ChromeSurfaceDemo {
-                    model: model,
-                    on_intent: move |intent: String| last_intent.set(intent),
+                    model: surface,
+                    on_intent: move |intent: String| dispatch(model, state::AppMessage::ChromeIntent(intent)),
                 }
             }
             Card {
@@ -639,15 +664,16 @@ fn IconDemo() -> Element {
 
 #[component]
 fn FormControlsDemo() -> Element {
-    let mut text = use_signal(|| "Hello".to_string());
+    let model = use_context::<Signal<state::AppModel>>();
+    let text = model.read().text_input.clone();
 
     rsx! {
         VStack {
             FormGroup {
                 FormLabel { text: "Text Input".to_string(), required: true }
                 FormInput {
-                    value: text(),
-                    onchange: move |v: String| text.set(v),
+                    value: text,
+                    onchange: move |v: String| dispatch(model, state::AppMessage::TextInputChanged(v)),
                     placeholder: "Type something...".to_string(),
                 }
             }
@@ -673,25 +699,26 @@ fn FormControlsDemo() -> Element {
 
 #[component]
 fn FormFieldDemo() -> Element {
-    let mut name = use_signal(String::new);
-    let mut email = use_signal(|| "bad-email".to_string());
+    let model = use_context::<Signal<state::AppModel>>();
+    let name = model.read().name.clone();
+    let email = model.read().email.clone();
 
     rsx! {
         VStack {
             FormField {
                 label: "Name".to_string(),
-                value: name(),
+                value: name,
                 input_type: InputType::Text,
-                on_change: move |v: String| name.set(v),
+                on_change: move |v: String| dispatch(model, state::AppMessage::NameChanged(v)),
                 required: true,
                 placeholder: "Your name".to_string(),
                 help_text: "Enter your full name".to_string(),
             }
             FormField {
                 label: "Email".to_string(),
-                value: email(),
+                value: email,
                 input_type: InputType::Email,
-                on_change: move |v: String| email.set(v),
+                on_change: move |v: String| dispatch(model, state::AppMessage::EmailChanged(v)),
                 validation: ValidationState::Error("Invalid email address".into()),
             }
             FormField {
@@ -1333,6 +1360,17 @@ fn FixtureParityDemo() -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_showcase_tree_renders_with_one_model_context() {
+        // Every absorbed section reads the one context signal. A missing
+        // provider, a hook-order change, or a component that reads the model
+        // outside the provider panics this rebuild instead of rendering.
+        let mut dom = VirtualDom::new(app);
+        let mutations = dom.rebuild_to_vec();
+
+        assert!(!mutations.edits.is_empty(), "the showcase rendered no DOM edits");
+    }
 
     #[test]
     fn animation_parity_projection_exposes_css_and_hash_evidence() {
