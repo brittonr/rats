@@ -44,7 +44,6 @@ pub use popup_chrome::semantics::{
     TerminalSemanticNode, TerminalSemanticProjection, project_terminal_semantics,
 };
 pub use progress_bar::ProgressBar;
-pub use scroll::FreeScroll;
 pub use scroll::ScrollAnchor;
 pub use scrollable_list::{ScrollableList, ScrollableListModel};
 pub use select_list::{SelectList, SelectListModel};
