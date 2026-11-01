@@ -314,6 +314,7 @@ pub fn normalize_tree_keystroke(
         (LogicalKey::Enter, _) => Some(TreeMessage::Activate),
         (LogicalKey::Escape, _) => Some(TreeMessage::Cancel),
         (LogicalKey::Space, _) => Some(TreeMessage::Toggle),
+        (LogicalKey::Character(value), _) => Some(TreeMessage::Typeahead(*value)),
         _ => None,
     }
 }
@@ -443,7 +444,10 @@ mod tests {
                 (LogicalKey::Space, Some(TreeMessage::Toggle)),
                 (LogicalKey::Tab, None),
                 (LogicalKey::PageDown, None),
-                (LogicalKey::Character('x'), None),
+                (
+                    LogicalKey::Character('x'),
+                    Some(TreeMessage::Typeahead('x')),
+                ),
                 (LogicalKey::Function(3), None),
             ] {
                 assert_eq!(

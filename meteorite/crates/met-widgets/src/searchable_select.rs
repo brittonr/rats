@@ -108,6 +108,8 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                 "aria-controls": "{projection.popup.id}",
                 "aria-expanded": projection.control.is_open,
                 "aria-activedescendant": projection.control.active_descendant,
+                "aria-autocomplete": "list",
+                "aria-haspopup": "listbox",
                 r#type: "text",
                 value: "{input_value}",
                 placeholder: "{props.placeholder}",
@@ -144,15 +146,7 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                     let options = options.clone();
                     let value = value.clone();
                     move |evt: KeyboardEvent| {
-                        let message = match evt.key() {
-                            Key::Escape => Some(ListboxMessage::Cancel),
-                            Key::Enter => Some(ListboxMessage::Activate),
-                            Key::ArrowDown => Some(ListboxMessage::Next),
-                            Key::ArrowUp => Some(ListboxMessage::Previous),
-                            Key::Home => Some(ListboxMessage::First),
-                            Key::End => Some(ListboxMessage::Last),
-                            _ => None,
-                        };
+                        let message = combobox_key_message(&evt.key());
                         if let Some(message) = message {
                             apply(&options, &value, interaction, [message], on_change);
                             evt.prevent_default();
@@ -200,6 +194,20 @@ pub fn SearchableSelect(props: SearchableSelectProps) -> Element {
                 }
             }
         }
+    }
+}
+
+/// Maps one key to a listbox message.
+///
+/// Home and End are deliberately absent: the input is editable, so those keys
+/// keep moving the text caret instead of the active option.
+fn combobox_key_message(key: &Key) -> Option<ListboxMessage> {
+    match key {
+        Key::Escape => Some(ListboxMessage::Cancel),
+        Key::Enter => Some(ListboxMessage::Activate),
+        Key::ArrowDown => Some(ListboxMessage::Next),
+        Key::ArrowUp => Some(ListboxMessage::Previous),
+        _ => None,
     }
 }
 
@@ -354,6 +362,16 @@ mod tests {
     }
 
     #[test]
+    fn home_and_end_keep_the_caret_while_arrows_move_the_active_option() {
+        assert_eq!(combobox_key_message(&Key::Home), None);
+        assert_eq!(combobox_key_message(&Key::End), None);
+        assert_eq!(combobox_key_message(&Key::ArrowDown), Some(ListboxMessage::Next));
+        assert_eq!(combobox_key_message(&Key::ArrowUp), Some(ListboxMessage::Previous));
+        assert_eq!(combobox_key_message(&Key::Enter), Some(ListboxMessage::Activate));
+        assert_eq!(combobox_key_message(&Key::Escape), Some(ListboxMessage::Cancel));
+    }
+
+    #[test]
     fn root_classes_omit_empty_extra_class() {
         let classes = searchable_select_root_classes(Size::Md, "", &SearchableSelectClasses::default());
 
@@ -418,12 +436,10 @@ mod tests {
     fn pointer_adapter_focuses_target_before_proposal() {
         let options = vec!["Alpha".to_string(), "Beta".to_string()];
         let (opened, _) = reduce_interaction(&options, "Alpha", &Interaction::default(), [ListboxMessage::Open]);
-        let (_, proposal) = reduce_interaction(
-            &options,
-            "Alpha",
-            &opened,
-            [ListboxMessage::FocusOption("option-1".into()), ListboxMessage::Activate],
-        );
+        let (_, proposal) = reduce_interaction(&options, "Alpha", &opened, [
+            ListboxMessage::FocusOption("option-1".into()),
+            ListboxMessage::Activate,
+        ]);
 
         assert_eq!(proposal, Some("Beta".to_string()));
     }

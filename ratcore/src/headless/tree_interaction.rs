@@ -269,6 +269,8 @@ pub enum TreeMessage {
     First,
     /// Move to the last eligible visible row.
     Last,
+    /// Move to the next eligible visible row whose label starts with this character.
+    Typeahead(char),
     /// Move to the nearest eligible parent.
     Parent,
     /// Expand and move to the first eligible direct child.
@@ -421,6 +423,7 @@ pub fn reduce_tree(state: &mut TreeInteractionState, message: TreeMessage) -> Tr
         TreeMessage::Next => move_linear(state, true),
         TreeMessage::First => move_edge(state, false),
         TreeMessage::Last => move_edge(state, true),
+        TreeMessage::Typeahead(character) => typeahead(state, character),
         TreeMessage::Parent => move_parent(state),
         TreeMessage::FirstChild => move_first_child(state),
         TreeMessage::NextSibling => move_sibling(state, true),
@@ -496,6 +499,36 @@ fn move_edge(state: &mut TreeInteractionState, last: bool) -> TreeTransition {
         return rejected(TreeDiagnosticCode::NoEligibleNode, "active");
     };
     set_active(state, id)
+}
+
+fn typeahead(state: &mut TreeInteractionState, character: char) -> TreeTransition {
+    let Some(needle) = character.to_lowercase().next() else {
+        return ignored();
+    };
+    if character.is_control() {
+        return ignored();
+    }
+    let ids = eligible_visible_ids(state);
+    if ids.is_empty() {
+        return rejected(TreeDiagnosticCode::NoEligibleNode, "active");
+    }
+    let current = state
+        .active
+        .as_ref()
+        .and_then(|active| ids.iter().position(|id| id == active));
+    let start = current.map_or(0, |index| index.saturating_add(1));
+    let found = (0..ids.len())
+        .map(|offset| (start.saturating_add(offset)) % ids.len())
+        .find(|&index| {
+            state
+                .catalog
+                .node(&ids[index])
+                .is_some_and(|node| node.label.to_lowercase().starts_with(needle))
+        });
+    let Some(index) = found else {
+        return ignored();
+    };
+    set_active(state, ids[index].clone())
 }
 
 fn move_parent(state: &mut TreeInteractionState) -> TreeTransition {
@@ -1071,6 +1104,23 @@ mod tests {
     }
     fn state() -> TreeInteractionState {
         TreeInteractionState::new(catalog(1), BTreeSet::new(), TreePolicy::default()).unwrap()
+    }
+
+    #[test]
+    fn typeahead_moves_to_the_next_matching_visible_row_and_skips_disabled() {
+        let mut state = state();
+        let _ = reduce_tree(&mut state, TreeMessage::Expand);
+
+        let first = reduce_tree(&mut state, TreeMessage::Typeahead('a'));
+        assert_eq!(first.kind, TreeTransitionKind::Accepted);
+        assert_eq!(state.active(), Some(&TreeNodeId::new("a")));
+
+        let wrapped = reduce_tree(&mut state, TreeMessage::Typeahead('r'));
+        assert_eq!(wrapped.events, [TreeEvent::ActiveChanged("root".into())]);
+
+        let disabled = reduce_tree(&mut state, TreeMessage::Typeahead('b'));
+        assert_eq!(disabled.kind, TreeTransitionKind::Ignored);
+        assert_eq!(state.active(), Some(&TreeNodeId::new("root")));
     }
 
     // r[verify tree_interaction.model.scenario]

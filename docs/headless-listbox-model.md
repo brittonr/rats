@@ -98,6 +98,8 @@ Terminal rendering is not terminal accessibility evidence. The semantic snapshot
 
 `iced-widgets::listbox` owns one `ListboxState`. Its view draws a query field and one toggle that offers `Open` while the popup is closed and `Close` while it is open, then the projected options while the popup is visible. A typed character reaches the reducer as `ReplaceQuery`, which opens a closed popup. An option press sends `FocusOption` then `Activate`. A rejected focus is returned instead of activating, so an option that is absent, disabled, hidden, or filtered out never proposes whichever option was active. Listbox messages carry no generation, so stale input is rejected by identity rather than by generation. The adapter maps Arrow Up and Down, Home, End, Enter, and Escape, and leaves Space and printable characters to the query field.
 
+`ListboxMessage::Typeahead(char)` is the non-editable-listbox path: it moves the active identity to the next eligible, currently filtered option whose label starts with the character, wrapping at the end, and skips disabled and hidden options. The editable Meteorite combobox keeps printable characters in its query field; it now sets `aria-autocomplete="list"` and `aria-haspopup="listbox"`, and Home/End move the text caret instead of the active option.
+
 ## Evidence
 
 Run the focused checks from the repository root:

@@ -269,6 +269,8 @@ pub enum ListboxMessage {
     First,
     /// Move to the last eligible filtered option.
     Last,
+    /// Move to the next eligible option whose label starts with this character.
+    Typeahead(char),
     /// Focus one eligible filtered identity.
     FocusOption(ListboxOptionId),
     /// Propose the active identity to the caller.
@@ -396,6 +398,7 @@ pub fn reduce_listbox(state: &mut ListboxState, message: ListboxMessage) -> List
         ListboxMessage::Next => move_active(state, MoveTarget::Next),
         ListboxMessage::First => move_active(state, MoveTarget::First),
         ListboxMessage::Last => move_active(state, MoveTarget::Last),
+        ListboxMessage::Typeahead(character) => typeahead(state, character),
         ListboxMessage::FocusOption(id) => focus(state, id),
         ListboxMessage::Activate => activate(state),
         ListboxMessage::Cancel => close(state, true),
@@ -516,6 +519,44 @@ fn move_active(state: &mut ListboxState, target: MoveTarget) -> ListboxTransitio
             Some(index) => index,
             None => 0,
         },
+    };
+    let next = options[index].id.clone();
+    let mut events = Vec::new();
+    open_if_closed(state, &mut events);
+    if state.active.as_ref() == Some(&next) {
+        if events.is_empty() {
+            ignored()
+        } else {
+            accepted(vec![], events)
+        }
+    } else {
+        state.active = Some(next.clone());
+        events.push(ListboxEvent::ActiveChanged(next));
+        accepted(vec![], events)
+    }
+}
+
+fn typeahead(state: &mut ListboxState, character: char) -> ListboxTransition {
+    let Some(needle) = character.to_lowercase().next() else {
+        return ignored();
+    };
+    if character.is_control() {
+        return ignored();
+    }
+    let options = eligible_filtered_options(state);
+    if options.is_empty() {
+        return rejected(ListboxDiagnosticCode::NoActiveOption, "active");
+    }
+    let current = state
+        .active
+        .as_ref()
+        .and_then(|active| options.iter().position(|option| &option.id == active));
+    let start = current.map_or(0, |index| index.saturating_add(1));
+    let found = (0..options.len())
+        .map(|offset| (start.saturating_add(offset)) % options.len())
+        .find(|&index| options[index].label.to_lowercase().starts_with(needle));
+    let Some(index) = found else {
+        return ignored();
     };
     let next = options[index].id.clone();
     let mut events = Vec::new();
@@ -940,6 +981,25 @@ mod tests {
         let mut state = state();
         let _ = reduce_listbox(&mut state, ListboxMessage::Previous);
         assert_eq!(state.active(), Some(&ListboxOptionId::new("c")));
+    }
+
+    #[test]
+    fn typeahead_moves_to_the_next_matching_eligible_option_and_wraps() {
+        let mut state = state();
+        let _ = reduce_listbox(&mut state, ListboxMessage::First);
+
+        let transition = reduce_listbox(&mut state, ListboxMessage::Typeahead('g'));
+
+        assert_eq!(transition.kind, ListboxTransitionKind::Accepted);
+        assert_eq!(state.active(), Some(&ListboxOptionId::new("c")));
+        let wrapped = reduce_listbox(&mut state, ListboxMessage::Typeahead('a'));
+        assert_eq!(wrapped.kind, ListboxTransitionKind::Accepted);
+        assert_eq!(wrapped.events, [ListboxEvent::ActiveChanged("a".into())]);
+        assert_eq!(state.active(), Some(&ListboxOptionId::new("a")));
+        // A disabled option is not a typeahead target.
+        let disabled = reduce_listbox(&mut state, ListboxMessage::Typeahead('b'));
+        assert_eq!(disabled.kind, ListboxTransitionKind::Ignored);
+        assert_eq!(state.active(), Some(&ListboxOptionId::new("a")));
     }
 
     #[test]
