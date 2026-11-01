@@ -145,7 +145,8 @@ pub fn to_org_table(grid: &Grid) -> String {
 /// - `$2` → column `B`
 /// - `@2$3` → `C2`
 /// - `vsum($1..$3)` → `SUM(A{row}:C{row})`
-/// - `vmean($1..$3)` → `AVERAGE(A{row}:C{row})`
+/// - `vmean($1..$3)` → `AVG(A{row}:C{row})` (the crate registers `AVG`, not `AVERAGE`)
+/// - `..` ranges become `:` ranges, which is what the formula parser accepts
 /// - A1-style formulas pass through unchanged
 pub fn translate_formula(org_formula: &str, current_row: usize) -> String {
     let s = org_formula.trim();
@@ -157,7 +158,7 @@ pub fn translate_formula(org_formula: &str, current_row: usize) -> String {
     let mut result = s.to_string();
 
     // Handle vsum/vmean
-    result = result.replace("vsum", "SUM").replace("vmean", "AVERAGE");
+    result = result.replace("vsum", "SUM").replace("vmean", "AVG");
 
     // Handle @R$C cell references
     let re_cell = |s: &str| -> String {
@@ -211,7 +212,8 @@ pub fn translate_formula(org_formula: &str, current_row: usize) -> String {
         new
     };
 
-    re_cell(&result)
+    // Org writes ranges as `A1..A3`; the formula grammar spells them `A1:A3`.
+    re_cell(&result).replace("..", ":")
 }
 
 /// Convert 1-indexed column number to letter(s): 1→A, 2→B, 26→Z, 27→AA.
@@ -352,6 +354,68 @@ mod tests {
     #[test]
     fn translate_cell_ref() {
         assert_eq!(translate_formula("@2$3", 0), "C2");
+    }
+
+    #[test]
+    fn translated_vertical_sum_evaluates() {
+        let mut grid = Grid::new(
+            crate::ColumnCount::from_host(2),
+            crate::RowCount::from_host(4),
+        );
+        for row in 0..3 {
+            grid.set(
+                CellAddr::from_host(0, row),
+                CellValue::Number((row + 1) as f64),
+            );
+        }
+        let translated = translate_formula("vsum(@1$1..@3$1)", 3);
+        assert_eq!(translated, "SUM(A1:A3)");
+        let expression =
+            super::super::formula::parse(&translated).expect("translated formula parses");
+        assert_eq!(
+            super::super::formula::evaluate(&expression, &grid),
+            CellValue::Number(6.0)
+        );
+    }
+
+    #[test]
+    fn translated_vertical_mean_evaluates() {
+        let mut grid = Grid::new(
+            crate::ColumnCount::from_host(2),
+            crate::RowCount::from_host(4),
+        );
+        for row in 0..3 {
+            grid.set(
+                CellAddr::from_host(0, row),
+                CellValue::Number((row + 1) as f64),
+            );
+        }
+        let translated = translate_formula("vmean(@1$1..@3$1)", 3);
+        assert_eq!(translated, "AVG(A1:A3)");
+        let expression =
+            super::super::formula::parse(&translated).expect("translated formula parses");
+        assert_eq!(
+            super::super::formula::evaluate(&expression, &grid),
+            CellValue::Number(2.0)
+        );
+    }
+
+    #[test]
+    fn translated_column_range_evaluates() {
+        let mut grid = Grid::new(
+            crate::ColumnCount::from_host(2),
+            crate::RowCount::from_host(4),
+        );
+        grid.set(CellAddr::from_host(0, 0), CellValue::Number(1.0));
+        grid.set(CellAddr::from_host(1, 0), CellValue::Number(2.0));
+        let translated = translate_formula("vsum($1..$2)", 0);
+        assert_eq!(translated, "SUM(A1:B1)");
+        let expression =
+            super::super::formula::parse(&translated).expect("translated formula parses");
+        assert_eq!(
+            super::super::formula::evaluate(&expression, &grid),
+            CellValue::Number(3.0)
+        );
     }
 
     #[test]
