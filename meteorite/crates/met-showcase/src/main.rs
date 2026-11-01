@@ -152,6 +152,7 @@ fn Showcase() -> Element {
     let model = use_signal(state::AppModel::default);
     use_context_provider(|| model);
     use_prefers_reduced_motion(model);
+    use_viewport_size(model);
     let is_dark = theme_sig.read().name == "dark";
 
     rsx! {
@@ -439,6 +440,40 @@ fn use_prefers_reduced_motion(model: Signal<state::AppModel>) {
 #[cfg(not(target_arch = "wasm32"))]
 fn use_prefers_reduced_motion(_model: Signal<state::AppModel>) {}
 
+/// Observes browser viewport resizes and sends them into the model.
+#[cfg(target_arch = "wasm32")]
+fn use_viewport_size(model: Signal<state::AppModel>) {
+    use wasm_bindgen::JsCast;
+
+    use_effect(move || {
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let report_window = window.clone();
+        let report = move || {
+            let width = js_dimension(report_window.inner_width());
+            let height = js_dimension(report_window.inner_height());
+            dispatch(model, state::AppMessage::ViewportChanged { width, height });
+        };
+        report();
+        let listener = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |_| report());
+        let _ = window.add_event_listener_with_callback("resize", listener.as_ref().unchecked_ref());
+        listener.forget();
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+fn js_dimension(value: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>) -> u32 {
+    value
+        .ok()
+        .and_then(|value| value.as_f64())
+        .map(|value| value.clamp(0.0, f64::from(u32::MAX)).round() as u32)
+        .unwrap_or_default()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn use_viewport_size(_model: Signal<state::AppModel>) {}
+
 // ── Production-linked browser runtime evidence surface ─────────────
 
 #[component]
@@ -450,6 +485,8 @@ fn RuntimeEvidencePanel() -> Element {
     let dialog_open = model.read().runtime_dialog_open;
     let rejected_count = model.read().runtime_rejected;
     let reduced_motion = model.read().reduced_motion;
+    let viewport_width = model.read().viewport_width;
+    let viewport_height = model.read().viewport_height;
 
     rsx! {
         Card {
@@ -461,6 +498,7 @@ fn RuntimeEvidencePanel() -> Element {
                 "data-met-runtime-dialog": if dialog_open { "open" } else { "closed" },
                 "data-met-runtime-rejected": "{rejected_count}",
                 "data-met-runtime-reduced-motion": if reduced_motion { "true" } else { "false" },
+                "data-met-runtime-viewport": "{viewport_width}x{viewport_height}",
                 tabindex: 0,
                 onkeydown: move |event: KeyboardEvent| {
                     if event.key() == Key::Enter {

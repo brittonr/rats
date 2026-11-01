@@ -14,6 +14,8 @@ pub(crate) struct AppModel {
     pub(crate) name: String,
     pub(crate) email: String,
     pub(crate) reduced_motion: bool,
+    pub(crate) viewport_width: u32,
+    pub(crate) viewport_height: u32,
 }
 
 impl Default for AppModel {
@@ -30,6 +32,8 @@ impl Default for AppModel {
             name: String::new(),
             email: "bad-email".to_string(),
             reduced_motion: false,
+            viewport_width: 0,
+            viewport_height: 0,
         }
     }
 }
@@ -48,6 +52,7 @@ pub(crate) enum AppMessage {
     NameChanged(String),
     EmailChanged(String),
     ReducedMotion(bool),
+    ViewportChanged { width: u32, height: u32 },
 }
 
 impl AppModel {
@@ -73,6 +78,10 @@ impl AppModel {
             AppMessage::NameChanged(value) => self.name = value,
             AppMessage::EmailChanged(value) => self.email = value,
             AppMessage::ReducedMotion(reduced) => self.reduced_motion = reduced,
+            AppMessage::ViewportChanged { width, height } => {
+                self.viewport_width = width;
+                self.viewport_height = height;
+            }
         }
     }
 }
@@ -96,6 +105,7 @@ mod tests {
         assert_eq!(model.name, "");
         assert_eq!(model.email, "bad-email");
         assert!(!model.reduced_motion);
+        assert_eq!((model.viewport_width, model.viewport_height), (0, 0));
     }
 
     #[test]
@@ -120,12 +130,17 @@ mod tests {
         model.apply(AppMessage::NameChanged("Ada".to_string()));
         model.apply(AppMessage::EmailChanged("ada@example.org".to_string()));
         model.apply(AppMessage::ReducedMotion(true));
+        model.apply(AppMessage::ViewportChanged {
+            width: 800,
+            height: 600,
+        });
         assert_eq!(model.button_clicks, 1);
         assert_eq!(model.chrome_intent, "toolbar.open");
         assert_eq!(model.text_input, "typed");
         assert_eq!(model.name, "Ada");
         assert_eq!(model.email, "ada@example.org");
         assert!(model.reduced_motion);
+        assert_eq!((model.viewport_width, model.viewport_height), (800, 600));
         assert_eq!(model.runtime_pointer, 2, "another section changed");
         assert_eq!(model.runtime_tab, "details", "another section changed");
     }

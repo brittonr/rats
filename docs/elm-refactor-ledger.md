@@ -11,6 +11,18 @@ One item per commit. Take the lowest-numbered unchecked item, do only that, stop
 5. External facts (time, viewport, storage) enter through messages.
 6. No second copy of a value another owner holds, and no effect that exists only to reconcile two copies.
 
+## Default for new widgets
+
+The controlled shape is the default, not a one-day migration:
+
+- Inputs arrive as props (`items`, `expanded`, `selected`, `open`, `value`); changes leave through typed callbacks. Do not copy a prop into a local signal and write it back.
+- Local state is limited to what is genuinely local: the focused row inside a closed popup, a composition flag, or an open flag the caller does not own.
+- Reducers keep `update(&mut Model, msg) -> Transition`; a rejected message returns the previous model.
+- External facts (reduced motion, viewport size, storage, native events) enter as messages or subscription tasks, never as reads inside `view` or `render`.
+- Do not add a universal `App` or `Runtime` trait.
+
+`Tree`, `SearchableSelect`, the command palette, and the showcase model are the reference implementations. A new component that needs a prop-sync effect is a design smell: derive the value during render or ask the caller to own it.
+
 ## Environment
 
 - `export PATH="$HOME/.rustup/toolchains/1.96.1-x86_64-unknown-linux-gnu/bin:$PATH"`; cargo `--offline`; never invoke nix.
