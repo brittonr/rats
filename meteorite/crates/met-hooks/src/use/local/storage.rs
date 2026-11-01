@@ -24,13 +24,19 @@ pub struct BrowserPersistenceSignal<T: 'static> {
     pub value: Signal<T>,
     /// Current persistence status; unsupported targets remain truthful.
     pub status: Signal<BrowserPersistenceStatus>,
+    /// Typed request: write the current value and record the result in `status`.
+    ///
+    /// Nothing writes on mount or render. A component issues this request after
+    /// changing the value, and the outcome re-enters through `status`.
+    pub persist: Callback<()>,
 }
 
 /// Persists a signal through real browser `localStorage` on `wasm32`.
 ///
 /// Native/non-browser targets return an in-memory signal with
-/// [`BrowserPersistenceStatus::Unsupported`]. Malformed stored bytes are retained and
-/// are not replaced merely by mounting the hook.
+/// [`BrowserPersistenceStatus::Unsupported`]. Malformed stored bytes are retained:
+/// mounting performs no write, and a request that still holds the default decoded
+/// from a failed read does not overwrite them either.
 pub fn checked_signal<T>(key: &str, default: T) -> BrowserPersistenceSignal<T>
 where T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq + 'static {
     platform_signal(key, default)
@@ -42,7 +48,8 @@ where T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq
     let _is_valid_key = !key.trim().is_empty();
     let value = use_signal(|| default);
     let status = use_signal(|| BrowserPersistenceStatus::Unsupported);
-    BrowserPersistenceSignal { value, status }
+    let persist = Callback::new(|()| {});
+    BrowserPersistenceSignal { value, status, persist }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -50,33 +57,24 @@ fn platform_signal<T>(key: &str, default: T) -> BrowserPersistenceSignal<T>
 where T: serde::Serialize + for<'de> serde::Deserialize<'de> + Clone + PartialEq + 'static {
     let storage_key = key.to_string();
     let initial = read_browser(&storage_key, &default);
-    let initial_value = initial.value.clone();
-    let initial_status = initial.status;
-    let blocks_initial_write = matches!(
-        initial_status,
+    let blocked = matches!(
+        initial.status,
         BrowserPersistenceStatus::Missing
             | BrowserPersistenceStatus::ReadDenied
             | BrowserPersistenceStatus::DecodeFailed
-    );
-    let blocked_value = blocks_initial_write.then_some(initial_value.clone());
-    let value = use_signal(|| initial_value);
-    let mut status = use_signal(|| initial_status);
-    let mut initial_write_blocked = use_signal(|| blocks_initial_write);
+    )
+    .then(|| initial.value.clone());
+    let value = use_signal(|| initial.value);
+    let mut status = use_signal(|| initial.status);
     let observed = value;
-    use_effect(move || {
-        let current = observed.read().clone();
-        if *initial_write_blocked.peek() {
-            initial_write_blocked.set(false);
-            if blocked_value.as_ref() == Some(&current) {
-                return;
-            }
-        }
-        let next_status = write_browser(&storage_key, &current);
-        if *status.peek() != next_status {
-            status.set(next_status);
-        }
+    let mut persist_status = status;
+    let persist = Callback::new(move |()| {
+        let current = observed.peek().clone();
+        let _ = apply_persist_request(&current, blocked.as_ref(), &mut persist_status, |payload| {
+            store_browser(&storage_key, payload)
+        });
     });
-    BrowserPersistenceSignal { value, status }
+    BrowserPersistenceSignal { value, status, persist }
 }
 
 #[cfg(any(test, target_arch = "wasm32"))]
@@ -127,12 +125,51 @@ fn classify_write(encoded: Result<String, ()>, store: impl FnOnce(&str) -> bool)
     }
 }
 
+/// Encodes one explicit persistence request.
+///
+/// Returns `None` when the value still equals the default decoded from a missing,
+/// denied, or malformed read: a mount plus an unchanged value never overwrites
+/// stored bytes.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn encode_request<T: serde::Serialize + PartialEq>(requested: &T, blocked: Option<&T>) -> Option<Result<String, ()>> {
+    if blocked == Some(requested) {
+        return None;
+    }
+    Some(serde_json::to_string(requested).map_err(|_| ()))
+}
+
+/// Runs one persistence request. Returns `None` when nothing was written, so a
+/// request that still holds the blocked default never touches the store.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn persist_value<T: serde::Serialize + PartialEq>(
+    requested: &T,
+    blocked: Option<&T>,
+    store: impl FnOnce(&str) -> bool,
+) -> Option<BrowserPersistenceStatus> {
+    encode_request(requested, blocked).map(|encoded| classify_write(encoded, store))
+}
+
+/// Runs one typed persistence request and re-enters its result as `status` state.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn apply_persist_request<T: serde::Serialize + PartialEq>(
+    requested: &T,
+    blocked: Option<&T>,
+    status: &mut Signal<BrowserPersistenceStatus>,
+    store: impl FnOnce(&str) -> bool,
+) -> Option<BrowserPersistenceStatus> {
+    let next = persist_value(requested, blocked, store)?;
+    if *status.peek() != next {
+        status.set(next);
+    }
+    Some(next)
+}
+
 #[cfg(target_arch = "wasm32")]
-fn write_browser<T: serde::Serialize>(key: &str, value: &T) -> BrowserPersistenceStatus {
-    let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok()).flatten() else {
-        return BrowserPersistenceStatus::WriteFailed;
-    };
-    classify_write(serde_json::to_string(value).map_err(|_| ()), |encoded| storage.set_item(key, encoded).is_ok())
+fn store_browser(key: &str, payload: &str) -> bool {
+    web_sys::window()
+        .and_then(|window| window.local_storage().ok())
+        .flatten()
+        .is_some_and(|storage| storage.set_item(key, payload).is_ok())
 }
 
 #[cfg(test)]
@@ -163,5 +200,52 @@ mod tests {
         assert_eq!(classify_write(Ok("7".into()), |_| true), BrowserPersistenceStatus::Available);
         assert_eq!(classify_write(Ok("7".into()), |_| false), BrowserPersistenceStatus::WriteFailed);
         assert_eq!(classify_write(Err(()), |_| true), BrowserPersistenceStatus::WriteFailed);
+    }
+
+    #[test]
+    fn a_decode_failure_keeps_its_stored_bytes_until_the_value_changes() {
+        // Mounting never writes, and a request that still holds the default the
+        // malformed read produced is refused, so the stored bytes survive.
+        let malformed: InitialValue<u64> = decode_initial(Ok(Some("no".into())), &3);
+        assert_eq!(malformed.status, BrowserPersistenceStatus::DecodeFailed);
+        assert_eq!(persist_value(&malformed.value, Some(&3), |_| panic!("a decode failure wrote")), None);
+
+        // A changed value is written explicitly and its outcome becomes status.
+        assert_eq!(encode_request(&9, Some(&3)), Some(Ok("9".to_string())));
+        assert_eq!(persist_value(&9, Some(&3), |payload| payload == "9"), Some(BrowserPersistenceStatus::Available));
+    }
+
+    #[test]
+    fn a_missing_or_denied_read_does_not_rewrite_the_default() {
+        let missing: InitialValue<u64> = decode_initial(Ok(None), &3);
+        let denied: InitialValue<u64> = decode_initial(Err(()), &3);
+
+        assert_eq!(persist_value(&missing.value, Some(&3), |_| panic!("a missing read wrote")), None);
+        assert_eq!(persist_value(&denied.value, Some(&3), |_| panic!("a denied read wrote")), None);
+        // With stored bytes present, the same value is persisted on request.
+        let present: InitialValue<u64> = decode_initial(Ok(Some("3".into())), &3);
+        assert_eq!(
+            persist_value(&present.value, None, |payload| payload == "3"),
+            Some(BrowserPersistenceStatus::Available)
+        );
+    }
+
+    #[test]
+    fn a_requested_write_re_enters_its_result_as_status_state() {
+        let mut dom = VirtualDom::new(|| rsx! { div {} });
+        dom.rebuild_in_place();
+
+        dom.in_scope(ScopeId::APP, || {
+            let mut status = use_signal(|| BrowserPersistenceStatus::Missing);
+
+            let written = apply_persist_request(&9_u64, Some(&3), &mut status, |payload| payload == "9");
+            assert_eq!(written, Some(BrowserPersistenceStatus::Available));
+            assert_eq!(*status.peek(), BrowserPersistenceStatus::Available);
+
+            // The blocked default requests nothing and leaves the status untouched.
+            let blocked = apply_persist_request(&3_u64, Some(&3), &mut status, |_| panic!("the blocked default wrote"));
+            assert_eq!(blocked, None);
+            assert_eq!(*status.peek(), BrowserPersistenceStatus::Available);
+        });
     }
 }
