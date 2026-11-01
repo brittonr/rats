@@ -1,11 +1,10 @@
 //! Command palette Dioxus component and event adapter.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use dioxus::prelude::*;
-use met_hooks::CommandDispatchResult;
 use met_hooks::CommandModelTransition;
-use met_hooks::use_command_model;
 use ratcore::action_registry::ActionId;
 use ratcore::action_registry::CommandPaletteItemProjection;
 use ratcore::command_palette::CommandPaletteCandidate;
@@ -105,9 +104,10 @@ impl PaletteItem {
 /// Properties for [`CommandPalette`].
 #[derive(Props, Clone, PartialEq)]
 pub struct CommandPaletteProps {
-    /// Whether the palette is visible.
+    /// Whether the palette is visible; the parent owns this and closing unmounts
+    /// the surface.
     pub open: bool,
-    /// Available commands to search through.
+    /// Available commands to search through, rendered exactly as supplied.
     pub items: Vec<PaletteItem>,
     /// Called after the shared model accepts an action selection.
     pub on_select: EventHandler<ActionId>,
@@ -122,52 +122,64 @@ pub struct CommandPaletteProps {
 }
 
 /// Renders a command palette bound to the shared synchronous reducer.
+///
+/// The component is controlled: `open` and `items` are props. Closing unmounts
+/// the surface, so the next open starts with an empty query and no active row.
 #[component]
 pub fn CommandPalette(props: CommandPaletteProps) -> Element {
-    let initial_items = props.items.clone();
-    let initially_open = props.open;
-    let binding = use_command_model(
-        move || {
-            CommandPaletteModel::build(
-                project_candidates(&initial_items),
-                CommandPaletteNavigationPolicy::Wrap,
-                initially_open,
-            )
-            .model
-        },
-        update_command_palette,
-    );
-
-    use_effect(use_reactive((&props.items,), {
-        move |(items,)| {
-            let candidates = project_candidates(&items);
-            if binding.state().peek().candidates() != candidates {
-                let _ = binding.dispatch(CommandPaletteMessage::ReplaceCandidates(candidates));
-            }
-        }
-    }));
-
-    use_effect(use_reactive((&props.open,), {
-        move |(open,)| {
-            let model_open = binding.state().peek().is_open();
-            if let Some(message) = sync_open_message(open, model_open) {
-                let _ = binding.dispatch(message);
-            }
-        }
-    }));
-
     if !props.open {
         return rsx! {};
     }
 
-    let model = binding.state().read().clone();
+    rsx! {
+        CommandPaletteSurface {
+            items: props.items,
+            on_select: props.on_select,
+            on_close: props.on_close,
+            placeholder: props.placeholder,
+            class: props.class,
+        }
+    }
+}
+
+/// Properties for the mounted palette surface.
+#[derive(Props, Clone, PartialEq)]
+struct PaletteSurfaceProps {
+    items: Vec<PaletteItem>,
+    on_select: EventHandler<ActionId>,
+    on_close: EventHandler<()>,
+    placeholder: String,
+    class: String,
+}
+
+/// Interaction state the parent does not own: the query and the active row.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Interaction {
+    query: String,
+    active: Option<ActionId>,
+}
+
+impl Interaction {
+    fn from_model(model: &CommandPaletteModel) -> Self {
+        Self {
+            query: model.query().to_string(),
+            active: model.active_action_id().cloned(),
+        }
+    }
+}
+
+#[component]
+fn CommandPaletteSurface(props: PaletteSurfaceProps) -> Element {
+    let mut interaction = use_signal(Interaction::default);
+    let items = Rc::new(props.items.clone());
+    let current = interaction.read().clone();
+    let model = project_model(&items, &current);
     let rendered_rows = model
         .matches()
         .iter()
         .filter_map(|row| {
             let candidate = &model.candidates()[row.candidate_index()];
-            props
-                .items
+            items
                 .iter()
                 .find(|item| item.id == *candidate.action_id())
                 .map(|item| (row.clone(), item.clone(), candidate.clone()))
@@ -175,18 +187,18 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
         .collect::<Vec<_>>();
     let has_results = !rendered_rows.is_empty();
     let class = format!("met-command-palette {}", props.class);
+    let query = model.query().to_string();
+    let on_select = props.on_select;
+    let on_close = props.on_close;
+    let placeholder = props.placeholder.clone();
 
     rsx! {
         div {
             class: "met-command-palette-backdrop",
             onclick: {
-                let on_close = props.on_close;
+                let items = items.clone();
                 move |_| {
-                    execute_output(
-                        binding.dispatch(CommandPaletteMessage::Cancel),
-                        props.on_select,
-                        on_close,
-                    );
+                    apply(&items, interaction, CommandPaletteMessage::Cancel, on_select, on_close);
                 }
             },
 
@@ -197,18 +209,26 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
                 input {
                     class: "met-command-palette-input",
                     r#type: "text",
-                    placeholder: "{props.placeholder}",
+                    placeholder: "{placeholder}",
                     autofocus: true,
-                    value: "{model.query()}",
-                    oninput: move |event: FormEvent| {
-                        let _ = binding.dispatch(CommandPaletteMessage::ReplaceQuery(event.value()));
+                    value: "{query}",
+                    oninput: {
+                        let items = items.clone();
+                        move |event: FormEvent| {
+                            apply(
+                                &items,
+                                interaction,
+                                CommandPaletteMessage::ReplaceQuery(event.value()),
+                                on_select,
+                                on_close,
+                            );
+                        }
                     },
                     onkeydown: {
-                        let on_select = props.on_select;
-                        let on_close = props.on_close;
+                        let items = items.clone();
                         move |event: KeyboardEvent| {
                             if let Some(message) = message_for_key(&event.key()) {
-                                execute_output(binding.dispatch(message), on_select, on_close);
+                                apply(&items, interaction, message, on_select, on_close);
                                 event.prevent_default();
                             }
                         }
@@ -226,29 +246,44 @@ pub fn CommandPalette(props: CommandPaletteProps) -> Element {
                             let row_class = row_class(is_selected, is_disabled);
                             let label_chars = candidate.label().chars().collect::<Vec<_>>();
                             let match_set = row.positions().iter().copied().collect::<BTreeSet<_>>();
-                            let on_select = props.on_select;
-                            let on_close = props.on_close;
                             let icon = item.icon.clone();
                             let shortcut = item.shortcut.clone();
+                            let row_items = items.clone();
 
                             rsx! {
                                 li {
                                     class: "{row_class}",
                                     role: "option",
+                                    "data-command-id": "{item_id}",
                                     "aria-selected": if is_selected { "true" } else { "false" },
                                     "aria-disabled": if is_disabled { "true" } else { "false" },
                                     onclick: {
                                         let action_id = item_id.clone();
+                                        let row_items = row_items.clone();
                                         move |_| {
-                                            execute_output(
-                                                binding.dispatch(activation_message(action_id.clone())),
+                                            apply(
+                                                &row_items,
+                                                interaction,
+                                                activation_message(action_id.clone()),
                                                 on_select,
                                                 on_close,
                                             );
                                         }
                                     },
-                                    onmouseenter: move |_| {
-                                        let _ = binding.dispatch(hover_message(item_id.clone()));
+                                    onmouseenter: {
+                                        let row_items = row_items.clone();
+                                        move |_| {
+                                            let (next, output) = reduce_interaction(
+                                                &row_items,
+                                                &interaction.peek(),
+                                                hover_message(item_id.clone()),
+                                            );
+                                            if let Some(next) = next {
+                                                let mut interaction = interaction;
+                                                interaction.set(next);
+                                            }
+                                            execute_output(output, on_select, on_close);
+                                        }
                                     },
 
                                     if let Some(ref icon_text) = icon {
@@ -287,16 +322,51 @@ fn project_candidates(items: &[PaletteItem]) -> Vec<CommandPaletteCandidate> {
     items.iter().map(PaletteItem::candidate).collect()
 }
 
-/// Message that brings the shared model in line with the controlled `open` prop.
-fn sync_open_message(open: bool, model_open: bool) -> Option<CommandPaletteMessage> {
-    match (open, model_open) {
-        (true, false) => Some(CommandPaletteMessage::Open),
-        // The parent closed the palette itself, not through the model: close the model too,
-        // or it stays open and reopening would skip `Open`, which clears the query and the
-        // active row typed before.
-        (false, true) => Some(CommandPaletteMessage::Cancel),
-        (true, true) | (false, false) => None,
+/// Rebuilds the reducer model from the controlled items and the local query.
+///
+/// The candidate list and the open flag come from props; only the query and the
+/// active row survive from the previous interaction.
+fn project_model(items: &[PaletteItem], interaction: &Interaction) -> CommandPaletteModel {
+    let mut model =
+        CommandPaletteModel::build(project_candidates(items), CommandPaletteNavigationPolicy::Wrap, true).model;
+    if !interaction.query.is_empty()
+        && let Some(next) =
+            update_command_palette(&model, CommandPaletteMessage::ReplaceQuery(interaction.query.clone())).next_model()
+    {
+        model = next.clone();
     }
+    if let Some(active) = &interaction.active
+        && let Some(next) = update_command_palette(&model, CommandPaletteMessage::Hover(active.clone())).next_model()
+    {
+        model = next.clone();
+    }
+    model
+}
+
+/// Applies one message against the props-derived model.
+fn reduce_interaction(
+    items: &[PaletteItem],
+    interaction: &Interaction,
+    message: CommandPaletteMessage,
+) -> (Option<Interaction>, Option<CommandPaletteOutput>) {
+    let transition = update_command_palette(&project_model(items, interaction), message);
+    let next = transition.next_model().map(Interaction::from_model);
+    (next, transition.output().cloned())
+}
+
+/// Stores the interaction a message produced and runs its output.
+fn apply(
+    items: &[PaletteItem],
+    mut interaction: Signal<Interaction>,
+    message: CommandPaletteMessage,
+    on_select: EventHandler<ActionId>,
+    on_close: EventHandler<()>,
+) {
+    let (next, output) = reduce_interaction(items, &interaction.peek(), message);
+    if let Some(next) = next {
+        interaction.set(next);
+    }
+    execute_output(output, on_select, on_close);
 }
 
 fn update_command_palette(
@@ -316,12 +386,8 @@ fn update_command_palette(
     }
 }
 
-fn execute_output(
-    result: CommandDispatchResult<CommandPaletteOutput, CommandPaletteDiagnostic>,
-    on_select: EventHandler<ActionId>,
-    on_close: EventHandler<()>,
-) {
-    match result.output {
+fn execute_output(output: Option<CommandPaletteOutput>, on_select: EventHandler<ActionId>, on_close: EventHandler<()>) {
+    match output {
         Some(CommandPaletteOutput::Select(action_id)) => on_select.call(action_id),
         Some(CommandPaletteOutput::Close) => on_close.call(()),
         None => {}
@@ -376,24 +442,8 @@ mod tests {
         let on_close = EventHandler::new(|()| {
             CALLBACK_EVENTS.with(|events| events.borrow_mut().push("close".to_string()));
         });
-        execute_output(
-            CommandDispatchResult {
-                committed: true,
-                output: Some(CommandPaletteOutput::Select(ActionId::new("action.open"))),
-                diagnostics: Vec::new(),
-            },
-            on_select,
-            on_close,
-        );
-        execute_output(
-            CommandDispatchResult {
-                committed: true,
-                output: Some(CommandPaletteOutput::Close),
-                diagnostics: Vec::new(),
-            },
-            on_select,
-            on_close,
-        );
+        execute_output(Some(CommandPaletteOutput::Select(ActionId::new("action.open"))), on_select, on_close);
+        execute_output(Some(CommandPaletteOutput::Close), on_select, on_close);
         rsx! { span { "callbacks" } }
     }
 
@@ -447,10 +497,10 @@ mod tests {
 
         dom.rebuild_in_place();
 
-        assert_eq!(CALLBACK_EVENTS.with(|events| events.borrow().clone()), vec![
-            "select:action.open".to_string(),
-            "close".to_string()
-        ]);
+        assert_eq!(
+            CALLBACK_EVENTS.with(|events| events.borrow().clone()),
+            vec!["select:action.open".to_string(), "close".to_string()]
+        );
     }
 
     #[test]
@@ -522,47 +572,106 @@ mod tests {
         assert_eq!(selected.output(), Some(&CommandPaletteOutput::Select(ActionId::new("action.settings"))));
     }
 
-    /// Applies what the open effect would dispatch for the controlled `open` prop.
-    fn follow_open_prop(model: CommandPaletteModel, open: bool) -> CommandPaletteModel {
-        match sync_open_message(open, model.is_open()) {
-            Some(message) => update_command_palette(&model, message).into_next_model().expect("sync accepted"),
-            None => model,
-        }
+    #[test]
+    fn the_derived_model_matches_the_incremental_reduction() {
+        let items = vec![
+            PaletteItem::new("action.open", "Open file"),
+            PaletteItem::new("action.settings", "Settings"),
+            PaletteItem::new("action.save", "Save file"),
+        ];
+        let mut reduced =
+            CommandPaletteModel::build(project_candidates(&items), CommandPaletteNavigationPolicy::Wrap, true).model;
+        reduced = update_command_palette(&reduced, CommandPaletteMessage::ReplaceQuery("s".to_string()))
+            .into_next_model()
+            .expect("query accepted");
+        reduced = update_command_palette(&reduced, CommandPaletteMessage::Move(CommandPaletteDirection::Next))
+            .into_next_model()
+            .expect("move accepted");
+
+        let derived = project_model(
+            &items,
+            &Interaction {
+                query: reduced.query().to_string(),
+                active: reduced.active_action_id().cloned(),
+            },
+        );
+
+        assert_eq!(derived, reduced, "the props-derived projection must rebuild the reduced model");
+    }
+
+    thread_local! {
+        static ITEMS_SIGNAL: RefCell<Option<Signal<Vec<PaletteItem>>>> = const { RefCell::new(None) };
+        static OPEN_SIGNAL: RefCell<Option<Signal<bool>>> = const { RefCell::new(None) };
+    }
+
+    fn items_harness() -> Element {
+        let items = use_signal(|| vec![PaletteItem::new("action.open", "Open file")]);
+        ITEMS_SIGNAL.with(|slot| *slot.borrow_mut() = Some(items));
+        let on_select = EventHandler::new(|_: ActionId| {});
+        let on_close = EventHandler::new(|()| {});
+        rsx! { CommandPalette { open: true, items: items(), on_select, on_close } }
     }
 
     #[test]
-    fn reopening_after_the_parent_closed_the_palette_starts_empty() {
-        let typed = update_command_palette(
-            &CommandPaletteModel::build(
-                project_candidates(&[
-                    PaletteItem::new("action.open", "Open file"),
-                    PaletteItem::new("action.settings", "Settings"),
-                ]),
-                CommandPaletteNavigationPolicy::Wrap,
-                true,
-            )
-            .model,
-            CommandPaletteMessage::ReplaceQuery("set".to_string()),
-        )
-        .into_next_model()
-        .expect("query accepted");
-        assert_eq!(typed.query(), "set");
+    fn a_parent_items_change_reaches_the_palette_without_running_effects() {
+        let mut dom = VirtualDom::new(items_harness);
+        dom.rebuild_in_place();
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            let _ = dom.render_immediate_to_vec();
+        }
+        let mut items = ITEMS_SIGNAL.with(|slot| slot.borrow().expect("harness rendered"));
 
-        // The parent closes the palette without going through the model, then opens it again.
-        let closed = follow_open_prop(typed, false);
-        assert!(!closed.is_open());
-        let reopened = follow_open_prop(closed, true);
+        dom.in_scope(ScopeId::APP, || {
+            items.set(vec![
+                PaletteItem::new("action.open", "Open file"),
+                PaletteItem::new("action.settings", "Settings"),
+            ]);
+        });
+        // No effect polling: a controlled palette must render the new items now.
+        let edits = format!("{:?}", dom.render_immediate_to_vec().edits);
 
-        assert!(reopened.is_open());
-        assert_eq!(reopened.query(), "");
+        assert!(edits.contains("action.settings"), "the parent's items did not reach the palette: {edits}");
     }
 
     #[test]
     fn the_open_prop_leaves_a_model_that_already_agrees_untouched() {
-        let open =
-            CommandPaletteModel::build(project_candidates(&[]), CommandPaletteNavigationPolicy::Wrap, true).model;
+        let items = vec![PaletteItem::new("action.open", "Open file")];
+        let fresh =
+            CommandPaletteModel::build(project_candidates(&items), CommandPaletteNavigationPolicy::Wrap, true).model;
 
-        assert_eq!(sync_open_message(true, open.is_open()), None);
-        assert_eq!(sync_open_message(false, false), None);
+        // A freshly mounted surface projects exactly the build, so reopening after
+        // the unmount starts empty without any reconciliation step.
+        assert_eq!(project_model(&items, &Interaction::default()), fresh);
+    }
+
+    fn open_harness() -> Element {
+        let open = use_signal(|| true);
+        OPEN_SIGNAL.with(|slot| *slot.borrow_mut() = Some(open));
+        let on_select = EventHandler::new(|_: ActionId| {});
+        let on_close = EventHandler::new(|()| {});
+        rsx! { CommandPalette { open: open(), items: vec![PaletteItem::new("action.open", "Open file")], on_select, on_close } }
+    }
+
+    #[test]
+    fn the_open_prop_mounts_and_unmounts_the_surface() {
+        let mut dom = VirtualDom::new(open_harness);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let mounted = format!("{:?}", dom.rebuild_to_vec().edits);
+        assert!(mounted.contains("met-command-palette"), "an open palette did not render: {mounted}");
+
+        let mut open = OPEN_SIGNAL.with(|slot| slot.borrow().expect("harness rendered"));
+        dom.in_scope(ScopeId::APP, || open.set(false));
+        let closed = format!("{:?}", dom.render_immediate_to_vec().edits);
+        assert!(
+            !closed.contains("SetAttribute { name: \"class\", ns: None, value: Text(\"met-command-palette"),
+            "a closed palette still rendered its surface: {closed}"
+        );
+
+        dom.in_scope(ScopeId::APP, || open.set(true));
+        let reopened = format!("{:?}", dom.render_immediate_to_vec().edits);
+        assert!(reopened.contains("met-command-palette"), "reopening did not mount a fresh surface: {reopened}");
+        let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
     }
 }
