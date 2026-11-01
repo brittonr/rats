@@ -54,7 +54,7 @@ BLOCKED: 12 — `web_mount.rs` is `#[cfg(target_arch = "wasm32")]` (`lib.rs:6-7`
 - [x] 14. met-tree: controlled only (`items`, `expanded`, `on_toggle`); delete the internal reducer signal and the `use_effect(use_reactive(props))` reconciliation (`src/tree.rs:45-75`). Test: parent toggle propagates with no effect churn.
 - [x] 15. met-command-palette: same for `items` and `open`; effects leave the event closures (`src/palette.rs:141-160`).
 - [x] 16. met-widgets: same for `SearchableSelect` (`src/searchable_select.rs:85-105`) and `select`.
-- [ ] 17. met-table: `snapshot_generation` becomes required; delete `ContentGenerations` and the `Rc<RefCell<_>>` mutated in the component body (`src/grid.rs:135-139,508-521`).
+- [x] 17. met-table: `snapshot_generation` becomes required; delete `ContentGenerations` and the `Rc<RefCell<_>>` mutated in the component body (`src/grid.rs:135-139,508-521`).
 - [ ] 18. met-hooks `checked_signal`: replace the write-through `use_effect` with a typed request whose result re-enters as state (`src/use/local/storage.rs:80-97`). Test: decode failure still never overwrites.
 - [ ] 19. rat-showcase: `subscriptions(&App) -> Vec<Subscription>` diffed by `WorkRegistry` (mirror iced's `Subscription<Message>`); the animation timer becomes a projection, not `TimerSchedule` steps.
 - [ ] 20. Enforcement: extend `subwayrat/check-application-runtime-boundaries.sh` to reject `&mut` receivers on `fn render|draw|view` under `subwayrat/crates/*/src` and state writes inside render bodies; add a render-does-not-mutate test to every state-taking widget; update `docs/application-runtime.md` and clear the `ScrollableList` debt in `docs/ratatui-reference-widget-impls.md:22`.

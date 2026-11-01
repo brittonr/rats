@@ -87,9 +87,8 @@ pub struct DataTableProps {
     /// Stable row identities. If absent, edit identities expire on data replacement.
     #[props(default)]
     pub row_ids: Option<Vec<TableRowId>>,
-    /// Caller generation for stable row identities.
-    #[props(default)]
-    pub snapshot_generation: Option<TableGeneration>,
+    /// Caller generation for stable row identities. The table never invents one.
+    pub snapshot_generation: TableGeneration,
     /// Edit close and external-update policy.
     #[props(default)]
     pub edit_policy: TableEditPolicy,
@@ -132,11 +131,7 @@ pub struct DataTableProps {
 
 #[component]
 pub fn DataTable(props: DataTableProps) -> Element {
-    let content_generations = use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(ContentGenerations::default())));
-    let generation = props.snapshot_generation.unwrap_or_else(|| {
-        let fingerprint = content_fingerprint(&props.columns, &props.rows, props.row_ids.as_deref());
-        content_generations.borrow_mut().generation_for(fingerprint)
-    });
+    let generation = props.snapshot_generation;
     let snapshot_result = edit_snapshot(&props.columns, &props.rows, props.row_ids.as_deref(), generation);
     let initial_snapshot = snapshot_result.clone().ok();
     let initial_policy = props.edit_policy;
@@ -498,56 +493,6 @@ fn edit_snapshot(
     }
 }
 
-/// Numbers the snapshots of a table whose caller supplies no generation.
-///
-/// The edit model rejects a replacement snapshot with a lower generation as stale, but a
-/// content fingerprint has no order, so roughly half of all content changes were rejected
-/// and editing silently stopped. Each change of content takes the next number instead; the
-/// fingerprint only detects the change.
-#[derive(Debug, Default)]
-struct ContentGenerations {
-    last: Option<(u64, u64)>,
-}
-
-impl ContentGenerations {
-    fn generation_for(&mut self, fingerprint: u64) -> TableGeneration {
-        let generation = match self.last {
-            Some((last_fingerprint, generation)) if last_fingerprint == fingerprint => generation,
-            Some((_, generation)) => generation.saturating_add(1),
-            None => 1,
-        };
-        self.last = Some((fingerprint, generation));
-        TableGeneration::new(generation)
-    }
-}
-
-fn content_fingerprint(columns: &[crate::schema::Column], rows: &[Vec<String>], row_ids: Option<&[TableRowId]>) -> u64 {
-    const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
-
-    fn add(hash: &mut u64, bytes: &[u8]) {
-        for byte in (bytes.len() as u64).to_le_bytes().iter().chain(bytes) {
-            *hash ^= u64::from(*byte);
-            *hash = hash.wrapping_mul(FNV_PRIME);
-        }
-    }
-
-    let mut hash = FNV_OFFSET;
-    for column in columns {
-        add(&mut hash, column.key.as_bytes());
-        add(&mut hash, &[u8::from(column.editable)]);
-    }
-    for row in rows {
-        for value in row {
-            add(&mut hash, value.as_bytes());
-        }
-    }
-    for row_id in row_ids.unwrap_or_default() {
-        add(&mut hash, row_id.as_str().as_bytes());
-    }
-    hash
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -564,26 +509,15 @@ mod tests {
 
     // r[verify table_edit_session.adapter.scenario]
     #[test]
-    fn compatibility_snapshot_changes_generation_with_accepted_rows() {
+    fn the_caller_generation_separates_positional_snapshots() {
         let columns = vec![editable_column()];
-        let mut generations = ContentGenerations::default();
         let first_rows = [vec!["first".to_string()]];
         let second_rows = [vec!["second".to_string()]];
-        let first = edit_snapshot(
-            &columns,
-            &first_rows,
-            None,
-            generations.generation_for(content_fingerprint(&columns, &first_rows, None)),
-        )
-        .unwrap();
-        let second = edit_snapshot(
-            &columns,
-            &second_rows,
-            None,
-            generations.generation_for(content_fingerprint(&columns, &second_rows, None)),
-        )
-        .unwrap();
+        let first = edit_snapshot(&columns, &first_rows, None, TableGeneration::new(1)).unwrap();
+        let second = edit_snapshot(&columns, &second_rows, None, TableGeneration::new(2)).unwrap();
 
+        assert_eq!(first.generation(), TableGeneration::new(1));
+        assert_eq!(second.generation(), TableGeneration::new(2));
         assert_ne!(first.generation(), second.generation());
         assert_eq!(first.identity_kind(), crate::edit_session::TableIdentityKind::PositionalCompatibility);
     }
@@ -591,15 +525,13 @@ mod tests {
     #[test]
     fn content_changes_are_accepted_in_either_order() {
         let columns = vec![editable_column()];
-        let mut generations = ContentGenerations::default();
         let first = [vec!["first".to_string()]];
         let second = [vec!["second".to_string()]];
-        let mut snapshot = |rows: &[Vec<String>]| {
-            let generation = generations.generation_for(content_fingerprint(&columns, rows, None));
-            edit_snapshot(&columns, rows, None, generation).unwrap()
+        let snapshot = |rows: &[Vec<String>], generation: u64| {
+            edit_snapshot(&columns, rows, None, TableGeneration::new(generation)).unwrap()
         };
         // The content returns to its first value: that is still a later snapshot.
-        let (a, b, a_again) = (snapshot(&first), snapshot(&second), snapshot(&first));
+        let (a, b, a_again) = (snapshot(&first, 1), snapshot(&second, 2), snapshot(&first, 3));
 
         for (from, to) in [(a, b.clone()), (b, a_again)] {
             let transition = TableEditModel::new(from, TableEditPolicy::default())
