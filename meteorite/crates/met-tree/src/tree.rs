@@ -40,6 +40,9 @@ pub struct TreeProps {
     /// applying it.
     #[props(default)]
     pub on_toggle: Option<EventHandler<BTreeSet<String>>>,
+    /// The caller's selected node. Selection is independent of the focused row.
+    #[props(default)]
+    pub selected: Option<String>,
     /// Show guide lines (│ ├ └) connecting nodes. Default true.
     #[props(default = true)]
     pub show_guides: bool,
@@ -68,7 +71,6 @@ pub fn Tree(props: TreeProps) -> Element {
         ul {
             class: "{class}",
             role: "tree",
-            "aria-activedescendant": projection.root.active_descendant,
             "data-tree-diagnostic": "{diagnostic}",
             for row in projection.rows {
                 {
@@ -94,7 +96,7 @@ pub fn Tree(props: TreeProps) -> Element {
                             "aria-level": row.level,
                             "aria-posinset": row.position,
                             "aria-setsize": row.set_size,
-                            "aria-selected": row.is_active,
+                            "aria-selected": props.selected.as_deref() == Some(row_id_text.as_str()),
                             "aria-disabled": row.is_disabled,
                             "aria-expanded": if has_children { Some(is_expanded) } else { None },
                             "data-tree-node-id": "{row_id_text}",
@@ -218,13 +220,10 @@ fn tree_state(items: &[TreeItem], expanded: &BTreeSet<String>, active: Option<&s
         TreeInteractionState::new(catalog, expanded, TreePolicy::default()).expect("filtered tree state is valid");
     if let Some(active) = active {
         let generation = state.generation();
-        let _ = reduce_tree(
-            &mut state,
-            TreeMessage::FocusNode {
-                id: TreeNodeId::from(active),
-                catalog_generation: generation,
-            },
-        );
+        let _ = reduce_tree(&mut state, TreeMessage::FocusNode {
+            id: TreeNodeId::from(active),
+            catalog_generation: generation,
+        });
     }
     state
 }
@@ -240,13 +239,10 @@ fn reduced_state(
     let mut state = tree_state(items, expanded, active);
     if let Some(focus) = focus {
         let generation = state.generation();
-        let _ = reduce_tree(
-            &mut state,
-            TreeMessage::FocusNode {
-                id: TreeNodeId::from(focus),
-                catalog_generation: generation,
-            },
-        );
+        let _ = reduce_tree(&mut state, TreeMessage::FocusNode {
+            id: TreeNodeId::from(focus),
+            catalog_generation: generation,
+        });
     }
     let transition = reduce_tree(&mut state, message);
     (state, transition)
@@ -367,6 +363,29 @@ mod adapter_tests {
         assert_eq!(collapsed.catalog().nodes().len(), 2);
         assert_eq!(expanded.catalog().nodes().len(), 2);
         assert_ne!(collapsed.expanded(), expanded.expanded());
+    }
+
+    fn selection_harness() -> Element {
+        rsx! {
+            Tree {
+                items: items(),
+                expanded: BTreeSet::from(["root".to_string()]),
+                selected: Some("child".to_string()),
+            }
+        }
+    }
+
+    #[test]
+    fn the_tree_uses_one_focus_model_and_caller_selection() {
+        let mut dom = VirtualDom::new(selection_harness);
+        let edits = format!("{:?}", dom.rebuild_to_vec().edits);
+
+        assert!(
+            !edits.contains("aria-activedescendant"),
+            "roving tabindex and aria-activedescendant were combined: {edits}"
+        );
+        assert!(edits.contains("aria-selected"), "caller selection never reached the tree: {edits}");
+        assert!(edits.contains("true"), "selected row was not marked: {edits}");
     }
 
     thread_local! {

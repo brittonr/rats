@@ -143,7 +143,7 @@ pub fn TreeDemo() -> Element {
         TreeItem::new("tests", "tests/"),
     ];
     let mut expanded = use_signal(|| BTreeSet::from(["root".to_string()]));
-    let mut selected = use_signal(|| "none".to_string());
+    let mut selected = use_signal(|| None::<String>);
 
     rsx! {
         div {
@@ -152,12 +152,13 @@ pub fn TreeDemo() -> Element {
                 Tree {
                     items,
                     expanded: expanded(),
+                    selected: selected(),
                     on_toggle: move |next| expanded.set(next),
-                    on_select: move |id| selected.set(id),
+                    on_select: move |id| selected.set(Some(id)),
                 }
                 VStack {
                     span { "expanded: {expanded().len()}" }
-                    span { "selected: {selected()}" }
+                    span { "selected: {selected().unwrap_or_default()}" }
                 }
             }
         }
