@@ -51,16 +51,14 @@ if rg -n 'ratatui_elm|ratatui-elm|iced::|use iced' \
     exit 1
 fi
 
-# Renderers may not take a mutable receiver once they can draw a view. The only
-# remaining shell is the ScrollableList compatibility method the Elm ledger
-# retracts in item 21; everything else renders from an immutable reference.
-shell_allowlist='subwayrat/crates/rat-widgets/src/scrollable_list.rs'
+# Renderers may not take a mutable receiver once they can draw a view; there is
+# no exemption list.
 mutable_views="$(rg -U -n --no-heading \
     'fn (?:render|draw|view)\(\s*&mut self[^)]*(?:Frame|Buffer|Rect)' \
     subwayrat/crates/*/src || true)"
-if printf '%s\n' "$mutable_views" | grep -v "^${shell_allowlist}:" | grep -q .; then
-    printf '%s\n' "$mutable_views" | grep -v "^${shell_allowlist}:" >&2
-    echo "view renderers must not take &mut self; only the rat-widgets shell may (ledger item 21)" >&2
+if [ -n "$mutable_views" ]; then
+    printf '%s\n' "$mutable_views" >&2
+    echo "view renderers must not take &mut self" >&2
     exit 1
 fi
 

@@ -2,10 +2,10 @@
 //!
 //! Unlike [`SelectList`](crate::SelectList) (which renders as a centered popup), this widget
 //! renders within its given [`Rect`] — suitable for main content panels like track lists,
-//! queues, and search results. Its scroll offset tracks Ratatui's resolved
-//! viewport after rendering, including multi-line item adjustments.
-//! An item taller than the viewport displays its first fitting lines rather
-//! than disappearing; navigation still advances by whole item.
+//! queues, and search results. Drawing is by reference: `render_ref` resolves the
+//! viewport offset for one pass and never writes the model, styles, or scroll
+//! state. An item taller than the viewport displays its first fitting lines
+//! rather than disappearing; navigation still advances by whole item.
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -244,14 +244,8 @@ impl ScrollableList {
 
     /// Render the list within `area` through [`ListView`].
     ///
-    /// Compatibility shell: [`ListView`] resolves the offset for the draw and
-    /// leaves the model as it found it.
-    pub fn render(&mut self, frame: &mut Frame, area: Rect, block: Option<Block>) {
-        self.render_ref(frame, area, block);
-    }
-
-    /// Render from a shared reference: [`ListView`] resolves the offset for the
-    /// draw and leaves the model as it found it.
+    /// [`ListView`] resolves the offset for the draw and leaves the model as it
+    /// found it; drawing never mutates this instance.
     pub fn render_ref(&self, frame: &mut Frame, area: Rect, block: Option<Block>) {
         let mut view = ListView::new(&self.model)
             .highlight_symbol(&self.highlight_symbol)
@@ -274,20 +268,25 @@ impl ScrollableList {
         }
     }
 
-    /// Render using colors from the given [`WidgetTheme`], ignoring the
-    /// per-instance style fields. Useful when the theme may change at
-    /// runtime.
-    pub fn render_themed(
-        &mut self,
+    /// Render using colors from the given [`WidgetTheme`] for this draw only.
+    ///
+    /// The instance's own styles are untouched, so the next draw without a theme
+    /// uses them again.
+    pub fn render_themed_ref(
+        &self,
         frame: &mut Frame,
         area: Rect,
         block: Option<Block>,
         theme: &WidgetTheme,
     ) {
-        self.highlight_style = theme.highlight_style();
-        self.normal_style = Style::default().fg(theme.text_muted);
-        self.border_color = theme.border_focused;
-        self.render(frame, area, block);
+        let mut view = ListView::new(&self.model)
+            .highlight_symbol(&self.highlight_symbol)
+            .highlight_style(theme.highlight_style())
+            .normal_style(Style::default().fg(theme.text_muted));
+        if let Some(block) = block {
+            view = view.block(block);
+        }
+        frame.render_widget(view, area);
     }
 }
 
@@ -521,7 +520,7 @@ mod tests {
         assert_eq!(list.selected_item(), Some("Item 5"));
         let mut terminal = Terminal::new(TestBackend::new(20, 3)).unwrap();
         terminal
-            .draw(|frame| list.render(frame, frame.area(), None))
+            .draw(|frame| list.render_ref(frame, frame.area(), None))
             .unwrap();
         let buffer = terminal.backend().buffer();
         assert_eq!(buffer[(2, 2)].symbol(), "I");
@@ -542,7 +541,7 @@ mod tests {
         for height in [4u16, 12, 4] {
             let mut terminal = Terminal::new(TestBackend::new(20, height)).unwrap();
             terminal
-                .draw(|frame| list.render(frame, frame.area(), None))
+                .draw(|frame| list.render_ref(frame, frame.area(), None))
                 .unwrap();
 
             assert_eq!(
@@ -590,7 +589,7 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(20, 2)).unwrap();
 
         terminal
-            .draw(|frame| list.render(frame, frame.area(), None))
+            .draw(|frame| list.render_ref(frame, frame.area(), None))
             .unwrap();
         let buffer = terminal.backend().buffer();
         assert_eq!(buffer[(2, 0)].symbol(), "C");
@@ -602,7 +601,7 @@ mod tests {
 
         list.move_to_top();
         terminal
-            .draw(|frame| list.render(frame, frame.area(), None))
+            .draw(|frame| list.render_ref(frame, frame.area(), None))
             .unwrap();
         assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "L");
         assert_eq!(
@@ -616,7 +615,7 @@ mod tests {
         let mut list = ScrollableList::new(vec!["Line 0\nLine 1\nLine 2".into(), "Next".into()]);
         let mut terminal = Terminal::new(TestBackend::new(20, 2)).unwrap();
         terminal
-            .draw(|frame| list.render(frame, frame.area(), None))
+            .draw(|frame| list.render_ref(frame, frame.area(), None))
             .unwrap();
         let buffer = terminal.backend().buffer();
         assert_eq!(buffer[(2, 0)].symbol(), "L");
@@ -630,7 +629,7 @@ mod tests {
 
         list.move_down();
         terminal
-            .draw(|frame| list.render(frame, frame.area(), None))
+            .draw(|frame| list.render_ref(frame, frame.area(), None))
             .unwrap();
         assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "N");
         assert_eq!(
@@ -721,7 +720,7 @@ mod tests {
                         frame.buffer_mut()[(x, y)] = ratatui::buffer::Cell::new("·");
                     }
                 }
-                list.render(frame, Rect::new(0, 0, 1, 2), None);
+                list.render_ref(frame, Rect::new(0, 0, 1, 2), None);
             })
             .unwrap();
 
@@ -735,5 +734,47 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod themed_render_tests {
+    use super::*;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    fn items() -> Vec<String> {
+        (1..=5).map(|i| format!("Item {i}")).collect()
+    }
+
+    fn draw(list: &ScrollableList, themed: bool) -> ratatui::buffer::Buffer {
+        let area = Rect::new(0, 0, 20, 4);
+        let mut terminal = Terminal::new(TestBackend::new(20, 4)).unwrap();
+        terminal
+            .draw(|frame| {
+                if themed {
+                    list.render_themed_ref(frame, area, None, &WidgetTheme::default());
+                } else {
+                    list.render_ref(frame, area, None);
+                }
+            })
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    #[test]
+    fn a_themed_draw_does_not_restyle_the_instance() {
+        let custom = Style::default().bg(Color::Rgb(10, 20, 30));
+        let list = ScrollableList::new(items()).with_highlight_style(custom);
+
+        let before = draw(&list, false);
+        let themed = draw(&list, true);
+        let after = draw(&list, false);
+
+        assert_ne!(themed, before, "the theme did not change the draw");
+        assert_eq!(
+            after, before,
+            "a themed draw restyled the instance for later draws"
+        );
     }
 }
