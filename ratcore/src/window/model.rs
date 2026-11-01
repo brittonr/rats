@@ -1,5 +1,26 @@
 use super::*;
 
+/// Terminal-cell extent of the drawing surface, owned by the application model.
+///
+/// The renderer reports a new extent once; the model keeps it, so views read
+/// the same viewport the runtime last accepted instead of re-measuring one.
+/// A zero extent is valid and means nothing is visible yet.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Viewport {
+    /// Viewport width in terminal columns.
+    pub columns: u16,
+    /// Viewport height in terminal rows.
+    pub rows: u16,
+}
+
+impl Viewport {
+    /// Creates a viewport of `columns` by `rows` terminal cells.
+    #[must_use]
+    pub const fn new(columns: u16, rows: u16) -> Self {
+        Self { columns, rows }
+    }
+}
+
 /// Input parts for rebuilding viewport state from an owning widget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ViewportParts {

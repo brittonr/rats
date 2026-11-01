@@ -750,6 +750,10 @@ struct App {
     tick: u64,
     focus: usize,
 
+    /// Viewport accepted from the last resize message; the extent every draw
+    /// works inside.
+    viewport: ratcore::viewport::Viewport,
+
     /// Retained renderer-owned interaction surface from the last successful
     /// draw; the only geometry pointer input routes through.
     interaction: interaction_surface::RetainedSurfaceState,
@@ -1180,6 +1184,7 @@ impl App {
             running: true,
             tick: 0,
             focus: 0,
+            viewport: ratcore::viewport::Viewport::default(),
             interaction: interaction_surface::RetainedSurfaceState::new(),
             progress: 0.0,
             progress_dir: 0.004,
@@ -1931,15 +1936,19 @@ fn border_style(focused: bool) -> Style {
 }
 
 fn draw(frame: &mut Frame, app: &mut App) {
-    let size = frame.area();
+    // The model owns the viewport; the frame only bounds what can be written.
+    // Clipping keeps a frame that lags behind the last resize from panicking.
+    let size = frame
+        .area()
+        .intersection(Rect::new(0, 0, app.viewport.columns, app.viewport.rows));
     frame.render_widget(Clear, size);
 
     // One draw pass builds one candidate surface; it commits only after
     // this draw returns success.
     app.interaction
         .begin_candidate(interaction_surface::ViewportFacts {
-            width: size.width,
-            height: size.height,
+            width: app.viewport.columns,
+            height: app.viewport.rows,
         });
 
     let outer = Layout::default()
@@ -4795,6 +4804,13 @@ mod tests {
 
     /// Draws the app and commits the retained frame, as the terminal loop does after a draw.
     fn draw_committed(app: &mut App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        crate::application::update(
+            app,
+            crate::application::Message::Resize {
+                columns: width,
+                rows: height,
+            },
+        );
         let backend = ratatui::backend::TestBackend::new(width, height);
         let mut terminal = ratatui::Terminal::new(backend).expect("test terminal");
         terminal.draw(|frame| draw(frame, app)).expect("draw");

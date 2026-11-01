@@ -34,7 +34,23 @@ fn run_with_terminal() -> std::io::Result<()> {
     let mut tui = ratatui::Terminal::new(backend)?;
     let mut app = crate::App::new();
     crate::init_tiler(&mut app);
+    observe_initial_viewport(&tui, &mut app)?;
     run_loop(&mut tui, &mut app)
+}
+
+/// Reports the terminal extent as the first resize message so the model owns a
+/// viewport before the first draw.
+fn observe_initial_viewport(tui: &Tui, app: &mut crate::App) -> std::io::Result<()> {
+    let size = tui.size()?;
+    let transition = crate::application::update(
+        app,
+        crate::application::Message::Resize {
+            columns: size.width,
+            rows: size.height,
+        },
+    );
+    debug_assert!(transition.invalidation.should_redraw);
+    Ok(())
 }
 
 fn run_loop(tui: &mut Tui, app: &mut crate::App) -> std::io::Result<()> {

@@ -93,6 +93,74 @@ fn typed_messages_accept_preserve_and_ignore_without_terminal_setup() {
 }
 
 #[test]
+fn draw_stays_inside_the_model_viewport_instead_of_the_frame_area() {
+    let mut app = crate::App::new();
+    let backend = ratatui::backend::TestBackend::new(60, 12);
+    let mut terminal = ratatui::Terminal::new(backend).expect("test backend");
+
+    terminal
+        .draw(|frame| crate::draw(frame, &mut app))
+        .expect("an empty model viewport renders");
+
+    let buffer = terminal.backend().buffer();
+    let mut drawn = String::new();
+    for row in 0..buffer.area.height {
+        for column in 0..buffer.area.width {
+            if let Some(cell) = buffer.cell(ratatui::layout::Position::new(column, row)) {
+                drawn.push_str(cell.symbol());
+            }
+        }
+    }
+    assert_eq!(
+        drawn.trim(),
+        "",
+        "a model viewport of zero cells must leave the frame untouched"
+    );
+}
+
+#[test]
+fn resize_reduces_to_the_exact_viewport_the_model_owns() {
+    let mut app = crate::App::new();
+    assert_eq!(app.viewport, ratcore::viewport::Viewport::default());
+
+    let grown = update(
+        &mut app,
+        Message::Resize {
+            columns: 132,
+            rows: 43,
+        },
+    );
+    assert_eq!(app.viewport, ratcore::viewport::Viewport::new(132, 43));
+    assert_eq!(
+        grown.invalidation,
+        Invalidation::redraw(TimerSchedule::Keep)
+    );
+
+    update(
+        &mut app,
+        Message::Resize {
+            columns: 1,
+            rows: 1,
+        },
+    );
+    assert_eq!(
+        app.viewport,
+        ratcore::viewport::Viewport::new(1, 1),
+        "a shrink must be accepted exactly, including a one-cell viewport"
+    );
+
+    let collapsed = update(
+        &mut app,
+        Message::Resize {
+            columns: 0,
+            rows: 0,
+        },
+    );
+    assert_eq!(app.viewport, ratcore::viewport::Viewport::default());
+    assert!(collapsed.invalidation.should_redraw);
+}
+
+#[test]
 fn elapsed_timer_input_advances_animation_and_requests_next_frame() {
     let mut app = crate::App::new();
     let initial_progress = app.progress;

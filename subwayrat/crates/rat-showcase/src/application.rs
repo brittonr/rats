@@ -202,7 +202,7 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
     match message {
         Message::Input { input, observed_at } => update_input(app, input, observed_at),
         Message::Resize { columns, rows } => {
-            let _renderer_extent = (columns, rows);
+            app.viewport = ratcore::viewport::Viewport::new(columns, rows);
             Transition::with_invalidation(Invalidation::redraw(TimerSchedule::Keep))
         }
         Message::TimerElapsed {

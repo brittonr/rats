@@ -36,7 +36,7 @@ Blocked on a human decision (public API removal, design fork, `.cairn` change): 
 
 ## Items
 
-- [ ] 1. ratcore `Viewport { columns, rows }`; `App.viewport`; `Message::Resize` reduces the size instead of discarding it (`rat-showcase/src/application.rs:208`); draw receives `app.viewport`. Test: resize applies exactly, no panic at 0x0.
+- [x] 1. ratcore `Viewport { columns, rows }`; `App.viewport`; `Message::Resize` reduces the size instead of discarding it (`rat-showcase/src/application.rs:208`); draw receives `app.viewport`. Test: resize applies exactly, no panic at 0x0.
 - [ ] 2. rat-agenda: compute `day_scroll_offset` into a local, drop the render-time assignment (`src/render.rs:92`). Test: two heights, state unchanged, drawn rows correct.
 - [ ] 3. rat-tree: move `ensure_cursor_visible` out of `Tree::render` (`src/render.rs:77`) into the action path using the model viewport (`src/state.rs:138`). Test: two heights, `TreeState` unchanged, cursor visible.
 - [ ] 4. rat-fuzzy: same treatment for `src/render.rs:106-111`. Test: render twice, state unchanged.

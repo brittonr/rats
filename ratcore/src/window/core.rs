@@ -177,7 +177,7 @@ mod bridge;
 mod model;
 mod virtualization;
 pub use bridge::{ViewportAdapterInput, ViewportAdapterProjection, project_viewport};
-pub use model::{ViewportParts, ViewportState};
+pub use model::{Viewport, ViewportParts, ViewportState};
 pub use virtualization::*;
 
 #[cfg(test)]
