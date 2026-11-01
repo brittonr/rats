@@ -71,10 +71,10 @@ impl<'a> Agenda<'a> {
     }
 }
 
-impl StatefulWidget for Agenda<'_> {
-    type State = AgendaState;
-
-    fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+impl Agenda<'_> {
+    /// Paints from shared references. The compatibility `StatefulWidget` impl
+    /// delegates here; rendering writes nothing.
+    pub fn render_ref(&self, area: Rect, buf: &mut Buffer, state: &AgendaState) {
         let inner = if let Some(block) = &self.block {
             let inner = block.inner(area);
             block.clone().render(area, buf);
@@ -95,6 +95,14 @@ impl StatefulWidget for Agenda<'_> {
             ViewMode::Week => render_week_view(inner, buf, state, &self.style),
             ViewMode::Month => render_month_view(inner, buf, state, &self.style),
         }
+    }
+}
+
+impl StatefulWidget for Agenda<'_> {
+    type State = AgendaState;
+
+    fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+        self.render_ref(area, buf, state);
     }
 }
 

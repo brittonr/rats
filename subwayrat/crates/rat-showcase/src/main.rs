@@ -1959,7 +1959,7 @@ fn border_style(focused: bool) -> Style {
     }
 }
 
-fn draw(frame: &mut Frame, app: &mut App) {
+fn draw(frame: &mut Frame, app: &App) -> interaction_surface::SurfaceCandidate {
     // The model owns the viewport; the frame only bounds what can be written.
     // Clipping keeps a frame that lags behind the last resize from panicking.
     let size = frame
@@ -1967,10 +1967,11 @@ fn draw(frame: &mut Frame, app: &mut App) {
         .intersection(Rect::new(0, 0, app.viewport.columns, app.viewport.rows));
     frame.render_widget(Clear, size);
 
-    // One draw pass builds one candidate surface; it commits only after
-    // this draw returns success.
-    app.interaction
-        .begin_candidate(interaction_surface::ViewportFacts {
+    // One draw pass builds one candidate surface and returns it. The runtime
+    // commits it only after this draw returns success, so a failed draw leaves
+    // the previous surface routable.
+    let mut candidate =
+        interaction_surface::SurfaceCandidate::new(interaction_surface::ViewportFacts {
             width: app.viewport.columns,
             height: app.viewport.rows,
         });
@@ -2001,7 +2002,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
     frame.render_widget(Paragraph::new(title), outer[0]);
 
     // Tab bar — retained as a hit region above widget regions
-    app.interaction.push_tab_bar_region(outer[1]);
+    candidate.push_tab_bar_region(outer[1]);
     app.tab_bar.render(frame, outer[1], None);
 
     // Content area
@@ -2015,18 +2016,18 @@ fn draw(frame: &mut Frame, app: &mut App) {
     // same single draw pass.
 
     match app.tab_bar.active_index() {
-        0 => draw_widgets_tab(frame, content_area, app),
-        1 => draw_inputs_tab(frame, content_area, app),
-        2 => draw_table_tab(frame, content_area, app),
-        3 => draw_sheet_tab(frame, content_area, app),
+        0 => draw_widgets_tab(frame, content_area, app, &mut candidate),
+        1 => draw_inputs_tab(frame, content_area, app, &mut candidate),
+        2 => draw_table_tab(frame, content_area, app, &mut candidate),
+        3 => draw_sheet_tab(frame, content_area, app, &mut candidate),
         4 => draw_markdown_tab(frame, content_area, app),
         5 => draw_editor_tab(frame, content_area, app),
         6 => draw_dialogs_tab(frame, content_area, app),
-        7 => draw_tree_tab(frame, content_area, app),
-        8 => draw_tiler_tab(frame, content_area, app),
-        9 => draw_outline_tab(frame, content_area, app),
-        10 => draw_agenda_tab(frame, content_area, app),
-        11 => draw_datepicker_tab(frame, content_area, app),
+        7 => draw_tree_tab(frame, content_area, app, &mut candidate),
+        8 => draw_tiler_tab(frame, content_area, app, &mut candidate),
+        9 => draw_outline_tab(frame, content_area, app, &mut candidate),
+        10 => draw_agenda_tab(frame, content_area, app, &mut candidate),
+        11 => draw_datepicker_tab(frame, content_area, app, &mut candidate),
         12 => draw_misc_tab(frame, content_area, app),
         PARITY_TAB_INDEX => draw_parity_tab(frame, content_area),
         TERMINAL_IDE_TAB_INDEX => {
@@ -2037,7 +2038,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
     }
 
     // The focused widget index becomes the surface focus projection.
-    app.interaction.set_focus_index(app.focus);
+    candidate.set_focus_index(app.focus);
 
     // Status bar
     let mut status = Line::from(vec![
@@ -2059,9 +2060,16 @@ fn draw(frame: &mut Frame, app: &mut App) {
     for notif in &app.notifications {
         notif.render_themed(frame, size, &app.theme);
     }
+
+    candidate
 }
 
-fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_widgets_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
@@ -2114,8 +2122,7 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(app.focus == 0));
     let sl_inner = sl_block.inner(left[1]);
     frame.render_widget(sl_block, left[1]);
-    app.interaction
-        .push_widget_region("widgets.slider", left[1]); // focus 0
+    candidate.push_widget_region("widgets.slider", left[1]); // focus 0
     let sl = Slider::new(app.slider_val)
         .with_left_label("Vol")
         .with_right_label(format!("{:.0}%", app.slider_val * 100.0))
@@ -2135,8 +2142,7 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(app.focus == 1));
     let ld_inner = ld_block.inner(left[2]);
     frame.render_widget(ld_block, left[2]);
-    app.interaction
-        .push_widget_region("widgets.loader", left[2]); // focus 1
+    candidate.push_widget_region("widgets.loader", left[2]); // focus 1
     let loader_rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -2186,8 +2192,8 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         ))
         .borders(Borders::ALL)
         .border_style(border_style(app.focus == 2));
-    app.interaction.push_widget_region("widgets.list", left[3]); // focus 2
-    app.scrollable.render(frame, left[3], Some(list_block));
+    candidate.push_widget_region("widgets.list", left[3]); // focus 2
+    app.scrollable.render_ref(frame, left[3], Some(list_block));
 
     // Right column
     let right = Layout::default()
@@ -2247,11 +2253,16 @@ fn draw_widgets_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .borders(Borders::ALL)
         .border_style(border_style(app.focus == 3));
     frame.render_widget(grid_block, right[1]);
-    app.interaction.push_widget_region("widgets.grid", right[1]); // focus 3
+    candidate.push_widget_region("widgets.grid", right[1]); // focus 3
     app.grid.render_themed(frame, right[1], &app.theme);
 }
 
-fn draw_inputs_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_inputs_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -2271,7 +2282,7 @@ fn draw_inputs_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         ))
         .borders(Borders::ALL)
         .border_style(border_style(app.focus == 0));
-    app.interaction.push_widget_region("inputs.text", rows[0]); // focus 0
+    candidate.push_widget_region("inputs.text", rows[0]); // focus 0
     app.text_input.render(frame, rows[0], Some(input_block));
 
     // Label
@@ -2304,11 +2315,16 @@ fn draw_inputs_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .borders(Borders::ALL)
         .border_style(border_style(app.focus == 1));
     frame.render_widget(select_block, rows[2]);
-    app.interaction.push_widget_region("inputs.select", rows[2]); // focus 1
+    candidate.push_widget_region("inputs.select", rows[2]); // focus 1
     app.select_list.render_themed(frame, rows[2], &app.theme);
 }
 
-fn draw_table_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_table_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     let block = Block::default()
         .title(Span::styled(
             " DataTable (↑/↓ navigate, ←/→ scroll columns) ",
@@ -2345,7 +2361,7 @@ fn draw_table_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .constraints([Constraint::Min(5), Constraint::Length(1)])
         .split(area);
 
-    app.interaction.push_widget_region("table.data", outer[0]); // focus 0
+    candidate.push_widget_region("table.data", outer[0]); // focus 0
     app.data_table
         .render(frame, outer[0], Some(block), &table_style);
 
@@ -2356,7 +2372,12 @@ fn draw_table_tab(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(info_line, outer[1]);
 }
 
-fn draw_sheet_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_sheet_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     let outer = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(5), Constraint::Length(1)])
@@ -2380,9 +2401,8 @@ fn draw_sheet_tab(frame: &mut Frame, area: Rect, app: &mut App) {
     };
 
     let widget = Spreadsheet::new().block(sheet_block()).style(sheet_style);
-    app.interaction
-        .push_widget_region(SHEET_GRID_TARGET_ID, outer[0]); // focus 0
-    frame.render_stateful_widget(widget, outer[0], &mut app.sheet_state);
+    candidate.push_widget_region(SHEET_GRID_TARGET_ID, outer[0]); // focus 0
+    widget.render_ref(outer[0], frame.buffer_mut(), &app.sheet_state);
 
     // Info line
     let pos = app.sheet_state.cursor.position;
@@ -2548,7 +2568,12 @@ fn tree_pane_height(viewport: ratcore::viewport::Viewport) -> usize {
     usize::from(viewport.rows.saturating_sub(TREE_PANE_CHROME_ROWS))
 }
 
-fn draw_tree_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_tree_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    _candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
@@ -2577,7 +2602,7 @@ fn draw_tree_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .style(tree_style)
         .block(tree_block);
 
-    frame.render_stateful_widget(tree_widget, cols[0], &mut app.rat_tree_state);
+    tree_widget.render_ref(cols[0], frame.buffer_mut(), &app.rat_tree_state);
 
     // Info panel
     let info = app.rat_tree_state.info();
@@ -2700,7 +2725,12 @@ fn draw_tree_tab(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(Paragraph::new(info_lines), info_inner);
 }
 
-fn draw_outline_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_outline_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(65), Constraint::Percentage(35)])
@@ -2717,8 +2747,8 @@ fn draw_outline_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(true));
 
     let outline_widget = Outline::new(OutlineStyle::default()).block(outline_block);
-    app.interaction.push_widget_region("outline.tree", cols[0]);
-    frame.render_stateful_widget(outline_widget, cols[0], &mut app.outline_state);
+    candidate.push_widget_region("outline.tree", cols[0]);
+    outline_widget.render_ref(cols[0], frame.buffer_mut(), &app.outline_state);
 
     // Help panel
     let help_block = Block::default()
@@ -2794,7 +2824,12 @@ fn draw_outline_tab(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(Paragraph::new(help), help_inner);
 }
 
-fn draw_agenda_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_agenda_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(2), Constraint::Min(5)])
@@ -2840,11 +2875,16 @@ fn draw_agenda_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(true));
 
     let widget = Agenda::new(AgendaStyle::default()).block(block);
-    app.interaction.push_widget_region("agenda.view", rows[1]);
-    frame.render_stateful_widget(widget, rows[1], &mut app.agenda_state);
+    candidate.push_widget_region("agenda.view", rows[1]);
+    widget.render_ref(rows[1], frame.buffer_mut(), &app.agenda_state);
 }
 
-fn draw_datepicker_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_datepicker_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Min(24), Constraint::Length(20)])
@@ -2862,9 +2902,8 @@ fn draw_datepicker_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(app.focus == 0));
 
     let cal_widget = CalendarGrid::new(CalendarStyle::default()).block(cal_block);
-    app.interaction
-        .push_widget_region("datepicker.calendar", cols[0]); // focus 0
-    frame.render_stateful_widget(cal_widget, cols[0], &mut app.calendar_state);
+    candidate.push_widget_region("datepicker.calendar", cols[0]); // focus 0
+    cal_widget.render_ref(cols[0], frame.buffer_mut(), &app.calendar_state);
 
     // Time + info
     let right = Layout::default()
@@ -2883,9 +2922,8 @@ fn draw_datepicker_tab(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border_style(app.focus == 1));
 
     let time_widget = TimeInput::new().block(time_block);
-    app.interaction
-        .push_widget_region("datepicker.time", right[0]); // focus 1
-    frame.render_stateful_widget(time_widget, right[0], &mut app.time_state);
+    candidate.push_widget_region("datepicker.time", right[0]); // focus 1
+    time_widget.render_ref(right[0], frame.buffer_mut(), &app.time_state);
 
     // Info
     let info_block = Block::default()
@@ -4342,7 +4380,12 @@ fn init_tiler(app: &mut App) {
     }
 }
 
-fn draw_tiler_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+fn draw_tiler_tab(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    _candidate: &mut interaction_surface::SurfaceCandidate,
+) {
     if area.height < 5 || area.width < 20 {
         return;
     }
@@ -4540,7 +4583,9 @@ fn export_showcase_typst(output_path: PathBuf) -> io::Result<()> {
     let typst = render_to_typst_with(
         ratatui::layout::Size::new(SHOWCASE_EXPORT_WIDTH, SHOWCASE_EXPORT_HEIGHT),
         &TypstExportOptions::default(),
-        |frame| draw(frame, &mut app),
+        |frame| {
+            let _candidate = draw(frame, &app);
+        },
     )
     .map_err(io::Error::other)?;
     fs::write(output_path, typst)
@@ -4778,11 +4823,10 @@ mod tests {
     #[test]
     fn routed_activation_from_a_stale_generation_has_no_effect() {
         let mut app = App::new();
-        app.interaction.begin_candidate(SURFACE_VIEWPORT);
-        app.interaction
-            .push_widget_region("widgets.slider", Rect::new(2, 4, 40, 3));
+        let mut candidate = interaction_surface::SurfaceCandidate::new(SURFACE_VIEWPORT);
+        candidate.push_widget_region("widgets.slider", Rect::new(2, 4, 40, 3));
         assert!(matches!(
-            app.interaction.commit_successful_draw(),
+            app.interaction.commit(candidate),
             interaction_surface::CommitOutcome::Committed { .. }
         ));
         let proposal = match app.interaction.route_activation(5, 5) {
@@ -4792,11 +4836,10 @@ mod tests {
         assert_eq!(proposal.target_id.as_str(), "widgets.slider");
 
         // A later successful draw replaces the surface and removes the target.
-        app.interaction.begin_candidate(SURFACE_VIEWPORT);
-        app.interaction
-            .push_widget_region("widgets.grid", Rect::new(2, 4, 40, 3));
+        let mut candidate = interaction_surface::SurfaceCandidate::new(SURFACE_VIEWPORT);
+        candidate.push_widget_region("widgets.grid", Rect::new(2, 4, 40, 3));
         assert!(matches!(
-            app.interaction.commit_successful_draw(),
+            app.interaction.commit(candidate),
             interaction_surface::CommitOutcome::Committed { .. }
         ));
 
@@ -4811,11 +4854,10 @@ mod tests {
     #[test]
     fn routed_activation_is_rejected_when_current_authority_changed() {
         let mut app = App::new();
-        app.interaction.begin_candidate(SURFACE_VIEWPORT);
-        app.interaction
-            .push_widget_region("widgets.slider", Rect::new(2, 4, 40, 3));
+        let mut candidate = interaction_surface::SurfaceCandidate::new(SURFACE_VIEWPORT);
+        candidate.push_widget_region("widgets.slider", Rect::new(2, 4, 40, 3));
         assert!(matches!(
-            app.interaction.commit_successful_draw(),
+            app.interaction.commit(candidate),
             interaction_surface::CommitOutcome::Committed { .. }
         ));
         let proposal = match app.interaction.route_activation(5, 5) {
@@ -4850,9 +4892,13 @@ mod tests {
         );
         let backend = ratatui::backend::TestBackend::new(width, height);
         let mut terminal = ratatui::Terminal::new(backend).expect("test terminal");
-        terminal.draw(|frame| draw(frame, app)).expect("draw");
+        let mut drawn = None;
+        terminal
+            .draw(|frame| drawn = Some(draw(frame, app)))
+            .expect("draw");
+        let candidate = drawn.expect("a successful draw returns its candidate");
         assert!(matches!(
-            app.interaction.commit_successful_draw(),
+            app.interaction.commit(candidate),
             interaction_surface::CommitOutcome::Committed { .. }
         ));
         terminal.backend().buffer().clone()

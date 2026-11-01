@@ -131,10 +131,10 @@ impl<'a> Outline<'a> {
     }
 }
 
-impl StatefulWidget for Outline<'_> {
-    type State = OutlineState;
-
-    fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+impl Outline<'_> {
+    /// Paints from shared references. The compatibility `StatefulWidget` impl
+    /// delegates here; rendering writes nothing.
+    pub fn render_ref(&self, area: Rect, buf: &mut Buffer, state: &OutlineState) {
         // Draw optional block, get inner area
         let inner = if let Some(block) = &self.block {
             let inner = block.inner(area);
@@ -224,6 +224,14 @@ impl StatefulWidget for Outline<'_> {
 
             buf.set_line(content_area.x, y, &line, content_width);
         }
+    }
+}
+
+impl StatefulWidget for Outline<'_> {
+    type State = OutlineState;
+
+    fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+        self.render_ref(area, buf, state);
     }
 }
 

@@ -247,6 +247,12 @@ impl ScrollableList {
     /// Compatibility shell: [`ListView`] resolves the offset for the draw and
     /// leaves the model as it found it.
     pub fn render(&mut self, frame: &mut Frame, area: Rect, block: Option<Block>) {
+        self.render_ref(frame, area, block);
+    }
+
+    /// Render from a shared reference: [`ListView`] resolves the offset for the
+    /// draw and leaves the model as it found it.
+    pub fn render_ref(&self, frame: &mut Frame, area: Rect, block: Option<Block>) {
         let mut view = ListView::new(&self.model)
             .highlight_symbol(&self.highlight_symbol)
             .highlight_style(self.highlight_style)

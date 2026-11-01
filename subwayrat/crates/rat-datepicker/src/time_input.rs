@@ -209,10 +209,10 @@ impl<'a> Default for TimeInput<'a> {
     }
 }
 
-impl StatefulWidget for TimeInput<'_> {
-    type State = TimeInputState;
-
-    fn render(self, area: Rect, buffer: &mut Buffer, state: &mut Self::State) {
+impl TimeInput<'_> {
+    /// Paints from shared references. The compatibility `StatefulWidget` impl
+    /// delegates here; rendering writes nothing.
+    pub fn render_ref(&self, area: Rect, buffer: &mut Buffer, state: &TimeInputState) {
         let inner = if let Some(block) = &self.block {
             let inner = block.inner(area);
             block.clone().render(area, buffer);
@@ -234,6 +234,14 @@ impl StatefulWidget for TimeInput<'_> {
             Span::styled(minute, minute_style),
         ]);
         buffer.set_line(inner.x, inner.y, &line, inner.width);
+    }
+}
+
+impl StatefulWidget for TimeInput<'_> {
+    type State = TimeInputState;
+
+    fn render(self, area: Rect, buffer: &mut Buffer, state: &mut Self::State) {
+        self.render_ref(area, buffer, state);
     }
 }
 

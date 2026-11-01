@@ -101,10 +101,10 @@ fn drive_loop(
                     class: crate::application::WorkClass::Effect,
                 },
             )?;
-            if let Err(error) = tui.draw(|frame| crate::draw(frame, app)) {
-                // A failed draw leaves the candidate uncommitted and the
-                // last good surface routable.
-                app.interaction.discard_failed_draw();
+            let mut drawn = None;
+            if let Err(error) = tui.draw(|frame| drawn = Some(crate::draw(frame, app))) {
+                // A failed draw never returns its candidate, so the last good
+                // surface stays committed and routable.
                 if let Ok(outcome) =
                     registry.fail(draw_id, crate::application::FailureCode::Execution)
                 {
@@ -112,17 +112,19 @@ fn drive_loop(
                 }
                 return Err(error);
             }
-            // The draw succeeded: commit the candidate surface built during
-            // that pass. An invalid candidate is rejected and the previous
-            // surface remains committed and routable.
-            if let crate::interaction_surface::CommitOutcome::Rejected(diagnostics) =
-                app.interaction.commit_successful_draw()
-                && !diagnostics.is_empty()
-            {
-                timing.record_diagnostic(crate::application::Diagnostic {
-                    code: crate::application::DiagnosticCode::SurfaceCommitRejected,
-                    subject: None,
-                });
+            // The draw succeeded: commit the surface it returned. An invalid
+            // candidate is rejected and the previous surface remains routable.
+            debug_assert!(drawn.is_some(), "a successful draw returns its candidate");
+            if let Some(candidate) = drawn {
+                if let crate::interaction_surface::CommitOutcome::Rejected(diagnostics) =
+                    app.interaction.commit(candidate)
+                    && !diagnostics.is_empty()
+                {
+                    timing.record_diagnostic(crate::application::Diagnostic {
+                        code: crate::application::DiagnosticCode::SurfaceCommitRejected,
+                        subject: None,
+                    });
+                }
             }
             let completed = registry
                 .complete(draw_id)

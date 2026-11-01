@@ -54,14 +54,14 @@ impl<'a> Tree<'a> {
     }
 }
 
-impl StatefulWidget for Tree<'_> {
-    type State = TreeState;
-
-    fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+impl Tree<'_> {
+    /// Paints from shared references. The compatibility `StatefulWidget` impl
+    /// delegates here; rendering writes nothing.
+    pub fn render_ref(&self, area: Rect, buf: &mut Buffer, state: &TreeState) {
         // Render block and get inner area
-        let inner = if let Some(block) = self.block {
+        let inner = if let Some(block) = &self.block {
             let inner = block.inner(area);
-            block.render(area, buf);
+            block.clone().render(area, buf);
             inner
         } else {
             area
@@ -248,5 +248,13 @@ mod tests {
                 "a {height}-row render must draw the cursor on row 0"
             );
         }
+    }
+}
+
+impl StatefulWidget for Tree<'_> {
+    type State = TreeState;
+
+    fn render(self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+        self.render_ref(area, buf, state);
     }
 }

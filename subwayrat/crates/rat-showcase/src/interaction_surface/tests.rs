@@ -27,11 +27,11 @@ fn widget_rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
 
 fn committed_state_with_two_regions() -> RetainedSurfaceState {
     let mut state = RetainedSurfaceState::new();
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("tabs.bar", 0, 1, 80, 1));
-    state.push_widget_region("widgets.slider", widget_rect(2, 4, 40, 3));
-    state.set_focus_index(0);
-    match state.commit_successful_draw() {
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("tabs.bar", 0, 1, 80, 1));
+    candidate.push_widget_region("widgets.slider", widget_rect(2, 4, 40, 3));
+    candidate.set_focus_index(0);
+    match state.commit(candidate) {
         CommitOutcome::Committed { .. } => state,
         CommitOutcome::Rejected(diagnostics) => {
             panic!("valid candidate was rejected: {diagnostics:?}")
@@ -87,9 +87,9 @@ fn failed_draw_keeps_last_good_surface_and_partial_candidate_is_unroutable() {
     let mut state = committed_state_with_two_regions();
     let before = state.committed().expect("previous surface").clone();
 
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("widgets.partial", 0, 4, 80, 3));
-    state.discard_failed_draw();
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("widgets.partial", 0, 4, 80, 3));
+    drop(candidate);
 
     let surface = state.committed().expect("previous surface preserved");
     assert_eq!(
@@ -110,10 +110,10 @@ fn failed_draw_keeps_last_good_surface_and_partial_candidate_is_unroutable() {
 fn successful_draw_commits_next_generation_and_replaces_geometry() {
     let mut state = committed_state_with_two_regions();
 
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("tabs.bar", 0, 1, 80, 1));
-    state.push_widget_region("widgets.slider", widget_rect(2, 4, 40, 3));
-    let first = state.commit_successful_draw();
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("tabs.bar", 0, 1, 80, 1));
+    candidate.push_widget_region("widgets.slider", widget_rect(2, 4, 40, 3));
+    let first = state.commit(candidate);
     assert!(matches!(
         first,
         CommitOutcome::Committed {
@@ -123,10 +123,10 @@ fn successful_draw_commits_next_generation_and_replaces_geometry() {
     ));
 
     // Replacement moves the widget; old geometry must no longer route there.
-    state.begin_candidate(VIEWPORT);
-    state.push_widget_region("widgets.slider", widget_rect(2, 20, 40, 3));
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_widget_region("widgets.slider", widget_rect(2, 20, 40, 3));
     assert!(matches!(
-        state.commit_successful_draw(),
+        state.commit(candidate),
         CommitOutcome::Committed {
             generation: SurfaceGeneration(3),
             ..
@@ -145,12 +145,12 @@ fn successful_draw_commits_next_generation_and_replaces_geometry() {
 fn resize_replacement_advances_generation_and_updates_viewport() {
     let mut state = committed_state_with_two_regions();
 
-    state.begin_candidate(ViewportFacts {
+    let mut candidate = SurfaceCandidate::new(ViewportFacts {
         width: 40,
         height: 12,
     });
-    state.push_region(region("tabs.bar", 0, 1, 40, 1));
-    match state.commit_successful_draw() {
+    candidate.push_region(region("tabs.bar", 0, 1, 40, 1));
+    match state.commit(candidate) {
         CommitOutcome::Committed { generation, .. } => {
             assert_eq!(generation, SurfaceGeneration(2));
         }
@@ -181,9 +181,9 @@ fn stale_generation_or_identity_is_diagnosed_without_effect() {
     assert_eq!(proposal.interaction, PointerInteractionClass::Activation);
 
     // Generation 2 replaces the surface and removes the routed target.
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("tabs.bar", 0, 1, 80, 1));
-    state.commit_successful_draw();
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("tabs.bar", 0, 1, 80, 1));
+    state.commit(candidate);
 
     assert_eq!(
         state.validate_proposal(&proposal),
@@ -215,11 +215,11 @@ fn stale_generation_or_identity_is_diagnosed_without_effect() {
 fn candidate_rejects_duplicate_targets_and_preserves_previous_routing() {
     let mut state = committed_state_with_two_regions();
 
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("widgets.duplicate", 0, 4, 10, 3));
-    state.push_region(region("widgets.duplicate", 20, 4, 10, 3));
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("widgets.duplicate", 0, 4, 10, 3));
+    candidate.push_region(region("widgets.duplicate", 20, 4, 10, 3));
 
-    match state.commit_successful_draw() {
+    match state.commit(candidate) {
         CommitOutcome::Rejected(diagnostics) => {
             assert!(
                 diagnostics.iter().any(|diagnostic| {
@@ -246,10 +246,10 @@ fn candidate_rejects_duplicate_targets_and_preserves_previous_routing() {
 #[test]
 fn candidate_rejects_out_of_viewport_bounds() {
     let mut state = RetainedSurfaceState::new();
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("widgets.overflow", 0, 4, 81, 3));
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("widgets.overflow", 0, 4, 81, 3));
 
-    match state.commit_successful_draw() {
+    match state.commit(candidate) {
         CommitOutcome::Rejected(diagnostics) => assert!(diagnostics.iter().any(|diagnostic| {
             diagnostic.code == SurfaceDiagnosticCode::RegionBoundsOutsideViewport
         })),
@@ -262,14 +262,14 @@ fn candidate_rejects_invalid_z_order_and_missing_modal_roots() {
     let mut state = RetainedSurfaceState::new();
 
     // Modal layer under a normal region violates the z-order policy.
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("widgets.normal", 0, 4, 10, 3));
-    state.push_region(
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("widgets.normal", 0, 4, 10, 3));
+    candidate.push_region(
         HitRegion::new("modal.root", PointerRect::new(10, 8, 40, 8), 5)
             .with_capture(HitCapturePolicy::ModalCapture),
     );
-    state.push_modal_root("modal.root");
-    match state.commit_successful_draw() {
+    candidate.push_modal_root("modal.root");
+    match state.commit(candidate) {
         CommitOutcome::Rejected(diagnostics) => assert!(
             diagnostics
                 .iter()
@@ -279,12 +279,12 @@ fn candidate_rejects_invalid_z_order_and_missing_modal_roots() {
     }
 
     // A modal capture region without its declared modal root is invalid.
-    state.begin_candidate(VIEWPORT);
-    state.push_region(
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(
         HitRegion::new("modal.orphan", PointerRect::new(10, 8, 40, 8), 20)
             .with_capture(HitCapturePolicy::ModalCapture),
     );
-    match state.commit_successful_draw() {
+    match state.commit(candidate) {
         CommitOutcome::Rejected(diagnostics) => assert!(
             diagnostics
                 .iter()
@@ -294,10 +294,10 @@ fn candidate_rejects_invalid_z_order_and_missing_modal_roots() {
     }
 
     // A declared modal root without a modal capture region is invalid.
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("widgets.normal", 0, 4, 10, 3));
-    state.push_modal_root("modal.missing");
-    match state.commit_successful_draw() {
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("widgets.normal", 0, 4, 10, 3));
+    candidate.push_modal_root("modal.missing");
+    match state.commit(candidate) {
         CommitOutcome::Rejected(diagnostics) => assert!(
             diagnostics
                 .iter()
@@ -307,14 +307,14 @@ fn candidate_rejects_invalid_z_order_and_missing_modal_roots() {
     }
 
     // A valid modal layer with the top trap declared commits.
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("widgets.normal", 0, 4, 10, 3));
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("widgets.normal", 0, 4, 10, 3));
     let modal = HitRegion::new("modal.root", PointerRect::new(10, 8, 40, 8), 40)
         .with_capture(HitCapturePolicy::ModalCapture);
-    state.push_region(modal);
-    state.push_modal_root("modal.root");
-    state.set_top_trap("modal.root");
-    match state.commit_successful_draw() {
+    candidate.push_region(modal);
+    candidate.push_modal_root("modal.root");
+    candidate.set_top_trap("modal.root");
+    match state.commit(candidate) {
         CommitOutcome::Committed { .. } => {}
         CommitOutcome::Rejected(diagnostics) => {
             panic!("valid modal candidate was rejected: {diagnostics:?}")
@@ -330,16 +330,16 @@ fn candidate_rejects_invalid_z_order_and_missing_modal_roots() {
 #[test]
 fn candidate_rejects_unbounded_diagnostics() {
     let mut state = RetainedSurfaceState::new();
-    state.begin_candidate(VIEWPORT);
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
     for index in 0..=MAX_SURFACE_DIAGNOSTICS {
-        state.push_diagnostic(SurfaceDiagnostic {
+        candidate.push_diagnostic(SurfaceDiagnostic {
             code: SurfaceDiagnosticCode::RegionBoundsOutsideViewport,
             target: None,
             message: format!("diagnostic {index}"),
         });
     }
 
-    match state.commit_successful_draw() {
+    match state.commit(candidate) {
         CommitOutcome::Rejected(diagnostics) => assert!(
             diagnostics
                 .iter()
@@ -352,10 +352,10 @@ fn candidate_rejects_unbounded_diagnostics() {
 #[test]
 fn capture_binds_target_to_generation_and_cancels_on_removal() {
     let mut state = RetainedSurfaceState::new();
-    state.begin_candidate(VIEWPORT);
-    state.push_widget_region("widgets.draggable", widget_rect(2, 4, 40, 3));
-    state.push_widget_region("widgets.bystander", widget_rect(2, 10, 40, 3));
-    state.commit_successful_draw();
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_widget_region("widgets.draggable", widget_rect(2, 4, 40, 3));
+    candidate.push_widget_region("widgets.bystander", widget_rect(2, 10, 40, 3));
+    state.commit(candidate);
 
     let down = match state.route_activation(5, 5) {
         SurfaceRouteOutcome::Routed(proposal) => proposal,
@@ -372,9 +372,9 @@ fn capture_binds_target_to_generation_and_cancels_on_removal() {
     );
 
     // A later committed surface removes the drag target.
-    state.begin_candidate(VIEWPORT);
-    state.push_widget_region("widgets.bystander", widget_rect(2, 10, 40, 3));
-    match state.commit_successful_draw() {
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_widget_region("widgets.bystander", widget_rect(2, 10, 40, 3));
+    match state.commit(candidate) {
         CommitOutcome::Committed {
             capture_cancelled, ..
         } => assert!(
@@ -406,10 +406,10 @@ fn capture_binds_target_to_generation_and_cancels_on_removal() {
 #[test]
 fn captured_release_routes_to_captured_target_and_releases() {
     let mut state = RetainedSurfaceState::new();
-    state.begin_candidate(VIEWPORT);
-    state.push_widget_region("widgets.draggable", widget_rect(2, 4, 40, 3));
-    state.push_widget_region("widgets.bystander", widget_rect(2, 10, 40, 3));
-    state.commit_successful_draw();
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_widget_region("widgets.draggable", widget_rect(2, 4, 40, 3));
+    candidate.push_widget_region("widgets.bystander", widget_rect(2, 10, 40, 3));
+    state.commit(candidate);
 
     state.route_activation(5, 5);
 
@@ -426,10 +426,10 @@ fn captured_release_routes_to_captured_target_and_releases() {
 #[test]
 fn hidden_and_disabled_targets_route_to_diagnostics() {
     let mut state = RetainedSurfaceState::new();
-    state.begin_candidate(VIEWPORT);
-    state.push_region(region("widgets.hidden", 2, 4, 40, 3).with_visible(false));
-    state.push_region(region("widgets.disabled", 2, 10, 40, 3).with_enabled(false));
-    state.commit_successful_draw();
+    let mut candidate = SurfaceCandidate::new(VIEWPORT);
+    candidate.push_region(region("widgets.hidden", 2, 4, 40, 3).with_visible(false));
+    candidate.push_region(region("widgets.disabled", 2, 10, 40, 3).with_enabled(false));
+    state.commit(candidate);
 
     assert!(matches!(
         state.route_activation(5, 5),

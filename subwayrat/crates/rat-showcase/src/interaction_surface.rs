@@ -227,6 +227,25 @@ impl SurfaceCandidate {
     pub(crate) fn push_diagnostic(&mut self, diagnostic: SurfaceDiagnostic) {
         self.diagnostics.push(diagnostic);
     }
+
+    /// Records one widget region plus its focus order entry.
+    pub(crate) fn push_widget_region(&mut self, target: &str, bounds: Rect) {
+        self.push_region(HitRegion::new(
+            PointerTargetId::new(target),
+            pointer_rect(bounds),
+            WIDGET_Z_ORDER,
+        ));
+        self.push_focus_target(PointerTargetId::new(target));
+    }
+
+    /// Records the tab bar region above widget regions.
+    pub(crate) fn push_tab_bar_region(&mut self, bounds: Rect) {
+        self.push_region(HitRegion::new(
+            PointerTargetId::new(super::TAB_BAR_TARGET_ID),
+            pointer_rect(bounds),
+            TAB_BAR_Z_ORDER,
+        ));
+    }
 }
 
 /// A generation-bound routed pointer proposal.
@@ -298,7 +317,6 @@ pub(crate) enum SurfaceRouteOutcome {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RetainedSurfaceState {
     committed: Option<InteractionSurface>,
-    candidate: Option<SurfaceCandidate>,
     next_generation: SurfaceGeneration,
     capture: Option<CapturedPointer>,
     capture_cancelled: bool,
@@ -309,17 +327,10 @@ impl RetainedSurfaceState {
     pub(crate) fn new() -> Self {
         Self {
             committed: None,
-            candidate: None,
             next_generation: SurfaceGeneration::INITIAL,
             capture: None,
             capture_cancelled: false,
         }
-    }
-
-    /// Begins a candidate for the current viewport. The previous committed
-    /// surface stays routable until a successful draw commits.
-    pub(crate) fn begin_candidate(&mut self, viewport: ViewportFacts) {
-        self.candidate = Some(SurfaceCandidate::new(viewport));
     }
 
     /// Bounds of one region in the last committed surface.
@@ -340,73 +351,9 @@ impl RetainedSurfaceState {
         ))
     }
 
-    /// Records one hit region into the open candidate.
-    pub(crate) fn push_region(&mut self, region: HitRegion) {
-        if let Some(candidate) = self.candidate.as_mut() {
-            candidate.push_region(region);
-        }
-    }
-
-    /// Records one widget region plus its focus order entry.
-    pub(crate) fn push_widget_region(&mut self, target: &str, bounds: Rect) {
-        let Some(candidate) = self.candidate.as_mut() else {
-            return;
-        };
-        candidate.push_region(HitRegion::new(
-            PointerTargetId::new(target),
-            pointer_rect(bounds),
-            WIDGET_Z_ORDER,
-        ));
-        candidate.push_focus_target(PointerTargetId::new(target));
-    }
-
-    /// Records the tab bar region above widget regions.
-    pub(crate) fn push_tab_bar_region(&mut self, bounds: Rect) {
-        self.push_region(HitRegion::new(
-            PointerTargetId::new(super::TAB_BAR_TARGET_ID),
-            pointer_rect(bounds),
-            TAB_BAR_Z_ORDER,
-        ));
-    }
-
-    /// Records the currently focused widget index into the open candidate.
-    pub(crate) fn set_focus_index(&mut self, index: usize) {
-        if let Some(candidate) = self.candidate.as_mut() {
-            candidate.set_focus_index(index);
-        }
-    }
-
-    /// Declares the top modal trap.
-    pub(crate) fn set_top_trap(&mut self, target: impl Into<PointerTargetId>) {
-        if let Some(candidate) = self.candidate.as_mut() {
-            candidate.set_top_trap(target);
-        }
-    }
-
-    /// Declares one open modal root in the open candidate.
-    pub(crate) fn push_modal_root(&mut self, target: impl Into<PointerTargetId>) {
-        if let Some(candidate) = self.candidate.as_mut() {
-            candidate.push_modal_root(target);
-        }
-    }
-
-    /// Records one candidate diagnostic.
-    pub(crate) fn push_diagnostic(&mut self, diagnostic: SurfaceDiagnostic) {
-        if let Some(candidate) = self.candidate.as_mut() {
-            candidate.push_diagnostic(diagnostic);
-        }
-    }
-
-    /// Commits the candidate after a successful draw. An invalid candidate
+    /// Commits the candidate a successful draw returned. An invalid candidate
     /// is rejected and the previous surface remains committed and routable.
-    pub(crate) fn commit_successful_draw(&mut self) -> CommitOutcome {
-        let Some(candidate) = self.candidate.take() else {
-            return CommitOutcome::Rejected(vec![SurfaceDiagnostic {
-                code: SurfaceDiagnosticCode::RegionOverflow,
-                target: None,
-                message: "commit ran without an open candidate".to_string(),
-            }]);
-        };
+    pub(crate) fn commit(&mut self, candidate: SurfaceCandidate) -> CommitOutcome {
         match validate_candidate(candidate, self.next_generation) {
             Ok(surface) => {
                 let generation = surface.generation();
@@ -430,12 +377,6 @@ impl RetainedSurfaceState {
             }
             Err(diagnostics) => CommitOutcome::Rejected(diagnostics),
         }
-    }
-
-    /// Discards the candidate after a failed draw. The previous surface
-    /// stays committed and routable.
-    pub(crate) fn discard_failed_draw(&mut self) {
-        self.candidate = None;
     }
 
     /// Returns the committed surface, if any draw has succeeded.

@@ -139,14 +139,14 @@ impl<'a> Spreadsheet<'a> {
     }
 }
 
-impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
-    type State = super::model::SpreadsheetState;
-
-    fn render(
-        self,
+impl<'a> Spreadsheet<'a> {
+    /// Paints from shared references. The compatibility `StatefulWidget` impl
+    /// delegates here; rendering writes nothing.
+    pub fn render_ref(
+        &self,
         area: ratatui::layout::Rect,
         buf: &mut ratatui::buffer::Buffer,
-        state: &mut Self::State,
+        state: &super::model::SpreadsheetState,
     ) {
         let layout = self.layout(area, state);
         if let Some(block) = &self.block {
@@ -185,6 +185,19 @@ impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
         self.render_column_headers(grid_area, buf, state, row_number_width);
         self.render_row_numbers(grid_area, buf, state, super::core::HEADER_HEIGHT);
         self.render_cells(cells_area, buf, state);
+    }
+}
+
+impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
+    type State = super::model::SpreadsheetState;
+
+    fn render(
+        self,
+        area: ratatui::layout::Rect,
+        buf: &mut ratatui::buffer::Buffer,
+        state: &mut Self::State,
+    ) {
+        self.render_ref(area, buf, state);
     }
 }
 
