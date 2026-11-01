@@ -115,10 +115,9 @@ fn workspace_actions() -> ratcore::terminal_ide_kit::WorkspaceShellActionSurface
             "Split background pane",
             ratcore::terminal_ide_kit::WorkspaceFocusPolicy::Preserve,
         )
-        .with_shortcut(ratcore::action_registry::ActionShortcut::global(
-            SHORTCUT_KEY,
-            vec![SHORTCUT_MODIFIER.to_string()],
-        )),
+        .with_shortcut(ratcore::action_registry::ActionShortcut::global(SHORTCUT_KEY, vec![
+            SHORTCUT_MODIFIER.to_string(),
+        ])),
         ratcore::terminal_ide_kit::WorkspaceShellActionDescriptor::new(
             ACTION_CLOSE,
             "Close locked pane",

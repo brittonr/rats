@@ -51,6 +51,16 @@ New lifecycle code must use `AnimationClip`, `AnimationPlayer`, and `reduce_anim
 
 Renderer adapters still own clocks, frame requests, visual effects, cleanup, and final scheduling. The mounted-tabs adapters and migration rules are in `docs/animation-runtime-adapters.md`.
 
+## Preference sources
+
+No renderer reads motion preference inside `view` or `render`. Each shell observes the platform fact and sends it into its update:
+
+- Meteorite attaches a `prefers-reduced-motion` media-query listener and dispatches `AppMessage::ReducedMotion(bool)`; the showcase exposes the value as `data-met-runtime-reduced-motion`.
+- The Ratatui showcase reads `RATS_REDUCED_MOTION` at startup (terminal hosts expose no standard preference API) and accepts `Message::MotionPreference`; reduced motion drops the frame-timer subscription.
+- Iced probes `RATS_REDUCED_MOTION` and the GNOME `enable-animations` setting through a startup task and maps the result to `AnimationReducedMotionPolicy::Snap` or `FullMotion`.
+
+The shells map the observation to an existing policy; they do not add a second animation model.
+
 Finite sequence, parallel, and stagger plans build on this player contract. See `docs/animation-composition.md`.
 
 ## Evidence

@@ -153,6 +153,7 @@ pub(crate) enum Message {
         id: WorkId,
         sequence: u64,
     },
+    MotionPreference(ratcore::animation_parity::AnimationMotionPreference),
     EffectOutcome(WorkOutcome),
     UnsupportedInput(InputDiagnostic),
     IgnoredInput,
@@ -259,6 +260,10 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
         Message::SubscriptionItem { id, sequence } => {
             let _ordered_sequence = sequence;
             Transition::diagnostic(DiagnosticCode::SubscriptionDelivered, Some(id))
+        }
+        Message::MotionPreference(preference) => {
+            app.motion = preference;
+            Transition::accepted(Invalidation::redraw())
         }
         Message::EffectOutcome(outcome) => transition_for_outcome(outcome),
         Message::UnsupportedInput(_diagnostic) => {

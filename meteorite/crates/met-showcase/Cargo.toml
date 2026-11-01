@@ -39,6 +39,8 @@ web-sys = { version = "=0.3.98", features = [
     "EventTarget",
     "HtmlAnchorElement",
     "HtmlCanvasElement",
+    "MediaQueryList",
+    "MediaQueryListEvent",
     "Navigator",
     "Url",
     "WebGlProgram",

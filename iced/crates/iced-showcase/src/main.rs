@@ -23,6 +23,7 @@ use iced_widgets::dialog::IcedDialogEvent;
 use iced_widgets::input::{
     IcedGeometryContext, IcedInputAdapter, IcedNormalizedInput, IcedWindowInput,
 };
+use ratcore::animation_parity::AnimationReducedMotionPolicy;
 
 const DEFAULT_WIDTH: f32 = 900.0;
 const DEFAULT_HEIGHT: f32 = 650.0;
@@ -34,6 +35,7 @@ enum Message {
     Deadline,
     RunPositiveFixture,
     Dialog(IcedDialogEvent),
+    MotionPreference(bool),
     NoOp,
 }
 
@@ -46,6 +48,7 @@ struct ShowcaseState {
     workspace_fixture: Vec<iced_showcase::replay::IcedReplayArtifact>,
     shell: IcedShellState,
     input: IcedInputAdapter,
+    motion: AnimationReducedMotionPolicy,
     smoke_receipt: Option<PathBuf>,
     run: SmokeRun,
 }
@@ -71,6 +74,7 @@ impl ShowcaseState {
                 f64::from(DEFAULT_HEIGHT),
                 1.0,
             )),
+            motion: AnimationReducedMotionPolicy::FullMotion,
             smoke_receipt,
             run: SmokeRun::new(backend),
         })
@@ -189,15 +193,51 @@ fn run_application(smoke: Option<(PathBuf, &'static str)>) -> Result<(), String>
 /// one-CPU pool, so a dedicated thread sleeps and then drops the sender, which completes the
 /// receiver the task awaits.
 fn startup_task(state: &ShowcaseState) -> Task<Message> {
-    if !state.is_smoke() {
-        return Task::none();
+    let mut tasks = vec![Task::perform(
+        observe_reduced_motion(),
+        Message::MotionPreference,
+    )];
+    if state.is_smoke() {
+        let (expire, expired) = iced::futures::channel::oneshot::channel::<()>();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(SMOKE_DEADLINE_SECONDS));
+            drop(expire);
+        });
+        tasks.push(Task::perform(expired, |_| Message::Deadline));
     }
-    let (expire, expired) = iced::futures::channel::oneshot::channel::<()>();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(SMOKE_DEADLINE_SECONDS));
-        drop(expire);
-    });
-    Task::perform(expired, |_| Message::Deadline)
+    Task::batch(tasks)
+}
+
+/// Observes the platform motion preference without reading it from a view.
+async fn observe_reduced_motion() -> bool {
+    let env = std::env::var("RATS_REDUCED_MOTION").unwrap_or_default();
+    if matches!(
+        env.to_ascii_lowercase().as_str(),
+        "1" | "true" | "reduce" | "reduced"
+    ) {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(output) = std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+            .output()
+        {
+            let value = String::from_utf8_lossy(&output.stdout);
+            if value.trim() == "false" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn policy_for_reduced_motion(reduced: bool) -> AnimationReducedMotionPolicy {
+    if reduced {
+        AnimationReducedMotionPolicy::Snap
+    } else {
+        AnimationReducedMotionPolicy::FullMotion
+    }
 }
 
 fn subscription(_state: &ShowcaseState) -> Subscription<Message> {
@@ -235,6 +275,10 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
             let outcome = state.dialog_fixture.apply(event);
             state.dialog_outcome = outcome.label();
             state.shell.record_diagnostics(&outcome.diagnostics);
+            Task::none()
+        }
+        Message::MotionPreference(reduced) => {
+            state.motion = policy_for_reduced_motion(reduced);
             Task::none()
         }
         Message::Native(native) => match state.input.normalize_event(native) {
@@ -331,6 +375,7 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
             iced_showcase::ICED_VERSION,
             iced_showcase::iced_backend()
         )),
+        text(format!("motion-policy={:?}", state.motion)),
         views::theme_tokens(&state.theme_fixture),
         views::chrome_shell(&state.chrome_fixture, &Message::NoOp),
         views::dialog_basic(&state.dialog_fixture, selected_theme, Message::Dialog),
@@ -350,4 +395,21 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reduced_motion_observation_selects_the_snap_policy() {
+        assert_eq!(
+            policy_for_reduced_motion(true),
+            AnimationReducedMotionPolicy::Snap
+        );
+        assert_eq!(
+            policy_for_reduced_motion(false),
+            AnimationReducedMotionPolicy::FullMotion
+        );
+    }
 }

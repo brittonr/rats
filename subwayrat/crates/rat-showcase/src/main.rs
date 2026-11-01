@@ -97,6 +97,23 @@ const LOADER_PRESETS: &[SpinnerPreset] = &[
 
 const CUSTOM_LOADER_FRAMES: &[&str] = &["[   ]", "[=  ]", "[== ]", "[===]", "[ ==]", "[  =]"];
 
+/// Reads the terminal shell's reduced-motion observation.
+///
+/// Terminal hosts expose no standard reduced-motion API, so the launching
+/// shell supplies the fact through `RATS_REDUCED_MOTION`. The value enters the
+/// model at startup and is never read inside a draw.
+fn observed_motion_preference() -> ratcore::animation_parity::AnimationMotionPreference {
+    let value = std::env::var("RATS_REDUCED_MOTION").unwrap_or_default();
+    if matches!(
+        value.to_ascii_lowercase().as_str(),
+        "1" | "true" | "reduce" | "reduced"
+    ) {
+        ratcore::animation_parity::AnimationMotionPreference::ReducedMotion
+    } else {
+        ratcore::animation_parity::AnimationMotionPreference::FullMotion
+    }
+}
+
 const SHOWCASE_EXPORT_WIDTH: u16 = 120;
 const SHOWCASE_EXPORT_HEIGHT: u16 = 36;
 const PARITY_TAB_TITLE: &str = "Fixture Parity";
@@ -824,6 +841,9 @@ struct App {
 
     // Extras tab
     extras: extras::ExtrasState,
+
+    /// Observable platform motion preference supplied by the shell.
+    motion: ratcore::animation_parity::AnimationMotionPreference,
 }
 
 impl App {
@@ -1232,6 +1252,7 @@ impl App {
             terminal_ide_state: TerminalIdeShowcaseState::default(),
             last_key: String::new(),
             extras: extras::ExtrasState::new(),
+            motion: observed_motion_preference(),
         }
     }
 
@@ -1300,6 +1321,7 @@ impl App {
 
     fn has_active_animation(&self) -> bool {
         self.running
+            && self.motion == ratcore::animation_parity::AnimationMotionPreference::FullMotion
             && matches!(
                 tab_shell::key_route_for_index(self.tab_bar.active_index()),
                 tab_shell::TabKeyRoute::Widgets

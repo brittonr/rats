@@ -13,6 +13,7 @@ pub(crate) struct AppModel {
     pub(crate) text_input: String,
     pub(crate) name: String,
     pub(crate) email: String,
+    pub(crate) reduced_motion: bool,
 }
 
 impl Default for AppModel {
@@ -28,6 +29,7 @@ impl Default for AppModel {
             text_input: "Hello".to_string(),
             name: String::new(),
             email: "bad-email".to_string(),
+            reduced_motion: false,
         }
     }
 }
@@ -45,6 +47,7 @@ pub(crate) enum AppMessage {
     TextInputChanged(String),
     NameChanged(String),
     EmailChanged(String),
+    ReducedMotion(bool),
 }
 
 impl AppModel {
@@ -69,6 +72,7 @@ impl AppModel {
             AppMessage::TextInputChanged(value) => self.text_input = value,
             AppMessage::NameChanged(value) => self.name = value,
             AppMessage::EmailChanged(value) => self.email = value,
+            AppMessage::ReducedMotion(reduced) => self.reduced_motion = reduced,
         }
     }
 }
@@ -91,6 +95,7 @@ mod tests {
         assert_eq!(model.text_input, "Hello");
         assert_eq!(model.name, "");
         assert_eq!(model.email, "bad-email");
+        assert!(!model.reduced_motion);
     }
 
     #[test]
@@ -114,11 +119,13 @@ mod tests {
         model.apply(AppMessage::TextInputChanged("typed".to_string()));
         model.apply(AppMessage::NameChanged("Ada".to_string()));
         model.apply(AppMessage::EmailChanged("ada@example.org".to_string()));
+        model.apply(AppMessage::ReducedMotion(true));
         assert_eq!(model.button_clicks, 1);
         assert_eq!(model.chrome_intent, "toolbar.open");
         assert_eq!(model.text_input, "typed");
         assert_eq!(model.name, "Ada");
         assert_eq!(model.email, "ada@example.org");
+        assert!(model.reduced_motion);
         assert_eq!(model.runtime_pointer, 2, "another section changed");
         assert_eq!(model.runtime_tab, "details", "another section changed");
     }

@@ -573,3 +573,25 @@ fn consumer_test_kit_reports_rejected_showcase_flow_without_mutation() {
         )
         .expect("state preserved");
 }
+
+#[test]
+fn a_reduced_motion_fact_stops_the_animation_subscription() {
+    let mut app = crate::App::new();
+    app.motion = ratcore::animation_parity::AnimationMotionPreference::FullMotion;
+    assert!(app.has_active_animation());
+
+    let transition = update(
+        &mut app,
+        Message::MotionPreference(
+            ratcore::animation_parity::AnimationMotionPreference::ReducedMotion,
+        ),
+    );
+
+    assert_eq!(transition.kind, TransitionKind::Accepted);
+    assert!(transition.invalidation.should_redraw);
+    assert!(!app.has_active_animation());
+    assert!(
+        subscriptions(&app).is_empty(),
+        "reduced motion must drop the frame timer"
+    );
+}

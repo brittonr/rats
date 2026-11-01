@@ -151,6 +151,7 @@ fn Showcase() -> Element {
     let mut theme_sig = use_theme_signal();
     let model = use_signal(state::AppModel::default);
     use_context_provider(|| model);
+    use_prefers_reduced_motion(model);
     let is_dark = theme_sig.read().name == "dark";
 
     rsx! {
@@ -379,13 +380,10 @@ fn parameter_demo_columns() -> Vec<String> {
 }
 
 fn threshold_parameter_definition() -> ParameterDefinition {
-    ParameterDefinition::new(
-        PARAMETER_THRESHOLD_NAME,
-        ParameterKind::Integer {
-            min: Some(PARAMETER_THRESHOLD_MINIMUM),
-            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
-        },
-    )
+    ParameterDefinition::new(PARAMETER_THRESHOLD_NAME, ParameterKind::Integer {
+        min: Some(PARAMETER_THRESHOLD_MINIMUM),
+        max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+    })
     .required()
     .description(PARAMETER_DESCRIPTION)
     .default_value(PARAMETER_DEFAULT_VALUE)
@@ -395,12 +393,9 @@ fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
     vec![
         threshold_parameter_definition(),
         ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
-        ParameterDefinition::new(
-            PARAMETER_MODE_NAME,
-            ParameterKind::Choice {
-                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
-            },
-        ),
+        ParameterDefinition::new(PARAMETER_MODE_NAME, ParameterKind::Choice {
+            options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+        }),
     ]
 }
 
@@ -416,6 +411,34 @@ fn theme_mode_for_showcase_theme_name(theme_name: &str) -> ThemeMode {
     ThemeMode::from_meteorite_theme_name(theme_name)
 }
 
+/// Observes the browser's reduced-motion preference and sends it into the model.
+///
+/// The media query is a platform fact; it enters through the same dispatch as
+/// every other message. Non-browser builds have no platform preference to read.
+#[cfg(target_arch = "wasm32")]
+fn use_prefers_reduced_motion(model: Signal<state::AppModel>) {
+    use wasm_bindgen::JsCast;
+
+    use_effect(move || {
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let Ok(Some(query)) = window.match_media("(prefers-reduced-motion: reduce)") else {
+            return;
+        };
+        dispatch(model, state::AppMessage::ReducedMotion(query.matches()));
+        let listener_query = query.clone();
+        let listener = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+            dispatch(model, state::AppMessage::ReducedMotion(listener_query.matches()));
+        });
+        let _ = query.add_event_listener_with_callback("change", listener.as_ref().unchecked_ref());
+        listener.forget();
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn use_prefers_reduced_motion(_model: Signal<state::AppModel>) {}
+
 // ── Production-linked browser runtime evidence surface ─────────────
 
 #[component]
@@ -426,6 +449,7 @@ fn RuntimeEvidencePanel() -> Element {
     let selected_tab = model.read().runtime_tab.clone();
     let dialog_open = model.read().runtime_dialog_open;
     let rejected_count = model.read().runtime_rejected;
+    let reduced_motion = model.read().reduced_motion;
 
     rsx! {
         Card {
@@ -436,6 +460,7 @@ fn RuntimeEvidencePanel() -> Element {
                 "data-met-runtime-tab": "{selected_tab}",
                 "data-met-runtime-dialog": if dialog_open { "open" } else { "closed" },
                 "data-met-runtime-rejected": "{rejected_count}",
+                "data-met-runtime-reduced-motion": if reduced_motion { "true" } else { "false" },
                 tabindex: 0,
                 onkeydown: move |event: KeyboardEvent| {
                     if event.key() == Key::Enter {
