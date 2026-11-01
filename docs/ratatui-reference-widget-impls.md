@@ -14,12 +14,12 @@ This document records evidence for `r[ratatui_integration.reference_widget_impls
 | Widget | Reference impl | Compatibility shell | Positive evidence | Negative evidence |
 | --- | --- | --- | --- | --- |
 | `rat_widgets::Loader` | `StatefulWidget for &Loader<'_>` with `SpinnerState` supplied externally. | Existing `Loader::render` and `Loader::render_themed` still render through `Frame`. | `reference_stateful_widget_renders_repeatedly` renders the same loader reference into two buffers without reconstruction or state loss. | `reference_stateful_widget_noops_on_zero_area` renders into a zero-area buffer without panicking or writing stale content. |
+| `rat_widgets::ScrollableList` | `Widget for ListView<'_>` borrowing `&ScrollableListModel` and resolving the anchor offset per draw. | `ScrollableList::render` and `render_themed` build a `ListView` and never write the model. | `repeated_renders_at_varying_heights_never_change_the_model` renders one model into 4-, 12- and 4-row buffers with the model unchanged and the selected row painted each time. | `list_view_noops_on_zero_area` renders a zero-area view without touching the buffer. |
 
 ## Deferred candidates
 
 | Candidate | Decision | Reason |
 | --- | --- | --- |
-| `ScrollableList` | compatibility shell first | Current render method mutates internal scroll state, so reference rendering needs a state split before adoption. |
 | overlay/dialog composition widgets | compatibility shell first | Some widgets depend on overlay focus or backend-owned composition; reference impls should follow a pure projection split. |
 | app-shell showcase tabs | not reusable widgets | The showcase owns terminal lifecycle and should call reference impls rather than become one. |
 

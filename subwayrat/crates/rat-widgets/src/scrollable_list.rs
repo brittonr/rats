@@ -8,11 +8,15 @@
 //! than disappearing; navigation still advances by whole item.
 
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Text;
-use ratatui::widgets::{Block, HighlightSpacing, List, ListItem, ListState};
+use ratatui::widgets::{
+    Block, HighlightSpacing, List, ListItem, ListState, StatefulWidget, Widget,
+};
 
+use crate::scroll::ScrollAnchor;
 use crate::theme::WidgetTheme;
 
 /// Pure data model for a scrollable list — no ratatui dependency.
@@ -20,8 +24,10 @@ use crate::theme::WidgetTheme;
 pub struct ScrollableListModel {
     pub items: Vec<String>,
     pub selected: usize,
-    /// Ratatui's resolved item offset after the last render.
+    /// Offset a caller sets for [`ScrollAnchor::Offset`]'s starting point.
     pub scroll_offset: usize,
+    /// What the viewport follows; drawing resolves it without changing state.
+    pub scroll_anchor: ScrollAnchor,
 }
 
 impl ScrollableListModel {
@@ -30,6 +36,7 @@ impl ScrollableListModel {
             items,
             selected: 0,
             scroll_offset: 0,
+            scroll_anchor: ScrollAnchor::Selection,
         }
     }
 
@@ -235,61 +242,19 @@ impl ScrollableList {
 
     // -- rendering --
 
-    /// Render the list within `area`.
+    /// Render the list within `area` through [`ListView`].
     ///
-    /// If `block` is `Some`, the block is drawn around the list and the
-    /// visible height is reduced by the border rows. The selected item is
-    /// kept visible by adjusting the offset before rendering and retaining
-    /// Ratatui's final offset afterward. Items taller than the visible height
-    /// show only their first fitting lines without changing the model text.
+    /// Compatibility shell: [`ListView`] resolves the offset for the draw and
+    /// leaves the model as it found it.
     pub fn render(&mut self, frame: &mut Frame, area: Rect, block: Option<Block>) {
-        let inner = match &block {
-            Some(b) => b.inner(area),
-            None => area,
-        };
-        let visible_height = inner.height as usize;
-
-        // Adjust scroll offset so the selected item stays visible.
-        if visible_height > 0 {
-            if self.model.selected < self.model.scroll_offset {
-                self.model.scroll_offset = self.model.selected;
-            } else if self.model.selected >= self.model.scroll_offset + visible_height {
-                self.model.scroll_offset = self.model.selected - visible_height + 1;
-            }
-        }
-
-        let list_items: Vec<ListItem> = self
-            .model
-            .items
-            .iter()
-            .map(|item| {
-                let text: Text<'_> = if item.is_empty() {
-                    Text::raw("")
-                } else {
-                    item.lines().take(visible_height).collect()
-                };
-                ListItem::new(text).style(self.normal_style)
-            })
-            .collect();
-
-        // Ratatui paints a highlight symbol wider than the area past its right edge.
-        let highlight_symbol =
-            rat_chrome::terminal_text::truncate_to_width(&self.highlight_symbol, inner.width);
-        let mut widget = List::new(list_items)
-            .highlight_symbol(highlight_symbol.as_str())
+        let mut view = ListView::new(&self.model)
+            .highlight_symbol(&self.highlight_symbol)
             .highlight_style(self.highlight_style)
-            .highlight_spacing(HighlightSpacing::Always);
-
-        if let Some(b) = block {
-            widget = widget.block(b);
+            .normal_style(self.normal_style);
+        if let Some(block) = block {
+            view = view.block(block);
         }
-
-        let mut state = ListState::default()
-            .with_selected(Some(self.model.selected))
-            .with_offset(self.model.scroll_offset);
-
-        frame.render_stateful_widget(widget, area, &mut state);
-        self.model.scroll_offset = state.offset();
+        frame.render_widget(view, area);
     }
 
     /// Build a `ScrollableList` styled from a [`WidgetTheme`].
@@ -317,6 +282,109 @@ impl ScrollableList {
         self.normal_style = Style::default().fg(theme.text_muted);
         self.border_color = theme.border_focused;
         self.render(frame, area, block);
+    }
+}
+
+/// Reference renderer for one [`ScrollableListModel`].
+///
+/// Resolves the viewport offset for the area it is given and borrows the model
+/// immutably, so rendering the same model into any number of buffers leaves it
+/// unchanged. Block borders reduce the visible height; items taller than the
+/// visible height show their first fitting lines without changing model text.
+pub struct ListView<'a> {
+    model: &'a ScrollableListModel,
+    highlight_symbol: String,
+    highlight_style: Style,
+    normal_style: Style,
+    block: Option<Block<'a>>,
+}
+
+impl<'a> ListView<'a> {
+    /// Creates a view over `model` with the list's default styling.
+    pub fn new(model: &'a ScrollableListModel) -> Self {
+        Self {
+            model,
+            highlight_symbol: "> ".to_string(),
+            highlight_style: Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+            normal_style: Style::default().fg(Color::DarkGray),
+            block: None,
+        }
+    }
+
+    pub fn highlight_symbol(mut self, symbol: &str) -> Self {
+        self.highlight_symbol = symbol.to_string();
+        self
+    }
+
+    pub fn highlight_style(mut self, style: Style) -> Self {
+        self.highlight_style = style;
+        self
+    }
+
+    pub fn normal_style(mut self, style: Style) -> Self {
+        self.normal_style = style;
+        self
+    }
+
+    pub fn block(mut self, block: Block<'a>) -> Self {
+        self.block = Some(block);
+        self
+    }
+
+    /// First item row this view starts from inside `inner`.
+    fn offset_for(&self, inner: Rect) -> usize {
+        self.model.scroll_anchor.resolve(
+            self.model.selected,
+            self.model.scroll_offset,
+            self.model.items.len(),
+            usize::from(inner.height),
+        )
+    }
+}
+
+impl Widget for ListView<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let inner = match &self.block {
+            Some(block) => block.inner(area),
+            None => area,
+        };
+        let visible_height = inner.height as usize;
+        let offset = self.offset_for(inner);
+
+        let list_items: Vec<ListItem> = self
+            .model
+            .items
+            .iter()
+            .map(|item| {
+                let text: Text<'_> = if item.is_empty() {
+                    Text::raw("")
+                } else {
+                    item.lines().take(visible_height).collect()
+                };
+                ListItem::new(text).style(self.normal_style)
+            })
+            .collect();
+
+        // Ratatui paints a highlight symbol wider than the area past its right edge.
+        let highlight_symbol =
+            rat_chrome::terminal_text::truncate_to_width(&self.highlight_symbol, inner.width);
+        let mut widget = List::new(list_items)
+            .highlight_symbol(highlight_symbol.as_str())
+            .highlight_style(self.highlight_style)
+            .highlight_spacing(HighlightSpacing::Always);
+
+        if let Some(block) = self.block {
+            widget = widget.block(block);
+        }
+
+        // The state is local to this draw: Ratatui resolves item heights from
+        // the seed offset and its result is never written back.
+        let mut state = ListState::default()
+            .with_selected(Some(self.model.selected))
+            .with_offset(offset);
+        StatefulWidget::render(widget, area, buf, &mut state);
     }
 }
 
@@ -456,7 +524,57 @@ mod tests {
     }
 
     #[test]
-    fn multiline_item_scroll_offset_matches_painted_selected_row() {
+    fn repeated_renders_at_varying_heights_never_change_the_model() {
+        let mut list = ScrollableList::new((1..=30).map(|i| format!("Item {i}")).collect());
+        list.move_to(20);
+        let before = (
+            list.model.selected,
+            list.model.scroll_offset,
+            list.model.scroll_anchor,
+        );
+
+        for height in [4u16, 12, 4] {
+            let mut terminal = Terminal::new(TestBackend::new(20, height)).unwrap();
+            terminal
+                .draw(|frame| list.render(frame, frame.area(), None))
+                .unwrap();
+
+            assert_eq!(
+                (
+                    list.model.selected,
+                    list.model.scroll_offset,
+                    list.model.scroll_anchor,
+                ),
+                before,
+                "a {height}-row render must not change the model"
+            );
+            let buffer = terminal.backend().buffer();
+            let highlighted: Vec<u16> = (0..height)
+                .filter(|&y| (0..20).any(|x| buffer[(x, y)].modifier.contains(Modifier::BOLD)))
+                .collect();
+            assert_eq!(
+                highlighted.len(),
+                1,
+                "a {height}-row render paints the selected row once"
+            );
+        }
+    }
+
+    #[test]
+    fn list_view_noops_on_zero_area() {
+        let list = ScrollableList::new(items_5());
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 2));
+
+        ListView::new(&list.model).render(Rect::new(0, 0, 0, 0), &mut buffer);
+
+        assert!(
+            buffer.content().iter().all(|cell| cell.symbol() == " "),
+            "a zero-area view wrote into the buffer"
+        );
+    }
+
+    #[test]
+    fn multiline_items_keep_the_selected_row_painted_without_moving_the_model() {
         let mut list = ScrollableList::new(vec![
             "Line 0\nLine 1".into(),
             "Chosen".into(),
@@ -471,14 +589,20 @@ mod tests {
         let buffer = terminal.backend().buffer();
         assert_eq!(buffer[(2, 0)].symbol(), "C");
         assert!(buffer[(2, 0)].modifier.contains(Modifier::BOLD));
-        assert_eq!(list.model.scroll_offset, 1);
+        assert_eq!(
+            list.model.scroll_offset, 0,
+            "the draw wrote the offset back"
+        );
 
         list.move_to_top();
         terminal
             .draw(|frame| list.render(frame, frame.area(), None))
             .unwrap();
         assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "L");
-        assert_eq!(list.model.scroll_offset, 0);
+        assert_eq!(
+            list.model.scroll_offset, 0,
+            "the draw wrote the offset back"
+        );
     }
 
     #[test]
@@ -492,7 +616,10 @@ mod tests {
         assert_eq!(buffer[(2, 0)].symbol(), "L");
         assert_eq!(buffer[(2, 1)].symbol(), "L");
         assert!(buffer[(2, 0)].modifier.contains(Modifier::BOLD));
-        assert_eq!(list.model.scroll_offset, 0);
+        assert_eq!(
+            list.model.scroll_offset, 0,
+            "the draw wrote the offset back"
+        );
         assert_eq!(list.selected_item(), Some("Line 0\nLine 1\nLine 2"));
 
         list.move_down();
@@ -500,7 +627,10 @@ mod tests {
             .draw(|frame| list.render(frame, frame.area(), None))
             .unwrap();
         assert_eq!(terminal.backend().buffer()[(2, 0)].symbol(), "N");
-        assert_eq!(list.model.scroll_offset, 1);
+        assert_eq!(
+            list.model.scroll_offset, 0,
+            "the draw wrote the offset back"
+        );
     }
 
     #[test]
