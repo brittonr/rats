@@ -26,6 +26,10 @@ pub struct TreeState {
     pub expanded: BTreeSet<NodeId>,
     /// Cached flat list of visible rows, recomputed on expand/collapse.
     pub visible_rows: Vec<VisibleRow>,
+    /// Pane height in rows the application last reported; zero until it reports
+    /// one. The model keeps the cursor inside this viewport so that rendering
+    /// never has to.
+    viewport_height: usize,
     shared: TreeInteractionState,
 }
 
@@ -40,6 +44,7 @@ impl TreeState {
             scroll_offset: 0,
             expanded: BTreeSet::new(),
             visible_rows: Vec::new(),
+            viewport_height: 0,
             shared,
         };
         state.sync_public();
@@ -62,6 +67,7 @@ impl TreeState {
             TreeMessage::ReplaceCatalog { catalog, expanded },
         );
         self.sync_public();
+        self.ensure_cursor_visible(self.viewport_height);
     }
 
     /// Expand the node under the cursor. No-op if it's a leaf or already expanded.
@@ -134,6 +140,20 @@ impl TreeState {
 
     // ── Scroll ──────────────────────────────────────────────────────────
 
+    /// Pane height in rows the application last reported, or zero when it has
+    /// not reported one.
+    #[must_use]
+    pub fn viewport_height(&self) -> usize {
+        self.viewport_height
+    }
+
+    /// Records the pane height the application will draw into and pulls the
+    /// scroll offset far enough to keep the cursor inside it.
+    pub fn set_viewport_height(&mut self, viewport_height: usize) {
+        self.viewport_height = viewport_height;
+        self.ensure_cursor_visible(viewport_height);
+    }
+
     /// Adjust scroll_offset so the cursor is visible within the viewport.
     pub fn ensure_cursor_visible(&mut self, viewport_height: usize) {
         if viewport_height == 0 {
@@ -156,6 +176,7 @@ impl TreeState {
         data: &dyn TreeData,
         viewport_height: usize,
     ) -> Option<NodeId> {
+        self.set_viewport_height(viewport_height);
         let mut selected = None;
         match action {
             TreeAction::Up => self.move_up(),
@@ -182,7 +203,6 @@ impl TreeState {
                     });
             }
         }
-        self.ensure_cursor_visible(viewport_height);
         selected
     }
 
@@ -205,6 +225,7 @@ impl TreeState {
         self.sync_shared_from_public();
         let transition = reduce_tree(&mut self.shared, message);
         self.sync_public();
+        self.ensure_cursor_visible(self.viewport_height);
         transition
     }
 

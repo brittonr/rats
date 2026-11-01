@@ -1580,7 +1580,8 @@ impl App {
 
     fn handle_tree_key(&mut self, logical_stroke: &ratcore::action_registry::LogicalKeystroke) {
         if let Some(action) = self.rat_tree_keymap.resolve(&(), logical_stroke) {
-            self.rat_tree_state.apply(action, &self.rat_tree_data, 20);
+            self.rat_tree_state
+                .apply(action, &self.rat_tree_data, tree_pane_height(self.viewport));
         }
     }
 
@@ -2512,6 +2513,15 @@ fn sheet_block() -> Block<'static> {
         ))
         .borders(Borders::ALL)
         .border_style(border_style(true))
+}
+
+/// Rows the tree tab spends on chrome: the title, tab bar, and status bar, the
+/// content block's top border, and the tree pane's own two borders.
+const TREE_PANE_CHROME_ROWS: u16 = 6;
+
+/// Rows the tree tab's tree pane gets in a terminal of `viewport` size.
+fn tree_pane_height(viewport: ratcore::viewport::Viewport) -> usize {
+    usize::from(viewport.rows.saturating_sub(TREE_PANE_CHROME_ROWS))
 }
 
 fn draw_tree_tab(frame: &mut Frame, area: Rect, app: &mut App) {
@@ -4866,6 +4876,26 @@ mod tests {
     fn position_of(buffer: &ratatui::buffer::Buffer, needle: &str) -> Option<(u16, u16)> {
         (0..buffer.area.height)
             .find_map(|row| column_of(buffer, row, needle).map(|column| (column, row)))
+    }
+
+    #[test]
+    fn tree_keys_report_the_pane_height_the_tree_tab_draws() {
+        for (width, height) in [(80u16, 24u16), (120, 40), (100, 13)] {
+            let mut app = App::new();
+            app.switch_tab(7);
+            let buffer = draw_committed(&mut app, width, height);
+
+            // The tree pane's block draws its side border on column 0 for every
+            // inner row, so counting those rows measures the drawn pane.
+            let drawn_rows = (0..height)
+                .filter(|&y| buffer[(0, y)].symbol() == "│")
+                .count();
+            assert_eq!(
+                drawn_rows,
+                tree_pane_height(app.viewport),
+                "{width}x{height}: key handling and drawing must report one pane height"
+            );
+        }
     }
 
     #[test]

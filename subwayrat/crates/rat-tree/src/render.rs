@@ -73,9 +73,6 @@ impl StatefulWidget for Tree<'_> {
 
         let viewport_height = inner.height as usize;
 
-        // Ensure scroll is valid
-        state.ensure_cursor_visible(viewport_height);
-
         let s = &self.style;
 
         for row_offset in 0..viewport_height {
@@ -180,6 +177,76 @@ impl TreeState {
             cursor_node_id: row.map(|r| r.node_id),
             cursor_depth: row.map(|r| r.depth),
             cursor_is_leaf: row.map(|r| !r.has_children),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keymap::TreeAction;
+    use crate::model::SimpleTree;
+
+    fn node(value: u32) -> NodeId {
+        NodeId::new(value)
+    }
+
+    #[test]
+    fn two_render_heights_keep_the_state_and_the_cursor_row() {
+        let tree = SimpleTree::new(
+            (0..20)
+                .map(|value| (node(value), None, format!("n{value}")))
+                .collect(),
+        );
+        let mut state = TreeState::new(&tree);
+
+        // The action path owns the pane height: three rows scroll the last row
+        // into view, and a jump back to the first row pulls the scroll with it
+        // instead of leaving that for the next draw.
+        state.apply(TreeAction::Last, &tree, 3);
+        assert_eq!(state.cursor, 19);
+        assert_eq!(state.scroll_offset, 17);
+        assert_eq!(state.viewport_height(), 3);
+        state.jump_first();
+
+        let snapshot = (
+            state.cursor,
+            state.scroll_offset,
+            state.expanded.clone(),
+            state.visible_rows.clone(),
+        );
+        let style = TreeStyle::default();
+        let selected_bg = style
+            .selected_style
+            .bg
+            .expect("the default selected row is filled");
+
+        for height in [3u16, 6] {
+            let area = Rect::new(0, 0, 24, height);
+            let mut buffer = Buffer::empty(area);
+            Tree::new(&tree)
+                .style(style.clone())
+                .render(area, &mut buffer, &mut state);
+
+            assert_eq!(
+                (
+                    state.cursor,
+                    state.scroll_offset,
+                    state.expanded.clone(),
+                    state.visible_rows.clone(),
+                ),
+                snapshot,
+                "a {height}-row render must not move the tree state"
+            );
+
+            let highlighted: Vec<u16> = (0..height)
+                .filter(|&y| buffer[(0, y)].bg == selected_bg)
+                .collect();
+            assert_eq!(
+                highlighted,
+                vec![0],
+                "a {height}-row render must draw the cursor on row 0"
+            );
         }
     }
 }
