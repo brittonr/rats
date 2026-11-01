@@ -18,7 +18,8 @@ impl std::fmt::Display for ParseError {
 ///
 /// Data rows (`| a | b |`) map to grid cells. Separator rows (`|---+---|`) are
 /// skipped. Leading/trailing whitespace in cells is trimmed. Numeric-looking
-/// cells become `CellValue::Number`.
+/// cells become `CellValue::Number`. Every cell between the outer pipes is kept,
+/// so a blank first column and the blank cell in `| a || c |` both survive.
 pub fn from_org_table(text: &str) -> Result<Grid, ParseError> {
     let mut rows: Vec<Vec<CellValue>> = Vec::new();
 
@@ -31,11 +32,13 @@ pub fn from_org_table(text: &str) -> Result<Grid, ParseError> {
         if is_separator_row(trimmed) {
             continue;
         }
-        // Parse data row
-        let cells: Vec<CellValue> = trimmed
+        // Parse data row. Exactly the outer pipes delimit the row: every segment between them is
+        // a cell, including a zero-width one, so `|  | a |` keeps its empty first column and
+        // `| a || c |` keeps the empty cell between the adjacent pipes.
+        let without_prefix = trimmed.strip_prefix('|').unwrap_or(trimmed);
+        let inner = without_prefix.strip_suffix('|').unwrap_or(without_prefix);
+        let cells: Vec<CellValue> = inner
             .split('|')
-            // Leading/trailing separators produce empty edge segments.
-            .filter(|segment| !segment.is_empty())
             .map(|s| {
                 let t = s.trim();
                 if t.is_empty() {
@@ -47,12 +50,7 @@ pub fn from_org_table(text: &str) -> Result<Grid, ParseError> {
                 }
             })
             .collect();
-        // Filter: split on "| a | b |" gives ["", " a ", " b ", ""] → after trim
-        // we get [Empty, Text("a"), Text("b"), Empty]. Strip outer empties.
-        let cells: Vec<CellValue> = strip_outer_empties(cells);
-        if !cells.is_empty() {
-            rows.push(cells);
-        }
+        rows.push(cells);
     }
 
     if rows.is_empty() {
@@ -76,18 +74,6 @@ pub fn from_org_table(text: &str) -> Result<Grid, ParseError> {
     }
 
     Ok(grid)
-}
-
-fn strip_outer_empties(mut cells: Vec<CellValue>) -> Vec<CellValue> {
-    // Leading empty from "|"
-    if let Some(CellValue::Empty) = cells.first() {
-        cells.remove(0);
-    }
-    // Trailing empty from "|"
-    if let Some(CellValue::Empty) = cells.last() {
-        cells.pop();
-    }
-    cells
 }
 
 fn is_separator_row(line: &str) -> bool {
@@ -277,6 +263,58 @@ mod tests {
             grid.get(CellAddr::from_host(1, 0)),
             CellValue::Empty
         ));
+    }
+
+    #[test]
+    fn parse_keeps_an_empty_first_column() {
+        // The first cell is blank; only the outer pipes delimit the row.
+        let grid = from_org_table("|  | a |\n|  | b |").unwrap();
+        assert_eq!(grid.col_count().host(), 2);
+        assert_eq!(grid.row_count().host(), 2);
+        assert!(matches!(
+            grid.get(CellAddr::from_host(0, 0)),
+            CellValue::Empty
+        ));
+        assert_eq!(grid.get(CellAddr::from_host(1, 0)).to_string(), "a");
+    }
+
+    #[test]
+    fn parse_keeps_the_cell_between_adjacent_pipes() {
+        let grid = from_org_table("| a || c |").unwrap();
+        assert_eq!(grid.col_count().host(), 3);
+        assert_eq!(grid.get(CellAddr::from_host(0, 0)).to_string(), "a");
+        assert!(matches!(
+            grid.get(CellAddr::from_host(1, 0)),
+            CellValue::Empty
+        ));
+        assert_eq!(grid.get(CellAddr::from_host(2, 0)).to_string(), "c");
+    }
+
+    #[test]
+    fn serialize_roundtrip_keeps_an_empty_leading_column() {
+        let mut grid = Grid::new(
+            crate::ColumnCount::from_host(3),
+            crate::RowCount::from_host(2),
+        );
+        grid.set(CellAddr::from_host(1, 0), CellValue::Text("name".into()));
+        grid.set(CellAddr::from_host(2, 0), CellValue::Number(7.0));
+        grid.set(CellAddr::from_host(0, 1), CellValue::Number(3.0));
+        grid.set(CellAddr::from_host(2, 1), CellValue::Text("tail".into()));
+
+        let text = to_org_table(&grid);
+        let parsed = from_org_table(&text).unwrap();
+        assert_eq!(parsed.col_count().host(), grid.col_count().host(), "{text}");
+        assert_eq!(parsed.row_count().host(), grid.row_count().host(), "{text}");
+        for row in 0..grid.row_count().host() {
+            for column in 0..grid.col_count().host() {
+                let address = CellAddr::from_host(column, row);
+                assert_eq!(
+                    parsed.get(address),
+                    grid.get(address),
+                    "{text} at {column},{row}"
+                );
+            }
+        }
     }
 
     #[test]
