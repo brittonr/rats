@@ -103,7 +103,7 @@ pub fn MarkdownDemo() -> Element {
 /// Command palette with caller-owned open state and a typed selection callback.
 #[component]
 pub fn CommandPaletteDemo() -> Element {
-    let mut open = use_signal(|| true);
+    let mut open = use_signal(|| false);
     let mut selected = use_signal(|| "none".to_string());
     let items = vec![
         PaletteItem::new(ActionId::new("file.save"), "Save file").shortcut("Ctrl+S"),

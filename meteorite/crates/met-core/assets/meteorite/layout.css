@@ -3,6 +3,24 @@
 .met-vstack { display: flex; flex-direction: column; }
 .met-hstack { display: flex; flex-direction: row; align-items: center; }
 
+/* ── Layout: Panel ─────────────────────────────────────────────── */
+
+.met-panel {
+    padding: var(--met-space-md);
+    background: var(--met-bg);
+    color: var(--met-fg);
+    border: 1px solid var(--met-border);
+    border-radius: var(--met-radius-md);
+}
+.met-panel-shadow { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+.met-panel-header {
+    padding-bottom: var(--met-space-sm);
+    margin-bottom: var(--met-space-sm);
+    border-bottom: 1px solid var(--met-border);
+}
+.met-panel-title { margin: 0; font-size: var(--met-font-lg); font-weight: 600; }
+.met-panel-body { color: var(--met-fg); }
+
 /* ── Layout: Container ─────────────────────────────────────────── */
 
 .met-container { margin: 0 auto; padding: 0 var(--met-space-md); }

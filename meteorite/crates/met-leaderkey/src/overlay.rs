@@ -66,6 +66,16 @@ pub struct LeaderKeyOverlayProps<A: Clone + PartialEq + 'static> {
 pub fn LeaderKeyOverlay<A: Clone + PartialEq + 'static>(props: LeaderKeyOverlayProps<A>) -> Element {
     let mut menu = props.menu;
 
+    // `autofocus` only runs on initial document load; focus the dynamically
+    // mounted backdrop so its key handler receives Escape and menu keys.
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        let visible = menu.read().visible;
+        if visible {
+            let _ = dioxus::document::eval("document.querySelector('.met-leader-backdrop')?.focus();");
+        }
+    });
+
     if !menu.read().visible {
         return rsx! {};
     }

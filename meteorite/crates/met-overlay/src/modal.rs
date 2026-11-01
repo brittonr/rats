@@ -123,6 +123,13 @@ pub struct ModalShellProps {
 
 #[component]
 pub fn ModalShell(props: ModalShellProps) -> Element {
+    #[cfg(target_arch = "wasm32")]
+    use_effect(use_reactive((&props.open,), move |(open,)| {
+        if open {
+            let _ = dioxus::document::eval("document.querySelector('.met-modal-overlay')?.focus();");
+        }
+    }));
+
     if !props.open {
         return rsx! {};
     }
@@ -132,9 +139,18 @@ pub fn ModalShell(props: ModalShellProps) -> Element {
     rsx! {
         div {
             class: "{props.classes.overlay}",
+            tabindex: "0",
             onclick: move |_| props.onclose.call(()),
+            onkeydown: move |event: KeyboardEvent| {
+                if event.key() == Key::Escape {
+                    event.prevent_default();
+                    props.onclose.call(());
+                }
+            },
             div {
                 class: "{panel_class}",
+                role: "dialog",
+                "aria-modal": "true",
                 "data-testid": props.testid.unwrap_or_default(),
                 onclick: move |event: Event<MouseData>| event.stop_propagation(),
                 if props.title.is_some() || props.close_button {

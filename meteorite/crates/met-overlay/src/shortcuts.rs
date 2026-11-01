@@ -112,6 +112,15 @@ pub struct ShortcutsOverlayProps {
 /// Modal overlay displaying keyboard shortcuts.
 #[component]
 pub fn ShortcutsOverlay(props: ShortcutsOverlayProps) -> Element {
+    // `autofocus` only runs on initial document load, not when this overlay is
+    // mounted later. Focus the backdrop so its Escape handler is reachable.
+    #[cfg(target_arch = "wasm32")]
+    use_effect(move || {
+        if (props.visible)() {
+            let _ = dioxus::document::eval("document.querySelector('.met-shortcuts-backdrop')?.focus();");
+        }
+    });
+
     if !(props.visible)() {
         return rsx! {};
     }

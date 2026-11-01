@@ -15,7 +15,6 @@ use met_widgets::Alert;
 
 const TOAST_CONTAINER_CLASS: &str = "met-toast-container";
 const TOAST_CLASS: &str = "met-toast";
-const TOAST_ICON_CLASS: &str = "met-toast-icon";
 const TOAST_MESSAGE_CLASS: &str = "met-toast-message";
 const TOAST_CONTENT_CLASS: &str = "met-toast-content";
 const TOAST_SUCCESS_CLASS: &str = "met-toast-success";
@@ -27,10 +26,6 @@ const ALERT_CONTENT_CLASS: &str = "met-toast-alert-content";
 const ALERT_TITLE_CLASS: &str = "met-toast-alert-title";
 const ALERT_BODY_CLASS: &str = "met-toast-alert-body";
 const ALERT_DISMISS_CLASS: &str = "met-toast-alert-dismiss";
-const SUCCESS_ICON: &str = "✓";
-const ERROR_ICON: &str = "✗";
-const INFO_ICON: &str = "ℹ";
-const WARNING_ICON: &str = "⚠";
 const STATUS_ROLE: &str = "status";
 const ALERT_ROLE: &str = "alert";
 const POLITE_LIVE: &str = "polite";
@@ -88,7 +83,7 @@ impl Default for ToastClasses {
         Self {
             container: TOAST_CONTAINER_CLASS.to_string(),
             toast: TOAST_CLASS.to_string(),
-            icon: TOAST_ICON_CLASS.to_string(),
+            icon: String::new(),
             message: TOAST_MESSAGE_CLASS.to_string(),
             content: TOAST_CONTENT_CLASS.to_string(),
             success: TOAST_SUCCESS_CLASS.to_string(),
@@ -145,7 +140,6 @@ pub fn ToastNotification(props: ToastNotificationProps) -> Element {
     let toast_id = props.toast.id;
 
     let variant = toast_level_variant(props.toast.level);
-    let icon = toast_level_icon(props.toast.level);
     let toast_class = toast_class(props.toast.level, &props.classes);
     let (role, aria_live) = toast_live_region(props.toast.level);
 
@@ -164,7 +158,6 @@ pub fn ToastNotification(props: ToastNotificationProps) -> Element {
             body_class: props.classes.alert_body,
             dismiss_class: props.classes.alert_dismiss,
             div { class: "{props.classes.content}",
-                span { class: "{props.classes.icon}", {icon} }
                 span { class: "{props.classes.message}", "{props.toast.message}" }
             }
         }
@@ -194,15 +187,6 @@ fn toast_level_class(level: ToastLevel, classes: &ToastClasses) -> &str {
         ToastLevel::Error => &classes.error,
         ToastLevel::Info => &classes.info,
         ToastLevel::Warning => &classes.warning,
-    }
-}
-
-fn toast_level_icon(level: ToastLevel) -> &'static str {
-    match level {
-        ToastLevel::Success => SUCCESS_ICON,
-        ToastLevel::Error => ERROR_ICON,
-        ToastLevel::Info => INFO_ICON,
-        ToastLevel::Warning => WARNING_ICON,
     }
 }
 
@@ -251,11 +235,6 @@ mod tests {
     #[test]
     fn toast_level_variant_maps_error_to_danger() {
         assert_eq!(toast_level_variant(ToastLevel::Error), Variant::Danger);
-    }
-
-    #[test]
-    fn toast_level_icon_covers_warning() {
-        assert_eq!(toast_level_icon(ToastLevel::Warning), WARNING_ICON);
     }
 
     #[test]

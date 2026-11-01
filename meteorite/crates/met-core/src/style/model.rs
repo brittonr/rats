@@ -51,9 +51,11 @@ impl Theme {
     pub fn to_css_vars(&self) -> String {
         let p = &self.palette;
         let t = &self.tokens;
+        let scheme = if self.name == "light" { "light" } else { "dark" };
 
         let mut css = format!(
             r#":root {{
+  color-scheme: {scheme};
   --met-bg: {bg};
   --met-fg: {fg};
   --met-primary: {primary};
@@ -94,6 +96,7 @@ impl Theme {
             s_md = t.space_md,
             s_lg = t.space_lg,
             s_xl = t.space_xl,
+            scheme = scheme,
         );
 
         for (key, val) in &p.extra {

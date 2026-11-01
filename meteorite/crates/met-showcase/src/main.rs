@@ -131,6 +131,9 @@ fn main() {
 
 fn app() -> Element {
     rsx! {
+        style {
+            "html, body {{ margin: 0; background: var(--met-bg); color: var(--met-fg); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.5; }}"
+        }
         ThemeProvider { theme: Theme::dark(),
             ToastProvider {
                 Showcase {}
@@ -1020,15 +1023,17 @@ fn DialogDemo() -> Element {
 
     rsx! {
         Button { variant: Variant::Primary, onclick: move |_| open.set(true), "Open Dialog" }
-        Dialog {
-            open: open(),
-            on_open_change: move |v| open.set(v),
-            DialogContent {
-                DialogTitle { "Confirm Action" }
-                DialogDescription { "Are you sure you want to proceed?" }
-                HStack {
-                    Button { variant: Variant::Ghost, onclick: move |_| open.set(false), "Cancel" }
-                    Button { variant: Variant::Primary, onclick: move |_| open.set(false), "Confirm" }
+        if open() {
+            Dialog {
+                open: open(),
+                on_open_change: move |v| open.set(v),
+                DialogContent {
+                    DialogTitle { "Confirm Action" }
+                    DialogDescription { "Are you sure you want to proceed?" }
+                    HStack {
+                        Button { variant: Variant::Ghost, onclick: move |_| open.set(false), "Cancel" }
+                        Button { variant: Variant::Primary, onclick: move |_| open.set(false), "Confirm" }
+                    }
                 }
             }
         }

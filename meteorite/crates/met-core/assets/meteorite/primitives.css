@@ -158,7 +158,12 @@
     background: rgba(0,0,0,0.5);
     backdrop-filter: blur(2px);
 }
-.met-dialog [data-component="dialog-content"], .met-modal [data-component="dialog-content"] {
+.met-dialog [data-component="dialog-content"],
+.met-modal [data-component="dialog-content"],
+.met-dialog [role="dialog"],
+.met-modal [role="dialog"],
+.met-dialog .dialog,
+.met-modal .dialog {
     background: var(--met-bg);
     border: 1px solid var(--met-border);
     border-radius: var(--met-radius-lg);
@@ -167,11 +172,17 @@
     box-shadow: 0 8px 24px rgba(0,0,0,0.3);
     color: var(--met-fg);
 }
-.met-dialog [data-component="dialog-title"], .met-modal [data-component="dialog-title"] {
+.met-dialog [data-component="dialog-title"],
+.met-modal [data-component="dialog-title"],
+.met-dialog [role="dialog"] h2,
+.met-modal [role="dialog"] h2 {
     font-size: var(--met-font-lg); font-weight: 600;
     margin: 0 0 var(--met-space-sm);
 }
-.met-dialog [data-component="dialog-description"], .met-modal [data-component="dialog-description"] {
+.met-dialog [data-component="dialog-description"],
+.met-modal [data-component="dialog-description"],
+.met-dialog [role="dialog"] p,
+.met-modal [role="dialog"] p {
     color: var(--met-muted); font-size: var(--met-font-md);
     margin: 0 0 var(--met-space-md);
 }

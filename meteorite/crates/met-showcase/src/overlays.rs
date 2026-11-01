@@ -82,12 +82,15 @@ pub fn ModalDemo() -> Element {
                     Button { onclick: move |_| dialog_open.set(true), "Open Modal" }
                     Button { onclick: move |_| shell_open.set(true), "Open ModalShell" }
                 }
-                Modal {
-                    open: dialog_open(),
-                    ModalContent {
-                        ModalTitle { "Modal" }
-                        p { "Modal is the always-modal Dialog wrapper." }
-                        Button { onclick: move |_| dialog_open.set(false), "Close" }
+                if dialog_open() {
+                    Modal {
+                        open: dialog_open(),
+                        on_open_change: move |open| dialog_open.set(open),
+                        ModalContent {
+                            ModalTitle { "Modal" }
+                            p { "Modal is the always-modal Dialog wrapper." }
+                            Button { onclick: move |_| dialog_open.set(false), "Close" }
+                        }
                     }
                 }
                 ModalShell {
