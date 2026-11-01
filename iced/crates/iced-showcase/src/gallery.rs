@@ -8,8 +8,8 @@
 
 use std::collections::BTreeSet;
 
-use iced::Element;
-use iced::widget::{Column, container, text};
+use iced::widget::{Column, Row, container, text};
+use iced::{Background, Element, Length, Theme};
 use iced_widgets::date_picker::IcedDatePickerAdapter;
 use iced_widgets::listbox::{IcedListboxAdapter, IcedListboxEvent};
 use iced_widgets::menu::IcedMenuAdapter;
@@ -52,23 +52,56 @@ pub fn adapter_gallery<'a, Message: Clone + 'a>(
     rows = rows.push(text(
         "UI examples only: these adapters are not part of the fixture parity inventory.",
     ));
-    rows = rows.push(block("tabs", tabs_example(theme, noop)));
-    rows = rows.push(block("tree", tree_example(theme, noop)));
-    rows = rows.push(block("listbox", listbox_example(theme, noop)));
-    rows = rows.push(block("menu", menu_example(theme, noop)));
-    rows = rows.push(block("date_picker", date_picker_example(theme, noop)));
-    rows = rows.push(block("time_input", time_input_example(theme, noop)));
+    rows = rows.push(pair(
+        theme,
+        ("tabs", tabs_example(theme, noop)),
+        ("tree", tree_example(theme, noop)),
+    ));
+    rows = rows.push(pair(
+        theme,
+        ("listbox", listbox_example(theme, noop)),
+        ("menu", menu_example(theme, noop)),
+    ));
+    rows = rows.push(pair(
+        theme,
+        ("date_picker", date_picker_example(theme, noop)),
+        ("time_input", time_input_example(theme, noop)),
+    ));
     section(ADAPTERS_TITLE, rows.into())
 }
 
-fn block<'a, Message: 'a>(label: &'a str, content: Element<'a, Message>) -> Element<'a, Message> {
+fn pair<'a, Message: 'a>(
+    theme: &IcedThemeProjection,
+    left: (&'a str, Element<'a, Message>),
+    right: (&'a str, Element<'a, Message>),
+) -> Element<'a, Message> {
+    Row::new()
+        .spacing(12)
+        .push(block(theme, left.0, left.1))
+        .push(block(theme, right.0, right.1))
+        .into()
+}
+
+fn block<'a, Message: 'a>(
+    theme: &IcedThemeProjection,
+    label: &'a str,
+    content: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let border = theme.border;
+    let surface = theme.color("surface").unwrap_or_default();
     container(
         Column::new()
             .push(text(label).size(16))
             .push(content)
             .spacing(4),
     )
+    .width(Length::FillPortion(1))
     .padding(8)
+    .style(move |_: &Theme| container::Style {
+        background: Some(Background::Color(surface)),
+        border,
+        ..container::Style::default()
+    })
     .into()
 }
 
