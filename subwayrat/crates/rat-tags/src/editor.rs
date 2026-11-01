@@ -5,7 +5,6 @@ mod tests;
 
 const MAX_POPUP_ITEMS: usize = 64;
 const MAX_TAGS: usize = 128;
-const MAX_VISIBLE_TAG_CHIPS_PER_COLUMN: usize = 1;
 const TAG_SPANS_PER_CHIP: usize = 2;
 const INPUT_SPAN_COUNT: usize = 2;
 const POPUP_FIRST_ROW_OFFSET: u16 = 1;
@@ -207,27 +206,31 @@ fn tag_line_spans(
     width: u16,
 ) -> Vec<ratatui::text::Span<'static>> {
     debug_assert!(state.tags.len() <= MAX_TAGS);
-    debug_assert!(usize::from(width) <= usize::from(u16::MAX));
-    let visible_tags = state
+    let input_span = ratatui::text::Span::styled(state.input.clone(), input_style);
+    let cursor_span = ratatui::text::Span::styled("▎", input_style);
+    // The input and its cursor are where the user is editing: reserve them before the chips so a
+    // long chip cannot push the typed text and cursor off the row.
+    let mut remaining = usize::from(width)
+        .saturating_sub(input_span.width().saturating_add(cursor_span.width()));
+    let span_slots = state
         .tags
         .len()
-        .min(usize::from(width).saturating_mul(MAX_VISIBLE_TAG_CHIPS_PER_COLUMN));
-    let span_slots = visible_tags
         .saturating_mul(TAG_SPANS_PER_CHIP)
         .saturating_add(INPUT_SPAN_COUNT);
     let mut spans = Vec::with_capacity(span_slots);
-    for tag in state.tags.iter().take(visible_tags) {
-        spans.push(ratatui::text::Span::styled(
-            format!(" {} ", tag),
-            chip_style,
-        ));
-        spans.push(ratatui::text::Span::raw(" "));
+    for tag in &state.tags {
+        let chip = ratatui::text::Span::styled(format!(" {tag} "), chip_style);
+        let separator = ratatui::text::Span::raw(" ");
+        let chip_width = chip.width().saturating_add(separator.width());
+        if chip_width > remaining {
+            break;
+        }
+        remaining = remaining.saturating_sub(chip_width);
+        spans.push(chip);
+        spans.push(separator);
     }
-    spans.push(ratatui::text::Span::styled(
-        state.input.clone(),
-        input_style,
-    ));
-    spans.push(ratatui::text::Span::styled("▎", input_style));
+    spans.push(input_span);
+    spans.push(cursor_span);
     spans
 }
 
