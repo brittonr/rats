@@ -1,8 +1,8 @@
 //! Deterministic bounded Unicode run and compound-token snapping.
 
-use crate::coordinates::{BoundaryAffinity, SnapshotCellPoint};
+use crate::coordinates::{BoundaryAffinity, SnapshotCellPoint, VisualRowIndex};
 use crate::selection::{CellClampPolicy, LinearSelection, SelectionError};
-use crate::snapshot::{GraphemeSpan, SelectionPolicyId, SelectionTextSnapshot};
+use crate::snapshot::{GraphemeSpan, RowBreak, SelectionPolicyId, SelectionTextSnapshot};
 
 /// Maximum graphemes inspected by one run-snap operation.
 pub const MAX_UNICODE_RUN_GRAPHEMES: usize = 4_096;
@@ -96,18 +96,95 @@ pub fn snap_unicode_run(
     if end.saturating_sub(start) > policy.max_graphemes || start == end {
         return Err(RunSnapError::WorkCapacity);
     }
+    // A soft wrap splits one logical line without a separator, so a word or path that the
+    // renderer wrapped is still one run: continue it into the adjacent visible rows.
+    let clicked_row = usize::try_from(point.row.get()).map_err(|_| RunSnapError::NoGrapheme)?;
+    let mut anchor_row = clicked_row;
+    let mut anchor_index = start;
+    let mut head_row = clicked_row;
+    let mut head_index = end;
+    while anchor_index == 0 && anchor_row > 0 {
+        let previous = &snapshot.rows()[anchor_row - 1];
+        if previous.break_after != RowBreak::SoftWrap || previous.logical_row != row.logical_row {
+            break;
+        }
+        let mut index = previous.graphemes.len();
+        while index > 0 && joins_word(&previous.graphemes, index - 1, policy) {
+            index -= 1;
+        }
+        // Keep a leading path marker (`/usr`), as the single-row rule does.
+        while index < previous.graphemes.len()
+            && classify(&previous.graphemes[index]) != RunClass::Word
+            && !(policy.paths && matches!(previous.graphemes[index].text(), "/" | "\\" | "~" | "."))
+        {
+            index += 1;
+        }
+        if index == previous.graphemes.len() {
+            break;
+        }
+        anchor_row -= 1;
+        anchor_index = index;
+        if index > 0 {
+            break;
+        }
+    }
+    while head_index == snapshot.rows()[head_row].graphemes.len()
+        && head_row + 1 < snapshot.rows().len()
+    {
+        let next = &snapshot.rows()[head_row + 1];
+        if snapshot.rows()[head_row].break_after != RowBreak::SoftWrap
+            || next.logical_row != row.logical_row
+        {
+            break;
+        }
+        let mut index = 0;
+        while index < next.graphemes.len() && joins_word(&next.graphemes, index, policy) {
+            index += 1;
+        }
+        // Do not pull a trailing separator into the run.
+        while index > 0 && classify(&next.graphemes[index - 1]) != RunClass::Word {
+            index -= 1;
+        }
+        if index == 0 {
+            break;
+        }
+        head_row += 1;
+        head_index = index;
+        if index < next.graphemes.len() {
+            break;
+        }
+    }
+    let selected_graphemes = (anchor_row..=head_row)
+        .map(|row_index| {
+            let spans = &snapshot.rows()[row_index].graphemes;
+            let first = if row_index == anchor_row {
+                anchor_index
+            } else {
+                0
+            };
+            let last = if row_index == head_row {
+                head_index
+            } else {
+                spans.len()
+            };
+            last.saturating_sub(first)
+        })
+        .sum::<usize>();
+    if selected_graphemes == 0 || selected_graphemes > policy.max_graphemes {
+        return Err(RunSnapError::WorkCapacity);
+    }
     let anchor = SnapshotCellPoint::new(
         snapshot.id(),
         snapshot.generation(),
-        point.row,
-        row.graphemes[start].cell_start(),
+        VisualRowIndex::new(u32::try_from(anchor_row).map_err(|_| RunSnapError::NoGrapheme)?),
+        snapshot.rows()[anchor_row].graphemes[anchor_index].cell_start(),
         BoundaryAffinity::Before,
     );
     let head = SnapshotCellPoint::new(
         snapshot.id(),
         snapshot.generation(),
-        point.row,
-        row.graphemes[end - 1].cell_end(),
+        VisualRowIndex::new(u32::try_from(head_row).map_err(|_| RunSnapError::NoGrapheme)?),
+        snapshot.rows()[head_row].graphemes[head_index - 1].cell_end(),
         BoundaryAffinity::After,
     );
     let mut selection = LinearSelection::start(snapshot, anchor, CellClampPolicy::Reject)?;

@@ -292,6 +292,44 @@ fn unicode_word_identifier_path_uri_and_punctuation_runs_are_deterministic() {
 }
 
 #[test]
+fn a_word_wrapped_across_rows_snaps_as_one_run() {
+    let snapshot = snapshot(&["example"], 3);
+    assert_eq!(snapshot.rows().len(), 3);
+    assert_eq!(
+        snapshot.rows()[1].break_after,
+        RowBreak::SoftWrap,
+        "the middle row must be a soft-wrapped continuation"
+    );
+    let policy = UnicodeRunPolicy::standard().unwrap();
+    let selection = snap_unicode_run(
+        &snapshot,
+        point(&snapshot, 1, 1, BoundaryAffinity::Before),
+        &policy,
+    )
+    .expect("run snaps");
+    let extraction = extract_linear(&snapshot, &selection, CellClampPolicy::Reject)
+        .unwrap()
+        .unwrap();
+    assert_eq!(extraction.text(), "example");
+}
+
+#[test]
+fn a_path_wrapped_across_rows_snaps_as_one_run() {
+    let snapshot = snapshot(&["/usr/local/bin"], 6);
+    let policy = UnicodeRunPolicy::standard().unwrap();
+    let selection = snap_unicode_run(
+        &snapshot,
+        point(&snapshot, 1, 0, BoundaryAffinity::Before),
+        &policy,
+    )
+    .expect("run snaps");
+    let extraction = extract_linear(&snapshot, &selection, CellClampPolicy::Reject)
+        .unwrap()
+        .unwrap();
+    assert_eq!(extraction.text(), "/usr/local/bin");
+}
+
+#[test]
 fn malformed_snapshot_spans_and_breaks_reject_atomically() {
     let policy = SelectionPolicyId::try_new("explicit-test").unwrap();
     let malformed_span = SelectionVisualRow {
