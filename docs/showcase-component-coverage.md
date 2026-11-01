@@ -16,7 +16,7 @@ The rail is textual and intentionally cheap. It catches a new component without 
 | `TextInput`, `SelectList` | `rat-widgets` | `Inputs` tab |
 | `TabBar` | `rat-widgets` | every tab's tab bar |
 | `ConfirmDialog`, `InputDialog`, `TreeView` | `rat-widgets` | `Dialogs` tab |
-| `NotificationStackWidget` | `rat-widgets` | `Extras` tab |
+| `NotificationStackWidget` | `rat-widgets` | `Overlays` tab |
 | `DataTable` | `rat-table` | `Table` tab |
 | `Spreadsheet` | `rat-spreadsheet` | `Spreadsheet` tab |
 | `render_markdown` | `rat-markdown` | `Markdown` tab |
@@ -29,11 +29,11 @@ The rail is textual and intentionally cheap. It catches a new component without 
 | `overlay_frame` placement and `WidgetTheme` swatches | `rat-chrome`, `rat-widgets` | `Misc` tab |
 | `FuzzyFinder` | `rat-fuzzy` | `Extras` tab |
 | `BacklinksPanel` | `rat-backlinks` | `Extras` tab |
-| `LeaderMenu` | `rat-leaderkey` | `Extras` tab |
-| `CaptureOverlay` | `rat-capture` | `Extras` tab |
+| `LeaderMenu` | `rat-leaderkey` | `Overlays` tab |
+| `CaptureOverlay` | `rat-capture` | `Overlays` tab |
 | `StreamingOutput` and `render_streaming_*` | `rat-streaming` | `Extras` tab |
 | `NodeGraphWidget` | `rat-nodegraph` | `Extras` tab |
-| `DiffView` | `rat-diff` | `Extras` tab |
+| `DiffView` | `rat-diff` | `Overlays` tab |
 | `Strip` tiling | `rat-scrolltile` | `Tiler` tab |
 | editor, diff, tree, command palette, status surfaces | `rat-chrome`, `rat-editor` | `Terminal IDE` tab |
 

@@ -37,6 +37,7 @@ pub enum ShowcaseTab {
     DatePick,
     Misc,
     Extras,
+    Overlays,
     Parity,
     TerminalIde,
     Chrome,
@@ -80,6 +81,7 @@ pub const TAB_REGISTRY: &[ShowcaseTab] = &[
     ShowcaseTab::DatePick,
     ShowcaseTab::Misc,
     ShowcaseTab::Extras,
+    ShowcaseTab::Overlays,
     ShowcaseTab::Parity,
     ShowcaseTab::TerminalIde,
     ShowcaseTab::Chrome,
@@ -89,7 +91,8 @@ pub const WIDGETS_TAB_INDEX: usize = 0;
 pub const CHROME_TAB_INDEX: usize = TAB_REGISTRY.len() - LAST_TAB_OFFSET;
 pub const TERMINAL_IDE_TAB_INDEX: usize = TAB_REGISTRY.len() - TERMINAL_IDE_TAB_OFFSET_FROM_END;
 pub const PARITY_TAB_INDEX: usize = TAB_REGISTRY.len() - PARITY_TAB_OFFSET_FROM_END;
-pub const EXTRAS_TAB_INDEX: usize = PARITY_TAB_INDEX - 1;
+pub const OVERLAYS_TAB_INDEX: usize = PARITY_TAB_INDEX - 1;
+pub const EXTRAS_TAB_INDEX: usize = PARITY_TAB_INDEX - 2;
 
 impl ShowcaseTab {
     pub const fn label(self) -> &'static str {
@@ -108,6 +111,7 @@ impl ShowcaseTab {
             Self::DatePick => "DatePick",
             Self::Misc => "Misc",
             Self::Extras => "Extras",
+            Self::Overlays => "Overlays",
             Self::Parity => "Parity",
             Self::TerminalIde => "Terminal IDE",
             Self::Chrome => "Chrome",
@@ -130,6 +134,7 @@ impl ShowcaseTab {
             Self::DatePick => DATE_PICKER_FOCUSABLE_COUNT,
             Self::Misc => MISC_FOCUSABLE_COUNT,
             Self::Extras => EXTRAS_FOCUSABLE_COUNT,
+            Self::Overlays => EXTRAS_FOCUSABLE_COUNT,
             Self::Parity => PARITY_FOCUSABLE_COUNT,
             Self::TerminalIde => TERMINAL_IDE_FOCUSABLE_COUNT,
             Self::Chrome => CHROME_FOCUSABLE_COUNT,
@@ -150,7 +155,7 @@ impl ShowcaseTab {
             Self::Agenda => TabKeyRoute::Agenda,
             Self::DatePick => TabKeyRoute::DatePicker,
             Self::TerminalIde => TabKeyRoute::TerminalIde,
-            Self::Extras => TabKeyRoute::Noop,
+            Self::Extras | Self::Overlays => TabKeyRoute::Noop,
             Self::Markdown | Self::Misc | Self::Parity | Self::Chrome => TabKeyRoute::Noop,
         }
     }
@@ -210,7 +215,7 @@ mod tests {
     use super::*;
 
     const UNKNOWN_TAB_INDEX: usize = usize::MAX;
-    const EXPECTED_TAB_COUNT: usize = 17;
+    const EXPECTED_TAB_COUNT: usize = 18;
     const EXPECTED_EXPORT_CONTRIBUTOR_COUNT: usize = 3;
 
     #[test]
@@ -220,6 +225,7 @@ mod tests {
         assert_eq!(labels.len(), EXPECTED_TAB_COUNT);
         assert_eq!(labels.first(), Some(&"Widgets"));
         assert_eq!(labels.get(EXTRAS_TAB_INDEX), Some(&"Extras"));
+        assert_eq!(labels.get(OVERLAYS_TAB_INDEX), Some(&"Overlays"));
         assert_eq!(labels.get(PARITY_TAB_INDEX), Some(&"Parity"));
         assert_eq!(labels.get(TERMINAL_IDE_TAB_INDEX), Some(&"Terminal IDE"));
         assert_eq!(labels.get(CHROME_TAB_INDEX), Some(&"Chrome"));
@@ -244,6 +250,7 @@ mod tests {
         );
         assert_eq!(key_route_for_index(CHROME_TAB_INDEX), TabKeyRoute::Noop);
         assert_eq!(key_route_for_index(EXTRAS_TAB_INDEX), TabKeyRoute::Noop);
+        assert_eq!(key_route_for_index(OVERLAYS_TAB_INDEX), TabKeyRoute::Noop);
     }
 
     #[test]

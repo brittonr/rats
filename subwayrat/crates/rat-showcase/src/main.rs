@@ -124,6 +124,7 @@ const CHROME_TAB_INDEX: usize = tab_shell::CHROME_TAB_INDEX;
 const TERMINAL_IDE_TAB_INDEX: usize = tab_shell::TERMINAL_IDE_TAB_INDEX;
 const PARITY_TAB_INDEX: usize = tab_shell::PARITY_TAB_INDEX;
 const EXTRAS_TAB_INDEX: usize = tab_shell::EXTRAS_TAB_INDEX;
+const OVERLAYS_TAB_INDEX: usize = tab_shell::OVERLAYS_TAB_INDEX;
 const CHROME_HEADER_HEIGHT: u16 = 3;
 const CHROME_TOP_ROW_HEIGHT: u16 = 10;
 const CHROME_MIDDLE_ROW_HEIGHT: u16 = 9;
@@ -2066,7 +2067,8 @@ fn draw(frame: &mut Frame, app: &mut App) -> interaction_surface::SurfaceCandida
         10 => draw_agenda_tab(frame, content_area, app, &mut candidate),
         11 => draw_datepicker_tab(frame, content_area, app, &mut candidate),
         12 => draw_misc_tab(frame, content_area, app),
-        EXTRAS_TAB_INDEX => app.extras.draw(frame, content_area, &app.theme),
+        EXTRAS_TAB_INDEX => app.extras.draw_data(frame, content_area, &app.theme),
+        OVERLAYS_TAB_INDEX => app.extras.draw_overlays(frame, content_area, &app.theme),
         PARITY_TAB_INDEX => draw_parity_tab(frame, content_area),
         TERMINAL_IDE_TAB_INDEX => {
             draw_terminal_ide_tab(frame, content_area, &app.terminal_ide_state)
@@ -2925,7 +2927,7 @@ fn draw_datepicker_tab(
 ) {
     let cols = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Min(24), Constraint::Length(20)])
+        .constraints([Constraint::Length(36), Constraint::Min(28)])
         .split(area);
 
     // Calendar
@@ -4909,25 +4911,44 @@ mod tests {
     }
 
     #[test]
-    fn extras_tab_paints_every_extended_component() {
+    fn extras_tab_paints_the_search_and_graph_components() {
         let mut app = App::new();
         app.switch_tab(EXTRAS_TAB_INDEX);
-        let buffer = draw_committed(&mut app, 120, 36);
+        let buffer = draw_committed(&mut app, 120, 30);
         let painted: String = buffer.content().iter().map(|cell| cell.symbol()).collect();
         for expected in [
             "FuzzyFinder",
-            "BacklinksPanel",
-            "LeaderMenu",
-            "CaptureOverlay",
-            "NotificationStackWidget",
+            "Backlinks: rat-backlinks",
             "StreamingOutput",
             "NodeGraphWidget",
             "src/main.rs",
-            "Build finished",
         ] {
             assert!(
                 painted.contains(expected),
                 "extras tab is missing {expected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn overlays_tab_paints_the_menu_capture_toast_and_diff_components() {
+        let mut app = App::new();
+        app.switch_tab(OVERLAYS_TAB_INDEX);
+        let buffer = draw_committed(&mut app, 120, 30);
+        let painted: String = buffer.content().iter().map(|cell| cell.symbol()).collect();
+        for expected in [
+            "LeaderMenu",
+            "find file",
+            "CaptureOverlay",
+            "Select Template",
+            "NotificationStackWidget",
+            "Build finished",
+            "DiffView",
+            "render_extras",
+        ] {
+            assert!(
+                painted.contains(expected),
+                "overlays tab is missing {expected:?}"
             );
         }
     }

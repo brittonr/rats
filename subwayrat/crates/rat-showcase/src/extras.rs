@@ -64,7 +64,7 @@ impl ExtrasState {
 
         let mut backlinks = BacklinksState::new();
         let links = backlink_fixture();
-        backlinks.set_target("showcase", "Extras", &links);
+        backlinks.set_target("showcase", "rat-backlinks", &links);
 
         let mut leader = leader_menu();
         leader.open();
@@ -102,70 +102,29 @@ impl ExtrasState {
         }
     }
 
-    /// Draws every extras pane. Panes shrink instead of panicking on a small frame.
-    pub fn draw(&mut self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
-        let columns = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-            .split(area);
-
-        let left = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(6),
-                Constraint::Length(6),
-                Constraint::Length(6),
-                Constraint::Length(6),
-                Constraint::Min(4),
-            ])
-            .split(columns[0]);
-        let right = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(8),
-                Constraint::Length(12),
-                Constraint::Min(4),
-            ])
-            .split(columns[1]);
-
+    /// Draws the search, backlink, streaming, and node-graph panes.
+    pub fn draw_data(&mut self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
+        let [left_top, left_bottom, right_top, right_bottom] = quad(area);
         let fuzzy_block = pane(" FuzzyFinder · rat-fuzzy ", theme);
         self.fuzzy
-            .set_viewport_height(fuzzy_block.inner(left[0]).height as usize);
+            .set_viewport_height(fuzzy_block.inner(left_top).height as usize);
         frame.render_stateful_widget(
             FuzzyFinder::new(&self.fuzzy_source, FuzzyStyle::default()).block(fuzzy_block),
-            left[0],
+            left_top,
             &mut self.fuzzy,
         );
 
-        let backlinks_block = pane(" BacklinksPanel · rat-backlinks ", theme);
+        // The widget appends its own `Backlinks: …` title, so this block stays untitled.
+        let backlinks_block = pane_bare(theme);
         frame.render_stateful_widget(
             BacklinksPanel::new(BacklinksStyle::default()).block(backlinks_block),
-            left[1],
+            left_bottom,
             &mut self.backlinks,
         );
 
-        let leader_block = pane(" LeaderMenu · rat-leaderkey ", theme);
-        let leader_inner = leader_block.inner(left[2]);
-        frame.render_widget(leader_block, left[2]);
-        self.leader.render(frame, leader_inner);
-
-        let capture_block = pane(" CaptureOverlay · rat-capture ", theme);
-        let capture_inner = capture_block.inner(left[3]);
-        frame.render_widget(capture_block, left[3]);
-        let capture = CaptureOverlay::new(CaptureStyle::default());
-        frame.render_stateful_widget(capture, capture_inner, &mut self.capture);
-
-        let stack_block = pane(" NotificationStackWidget · rat-widgets ", theme);
-        let stack_inner = stack_block.inner(left[4]);
-        frame.render_widget(stack_block, left[4]);
-        frame.render_widget(
-            &NotificationStackWidget::new(&self.toasts).with_theme(theme.clone()),
-            stack_inner,
-        );
-
         let stream_block = pane(" StreamingOutput · rat-streaming ", theme);
-        let stream_inner = stream_block.inner(right[0]);
-        frame.render_widget(stream_block, right[0]);
+        let stream_inner = stream_block.inner(right_top);
+        frame.render_widget(stream_block, right_top);
         let visible_height = usize::from(stream_inner.height.saturating_sub(1));
         let border_style = Style::default().fg(theme.primary);
         let mut lines = render_streaming_lines(&mut self.stream, visible_height, border_style);
@@ -173,14 +132,39 @@ impl ExtrasState {
         frame.render_widget(Paragraph::new(lines), stream_inner);
 
         let graph_block = pane(" NodeGraphWidget · rat-nodegraph ", theme);
-        let graph_inner = graph_block.inner(right[1]);
-        frame.render_widget(graph_block, right[1]);
+        let graph_inner = graph_block.inner(right_bottom);
+        frame.render_widget(graph_block, right_bottom);
         self.nodegraph.set_viewport(graph_inner);
         frame.render_stateful_widget(NodeGraphWidget::default(), graph_inner, &mut self.nodegraph);
+    }
+
+    /// Draws the leader-menu, capture, notification, and diff panes.
+    pub fn draw_overlays(&mut self, frame: &mut Frame, area: Rect, theme: &WidgetTheme) {
+        let [left_top, left_bottom, right_top, right_bottom] = quad(area);
+        let leader_block = pane(" LeaderMenu · rat-leaderkey ", theme);
+        let leader_inner = leader_block.inner(left_top);
+        frame.render_widget(leader_block, left_top);
+        self.leader.render(frame, leader_inner);
+
+        let capture_block = pane(" CaptureOverlay · rat-capture ", theme);
+        let capture_inner = capture_block.inner(left_bottom);
+        frame.render_widget(capture_block, left_bottom);
+        let mut capture = CaptureOverlay::new(CaptureStyle::default());
+        capture.width_pct = 0.95;
+        capture.height_pct = 0.95;
+        frame.render_stateful_widget(capture, capture_inner, &mut self.capture);
+
+        let stack_block = pane(" NotificationStackWidget · rat-widgets ", theme);
+        let stack_inner = stack_block.inner(right_top);
+        frame.render_widget(stack_block, right_top);
+        frame.render_widget(
+            &NotificationStackWidget::new(&self.toasts).with_theme(theme.clone()),
+            stack_inner,
+        );
 
         let diff_block = pane(" DiffView · rat-diff ", theme);
-        let diff_inner = diff_block.inner(right[2]);
-        frame.render_widget(diff_block, right[2]);
+        let diff_inner = diff_block.inner(right_bottom);
+        frame.render_widget(diff_block, right_bottom);
         self.diff.draw(frame, diff_inner, Color::Rgb(160, 160, 160));
     }
 }
@@ -201,6 +185,29 @@ fn pane(title: &'static str, theme: &WidgetTheme) -> Block<'static> {
         ))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(theme.border_normal))
+}
+
+fn pane_bare(theme: &WidgetTheme) -> Block<'static> {
+    Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(theme.border_normal))
+}
+
+/// Splits one area into equal quadrants: left column first, then right.
+fn quad(area: Rect) -> [Rect; 4] {
+    let columns = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(area);
+    let left = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(columns[0]);
+    let right = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(columns[1]);
+    [left[0], left[1], right[0], right[1]]
 }
 
 fn fuzzy_candidates() -> Vec<FuzzyCandidate> {
@@ -341,7 +348,11 @@ fn nodegraph_fixture() -> Graph {
         .add_edge(filter_out, sink_port)
         .expect("fixture edge is valid");
 
-    auto_layout(&mut graph, &LayoutConfig::default());
+    let mut layout = LayoutConfig::default();
+    layout.h_spacing = 2;
+    layout.node_width = 12;
+    layout.node_height = 4;
+    auto_layout(&mut graph, &layout);
     graph
 }
 
@@ -369,11 +380,18 @@ mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
-    fn draw(width: u16, height: u16) -> String {
+    fn draw(width: u16, height: u16, overlays: bool) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
         let mut state = ExtrasState::new();
+        let theme = WidgetTheme::default();
         terminal
-            .draw(|frame| state.draw(frame, frame.area(), &WidgetTheme::default()))
+            .draw(|frame| {
+                if overlays {
+                    state.draw_overlays(frame, frame.area(), &theme);
+                } else {
+                    state.draw_data(frame, frame.area(), &theme);
+                }
+            })
             .expect("extras draw");
         let buffer = terminal.backend().buffer().clone();
         buffer
@@ -385,10 +403,10 @@ mod tests {
 
     #[test]
     fn every_extras_pane_paints_its_own_widget() {
-        let painted = draw(120, 36);
+        let painted = format!("{}{}", draw(120, 36, false), draw(120, 36, true));
         for expected in [
             "FuzzyFinder",
-            "BacklinksPanel",
+            "Backlinks: rat-backlinks",
             "LeaderMenu",
             "CaptureOverlay",
             "StreamingOutput",
@@ -409,7 +427,7 @@ mod tests {
 
     #[test]
     fn extras_draw_survives_a_small_frame() {
-        let painted = draw(20, 8);
+        let painted = format!("{}{}", draw(20, 8, false), draw(20, 8, true));
         assert!(!painted.trim().is_empty());
     }
 }
