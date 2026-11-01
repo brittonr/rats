@@ -210,8 +210,8 @@ fn tag_line_spans(
     let cursor_span = ratatui::text::Span::styled("▎", input_style);
     // The input and its cursor are where the user is editing: reserve them before the chips so a
     // long chip cannot push the typed text and cursor off the row.
-    let mut remaining = usize::from(width)
-        .saturating_sub(input_span.width().saturating_add(cursor_span.width()));
+    let mut remaining =
+        usize::from(width).saturating_sub(input_span.width().saturating_add(cursor_span.width()));
     let span_slots = state
         .tags
         .len()
