@@ -17,19 +17,48 @@ use crate::generated_theme_tokens::GeneratedThemePreset;
 /// Minimum contrast ratio for normal and muted text.
 pub const TEXT_CONTRAST_FLOOR: f64 = 4.5;
 
+/// Minimum contrast ratio for large text (24 px regular or 19 px semibold).
+///
+/// This is the Apple "18 pt / bold" and Carbon "24 px / 19 px semibold"
+/// threshold. Normal-sized body text remains at [`TEXT_CONTRAST_FLOOR`].
+pub const LARGE_TEXT_CONTRAST_FLOOR: f64 = 3.0;
+
 /// Minimum contrast ratio for non-text indicators.
 pub const NON_TEXT_CONTRAST_FLOOR: f64 = 3.0;
 
 /// Authored roles checked as normal-sized text.
 pub const CONTRAST_TEXT_ROLES: &[&str] = &["text", "text-muted"];
 
+/// Authored roles that may use the large-text tier when rendered large.
+pub const CONTRAST_LARGE_TEXT_ROLES: &[&str] = &["text", "text-muted"];
+
 /// Authored roles checked as the focus indicator and status indicators.
 ///
 /// `primary` carries the focus-indicator use (the adaptive theme's
 /// `focus.role`); `success`, `warning`, and `error` carry status uses.
 /// `secondary` is a decorative accent without a declared checked use and
-/// stays out of the numeric floor set.
+/// stays out of the numeric floor set. It is never a control boundary.
 pub const CONTRAST_INDICATOR_ROLES: &[&str] = &["primary", "success", "warning", "error"];
+
+/// Text size tier used to select the authored contrast floor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContrastTextSize {
+    /// Normal or muted text below the large-text thresholds.
+    Normal,
+    /// Large text at 24 px regular or 19 px semibold.
+    Large,
+}
+
+impl ContrastTextSize {
+    /// Returns the authored floor for this text tier.
+    #[must_use]
+    pub const fn floor(self) -> f64 {
+        match self {
+            Self::Normal => TEXT_CONTRAST_FLOOR,
+            Self::Large => LARGE_TEXT_CONTRAST_FLOOR,
+        }
+    }
+}
 
 /// Roles every checked foreground is measured against.
 pub const CONTRAST_SURFACE_ROLES: &[&str] = &["background", "surface"];
@@ -428,6 +457,44 @@ mod tests {
         assert!(!meets_floor(ratio, next_after));
         // Display rounding cannot rescue a below-floor ratio.
         assert!(!meets_floor(4.499_999, TEXT_CONTRAST_FLOOR));
+    }
+
+    #[test]
+    fn large_text_uses_the_three_to_one_tier_without_lowering_body_text() {
+        // A mid gray between the two floors is legal large text and illegal body text.
+        let gray = parse_authored_hex("#949494").expect("gray token");
+        let ratio = contrast_ratio(gray, WHITE);
+        assert!(ratio >= LARGE_TEXT_CONTRAST_FLOOR, "ratio {ratio}");
+        assert!(ratio < TEXT_CONTRAST_FLOOR, "ratio {ratio}");
+        assert_eq!(ContrastTextSize::Large.floor(), 3.0);
+        assert_eq!(ContrastTextSize::Normal.floor(), 4.5);
+        let large = contrast_evidence(
+            ContrastColorSource::Authored { hex: "#949494" },
+            ContrastColorSource::Authored { hex: "#ffffff" },
+            ContrastTextSize::Large.floor(),
+        );
+        let normal = contrast_evidence(
+            ContrastColorSource::Authored { hex: "#949494" },
+            ContrastColorSource::Authored { hex: "#ffffff" },
+            ContrastTextSize::Normal.floor(),
+        );
+        assert!(matches!(
+            large,
+            ContrastEvidence::Numeric { passes: true, .. }
+        ));
+        assert!(matches!(
+            normal,
+            ContrastEvidence::Numeric { passes: false, .. }
+        ));
+    }
+
+    #[test]
+    fn the_tightest_accepted_margin_and_secondary_boundary_stay_unrounded() {
+        assert!(meets_floor(3.0449, NON_TEXT_CONTRAST_FLOOR));
+        let below = f64::from_bits(NON_TEXT_CONTRAST_FLOOR.to_bits() - 1);
+        assert!(!meets_floor(below, NON_TEXT_CONTRAST_FLOOR));
+        assert!(!CONTRAST_INDICATOR_ROLES.contains(&"secondary"));
+        assert!(CONTRAST_LARGE_TEXT_ROLES.contains(&"text-muted"));
     }
 
     #[test]

@@ -16,11 +16,12 @@ No dependency changed. The model is plain `f64` arithmetic inside Ratcore.
 | --- | --- | --- | --- | --- |
 | `text` | normal-sized text | `background`, `surface` | 4.5:1 | authored token pair meets the WCAG AA text floor |
 | `text-muted` | muted normal-sized text | `background`, `surface` | 4.5:1 | muted text remains normal-sized text |
+| `text`, `text-muted` | large text (24 px regular or 19 px semibold) | `background`, `surface` | 3:1 | the same roles may use the large-text tier when rendered large |
 | `primary` | focus indicator (adaptive `focus.role`) | `background`, `surface` | 3:1 | non-text focus boundary meets the WCAG non-text floor |
 | `success`, `warning`, `error` | status indicators | `background`, `surface` | 3:1 | non-text status boundary meets the WCAG non-text floor |
 | `background` vs `surface` | distinct layers | — | not equal RGB | the two layer roles are distinguishable authored values |
 
-`secondary` is a decorative accent with no declared checked use, so it stays out of the numeric floor set. Renderer scope: both roles and both surfaces are authored once in `themes/rats-theme-tokens.ncl` and projected unchanged into Ratatui Rust and Meteorite CSS, so the numeric evidence covers every renderer mapping.
+`secondary` is a decorative accent with no declared checked use, so it stays out of the numeric floor set and is never a control boundary. `LARGE_TEXT_CONTRAST_FLOOR` (3:1) is a separate tier: body text keeps 4.5:1, and nothing lowers the normal-text check. Renderer scope: both roles and both surfaces are authored once in `themes/rats-theme-tokens.ncl` and projected unchanged into Ratatui Rust and Meteorite CSS, so the numeric evidence covers every renderer mapping. ANSI names, indexed terminal colors, and forced-colors remain `Unverified`.
 
 ## Unknown palette classification
 
