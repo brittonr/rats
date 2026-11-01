@@ -91,17 +91,12 @@ impl EmbeddedMountHandle {
             "theme.tokens" => "theme.tokens",
             _ => return Err(EmbeddedMountError::UnsupportedFixture),
         };
-        let outcome = crate::apply_fixture_message(
-            &self.mount.model,
-            &mut self.mount.state.borrow_mut(),
-            crate::FixtureMessage::SelectById {
+        self.mount
+            .dispatch(crate::Message::Fixture(crate::FixtureMessage::SelectById {
                 fixture_id,
                 generation,
-            },
-        );
-        if outcome != crate::FixtureTransition::Accepted
-            || self.mount.state.borrow().selected_widget != index
-        {
+            }));
+        if self.mount.state.borrow().selected_widget != index {
             return Err(EmbeddedMountError::UnsupportedFixture);
         }
         Ok(())
@@ -843,20 +838,10 @@ impl WasmMount {
                     "measurement={}x{} gen={} frame={}",
                     columns, rows, generation, generation
                 );
-                let mut state = self.state.borrow_mut();
-                state.browser_geometry_status = status.clone();
-                if is_resize {
-                    let current_generation = state.fixture_generation;
-                    let _ = crate::apply_fixture_message(
-                        &self.model,
-                        &mut state,
-                        crate::FixtureMessage::Invalidate {
-                            generation: current_generation,
-                            next_generation: generation,
-                        },
-                    );
-                }
-                drop(state);
+                self.dispatch(crate::Message::GeometryStatus {
+                    status: status.clone(),
+                    next_generation: is_resize.then_some(generation),
+                });
                 set_body_attribute("data-ratzilla-measurement", &status);
                 set_body_attribute(
                     "data-ratzilla-resize",
@@ -876,9 +861,7 @@ impl WasmMount {
             modifiers(&event),
         ));
         record_core_input(&outcome);
-        let mut state = self.state.borrow_mut();
-        crate::apply_input_outcome(&self.model, &mut state, outcome);
-        record_fixture_state(&state);
+        self.dispatch(crate::Message::Input(outcome));
     }
 
     fn handle_ratzilla_mouse(&self, event: MouseEvent) {
@@ -911,12 +894,10 @@ impl WasmMount {
         ));
         let outcome = adapt_ratzilla_mouse_input(input, bounds);
         record_core_input(&outcome);
-        let mut state = self.state.borrow_mut();
-        crate::apply_input_outcome(&self.model, &mut state, outcome);
+        self.dispatch(crate::Message::Input(outcome));
         if let Some((column, row)) = pointer_selection {
-            let _ = crate::apply_pointer_selection(&self.model, &mut state, column, row);
+            self.dispatch(crate::Message::PointerSelect { column, row });
         }
-        record_fixture_state(&state);
     }
 
     fn handle_pointer_lifecycle(&self, event_type: &'static str, event: &web_sys::PointerEvent) {
@@ -954,12 +935,7 @@ impl WasmMount {
         }
         if should_select && matches!(outcome, ExtendedInputOutcome::Accepted { .. }) {
             if let Some((column, row)) = pointer_cell(self, event) {
-                let _ = crate::apply_pointer_selection(
-                    &self.model,
-                    &mut self.state.borrow_mut(),
-                    column,
-                    row,
-                );
+                self.dispatch(crate::Message::PointerSelect { column, row });
             }
         }
         if matches!(
@@ -990,11 +966,10 @@ impl WasmMount {
                     .extended
                     .last_route
                     .unwrap_or("unknown");
-                let mut state = self.state.borrow_mut();
-                state.browser_route_count = route_count;
-                state.browser_last_route = Some(route.to_string());
-                state.last_action_id = Some(format!("extended.{route}"));
-                state.last_diagnostic = None;
+                self.dispatch(crate::Message::RouteAccepted {
+                    route: route.to_string(),
+                    route_count,
+                });
                 set_body_attribute("data-ratzilla-input", &format!("{route}:{route_count}"));
             }
             ExtendedInputOutcome::Rejected(diagnostic) => self.record_diagnostic(diagnostic),
@@ -1004,13 +979,21 @@ impl WasmMount {
 
     fn record_diagnostic(&self, diagnostic: ExtendedInputDiagnostic) {
         let text = format!("extended-{diagnostic:?}");
-        self.state.borrow_mut().last_diagnostic = Some(text.clone());
+        self.dispatch(crate::Message::Diagnostic(text.clone()));
         set_body_attribute("data-ratzilla-input-diagnostic", &text);
     }
 
     fn record_runtime_diagnostic(&self, text: &str) {
-        self.state.borrow_mut().last_diagnostic = Some(text.to_string());
+        self.dispatch(crate::Message::Diagnostic(text.to_string()));
         set_body_attribute("data-ratzilla-runtime-diagnostic", text);
+    }
+
+    /// Applies one message through the pure update and commits the returned
+    /// state. Handlers never mutate the shared state directly.
+    fn dispatch(&self, message: crate::Message) {
+        let transition = crate::update(&self.model, &self.state.borrow(), message);
+        *self.state.borrow_mut() = transition.state;
+        record_fixture_state(&self.state.borrow());
     }
 
     fn is_active(&self) -> bool {

@@ -1005,6 +1005,23 @@ pub enum Message {
     },
     /// One fixture command carrying its observed generation.
     Fixture(FixtureMessage),
+    /// The browser reported its measured geometry. `next_generation` is present
+    /// when the measurement is an accepted resize that must invalidate fixtures.
+    GeometryStatus {
+        /// Human-readable measurement summary.
+        status: String,
+        /// Generation the resize advances to, when this measurement is a resize.
+        next_generation: Option<u64>,
+    },
+    /// The extended browser input adapter accepted one route.
+    RouteAccepted {
+        /// Stable route name.
+        route: String,
+        /// Number of routed regions.
+        route_count: u64,
+    },
+    /// A renderer-owned diagnostic string.
+    Diagnostic(String),
 }
 
 /// Whether one update accepted the message or refused it.
@@ -1045,6 +1062,35 @@ pub fn update(model: &WebShowcaseModel, state: &WebShowcaseState, message: Messa
         }
         Message::Fixture(message) => {
             apply_fixture_message(model, &mut next, message) == FixtureTransition::Accepted
+        }
+        Message::GeometryStatus {
+            status,
+            next_generation,
+        } => {
+            next.browser_geometry_status = status;
+            if let Some(next_generation) = next_generation {
+                let generation = next.fixture_generation;
+                let _ = apply_fixture_message(
+                    model,
+                    &mut next,
+                    FixtureMessage::Invalidate {
+                        generation,
+                        next_generation,
+                    },
+                );
+            }
+            true
+        }
+        Message::RouteAccepted { route, route_count } => {
+            next.browser_route_count = route_count;
+            next.browser_last_route = Some(route.clone());
+            next.last_action_id = Some(format!("extended.{route}"));
+            next.last_diagnostic = None;
+            true
+        }
+        Message::Diagnostic(text) => {
+            next.last_diagnostic = Some(text);
+            true
         }
     };
     if accepted {
@@ -1088,10 +1134,7 @@ mod update_tests {
 
         assert_eq!(transition.kind, TransitionKind::Accepted);
         assert_eq!(transition.state.selected_widget, 1);
-        assert_eq!(
-            state, before,
-            "update mutated the state it was given"
-        );
+        assert_eq!(state, before, "update mutated the state it was given");
         assert!(transition.diagnostics.is_empty());
     }
 
@@ -1156,13 +1199,85 @@ mod update_tests {
         );
 
         assert_eq!(transition.kind, TransitionKind::Accepted);
-        assert_eq!(
-            transition.diagnostics,
-            vec!["unsupported key".to_string()]
-        );
+        assert_eq!(transition.diagnostics, vec!["unsupported key".to_string()]);
         assert_eq!(
             transition.state.last_diagnostic.as_deref(),
             Some("unsupported key")
+        );
+    }
+
+    #[test]
+    fn a_geometry_report_updates_the_status_and_invalidates_on_resize() {
+        let model = default_model();
+        let state = WebShowcaseState::default();
+        let next_generation = state.fixture_generation.saturating_add(2);
+
+        let accepted = update(
+            &model,
+            &state,
+            Message::GeometryStatus {
+                status: "measurement=80x24 gen=1 frame=1".to_string(),
+                next_generation: Some(next_generation),
+            },
+        );
+        assert_eq!(accepted.kind, TransitionKind::Accepted);
+        assert_eq!(
+            accepted.state.browser_geometry_status,
+            "measurement=80x24 gen=1 frame=1"
+        );
+        assert_eq!(accepted.state.fixture_generation, next_generation);
+
+        let plain = update(
+            &model,
+            &state,
+            Message::GeometryStatus {
+                status: "measurement=80x24 gen=1 frame=1".to_string(),
+                next_generation: None,
+            },
+        );
+        assert_eq!(plain.state.fixture_generation, state.fixture_generation);
+    }
+
+    #[test]
+    fn a_route_report_and_a_diagnostic_are_state() {
+        let model = default_model();
+        let state = WebShowcaseState::default();
+
+        let routed = update(
+            &model,
+            &state,
+            Message::RouteAccepted {
+                route: "dialog.open".to_string(),
+                route_count: 3,
+            },
+        );
+        assert_eq!(
+            (
+                routed.state.browser_route_count,
+                routed.state.browser_last_route.as_deref()
+            ),
+            (3, Some("dialog.open"))
+        );
+        assert_eq!(
+            routed.state.last_action_id.as_deref(),
+            Some("extended.dialog.open")
+        );
+        assert_eq!(routed.state.last_diagnostic, None);
+
+        let failed = update(
+            &model,
+            &routed.state,
+            Message::Diagnostic("extended-TimeOut".to_string()),
+        );
+        assert_eq!(
+            failed.state.last_diagnostic.as_deref(),
+            Some("extended-TimeOut")
+        );
+        assert_eq!(failed.kind, TransitionKind::Accepted);
+        assert_eq!(
+            state,
+            WebShowcaseState::default(),
+            "update mutated the state it was given"
         );
     }
 }
