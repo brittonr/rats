@@ -38,3 +38,14 @@ r[scrollable_list_render.gate.scenario]
 - GIVEN the repository after this change
 - WHEN the boundary script runs
 - THEN it MUST pass without allowlisting any file, and a probe that adds such a method MUST fail it.
+
+### Requirement: Borrowed render documentation
+
+r[scrollable_list_render.docs] `docs/ratatui-reference-widget-impls.md` and the `ScrollableList` module documentation MUST describe the borrowed `render_ref` and `render_themed_ref` entry points and MUST NOT document a mutable render shell.
+
+#### Scenario: Documentation names the borrowed entry points
+
+r[scrollable_list_render.docs.scenario]
+- GIVEN the repository after this change
+- WHEN the widget documentation is read
+- THEN it MUST name `render_ref` and `render_themed_ref` and MUST NOT claim a `&mut self` renderer.
