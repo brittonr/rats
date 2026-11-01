@@ -90,6 +90,18 @@ Checked-in adaptive artifacts are:
 
 Fresh bytes prove deterministic semantic generation only. They do not prove terminal, browser, native, pixel, font, shadow, or platform accessibility behavior.
 
+## Density and target size
+
+The authored density profiles keep logical-step amounts. `DensityProfile::minimum_target_in` projects them per renderer: one logical step is eight CSS pixels for Meteorite and Iced, while Ratatui keeps the step count as terminal cells. `meets_minimum_target` applies the WCAG 2.5.8 24×24 CSS-pixel floor, and `uses_spacing_exception` records the cases that rely on the spacing exception.
+
+| Profile | Logical steps | CSS / Iced px | Terminal cells | 24 px floor |
+| --- | --- | --- | --- | --- |
+| compact | 2 | 16 | 2 | spacing exception |
+| comfortable | 3 | 24 | 3 | meets |
+| touch | 4 | 32 | 4 | meets |
+
+Apple's 44 pt phone target is a touch-density goal for pointer renderers, not a terminal claim: a terminal cell has no fixed physical size, so every terminal row uses the spacing exception and is not measured in pixels here.
+
 ## Motion bridge
 
 `animation_reduced_motion_input` converts `MotionPreference::{Full,Reduced}` to the existing `animation_parity` boolean. Tests pass that value into production `advance_animation`: full motion preserves the normal timeline, while reduced `snap` reaches logical completion through the existing policy. Missing renderer effect support remains an animation diagnostic. Theme code does not define timelines, easing, effects, clocks, CSS animation lifecycle, or TachyonFX behavior.

@@ -233,6 +233,66 @@ pub struct DensityProfile {
     pub padding: ThemeMetric,
 }
 
+/// CSS pixels in one authored logical step.
+pub const LOGICAL_STEP_CSS_PX: u16 = 8;
+/// WCAG 2.5.8 minimum target edge in CSS pixels.
+pub const MINIMUM_TARGET_CSS_PX: u16 = 24;
+
+/// Renderer unit a density target is projected into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DensityRendererUnit {
+    /// Meteorite CSS layout.
+    CssPixels,
+    /// Iced layout in CSS-pixel-equivalent points.
+    IcedPixels,
+    /// Ratatui terminal cells.
+    TerminalCells,
+}
+
+impl DensityProfile {
+    /// Projects the authored minimum target into one renderer unit.
+    ///
+    /// Logical steps map to eight CSS pixels; the Iced projection uses the same
+    /// CSS-pixel-equivalent scale. Terminal cells keep the logical step count
+    /// because a cell has no fixed physical size.
+    #[must_use]
+    pub const fn minimum_target_in(self, unit: DensityRendererUnit) -> u16 {
+        match unit {
+            DensityRendererUnit::CssPixels | DensityRendererUnit::IcedPixels => self
+                .minimum_target
+                .amount
+                .saturating_mul(LOGICAL_STEP_CSS_PX),
+            DensityRendererUnit::TerminalCells => self.minimum_target.amount,
+        }
+    }
+
+    /// Returns true when the projected target meets the WCAG 24 px floor.
+    #[must_use]
+    pub const fn meets_minimum_target(self, unit: DensityRendererUnit) -> bool {
+        match unit {
+            DensityRendererUnit::CssPixels | DensityRendererUnit::IcedPixels => {
+                self.minimum_target_in(unit) >= MINIMUM_TARGET_CSS_PX
+            }
+            DensityRendererUnit::TerminalCells => false,
+        }
+    }
+
+    /// Returns true when the target relies on WCAG 2.5.8's spacing exception.
+    ///
+    /// A terminal cell is always the spacing-exception case because the host
+    /// font, not the theme, decides its physical size. Pointer renderers rely on
+    /// the exception only when the compact profile projects below 24 px.
+    #[must_use]
+    pub const fn uses_spacing_exception(self, unit: DensityRendererUnit) -> bool {
+        match unit {
+            DensityRendererUnit::CssPixels | DensityRendererUnit::IcedPixels => {
+                !self.meets_minimum_target(unit)
+            }
+            DensityRendererUnit::TerminalCells => true,
+        }
+    }
+}
+
 /// Contrast profile semantics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContrastProfile {
@@ -244,4 +304,61 @@ pub struct ContrastProfile {
     pub boundary_emphasis: u8,
     /// Whether platform colors intentionally own color values.
     pub is_platform_color_deferred: bool,
+}
+
+#[cfg(test)]
+mod density_tests {
+    use super::*;
+
+    fn profile(amount: u16) -> DensityProfile {
+        DensityProfile {
+            density: DensityPreference::Comfortable,
+            minimum_target: ThemeMetric {
+                amount,
+                unit: ThemeMetricUnit::LogicalStep,
+            },
+            gap: ThemeMetric {
+                amount: 2,
+                unit: ThemeMetricUnit::LogicalStep,
+            },
+            padding: ThemeMetric {
+                amount: 2,
+                unit: ThemeMetricUnit::LogicalStep,
+            },
+        }
+    }
+
+    #[test]
+    fn comfortable_and_touch_meet_the_css_target_floor_while_compact_uses_spacing() {
+        let comfortable = profile(3);
+        assert_eq!(
+            comfortable.minimum_target_in(DensityRendererUnit::CssPixels),
+            MINIMUM_TARGET_CSS_PX
+        );
+        assert!(comfortable.meets_minimum_target(DensityRendererUnit::CssPixels));
+        assert!(!comfortable.uses_spacing_exception(DensityRendererUnit::CssPixels));
+
+        let touch = profile(4);
+        assert_eq!(touch.minimum_target_in(DensityRendererUnit::IcedPixels), 32);
+        assert!(touch.meets_minimum_target(DensityRendererUnit::IcedPixels));
+
+        let compact = profile(2);
+        assert_eq!(
+            compact.minimum_target_in(DensityRendererUnit::CssPixels),
+            16
+        );
+        assert!(!compact.meets_minimum_target(DensityRendererUnit::CssPixels));
+        assert!(compact.uses_spacing_exception(DensityRendererUnit::CssPixels));
+    }
+
+    #[test]
+    fn a_terminal_target_stays_a_cell_count_and_always_uses_the_spacing_exception() {
+        let touch = profile(4);
+        assert_eq!(
+            touch.minimum_target_in(DensityRendererUnit::TerminalCells),
+            4
+        );
+        assert!(!touch.meets_minimum_target(DensityRendererUnit::TerminalCells));
+        assert!(touch.uses_spacing_exception(DensityRendererUnit::TerminalCells));
+    }
 }
