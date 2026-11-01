@@ -7,6 +7,13 @@
 
 use std::collections::BTreeSet;
 
+use crate::focus::SemanticAnnouncement;
+use crate::focus::SemanticNode;
+use crate::focus::SemanticNodeId;
+use crate::focus::SemanticPoliteness;
+use crate::focus::SemanticRole;
+use crate::focus::SemanticSurfaceId;
+
 const EMPTY_TEXT: &str = "";
 const DEFAULT_GROUP: &str = "default";
 #[cfg(test)]
@@ -605,6 +612,72 @@ pub fn project_notification_surfaces(
     }
 }
 
+/// Semantic surface identity for projected toast status nodes.
+pub const NOTIFICATION_STATUS_SURFACE: &str = "notification.status";
+
+impl NotificationActivityState {
+    /// Projects the visible toasts as live-region status nodes.
+    ///
+    /// The reducer keeps no accessibility state: adapters consume these nodes
+    /// when they publish a semantic snapshot. Errors are assertive; every other
+    /// severity is polite. A toast with no title still announces its severity,
+    /// so the message is never empty.
+    #[must_use]
+    pub fn status_nodes(&self, now: NotificationTime) -> Vec<SemanticNode> {
+        project_toast_status_nodes(&project_notification_surfaces(self, now).toast_stack)
+    }
+}
+
+/// Projects one [`SemanticRole::Status`] node per visible toast.
+///
+/// The projection reads only accepted toast items. It starts no timer and
+/// stores no focus or platform state; the announcement is the toast title the
+/// caller already supplied.
+#[must_use]
+pub fn project_toast_status_nodes(toasts: &[ToastItemProjection]) -> Vec<SemanticNode> {
+    toasts
+        .iter()
+        .enumerate()
+        .map(|(index, toast)| {
+            let message = if toast.title.trim().is_empty() {
+                severity_label(&toast.severity).to_string()
+            } else {
+                toast.title.clone()
+            };
+            let politeness = if toast.severity == NotificationSeverity::Error {
+                SemanticPoliteness::Assertive
+            } else {
+                SemanticPoliteness::Polite
+            };
+            let mut node = SemanticNode::new(
+                SemanticNodeId::new(format!(
+                    "notification.status.{}",
+                    toast.notification_id.as_str()
+                )),
+                SemanticSurfaceId::new(NOTIFICATION_STATUS_SURFACE),
+                SemanticRole::Status,
+                message.clone(),
+            );
+            node.order = u64::try_from(index).unwrap_or(u64::MAX);
+            node.announcement = Some(SemanticAnnouncement {
+                politeness,
+                message,
+            });
+            node
+        })
+        .collect()
+}
+
+fn severity_label(severity: &NotificationSeverity) -> &str {
+    match severity {
+        NotificationSeverity::Info => "Information",
+        NotificationSeverity::Success => "Success",
+        NotificationSeverity::Warning => "Warning",
+        NotificationSeverity::Error => "Error",
+        NotificationSeverity::Unsupported(_) => "Notification",
+    }
+}
+
 /// Applies a lifecycle command without reading clocks or I/O.
 #[must_use]
 pub fn apply_notification_command(
@@ -1090,6 +1163,54 @@ mod tests {
         assert!(surfaces.status_badge.has_error);
         assert_eq!(surfaces.action_targets[0].action_id, "open.log");
         assert!(surfaces.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn visible_toasts_project_status_nodes_with_matching_announcements() {
+        let nodes = valid_state().status_nodes(NOW);
+
+        assert_eq!(nodes.len(), 1);
+        let node = &nodes[0];
+        assert_eq!(node.role, SemanticRole::Status);
+        assert_eq!(node.surface.as_str(), NOTIFICATION_STATUS_SURFACE);
+        assert_eq!(node.name, "Build failed");
+        let announcement = node.announcement.as_ref().expect("status announcement");
+        assert_eq!(announcement.politeness, SemanticPoliteness::Assertive);
+        assert_eq!(announcement.message, "Build failed");
+    }
+
+    #[test]
+    fn non_error_toasts_are_polite_and_empty_titles_fall_back_to_severity() {
+        let success = NotificationRecord::new(
+            "build.ok",
+            "Build finished",
+            NotificationSeverity::Success,
+            CREATED_AT,
+        );
+        let untitled =
+            NotificationRecord::new("sync.info", "   ", NotificationSeverity::Info, CREATED_AT);
+        let state = NotificationActivityState::new(vec![success, untitled], Vec::new());
+
+        let nodes = state.status_nodes(NOW);
+
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(
+            nodes[0]
+                .announcement
+                .as_ref()
+                .expect("success announcement")
+                .politeness,
+            SemanticPoliteness::Polite
+        );
+        assert_eq!(nodes[1].name, "Information");
+        assert_eq!(
+            nodes[1]
+                .announcement
+                .as_ref()
+                .expect("info announcement")
+                .message,
+            "Information"
+        );
     }
 
     #[test]

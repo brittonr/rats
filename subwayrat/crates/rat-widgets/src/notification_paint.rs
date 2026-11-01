@@ -19,6 +19,8 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Widget};
+use ratcore::focus::SemanticNode;
+use ratcore::notification_activity_center::project_toast_status_nodes;
 use ratcore::notification_activity_center::{
     NotificationActionId, NotificationCommand, NotificationId, NotificationSeverity,
     ToastItemProjection,
@@ -56,6 +58,11 @@ pub struct NotificationStackOptions {
     pub gap: u16,
     /// Viewport margin the toast width is clamped against.
     pub margin: u16,
+    /// Region the caller reserves for the focused control.
+    ///
+    /// A toast whose horizontal span overlaps this rect starts below it, so a
+    /// toast never covers the control the caller reports as focused.
+    pub focus_avoid: Option<Rect>,
 }
 
 impl Default for NotificationStackOptions {
@@ -64,6 +71,7 @@ impl Default for NotificationStackOptions {
             width: DEFAULT_TOAST_WIDTH,
             gap: DEFAULT_TOAST_GAP,
             margin: POPUP_MARGIN,
+            focus_avoid: None,
         }
     }
 }
@@ -121,7 +129,17 @@ pub fn layout_notification_stack(
         let wanted_height = title_rows
             .len()
             .saturating_add(usize::from(TOAST_BORDER_CELLS));
-        let top = next_top.min(stack_bottom);
+        let mut top = next_top.min(stack_bottom);
+        let left = viewport
+            .right()
+            .saturating_sub(TOAST_OFFSET_X.unsigned_abs())
+            .saturating_sub(width);
+        if let Some(avoid) = options.focus_avoid
+            && overlaps_horizontally(left, width, avoid)
+            && overlaps_vertically(top, 1, avoid)
+        {
+            top = top.max(avoid.bottom()).min(stack_bottom);
+        }
         let available_height = stack_bottom.saturating_sub(top);
         let height = if inner_width == 0 {
             0
@@ -131,15 +149,7 @@ pub fn layout_notification_stack(
                 .filter(|&height| height <= available_height)
                 .unwrap_or(0)
         };
-        let outer = Rect::new(
-            viewport
-                .right()
-                .saturating_sub(TOAST_OFFSET_X.unsigned_abs())
-                .saturating_sub(width),
-            top,
-            width,
-            height,
-        );
+        let outer = Rect::new(left, top, width, height);
         let inner = toast_border().inner(outer);
         laid_out.push(NotificationToastLayout {
             notification_id: toast.notification_id.clone(),
@@ -154,6 +164,14 @@ pub fn layout_notification_stack(
     }
 
     NotificationStackLayout { toasts: laid_out }
+}
+
+fn overlaps_horizontally(left: u16, width: u16, avoid: Rect) -> bool {
+    left < avoid.right() && avoid.x < left.saturating_add(width)
+}
+
+fn overlaps_vertically(top: u16, height: u16, avoid: Rect) -> bool {
+    top < avoid.bottom() && avoid.y < top.saturating_add(height)
 }
 
 /// Paint-only notification stack widget over immutable shared projections.
@@ -197,6 +215,15 @@ impl<'a> NotificationStackWidget<'a> {
     #[must_use]
     pub fn layout(&self, viewport: Rect) -> NotificationStackLayout {
         layout_notification_stack(self.toasts, viewport, self.options)
+    }
+
+    /// Projects the visible toasts as live-region status nodes.
+    ///
+    /// Paint stays unchanged; adapters consume these nodes when they publish a
+    /// semantic snapshot, so a toast is never only a visual stack.
+    #[must_use]
+    pub fn status_nodes(&self) -> Vec<SemanticNode> {
+        project_toast_status_nodes(self.toasts)
     }
 }
 

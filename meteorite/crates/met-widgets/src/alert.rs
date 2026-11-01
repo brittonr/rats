@@ -42,6 +42,12 @@ pub struct AlertProps {
     pub dismiss_class: String,
     #[props(default)]
     pub testid: Option<&'static str>,
+    /// ARIA role. The default keeps the historical alert semantics.
+    #[props(default = ALERT_ROLE.to_string())]
+    pub role: String,
+    /// Optional live-region politeness for non-alert status messages.
+    #[props(default)]
+    pub aria_live: Option<String>,
     pub children: Element,
 }
 
@@ -53,7 +59,8 @@ pub fn Alert(props: AlertProps) -> Element {
     rsx! {
         div {
             class: "{class}",
-            role: ALERT_ROLE,
+            role: "{props.role}",
+            aria_live: props.aria_live.clone(),
             "data-testid": props.testid.unwrap_or_default(),
             span { class: "{props.icon_class}", {icon} }
             div { class: "{props.content_class}",

@@ -18,6 +18,7 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::Widget as _;
+use ratcore::focus::{SemanticPoliteness, SemanticRole};
 use ratcore::notification_activity_center::{
     NotificationActionId, NotificationCommand, NotificationId, NotificationSeverity,
     ToastItemProjection,
@@ -60,6 +61,40 @@ fn reference_rendering_is_deterministic_and_leaves_state_unchanged() {
 
     assert_eq!(first, second, "repeated reference rendering diverged");
     assert_eq!(toasts, before, "rendering mutated shared projection state");
+}
+
+#[test]
+fn every_visible_toast_projects_a_live_status_node() {
+    let toasts = vec![
+        toast("build.failed", "Build failed", NotificationSeverity::Error),
+        toast(
+            "deploy.finished",
+            "Deploy finished",
+            NotificationSeverity::Success,
+        ),
+    ];
+    let widget = NotificationStackWidget::new(&toasts);
+
+    let nodes = widget.status_nodes();
+
+    assert_eq!(nodes.len(), 2);
+    assert!(nodes.iter().all(|node| node.role == SemanticRole::Status));
+    assert_eq!(
+        nodes[0]
+            .announcement
+            .as_ref()
+            .expect("error announcement")
+            .politeness,
+        SemanticPoliteness::Assertive
+    );
+    assert_eq!(
+        nodes[1]
+            .announcement
+            .as_ref()
+            .expect("success announcement")
+            .politeness,
+        SemanticPoliteness::Polite
+    );
 }
 
 #[test]
@@ -292,6 +327,7 @@ fn a_small_margin_never_pushes_a_toast_outside_the_viewport() {
         width: 50,
         gap: 1,
         margin: 0,
+        focus_avoid: None,
     };
 
     let layout = layout_notification_stack(&toasts, viewport, options);
@@ -312,4 +348,28 @@ fn a_small_margin_never_pushes_a_toast_outside_the_viewport() {
 
 fn options() -> NotificationStackOptions {
     NotificationStackOptions::default()
+}
+
+#[test]
+fn a_reported_focused_control_is_never_covered() {
+    let toasts = vec![toast(
+        "build.failed",
+        "Build failed",
+        NotificationSeverity::Error,
+    )];
+    let viewport = Rect::new(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    let focused = Rect::new(40, 0, 38, 3);
+    let options = NotificationStackOptions {
+        focus_avoid: Some(focused),
+        ..NotificationStackOptions::default()
+    };
+
+    let layout = layout_notification_stack(&toasts, viewport, options);
+
+    let outer = layout.toasts[0].outer;
+    assert_eq!(outer.y, focused.bottom());
+    assert!(
+        outer.x >= focused.right() || outer.right() <= focused.x || outer.y >= focused.bottom(),
+        "toast {outer:?} overlaps focused {focused:?}"
+    );
 }

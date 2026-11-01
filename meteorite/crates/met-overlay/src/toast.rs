@@ -31,6 +31,10 @@ const SUCCESS_ICON: &str = "✓";
 const ERROR_ICON: &str = "✗";
 const INFO_ICON: &str = "ℹ";
 const WARNING_ICON: &str = "⚠";
+const STATUS_ROLE: &str = "status";
+const ALERT_ROLE: &str = "alert";
+const POLITE_LIVE: &str = "polite";
+const ASSERTIVE_LIVE: &str = "assertive";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToastLevel {
@@ -143,10 +147,13 @@ pub fn ToastNotification(props: ToastNotificationProps) -> Element {
     let variant = toast_level_variant(props.toast.level);
     let icon = toast_level_icon(props.toast.level);
     let toast_class = toast_class(props.toast.level, &props.classes);
+    let (role, aria_live) = toast_live_region(props.toast.level);
 
     rsx! {
         Alert {
             variant,
+            role: role.to_string(),
+            aria_live: Some(aria_live.to_string()),
             title: None,
             dismissible: true,
             ondismiss: Some(EventHandler::new(move |_| props.on_dismiss.call(toast_id))),
@@ -161,6 +168,14 @@ pub fn ToastNotification(props: ToastNotificationProps) -> Element {
                 span { class: "{props.classes.message}", "{props.toast.message}" }
             }
         }
+    }
+}
+
+/// Errors interrupt as alerts; every other severity is a polite status.
+fn toast_live_region(level: ToastLevel) -> (&'static str, &'static str) {
+    match level {
+        ToastLevel::Error => (ALERT_ROLE, ASSERTIVE_LIVE),
+        ToastLevel::Success | ToastLevel::Info | ToastLevel::Warning => (STATUS_ROLE, POLITE_LIVE),
     }
 }
 
@@ -248,5 +263,46 @@ mod tests {
         let classes = toast_class(ToastLevel::Success, &ToastClasses::default());
 
         assert_eq!(classes, "met-toast met-toast-success");
+    }
+
+    fn live_region_edits(level: ToastLevel) -> String {
+        use std::cell::Cell;
+
+        thread_local! {
+            static LEVEL: Cell<ToastLevel> = const { Cell::new(ToastLevel::Info) };
+        }
+        fn harness() -> Element {
+            let level = LEVEL.with(Cell::get);
+            rsx! {
+                ToastNotification {
+                    toast: ToastData {
+                        id: 1,
+                        message: "message".to_string(),
+                        level,
+                        created_at_ms: 0,
+                        duration_ms: 0,
+                    },
+                    on_dismiss: EventHandler::new(|_| {}),
+                }
+            }
+        }
+
+        LEVEL.with(|slot| slot.set(level));
+        let mut dom = VirtualDom::new(harness);
+        format!("{:?}", dom.rebuild_to_vec().edits)
+    }
+
+    #[test]
+    fn errors_are_assertive_alerts_and_other_levels_are_polite_statuses() {
+        let error = live_region_edits(ToastLevel::Error);
+        assert!(error.contains("alert"), "{error}");
+        assert!(error.contains("assertive"), "{error}");
+
+        for level in [ToastLevel::Success, ToastLevel::Info, ToastLevel::Warning] {
+            let edits = live_region_edits(level);
+            assert!(edits.contains("status"), "{level:?}: {edits}");
+            assert!(edits.contains("polite"), "{level:?}: {edits}");
+            assert!(!edits.contains("assertive"), "{level:?}: {edits}");
+        }
     }
 }
