@@ -835,6 +835,43 @@ mod tests {
         buffer
     }
 
+    #[test]
+    fn rendering_does_not_mutate_capture_state() {
+        let mut state = template_select_state();
+        let before = (
+            state.phase,
+            state.template_idx,
+            state.title.clone(),
+            state.edit_focus,
+            state.templates.len(),
+            state.body_editor.content().to_vec(),
+        );
+
+        for (width, height) in [
+            (VIEWPORT_WIDTH, VIEWPORT_HEIGHT),
+            (CONSTRAINED_WIDTH, CONSTRAINED_HEIGHT),
+        ] {
+            let _ = render_capture(
+                &mut state,
+                Rect::new(0, 0, width, height),
+                CaptureStyle::default(),
+            );
+        }
+
+        assert_eq!(
+            (
+                state.phase,
+                state.template_idx,
+                state.title.clone(),
+                state.edit_focus,
+                state.templates.len(),
+                state.body_editor.content().to_vec(),
+            ),
+            before,
+            "rendering wrote capture state"
+        );
+    }
+
     fn background_buffer(area: Rect) -> Buffer {
         let mut buffer = Buffer::empty(area);
         for row in area.y..rect_bottom(area) {

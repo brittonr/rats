@@ -1558,8 +1558,21 @@ impl App {
             _ => None,
         };
         if let Some(a) = action {
+            self.report_sheet_viewport();
             handle_action(&mut self.sheet_state, a, &mut self.sheet_clip);
         }
+    }
+
+    /// Reports the sheet pane's page extent from the last committed surface, so
+    /// page navigation uses the width and height the paint actually had.
+    fn report_sheet_viewport(&mut self) {
+        let Some(area) = self.interaction.target_bounds(SHEET_GRID_TARGET_ID) else {
+            return;
+        };
+        let widget = Spreadsheet::new().block(sheet_block());
+        let (visible_cols, visible_rows) = widget.visible_extent(area, &self.sheet_state);
+        self.sheet_state.scroll.visible_cols = visible_cols;
+        self.sheet_state.scroll.visible_rows = visible_rows;
     }
 
     fn handle_editor_key(&mut self, code: KeyCode) {
@@ -1903,6 +1916,7 @@ impl App {
 
 /// Target identity of the tab bar region.
 const TAB_BAR_TARGET_ID: &str = "tabs.bar";
+const SHEET_GRID_TARGET_ID: &str = "sheet.grid";
 
 /// Pointer-routable widget targets for one tab in draw order.
 ///
@@ -2366,7 +2380,8 @@ fn draw_sheet_tab(frame: &mut Frame, area: Rect, app: &mut App) {
     };
 
     let widget = Spreadsheet::new().block(sheet_block()).style(sheet_style);
-    app.interaction.push_widget_region("sheet.grid", outer[0]); // focus 0
+    app.interaction
+        .push_widget_region(SHEET_GRID_TARGET_ID, outer[0]); // focus 0
     frame.render_stateful_widget(widget, outer[0], &mut app.sheet_state);
 
     // Info line

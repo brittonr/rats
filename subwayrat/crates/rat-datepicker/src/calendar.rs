@@ -334,3 +334,48 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod render_purity {
+    use super::*;
+
+    #[test]
+    fn rendering_does_not_mutate_calendar_state() {
+        let mut state = CalendarGridState::new(CalDate::new(2026, 3, 26).unwrap());
+        handle_calendar_action(&mut state, CalendarAction::NextDay);
+        let before = (
+            state.selected,
+            state.display_month,
+            state.display_year,
+            state.today,
+            state.week_start,
+            state.shared.selected(),
+            state.shared.active(),
+        );
+
+        for (width, height) in [(28u16, 8u16), (28, 16)] {
+            let area = ratatui::layout::Rect::new(0, 0, width, height);
+            let mut buffer = ratatui::buffer::Buffer::empty(area);
+            ratatui::widgets::StatefulWidget::render(
+                CalendarGrid::new(CalendarStyle::default()),
+                area,
+                &mut buffer,
+                &mut state,
+            );
+        }
+
+        assert_eq!(
+            (
+                state.selected,
+                state.display_month,
+                state.display_year,
+                state.today,
+                state.week_start,
+                state.shared.selected(),
+                state.shared.active(),
+            ),
+            before,
+            "rendering wrote calendar state"
+        );
+    }
+}

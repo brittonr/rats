@@ -249,10 +249,16 @@ mod tests {
         let mut first = ratatui::buffer::Buffer::empty(area);
         let mut second = ratatui::buffer::Buffer::empty(area);
         let mut state = SpinnerState::new();
+        let before = format!("{state:?}");
 
         ratatui::widgets::StatefulWidget::render(&loader, area, &mut first, &mut state);
         ratatui::widgets::StatefulWidget::render(&loader, area, &mut second, &mut state);
 
+        assert_eq!(
+            format!("{state:?}"),
+            before,
+            "rendering wrote spinner state"
+        );
         assert_eq!(first, second);
         assert_eq!(
             first

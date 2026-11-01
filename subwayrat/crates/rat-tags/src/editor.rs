@@ -297,3 +297,46 @@ fn rect_right(rect: ratatui::layout::Rect) -> u16 {
 fn rect_bottom(rect: ratatui::layout::Rect) -> u16 {
     rect.y.saturating_add(rect.height)
 }
+
+#[cfg(test)]
+mod render_purity {
+    use super::*;
+
+    #[test]
+    fn rendering_does_not_mutate_tag_editor_state() {
+        let mut state = State::new(vec!["work".to_string(), "home".to_string()]);
+        let _ = handle_action(&mut state, Action::TypeChar('w'));
+        let before = (
+            state.tags.clone(),
+            state.input.clone(),
+            state.vocabulary.clone(),
+            state.popup_items.clone(),
+            state.popup_selected,
+            state.popup_visible,
+        );
+
+        for (width, height) in [(40u16, 3u16), (40, 12)] {
+            let area = ratatui::layout::Rect::new(0, 0, width, height);
+            let mut buffer = ratatui::buffer::Buffer::empty(area);
+            ratatui::widgets::StatefulWidget::render(
+                Widget::new(Style::default()),
+                area,
+                &mut buffer,
+                &mut state,
+            );
+        }
+
+        assert_eq!(
+            (
+                state.tags.clone(),
+                state.input.clone(),
+                state.vocabulary.clone(),
+                state.popup_items.clone(),
+                state.popup_selected,
+                state.popup_visible,
+            ),
+            before,
+            "rendering wrote tag editor state"
+        );
+    }
+}

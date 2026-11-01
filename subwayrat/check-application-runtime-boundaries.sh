@@ -51,4 +51,49 @@ if rg -n 'ratatui_elm|ratatui-elm|iced::|use iced' \
     exit 1
 fi
 
+# Renderers may not take a mutable receiver once they can draw a view. The only
+# remaining shell is the ScrollableList compatibility method the Elm ledger
+# retracts in item 21; everything else renders from an immutable reference.
+shell_allowlist='subwayrat/crates/rat-widgets/src/scrollable_list.rs'
+mutable_views="$(rg -U -n --no-heading \
+    'fn (?:render|draw|view)\(\s*&mut self[^)]*(?:Frame|Buffer|Rect)' \
+    subwayrat/crates/*/src || true)"
+if printf '%s\n' "$mutable_views" | grep -v "^${shell_allowlist}:" | grep -q .; then
+    printf '%s\n' "$mutable_views" | grep -v "^${shell_allowlist}:" >&2
+    echo "view renderers must not take &mut self; only the rat-widgets shell may (ledger item 21)" >&2
+    exit 1
+fi
+
+# A view pass may read state but never write it. This scans every
+# fn render|draw|view body under subwayrat/crates/*/src for field assignments
+# and interior-mutability calls on `self` or the supplied state.
+render_writes="$(find subwayrat/crates -path '*/src/*.rs' -print0 \
+    | xargs -0 awk '
+        /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?fn[[:space:]]+(render|draw|view)[[:space:]]*\(/ {
+            infn = 1; depth = 0; started = 0; isview = 0
+            sig = $0; fnfile = FILENAME; fnline = FNR
+        }
+        infn && !started && /Frame|Buffer|Rect/ { isview = 1 }
+        infn {
+            line = $0
+            opened = gsub(/\{/, "{", line)
+            closed = gsub(/\}/, "}", line)
+            depth += opened - closed
+            if (opened > 0) started = 1
+            if (started && isview && line !~ /^[[:space:]]*\/\//) {
+                if (line ~ /(state|self)\.[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*(=|\+=|-=|\*=)[^=]/ \
+                    || line ~ /(state|self)\.[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*(=|\+=|-=|\*=)[[:space:]]*$/ \
+                    || line ~ /\.(set|write|borrow_mut|resize)\(/) {
+                    printf "%s:%d: %s\n", fnfile, FNR, line
+                }
+            }
+            if (started && depth <= 0) infn = 0
+        }
+    ')"
+if [ -n "$render_writes" ]; then
+    printf '%s\n' "$render_writes" >&2
+    echo "view renderers must not write state; report renderer facts from the host instead" >&2
+    exit 1
+fi
+
 echo "application-runtime dependency and ownership boundaries passed"

@@ -37,6 +37,23 @@ impl<'a> Spreadsheet<'a> {
         self.style = style;
         self
     }
+
+    /// Columns and rows one page covers when this widget paints into `area`.
+    ///
+    /// The host reports the result into [`crate::nav::ScrollState`] before page
+    /// navigation; painting computes the same extent locally and writes nothing.
+    #[must_use]
+    pub fn visible_extent(
+        &self,
+        area: ratatui::layout::Rect,
+        state: &super::model::SpreadsheetState,
+    ) -> (crate::ColumnCount, crate::RowCount) {
+        let layout = self.layout(area, state);
+        (
+            crate::ColumnCount::from_host(fitting_columns(state, layout.cells_area.width)),
+            crate::RowCount::from_host(usize::from(layout.cells_area.height)),
+        )
+    }
 }
 
 impl<'a> Default for Spreadsheet<'a> {
@@ -147,9 +164,8 @@ impl<'a> ratatui::widgets::StatefulWidget for Spreadsheet<'a> {
             return;
         }
 
-        state.scroll.visible_cols =
-            crate::ColumnCount::from_host(fitting_columns(state, cells_area.width));
-        state.scroll.visible_rows = crate::RowCount::from_host(usize::from(cells_area.height));
+        // The host reports the page extent through `visible_extent` before page
+        // navigation; painting computes it locally and writes nothing.
 
         let projection = super::chrome::project(
             state,
@@ -323,4 +339,67 @@ fn fitting_columns(state: &super::model::SpreadsheetState, width_cells: u16) -> 
         fitting = fitting.saturating_add(1);
     }
     fitting.max(1)
+}
+
+#[cfg(test)]
+mod render_purity {
+    use super::*;
+
+    #[test]
+    fn rendering_does_not_mutate_spreadsheet_state() {
+        let mut state = super::super::model::SpreadsheetState::from_zero_based_u64(9, 40)
+            .expect("test dimensions");
+        for row in 0..6u64 {
+            for col in 0..4u64 {
+                crate::cell::Grid::set(
+                    &mut state.grid,
+                    crate::cell::CellAddr::from_host(col as usize, row as usize),
+                    crate::cell::CellValue::Text(format!("c{col}r{row}")),
+                );
+            }
+        }
+        state
+            .scroll
+            .ensure_visible(crate::cell::CellAddr::from_host(3, 5));
+        let before = (
+            state.cursor.position,
+            state.cursor.anchor,
+            state.scroll.offset_row,
+            state.scroll.offset_col,
+            state.scroll.visible_rows,
+            state.scroll.visible_cols,
+            state.edit.editing,
+            state.edit.buffer.clone(),
+            state.grid.row_count(),
+            state.grid.col_count(),
+        );
+
+        for (width, height) in [(40u16, 6u16), (40, 20)] {
+            let area = ratatui::layout::Rect::new(0, 0, width, height);
+            let mut buffer = ratatui::buffer::Buffer::empty(area);
+            ratatui::widgets::StatefulWidget::render(
+                Spreadsheet::new(),
+                area,
+                &mut buffer,
+                &mut state,
+            );
+        }
+
+        assert_eq!(
+            (
+                state.cursor.position,
+                state.cursor.anchor,
+                state.scroll.offset_row,
+                state.scroll.offset_col,
+                state.scroll.visible_rows,
+                state.scroll.visible_cols,
+                state.edit.editing,
+                state.edit.buffer.clone(),
+                state.grid.row_count(),
+                state.grid.col_count(),
+            ),
+            before,
+            "rendering wrote spreadsheet state"
+        );
+    }
 }

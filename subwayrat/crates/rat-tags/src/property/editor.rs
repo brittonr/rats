@@ -495,3 +495,45 @@ mod tests {
         assert_eq!(highlighted, Style::default().selected.bg);
     }
 }
+
+#[cfg(test)]
+mod render_purity {
+    use super::*;
+
+    #[test]
+    fn rendering_does_not_mutate_property_editor_state() {
+        let mut state = State::new(vec![
+            ("theme".to_string(), "dark".to_string()),
+            ("size".to_string(), "lg".to_string()),
+        ]);
+        let _ = handle_action(&mut state, Action::EditKey);
+        let before = (
+            state.properties.clone(),
+            state.selected,
+            state.edit_mode,
+            state.scroll_offset,
+        );
+
+        for (width, height) in [(40u16, 3u16), (40, 12)] {
+            let area = ratatui::layout::Rect::new(0, 0, width, height);
+            let mut buffer = ratatui::buffer::Buffer::empty(area);
+            ratatui::widgets::StatefulWidget::render(
+                Widget::new(Style::default()),
+                area,
+                &mut buffer,
+                &mut state,
+            );
+        }
+
+        assert_eq!(
+            (
+                state.properties.clone(),
+                state.selected,
+                state.edit_mode,
+                state.scroll_offset,
+            ),
+            before,
+            "rendering wrote property editor state"
+        );
+    }
+}

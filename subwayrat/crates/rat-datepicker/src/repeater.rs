@@ -314,3 +314,32 @@ mod tests {
         assert_eq!(RepeaterCount::try_new(100), Err(RepeaterCountError));
     }
 }
+
+#[cfg(test)]
+mod render_purity {
+    use super::*;
+
+    #[test]
+    fn rendering_does_not_mutate_repeater_state() {
+        let mut state = RepeaterInputState::new();
+        handle_repeater_action(&mut state, RepeaterAction::Toggle);
+        let before = (state.repeater, state.enabled, state.focused, state.value());
+
+        for (width, height) in [(30u16, 1u16), (30, 6)] {
+            let area = ratatui::layout::Rect::new(0, 0, width, height);
+            let mut buffer = ratatui::buffer::Buffer::empty(area);
+            ratatui::widgets::StatefulWidget::render(
+                RepeaterInput::new(),
+                area,
+                &mut buffer,
+                &mut state,
+            );
+        }
+
+        assert_eq!(
+            (state.repeater, state.enabled, state.focused, state.value()),
+            before,
+            "rendering wrote repeater state"
+        );
+    }
+}

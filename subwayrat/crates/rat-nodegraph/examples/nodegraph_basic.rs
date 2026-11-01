@@ -70,6 +70,7 @@ fn main() -> io::Result<()> {
     let size = terminal.size()?;
 
     let mut state = NodeGraphState::new(graph, size.width, size.height);
+    state.set_viewport(ratatui::layout::Rect::new(0, 0, size.width, size.height));
 
     terminal.draw(|frame| {
         let widget = NodeGraphWidget::default();

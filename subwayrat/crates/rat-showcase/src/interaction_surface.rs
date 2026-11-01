@@ -322,6 +322,24 @@ impl RetainedSurfaceState {
         self.candidate = Some(SurfaceCandidate::new(viewport));
     }
 
+    /// Bounds of one region in the last committed surface.
+    ///
+    /// Hosts use this to read renderer-owned geometry (a pane's painted area)
+    /// when an action needs it; a new candidate never answers before it commits.
+    pub(crate) fn target_bounds(&self, target: &str) -> Option<Rect> {
+        let region = self
+            .committed
+            .as_ref()?
+            .hit_map()
+            .target(&PointerTargetId::new(target))?;
+        Some(Rect::new(
+            u16::try_from(region.bounds.x.max(0)).unwrap_or(0),
+            u16::try_from(region.bounds.y.max(0)).unwrap_or(0),
+            u16::try_from(region.bounds.width.max(0)).unwrap_or(0),
+            u16::try_from(region.bounds.height.max(0)).unwrap_or(0),
+        ))
+    }
+
     /// Records one hit region into the open candidate.
     pub(crate) fn push_region(&mut self, region: HitRegion) {
         if let Some(candidate) = self.candidate.as_mut() {

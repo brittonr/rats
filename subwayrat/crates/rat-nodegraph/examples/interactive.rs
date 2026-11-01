@@ -22,6 +22,7 @@ use crossterm::terminal::{
 use crossterm::{event::DisableMouseCapture, event::EnableMouseCapture, execute};
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use ratatui::layout::Rect;
 use std::io;
 
 fn main() -> io::Result<()> {
@@ -52,6 +53,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> 
 
     let size = terminal.size()?;
     let mut state = NodeGraphState::new(graph, size.width, size.height);
+    state.set_viewport(Rect::new(0, 0, size.width, size.height));
 
     loop {
         terminal.draw(|frame| {

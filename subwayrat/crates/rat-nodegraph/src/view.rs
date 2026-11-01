@@ -232,6 +232,7 @@ impl NodeGraphState {
         let graph_generation = 1;
         let snapshot = NodeGraphSnapshot::from_graph(graph_generation, &graph)
             .expect("graph must fit bounded interaction policy");
+        let bounds_cache = all_node_bounds(&graph);
         Self {
             graph,
             graph_generation,
@@ -239,8 +240,20 @@ impl NodeGraphState {
                 snapshot,
                 NodeGraphInteractionPolicy::default(),
             ),
-            renderer: NodeGraphRendererState::new(width, height),
+            renderer: NodeGraphRendererState {
+                area: Rect::new(0, 0, width, height),
+                bounds_cache,
+                ..NodeGraphRendererState::new(width, height)
+            },
         }
+    }
+
+    /// Reports the area the host will draw into. The host calls this when the
+    /// terminal changes size; rendering only reads the reported geometry.
+    pub fn set_viewport(&mut self, area: Rect) {
+        self.renderer.area = area;
+        self.renderer.viewport.resize(area.width, area.height);
+        self.renderer.bounds_cache = all_node_bounds(&self.graph);
     }
 
     /// Returns the authoritative graph for read-only rendering and inspection.
@@ -367,7 +380,7 @@ fn transition_actions(transition: NodeGraphTransition) -> Vec<GraphAction> {
 // ---------------------------------------------------------------------------
 
 /// Computed bounding box for a rendered node (in canvas coordinates).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NodeBounds {
     pub node_id: NodeId,
     pub x: CanvasX,
@@ -871,9 +884,7 @@ impl StatefulWidget for NodeGraphWidget {
         if area.width == 0 || area.height == 0 {
             return;
         }
-        state.renderer.area = area;
-        state.renderer.viewport.resize(area.width, area.height);
-        state.renderer.bounds_cache = all_node_bounds(&state.graph);
+        // The host reports geometry through `set_viewport`; this pass only reads.
         let projection = project_nodegraph(&state.interaction);
 
         for edge in state.graph.edges() {
@@ -1404,7 +1415,7 @@ mod tests {
     #[test]
     fn click_selects_node() {
         let mut state = make_state();
-        state.renderer.area = Rect::new(0, 0, 80, 24);
+        state.set_viewport(Rect::new(0, 0, 80, 24));
         let ids = state.graph.node_ids();
         let first_id = ids[0];
         let b = node_bounds(&state.graph, first_id).unwrap();
@@ -1420,7 +1431,7 @@ mod tests {
     #[test]
     fn click_empty_clears_selection() {
         let mut state = make_state();
-        state.renderer.area = Rect::new(0, 0, 80, 24);
+        state.set_viewport(Rect::new(0, 0, 80, 24));
         let ids = state.graph.node_ids();
         let _ = state.dispatch(NodeGraphMessage::SelectNode {
             id: ids[0],
@@ -1485,7 +1496,7 @@ mod tests {
     #[test]
     fn tab_cycles_focus() {
         let mut state = make_state();
-        state.renderer.area = Rect::new(0, 0, 80, 24);
+        state.set_viewport(Rect::new(0, 0, 80, 24));
 
         let _actions1 = state.handle_key("Tab", false);
         let first_focus = state.interaction.focused();
@@ -1500,7 +1511,7 @@ mod tests {
     #[test]
     fn keyboard_wiring_flow() {
         let mut state = make_state();
-        state.renderer.area = Rect::new(0, 0, 80, 24);
+        state.set_viewport(Rect::new(0, 0, 80, 24));
 
         // Focus the node that has output ports ("Transform").
         let src_node = state
@@ -1613,7 +1624,7 @@ mod tests {
     #[test]
     fn adapter_fails_closed_for_outside_stale_unknown_missing_capture_and_cancel() {
         let mut state = make_state();
-        state.renderer.area = Rect::new(10, 10, 20, 10);
+        state.set_viewport(Rect::new(10, 10, 20, 10));
         let before = state.interaction.clone();
         assert!(state.handle_mouse_click(0, 0, false).is_empty());
         assert_eq!(state.interaction, before);
@@ -1766,6 +1777,55 @@ mod wide_label_tests {
             buffer[(3, 1)].symbol(),
             "·",
             "covered cell must not be rewritten"
+        );
+    }
+}
+
+#[cfg(test)]
+mod render_purity {
+    use super::*;
+
+    fn graph_state() -> NodeGraphState {
+        let mut graph = Graph::new();
+        let _ = graph.add_node("Alpha", &[], &[]);
+        NodeGraphState::new(graph, 80, 24)
+    }
+
+    #[test]
+    fn rendering_does_not_mutate_nodegraph_state() {
+        let mut state = graph_state();
+        state.set_viewport(Rect::new(0, 0, 80, 24));
+        let before = (
+            state.renderer.area,
+            state.renderer.viewport.width,
+            state.renderer.viewport.height,
+            state.renderer.bounds_cache.clone(),
+            state.interaction.selected().clone(),
+            state.interaction.selected_edge(),
+        );
+
+        for (width, height) in [(80u16, 24u16), (40, 12)] {
+            let area = Rect::new(0, 0, width, height);
+            let mut buffer = Buffer::empty(area);
+            ratatui::widgets::StatefulWidget::render(
+                NodeGraphWidget::default(),
+                area,
+                &mut buffer,
+                &mut state,
+            );
+        }
+
+        assert_eq!(
+            (
+                state.renderer.area,
+                state.renderer.viewport.width,
+                state.renderer.viewport.height,
+                state.renderer.bounds_cache.clone(),
+                state.interaction.selected().clone(),
+                state.interaction.selected_edge(),
+            ),
+            before,
+            "rendering wrote node graph state"
         );
     }
 }

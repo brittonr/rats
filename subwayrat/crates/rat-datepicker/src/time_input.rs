@@ -331,3 +331,28 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod render_purity {
+    use super::*;
+
+    #[test]
+    fn rendering_does_not_mutate_time_input_state() {
+        let mut state = TimeInputState::new(14, 30).unwrap();
+        handle_time_action(&mut state, TimeAction::Increment);
+        let before = state.clone();
+
+        for (width, height) in [(20u16, 1u16), (20, 6)] {
+            let area = ratatui::layout::Rect::new(0, 0, width, height);
+            let mut buffer = ratatui::buffer::Buffer::empty(area);
+            ratatui::widgets::StatefulWidget::render(
+                TimeInput::new(),
+                area,
+                &mut buffer,
+                &mut state,
+            );
+        }
+
+        assert_eq!(state, before, "rendering wrote time-input state");
+    }
+}

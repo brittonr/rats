@@ -388,6 +388,11 @@ fn horizontal_scroll_follows_the_cursor_by_whole_columns() {
     let mut state =
         super::model::SpreadsheetState::from_zero_based_u64(WIDE_SHEET_COLUMNS, TEST_GRID_ROWS)
             .expect("test dimensions");
+    // The host reports the page extent before navigation; painting never writes it.
+    let (visible_cols, visible_rows) =
+        super::widget::Spreadsheet::new().visible_extent(area, &state);
+    state.scroll.visible_cols = visible_cols;
+    state.scroll.visible_rows = visible_rows;
     ratatui::widgets::StatefulWidget::render(
         super::widget::Spreadsheet::new(),
         area,
