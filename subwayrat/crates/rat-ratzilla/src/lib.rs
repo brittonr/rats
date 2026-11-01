@@ -990,3 +990,179 @@ fn pointer_modifier_summary(modifiers: Option<PointerModifiers>) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// One typed message for the web showcase, independent of the DOM.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Message {
+    /// One normalized key or pointer outcome from the shared web adapter.
+    Input(WebInputOutcome),
+    /// A pointer selection at a terminal cell inside a fixture region.
+    PointerSelect {
+        /// Terminal column of the selection.
+        column: u16,
+        /// Terminal row of the selection.
+        row: u16,
+    },
+    /// One fixture command carrying its observed generation.
+    Fixture(FixtureMessage),
+}
+
+/// Whether one update accepted the message or refused it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransitionKind {
+    /// The message was applied and the returned state may differ.
+    Accepted,
+    /// The message was refused; the returned state is the exact previous state.
+    Rejected,
+}
+
+/// Complete result of one [`update`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transition {
+    /// State to commit.
+    pub state: WebShowcaseState,
+    /// Whether the message was accepted or refused.
+    pub kind: TransitionKind,
+    /// Typed diagnostics the transition recorded.
+    pub diagnostics: Vec<String>,
+}
+
+/// Applies one message to the web showcase model.
+///
+/// Pure: it clones the supplied state, applies the shared adapters to the
+/// clone, and returns it. A refused message returns the exact previous state
+/// with its reason, so the renderer never commits a partial update.
+#[must_use]
+pub fn update(model: &WebShowcaseModel, state: &WebShowcaseState, message: Message) -> Transition {
+    let mut next = state.clone();
+    let accepted = match message {
+        Message::Input(outcome) => {
+            apply_input_outcome(model, &mut next, outcome);
+            true
+        }
+        Message::PointerSelect { column, row } => {
+            apply_pointer_selection(model, &mut next, column, row) == FixtureTransition::Accepted
+        }
+        Message::Fixture(message) => {
+            apply_fixture_message(model, &mut next, message) == FixtureTransition::Accepted
+        }
+    };
+    if accepted {
+        let diagnostics = next.last_diagnostic.clone().into_iter().collect();
+        Transition {
+            state: next,
+            kind: TransitionKind::Accepted,
+            diagnostics,
+        }
+    } else {
+        let diagnostics = next.last_diagnostic.clone().into_iter().collect();
+        Transition {
+            state: state.clone(),
+            kind: TransitionKind::Rejected,
+            diagnostics,
+        }
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    fn current_generation(state: &WebShowcaseState) -> u64 {
+        state.fixture_generation
+    }
+
+    #[test]
+    fn a_fixture_selection_advances_the_returned_state_only() {
+        let model = default_model();
+        let state = WebShowcaseState::default();
+        let before = state.clone();
+
+        let transition = update(
+            &model,
+            &state,
+            Message::Fixture(FixtureMessage::SelectNext {
+                generation: current_generation(&state),
+            }),
+        );
+
+        assert_eq!(transition.kind, TransitionKind::Accepted);
+        assert_eq!(transition.state.selected_widget, 1);
+        assert_eq!(
+            state, before,
+            "update mutated the state it was given"
+        );
+        assert!(transition.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn a_stale_generation_is_refused_and_returns_the_previous_state() {
+        let model = default_model();
+        let state = WebShowcaseState::default();
+        let before = state.clone();
+
+        let transition = update(
+            &model,
+            &state,
+            Message::Fixture(FixtureMessage::SelectNext {
+                generation: current_generation(&state).saturating_add(1),
+            }),
+        );
+
+        assert_eq!(transition.kind, TransitionKind::Rejected);
+        assert_eq!(transition.state, before, "a refusal changed the state");
+        assert_eq!(
+            transition.diagnostics,
+            vec!["stale or empty functional fixture input".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_pointer_selection_commits_the_route_the_shared_adapter_accepts() {
+        let model = default_model();
+        let state = WebShowcaseState::default();
+        let before = state.clone();
+
+        let transition = update(
+            &model,
+            &state,
+            Message::PointerSelect {
+                column: FIXTURE_HIT_COLUMN_START,
+                row: FIXTURE_HIT_ROW_START + 1,
+            },
+        );
+
+        assert_eq!(transition.kind, TransitionKind::Accepted);
+        assert_eq!(transition.state.selected_widget, 1);
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn an_input_outcome_reaches_the_model_and_keeps_its_diagnostic() {
+        let model = default_model();
+        let state = WebShowcaseState::default();
+
+        let transition = update(
+            &model,
+            &state,
+            Message::Input(WebInputOutcome {
+                action_id: None,
+                diagnostic: Some(ratcore::subwayrat_web_renderer::WebInputDiagnostic {
+                    code: ratcore::subwayrat_web_renderer::WebInputDiagnosticCode::UnsupportedKey,
+                    message: "unsupported key".to_string(),
+                }),
+                pointer_modifiers: None,
+            }),
+        );
+
+        assert_eq!(transition.kind, TransitionKind::Accepted);
+        assert_eq!(
+            transition.diagnostics,
+            vec!["unsupported key".to_string()]
+        );
+        assert_eq!(
+            transition.state.last_diagnostic.as_deref(),
+            Some("unsupported key")
+        );
+    }
+}
