@@ -101,19 +101,16 @@ impl<S: FuzzySource> StatefulWidget for FuzzyFinder<'_, S> {
 
         // Result list
         let list_height = (inner.height - 1) as usize;
-        // Adjust scroll
-        if state.selected < state.scroll_offset {
-            state.scroll_offset = state.selected;
-        }
-        if state.selected >= state.scroll_offset + list_height {
-            state.scroll_offset = state.selected.saturating_sub(list_height - 1);
-        }
-
-        let visible = &state.results
-            [state.scroll_offset..state.results.len().min(state.scroll_offset + list_height)];
+        // The model owns the offset; drawing clamps its own read of it.
+        let scroll_offset = state.scroll_offset.min(state.results.len());
+        let visible_end = state
+            .results
+            .len()
+            .min(scroll_offset.saturating_add(list_height));
+        let visible = &state.results[scroll_offset..visible_end];
         for (row, scored) in visible.iter().enumerate() {
             let y = inner.y + 1 + row as u16;
-            let is_selected = state.scroll_offset + row == state.selected;
+            let is_selected = scroll_offset + row == state.selected;
 
             if is_selected {
                 for x in inner.x..inner.x + inner.width {
@@ -176,6 +173,99 @@ mod tests {
     use crate::action::{Action, handle_action};
     use crate::state::FuzzyState;
     use crate::types::FuzzyCandidate;
+
+    fn numbered_source(count: usize) -> Vec<FuzzyCandidate> {
+        (0..count)
+            .map(|index| FuzzyCandidate {
+                id: format!("id-{index}"),
+                text: format!("Item {index}"),
+                context: None,
+                icon: None,
+            })
+            .collect()
+    }
+
+    fn draw(source: &Vec<FuzzyCandidate>, state: &mut FuzzyState, width: u16, height: u16) {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| {
+                frame.render_stateful_widget(
+                    FuzzyFinder::new(source, FuzzyStyle::default()),
+                    frame.area(),
+                    state,
+                );
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn drawing_a_short_list_never_scrolls_the_model() {
+        let source = numbered_source(100);
+        let mut state = FuzzyState::new();
+        handle_action(&mut state, Action::Open, &source);
+        for _ in 0..5 {
+            handle_action(&mut state, Action::SelectNext, &source);
+        }
+        assert_eq!(state.selected, 5);
+        assert_eq!(state.scroll_offset, 0);
+
+        for height in [4u16, 6] {
+            draw(&source, &mut state, 20, height);
+            assert_eq!(
+                (
+                    state.query.clone(),
+                    state.selected,
+                    state.scroll_offset,
+                    state.open,
+                ),
+                (String::new(), 5, 0, true),
+                "a {height}-row draw must not scroll the model"
+            );
+        }
+    }
+
+    #[test]
+    fn a_reported_viewport_scrolls_the_active_row_into_the_drawn_list() {
+        let source = numbered_source(100);
+        let mut state = FuzzyState::new();
+        handle_action(&mut state, Action::Open, &source);
+        state.set_viewport_height(3);
+        for _ in 0..5 {
+            handle_action(&mut state, Action::SelectNext, &source);
+        }
+        assert_eq!(state.selected, 5);
+        assert_eq!(
+            state.scroll_offset, 3,
+            "the action path must keep row 5 inside three rows"
+        );
+
+        draw(&source, &mut state, 20, 4);
+        assert_eq!(state.scroll_offset, 3, "drawing must not move the offset");
+
+        let mut terminal = Terminal::new(TestBackend::new(20, 4)).unwrap();
+        terminal
+            .draw(|frame| {
+                frame.render_stateful_widget(
+                    FuzzyFinder::new(&source, FuzzyStyle::default()),
+                    frame.area(),
+                    &mut state,
+                );
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let selected_bg = FuzzyStyle::default()
+            .selected
+            .bg
+            .expect("the default active row is filled");
+        let highlighted: Vec<u16> = (0..4)
+            .filter(|&y| buffer.cell((0, y)).unwrap().bg == selected_bg)
+            .collect();
+        assert_eq!(highlighted, vec![3], "the active row is the last list row");
+        let last_row: String = (0..20)
+            .map(|x| buffer.cell((x, 3)).unwrap().symbol())
+            .collect();
+        assert!(last_row.contains("Item 5"), "last row: {last_row:?}");
+    }
 
     #[test]
     fn count_wider_than_viewport_keeps_prompt_and_results() {

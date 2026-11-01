@@ -14,6 +14,10 @@ pub struct FuzzyState {
     pub scroll_offset: usize,
     /// Whether the adapter is mounted and interactive.
     pub open: bool,
+    /// Result rows the host last reported; zero until it reports them. The
+    /// model keeps the active row inside this viewport so that drawing never
+    /// has to.
+    viewport_height: usize,
     result: Option<FuzzyCandidate>,
     prompt: ratcore::prompt_completion::PromptSession,
     generation: u64,
@@ -29,6 +33,7 @@ impl FuzzyState {
             selected: 0,
             scroll_offset: 0,
             open: false,
+            viewport_height: 0,
             result: None,
             prompt: crate::prompt::new_session(),
             generation: 0,
@@ -106,6 +111,25 @@ impl FuzzyState {
     #[must_use]
     pub fn result_count(&self) -> usize {
         self.results.len()
+    }
+
+    /// Records the result rows the host will draw and scrolls the list far
+    /// enough to keep the active row inside them.
+    pub fn set_viewport_height(&mut self, viewport_height: usize) {
+        self.viewport_height = viewport_height;
+        self.ensure_active_visible();
+    }
+
+    fn ensure_active_visible(&mut self) {
+        if self.selected < self.scroll_offset {
+            self.scroll_offset = self.selected;
+        } else if self.viewport_height > 0
+            && self.selected >= self.scroll_offset.saturating_add(self.viewport_height)
+        {
+            self.scroll_offset = self
+                .selected
+                .saturating_sub(self.viewport_height.saturating_sub(1));
+        }
     }
 
     /// Takes the accepted domain candidate after reducer acceptance.
@@ -208,7 +232,7 @@ impl FuzzyState {
         }
         self.results = results;
         self.selected = selected.unwrap_or_default();
-        self.scroll_offset = self.scroll_offset.min(self.selected);
+        self.ensure_active_visible();
     }
 }
 
