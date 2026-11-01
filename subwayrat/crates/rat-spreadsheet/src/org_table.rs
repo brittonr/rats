@@ -173,6 +173,7 @@ pub fn translate_formula(org_formula: &str, current_row: usize) -> String {
         let mut new = String::new();
         while i < chars.len() {
             if chars[i] == '@' {
+                let start = i;
                 // Parse row number
                 i += 1;
                 let mut row_s = String::new();
@@ -187,26 +188,28 @@ pub fn translate_formula(org_formula: &str, current_row: usize) -> String {
                         col_s.push(chars[i]);
                         i += 1;
                     }
-                    if let (Ok(row), Ok(col)) = (row_s.parse::<usize>(), col_s.parse::<usize>()) {
-                        new.push_str(&format!("{}{}", col_letter(col), row));
+                    if let (Ok(row), Ok(col)) = (row_s.parse::<usize>(), col_s.parse::<usize>())
+                        && let Some(letters) = col_letter(col)
+                    {
+                        new.push_str(&format!("{letters}{row}"));
                         continue;
                     }
                 }
-                new.push('@');
-                new.push_str(&row_s);
+                // A reference this translator cannot read is left exactly as the caller wrote it.
+                new.extend(chars[start..i].iter());
             } else if chars[i] == '$' {
                 // Column-only reference: $N → column_letter(N){current_row+1}
+                let start = i;
                 i += 1;
                 let mut col_s = String::new();
                 while i < chars.len() && chars[i].is_ascii_digit() {
                     col_s.push(chars[i]);
                     i += 1;
                 }
-                if let Ok(col) = col_s.parse::<usize>() {
-                    new.push_str(&format!("{}{}", col_letter(col), current_row + 1));
+                if let Some(letters) = col_s.parse::<usize>().ok().and_then(col_letter) {
+                    new.push_str(&format!("{letters}{}", current_row + 1));
                 } else {
-                    new.push('$');
-                    new.push_str(&col_s);
+                    new.extend(chars[start..i].iter());
                 }
             } else {
                 new.push(chars[i]);
@@ -220,19 +223,19 @@ pub fn translate_formula(org_formula: &str, current_row: usize) -> String {
     re_cell(&result).replace("..", ":")
 }
 
-/// Convert 1-indexed column number to letter(s): 1→A, 2→B, 26→Z, 27→AA.
-fn col_letter(n: usize) -> String {
-    if n == 0 {
-        return "A".into();
+/// Convert a 1-indexed column number to its letters: 1→A, 26→Z, 27→AA, 703→AAA.
+///
+/// Returns `None` for column 0, which names no column.
+fn col_letter(n: usize) -> Option<String> {
+    let mut remaining = n;
+    let mut letters = Vec::new();
+    while remaining > 0 {
+        let remainder = (remaining - 1) % 26;
+        letters.push((b'A' + u8::try_from(remainder).expect("remainder is below 26")) as char);
+        remaining = (remaining - 1) / 26;
     }
-    let idx = n - 1;
-    if idx < 26 {
-        ((idx as u8 + b'A') as char).to_string()
-    } else {
-        let first = ((idx / 26 - 1) as u8 + b'A') as char;
-        let second = ((idx % 26) as u8 + b'A') as char;
-        format!("{}{}", first, second)
-    }
+    letters.reverse();
+    (!letters.is_empty()).then(|| letters.into_iter().collect())
 }
 
 #[cfg(test)]
@@ -455,6 +458,22 @@ mod tests {
             super::super::formula::evaluate(&expression, &grid),
             CellValue::Number(3.0)
         );
+    }
+
+    #[test]
+    fn column_letters_continue_past_two_letters() {
+        assert_eq!(translate_formula("$26", 0), "Z1");
+        assert_eq!(translate_formula("$27", 0), "AA1");
+        assert_eq!(translate_formula("$702", 0), "ZZ1");
+        assert_eq!(translate_formula("$703", 0), "AAA1");
+    }
+
+    #[test]
+    fn invalid_references_are_left_alone() {
+        // Columns are 1-based; `$0` names no column and must not become `A`.
+        assert_eq!(translate_formula("$0", 0), "$0");
+        // A cell reference needs a row; an incomplete one must not lose its column.
+        assert_eq!(translate_formula("@$3", 0), "@$3");
     }
 
     #[test]
