@@ -3,6 +3,7 @@
 //! Gated behind the `org-compat` feature flag.
 
 use crate::cell::{CellAddr, CellValue, Grid};
+use unicode_width::UnicodeWidthStr;
 
 /// Error during org table parsing.
 #[derive(Debug, Clone)]
@@ -43,7 +44,7 @@ pub fn from_org_table(text: &str) -> Result<Grid, ParseError> {
                 let t = s.trim();
                 if t.is_empty() {
                     CellValue::Empty
-                } else if let Ok(n) = t.parse::<f64>() {
+                } else if let Some(n) = t.parse::<f64>().ok().filter(|n| n.is_finite()) {
                     CellValue::Number(n)
                 } else {
                     CellValue::Text(t.to_string())
@@ -99,7 +100,9 @@ pub fn to_org_table(grid: &Grid) -> String {
         for c in 0..cols {
             let cell = grid.get(CellAddr::from_host(c, r));
             let text = cell.to_string();
-            col_widths[c] = col_widths[c].max(text.len());
+            // Widths are display cells: a wide character occupies two columns even though it is
+            // one character and several bytes.
+            col_widths[c] = col_widths[c].max(UnicodeWidthStr::width(text.as_str()));
             if !matches!(cell, CellValue::Number(_) | CellValue::Empty) {
                 is_numeric_col[c] = false;
             }
@@ -113,10 +116,11 @@ pub fn to_org_table(grid: &Grid) -> String {
             let cell = grid.get(CellAddr::from_host(c, r));
             let text = cell.to_string();
             let w = col_widths[c];
+            let padding = w.saturating_sub(UnicodeWidthStr::width(text.as_str()));
             let padded = if is_numeric_col[c] {
-                format!("{:>width$}", text, width = w)
+                format!("{}{}", " ".repeat(padding), text)
             } else {
-                format!("{:<width$}", text, width = w)
+                format!("{}{}", text, " ".repeat(padding))
             };
             parts.push(padded);
         }
@@ -290,6 +294,41 @@ mod tests {
             CellValue::Empty
         ));
         assert_eq!(grid.get(CellAddr::from_host(2, 0)).to_string(), "c");
+    }
+
+    #[test]
+    fn serialized_rows_align_wide_characters_by_display_width() {
+        let mut grid = Grid::new(
+            crate::ColumnCount::from_host(2),
+            crate::RowCount::from_host(2),
+        );
+        grid.set(CellAddr::from_host(0, 0), CellValue::Text("中".into()));
+        grid.set(CellAddr::from_host(1, 0), CellValue::Text("x".into()));
+        grid.set(CellAddr::from_host(0, 1), CellValue::Text("ab".into()));
+        grid.set(CellAddr::from_host(1, 1), CellValue::Text("y".into()));
+
+        let text = to_org_table(&grid);
+        let widths: Vec<usize> = text
+            .lines()
+            .map(|line| UnicodeWidthStr::width(line))
+            .collect();
+        assert!(
+            widths.windows(2).all(|pair| pair[0] == pair[1]),
+            "{text:?} {widths:?}"
+        );
+    }
+
+    #[test]
+    fn non_finite_number_words_stay_text() {
+        let grid = from_org_table("| NaN | inf | -inf | infinity | 5 |").unwrap();
+        for column in 0..4 {
+            assert!(
+                matches!(grid.get(CellAddr::from_host(column, 0)), CellValue::Text(_)),
+                "column {column} became {:?}",
+                grid.get(CellAddr::from_host(column, 0))
+            );
+        }
+        assert_eq!(grid.get(CellAddr::from_host(4, 0)), &CellValue::Number(5.0));
     }
 
     #[test]
