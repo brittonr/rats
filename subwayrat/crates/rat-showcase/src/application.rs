@@ -15,6 +15,8 @@ pub(crate) const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from
 
 /// The app's animation-timer subscription identity.
 pub(crate) const ANIMATION_TIMER_SUBSCRIPTION: &str = "subscription.animation-timer";
+/// The app's one-shot reduced-motion observation identity.
+pub(crate) const MOTION_PREFERENCE_SUBSCRIPTION: &str = "subscription.motion-preference";
 
 /// The runtime's terminal-draw effect identity.
 pub(crate) const TERMINAL_DRAW_EFFECT: &str = "effect.terminal-draw";
@@ -33,13 +35,18 @@ pub(crate) struct Subscription {
 /// while the model says a frame is still due.
 #[must_use]
 pub(crate) fn subscriptions(app: &crate::App) -> Vec<Subscription> {
-    if app.needs_ticks() {
-        vec![Subscription {
-            id: declared_subscription_id(ANIMATION_TIMER_SUBSCRIPTION),
-        }]
-    } else {
-        Vec::new()
+    let mut declared = Vec::new();
+    if !app.motion_observed {
+        declared.push(Subscription {
+            id: declared_subscription_id(MOTION_PREFERENCE_SUBSCRIPTION),
+        });
     }
+    if app.needs_ticks() {
+        declared.push(Subscription {
+            id: declared_subscription_id(ANIMATION_TIMER_SUBSCRIPTION),
+        });
+    }
+    declared
 }
 
 fn declared_subscription_id(value: &str) -> WorkId {
@@ -263,6 +270,7 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
         }
         Message::MotionPreference(preference) => {
             app.motion = preference;
+            app.motion_observed = true;
             Transition::accepted(Invalidation::redraw())
         }
         Message::EffectOutcome(outcome) => transition_for_outcome(outcome),

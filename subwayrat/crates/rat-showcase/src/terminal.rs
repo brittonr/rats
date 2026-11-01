@@ -89,6 +89,17 @@ fn drive_loop(
     let mut timer_sequence = 0_u64;
 
     while app.running {
+        // The one-shot motion preference is a declared subscription source: the
+        // runtime observes the launching environment once and delivers it as a
+        // message before the registry starts any other declared work.
+        if !app.motion_observed {
+            let preference = crate::observed_motion_preference();
+            let transition = crate::application::update(
+                app,
+                crate::application::Message::MotionPreference(preference),
+            );
+            timing.apply(transition.invalidation);
+        }
         // Subscriptions are a projection of the model: start what it declares
         // and cancel what it dropped before any rendering or waiting.
         sync_subscriptions(app, registry, deliveries)?;

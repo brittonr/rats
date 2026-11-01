@@ -56,7 +56,7 @@ Renderer adapters still own clocks, frame requests, visual effects, cleanup, and
 No renderer reads motion preference inside `view` or `render`. Each shell observes the platform fact and sends it into its update:
 
 - Meteorite attaches a `prefers-reduced-motion` media-query listener and dispatches `AppMessage::ReducedMotion(bool)`; the showcase exposes the value as `data-met-runtime-reduced-motion`.
-- The Ratatui showcase reads `RATS_REDUCED_MOTION` at startup (terminal hosts expose no standard preference API) and accepts `Message::MotionPreference`; reduced motion drops the frame-timer subscription.
+- The Ratatui showcase declares a one-shot `subscription.motion-preference` source; the runtime reads `RATS_REDUCED_MOTION` (terminal hosts expose no standard preference API) and delivers `Message::MotionPreference`. Reduced motion drops the frame-timer subscription.
 - Iced probes `RATS_REDUCED_MOTION` and the GNOME `enable-animations` setting through a startup task and maps the result to `AnimationReducedMotionPolicy::Snap` or `FullMotion`.
 
 The shells map the observation to an existing policy; they do not add a second animation model.

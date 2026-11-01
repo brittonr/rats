@@ -50,9 +50,18 @@ fn key_at(code: KeyCode, modifiers: KeyModifiers, observed_at: std::time::Instan
     }
 }
 
+fn observe_motion(app: &mut crate::App) {
+    let transition = update(
+        app,
+        Message::MotionPreference(ratcore::animation_parity::AnimationMotionPreference::FullMotion),
+    );
+    assert_eq!(transition.kind, TransitionKind::Accepted);
+}
+
 #[test]
 fn typed_messages_accept_preserve_and_ignore_without_terminal_setup() {
     let mut app = crate::App::new();
+    observe_motion(&mut app);
     let initial_tick = app.tick;
 
     let ignored = update(&mut app, Message::IgnoredInput);
@@ -245,6 +254,7 @@ fn a_lost_animation_timer_subscription_requests_work_again() {
 #[test]
 fn elapsed_timer_input_advances_animation_and_requests_next_frame() {
     let mut app = crate::App::new();
+    observe_motion(&mut app);
     let initial_progress = app.progress;
 
     let transition = update(
@@ -268,6 +278,7 @@ fn elapsed_timer_input_advances_animation_and_requests_next_frame() {
 #[test]
 fn leaving_the_animated_tab_drops_the_timer_subscription() {
     let mut app = crate::App::new();
+    observe_motion(&mut app);
     assert_eq!(subscriptions(&app).len(), 1);
 
     let left = update(&mut app, key(KeyCode::Right, KeyModifiers::CONTROL));
@@ -287,6 +298,7 @@ fn leaving_the_animated_tab_drops_the_timer_subscription() {
 #[test]
 fn a_static_tab_declares_no_frame_subscription() {
     let mut app = crate::App::new();
+    observe_motion(&mut app);
     app.switch_tab(1);
 
     let transition = update(
@@ -325,6 +337,7 @@ fn notification_expiry_uses_supplied_time() {
 #[test]
 fn a_pending_notification_keeps_the_timer_running_on_tabs_without_animation() {
     let mut app = crate::App::new();
+    observe_motion(&mut app);
     let created = app.notification_epoch;
     update(
         &mut app,
@@ -579,6 +592,11 @@ fn a_reduced_motion_fact_stops_the_animation_subscription() {
     let mut app = crate::App::new();
     app.motion = ratcore::animation_parity::AnimationMotionPreference::FullMotion;
     assert!(app.has_active_animation());
+    assert_eq!(
+        subscriptions(&app).len(),
+        2,
+        "the unobserved motion source and the frame timer are both declared"
+    );
 
     let transition = update(
         &mut app,
@@ -592,6 +610,6 @@ fn a_reduced_motion_fact_stops_the_animation_subscription() {
     assert!(!app.has_active_animation());
     assert!(
         subscriptions(&app).is_empty(),
-        "reduced motion must drop the frame timer"
+        "reduced motion must drop the frame timer after the one-shot source is observed"
     );
 }

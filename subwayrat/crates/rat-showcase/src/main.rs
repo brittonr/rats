@@ -100,9 +100,9 @@ const CUSTOM_LOADER_FRAMES: &[&str] = &["[   ]", "[=  ]", "[== ]", "[===]", "[ =
 /// Reads the terminal shell's reduced-motion observation.
 ///
 /// Terminal hosts expose no standard reduced-motion API, so the launching
-/// shell supplies the fact through `RATS_REDUCED_MOTION`. The value enters the
-/// model at startup and is never read inside a draw.
-fn observed_motion_preference() -> ratcore::animation_parity::AnimationMotionPreference {
+/// shell supplies the fact through `RATS_REDUCED_MOTION`. The runtime delivers
+/// it once through the declared motion-preference subscription; no draw reads it.
+pub(crate) fn observed_motion_preference() -> ratcore::animation_parity::AnimationMotionPreference {
     let value = std::env::var("RATS_REDUCED_MOTION").unwrap_or_default();
     if matches!(
         value.to_ascii_lowercase().as_str(),
@@ -844,6 +844,8 @@ struct App {
 
     /// Observable platform motion preference supplied by the shell.
     motion: ratcore::animation_parity::AnimationMotionPreference,
+    /// Whether the one-shot motion observation has been delivered.
+    motion_observed: bool,
 }
 
 impl App {
@@ -1252,7 +1254,8 @@ impl App {
             terminal_ide_state: TerminalIdeShowcaseState::default(),
             last_key: String::new(),
             extras: extras::ExtrasState::new(),
-            motion: observed_motion_preference(),
+            motion: ratcore::animation_parity::AnimationMotionPreference::FullMotion,
+            motion_observed: false,
         }
     }
 
