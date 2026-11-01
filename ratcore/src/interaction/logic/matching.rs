@@ -14,12 +14,11 @@ pub(crate) fn filtered_indices(session: &super::state::PromptSession) -> Vec<usi
             super::model::PromptCompletionPolicy::None => None,
             super::model::PromptCompletionPolicy::CallerOrder => Some(0),
             super::model::PromptCompletionPolicy::Exact => {
-                text.eq_ignore_ascii_case(query).then_some(0)
+                case_insensitive_eq(text, query).then_some(0)
             }
-            super::model::PromptCompletionPolicy::Prefix => text
-                .to_ascii_lowercase()
-                .starts_with(&query.to_ascii_lowercase())
-                .then_some(0),
+            super::model::PromptCompletionPolicy::Prefix => {
+                case_insensitive_starts_with(text, query).then_some(0)
+            }
             super::model::PromptCompletionPolicy::Fuzzy => {
                 if query.is_empty() {
                     Some(0)
@@ -154,4 +153,22 @@ pub(crate) fn move_active(
     };
     session.active = visible.get(next).map(|(id, _)| id.clone());
     Ok(())
+}
+
+/// Unicode case-insensitive equality without allocating lowercased copies.
+fn case_insensitive_eq(left: &str, right: &str) -> bool {
+    left.chars()
+        .flat_map(char::to_lowercase)
+        .eq(right.chars().flat_map(char::to_lowercase))
+}
+
+/// Unicode case-insensitive prefix test without allocating lowercased copies.
+fn case_insensitive_starts_with(text: &str, prefix: &str) -> bool {
+    let mut text_characters = text.chars().flat_map(char::to_lowercase);
+    for prefix_character in prefix.chars().flat_map(char::to_lowercase) {
+        if text_characters.next() != Some(prefix_character) {
+            return false;
+        }
+    }
+    true
 }
