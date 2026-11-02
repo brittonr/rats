@@ -16,7 +16,10 @@ pub mod views;
 pub mod visual;
 
 /// Iced release pinned by the dependency audit.
-pub const ICED_VERSION: &str = "0.14.0";
+pub const ICED_VERSION: &str = "0.15.0-dev";
+/// Iced git source and revision pinned by the dependency audit.
+pub const ICED_SOURCE: &str = "git+https://github.com/ibaryshnikov/iced?rev=1296490";
+pub const ICED_REVISION: &str = "1296490";
 /// Iced features the dependency audit enables, sorted. The workspace manifest, the boundary
 /// rail, and the compile receipt must all list exactly these, and a test compares them.
 pub const ICED_FEATURES: [&str; 6] = [

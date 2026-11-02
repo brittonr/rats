@@ -797,7 +797,11 @@ mod tests {
             .find(|line| line.starts_with("iced = {"))
             .expect("the workspace declares the iced requirement");
         assert!(
-            line.contains(&format!("version = \"={}\"", crate::ICED_VERSION)),
+            line.contains("git = \"https://github.com/ibaryshnikov/iced\""),
+            "{line}"
+        );
+        assert!(
+            line.contains(&format!("rev = \"{}\"", crate::ICED_REVISION)),
             "{line}"
         );
         assert!(line.contains("default-features = false"), "{line}");

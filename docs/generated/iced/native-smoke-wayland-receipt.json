@@ -3,7 +3,7 @@
   "status": "pass",
   "stage": "post-interaction-render",
   "target": "x86_64-unknown-linux-gnu",
-  "iced_version": "0.14.0",
+  "iced_version": "0.15.0-dev",
   "backend": "tiny-skia+wayland+winit",
   "fixture_ids": [
     "theme.tokens",

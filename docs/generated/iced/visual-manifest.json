@@ -10,7 +10,7 @@
       "height": 220,
       "binding": {
         "target_triple": "x86_64-unknown-linux-gnu",
-        "iced_version": "0.14.0",
+        "iced_version": "0.15.0-dev",
         "renderer": "tiny-skia",
         "font_family": "Fira Sans",
         "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
@@ -25,7 +25,7 @@
       "height": 240,
       "binding": {
         "target_triple": "x86_64-unknown-linux-gnu",
-        "iced_version": "0.14.0",
+        "iced_version": "0.15.0-dev",
         "renderer": "tiny-skia",
         "font_family": "Fira Sans",
         "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
@@ -40,7 +40,7 @@
       "height": 330,
       "binding": {
         "target_triple": "x86_64-unknown-linux-gnu",
-        "iced_version": "0.14.0",
+        "iced_version": "0.15.0-dev",
         "renderer": "tiny-skia",
         "font_family": "Fira Sans",
         "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
@@ -55,7 +55,7 @@
       "height": 170,
       "binding": {
         "target_triple": "x86_64-unknown-linux-gnu",
-        "iced_version": "0.14.0",
+        "iced_version": "0.15.0-dev",
         "renderer": "tiny-skia",
         "font_family": "Fira Sans",
         "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"
@@ -70,7 +70,7 @@
       "height": 170,
       "binding": {
         "target_triple": "x86_64-unknown-linux-gnu",
-        "iced_version": "0.14.0",
+        "iced_version": "0.15.0-dev",
         "renderer": "tiny-skia",
         "font_family": "Fira Sans",
         "font_blake3": "f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02"

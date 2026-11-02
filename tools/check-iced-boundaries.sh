@@ -14,19 +14,21 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# The audited release and feature set. Changing either is a focused change that
+# The audited fork revision and feature set. Changing either is a focused change that
 # updates the dependency audit, regenerates visual artifacts, and reruns every rail.
-EXPECTED_ICED_VERSION="0.14.0"
+EXPECTED_ICED_VERSION="0.15.0-dev"
+EXPECTED_ICED_GIT="https://github.com/ibaryshnikov/iced"
+EXPECTED_ICED_REV="1296490"
 EXPECTED_ICED_FEATURES="advanced fira-sans thread-pool tiny-skia wayland x11"
 # cargo tree marks an already-printed node with a trailing " (*)".
 ICED_MEMBER_PATTERN='\(.*/iced/crates/(iced-widgets|iced-showcase)\)( \(\*\))?$'
 
 # validate_iced_requirement LINE: succeeds only for the exact audited requirement.
 validate_iced_requirement() {
-  local line="$1" version features
+  local line="$1" features
   [[ "$line" == *'default-features = false'* ]] || return 1
-  version="$(sed -nE 's/.*version = "=([^"]+)".*/\1/p' <<<"$line")"
-  [[ "$version" == "$EXPECTED_ICED_VERSION" ]] || return 1
+  [[ "$line" == *"git = \"$EXPECTED_ICED_GIT\""* ]] || return 1
+  [[ "$line" == *"rev = \"$EXPECTED_ICED_REV\""* ]] || return 1
   features="$(sed -nE 's/.*features = \[([^]]*)\].*/\1/p' <<<"$line" | tr -d ' "' | tr ',' '\n' | sort | tr '\n' ' ' | sed -E 's/ $//')"
   [[ "$features" == "$EXPECTED_ICED_FEATURES" ]]
 }
@@ -40,21 +42,22 @@ scan_manifest_leaks() {
 
 if [[ "${1:-}" == "--self-test" ]]; then
   fail() { echo "iced boundary self-test failed: $1" >&2; exit 1; }
-  good='iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }'
+  good='iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }'
   validate_iced_requirement "$good" || fail "the audited requirement was rejected"
-  reordered='iced = { version = "=0.14.0", default-features = false, features = ["x11", "wayland", "thread-pool", "tiny-skia", "fira-sans", "advanced"] }'
+  reordered='iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["x11", "wayland", "thread-pool", "tiny-skia", "fira-sans", "advanced"] }'
   validate_iced_requirement "$reordered" || fail "feature order must not matter"
   while IFS='|' read -r label bad; do
     if validate_iced_requirement "$bad"; then
       fail "accepted a $label requirement"
     fi
   done <<'FIXTURES'
-floating pin|iced = { version = "0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
-newer release|iced = { version = "=0.14.1", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
-unaudited feature|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "wgpu", "x11"] }
-missing feature|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "tiny-skia", "thread-pool", "wayland", "x11"] }
-missing wayland feature|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }
-default features|iced = { version = "=0.14.0", features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
+missing revision|iced = { git = "https://github.com/ibaryshnikov/iced", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
+wrong revision|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "deadbeef", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
+registry pin|iced = { version = "=0.14.0", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
+unaudited feature|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "wgpu", "x11"] }
+missing feature|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "tiny-skia", "thread-pool", "wayland", "x11"] }
+missing wayland feature|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "x11"] }
+default features|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
 FIXTURES
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' EXIT
@@ -76,13 +79,13 @@ fi
 
 iced_line="$(rg -n '^iced = ' Cargo.toml | head -1 | cut -d: -f2-)"
 if ! validate_iced_requirement "$iced_line"; then
-  echo "workspace Iced requirement is not the audited exact pin and feature set:" >&2
+  echo "workspace Iced requirement is not the audited git revision and feature set:" >&2
   echo "  found:    ${iced_line:-<none>}" >&2
-  echo "  expected: version =$EXPECTED_ICED_VERSION, default-features = false, features = $EXPECTED_ICED_FEATURES" >&2
+  echo "  expected: git = $EXPECTED_ICED_GIT, rev = $EXPECTED_ICED_REV (version $EXPECTED_ICED_VERSION), default-features = false, features = $EXPECTED_ICED_FEATURES" >&2
   exit 1
 fi
-if ! rg -Fxq "iced_runtime = \"=$EXPECTED_ICED_VERSION\"" Cargo.toml; then
-  echo "workspace iced_runtime requirement must be the exact audited release =$EXPECTED_ICED_VERSION" >&2
+if ! rg -Fxq "iced_runtime = { git = \"$EXPECTED_ICED_GIT\", rev = \"$EXPECTED_ICED_REV\" }" Cargo.toml; then
+  echo "workspace iced_runtime requirement must be the audited git revision $EXPECTED_ICED_REV from $EXPECTED_ICED_GIT" >&2
   exit 1
 fi
 
@@ -126,4 +129,4 @@ if rg -n '^[[:space:]]*(pub[[:space:]]+)?use[[:space:]]+iced(_runtime|_widgets)?
   exit 1
 fi
 
-echo "Iced dependency boundary passed: exact audited pin and features; native graph terminates in iced-widgets and iced-showcase"
+echo "Iced dependency boundary passed: exact audited git revision and features; native graph terminates in iced-widgets and iced-showcase"

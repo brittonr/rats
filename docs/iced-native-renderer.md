@@ -4,31 +4,33 @@ Iced is a maintained renderer family (`iced`), target (`iced-native`), and set o
 
 The shell also renders a `component adapters` gallery with one live example per visual `iced-widgets` adapter. The gallery is UI-only: it adds no shared fixture row, no visual capture, and no evidence role, and the `input` adapter appears only as documentation because it normalizes native events and draws nothing. See `docs/showcase-component-coverage.md`.
 
+`mobile/iced-showcase-mobile` runs the same `iced-showcase` tree as a native Android arm64 application on the Pixel 9 Pro Fold. It owns the Android event loop, a main-thread wgpu surface, and a tiny-skia-to-wgpu blit; the reusable Iced crates are unchanged. See `docs/mobile-applications.md`.
+
 ## Dependency and source audit
 
 r[iced_native_renderer.dependency_audit]
 
 | Item | Accepted value |
 | --- | --- |
-| Crate | `iced = 0.14.0`, exact Cargo pin `=0.14.0` |
-| Immutable source | Iced tag identity `3997291f318a8bc06fa522f5579836fb3feb94df`; crates.io release timestamp `2025-12-07T20:51:51.386769Z` |
+| Crate | `iced = 0.15.0-dev`, exact git pin `https://github.com/ibaryshnikov/iced` revision `1296490` |
+| Immutable source | Git commit `12964902550c35bd984d7628d646cd8190a92af6`; the fork carries the Android event-loop, font-loading, and key-conversion fixes that 0.14.0 lacks |
 | License | MIT |
 | Declared MSRV | Rust 1.88; built and tested only with Rust/Cargo 1.96.1, so the declared MSRV itself is not exercised |
 | Features | `default-features = false`, `advanced`, `fira-sans`, `thread-pool`, `tiny-skia`, `wayland`, and `x11`; the audited set is enforced exactly by `tools/check-iced-boundaries.sh` |
 | Resolved graph | 169 unique crates are reachable from `iced-showcase` and 162 from `iced-widgets` on the Linux host, counting normal and build dependencies; enabling `wayland` added 28 to each (141 and 134 before). Resolving only the Iced requirement with this feature set gives 149 crates, 31 more than without `wayland`. The per-feature costs and the duplicate generations are listed below. |
 | Omitted defaults | `wgpu`, `crisp`, `web-colors`, and `linux-theme-detection` are absent. Image, SVG, canvas, system-information, and multi-window features are also absent. |
-| Added by this stack | `advanced` and `fira-sans` add no crates. `iced_runtime = "=0.14.0"` is a direct dependency of `iced-widgets` for the headless `UserInterface`, and `png = "0.18"` is a direct dependency of `iced-widgets` for deterministic snapshot encoding with no optional feature enabled. Both were already in the lockfile, `iced_runtime` as a dependency of `iced` and `png 0.18.1` as a dependency of `image` through `rat-image`, so the lockfile gained one edge and no crate. |
-| Embedded font | `FiraSans-Regular.ttf`, version 4.203, shipped inside `iced_graphics 0.14.0` behind `fira-sans`. Its name table states "Licensed under the Open Font License, version 1.1 or later" and "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A."; designed by Carrois Corporate GbR and Edenspiekermann AG; "Fira Sans is a trademark of The Mozilla Corporation." The crate ships no separate license file. |
-| Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's thread-pool executor, and one `winit` 0.30 window on the X11 or the Wayland path |
+| Added by this stack | `advanced` and `fira-sans` add no crates. `iced_runtime` is the same git revision as `iced` and is a direct dependency of `iced-widgets` for the headless `UserInterface`; `png = "0.18"` is a direct dependency for deterministic snapshot encoding. |
+| Embedded font | `FiraSans-Regular.ttf`, version 4.203, shipped inside `iced_graphics 0.15.0-dev` behind `fira-sans`. Its name table states "Licensed under the Open Font License, version 1.1 or later" and "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A."; designed by Carrois Corporate GbR and Edenspiekermann AG; "Fira Sans is a trademark of The Mozilla Corporation." The crate ships no separate license file. |
+| Renderer/runtime | `iced_tiny_skia` + `softbuffer`, Iced's thread-pool executor, and one `winit` 0.30 window on the X11 or the Wayland path; the Android shell uses the same renderer behind a main-thread wgpu blit |
 | First evidence platform | `x86_64-unknown-linux-gnu`: the X11 path under Xvfb and the Wayland path against a desktop compositor |
 | Runtime assumptions | A display session, `DISPLAY` for X11 or `WAYLAND_DISPLAY` for Wayland, with Wayland preferred when both are set; the X11 libraries, `libwayland-client`, and `libxkbcommon` are opened with `dlopen` and must be on the loader path; native text-stack fonts; a software-renderable surface |
 | Update owner | `iced-maintainers` through a focused change; no automatic semver drift |
 
-Iced 0.14 requires an explicit renderer, executor, and window backend when default features are disabled. The workspace enables `tiny-skia`, `thread-pool`, `x11`, and `wayland`, plus the dependency-free `advanced` (window-free `UserInterface` and `Headless` access) and `fira-sans` (embedded default-capable font) features. It does not enable Tokio, Smol, or WGPU.
+Iced 0.15-dev requires an explicit renderer, executor, and window backend when default features are disabled. The workspace enables `tiny-skia`, `thread-pool`, `x11`, and `wayland`, plus the dependency-free `advanced` (window-free `UserInterface` and `Headless` access) and `fira-sans` (embedded default-capable font) features. It does not enable Tokio, Smol, or WGPU.
 
-The selected graphics and window graph contains one Iced 0.14 family. It uses `winit 0.30.13`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and the X11 and Wayland window backends. There is no `wgpu` or `iced_wgpu` node. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, Wayland toolkit, and text dependencies, and they are part of the accepted dependency cost recorded in the promotion record.
+The selected graphics and window graph contains one Iced 0.15-dev family. It uses the iced-rs `winit` git revision `05b8ff17a06562f0a10bb46e6eaacbe2a95cb5ed`, `softbuffer 0.4.8`, `tiny-skia 0.11.4`, and the X11 and Wayland window backends. The host graph has no `wgpu` or `iced_wgpu` node; the Android application adds both outside the root workspace. Duplicate transitive generations remain visible in window, clipboard, Softbuffer, Wayland toolkit, and text dependencies, and they are part of the accepted dependency cost.
 
-`tools/check-iced-boundaries.sh` checks the exact `=0.14.0` pin and audited feature set, then inverse and package trees. Iced, Iced runtime, Winit, Softbuffer, and Wayland client packages are reachable only from the two Iced packages, `iced-widgets` and `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees. `tools/check-iced-boundaries.sh --self-test` proves the rail rejects a floating requirement, an unaudited feature, a missing feature, a missing Wayland feature, restored default features, and an Iced manifest outside the Iced packages.
+`tools/check-iced-boundaries.sh` checks the exact git source, revision, and audited feature set, then inverse and package trees. Iced, Iced runtime, Winit, Softbuffer, and Wayland client packages are reachable only from the two Iced packages, `iced-widgets` and `iced-showcase`; they are absent from Ratcore, Subwayrat, Meteorite, `rat-showcase`, `met-showcase`, and reusable default feature trees. `tools/check-iced-boundaries.sh --self-test` proves the rail rejects a missing or wrong revision, a registry pin, an unaudited feature, a missing feature, a missing Wayland feature, restored default features, and an Iced manifest outside the Iced packages.
 
 ### Enabled features and their need
 
@@ -45,7 +47,7 @@ Each feature was measured by resolving only the Iced requirement with that one f
 | `advanced` | window-free `UserInterface` and `Headless` access, which offscreen capture and the component tests drive | 0 |
 | `fira-sans` | the embedded default font, so captures do not depend on host fonts | 0; the font ships inside `iced_graphics` |
 
-Both Iced packages also depend directly on Ratcore. `iced-widgets` adds `iced_runtime =0.14.0` and `png 0.18`, and `iced-showcase` adds `serde` and `serde_json` for the checked receipts.
+Both Iced packages also depend directly on Ratcore. `iced-widgets` adds `iced_runtime` from the same pinned git revision and `png 0.18`, and `iced-showcase` adds `serde` and `serde_json` for the checked receipts.
 
 ### Duplicate transitive generations
 
@@ -57,11 +59,11 @@ Two generations of one crate are visible on the Linux host in these pairs, and e
 | `skrifa` | 0.37.0, 0.44.0 | `cosmic-text` 0.15.0 (0.37.0); `swash` 0.2.10 (0.44.0) |
 | `read-fonts` | 0.35.0, 0.41.0 | `skrifa` 0.37.0 and `harfrust` (0.35.0); `skrifa` 0.44.0 (0.41.0) |
 | `font-types` | 0.10.1, 0.12.2 | each `read-fonts` generation |
-| `rustix` | 0.38.44, 1.1.4 | `winit` 0.30.13, `calloop` 0.13.0, `calloop-wayland-source` 0.3.0, and `smithay-client-toolkit` 0.19.2 (0.38.44); `softbuffer`, `polling`, `x11rb`, `gethostname`, the `wayland-*` client crates, `calloop` 0.14.5, `calloop-wayland-source` 0.4.1, and `smithay-client-toolkit` 0.20.0 (1.1.4) |
+| `rustix` | 0.38.44, 1.1.4 | `winit` 0.30.8 (git `05b8ff17`), `calloop` 0.13.0, `calloop-wayland-source` 0.3.0, and `smithay-client-toolkit` 0.19.2 (0.38.44); `softbuffer`, `polling`, `x11rb`, `gethostname`, the `wayland-*` client crates, `calloop` 0.14.5, `calloop-wayland-source` 0.4.1, and `smithay-client-toolkit` 0.20.0 (1.1.4) |
 | `linux-raw-sys` | 0.4.15, 0.12.1 | each `rustix` generation |
 | `thiserror` and `thiserror-impl` | 1.0.69, 2.0.20 | `calloop` 0.13.0 and `smithay-client-toolkit` 0.19.2 (1.0.69); the `iced_*` crates, `window_clipboard`, `clipboard_x11`, and `smithay-client-toolkit` 0.20.0 (2.0.20) |
 | `syn` | 2.0.119, 3.0.3 | `thiserror-impl` 1.0.69, `futures-macro`, and others (2.0.119); `thiserror-impl` 2.0.20, `serde_derive`, `bytemuck_derive` (3.0.3) |
-| `smithay-client-toolkit` | 0.19.2, 0.20.0 | `winit` 0.30.13 and `sctk-adwaita` (0.19.2); `smithay-clipboard` 0.7.3 (0.20.0) |
+| `smithay-client-toolkit` | 0.19.2, 0.20.0 | `winit` 0.30.8 (git `05b8ff17`) and `sctk-adwaita` (0.19.2); `smithay-clipboard` 0.7.3 (0.20.0) |
 | `calloop` | 0.13.0, 0.14.5 | `winit`, `smithay-client-toolkit` 0.19.2, and `calloop-wayland-source` 0.3.0 (0.13.0); `smithay-client-toolkit` 0.20.0 and `calloop-wayland-source` 0.4.1 (0.14.5) |
 | `calloop-wayland-source` | 0.3.0, 0.4.1 | each `smithay-client-toolkit` generation |
 
@@ -69,7 +71,7 @@ The text-shaping, `rustix`, `thiserror`, and Wayland toolkit pairs are Iced-inte
 
 ### Wayland path
 
-The `wayland` feature is enabled, so Linux has two window paths in one binary. `winit` 0.30.13 takes Wayland whenever `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` is set and non-empty, and X11 only when `DISPLAY` is set and neither Wayland variable is. The native smoke reads the session the same way and records the path it took in the receipt's `backend` field, `tiny-skia+wayland+winit` or `tiny-skia+x11+winit`. The two paths have separate checked receipts and separate platform cells, and a receipt for one path never satisfies the other.
+The `wayland` feature is enabled, so Linux has two window paths in one binary. `winit` 0.30.8 (git `05b8ff17`) takes Wayland whenever `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` is set and non-empty, and X11 only when `DISPLAY` is set and neither Wayland variable is. The native smoke reads the session the same way and records the path it took in the receipt's `backend` field, `tiny-skia+wayland+winit` or `tiny-skia+x11+winit`. The two paths have separate checked receipts and separate platform cells, and a receipt for one path never satisfies the other.
 
 Measured cost: resolving the Iced requirement with `wayland` added gives 149 crates instead of 118, which is 31 more. Four of them (`cc`, `find-msvc-tools`, `shlex`, and `getrandom` 0.3.4) were already in `Cargo.lock`, so the lockfile gained 27 package entries and no existing package changed version. They are the Wayland client stack (`wayland-client`, `wayland-backend`, `wayland-sys`, `wayland-scanner`, `wayland-cursor`, `wayland-csd-frame`, and five `wayland-protocols*` crates), the toolkit (`smithay-client-toolkit`, `smithay-clipboard`, `clipboard_wayland`, `sctk-adwaita`, `calloop` 0.14.5, and `calloop-wayland-source`), decoration and cursor support (`ab_glyph`, `ab_glyph_rasterizer`, `owned_ttf_parser`, `xcursor`, and `quick-xml`), and small helpers (`ahash`, `downcast-rs`, and `scoped-tls`). The duplicate generations are in the table above.
 
@@ -81,15 +83,23 @@ The checked Wayland receipt was produced against the desktop session's composito
 
 r[iced_native_renderer.support_window]
 
-The supported Iced release is exactly the pinned `=0.14.0` with the audited feature set above, and the declared Rust MSRV is 1.88, validated with the workspace toolchain. There is no range: a GUI toolkit's API and raster output change between releases, so an exact pin keeps byte-exact evidence meaningful.
+The supported Iced source is exactly the pinned `ibaryshnikov/iced` revision `1296490` (`0.15.0-dev`) with the audited feature set above, and the declared Rust MSRV is 1.88, validated with the workspace toolchain. There is no range: a GUI toolkit's API and raster output change between releases, so an exact pin keeps byte-exact evidence meaningful. The fork is required because 0.14.0 cannot create an Android event loop or preserve nested text at phone scale factors; the 0.15-dev code compiles `iced-widgets` and `iced-showcase` unchanged on both Linux and Android.
 
-`tools/check-iced-boundaries.sh` fails on a floating requirement, any feature outside the audited set, restored default features, a non-exact `iced_runtime`, an Iced manifest outside the Iced packages, or a workspace dependent outside them. An upgrade is a focused change that:
+`tools/check-iced-boundaries.sh` fails on a missing or wrong git revision, a registry pin, any feature outside the audited set, restored default features, a non-matching `iced_runtime` source/revision, an Iced manifest outside the Iced packages, or a workspace dependent outside them. An upgrade is a focused change that:
 
-1. updates the audit table: release, tag identity, MSRV, features, duplicate transitive generations, and license and font terms;
-2. changes the workspace requirement together with `EXPECTED_ICED_VERSION` and `EXPECTED_ICED_FEATURES` in the boundary rail, which the self-test keeps honest;
+1. updates the audit table: git source, revision, MSRV, features, duplicate transitive generations, and license and font terms;
+2. changes the workspace requirement together with `EXPECTED_ICED_VERSION`, `EXPECTED_ICED_GIT`, `EXPECTED_ICED_REV`, and `EXPECTED_ICED_FEATURES` in the boundary rail, which the self-test keeps honest;
 3. regenerates every checked Iced artifact: the replay and semantic receipts, the native smoke receipt, and any visual snapshot, because a new rasterizer or font can change bytes;
 4. reruns `./tools/check-workspace.sh iced-showcase` and every claimed platform smoke; and
 5. refreshes the host-portability receipts for each platform that claims support.
+
+The 2026-11-01 fork upgrade completed steps 1–4: the compile and visual
+receipts, both native smoke receipts, 62 `iced-showcase` library tests, 144
+`iced-widgets` library tests, and the boundary rail passed. Step 5 is pending:
+the source-bound host-portability receipts were not regenerated, so the
+`native-iced` and `native-iced-wayland` matrix cells are stale until
+`tools/run-host-portability-profile.sh` and the normalized matrix are rerun at
+the new source hash. See `docs/host-portability.md`.
 
 ## Component adapters
 
@@ -248,7 +258,8 @@ The path is selected from the session the way `winit` selects it: Wayland when `
 | Linux window screenshot | untested | neither path captured the window; Xvfb is not a physical display, and the Wayland run was not captured |
 | macOS | unverified | no build/window/runtime receipt |
 | Windows | unverified | no build/window/runtime receipt |
-| Browser/mobile | unsupported | separate targets and backend policy required |
+| Android arm64, Pixel 9 Pro Fold, `iced-showcase` | complete for the bounded showcase | `mobile/iced-showcase-mobile` + `tools/build-mobile-iced-android.sh --verify`; native winit/android-main loop, main-thread wgpu surface, tiny-skia renderer, wgpu blit; full gallery rendered, no fatal logcat; one device, debug signing only; see `docs/mobile-applications.md` |
+| Browser and other mobile | unsupported | separate targets and backend policy required; Iced iOS is not attempted |
 | Native accessibility/platform semantics | unsupported | no AccessKit/platform API or assistive-technology receipt |
 | Pixel/visual snapshot | complete for offscreen software rendering on Linux x86_64 | exact per target; not a native-window screenshot or physical display capture; other targets pending |
 
@@ -279,7 +290,7 @@ r[renderer_parity_matrix.iced_pilot_rows] r[iced_native_renderer.promotion_gate]
 
 **Owner:** `iced-maintainers`, the owner recorded for both Iced packages in the host-portability inventory. The owner is responsible for the Iced projection of Ratcore semantic snapshots, the Iced keyboard path, the support window, and every revisit trigger below. The renderer registry carries no owner field for any family, so the owner is recorded here and in that inventory.
 
-**Accepted dependency budget:** the exact `iced =0.14.0` pin with the audited feature set, the direct `iced_runtime` and `png` dependencies, and the duplicate transitive generations in the audit above. Any further Iced feature, a floating requirement, or an Iced manifest outside `iced-widgets` and `iced-showcase` fails `tools/check-iced-boundaries.sh`; an upgrade is a focused change as described under the support window.
+**Accepted dependency budget:** the exact `ibaryshnikov/iced` revision `1296490` (`0.15.0-dev`) with the audited feature set, the direct `iced_runtime` and `png` dependencies, and the duplicate transitive generations in the audit above. Any further Iced feature, a floating requirement, or an Iced manifest outside `iced-widgets` and `iced-showcase` fails `tools/check-iced-boundaries.sh`; an upgrade is a focused change as described under the support window.
 
 | Condition | Status | Evidence | Owner | Revisit trigger |
 | --- | --- | --- | --- | --- |
@@ -293,7 +304,7 @@ r[renderer_parity_matrix.iced_pilot_rows] r[iced_native_renderer.promotion_gate]
 | Native render smoke, macOS aarch64 | missing | no receipt; Linux evidence never satisfies this path | `iced-maintainers` | a macOS runner produces matching direct receipts |
 | Platform matrix cells | met for Linux, missing for Windows and macOS | `native-iced` and `native-iced-wayland` are defined; their Linux cells are supported by direct receipts refreshed with the other Linux profiles; the Windows and macOS cells are missing and wired in the workflow | `iced-maintainers` | a Windows or macOS runner produces matching receipts |
 | Accessibility ownership | met for the projection | `iced_widgets::semantics` projects the shared semantic summary with an explicit limitation; valid and invalid snapshots are tested | `iced-maintainers` | none for the projection |
-| Native platform accessibility | unsupported | Iced 0.14.0 exposes no accessibility API, and no assistive-technology receipt exists | `iced-maintainers` | an Iced release exposes an accessibility API, adopted by a separate Cairn |
+| Native platform accessibility | unsupported | Iced 0.15.0-dev exposes no accessibility API, and no assistive-technology receipt exists | `iced-maintainers` | an Iced release exposes an accessibility API, adopted by a separate Cairn |
 | Dependency audit refresh | met | the audit records each feature's measured need, the resolved graph, the Wayland cost, the direct dependencies, and the duplicate generations with their dependents | `iced-maintainers` | an Iced or `winit` upgrade or a feature change |
 | Iced profiles in `./tools/check-workspace.sh all` | met | `check_iced_showcase` is part of `all`; its Wayland smoke is opt-in because it opens a window | `iced-maintainers` | none |
 
