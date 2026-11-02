@@ -68,8 +68,9 @@ rollback, and upgrade checklist.
 3. Put the release on internal testing first. The package id is the same, so a
    Play-installed Folio keeps its private app data directory; test an upgrade
    from the latest Play build before promoting.
-4. The current shell has no permission requests and no network use. The final
-   Folio shell must add INTERNET only for the user-configured sync features.
+4. The reader preview requests INTERNET for user-configured catalog sources and
+   allows cleartext for the private/tailnet addresses the engine accepts. Keep
+   that boundary and revisit the Play data-safety answers before promotion.
 
 ## Reader preview
 
@@ -77,7 +78,8 @@ rollback, and upgrade checklist.
 
 - the extracted pure engine (`mobile/folio/engine`, Apache-2.0), including the
   Folio `library.json`/`books/`/`covers/` schema;
-- a shelf with generated covers and a Storage Access Framework import;
+- a shelf with generated covers, Storage Access Framework import, and
+  Bookshelf/calibre catalog downloads;
 - EPUB spine/chapter parsing, images, inline styles, Literata, themes, type
   sizing, contents jumps, paged and swipe turning, and persisted positions.
 
@@ -86,8 +88,9 @@ The reader preview AAB was built and validated under `ch.robitzs.folio` with
 
 ## Blocking gaps before a real replacement
 
-- No Calibre/folder/OPDS sync, bookmarks, link activation, hyphenation, list
-  markers, or foldable-specific two-page layouts.
+- Catalog downloads are books-only: no position exchange, SAF folder sync,
+  background sync, or source grouping/filtering.
+- Bookmark/link/hyphenation/list-marker/foldable-specific layouts remain.
 - Pagination is block-based and coarse; it is not pixel-accurate Folio
   typesetting.
 - The Play listing, screenshots, privacy policy, and data-safety answers still

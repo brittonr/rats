@@ -121,12 +121,16 @@ export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
 
 APP_ACTIVITY="android.app.NativeActivity"
 HAS_CODE="false"
+NETWORK_PERMISSION=""
+CLEARTEXT="false"
 if [[ "$READER" -eq 1 ]]; then
   APP_DIR="$ROOT/mobile/folio/app"
   LIB_NAME=folio_reader
   LIB_PACKAGE=folio-reader
   APP_ACTIVITY="ch.robitzs.rats.reader.MainActivity"
   HAS_CODE="true"
+  NETWORK_PERMISSION='<uses-permission android:name="android.permission.INTERNET" />'
+  CLEARTEXT="true"
 fi
 
 prepare_reader_dex() {
@@ -157,12 +161,14 @@ write_manifest() {
   cat >"$path" <<MANIFEST
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$APP_ID">
+    $NETWORK_PERMISSION
     <uses-sdk android:minSdkVersion="$MIN_SDK" android:targetSdkVersion="$TARGET_SDK" />
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:hasCode="$HAS_CODE"
+        android:usesCleartextTraffic="$CLEARTEXT"
         android:extractNativeLibs="true"
         android:allowBackup="false"
         android:supportsRtl="true"

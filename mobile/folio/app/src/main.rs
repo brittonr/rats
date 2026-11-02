@@ -18,7 +18,14 @@ fn main() -> iced::Result {
             if std::env::var_os("FOLIO_SETTINGS").is_some() {
                 reader.open_settings();
             }
-            (reader, Task::none())
+            let task = if let Some(address) = std::env::var_os("FOLIO_SYNC_ADDRESS")
+                && let Some(address) = address.to_str()
+            {
+                reader.sync_address(address)
+            } else {
+                Task::none()
+            };
+            (reader, task)
         },
         FolioReader::update,
         FolioReader::view,

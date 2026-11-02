@@ -7,9 +7,11 @@
 use std::path::{Path, PathBuf};
 
 use folio_engine::book::Book;
+use folio_engine::bookshelf;
 use folio_engine::cfi;
 use folio_engine::doc::{Block, Locator, TextBlock, TextKind, TextPosition};
 use folio_engine::library::{self, FontChoice, Library, Settings, SortOrder, TapZones, Theme};
+use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
 use iced::Font;
 use iced::advanced::text::{Alignment as TextAlignment, LineHeight};
@@ -22,6 +24,8 @@ use iced::{Color, Element, Length, Padding, Task};
 
 #[cfg(target_os = "android")]
 mod android;
+
+mod sync_source;
 
 const BODY_SIZE: f32 = 18.0;
 
@@ -52,6 +56,10 @@ pub enum Message {
     RemoveBookmark(usize),
     SetTapZones(TapZones),
     SetFont(FontChoice),
+    SourceInput(String),
+    AddCatalog,
+    SyncSource(String),
+    SyncDone(sync_source::SyncReport),
 }
 
 #[cfg(target_os = "android")]
@@ -110,6 +118,9 @@ pub struct FolioReader {
     query: String,
     sort: SortOrder,
     unread_only: bool,
+    source_input: String,
+    sync_status: String,
+    syncing: bool,
     status: String,
 }
 
@@ -137,6 +148,9 @@ impl FolioReader {
             query: String::new(),
             sort: SortOrder::default(),
             unread_only: false,
+            source_input: String::new(),
+            sync_status: String::new(),
+            syncing: false,
             status,
         }
     }
@@ -229,6 +243,47 @@ impl FolioReader {
                 self.update_settings(|settings| settings.tap_zones = zones);
             }
             Message::SetFont(font) => self.update_settings(|settings| settings.font = font),
+            Message::SourceInput(value) => self.source_input = value,
+            Message::AddCatalog => match bookshelf::address(&self.source_input) {
+                Ok(address) => {
+                    let source = SyncFolder {
+                        tree: address.base,
+                        name: address.label,
+                        ..SyncFolder::default()
+                    };
+                    return self.start_sync(source);
+                }
+                Err(error) => self.sync_status = error,
+            },
+            Message::SyncSource(tree) => {
+                if let Some(source) = self
+                    .library
+                    .sources
+                    .iter()
+                    .find(|source| source.tree == tree)
+                    .cloned()
+                {
+                    return self.start_sync(source);
+                }
+            }
+            Message::SyncDone(report) => {
+                if let Some(source) = report.source {
+                    self.library
+                        .sources
+                        .retain(|known| known.tree != source.tree);
+                    self.library.sources.push(source);
+                }
+                for entry in report.entries {
+                    self.library.insert(entry);
+                }
+                let _ = self.library.save();
+                self.rescan();
+                self.syncing = false;
+                self.sync_status = match report.error {
+                    Some(error) => error,
+                    None => format!("Fetched {} book(s)", report.fetched),
+                };
+            }
             Message::RemoveBookmark(index) => {
                 let Some(open) = &self.open else {
                     return Task::none();
@@ -696,6 +751,43 @@ impl FolioReader {
                     ),
                 ]
                 .spacing(8),
+                text("Library servers").size(20).color(foreground),
+                text_input("Bookshelf or calibre address", &self.source_input)
+                    .on_input(Message::SourceInput)
+                    .padding(8),
+                row![
+                    chip(
+                        if self.syncing {
+                            "Syncing…"
+                        } else {
+                            "Add & sync"
+                        },
+                        false,
+                        Message::AddCatalog,
+                    ),
+                    text(self.sync_status.clone()).size(14).color(muted),
+                ]
+                .spacing(8),
+                {
+                    let mut sources = column![].spacing(4);
+                    for source in &self.library.sources {
+                        let kind = match source.kind {
+                            SourceKind::Folder => "Folder",
+                            SourceKind::Bookshelf => "Bookshelf",
+                            SourceKind::Calibre => "calibre",
+                        };
+                        sources = sources.push(
+                            row![
+                                text(format!("{} · {kind}", source.name))
+                                    .size(15)
+                                    .color(foreground),
+                                chip("Sync", false, Message::SyncSource(source.tree.clone())),
+                            ]
+                            .spacing(8),
+                        );
+                    }
+                    sources
+                },
             ]
             .spacing(14),
         )
@@ -743,6 +835,16 @@ impl FolioReader {
         open.page = page;
         open.blocks = chapter.blocks;
         self.record_position();
+    }
+
+    fn start_sync(&mut self, source: SyncFolder) -> Task<Message> {
+        self.syncing = true;
+        self.sync_status = format!("Syncing {}…", source.name);
+        let root = self.root.clone();
+        Task::perform(
+            async move { sync_source::sync_catalog(&root, source) },
+            Message::SyncDone,
+        )
     }
 
     fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
@@ -885,6 +987,24 @@ impl FolioReader {
 
     pub fn open_settings(&mut self) {
         self.show_settings = true;
+    }
+
+    pub fn sync_address(&mut self, address: &str) -> Task<Message> {
+        self.source_input = address.to_string();
+        match bookshelf::address(address) {
+            Ok(address) => {
+                let source = SyncFolder {
+                    tree: address.base,
+                    name: address.label,
+                    ..SyncFolder::default()
+                };
+                self.start_sync(source)
+            }
+            Err(error) => {
+                self.sync_status = error;
+                Task::none()
+            }
+        }
     }
 
     /// Opens a book in the library by file name. Used by the desktop boot hook

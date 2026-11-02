@@ -33,8 +33,9 @@ Do not replace those with the Iced showcase shots or description.
 
 - [ ] Changelog describes the actual release; no feature the build lacks.
 - [ ] Privacy policy still matches the shipping permissions and network use.
-- [ ] Data safety answers match the shipping build. The reader has no INTERNET
-      permission yet; add it only for user-configured folder/OPDS/calibre sync.
+- [ ] Data safety answers match the shipping build. The reader requests
+      INTERNET for user-configured Bookshelf/calibre sources; cleartext is
+      limited to private/tailnet addresses by the sync address policy.
 - [ ] Target 36 / min 30 accepted by Play Console.
 
 ## Upgrade and rollback
