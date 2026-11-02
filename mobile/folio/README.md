@@ -9,8 +9,8 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
   page turns, cover/in-chapter images, inline bold/italic/link styling, and
   Literata regular/bold/italic;
-- a reading-settings panel for type size, line spacing, margins, theme,
-  justification, book styles, images, and swipe turns;
+- a reading-settings panel for typeface, type size, line spacing, margins,
+  theme, justification, book styles, images, swipe turns, and tap zones;
 - shelf search, sort, and unread filtering;
 - clickable internal EPUB links with a back history;
 - per-page bookmarks in the contents panel;

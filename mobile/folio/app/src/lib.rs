@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 use folio_engine::book::Book;
 use folio_engine::cfi;
 use folio_engine::doc::{Block, Locator, TextBlock, TextKind, TextPosition};
-use folio_engine::library::{self, Library, Settings, SortOrder, Theme};
+use folio_engine::library::{self, FontChoice, Library, Settings, SortOrder, TapZones, Theme};
 use folio_engine::xhtml;
 use iced::Font;
 use iced::advanced::text::{Alignment as TextAlignment, LineHeight};
 use iced::font::{Family, Style as FontStyle, Weight};
 use iced::widget::{
-    button, column, container, image, rich_text, row, rule, scrollable, space, span as rich_span,
-    text,
+    MouseArea, button, column, container, image, rich_text, row, rule, scrollable, space,
+    span as rich_span, stack, text, text_input,
 };
 use iced::{Color, Element, Length, Padding, Task};
 
@@ -50,11 +50,18 @@ pub enum Message {
     ToggleBookmark,
     JumpBookmark(usize, usize),
     RemoveBookmark(usize),
+    SetTapZones(TapZones),
+    SetFont(FontChoice),
 }
 
+#[cfg(target_os = "android")]
 pub(crate) fn reader_font() -> Font {
+    reader_font_for(FontChoice::Literata)
+}
+
+fn reader_font_for(choice: FontChoice) -> Font {
     Font {
-        family: Family::Name("Literata"),
+        family: Family::Name(choice.family()),
         ..Font::DEFAULT
     }
 }
@@ -218,6 +225,10 @@ impl FolioReader {
                 self.show_toc = false;
                 self.record_position();
             }
+            Message::SetTapZones(zones) => {
+                self.update_settings(|settings| settings.tap_zones = zones);
+            }
+            Message::SetFont(font) => self.update_settings(|settings| settings.font = font),
             Message::RemoveBookmark(index) => {
                 let Some(open) = &self.open else {
                     return Task::none();
@@ -339,6 +350,28 @@ impl FolioReader {
                     .padding(8),
             ]
             .spacing(8),
+            text_input("Search title or author", &self.query)
+                .on_input(Message::Search)
+                .padding(8),
+            row![
+                button("Recent")
+                    .on_press(Message::Sort(SortOrder::Recent))
+                    .padding(5),
+                button("Title")
+                    .on_press(Message::Sort(SortOrder::Title))
+                    .padding(5),
+                button("Author")
+                    .on_press(Message::Sort(SortOrder::Author))
+                    .padding(5),
+                button(if self.unread_only {
+                    "* Unread"
+                } else {
+                    "Unread"
+                })
+                .on_press(Message::ToggleUnread)
+                .padding(5),
+            ]
+            .spacing(6),
             if self.status.is_empty() {
                 Element::from(rule::horizontal(1))
             } else {
@@ -490,12 +523,29 @@ impl FolioReader {
                 text(chapter_label).size(13).color(muted),
             ]
             .spacing(8),
-            container(scrollable(blocks).height(Length::Fill))
-                .padding(Padding::from([
-                    0,
-                    self.library.settings.margin.round() as u16,
-                ]))
-                .height(Length::Fill),
+            if self.library.settings.tap_zones == TapZones::Off {
+                Element::from(
+                    container(scrollable(blocks).height(Length::Fill))
+                        .padding(Padding::from([
+                            0,
+                            self.library.settings.margin.round() as u16,
+                        ]))
+                        .height(Length::Fill),
+                )
+            } else {
+                Element::from(
+                    stack![
+                        container(scrollable(blocks).height(Length::Fill))
+                            .padding(Padding::from([
+                                0,
+                                self.library.settings.margin.round() as u16,
+                            ]))
+                            .height(Length::Fill),
+                        tap_zone_layer(self.library.settings.tap_zones),
+                    ]
+                    .height(Length::Fill),
+                )
+            },
             row![
                 button("Previous").on_press(Message::Previous).padding(6),
                 text(format!("page {}/{}", page + 1, pages))
@@ -560,6 +610,25 @@ impl FolioReader {
                 ]
                 .spacing(12),
                 row![
+                    label("Typeface"),
+                    chip(
+                        "Literata",
+                        settings.font == FontChoice::Literata,
+                        Message::SetFont(FontChoice::Literata)
+                    ),
+                    chip(
+                        "Noto Serif",
+                        settings.font == FontChoice::NotoSerif,
+                        Message::SetFont(FontChoice::NotoSerif)
+                    ),
+                    chip(
+                        "Source Sans",
+                        settings.font == FontChoice::SourceSans,
+                        Message::SetFont(FontChoice::SourceSans)
+                    ),
+                ]
+                .spacing(8),
+                row![
                     label("Text size"),
                     chip("A-", false, Message::FontSize(-1)),
                     text(format!("{:.0}", settings.font_size))
@@ -601,6 +670,30 @@ impl FolioReader {
                 row![
                     label("Page turning"),
                     chip("Swipe", settings.swipe, Message::ToggleSwipe),
+                ]
+                .spacing(8),
+                row![
+                    label("Tap edges"),
+                    chip(
+                        "Edges",
+                        settings.tap_zones == TapZones::Edges,
+                        Message::SetTapZones(TapZones::Edges)
+                    ),
+                    chip(
+                        "Both forward",
+                        settings.tap_zones == TapZones::BothForward,
+                        Message::SetTapZones(TapZones::BothForward)
+                    ),
+                    chip(
+                        "Reversed",
+                        settings.tap_zones == TapZones::Reversed,
+                        Message::SetTapZones(TapZones::Reversed)
+                    ),
+                    chip(
+                        "Off",
+                        settings.tap_zones == TapZones::Off,
+                        Message::SetTapZones(TapZones::Off)
+                    ),
                 ]
                 .spacing(8),
             ]
@@ -847,6 +940,23 @@ fn seed_and_scan(library: &mut Library) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn tap_zone_layer(zones: TapZones) -> Element<'static, Message> {
+    let (left, right) = match zones {
+        TapZones::Edges => (Message::Previous, Message::Next),
+        TapZones::BothForward => (Message::Next, Message::Next),
+        TapZones::Reversed => (Message::Next, Message::Previous),
+        TapZones::Off => (Message::Previous, Message::Next),
+    };
+    row![
+        MouseArea::new(space().width(Length::Fill).height(Length::Fill)).on_press(left),
+        space().width(Length::FillPortion(70)),
+        MouseArea::new(space().width(Length::Fill).height(Length::Fill)).on_press(right),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
+}
+
 fn write_cover(library: &Library, file: &str, book: &Book) -> Option<String> {
     let bytes = book.cover_image()?;
     let name = format!("{file}.cover");
@@ -890,7 +1000,7 @@ fn block_view<'a>(
             let content: Element<'a, Message> = if spans.is_empty() {
                 text(value.clone())
                     .size(size)
-                    .font(reader_font())
+                    .font(reader_font_for(settings.font))
                     .line_height(LineHeight::Relative(settings.line_spacing))
                     .color(foreground)
                     .into()
@@ -903,7 +1013,7 @@ fn block_view<'a>(
                     if start >= end {
                         continue;
                     }
-                    let mut font = reader_font();
+                    let mut font = reader_font_for(settings.font);
                     if run.style.bold {
                         font.weight = Weight::Bold;
                     }
@@ -938,7 +1048,7 @@ fn block_view<'a>(
                 };
                 rich_text(runs)
                     .size(size)
-                    .font(reader_font())
+                    .font(reader_font_for(settings.font))
                     .line_height(LineHeight::Relative(settings.line_spacing))
                     .align_x(alignment)
                     .on_link_click(Message::FollowLink)
@@ -1130,16 +1240,19 @@ mod tests {
         let spacing = reader.library.settings.line_spacing;
         let margin = reader.library.settings.margin;
         let justify = reader.library.settings.justify;
+        let _ = reader.update(Message::SetFont(FontChoice::SourceSans));
         let _ = reader.update(Message::LineSpacing(2));
         let _ = reader.update(Message::Margin(2));
         let _ = reader.update(Message::ToggleJustify);
         assert!((reader.library.settings.line_spacing - (spacing + 0.2)).abs() < 0.001);
         assert!((reader.library.settings.margin - (margin + 8.0)).abs() < 0.001);
         assert_eq!(reader.library.settings.justify, !justify);
+        assert_eq!(reader.library.settings.font, FontChoice::SourceSans);
         let reloaded = Library::load(&root).unwrap();
         assert!((reloaded.settings.line_spacing - (spacing + 0.2)).abs() < 0.001);
         assert!((reloaded.settings.margin - (margin + 8.0)).abs() < 0.001);
         assert_eq!(reloaded.settings.justify, !justify);
+        assert_eq!(reloaded.settings.font, FontChoice::SourceSans);
         let _ = std::fs::remove_dir_all(root);
     }
 
