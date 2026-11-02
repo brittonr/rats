@@ -23,7 +23,7 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
 - clickable internal EPUB links with a back history;
 - per-page bookmarks in the contents panel;
 - a table of contents with chapter jumps, horizontal swipe page turns, volume
-  key turns, and keep-screen-on;
+  key turns, keep-screen-on, and single/auto/two-page spreads;
 - four reading themes (Paper, Sepia, Night, Black), persisted in
   `library.json`;
 - reading positions persisted as Folio locators;
@@ -79,7 +79,8 @@ is imported and opened. The inner display and iOS are not verified here.
 
 - Background sync and scheduled source refresh are not implemented.
 - Pagination is block-based and adapts between two and four blocks per page with
-  type size; it is not pixel-accurate typesetting.
+  type size; Auto spreads use a window-width threshold, not a fold posture, and
+  the layout is not GPUI's pixel-accurate shaped-text pagination.
 - External links open in the Android browser/mail app; list markers and
   hyphenation are not rendered yet.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not

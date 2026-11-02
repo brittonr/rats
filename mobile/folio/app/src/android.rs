@@ -345,6 +345,9 @@ impl Runner {
             iced_winit::core::Size::new(size.width, size.height),
             window.scale_factor() as f32,
         );
+        let _ = self
+            .app
+            .update(Message::Viewport(viewport.logical_size().width));
 
         let surface = instance
             .create_surface(window.clone())
@@ -495,6 +498,7 @@ impl Runner {
             iced_winit::core::Size::new(width, height),
             data.window.scale_factor() as f32,
         );
+        let logical_width = data.viewport.logical_size().width;
         data.surface.configure(
             &data.device,
             &wgpu::SurfaceConfiguration {
@@ -517,6 +521,7 @@ impl Runner {
         );
         data.texture = texture;
         data.bind_group = bind_group;
+        let _ = self.app.update(Message::Viewport(logical_width));
     }
 
     fn draw(&mut self) {
