@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Build the Rats Iced shell under Folio's permanent Play identity.
 #
-# This is a package/identity cutover profile, not an EPUB reader yet. It builds
-# the exact Folio package id, label, icon, SDK levels and upload-key AAB so the
-# application shell can replace Folio on the Play channel once the reading
-# features and data migration land.
+# By default this builds the Iced showcase shell under Folio's identity. Pass
+# --reader to package the Iced EPUB reader instead. Both modes use the exact
+# Folio package id, label, icon, SDK levels and upload-key AAB; publishing still
+# waits for the reader feature and data-migration gaps to close.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,6 +15,7 @@ WORK="$ROOT/target/folio-cutover"
 TARGET="aarch64-linux-android"
 ABI="arm64-v8a"
 MODE=""
+READER=0
 INSTALL=0
 DEVICE=""
 VERSION_CODE_OVERRIDE=""
@@ -24,11 +25,12 @@ usage() {
   cat <<'USAGE'
 Usage: tools/build-mobile-folio-android.sh --apk | --aab [options]
 
-Build the Iced shell with Folio's package identity (ch.robitzs.folio).
+Build the Rats Iced shell (or reader with --reader) under Folio's package identity.
 
 Modes (choose at least one):
   --apk               Build a debug-signed installable APK
   --aab               Build the signed Play App Bundle (upload key required)
+  --reader            Package the Iced EPUB reader instead of the showcase
 
 Options:
   --install           Install the debug APK on --device (APK mode only)
@@ -63,6 +65,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --apk) MODE="${MODE:+$MODE }apk"; shift ;;
     --aab) MODE="${MODE:+$MODE }aab"; shift ;;
+    --reader) READER=1; shift ;;
     --install) INSTALL=1; shift ;;
     --device) [[ $# -ge 2 ]] || die "--device requires an adb serial"; DEVICE="$2"; shift 2 ;;
     --version-code) [[ $# -ge 2 ]] || die "--version-code requires a value"; VERSION_CODE_OVERRIDE="$2"; shift 2 ;;
@@ -100,9 +103,13 @@ BT="$ANDROID_HOME/build-tools/35.0.0"
 AAPT2="$BT/aapt2"
 ZIPALIGN="$BT/zipalign"
 APKSIGNER="$BT/apksigner"
+D8="$BT/d8"
+JAVAC="$JAVA_HOME/bin/javac"
 [[ -x "$AAPT2" ]] || die "missing $AAPT2"
 [[ -x "$ZIPALIGN" ]] || die "missing $ZIPALIGN"
 [[ -x "$APKSIGNER" ]] || die "missing $APKSIGNER"
+[[ -x "$D8" ]] || die "missing $D8"
+[[ -x "$JAVAC" ]] || die "missing $JAVAC"
 
 NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 LINKER="$NDK_BIN/aarch64-linux-android24-clang"
@@ -112,8 +119,29 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
 export CC_aarch64_linux_android="$LINKER"
 export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
 
-printf 'mobile-folio: app=%s version=%s (%s) sdk=%s..%s target=%s\n' \
-  "$APP_ID" "$VERSION_NAME" "$VERSION_CODE" "$MIN_SDK" "$TARGET_SDK" "$ABI"
+APP_ACTIVITY="android.app.NativeActivity"
+HAS_CODE="false"
+if [[ "$READER" -eq 1 ]]; then
+  APP_DIR="$ROOT/mobile/folio/app"
+  LIB_NAME=folio_reader
+  LIB_PACKAGE=folio-reader
+  APP_ACTIVITY="ch.robitzs.rats.reader.MainActivity"
+  HAS_CODE="true"
+fi
+
+prepare_reader_dex() {
+  local work="$1"
+  rm -rf "$work/classes" "$work/dex"
+  mkdir -p "$work/classes" "$work/dex"
+  "$JAVAC" -source 8 -target 8 -Xlint:-options -classpath "$AJ" \
+    -d "$work/classes" "$APP_DIR/android/MainActivity.java"
+  mapfile -t class_files < <(find "$work/classes" -name '*.class' -print)
+  [[ "${#class_files[@]}" -gt 0 ]] || die "javac produced no reader classes"
+  "$D8" --release --min-api "$MIN_SDK" --lib "$AJ" --output "$work/dex" "${class_files[@]}"
+}
+
+printf 'mobile-folio: app=%s version=%s (%s) sdk=%s..%s target=%s mode=%s\n' \
+  "$APP_ID" "$VERSION_NAME" "$VERSION_CODE" "$MIN_SDK" "$TARGET_SDK" "$ABI" "$([[ "$READER" -eq 1 ]] && echo reader || echo showcase)"
 
 (
   cd "$APP_DIR"
@@ -134,14 +162,14 @@ write_manifest() {
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:hasCode="false"
+        android:hasCode="$HAS_CODE"
         android:extractNativeLibs="true"
         android:allowBackup="false"
         android:supportsRtl="true"
         $debuggable
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="$APP_ACTIVITY"
             android:exported="true"
             android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
@@ -175,6 +203,13 @@ build_apk() {
     cd "$work/apk-lib"
     "$JAVA_HOME/bin/jar" uf0 "$unsigned" "lib/$ABI/lib$LIB_NAME.so"
   )
+  if [[ "$READER" -eq 1 ]]; then
+    prepare_reader_dex "$work"
+    (
+      cd "$work/dex"
+      "$JAVA_HOME/bin/jar" uf0 "$unsigned" classes.dex
+    )
+  fi
   "$ZIPALIGN" -p -f 4 "$unsigned" "$aligned"
   KEYSTORE="${MOBILE_FOLIO_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
   [[ -f "$KEYSTORE" ]] || die "debug keystore not found: $KEYSTORE"
@@ -243,6 +278,11 @@ build_aab() {
     cp linked/resources.pb module/
     cp -r linked/res module/
     cp "$SO" "module/lib/$ABI/lib$LIB_NAME.so"
+    if [[ "$READER" -eq 1 ]]; then
+      prepare_reader_dex "$work"
+      mkdir -p module/dex
+      cp "$work/dex/classes.dex" module/dex/classes.dex
+    fi
     cd module
     "$JAVA_HOME/bin/jar" cfM "$work/base.zip" .
   )

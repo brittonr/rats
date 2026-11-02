@@ -1,9 +1,10 @@
 # Folio package cutover
 
-This directory prepares the Iced Android shell to take over Folio's permanent
-Google Play identity. It is a **package/identity cutover profile**, not an EPUB
-reader. The current shell is the Rats Iced showcase; do not publish it as a
-Folio update until the reading features and data migration below are in place.
+This directory prepares the Iced Folio reader to take over Folio's permanent
+Google Play identity. The default build still packages the Rats Iced showcase;
+pass `--reader` to package `mobile/folio/app`, which is an EPUB reader with
+Folio's library schema. Do not publish the reader preview until the gaps below
+close.
 
 ## Identity
 
@@ -14,10 +15,13 @@ Folio update until the reading features and data migration below are in place.
 | Version | `0.1.0` / code `2` (`mobile/folio-cutover/version.env`; raise the code per upload) |
 | SDK | min `30`, target `36`, compile `36` |
 | ABI | `arm64-v8a` |
-| Native library | `libiced_showcase_mobile.so` |
+| Native library | `libiced_showcase_mobile.so` (default) or `libfolio_reader.so` (`--reader`) |
 | Launcher icon | Folio adaptive icon (`res/mipmap/ic_launcher.xml`, `#2F5F9E` background, book foreground) |
 | AAB signer | Folio upload key `~/.config/folio/upload-keystore.p12`, alias `upload`; certificate fingerprint pinned in `version.env` |
 | Debug APK signer | `~/.android/debug.keystore` |
+
+`--reader` adds the Java `MainActivity` (`classes.dex`) that implements the
+Storage Access Framework picker; the default showcase has no Java code.
 
 `targetSdkVersion 36` is the Play requirement for updates from 31 Aug 2026.
 Platform 36 (`platforms/android-36/android.jar`) must be installed in
@@ -30,8 +34,10 @@ export ANDROID_HOME="$HOME/.cache/rats-android-sdk"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
 export JAVA_HOME=/path/to/jdk-21
 
-tools/build-mobile-folio-android.sh --apk
-tools/build-mobile-folio-android.sh --aab
+tools/build-mobile-folio-android.sh --apk --reader
+tools/build-mobile-folio-android.sh --aab --reader
+
+# Default showcase mode remains available without --reader.
 ```
 
 Artifacts are written under `target/folio-cutover/`:
@@ -42,9 +48,10 @@ Artifacts are written under `target/folio-cutover/`:
 - `folio-<version>-<code>.aab` — upload-key-signed Play App Bundle, validated
   with `bundletool` and `jarsigner`.
 
-The AAB contains no dex; the application is a `NativeActivity` with
-`android:hasCode="false"` and no Java code. The native library is stored
-uncompressed with 16 KB page alignment.
+The default showcase AAB contains no dex (`android:hasCode="false"`). The
+`--reader` AAB contains `base/dex/classes.dex` and
+`android:hasCode="true"`; only reader mode uses `MainActivity`. The
+native library is stored uncompressed with 16 KB page alignment.
 
 `FOLIO_BUNDLETOOL_JAR` selects a bundletool jar. Otherwise the script downloads
 `bundletool-all-1.18.3.jar` into `~/.cache/rats-android-sdk/tools/` and verifies
@@ -64,21 +71,29 @@ rollback, and upgrade checklist.
 4. The current shell has no permission requests and no network use. The final
    Folio shell must add INTERNET only for the user-configured sync features.
 
-## Blocking gap before a real replacement
+## Reader preview
 
-The package shell is ready; the reading product is not.
+`mobile/folio/app` now supplies:
 
-- No EPUB picker/import, bookshelf, cover extraction, reader, pagination,
-  typography, themes, positions, bookmarks, or foldable layouts.
-- Folio's persisted data (`files/library.json`, `files/books/*.epub`,
-  `files/covers/*.png`) is compatible only if the final application reads the
-  same schema. The current Iced showcase ignores it and renders its own gallery.
-- Folio's pure engine lives in `~/git/epub-gpui/rust` (`book`, `xhtml`, `css`,
-  `doc`, `cfi`, `library`, `sync`, `bookshelf`, `calibre`, `catalog`). A
-  replacement should reuse or extract those modules rather than reimplement the
-  EPUB container and position formats.
+- the extracted pure engine (`mobile/folio/engine`, Apache-2.0), including the
+  Folio `library.json`/`books/`/`covers/` schema;
+- a shelf with generated covers and a Storage Access Framework import;
+- EPUB spine/chapter parsing, images, inline styles, Literata, themes, type
+  sizing, contents jumps, paged and swipe turning, and persisted positions.
+
+The reader preview AAB was built and validated under `ch.robitzs.folio` with
+`--aab --reader`; it is not an upload candidate yet.
+
+## Blocking gaps before a real replacement
+
+- No Calibre/folder/OPDS sync, bookmarks, link activation, hyphenation, list
+  markers, or foldable-specific two-page layouts.
+- Pagination is block-based and coarse; it is not pixel-accurate Folio
+  typesetting.
 - The Play listing, screenshots, privacy policy, and data-safety answers still
-  describe the EPUB reader. Do not reuse them for the showcase.
+  describe the existing Folio app. They must be audited against the reader's
+  actual behavior before promotion.
+- An upgrade from the latest Play Folio must be tested on the same package to
+  prove `files/library.json`, `files/books/*.epub`, covers, and positions survive.
 
-A functional replacement must land those features first, then rebuild this AAB
-under the same identity.
+Close those gaps, then rebuild this AAB under the unchanged identity.
