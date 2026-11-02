@@ -19,6 +19,11 @@ Ratcore, Subwayrat, Ratzilla, or downstream applications.
 | Subwayrat terminal UI, Ratzilla | Unchanged; not mobile targets | Their existing renderer and host-portability documents remain authoritative |
 | Release signing, Play Store/App Store delivery, accessibility, performance, touch-gesture parity, all devices/OS versions | Not claimed | This target is a debug, single-device first step |
 
+On 2026-11-02 both Android build scripts were rerun against the same Pixel 9
+Pro Fold: Meteorite cold-launched in 406 ms and rendered its showcase; Iced
+cold-launched in 163 ms and rendered the theme tokens. These are fresh
+foreground/render checks, not a rerun of every interaction recorded below.
+
 The Meteorite Android application is a real Dioxus mobile application: the
 Rust UI runs on the device and renders through the platform WebView. It is not
 the `met-showcase` WASM bundle packaged in a browser shell. The Iced Android
