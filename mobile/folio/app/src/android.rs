@@ -24,6 +24,9 @@ use winit::window::{Window, WindowId};
 static IMPORTED: Mutex<Option<String>> = Mutex::new(None);
 static BACK_REQUESTED: AtomicBool = AtomicBool::new(false);
 static CAN_BACK: AtomicBool = AtomicBool::new(false);
+static CAN_VOLUME: AtomicBool = AtomicBool::new(false);
+static KEEP_AWAKE: AtomicBool = AtomicBool::new(false);
+static VOLUME_REQUEST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 fn take_imported() -> Option<String> {
@@ -195,6 +198,51 @@ impl Runner {
             }
         }
         update_can_back(&self.app);
+    }
+
+    fn set_keep_awake(&self, on: bool) {
+        let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
+            Ok(vm) => vm,
+            Err(_) => return,
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        let Ok(mut env) = vm.attach_current_thread() else {
+            return;
+        };
+        let _ = env.call_method(
+            &activity,
+            "setKeepAwake",
+            "(Z)V",
+            &[JValue::Bool(u8::from(on))],
+        );
+    }
+
+    fn sync_system_flags(&mut self) {
+        let keep = self.app.keep_awake_enabled();
+        if KEEP_AWAKE.swap(keep, Ordering::Relaxed) != keep {
+            self.set_keep_awake(keep);
+        }
+        CAN_VOLUME.store(self.app.volume_keys(), Ordering::Relaxed);
+    }
+
+    fn poll_volume(&mut self) {
+        let request = VOLUME_REQUEST.swap(0, Ordering::Relaxed);
+        if request != 0 && self.app.volume_keys() {
+            let forward = if self.app.volume_reversed() {
+                request > 0
+            } else {
+                request < 0
+            };
+            let message = if forward {
+                Message::Next
+            } else {
+                Message::Previous
+            };
+            let _ = self.app.update(message);
+            if let Some(data) = &self.data {
+                data.window.request_redraw();
+            }
+        }
     }
 
     fn poll_text(&mut self) {
@@ -436,6 +484,8 @@ impl Runner {
         self.poll_text();
         self.poll_sync();
         self.poll_back();
+        self.poll_volume();
+        self.sync_system_flags();
         let Some(data) = &mut self.data else {
             return;
         };
@@ -763,6 +813,7 @@ impl ApplicationHandler for Runner {
                             self.app.source_input().to_string(),
                         ))
                     }
+                    Message::PromptFolder => pick_folder = true,
                     message => {
                         let _ = self.app.update(message);
                     }
@@ -796,6 +847,8 @@ impl ApplicationHandler for Runner {
         self.poll_text();
         self.poll_sync();
         self.poll_back();
+        self.poll_volume();
+        self.sync_system_flags();
     }
 }
 
@@ -818,6 +871,19 @@ pub fn android_main(android_app: AndroidApp) {
     event_loop
         .run_app(&mut runner)
         .expect("run Android event loop");
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeVolume(
+    _env: JNIEnv,
+    _class: JClass,
+    up: jboolean,
+) -> jboolean {
+    if !CAN_VOLUME.load(Ordering::Relaxed) {
+        return jboolean::from(false);
+    }
+    VOLUME_REQUEST.store(if up != 0 { 1 } else { -1 }, Ordering::Relaxed);
+    jboolean::from(true)
 }
 
 #[unsafe(no_mangle)]

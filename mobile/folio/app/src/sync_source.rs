@@ -5,9 +5,9 @@
 //! not implemented here.
 
 #[cfg(target_os = "android")]
-use jni::objects::{JObject, JString, JValue};
+use jni::JavaVM;
 #[cfg(target_os = "android")]
-use jni::{JNIEnv, JavaVM};
+use jni::objects::{JObject, JString, JValue};
 use std::collections::HashMap;
 use std::path::Path;
 #[cfg(target_os = "android")]

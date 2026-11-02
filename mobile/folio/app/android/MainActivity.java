@@ -8,6 +8,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.view.KeyEvent;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.window.OnBackInvokedDispatcher;
 import android.util.Log;
@@ -79,6 +81,29 @@ public final class MainActivity extends NativeActivity {
         if (!nativeBack()) {
             super.onBackPressed();
         }
+    }
+
+    /** Keeps the screen awake while a book is open, when the reader asks. */
+    public void setKeepAwake(boolean on) {
+        runOnUiThread(() -> {
+            if (on) {
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } else {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+        });
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (event.getAction() == KeyEvent.ACTION_DOWN
+                && (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP)) {
+            if (nativeVolume(key == KeyEvent.KEYCODE_VOLUME_UP)) {
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     /** Called from Rust for the Android search and source-address dialogs. */
@@ -183,6 +208,8 @@ public final class MainActivity extends NativeActivity {
     private static native void nativeImported(String path);
 
     private static native boolean nativeBack();
+
+    private static native boolean nativeVolume(boolean up);
 
     private static native void nativeTextResult(String id, String text);
 

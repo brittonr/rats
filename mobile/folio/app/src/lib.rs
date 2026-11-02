@@ -69,6 +69,8 @@ pub enum Message {
     SetContrast(TextContrast),
     PromptFolder,
     FolderChosen(String, String),
+    SetVolumeKeys(bool, bool),
+    ToggleKeepAwake,
 }
 
 #[cfg(target_os = "android")]
@@ -266,6 +268,15 @@ impl FolioReader {
             }
             Message::PromptFolder => {
                 self.status = "Use the Android folder picker to add a sync folder.".to_string()
+            }
+            Message::SetVolumeKeys(on, reversed) => {
+                self.update_settings(|settings| {
+                    settings.volume_keys = on;
+                    settings.volume_keys_reversed = reversed;
+                });
+            }
+            Message::ToggleKeepAwake => {
+                self.update_settings(|settings| settings.keep_awake = !settings.keep_awake);
             }
             Message::FolderChosen(tree, name) => {
                 let source = SyncFolder {
@@ -964,6 +975,34 @@ impl FolioReader {
                 ]
                 .spacing(8),
                 row![
+                    label("Volume keys"),
+                    chip(
+                        "Off",
+                        !settings.volume_keys,
+                        Message::SetVolumeKeys(false, false)
+                    ),
+                    chip(
+                        "Down = next",
+                        settings.volume_keys && !settings.volume_keys_reversed,
+                        Message::SetVolumeKeys(true, false)
+                    ),
+                    chip(
+                        "Up = next",
+                        settings.volume_keys && settings.volume_keys_reversed,
+                        Message::SetVolumeKeys(true, true)
+                    ),
+                ]
+                .spacing(8),
+                row![
+                    label("Device"),
+                    chip(
+                        "Keep screen on",
+                        settings.keep_awake,
+                        Message::ToggleKeepAwake
+                    ),
+                ]
+                .spacing(8),
+                row![
                     label("Tap edges"),
                     chip(
                         "Edges",
@@ -1240,6 +1279,18 @@ impl FolioReader {
 
     pub fn can_go_back(&self) -> bool {
         self.open.is_some() || self.show_toc || self.show_settings
+    }
+
+    pub fn keep_awake_enabled(&self) -> bool {
+        self.is_reading() && self.library.settings.keep_awake
+    }
+
+    pub fn volume_keys(&self) -> bool {
+        self.is_reading() && self.library.settings.volume_keys
+    }
+
+    pub fn volume_reversed(&self) -> bool {
+        self.library.settings.volume_keys_reversed
     }
 
     pub fn open_settings(&mut self) {
@@ -1629,6 +1680,8 @@ mod tests {
         let justify = reader.library.settings.justify;
         let _ = reader.update(Message::SetFont(FontChoice::SourceSans));
         let _ = reader.update(Message::SetContrast(TextContrast::High));
+        let _ = reader.update(Message::SetVolumeKeys(true, true));
+        let _ = reader.update(Message::ToggleKeepAwake);
         let _ = reader.update(Message::LineSpacing(2));
         let _ = reader.update(Message::Margin(2));
         let _ = reader.update(Message::ToggleJustify);
@@ -1637,6 +1690,8 @@ mod tests {
         assert_eq!(reader.library.settings.justify, !justify);
         assert_eq!(reader.library.settings.font, FontChoice::SourceSans);
         assert_eq!(reader.library.settings.text_contrast, TextContrast::High);
+        assert!(reader.library.settings.volume_keys);
+        assert!(reader.library.settings.volume_keys_reversed);
         let reloaded = Library::load(&root).unwrap();
         assert!((reloaded.settings.line_spacing - (spacing + 0.2)).abs() < 0.001);
         assert!((reloaded.settings.margin - (margin + 8.0)).abs() < 0.001);

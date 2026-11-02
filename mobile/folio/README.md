@@ -15,14 +15,15 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   page turns, cover/in-chapter images, inline bold/italic/link styling, and
   Literata regular/bold/italic;
 - a reading-settings panel for typeface, type size, line spacing, margins,
-  theme, text contrast, justification, book styles, images, swipe turns, and
-  tap zones;
+  theme, text contrast, justification, book styles, images, swipe turns, tap
+  zones, volume keys, and keep-screen-on;
 - shelf search, sort, unread filtering, source filters, one card per work with
   its copy count, and a continue-reading card;
 - system back closes the reader, contents, or settings instead of exiting;
 - clickable internal EPUB links with a back history;
 - per-page bookmarks in the contents panel;
-- a table of contents with chapter jumps, and horizontal swipe page turns;
+- a table of contents with chapter jumps, horizontal swipe page turns, volume
+  key turns, and keep-screen-on;
 - four reading themes (Paper, Sepia, Night, Black), persisted in
   `library.json`;
 - reading positions persisted as Folio locators;
