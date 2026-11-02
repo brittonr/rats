@@ -8,6 +8,8 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   app's private `books/` directory;
 - Bookshelf/calibre catalog sources in the settings panel; a source downloads
   its EPUBs, and Bookshelf positions are exchanged newest-first;
+- native Android search and server-address dialogs, with catalog work running
+  on a worker thread;
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
   page turns, cover/in-chapter images, inline bold/italic/link styling, and
   Literata regular/bold/italic;

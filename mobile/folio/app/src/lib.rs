@@ -61,6 +61,9 @@ pub enum Message {
     SyncSource(String),
     SyncDone(sync_source::SyncReport),
     FilterSource(Option<String>),
+    PromptSearch,
+    PromptSource,
+    TextResult(String, String),
 }
 
 #[cfg(target_os = "android")]
@@ -215,6 +218,17 @@ impl FolioReader {
             Message::Sort(order) => self.sort = order,
             Message::ToggleUnread => self.unread_only = !self.unread_only,
             Message::FilterSource(tree) => self.source_filter = tree,
+            Message::PromptSearch => {
+                self.status = "Use the search field to filter the shelf.".to_string()
+            }
+            Message::PromptSource => {
+                self.status = "Enter a bookshelf or calibre address.".to_string()
+            }
+            Message::TextResult(id, text) => match id.as_str() {
+                "search" => self.query = text,
+                "source" => self.source_input = text,
+                _ => {}
+            },
             Message::FollowLink(href) => self.follow_link(&href),
             Message::ToggleBookmark => {
                 let Some(open) = &self.open else {
@@ -411,6 +425,7 @@ impl FolioReader {
                 button("Settings")
                     .on_press(Message::ToggleSettings)
                     .padding(8),
+                button("Search…").on_press(Message::PromptSearch).padding(8),
             ]
             .spacing(8),
             {
@@ -716,14 +731,14 @@ impl FolioReader {
         let settings = &self.library.settings;
         let label = |value: &'static str| {
             text(value)
-                .size(16)
+                .size(14)
                 .color(muted)
-                .width(Length::Fixed(160.0))
+                .width(Length::Fixed(100.0))
         };
         let chip = |value: &str, selected: bool, message: Message| {
-            button(text(format!("{} {}", if selected { "*" } else { " " }, value)).size(16))
+            button(text(format!("{} {}", if selected { "*" } else { " " }, value)).size(14))
                 .on_press(message)
-                .padding(6)
+                .padding(4)
         };
         let mut themes = row![].spacing(6);
         for theme in Theme::ALL {
@@ -831,6 +846,9 @@ impl FolioReader {
                 text_input("Bookshelf or calibre address", &self.source_input)
                     .on_input(Message::SourceInput)
                     .padding(8),
+                button("Set address…")
+                    .on_press(Message::PromptSource)
+                    .padding(8),
                 row![
                     chip(
                         if self.syncing {
@@ -917,10 +935,18 @@ impl FolioReader {
         self.syncing = true;
         self.sync_status = format!("Syncing {}…", source.name);
         let root = self.root.clone();
-        Task::perform(
-            async move { sync_source::sync_catalog(&root, source) },
-            Message::SyncDone,
-        )
+        #[cfg(target_os = "android")]
+        {
+            sync_source::start_background(root, source);
+            Task::none()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Task::perform(
+                async move { sync_source::sync_catalog(&root, source) },
+                Message::SyncDone,
+            )
+        }
     }
 
     fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
@@ -1067,6 +1093,14 @@ impl FolioReader {
 
     pub fn open_settings(&mut self) {
         self.show_settings = true;
+    }
+
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
+    pub fn source_input(&self) -> &str {
+        &self.source_input
     }
 
     pub fn sync_address(&mut self, address: &str) -> Task<Message> {

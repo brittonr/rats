@@ -6,6 +6,8 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+#[cfg(target_os = "android")]
+use std::sync::Mutex;
 
 use folio_engine::book::Book;
 use folio_engine::bookshelf::{self, Decision};
@@ -18,6 +20,9 @@ use folio_engine::sync::{
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
+#[cfg(target_os = "android")]
+static PENDING: Mutex<Option<SyncReport>> = Mutex::new(None);
+
 #[derive(Debug, Clone)]
 pub struct SyncReport {
     pub source: Option<SyncFolder>,
@@ -26,8 +31,28 @@ pub struct SyncReport {
     pub error: Option<String>,
 }
 
+/// Starts a sync on a worker thread for the custom Android runner, which does
+/// not run Iced's task executor. The report is collected on the next frame.
+#[cfg(target_os = "android")]
+pub fn start_background(root: std::path::PathBuf, source: SyncFolder) {
+    log::debug!("sync: background start");
+    std::thread::spawn(move || {
+        let report = sync_catalog(&root, source);
+        log::debug!("sync: background done error={:?}", report.error);
+        if let Ok(mut slot) = PENDING.lock() {
+            *slot = Some(report);
+        }
+    });
+}
+
+#[cfg(target_os = "android")]
+pub fn take_report() -> Option<SyncReport> {
+    PENDING.lock().ok().and_then(|mut slot| slot.take())
+}
+
 /// Synchronizes one Bookshelf or calibre catalog into the library.
 pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
+    log::debug!("sync: catalog start {}", source.tree);
     let mut library = match Library::load(root) {
         Ok(library) => library,
         Err(error) => {
@@ -49,6 +74,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
     source.tree = source.tree.trim_end_matches('/').to_string();
 
     if source.feed.is_empty() {
+        log::debug!("sync: detecting {}", source.tree);
         match detect(&mut source) {
             Ok(()) => {}
             Err(error) => {
@@ -62,6 +88,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
         }
     }
 
+    log::debug!("sync: feed {}", source.feed);
     let mut books = Vec::new();
     let mut feed = source.feed.clone();
     let mut seen = std::collections::HashSet::new();
@@ -69,6 +96,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
         if !seen.insert(feed.clone()) {
             break;
         }
+        log::debug!("sync: fetch feed {feed}");
         let xml = match get_text(&feed) {
             Ok(xml) => xml,
             Err(error) => {
@@ -109,12 +137,19 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
         Err(error) => return report_error(&mut library, source, error.to_string()),
     };
     let plan = sync::plan(&source, &library.entries, &on_disk, &listing, None);
+    let adopted_count = plan.adopted.len();
     for (path, record) in plan.adopted {
         source.files.insert(path, record);
     }
     let mut fetched = 0;
     let mut failed = 0;
+    log::debug!(
+        "sync: downloads={} adopted={}",
+        plan.downloads.len(),
+        adopted_count
+    );
     for download in plan.downloads {
+        log::debug!("sync: download {}", download.document);
         match fetch_download(&library, &metadata, &download) {
             Ok(record) => {
                 source.files.insert(download.path, record);
@@ -348,6 +383,7 @@ fn get_text(url: &str) -> Result<String, String> {
 }
 
 fn get(url: &str) -> Result<Vec<u8>, String> {
+    log::debug!("sync: GET {url}");
     let mut response = ureq::get(url)
         .header("User-Agent", "Folio/0.1 (Iced)")
         .call()

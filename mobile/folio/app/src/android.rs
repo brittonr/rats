@@ -10,7 +10,7 @@ use iced_winit::core::{Event, Pixels, Rectangle, mouse, renderer, time::Instant,
 use iced_winit::graphics::Viewport;
 use iced_winit::runtime::user_interface::{self, UserInterface};
 use iced_winit::{Clipboard, conversion};
-use jni::objects::{JClass, JObject, JString};
+use jni::objects::{JClass, JObject, JString, JValue};
 use jni::sys::jboolean;
 use jni::{JNIEnv, JavaVM};
 use winit::application::ApplicationHandler;
@@ -24,9 +24,14 @@ use winit::window::{Window, WindowId};
 static IMPORTED: Mutex<Option<String>> = Mutex::new(None);
 static BACK_REQUESTED: AtomicBool = AtomicBool::new(false);
 static CAN_BACK: AtomicBool = AtomicBool::new(false);
+static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 fn take_imported() -> Option<String> {
     IMPORTED.lock().ok().and_then(|mut slot| slot.take())
+}
+
+fn take_text_result() -> Option<(String, String)> {
+    TEXT_RESULT.lock().ok().and_then(|mut slot| slot.take())
 }
 
 fn update_can_back(app: &FolioReader) {
@@ -124,10 +129,66 @@ impl Runner {
         }
     }
 
+    fn prompt_text(&self, id: &str, title: &str, initial: &str) {
+        let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
+            Ok(vm) => vm,
+            Err(error) => {
+                log::warn!("cannot attach the JVM for a prompt: {error}");
+                return;
+            }
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        let mut env = match vm.attach_current_thread() {
+            Ok(env) => env,
+            Err(error) => {
+                log::warn!("cannot attach the prompt thread: {error}");
+                return;
+            }
+        };
+        let result = (|| -> jni::errors::Result<()> {
+            let id = env.new_string(id)?;
+            let title = env.new_string(title)?;
+            let initial = env.new_string(initial)?;
+            env.call_method(
+                &activity,
+                "promptText",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                &[
+                    JValue::Object(&id),
+                    JValue::Object(&title),
+                    JValue::Object(&initial),
+                ],
+            )?;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            log::warn!("cannot open the text prompt: {error}");
+        }
+    }
+
+    fn poll_text(&mut self) {
+        if let Some((id, text)) = take_text_result() {
+            let _ = self.app.update(Message::TextResult(id, text));
+            if let Some(data) = &self.data {
+                data.window.request_redraw();
+            }
+        }
+    }
+
     fn poll_import(&mut self) {
         if let Some(file) = take_imported() {
             self.app.rescan();
             self.app.open(&file);
+            if let Some(data) = &self.data {
+                data.window.request_redraw();
+            }
+        }
+        update_can_back(&self.app);
+    }
+
+    fn poll_sync(&mut self) {
+        if let Some(report) = crate::sync_source::take_report() {
+            let _ = self.app.update(Message::SyncDone(report));
             if let Some(data) = &self.data {
                 data.window.request_redraw();
             }
@@ -340,6 +401,8 @@ impl Runner {
 
     fn draw(&mut self) {
         self.poll_import();
+        self.poll_text();
+        self.poll_sync();
         self.poll_back();
         let Some(data) = &mut self.data else {
             return;
@@ -653,11 +716,23 @@ impl ApplicationHandler for Runner {
             self.cache = interface.into_cache();
 
             let mut pick_book = false;
+            let mut prompt: Option<(&'static str, &'static str, String)> = None;
             for message in messages {
-                if matches!(message, Message::Import) {
-                    pick_book = true;
-                } else {
-                    let _ = self.app.update(message);
+                match message {
+                    Message::Import => pick_book = true,
+                    Message::PromptSearch => {
+                        prompt = Some(("search", "Search", self.app.query().to_string()))
+                    }
+                    Message::PromptSource => {
+                        prompt = Some((
+                            "source",
+                            "Bookshelf or calibre address",
+                            self.app.source_input().to_string(),
+                        ))
+                    }
+                    message => {
+                        let _ = self.app.update(message);
+                    }
                 }
             }
 
@@ -665,6 +740,9 @@ impl ApplicationHandler for Runner {
             data.window.request_redraw();
             if pick_book {
                 self.pick_book();
+            }
+            if let Some((id, title, initial)) = prompt {
+                self.prompt_text(id, title, &initial);
             }
         }
     }
@@ -678,6 +756,8 @@ impl ApplicationHandler for Runner {
 
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: StartCause) {
         self.poll_import();
+        self.poll_text();
+        self.poll_sync();
         self.poll_back();
     }
 }
@@ -709,6 +789,20 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeBack(
 ) -> jboolean {
     BACK_REQUESTED.store(true, Ordering::Relaxed);
     jboolean::from(CAN_BACK.load(Ordering::Relaxed))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeTextResult(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+    text: JString,
+) {
+    let id: String = env.get_string(&id).map(Into::into).unwrap_or_default();
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    if let Ok(mut slot) = TEXT_RESULT.lock() {
+        *slot = Some((id, text));
+    }
 }
 
 #[unsafe(no_mangle)]

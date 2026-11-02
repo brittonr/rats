@@ -1,5 +1,6 @@
 package ch.robitzs.rats.reader;
 
+import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.content.Intent;
 import android.os.Build;
@@ -7,6 +8,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.widget.EditText;
 import android.window.OnBackInvokedDispatcher;
 import android.util.Log;
 
@@ -52,6 +54,23 @@ public final class MainActivity extends NativeActivity {
         if (!nativeBack()) {
             super.onBackPressed();
         }
+    }
+
+    /** Called from Rust for the Android search and source-address dialogs. */
+    public void promptText(String id, String title, String initial) {
+        runOnUiThread(() -> {
+            EditText input = new EditText(this);
+            input.setText(initial == null ? "" : initial);
+            input.setSelection(input.getText().length());
+            new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(input)
+                .setPositiveButton("OK", (dialog, which) ->
+                    nativeTextResult(id, input.getText().toString()))
+                .setNegativeButton("Cancel", null)
+                .show();
+            input.requestFocus();
+        });
     }
 
     /** Called from Rust through JNI when the shelf's Import button is pressed. */
@@ -126,4 +145,6 @@ public final class MainActivity extends NativeActivity {
     private static native void nativeImported(String path);
 
     private static native boolean nativeBack();
+
+    private static native void nativeTextResult(String id, String text);
 }
