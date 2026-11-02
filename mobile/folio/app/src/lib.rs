@@ -47,6 +47,9 @@ pub enum Message {
     Sort(SortOrder),
     ToggleUnread,
     FollowLink(String),
+    ToggleBookmark,
+    JumpBookmark(usize, usize),
+    RemoveBookmark(usize),
 }
 
 pub(crate) fn reader_font() -> Font {
@@ -188,6 +191,45 @@ impl FolioReader {
             Message::Sort(order) => self.sort = order,
             Message::ToggleUnread => self.unread_only = !self.unread_only,
             Message::FollowLink(href) => self.follow_link(&href),
+            Message::ToggleBookmark => {
+                let Some(open) = &self.open else {
+                    return Task::none();
+                };
+                let Some(locator) = self.current_locator() else {
+                    return Task::none();
+                };
+                let file = open.file.clone();
+                if let Some(entry) = self.library.entry_mut(&file) {
+                    if let Some(index) = entry.bookmarks.iter().position(|bookmark| {
+                        bookmark.locator.spine == locator.spine
+                            && bookmark.locator.position.block == locator.position.block
+                    }) {
+                        entry.bookmarks.remove(index);
+                    } else {
+                        library::add_bookmark(&mut entry.bookmarks, locator, library::now());
+                    }
+                    let _ = self.library.save();
+                }
+            }
+            Message::JumpBookmark(spine, block) => {
+                let block = block;
+                let per_page = blocks_per_page(self.library.settings.font_size);
+                self.load_chapter(spine, block / per_page);
+                self.show_toc = false;
+                self.record_position();
+            }
+            Message::RemoveBookmark(index) => {
+                let Some(open) = &self.open else {
+                    return Task::none();
+                };
+                let file = open.file.clone();
+                if let Some(entry) = self.library.entry_mut(&file)
+                    && index < entry.bookmarks.len()
+                {
+                    entry.bookmarks.remove(index);
+                    let _ = self.library.save();
+                }
+            }
             Message::Import => {
                 self.status = "Use the Android file picker to import an EPUB.".to_string();
             }
@@ -315,6 +357,45 @@ impl FolioReader {
         muted: Color,
     ) -> Element<'a, Message> {
         if self.show_toc {
+            let mut marks = column![].spacing(4);
+            let current = self.current_locator();
+            let entry = self.library.entry(&open.file);
+            let marked = current.is_some_and(|locator| {
+                entry.is_some_and(|entry| {
+                    entry.bookmarks.iter().any(|bookmark| {
+                        bookmark.locator.spine == locator.spine
+                            && bookmark.locator.position.block == locator.position.block
+                    })
+                })
+            });
+            marks = marks.push(
+                button(if marked {
+                    "Remove this page's mark"
+                } else {
+                    "Mark this page"
+                })
+                .on_press(Message::ToggleBookmark)
+                .padding(6),
+            );
+            if let Some(entry) = entry {
+                for (index, bookmark) in entry.bookmarks.iter().enumerate() {
+                    let spine = bookmark.locator.spine;
+                    let block = bookmark.locator.position.block;
+                    marks = marks.push(
+                        row![
+                            button(
+                                text(format!("Chapter {} · block {}", spine + 1, block)).size(15),
+                            )
+                            .on_press(Message::JumpBookmark(spine, block))
+                            .padding(6),
+                            button("x")
+                                .on_press(Message::RemoveBookmark(index))
+                                .padding(6),
+                        ]
+                        .spacing(6),
+                    );
+                }
+            }
             let mut entries = column![].spacing(6);
             if open.book.toc.is_empty() {
                 for spine in 0..open.book.spine.len() {
@@ -348,6 +429,8 @@ impl FolioReader {
                         .padding(6),
                 ]
                 .spacing(10),
+                text("Bookmarks").size(18).color(foreground),
+                marks,
                 text("Contents").size(24).color(foreground),
                 scrollable(entries).height(Length::Fill),
             ]
@@ -525,6 +608,17 @@ impl FolioReader {
         )
         .height(Length::Fill)
         .into()
+    }
+
+    fn current_locator(&self) -> Option<Locator> {
+        let open = self.open.as_ref()?;
+        Some(Locator {
+            spine: open.chapter,
+            position: TextPosition {
+                block: open.page * blocks_per_page(self.library.settings.font_size),
+                offset: 0,
+            },
+        })
     }
 
     fn follow_link(&mut self, href: &str) {
@@ -977,6 +1071,34 @@ mod tests {
         assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
         let _ = reader.update(Message::Back);
         assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn bookmarks_mark_jump_and_remove() {
+        let root = root("bookmarks");
+        let mut reader = FolioReader::new(root.clone());
+        reader.open("sample.epub");
+        let _ = reader.update(Message::ToggleBookmark);
+        assert_eq!(
+            reader.library.entry("sample.epub").unwrap().bookmarks.len(),
+            1
+        );
+        let block = reader.library.entry("sample.epub").unwrap().bookmarks[0]
+            .locator
+            .position
+            .block;
+        let _ = reader.update(Message::JumpBookmark(1, block));
+        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        let _ = reader.update(Message::RemoveBookmark(0));
+        assert!(
+            reader
+                .library
+                .entry("sample.epub")
+                .unwrap()
+                .bookmarks
+                .is_empty()
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 

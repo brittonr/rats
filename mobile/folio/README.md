@@ -13,6 +13,7 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   justification, book styles, images, and swipe turns;
 - shelf search, sort, and unread filtering;
 - clickable internal EPUB links with a back history;
+- per-page bookmarks in the contents panel;
 - a table of contents with chapter jumps, and horizontal swipe page turns;
 - four reading themes (Paper, Sepia, Night, Black), persisted in
   `library.json`;
