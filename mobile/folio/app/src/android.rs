@@ -172,6 +172,30 @@ impl Runner {
         }
     }
 
+    fn forget_folder(&self, tree: &str) {
+        let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
+            Ok(vm) => vm,
+            Err(_) => return,
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        let Ok(mut env) = vm.attach_current_thread() else {
+            return;
+        };
+        let result = (|| -> jni::errors::Result<()> {
+            let tree = env.new_string(tree)?;
+            env.call_method(
+                &activity,
+                "forgetFolder",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&tree)],
+            )?;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            log::warn!("cannot forget folder grant: {error}");
+        }
+    }
+
     fn open_url(&self, url: &str) {
         let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
             Ok(vm) => vm,
@@ -847,6 +871,7 @@ impl ApplicationHandler for Runner {
             let mut pick_book = false;
             let mut pick_folder = false;
             let mut external: Option<String> = None;
+            let mut forget: Option<String> = None;
             let mut prompt: Option<(&'static str, &'static str, String)> = None;
             for message in messages {
                 match message {
@@ -862,6 +887,13 @@ impl ApplicationHandler for Runner {
                         ))
                     }
                     Message::PromptFolder => pick_folder = true,
+                    Message::PromptTitle => {
+                        prompt = Some(("title", "Book title", self.app.current_title()))
+                    }
+                    Message::PromptAuthor => {
+                        prompt = Some(("author", "Book author", self.app.current_author()))
+                    }
+                    Message::ForgetSource(tree) => forget = Some(tree),
                     Message::FollowLink(href)
                         if href.contains("://") || href.starts_with("mailto:") =>
                     {
@@ -886,6 +918,10 @@ impl ApplicationHandler for Runner {
             }
             if let Some(url) = external {
                 self.open_url(&url);
+            }
+            if let Some(tree) = forget {
+                self.forget_folder(&tree);
+                let _ = self.app.update(Message::ForgetSource(tree));
             }
         }
     }

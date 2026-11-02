@@ -18,7 +18,8 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   theme, system dark-mode override, text contrast, justification, book styles,
   images, swipe turns, tap zones, volume keys, and keep-screen-on;
 - shelf search, sort, unread filtering, source filters, one card per work with
-  its copy count, and a continue-reading card;
+  its copy count, a continue-reading card, per-source outcomes/removal, and
+  book title/author overrides;
 - system back closes the reader, contents, or settings instead of exiting;
 - clickable internal EPUB links with a back history;
 - per-page bookmarks in the contents panel;

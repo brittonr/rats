@@ -76,6 +76,9 @@ pub enum Message {
     SystemDark(bool),
     SetPageMode(PageMode),
     Viewport(f32),
+    ForgetSource(String),
+    PromptTitle,
+    PromptAuthor,
 }
 
 #[cfg(target_os = "android")]
@@ -304,6 +307,20 @@ impl FolioReader {
                 }
             }
             Message::Viewport(width) => self.viewport_width = width,
+            Message::ForgetSource(tree) => {
+                self.library.sources.retain(|source| source.tree != tree);
+                if self.source_filter.as_deref() == Some(tree.as_str()) {
+                    self.source_filter = None;
+                }
+                let _ = self.library.save();
+                self.sync_status = "Source removed".to_string();
+            }
+            Message::PromptTitle => {
+                self.status = "Edit the title from a book's details dialog.".to_string()
+            }
+            Message::PromptAuthor => {
+                self.status = "Edit the author from a book's details dialog.".to_string()
+            }
             Message::FolderChosen(tree, name) => {
                 let source = SyncFolder {
                     kind: SourceKind::Folder,
@@ -321,6 +338,20 @@ impl FolioReader {
             Message::TextResult(id, text) => match id.as_str() {
                 "search" => self.query = text,
                 "source" => self.source_input = text,
+                "title" | "author" => {
+                    let Some(open) = &self.open else {
+                        return Task::none();
+                    };
+                    let file = open.file.clone();
+                    if let Some(entry) = self.library.entry_mut(&file) {
+                        if id == "title" {
+                            entry.title_override = text;
+                        } else {
+                            entry.authors_override = text;
+                        }
+                        let _ = self.library.save();
+                    }
+                }
                 _ => {}
             },
             Message::FollowLink(href) => self.follow_link(&href),
@@ -1116,6 +1147,12 @@ impl FolioReader {
                     ),
                 ]
                 .spacing(8),
+                text("Book details").size(20).color(foreground),
+                row![
+                    chip("Edit title…", false, Message::PromptTitle),
+                    chip("Edit author…", false, Message::PromptAuthor),
+                ]
+                .spacing(8),
                 text("Library servers").size(20).color(foreground),
                 text_input("Bookshelf or calibre address", &self.source_input)
                     .on_input(Message::SourceInput)
@@ -1150,12 +1187,21 @@ impl FolioReader {
                             SourceKind::Bookshelf => "Bookshelf",
                             SourceKind::Calibre => "calibre",
                         };
+                        let mut details = column![
+                            text(format!("{} · {kind}", source.name))
+                                .size(15)
+                                .color(foreground),
+                        ]
+                        .spacing(2);
+                        if !source.last_outcome.is_empty() {
+                            details = details
+                                .push(text(source.last_outcome.clone()).size(12).color(muted));
+                        }
                         sources = sources.push(
                             row![
-                                text(format!("{} · {kind}", source.name))
-                                    .size(15)
-                                    .color(foreground),
+                                details,
                                 chip("Sync", false, Message::SyncSource(source.tree.clone())),
+                                chip("x", false, Message::ForgetSource(source.tree.clone())),
                             ]
                             .spacing(8),
                         );
@@ -1420,6 +1466,20 @@ impl FolioReader {
 
     pub fn source_input(&self) -> &str {
         &self.source_input
+    }
+
+    pub fn current_title(&self) -> String {
+        self.open
+            .as_ref()
+            .and_then(|open| self.library.entry(&open.file))
+            .map_or_else(String::new, |entry| entry.display_title().to_string())
+    }
+
+    pub fn current_author(&self) -> String {
+        self.open
+            .as_ref()
+            .and_then(|open| self.library.entry(&open.file))
+            .map_or_else(String::new, |entry| entry.display_authors().to_string())
     }
 
     pub fn sync_address(&mut self, address: &str) -> Task<Message> {
@@ -1757,6 +1817,21 @@ mod tests {
         assert_eq!(reader.page_step(), 2);
         let _ = reader.update(Message::Viewport(400.0));
         assert_eq!(reader.page_step(), 1);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn details_overrides_are_saved() {
+        let root = root("details");
+        let mut reader = FolioReader::new(root.clone());
+        reader.open("sample.epub");
+        let _ = reader.update(Message::TextResult("title".into(), "Edited Sample".into()));
+        let _ = reader.update(Message::TextResult("author".into(), "Edited Author".into()));
+        assert_eq!(reader.current_title(), "Edited Sample");
+        assert_eq!(reader.current_author(), "Edited Author");
+        let reloaded = Library::load(&root).unwrap();
+        assert_eq!(reloaded.entries[0].display_title(), "Edited Sample");
+        assert_eq!(reloaded.entries[0].display_authors(), "Edited Author");
         let _ = std::fs::remove_dir_all(root);
     }
 
