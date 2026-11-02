@@ -875,6 +875,7 @@ dependencies = [
  "log",
  "pollster",
  "quick-xml 0.42.0",
+ "serde_json",
  "tiny-skia",
  "ureq",
  "wgpu",

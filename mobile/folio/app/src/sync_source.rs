@@ -7,10 +7,14 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use folio_engine::bookshelf;
+use folio_engine::book::Book;
+use folio_engine::bookshelf::{self, Decision};
 use folio_engine::catalog::{self, Served};
+use folio_engine::cfi;
 use folio_engine::library::{Entry, Library};
-use folio_engine::sync::{self, Download, Listing, RemoteBook, SourceKind, SyncFolder, SyncedFile};
+use folio_engine::sync::{
+    self, Download, Listing, Pushed, RemoteBook, SourceKind, SyncFolder, SyncedFile,
+};
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
@@ -84,6 +88,10 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
         return report_error(&mut library, source, "the catalog lists no EPUBs".into());
     }
 
+    let mut metadata = HashMap::new();
+    for book in &books {
+        metadata.insert(book.key.clone(), (book.id.clone(), book.reader.clone()));
+    }
     let listing = Listing {
         books: books
             .into_iter()
@@ -107,7 +115,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
     let mut fetched = 0;
     let mut failed = 0;
     for download in plan.downloads {
-        match fetch_download(&library, &download) {
+        match fetch_download(&library, &metadata, &download) {
             Ok(record) => {
                 source.files.insert(download.path, record);
                 fetched += 1;
@@ -155,6 +163,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
             refreshed.insert(entry);
         }
     }
+    sync_bookshelf_positions(&mut refreshed);
     if let Err(error) = refreshed.save() {
         return report_error(&mut refreshed, source, error.to_string());
     }
@@ -183,7 +192,11 @@ fn detect(source: &mut SyncFolder) -> Result<(), String> {
     Ok(())
 }
 
-fn fetch_download(library: &Library, download: &Download) -> Result<SyncedFile, String> {
+fn fetch_download(
+    library: &Library,
+    metadata: &HashMap<String, (String, String)>,
+    download: &Download,
+) -> Result<SyncedFile, String> {
     let bytes = get(&download.document)?;
     let path = library.books_dir().join(&download.local);
     let temporary = library
@@ -196,19 +209,122 @@ fn fetch_download(library: &Library, download: &Download) -> Result<SyncedFile, 
         let _ = std::fs::remove_file(&temporary);
         return Err(error.to_string());
     }
+    let (book_id, reader) = metadata.get(&download.path).cloned().unwrap_or_default();
     Ok(SyncedFile {
         local: download.local.clone(),
         size: download.size,
         modified: download.modified,
-        book_id: download
-            .path
-            .split('/')
-            .next()
-            .unwrap_or_default()
-            .to_string(),
-        reader: String::new(),
+        book_id,
+        reader,
         ..SyncedFile::default()
     })
+}
+
+fn sync_bookshelf_positions(library: &mut Library) {
+    let Some(source) = library
+        .sources
+        .iter()
+        .find(|source| source.kind == SourceKind::Bookshelf)
+        .cloned()
+    else {
+        return;
+    };
+    let records: Vec<(String, String, String, String, Option<Pushed>)> = source
+        .files
+        .iter()
+        .filter(|(_, file)| !file.reader.is_empty() && !file.removed)
+        .map(|(path, file)| {
+            (
+                path.clone(),
+                file.local.clone(),
+                file.reader.clone(),
+                file.book_id.clone(),
+                file.pushed.clone(),
+            )
+        })
+        .collect();
+    let mut pushes = Vec::new();
+    for (path, local, reader, book_id, pushed) in records {
+        let Some(entry_index) = library.entries.iter().position(|entry| entry.file == local) else {
+            continue;
+        };
+        let Ok(book) = Book::open(&library.books_dir().join(&local)) else {
+            continue;
+        };
+        let Ok(page) = get_text(&reader) else {
+            continue;
+        };
+        let Ok(Some(remote)) = bookshelf::saved_position(&page) else {
+            continue;
+        };
+        let entry = &library.entries[entry_index];
+        let decision = bookshelf::decide(
+            entry.locator.map(|_| entry.position_updated),
+            Some(&remote),
+            pushed.as_ref(),
+            false,
+        );
+        match decision {
+            Decision::Apply(saved) => {
+                let Some(locator) =
+                    cfi::locator_for(&book, saved.cfi.as_deref(), saved.href.as_deref())
+                else {
+                    continue;
+                };
+                library.entries[entry_index].locator = Some(locator);
+                library.entries[entry_index].progress = cfi::progress(&book, locator);
+                library.entries[entry_index].position_updated = saved.updated;
+                library.entries[entry_index].opened = library.entries[entry_index]
+                    .opened
+                    .max(saved.updated / 1000);
+                pushes.push((
+                    path,
+                    Pushed {
+                        cfi: saved.cfi.unwrap_or_default(),
+                        updated: saved.updated,
+                    },
+                ));
+            }
+            Decision::Push => {
+                let Some(locator) = entry.locator else {
+                    continue;
+                };
+                let Ok((cfi, href)) = cfi::cfi_for(&book, locator) else {
+                    continue;
+                };
+                let updated = entry.position_updated;
+                let push =
+                    bookshelf::Push::bookshelf(&source.tree, &path, &book_id, &cfi, &href, updated);
+                if post_json(&push.url, &push.body).is_ok() {
+                    pushes.push((path, Pushed { cfi, updated }));
+                }
+            }
+            Decision::Keep => {}
+        }
+    }
+    if let Some(source) = library
+        .sources
+        .iter_mut()
+        .find(|known| known.tree == source.tree)
+    {
+        for (path, pushed) in pushes {
+            if let Some(file) = source.files.get_mut(&path) {
+                file.pushed = Some(pushed);
+            }
+        }
+    }
+}
+
+fn post_json(url: &str, body: &str) -> Result<(), String> {
+    let response = ureq::post(url)
+        .header("User-Agent", "Folio/0.1 (Iced)")
+        .header("Content-Type", "application/json")
+        .send(body)
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("{url} returned {}", response.status()));
+    }
+    Ok(())
 }
 
 fn report_error(library: &mut Library, mut source: SyncFolder, error: String) -> SyncReport {
@@ -302,11 +418,11 @@ mod tests {
     use std::path::PathBuf;
     use std::thread;
 
-    fn serve(epub: Vec<u8>) -> String {
+    fn serve(epub: Vec<u8>, reader: Option<String>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let address = format!("http://{}", listener.local_addr().expect("address"));
         thread::spawn(move || {
-            for stream in listener.incoming().take(3) {
+            for stream in listener.incoming().take(4) {
                 let Ok(mut stream) = stream else { continue };
                 let mut request = [0u8; 2048];
                 let read = stream.read(&mut request).unwrap_or(0);
@@ -323,9 +439,13 @@ mod tests {
                         epub.len()
                     ).into_bytes(),
                     "/download/one/Sample.epub" => epub.clone(),
+                    "/read/one/Sample.epub" => reader.as_deref().unwrap_or("").as_bytes().to_vec(),
                     _ => b"not found".to_vec(),
                 };
-                let status = if path == "/download/one/Sample.epub" || path.starts_with("/opds") {
+                let status = if path == "/download/one/Sample.epub"
+                    || path == "/read/one/Sample.epub"
+                    || path.starts_with("/opds")
+                {
                     "200 OK"
                 } else {
                     "404 Not Found"
@@ -350,7 +470,7 @@ mod tests {
     #[test]
     fn downloads_a_bookshelf_catalog_into_the_library() {
         let root = temp_root("bookshelf");
-        let base = serve(include_bytes!("../assets/sample.epub").to_vec());
+        let base = serve(include_bytes!("../assets/sample.epub").to_vec(), None);
         let source = SyncFolder {
             tree: base.clone(),
             name: "test shelf".into(),
@@ -366,5 +486,51 @@ mod tests {
         assert_eq!(library.entries[0].display_title(), "The Rats Reader Sample");
         assert!(root.join("books").join("Sample.epub").exists());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn bookshelf_positions_are_applied() {
+        use folio_engine::doc::{Locator, TextPosition};
+        use std::path::PathBuf;
+        let root = temp_root("positions");
+        let sample_root = PathBuf::from("/tmp").join(format!("folio-cfi-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&sample_root);
+        std::fs::create_dir_all(&sample_root).unwrap();
+        let sample = sample_root.join("Sample.epub");
+        std::fs::write(&sample, include_bytes!("../assets/sample.epub")).unwrap();
+        let book = Book::open(&sample).unwrap();
+        let locator = Locator {
+            spine: 0,
+            position: TextPosition {
+                block: 1,
+                offset: 0,
+            },
+        };
+        let (cfi, href) = cfi::cfi_for(&book, locator).unwrap();
+        let payload = serde_json::json!({
+            "saved": {
+                "cfi": cfi,
+                "href": href,
+                "updatedAt": "2026-11-02T00:00:00.000Z"
+            }
+        })
+        .to_string();
+        let quoted = serde_json::to_string(&payload).unwrap();
+        let page = format!("<script>self.__next_f.push([1,{quoted}])</script>");
+        let base = serve(include_bytes!("../assets/sample.epub").to_vec(), Some(page));
+        let source = SyncFolder {
+            tree: base,
+            name: "positions shelf".into(),
+            ..SyncFolder::default()
+        };
+        let report = sync_catalog(&root, source);
+        assert_eq!(report.error, None);
+        let library = Library::load(&root).unwrap();
+        let entry = &library.entries[0];
+        assert!(entry.locator.is_some());
+        assert!(entry.position_updated > 0);
+        assert_eq!(entry.locator.unwrap().spine, 0);
+        let _ = std::fs::remove_dir_all(root);
+        let _ = std::fs::remove_dir_all(sample_root);
     }
 }

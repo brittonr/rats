@@ -7,7 +7,7 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
 - a Storage Access Framework import button that copies a chosen EPUB into the
   app's private `books/` directory;
 - Bookshelf/calibre catalog sources in the settings panel; a source downloads
-  its EPUBs into the same library (books only, not positions yet);
+  its EPUBs, and Bookshelf positions are exchanged newest-first;
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
   page turns, cover/in-chapter images, inline bold/italic/link styling, and
   Literata regular/bold/italic;
@@ -72,8 +72,8 @@ is imported and opened. The inner display and iOS are not verified here.
 
 ## Limits
 
-- Catalog sync downloads Bookshelf/calibre EPUBs but does not exchange reading
-  positions; SAF folder sync and background sync are not implemented.
+- SAF folder sync, Calibre position exchange, background sync, and scheduled
+  source refresh are not implemented.
 - Pagination is block-based and adapts between two and four blocks per page with
   type size; it is not pixel-accurate typesetting.
 - External links are ignored; list markers and hyphenation are not rendered yet.
