@@ -18,13 +18,16 @@ use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
 use hyphenation::{Hyphenator, Iter, Language, Load, Standard};
 use iced::Font;
-use iced::advanced::text::{Alignment as TextAlignment, LineHeight};
+use iced::advanced::graphics::text::paragraph::Paragraph;
+use iced::advanced::text::{
+    Alignment as TextAlignment, LineHeight, Paragraph as _, Text as TextSpec,
+};
 use iced::font::{Family, Style as FontStyle, Weight};
 use iced::widget::{
     MouseArea, button, column, container, image, rich_text, row, rule, scrollable, space,
     span as rich_span, stack, text, text_input,
 };
-use iced::{Color, Element, Length, Padding, Task};
+use iced::{Color, Element, Length, Padding, Pixels, Size, Task};
 use std::sync::OnceLock;
 
 #[cfg(target_os = "android")]
@@ -77,7 +80,7 @@ pub enum Message {
     SetDarkMode(DarkModeTheme),
     SystemDark(bool),
     SetPageMode(PageMode),
-    Viewport(f32),
+    Viewport(f32, f32),
     ForgetSource(String),
     PromptTitle,
     PromptAuthor,
@@ -184,6 +187,7 @@ pub struct FolioReader {
     syncing: bool,
     system_dark: bool,
     viewport_width: f32,
+    viewport_height: f32,
     system_status: String,
     pending_confirmation: Option<(SyncFolder, sync_source::Confirmation)>,
     sync_queue: Vec<SyncFolder>,
@@ -221,6 +225,7 @@ impl FolioReader {
             syncing: false,
             system_dark: false,
             viewport_width: 0.0,
+            viewport_height: 0.0,
             system_status: String::new(),
             pending_confirmation: None,
             sync_queue: Vec::new(),
@@ -237,15 +242,17 @@ impl FolioReader {
                     self.show_settings = false;
                 } else if self.show_toc {
                     self.show_toc = false;
-                } else if let Some(open) = &mut self.open
-                    && let Some(locator) = open.history.pop()
+                } else if let Some(open) = &self.open
+                    && let Some(locator) = open.history.last().copied()
                 {
-                    let page =
-                        locator.position.block / blocks_per_page(self.library.settings.font_size);
-                    if let Ok(parsed) = open
+                    let page = self.page_of_block(&open.blocks, locator.position.block);
+                    let parsed = open
                         .book
                         .chapter(locator.spine, self.library.settings.book_styles)
-                    {
+                        .ok();
+                    if let Some(parsed) = parsed {
+                        let open = self.open.as_mut().expect("book is open");
+                        open.history.pop();
                         open.chapter = locator.spine;
                         open.page = page;
                         open.blocks = parsed.blocks;
@@ -315,15 +322,21 @@ impl FolioReader {
                 let old = self.page_step();
                 self.update_settings(|settings| settings.page_mode = mode);
                 let step = self.page_step();
+                let pages = self
+                    .open
+                    .as_ref()
+                    .map_or(1, |open| self.page_ranges(&open.blocks).len());
                 if let Some(open) = &mut self.open {
-                    let pages = page_count(&open.blocks, self.library.settings.font_size);
                     open.page = (open.page / step * step).min(pages.saturating_sub(step));
                 }
                 if old != self.page_step() {
                     self.record_position();
                 }
             }
-            Message::Viewport(width) => self.viewport_width = width,
+            Message::Viewport(width, height) => {
+                self.viewport_width = width;
+                self.viewport_height = height;
+            }
             Message::ForgetSource(tree) => {
                 self.library.sources.retain(|source| source.tree != tree);
                 if self.source_filter.as_deref() == Some(tree.as_str()) {
@@ -430,9 +443,11 @@ impl FolioReader {
             }
             Message::JumpBookmark(spine, block) => {
                 let block = block;
-                let per_page = blocks_per_page(self.library.settings.font_size);
+                let page = self
+                    .open
+                    .as_ref()
+                    .map_or(0, |open| self.page_of_block(&open.blocks, block));
                 let step = self.page_step();
-                let page = block / per_page;
                 self.load_chapter(spine, page - page % step);
                 self.show_toc = false;
                 self.record_position();
@@ -510,12 +525,15 @@ impl FolioReader {
                 let anchor = self
                     .open
                     .as_ref()
-                    .map(|open| open.page * blocks_per_page(old_size));
+                    .map(|open| self.page_start(&open.blocks, open.page));
                 let size = (old_size + f32::from(delta)).clamp(14.0, 28.0);
                 self.library.settings.font_size = size;
-                if let (Some(open), Some(block)) = (&mut self.open, anchor) {
-                    let pages = page_count(&open.blocks, size);
-                    open.page = (block / blocks_per_page(size)).min(pages.saturating_sub(1));
+                if let (Some(open), Some(block)) = (&self.open, anchor) {
+                    let page = self.page_of_block(&open.blocks, block);
+                    let step = self.page_step();
+                    let pages = self.page_ranges(&open.blocks).len();
+                    let open = self.open.as_mut().expect("book is open");
+                    open.page = (page / step * step).min(pages.saturating_sub(step));
                 }
                 let _ = self.library.save();
             }
@@ -774,8 +792,8 @@ impl FolioReader {
         }
 
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
-        let per_page = blocks_per_page(body_size);
-        let pages = page_count(&open.blocks, body_size);
+        let ranges = self.page_ranges(&open.blocks);
+        let pages = ranges.len();
         let step = self.page_step();
         let page = open.page.min(pages.saturating_sub(1));
         let page_end = (page + step).min(pages);
@@ -783,8 +801,7 @@ impl FolioReader {
         for offset in 0..step {
             page_row = page_row.push(self.page_column(
                 open,
-                page + offset,
-                per_page,
+                ranges.get(page + offset).copied(),
                 body_size,
                 foreground,
             ));
@@ -855,17 +872,14 @@ impl FolioReader {
     fn page_column<'a>(
         &'a self,
         open: &'a OpenBook,
-        page: usize,
-        per_page: usize,
+        range: Option<(usize, usize)>,
         body_size: f32,
         foreground: Color,
     ) -> Element<'a, Message> {
-        let pages = page_count(&open.blocks, body_size);
-        if page >= pages {
+        let Some((start, end)) = range else {
             return space().width(Length::Fill).height(Length::Fill).into();
-        }
-        let start = page * per_page;
-        let end = (start + per_page).min(open.blocks.len());
+        };
+        let end = end.min(open.blocks.len());
         let mut blocks = column![].spacing(10);
         for block in &open.blocks[start..end] {
             blocks = blocks.push(block_view(
@@ -1316,7 +1330,7 @@ impl FolioReader {
         Some(Locator {
             spine: open.chapter,
             position: TextPosition {
-                block: open.page * blocks_per_page(self.library.settings.font_size),
+                block: self.page_start(&open.blocks, open.page),
                 offset: 0,
             },
         })
@@ -1337,16 +1351,16 @@ impl FolioReader {
             return;
         };
         let block = xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0);
-        let history = Locator {
+        let history_block = self.page_start(&open.blocks, open.page);
+        let page = self.page_of_block(&chapter.blocks, block);
+        let open = self.open.as_mut().expect("book is open");
+        open.history.push(Locator {
             spine: from,
             position: TextPosition {
-                block: open.page * blocks_per_page(self.library.settings.font_size),
+                block: history_block,
                 offset: 0,
             },
-        };
-        let page = block / blocks_per_page(self.library.settings.font_size);
-        let open = self.open.as_mut().expect("book is open");
-        open.history.push(history);
+        });
         open.chapter = spine;
         open.page = page;
         open.blocks = chapter.blocks;
@@ -1413,16 +1427,16 @@ impl FolioReader {
                     .locator
                     .map(|locator| locator.spine.min(book.spine.len().saturating_sub(1)))
                     .unwrap_or(0);
-                let mut page = entry
-                    .locator
-                    .map(|locator| {
-                        locator.position.block / blocks_per_page(self.library.settings.font_size)
-                    })
-                    .unwrap_or(0);
-                let step = self.page_step();
-                page -= page % step;
+                let block = entry.locator.map_or(0, |locator| locator.position.block);
                 match book.chapter(chapter, self.library.settings.book_styles) {
                     Ok(parsed) => {
+                        let ranges = self.page_ranges(&parsed.blocks);
+                        let step = self.page_step();
+                        let mut page = ranges
+                            .iter()
+                            .position(|(_, end)| block < *end)
+                            .unwrap_or(ranges.len().saturating_sub(1));
+                        page -= page % step;
                         self.show_toc = false;
                         self.show_settings = false;
                         self.open = Some(OpenBook {
@@ -1447,11 +1461,14 @@ impl FolioReader {
             Chapter(usize, usize),
         }
         let step = self.page_step();
+        let pages = self
+            .open
+            .as_ref()
+            .map_or(1, |open| self.page_ranges(&open.blocks).len());
         let turn = {
             let Some(open) = &mut self.open else {
                 return;
             };
-            let pages = page_count(&open.blocks, self.library.settings.font_size);
             if forward {
                 if open.page + step < pages {
                     open.page += step;
@@ -1479,12 +1496,16 @@ impl FolioReader {
     fn load_chapter(&mut self, chapter: usize, page: usize) {
         let styled = self.library.settings.book_styles;
         let step = self.page_step();
-        let Some(open) = &mut self.open else {
-            return;
+        let parsed = {
+            let Some(open) = &mut self.open else {
+                return;
+            };
+            open.book.chapter(chapter, styled)
         };
-        match open.book.chapter(chapter, styled) {
+        match parsed {
             Ok(parsed) => {
-                let pages = page_count(&parsed.blocks, self.library.settings.font_size);
+                let pages = self.page_ranges(&parsed.blocks).len();
+                let open = self.open.as_mut().expect("book is open");
                 open.chapter = chapter;
                 open.page = if page == usize::MAX {
                     pages.saturating_sub(step)
@@ -1501,7 +1522,7 @@ impl FolioReader {
         let Some(open) = &self.open else {
             return;
         };
-        let start = open.page * blocks_per_page(self.library.settings.font_size);
+        let start = self.page_start(&open.blocks, open.page);
         let locator = Locator {
             spine: open.chapter,
             position: TextPosition {
@@ -1526,6 +1547,92 @@ impl FolioReader {
 
     pub fn swipe_enabled(&self) -> bool {
         self.library.settings.swipe
+    }
+
+    fn page_ranges(&self, blocks: &[Block]) -> Vec<(usize, usize)> {
+        let width = if self.viewport_width > 0.0 {
+            self.viewport_width
+        } else {
+            800.0
+        };
+        let height = if self.viewport_height > 0.0 {
+            self.viewport_height
+        } else {
+            600.0
+        };
+        let columns = self.page_step();
+        let margin = self.library.settings.margin;
+        let spacing = if columns > 1 { 8.0 } else { 0.0 };
+        let column_width = ((width
+            - 32.0
+            - margin * 2.0 * columns as f32
+            - spacing * (columns.saturating_sub(1)) as f32)
+            / columns as f32)
+            .max(80.0);
+        let available_height = (height - 190.0).max(100.0);
+        let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
+        let mut pages = Vec::new();
+        let mut start = 0;
+        let mut used = 0.0;
+        for (index, block) in blocks.iter().enumerate() {
+            let block_height = self.block_height(block, column_width, body_size);
+            if index > start && used + block_height > available_height {
+                pages.push((start, index));
+                start = index;
+                used = 0.0;
+            }
+            used += block_height;
+        }
+        pages.push((start, blocks.len()));
+        if pages.is_empty() {
+            pages.push((0, 0));
+        }
+        pages
+    }
+
+    fn page_of_block(&self, blocks: &[Block], block: usize) -> usize {
+        let ranges = self.page_ranges(blocks);
+        ranges
+            .iter()
+            .position(|(_, end)| block < *end)
+            .unwrap_or(ranges.len().saturating_sub(1))
+    }
+
+    fn page_start(&self, blocks: &[Block], page: usize) -> usize {
+        self.page_ranges(blocks)
+            .get(page)
+            .map_or(0, |(start, _)| *start)
+    }
+
+    fn block_height(&self, block: &Block, width: f32, body_size: f32) -> f32 {
+        match block {
+            Block::Text(text_block) => {
+                let scale = body_size / BODY_SIZE;
+                let size = match text_block.kind {
+                    TextKind::Heading(1) => 27.0 * scale,
+                    TextKind::Heading(2) => 23.0 * scale,
+                    TextKind::Heading(_) => 20.0 * scale,
+                    TextKind::Preformatted => 15.0 * scale,
+                    TextKind::Body => body_size,
+                };
+                let indent = f32::from(text_block.indent) * 12.0;
+                let paragraph = Paragraph::with_text(TextSpec {
+                    content: text_block.text.as_str(),
+                    bounds: Size::new((width - indent).max(40.0), f32::INFINITY),
+                    size: Pixels::from(size),
+                    line_height: LineHeight::Relative(self.library.settings.line_spacing),
+                    font: reader_font_for(self.library.settings.font),
+                    align_x: TextAlignment::Default,
+                    align_y: iced::alignment::Vertical::Top,
+                    shaping: Default::default(),
+                    wrapping: Default::default(),
+                });
+                paragraph.min_bounds().height.max(size) + 10.0
+            }
+            Block::Image(_) if !self.library.settings.images => 0.0,
+            Block::Image(_) => 440.0,
+            Block::Rule => 12.0,
+        }
     }
 
     fn page_step(&self) -> usize {
@@ -1728,14 +1835,6 @@ fn write_cover(library: &Library, file: &str, book: &Book) -> Option<String> {
     Some(name)
 }
 
-fn blocks_per_page(body_size: f32) -> usize {
-    ((4.0 * BODY_SIZE / body_size).floor() as usize).clamp(2, 4)
-}
-
-fn page_count(blocks: &[Block], body_size: f32) -> usize {
-    blocks.len().div_ceil(blocks_per_page(body_size)).max(1)
-}
-
 fn block_view<'a>(
     block: &'a Block,
     book: &'a Book,
@@ -1903,10 +2002,9 @@ mod tests {
         reader.open("sample.epub");
         assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
 
-        let pages = page_count(
-            &reader.open.as_ref().unwrap().blocks,
-            reader.library.settings.font_size,
-        );
+        let pages = reader
+            .page_ranges(&reader.open.as_ref().unwrap().blocks)
+            .len();
         for _ in 1..pages {
             let _ = reader.update(Message::Next);
             assert_eq!(
@@ -1991,9 +2089,9 @@ mod tests {
         }
         assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
         let _ = reader.update(Message::SetPageMode(PageMode::Auto));
-        let _ = reader.update(Message::Viewport(1000.0));
+        let _ = reader.update(Message::Viewport(1000.0, 800.0));
         assert_eq!(reader.page_step(), 2);
-        let _ = reader.update(Message::Viewport(400.0));
+        let _ = reader.update(Message::Viewport(400.0, 800.0));
         assert_eq!(reader.page_step(), 1);
         let _ = std::fs::remove_dir_all(root);
     }
