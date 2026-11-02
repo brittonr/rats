@@ -51,7 +51,10 @@ AJ="${ANDROID_PLATFORM_JAR:-$ANDROID_HOME/platforms/android-35/android.jar}"
 AAPT2="$BT/aapt2"
 ZIPALIGN="$BT/zipalign"
 APKSIGNER="$BT/apksigner"
-[[ -x "$AAPT2" && -x "$ZIPALIGN" && -x "$APKSIGNER" ]] || die "missing aapt2/zipalign/apksigner in $BT"
+D8="$BT/d8"
+JAVAC="$JAVA_HOME/bin/javac"
+[[ -x "$AAPT2" && -x "$ZIPALIGN" && -x "$APKSIGNER" && -x "$D8" && -x "$JAVAC" ]] ||
+  die "missing aapt2/zipalign/apksigner/d8/javac"
 [[ -f "$AJ" ]] || die "missing $AJ"
 
 NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -76,13 +79,23 @@ SO="$CARGO_TARGET_DIR/$TARGET/release/lib$LIB.so"
 [[ -f "$SO" ]] || die "built library not found: $SO"
 cp "$SO" "$WORK/apk-lib/lib/$ABI/"
 
-rm -f "$WORK/unsigned.apk" "$WORK/aligned.apk" "$WORK/folio-reader.apk"
+rm -rf "$WORK/classes" "$WORK/dex" "$WORK/unsigned.apk" "$WORK/aligned.apk" "$WORK/folio-reader.apk"
+mkdir -p "$WORK/classes" "$WORK/dex"
+"$JAVAC" -source 8 -target 8 -Xlint:-options -classpath "$AJ" \
+  -d "$WORK/classes" "$APP/android/MainActivity.java"
+mapfile -t class_files < <(find "$WORK/classes" -name '*.class' -print)
+[[ "${#class_files[@]}" -gt 0 ]] || die "javac produced no classes"
+"$D8" --release --min-api 24 --lib "$AJ" --output "$WORK/dex" "${class_files[@]}"
 "$AAPT2" link -I "$AJ" --manifest "$MANIFEST" -o "$WORK/unsigned.apk" \
   --min-sdk-version 24 --target-sdk-version 35 \
   --version-code 1 --version-name 0.1.0
 (
   cd "$WORK/apk-lib"
   "$JAVA_HOME/bin/jar" uf0 "$WORK/unsigned.apk" "lib/$ABI/lib$LIB.so"
+)
+(
+  cd "$WORK/dex"
+  "$JAVA_HOME/bin/jar" uf0 "$WORK/unsigned.apk" classes.dex
 )
 "$ZIPALIGN" -p -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
 KEYSTORE="${MOBILE_FOLIO_READER_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
@@ -105,7 +118,7 @@ if [[ "$INSTALL" -eq 1 ]]; then
   fi
   "$adb" -s "$DEVICE" install -r "$WORK/folio-reader.apk"
   "$adb" -s "$DEVICE" shell am force-stop ch.robitzs.rats.reader
-  "$adb" -s "$DEVICE" shell am start -n ch.robitzs.rats.reader/android.app.NativeActivity
+  "$adb" -s "$DEVICE" shell am start -n ch.robitzs.rats.reader/.MainActivity
   sleep 2
   "$adb" -s "$DEVICE" shell dumpsys activity activities |
     grep -m1 'topResumedActivity=.*ch.robitzs.rats.reader' ||

@@ -1,7 +1,8 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::Mutex;
 
-use crate::FolioReader;
+use crate::{FolioReader, Message};
 use iced::Color;
 use iced_winit::core::{
     Event, Font, Pixels, Rectangle, mouse, renderer, time::Instant, touch, window,
@@ -9,6 +10,8 @@ use iced_winit::core::{
 use iced_winit::graphics::Viewport;
 use iced_winit::runtime::user_interface::{self, UserInterface};
 use iced_winit::{Clipboard, conversion};
+use jni::objects::{JClass, JObject, JString};
+use jni::{JNIEnv, JavaVM};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -16,6 +19,12 @@ use winit::keyboard::ModifiersState;
 use winit::platform::android::EventLoopBuilderExtAndroid;
 use winit::platform::android::activity::AndroidApp;
 use winit::window::{Window, WindowId};
+
+static IMPORTED: Mutex<Option<String>> = Mutex::new(None);
+
+fn take_imported() -> Option<String> {
+    IMPORTED.lock().ok().and_then(|mut slot| slot.take())
+}
 
 const SHADER: &str = r#"
 @group(0) @binding(0) var tex: texture_2d<f32>;
@@ -78,6 +87,41 @@ impl Runner {
             modifiers: ModifiersState::default(),
             content_rect,
             android_app,
+        }
+    }
+
+    fn pick_book(&self) {
+        let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
+            Ok(vm) => vm,
+            Err(error) => {
+                log::warn!("cannot attach the JVM: {error}");
+                return;
+            }
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        let mut env = match vm.attach_current_thread() {
+            Ok(env) => env,
+            Err(error) => {
+                log::warn!("cannot attach the event loop thread to the JVM: {error}");
+                return;
+            }
+        };
+        let result = (|| -> jni::errors::Result<()> {
+            env.call_method(&activity, "pickBook", "()V", &[])?;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            log::warn!("cannot open the EPUB picker: {error}");
+        }
+    }
+
+    fn poll_import(&mut self) {
+        if let Some(file) = take_imported() {
+            self.app.rescan();
+            self.app.open(&file);
+            if let Some(data) = &self.data {
+                data.window.request_redraw();
+            }
         }
     }
 
@@ -274,6 +318,7 @@ impl Runner {
     }
 
     fn draw(&mut self) {
+        self.poll_import();
         let Some(data) = &mut self.data else {
             return;
         };
@@ -283,7 +328,8 @@ impl Runner {
             Err(wgpu::SurfaceError::OutOfMemory) => {
                 panic!("Android GPU surface is out of memory");
             }
-            Err(_) => {
+            Err(error) => {
+                log::debug!("surface error: {error:?}");
                 data.window.request_redraw();
                 return;
             }
@@ -459,7 +505,19 @@ impl ApplicationHandler for Runner {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.data.is_none() {
             self.initialize(event_loop);
+        } else {
+            let size = self.data.as_ref().map(|data| data.window.inner_size());
+            if let Some(size) = size
+                && size.width > 0
+                && size.height > 0
+            {
+                self.resize(size.width, size.height);
+            }
+            if let Some(data) = &self.data {
+                data.window.request_redraw();
+            }
         }
+        self.poll_import();
     }
 
     fn window_event(
@@ -552,15 +610,32 @@ impl ApplicationHandler for Runner {
             self.events.clear();
             self.cache = interface.into_cache();
 
+            let mut pick_book = false;
             for message in messages {
-                let _ = self.app.update(message);
+                if matches!(message, Message::Import) {
+                    pick_book = true;
+                } else {
+                    let _ = self.app.update(message);
+                }
             }
 
             data.window.request_redraw();
+            if pick_book {
+                self.pick_book();
+            }
         }
     }
 
-    fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: StartCause) {}
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        // The document picker takes the activity off screen; Android destroys
+        // the native window. Keep reader state, but rebuild the surface on
+        // resume instead of drawing into the old one.
+        self.data = None;
+    }
+
+    fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: StartCause) {
+        self.poll_import();
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -581,4 +656,18 @@ pub fn android_main(android_app: AndroidApp) {
     event_loop
         .run_app(&mut runner)
         .expect("run Android event loop");
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeImported(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+) {
+    let path: String = env.get_string(&path).map(Into::into).unwrap_or_default();
+    if let Some(name) = Path::new(&path).file_name().and_then(|name| name.to_str()) {
+        if let Ok(mut slot) = IMPORTED.lock() {
+            *slot = Some(name.to_string());
+        }
+    }
 }

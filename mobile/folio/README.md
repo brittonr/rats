@@ -4,16 +4,20 @@ A Rats Iced reader for the Pixel 9 Pro Fold, built as the replacement path for
 the existing GPUI Folio app. The first slice runs on Android and on the host:
 
 - a library shelf seeded with a bundled EPUB;
-- an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, and coarse
-  page turns;
-- four reading themes (Paper, Sepia, Night, Black);
-- reading positions persisted through Folio's `library.json` and locator model;
+- a Storage Access Framework import button that copies a chosen EPUB into the
+  app's private `books/` directory;
+- an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
+  page turns, and cover/in-chapter images;
+- four reading themes (Paper, Sepia, Night, Black), persisted in
+  `library.json`;
+- reading positions persisted as Folio locators;
 - a host test suite for the shelf, paging, chapter boundaries, and themes.
 
 `engine/` is the pure Folio EPUB engine extracted from
 `~/git/epub-gpui/rust/src` (Apache-2.0; see `engine/LICENSE-APACHE` and
 `engine/README.md`). It has no GPUI, Android, or Iced dependency and its 43
-tests pass unchanged. `app/` is the Iced UI and the custom Android runner.
+tests pass unchanged. `app/` is the Iced UI, the Java `MainActivity` shell, and
+the custom Android runner.
 
 ## Host
 
@@ -26,7 +30,8 @@ cargo run
 
 `FOLIO_ROOT` selects the data directory; `FOLIO_OPEN=sample.epub` starts
 directly in the sample book. The host build uses the Iced fork pinned by the
-workspace.
+workspace. Import is implemented by the Android shell; the host `Import EPUB`
+button currently reports that the picker is Android-only.
 
 ## Android
 
@@ -40,22 +45,22 @@ export JAVA_HOME=/path/to/openjdk
 tools/build-mobile-folio-reader-android.sh --install --device <serial>
 ```
 
-The APK is a NativeActivity with the Rust `libfolio_reader.so`; there is no
-Gradle or Java code. The runner is `app/src/android.rs`, adapted from the Iced
-showcase: wgpu surface, tiny-skia rendering, touch mapping, and the Folio view.
+The APK has a tiny Java `MainActivity extends NativeActivity` for the document
+picker, a `classes.dex`, and the Rust `libfolio_reader.so`; there is no Gradle.
+`MainActivity.pickBook()` is invoked through JNI, `nativeImported(path)` queues
+the copied file, and the runner rescans the shelf and opens it.
 
 Verified on the Pixel 9 Pro Fold (outer display): the shelf opens, the sample
-book renders, page turns and chapter turns work, Paper/Black themes apply, and
-the position survives the app process (library.json). The inner display and
-iOS are not verified here.
+book renders, page and chapter turns work, Paper/Black themes apply and survive
+a process restart, the position survives a process restart, and a picked EPUB
+is imported and opened. The inner display and iOS are not verified here.
 
 ## Limits
 
-- No document picker or import UI yet; only the bundled sample and EPUBs placed
-  in `<internal files>/books/` are listed.
+- Import is a file picker, not a Calibre/folder sync UI.
 - Pagination is block-based (five blocks per page), not pixel-accurate
   typesetting.
-- Inline bold/italic spans, images, links, hyphenation, and covers are not
-  rendered yet.
+- Inline bold/italic spans, links, hyphenation, and shelf cover thumbnails are
+  not rendered yet.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.

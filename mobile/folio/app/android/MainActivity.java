@@ -1,0 +1,108 @@
+package ch.robitzs.rats.reader;
+
+import android.app.NativeActivity;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.util.Log;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/**
+ * NativeActivity shell for the Rust reader, with a document picker.
+ *
+ * The Rust side owns the book once the file is copied; this class only obtains
+ * a readable URI through Storage Access Framework and calls back with the
+ * private path. No content URI or permission outlives the import.
+ */
+public final class MainActivity extends NativeActivity {
+    static {
+        // NativeActivity loads the library for android_main; loading it again
+        // in the app class loader makes this class's JNI callback resolvable.
+        System.loadLibrary("folio_reader");
+    }
+
+    private static final String TAG = "folio-reader";
+    private static final int PICK_EPUB = 41;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+    }
+
+    /** Called from Rust through JNI when the shelf's Import button is pressed. */
+    public void pickBook() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+            "application/epub+zip",
+            "application/zip",
+            "application/octet-stream",
+        });
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(intent, PICK_EPUB);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_EPUB || resultCode != RESULT_OK || data == null) {
+            return;
+        }
+        Uri uri = data.getData();
+        if (uri == null) {
+            return;
+        }
+        String name = displayName(uri);
+        if (name == null || name.isEmpty()) {
+            name = "imported.epub";
+        }
+        name = name.replaceAll("[^A-Za-z0-9._ -]", "_");
+        if (!name.toLowerCase().endsWith(".epub")) {
+            name = name + ".epub";
+        }
+        File books = new File(getFilesDir(), "books");
+        if (!books.exists() && !books.mkdirs()) {
+            Log.e(TAG, "cannot create " + books);
+            return;
+        }
+        File target = new File(books, name);
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             OutputStream output = new FileOutputStream(target)) {
+            if (input == null) {
+                return;
+            }
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = input.read(buffer)) > 0) {
+                output.write(buffer, 0, read);
+            }
+            nativeImported(target.getAbsolutePath());
+        } catch (Exception error) {
+            Log.e(TAG, "import failed", error);
+            target.delete();
+        }
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (column >= 0) {
+                    return cursor.getString(column);
+                }
+            }
+        } catch (Exception ignored) {
+            // Fall back to the URI's last path segment.
+        }
+        return uri.getLastPathSegment();
+    }
+
+    private static native void nativeImported(String path);
+}

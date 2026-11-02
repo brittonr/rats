@@ -10,7 +10,7 @@ use folio_engine::book::Book;
 use folio_engine::cfi;
 use folio_engine::doc::{Block, Locator, TextBlock, TextKind, TextPosition};
 use folio_engine::library::{Library, Theme};
-use iced::widget::{button, column, container, row, rule, scrollable, text};
+use iced::widget::{button, column, container, image, row, rule, scrollable, text};
 use iced::{Color, Element, Length, Padding, Task};
 
 #[cfg(target_os = "android")]
@@ -26,6 +26,7 @@ pub enum Message {
     Next,
     Previous,
     Theme(Theme),
+    Import,
 }
 
 fn theme_colors(theme: Theme) -> (Color, Color, Color) {
@@ -106,6 +107,9 @@ impl FolioReader {
                 self.library.settings.theme = theme;
                 let _ = self.library.save();
             }
+            Message::Import => {
+                self.status = "Use the Android file picker to import an EPUB.".to_string();
+            }
         }
         Task::none()
     }
@@ -160,6 +164,7 @@ impl FolioReader {
             text("Rats Iced reader · sample shelf")
                 .size(14)
                 .color(muted),
+            button("Import EPUB").on_press(Message::Import).padding(8),
             if self.status.is_empty() {
                 Element::from(rule::horizontal(1))
             } else {
@@ -183,7 +188,7 @@ impl FolioReader {
         let end = (start + PAGE_BLOCKS).min(open.blocks.len());
         let mut blocks = column![].spacing(10);
         for block in &open.blocks[start..end] {
-            blocks = blocks.push(block_view(block, foreground));
+            blocks = blocks.push(block_view(block, &open.book, foreground));
         }
         let chapter_label = open
             .book
@@ -338,6 +343,14 @@ impl FolioReader {
     pub fn open(&mut self, file: &str) {
         self.open_book(file);
     }
+
+    /// Reconciles the shelf with `books/` after an import. The open book is
+    /// left alone unless the caller opens the newly found file.
+    pub fn rescan(&mut self) {
+        if let Err(error) = seed_and_scan(&mut self.library) {
+            self.status = format!("cannot refresh the shelf: {error}");
+        }
+    }
 }
 
 fn seed_and_scan(library: &mut Library) -> anyhow::Result<()> {
@@ -362,7 +375,7 @@ fn page_count(blocks: &[Block]) -> usize {
     blocks.len().div_ceil(PAGE_BLOCKS).max(1)
 }
 
-fn block_view<'a>(block: &'a Block, foreground: Color) -> Element<'a, Message> {
+fn block_view<'a>(block: &'a Block, book: &'a Book, foreground: Color) -> Element<'a, Message> {
     match block {
         Block::Text(TextBlock {
             text: value,
@@ -383,10 +396,17 @@ fn block_view<'a>(block: &'a Block, foreground: Color) -> Element<'a, Message> {
                 .width(Length::Fill)
                 .into()
         }
-        Block::Image(image) => text(format!("[image: {}]", image.alt))
-            .size(14)
-            .color(foreground)
-            .into(),
+        Block::Image(block) => match book.resource(&block.path) {
+            Ok(bytes) => image(image::Handle::from_bytes(bytes))
+                .width(Length::Fill)
+                .height(Length::Fixed(440.0))
+                .content_fit(iced::ContentFit::Contain)
+                .into(),
+            Err(_) => text(format!("[image: {}]", block.alt))
+                .size(14)
+                .color(foreground)
+                .into(),
+        },
         Block::Rule => rule::horizontal(1).into(),
     }
 }
