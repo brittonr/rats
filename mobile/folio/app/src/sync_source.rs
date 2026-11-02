@@ -11,6 +11,7 @@ use std::sync::Mutex;
 
 use folio_engine::book::Book;
 use folio_engine::bookshelf::{self, Decision};
+use folio_engine::calibre;
 use folio_engine::catalog::{self, Served};
 use folio_engine::cfi;
 use folio_engine::library::{Entry, Library};
@@ -199,6 +200,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
         }
     }
     sync_bookshelf_positions(&mut refreshed);
+    sync_calibre_positions(&mut refreshed);
     if let Err(error) = refreshed.save() {
         return report_error(&mut refreshed, source, error.to_string());
     }
@@ -222,6 +224,10 @@ fn detect(source: &mut SyncFolder) -> Result<(), String> {
         Served::Calibre(feed) => {
             source.kind = SourceKind::Calibre;
             source.feed = feed;
+            let health = format!("{base}/folio/health");
+            if source.positions.is_empty() && get(&health).is_ok() {
+                source.positions = format!("{base}/folio");
+            }
         }
     }
     Ok(())
@@ -330,6 +336,108 @@ fn sync_bookshelf_positions(library: &mut Library) {
                 let updated = entry.position_updated;
                 let push =
                     bookshelf::Push::bookshelf(&source.tree, &path, &book_id, &cfi, &href, updated);
+                if post_json(&push.url, &push.body).is_ok() {
+                    pushes.push((path, Pushed { cfi, updated }));
+                }
+            }
+            Decision::Keep => {}
+        }
+    }
+    if let Some(source) = library
+        .sources
+        .iter_mut()
+        .find(|known| known.tree == source.tree)
+    {
+        for (path, pushed) in pushes {
+            if let Some(file) = source.files.get_mut(&path) {
+                file.pushed = Some(pushed);
+            }
+        }
+    }
+}
+
+fn sync_calibre_positions(library: &mut Library) {
+    let Some(source) = library
+        .sources
+        .iter()
+        .find(|source| source.kind == SourceKind::Calibre && !source.positions.is_empty())
+        .cloned()
+    else {
+        return;
+    };
+    let Ok(text) = get_text(&format!(
+        "{}/positions",
+        source.positions.trim_end_matches('/')
+    )) else {
+        return;
+    };
+    let Ok(remote) = calibre::parse_positions(&text) else {
+        return;
+    };
+    let records: Vec<(String, String, String, Option<Pushed>)> = source
+        .files
+        .iter()
+        .filter(|(_, file)| !file.book_id.is_empty() && !file.removed)
+        .map(|(path, file)| {
+            (
+                path.clone(),
+                file.local.clone(),
+                file.book_id.clone(),
+                file.pushed.clone(),
+            )
+        })
+        .collect();
+    let mut pushes = Vec::new();
+    for (path, local, book_id, pushed) in records {
+        let Some(entry_index) = library.entries.iter().position(|entry| entry.file == local) else {
+            continue;
+        };
+        let Ok(book) = Book::open(&library.books_dir().join(&local)) else {
+            continue;
+        };
+        let entry = &library.entries[entry_index];
+        let remote_position = remote.get(&book_id);
+        let decision = bookshelf::decide(
+            entry.locator.map(|_| entry.position_updated),
+            remote_position,
+            pushed.as_ref(),
+            false,
+        );
+        match decision {
+            Decision::Apply(saved) => {
+                let Some(locator) = cfi::locator_for(&book, saved.cfi.as_deref(), None) else {
+                    continue;
+                };
+                library.entries[entry_index].locator = Some(locator);
+                library.entries[entry_index].progress = cfi::progress(&book, locator);
+                library.entries[entry_index].position_updated = saved.updated;
+                library.entries[entry_index].opened = library.entries[entry_index]
+                    .opened
+                    .max(saved.updated / 1000);
+                pushes.push((
+                    path,
+                    Pushed {
+                        cfi: saved.cfi.unwrap_or_default(),
+                        updated: saved.updated,
+                    },
+                ));
+            }
+            Decision::Push => {
+                let Some(locator) = entry.locator else {
+                    continue;
+                };
+                let Ok((cfi, _href)) = cfi::cfi_for(&book, locator) else {
+                    continue;
+                };
+                let updated = entry.position_updated;
+                let push = bookshelf::Push::calibre(
+                    &source.positions,
+                    &path,
+                    &book_id,
+                    &cfi,
+                    entry.progress,
+                    updated,
+                );
                 if post_json(&push.url, &push.body).is_ok() {
                     pushes.push((path, Pushed { cfi, updated }));
                 }
@@ -521,6 +629,78 @@ mod tests {
         assert_eq!(library.entries.len(), 1);
         assert_eq!(library.entries[0].display_title(), "The Rats Reader Sample");
         assert!(root.join("books").join("Sample.epub").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn serve_positions(body: String) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = format!("http://{}", listener.local_addr().expect("address"));
+        thread::spawn(move || {
+            for stream in listener.incoming().take(1) {
+                let Ok(mut stream) = stream else { continue };
+                let mut request = [0u8; 2048];
+                let _ = stream.read(&mut request);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(body.as_bytes());
+            }
+        });
+        address
+    }
+
+    #[test]
+    fn calibre_positions_are_applied() {
+        use folio_engine::doc::{Locator, TextPosition};
+        let root = temp_root("calibre-positions");
+        let books = root.join("books");
+        std::fs::create_dir_all(&books).unwrap();
+        let sample = books.join("Sample.epub");
+        std::fs::write(&sample, include_bytes!("../assets/sample.epub")).unwrap();
+        let book = Book::open(&sample).unwrap();
+        let locator = Locator {
+            spine: 0,
+            position: TextPosition {
+                block: 1,
+                offset: 0,
+            },
+        };
+        let (cfi, _) = cfi::cfi_for(&book, locator).unwrap();
+        let base = serve_positions(format!(
+            "{{\"books\":{{\"44\":{{\"cfi\":\"{cfi}\",\"epoch\":1762000000}}}}}}"
+        ));
+        let mut library = Library::load(&root).unwrap();
+        let (entry, _) = Library::describe(
+            &books,
+            "Sample.epub",
+            std::fs::metadata(&sample).unwrap().len(),
+        )
+        .unwrap();
+        library.insert(entry);
+        let mut source = SyncFolder {
+            kind: SourceKind::Calibre,
+            tree: base.clone(),
+            name: "calibre".into(),
+            positions: base,
+            ..SyncFolder::default()
+        };
+        source.files.insert(
+            "44/Sample.epub".into(),
+            SyncedFile {
+                local: "Sample.epub".into(),
+                book_id: "44".into(),
+                ..SyncedFile::default()
+            },
+        );
+        library.sources.push(source);
+        library.save().unwrap();
+        sync_calibre_positions(&mut library);
+        library.save().unwrap();
+        let loaded = Library::load(&root).unwrap();
+        assert!(loaded.entries[0].locator.is_some());
+        assert!((loaded.entries[0].position_updated as i64 - 1_762_000_000_000).abs() < 1);
         let _ = std::fs::remove_dir_all(root);
     }
 
