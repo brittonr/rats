@@ -124,7 +124,7 @@ fn view(state: &Showcase) -> Element<'_, Message> {
         .spacing(selected_theme.gap)
         .into(),
         Section::Adapters => gallery::adapter_gallery(selected_theme, &Message::NoOp),
-        Section::Workspace => views::workspace_shell(
+        Section::Workspace => views::workspace_shell_compact(
             state.shell.model.accepted_transitions,
             &state.workspace_fixture,
         ),

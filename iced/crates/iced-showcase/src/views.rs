@@ -193,3 +193,23 @@ pub fn workspace_shell<'a, Message: 'a>(
         .into(),
     )
 }
+
+/// The workspace replay cards stacked in one column for narrow viewports.
+pub fn workspace_shell_compact<'a, Message: 'a>(
+    accepted_transitions: u64,
+    replays: &'a [IcedReplayArtifact],
+) -> Element<'a, Message> {
+    let mut cards = Column::new().spacing(12);
+    for replay in replays {
+        cards = cards.push(workspace_card(replay));
+    }
+    section(
+        WORKSPACE_TITLE,
+        column![
+            text(format!("accepted-transitions={accepted_transitions}")),
+            cards,
+        ]
+        .spacing(6)
+        .into(),
+    )
+}
