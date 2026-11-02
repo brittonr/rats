@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase mobile-android mobile-iced-android rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components date-picker-model mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks showcase-coverage hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase mobile-android mobile-iced-android mobile-folio rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components date-picker-model mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks showcase-coverage hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -45,6 +45,7 @@ Supported checks:
   met-showcase   test the Meteorite showcase through the Meteorite devshell
   mobile-android build the Meteorite Android APK with host dx/Android SDK/JDK
   mobile-iced-android build the Iced Android APK with host cargo/Android SDK/JDK
+  mobile-folio   build the Iced shell under Folio's Play identity (APK)
   rat-showcase   check the Subwayrat showcase through the root workspace toolchain
   starter        test the Linux starter, inventory/docs policy, strict lint, and direct PTY lifecycle
   consumer-test-kit test the bounded driver, two application consumers, snapshots, privacy, and dependency boundaries
@@ -247,6 +248,14 @@ check_mobile_iced_android() {
   echo "== mobile-iced-android: build the Iced Android APK =="
   bash "$ROOT/tools/build-mobile-iced-android.sh"
   emit_receipt mobile-iced-android build "$command_text" pass "-"
+}
+
+check_mobile_folio() {
+  local command_text="bash tools/build-mobile-folio-android.sh --apk"
+  require_command mobile-folio build cargo
+  echo "== mobile-folio: build the Iced shell under Folio's Play identity =="
+  bash "$ROOT/tools/build-mobile-folio-android.sh" --apk
+  emit_receipt mobile-folio build "$command_text" pass "-"
 }
 
 check_rat_showcase() {
@@ -1068,6 +1077,9 @@ run_check() {
       ;;
     mobile-iced-android)
       check_mobile_iced_android
+      ;;
+    mobile-folio)
+      check_mobile_folio
       ;;
     rat-showcase)
       check_rat_showcase

@@ -216,6 +216,39 @@ source, revision, feature set, and inverse dependency tree.
 - Drag-to-scroll within a section was not verified; the five section tabs are
   the maintained navigation path.
 
+## Folio package cutover
+
+`mobile/folio-cutover` prepares the Iced shell to take over Folio's permanent
+Google Play identity. This is a **package/identity cutover profile**, not an
+EPUB reader; the current shell is the Iced showcase and must not be published
+as a Folio update until the reading features and data migration land.
+
+| Item | Value |
+| --- | --- |
+| Package | `ch.robitzs.folio` |
+| Label | `Folio` |
+| Version | `0.1.0` / code `2` in `mobile/folio-cutover/version.env` |
+| SDK | min `30`, target `36`, compile `36` |
+| ABI / native library | `arm64-v8a` / `libiced_showcase_mobile.so` |
+| Launcher icon | Folio adaptive icon, `#2F5F9E` background |
+| AAB signer | Folio upload key (`~/.config/folio/upload-keystore.p12`, alias `upload`) |
+
+```bash
+tools/build-mobile-folio-android.sh --apk --aab
+```
+
+Artifacts land under `target/folio-cutover/`: a debug-signed installable APK,
+and a validated upload-key-signed AAB. The AAB has no dex (`hasCode=false`),
+one uncompressed 16 KB-aligned arm64 library, the Folio icon/label, and a
+manifest checked for package, version, min/target SDK, and non-debuggability.
+
+The cutover does not read Folio's `files/library.json`, `files/books/*.epub`,
+or `files/covers/*.png`, and it has no EPUB import, reader, positions, sync, or
+foldable layout. Those are the blocking gaps before a real replacement; reuse
+or extract Folio's pure engine from `~/git/epub-gpui/rust`. See
+[mobile/folio-cutover/README.md](../mobile/folio-cutover/README.md) for the
+Play sequence and non-claims.
+
 ## iOS
 
 The Meteorite crate is the iOS application definition. Building it requires

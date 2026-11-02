@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An open book whose spine is the fold: two pages meeting at the centre line. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FBFAF7"
+        android:pathData="M52,38 C45,34.5 37,34 30,36 L30,71 C37,69 45,69.5 52,73 Z" />
+    <path
+        android:fillColor="#FBFAF7"
+        android:pathData="M56,38 C63,34.5 71,34 78,36 L78,71 C71,69 63,69.5 56,73 Z" />
+    <path
+        android:fillColor="#2F5F9E"
+        android:pathData="M35,44 L47,46 L47,47.6 L35,45.6 Z M35,50 L47,52 L47,53.6 L35,51.6 Z M35,56 L47,58 L47,59.6 L35,57.6 Z M61,46 L73,44 L73,45.6 L61,47.6 Z M61,52 L73,50 L73,51.6 L61,53.6 Z M61,58 L73,56 L73,57.6 L61,59.6 Z" />
+</vector>

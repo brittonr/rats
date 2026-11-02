@@ -22,6 +22,12 @@ apps are built and verified on a physical Pixel 9 Pro Fold; the Meteorite iOS
 source/configuration is in the same crate but requires macOS and Xcode and is
 not verified by a checked receipt. See [mobile applications](docs/mobile-applications.md).
 
+`mobile/folio-cutover` builds the Iced shell under Folio's permanent Play
+identity (`ch.robitzs.folio`, label `Folio`) with the existing upload key. It is
+a package/identity cutover, not an EPUB reader; do not publish it as a Folio
+update until the reading features and data migration land. See
+[mobile/folio-cutover/README.md](mobile/folio-cutover/README.md).
+
 ## Quickstart
 
 Install Nix on Linux, then run these commands. The wrapper enters the checked development shell and starts the application without source edits.
@@ -64,6 +70,7 @@ The root workspace is the normal validation entrypoint. When host `cargo` is una
 ./tools/check-workspace.sh met-showcase
 ./tools/check-workspace.sh mobile-android  # host dx + Android SDK/NDK + JDK
 ./tools/check-workspace.sh mobile-iced-android  # host cargo + Android SDK/NDK + JDK
+tools/build-mobile-folio-android.sh --apk --aab  # Folio package cutover
 ./tools/check-workspace.sh rat-showcase
 ./tools/check-workspace.sh starter
 ./tools/check-workspace.sh consumer-test-kit
