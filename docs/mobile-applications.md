@@ -15,7 +15,7 @@ Ratcore, Subwayrat, Ratzilla, or downstream applications.
 | Android Meteorite arm64 application | Built, installed, launched, and interacted with on a physical Pixel 9 Pro Fold running Android 16 (SDK 36) | `tools/build-mobile-android.sh --verify --device 53011FDKD000TX`; APK package `ch.robitzs.rats.metshowcase`, label `Meteorite`; cold launch 384-423 ms across verified runs; theme toggle, dialog, and page scroll observed; no fatal logcat output |
 | Android Iced arm64 application | Built, installed, and launched on the same Pixel 9 Pro Fold; all five showcase sections reached through touch tabs | `tools/build-mobile-iced-android.sh --verify --device 53011FDKD000TX`; APK package `ch.robitzs.rats.iced`, label `Rats Iced`; theme, chrome, dialog, adapters, and workspace tabs rendered; chrome `File` published a message; dialog `Delete` produced `activated:dialog.basic.delete`; cold launch 148-180 ms; no fatal logcat output |
 | Android debug builds | Reproducible on this Linux host with Android platform 35/build-tools 35.0.0/NDK 29.0.14206865, JDK 21, `dx 0.7.10` for Meteorite, and the pinned Iced fork for Iced | `tools/build-mobile-android.sh` / `./tools/check-workspace.sh mobile-android`; `tools/build-mobile-iced-android.sh` / `./tools/check-workspace.sh mobile-iced-android` |
-| iOS application source and configuration | Present in the same crate and `Dioxus.toml`; **not built or verified here** | `mobile/met-showcase-mobile/Dioxus.toml`; `dx build --platform ios` stops on this Linux host at the missing Apple target/SDK |
+| iOS application source and configuration | Present in the same crate and `Dioxus.toml`; **not built or verified here** | `mobile/met-showcase-mobile/Dioxus.toml`; `tools/build-mobile-ios.sh`; `dx build --platform ios` stops on this Linux host at the missing Apple SDK |
 | Subwayrat terminal UI, Ratzilla | Unchanged; not mobile targets | Their existing renderer and host-portability documents remain authoritative |
 | Release signing, Play Store/App Store delivery, accessibility, performance, touch-gesture parity, all devices/OS versions | Not claimed | This target is a debug, single-device first step |
 
@@ -258,17 +258,22 @@ binary on this Linux host. Iced has no maintained iOS shell in this repository.
 On a macOS machine:
 
 ```bash
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-cd mobile/met-showcase-mobile
-dx build --platform ios
+tools/build-mobile-ios.sh
 # or, with a booted simulator/device:
-dx serve --platform ios
+(cd mobile/met-showcase-mobile && dx serve --platform ios)
 ```
 
-`Dioxus.toml` sets the bundle identifier to `ch.robitzs.rats.metshowcase` for
-both platforms. `dx build --platform ios` is **not** verified by any checked
-receipt in this repository. On this Linux host it fails before compilation
-because the Apple Rust target and Xcode SDK are unavailable.
+`tools/build-mobile-ios.sh` checks macOS, Xcode's iPhoneOS SDK, `dx`,
+`rustup`, and the `aarch64-apple-ios`/`aarch64-apple-ios-sim` targets before
+invoking `dx build --platform ios`. It exits 65 with the missing prerequisite
+on Linux rather than pretending the target is supported.
+
+`Dioxus.toml` sets the bundle identifier to `ch.robitzs.rats.metshowcase` and
+the deployment target to iOS 15.0 for both platforms. `dx build --platform
+ios` is **not** verified by any checked receipt in this repository. On this
+Linux host the Apple Rust std targets can be installed, but a
+`cargo check --target aarch64-apple-ios` still stops in `cc-rs` because
+`xcrun` and the iPhoneOS SDK are unavailable.
 
 ## Validation
 

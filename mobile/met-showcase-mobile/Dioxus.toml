@@ -12,6 +12,7 @@ compile_sdk = 35
 
 [ios]
 identifier = "ch.robitzs.rats.metshowcase"
+deployment_target = "15.0"
 
 [web.app]
 title = "meteorite showcase"
