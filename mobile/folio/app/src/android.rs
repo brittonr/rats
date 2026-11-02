@@ -580,6 +580,7 @@ impl Runner {
     }
 
     fn draw(&mut self) {
+        let _ = self.app.update(Message::AutoSync);
         self.poll_import();
         self.poll_folder();
         self.poll_text();
@@ -966,6 +967,7 @@ impl ApplicationHandler for Runner {
     }
 
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: StartCause) {
+        let _ = self.app.update(Message::AutoSync);
         self.poll_import();
         self.poll_folder();
         self.poll_text();

@@ -87,6 +87,7 @@ pub enum Message {
     CancelSync,
     ToggleHyphenate,
     ToggleIndent,
+    AutoSync,
 }
 
 #[cfg(target_os = "android")]
@@ -185,6 +186,8 @@ pub struct FolioReader {
     viewport_width: f32,
     system_status: String,
     pending_confirmation: Option<(SyncFolder, sync_source::Confirmation)>,
+    sync_queue: Vec<SyncFolder>,
+    last_auto_sync: Option<std::time::Instant>,
     status: String,
 }
 
@@ -220,6 +223,8 @@ impl FolioReader {
             viewport_width: 0.0,
             system_status: String::new(),
             pending_confirmation: None,
+            sync_queue: Vec::new(),
+            last_auto_sync: None,
             status,
         }
     }
@@ -353,6 +358,21 @@ impl FolioReader {
             Message::CancelSync => {
                 self.pending_confirmation = None;
                 self.sync_status = "Download cancelled".to_string();
+                return self.next_queued_sync();
+            }
+            Message::AutoSync => {
+                if self.syncing || self.pending_confirmation.is_some() {
+                    return Task::none();
+                }
+                if self
+                    .last_auto_sync
+                    .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(60))
+                {
+                    return Task::none();
+                }
+                self.last_auto_sync = Some(std::time::Instant::now());
+                self.sync_queue = self.library.sources.clone();
+                return self.next_queued_sync();
             }
             Message::FolderChosen(tree, name) => {
                 let source = SyncFolder {
@@ -1331,6 +1351,15 @@ impl FolioReader {
         open.page = page;
         open.blocks = chapter.blocks;
         self.record_position();
+    }
+
+    fn next_queued_sync(&mut self) -> Task<Message> {
+        if let Some(source) = self.sync_queue.pop() {
+            self.start_sync_with(source, false)
+        } else {
+            self.syncing = false;
+            Task::none()
+        }
     }
 
     fn start_sync(&mut self, source: SyncFolder) -> Task<Message> {
