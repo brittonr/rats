@@ -584,7 +584,6 @@ impl Runner {
     }
 
     fn draw(&mut self) {
-        let _ = self.app.update(Message::AutoSync);
         self.poll_import();
         self.poll_folder();
         self.poll_text();
@@ -792,6 +791,7 @@ impl ApplicationHandler for Runner {
                 data.window.request_redraw();
             }
         }
+        let _ = self.app.update(Message::AutoSync);
         self.poll_import();
     }
 
@@ -843,7 +843,11 @@ impl ApplicationHandler for Runner {
                     if let Some((start_x, start_y)) = self.touch_start.take() {
                         let dx = location.x - start_x;
                         let dy = location.y - start_y;
-                        if dx.abs() >= 120.0 && dx.abs() > dy.abs() * 1.5 && self.app.is_reading() {
+                        if dx.abs() >= 120.0
+                            && dx.abs() > dy.abs() * 1.5
+                            && self.app.is_reading()
+                            && self.app.swipe_enabled()
+                        {
                             let message = if dx < 0.0 {
                                 Message::Next
                             } else {
@@ -851,6 +855,32 @@ impl ApplicationHandler for Runner {
                             };
                             let _ = self.app.update(message);
                             data.window.request_redraw();
+                        } else if dx.abs() < 24.0 && dy.abs() < 24.0 && self.app.is_reading() {
+                            let scale = f64::from(data.viewport.scale_factor());
+                            let x = location.x / scale;
+                            let y = location.y / scale;
+                            let width = f64::from(data.viewport.logical_size().width);
+                            let height = f64::from(data.viewport.logical_size().height);
+                            if y > 100.0 && y < height - 160.0 {
+                                let action = match self.app.tap_zones() {
+                                    crate::TapZones::Edges if x < width * 0.2 => Some(false),
+                                    crate::TapZones::Edges if x > width * 0.8 => Some(true),
+                                    crate::TapZones::BothForward if x < width * 0.2 => Some(true),
+                                    crate::TapZones::BothForward if x > width * 0.8 => Some(true),
+                                    crate::TapZones::Reversed if x < width * 0.2 => Some(true),
+                                    crate::TapZones::Reversed if x > width * 0.8 => Some(false),
+                                    _ => None,
+                                };
+                                if let Some(forward) = action {
+                                    let message = if forward {
+                                        Message::Next
+                                    } else {
+                                        Message::Previous
+                                    };
+                                    let _ = self.app.update(message);
+                                    data.window.request_redraw();
+                                }
+                            }
                         }
                     }
                 }
@@ -971,7 +1001,6 @@ impl ApplicationHandler for Runner {
     }
 
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: StartCause) {
-        let _ = self.app.update(Message::AutoSync);
         self.poll_import();
         self.poll_folder();
         self.poll_text();

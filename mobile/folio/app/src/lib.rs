@@ -18,16 +18,13 @@ use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
 use hyphenation::{Hyphenator, Iter, Language, Load, Standard};
 use iced::Font;
-use iced::advanced::graphics::text::paragraph::Paragraph;
-use iced::advanced::text::{
-    Alignment as TextAlignment, LineHeight, Paragraph as _, Text as TextSpec,
-};
+use iced::advanced::text::{Alignment as TextAlignment, LineHeight};
 use iced::font::{Family, Style as FontStyle, Weight};
 use iced::widget::{
-    MouseArea, button, column, container, image, rich_text, row, rule, scrollable, space,
-    span as rich_span, stack, text, text_input,
+    button, column, container, image, rich_text, row, rule, scrollable, space, span as rich_span,
+    text, text_input,
 };
-use iced::{Color, Element, Length, Padding, Pixels, Size, Task};
+use iced::{Color, Element, Length, Padding, Task};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -807,7 +804,13 @@ impl FolioReader {
                 foreground,
             ));
         }
-        let page_area: Element<'_, Message> = page_row.into();
+        let page_height = if self.viewport_height > 0.0 {
+            (self.viewport_height - 280.0).max(100.0)
+        } else {
+            410.0
+        };
+        let page_area: Element<'_, Message> =
+            container(page_row.height(Length::Fixed(page_height))).into();
         let chapter_label = open
             .book
             .toc
@@ -841,17 +844,13 @@ impl FolioReader {
             .spacing(10),
             row![
                 button("Contents").on_press(Message::ToggleToc).padding(6),
+                button("Display")
+                    .on_press(Message::ToggleSettings)
+                    .padding(6),
                 text(chapter_label).size(13).color(muted),
             ]
             .spacing(8),
-            if self.library.settings.tap_zones == TapZones::Off {
-                page_area
-            } else {
-                Element::from(
-                    stack![page_area, tap_zone_layer(self.library.settings.tap_zones)]
-                        .height(Length::Fill),
-                )
-            },
+            page_area,
             row![
                 button("Previous").on_press(Message::Previous).padding(6),
                 text(if step > 1 {
@@ -1570,7 +1569,7 @@ impl FolioReader {
             - spacing * (columns.saturating_sub(1)) as f32)
             / columns as f32)
             .max(80.0);
-        let available_height = (height - 190.0).max(100.0);
+        let available_height = (height - 280.0).max(100.0);
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         let mut pages = Vec::new();
         let mut start = 0;
@@ -1617,18 +1616,11 @@ impl FolioReader {
                     TextKind::Body => body_size,
                 };
                 let indent = f32::from(text_block.indent) * 12.0;
-                let paragraph = Paragraph::with_text(TextSpec {
-                    content: text_block.text.as_str(),
-                    bounds: Size::new((width - indent).max(40.0), f32::INFINITY),
-                    size: Pixels::from(size),
-                    line_height: LineHeight::Relative(self.library.settings.line_spacing),
-                    font: reader_font_for(self.library.settings.font),
-                    align_x: TextAlignment::Default,
-                    align_y: iced::alignment::Vertical::Top,
-                    shaping: Default::default(),
-                    wrapping: Default::default(),
-                });
-                paragraph.min_bounds().height.max(size) + 10.0
+                let chars_per_line = ((width - indent).max(40.0) / (size * 0.52)).max(1.0);
+                let lines = (text_block.text.chars().count() as f32 / chars_per_line)
+                    .ceil()
+                    .max(1.0);
+                (lines * size * self.library.settings.line_spacing + 10.0).max(size)
             }
             Block::Image(_) if !self.library.settings.images => 0.0,
             Block::Image(_) => 440.0,
@@ -1671,6 +1663,10 @@ impl FolioReader {
 
     pub fn volume_reversed(&self) -> bool {
         self.library.settings.volume_keys_reversed
+    }
+
+    pub fn tap_zones(&self) -> TapZones {
+        self.library.settings.tap_zones
     }
 
     pub fn status_line_enabled(&self) -> bool {
@@ -1772,23 +1768,6 @@ fn seed_and_scan(library: &mut Library) -> anyhow::Result<()> {
     }
     library.save()?;
     Ok(())
-}
-
-fn tap_zone_layer(zones: TapZones) -> Element<'static, Message> {
-    let (left, right) = match zones {
-        TapZones::Edges => (Message::Previous, Message::Next),
-        TapZones::BothForward => (Message::Next, Message::Next),
-        TapZones::Reversed => (Message::Next, Message::Previous),
-        TapZones::Off => (Message::Previous, Message::Next),
-    };
-    row![
-        MouseArea::new(space().width(Length::Fill).height(Length::Fill)).on_press(left),
-        space().width(Length::FillPortion(70)),
-        MouseArea::new(space().width(Length::Fill).height(Length::Fill)).on_press(right),
-    ]
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .into()
 }
 
 fn hyphenator_for(language: &str) -> Option<&'static Standard> {
