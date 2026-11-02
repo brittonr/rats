@@ -16,6 +16,7 @@ use folio_engine::library::{
 };
 use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
+use hyphenation::{Hyphenator, Iter, Language, Load, Standard};
 use iced::Font;
 use iced::advanced::text::{Alignment as TextAlignment, LineHeight};
 use iced::font::{Family, Style as FontStyle, Weight};
@@ -24,6 +25,7 @@ use iced::widget::{
     span as rich_span, stack, text, text_input,
 };
 use iced::{Color, Element, Length, Padding, Task};
+use std::sync::OnceLock;
 
 #[cfg(target_os = "android")]
 mod android;
@@ -83,6 +85,8 @@ pub enum Message {
     StatusLine(String),
     ConfirmSync,
     CancelSync,
+    ToggleHyphenate,
+    ToggleIndent,
 }
 
 #[cfg(target_os = "android")]
@@ -333,6 +337,14 @@ impl FolioReader {
                 self.update_settings(|settings| settings.status_line = !settings.status_line);
             }
             Message::StatusLine(value) => self.system_status = value,
+            Message::ToggleHyphenate => {
+                self.update_settings(|settings| settings.hyphenate = !settings.hyphenate);
+            }
+            Message::ToggleIndent => {
+                self.update_settings(|settings| {
+                    settings.indent_paragraphs = !settings.indent_paragraphs
+                });
+            }
             Message::ConfirmSync => {
                 if let Some((source, _)) = self.pending_confirmation.take() {
                     return self.start_sync_with(source, true);
@@ -1120,6 +1132,16 @@ impl FolioReader {
                 ]
                 .spacing(8),
                 row![
+                    label("Text extras"),
+                    chip("Hyphenation", settings.hyphenate, Message::ToggleHyphenate),
+                    chip(
+                        "Indent paragraphs",
+                        settings.indent_paragraphs,
+                        Message::ToggleIndent
+                    ),
+                ]
+                .spacing(8),
+                row![
                     label("Page turning"),
                     chip("Swipe", settings.swipe, Message::ToggleSwipe),
                 ]
@@ -1632,6 +1654,44 @@ fn tap_zone_layer(zones: TapZones) -> Element<'static, Message> {
     .into()
 }
 
+fn english_hyphenator() -> Option<&'static Standard> {
+    static DICTIONARY: OnceLock<Option<Standard>> = OnceLock::new();
+    DICTIONARY
+        .get_or_init(|| Standard::from_embedded(Language::EnglishUS).ok())
+        .as_ref()
+}
+
+fn hyphenate_words(input: &str) -> String {
+    let Some(dictionary) = english_hyphenator() else {
+        return input.to_string();
+    };
+    let mut output = String::with_capacity(input.len() + input.len() / 8);
+    let mut word = String::new();
+    let flush = |word: &mut String, output: &mut String| {
+        if word.chars().count() > 4 {
+            let pieces: Vec<String> = dictionary.hyphenate(word).iter().collect();
+            output.push_str(&pieces.join("\u{00AD}"));
+        } else {
+            output.push_str(word);
+        }
+        word.clear();
+    };
+    for character in input.chars() {
+        if character.is_alphabetic() {
+            word.push(character);
+        } else {
+            if !word.is_empty() {
+                flush(&mut word, &mut output);
+            }
+            output.push(character);
+        }
+    }
+    if !word.is_empty() {
+        flush(&mut word, &mut output);
+    }
+    output
+}
+
 fn write_cover(library: &Library, file: &str, book: &Book) -> Option<String> {
     let bytes = book.cover_image()?;
     let name = format!("{file}.cover");
@@ -1672,8 +1732,21 @@ fn block_view<'a>(
                 TextKind::Body => body_size,
             };
             let padding = Padding::from([0, u16::from(*indent) * 12]);
+            let hyphenate = settings.hyphenate
+                && book
+                    .language
+                    .as_deref()
+                    .is_some_and(|language| language.starts_with("en"));
+            let indent_text = settings.indent_paragraphs && matches!(kind, TextKind::Body);
             let content: Element<'a, Message> = if spans.is_empty() {
-                text(value.clone())
+                let mut body = value.clone();
+                if hyphenate {
+                    body = hyphenate_words(&body);
+                }
+                if indent_text {
+                    body = format!("\u{2003}\u{2003}{body}");
+                }
+                text(body)
                     .size(size)
                     .font(reader_font_for(settings.font))
                     .line_height(LineHeight::Relative(settings.line_spacing))
@@ -1707,9 +1780,14 @@ fn block_view<'a>(
                         .iter()
                         .find(|(link_start, link_end, _)| *link_start < end && *link_end > start)
                         .map(|(_, _, href)| href.clone());
-                    let mut run = rich_span(value[start..end].to_string())
-                        .font(font)
-                        .color(color);
+                    let mut part = value[start..end].to_string();
+                    if hyphenate {
+                        part = hyphenate_words(&part);
+                    }
+                    if indent_text && runs.is_empty() {
+                        part = format!("\u{2003}\u{2003}{part}");
+                    }
+                    let mut run = rich_span(part).font(font).color(color);
                     if let Some(href) = href {
                         run = run.link(href);
                     }
@@ -1959,6 +2037,8 @@ mod tests {
         let _ = reader.update(Message::SetContrast(TextContrast::High));
         let _ = reader.update(Message::SetVolumeKeys(true, true));
         let _ = reader.update(Message::SetDarkMode(DarkModeTheme::Black));
+        let _ = reader.update(Message::ToggleHyphenate);
+        let _ = reader.update(Message::ToggleIndent);
         let _ = reader.update(Message::ToggleKeepAwake);
         let _ = reader.update(Message::LineSpacing(2));
         let _ = reader.update(Message::Margin(2));

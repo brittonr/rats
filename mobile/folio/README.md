@@ -17,8 +17,8 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   Literata regular/bold/italic;
 - a reading-settings panel for typeface, type size, line spacing, margins,
   theme, system dark-mode override, text contrast, justification, book styles,
-  images, swipe turns, tap zones, volume keys, keep-screen-on, and a
-  clock/battery running head;
+  images, English hyphenation, paragraph indentation, swipe turns, tap zones,
+  volume keys, keep-screen-on, and a clock/battery running head;
 - shelf search, sort, unread filtering, source filters, one card per work with
   its copy count, a continue-reading card, per-source outcomes/removal, and
   book title/author overrides;
@@ -85,7 +85,7 @@ is imported and opened. The inner display and iOS are not verified here.
 - Pagination is block-based and adapts between two and four blocks per page with
   type size; Auto spreads use a window-width threshold, not a fold posture, and
   the layout is not GPUI's pixel-accurate shaped-text pagination.
-- External links open in the Android browser/mail app; list markers and
-  hyphenation are not rendered yet.
+- External links open in the Android browser/mail app; list markers are not
+  rendered yet. Hyphenation uses embedded English patterns only.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.
