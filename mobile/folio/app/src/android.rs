@@ -91,6 +91,7 @@ struct Runner {
     android_app: android_activity::AndroidApp,
     touch_start: Option<(f64, f64)>,
     night_mode: Option<bool>,
+    last_status: std::time::Instant,
 }
 
 impl Runner {
@@ -107,6 +108,7 @@ impl Runner {
             android_app,
             touch_start: None,
             night_mode: None,
+            last_status: std::time::Instant::now() - std::time::Duration::from_secs(31),
         }
     }
 
@@ -274,6 +276,35 @@ impl Runner {
             self.set_keep_awake(keep);
         }
         CAN_VOLUME.store(self.app.volume_keys(), Ordering::Relaxed);
+    }
+
+    fn refresh_status(&mut self) {
+        if !self.app.status_line_enabled()
+            || self.last_status.elapsed() < std::time::Duration::from_secs(30)
+        {
+            return;
+        }
+        self.last_status = std::time::Instant::now();
+        let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
+            Ok(vm) => vm,
+            Err(_) => return,
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        let Ok(mut env) = vm.attach_current_thread() else {
+            return;
+        };
+        let value = env.call_method(&activity, "statusLine", "()Ljava/lang/String;", &[]);
+        if let Ok(value) = value
+            && let Ok(object) = value.l()
+        {
+            let string = JString::from(object);
+            if let Ok(text) = env.get_string(&string) {
+                let _ = self.app.update(Message::StatusLine(text.into()));
+                if let Some(data) = &self.data {
+                    data.window.request_redraw();
+                }
+            }
+        }
     }
 
     fn poll_night_mode(&mut self) {
@@ -554,6 +585,7 @@ impl Runner {
         self.poll_text();
         self.poll_sync();
         self.poll_back();
+        self.refresh_status();
         self.poll_night_mode();
         self.poll_volume();
         self.sync_system_flags();
@@ -939,6 +971,7 @@ impl ApplicationHandler for Runner {
         self.poll_text();
         self.poll_sync();
         self.poll_back();
+        self.refresh_status();
         self.poll_night_mode();
         self.poll_volume();
         self.sync_system_flags();

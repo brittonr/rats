@@ -16,7 +16,8 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   Literata regular/bold/italic;
 - a reading-settings panel for typeface, type size, line spacing, margins,
   theme, system dark-mode override, text contrast, justification, book styles,
-  images, swipe turns, tap zones, volume keys, and keep-screen-on;
+  images, swipe turns, tap zones, volume keys, keep-screen-on, and a
+  clock/battery running head;
 - shelf search, sort, unread filtering, source filters, one card per work with
   its copy count, a continue-reading card, per-source outcomes/removal, and
   book title/author overrides;

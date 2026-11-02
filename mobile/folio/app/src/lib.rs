@@ -79,6 +79,8 @@ pub enum Message {
     ForgetSource(String),
     PromptTitle,
     PromptAuthor,
+    ToggleStatusLine,
+    StatusLine(String),
 }
 
 #[cfg(target_os = "android")]
@@ -175,6 +177,7 @@ pub struct FolioReader {
     syncing: bool,
     system_dark: bool,
     viewport_width: f32,
+    system_status: String,
     status: String,
 }
 
@@ -208,6 +211,7 @@ impl FolioReader {
             syncing: false,
             system_dark: false,
             viewport_width: 0.0,
+            system_status: String::new(),
             status,
         }
     }
@@ -321,6 +325,10 @@ impl FolioReader {
             Message::PromptAuthor => {
                 self.status = "Edit the author from a book's details dialog.".to_string()
             }
+            Message::ToggleStatusLine => {
+                self.update_settings(|settings| settings.status_line = !settings.status_line);
+            }
+            Message::StatusLine(value) => self.system_status = value,
             Message::FolderChosen(tree, name) => {
                 let source = SyncFolder {
                     kind: SourceKind::Folder,
@@ -1115,6 +1123,15 @@ impl FolioReader {
                 ]
                 .spacing(8),
                 row![
+                    label("Running head"),
+                    chip(
+                        "Clock & battery",
+                        settings.status_line,
+                        Message::ToggleStatusLine
+                    ),
+                ]
+                .spacing(8),
+                row![
                     label("Device"),
                     chip(
                         "Keep screen on",
@@ -1454,6 +1471,10 @@ impl FolioReader {
 
     pub fn volume_reversed(&self) -> bool {
         self.library.settings.volume_keys_reversed
+    }
+
+    pub fn status_line_enabled(&self) -> bool {
+        self.is_reading() && self.library.settings.status_line
     }
 
     pub fn open_settings(&mut self) {

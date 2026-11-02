@@ -7,11 +7,15 @@ import android.content.res.Configuration;
 import android.os.Build;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.widget.EditText;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import android.window.OnBackInvokedDispatcher;
 import android.util.Log;
 
@@ -100,6 +104,16 @@ public final class MainActivity extends NativeActivity {
     public void openUrl(String url) {
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
         startActivity(intent);
+    }
+
+    /** Running-head time and battery level. */
+    public String statusLine() {
+        BatteryManager battery = (BatteryManager) getSystemService(BATTERY_SERVICE);
+        int percent = battery == null
+            ? -1
+            : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        String clock = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+        return percent >= 0 ? clock + " · " + percent + "%" : clock;
     }
 
     /** Keeps the screen awake while a book is open, when the reader asks. */
