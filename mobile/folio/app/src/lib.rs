@@ -10,7 +10,9 @@ use folio_engine::book::Book;
 use folio_engine::bookshelf;
 use folio_engine::cfi;
 use folio_engine::doc::{Block, Locator, TextBlock, TextKind, TextPosition};
-use folio_engine::library::{self, FontChoice, Library, Settings, SortOrder, TapZones, Theme};
+use folio_engine::library::{
+    self, FontChoice, Library, Settings, SortOrder, TapZones, TextContrast, Theme,
+};
 use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
 use iced::Font;
@@ -64,6 +66,7 @@ pub enum Message {
     PromptSearch,
     PromptSource,
     TextResult(String, String),
+    SetContrast(TextContrast),
 }
 
 #[cfg(target_os = "android")]
@@ -75,6 +78,38 @@ fn reader_font_for(choice: FontChoice) -> Font {
     Font {
         family: Family::Name(choice.family()),
         ..Font::DEFAULT
+    }
+}
+
+fn contrast_color(color: Color, background: Color, contrast: TextContrast) -> Color {
+    let light = background.r + background.g + background.b > 1.5;
+    match contrast {
+        TextContrast::Low => {
+            let mix = 0.55;
+            Color {
+                r: color.r * mix + background.r * (1.0 - mix),
+                g: color.g * mix + background.g * (1.0 - mix),
+                b: color.b * mix + background.b * (1.0 - mix),
+                a: 1.0,
+            }
+        }
+        TextContrast::Normal => color,
+        TextContrast::High => {
+            let mix = if light { 0.75 } else { 1.25 };
+            Color {
+                r: (color.r * mix).min(1.0),
+                g: (color.g * mix).min(1.0),
+                b: (color.b * mix).min(1.0),
+                a: 1.0,
+            }
+        }
+        TextContrast::Highest => {
+            if light {
+                Color::from_rgb(0.02, 0.02, 0.02)
+            } else {
+                Color::WHITE
+            }
+        }
     }
 }
 
@@ -224,6 +259,9 @@ impl FolioReader {
             Message::PromptSource => {
                 self.status = "Enter a bookshelf or calibre address.".to_string()
             }
+            Message::SetContrast(contrast) => {
+                self.update_settings(|settings| settings.text_contrast = contrast)
+            }
             Message::TextResult(id, text) => match id.as_str() {
                 "search" => self.query = text,
                 "source" => self.source_input = text,
@@ -348,7 +386,13 @@ impl FolioReader {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let (background, foreground, muted) = theme_colors(self.theme);
+        let (background, raw_foreground, raw_muted) = theme_colors(self.theme);
+        let foreground = contrast_color(
+            raw_foreground,
+            background,
+            self.library.settings.text_contrast,
+        );
+        let muted = contrast_color(raw_muted, background, self.library.settings.text_contrast);
         let content = if self.show_settings {
             self.settings_view(foreground, muted)
         } else {
@@ -484,6 +528,7 @@ impl FolioReader {
             } else {
                 Element::from(text(self.status.clone()).size(13).color(muted))
             },
+            self.continue_reading(foreground, muted),
             scrollable(books).height(Length::Fill),
         ]
         .spacing(12)
@@ -727,6 +772,63 @@ impl FolioReader {
         works
     }
 
+    fn continue_reading(&self, foreground: Color, muted: Color) -> Element<'static, Message> {
+        let Some(entry) = self
+            .library
+            .entries
+            .iter()
+            .filter(|entry| entry.opened > 0)
+            .max_by_key(|entry| entry.opened)
+        else {
+            return space().height(Length::Fixed(0.0)).into();
+        };
+        let cover = entry
+            .cover
+            .as_ref()
+            .and_then(|name| std::fs::read(self.library.covers_dir().join(name)).ok());
+        let details = column![
+            text(format!(
+                "{:.0}% read",
+                entry.progress.clamp(0.0, 1.0) * 100.0
+            ))
+            .size(13)
+            .color(muted),
+            text(entry.display_title().to_string())
+                .size(20)
+                .color(foreground),
+            text(entry.display_authors().to_string())
+                .size(14)
+                .color(muted),
+        ]
+        .spacing(3);
+        let content: Element<'_, Message> = match cover {
+            Some(bytes) => row![
+                image(image::Handle::from_bytes(bytes))
+                    .width(Length::Fixed(60.0))
+                    .height(Length::Fixed(90.0))
+                    .content_fit(iced::ContentFit::Cover),
+                details,
+            ]
+            .spacing(12)
+            .into(),
+            None => details.into(),
+        };
+        container(
+            column![
+                text("Continue reading").size(15).color(muted),
+                row![
+                    button(content)
+                        .on_press(Message::Open(entry.file.clone()))
+                        .width(Length::Fill)
+                        .padding(8),
+                ],
+            ]
+            .spacing(4),
+        )
+        .padding(Padding::from([4, 0]))
+        .into()
+    }
+
     fn settings_view(&self, foreground: Color, muted: Color) -> Element<'static, Message> {
         let settings = &self.library.settings;
         let label = |value: &'static str| {
@@ -802,6 +904,30 @@ impl FolioReader {
                 ]
                 .spacing(8),
                 row![label("Theme"), themes].spacing(8),
+                row![
+                    label("Contrast"),
+                    chip(
+                        "Low",
+                        settings.text_contrast == TextContrast::Low,
+                        Message::SetContrast(TextContrast::Low)
+                    ),
+                    chip(
+                        "Normal",
+                        settings.text_contrast == TextContrast::Normal,
+                        Message::SetContrast(TextContrast::Normal)
+                    ),
+                    chip(
+                        "High",
+                        settings.text_contrast == TextContrast::High,
+                        Message::SetContrast(TextContrast::High)
+                    ),
+                    chip(
+                        "Highest",
+                        settings.text_contrast == TextContrast::Highest,
+                        Message::SetContrast(TextContrast::Highest)
+                    ),
+                ]
+                .spacing(8),
                 row![
                     label("Text"),
                     chip("Justify", settings.justify, Message::ToggleJustify),
@@ -1477,6 +1603,7 @@ mod tests {
         let margin = reader.library.settings.margin;
         let justify = reader.library.settings.justify;
         let _ = reader.update(Message::SetFont(FontChoice::SourceSans));
+        let _ = reader.update(Message::SetContrast(TextContrast::High));
         let _ = reader.update(Message::LineSpacing(2));
         let _ = reader.update(Message::Margin(2));
         let _ = reader.update(Message::ToggleJustify);
@@ -1484,6 +1611,7 @@ mod tests {
         assert!((reader.library.settings.margin - (margin + 8.0)).abs() < 0.001);
         assert_eq!(reader.library.settings.justify, !justify);
         assert_eq!(reader.library.settings.font, FontChoice::SourceSans);
+        assert_eq!(reader.library.settings.text_contrast, TextContrast::High);
         let reloaded = Library::load(&root).unwrap();
         assert!((reloaded.settings.line_spacing - (spacing + 0.2)).abs() < 0.001);
         assert!((reloaded.settings.margin - (margin + 8.0)).abs() < 0.001);
