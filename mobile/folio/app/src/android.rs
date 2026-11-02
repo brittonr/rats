@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{FolioReader, Message};
 use iced::Color;
@@ -10,6 +11,7 @@ use iced_winit::graphics::Viewport;
 use iced_winit::runtime::user_interface::{self, UserInterface};
 use iced_winit::{Clipboard, conversion};
 use jni::objects::{JClass, JObject, JString};
+use jni::sys::jboolean;
 use jni::{JNIEnv, JavaVM};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
@@ -20,9 +22,15 @@ use winit::platform::android::activity::AndroidApp;
 use winit::window::{Window, WindowId};
 
 static IMPORTED: Mutex<Option<String>> = Mutex::new(None);
+static BACK_REQUESTED: AtomicBool = AtomicBool::new(false);
+static CAN_BACK: AtomicBool = AtomicBool::new(false);
 
 fn take_imported() -> Option<String> {
     IMPORTED.lock().ok().and_then(|mut slot| slot.take())
+}
+
+fn update_can_back(app: &FolioReader) {
+    CAN_BACK.store(app.can_go_back(), Ordering::Relaxed);
 }
 
 const SHADER: &str = r#"
@@ -124,6 +132,17 @@ impl Runner {
                 data.window.request_redraw();
             }
         }
+        update_can_back(&self.app);
+    }
+
+    fn poll_back(&mut self) {
+        if BACK_REQUESTED.swap(false, Ordering::Relaxed) {
+            let _ = self.app.update(Message::Back);
+            if let Some(data) = &self.data {
+                data.window.request_redraw();
+            }
+        }
+        update_can_back(&self.app);
     }
 
     fn initialize(&mut self, event_loop: &ActiveEventLoop) {
@@ -321,6 +340,7 @@ impl Runner {
 
     fn draw(&mut self) {
         self.poll_import();
+        self.poll_back();
         let Some(data) = &mut self.data else {
             return;
         };
@@ -641,6 +661,7 @@ impl ApplicationHandler for Runner {
                 }
             }
 
+            update_can_back(&self.app);
             data.window.request_redraw();
             if pick_book {
                 self.pick_book();
@@ -657,6 +678,7 @@ impl ApplicationHandler for Runner {
 
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: StartCause) {
         self.poll_import();
+        self.poll_back();
     }
 }
 
@@ -678,6 +700,15 @@ pub fn android_main(android_app: AndroidApp) {
     event_loop
         .run_app(&mut runner)
         .expect("run Android event loop");
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeBack(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    BACK_REQUESTED.store(true, Ordering::Relaxed);
+    jboolean::from(CAN_BACK.load(Ordering::Relaxed))
 }
 
 #[unsafe(no_mangle)]

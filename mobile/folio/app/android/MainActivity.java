@@ -2,10 +2,12 @@ package ch.robitzs.rats.reader;
 
 import android.app.NativeActivity;
 import android.content.Intent;
+import android.os.Build;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.window.OnBackInvokedDispatcher;
 import android.util.Log;
 
 import java.io.File;
@@ -33,6 +35,23 @@ public final class MainActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                () -> {
+                    if (!nativeBack()) {
+                        finish();
+                    }
+                }
+            );
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!nativeBack()) {
+            super.onBackPressed();
+        }
     }
 
     /** Called from Rust through JNI when the shelf's Import button is pressed. */
@@ -105,4 +124,6 @@ public final class MainActivity extends NativeActivity {
     }
 
     private static native void nativeImported(String path);
+
+    private static native boolean nativeBack();
 }

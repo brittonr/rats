@@ -60,6 +60,7 @@ pub enum Message {
     AddCatalog,
     SyncSource(String),
     SyncDone(sync_source::SyncReport),
+    FilterSource(Option<String>),
 }
 
 #[cfg(target_os = "android")]
@@ -118,6 +119,7 @@ pub struct FolioReader {
     query: String,
     sort: SortOrder,
     unread_only: bool,
+    source_filter: Option<String>,
     source_input: String,
     sync_status: String,
     syncing: bool,
@@ -148,6 +150,7 @@ impl FolioReader {
             query: String::new(),
             sort: SortOrder::default(),
             unread_only: false,
+            source_filter: None,
             source_input: String::new(),
             sync_status: String::new(),
             syncing: false,
@@ -211,6 +214,7 @@ impl FolioReader {
             Message::Search(query) => self.query = query,
             Message::Sort(order) => self.sort = order,
             Message::ToggleUnread => self.unread_only = !self.unread_only,
+            Message::FilterSource(tree) => self.source_filter = tree,
             Message::FollowLink(href) => self.follow_link(&href),
             Message::ToggleBookmark => {
                 let Some(open) = &self.open else {
@@ -360,11 +364,15 @@ impl FolioReader {
                     .size(16),
             );
         }
-        for entry in self.visible_entries() {
+        for (entry, copies) in self.visible_works() {
             let details = column![
-                text(entry.display_title().to_string())
-                    .size(20)
-                    .color(foreground),
+                text(if copies > 1 {
+                    format!("{} · {copies} copies", entry.display_title())
+                } else {
+                    entry.display_title().to_string()
+                })
+                .size(20)
+                .color(foreground),
                 text(entry.display_authors().to_string())
                     .size(14)
                     .color(muted),
@@ -405,6 +413,35 @@ impl FolioReader {
                     .padding(8),
             ]
             .spacing(8),
+            {
+                let mut sources = row![
+                    button(if self.source_filter.is_none() {
+                        "* All"
+                    } else {
+                        "All"
+                    })
+                    .on_press(Message::FilterSource(None))
+                    .padding(5),
+                ]
+                .spacing(6);
+                for source in &self.library.sources {
+                    sources = sources.push(
+                        button(
+                            text(
+                                if self.source_filter.as_deref() == Some(source.tree.as_str()) {
+                                    format!("* {}", source.name)
+                                } else {
+                                    source.name.clone()
+                                },
+                            )
+                            .size(14),
+                        )
+                        .on_press(Message::FilterSource(Some(source.tree.clone())))
+                        .padding(5),
+                    );
+                }
+                sources
+            },
             text_input("Search title or author", &self.query)
                 .on_input(Message::Search)
                 .padding(8),
@@ -622,6 +659,14 @@ impl FolioReader {
             .iter()
             .filter(|entry| self.query.trim().is_empty() || library::matches(entry, &self.query))
             .filter(|entry| !self.unread_only || entry.progress <= 0.0)
+            .filter(|entry| {
+                self.source_filter.as_ref().is_none_or(|tree| {
+                    self.library.sources.iter().any(|source| {
+                        source.tree == *tree
+                            && source.files.values().any(|file| file.local == entry.file)
+                    })
+                })
+            })
             .collect();
         match self.sort {
             SortOrder::Recent => entries.sort_by(|a, b| b.opened.cmp(&a.opened)),
@@ -634,6 +679,37 @@ impl FolioReader {
             }),
         }
         entries
+    }
+
+    fn visible_works(&self) -> Vec<(&folio_engine::library::Entry, usize)> {
+        let mut works: std::collections::HashMap<String, (&folio_engine::library::Entry, usize)> =
+            std::collections::HashMap::new();
+        for entry in self.visible_entries() {
+            let key = library::work_key(entry);
+            match works.get_mut(&key) {
+                Some((chosen, copies)) => {
+                    *copies += 1;
+                    if entry.opened > chosen.opened {
+                        *chosen = entry;
+                    }
+                }
+                None => {
+                    works.insert(key, (entry, 1));
+                }
+            }
+        }
+        let mut works: Vec<_> = works.into_values().collect();
+        match self.sort {
+            SortOrder::Recent => works.sort_by(|a, b| b.0.opened.cmp(&a.0.opened)),
+            SortOrder::Title => works.sort_by_key(|work| work.0.display_title().to_lowercase()),
+            SortOrder::Author => works.sort_by_key(|work| {
+                (
+                    work.0.display_authors().to_lowercase(),
+                    work.0.display_title().to_lowercase(),
+                )
+            }),
+        }
+        works
     }
 
     fn settings_view(&self, foreground: Color, muted: Color) -> Element<'static, Message> {
@@ -983,6 +1059,10 @@ impl FolioReader {
 
     pub fn swipe_enabled(&self) -> bool {
         self.library.settings.swipe
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        self.open.is_some() || self.show_toc || self.show_settings
     }
 
     pub fn open_settings(&mut self) {
@@ -1349,6 +1429,8 @@ mod tests {
         assert_eq!(reader.visible_entries().len(), 2);
         let _ = reader.update(Message::Sort(SortOrder::Title));
         assert_eq!(reader.visible_entries().len(), 2);
+        assert_eq!(reader.visible_works().len(), 1);
+        assert_eq!(reader.visible_works()[0].1, 2);
         let _ = std::fs::remove_dir_all(root);
     }
 
