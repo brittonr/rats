@@ -3,6 +3,7 @@ package ch.robitzs.rats.reader;
 import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.database.Cursor;
 import android.net.Uri;
@@ -64,6 +65,7 @@ public final class MainActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        nativeNightMode(isNightMode());
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT,
@@ -77,10 +79,27 @@ public final class MainActivity extends NativeActivity {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        nativeNightMode(isNightMode());
+    }
+
+    private boolean isNightMode() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    @Override
     public void onBackPressed() {
         if (!nativeBack()) {
             super.onBackPressed();
         }
+    }
+
+    /** Opens an external http(s)/mailto link in the user's browser or mail app. */
+    public void openUrl(String url) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        startActivity(intent);
     }
 
     /** Keeps the screen awake while a book is open, when the reader asks. */
@@ -210,6 +229,8 @@ public final class MainActivity extends NativeActivity {
     private static native boolean nativeBack();
 
     private static native boolean nativeVolume(boolean up);
+
+    private static native void nativeNightMode(boolean dark);
 
     private static native void nativeTextResult(String id, String text);
 

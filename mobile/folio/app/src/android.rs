@@ -27,6 +27,7 @@ static CAN_BACK: AtomicBool = AtomicBool::new(false);
 static CAN_VOLUME: AtomicBool = AtomicBool::new(false);
 static KEEP_AWAKE: AtomicBool = AtomicBool::new(false);
 static VOLUME_REQUEST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+static NIGHT_MODE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
 static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 fn take_imported() -> Option<String> {
@@ -89,6 +90,7 @@ struct Runner {
     content_rect: android_activity::Rect,
     android_app: android_activity::AndroidApp,
     touch_start: Option<(f64, f64)>,
+    night_mode: Option<bool>,
 }
 
 impl Runner {
@@ -104,6 +106,7 @@ impl Runner {
             content_rect,
             android_app,
             touch_start: None,
+            night_mode: None,
         }
     }
 
@@ -169,6 +172,30 @@ impl Runner {
         }
     }
 
+    fn open_url(&self, url: &str) {
+        let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
+            Ok(vm) => vm,
+            Err(_) => return,
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        let Ok(mut env) = vm.attach_current_thread() else {
+            return;
+        };
+        let result = (|| -> jni::errors::Result<()> {
+            let url = env.new_string(url)?;
+            env.call_method(
+                &activity,
+                "openUrl",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&url)],
+            )?;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            log::warn!("cannot open external link: {error}");
+        }
+    }
+
     fn pick_folder(&self) {
         let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
             Ok(vm) => vm,
@@ -223,6 +250,20 @@ impl Runner {
             self.set_keep_awake(keep);
         }
         CAN_VOLUME.store(self.app.volume_keys(), Ordering::Relaxed);
+    }
+
+    fn poll_night_mode(&mut self) {
+        let value = NIGHT_MODE.load(Ordering::Relaxed);
+        if value >= 0 {
+            let dark = value == 1;
+            if self.night_mode != Some(dark) {
+                self.night_mode = Some(dark);
+                let _ = self.app.update(Message::SystemDark(dark));
+                if let Some(data) = &self.data {
+                    data.window.request_redraw();
+                }
+            }
+        }
     }
 
     fn poll_volume(&mut self) {
@@ -484,6 +525,7 @@ impl Runner {
         self.poll_text();
         self.poll_sync();
         self.poll_back();
+        self.poll_night_mode();
         self.poll_volume();
         self.sync_system_flags();
         let Some(data) = &mut self.data else {
@@ -799,6 +841,7 @@ impl ApplicationHandler for Runner {
 
             let mut pick_book = false;
             let mut pick_folder = false;
+            let mut external: Option<String> = None;
             let mut prompt: Option<(&'static str, &'static str, String)> = None;
             for message in messages {
                 match message {
@@ -814,6 +857,11 @@ impl ApplicationHandler for Runner {
                         ))
                     }
                     Message::PromptFolder => pick_folder = true,
+                    Message::FollowLink(href)
+                        if href.contains("://") || href.starts_with("mailto:") =>
+                    {
+                        external = Some(href);
+                    }
                     message => {
                         let _ = self.app.update(message);
                     }
@@ -831,6 +879,9 @@ impl ApplicationHandler for Runner {
             if pick_folder {
                 self.pick_folder();
             }
+            if let Some(url) = external {
+                self.open_url(&url);
+            }
         }
     }
 
@@ -847,6 +898,7 @@ impl ApplicationHandler for Runner {
         self.poll_text();
         self.poll_sync();
         self.poll_back();
+        self.poll_night_mode();
         self.poll_volume();
         self.sync_system_flags();
     }
@@ -871,6 +923,15 @@ pub fn android_main(android_app: AndroidApp) {
     event_loop
         .run_app(&mut runner)
         .expect("run Android event loop");
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeNightMode(
+    _env: JNIEnv,
+    _class: JClass,
+    dark: jboolean,
+) {
+    NIGHT_MODE.store(if dark != 0 { 1 } else { 0 }, Ordering::Relaxed);
 }
 
 #[unsafe(no_mangle)]

@@ -11,7 +11,7 @@ use folio_engine::bookshelf;
 use folio_engine::cfi;
 use folio_engine::doc::{Block, Locator, TextBlock, TextKind, TextPosition};
 use folio_engine::library::{
-    self, FontChoice, Library, Settings, SortOrder, TapZones, TextContrast, Theme,
+    self, DarkModeTheme, FontChoice, Library, Settings, SortOrder, TapZones, TextContrast, Theme,
 };
 use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
@@ -71,6 +71,8 @@ pub enum Message {
     FolderChosen(String, String),
     SetVolumeKeys(bool, bool),
     ToggleKeepAwake,
+    SetDarkMode(DarkModeTheme),
+    SystemDark(bool),
 }
 
 #[cfg(target_os = "android")]
@@ -165,6 +167,7 @@ pub struct FolioReader {
     source_input: String,
     sync_status: String,
     syncing: bool,
+    system_dark: bool,
     status: String,
 }
 
@@ -196,6 +199,7 @@ impl FolioReader {
             source_input: String::new(),
             sync_status: String::new(),
             syncing: false,
+            system_dark: false,
             status,
         }
     }
@@ -278,6 +282,10 @@ impl FolioReader {
             Message::ToggleKeepAwake => {
                 self.update_settings(|settings| settings.keep_awake = !settings.keep_awake);
             }
+            Message::SetDarkMode(choice) => {
+                self.update_settings(|settings| settings.dark_mode_theme = choice);
+            }
+            Message::SystemDark(dark) => self.system_dark = dark,
             Message::FolderChosen(tree, name) => {
                 let source = SyncFolder {
                     kind: SourceKind::Folder,
@@ -416,7 +424,7 @@ impl FolioReader {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let (background, raw_foreground, raw_muted) = theme_colors(self.theme);
+        let (background, raw_foreground, raw_muted) = theme_colors(self.effective_theme());
         let foreground = contrast_color(
             raw_foreground,
             background,
@@ -935,6 +943,25 @@ impl FolioReader {
                 .spacing(8),
                 row![label("Theme"), themes].spacing(8),
                 row![
+                    label("In dark mode"),
+                    chip(
+                        "Keep theme",
+                        settings.dark_mode_theme == DarkModeTheme::Same,
+                        Message::SetDarkMode(DarkModeTheme::Same)
+                    ),
+                    chip(
+                        "Night",
+                        settings.dark_mode_theme == DarkModeTheme::Night,
+                        Message::SetDarkMode(DarkModeTheme::Night)
+                    ),
+                    chip(
+                        "Black",
+                        settings.dark_mode_theme == DarkModeTheme::Black,
+                        Message::SetDarkMode(DarkModeTheme::Black)
+                    ),
+                ]
+                .spacing(8),
+                row![
                     label("Contrast"),
                     chip(
                         "Low",
@@ -1275,6 +1302,18 @@ impl FolioReader {
 
     pub fn swipe_enabled(&self) -> bool {
         self.library.settings.swipe
+    }
+
+    fn effective_theme(&self) -> Theme {
+        if self.system_dark {
+            match self.library.settings.dark_mode_theme {
+                DarkModeTheme::Same => self.theme,
+                DarkModeTheme::Night => Theme::Night,
+                DarkModeTheme::Black => Theme::Black,
+            }
+        } else {
+            self.theme
+        }
     }
 
     pub fn can_go_back(&self) -> bool {
@@ -1681,6 +1720,7 @@ mod tests {
         let _ = reader.update(Message::SetFont(FontChoice::SourceSans));
         let _ = reader.update(Message::SetContrast(TextContrast::High));
         let _ = reader.update(Message::SetVolumeKeys(true, true));
+        let _ = reader.update(Message::SetDarkMode(DarkModeTheme::Black));
         let _ = reader.update(Message::ToggleKeepAwake);
         let _ = reader.update(Message::LineSpacing(2));
         let _ = reader.update(Message::Margin(2));
@@ -1692,6 +1732,10 @@ mod tests {
         assert_eq!(reader.library.settings.text_contrast, TextContrast::High);
         assert!(reader.library.settings.volume_keys);
         assert!(reader.library.settings.volume_keys_reversed);
+        assert_eq!(
+            reader.library.settings.dark_mode_theme,
+            DarkModeTheme::Black
+        );
         let reloaded = Library::load(&root).unwrap();
         assert!((reloaded.settings.line_spacing - (spacing + 0.2)).abs() < 0.001);
         assert!((reloaded.settings.margin - (margin + 8.0)).abs() < 0.001);
