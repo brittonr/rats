@@ -83,10 +83,10 @@ is imported and opened. The inner display and iOS are not verified here.
 - Resume triggers a sequential sync of all sources (at most once a minute);
   scheduled sync while Folio is closed is not implemented. The first-sync
   confirmation guard currently applies to catalog sources only.
-- Pagination packs whole blocks using measured text heights from the active
-  viewport and type size; it still does not split a paragraph between pages or
-  reproduce GPUI's shaped-text line breaking. Auto spreads use a window-width
-  threshold, not a fold posture.
+- Pagination packs whole blocks using a character-count estimate of wrapped
+  line height from the active viewport and type size. It does not split a
+  paragraph between pages, shape text, or reproduce GPUI's line breaking.
+  Auto spreads use a window-width threshold, not a fold posture.
 - External links open in the Android browser/mail app. Hyphenation uses the
   embedded patterns for the book's declared language.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
