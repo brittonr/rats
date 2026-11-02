@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use folio_engine::book::Book;
 use folio_engine::cfi;
 use folio_engine::doc::{Block, Locator, TextBlock, TextKind, TextPosition};
-use folio_engine::library::{Library, Settings, Theme};
+use folio_engine::library::{self, Library, Settings, SortOrder, Theme};
+use folio_engine::xhtml;
 use iced::Font;
 use iced::advanced::text::{Alignment as TextAlignment, LineHeight};
 use iced::font::{Family, Style as FontStyle, Weight};
@@ -42,6 +43,10 @@ pub enum Message {
     ToggleBookStyles,
     ToggleImages,
     ToggleSwipe,
+    Search(String),
+    Sort(SortOrder),
+    ToggleUnread,
+    FollowLink(String),
 }
 
 pub(crate) fn reader_font() -> Font {
@@ -82,6 +87,7 @@ struct OpenBook {
     chapter: usize,
     page: usize,
     blocks: Vec<Block>,
+    history: Vec<Locator>,
 }
 
 pub struct FolioReader {
@@ -91,6 +97,9 @@ pub struct FolioReader {
     show_toc: bool,
     show_settings: bool,
     theme: Theme,
+    query: String,
+    sort: SortOrder,
+    unread_only: bool,
     status: String,
 }
 
@@ -115,6 +124,9 @@ impl FolioReader {
             show_toc: false,
             show_settings: false,
             theme,
+            query: String::new(),
+            sort: SortOrder::default(),
+            unread_only: false,
             status,
         }
     }
@@ -127,6 +139,20 @@ impl FolioReader {
                     self.show_settings = false;
                 } else if self.show_toc {
                     self.show_toc = false;
+                } else if let Some(open) = &mut self.open
+                    && let Some(locator) = open.history.pop()
+                {
+                    let page =
+                        locator.position.block / blocks_per_page(self.library.settings.font_size);
+                    if let Ok(parsed) = open
+                        .book
+                        .chapter(locator.spine, self.library.settings.book_styles)
+                    {
+                        open.chapter = locator.spine;
+                        open.page = page;
+                        open.blocks = parsed.blocks;
+                    }
+                    self.record_position();
                 } else {
                     self.record_position();
                     self.open = None;
@@ -158,6 +184,10 @@ impl FolioReader {
             Message::ToggleSwipe => {
                 self.update_settings(|settings| settings.swipe = !settings.swipe)
             }
+            Message::Search(query) => self.query = query,
+            Message::Sort(order) => self.sort = order,
+            Message::ToggleUnread => self.unread_only = !self.unread_only,
+            Message::FollowLink(href) => self.follow_link(&href),
             Message::Import => {
                 self.status = "Use the Android file picker to import an EPUB.".to_string();
             }
@@ -222,7 +252,7 @@ impl FolioReader {
                     .size(16),
             );
         }
-        for entry in &self.library.entries {
+        for entry in self.visible_entries() {
             let details = column![
                 text(entry.display_title().to_string())
                     .size(20)
@@ -397,6 +427,27 @@ impl FolioReader {
         .into()
     }
 
+    fn visible_entries(&self) -> Vec<&folio_engine::library::Entry> {
+        let mut entries: Vec<_> = self
+            .library
+            .entries
+            .iter()
+            .filter(|entry| self.query.trim().is_empty() || library::matches(entry, &self.query))
+            .filter(|entry| !self.unread_only || entry.progress <= 0.0)
+            .collect();
+        match self.sort {
+            SortOrder::Recent => entries.sort_by(|a, b| b.opened.cmp(&a.opened)),
+            SortOrder::Title => entries.sort_by_key(|entry| entry.display_title().to_lowercase()),
+            SortOrder::Author => entries.sort_by_key(|entry| {
+                (
+                    entry.display_authors().to_lowercase(),
+                    entry.display_title().to_lowercase(),
+                )
+            }),
+        }
+        entries
+    }
+
     fn settings_view(&self, foreground: Color, muted: Color) -> Element<'static, Message> {
         let settings = &self.library.settings;
         let label = |value: &'static str| {
@@ -476,6 +527,37 @@ impl FolioReader {
         .into()
     }
 
+    fn follow_link(&mut self, href: &str) {
+        if href.contains("://") || href.starts_with("mailto:") {
+            return;
+        }
+        let Some(open) = &self.open else { return };
+        let from = open.chapter;
+        let base = xhtml::parent_dir(&open.book.spine[from].path).to_string();
+        let spine = xhtml::resolve_path(&base, href)
+            .and_then(|path| open.book.spine_index(&path))
+            .unwrap_or(from);
+        let fragment = href.split_once('#').map(|(_, fragment)| fragment);
+        let Ok(chapter) = open.book.chapter(spine, self.library.settings.book_styles) else {
+            return;
+        };
+        let block = xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0);
+        let history = Locator {
+            spine: from,
+            position: TextPosition {
+                block: open.page * blocks_per_page(self.library.settings.font_size),
+                offset: 0,
+            },
+        };
+        let page = block / blocks_per_page(self.library.settings.font_size);
+        let open = self.open.as_mut().expect("book is open");
+        open.history.push(history);
+        open.chapter = spine;
+        open.page = page;
+        open.blocks = chapter.blocks;
+        self.record_position();
+    }
+
     fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
         let old_styles = self.library.settings.book_styles;
         let mut settings = self.library.settings.clone();
@@ -521,6 +603,7 @@ impl FolioReader {
                             chapter,
                             page,
                             blocks: parsed.blocks,
+                            history: Vec::new(),
                         });
                     }
                     Err(error) => self.status = format!("cannot read chapter: {error}"),
@@ -696,6 +779,7 @@ fn block_view<'a>(
         Block::Text(TextBlock {
             text: value,
             spans,
+            links,
             kind,
             indent,
             ..
@@ -717,7 +801,7 @@ fn block_view<'a>(
                     .color(foreground)
                     .into()
             } else {
-                let mut runs: Vec<iced::advanced::text::Span<'a, (), Font>> =
+                let mut runs: Vec<iced::advanced::text::Span<'a, String, Font>> =
                     Vec::with_capacity(spans.len());
                 let mut start = 0;
                 for run in spans {
@@ -740,11 +824,17 @@ fn block_view<'a>(
                     } else {
                         foreground
                     };
-                    runs.push(
-                        rich_span(value[start..end].to_string())
-                            .font(font)
-                            .color(color),
-                    );
+                    let href = links
+                        .iter()
+                        .find(|(link_start, link_end, _)| *link_start < end && *link_end > start)
+                        .map(|(_, _, href)| href.clone());
+                    let mut run = rich_span(value[start..end].to_string())
+                        .font(font)
+                        .color(color);
+                    if let Some(href) = href {
+                        run = run.link(href);
+                    }
+                    runs.push(run);
                     start = end;
                 }
                 let alignment = if settings.justify && matches!(kind, TextKind::Body) {
@@ -757,6 +847,7 @@ fn block_view<'a>(
                     .font(reader_font())
                     .line_height(LineHeight::Relative(settings.line_spacing))
                     .align_x(alignment)
+                    .on_link_click(Message::FollowLink)
                     .width(Length::Fill)
                     .color(foreground)
                     .into()
@@ -874,6 +965,38 @@ mod tests {
                 .map(|l| l.spine),
             Some(1)
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn internal_links_jump_and_back_returns() {
+        let root = root("links");
+        let mut reader = FolioReader::new(root.clone());
+        reader.open("sample.epub");
+        let _ = reader.update(Message::FollowLink("chapter2.xhtml".to_string()));
+        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        let _ = reader.update(Message::Back);
+        assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn shelf_search_and_sort_follow_the_library() {
+        let root = root("shelf");
+        let mut reader = FolioReader::new(root.clone());
+        std::fs::copy(
+            reader.library.book_path("sample.epub"),
+            reader.library.book_path("second.epub"),
+        )
+        .unwrap();
+        reader.rescan();
+        assert_eq!(reader.visible_entries().len(), 2);
+        let _ = reader.update(Message::Search("nothing-matches".to_string()));
+        assert!(reader.visible_entries().is_empty());
+        let _ = reader.update(Message::Search("Rats".to_string()));
+        assert_eq!(reader.visible_entries().len(), 2);
+        let _ = reader.update(Message::Sort(SortOrder::Title));
+        assert_eq!(reader.visible_entries().len(), 2);
         let _ = std::fs::remove_dir_all(root);
     }
 

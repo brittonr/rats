@@ -11,6 +11,8 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   Literata regular/bold/italic;
 - a reading-settings panel for type size, line spacing, margins, theme,
   justification, book styles, images, and swipe turns;
+- shelf search, sort, and unread filtering;
+- clickable internal EPUB links with a back history;
 - a table of contents with chapter jumps, and horizontal swipe page turns;
 - four reading themes (Paper, Sepia, Night, Black), persisted in
   `library.json`;
@@ -68,7 +70,6 @@ is imported and opened. The inner display and iOS are not verified here.
 - Import is a file picker, not a Calibre/folder sync UI.
 - Pagination is block-based and adapts between two and four blocks per page with
   type size; it is not pixel-accurate typesetting.
-- Links are styled but not clickable; list markers and hyphenation are not
-  rendered yet.
+- External links are ignored; list markers and hyphenation are not rendered yet.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.
