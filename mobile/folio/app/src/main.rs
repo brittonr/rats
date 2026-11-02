@@ -21,6 +21,10 @@ fn main() -> iced::Result {
         FolioReader::view,
     )
     .title("Folio")
+    .font(include_bytes!("../assets/fonts/Literata-Regular.ttf").as_slice())
+    .font(include_bytes!("../assets/fonts/Literata-Bold.ttf").as_slice())
+    .font(include_bytes!("../assets/fonts/Literata-Italic.ttf").as_slice())
+    .font(include_bytes!("../assets/fonts/Literata-BoldItalic.ttf").as_slice())
     .theme(theme)
     .window_size((900.0, 700.0))
     .run()

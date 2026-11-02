@@ -1,12 +1,11 @@
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 
 use crate::{FolioReader, Message};
 use iced::Color;
-use iced_winit::core::{
-    Event, Font, Pixels, Rectangle, mouse, renderer, time::Instant, touch, window,
-};
+use iced_winit::core::{Event, Pixels, Rectangle, mouse, renderer, time::Instant, touch, window};
 use iced_winit::graphics::Viewport;
 use iced_winit::runtime::user_interface::{self, UserInterface};
 use iced_winit::{Clipboard, conversion};
@@ -126,6 +125,7 @@ impl Runner {
     }
 
     fn initialize(&mut self, event_loop: &ActiveEventLoop) {
+        load_reader_fonts();
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
             ..Default::default()
@@ -262,7 +262,7 @@ impl Runner {
             size.height,
         );
 
-        let renderer = iced::Renderer::new(Font::default(), Pixels::from(16));
+        let renderer = iced::Renderer::new(crate::reader_font(), Pixels::from(16));
         let clipboard = Clipboard::connect(window.clone());
 
         event_loop.set_control_flow(ControlFlow::Wait);
@@ -669,5 +669,20 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeImported(
         if let Ok(mut slot) = IMPORTED.lock() {
             *slot = Some(name.to_string());
         }
+    }
+}
+
+fn load_reader_fonts() {
+    let fonts: [&'static [u8]; 4] = [
+        include_bytes!("../assets/fonts/Literata-Regular.ttf").as_slice(),
+        include_bytes!("../assets/fonts/Literata-Bold.ttf").as_slice(),
+        include_bytes!("../assets/fonts/Literata-Italic.ttf").as_slice(),
+        include_bytes!("../assets/fonts/Literata-BoldItalic.ttf").as_slice(),
+    ];
+    let mut system = iced_winit::graphics::text::font_system()
+        .write()
+        .expect("font system");
+    for font in fonts {
+        system.load_font(Cow::Borrowed(font));
     }
 }

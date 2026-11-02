@@ -7,11 +7,16 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
 - a Storage Access Framework import button that copies a chosen EPUB into the
   app's private `books/` directory;
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
-  page turns, and cover/in-chapter images;
+  page turns, cover/in-chapter images, inline bold/italic/link styling, and
+  Literata regular/bold/italic;
+- persistent type-size controls;
 - four reading themes (Paper, Sepia, Night, Black), persisted in
   `library.json`;
 - reading positions persisted as Folio locators;
 - a host test suite for the shelf, paging, chapter boundaries, and themes.
+
+The bundled Literata fonts are OFL-licensed; see
+`app/assets/fonts/Literata-OFL.txt`.
 
 `engine/` is the pure Folio EPUB engine extracted from
 `~/git/epub-gpui/rust/src` (Apache-2.0; see `engine/LICENSE-APACHE` and
@@ -60,7 +65,7 @@ is imported and opened. The inner display and iOS are not verified here.
 - Import is a file picker, not a Calibre/folder sync UI.
 - Pagination is block-based (five blocks per page), not pixel-accurate
   typesetting.
-- Inline bold/italic spans, links, hyphenation, and shelf cover thumbnails are
-  not rendered yet.
+- Links are styled but not clickable; list markers, hyphenation, and shelf
+  cover thumbnails are not rendered yet.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.

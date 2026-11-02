@@ -10,7 +10,11 @@ use folio_engine::book::Book;
 use folio_engine::cfi;
 use folio_engine::doc::{Block, Locator, TextBlock, TextKind, TextPosition};
 use folio_engine::library::{Library, Theme};
-use iced::widget::{button, column, container, image, row, rule, scrollable, text};
+use iced::Font;
+use iced::font::{Family, Style as FontStyle, Weight};
+use iced::widget::{
+    button, column, container, image, rich_text, row, rule, scrollable, span as rich_span, text,
+};
 use iced::{Color, Element, Length, Padding, Task};
 
 #[cfg(target_os = "android")]
@@ -27,6 +31,14 @@ pub enum Message {
     Previous,
     Theme(Theme),
     Import,
+    FontSize(i8),
+}
+
+pub(crate) fn reader_font() -> Font {
+    Font {
+        family: Family::Name("Literata"),
+        ..Font::DEFAULT
+    }
 }
 
 fn theme_colors(theme: Theme) -> (Color, Color, Color) {
@@ -110,6 +122,11 @@ impl FolioReader {
             Message::Import => {
                 self.status = "Use the Android file picker to import an EPUB.".to_string();
             }
+            Message::FontSize(delta) => {
+                let size = (self.library.settings.font_size + f32::from(delta)).clamp(14.0, 28.0);
+                self.library.settings.font_size = size;
+                let _ = self.library.save();
+            }
         }
         Task::none()
     }
@@ -186,9 +203,10 @@ impl FolioReader {
         let page = open.page.min(pages.saturating_sub(1));
         let start = page * PAGE_BLOCKS;
         let end = (start + PAGE_BLOCKS).min(open.blocks.len());
+        let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         let mut blocks = column![].spacing(10);
         for block in &open.blocks[start..end] {
-            blocks = blocks.push(block_view(block, &open.book, foreground));
+            blocks = blocks.push(block_view(block, &open.book, foreground, body_size));
         }
         let chapter_label = open
             .book
@@ -209,6 +227,9 @@ impl FolioReader {
                     .padding(5),
             );
         }
+        themes = themes
+            .push(button("A-").on_press(Message::FontSize(-1)).padding(5))
+            .push(button("A+").on_press(Message::FontSize(1)).padding(5));
         column![
             row![
                 button("Library").on_press(Message::Back).padding(6),
@@ -375,23 +396,74 @@ fn page_count(blocks: &[Block]) -> usize {
     blocks.len().div_ceil(PAGE_BLOCKS).max(1)
 }
 
-fn block_view<'a>(block: &'a Block, book: &'a Book, foreground: Color) -> Element<'a, Message> {
+fn block_view<'a>(
+    block: &'a Block,
+    book: &'a Book,
+    foreground: Color,
+    body_size: f32,
+) -> Element<'a, Message> {
     match block {
         Block::Text(TextBlock {
             text: value,
+            spans,
             kind,
             indent,
             ..
         }) => {
+            let scale = body_size / BODY_SIZE;
             let size = match kind {
-                TextKind::Heading(1) => 27.0,
-                TextKind::Heading(2) => 23.0,
-                TextKind::Heading(_) => 20.0,
-                TextKind::Preformatted => 15.0,
-                TextKind::Body => BODY_SIZE,
+                TextKind::Heading(1) => 27.0 * scale,
+                TextKind::Heading(2) => 23.0 * scale,
+                TextKind::Heading(_) => 20.0 * scale,
+                TextKind::Preformatted => 15.0 * scale,
+                TextKind::Body => body_size,
             };
             let padding = Padding::from([0, u16::from(*indent) * 12]);
-            container(text(value.clone()).size(size).color(foreground))
+            let content: Element<'a, Message> = if spans.is_empty() {
+                text(value.clone())
+                    .size(size)
+                    .font(reader_font())
+                    .color(foreground)
+                    .into()
+            } else {
+                let mut runs: Vec<iced::advanced::text::Span<'a, (), Font>> =
+                    Vec::with_capacity(spans.len());
+                let mut start = 0;
+                for run in spans {
+                    let end = (start + run.len).min(value.len());
+                    if start >= end {
+                        continue;
+                    }
+                    let mut font = reader_font();
+                    if run.style.bold {
+                        font.weight = Weight::Bold;
+                    }
+                    if run.style.italic {
+                        font.style = FontStyle::Italic;
+                    }
+                    if run.style.mono {
+                        font = Font::MONOSPACE;
+                    }
+                    let color = if run.style.link {
+                        Color::from_rgb(0.20, 0.48, 0.86)
+                    } else {
+                        foreground
+                    };
+                    runs.push(
+                        rich_span(value[start..end].to_string())
+                            .font(font)
+                            .color(color),
+                    );
+                    start = end;
+                }
+                rich_text(runs)
+                    .size(size)
+                    .font(reader_font())
+                    .width(Length::Fill)
+                    .color(foreground)
+                    .into()
+            };
+            container(content)
                 .padding(padding)
                 .width(Length::Fill)
                 .into()
@@ -493,8 +565,12 @@ mod tests {
         let _ = reader.update(Message::Theme(Theme::Paper));
         assert_eq!(reader.theme, Theme::Paper);
         assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
+        let before = reader.library.settings.font_size;
+        let _ = reader.update(Message::FontSize(2));
+        assert_eq!(reader.library.settings.font_size, before + 2.0);
         let reloaded = Library::load(&root).unwrap();
         assert_eq!(reloaded.settings.theme, Theme::Paper);
+        assert_eq!(reloaded.settings.font_size, before + 2.0);
         let _ = std::fs::remove_dir_all(root);
     }
 }
