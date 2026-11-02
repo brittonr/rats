@@ -72,6 +72,7 @@ struct Runner {
     modifiers: ModifiersState,
     content_rect: android_activity::Rect,
     android_app: android_activity::AndroidApp,
+    touch_start: Option<(f64, f64)>,
 }
 
 impl Runner {
@@ -86,6 +87,7 @@ impl Runner {
             modifiers: ModifiersState::default(),
             content_rect,
             android_app,
+            touch_start: None,
         }
     }
 
@@ -550,16 +552,36 @@ impl ApplicationHandler for Runner {
                 touch.location.y - f64::from(self.content_rect.top),
             );
 
-            if matches!(
-                touch.phase,
-                winit::event::TouchPhase::Started | winit::event::TouchPhase::Moved
-            ) {
-                let position = conversion::cursor_position(location, data.viewport.scale_factor());
-                self.cursor = mouse::Cursor::Available(position);
-                if matches!(touch.phase, winit::event::TouchPhase::Started) {
+            match touch.phase {
+                winit::event::TouchPhase::Started => {
+                    self.touch_start = Some((location.x, location.y));
+                    let position =
+                        conversion::cursor_position(location, data.viewport.scale_factor());
+                    self.cursor = mouse::Cursor::Available(position);
                     self.events
                         .push(Event::Mouse(mouse::Event::CursorMoved { position }));
                 }
+                winit::event::TouchPhase::Moved => {
+                    let position =
+                        conversion::cursor_position(location, data.viewport.scale_factor());
+                    self.cursor = mouse::Cursor::Available(position);
+                }
+                winit::event::TouchPhase::Ended => {
+                    if let Some((start_x, start_y)) = self.touch_start.take() {
+                        let dx = location.x - start_x;
+                        let dy = location.y - start_y;
+                        if dx.abs() >= 120.0 && dx.abs() > dy.abs() * 1.5 && self.app.is_reading() {
+                            let message = if dx < 0.0 {
+                                Message::Next
+                            } else {
+                                Message::Previous
+                            };
+                            let _ = self.app.update(message);
+                            data.window.request_redraw();
+                        }
+                    }
+                }
+                _ => {}
             }
         }
 

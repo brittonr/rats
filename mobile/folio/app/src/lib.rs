@@ -20,7 +20,6 @@ use iced::{Color, Element, Length, Padding, Task};
 #[cfg(target_os = "android")]
 mod android;
 
-const PAGE_BLOCKS: usize = 5;
 const BODY_SIZE: f32 = 18.0;
 
 #[derive(Debug, Clone)]
@@ -32,6 +31,8 @@ pub enum Message {
     Theme(Theme),
     Import,
     FontSize(i8),
+    ToggleToc,
+    Jump(usize),
 }
 
 pub(crate) fn reader_font() -> Font {
@@ -78,6 +79,7 @@ pub struct FolioReader {
     root: PathBuf,
     library: Library,
     open: Option<OpenBook>,
+    show_toc: bool,
     theme: Theme,
     status: String,
 }
@@ -100,6 +102,7 @@ impl FolioReader {
             root,
             library,
             open: None,
+            show_toc: false,
             theme,
             status,
         }
@@ -111,6 +114,7 @@ impl FolioReader {
             Message::Back => {
                 self.record_position();
                 self.open = None;
+                self.show_toc = false;
             }
             Message::Next => self.turn(true),
             Message::Previous => self.turn(false),
@@ -123,9 +127,30 @@ impl FolioReader {
                 self.status = "Use the Android file picker to import an EPUB.".to_string();
             }
             Message::FontSize(delta) => {
-                let size = (self.library.settings.font_size + f32::from(delta)).clamp(14.0, 28.0);
+                let old_size = self.library.settings.font_size;
+                let anchor = self
+                    .open
+                    .as_ref()
+                    .map(|open| open.page * blocks_per_page(old_size));
+                let size = (old_size + f32::from(delta)).clamp(14.0, 28.0);
                 self.library.settings.font_size = size;
+                if let (Some(open), Some(block)) = (&mut self.open, anchor) {
+                    let pages = page_count(&open.blocks, size);
+                    open.page = (block / blocks_per_page(size)).min(pages.saturating_sub(1));
+                }
                 let _ = self.library.save();
+            }
+            Message::ToggleToc => self.show_toc = !self.show_toc,
+            Message::Jump(spine) => {
+                let spine = {
+                    let Some(open) = &self.open else {
+                        return Task::none();
+                    };
+                    spine.min(open.book.spine.len().saturating_sub(1))
+                };
+                self.load_chapter(spine, 0);
+                self.show_toc = false;
+                self.record_position();
             }
         }
         Task::none()
@@ -199,11 +224,53 @@ impl FolioReader {
         foreground: Color,
         muted: Color,
     ) -> Element<'a, Message> {
-        let pages = page_count(&open.blocks);
-        let page = open.page.min(pages.saturating_sub(1));
-        let start = page * PAGE_BLOCKS;
-        let end = (start + PAGE_BLOCKS).min(open.blocks.len());
+        if self.show_toc {
+            let mut entries = column![].spacing(6);
+            if open.book.toc.is_empty() {
+                for spine in 0..open.book.spine.len() {
+                    entries = entries.push(
+                        button(text(format!("Chapter {}", spine + 1)).size(16))
+                            .on_press(Message::Jump(spine))
+                            .width(Length::Fill)
+                            .padding(8),
+                    );
+                }
+            } else {
+                for item in &open.book.toc {
+                    let indent = Padding::from([0, (item.depth as u16) * 18]);
+                    entries = entries.push(
+                        container(
+                            button(text(item.label.clone()).size(16))
+                                .on_press(Message::Jump(item.spine))
+                                .width(Length::Fill)
+                                .padding(8),
+                        )
+                        .padding(indent),
+                    );
+                }
+            }
+            return column![
+                row![
+                    button("Library").on_press(Message::Back).padding(6),
+                    text(open.book.title.clone()).size(18).color(foreground),
+                    button("Close contents")
+                        .on_press(Message::ToggleToc)
+                        .padding(6),
+                ]
+                .spacing(10),
+                text("Contents").size(24).color(foreground),
+                scrollable(entries).height(Length::Fill),
+            ]
+            .spacing(10)
+            .into();
+        }
+
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
+        let per_page = blocks_per_page(body_size);
+        let pages = page_count(&open.blocks, body_size);
+        let page = open.page.min(pages.saturating_sub(1));
+        let start = page * per_page;
+        let end = (start + per_page).min(open.blocks.len());
         let mut blocks = column![].spacing(10);
         for block in &open.blocks[start..end] {
             blocks = blocks.push(block_view(block, &open.book, foreground, body_size));
@@ -239,7 +306,11 @@ impl FolioReader {
                     .color(muted),
             ]
             .spacing(10),
-            text(chapter_label).size(13).color(muted),
+            row![
+                button("Contents").on_press(Message::ToggleToc).padding(6),
+                text(chapter_label).size(13).color(muted),
+            ]
+            .spacing(8),
             scrollable(blocks).height(Length::Fill),
             row![
                 button("Previous").on_press(Message::Previous).padding(6),
@@ -268,7 +339,9 @@ impl FolioReader {
                     .unwrap_or(0);
                 let page = entry
                     .locator
-                    .map(|locator| locator.position.block / PAGE_BLOCKS)
+                    .map(|locator| {
+                        locator.position.block / blocks_per_page(self.library.settings.font_size)
+                    })
                     .unwrap_or(0);
                 match book.chapter(chapter, true) {
                     Ok(parsed) => {
@@ -296,7 +369,7 @@ impl FolioReader {
             let Some(open) = &mut self.open else {
                 return;
             };
-            let pages = page_count(&open.blocks);
+            let pages = page_count(&open.blocks, self.library.settings.font_size);
             if forward {
                 if open.page + 1 < pages {
                     open.page += 1;
@@ -327,7 +400,7 @@ impl FolioReader {
         };
         match open.book.chapter(chapter, true) {
             Ok(parsed) => {
-                let pages = page_count(&parsed.blocks);
+                let pages = page_count(&parsed.blocks, self.library.settings.font_size);
                 open.chapter = chapter;
                 open.page = page.min(pages.saturating_sub(1));
                 open.blocks = parsed.blocks;
@@ -340,7 +413,7 @@ impl FolioReader {
         let Some(open) = &self.open else {
             return;
         };
-        let start = open.page * PAGE_BLOCKS;
+        let start = open.page * blocks_per_page(self.library.settings.font_size);
         let locator = Locator {
             spine: open.chapter,
             position: TextPosition {
@@ -357,6 +430,10 @@ impl FolioReader {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn is_reading(&self) -> bool {
+        self.open.is_some() && !self.show_toc
     }
 
     /// Opens a book in the library by file name. Used by the desktop boot hook
@@ -392,8 +469,12 @@ fn seed_and_scan(library: &mut Library) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn page_count(blocks: &[Block]) -> usize {
-    blocks.len().div_ceil(PAGE_BLOCKS).max(1)
+fn blocks_per_page(body_size: f32) -> usize {
+    ((4.0 * BODY_SIZE / body_size).floor() as usize).clamp(2, 4)
+}
+
+fn page_count(blocks: &[Block], body_size: f32) -> usize {
+    blocks.len().div_ceil(blocks_per_page(body_size)).max(1)
 }
 
 fn block_view<'a>(
@@ -518,19 +599,18 @@ mod tests {
         reader.open("sample.epub");
         assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
 
-        let _ = reader.update(Message::Next);
-        assert_eq!(
-            reader.open.as_ref().unwrap().chapter,
-            0,
-            "the first page turns within the chapter"
+        let pages = page_count(
+            &reader.open.as_ref().unwrap().blocks,
+            reader.library.settings.font_size,
         );
-        assert_eq!(reader.open.as_ref().unwrap().page, 1);
-        let _ = reader.update(Message::Next);
-        assert_eq!(
-            reader.open.as_ref().unwrap().chapter,
-            0,
-            "the sample has a third page"
-        );
+        for _ in 1..pages {
+            let _ = reader.update(Message::Next);
+            assert_eq!(
+                reader.open.as_ref().unwrap().chapter,
+                0,
+                "the page turns stay within the chapter"
+            );
+        }
         let _ = reader.update(Message::Next);
         assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
         let saved = reader.library.entry("sample.epub").unwrap().locator;
@@ -553,6 +633,28 @@ mod tests {
                 .locator
                 .map(|locator| locator.spine),
             Some(0)
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn contents_jump_opens_the_requested_chapter() {
+        let root = root("contents");
+        let mut reader = FolioReader::new(root.clone());
+        reader.open("sample.epub");
+        let _ = reader.update(Message::ToggleToc);
+        assert!(reader.show_toc);
+        let _ = reader.update(Message::Jump(1));
+        assert!(!reader.show_toc);
+        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        assert_eq!(
+            reader
+                .library
+                .entry("sample.epub")
+                .unwrap()
+                .locator
+                .map(|l| l.spine),
+            Some(1)
         );
         let _ = std::fs::remove_dir_all(root);
     }
