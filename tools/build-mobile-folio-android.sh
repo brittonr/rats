@@ -189,6 +189,9 @@ build_apk() {
     [[ -x "$adb" ]] || adb="$(command -v adb || true)"
     [[ -n "$adb" ]] || die "adb is not available"
     "$adb" -s "$DEVICE" get-state >/dev/null 2>&1 || die "adb device $DEVICE is not available"
+    if "$adb" -s "$DEVICE" shell pm path "$APP_ID" 2>/dev/null | grep -q '^package:'; then
+      die "refusing to install the debug-signed APK over an existing $APP_ID; back up and uninstall it manually, or use a different device"
+    fi
     "$adb" -s "$DEVICE" install -r -t "$apk"
   fi
 }
@@ -261,6 +264,13 @@ JSON
     -storepass:file "$password_file" -sigalg SHA256withRSA -digestalg SHA-256 \
     -signedjar "$aab" "$unsigned" "$alias" >/dev/null
   "$JAVA_HOME/bin/jarsigner" -verify "$aab" | grep -q '^jar verified' || die "bundle signature does not verify"
+  if [[ -n "${UPLOAD_CERT_SHA256:-}" ]]; then
+    local actual_cert
+    actual_cert="$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$aab" 2>/dev/null \
+      | awk '/SHA256:/ { print $2; exit }')"
+    [[ "$actual_cert" == "$UPLOAD_CERT_SHA256" ]] \
+      || die "bundle signer $actual_cert does not match Folio upload certificate $UPLOAD_CERT_SHA256"
+  fi
   "$JAVA_HOME"/bin/java -jar "$bundletool_jar" validate --bundle="$aab" >/dev/null
   "$JAVA_HOME"/bin/java -jar "$bundletool_jar" dump manifest --bundle="$aab" > "$work/manifest.xml"
   grep -q "package=\"$APP_ID\"" "$work/manifest.xml" || die "bundle package mismatch"

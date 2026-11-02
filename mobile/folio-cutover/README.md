@@ -16,7 +16,7 @@ Folio update until the reading features and data migration below are in place.
 | ABI | `arm64-v8a` |
 | Native library | `libiced_showcase_mobile.so` |
 | Launcher icon | Folio adaptive icon (`res/mipmap/ic_launcher.xml`, `#2F5F9E` background, book foreground) |
-| AAB signer | Folio upload key `~/.config/folio/upload-keystore.p12`, alias `upload` |
+| AAB signer | Folio upload key `~/.config/folio/upload-keystore.p12`, alias `upload`; certificate fingerprint pinned in `version.env` |
 | Debug APK signer | `~/.android/debug.keystore` |
 
 `targetSdkVersion 36` is the Play requirement for updates from 31 Aug 2026.
@@ -38,7 +38,7 @@ Artifacts are written under `target/folio-cutover/`:
 
 - `folio-debug.apk` — debug-signed, installable on a new device. Never use it
   to update a Play installation; Play's app-signing key differs from the upload
-  key.
+  key. `--install` refuses if `ch.robitzs.folio` is already present.
 - `folio-<version>-<code>.aab` — upload-key-signed Play App Bundle, validated
   with `bundletool` and `jarsigner`.
 
@@ -51,6 +51,9 @@ uncompressed with 16 KB page alignment.
 its pinned SHA-256.
 
 ## Play cutover sequence
+
+See [PLAY_CUTOVER.md](PLAY_CUTOVER.md) for the full listing, data-safety,
+rollback, and upgrade checklist.
 
 1. Raise `VERSION_CODE` in `version.env` for every upload.
 2. Build the AAB, run `bundletool validate`, and upload to the existing Folio
