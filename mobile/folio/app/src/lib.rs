@@ -1750,6 +1750,7 @@ fn block_view<'a>(
             links,
             kind,
             indent,
+            marker,
             ..
         }) => {
             let scale = body_size / BODY_SIZE;
@@ -1774,6 +1775,9 @@ fn block_view<'a>(
                 }
                 if indent_text {
                     body = format!("\u{2003}\u{2003}{body}");
+                }
+                if let Some(marker) = marker {
+                    body = format!("{marker} {body}");
                 }
                 text(body)
                     .size(size)
@@ -1815,6 +1819,11 @@ fn block_view<'a>(
                     }
                     if indent_text && runs.is_empty() {
                         part = format!("\u{2003}\u{2003}{part}");
+                    }
+                    if let Some(marker) = marker
+                        && runs.is_empty()
+                    {
+                        part = format!("{marker} {part}");
                     }
                     let mut run = rich_span(part).font(font).color(color);
                     if let Some(href) = href {

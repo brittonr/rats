@@ -74,7 +74,7 @@ pub fn start_background(root: std::path::PathBuf, source: SyncFolder, confirmed:
     std::thread::spawn(move || {
         let report = if source.kind == SourceKind::Folder {
             match ANDROID_APP.get() {
-                Some(app) => sync_folder(&root, source, app.clone()),
+                Some(app) => sync_folder(&root, source, app.clone(), confirmed),
                 None => SyncReport {
                     source: Some(source),
                     entries: Vec::new(),
@@ -147,7 +147,12 @@ fn folder_apply(app: &AndroidApp, tree: &str, plan: &str) -> Result<String, Stri
 }
 
 #[cfg(target_os = "android")]
-fn sync_folder(root: &Path, mut source: SyncFolder, app: AndroidApp) -> SyncReport {
+fn sync_folder(
+    root: &Path,
+    mut source: SyncFolder,
+    app: AndroidApp,
+    confirmed: bool,
+) -> SyncReport {
     let mut library = match Library::load(root) {
         Ok(library) => library,
         Err(error) => {
@@ -185,6 +190,15 @@ fn sync_folder(root: &Path, mut source: SyncFolder, app: AndroidApp) -> SyncRepo
         Err(error) => return report_error(&mut library, source, error.to_string()),
     };
     let plan = sync::plan(&source, &library.entries, &on_disk, &listing, None);
+    if !confirmed && let Some(confirmation) = needs_confirmation(&source, &plan.downloads) {
+        return SyncReport {
+            source: Some(source),
+            entries: library.entries,
+            fetched: 0,
+            error: None,
+            confirmation: Some(confirmation),
+        };
+    }
     let plan_json = match serde_json::to_string(&plan) {
         Ok(json) => json,
         Err(error) => return report_error(&mut library, source, error.to_string()),
