@@ -21,7 +21,7 @@ folio-engine = { path = "../engine" }
 anyhow = "1"
 log = "0.4"
 serde_json = "1"
-hyphenation = { version = "0.8", features = ["embed_en-us"] }
+hyphenation = { version = "0.8", features = ["embed_all"] }
 quick-xml = { version = "0.42", features = ["escape-html"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 

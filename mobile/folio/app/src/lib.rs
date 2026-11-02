@@ -28,7 +28,8 @@ use iced::widget::{
     span as rich_span, stack, text, text_input,
 };
 use iced::{Color, Element, Length, Padding, Pixels, Size, Task};
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 
 #[cfg(target_os = "android")]
 mod android;
@@ -1790,15 +1791,26 @@ fn tap_zone_layer(zones: TapZones) -> Element<'static, Message> {
     .into()
 }
 
-fn english_hyphenator() -> Option<&'static Standard> {
-    static DICTIONARY: OnceLock<Option<Standard>> = OnceLock::new();
-    DICTIONARY
-        .get_or_init(|| Standard::from_embedded(Language::EnglishUS).ok())
-        .as_ref()
+fn hyphenator_for(language: &str) -> Option<&'static Standard> {
+    static DICTIONARIES: OnceLock<Mutex<HashMap<Language, Option<&'static Standard>>>> =
+        OnceLock::new();
+    let language = Language::try_from_code(language).or_else(|| {
+        Language::try_from_code(language.split(['-', '_']).next().unwrap_or(language))
+    })?;
+    let dictionaries = DICTIONARIES.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut dictionaries = dictionaries.lock().ok()?;
+    if let Some(dictionary) = dictionaries.get(&language) {
+        return *dictionary;
+    }
+    let dictionary = Standard::from_embedded(language)
+        .ok()
+        .map(|dictionary| &*Box::leak(Box::new(dictionary)));
+    dictionaries.insert(language, dictionary);
+    dictionary
 }
 
-fn hyphenate_words(input: &str) -> String {
-    let Some(dictionary) = english_hyphenator() else {
+fn hyphenate_words(input: &str, language: &str) -> String {
+    let Some(dictionary) = hyphenator_for(language) else {
         return input.to_string();
     };
     let mut output = String::with_capacity(input.len() + input.len() / 8);
@@ -1861,16 +1873,13 @@ fn block_view<'a>(
                 TextKind::Body => body_size,
             };
             let padding = Padding::from([0, u16::from(*indent) * 12]);
-            let hyphenate = settings.hyphenate
-                && book
-                    .language
-                    .as_deref()
-                    .is_some_and(|language| language.starts_with("en"));
+            let hyphenate = settings.hyphenate;
+            let language = book.language.as_deref().unwrap_or("en");
             let indent_text = settings.indent_paragraphs && matches!(kind, TextKind::Body);
             let content: Element<'a, Message> = if spans.is_empty() {
                 let mut body = value.clone();
                 if hyphenate {
-                    body = hyphenate_words(&body);
+                    body = hyphenate_words(&body, language);
                 }
                 if indent_text {
                     body = format!("\u{2003}\u{2003}{body}");
@@ -1914,7 +1923,7 @@ fn block_view<'a>(
                         .map(|(_, _, href)| href.clone());
                     let mut part = value[start..end].to_string();
                     if hyphenate {
-                        part = hyphenate_words(&part);
+                        part = hyphenate_words(&part, language);
                     }
                     if indent_text && runs.is_empty() {
                         part = format!("\u{2003}\u{2003}{part}");

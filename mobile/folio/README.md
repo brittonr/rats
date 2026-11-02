@@ -87,7 +87,7 @@ is imported and opened. The inner display and iOS are not verified here.
   viewport and type size; it still does not split a paragraph between pages or
   reproduce GPUI's shaped-text line breaking. Auto spreads use a window-width
   threshold, not a fold posture.
-- External links open in the Android browser/mail app. Hyphenation uses
-  embedded English patterns only.
+- External links open in the Android browser/mail app. Hyphenation uses the
+  embedded patterns for the book's declared language.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.
