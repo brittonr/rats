@@ -111,7 +111,7 @@ the `arm64-v8a` native library.
 | Install | `adb install -r -t app-debug.apk` succeeded |
 | Launch | `am start -W` returned `Status: ok`, `LaunchState: COLD`; `TotalTime` was 384 ms and 423 ms across verified runs |
 | Foreground | `mCurrentFocus` contained `ch.robitzs.rats.metshowcase/dev.dioxus.main.MainActivity` |
-| Interaction | Tapping the theme control changed the page from dark to light and back; tapping **Open evidence dialog** rendered the modal with `dialog=true`; a vertical swipe scrolled the gallery |
+| Interaction | Tapping the theme control changed the page from dark to light and back; tapping **Open evidence dialog** rendered the modal with `dialog=true`; the sticky section nav jumped to **Mobile UI Primitives**; a vertical swipe scrolled the gallery |
 | Logcat | No `FATAL EXCEPTION`, Rust panic, or fatal `AndroidRuntime` output |
 | APK | `package: name='ch.robitzs.rats.metshowcase'`, `application-label:'Meteorite'`, `native-code: 'arm64-v8a'` |
 
@@ -124,7 +124,10 @@ The showcase root now uses the `met-showcase-root` class. Below 640 CSS px it
 reduces page padding, adds `env(safe-area-inset-*)` padding, wraps
 `.met-hstack` rows, and allows long diagnostic `output` text to wrap. These
 changes affect the web showcase only at narrow viewport widths and keep the
-desktop layout unchanged.
+desktop layout unchanged. A sticky `met-mobile-nav` row links to the top, Vault,
+Mobile, Buttons, Forms, Data, Layout, and Edge sections; each section divider
+gets a stable `met-section-*` anchor and the links scroll the WebView with
+`scrollIntoView`. The nav is hidden above 640 CSS px.
 
 Known visual limitation: the Android system status/navigation bar icon
 appearance is not synchronized with the in-page light/dark theme. Light theme

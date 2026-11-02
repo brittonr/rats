@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use dioxus::prelude::*;
+use dioxus::document;
 use met_core::Size;
 use met_core::Theme;
 use met_core::ThemeProvider;
@@ -130,10 +131,14 @@ pub fn app() -> Element {
         style {
             "html, body {{ margin: 0; background: var(--met-bg); color: var(--met-fg); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.5; }}
             .met-showcase-root {{ background: var(--met-bg); color: var(--met-fg); min-height: 100vh; padding: var(--met-space-lg); max-width: 960px; margin: 0 auto; overflow-wrap: break-word; }}
+            .met-mobile-nav {{ display: none; }}
             @media (max-width: 640px) {{
                 .met-showcase-root {{ padding: calc(var(--met-space-sm) + env(safe-area-inset-top, 28px)) var(--met-space-sm) calc(var(--met-space-lg) + env(safe-area-inset-bottom, 24px)); }}
                 .met-hstack {{ flex-wrap: wrap; }}
                 output {{ overflow-wrap: anywhere; }}
+                .met-mobile-nav {{ display: flex; gap: 6px; overflow-x: auto; position: sticky; top: calc(env(safe-area-inset-top, 28px)); z-index: 20; padding: 8px 0; background: var(--met-bg); border-bottom: 1px solid var(--met-border); }}
+                .met-mobile-nav a {{ color: var(--met-primary); text-decoration: none; white-space: nowrap; padding: 6px 10px; border: 1px solid var(--met-border); border-radius: 999px; }}
+                [id^='met-section-'] {{ scroll-margin-top: 76px; }}
             }}"
         }
         ThemeProvider { theme: Theme::dark(),
@@ -162,12 +167,24 @@ fn Showcase() -> Element {
 
     rsx! {
         div {
+            id: "met-showcase-top",
             class: "met-showcase-root",
             "data-met-showcase-ready": "true",
             "data-met-showcase-id": "met-showcase",
             "data-met-showcase-theme": if is_dark { "dark" } else { "light" },
 
             h1 { style: "margin-bottom: var(--met-space-lg);", "☄️ meteorite showcase" }
+
+            nav { class: "met-mobile-nav", "aria-label": "Showcase sections",
+                MobileNavLink { target: "met-showcase-top", label: "Top" }
+                MobileNavLink { target: "met-section-vault", label: "Vault" }
+                MobileNavLink { target: "met-section-mobile-ui-primitives", label: "Mobile" }
+                MobileNavLink { target: "met-section-buttons", label: "Buttons" }
+                MobileNavLink { target: "met-section-form-controls", label: "Forms" }
+                MobileNavLink { target: "met-section-data-tables---tree", label: "Data" }
+                MobileNavLink { target: "met-section-layout-primitives", label: "Layout" }
+                MobileNavLink { target: "met-section-edge-states", label: "Edge" }
+            }
 
             // Theme toggle. The marker observes the production theme provider;
             // it neither authorizes nor bypasses the component transition.
@@ -189,7 +206,7 @@ fn Showcase() -> Element {
             }
 
             RuntimeEvidencePanel {}
-            arlan_vault::Demo {}
+            div { id: "met-section-vault", arlan_vault::Demo {} }
             browser_effects::BrowserEffectsPilot {}
 
             SectionDivider { title: "Buttons" }
@@ -567,9 +584,38 @@ fn RuntimeEvidencePanel() -> Element {
 // ── Section divider helper ──────────────────────────────────────────
 
 #[component]
-fn SectionDivider(title: String) -> Element {
+fn MobileNavLink(target: String, label: String) -> Element {
+    let click_target = target.clone();
     rsx! {
-        div { style: "margin-top: var(--met-space-xl);",
+        a {
+            href: "#{target}",
+            onclick: move |event: MouseEvent| {
+                event.prevent_default();
+                let target = click_target.clone();
+                spawn(async move {
+                    let script = format!(
+                        "document.getElementById('{target}')?.scrollIntoView({{behavior: 'smooth', block: 'center'}});"
+                    );
+                    let _ = document::eval(&script).await;
+                });
+            },
+            "{label}"
+        }
+    }
+}
+
+#[component]
+fn SectionDivider(title: String) -> Element {
+    let id = format!(
+        "met-section-{}",
+        title
+            .to_lowercase()
+            .replace(' ', "-")
+            .replace('&', "-")
+            .replace('.', "-")
+    );
+    rsx! {
+        div { id: id, style: "margin-top: var(--met-space-xl);",
             Divider { text: title }
         }
     }
