@@ -1,0 +1,34 @@
+[package]
+name = "folio-reader"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT"
+description = "Rats Iced EPUB reader prototype for the Folio replacement"
+publish = false
+
+[lib]
+name = "folio_reader"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "folio-reader"
+path = "src/main.rs"
+
+[dependencies]
+iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "wayland", "x11"] }
+folio-engine = { path = "../engine" }
+anyhow = "1"
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+iced_winit = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false }
+winit = { git = "https://github.com/iced-rs/winit.git", rev = "05b8ff17a06562f0a10bb46e6eaacbe2a95cb5ed", default-features = false, features = ["rwh_06", "android-native-activity"] }
+android-activity = { version = "0.6", features = ["native-activity"] }
+android_logger = "0.14"
+log = "0.4"
+tiny-skia = "0.11"
+wgpu = "27"
+pollster = "0.4"
+
+[workspace]
