@@ -138,7 +138,7 @@ prepare_reader_dex() {
   rm -rf "$work/classes" "$work/dex"
   mkdir -p "$work/classes" "$work/dex"
   "$JAVAC" -source 8 -target 8 -Xlint:-options -classpath "$AJ" \
-    -d "$work/classes" "$APP_DIR/android/MainActivity.java"
+    -d "$work/classes" "$APP_DIR"/android/*.java
   mapfile -t class_files < <(find "$work/classes" -name '*.class' -print)
   [[ "${#class_files[@]}" -gt 0 ]] || die "javac produced no reader classes"
   "$D8" --release --min-api "$MIN_SDK" --lib "$AJ" --output "$work/dex" "${class_files[@]}"

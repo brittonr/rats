@@ -166,6 +166,37 @@ impl Runner {
         }
     }
 
+    fn pick_folder(&self) {
+        let vm = match unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) } {
+            Ok(vm) => vm,
+            Err(error) => {
+                log::warn!("cannot attach the folder picker JVM: {error}");
+                return;
+            }
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        let mut env = match vm.attach_current_thread() {
+            Ok(env) => env,
+            Err(error) => {
+                log::warn!("cannot attach the folder picker thread: {error}");
+                return;
+            }
+        };
+        if let Err(error) = env.call_method(&activity, "pickFolder", "()V", &[]) {
+            log::warn!("cannot open the folder picker: {error}");
+        }
+    }
+
+    fn poll_folder(&mut self) {
+        if let Some((tree, name)) = crate::sync_source::take_folder_chosen() {
+            let _ = self.app.update(Message::FolderChosen(tree, name));
+            if let Some(data) = &self.data {
+                data.window.request_redraw();
+            }
+        }
+        update_can_back(&self.app);
+    }
+
     fn poll_text(&mut self) {
         if let Some((id, text)) = take_text_result() {
             let _ = self.app.update(Message::TextResult(id, text));
@@ -401,6 +432,7 @@ impl Runner {
 
     fn draw(&mut self) {
         self.poll_import();
+        self.poll_folder();
         self.poll_text();
         self.poll_sync();
         self.poll_back();
@@ -716,6 +748,7 @@ impl ApplicationHandler for Runner {
             self.cache = interface.into_cache();
 
             let mut pick_book = false;
+            let mut pick_folder = false;
             let mut prompt: Option<(&'static str, &'static str, String)> = None;
             for message in messages {
                 match message {
@@ -744,6 +777,9 @@ impl ApplicationHandler for Runner {
             if let Some((id, title, initial)) = prompt {
                 self.prompt_text(id, title, &initial);
             }
+            if pick_folder {
+                self.pick_folder();
+            }
         }
     }
 
@@ -756,6 +792,7 @@ impl ApplicationHandler for Runner {
 
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: StartCause) {
         self.poll_import();
+        self.poll_folder();
         self.poll_text();
         self.poll_sync();
         self.poll_back();
@@ -769,6 +806,7 @@ pub fn android_main(android_app: AndroidApp) {
     );
 
     let app_for_runner = android_app.clone();
+    crate::sync_source::set_android_app(app_for_runner.clone());
     let root = android_app
         .internal_data_path()
         .unwrap_or_else(|| PathBuf::from("/data/local/tmp/folio-reader"));
@@ -789,6 +827,18 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeBack(
 ) -> jboolean {
     BACK_REQUESTED.store(true, Ordering::Relaxed);
     jboolean::from(CAN_BACK.load(Ordering::Relaxed))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeFolderChosen(
+    mut env: JNIEnv,
+    _class: JClass,
+    tree: JString,
+    name: JString,
+) {
+    let tree: String = env.get_string(&tree).map(Into::into).unwrap_or_default();
+    let name: String = env.get_string(&name).map(Into::into).unwrap_or_default();
+    crate::sync_source::queue_folder_chosen(tree, name);
 }
 
 #[unsafe(no_mangle)]

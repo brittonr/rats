@@ -67,6 +67,8 @@ pub enum Message {
     PromptSource,
     TextResult(String, String),
     SetContrast(TextContrast),
+    PromptFolder,
+    FolderChosen(String, String),
 }
 
 #[cfg(target_os = "android")]
@@ -261,6 +263,23 @@ impl FolioReader {
             }
             Message::SetContrast(contrast) => {
                 self.update_settings(|settings| settings.text_contrast = contrast)
+            }
+            Message::PromptFolder => {
+                self.status = "Use the Android folder picker to add a sync folder.".to_string()
+            }
+            Message::FolderChosen(tree, name) => {
+                let source = SyncFolder {
+                    kind: SourceKind::Folder,
+                    tree,
+                    name,
+                    ..SyncFolder::default()
+                };
+                self.library
+                    .sources
+                    .retain(|known| known.tree != source.tree);
+                self.library.sources.push(source.clone());
+                let _ = self.library.save();
+                return self.start_sync(source);
             }
             Message::TextResult(id, text) => match id.as_str() {
                 "search" => self.query = text,
@@ -972,9 +991,15 @@ impl FolioReader {
                 text_input("Bookshelf or calibre address", &self.source_input)
                     .on_input(Message::SourceInput)
                     .padding(8),
-                button("Set address…")
-                    .on_press(Message::PromptSource)
-                    .padding(8),
+                row![
+                    button("Set address…")
+                        .on_press(Message::PromptSource)
+                        .padding(8),
+                    button("Add folder…")
+                        .on_press(Message::PromptFolder)
+                        .padding(8),
+                ]
+                .spacing(8),
                 row![
                     chip(
                         if self.syncing {

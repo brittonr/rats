@@ -78,8 +78,9 @@ rollback, and upgrade checklist.
 
 - the extracted pure engine (`mobile/folio/engine`, Apache-2.0), including the
   Folio `library.json`/`books/`/`covers/` schema;
-- a shelf with generated covers, Storage Access Framework import,
-  Bookshelf/calibre catalog downloads, and Bookshelf/calibre position exchange;
+- a shelf with generated covers, Storage Access Framework import and folder
+  sync, Bookshelf/calibre catalog downloads, and Bookshelf/calibre position
+  exchange;
 - EPUB spine/chapter parsing, images, inline styles, Literata, themes, type
   sizing, contents jumps, paged and swipe turning, and persisted positions.
 
@@ -88,7 +89,7 @@ The reader preview AAB was built and validated under `ch.robitzs.folio` with
 
 ## Blocking gaps before a real replacement
 
-- SAF folder sync, background sync, and scheduled source refresh remain.
+- Background sync and scheduled source refresh remain.
 - Bookmark/link/hyphenation/list-marker/foldable-specific layouts remain.
 - Pagination is block-based and coarse; it is not pixel-accurate Folio
   typesetting.

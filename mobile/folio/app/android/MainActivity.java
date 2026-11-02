@@ -33,6 +33,31 @@ public final class MainActivity extends NativeActivity {
 
     private static final String TAG = "folio-reader";
     private static final int PICK_EPUB = 41;
+    private static final int PICK_FOLDER = 42;
+
+    /** Opens Android's tree picker for a sync folder. */
+    public void pickFolder() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, PICK_FOLDER);
+    }
+
+    /** Lists a persisted tree as the engine's sync::Listing JSON. */
+    public String listFolder(String tree) {
+        return new FolderSync(this).list(Uri.parse(tree));
+    }
+
+    /** Applies the engine's sync::Plan JSON inside a persisted tree. */
+    public String applyFolder(String tree, String plan) {
+        return new FolderSync(this).apply(
+            Uri.parse(tree), plan, new java.io.File(getFilesDir(), "books"), null);
+    }
+
+    public void forgetFolder(String tree) {
+        new FolderSync(this).forget(Uri.parse(tree));
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -90,6 +115,19 @@ public final class MainActivity extends NativeActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_FOLDER && resultCode == RESULT_OK && data != null) {
+            Uri tree = data.getData();
+            if (tree == null) {
+                return;
+            }
+            try {
+                String name = new FolderSync(this).adopt(tree, data.getFlags());
+                nativeFolderChosen(tree.toString(), name);
+            } catch (RuntimeException error) {
+                android.util.Log.e(TAG, "cannot adopt sync folder", error);
+            }
+            return;
+        }
         if (requestCode != PICK_EPUB || resultCode != RESULT_OK || data == null) {
             return;
         }
@@ -147,4 +185,6 @@ public final class MainActivity extends NativeActivity {
     private static native boolean nativeBack();
 
     private static native void nativeTextResult(String id, String text);
+
+    private static native void nativeFolderChosen(String tree, String name);
 }

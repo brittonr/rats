@@ -4,10 +4,17 @@
 //! file operations for Bookshelf and calibre OPDS catalogs. Folder/SAF sync is
 //! not implemented here.
 
+#[cfg(target_os = "android")]
+use jni::objects::{JObject, JString, JValue};
+#[cfg(target_os = "android")]
+use jni::{JNIEnv, JavaVM};
 use std::collections::HashMap;
 use std::path::Path;
 #[cfg(target_os = "android")]
-use std::sync::Mutex;
+#[cfg(target_os = "android")]
+use std::sync::{Mutex, OnceLock};
+#[cfg(target_os = "android")]
+use winit::platform::android::activity::AndroidApp;
 
 use folio_engine::book::Book;
 use folio_engine::bookshelf::{self, Decision};
@@ -23,6 +30,16 @@ use quick_xml::{Reader, XmlVersion};
 
 #[cfg(target_os = "android")]
 static PENDING: Mutex<Option<SyncReport>> = Mutex::new(None);
+#[cfg(target_os = "android")]
+static ANDROID_APP: OnceLock<AndroidApp> = OnceLock::new();
+#[cfg(target_os = "android")]
+static FOLDER_CHOSEN: Mutex<Option<(String, String)>> = Mutex::new(None);
+#[cfg(target_os = "android")]
+pub fn queue_folder_chosen(tree: String, name: String) {
+    if let Ok(mut slot) = FOLDER_CHOSEN.lock() {
+        *slot = Some((tree, name));
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct SyncReport {
@@ -35,15 +52,223 @@ pub struct SyncReport {
 /// Starts a sync on a worker thread for the custom Android runner, which does
 /// not run Iced's task executor. The report is collected on the next frame.
 #[cfg(target_os = "android")]
+pub fn set_android_app(app: AndroidApp) {
+    let _ = ANDROID_APP.set(app);
+}
+
+#[cfg(target_os = "android")]
+pub fn take_folder_chosen() -> Option<(String, String)> {
+    FOLDER_CHOSEN.lock().ok().and_then(|mut slot| slot.take())
+}
+
+#[cfg(target_os = "android")]
 pub fn start_background(root: std::path::PathBuf, source: SyncFolder) {
     log::debug!("sync: background start");
     std::thread::spawn(move || {
-        let report = sync_catalog(&root, source);
+        let report = if source.kind == SourceKind::Folder {
+            match ANDROID_APP.get() {
+                Some(app) => sync_folder(&root, source, app.clone()),
+                None => SyncReport {
+                    source: Some(source),
+                    entries: Vec::new(),
+                    fetched: 0,
+                    error: Some("Android folder bridge is unavailable".into()),
+                },
+            }
+        } else {
+            sync_catalog(&root, source)
+        };
         log::debug!("sync: background done error={:?}", report.error);
         if let Ok(mut slot) = PENDING.lock() {
             *slot = Some(report);
         }
     });
+}
+
+#[cfg(target_os = "android")]
+fn folder_list(app: &AndroidApp, tree: &str) -> Result<String, String> {
+    let vm =
+        unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }.map_err(|error| error.to_string())?;
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|error| error.to_string())?;
+    let tree = env.new_string(tree).map_err(|error| error.to_string())?;
+    env.call_method(
+        &activity,
+        "listFolder",
+        "(Ljava/lang/String;)Ljava/lang/String;",
+        &[JValue::Object(&tree)],
+    )
+    .map_err(|error| error.to_string())?
+    .l()
+    .map_err(|error| error.to_string())
+    .and_then(|object| {
+        let string = JString::from(object);
+        env.get_string(&string)
+            .map(Into::into)
+            .map_err(|error| error.to_string())
+    })
+}
+
+#[cfg(target_os = "android")]
+fn folder_apply(app: &AndroidApp, tree: &str, plan: &str) -> Result<String, String> {
+    let vm =
+        unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }.map_err(|error| error.to_string())?;
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|error| error.to_string())?;
+    let tree = env.new_string(tree).map_err(|error| error.to_string())?;
+    let plan = env.new_string(plan).map_err(|error| error.to_string())?;
+    env.call_method(
+        &activity,
+        "applyFolder",
+        "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        &[JValue::Object(&tree), JValue::Object(&plan)],
+    )
+    .map_err(|error| error.to_string())?
+    .l()
+    .map_err(|error| error.to_string())
+    .and_then(|object| {
+        let string = JString::from(object);
+        env.get_string(&string)
+            .map(Into::into)
+            .map_err(|error| error.to_string())
+    })
+}
+
+#[cfg(target_os = "android")]
+fn sync_folder(root: &Path, mut source: SyncFolder, app: AndroidApp) -> SyncReport {
+    let mut library = match Library::load(root) {
+        Ok(library) => library,
+        Err(error) => {
+            return SyncReport {
+                source: None,
+                entries: Vec::new(),
+                fetched: 0,
+                error: Some(format!("library unavailable: {error}")),
+            };
+        }
+    };
+    if let Some(existing) = library
+        .sources
+        .iter()
+        .find(|known| known.tree == source.tree)
+    {
+        source = existing.clone();
+    }
+    let listing_json = match folder_list(&app, &source.tree) {
+        Ok(json) => json,
+        Err(error) => return report_error(&mut library, source, error),
+    };
+    let listing: Listing = match serde_json::from_str(&listing_json) {
+        Ok(listing) => listing,
+        Err(error) => {
+            return report_error(&mut library, source, format!("folder listing: {error}"));
+        }
+    };
+    if let Some(error) = listing.error.clone() {
+        return report_error(&mut library, source, error);
+    }
+    let on_disk: HashMap<String, u64> = match library.book_files() {
+        Ok(files) => files.into_iter().collect(),
+        Err(error) => return report_error(&mut library, source, error.to_string()),
+    };
+    let plan = sync::plan(&source, &library.entries, &on_disk, &listing, None);
+    let plan_json = match serde_json::to_string(&plan) {
+        Ok(json) => json,
+        Err(error) => return report_error(&mut library, source, error.to_string()),
+    };
+    let applied_json = match folder_apply(&app, &source.tree, &plan_json) {
+        Ok(json) => json,
+        Err(error) => return report_error(&mut library, source, error),
+    };
+    let applied: sync::Applied = match serde_json::from_str(&applied_json) {
+        Ok(applied) => applied,
+        Err(error) => return report_error(&mut library, source, format!("folder apply: {error}")),
+    };
+    if let Some(error) = applied.error.clone() {
+        return report_error(&mut library, source, error);
+    }
+    let remote: HashMap<&str, &RemoteBook> = listing
+        .books
+        .iter()
+        .map(|book| (book.path.as_str(), book))
+        .collect();
+    for (path, record) in plan.adopted {
+        source.files.insert(path, record);
+    }
+    let mut fetched = 0;
+    let mut failed = 0;
+    for download in &plan.downloads {
+        let outcome = applied
+            .downloads
+            .iter()
+            .find(|outcome| outcome.local == download.local);
+        let record = remote.get(download.path.as_str()).copied();
+        if outcome.is_some_and(|outcome| outcome.ok) {
+            fetched += 1;
+            source.files.insert(
+                download.path.clone(),
+                SyncedFile {
+                    local: download.local.clone(),
+                    size: record.map_or(download.size, |book| book.size),
+                    modified: record.map_or(download.modified, |book| book.modified),
+                    ..SyncedFile::default()
+                },
+            );
+        } else {
+            failed += 1;
+            source.files.insert(
+                download.path.clone(),
+                SyncedFile {
+                    local: download.local.clone(),
+                    unreadable: true,
+                    reason: outcome
+                        .and_then(|outcome| outcome.error.clone())
+                        .unwrap_or_else(|| "folder copy failed".into()),
+                    ..SyncedFile::default()
+                },
+            );
+        }
+    }
+    source.last_sync = folio_engine::library::now();
+    source.last_outcome = if failed == 0 {
+        format!("Fetched {fetched} book(s)")
+    } else {
+        format!("Fetched {fetched}; {failed} failed")
+    };
+    library.sources.retain(|known| known.tree != source.tree);
+    library.sources.push(source.clone());
+    if let Err(error) = library.save() {
+        return report_error(&mut library, source, error.to_string());
+    }
+    let mut refreshed = match Library::load(root) {
+        Ok(library) => library,
+        Err(error) => return report_error(&mut library, source, error.to_string()),
+    };
+    if let Err(error) = refreshed.scan() {
+        return report_error(&mut refreshed, source, error.to_string());
+    }
+    let pending = match refreshed.scan() {
+        Ok(pending) => pending,
+        Err(error) => return report_error(&mut refreshed, source, error.to_string()),
+    };
+    for (file, size) in pending {
+        if let Ok((entry, _)) = Library::describe(&refreshed.books_dir(), &file, size) {
+            refreshed.insert(entry);
+        }
+    }
+    if let Err(error) = refreshed.save() {
+        return report_error(&mut refreshed, source, error.to_string());
+    }
+    SyncReport {
+        source: Some(source),
+        entries: refreshed.entries,
+        fetched,
+        error: None,
+    }
 }
 
 #[cfg(target_os = "android")]

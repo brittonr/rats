@@ -83,7 +83,7 @@ cp "$SO" "$WORK/apk-lib/lib/$ABI/"
 rm -rf "$WORK/classes" "$WORK/dex" "$WORK/unsigned.apk" "$WORK/aligned.apk" "$WORK/folio-reader.apk"
 mkdir -p "$WORK/classes" "$WORK/dex"
 "$JAVAC" -source 8 -target 8 -Xlint:-options -classpath "$AJ" \
-  -d "$WORK/classes" "$APP/android/MainActivity.java"
+  -d "$WORK/classes" "$APP"/android/*.java
 mapfile -t class_files < <(find "$WORK/classes" -name '*.class' -print)
 [[ "${#class_files[@]}" -gt 0 ]] || die "javac produced no classes"
 "$D8" --release --min-api 24 --lib "$AJ" --output "$WORK/dex" "${class_files[@]}"
