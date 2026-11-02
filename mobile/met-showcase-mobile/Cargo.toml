@@ -1,0 +1,19 @@
+[package]
+name = "met-showcase-mobile"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Android and iOS shell for the Meteorite showcase"
+publish = false
+
+# Standalone application workspace: dioxus-desktop's mobile renderer must not
+# enter the root workspace's host test and lint graphs.
+[workspace]
+
+[[bin]]
+name = "meteorite"
+path = "src/main.rs"
+
+[dependencies]
+dioxus = { version = "=0.7.10", features = ["mobile"] }
+met-showcase = { path = "../../meteorite/crates/met-showcase", default-features = false }

@@ -1,0 +1,17 @@
+[application]
+name = "met-showcase-mobile"
+
+[bundle]
+identifier = "ch.robitzs.rats.metshowcase"
+publisher = "rats"
+
+[android]
+min_sdk = 24
+target_sdk = 35
+compile_sdk = 35
+
+[ios]
+identifier = "ch.robitzs.rats.metshowcase"
+
+[web.app]
+title = "meteorite showcase"

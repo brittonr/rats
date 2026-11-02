@@ -13,7 +13,14 @@ The root `Cargo.toml` is the unified Cargo workspace entrypoint. The old per-pro
 
 The maintained first application path is the `rat-starter` Linux terminal application. It uses public Ratcore/Subwayrat contracts and keeps Crossterm lifecycle and physical input in the application shell.
 
-Browser entrypoints are separate. See the [browser showcase portal](docs/browser-showcase-portal.md) for Meteorite and Ratzilla commands and evidence. The native Iced renderer is maintained, with native evidence for Linux x86_64 on the X11 and Wayland window paths only. This quickstart does not claim Windows or macOS support.
+Browser entrypoints are separate. See the [browser showcase portal](docs/browser-showcase-portal.md) for Meteorite and Ratzilla commands and evidence. The native Iced renderer is maintained, with native evidence for Linux x86_64 on the X11 and Wayland window paths and an Android arm64 showcase shell. This quickstart does not claim Windows or macOS support.
+
+The mobile application paths are `met-showcase-mobile`, a Dioxus mobile shell
+around the production Meteorite showcase, and `iced-showcase-mobile`, a native
+winit/tiny-skia shell around the production Iced showcase. Both Android arm64
+apps are built and verified on a physical Pixel 9 Pro Fold; the Meteorite iOS
+source/configuration is in the same crate but requires macOS and Xcode and is
+not verified by a checked receipt. See [mobile applications](docs/mobile-applications.md).
 
 ## Quickstart
 
@@ -41,7 +48,8 @@ Inside an existing Rust development shell, the direct run command is `cargo run 
 | Subwayrat | Ratatui components and Linux terminal shells | Preview libraries; starter maintained on Linux |
 | Meteorite | Dioxus components and browser applications | Preview; browser evidence is entrypoint-specific |
 | Ratzilla | Browser delivery of Ratatui buffers | Preview backend adapter |
-| Iced | Native renderer | Maintained shell and preview library; native evidence is Linux x86_64 only; non-publishable |
+| Iced | Native renderer | Maintained shell and preview library; native evidence is Linux x86_64 and Android arm64 on one device; pinned 0.15-dev fork; non-publishable |
+| Mobile | Meteorite (Dioxus) and Iced (native) application shells | Android arm64 verified on one physical device; iOS source path requires macOS; debug only |
 
 The checked [package intent inventory](docs/package-inventory.tsv) records every workspace member, role, maturity, publication intent, target scope, and documentation entrypoint.
 
@@ -54,6 +62,8 @@ The root workspace is the normal validation entrypoint. When host `cargo` is una
 ./tools/check-workspace.sh ratcore
 ./tools/check-workspace.sh ratcore-format
 ./tools/check-workspace.sh met-showcase
+./tools/check-workspace.sh mobile-android  # host dx + Android SDK/NDK + JDK
+./tools/check-workspace.sh mobile-iced-android  # host cargo + Android SDK/NDK + JDK
 ./tools/check-workspace.sh rat-showcase
 ./tools/check-workspace.sh starter
 ./tools/check-workspace.sh consumer-test-kit

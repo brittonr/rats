@@ -6,10 +6,22 @@ license.workspace = true
 description = "Demo app showcasing meteorite components"
 publish = false
 
+[lib]
+name = "met_showcase"
+path = "src/lib.rs"
+
+[[bin]]
+name = "met-showcase"
+path = "src/main.rs"
+
+[features]
+default = ["web"]
+web = ["dioxus/web", "dioxus-primitives/web"]
+
 [dependencies]
 blake3 = { workspace = true }
-dioxus = { workspace = true, features = ["web"] }
-dioxus-primitives = { workspace = true, features = ["web"] }
+dioxus = { workspace = true }
+dioxus-primitives = { workspace = true }
 met-core = { workspace = true }
 met-widgets = { workspace = true }
 met-layout = { workspace = true }
