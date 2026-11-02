@@ -1,0 +1,30 @@
+[package]
+name = "folio-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+description = "Pure EPUB, library, position, catalog, and sync engine extracted from Folio"
+publish = false
+
+[dependencies]
+anyhow = "1"
+log = "0.4"
+quick-xml = { version = "0.42", features = ["escape-html"] }
+rbook = { version = "0.7.12", default-features = false, features = ["threadsafe"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+simplecss = "0.2.2"
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[lints.rust]
+unsafe_code = "deny"
+unused_qualifications = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[workspace]
