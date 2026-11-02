@@ -8,7 +8,8 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   app's private `books/` directory;
 - Bookshelf/calibre catalog sources and SAF folder sources in the settings
   panel; catalog EPUBs and Bookshelf/calibre positions are synced, while a
-  folder uses Folio's `folio-positions.json` exchange;
+  folder uses Folio's `folio-positions.json` exchange; a first catalog sync
+  over 20 books or 64 MB asks for confirmation;
 - native Android search and server-address dialogs, with catalog work running
   on a worker thread;
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
@@ -79,7 +80,8 @@ is imported and opened. The inner display and iOS are not verified here.
 
 ## Limits
 
-- Background sync and scheduled source refresh are not implemented.
+- Background sync and scheduled source refresh are not implemented. The
+  first-sync confirmation guard currently applies to catalog sources only.
 - Pagination is block-based and adapts between two and four blocks per page with
   type size; Auto spreads use a window-width threshold, not a fold posture, and
   the layout is not GPUI's pixel-accurate shaped-text pagination.

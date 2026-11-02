@@ -81,6 +81,8 @@ pub enum Message {
     PromptAuthor,
     ToggleStatusLine,
     StatusLine(String),
+    ConfirmSync,
+    CancelSync,
 }
 
 #[cfg(target_os = "android")]
@@ -178,6 +180,7 @@ pub struct FolioReader {
     system_dark: bool,
     viewport_width: f32,
     system_status: String,
+    pending_confirmation: Option<(SyncFolder, sync_source::Confirmation)>,
     status: String,
 }
 
@@ -212,6 +215,7 @@ impl FolioReader {
             system_dark: false,
             viewport_width: 0.0,
             system_status: String::new(),
+            pending_confirmation: None,
             status,
         }
     }
@@ -329,6 +333,15 @@ impl FolioReader {
                 self.update_settings(|settings| settings.status_line = !settings.status_line);
             }
             Message::StatusLine(value) => self.system_status = value,
+            Message::ConfirmSync => {
+                if let Some((source, _)) = self.pending_confirmation.take() {
+                    return self.start_sync_with(source, true);
+                }
+            }
+            Message::CancelSync => {
+                self.pending_confirmation = None;
+                self.sync_status = "Download cancelled".to_string();
+            }
             Message::FolderChosen(tree, name) => {
                 let source = SyncFolder {
                     kind: SourceKind::Folder,
@@ -420,6 +433,14 @@ impl FolioReader {
                 }
             }
             Message::SyncDone(report) => {
+                if let Some(confirmation) = report.confirmation {
+                    if let Some(source) = report.source {
+                        self.pending_confirmation = Some((source, confirmation));
+                        self.syncing = false;
+                        self.sync_status = "First sync needs confirmation".to_string();
+                    }
+                    return Task::none();
+                }
                 if let Some(source) = report.source {
                     self.library
                         .sources
@@ -1196,6 +1217,22 @@ impl FolioReader {
                     text(self.sync_status.clone()).size(14).color(muted),
                 ]
                 .spacing(8),
+                if let Some((_, confirmation)) = &self.pending_confirmation {
+                    row![
+                        text(format!(
+                            "First sync: download {} book(s), {:.1} MB?",
+                            confirmation.books,
+                            confirmation.bytes as f64 / (1024.0 * 1024.0)
+                        ))
+                        .size(14)
+                        .color(foreground),
+                        chip("Download", false, Message::ConfirmSync),
+                        chip("Not now", false, Message::CancelSync),
+                    ]
+                    .spacing(8)
+                } else {
+                    row![].spacing(0)
+                },
                 {
                     let mut sources = column![].spacing(4);
                     for source in &self.library.sources {
@@ -1275,18 +1312,22 @@ impl FolioReader {
     }
 
     fn start_sync(&mut self, source: SyncFolder) -> Task<Message> {
+        self.start_sync_with(source, false)
+    }
+
+    fn start_sync_with(&mut self, source: SyncFolder, confirmed: bool) -> Task<Message> {
         self.syncing = true;
         self.sync_status = format!("Syncing {}…", source.name);
         let root = self.root.clone();
         #[cfg(target_os = "android")]
         {
-            sync_source::start_background(root, source);
+            sync_source::start_background(root, source, confirmed);
             Task::none()
         }
         #[cfg(not(target_os = "android"))]
         {
             Task::perform(
-                async move { sync_source::sync_catalog(&root, source) },
+                async move { sync_source::sync_catalog(&root, source, confirmed) },
                 Message::SyncDone,
             )
         }

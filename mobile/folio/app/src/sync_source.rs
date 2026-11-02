@@ -47,6 +47,13 @@ pub struct SyncReport {
     pub entries: Vec<Entry>,
     pub fetched: usize,
     pub error: Option<String>,
+    pub confirmation: Option<Confirmation>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Confirmation {
+    pub books: usize,
+    pub bytes: u64,
 }
 
 /// Starts a sync on a worker thread for the custom Android runner, which does
@@ -62,7 +69,7 @@ pub fn take_folder_chosen() -> Option<(String, String)> {
 }
 
 #[cfg(target_os = "android")]
-pub fn start_background(root: std::path::PathBuf, source: SyncFolder) {
+pub fn start_background(root: std::path::PathBuf, source: SyncFolder, confirmed: bool) {
     log::debug!("sync: background start");
     std::thread::spawn(move || {
         let report = if source.kind == SourceKind::Folder {
@@ -73,10 +80,11 @@ pub fn start_background(root: std::path::PathBuf, source: SyncFolder) {
                     entries: Vec::new(),
                     fetched: 0,
                     error: Some("Android folder bridge is unavailable".into()),
+                    confirmation: None,
                 },
             }
         } else {
-            sync_catalog(&root, source)
+            sync_catalog(&root, source, confirmed)
         };
         log::debug!("sync: background done error={:?}", report.error);
         if let Ok(mut slot) = PENDING.lock() {
@@ -148,6 +156,7 @@ fn sync_folder(root: &Path, mut source: SyncFolder, app: AndroidApp) -> SyncRepo
                 entries: Vec::new(),
                 fetched: 0,
                 error: Some(format!("library unavailable: {error}")),
+                confirmation: None,
             };
         }
     };
@@ -268,6 +277,7 @@ fn sync_folder(root: &Path, mut source: SyncFolder, app: AndroidApp) -> SyncRepo
         entries: refreshed.entries,
         fetched,
         error: None,
+        confirmation: None,
     }
 }
 
@@ -277,7 +287,7 @@ pub fn take_report() -> Option<SyncReport> {
 }
 
 /// Synchronizes one Bookshelf or calibre catalog into the library.
-pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
+pub fn sync_catalog(root: &Path, mut source: SyncFolder, confirmed: bool) -> SyncReport {
     log::debug!("sync: catalog start {}", source.tree);
     let mut library = match Library::load(root) {
         Ok(library) => library,
@@ -287,6 +297,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
                 entries: Vec::new(),
                 fetched: 0,
                 error: Some(format!("library unavailable: {error}")),
+                confirmation: None,
             };
         }
     };
@@ -309,6 +320,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
                     entries: library.entries.clone(),
                     fetched: 0,
                     error: Some(error),
+                    confirmation: None,
                 };
             }
         }
@@ -363,6 +375,15 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
         Err(error) => return report_error(&mut library, source, error.to_string()),
     };
     let plan = sync::plan(&source, &library.entries, &on_disk, &listing, None);
+    if !confirmed && let Some(confirmation) = needs_confirmation(&source, &plan.downloads) {
+        return SyncReport {
+            source: Some(source),
+            entries: library.entries,
+            fetched: 0,
+            error: None,
+            confirmation: Some(confirmation),
+        };
+    }
     let adopted_count = plan.adopted.len();
     for (path, record) in plan.adopted {
         source.files.insert(path, record);
@@ -434,7 +455,17 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder) -> SyncReport {
         entries: refreshed.entries,
         fetched,
         error: None,
+        confirmation: None,
     }
+}
+
+fn needs_confirmation(source: &SyncFolder, downloads: &[Download]) -> Option<Confirmation> {
+    if source.last_sync != 0 {
+        return None;
+    }
+    let books = downloads.len();
+    let bytes: u64 = downloads.iter().map(|download| download.size).sum();
+    (books >= 20 || bytes >= 64 * 1024 * 1024).then_some(Confirmation { books, bytes })
 }
 
 fn detect(source: &mut SyncFolder) -> Result<(), String> {
@@ -707,6 +738,7 @@ fn report_error(library: &mut Library, mut source: SyncFolder, error: String) ->
         entries: library.entries.clone(),
         fetched: 0,
         error: Some(error),
+        confirmation: None,
     }
 }
 
@@ -837,6 +869,25 @@ mod tests {
     }
 
     #[test]
+    fn large_first_syncs_need_confirmation() {
+        let download = Download {
+            document: "http://example/book.epub".into(),
+            local: "book.epub".into(),
+            path: "book.epub".into(),
+            size: 4 * 1024 * 1024,
+            modified: 0,
+            replaces: false,
+        };
+        let downloads = vec![download; 20];
+        let mut source = SyncFolder::default();
+        assert!(needs_confirmation(&source, &downloads).is_some());
+        source.last_sync = 1;
+        assert!(needs_confirmation(&source, &downloads).is_none());
+        let small = downloads[..2].to_vec();
+        assert!(needs_confirmation(&SyncFolder::default(), &small).is_none());
+    }
+
+    #[test]
     fn downloads_a_bookshelf_catalog_into_the_library() {
         let root = temp_root("bookshelf");
         let base = serve(include_bytes!("../assets/sample.epub").to_vec(), None);
@@ -845,7 +896,7 @@ mod tests {
             name: "test shelf".into(),
             ..SyncFolder::default()
         };
-        let report = sync_catalog(&root, source);
+        let report = sync_catalog(&root, source, false);
         assert_eq!(report.error, None);
         assert_eq!(report.fetched, 1);
         let library = Library::load(&root).expect("library");
@@ -964,7 +1015,7 @@ mod tests {
             name: "positions shelf".into(),
             ..SyncFolder::default()
         };
-        let report = sync_catalog(&root, source);
+        let report = sync_catalog(&root, source, false);
         assert_eq!(report.error, None);
         let library = Library::load(&root).unwrap();
         let entry = &library.entries[0];
