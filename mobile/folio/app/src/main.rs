@@ -15,6 +15,9 @@ fn main() -> iced::Result {
             {
                 reader.open(file);
             }
+            if std::env::var_os("FOLIO_SETTINGS").is_some() {
+                reader.open_settings();
+            }
             (reader, Task::none())
         },
         FolioReader::update,

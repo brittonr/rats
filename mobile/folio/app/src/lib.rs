@@ -9,11 +9,13 @@ use std::path::{Path, PathBuf};
 use folio_engine::book::Book;
 use folio_engine::cfi;
 use folio_engine::doc::{Block, Locator, TextBlock, TextKind, TextPosition};
-use folio_engine::library::{Library, Theme};
+use folio_engine::library::{Library, Settings, Theme};
 use iced::Font;
+use iced::advanced::text::{Alignment as TextAlignment, LineHeight};
 use iced::font::{Family, Style as FontStyle, Weight};
 use iced::widget::{
-    button, column, container, image, rich_text, row, rule, scrollable, span as rich_span, text,
+    button, column, container, image, rich_text, row, rule, scrollable, space, span as rich_span,
+    text,
 };
 use iced::{Color, Element, Length, Padding, Task};
 
@@ -33,6 +35,13 @@ pub enum Message {
     FontSize(i8),
     ToggleToc,
     Jump(usize),
+    ToggleSettings,
+    LineSpacing(i8),
+    Margin(i8),
+    ToggleJustify,
+    ToggleBookStyles,
+    ToggleImages,
+    ToggleSwipe,
 }
 
 pub(crate) fn reader_font() -> Font {
@@ -80,6 +89,7 @@ pub struct FolioReader {
     library: Library,
     open: Option<OpenBook>,
     show_toc: bool,
+    show_settings: bool,
     theme: Theme,
     status: String,
 }
@@ -103,6 +113,7 @@ impl FolioReader {
             library,
             open: None,
             show_toc: false,
+            show_settings: false,
             theme,
             status,
         }
@@ -112,9 +123,14 @@ impl FolioReader {
         match message {
             Message::Open(file) => self.open_book(&file),
             Message::Back => {
-                self.record_position();
-                self.open = None;
-                self.show_toc = false;
+                if self.show_settings {
+                    self.show_settings = false;
+                } else if self.show_toc {
+                    self.show_toc = false;
+                } else {
+                    self.record_position();
+                    self.open = None;
+                }
             }
             Message::Next => self.turn(true),
             Message::Previous => self.turn(false),
@@ -122,6 +138,25 @@ impl FolioReader {
                 self.theme = theme;
                 self.library.settings.theme = theme;
                 let _ = self.library.save();
+            }
+            Message::ToggleSettings => self.show_settings = !self.show_settings,
+            Message::LineSpacing(delta) => {
+                self.update_settings(|settings| settings.line_spacing += f32::from(delta) * 0.1);
+            }
+            Message::Margin(delta) => {
+                self.update_settings(|settings| settings.margin += f32::from(delta) * 4.0);
+            }
+            Message::ToggleJustify => {
+                self.update_settings(|settings| settings.justify = !settings.justify)
+            }
+            Message::ToggleBookStyles => {
+                self.update_settings(|settings| settings.book_styles = !settings.book_styles);
+            }
+            Message::ToggleImages => {
+                self.update_settings(|settings| settings.images = !settings.images)
+            }
+            Message::ToggleSwipe => {
+                self.update_settings(|settings| settings.swipe = !settings.swipe)
             }
             Message::Import => {
                 self.status = "Use the Android file picker to import an EPUB.".to_string();
@@ -158,9 +193,13 @@ impl FolioReader {
 
     pub fn view(&self) -> Element<'_, Message> {
         let (background, foreground, muted) = theme_colors(self.theme);
-        let content = match &self.open {
-            Some(book) => self.reader_view(book, foreground, muted),
-            None => self.shelf_view(foreground, muted),
+        let content = if self.show_settings {
+            self.settings_view(foreground, muted)
+        } else {
+            match &self.open {
+                Some(book) => self.reader_view(book, foreground, muted),
+                None => self.shelf_view(foreground, muted),
+            }
         };
         container(content)
             .width(Length::Fill)
@@ -221,7 +260,13 @@ impl FolioReader {
             text("Rats Iced reader · sample shelf")
                 .size(14)
                 .color(muted),
-            button("Import EPUB").on_press(Message::Import).padding(8),
+            row![
+                button("Import EPUB").on_press(Message::Import).padding(8),
+                button("Settings")
+                    .on_press(Message::ToggleSettings)
+                    .padding(8),
+            ]
+            .spacing(8),
             if self.status.is_empty() {
                 Element::from(rule::horizontal(1))
             } else {
@@ -288,7 +333,13 @@ impl FolioReader {
         let end = (start + per_page).min(open.blocks.len());
         let mut blocks = column![].spacing(10);
         for block in &open.blocks[start..end] {
-            blocks = blocks.push(block_view(block, &open.book, foreground, body_size));
+            blocks = blocks.push(block_view(
+                block,
+                &open.book,
+                foreground,
+                body_size,
+                &self.library.settings,
+            ));
         }
         let chapter_label = open
             .book
@@ -326,7 +377,12 @@ impl FolioReader {
                 text(chapter_label).size(13).color(muted),
             ]
             .spacing(8),
-            scrollable(blocks).height(Length::Fill),
+            container(scrollable(blocks).height(Length::Fill))
+                .padding(Padding::from([
+                    0,
+                    self.library.settings.margin.round() as u16,
+                ]))
+                .height(Length::Fill),
             row![
                 button("Previous").on_press(Message::Previous).padding(6),
                 text(format!("page {}/{}", page + 1, pages))
@@ -339,6 +395,103 @@ impl FolioReader {
         ]
         .spacing(10)
         .into()
+    }
+
+    fn settings_view(&self, foreground: Color, muted: Color) -> Element<'static, Message> {
+        let settings = &self.library.settings;
+        let label = |value: &'static str| {
+            text(value)
+                .size(16)
+                .color(muted)
+                .width(Length::Fixed(160.0))
+        };
+        let chip = |value: &str, selected: bool, message: Message| {
+            button(text(format!("{} {}", if selected { "*" } else { " " }, value)).size(16))
+                .on_press(message)
+                .padding(6)
+        };
+        let mut themes = row![].spacing(6);
+        for theme in Theme::ALL {
+            themes = themes.push(chip(
+                theme.label(),
+                settings.theme == theme,
+                Message::Theme(theme),
+            ));
+        }
+        scrollable(
+            column![
+                row![
+                    button("Done").on_press(Message::ToggleSettings).padding(8),
+                    text("Reading settings").size(28).color(foreground),
+                ]
+                .spacing(12),
+                row![
+                    label("Text size"),
+                    chip("A-", false, Message::FontSize(-1)),
+                    text(format!("{:.0}", settings.font_size))
+                        .size(16)
+                        .color(foreground),
+                    chip("A+", false, Message::FontSize(1)),
+                ]
+                .spacing(8),
+                row![
+                    label("Line spacing"),
+                    chip("-", false, Message::LineSpacing(-1)),
+                    text(format!("{:.1}", settings.line_spacing))
+                        .size(16)
+                        .color(foreground),
+                    chip("+", false, Message::LineSpacing(1)),
+                ]
+                .spacing(8),
+                row![
+                    label("Margins"),
+                    chip("-", false, Message::Margin(-1)),
+                    text(format!("{:.0}", settings.margin))
+                        .size(16)
+                        .color(foreground),
+                    chip("+", false, Message::Margin(1)),
+                ]
+                .spacing(8),
+                row![label("Theme"), themes].spacing(8),
+                row![
+                    label("Text"),
+                    chip("Justify", settings.justify, Message::ToggleJustify),
+                    chip(
+                        "Book styles",
+                        settings.book_styles,
+                        Message::ToggleBookStyles
+                    ),
+                    chip("Images", settings.images, Message::ToggleImages),
+                ]
+                .spacing(8),
+                row![
+                    label("Page turning"),
+                    chip("Swipe", settings.swipe, Message::ToggleSwipe),
+                ]
+                .spacing(8),
+            ]
+            .spacing(14),
+        )
+        .height(Length::Fill)
+        .into()
+    }
+
+    fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
+        let old_styles = self.library.settings.book_styles;
+        let mut settings = self.library.settings.clone();
+        change(&mut settings);
+        let settings = settings.sanitized();
+        if settings == self.library.settings {
+            return;
+        }
+        self.library.settings = settings;
+        if old_styles != self.library.settings.book_styles
+            && let Some(open) = &self.open
+        {
+            let (chapter, page) = (open.chapter, open.page);
+            self.load_chapter(chapter, page);
+        }
+        let _ = self.library.save();
     }
 
     fn open_book(&mut self, file: &str) {
@@ -358,8 +511,10 @@ impl FolioReader {
                         locator.position.block / blocks_per_page(self.library.settings.font_size)
                     })
                     .unwrap_or(0);
-                match book.chapter(chapter, true) {
+                match book.chapter(chapter, self.library.settings.book_styles) {
                     Ok(parsed) => {
+                        self.show_toc = false;
+                        self.show_settings = false;
                         self.open = Some(OpenBook {
                             file: file.to_string(),
                             book,
@@ -413,7 +568,10 @@ impl FolioReader {
         let Some(open) = &mut self.open else {
             return;
         };
-        match open.book.chapter(chapter, true) {
+        match open
+            .book
+            .chapter(chapter, self.library.settings.book_styles)
+        {
             Ok(parsed) => {
                 let pages = page_count(&parsed.blocks, self.library.settings.font_size);
                 open.chapter = chapter;
@@ -448,7 +606,15 @@ impl FolioReader {
     }
 
     pub fn is_reading(&self) -> bool {
-        self.open.is_some() && !self.show_toc
+        self.open.is_some() && !self.show_toc && !self.show_settings
+    }
+
+    pub fn swipe_enabled(&self) -> bool {
+        self.library.settings.swipe
+    }
+
+    pub fn open_settings(&mut self) {
+        self.show_settings = true;
     }
 
     /// Opens a book in the library by file name. Used by the desktop boot hook
@@ -524,6 +690,7 @@ fn block_view<'a>(
     book: &'a Book,
     foreground: Color,
     body_size: f32,
+    settings: &'a Settings,
 ) -> Element<'a, Message> {
     match block {
         Block::Text(TextBlock {
@@ -546,6 +713,7 @@ fn block_view<'a>(
                 text(value.clone())
                     .size(size)
                     .font(reader_font())
+                    .line_height(LineHeight::Relative(settings.line_spacing))
                     .color(foreground)
                     .into()
             } else {
@@ -579,9 +747,16 @@ fn block_view<'a>(
                     );
                     start = end;
                 }
+                let alignment = if settings.justify && matches!(kind, TextKind::Body) {
+                    TextAlignment::Justified
+                } else {
+                    TextAlignment::Default
+                };
                 rich_text(runs)
                     .size(size)
                     .font(reader_font())
+                    .line_height(LineHeight::Relative(settings.line_spacing))
+                    .align_x(alignment)
                     .width(Length::Fill)
                     .color(foreground)
                     .into()
@@ -591,6 +766,7 @@ fn block_view<'a>(
                 .width(Length::Fill)
                 .into()
         }
+        Block::Image(block) if !settings.images => space().height(Length::Fixed(0.0)).into(),
         Block::Image(block) => match book.resource(&block.path) {
             Ok(bytes) => image(image::Handle::from_bytes(bytes))
                 .width(Length::Fill)
@@ -698,6 +874,27 @@ mod tests {
                 .map(|l| l.spine),
             Some(1)
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn reading_settings_persist() {
+        let root = root("settings");
+        let mut reader = FolioReader::new(root.clone());
+        reader.open("sample.epub");
+        let spacing = reader.library.settings.line_spacing;
+        let margin = reader.library.settings.margin;
+        let justify = reader.library.settings.justify;
+        let _ = reader.update(Message::LineSpacing(2));
+        let _ = reader.update(Message::Margin(2));
+        let _ = reader.update(Message::ToggleJustify);
+        assert!((reader.library.settings.line_spacing - (spacing + 0.2)).abs() < 0.001);
+        assert!((reader.library.settings.margin - (margin + 8.0)).abs() < 0.001);
+        assert_eq!(reader.library.settings.justify, !justify);
+        let reloaded = Library::load(&root).unwrap();
+        assert!((reloaded.settings.line_spacing - (spacing + 0.2)).abs() < 0.001);
+        assert!((reloaded.settings.margin - (margin + 8.0)).abs() < 0.001);
+        assert_eq!(reloaded.settings.justify, !justify);
         let _ = std::fs::remove_dir_all(root);
     }
 

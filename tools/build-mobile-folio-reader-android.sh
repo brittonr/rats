@@ -45,6 +45,7 @@ die() { printf 'mobile-folio-reader: %s\n' "$*" >&2; exit 65; }
 [[ -n "${JAVA_HOME:-}" ]] || die "JAVA_HOME is not set"
 [[ -x "$JAVA_HOME/bin/java" ]] || die "missing $JAVA_HOME/bin/java"
 [[ -x "$JAVA_HOME/bin/jar" ]] || die "missing $JAVA_HOME/bin/jar"
+export PATH="$JAVA_HOME/bin:$PATH"
 
 BT="${ANDROID_BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}"
 AJ="${ANDROID_PLATFORM_JAR:-$ANDROID_HOME/platforms/android-35/android.jar}"

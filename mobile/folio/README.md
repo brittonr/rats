@@ -9,7 +9,8 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
   page turns, cover/in-chapter images, inline bold/italic/link styling, and
   Literata regular/bold/italic;
-- persistent type-size controls that keep the current page anchored;
+- a reading-settings panel for type size, line spacing, margins, theme,
+  justification, book styles, images, and swipe turns;
 - a table of contents with chapter jumps, and horizontal swipe page turns;
 - four reading themes (Paper, Sepia, Night, Black), persisted in
   `library.json`;
@@ -23,7 +24,8 @@ The bundled Literata fonts are OFL-licensed; see
 `~/git/epub-gpui/rust/src` (Apache-2.0; see `engine/LICENSE-APACHE` and
 `engine/README.md`). It has no GPUI, Android, or Iced dependency and its 43
 tests pass unchanged. `app/` is the Iced UI, the Java `MainActivity` shell, and
-the custom Android runner.
+the custom Android runner. The settings panel is reachable from the shelf and
+from the reader's Display control; values persist in Folio's `library.json`.
 
 ## Host
 
