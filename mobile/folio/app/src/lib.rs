@@ -184,21 +184,36 @@ impl FolioReader {
             );
         }
         for entry in &self.library.entries {
+            let details = column![
+                text(entry.display_title().to_string())
+                    .size(20)
+                    .color(foreground),
+                text(entry.display_authors().to_string())
+                    .size(14)
+                    .color(muted),
+            ]
+            .spacing(3);
+            let cover = entry
+                .cover
+                .as_ref()
+                .and_then(|name| std::fs::read(self.library.covers_dir().join(name)).ok());
+            let content: Element<'_, Message> = match cover {
+                Some(bytes) => row![
+                    image(image::Handle::from_bytes(bytes))
+                        .width(Length::Fixed(60.0))
+                        .height(Length::Fixed(90.0))
+                        .content_fit(iced::ContentFit::Cover),
+                    details,
+                ]
+                .spacing(12)
+                .into(),
+                None => details.into(),
+            };
             books = books.push(
-                button(
-                    column![
-                        text(entry.display_title().to_string())
-                            .size(20)
-                            .color(foreground),
-                        text(entry.display_authors().to_string())
-                            .size(14)
-                            .color(muted),
-                    ]
-                    .spacing(3),
-                )
-                .on_press(Message::Open(entry.file.clone()))
-                .width(Length::Fill)
-                .padding(12),
+                button(content)
+                    .on_press(Message::Open(entry.file.clone()))
+                    .width(Length::Fill)
+                    .padding(12),
             );
         }
         column![
@@ -455,18 +470,45 @@ fn seed_and_scan(library: &mut Library) -> anyhow::Result<()> {
     let books = library.books_dir();
     std::fs::create_dir_all(&books)?;
     let sample = books.join("sample.epub");
-    if !sample.exists() {
-        std::fs::write(&sample, include_bytes!("../assets/sample.epub"))?;
+    let bundled = include_bytes!("../assets/sample.epub");
+    if std::fs::read(&sample).ok().as_deref() != Some(bundled) {
+        std::fs::write(&sample, bundled)?;
     }
     let pending = library.scan()?;
     for (file, size) in pending {
         match Library::describe(&books, &file, size) {
-            Ok((entry, _)) => library.insert(entry),
+            Ok((mut entry, book)) => {
+                if let Some(cover) = write_cover(library, &file, &book) {
+                    entry.cover = Some(cover);
+                }
+                library.insert(entry);
+            }
             Err(error) => log::warn!("cannot describe {file}: {error}"),
+        }
+    }
+    let missing: Vec<String> = library
+        .entries
+        .iter()
+        .filter(|entry| entry.cover.is_none())
+        .map(|entry| entry.file.clone())
+        .collect();
+    for file in missing {
+        if let Ok(book) = Book::open(&books.join(&file))
+            && let Some(cover) = write_cover(library, &file, &book)
+            && let Some(entry) = library.entry_mut(&file)
+        {
+            entry.cover = Some(cover);
         }
     }
     library.save()?;
     Ok(())
+}
+
+fn write_cover(library: &Library, file: &str, book: &Book) -> Option<String> {
+    let bytes = book.cover_image()?;
+    let name = format!("{file}.cover");
+    std::fs::write(library.covers_dir().join(&name), bytes).ok()?;
+    Some(name)
 }
 
 fn blocks_per_page(body_size: f32) -> usize {

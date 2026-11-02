@@ -3,7 +3,7 @@
 A Rats Iced reader for the Pixel 9 Pro Fold, built as the replacement path for
 the existing GPUI Folio app. The first slice runs on Android and on the host:
 
-- a library shelf seeded with a bundled EPUB;
+- a library shelf with generated cover thumbnails, seeded with a bundled EPUB;
 - a Storage Access Framework import button that copies a chosen EPUB into the
   app's private `books/` directory;
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
@@ -66,7 +66,7 @@ is imported and opened. The inner display and iOS are not verified here.
 - Import is a file picker, not a Calibre/folder sync UI.
 - Pagination is block-based and adapts between two and four blocks per page with
   type size; it is not pixel-accurate typesetting.
-- Links are styled but not clickable; list markers, hyphenation, and shelf
-  cover thumbnails are not rendered yet.
+- Links are styled but not clickable; list markers and hyphenation are not
+  rendered yet.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.
