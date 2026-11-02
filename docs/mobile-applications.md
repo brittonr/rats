@@ -13,7 +13,7 @@ Ratcore, Subwayrat, Ratzilla, or downstream applications.
 | Surface | State on 2026-11-01 | Evidence |
 | --- | --- | --- |
 | Android Meteorite arm64 application | Built, installed, launched, and interacted with on a physical Pixel 9 Pro Fold running Android 16 (SDK 36) | `tools/build-mobile-android.sh --verify --device 53011FDKD000TX`; APK package `ch.robitzs.rats.metshowcase`, label `Meteorite`; cold launch 384-423 ms across verified runs; theme toggle, dialog, and page scroll observed; no fatal logcat output |
-| Android Iced arm64 application | Built, installed, and launched on the same Pixel 9 Pro Fold; mounted gallery text and chrome-button dispatch verified | `tools/build-mobile-iced-android.sh --verify --device 53011FDKD000TX`; APK package `ch.robitzs.rats.iced`, label `Rats Iced`; theme tokens, chrome shell, and dialog sections rendered with text; chrome `File` published a message; cold launch 155-180 ms; no fatal logcat output |
+| Android Iced arm64 application | Built, installed, and launched on the same Pixel 9 Pro Fold; all five showcase sections reached through touch tabs | `tools/build-mobile-iced-android.sh --verify --device 53011FDKD000TX`; APK package `ch.robitzs.rats.iced`, label `Rats Iced`; theme, chrome, dialog, adapters, and workspace tabs rendered; chrome `File` published a message; dialog `Delete` produced `activated:dialog.basic.delete`; cold launch 148-180 ms; no fatal logcat output |
 | Android debug builds | Reproducible on this Linux host with Android platform 35/build-tools 35.0.0/NDK 29.0.14206865, JDK 21, `dx 0.7.10` for Meteorite, and the pinned Iced fork for Iced | `tools/build-mobile-android.sh` / `./tools/check-workspace.sh mobile-android`; `tools/build-mobile-iced-android.sh` / `./tools/check-workspace.sh mobile-iced-android` |
 | iOS application source and configuration | Present in the same crate and `Dioxus.toml`; **not built or verified here** | `mobile/met-showcase-mobile/Dioxus.toml`; `dx build --platform ios` stops on this Linux host at the missing Apple target/SDK |
 | Subwayrat terminal UI, Ratzilla | Unchanged; not mobile targets | Their existing renderer and host-portability documents remain authoritative |
@@ -139,10 +139,10 @@ finish. This needs a native back-dispatch bridge in a later shell change.
 ## Iced Android status
 
 The Iced showcase is a **supported Android arm64 target** on the Pixel 9 Pro
-Fold. It mounts the production `iced-showcase` tree and renders the theme
-tokens, chrome shell, and dialog sections with correct text and backgrounds;
-the component adapter and workspace sections are part of the same mounted tree
-below the fold.
+Fold. It mounts the production `iced-showcase` tree behind five touch tabs —
+theme, chrome, dialog, adapters, and workspace — and each section renders with
+correct text and backgrounds. Chrome buttons and the dialog `Delete` control
+publish application messages.
 
 The maintained dependency is the `ibaryshnikov/iced` fork at revision
 `1296490`, version `0.15.0-dev` (`ICED_SOURCE` / `ICED_REVISION` in
@@ -190,8 +190,8 @@ not a Gradle/dx project.
 | Device | Pixel 9 Pro Fold, Android 16, SDK 36, `arm64-v8a` |
 | Build | `cargo build --release --target aarch64-linux-android` + aapt2/jar/zipalign/apksigner |
 | Install/launch | `adb install -r -t iced-debug.apk`; `am start -W` returned `Status: ok`, `LaunchState: COLD`, 176-180 ms |
-| Gallery | Mounted `iced-showcase` tree; `theme.tokens`, `chrome.shell`, and `dialog.basic` rendered with text; the `component adapters` heading is visible below them |
-| Input | `input tap` on the chrome `File` button published `Message::NoOp`; dialog fixture controls and drag scrolling did not publish or move and remain unverified |
+| Gallery | Five touch tabs switch between `theme.tokens`, `chrome.shell`, `dialog.basic`, the component adapters, and `workspace-shell` replay; each section rendered with text |
+| Input | `input tap` on the chrome `File` button published `Message::NoOp`; dialog `Delete` produced `activated:dialog.basic.delete` and updated the outcome line |
 | Shell label | `iced=0.15.0-dev · backend=tiny-skia+android` |
 | Logcat | No Rust panic, `FATAL EXCEPTION`, or fatal `AndroidRuntime` output |
 
@@ -210,9 +210,8 @@ source, revision, feature set, and inverse dependency tree.
 - The Android shell uses the software tiny-skia renderer plus a wgpu blit, not
   the wgpu renderer path. Performance, touch-gesture parity, accessibility,
   release signing, and all-device coverage are not claimed.
-- Chrome buttons publish messages on touch, but the dialog fixture controls and
-  drag-to-scroll did not publish or move in the ADB device check. Those
-  interactions remain unverified on Android.
+- Drag-to-scroll within a section was not verified; the five section tabs are
+  the maintained navigation path.
 
 ## iOS
 

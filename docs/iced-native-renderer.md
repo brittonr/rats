@@ -258,7 +258,7 @@ The path is selected from the session the way `winit` selects it: Wayland when `
 | Linux window screenshot | untested | neither path captured the window; Xvfb is not a physical display, and the Wayland run was not captured |
 | macOS | unverified | no build/window/runtime receipt |
 | Windows | unverified | no build/window/runtime receipt |
-| Android arm64, Pixel 9 Pro Fold, `iced-showcase` | complete for the bounded showcase | `mobile/iced-showcase-mobile` + `tools/build-mobile-iced-android.sh --verify`; native winit/android-main loop, main-thread wgpu surface, tiny-skia renderer, wgpu blit; full gallery rendered, no fatal logcat; one device, debug signing only; see `docs/mobile-applications.md` |
+| Android arm64, Pixel 9 Pro Fold, `iced-showcase` | complete for the bounded showcase | `mobile/iced-showcase-mobile` + `tools/build-mobile-iced-android.sh --verify`; native winit/android-main loop, main-thread wgpu surface, tiny-skia renderer, wgpu blit; five touch tabs render the theme, chrome, dialog, adapter, and workspace sections; chrome and dialog actions publish; no fatal logcat; one device, debug signing only; see `docs/mobile-applications.md` |
 | Browser and other mobile | unsupported | separate targets and backend policy required; Iced iOS is not attempted |
 | Native accessibility/platform semantics | unsupported | no AccessKit/platform API or assistive-technology receipt |
 | Pixel/visual snapshot | complete for offscreen software rendering on Linux x86_64 | exact per target; not a native-window screenshot or physical display capture; other targets pending |

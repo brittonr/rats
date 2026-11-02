@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use iced::widget::{column, scrollable, text};
+use iced::widget::{button, column, row, scrollable, text};
 use iced::{Color, Element, Rectangle, Task};
 use iced_showcase::fixtures::{
     IcedChromeFixture, IcedDialogFixture, IcedThemeFixture, iced_chrome_fixture,
@@ -26,11 +26,42 @@ use winit::window::{Window, WindowId};
 
 #[derive(Debug, Clone)]
 enum Message {
+    Select(Section),
     Dialog(IcedDialogEvent),
     NoOp,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Section {
+    Theme,
+    Chrome,
+    Dialog,
+    Adapters,
+    Workspace,
+}
+
+impl Section {
+    const ALL: [Self; 5] = [
+        Self::Theme,
+        Self::Chrome,
+        Self::Dialog,
+        Self::Adapters,
+        Self::Workspace,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Theme => "Theme",
+            Self::Chrome => "Chrome",
+            Self::Dialog => "Dialog",
+            Self::Adapters => "Adapters",
+            Self::Workspace => "Workspace",
+        }
+    }
+}
+
 struct Showcase {
+    section: Section,
     theme_fixture: IcedThemeFixture,
     chrome_fixture: IcedChromeFixture,
     dialog_fixture: IcedDialogFixture,
@@ -44,6 +75,7 @@ impl Showcase {
         let theme_fixture = iced_theme_fixture().expect("theme fixture");
         let chrome_fixture = iced_chrome_fixture(120);
         Self {
+            section: Section::Theme,
             theme_fixture,
             chrome_fixture,
             dialog_fixture: iced_dialog_fixture().expect("dialog fixture"),
@@ -56,6 +88,10 @@ impl Showcase {
 
 fn update(state: &mut Showcase, message: Message) -> Task<Message> {
     match message {
+        Message::Select(section) => {
+            state.section = section;
+            Task::none()
+        }
         Message::NoOp => Task::none(),
         Message::Dialog(event) => {
             let outcome = state.dialog_fixture.apply(event);
@@ -69,6 +105,31 @@ fn update(state: &mut Showcase, message: Message) -> Task<Message> {
 fn view(state: &Showcase) -> Element<'_, Message> {
     let selected_theme = &state.theme_fixture.themes[0];
 
+    let mut tabs = row![].spacing(6);
+    for section in Section::ALL {
+        tabs = tabs.push(
+            button(section.label())
+                .on_press(Message::Select(section))
+                .padding(6),
+        );
+    }
+
+    let content: Element<'_, Message> = match state.section {
+        Section::Theme => views::theme_tokens(&state.theme_fixture),
+        Section::Chrome => views::chrome_shell(&state.chrome_fixture, &Message::NoOp),
+        Section::Dialog => column![
+            views::dialog_basic(&state.dialog_fixture, selected_theme, Message::Dialog),
+            text(format!("dialog-outcome={}", state.dialog_outcome)),
+        ]
+        .spacing(selected_theme.gap)
+        .into(),
+        Section::Adapters => gallery::adapter_gallery(selected_theme, &Message::NoOp),
+        Section::Workspace => views::workspace_shell(
+            state.shell.model.accepted_transitions,
+            &state.workspace_fixture,
+        ),
+    };
+
     let body = column![
         text("Rats · Iced native").size(28),
         text(format!(
@@ -76,15 +137,8 @@ fn view(state: &Showcase) -> Element<'_, Message> {
             iced_showcase::TARGET_TRIPLE,
             iced_showcase::ICED_VERSION
         )),
-        views::theme_tokens(&state.theme_fixture),
-        views::chrome_shell(&state.chrome_fixture, &Message::NoOp),
-        views::dialog_basic(&state.dialog_fixture, selected_theme, Message::Dialog),
-        text(format!("dialog-outcome={}", state.dialog_outcome)),
-        gallery::adapter_gallery(selected_theme, &Message::NoOp),
-        views::workspace_shell(
-            state.shell.model.accepted_transitions,
-            &state.workspace_fixture
-        ),
+        tabs,
+        content,
     ]
     .spacing(selected_theme.gap)
     .padding(8);
