@@ -18,13 +18,16 @@ use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
 use hyphenation::{Hyphenator, Iter, Language, Load, Standard};
 use iced::Font;
-use iced::advanced::text::{Alignment as TextAlignment, LineHeight};
+use iced::advanced::graphics::text::paragraph::Paragraph;
+use iced::advanced::text::{
+    Alignment as TextAlignment, LineHeight, Paragraph as _, Text as TextSpec,
+};
 use iced::font::{Family, Style as FontStyle, Weight};
 use iced::widget::{
     button, column, container, image, rich_text, row, rule, scrollable, space, span as rich_span,
     text, text_input,
 };
-use iced::{Color, Element, Length, Padding, Task};
+use iced::{Color, Element, Length, Padding, Pixels, Size, Task};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -169,6 +172,27 @@ struct OpenBook {
     history: Vec<Locator>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PageLayoutKey {
+    width_bits: u32,
+    height_bits: u32,
+    body_size_bits: u32,
+    line_spacing_bits: u32,
+    margin_bits: u32,
+    font: FontChoice,
+    hyphenate: bool,
+    indent_paragraphs: bool,
+    images: bool,
+    book_styles: bool,
+    step: usize,
+    block_count: usize,
+}
+
+struct PageRangesCache {
+    key: PageLayoutKey,
+    ranges: Vec<(usize, usize)>,
+}
+
 pub struct FolioReader {
     root: PathBuf,
     library: Library,
@@ -191,6 +215,7 @@ pub struct FolioReader {
     sync_queue: Vec<SyncFolder>,
     last_auto_sync: Option<std::time::Instant>,
     status: String,
+    page_cache: Mutex<Option<PageRangesCache>>,
 }
 
 impl FolioReader {
@@ -229,6 +254,7 @@ impl FolioReader {
             sync_queue: Vec::new(),
             last_auto_sync: None,
             status,
+            page_cache: Mutex::new(None),
         }
     }
 
@@ -249,6 +275,7 @@ impl FolioReader {
                         .chapter(locator.spine, self.library.settings.book_styles)
                         .ok();
                     if let Some(parsed) = parsed {
+                        self.invalidate_page_cache();
                         let open = self.open.as_mut().expect("book is open");
                         open.history.pop();
                         open.chapter = locator.spine;
@@ -1352,6 +1379,7 @@ impl FolioReader {
         };
         let block = xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0);
         let history_block = self.page_start(&open.blocks, open.page);
+        self.invalidate_page_cache();
         let page = self.page_of_block(&chapter.blocks, block);
         let open = self.open.as_mut().expect("book is open");
         open.history.push(Locator {
@@ -1417,6 +1445,7 @@ impl FolioReader {
     }
 
     fn open_book(&mut self, file: &str) {
+        self.invalidate_page_cache();
         let Some(entry) = self.library.entry(file).cloned() else {
             return;
         };
@@ -1494,6 +1523,7 @@ impl FolioReader {
     }
 
     fn load_chapter(&mut self, chapter: usize, page: usize) {
+        self.invalidate_page_cache();
         let styled = self.library.settings.book_styles;
         let step = self.page_step();
         let parsed = {
@@ -1549,7 +1579,60 @@ impl FolioReader {
         self.library.settings.swipe
     }
 
+    fn page_layout_key(&self, blocks: &[Block]) -> PageLayoutKey {
+        let width = if self.viewport_width > 0.0 {
+            self.viewport_width
+        } else {
+            800.0
+        };
+        let height = if self.viewport_height > 0.0 {
+            self.viewport_height
+        } else {
+            600.0
+        };
+        let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
+        PageLayoutKey {
+            width_bits: width.to_bits(),
+            height_bits: height.to_bits(),
+            body_size_bits: body_size.to_bits(),
+            line_spacing_bits: self.library.settings.line_spacing.to_bits(),
+            margin_bits: self.library.settings.margin.to_bits(),
+            font: self.library.settings.font,
+            hyphenate: self.library.settings.hyphenate,
+            indent_paragraphs: self.library.settings.indent_paragraphs,
+            images: self.library.settings.images,
+            book_styles: self.library.settings.book_styles,
+            step: self.page_step(),
+            block_count: blocks.len(),
+        }
+    }
+
+    fn invalidate_page_cache(&self) {
+        if let Ok(mut cache) = self.page_cache.lock() {
+            *cache = None;
+        }
+    }
+
     fn page_ranges(&self, blocks: &[Block]) -> Vec<(usize, usize)> {
+        let key = self.page_layout_key(blocks);
+        if let Ok(cache) = self.page_cache.lock()
+            && let Some(cache) = cache.as_ref()
+            && cache.key == key
+        {
+            return cache.ranges.clone();
+        }
+
+        let ranges = self.compute_page_ranges(blocks);
+        if let Ok(mut cache) = self.page_cache.lock() {
+            *cache = Some(PageRangesCache {
+                key,
+                ranges: ranges.clone(),
+            });
+        }
+        ranges
+    }
+
+    fn compute_page_ranges(&self, blocks: &[Block]) -> Vec<(usize, usize)> {
         let width = if self.viewport_width > 0.0 {
             self.viewport_width
         } else {
@@ -1616,11 +1699,18 @@ impl FolioReader {
                     TextKind::Body => body_size,
                 };
                 let indent = f32::from(text_block.indent) * 12.0;
-                let chars_per_line = ((width - indent).max(40.0) / (size * 0.52)).max(1.0);
-                let lines = (text_block.text.chars().count() as f32 / chars_per_line)
-                    .ceil()
-                    .max(1.0);
-                (lines * size * self.library.settings.line_spacing + 10.0).max(size)
+                let paragraph = Paragraph::with_text(TextSpec {
+                    content: text_block.text.as_str(),
+                    bounds: Size::new((width - indent).max(40.0), f32::INFINITY),
+                    size: Pixels::from(size),
+                    line_height: LineHeight::Relative(self.library.settings.line_spacing),
+                    font: reader_font_for(self.library.settings.font),
+                    align_x: TextAlignment::Default,
+                    align_y: iced::alignment::Vertical::Top,
+                    shaping: Default::default(),
+                    wrapping: Default::default(),
+                });
+                paragraph.min_bounds().height.max(size) + 10.0
             }
             Block::Image(_) if !self.library.settings.images => 0.0,
             Block::Image(_) => 440.0,
