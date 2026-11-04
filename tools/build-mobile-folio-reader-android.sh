@@ -5,6 +5,7 @@
 # package. It packages the Rust cdylib directly into a NativeActivity APK.
 #
 # Usage: tools/build-mobile-folio-reader-android.sh [--install] [--device SERIAL]
+#        [--target aarch64-linux-android|x86_64-linux-android]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,10 +23,11 @@ Usage: tools/build-mobile-folio-reader-android.sh [options]
 
   --install           Install the APK on the selected device.
   --device SERIAL     adb serial for --install (default: ANDROID_SERIAL or the only device).
+  --target TARGET     aarch64-linux-android (default) or x86_64-linux-android.
   -h, --help          Show this help.
 
-Requires ANDROID_HOME, ANDROID_NDK_HOME, and JAVA_HOME. The NDK linker must be
-$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang.
+Requires ANDROID_HOME, ANDROID_NDK_HOME, and JAVA_HOME. The NDK linkers must
+exist below $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/.
 USAGE
 }
 
@@ -33,6 +35,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --install) INSTALL=1; shift ;;
     --device) DEVICE="${2:?--device needs a serial}"; shift 2 ;;
+    --target) TARGET="${2:?--target needs a Rust target}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage; exit 2 ;;
   esac
@@ -59,15 +62,23 @@ JAVAC="$JAVA_HOME/bin/javac"
 [[ -f "$AJ" ]] || die "missing $AJ"
 
 NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-LINKER="$NDK_BIN/aarch64-linux-android24-clang"
+case "$TARGET" in
+  aarch64-linux-android) ABI="arm64-v8a" ;;
+  x86_64-linux-android) ABI="x86_64" ;;
+  *) die "unsupported Android target: $TARGET" ;;
+esac
+LINKER="$NDK_BIN/${TARGET}24-clang"
 [[ -x "$LINKER" ]] || die "missing NDK linker $LINKER"
 
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
-export CC_aarch64_linux_android="$LINKER"
-export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+TARGET_UPPER="$(tr 'a-z-' 'A-Z_' <<<"$TARGET")"
+TARGET_UNDER="${TARGET//-/_}"
+export "CARGO_TARGET_${TARGET_UPPER}_LINKER=$LINKER"
+export "CC_${TARGET_UNDER}=$LINKER"
+export "AR_${TARGET_UNDER}=$NDK_BIN/llvm-ar"
 export CARGO_TARGET_DIR="${MOBILE_FOLIO_READER_TARGET_DIR:-$ROOT/target/mobile-folio-reader-cargo}"
 
 WORK="${MOBILE_FOLIO_READER_WORK:-$ROOT/target/mobile-folio-reader-apk}"
+rm -rf "$WORK/apk-lib"
 mkdir -p "$WORK/apk-lib/lib/$ABI"
 
 printf 'mobile-folio-reader: package=%s target=%s lib=%s\n' \
