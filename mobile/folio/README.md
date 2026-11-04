@@ -68,6 +68,13 @@ export JAVA_HOME=/path/to/openjdk
 tools/build-mobile-folio-reader-android.sh --install --device <serial>
 ```
 
+For an x86_64 emulator:
+
+```sh
+tools/build-mobile-folio-reader-android.sh \
+  --target x86_64-linux-android --install --device emulator-5554
+```
+
 The APK has a tiny Java `MainActivity extends NativeActivity` for the document
 picker, a `classes.dex`, and the Rust `libfolio_reader.so`; there is no Gradle.
 `MainActivity.pickBook()` is invoked through JNI, `nativeImported(path)` queues
@@ -78,15 +85,22 @@ book renders, page and chapter turns work, Paper/Black themes apply and survive
 a process restart, the position survives a process restart, and a picked EPUB
 is imported and opened. The inner display and iOS are not verified here.
 
+The x86_64 `herdr` AVD was also exercised with the measured-page build: the
+sample opened at page 1/3, Previous/Next and right-edge taps changed pages, the
+Display panel repaginated after A+, and the IME closed when the reader opened.
+This is emulator evidence, not a physical-device or inner-display claim.
+
 ## Limits
 
 - Resume triggers a sequential sync of all sources (at most once a minute);
   scheduled sync while Folio is closed is not implemented. The first-sync
   confirmation guard currently applies to catalog sources only.
-- Pagination packs whole blocks using a character-count estimate of wrapped
-  line height from the active viewport and type size. It does not split a
-  paragraph between pages, shape text, or reproduce GPUI's line breaking.
-  Auto spreads use a window-width threshold, not a fold posture.
+- Pagination packs whole blocks using Iced `Paragraph` measurements from the
+  active viewport and type settings. The page ranges are cached per layout key
+  so a redraw does not reshape the chapter; a settings, viewport, or chapter
+  change invalidates the cache. It does not split a paragraph between pages or
+  reproduce GPUI's full shaped-text line breaking. Auto spreads use a
+  window-width threshold, not a fold posture.
 - External links open in the Android browser/mail app. Hyphenation uses the
   embedded patterns for the book's declared language.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
