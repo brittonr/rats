@@ -91,6 +91,7 @@ struct Runner {
     android_app: android_activity::AndroidApp,
     touch_start: Option<(f64, f64)>,
     night_mode: Option<bool>,
+    ime_hidden: bool,
     last_status: std::time::Instant,
 }
 
@@ -108,6 +109,7 @@ impl Runner {
             android_app,
             touch_start: None,
             night_mode: None,
+            ime_hidden: false,
             last_status: std::time::Instant::now() - std::time::Duration::from_secs(31),
         }
     }
@@ -596,6 +598,14 @@ impl Runner {
         let Some(data) = &mut self.data else {
             return;
         };
+        if self.app.is_reading() {
+            if !self.ime_hidden {
+                data.window.set_ime_allowed(false);
+                self.ime_hidden = true;
+            }
+        } else {
+            self.ime_hidden = false;
+        }
 
         let frame = match data.surface.get_current_texture() {
             Ok(frame) => frame,
