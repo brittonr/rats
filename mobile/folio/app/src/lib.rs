@@ -81,6 +81,7 @@ pub enum Message {
     SetDarkMode(DarkModeTheme),
     SystemDark(bool),
     SetPageMode(PageMode),
+    FoldAngle(Option<f32>),
     Viewport(f32, f32),
     ForgetSource(String),
     PromptTitle,
@@ -226,6 +227,7 @@ pub struct FolioReader {
     sync_status: String,
     syncing: bool,
     system_dark: bool,
+    fold_angle: Option<f32>,
     viewport_width: f32,
     viewport_height: f32,
     system_status: String,
@@ -265,6 +267,7 @@ impl FolioReader {
             sync_status: String::new(),
             syncing: false,
             system_dark: false,
+            fold_angle: None,
             viewport_width: 0.0,
             viewport_height: 0.0,
             system_status: String::new(),
@@ -361,6 +364,21 @@ impl FolioReader {
                 self.update_settings(|settings| settings.dark_mode_theme = choice);
             }
             Message::SystemDark(dark) => self.system_dark = dark,
+            Message::FoldAngle(angle) => {
+                let old = self.page_step();
+                self.fold_angle = angle.filter(|angle| angle.is_finite() && *angle >= 0.0);
+                let step = self.page_step();
+                if old != step {
+                    let pages = self
+                        .open
+                        .as_ref()
+                        .map_or(1, |open| self.page_ranges(&open.blocks).len());
+                    if let Some(open) = &mut self.open {
+                        open.page = (open.page / step * step).min(pages.saturating_sub(step));
+                    }
+                    self.record_position();
+                }
+            }
             Message::SetPageMode(mode) => {
                 let old = self.page_step();
                 self.update_settings(|settings| settings.page_mode = mode);
@@ -1946,11 +1964,18 @@ impl FolioReader {
         Some((end, next))
     }
 
+    fn auto_spread(&self) -> bool {
+        let flat = self
+            .fold_angle
+            .is_none_or(|angle| (160.0..=200.0).contains(&angle));
+        flat && self.viewport_width >= 700.0
+    }
+
     fn page_step(&self) -> usize {
         let spread = match self.library.settings.page_mode {
             PageMode::Single => false,
             PageMode::Spread => true,
-            PageMode::Auto => self.viewport_width >= 700.0,
+            PageMode::Auto => self.auto_spread(),
         };
         if spread { 2 } else { 1 }
     }
@@ -2508,6 +2533,28 @@ mod tests {
         assert_eq!(reader.page_step(), 2);
         let _ = reader.update(Message::Viewport(400.0, 800.0));
         assert_eq!(reader.page_step(), 1);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn auto_spread_follows_hinge_angle() {
+        let root = root("fold-angle");
+        let mut reader = FolioReader::new(root.clone());
+        reader.open("sample.epub");
+        let _ = reader.update(Message::Viewport(1000.0, 800.0));
+        assert_eq!(reader.page_step(), 2, "wide hosts fall back to a spread");
+        let _ = reader.update(Message::FoldAngle(Some(0.0)));
+        assert_eq!(reader.page_step(), 1, "a folded phone stays single-page");
+        let _ = reader.update(Message::FoldAngle(Some(90.0)));
+        assert_eq!(reader.page_step(), 1, "a half-open hinge stays single-page");
+        let _ = reader.update(Message::FoldAngle(Some(180.0)));
+        assert_eq!(reader.page_step(), 2, "a flat wide hinge allows a spread");
+        let _ = reader.update(Message::FoldAngle(None));
+        assert_eq!(
+            reader.page_step(),
+            2,
+            "missing hinge data uses the width fallback"
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 

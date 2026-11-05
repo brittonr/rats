@@ -90,8 +90,10 @@ The x86_64 `herdr` AVD was also exercised with the measured-page build: at
 started with its continuation "opens, a spine is read" without a first-line
 indent, and a process restart returned to page 2/6. Previous/Next and
 right-edge taps changed pages, Display repaginated after A+, and the IME
-closed when the reader opened. This is emulator evidence, not a physical-device
-or inner-display claim.
+closed when the reader opened. The AVD has no hinge sensor, so that run used
+the width fallback; `auto_spread_follows_hinge_angle` covers 0/90/180 degrees
+and the missing-sensor case. This is emulator evidence, not a physical-device,
+hinge-sensor, or inner-display claim.
 
 ## Limits
 
@@ -104,8 +106,10 @@ or inner-display claim.
   span styles and links. Page ranges are cached per layout key so a redraw does
   not reshape the chapter; a settings, viewport, or chapter change invalidates
   the cache. Measurement uses a plain paragraph and does not reproduce GPUI's
-  full shaped-text line breaking or hyphenated line breaking. Auto spreads use
-  a window-width threshold, not a fold posture.
+  full shaped-text line breaking or hyphenated line breaking. Automatic spreads
+  follow the Android hinge angle: folded or half-open devices stay single-page,
+  while a flat, wide device gets a spread. Without a hinge sensor, Auto falls
+  back to the window-width threshold; explicit One/Spread settings still win.
 - External links open in the Android browser/mail app. Hyphenation uses the
   embedded patterns for the book's declared language.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not

@@ -11,7 +11,7 @@ use iced_winit::graphics::Viewport;
 use iced_winit::runtime::user_interface::{self, UserInterface};
 use iced_winit::{Clipboard, conversion};
 use jni::objects::{JClass, JObject, JString, JValue};
-use jni::sys::jboolean;
+use jni::sys::{jboolean, jfloat};
 use jni::{JNIEnv, JavaVM};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
@@ -28,6 +28,7 @@ static CAN_VOLUME: AtomicBool = AtomicBool::new(false);
 static KEEP_AWAKE: AtomicBool = AtomicBool::new(false);
 static VOLUME_REQUEST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static NIGHT_MODE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
+static FOLD_ANGLE: Mutex<Option<f32>> = Mutex::new(None);
 static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 fn take_imported() -> Option<String> {
@@ -91,6 +92,7 @@ struct Runner {
     android_app: android_activity::AndroidApp,
     touch_start: Option<(f64, f64)>,
     night_mode: Option<bool>,
+    fold_angle: Option<f32>,
     ime_hidden: bool,
     last_status: std::time::Instant,
 }
@@ -109,6 +111,7 @@ impl Runner {
             android_app,
             touch_start: None,
             night_mode: None,
+            fold_angle: None,
             ime_hidden: false,
             last_status: std::time::Instant::now() - std::time::Duration::from_secs(31),
         }
@@ -319,6 +322,22 @@ impl Runner {
                 if let Some(data) = &self.data {
                     data.window.request_redraw();
                 }
+            }
+        }
+    }
+
+    fn poll_fold_angle(&mut self) {
+        let value = FOLD_ANGLE.lock().ok().and_then(|angle| *angle);
+        let changed = match (self.fold_angle, value) {
+            (Some(old), Some(new)) => (old - new).abs() >= 0.5,
+            (None, None) => false,
+            _ => true,
+        };
+        if changed {
+            self.fold_angle = value;
+            let _ = self.app.update(Message::FoldAngle(value));
+            if let Some(data) = &self.data {
+                data.window.request_redraw();
             }
         }
     }
@@ -593,6 +612,7 @@ impl Runner {
         self.poll_back();
         self.refresh_status();
         self.poll_night_mode();
+        self.poll_fold_angle();
         self.poll_volume();
         self.sync_system_flags();
         let Some(data) = &mut self.data else {
@@ -1018,6 +1038,7 @@ impl ApplicationHandler for Runner {
         self.poll_back();
         self.refresh_status();
         self.poll_night_mode();
+        self.poll_fold_angle();
         self.poll_volume();
         self.sync_system_flags();
     }
@@ -1051,6 +1072,17 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeNightMode(
     dark: jboolean,
 ) {
     NIGHT_MODE.store(if dark != 0 { 1 } else { 0 }, Ordering::Relaxed);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeFoldAngle(
+    _env: JNIEnv,
+    _class: JClass,
+    degrees: jfloat,
+) {
+    if let Ok(mut slot) = FOLD_ANGLE.lock() {
+        *slot = (degrees >= 0.0).then_some(degrees);
+    }
 }
 
 #[unsafe(no_mangle)]

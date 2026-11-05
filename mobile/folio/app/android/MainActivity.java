@@ -6,6 +6,10 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.database.Cursor;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Bundle;
@@ -41,6 +45,9 @@ public final class MainActivity extends NativeActivity {
     private static final String TAG = "folio-reader";
     private static final int PICK_EPUB = 41;
     private static final int PICK_FOLDER = 42;
+
+    private SensorManager hingeManager;
+    private SensorEventListener hingeListener;
 
     /** Opens Android's tree picker for a sync folder. */
     public void pickFolder() {
@@ -83,9 +90,61 @@ public final class MainActivity extends NativeActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        startHingeSensor();
+    }
+
+    @Override
+    protected void onPause() {
+        stopHingeSensor();
+        super.onPause();
+    }
+
+    @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         nativeNightMode(isNightMode());
+    }
+
+    private void startHingeSensor() {
+        if (Build.VERSION.SDK_INT < 30) {
+            nativeFoldAngle(-1.0f);
+            return;
+        }
+        hingeManager = (SensorManager) getSystemService(SENSOR_SERVICE);
+        Sensor hinge = hingeManager == null
+            ? null
+            : hingeManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE);
+        if (hinge == null) {
+            nativeFoldAngle(-1.0f);
+            return;
+        }
+        if (hingeListener == null) {
+            hingeListener = new SensorEventListener() {
+                @Override
+                public void onSensorChanged(SensorEvent event) {
+                    if (event.values.length > 0) {
+                        nativeFoldAngle(event.values[0]);
+                    }
+                }
+
+                @Override
+                public void onAccuracyChanged(Sensor sensor, int accuracy) {
+                }
+            };
+        }
+        if (!hingeManager.registerListener(
+                hingeListener, hinge, SensorManager.SENSOR_DELAY_NORMAL)) {
+            nativeFoldAngle(-1.0f);
+        }
+    }
+
+    private void stopHingeSensor() {
+        if (hingeManager != null && hingeListener != null) {
+            hingeManager.unregisterListener(hingeListener);
+        }
+        nativeFoldAngle(-1.0f);
     }
 
     private boolean isNightMode() {
@@ -245,6 +304,8 @@ public final class MainActivity extends NativeActivity {
     private static native boolean nativeVolume(boolean up);
 
     private static native void nativeNightMode(boolean dark);
+
+    private static native void nativeFoldAngle(float degrees);
 
     private static native void nativeTextResult(String id, String text);
 
