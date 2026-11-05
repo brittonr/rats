@@ -188,9 +188,27 @@ struct PageLayoutKey {
     block_count: usize,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PageSegment {
+    block: usize,
+    /// `None` renders the whole block; `Some` is a byte range in a split text block.
+    range: Option<std::ops::Range<usize>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Page {
+    segments: Vec<PageSegment>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct PagePosition {
+    block: usize,
+    offset: usize,
+}
+
 struct PageRangesCache {
     key: PageLayoutKey,
-    ranges: Vec<(usize, usize)>,
+    ranges: Vec<Page>,
 }
 
 pub struct FolioReader {
@@ -269,7 +287,7 @@ impl FolioReader {
                 } else if let Some(open) = &self.open
                     && let Some(locator) = open.history.last().copied()
                 {
-                    let page = self.page_of_block(&open.blocks, locator.position.block);
+                    let page = self.page_of_position(&open.blocks, locator.position);
                     let parsed = open
                         .book
                         .chapter(locator.spine, self.library.settings.book_styles)
@@ -550,11 +568,17 @@ impl FolioReader {
                 let anchor = self
                     .open
                     .as_ref()
-                    .map(|open| self.page_start(&open.blocks, open.page));
+                    .map(|open| self.page_position(&open.blocks, open.page));
                 let size = (old_size + f32::from(delta)).clamp(14.0, 28.0);
                 self.library.settings.font_size = size;
-                if let (Some(open), Some(block)) = (&self.open, anchor) {
-                    let page = self.page_of_block(&open.blocks, block);
+                if let (Some(open), Some(position)) = (&self.open, anchor) {
+                    let page = self.page_of_position(
+                        &open.blocks,
+                        TextPosition {
+                            block: position.block,
+                            offset: position.offset,
+                        },
+                    );
                     let step = self.page_step();
                     let pages = self.page_ranges(&open.blocks).len();
                     let open = self.open.as_mut().expect("book is open");
@@ -826,7 +850,7 @@ impl FolioReader {
         for offset in 0..step {
             page_row = page_row.push(self.page_column(
                 open,
-                ranges.get(page + offset).copied(),
+                ranges.get(page + offset),
                 body_size,
                 foreground,
             ));
@@ -899,23 +923,35 @@ impl FolioReader {
     fn page_column<'a>(
         &'a self,
         open: &'a OpenBook,
-        range: Option<(usize, usize)>,
+        page: Option<&Page>,
         body_size: f32,
         foreground: Color,
     ) -> Element<'a, Message> {
-        let Some((start, end)) = range else {
+        let Some(page) = page else {
             return space().width(Length::Fill).height(Length::Fill).into();
         };
-        let end = end.min(open.blocks.len());
         let mut blocks = column![].spacing(10);
-        for block in &open.blocks[start..end] {
-            blocks = blocks.push(block_view(
-                block,
-                &open.book,
-                foreground,
-                body_size,
-                &self.library.settings,
-            ));
+        for segment in &page.segments {
+            let Some(block) = open.blocks.get(segment.block) else {
+                continue;
+            };
+            blocks = blocks.push(match &segment.range {
+                Some(range) => block_slice_view(
+                    block,
+                    &open.book,
+                    range.clone(),
+                    foreground,
+                    body_size,
+                    &self.library.settings,
+                ),
+                None => block_view(
+                    block,
+                    &open.book,
+                    foreground,
+                    body_size,
+                    &self.library.settings,
+                ),
+            });
         }
         container(scrollable(blocks).height(Length::Fill))
             .padding(Padding::from([
@@ -1354,11 +1390,12 @@ impl FolioReader {
 
     fn current_locator(&self) -> Option<Locator> {
         let open = self.open.as_ref()?;
+        let position = self.page_position(&open.blocks, open.page);
         Some(Locator {
             spine: open.chapter,
             position: TextPosition {
-                block: self.page_start(&open.blocks, open.page),
-                offset: 0,
+                block: position.block,
+                offset: position.offset,
             },
         })
     }
@@ -1378,15 +1415,15 @@ impl FolioReader {
             return;
         };
         let block = xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0);
-        let history_block = self.page_start(&open.blocks, open.page);
+        let history = self.page_position(&open.blocks, open.page);
         self.invalidate_page_cache();
         let page = self.page_of_block(&chapter.blocks, block);
         let open = self.open.as_mut().expect("book is open");
         open.history.push(Locator {
             spine: from,
             position: TextPosition {
-                block: history_block,
-                offset: 0,
+                block: history.block,
+                offset: history.offset,
             },
         });
         open.chapter = spine;
@@ -1456,14 +1493,28 @@ impl FolioReader {
                     .locator
                     .map(|locator| locator.spine.min(book.spine.len().saturating_sub(1)))
                     .unwrap_or(0);
-                let block = entry.locator.map_or(0, |locator| locator.position.block);
+                let position = entry.locator.map_or(
+                    TextPosition {
+                        block: 0,
+                        offset: 0,
+                    },
+                    |locator| locator.position,
+                );
                 match book.chapter(chapter, self.library.settings.book_styles) {
                     Ok(parsed) => {
                         let ranges = self.page_ranges(&parsed.blocks);
                         let step = self.page_step();
                         let mut page = ranges
                             .iter()
-                            .position(|(_, end)| block < *end)
+                            .position(|page| {
+                                page.segments.iter().any(|segment| {
+                                    segment.block == position.block
+                                        && segment.range.as_ref().is_none_or(|range| {
+                                            position.offset >= range.start
+                                                && position.offset < range.end
+                                        })
+                                })
+                            })
                             .unwrap_or(ranges.len().saturating_sub(1));
                         page -= page % step;
                         self.show_toc = false;
@@ -1552,12 +1603,12 @@ impl FolioReader {
         let Some(open) = &self.open else {
             return;
         };
-        let start = self.page_start(&open.blocks, open.page);
+        let start = self.page_position(&open.blocks, open.page);
         let locator = Locator {
             spine: open.chapter,
             position: TextPosition {
-                block: start,
-                offset: 0,
+                block: start.block,
+                offset: start.offset,
             },
         };
         let progress = cfi::progress(&open.book, locator);
@@ -1613,7 +1664,7 @@ impl FolioReader {
         }
     }
 
-    fn page_ranges(&self, blocks: &[Block]) -> Vec<(usize, usize)> {
+    fn page_ranges(&self, blocks: &[Block]) -> Vec<Page> {
         let key = self.page_layout_key(blocks);
         if let Ok(cache) = self.page_cache.lock()
             && let Some(cache) = cache.as_ref()
@@ -1632,7 +1683,7 @@ impl FolioReader {
         ranges
     }
 
-    fn compute_page_ranges(&self, blocks: &[Block]) -> Vec<(usize, usize)> {
+    fn compute_page_ranges(&self, blocks: &[Block]) -> Vec<Page> {
         let width = if self.viewport_width > 0.0 {
             self.viewport_width
         } else {
@@ -1655,20 +1706,97 @@ impl FolioReader {
         let available_height = (height - 280.0).max(100.0);
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         let mut pages = Vec::new();
-        let mut start = 0;
+        let mut current = Page::default();
         let mut used = 0.0;
+
         for (index, block) in blocks.iter().enumerate() {
-            let block_height = self.block_height(block, column_width, body_size);
-            if index > start && used + block_height > available_height {
-                pages.push((start, index));
-                start = index;
-                used = 0.0;
+            let len = block_text_len(block);
+            let mut start = 0;
+            loop {
+                let first = start == 0;
+                let range = start..len;
+                let height =
+                    self.block_height_range(block, range.clone(), first, column_width, body_size);
+                let is_text = matches!(block, Block::Text(_));
+                if start >= len || used + height <= available_height {
+                    let range = if first && start == 0 {
+                        None
+                    } else if len == 0 {
+                        None
+                    } else {
+                        Some(range)
+                    };
+                    current.segments.push(PageSegment {
+                        block: index,
+                        range,
+                    });
+                    used += height;
+                    break;
+                }
+
+                if !is_text {
+                    if current.segments.is_empty() {
+                        current.segments.push(PageSegment {
+                            block: index,
+                            range: Some(range),
+                        });
+                        used += height;
+                        break;
+                    }
+                    pages.push(current);
+                    current = Page::default();
+                    used = 0.0;
+                    continue;
+                }
+
+                let remaining = (available_height - used).max(0.0);
+                if remaining > 0.0
+                    && let Some((end, next)) =
+                        self.split_text_block(block, start, column_width, body_size, remaining)
+                {
+                    let segment_height =
+                        self.block_height_range(block, start..end, first, column_width, body_size);
+                    if segment_height <= remaining {
+                        current.segments.push(PageSegment {
+                            block: index,
+                            range: Some(start..end),
+                        });
+                        used += segment_height;
+                        if end >= len {
+                            break;
+                        }
+                        pages.push(current);
+                        current = Page::default();
+                        used = 0.0;
+                        start = next;
+                        if start >= len {
+                            break;
+                        }
+                        continue;
+                    }
+                }
+
+                if !current.segments.is_empty() {
+                    pages.push(current);
+                    current = Page::default();
+                    used = 0.0;
+                    continue;
+                }
+
+                current.segments.push(PageSegment {
+                    block: index,
+                    range: Some(range),
+                });
+                used += height;
+                break;
             }
-            used += block_height;
         }
-        pages.push((start, blocks.len()));
+
+        if !current.segments.is_empty() {
+            pages.push(current);
+        }
         if pages.is_empty() {
-            pages.push((0, 0));
+            pages.push(Page::default());
         }
         pages
     }
@@ -1677,17 +1805,43 @@ impl FolioReader {
         let ranges = self.page_ranges(blocks);
         ranges
             .iter()
-            .position(|(_, end)| block < *end)
+            .position(|page| page.segments.iter().any(|segment| segment.block == block))
             .unwrap_or(ranges.len().saturating_sub(1))
     }
 
-    fn page_start(&self, blocks: &[Block], page: usize) -> usize {
-        self.page_ranges(blocks)
-            .get(page)
-            .map_or(0, |(start, _)| *start)
+    fn page_of_position(&self, blocks: &[Block], position: TextPosition) -> usize {
+        let ranges = self.page_ranges(blocks);
+        ranges
+            .iter()
+            .position(|page| {
+                page.segments.iter().any(|segment| {
+                    segment.block == position.block
+                        && segment.range.as_ref().is_none_or(|range| {
+                            position.offset >= range.start && position.offset < range.end
+                        })
+                })
+            })
+            .unwrap_or_else(|| self.page_of_block(blocks, position.block))
     }
 
-    fn block_height(&self, block: &Block, width: f32, body_size: f32) -> f32 {
+    fn page_position(&self, blocks: &[Block], page: usize) -> PagePosition {
+        self.page_ranges(blocks)
+            .get(page)
+            .and_then(|page| page.segments.first())
+            .map_or(PagePosition::default(), |segment| PagePosition {
+                block: segment.block,
+                offset: segment.range.as_ref().map_or(0, |range| range.start),
+            })
+    }
+
+    fn block_height_range(
+        &self,
+        block: &Block,
+        range: std::ops::Range<usize>,
+        first: bool,
+        width: f32,
+        body_size: f32,
+    ) -> f32 {
         match block {
             Block::Text(text_block) => {
                 let scale = body_size / BODY_SIZE;
@@ -1699,8 +1853,10 @@ impl FolioReader {
                     TextKind::Body => body_size,
                 };
                 let indent = f32::from(text_block.indent) * 12.0;
+                let content =
+                    measurement_content(text_block, &range, first, &self.library.settings);
                 let paragraph = Paragraph::with_text(TextSpec {
-                    content: text_block.text.as_str(),
+                    content: content.as_str(),
                     bounds: Size::new((width - indent).max(40.0), f32::INFINITY),
                     size: Pixels::from(size),
                     line_height: LineHeight::Relative(self.library.settings.line_spacing),
@@ -1710,12 +1866,84 @@ impl FolioReader {
                     shaping: Default::default(),
                     wrapping: Default::default(),
                 });
-                paragraph.min_bounds().height.max(size) + 10.0
+                // Shaped paragraphs and the rendered rich text can differ by a
+                // line at large type sizes. Keep half a line of slack so a page
+                // never ends with a clipped line.
+                let line_height = size * self.library.settings.line_spacing;
+                paragraph.min_bounds().height.max(size) + line_height * 0.5 + 10.0
             }
             Block::Image(_) if !self.library.settings.images => 0.0,
             Block::Image(_) => 440.0,
             Block::Rule => 12.0,
         }
+    }
+
+    fn split_text_block(
+        &self,
+        block: &Block,
+        start: usize,
+        width: f32,
+        body_size: f32,
+        remaining: f32,
+    ) -> Option<(usize, usize)> {
+        let Block::Text(text_block) = block else {
+            return None;
+        };
+        let text = text_block.text.as_str();
+        let len = text.len();
+        if start >= len {
+            return None;
+        }
+        let first = start == 0;
+        let boundaries: Vec<usize> = text
+            .char_indices()
+            .map(|(index, _)| index)
+            .filter(|index| *index >= start)
+            .chain(std::iter::once(len))
+            .collect();
+        if boundaries.len() < 2 {
+            return None;
+        }
+        let last = boundaries.len() - 1;
+        let mut low = 0;
+        let mut high = last;
+        while low < high {
+            let middle = (low + high + 1) / 2;
+            let end = boundaries[middle];
+            let height = self.block_height_range(block, start..end, first, width, body_size);
+            if height <= remaining {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        let mut end = boundaries[low];
+        if end <= start {
+            end = boundaries.get(1).copied().unwrap_or(len);
+        }
+        if end < len && !matches!(text_block.kind, TextKind::Preformatted) {
+            if let Some(whitespace) = text[start..end].rfind(char::is_whitespace) {
+                let candidate = start + whitespace;
+                if candidate > start {
+                    end = candidate;
+                }
+            }
+        }
+        let mut next = end;
+        if !matches!(text_block.kind, TextKind::Preformatted) {
+            while next < len {
+                let character = text[next..].chars().next().expect("valid text boundary");
+                if character.is_whitespace() {
+                    next += character.len_utf8();
+                } else {
+                    break;
+                }
+            }
+        }
+        if next <= start {
+            return None;
+        }
+        Some((end, next))
     }
 
     fn page_step(&self) -> usize {
@@ -1916,6 +2144,29 @@ fn write_cover(library: &Library, file: &str, book: &Book) -> Option<String> {
     Some(name)
 }
 
+fn block_text_len(block: &Block) -> usize {
+    match block {
+        Block::Text(text) => text.text.len(),
+        Block::Image(_) | Block::Rule => 0,
+    }
+}
+
+fn measurement_content(
+    text: &TextBlock,
+    range: &std::ops::Range<usize>,
+    first: bool,
+    settings: &Settings,
+) -> String {
+    let mut content = text.text[range.clone()].to_string();
+    if first && settings.indent_paragraphs && matches!(text.kind, TextKind::Body) {
+        content = format!("\u{2003}\u{2003}{content}");
+    }
+    if first && let Some(marker) = &text.marker {
+        content = format!("{marker} {content}");
+    }
+    content
+}
+
 fn block_view<'a>(
     block: &'a Block,
     book: &'a Book,
@@ -1924,111 +2175,14 @@ fn block_view<'a>(
     settings: &'a Settings,
 ) -> Element<'a, Message> {
     match block {
-        Block::Text(TextBlock {
-            text: value,
-            spans,
-            links,
-            kind,
-            indent,
-            marker,
-            ..
-        }) => {
-            let scale = body_size / BODY_SIZE;
-            let size = match kind {
-                TextKind::Heading(1) => 27.0 * scale,
-                TextKind::Heading(2) => 23.0 * scale,
-                TextKind::Heading(_) => 20.0 * scale,
-                TextKind::Preformatted => 15.0 * scale,
-                TextKind::Body => body_size,
-            };
-            let padding = Padding::from([0, u16::from(*indent) * 12]);
-            let hyphenate = settings.hyphenate;
-            let language = book.language.as_deref().unwrap_or("en");
-            let indent_text = settings.indent_paragraphs && matches!(kind, TextKind::Body);
-            let content: Element<'a, Message> = if spans.is_empty() {
-                let mut body = value.clone();
-                if hyphenate {
-                    body = hyphenate_words(&body, language);
-                }
-                if indent_text {
-                    body = format!("\u{2003}\u{2003}{body}");
-                }
-                if let Some(marker) = marker {
-                    body = format!("{marker} {body}");
-                }
-                text(body)
-                    .size(size)
-                    .font(reader_font_for(settings.font))
-                    .line_height(LineHeight::Relative(settings.line_spacing))
-                    .color(foreground)
-                    .into()
-            } else {
-                let mut runs: Vec<iced::advanced::text::Span<'a, String, Font>> =
-                    Vec::with_capacity(spans.len());
-                let mut start = 0;
-                for run in spans {
-                    let end = (start + run.len).min(value.len());
-                    if start >= end {
-                        continue;
-                    }
-                    let mut font = reader_font_for(settings.font);
-                    if run.style.bold {
-                        font.weight = Weight::Bold;
-                    }
-                    if run.style.italic {
-                        font.style = FontStyle::Italic;
-                    }
-                    if run.style.mono {
-                        font = Font::MONOSPACE;
-                    }
-                    let color = if run.style.link {
-                        Color::from_rgb(0.20, 0.48, 0.86)
-                    } else {
-                        foreground
-                    };
-                    let href = links
-                        .iter()
-                        .find(|(link_start, link_end, _)| *link_start < end && *link_end > start)
-                        .map(|(_, _, href)| href.clone());
-                    let mut part = value[start..end].to_string();
-                    if hyphenate {
-                        part = hyphenate_words(&part, language);
-                    }
-                    if indent_text && runs.is_empty() {
-                        part = format!("\u{2003}\u{2003}{part}");
-                    }
-                    if let Some(marker) = marker
-                        && runs.is_empty()
-                    {
-                        part = format!("{marker} {part}");
-                    }
-                    let mut run = rich_span(part).font(font).color(color);
-                    if let Some(href) = href {
-                        run = run.link(href);
-                    }
-                    runs.push(run);
-                    start = end;
-                }
-                let alignment = if settings.justify && matches!(kind, TextKind::Body) {
-                    TextAlignment::Justified
-                } else {
-                    TextAlignment::Default
-                };
-                rich_text(runs)
-                    .size(size)
-                    .font(reader_font_for(settings.font))
-                    .line_height(LineHeight::Relative(settings.line_spacing))
-                    .align_x(alignment)
-                    .on_link_click(Message::FollowLink)
-                    .width(Length::Fill)
-                    .color(foreground)
-                    .into()
-            };
-            container(content)
-                .padding(padding)
-                .width(Length::Fill)
-                .into()
-        }
+        Block::Text(text) => text_block_view(
+            text,
+            book,
+            0..text.text.len(),
+            foreground,
+            body_size,
+            settings,
+        ),
         Block::Image(block) if !settings.images => space().height(Length::Fixed(0.0)).into(),
         Block::Image(block) => match book.resource(&block.path) {
             Ok(bytes) => image(image::Handle::from_bytes(bytes))
@@ -2043,6 +2197,141 @@ fn block_view<'a>(
         },
         Block::Rule => rule::horizontal(1).into(),
     }
+}
+
+fn block_slice_view<'a>(
+    block: &'a Block,
+    book: &'a Book,
+    range: std::ops::Range<usize>,
+    foreground: Color,
+    body_size: f32,
+    settings: &'a Settings,
+) -> Element<'a, Message> {
+    match block {
+        Block::Text(text) => text_block_view(text, book, range, foreground, body_size, settings),
+        _ => block_view(block, book, foreground, body_size, settings),
+    }
+}
+
+fn text_block_view<'a>(
+    text_block: &'a TextBlock,
+    book: &'a Book,
+    range: std::ops::Range<usize>,
+    foreground: Color,
+    body_size: f32,
+    settings: &'a Settings,
+) -> Element<'a, Message> {
+    let TextBlock {
+        text: value,
+        spans,
+        links,
+        kind,
+        indent,
+        marker,
+        ..
+    } = text_block;
+    let first = range.start == 0;
+    let scale = body_size / BODY_SIZE;
+    let size = match kind {
+        TextKind::Heading(1) => 27.0 * scale,
+        TextKind::Heading(2) => 23.0 * scale,
+        TextKind::Heading(_) => 20.0 * scale,
+        TextKind::Preformatted => 15.0 * scale,
+        TextKind::Body => body_size,
+    };
+    let padding = Padding::from([0, u16::from(*indent) * 12]);
+    let hyphenate = settings.hyphenate;
+    let language = book.language.as_deref().unwrap_or("en");
+    let indent_text = settings.indent_paragraphs && matches!(kind, TextKind::Body);
+    let content: Element<'a, Message> = if spans.is_empty() {
+        let mut body = value[range.clone()].to_string();
+        if hyphenate {
+            body = hyphenate_words(&body, language);
+        }
+        if first && indent_text {
+            body = format!("\u{2003}\u{2003}{body}");
+        }
+        if first && let Some(marker) = marker {
+            body = format!("{marker} {body}");
+        }
+        text(body)
+            .size(size)
+            .font(reader_font_for(settings.font))
+            .line_height(LineHeight::Relative(settings.line_spacing))
+            .color(foreground)
+            .into()
+    } else {
+        let mut runs: Vec<iced::advanced::text::Span<'a, String, Font>> =
+            Vec::with_capacity(spans.len());
+        let mut start = 0;
+        for run in spans {
+            let end = (start + run.len).min(value.len());
+            let slice_start = start.max(range.start);
+            let slice_end = end.min(range.end);
+            if slice_start >= slice_end {
+                start = end;
+                continue;
+            }
+            let mut font = reader_font_for(settings.font);
+            if run.style.bold {
+                font.weight = Weight::Bold;
+            }
+            if run.style.italic {
+                font.style = FontStyle::Italic;
+            }
+            if run.style.mono {
+                font = Font::MONOSPACE;
+            }
+            let color = if run.style.link {
+                Color::from_rgb(0.20, 0.48, 0.86)
+            } else {
+                foreground
+            };
+            let href = links
+                .iter()
+                .find(|(link_start, link_end, _)| {
+                    *link_start < slice_end && *link_end > slice_start
+                })
+                .map(|(_, _, href)| href.clone());
+            let mut part = value[slice_start..slice_end].to_string();
+            if hyphenate {
+                part = hyphenate_words(&part, language);
+            }
+            if first && indent_text && runs.is_empty() {
+                part = format!("\u{2003}\u{2003}{part}");
+            }
+            if first
+                && let Some(marker) = marker
+                && runs.is_empty()
+            {
+                part = format!("{marker} {part}");
+            }
+            let mut run = rich_span(part).font(font).color(color);
+            if let Some(href) = href {
+                run = run.link(href);
+            }
+            runs.push(run);
+            start = end;
+        }
+        let alignment = if settings.justify && matches!(kind, TextKind::Body) {
+            TextAlignment::Justified
+        } else {
+            TextAlignment::Default
+        };
+        rich_text(runs)
+            .size(size)
+            .font(reader_font_for(settings.font))
+            .line_height(LineHeight::Relative(settings.line_spacing))
+            .align_x(alignment)
+            .on_link_click(Message::FollowLink)
+            .width(Length::Fill)
+            .color(foreground)
+            .into()
+    };
+    container(content)
+        .padding(padding)
+        .width(Length::Fill)
+        .into()
 }
 
 #[cfg(test)]
@@ -2148,6 +2437,54 @@ mod tests {
         assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
         let _ = reader.update(Message::Back);
         assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn narrow_high_type_splits_long_paragraphs_across_pages() {
+        let root = root("split-pages");
+        let mut reader = FolioReader::new(root.clone());
+        reader.open("sample.epub");
+        let _ = reader.update(Message::Viewport(300.0, 400.0));
+        let _ = reader.update(Message::FontSize(10));
+        let blocks = &reader.open.as_ref().unwrap().blocks;
+        let pages = reader.page_ranges(blocks);
+        assert!(
+            pages
+                .iter()
+                .any(|page| page.segments.iter().any(|segment| segment.range.is_some())),
+            "a 300x400 viewport at maximum type must split at least one block"
+        );
+        let continued = pages
+            .iter()
+            .position(|page| {
+                page.segments
+                    .iter()
+                    .any(|segment| segment.range.as_ref().is_some_and(|range| range.start > 0))
+            })
+            .expect("a split page exists");
+        let position = reader.page_position(blocks, continued);
+        assert!(position.offset > 0);
+        assert_eq!(
+            reader.page_of_position(
+                blocks,
+                TextPosition {
+                    block: position.block,
+                    offset: position.offset,
+                }
+            ),
+            continued
+        );
+        reader.open.as_mut().unwrap().page = continued;
+        reader.record_position();
+        let saved = reader
+            .library
+            .entry("sample.epub")
+            .unwrap()
+            .locator
+            .expect("split position was saved");
+        assert_eq!(saved.position.block, position.block);
+        assert_eq!(saved.position.offset, position.offset);
         let _ = std::fs::remove_dir_all(root);
     }
 

@@ -85,22 +85,27 @@ book renders, page and chapter turns work, Paper/Black themes apply and survive
 a process restart, the position survives a process restart, and a picked EPUB
 is imported and opened. The inner display and iOS are not verified here.
 
-The x86_64 `herdr` AVD was also exercised with the measured-page build: the
-sample opened at page 1/3, Previous/Next and right-edge taps changed pages, the
-Display panel repaginated after A+, and the IME closed when the reader opened.
-This is emulator evidence, not a physical-device or inner-display claim.
+The x86_64 `herdr` AVD was also exercised with the measured-page build: at
+28 px the sample rendered page 1/6 ending with "prove that an EPUB", page 2/6
+started with its continuation "opens, a spine is read" without a first-line
+indent, and a process restart returned to page 2/6. Previous/Next and
+right-edge taps changed pages, Display repaginated after A+, and the IME
+closed when the reader opened. This is emulator evidence, not a physical-device
+or inner-display claim.
 
 ## Limits
 
 - Resume triggers a sequential sync of all sources (at most once a minute);
   scheduled sync while Folio is closed is not implemented. The first-sync
   confirmation guard currently applies to catalog sources only.
-- Pagination packs whole blocks using Iced `Paragraph` measurements from the
-  active viewport and type settings. The page ranges are cached per layout key
-  so a redraw does not reshape the chapter; a settings, viewport, or chapter
-  change invalidates the cache. It does not split a paragraph between pages or
-  reproduce GPUI's full shaped-text line breaking. Auto spreads use a
-  window-width threshold, not a fold posture.
+- Pagination measures blocks with Iced `Paragraph` from the active viewport
+  and type settings. A block that cannot fit is split at a measured character
+  or word prefix; continuation pages render the exact byte slice, including
+  span styles and links. Page ranges are cached per layout key so a redraw does
+  not reshape the chapter; a settings, viewport, or chapter change invalidates
+  the cache. Measurement uses a plain paragraph and does not reproduce GPUI's
+  full shaped-text line breaking or hyphenated line breaking. Auto spreads use
+  a window-width threshold, not a fold posture.
 - External links open in the Android browser/mail app. Hyphenation uses the
   embedded patterns for the book's declared language.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
