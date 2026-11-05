@@ -36,6 +36,7 @@ it.
 | Path | Role |
 | --- | --- |
 | `mobile/met-showcase-mobile/` | Standalone application workspace (`[workspace]`), `dioxus = { features = ["mobile"] }`, Dioxus app entrypoint, Android/iOS bundle configuration |
+| `mobile/met-showcase-mobile/android/MainActivity.kt` | Custom Android shell: Back dispatches Escape before finishing; polls the showcase theme to set system-bar icon appearance |
 | `mobile/iced-showcase-mobile/` | Standalone application workspace (`[workspace]`), native winit event loop, main-thread wgpu surface, tiny-skia renderer, and wgpu blit |
 | `meteorite/crates/met-showcase/src/lib.rs` | Production showcase tree; exposes `pub fn app()` |
 | `meteorite/crates/met-showcase/src/main.rs` | Web binary entrypoint; calls `dioxus::launch(met_showcase::app)` |
@@ -134,15 +135,18 @@ Mobile, Buttons, Forms, Data, Layout, and Edge sections; each section divider
 gets a stable `met-section-*` anchor and the links scroll the WebView with
 `scrollIntoView`. The nav is hidden above 640 CSS px.
 
-Known visual limitation: the Android system status/navigation bar icon
-appearance is not synchronized with the in-page light/dark theme. Light theme
-can therefore leave low-contrast system icons. Native bar appearance control
-belongs in a later application-shell change.
+The custom `MainActivity.kt` handles both shell gaps. Hardware Back first
+hides an accepting soft keyboard, then focuses a visible shortcuts backdrop or
+dispatches Escape for an open dialog; only when none exists does it finish the
+activity. A 500 ms poll mirrors
+`data-met-showcase-theme` to the status/navigation bar icon appearance through
+`WindowInsetsController` (API 30+) or the legacy system-UI flags.
 
-Android hardware Back currently exits the single-page activity. The DOM dialog
-opens and renders correctly, but it does not receive the hardware Back event;
-an in-page overlay should be dismissible before the activity is allowed to
-finish. This needs a native back-dispatch bridge in a later shell change.
+Verified on the x86_64 `herdr` AVD: Back changed
+`data-met-runtime-dialog` from `true` to `false` while the activity remained
+foreground; a second Back returned to the launcher. Switching from dark to
+light changed the status-bar icons from light to dark. Physical-device Back and
+system-bar behavior are not re-verified here.
 
 ## Iced Android status
 

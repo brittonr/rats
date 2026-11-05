@@ -1,5 +1,6 @@
 [application]
 name = "met-showcase-mobile"
+android_main_activity = "android/MainActivity.kt"
 
 [bundle]
 identifier = "ch.robitzs.rats.metshowcase"
