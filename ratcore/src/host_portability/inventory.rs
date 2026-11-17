@@ -2043,6 +2043,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         TARGET_SCAN,
         2
     ),
+    effect!(
+        "effect.met-command-palette.palette-target-branch",
+        "met-command-palette",
+        "meteorite/crates/met-command-palette/src/palette.rs",
+        PRODUCTION,
+        TARGET_BRANCH,
+        READ,
+        MET_OWNER,
+        ADAPTER,
+        super::SCOPE_BROWSER_WASM,
+        INCLUDED,
+        "met-command-palette.browser-focus",
+        CONFORMING,
+        None,
+        TARGET_SCAN,
+        1
+    ),
     // Manifest/runtime feature coordinates checked through Cargo metadata.
     effect!(
         "dependency.rat-inline.crossterm",

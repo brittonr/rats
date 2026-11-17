@@ -170,7 +170,14 @@ impl Interaction {
 
 #[component]
 fn CommandPaletteSurface(props: PaletteSurfaceProps) -> Element {
-    let mut interaction = use_signal(Interaction::default);
+    let interaction = use_signal(Interaction::default);
+    // `autofocus` only runs on initial document load, and this surface mounts
+    // whenever the palette opens. Focus the query input so typing, the arrow
+    // keys, Enter and Escape reach it.
+    #[cfg(target_arch = "wasm32")]
+    use_effect(|| {
+        let _ = dioxus::document::eval("document.querySelector('.met-command-palette-input')?.focus();");
+    });
     let items = Rc::new(props.items.clone());
     let current = interaction.read().clone();
     let model = project_model(&items, &current);
