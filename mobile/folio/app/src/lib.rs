@@ -4,6 +4,7 @@
 //! as a sample, any EPUBs placed in `<root>/books/` are scanned, and reading
 //! positions are persisted through `folio_engine::library`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use folio_engine::book::Book;
@@ -22,25 +23,28 @@ use iced::advanced::text::{
     Alignment as TextAlignment, LineHeight, Paragraph as _, Text as TextSpec,
 };
 use iced::font::{Family, Style as FontStyle, Weight};
-use iced::widget::{
-    button, column, container, image, rich_text, row, rule, scrollable, space, span as rich_span,
-    text,
-};
-#[cfg(not(target_os = "android"))]
-use iced::widget::text_input;
+use iced::widget::{column, container, image, rich_text, rule, space, span as rich_span, text};
 use iced::{Color, Element, Length, Padding, Pixels, Size, Task};
 use std::sync::{Arc, Mutex, OnceLock};
 
 #[cfg(target_os = "android")]
 mod android;
 
+mod appearance;
 mod hyphenate;
 mod listening;
 mod pack_client;
 mod reader_audio;
+mod reader_view;
+mod settings_view;
+mod shelf;
 mod sync_source;
 
+use appearance::Palette;
+
 const BODY_SIZE: f32 = 18.0;
+// Android draws edge to edge under the gesture handle. Keep controls above it.
+const NAVIGATION_SPACE: f32 = if cfg!(target_os = "android") { 24.0 } else { 0.0 };
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -128,11 +132,6 @@ pub enum Message {
     AudioRemoved(String, String, Result<u64, String>),
 }
 
-#[cfg(target_os = "android")]
-pub(crate) fn reader_font() -> Font {
-    reader_font_for(FontChoice::Literata)
-}
-
 fn reader_font_for(choice: FontChoice) -> Font {
     Font {
         family: Family::Name(choice.family()),
@@ -169,31 +168,6 @@ fn contrast_color(color: Color, background: Color, contrast: TextContrast) -> Co
                 Color::WHITE
             }
         }
-    }
-}
-
-fn theme_colors(theme: Theme) -> (Color, Color, Color) {
-    match theme {
-        Theme::Paper => (
-            Color::from_rgb(0.98, 0.97, 0.94),
-            Color::from_rgb(0.12, 0.11, 0.10),
-            Color::from_rgb(0.45, 0.42, 0.38),
-        ),
-        Theme::Sepia => (
-            Color::from_rgb(0.94, 0.88, 0.76),
-            Color::from_rgb(0.24, 0.18, 0.10),
-            Color::from_rgb(0.50, 0.40, 0.28),
-        ),
-        Theme::Night => (
-            Color::from_rgb(0.09, 0.11, 0.14),
-            Color::from_rgb(0.86, 0.87, 0.88),
-            Color::from_rgb(0.55, 0.58, 0.62),
-        ),
-        Theme::Black => (
-            Color::BLACK,
-            Color::from_rgb(0.82, 0.83, 0.85),
-            Color::from_rgb(0.42, 0.45, 0.49),
-        ),
     }
 }
 
@@ -271,6 +245,7 @@ pub struct FolioReader {
     sync_queue: Vec<SyncFolder>,
     last_auto_sync: Option<std::time::Instant>,
     status: String,
+    cover_handles: std::cell::RefCell<HashMap<String, Option<image::Handle>>>,
     page_cache: Mutex<Option<PageRangesCache>>,
     listening: listening::Listening,
 }
@@ -312,6 +287,7 @@ impl FolioReader {
             sync_queue: Vec::new(),
             last_auto_sync: None,
             status,
+            cover_handles: Default::default(),
             page_cache: Mutex::new(None),
             listening: listening::Listening::default(),
         }
@@ -698,345 +674,27 @@ impl FolioReader {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let (background, raw_foreground, raw_muted) = theme_colors(self.effective_theme());
-        let foreground = contrast_color(
-            raw_foreground,
-            background,
-            self.library.settings.text_contrast,
-        );
-        let muted = contrast_color(raw_muted, background, self.library.settings.text_contrast);
-        let content = if self.show_settings {
-            self.settings_view(foreground, muted)
-        } else {
-            match &self.open {
-                Some(book) => self.reader_view(book, foreground, muted),
-                None => self.shelf_view(foreground, muted),
-            }
+        let colors = Palette::for_theme(self.effective_theme());
+        let content = match &self.open {
+            Some(book) if self.show_settings => self.display_preview(book, colors),
+            Some(_) if self.listening.panel => self.panel_frame(self.audio_panel(colors), colors),
+            Some(book) if self.show_toc => self.panel_frame(self.contents_view(book, colors), colors),
+            Some(book) => self.reading_page(book, colors),
+            None if self.show_settings => self.panel_frame(self.settings_view(colors), colors),
+            None => self.shelf_view(colors),
         };
         container(content)
-            .width(Length::Fill)
+            .center_x(Length::Fill)
             .height(Length::Fill)
-            .padding(Padding::from(16))
-            .style(move |_| container::Style {
-                background: Some(iced::Background::Color(background)),
-                text_color: Some(foreground),
-                ..container::Style::default()
-            })
+            .padding(Padding { bottom: NAVIGATION_SPACE, ..Padding::ZERO })
+            .style(move |_| colors.background())
             .into()
     }
 
-    fn shelf_view<'a>(&'a self, foreground: Color, muted: Color) -> Element<'a, Message> {
-        let mut books = column![].spacing(10);
-        if self.library.entries.is_empty() {
-            books = books.push(
-                text("No EPUBs yet. Put books in the app's books directory.")
-                    .color(muted)
-                    .size(16),
-            );
-        }
-        for (entry, copies) in self.visible_works() {
-            let details = column![
-                text(if copies > 1 {
-                    format!("{} · {copies} copies", entry.display_title())
-                } else {
-                    entry.display_title().to_string()
-                })
-                .size(20)
-                .color(foreground),
-                text(entry.display_authors().to_string())
-                    .size(14)
-                    .color(muted),
-            ]
-            .spacing(3);
-            let cover = entry
-                .cover
-                .as_ref()
-                .and_then(|name| std::fs::read(self.library.covers_dir().join(name)).ok());
-            let content: Element<'_, Message> = match cover {
-                Some(bytes) => row![
-                    image(image::Handle::from_bytes(bytes))
-                        .width(Length::Fixed(60.0))
-                        .height(Length::Fixed(90.0))
-                        .content_fit(iced::ContentFit::Cover),
-                    details,
-                ]
-                .spacing(12)
-                .into(),
-                None => details.into(),
-            };
-            books = books.push(
-                button(content)
-                    .on_press(Message::Open(entry.file.clone()))
-                    .width(Length::Fill)
-                    .padding(12),
-            );
-        }
-        #[cfg(not(target_os = "android"))]
-        let search = text_input("Search title or author", &self.query)
-            .on_input(Message::Search)
-            .padding(8);
-        #[cfg(target_os = "android")]
-        let search = self.query.trim();
-        #[cfg(target_os = "android")]
-        let search = (!search.is_empty()).then(|| text(format!("Search: {search}")).size(14).color(muted));
-
-        let filters = column![
-            text("Folio").size(34).color(foreground),
-            row![
-                button("Import EPUB").on_press(Message::Import).padding(8),
-                button("Settings")
-                    .on_press(Message::ToggleSettings)
-                    .padding(8),
-                button("Search…").on_press(Message::PromptSearch).padding(8),
-            ]
-            .spacing(8),
-            {
-                let mut sources = row![
-                    button(if self.source_filter.is_none() {
-                        "* All"
-                    } else {
-                        "All"
-                    })
-                    .on_press(Message::FilterSource(None))
-                    .padding(5),
-                ]
-                .spacing(6);
-                for source in &self.library.sources {
-                    sources = sources.push(
-                        button(
-                            text(
-                                if self.source_filter.as_deref() == Some(source.tree.as_str()) {
-                                    format!("* {}", source.name)
-                                } else {
-                                    source.name.clone()
-                                },
-                            )
-                            .size(14),
-                        )
-                        .on_press(Message::FilterSource(Some(source.tree.clone())))
-                        .padding(5),
-                    );
-                }
-                sources
-            },
-        ];
-        #[cfg(not(target_os = "android"))]
-        let filters = filters.push(search);
-        #[cfg(target_os = "android")]
-        let filters = if let Some(search) = search { filters.push(search) } else { filters };
-        filters
-            .push(row![
-                button("Recent")
-                    .on_press(Message::Sort(SortOrder::Recent))
-                    .padding(5),
-                button("Title")
-                    .on_press(Message::Sort(SortOrder::Title))
-                    .padding(5),
-                button("Author")
-                    .on_press(Message::Sort(SortOrder::Author))
-                    .padding(5),
-                button(if self.unread_only {
-                    "* Unread"
-                } else {
-                    "Unread"
-                })
-                .on_press(Message::ToggleUnread)
-                .padding(5),
-            ]
-            .spacing(6).wrap())
-            .push(if self.status.is_empty() {
-                Element::from(rule::horizontal(1))
-            } else {
-                Element::from(text(self.status.clone()).size(13).color(muted))
-            })
-            .push(self.continue_reading(foreground, muted))
-            .push(scrollable(books).height(Length::Fill))
-            .spacing(12)
-            .into()
-    }
-
-    fn reader_view<'a>(
-        &'a self,
-        open: &'a OpenBook,
-        foreground: Color,
-        muted: Color,
-    ) -> Element<'a, Message> {
-        if self.listening.panel {
-            return self.audio_panel(foreground, muted);
-        }
-        if self.show_toc {
-            let mut marks = column![].spacing(4);
-            let current = self.current_locator();
-            let entry = self.library.entry(&open.file);
-            let marked = current.is_some_and(|locator| {
-                entry.is_some_and(|entry| {
-                    entry.bookmarks.iter().any(|bookmark| {
-                        bookmark.locator.spine == locator.spine
-                            && bookmark.locator.position.block == locator.position.block
-                    })
-                })
-            });
-            marks = marks.push(
-                button(if marked {
-                    "Remove this page's mark"
-                } else {
-                    "Mark this page"
-                })
-                .on_press(Message::ToggleBookmark)
-                .padding(6),
-            );
-            if let Some(entry) = entry {
-                for (index, bookmark) in entry.bookmarks.iter().enumerate() {
-                    let spine = bookmark.locator.spine;
-                    let block = bookmark.locator.position.block;
-                    marks = marks.push(
-                        row![
-                            button(
-                                text(format!("Chapter {} · block {}", spine + 1, block)).size(15),
-                            )
-                            .on_press(Message::JumpBookmark(spine, block))
-                            .padding(6),
-                            button("x")
-                                .on_press(Message::RemoveBookmark(index))
-                                .padding(6),
-                        ]
-                        .spacing(6),
-                    );
-                }
-            }
-            let mut entries = column![].spacing(6);
-            if open.book.toc.is_empty() {
-                for spine in 0..open.book.spine.len() {
-                    entries = entries.push(
-                        button(text(format!("Chapter {}", spine + 1)).size(16))
-                            .on_press(Message::Jump(spine))
-                            .width(Length::Fill)
-                            .padding(8),
-                    );
-                }
-            } else {
-                for item in &open.book.toc {
-                    let indent = Padding::from([0, (item.depth as u16) * 18]);
-                    entries = entries.push(
-                        container(
-                            button(text(item.label.clone()).size(16))
-                                .on_press(Message::Jump(item.spine))
-                                .width(Length::Fill)
-                                .padding(8),
-                        )
-                        .padding(indent),
-                    );
-                }
-            }
-            return column![
-                row![
-                    button("Library").on_press(Message::Back).padding(6),
-                    text(open.book.title.clone()).size(18).color(foreground),
-                    button("Close contents")
-                        .on_press(Message::ToggleToc)
-                        .padding(6),
-                ]
-                .spacing(10),
-                text("Bookmarks").size(18).color(foreground),
-                marks,
-                text("Contents").size(24).color(foreground),
-                scrollable(entries).height(Length::Fill),
-            ]
-            .spacing(10)
-            .into();
-        }
-
-        let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
-        let ranges = self.page_ranges(&open.blocks);
-        let pages = ranges.len();
-        let step = self.page_step();
-        let page = open.page.min(pages.saturating_sub(1));
-        let page_end = (page + step).min(pages);
-        let mut page_row = row![].spacing(8);
-        for offset in 0..step {
-            page_row = page_row.push(self.page_column(
-                open,
-                ranges.get(page + offset),
-                body_size,
-                foreground,
-            ));
-        }
-        let page_height = if self.viewport_height > 0.0 {
-            (self.viewport_height - 280.0).max(100.0)
-        } else {
-            410.0
-        };
-        let page_area: Element<'_, Message> =
-            container(page_row.height(Length::Fixed(page_height))).into();
-        let chapter_label = open
-            .book
-            .toc
-            .iter()
-            .find(|item| item.spine == open.chapter)
-            .map_or_else(
-                || format!("Chapter {}", open.chapter + 1),
-                |item| item.label.clone(),
-            );
-        let progress = (open.chapter as f32 + page as f32 / pages.max(1) as f32)
-            / open.book.spine.len().max(1) as f32;
-        let mut themes = row![].spacing(6);
-        for theme in Theme::ALL {
-            themes = themes.push(
-                button(theme.label())
-                    .on_press(Message::Theme(theme))
-                    .padding(5),
-            );
-        }
-        themes = themes
-            .push(button("A-").on_press(Message::FontSize(-1)).padding(5))
-            .push(button("A+").on_press(Message::FontSize(1)).padding(5));
-        let controls = if self.listening.pick {
-            row![
-                text("Tap a sentence to listen").size(16).color(foreground),
-                button("Cancel").on_press(Message::Back).padding(6),
-            ]
-        } else {
-            let browsing = self.listening.mode == listening::Mode::Browse;
-            let controls = row![
-                button("Contents").on_press(Message::ToggleToc).padding(6),
-                button("Display").on_press(Message::ToggleSettings).padding(6),
-                button(if browsing { "Audio" } else { self.audio_label() })
-                    .on_press(Message::ToggleAudio)
-                    .padding(6),
-            ];
-            if browsing {
-                controls.push(button("Follow").on_press(Message::FollowNarration).padding(6))
-            } else {
-                controls.push(text(chapter_label).size(13).color(muted))
-            }
-        };
-        column![
-            row![
-                button("Library").on_press(Message::Back).padding(6),
-                text(open.book.title.clone()).size(18).color(foreground),
-                text(format!("{:.0}%", progress * 100.0))
-                    .size(13)
-                    .color(muted),
-            ]
-            .spacing(10),
-            controls.spacing(8),
-            page_area,
-            row![
-                button("Previous").on_press(Message::Previous).padding(6),
-                text(if step > 1 {
-                    format!("pages {}-{} / {}", page + 1, page_end, pages)
-                } else {
-                    format!("page {}/{}", page + 1, pages)
-                })
-                .size(13)
-                .color(muted),
-                button("Next").on_press(Message::Next).padding(6),
-            ]
-            .spacing(10),
-            themes,
-        ]
-        .spacing(10)
-        .into()
+    fn view_size(&self) -> Size {
+        let width = if self.viewport_width > 0.0 { self.viewport_width } else { 800.0 };
+        let height = if self.viewport_height > 0.0 { self.viewport_height } else { 600.0 };
+        Size::new(width, (height - NAVIGATION_SPACE).max(0.0))
     }
 
     fn page_column<'a>(
@@ -1045,12 +703,13 @@ impl FolioReader {
         page: Option<&Page>,
         body_size: f32,
         foreground: Color,
+        colors: Palette,
     ) -> Element<'a, Message> {
         let Some(page) = page else {
             return space().width(Length::Fill).height(Length::Fill).into();
         };
         let mut blocks = column![].spacing(10);
-        let width = if self.viewport_width > 0.0 { self.column_width() } else { 0.0 };
+        let width = self.column_width();
         for segment in &page.segments {
             let Some(block) = open.blocks.get(segment.block) else {
                 continue;
@@ -1059,12 +718,14 @@ impl FolioReader {
             blocks = blocks.push(block_view(block, &open.book, range, foreground, body_size,
                 &self.library.settings, PageInk {
                     highlight: self.narration_range(open, segment.block),
-                    pick: self.listening.pick.then_some((open.chapter, segment.block)),
+                    pick: (!self.show_settings && self.listening.pick).then_some((open.chapter, segment.block)),
+                    links: !self.show_settings,
                     width,
+                    colors,
                     hyphens: &segment.hyphens,
                 }));
         }
-        container(scrollable(blocks).height(Length::Fill))
+        container(appearance::scroll(blocks, colors))
             .padding(Padding::from([
                 0,
                 self.library.settings.margin.round() as u16,
@@ -1122,393 +783,22 @@ impl FolioReader {
         }
         let mut works: Vec<_> = works.into_values().collect();
         match self.sort {
-            SortOrder::Recent => works.sort_by(|a, b| b.0.opened.cmp(&a.0.opened)),
-            SortOrder::Title => works.sort_by_key(|work| work.0.display_title().to_lowercase()),
-            SortOrder::Author => works.sort_by_key(|work| {
+            // Unopened books all have opened == 0. Break ties before the
+            // next redraw so the same card stays under the reader's finger.
+            SortOrder::Recent => works.sort_by(|a, b| {
+                b.0.opened.cmp(&a.0.opened).then_with(|| b.0.added.cmp(&a.0.added))
+                    .then_with(|| a.0.file.cmp(&b.0.file))
+            }),
+            SortOrder::Title => works.sort_by_cached_key(|work| (work.0.display_title().to_lowercase(), work.0.file.as_str())),
+            SortOrder::Author => works.sort_by_cached_key(|work| {
                 (
                     work.0.display_authors().to_lowercase(),
                     work.0.display_title().to_lowercase(),
+                    work.0.file.as_str(),
                 )
             }),
         }
         works
-    }
-
-    fn continue_reading(&self, foreground: Color, muted: Color) -> Element<'static, Message> {
-        let Some(entry) = self
-            .library
-            .entries
-            .iter()
-            .filter(|entry| entry.opened > 0)
-            .max_by_key(|entry| entry.opened)
-        else {
-            return space().height(Length::Fixed(0.0)).into();
-        };
-        let cover = entry
-            .cover
-            .as_ref()
-            .and_then(|name| std::fs::read(self.library.covers_dir().join(name)).ok());
-        let details = column![
-            text(format!(
-                "{:.0}% read",
-                entry.progress.clamp(0.0, 1.0) * 100.0
-            ))
-            .size(13)
-            .color(muted),
-            text(entry.display_title().to_string())
-                .size(20)
-                .color(foreground),
-            text(entry.display_authors().to_string())
-                .size(14)
-                .color(muted),
-        ]
-        .spacing(3);
-        let content: Element<'_, Message> = match cover {
-            Some(bytes) => row![
-                image(image::Handle::from_bytes(bytes))
-                    .width(Length::Fixed(60.0))
-                    .height(Length::Fixed(90.0))
-                    .content_fit(iced::ContentFit::Cover),
-                details,
-            ]
-            .spacing(12)
-            .into(),
-            None => details.into(),
-        };
-        container(
-            column![
-                text("Continue reading").size(15).color(muted),
-                row![
-                    button(content)
-                        .on_press(Message::Open(entry.file.clone()))
-                        .width(Length::Fill)
-                        .padding(8),
-                ],
-            ]
-            .spacing(4),
-        )
-        .padding(Padding::from([4, 0]))
-        .into()
-    }
-
-    fn settings_view(&self, foreground: Color, muted: Color) -> Element<'static, Message> {
-        let settings = &self.library.settings;
-        let label = |value: &'static str| {
-            text(value)
-                .size(14)
-                .color(muted)
-                .width(Length::Fixed(100.0))
-        };
-        let chip = |value: &str, selected: bool, message: Message| {
-            button(text(format!("{} {}", if selected { "*" } else { " " }, value)).size(14))
-                .on_press(message)
-                .padding(4)
-        };
-        let mut themes = row![label("Theme")].spacing(8);
-        for theme in Theme::ALL {
-            themes = themes.push(chip(
-                theme.label(),
-                settings.theme == theme,
-                Message::Theme(theme),
-            ));
-        }
-        let header = row![
-            button("Done").on_press(Message::ToggleSettings).padding(8),
-            text("Settings").size(28).color(foreground),
-        ]
-        .spacing(8);
-        #[cfg(target_os = "android")]
-        let header = header.push(button("About").on_press(Message::OpenAbout).padding(8));
-        #[cfg(not(target_os = "android"))]
-        let source_address = text_input("Bookshelf or calibre address", &self.source_input)
-            .on_input(Message::SourceInput)
-            .padding(8);
-        #[cfg(target_os = "android")]
-        let source_address = text(if self.source_input.is_empty() {
-            "Bookshelf or calibre address".to_owned()
-        } else {
-            self.source_input.clone()
-        }).size(14).color(muted);
-        scrollable(
-            column![
-                header.wrap(),
-                row![
-                    label("Typeface"),
-                    chip(
-                        "Literata",
-                        settings.font == FontChoice::Literata,
-                        Message::SetFont(FontChoice::Literata)
-                    ),
-                    chip(
-                        "Noto Serif",
-                        settings.font == FontChoice::NotoSerif,
-                        Message::SetFont(FontChoice::NotoSerif)
-                    ),
-                    chip(
-                        "Source Sans",
-                        settings.font == FontChoice::SourceSans,
-                        Message::SetFont(FontChoice::SourceSans)
-                    ),
-                ]
-                .spacing(8).wrap(),
-                row![
-                    label("Text size"),
-                    chip("A-", false, Message::FontSize(-1)),
-                    text(format!("{:.0}", settings.font_size))
-                        .size(16)
-                        .color(foreground),
-                    chip("A+", false, Message::FontSize(1)),
-                ]
-                .spacing(8),
-                row![
-                    label("Line spacing"),
-                    chip("-", false, Message::LineSpacing(-1)),
-                    text(format!("{:.1}", settings.line_spacing))
-                        .size(16)
-                        .color(foreground),
-                    chip("+", false, Message::LineSpacing(1)),
-                ]
-                .spacing(8),
-                row![
-                    label("Margins"),
-                    chip("-", false, Message::Margin(-1)),
-                    text(format!("{:.0}", settings.margin))
-                        .size(16)
-                        .color(foreground),
-                    chip("+", false, Message::Margin(1)),
-                ]
-                .spacing(8),
-                themes.wrap(),
-                row![
-                    label("In dark mode"),
-                    chip(
-                        "Keep theme",
-                        settings.dark_mode_theme == DarkModeTheme::Same,
-                        Message::SetDarkMode(DarkModeTheme::Same)
-                    ),
-                    chip(
-                        "Night",
-                        settings.dark_mode_theme == DarkModeTheme::Night,
-                        Message::SetDarkMode(DarkModeTheme::Night)
-                    ),
-                    chip(
-                        "Black",
-                        settings.dark_mode_theme == DarkModeTheme::Black,
-                        Message::SetDarkMode(DarkModeTheme::Black)
-                    ),
-                ]
-                .spacing(8).wrap(),
-                row![
-                    label("Pages"),
-                    chip(
-                        "One",
-                        settings.page_mode == PageMode::Single,
-                        Message::SetPageMode(PageMode::Single)
-                    ),
-                    chip(
-                        "Auto",
-                        settings.page_mode == PageMode::Auto,
-                        Message::SetPageMode(PageMode::Auto)
-                    ),
-                    chip(
-                        "Two",
-                        settings.page_mode == PageMode::Spread,
-                        Message::SetPageMode(PageMode::Spread)
-                    ),
-                ]
-                .spacing(8),
-                row![
-                    label("Contrast"),
-                    chip(
-                        "Low",
-                        settings.text_contrast == TextContrast::Low,
-                        Message::SetContrast(TextContrast::Low)
-                    ),
-                    chip(
-                        "Normal",
-                        settings.text_contrast == TextContrast::Normal,
-                        Message::SetContrast(TextContrast::Normal)
-                    ),
-                    chip(
-                        "High",
-                        settings.text_contrast == TextContrast::High,
-                        Message::SetContrast(TextContrast::High)
-                    ),
-                    chip(
-                        "Highest",
-                        settings.text_contrast == TextContrast::Highest,
-                        Message::SetContrast(TextContrast::Highest)
-                    ),
-                ]
-                .spacing(8).wrap(),
-                row![
-                    label("Text"),
-                    chip("Justify", settings.justify, Message::ToggleJustify),
-                    chip(
-                        "Book styles",
-                        settings.book_styles,
-                        Message::ToggleBookStyles
-                    ),
-                    chip("Images", settings.images, Message::ToggleImages),
-                ]
-                .spacing(8).wrap(),
-                row![
-                    label("Text extras"),
-                    chip("Hyphenation", settings.hyphenate, Message::ToggleHyphenate),
-                    chip(
-                        "Indent paragraphs",
-                        settings.indent_paragraphs,
-                        Message::ToggleIndent
-                    ),
-                ]
-                .spacing(8).wrap(),
-                row![
-                    label("Page turning"),
-                    chip("Swipe", settings.swipe, Message::ToggleSwipe),
-                ]
-                .spacing(8),
-                row![
-                    label("Volume keys"),
-                    chip(
-                        "Off",
-                        !settings.volume_keys,
-                        Message::SetVolumeKeys(false, false)
-                    ),
-                    chip(
-                        "Down = next",
-                        settings.volume_keys && !settings.volume_keys_reversed,
-                        Message::SetVolumeKeys(true, false)
-                    ),
-                    chip(
-                        "Up = next",
-                        settings.volume_keys && settings.volume_keys_reversed,
-                        Message::SetVolumeKeys(true, true)
-                    ),
-                ]
-                .spacing(8).wrap(),
-                row![
-                    label("Running head"),
-                    chip(
-                        "Clock & battery",
-                        settings.status_line,
-                        Message::ToggleStatusLine
-                    ),
-                ]
-                .spacing(8),
-                row![
-                    label("Device"),
-                    chip(
-                        "Keep screen on",
-                        settings.keep_awake,
-                        Message::ToggleKeepAwake
-                    ),
-                ]
-                .spacing(8),
-                row![
-                    label("Tap edges"),
-                    chip(
-                        "Edges",
-                        settings.tap_zones == TapZones::Edges,
-                        Message::SetTapZones(TapZones::Edges)
-                    ),
-                    chip(
-                        "Both forward",
-                        settings.tap_zones == TapZones::BothForward,
-                        Message::SetTapZones(TapZones::BothForward)
-                    ),
-                    chip(
-                        "Reversed",
-                        settings.tap_zones == TapZones::Reversed,
-                        Message::SetTapZones(TapZones::Reversed)
-                    ),
-                    chip(
-                        "Off",
-                        settings.tap_zones == TapZones::Off,
-                        Message::SetTapZones(TapZones::Off)
-                    ),
-                ]
-                .spacing(8).wrap(),
-                text("Book details").size(20).color(foreground),
-                row![
-                    chip("Edit title…", false, Message::PromptTitle),
-                    chip("Edit author…", false, Message::PromptAuthor),
-                ]
-                .spacing(8),
-                text("Library servers").size(20).color(foreground),
-                source_address,
-                row![
-                    button("Set address…")
-                        .on_press(Message::PromptSource)
-                        .padding(8),
-                    button("Add folder…")
-                        .on_press(Message::PromptFolder)
-                        .padding(8),
-                ]
-                .spacing(8),
-                row![
-                    chip(
-                        if self.syncing {
-                            "Syncing…"
-                        } else {
-                            "Add & sync"
-                        },
-                        false,
-                        Message::AddCatalog,
-                    ),
-                    text(self.sync_status.clone()).size(14).color(muted),
-                ]
-                .spacing(8),
-                if let Some((_, confirmation)) = &self.pending_confirmation {
-                    row![
-                        text(format!(
-                            "First sync: download {} book(s), {:.1} MB?",
-                            confirmation.books,
-                            confirmation.bytes as f64 / (1024.0 * 1024.0)
-                        ))
-                        .size(14)
-                        .color(foreground),
-                        chip("Download", false, Message::ConfirmSync),
-                        chip("Not now", false, Message::CancelSync),
-                    ]
-                    .spacing(8)
-                } else {
-                    row![].spacing(0)
-                },
-                {
-                    let mut sources = column![].spacing(4);
-                    for source in &self.library.sources {
-                        let kind = match source.kind {
-                            SourceKind::Folder => "Folder",
-                            SourceKind::Bookshelf => "Bookshelf",
-                            SourceKind::Calibre => "calibre",
-                        };
-                        let mut details = column![
-                            text(format!("{} · {kind}", source.name))
-                                .size(15)
-                                .color(foreground),
-                        ]
-                        .spacing(2);
-                        if !source.last_outcome.is_empty() {
-                            details = details
-                                .push(text(source.last_outcome.clone()).size(12).color(muted));
-                        }
-                        sources = sources.push(
-                            row![
-                                details,
-                                chip("Sync", false, Message::SyncSource(source.tree.clone())),
-                                chip("x", false, Message::ForgetSource(source.tree.clone())),
-                            ]
-                            .spacing(8),
-                        );
-                    }
-                    sources
-                },
-            ]
-            .spacing(14),
-        )
-        .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new().spacing(6)))
-        .height(Length::Fill)
-        .into()
     }
 
     fn current_locator(&self) -> Option<Locator> {
@@ -1846,25 +1136,14 @@ impl FolioReader {
     }
 
     fn column_width(&self) -> f32 {
-        let width = if self.viewport_width > 0.0 {
-            self.viewport_width
-        } else {
-            800.0
-        };
         let columns = self.page_step();
         let margin = self.library.settings.margin.round();
-        let spacing = 8.0 * columns.saturating_sub(1) as f32;
-        ((width - 32.0 - spacing) / columns as f32 - margin * 2.0).max(0.0)
+        ((self.page_width() - self.page_gutter()) / columns as f32 - margin * 2.0).max(0.0)
     }
 
     fn compute_page_ranges(&self, blocks: &[Block]) -> Vec<Page> {
-        let height = if self.viewport_height > 0.0 {
-            self.viewport_height
-        } else {
-            600.0
-        };
         let column_width = self.column_width().max(80.0);
-        let available_height = (height - 280.0).max(100.0);
+        let available_height = self.page_area_height().max(100.0);
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         let mut pages = Vec::new();
         let mut current = Page::default();
@@ -2217,6 +1496,7 @@ impl FolioReader {
     /// Reconciles the shelf with `books/` after an import. The open book is
     /// left alone unless the caller opens the newly found file.
     pub fn rescan(&mut self) {
+        self.cover_handles.get_mut().clear();
         if let Err(error) = seed_and_scan(&mut self.library) {
             self.status = format!("cannot refresh the shelf: {error}");
         }
@@ -2314,7 +1594,9 @@ fn measurement_content(
 struct PageInk<'a> {
     highlight: Option<std::ops::Range<usize>>,
     pick: Option<(usize, usize)>,
+    links: bool,
     width: f32,
+    colors: Palette,
     hyphens: &'a OnceLock<Vec<usize>>,
 }
 
@@ -2355,7 +1637,7 @@ fn block_view<'a>(
                 .color(foreground)
                 .into(),
         },
-        Block::Rule => rule::horizontal(1).into(),
+        Block::Rule => rule::horizontal(1).style(move |_| ink.colors.divider()).into(),
     }
 }
 
@@ -2416,16 +1698,16 @@ fn text_block_view<'a>(
                 font = Font::MONOSPACE;
             }
             let color = if style.style.link {
-                Color::from_rgb(0.20, 0.48, 0.86)
+                ink.colors.accent
             } else {
                 foreground
             };
-            let href = links
-                .iter()
-                .find(|(link_start, link_end, _)| {
-                    *link_start < slice_end && *link_end > slice_start
-                })
-                .map(|(_, _, href)| href);
+            let href = if ink.links {
+                links.iter().find(|(link_start, link_end, _)| *link_start < slice_end && *link_end > slice_start)
+                    .map(|(_, _, href)| href)
+            } else {
+                None
+            };
             let mut at = slice_start;
             while at < slice_end {
                 let sentence = sentences.get(sentences.partition_point(|range| range.end <= at));
@@ -2452,7 +1734,7 @@ fn text_block_view<'a>(
                 };
                 if let Some(hit) = hit { run = run.link(hit); }
                 if selected.as_ref().is_some_and(|range| range.contains(&at)) {
-                    run = run.background(Color::from_rgba(0.28, 0.59, 0.83, 0.30));
+                    run = run.background(ink.colors.selected);
                 }
                 runs.push(run);
                 at = until;
@@ -2507,7 +1789,7 @@ fn text_block_view<'a>(
 mod tests {
     use super::*;
 
-    fn root(name: &str) -> PathBuf {
+    pub(super) fn root(name: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!("folio-reader-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         path

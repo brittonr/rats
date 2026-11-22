@@ -3,7 +3,8 @@
 A Rats Iced reader for the Pixel 9 Pro Fold, built as the replacement path for
 the existing GPUI Folio app. The first slice runs on Android and on the host:
 
-- a library shelf with generated cover thumbnails and a bundled sample EPUB;
+- a cover grid with a bundled sample EPUB, reading-progress bars, and a
+  dedicated Continue reading pane on wide windows;
 - a Storage Access Framework import button that copies a chosen EPUB into the
   app's private `books/` directory;
 - Bookshelf/calibre catalog sources and SAF folder sources in the settings
@@ -15,7 +16,7 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
   page turns, cover/in-chapter images, inline bold/italic/link styling, and
   Literata regular/bold/italic;
-- a reading-settings panel for typeface, type size, line spacing, margins,
+- a live display-settings sheet for typeface, type size, line spacing, margins,
   theme, system dark-mode override, text contrast, justification, book styles,
   images, language-specific hyphenation, paragraph indentation, swipe turns, tap zones,
   volume keys, keep-screen-on, and a clock/battery running head;
@@ -53,7 +54,7 @@ cargo run
 
 `FOLIO_ROOT` selects the data directory; `FOLIO_OPEN=sample.epub` starts
 directly in the sample book. The host build uses the Iced fork pinned by the
-workspace. Import is implemented by the Android shell; the host `Import EPUB`
+workspace. Import is implemented by the Android shell; the host **Add books**
 button currently reports that the picker is Android-only.
 
 ## Android
@@ -97,7 +98,7 @@ hinge-sensor, or inner-display claim.
 
 ## Read or listen on Android
 
-Open a book and choose **Audio → Listen here**. The Android voice uses a
+Open a book and choose **Listen → Listen here**. The Android voice uses a
 downloaded English voice from the system speech engine. If none is installed,
 download one in Android's text-to-speech settings. A sentence is the resume
 point even when an engine also provides per-word highlights. **Tap a sentence
@@ -105,8 +106,8 @@ to listen** lets you start in the middle of a page.
 
 Audio keeps playing with the screen locked. Pause or resume from the Android
 media controls. In Folio, **Read here** pauses and reveals the spoken sentence;
-turning a page while listening only leaves follow mode. **Follow**
-returns to the spoken sentence. A sleep timer and speed are in **Audio**. The
+turning a page while listening only leaves follow mode. **Follow audio**
+returns to the spoken sentence. A sleep timer and speed are in **Listen**. The
 same reading position is used for listening and reading, including sync; Folio
 does not rewrite the EPUB or store a second position in the timing pack.
 
@@ -122,7 +123,7 @@ use one subdirectory per voice. Open the synced copy and choose **Import audio
 from sync folder**. The library sync itself does not copy or delete audio.
 
 For server audio, see [the companion service](deploy/folio-tts/). Set its
-address under **Audio → Set audio server**, choose **Find server voices**, then
+address under **Listen → Set audio server**, choose **Find server voices**, then
 select a voice for this book. If the companion is served alongside the book's
 linked Bookshelf or calibre catalog at `/folio/audio` and no audio server is
 set, choose **Find audio on linked catalog**. The default voice is a preference,
@@ -141,7 +142,7 @@ book. If audio is still generating, keep the app running until it is saved.
 The Android reader requests internet access for configured servers, foreground
 service/media playback for listening in the background, and wake lock so audio
 can continue while the screen is off. It includes no TTS model or narrator
-recordings. **Settings → About** includes the [privacy policy](app/about/PRIVACY.md)
+recordings. **Settings → About Folio** includes the [privacy policy](app/about/PRIVACY.md)
 and licence notices, available offline. See the [Play cutover checklist](../folio-cutover/PLAY_CUTOVER.md)
 for the media playback declaration and listing changes.
 

@@ -15,6 +15,8 @@ import android.os.BatteryManager;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.EditText;
 import java.text.SimpleDateFormat;
@@ -231,6 +233,24 @@ public final class MainActivity extends NativeActivity {
             : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         String clock = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
         return percent >= 0 ? clock + " · " + percent + "%" : clock;
+    }
+
+    /** The navigation handle sits on the reader's page colour. */
+    public void setLightNavigation(boolean light) {
+        runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController bars = getWindow().getInsetsController();
+                if (bars != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    bars.setSystemBarsAppearance(light ? mask : 0, mask);
+                }
+            } else if (Build.VERSION.SDK_INT >= 26) {
+                View decor = getWindow().getDecorView();
+                int flags = decor.getSystemUiVisibility();
+                int mask = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                decor.setSystemUiVisibility(light ? flags | mask : flags & ~mask);
+            }
+        });
     }
 
     /** Keeps the screen awake while a book is open, when the reader asks. */

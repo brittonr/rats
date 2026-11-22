@@ -921,6 +921,7 @@ dependencies = [
  "hyphenation",
  "iced",
  "iced_winit",
+ "image",
  "jni 0.21.1",
  "log",
  "pollster",

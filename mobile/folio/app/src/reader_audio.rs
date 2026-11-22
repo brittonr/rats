@@ -3,12 +3,13 @@
 use folio_engine::bookshelf;
 use folio_engine::doc::{Locator, TextPosition};
 use folio_engine::sync::{SourceKind, SyncFolder};
-use iced::widget::{button, column, row, scrollable, text};
-use iced::{Color, Element, Length, Task};
+use iced::widget::{column, container, row, rule};
+use iced::{Element, Length, Task};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{FolioReader, Message, OpenBook};
+use crate::appearance::{self as ui, Control, Palette, TOUCH, caption, chip, control, heading};
 use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback};
 use crate::pack_client::{self, DownloadProgress};
 
@@ -32,10 +33,10 @@ impl FolioReader {
 
     pub(super) fn audio_label(&self) -> &'static str {
         match self.playing_this_book() {
-            true if self.listening.current.state == Playback::Loading => "Loading audio…",
-            true if self.listening.current.state == Playback::Playing => "Listening",
-            true if self.listening.current.state == Playback::Paused => "Audio paused",
-            _ => "Audio",
+            true if self.listening.current.state == Playback::Loading => "Loading…",
+            true if self.listening.current.state == Playback::Playing => "Playing",
+            true if self.listening.current.state == Playback::Paused => "Paused",
+            _ => "Listen",
         }
     }
 
@@ -519,188 +520,123 @@ impl FolioReader {
         }
     }
 
-    pub(super) fn audio_panel(&self, foreground: Color, muted: Color) -> Element<'_, Message> {
+    pub(super) fn audio_panel(&self, colors: Palette) -> Element<'_, Message> {
         let active = self.playing_this_book();
         let selected = self.selected_audio_voice();
         let speed = self.audio_speed(selected);
-        let transport = match self.listening.current.state {
-            Playback::Loading if active => button("Loading…"),
-            Playback::Playing if active => button("Pause").on_press(Message::PauseListening),
+        let (label, action) = match self.listening.current.state {
+            Playback::Loading if active => ("Preparing…", None),
+            Playback::Playing if active => ("Pause", Some(Message::PauseListening)),
             Playback::Paused if active && self.listening.mode != Mode::Reading => {
-                button("Resume").on_press(Message::ResumeListening)
+                ("Resume", Some(Message::ResumeListening))
             }
-            _ => button("Listen here").on_press(Message::ListenHere),
+            _ => ("Listen here", Some(Message::ListenHere)),
         };
-        let mut controls = row![transport.padding(6)].spacing(8);
+        let voice = self.listening.voices.iter().find(|voice| voice.id == selected);
+        let voice_label = voice.map_or(if selected == "system" { "Android voice" } else { selected }, |voice| &voice.label);
+        let mut transport = row![control(colors, Control::Primary, label).on_press_maybe(action)].spacing(8);
         if active {
-            controls = controls
-                .push(button("Read here").on_press(Message::ReadHere).padding(6))
-                .push(button("Stop").on_press(Message::StopListening).padding(6));
+            transport = transport
+                .push(control(colors, Control::Outline, "Read here").on_press(Message::ReadHere))
+                .push(control(colors, Control::Quiet, "Stop").on_press(Message::StopListening));
         }
-        let mut voices = column![].spacing(6);
+        let mut deck = column![
+            caption(voice_label, colors),
+            heading(self.current_title(), 23.0, colors),
+            transport.wrap(),
+            control(colors, Control::Quiet, "Tap a sentence to listen").on_press(Message::PickSentence),
+        ].spacing(8);
+        if !self.listening.notice.is_empty() {
+            deck = deck.push(caption(self.listening.notice.as_str(), colors));
+        }
+        let deck = container(deck).padding(16).width(Length::Fill).style(move |_| colors.card(14.0));
+        let timing = column![
+            heading("Playback", 18.0, colors),
+            row![
+                control(colors, Control::Outline, "−").on_press(Message::AudioSpeed(speed - 0.1)).width(TOUCH).padding(0),
+                container(caption(format!("Speed {speed:.2}×"), colors)).center_x(108),
+                control(colors, Control::Outline, "+").on_press(Message::AudioSpeed(speed + 0.1)).width(TOUCH).padding(0),
+            ].spacing(6).align_y(iced::alignment::Vertical::Center),
+            caption("Sleep timer", colors),
+            row![control(colors, Control::Outline, "15 min").on_press_maybe(active.then_some(Message::AudioSleep(15))),
+                control(colors, Control::Outline, "30 min").on_press_maybe(active.then_some(Message::AudioSleep(30))),
+                control(colors, Control::Outline, "Off").on_press_maybe(active.then_some(Message::AudioSleep(0))),
+            ].spacing(8).wrap(),
+        ].spacing(8);
+        let mut voices = column![heading("Voices for this book", 18.0, colors)].spacing(8);
         if self.listening.voices.is_empty() {
-            voices = voices.push(
-                button("Android voice")
-                    .on_press(Message::AudioVoice("system".into()))
-                    .padding(6),
-            );
+            voices = voices.push(chip(colors, "Android voice", selected == "system", Message::AudioVoice("system".into())));
         }
         for voice in &self.listening.voices {
-            let checked = if selected == voice.id { "✓ " } else { "" };
-            let mut card = column![
-                button(text(format!("{checked}{} · {}", voice.label, voice.status)))
-                    .padding(6)
-                    .on_press(Message::AudioVoice(voice.id.clone()))
-            ]
-            .spacing(4);
+            let checked = selected == voice.id;
+            let title = if checked { format!("✓ {}", voice.label) } else { voice.label.clone() };
+            let mut card = column![chip(colors, title, checked, Message::AudioVoice(voice.id.clone())),
+                caption(voice.status.as_str(), colors),
+            ].spacing(6);
             if let Some(coverage) = voice.chapter_coverage {
-                card = card.push(
-                    text(format!("This chapter: {coverage}% narrated"))
-                        .color(muted)
-                        .size(13),
-                );
+                card = card.push(caption(format!("This chapter: {coverage}% narrated"), colors));
             }
-            if !voice.licence.is_empty() {
-                card = card.push(text(&voice.licence).color(muted).size(13));
-            }
-            if !voice.attribution.is_empty() {
-                card = card.push(text(&voice.attribution).color(muted).size(13));
+            for value in [&voice.licence, &voice.attribution] {
+                if !value.is_empty() { card = card.push(caption(value.as_str(), colors)); }
             }
             if voice.bytes > 0 {
-                let label = if voice.imported {
-                    "Imported pack"
-                } else if voice.offline {
-                    "Downloaded for offline"
-                } else {
-                    "On this device"
-                };
-                card = card.push(
-                    text(format!(
-                        "{label} · {:.1} MB · {} parts",
-                        megabytes(voice.bytes),
-                        voice.parts
-                    ))
-                    .color(muted)
-                    .size(13),
-                );
+                let label = if voice.imported { "Imported pack" } else if voice.offline { "Downloaded for offline" } else { "On this device" };
+                card = card.push(caption(format!("{label} · {:.1} MB · {} parts", megabytes(voice.bytes), voice.parts), colors));
             }
             if voice.removable {
-                card = card.push(
-                    button("Remove downloaded audio")
-                        .padding(4)
-                        .on_press(Message::RemoveAudioDownload(voice.id.clone())),
-                );
+                card = card.push(control(colors, Control::Quiet, "Remove downloaded audio")
+                    .on_press(Message::RemoveAudioDownload(voice.id.clone())));
             }
-            voices = voices.push(card);
+            voices = voices.push(container(card).padding(12).width(Length::Fill).style(move |_| colors.card(12.0)));
         }
         if !self.library.settings.audio_voice.is_empty() && self.library.settings.audio_voice != selected {
-            voices = voices.push(
-                button("Use default for this book")
-                    .padding(6)
-                    .on_press(Message::AudioVoice(self.library.settings.audio_voice.clone())),
-            );
+            voices = voices.push(control(colors, Control::Outline, "Use default for this book")
+                .on_press(Message::AudioVoice(self.library.settings.audio_voice.clone())));
         }
-        let current_file = self.open.as_ref().map(|open| open.file.as_str());
-        let job = self.listening.download.as_ref().filter(|job| {
-            Some(job.file.as_str()) == current_file && job.voice == selected
-        });
-        let selected_voice = self
-            .listening
-            .voices
-            .iter()
-            .find(|voice| voice.id == selected);
-        let imported = selected_voice.is_some_and(|voice| voice.imported);
-        let mut offline = column![text("Offline audio").size(18).color(foreground)].spacing(6);
+        let current_file = self.open.as_ref().map(|book| book.file.as_str());
+        let job = self.listening.download.as_ref().filter(|job| Some(job.file.as_str()) == current_file && job.voice == selected);
+        let mut offline = column![heading("Offline audio", 18.0, colors)].spacing(8);
         if selected == "system" {
-            offline = offline.push(
-                text("The Android voice is generated on this device; no download is needed.")
-                    .size(13)
-                    .color(muted),
-            );
-        } else if imported {
-            offline = offline.push(
-                text("This imported pack is already on this device.")
-                    .size(13)
-                    .color(muted),
-            );
+            offline = offline.push(caption("The Android voice is generated on this device; no Folio download is needed.", colors));
+        } else if voice.is_some_and(|voice| voice.imported) {
+            offline = offline.push(caption("This imported pack is already on this device.", colors));
         } else if let Some(job) = job {
-            let progress = &job.progress;
-            let percent = if progress.bytes_total > 0 {
-                progress.bytes_present.saturating_mul(100) / progress.bytes_total
-            } else {
-                0
-            };
-            offline = offline.push(
-                text(format!(
-                    "{} · {:.1} of {:.1} MB · {} of {} parts ({percent}%)",
-                    job.voice,
-                    megabytes(progress.bytes_present),
-                    megabytes(progress.bytes_total),
-                    progress.parts_present,
-                    progress.parts_total
-                ))
-                .size(14)
-                .color(foreground),
-            );
-            if !progress.note.is_empty() {
-                offline = offline.push(text(&progress.note).size(13).color(muted));
-            }
-            offline = offline.push(
-                button("Cancel download")
-                    .on_press(Message::CancelAudioDownload)
-                    .padding(6),
-            );
+            let download = &job.progress;
+            let fraction = download.bytes_present as f32 / download.bytes_total.max(1) as f32;
+            offline = offline.push(ui::progress(fraction, colors)).push(caption(format!(
+                "{:.1} of {:.1} MB · {} of {} parts", megabytes(download.bytes_present),
+                megabytes(download.bytes_total), download.parts_present, download.parts_total,
+            ), colors));
+            if !download.note.is_empty() { offline = offline.push(caption(download.note.as_str(), colors)); }
+            offline = offline.push(control(colors, Control::Outline, "Cancel download").on_press(Message::CancelAudioDownload));
         } else if !self.library.settings.audio_server.is_empty() {
-            offline = offline.push(
-                button("Download for offline")
-                    .on_press(Message::StartAudioDownload)
-                    .padding(6),
-            );
-            offline = offline.push(
-                text("Downloads every available part for this book's selected server voice. Imported packs are never touched.")
-                    .size(13)
-                    .color(muted),
-            );
+            offline = offline.push(control(colors, Control::Primary, "Download for offline").on_press(Message::StartAudioDownload))
+                .push(caption("Saves the available parts of this voice without changing any imported packs.", colors));
         } else {
-            offline = offline.push(
-                text("Set an audio server to download this voice.")
-                    .size(13)
-                    .color(muted),
-            );
+            offline = offline.push(caption("Set an audio server to download this voice.", colors));
         }
-        let mut sources = column![
-            button("Set as default").on_press(Message::AudioDefault).padding(6),
-            button("Import local audio pack").on_press(Message::ImportAudio).padding(6),
-            button("Set audio server").on_press(Message::PromptAudioServer).padding(6),
-        ].spacing(10);
+        let mut sources = row![
+            control(colors, Control::Outline, "Import local audio pack").on_press(Message::ImportAudio),
+            control(colors, Control::Outline, "Set audio server").on_press(Message::PromptAudioServer),
+            control(colors, Control::Quiet, "Set as default").on_press(Message::AudioDefault),
+        ].spacing(8);
         if cfg!(target_os = "android") && self.linked_audio_source(|kind| kind == SourceKind::Folder).is_some() {
-            sources = sources.push(button("Import audio from sync folder").on_press(Message::ImportFolderAudio).padding(6));
+            sources = sources.push(control(colors, Control::Outline, "Import audio from sync folder").on_press(Message::ImportFolderAudio));
         }
         if !self.library.settings.audio_server.is_empty() {
-            sources = sources.push(button("Find server voices").on_press(Message::FindVoices).padding(6));
+            sources = sources.push(control(colors, Control::Outline, "Find server voices").on_press(Message::FindVoices));
         } else if self.linked_audio_source(|kind| kind != SourceKind::Folder).is_some() {
-            sources = sources.push(button("Find audio on linked catalog").on_press(Message::FindCatalogVoices).padding(6));
+            sources = sources.push(control(colors, Control::Outline, "Find audio on linked catalog").on_press(Message::FindCatalogVoices));
         }
+        let divider = || rule::horizontal(1).style(move |_| colors.divider());
         column![
-            row![button("Back").on_press(Message::ToggleAudio).padding(6), text("Listen").size(22).color(foreground)].spacing(10),
-            scrollable(column![
-                controls,
-                button("Tap a sentence to listen").on_press(Message::PickSentence).padding(6),
-                row![button("−").on_press(Message::AudioSpeed(speed - 0.1)).padding(6),
-                    text(format!("Speed {:.2}×", speed)).color(foreground),
-                    button("+").on_press(Message::AudioSpeed(speed + 0.1)).padding(6)].spacing(8),
-                row![button("Sleep 15 min").on_press_maybe(active.then_some(Message::AudioSleep(15))).padding(6),
-                    button("Sleep 30 min").on_press_maybe(active.then_some(Message::AudioSleep(30))).padding(6),
-                    button("Off").on_press_maybe(active.then_some(Message::AudioSleep(0))).padding(6)].spacing(8),
-                text(&self.listening.notice).size(14).color(muted),
-                text("Voices for this book").size(18).color(foreground),
-                voices,
-                offline,
-                sources,
-                text("Folio downloads server audio only when you choose that voice for a book. The Android voice needs no Folio server.")
-                    .size(13).color(muted),
-            ].spacing(10)).height(Length::Fill),
-        ].spacing(12).into()
+            ui::panel_header("Listen", "Done", Message::ToggleAudio, colors),
+            divider(),
+            ui::scroll(container(column![
+                deck, timing, divider(), voices, divider(), offline, sources.wrap(),
+                caption("Folio downloads server audio only when you choose that voice for a book.", colors),
+            ].spacing(16)).padding(16), colors),
+        ].height(Length::Fill).width(Length::Fill).into()
     }
 }
 

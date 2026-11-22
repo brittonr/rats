@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::{FolioReader, Message};
 use folio_engine::sync::SourceKind;
 use iced::Color;
-use iced_winit::core::{Event, Pixels, Rectangle, mouse, renderer, time::Instant, touch, window};
+use iced_winit::core::{Event, Pixels, Point, Rectangle, mouse, renderer, time::Instant, window};
 use iced_winit::graphics::Viewport;
 use iced_winit::runtime::user_interface::{self, UserInterface};
 use iced_winit::{Clipboard, conversion};
@@ -85,7 +85,8 @@ fn vs_main(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
 fn fs_main(@builtin(position) coord: vec4<f32>) -> @location(0) vec4<f32> {
     let size = vec2<f32>(textureDimensions(tex));
     let color = textureSample(tex, samp, coord.xy / size);
-    return vec4<f32>(color.rgb, 1.0);
+    // Iced's tiny-skia compositor packs pixels in desktop BGRA order.
+    return vec4<f32>(color.bgr, 1.0);
 }
 "#;
 
@@ -105,6 +106,13 @@ struct AppData {
     bind_group_layout: wgpu::BindGroupLayout,
 }
 
+struct ScreenTouch {
+    id: u64,
+    start: Point,
+    last_y: f32,
+    dragged: bool,
+}
+
 struct Runner {
     data: Option<AppData>,
     app: FolioReader,
@@ -114,8 +122,9 @@ struct Runner {
     modifiers: ModifiersState,
     content_rect: android_activity::Rect,
     android_app: android_activity::AndroidApp,
-    touch_start: Option<(f64, f64)>,
+    touch: Option<ScreenTouch>,
     night_mode: Option<bool>,
+    light_navigation: Option<bool>,
     fold_angle: Option<f32>,
     last_status: std::time::Instant,
     audio_serial: u64,
@@ -133,8 +142,9 @@ impl Runner {
             modifiers: ModifiersState::default(),
             content_rect,
             android_app,
-            touch_start: None,
+            touch: None,
             night_mode: None,
+            light_navigation: None,
             fold_angle: None,
             last_status: std::time::Instant::now() - std::time::Duration::from_secs(31),
             audio_serial: 0,
@@ -341,11 +351,28 @@ impl Runner {
 
     fn sync_system_flags(&mut self) {
         self.sync_reader_back(false);
+        self.sync_navigation_appearance();
         let keep = self.app.keep_awake_enabled();
         if KEEP_AWAKE.swap(keep, Ordering::Relaxed) != keep {
             self.set_keep_awake(keep);
         }
         CAN_VOLUME.store(self.app.volume_keys(), Ordering::Relaxed);
+    }
+
+    fn sync_navigation_appearance(&mut self) {
+        let light = self.app.effective_theme().is_light();
+        if self.light_navigation == Some(light) {
+            return;
+        }
+        let Ok(vm) = (unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) }) else {
+            return;
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        if let Ok(mut env) = vm.attach_current_thread()
+            && env.call_method(&activity, "setLightNavigation", "(Z)V", &[JValue::Bool(u8::from(light))]).is_ok()
+        {
+            self.light_navigation = Some(light);
+        }
     }
 
     fn sync_reader_back(&self, refresh: bool) {
@@ -622,7 +649,7 @@ impl Runner {
             size.height,
         );
 
-        let renderer = iced::Renderer::new(crate::reader_font(), Pixels::from(16));
+        let renderer = iced::Renderer::new(crate::appearance::SANS, Pixels::from(16));
         let clipboard = Clipboard::connect(window.clone());
 
         event_loop.set_control_flow(ControlFlow::Wait);
@@ -646,6 +673,7 @@ impl Runner {
     }
 
     fn resize(&mut self, width: u32, height: u32) {
+        self.light_navigation = None;
         let Some(data) = &mut self.data else {
             return;
         };
@@ -877,6 +905,7 @@ fn upload_pixmap(
 
 impl ApplicationHandler for Runner {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.light_navigation = None;
         if self.data.is_none() {
             self.initialize(event_loop);
         } else {
@@ -926,75 +955,92 @@ impl ApplicationHandler for Runner {
             return;
         };
 
+        let mut clear_touch_cursor = false;
         if let WindowEvent::Touch(touch) = &event {
+            use winit::event::TouchPhase;
             let live_rect = self.android_app.content_rect();
             self.content_rect = live_rect;
             let location = winit::dpi::PhysicalPosition::new(
                 touch.location.x - f64::from(self.content_rect.left),
                 touch.location.y - f64::from(self.content_rect.top),
             );
-
+            let position = conversion::cursor_position(location, data.viewport.scale_factor());
+            let reading = self.app.is_reading();
             match touch.phase {
-                winit::event::TouchPhase::Started => {
-                    self.touch_start = Some((location.x, location.y));
-                    let position =
-                        conversion::cursor_position(location, data.viewport.scale_factor());
-                    self.cursor = mouse::Cursor::Available(position);
-                    self.events
-                        .push(Event::Mouse(mouse::Event::CursorMoved { position }));
+                TouchPhase::Started if self.touch.is_none() => {
+                    self.touch = Some(ScreenTouch { id: touch.id, start: position, last_y: position.y, dragged: false });
                 }
-                winit::event::TouchPhase::Moved => {
-                    let position =
-                        conversion::cursor_position(location, data.viewport.scale_factor());
-                    self.cursor = mouse::Cursor::Available(position);
-                }
-                winit::event::TouchPhase::Ended => {
-                    if let Some((start_x, start_y)) = self.touch_start.take() {
-                        let dx = location.x - start_x;
-                        let dy = location.y - start_y;
-                        if dx.abs() >= 120.0
-                            && dx.abs() > dy.abs() * 1.5
-                            && self.app.is_reading()
-                            && self.app.swipe_enabled()
-                        {
-                            let message = if dx < 0.0 {
-                                Message::Next
-                            } else {
-                                Message::Previous
-                            };
-                            let _ = self.app.update(message);
-                            data.window.request_redraw();
-                        } else if dx.abs() < 24.0 && dy.abs() < 24.0 && self.app.is_reading() && !self.app.listening.pick {
-                            let scale = f64::from(data.viewport.scale_factor());
-                            let x = location.x / scale;
-                            let y = location.y / scale;
-                            let width = f64::from(data.viewport.logical_size().width);
-                            let height = f64::from(data.viewport.logical_size().height);
-                            if y > 100.0 && y < height - 160.0 {
-                                let action = match self.app.tap_zones() {
-                                    crate::TapZones::Edges if x < width * 0.2 => Some(false),
-                                    crate::TapZones::Edges if x > width * 0.8 => Some(true),
-                                    crate::TapZones::BothForward if x < width * 0.2 => Some(true),
-                                    crate::TapZones::BothForward if x > width * 0.8 => Some(true),
-                                    crate::TapZones::Reversed if x < width * 0.2 => Some(true),
-                                    crate::TapZones::Reversed if x > width * 0.8 => Some(false),
-                                    _ => None,
-                                };
-                                if let Some(forward) = action {
-                                    let message = if forward {
-                                        Message::Next
-                                    } else {
-                                        Message::Previous
-                                    };
-                                    let _ = self.app.update(message);
-                                    data.window.request_redraw();
-                                }
+                TouchPhase::Moved => {
+                    if let Some(gesture) = self.touch.as_mut().filter(|gesture| gesture.id == touch.id) {
+                        let delta = position - gesture.start;
+                        gesture.dragged |= delta.x.abs().max(delta.y.abs()) >= 8.0;
+                        if !reading && gesture.dragged {
+                            // Iced buttons capture a touch press before its scrollable sees it.
+                            // Send scroll deltas to the pane where the finger landed instead.
+                            self.cursor = mouse::Cursor::Available(gesture.start);
+                            let y = position.y - gesture.last_y;
+                            if y != 0.0 {
+                                self.events.push(Event::Mouse(mouse::Event::WheelScrolled {
+                                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y },
+                                }));
                             }
+                            gesture.last_y = position.y;
                         }
                     }
                 }
+                TouchPhase::Ended if self.touch.as_ref().is_some_and(|gesture| gesture.id == touch.id) => {
+                    let gesture = self.touch.take().expect("touch matches");
+                    let delta = position - gesture.start;
+                    let tap = !gesture.dragged && delta.x.abs().max(delta.y.abs()) < 8.0;
+                    let turn = if reading && self.app.in_page_area(gesture.start.y) {
+                        if self.app.swipe_enabled() && delta.x.abs() >= 48.0 && delta.x.abs() > delta.y.abs() * 1.5 {
+                            Some(delta.x < 0.0)
+                        } else if tap && !self.app.listening.pick {
+                            let width = data.viewport.logical_size().width;
+                            if position.x < width * 0.2 {
+                                match self.app.tap_zones() {
+                                    crate::TapZones::Edges => Some(false),
+                                    crate::TapZones::BothForward | crate::TapZones::Reversed => Some(true),
+                                    crate::TapZones::Off => None,
+                                }
+                            } else if position.x > width * 0.8 {
+                                match self.app.tap_zones() {
+                                    crate::TapZones::Edges | crate::TapZones::BothForward => Some(true),
+                                    crate::TapZones::Reversed => Some(false),
+                                    crate::TapZones::Off => None,
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(forward) = turn {
+                        let _ = self.app.update(if forward { Message::Next } else { Message::Previous });
+                        data.window.request_redraw();
+                    } else if tap {
+                        self.cursor = mouse::Cursor::Available(position);
+                        self.events.extend([
+                            Event::Mouse(mouse::Event::CursorMoved { position }),
+                            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+                        ]);
+                    }
+                    clear_touch_cursor = true;
+                }
+                TouchPhase::Cancelled if self.touch.as_ref().is_some_and(|gesture| gesture.id == touch.id) => {
+                    self.touch = None;
+                    clear_touch_cursor = true;
+                }
                 _ => {}
             }
+        }
+        if clear_touch_cursor && self.events.is_empty() {
+            self.cursor = mouse::Cursor::Unavailable;
+            data.window.request_redraw();
         }
 
         match event {
@@ -1007,24 +1053,9 @@ impl ApplicationHandler for Runner {
             _ => {}
         }
 
-        if let Some(event) =
-            conversion::window_event(event, data.window.scale_factor() as f32, self.modifiers)
+        if !matches!(&event, WindowEvent::Touch(_))
+            && let Some(event) = conversion::window_event(event, data.window.scale_factor() as f32, self.modifiers)
         {
-            // Let scrollable settings and audio controls receive a drag as
-            // touch; keep the existing mouse emulation in the paginated reader.
-            let event = if self.app.show_settings || self.app.listening.panel { event } else { match event {
-                Event::Touch(touch::Event::FingerPressed { .. }) => {
-                    Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                }
-                Event::Touch(touch::Event::FingerLifted { .. })
-                | Event::Touch(touch::Event::FingerLost { .. }) => {
-                    Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                }
-                Event::Touch(touch::Event::FingerMoved { position, .. }) => {
-                    Event::Mouse(mouse::Event::CursorMoved { position })
-                }
-                event => event,
-            }};
             self.events.push(event);
         }
 
@@ -1045,6 +1076,9 @@ impl ApplicationHandler for Runner {
             );
             self.events.clear();
             self.cache = interface.into_cache();
+            if clear_touch_cursor {
+                self.cursor = mouse::Cursor::Unavailable;
+            }
 
             let mut pick_book = false;
             let mut pick_folder = false;
@@ -1141,6 +1175,8 @@ impl ApplicationHandler for Runner {
         // The document picker takes the activity off screen; Android destroys
         // the native window. Keep reader state, but rebuild the surface on
         // resume instead of drawing into the old one.
+        self.touch = None;
+        self.cursor = mouse::Cursor::Unavailable;
         self.data = None;
     }
 

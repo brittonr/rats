@@ -19,11 +19,11 @@ seconds in the fixture voice) and *Harbor lights* (many pages). The generator
 validates its timed Opus pack against that exact EPUB.
 
 1. Add `FolioAcceptance` as a sync folder in Folio's Settings. Open **Lantern
-   Passage**, then **Audio → Import audio from sync folder → lantern**. The
-   voice chooser should report an imported pack. For a direct SAF check, choose
+   Passage**, then **Listen → Import audio from sync folder**, and select the
+   fixture voice. The voice chooser should report an imported pack. For a direct SAF check, choose
    **Import local audio pack** and pick the `lantern` directory instead.
 2. Put the device in airplane mode and turn Wi-Fi off. Pick the imported
-   voice. Jump to *First lantern*, choose **Audio → Tap a sentence to listen**,
+   voice. Jump to *First lantern*, choose **Listen → Tap a sentence to listen**,
    and tap the second sentence (starts “We are walking”). Start there, not at
    “The first lantern is green.” Lock the screen as soon as playback starts.
 3. Let audio advance into *Harbor lights*. Pause without reopening Folio:
@@ -34,9 +34,10 @@ validates its timed Opus pack against that exact EPUB.
    `Lantern.epub` must have `locator.spine == 1`. Periodic writes while playing
    are throttled; a pause saves immediately. Don't use an old periodic
    checkpoint alone to decide whether a chapter turn occurred.
-4. Wake the device, choose **Audio → Read here**, and increase the type size
-   with **A+** until the page count changes. The reading page must contain the
-   paused sentence, and the saved `(spine, block, offset)` must not change.
+4. Wake the device, open the listening panel and choose **Read here**. Open
+   **Display** and increase **Text size** with **+** until the page count
+   changes. The reading page must contain the paused sentence, and the saved
+   `(spine, block, offset)` must not change.
    Reopen the book and check the same sentence. **Listen here** should resume
    audio at that anchor.
 5. Repeat from *First lantern* with **Android voice · on device**. Install an
