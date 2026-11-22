@@ -15,6 +15,20 @@ const PAGE_PADDING: f32 = 14.0;
 const STATUS_HEIGHT: f32 = HEADER - PAGE_PADDING / 2.0;
 const GUTTER: f32 = 16.0;
 
+/// Edges of a horizontal, half-open fold in logical window coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Tabletop {
+    pub top: f32,
+    pub bottom: f32,
+}
+
+impl Tabletop {
+    pub(super) fn fits(self, width: f32, height: f32) -> bool {
+        // Both halves must fit useful content even in a resized window.
+        width >= 480.0 && self.top >= 200.0 && self.bottom >= self.top && height - self.bottom >= 220.0
+    }
+}
+
 impl FolioReader {
     pub(super) fn reading_page<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
         let ranges = self.page_ranges(&open.document.blocks);
@@ -32,13 +46,19 @@ impl FolioReader {
         let status_label = if self.library.settings.status_line { self.system_status.as_str() } else { "" };
         let status = container(caption(status_label, colors).size(12))
             .align_right(Length::Fill).height(STATUS_HEIGHT).align_y(Vertical::Center).padding([0, 12]);
+        if let Some(fold) = self.tabletop {
+            let deck = self.tabletop_deck(open, page_label(""), colors);
+            return column![
+                container(column![status, page_area]).width(Length::Fill).height(fold.top).clip(true),
+                space().height(fold.bottom - fold.top),
+                deck,
+            ].width(Length::Fill).height(Length::Fill).into();
+        }
         let interactive = self.is_reading();
         let rail: Element<'a, Message> = if !interactive || self.reader_controls {
             space().into()
         } else if self.listening.pick {
-            row![text("Tap a sentence to listen").font(SANS).size(15).width(Length::Fill),
-                control(colors, Control::Outline, "Cancel").on_press(Message::Back)]
-                .align_y(Vertical::Center).spacing(8).into()
+            self.sentence_prompt(colors)
         } else {
             iced::widget::button(caption(page_label("  ·  Controls"), colors))
                 .height(TOUCH).padding([0, 12])
@@ -61,10 +81,38 @@ impl FolioReader {
             book = book.push(column![
                 opaque(self.reader_header(open, colors, status_label)),
                 space().height(Length::Fill),
-                opaque(self.reader_footer(open, page_label(""), colors)),
+                opaque(self.reader_footer(open, page_label(""), colors, false)),
             ]);
         }
         book.into()
+    }
+
+    fn tabletop_deck<'a>(&'a self, open: &'a OpenBook, label: String, colors: Palette) -> Element<'a, Message> {
+        let panel = if self.show_settings {
+            self.settings_view(colors)
+        } else if self.listening.panel {
+            self.audio_panel(colors)
+        } else if self.show_toc {
+            self.contents_view(open, colors)
+        } else {
+            let controls = if self.listening.pick {
+                container(self.sentence_prompt(colors)).padding(16).center_y(Length::Fill).into()
+            } else {
+                self.reader_footer(open, label, colors, true)
+            };
+            column![self.reader_header(open, colors, ""), controls].height(Length::Fill).into()
+        };
+        container(column![
+            rule::horizontal(1).style(move |_| colors.divider()),
+            container(container(panel).width(Length::Fill).height(Length::Fill).max_width(744))
+                .center_x(Length::Fill).height(Length::Fill),
+        ]).width(Length::Fill).height(Length::Fill).clip(true).style(move |_| colors.surface()).into()
+    }
+
+    fn sentence_prompt(&self, colors: Palette) -> Element<'static, Message> {
+        row![text("Tap a sentence to listen").font(SANS).size(15).width(Length::Fill),
+            control(colors, Control::Outline, "Cancel").on_press(Message::Back)]
+            .align_y(Vertical::Center).spacing(8).into()
     }
 
     fn spread<'a>(&'a self, source: PageSource<'a>, ranges: &[Page], page: usize, colors: Palette)
@@ -92,7 +140,14 @@ impl FolioReader {
         if let Some(document) = &target.document { source.blocks = &document.blocks; }
         let colors = Palette::for_theme(self.effective_theme());
         let page = self.spread(source, &target.pages, target.page, colors);
-        container(column![space().height(STATUS_HEIGHT), page, space().height(TOUCH)])
+        let mut spread = column![space().height(STATUS_HEIGHT), page];
+        let content: Element<'_, Message> = if let Some(fold) = self.tabletop {
+            column![container(spread).width(Length::Fill).height(fold.top), space().height(Length::Fill)].into()
+        } else {
+            spread = spread.push(space().height(TOUCH));
+            spread.into()
+        };
+        container(content)
             .width(Length::Fill).height(Length::Fill).padding(iced::Padding { bottom: crate::NAVIGATION_SPACE, ..iced::Padding::ZERO })
             .style(move |_| colors.background()).into()
     }
@@ -116,7 +171,7 @@ impl FolioReader {
         ]).height(HEADER).width(Length::Fill).style(move |_| colors.surface()).into()
     }
 
-    fn reader_footer<'a>(&self, open: &'a OpenBook, page_label: String, colors: Palette)
+    fn reader_footer<'a>(&self, open: &'a OpenBook, page_label: String, colors: Palette, deck: bool)
         -> Element<'a, Message>
     {
         let position = self.display_anchor().map_or_else(Default::default, |anchor| anchor.position);
@@ -128,8 +183,8 @@ impl FolioReader {
             format!("{:.0}%", progress * 100.0)
         };
         let chapter_label = self.section_label(open, current);
-        let nav = |label, message| control(colors, Control::Quiet, label)
-            .on_press(message).width(TOUCH).padding(0);
+        let nav = |label, message| control(colors, if deck { Control::Selected } else { Control::Quiet }, label)
+            .on_press(message).width(if deck { 96.0 } else { TOUCH }).height(if deck { 72.0 } else { TOUCH }).padding(0);
         let tool = |label, message, kind| control(colors, kind, label)
             .on_press(message).width(Length::Fill).padding([0, 4]);
         let audio = self.audio_label();
@@ -140,19 +195,21 @@ impl FolioReader {
             tool("Display", Message::ToggleSettings, Control::Outline),
             nav("Next ›", Message::Next),
         ].align_y(Vertical::Center).spacing(6);
-        container(column![
-            rule::horizontal(1).style(move |_| colors.divider()),
-            container(column![
-                row![
-                    container(caption(chapter_label, colors).wrapping(iced::widget::text::Wrapping::None))
-                        .width(Length::Fill).height(18).clip(true),
-                    caption(page_label, colors),
-                    caption(percentage, colors).color(colors.accent),
-                ].height(19).align_y(Vertical::Center).spacing(12),
-                reader_progress::track(progress, self.progress_preview, colors),
-                actions,
-            ].spacing(2)).padding([4, 12]).width(Length::Fill).max_width(720),
-        ].align_x(Horizontal::Center).height(FOOTER).width(Length::Fill))
+        let content = container(column![
+            row![
+                container(caption(chapter_label, colors).wrapping(iced::widget::text::Wrapping::None))
+                    .width(Length::Fill).height(18).clip(true),
+                caption(page_label, colors),
+                caption(percentage, colors).color(colors.accent),
+            ].height(19).align_y(Vertical::Center).spacing(12),
+            reader_progress::track(progress, self.progress_preview, colors),
+            actions,
+        ].spacing(2)).padding([4, 12]).width(Length::Fill).max_width(720);
+        if deck {
+            return container(content).center_x(Length::Fill).center_y(Length::Fill).into();
+        }
+        container(column![rule::horizontal(1).style(move |_| colors.divider()), content]
+            .align_x(Horizontal::Center).height(FOOTER).width(Length::Fill))
             .width(Length::Fill).style(move |_| colors.surface()).into()
     }
 
@@ -266,7 +323,8 @@ impl FolioReader {
     }
 
     pub(super) fn page_area_height(&self) -> f32 {
-        (self.view_size().height - STATUS_HEIGHT - TOUCH - PAGE_PADDING * 2.0).max(0.0)
+        let bottom = self.tabletop.map_or_else(|| self.view_size().height - TOUCH, |fold| fold.top);
+        (bottom - STATUS_HEIGHT - PAGE_PADDING * 2.0).max(0.0)
     }
 
     pub(super) fn page_width(&self) -> f32 {
@@ -277,10 +335,10 @@ impl FolioReader {
         if self.page_step() > 1 { GUTTER } else { 0.0 }
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub(super) fn in_reader_footer(&self, y: f32) -> bool {
         let bottom = self.view_size().height;
-        (bottom - FOOTER..bottom).contains(&y)
+        (self.tabletop.map_or(bottom - FOOTER, |fold| fold.bottom)..bottom).contains(&y)
     }
 
     #[cfg(target_os = "android")]
@@ -288,8 +346,9 @@ impl FolioReader {
         self.page_band().contains(&y)
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub(super) fn page_band(&self) -> std::ops::Range<f32> {
+        if let Some(fold) = self.tabletop { return STATUS_HEIGHT..fold.top; }
         let (top, bottom) = if self.reader_controls && !self.listening.pick {
             (HEADER, FOOTER)
         } else {
@@ -308,14 +367,15 @@ impl FolioReader {
         let width = self.view_size().width;
         let left = x < width * 0.2;
         let right = x > width * 0.8;
-        if self.reader_controls || !(left || right) {
-            return Some(Message::ToggleReaderControls);
+        let toggle = self.tabletop.is_none().then_some(Message::ToggleReaderControls);
+        if (self.reader_controls && self.tabletop.is_none()) || !(left || right) {
+            return toggle;
         }
         Some(match self.tap_zones() {
             TapZones::Edges if left => Message::Previous,
             TapZones::Reversed if right => Message::Previous,
             TapZones::Edges | TapZones::BothForward | TapZones::Reversed => Message::Next,
-            TapZones::Off => Message::ToggleReaderControls,
+            TapZones::Off => return toggle,
         })
     }
 }

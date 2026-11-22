@@ -276,6 +276,7 @@ pub struct FolioReader {
     syncing: bool,
     system_dark: bool,
     fold_angle: Option<f32>,
+    tabletop: Option<reader_view::Tabletop>,
     viewport_width: f32,
     viewport_height: f32,
     system_status: String,
@@ -320,6 +321,7 @@ impl FolioReader {
             syncing: false,
             system_dark: false,
             fold_angle: None,
+            tabletop: None,
             viewport_width: 0.0,
             viewport_height: 0.0,
             system_status: String::new(),
@@ -338,7 +340,7 @@ impl FolioReader {
         if matches!(message, Message::Open(_) | Message::CloseBook | Message::Back | Message::Next
             | Message::Previous | Message::ToggleReaderControls | Message::ToggleSettings
             | Message::ToggleToc | Message::ToggleAudio | Message::FollowNarration
-            | Message::Viewport(..) | Message::FoldAngle(_))
+        )
         {
             self.progress_preview = None;
         }
@@ -353,7 +355,7 @@ impl FolioReader {
                     self.show_settings = false;
                 } else if self.show_toc {
                     self.show_toc = false;
-                } else if self.reader_controls {
+                } else if self.reader_controls && self.tabletop.is_none() {
                     self.reader_controls = false;
                 } else if let Some(open) = &self.open
                     && let Some(locator) = open.history.last().copied()
@@ -383,7 +385,7 @@ impl FolioReader {
                 self.reader_controls = false;
             }
             Message::ToggleReaderControls => {
-                if self.is_reading() && !self.listening.pick {
+                if self.is_reading() && !self.listening.pick && self.tabletop.is_none() {
                     self.reader_controls = !self.reader_controls;
                     if self.reader_controls && let Some(open) = self.open.as_ref() {
                         open.progress_index();
@@ -460,41 +462,21 @@ impl FolioReader {
             }
             Message::SystemDark(dark) => self.system_dark = dark,
             Message::FoldAngle(angle) => {
-                let old = self.page_step();
-                self.fold_angle = angle.filter(|angle| angle.is_finite() && *angle >= 0.0);
-                let step = self.page_step();
-                if old != step {
-                    let pages = self
-                        .open
-                        .as_ref()
-                        .map_or(1, |open| self.page_ranges(&open.document.blocks).len());
-                    if let Some(open) = &mut self.open {
-                        open.page = (open.page / step * step).min(pages.saturating_sub(step));
-                    }
-                    self.follow_audio();
-                }
+                let angle = angle.filter(|angle| angle.is_finite() && *angle >= 0.0);
+                let reflow = self.library.settings.page_mode == PageMode::Auto
+                    && self.auto_spread(self.fold_angle) != self.auto_spread(angle);
+                let anchor = reflow.then(|| self.display_anchor()).flatten();
+                self.fold_angle = angle;
+                if reflow { self.refit_page(anchor); }
             }
             Message::SetPageMode(mode) => {
-                let old = self.page_step();
-                self.update_settings(|settings| settings.page_mode = mode);
+                let anchor = self.display_anchor();
                 let step = self.page_step();
-                let pages = self
-                    .open
-                    .as_ref()
-                    .map_or(1, |open| self.page_ranges(&open.document.blocks).len());
-                if let Some(open) = &mut self.open {
-                    open.page = (open.page / step * step).min(pages.saturating_sub(step));
-                }
-                if old != self.page_step() {
-                    self.follow_audio();
-                }
+                self.update_settings(|settings| settings.page_mode = mode);
+                if step != self.page_step() { self.refit_page(anchor); }
             }
             Message::Viewport(width, height) => {
-                let anchor = self.display_anchor();
-                self.viewport_width = width;
-                self.viewport_height = height;
-                if let Some(anchor) = anchor { self.show_locator(anchor); }
-                self.follow_audio();
+                self.set_viewport(width, height, None);
             }
             Message::ForgetSource(tree) => {
                 self.edit_library(|library| library.sources.retain(|source| source.tree != tree));
@@ -742,6 +724,7 @@ impl FolioReader {
     pub fn view(&self) -> Element<'_, Message> {
         let colors = Palette::for_theme(self.effective_theme());
         let content = match &self.open {
+            Some(book) if self.tabletop.is_some() => self.reading_page(book, colors),
             Some(book) if self.show_settings => self.display_preview(book, colors),
             Some(_) if self.listening.panel => self.panel_frame(self.audio_panel(colors), colors),
             Some(book) if self.show_toc => self.contents_preview(book, colors),
@@ -761,6 +744,25 @@ impl FolioReader {
         let width = if self.viewport_width > 0.0 { self.viewport_width } else { 800.0 };
         let height = if self.viewport_height > 0.0 { self.viewport_height } else { 600.0 };
         Size::new(width, (height - NAVIGATION_SPACE).max(0.0))
+    }
+
+    fn set_viewport(&mut self, width: f32, height: f32, fold: Option<reader_view::Tabletop>) -> bool {
+        let tabletop = fold.filter(|fold| fold.fits(width, height - NAVIGATION_SPACE));
+        if (self.viewport_width, self.viewport_height, self.tabletop) == (width, height, tabletop) {
+            return false;
+        }
+        let anchor = self.display_anchor();
+        self.viewport_width = width;
+        self.viewport_height = height;
+        self.tabletop = tabletop;
+        self.refit_page(anchor);
+        true
+    }
+
+    fn refit_page(&mut self, anchor: Option<Locator>) {
+        self.progress_preview = None;
+        if let Some(anchor) = anchor { self.place_locator(anchor); }
+        self.follow_audio();
     }
 
     fn page_column<'a>(
@@ -786,7 +788,7 @@ impl FolioReader {
                 &self.library.settings, PageInk {
                     highlight: self.narration_range(source.file, source.spine, segment.block),
                     pick: (interactive && self.listening.pick).then_some((source.spine, segment.block)),
-                    links: interactive && !self.reader_controls,
+                    links: interactive && (!self.reader_controls || self.tabletop.is_some()),
                     width,
                     colors,
                     hyphens: &segment.hyphens,
@@ -888,7 +890,7 @@ impl FolioReader {
     }
 
     fn can_scrub_progress(&self) -> bool {
-        self.reader_controls && self.is_reading() && !self.listening.pick
+        (self.reader_controls || self.tabletop.is_some()) && self.is_reading() && !self.listening.pick
     }
 
     fn seek_progress(&mut self, fraction: f32) {
@@ -1191,20 +1193,10 @@ impl FolioReader {
     }
 
     fn page_layout_key(&self, blocks: &[Block]) -> PageLayoutKey {
-        let width = if self.viewport_width > 0.0 {
-            self.viewport_width
-        } else {
-            800.0
-        };
-        let height = if self.viewport_height > 0.0 {
-            self.viewport_height
-        } else {
-            600.0
-        };
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         PageLayoutKey {
-            width_bits: width.to_bits(),
-            height_bits: height.to_bits(),
+            width_bits: self.column_width().to_bits(),
+            height_bits: self.page_area_height().to_bits(),
             body_size_bits: body_size.to_bits(),
             line_spacing_bits: self.library.settings.line_spacing.to_bits(),
             margin_bits: self.library.settings.margin.to_bits(),
@@ -1499,18 +1491,16 @@ impl FolioReader {
         Some((end, next))
     }
 
-    fn auto_spread(&self) -> bool {
-        let flat = self
-            .fold_angle
-            .is_none_or(|angle| (160.0..=200.0).contains(&angle));
-        flat && self.viewport_width >= 700.0
+    fn auto_spread(&self, angle: Option<f32>) -> bool {
+        self.viewport_width >= 700.0
+            && (self.tabletop.is_some() || angle.is_none_or(|angle| (160.0..=200.0).contains(&angle)))
     }
 
     fn page_step(&self) -> usize {
         let spread = match self.library.settings.page_mode {
             PageMode::Single => false,
             PageMode::Spread => true,
-            PageMode::Auto => self.auto_spread(),
+            PageMode::Auto => self.auto_spread(self.fold_angle),
         };
         if spread { 2 } else { 1 }
     }
@@ -2229,6 +2219,42 @@ mod tests {
             "missing hinge data uses the width fallback"
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn tabletop_refits_the_exact_saved_passage_and_keeps_the_deck_out_of_page_input() {
+        let root = root("tabletop-refit");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(882.0, 850.0, None);
+        reader.open("sample.epub");
+        reader.seek_progress(0.44);
+        let saved = reader.library.entry("sample.epub").unwrap().locator.unwrap();
+        assert!(saved.position.offset > 0);
+        let before = std::fs::read(root.join("library.json")).unwrap();
+        let open = reader.open.as_ref().unwrap();
+        let pages = reader.page_ranges(&open.document.blocks);
+        let fold = reader_view::Tabletop { top: 421.0, bottom: 429.0 };
+        let _ = reader.update(Message::PreviewProgress(0.9));
+        assert!(reader.set_viewport(882.0, 850.0, Some(fold)));
+        let open = reader.open.as_ref().unwrap();
+        assert!(!Arc::ptr_eq(&pages, &reader.page_ranges(&open.document.blocks)));
+        assert_eq!(reader.display_anchor(), Some(saved));
+        assert!(reader.can_scrub_progress());
+        assert!(!reader.page_band().contains(&fold.top));
+        assert!(!reader.in_reader_footer(fold.top));
+        assert!(reader.in_reader_footer(fold.bottom));
+        assert!(reader.blank_page_tap(441.0).is_none());
+        assert!(matches!(reader.blank_page_tap(860.0), Some(Message::Next)));
+
+        let _ = reader.update(Message::PreviewProgress(0.95));
+        // A resized window with too little space beneath the hinge falls back.
+        assert!(reader.set_viewport(882.0, 610.0, Some(fold)));
+        assert!(reader.tabletop.is_none() && reader.progress_preview.is_none());
+        let _ = reader.update(Message::FinishProgress(0.95));
+        reader.set_viewport(441.0, 990.0, None);
+        assert_eq!(reader.display_anchor(), Some(saved));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

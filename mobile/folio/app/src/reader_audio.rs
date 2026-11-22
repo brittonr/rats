@@ -495,7 +495,11 @@ impl FolioReader {
         if anchor.spine == open.chapter && self.page_contains(open, anchor.position) {
             return;
         }
-        if open.chapter != anchor.spine {
+        self.place_locator(anchor);
+    }
+
+    pub(super) fn place_locator(&mut self, anchor: Locator) {
+        if self.open.as_ref().is_some_and(|open| open.chapter != anchor.spine) {
             self.load_chapter(anchor.spine, 0);
         }
         let Some(open) = self.open.as_ref().filter(|open| open.chapter == anchor.spine) else {

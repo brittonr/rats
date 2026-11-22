@@ -34,6 +34,7 @@ static KEEP_AWAKE: AtomicBool = AtomicBool::new(false);
 static VOLUME_REQUEST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static NIGHT_MODE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
 static FOLD_ANGLE: Mutex<Option<f32>> = Mutex::new(None);
+static WINDOW_FOLD: Mutex<Option<WindowFold>> = Mutex::new(None);
 static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
 static READER_WAKE: Mutex<Option<EventLoopProxy<()>>> = Mutex::new(None);
 static ANIMATIONS_ENABLED: AtomicBool = AtomicBool::new(true);
@@ -70,6 +71,23 @@ fn take_imported() -> Option<String> {
 
 fn take_text_result() -> Option<(String, String)> {
     TEXT_RESULT.lock().ok().and_then(|mut slot| slot.take())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct WindowFold {
+    width: i32,
+    height: i32,
+    top: i32,
+    bottom: i32,
+}
+
+fn tabletop_for(viewport: &Viewport) -> Option<crate::reader_view::Tabletop> {
+    let fold = (*WINDOW_FOLD.lock().ok()?)?;
+    let size = viewport.physical_size();
+    // The window and the OEM fold callback can arrive in either order.
+    if size.width as i32 != fold.width || size.height as i32 != fold.height { return None; }
+    let scale = viewport.scale_factor();
+    Some(crate::reader_view::Tabletop { top: fold.top as f32 / scale, bottom: fold.bottom as f32 / scale })
 }
 
 struct AppData {
@@ -546,6 +564,17 @@ impl Runner {
         }
     }
 
+    fn poll_window_fold(&mut self) {
+        let Some(data) = &self.data else { return };
+        let size = data.viewport.logical_size();
+        if self.app.set_viewport(size.width, size.height, tabletop_for(&data.viewport)) {
+            self.stop_motion();
+            self.touch = None;
+            self.cursor = mouse::Cursor::Unavailable;
+            self.repaint();
+        }
+    }
+
     fn poll_volume(&mut self) {
         let request = VOLUME_REQUEST.swap(0, Ordering::Relaxed);
         if request != 0 && self.app.volume_keys() {
@@ -604,10 +633,11 @@ impl Runner {
             iced_winit::core::Size::new(size.width, size.height),
             window.scale_factor() as f32,
         );
-        let _ = self.app.update(Message::Viewport(
+        self.app.set_viewport(
             viewport.logical_size().width,
             viewport.logical_size().height,
-        ));
+            tabletop_for(&viewport),
+        );
 
         let surface = instance
             .create_surface(window.clone())
@@ -706,9 +736,7 @@ impl Runner {
         data.blit.resize(&data.device, width, height);
         data.pixmap = tiny_skia::Pixmap::new(width, height).expect("resize Folio raster");
         data.mask = tiny_skia::Mask::new(width, height).expect("resize Folio clip mask");
-        let _ = self
-            .app
-            .update(Message::Viewport(logical_width, logical_height));
+        self.app.set_viewport(logical_width, logical_height, tabletop_for(&data.viewport));
         self.dirty = true;
         data.window.request_redraw();
     }
@@ -799,6 +827,7 @@ impl ApplicationHandler for Runner {
     }
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, (): ()) {
+        self.poll_window_fold();
         self.poll_sync();
         self.poll_audio();
         self.poll_text();
@@ -1205,6 +1234,18 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeFoldAngle(
     if let Ok(mut slot) = FOLD_ANGLE.lock() {
         *slot = (degrees >= 0.0).then_some(degrees);
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeTabletopFold(
+    _env: JNIEnv, _class: JClass, width: jint, height: jint, top: jint, bottom: jint,
+) {
+    let fold = (width > 0 && top > 0 && bottom >= top && bottom < height)
+        .then_some(WindowFold { width, height, top, bottom });
+    let changed = if let Ok(mut last) = WINDOW_FOLD.lock() {
+        std::mem::replace(&mut *last, fold) != fold
+    } else { false };
+    if changed { wake_reader(); }
 }
 
 #[unsafe(no_mangle)]

@@ -56,6 +56,12 @@ isn't a flick returns to the same page without saving a new position. The
 controls stay still. Android's **Remove animations** setting makes turns
 instant. Chapter links, Contents, and progress scrubbing still jump directly.
 
+In **tabletop posture** (a half-open Fold in landscape), Folio keeps the
+pages above the hinge and puts page buttons, progress, Contents, Listen, and
+Display below it. **Auto** uses a spread if there's room above the fold;
+**One page** still works. Opening a panel or changing posture doesn't save a
+different reading position. Phones without fold data use the regular layout.
+
 Tap or drag the progress track in the reading controls to jump through the
 book. The percentage is based on the amount of text, not chapter count.
 Dragging previews the destination percentage without changing pages; release

@@ -55,6 +55,7 @@ public final class MainActivity extends NativeActivity {
     private static final int PICK_AUDIO_PACK = 43;
     private String audioImportBook;
 
+    private final FoldTracker foldTracker = new FoldTracker(this, MainActivity::nativeTabletopFold);
     private SensorManager hingeManager;
     private SensorEventListener hingeListener;
     private boolean resumed;
@@ -126,6 +127,7 @@ public final class MainActivity extends NativeActivity {
         float animatorScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         nativeAnimationsEnabled(animatorScale > 0f);
         updateBackCallback();
+        foldTracker.start();
         startHingeSensor();
     }
 
@@ -133,6 +135,7 @@ public final class MainActivity extends NativeActivity {
     protected void onPause() {
         resumed = false;
         updateBackCallback();
+        foldTracker.stop();
         stopHingeSensor();
         super.onPause();
     }
@@ -434,6 +437,8 @@ public final class MainActivity extends NativeActivity {
     private static native void nativeAnimationsEnabled(boolean enabled);
 
     private static native void nativeFoldAngle(float degrees);
+
+    private static native void nativeTabletopFold(int width, int height, int top, int bottom);
 
     private static native void nativeTextResult(String id, String text);
 
