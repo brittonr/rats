@@ -77,17 +77,25 @@ fn take_text_result() -> Option<(String, String)> {
 struct WindowFold {
     width: i32,
     height: i32,
-    top: i32,
-    bottom: i32,
+    vertical: bool,
+    start: i32,
+    end: i32,
 }
 
-fn tabletop_for(viewport: &Viewport) -> Option<crate::reader_view::Tabletop> {
+fn fold_for(viewport: &Viewport) -> Option<crate::reader_view::Fold> {
+    use crate::reader_view::{BookFold, Fold, Tabletop};
+
     let fold = (*WINDOW_FOLD.lock().ok()?)?;
     let size = viewport.physical_size();
     // The window and the OEM fold callback can arrive in either order.
     if size.width as i32 != fold.width || size.height as i32 != fold.height { return None; }
     let scale = viewport.scale_factor();
-    Some(crate::reader_view::Tabletop { top: fold.top as f32 / scale, bottom: fold.bottom as f32 / scale })
+    let (start, end) = (fold.start as f32 / scale, fold.end as f32 / scale);
+    Some(if fold.vertical {
+        Fold::Book(BookFold { left: start, right: end })
+    } else {
+        Fold::Tabletop(Tabletop { top: start, bottom: end })
+    })
 }
 
 struct AppData {
@@ -567,7 +575,7 @@ impl Runner {
     fn poll_window_fold(&mut self) {
         let Some(data) = &self.data else { return };
         let size = data.viewport.logical_size();
-        if self.app.set_viewport(size.width, size.height, tabletop_for(&data.viewport)) {
+        if self.app.set_viewport(size.width, size.height, fold_for(&data.viewport)) {
             self.stop_motion();
             self.touch = None;
             self.cursor = mouse::Cursor::Unavailable;
@@ -636,7 +644,7 @@ impl Runner {
         self.app.set_viewport(
             viewport.logical_size().width,
             viewport.logical_size().height,
-            tabletop_for(&viewport),
+            fold_for(&viewport),
         );
 
         let surface = instance
@@ -736,7 +744,7 @@ impl Runner {
         data.blit.resize(&data.device, width, height);
         data.pixmap = tiny_skia::Pixmap::new(width, height).expect("resize Folio raster");
         data.mask = tiny_skia::Mask::new(width, height).expect("resize Folio clip mask");
-        self.app.set_viewport(logical_width, logical_height, tabletop_for(&data.viewport));
+        self.app.set_viewport(logical_width, logical_height, fold_for(&data.viewport));
         self.dirty = true;
         data.window.request_redraw();
     }
@@ -1237,11 +1245,13 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeFoldAngle(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeTabletopFold(
-    _env: JNIEnv, _class: JClass, width: jint, height: jint, top: jint, bottom: jint,
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeWindowFold(
+    _env: JNIEnv, _class: JClass, width: jint, height: jint, vertical: jboolean, start: jint, end: jint,
 ) {
-    let fold = (width > 0 && top > 0 && bottom >= top && bottom < height)
-        .then_some(WindowFold { width, height, top, bottom });
+    let vertical = vertical != 0;
+    let limit = if vertical { width } else { height };
+    let fold = (width > 0 && height > 0 && start > 0 && end >= start && end < limit)
+        .then_some(WindowFold { width, height, vertical, start, end });
     let changed = if let Ok(mut last) = WINDOW_FOLD.lock() {
         std::mem::replace(&mut *last, fold) != fold
     } else { false };

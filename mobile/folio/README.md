@@ -62,6 +62,11 @@ Display below it. **Auto** uses a spread if there's room above the fold;
 **One page** still works. Opening a panel or changing posture doesn't save a
 different reading position. Phones without fold data use the regular layout.
 
+On a vertical fold, **Auto** puts one page on each side when both panes are
+wide enough. The gap follows the reported fold instead of the window's
+midpoint. In a spread, Contents stays on the left and Display on the right.
+**One page** stays available and uses the wider pane if the hinge hides pixels.
+
 Tap or drag the progress track in the reading controls to jump through the
 book. The percentage is based on the amount of text, not chapter count.
 Dragging previews the destination percentage without changing pages; release

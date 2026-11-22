@@ -55,7 +55,7 @@ public final class MainActivity extends NativeActivity {
     private static final int PICK_AUDIO_PACK = 43;
     private String audioImportBook;
 
-    private final FoldTracker foldTracker = new FoldTracker(this, MainActivity::nativeTabletopFold);
+    private final FoldTracker foldTracker = new FoldTracker(this, MainActivity::nativeWindowFold);
     private SensorManager hingeManager;
     private SensorEventListener hingeListener;
     private boolean resumed;
@@ -438,7 +438,7 @@ public final class MainActivity extends NativeActivity {
 
     private static native void nativeFoldAngle(float degrees);
 
-    private static native void nativeTabletopFold(int width, int height, int top, int bottom);
+    private static native void nativeWindowFold(int width, int height, boolean vertical, int start, int end);
 
     private static native void nativeTextResult(String id, String text);
 
