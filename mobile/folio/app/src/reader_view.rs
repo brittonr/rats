@@ -1,8 +1,8 @@
 //! Reading chrome, chapter navigation, and the responsive panel frame.
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{column, container, opaque, row, rule, space, stack, text};
-use iced::{Element, Length};
+use iced::widget::{column, container, mouse_area, opaque, row, rule, space, stack, text};
+use iced::{Color, Element, Length};
 
 use crate::appearance::{self as ui, Control, Palette, SANS, TOUCH, caption, chip, control, heading};
 use crate::listening::Mode;
@@ -44,12 +44,13 @@ impl FolioReader {
         let status_label = if self.library.settings.status_line { self.system_status.as_str() } else { "" };
         let status = container(caption(status_label, colors).size(12))
             .align_right(Length::Fill).height(STATUS_HEIGHT).align_y(Vertical::Center).padding([0, 12]);
-        let rail: Element<'a, Message> = if self.listening.pick {
+        let interactive = self.is_reading();
+        let rail: Element<'a, Message> = if !interactive || self.reader_controls {
+            space().into()
+        } else if self.listening.pick {
             row![text("Tap a sentence to listen").font(SANS).size(15).width(Length::Fill),
                 control(colors, Control::Outline, "Cancel").on_press(Message::Back)]
                 .align_y(Vertical::Center).spacing(8).into()
-        } else if self.show_settings || self.reader_controls {
-            space().into()
         } else {
             iced::widget::button(caption(page_label("  ·  Controls"), colors))
                 .height(TOUCH).padding([0, 12])
@@ -60,15 +61,15 @@ impl FolioReader {
             .center_x(Length::Fill).height(TOUCH);
         let base = column![status, page_area, rail].width(Length::Fill).height(Length::Fill);
         #[cfg(not(target_os = "android"))]
-        let base: Element<'a, Message> = if self.show_settings || self.listening.pick {
+        let base: Element<'a, Message> = if !interactive || self.listening.pick {
             base.into()
         } else {
-            iced::widget::mouse_area(base).on_press(Message::ToggleReaderControls).into()
+            mouse_area(base).on_press(Message::ToggleReaderControls).into()
         };
 
         // The page is always the base layer, with the same bounds and widget state.
         let mut book = stack![base];
-        if self.reader_controls && !self.show_settings && !self.listening.pick {
+        if self.reader_controls && interactive && !self.listening.pick {
             let progress = (open.chapter as f32 + page as f32 / pages.max(1) as f32)
                 / open.book.spine.len().max(1) as f32;
             book = book.push(column![
@@ -102,10 +103,7 @@ impl FolioReader {
     fn reader_footer<'a>(&self, open: &'a OpenBook, page_label: String, progress: f32, colors: Palette)
         -> Element<'a, Message>
     {
-        let chapter_label = open.book.toc.iter().find(|item| item.spine == open.chapter)
-            .map_or_else(|| format!("Chapter {}", open.chapter + 1).into(), |item| {
-                std::borrow::Cow::Borrowed(item.label.as_str())
-            });
+        let chapter_label = self.section_label(open, self.current_section(open));
         let nav = |label, message| control(colors, Control::Quiet, label)
             .on_press(message).width(TOUCH).padding(0);
         let tool = |label, message, kind| control(colors, kind, label)
@@ -134,7 +132,22 @@ impl FolioReader {
             .width(Length::Fill).style(move |_| colors.surface()).into()
     }
 
-    pub(super) fn contents_view<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
+    pub(super) fn current_section(&self, open: &OpenBook) -> Option<usize> {
+        if open.book.toc.is_empty() {
+            return None;
+        }
+        let position = self.display_anchor()?.position;
+        open.book.toc_entry_at(open.chapter, position.block, &open.anchors)
+    }
+
+    fn section_label<'a>(&self, open: &'a OpenBook, index: Option<usize>) -> std::borrow::Cow<'a, str> {
+        index.and_then(|i| open.book.toc.get(i)).map_or_else(
+            || format!("Chapter {}", open.chapter + 1).into(),
+            |item| item.label.as_str().into(),
+        )
+    }
+
+    fn contents_view<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
         let entry = self.library.entry(&open.file);
         let marked = self.current_locator().is_some_and(|locator| {
             entry.is_some_and(|entry| entry.bookmarks.iter().any(|bookmark| {
@@ -152,32 +165,60 @@ impl FolioReader {
                 let block = bookmark.locator.position.block;
                 marks = marks.push(row![
                     control(colors, Control::Quiet, format!("Chapter {} · Passage {}", spine + 1, block + 1))
-                        .on_press(Message::JumpBookmark(spine, block)).width(Length::Fill),
+                        .on_press(Message::JumpBookmark(bookmark.locator)).width(Length::Fill),
                     control(colors, Control::Outline, "Remove").on_press(Message::RemoveBookmark(index)),
                 ].spacing(6));
             }
         }
         let mut entries = column![heading("Chapters", 18.0, colors)].width(Length::Fill).spacing(8);
-        let current = open.book.toc.iter().rposition(|item| item.spine <= open.chapter);
+        let current = self.current_section(open);
         if open.book.toc.is_empty() {
             for spine in 0..open.book.spine.len() {
-                entries = entries.push(chapter_row(format!("Chapter {}", spine + 1), 0, open.chapter == spine, spine, colors));
+                entries = entries.push(chapter_row(format!("Chapter {}", spine + 1), 0, open.chapter == spine,
+                    Message::Jump(spine), colors));
             }
         } else {
             for (index, item) in open.book.toc.iter().enumerate() {
-                entries = entries.push(chapter_row(item.label.as_str(), item.depth as usize, Some(index) == current, item.spine, colors));
+                entries = entries.push(chapter_row(item.label.as_str(), item.depth, Some(index) == current,
+                    Message::JumpSection(index), colors));
             }
         }
         column![
             ui::panel_header("Contents", "Done", Message::ToggleToc, colors),
             rule::horizontal(1).style(move |_| colors.divider()),
+            container(column![
+                caption("READING NOW", colors).color(colors.accent).size(12),
+                container(heading(self.section_label(open, current), 18.0, colors)
+                    .wrapping(iced::widget::text::Wrapping::None)).width(Length::Fill).clip(true),
+            ].spacing(4)).padding([10, 16]).width(Length::Fill),
+            rule::horizontal(1).style(move |_| colors.divider()),
             ui::scroll(container(column![
-                caption(self.current_title(), colors).size(14),
                 entries,
                 rule::horizontal(1).style(move |_| colors.divider()),
                 marks,
             ].spacing(16)).padding(16), colors),
         ].height(Length::Fill).width(Length::Fill).into()
+    }
+
+    pub(super) fn contents_preview<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
+        let size = self.view_size();
+        let spread = size.width >= 720.0 && self.page_step() > 1;
+        // Keep the right leaf unobscured on a spread. On a narrow window, dim the page above the sheet.
+        let shade = if spread { Color::TRANSPARENT } else { Color::BLACK.scale_alpha(0.24) };
+        let backdrop = mouse_area(container(space()).width(Length::Fill).height(Length::Fill)
+            .style(move |_| container::Style::default().background(shade)))
+            .on_press(Message::ToggleToc);
+        let panel = container(self.contents_view(open, colors)).clip(true).style(move |_| colors.sheet());
+        let overlay = if spread {
+            let leaf = (self.page_width() - self.page_gutter()) / 2.0;
+            let inset = (size.width - self.page_width()) / 2.0 + 6.0;
+            container(opaque(panel.width(leaf - 12.0).height(Length::Fill)))
+                .height(Length::Fill).padding(iced::Padding { left: inset, ..6.0.into() })
+        } else {
+            container(opaque(panel.width(Length::Fill).max_width(600).height((size.height * 0.76).min(660.0))))
+                .center_x(Length::Fill).align_bottom(Length::Fill).padding(6)
+        };
+        stack![self.reading_page(open, colors), opaque(backdrop), overlay].into()
     }
 
     pub(super) fn panel_frame<'a>(&self, panel: Element<'a, Message>, colors: Palette) -> Element<'a, Message> {
@@ -244,16 +285,16 @@ impl FolioReader {
     }
 }
 
-fn chapter_row<'a>(label: impl Into<std::borrow::Cow<'a, str>>, depth: usize, current: bool, spine: usize, colors: Palette)
+fn chapter_row<'a>(label: impl Into<std::borrow::Cow<'a, str>>, depth: usize, current: bool, jump: Message, colors: Palette)
     -> Element<'a, Message> {
     let mark = if current { "●" } else { "" };
-    let kind = if current { Control::Selected } else { Control::Outline };
+    let kind = if current { Control::Selected } else { Control::Quiet };
     container(iced::widget::button(row![
         text(label.into()).font(SANS).size(15).width(Length::Fill),
         text(mark).font(SANS).size(13).color(colors.accent),
     ].align_y(Vertical::Center).spacing(8))
-        .width(Length::Fill).padding([14, 12])
-        .on_press(Message::Jump(spine)).style(move |_, status| colors.button(kind, status)))
+        .width(Length::Fill).padding([16, 12])
+        .on_press(jump).style(move |_, status| colors.button(kind, status)))
         .padding(iced::Padding { left: depth.min(4) as f32 * 12.0, ..iced::Padding::ZERO })
         .width(Length::Fill).into()
 }

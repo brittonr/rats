@@ -59,6 +59,7 @@ pub enum Message {
     FontSize(i8),
     ToggleToc,
     Jump(usize),
+    JumpSection(usize),
     ToggleSettings,
     #[cfg(target_os = "android")]
     OpenAbout,
@@ -73,7 +74,7 @@ pub enum Message {
     ToggleUnread,
     FollowLink(String),
     ToggleBookmark,
-    JumpBookmark(usize, usize),
+    JumpBookmark(Locator),
     RemoveBookmark(usize),
     SetTapZones(TapZones),
     SetFont(FontChoice),
@@ -179,6 +180,7 @@ struct OpenBook {
     chapter: usize,
     page: usize,
     blocks: Vec<Block>,
+    anchors: HashMap<String, usize>,
     history: Vec<Locator>,
 }
 
@@ -327,8 +329,9 @@ impl FolioReader {
                         open.chapter = locator.spine;
                         open.page = page;
                         open.blocks = parsed.blocks;
+                        open.anchors = parsed.anchors;
                     }
-                    self.record_position();
+                    self.record_position(None);
                 } else {
                     self.open = None;
                 }
@@ -537,18 +540,7 @@ impl FolioReader {
                     }
                 });
             }
-            Message::JumpBookmark(spine, block) => {
-                self.detach_audio();
-                let block = block;
-                let page = self
-                    .open
-                    .as_ref()
-                    .map_or(0, |open| self.page_of_block(&open.blocks, block));
-                let step = self.page_step();
-                self.load_chapter(spine, page - page % step);
-                self.show_toc = false;
-                self.record_position();
-            }
+            Message::JumpBookmark(locator) => self.jump_contents(locator.spine, |_| locator.position),
             Message::SetTapZones(zones) => {
                 self.update_settings(|settings| settings.tap_zones = zones);
             }
@@ -616,19 +608,17 @@ impl FolioReader {
                 if let Some(anchor) = anchor { self.show_locator(anchor); }
                 self.follow_audio();
             }
-            Message::ToggleToc => self.show_toc = !self.show_toc,
-            Message::Jump(spine) => {
-                let spine = {
-                    let Some(open) = &self.open else {
-                        return Task::none();
-                    };
-                    spine.min(open.book.spine.len().saturating_sub(1))
+            Message::ToggleToc => self.show_toc = self.open.is_some() && !self.show_toc,
+            Message::Jump(spine) => self.jump_contents(spine, |_| TextPosition::default()),
+            Message::JumpSection(index) => {
+                let Some(item) = self.open.as_ref().and_then(|open| open.book.toc.get(index)) else {
+                    return Task::none();
                 };
-                self.detach_audio();
-                self.load_chapter(spine, 0);
-                self.show_toc = false;
-                self.reader_controls = false;
-                self.record_position();
+                self.jump_contents(item.spine, |open| {
+                    let fragment = open.book.toc[index].fragment.as_deref();
+                    let block = xhtml::anchor_block(&open.anchors, fragment).unwrap_or(0);
+                    TextPosition { block, offset: 0 }
+                });
             }
             Message::ToggleAudio => {
                 self.listening.panel = !self.listening.panel;
@@ -696,7 +686,7 @@ impl FolioReader {
         let content = match &self.open {
             Some(book) if self.show_settings => self.display_preview(book, colors),
             Some(_) if self.listening.panel => self.panel_frame(self.audio_panel(colors), colors),
-            Some(book) if self.show_toc => self.panel_frame(self.contents_view(book, colors), colors),
+            Some(book) if self.show_toc => self.contents_preview(book, colors),
             Some(book) => self.reading_page(book, colors),
             None if self.show_settings => self.panel_frame(self.settings_view(colors), colors),
             None => self.shelf_view(colors),
@@ -728,6 +718,7 @@ impl FolioReader {
         };
         let mut blocks = column![].spacing(10);
         let width = self.column_width();
+        let interactive = self.is_reading();
         for segment in &page.segments {
             let Some(block) = open.blocks.get(segment.block) else {
                 continue;
@@ -736,8 +727,8 @@ impl FolioReader {
             blocks = blocks.push(block_view(block, &open.book, range, foreground, body_size,
                 &self.library.settings, PageInk {
                     highlight: self.narration_range(open, segment.block),
-                    pick: (!self.show_settings && self.listening.pick).then_some((open.chapter, segment.block)),
-                    links: !self.show_settings && !self.reader_controls,
+                    pick: (interactive && self.listening.pick).then_some((open.chapter, segment.block)),
+                    links: interactive && !self.reader_controls,
                     width,
                     colors,
                     hyphens: &segment.hyphens,
@@ -831,6 +822,23 @@ impl FolioReader {
         })
     }
 
+    fn jump_contents(&mut self, spine: usize, target: impl FnOnce(&OpenBook) -> TextPosition) {
+        let Some(open) = self.open.as_ref().filter(|open| spine < open.book.spine.len()) else { return };
+        if open.chapter != spine {
+            self.load_chapter(spine, 0);
+        }
+        let Some(open) = self.open.as_ref().filter(|open| open.chapter == spine) else { return };
+        let position = target(open);
+        let step = self.page_step();
+        let page = self.page_of_position(&open.blocks, position) / step * step;
+        self.detach_audio();
+        self.open.as_mut().expect("book is open").page = page;
+        self.show_toc = false;
+        self.reader_controls = false;
+        // A destination can be mid-page. Keep the selected EPUB position, not the page's first line.
+        self.record_position(Some(position));
+    }
+
     fn follow_link(&mut self, href: &str) {
         if href.contains("://") || href.starts_with("mailto:") {
             return;
@@ -861,7 +869,8 @@ impl FolioReader {
         open.chapter = spine;
         open.page = page;
         open.blocks = chapter.blocks;
-        self.record_position();
+        open.anchors = chapter.anchors;
+        self.record_position(None);
     }
 
     fn next_queued_sync(&mut self) -> Task<Message> {
@@ -991,6 +1000,7 @@ impl FolioReader {
                             chapter,
                             page,
                             blocks: parsed.blocks,
+                            anchors: parsed.anchors,
                             history: Vec::new(),
                         });
                     }
@@ -1038,7 +1048,7 @@ impl FolioReader {
         if let Turn::Chapter(chapter, page) = turn {
             self.load_chapter(chapter, page);
         }
-        self.record_position();
+        self.record_position(None);
     }
 
     fn load_chapter(&mut self, chapter: usize, page: usize) {
@@ -1062,26 +1072,24 @@ impl FolioReader {
                     page.min(pages.saturating_sub(1))
                 };
                 open.blocks = parsed.blocks;
+                open.anchors = parsed.anchors;
             }
             Err(error) => self.status = format!("cannot read chapter: {error}"),
         }
     }
 
-    fn record_position(&mut self) {
+    fn record_position(&mut self, position: Option<TextPosition>) {
         let Some(open) = &self.open else {
             return;
         };
         if self.listening.protects(&open.file) {
             return;
         }
-        let start = self.page_position(&open.blocks, open.page);
-        let locator = Locator {
-            spine: open.chapter,
-            position: TextPosition {
-                block: start.block,
-                offset: start.offset,
-            },
-        };
+        let position = position.unwrap_or_else(|| {
+            let PagePosition { block, offset } = self.page_position(&open.blocks, open.page);
+            TextPosition { block, offset }
+        });
+        let locator = Locator { spine: open.chapter, position };
         let progress = cfi::progress(&open.book, locator);
         // The borrow ends before the mutable library call.
         let file = open.file.clone();
@@ -1895,7 +1903,7 @@ mod tests {
         reader.open("sample.epub");
         let _ = reader.update(Message::ToggleToc);
         assert!(reader.show_toc);
-        let _ = reader.update(Message::Jump(1));
+        let _ = reader.update(Message::JumpSection(1));
         assert!(!reader.show_toc);
         assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
         assert_eq!(
@@ -1908,6 +1916,42 @@ mod tests {
             Some(1)
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn contents_saves_a_nested_section_on_the_same_page() {
+        let root = root("nested-contents");
+        let mut reader = FolioReader::new(root.clone());
+        let _ = reader.update(Message::Viewport(520.0, 1600.0));
+        reader.open("sample.epub");
+        let open = reader.open.as_mut().unwrap();
+        open.book.toc.insert(1, folio_engine::book::TocItem {
+            label: "Nested section".into(),
+            depth: 1,
+            spine: 0,
+            fragment: Some("nested".into()),
+        });
+        open.anchors.insert("nested".into(), 3);
+        let start = reader.current_locator().unwrap();
+        assert_eq!(reader.current_section(reader.open.as_ref().unwrap()), Some(0));
+
+        let _ = reader.update(Message::ToggleReaderControls);
+        let _ = reader.update(Message::ToggleToc);
+        let _ = reader.update(Message::JumpSection(1));
+
+        let entry = Library::load(&root).unwrap().entry("sample.epub").unwrap().clone();
+        let target = Locator { spine: 0, position: TextPosition { block: 3, offset: 0 } };
+        assert_eq!(entry.locator, Some(target));
+        assert_eq!(reader.current_locator(), Some(start), "both sections are on the same page");
+        assert_eq!(reader.current_section(reader.open.as_ref().unwrap()), Some(1));
+        assert!(!reader.show_toc && !reader.reader_controls);
+
+        let _ = reader.update(Message::ToggleToc);
+        let _ = reader.update(Message::Back);
+        let saved = Library::load(&root).unwrap();
+        let saved = saved.entry("sample.epub").unwrap();
+        assert_eq!((saved.locator, saved.position_updated), (entry.locator, entry.position_updated));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -1996,7 +2040,7 @@ mod tests {
             continued
         );
         reader.open.as_mut().unwrap().page = continued;
-        reader.record_position();
+        reader.record_position(None);
         let saved = reader
             .library
             .entry("sample.epub")
@@ -2073,17 +2117,17 @@ mod tests {
         let root = root("bookmarks");
         let mut reader = FolioReader::new(root.clone());
         reader.open("sample.epub");
+        let _ = reader.update(Message::JumpSection(1));
         let _ = reader.update(Message::ToggleBookmark);
         assert_eq!(
             reader.library.entry("sample.epub").unwrap().bookmarks.len(),
             1
         );
-        let block = reader.library.entry("sample.epub").unwrap().bookmarks[0]
-            .locator
-            .position
-            .block;
-        let _ = reader.update(Message::JumpBookmark(1, block));
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        let mark = reader.library.entry("sample.epub").unwrap().bookmarks[0].locator;
+        let _ = reader.update(Message::JumpSection(0));
+        let _ = reader.update(Message::JumpBookmark(mark));
+        assert_eq!(reader.current_locator(), Some(mark));
+        assert_eq!(reader.library.entry("sample.epub").unwrap().locator, Some(mark));
         let _ = reader.update(Message::RemoveBookmark(0));
         assert!(
             reader

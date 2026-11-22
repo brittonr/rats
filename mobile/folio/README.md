@@ -50,6 +50,12 @@ dismiss the bars. They overlay the text without moving or saving your place.
 With the bars hidden, edge taps follow your tap-zone setting; swipes still
 turn pages and tapping a link opens it.
 
+**Contents** keeps the book in view: it opens as a bottom sheet on a narrow
+screen and over the left page of a wide spread. **Reading now** shows the
+current section. A chapter or bookmark opens its exact EPUB position, even
+when chapters share an XHTML file. Tap **Done**, Back, or the exposed page to
+dismiss the sheet without changing your place.
+
 ## Host
 
 ```sh
