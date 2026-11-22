@@ -1,0 +1,182 @@
+//! A spread owns its visible leaves. Each leaf keeps its own EPUB spine, even
+//! when the other leaf belongs to a different chapter.
+
+use std::cell::RefCell;
+use std::sync::Arc;
+
+use folio_engine::book::Book;
+use folio_engine::doc::{Chapter, Locator, TextPosition};
+
+use crate::{FolioReader, Page, PageLayoutKey};
+
+// A current and a preview spread can together show up to four chapters.
+pub(super) type LayoutCache = RefCell<[Option<Arc<ChapterLayout>>; 4]>;
+
+pub(super) struct ChapterLayout {
+    spine: usize,
+    pub(super) key: PageLayoutKey,
+    pub(super) document: Arc<Chapter>,
+    pub(super) pages: Vec<Page>,
+}
+
+impl ChapterLayout {
+    pub(super) fn page_of(&self, position: TextPosition) -> usize {
+        // Segments are in EPUB order. Positions in whitespace omitted between
+        // split segments belong to the nearest preceding page.
+        self.pages.partition_point(|page| page.start() <= position).saturating_sub(1)
+    }
+
+    pub(super) fn leaf_at(self: &Arc<Self>, position: TextPosition) -> PageLeaf {
+        PageLeaf { index: self.page_of(position), layout: Arc::clone(self) }
+    }
+}
+
+pub(super) struct PageLeaf {
+    pub(super) layout: Arc<ChapterLayout>,
+    pub(super) index: usize,
+}
+
+impl PageLeaf {
+    pub(super) fn spine(&self) -> usize {
+        self.layout.spine
+    }
+
+    pub(super) fn cursor(&self) -> (usize, usize) {
+        (self.spine(), self.index)
+    }
+
+    pub(super) fn locator(&self) -> Locator {
+        Locator { spine: self.spine(), position: self.layout.pages[self.index].start() }
+    }
+}
+
+pub(super) struct Spread {
+    pub(super) first: PageLeaf,
+    pub(super) second: Option<PageLeaf>,
+}
+
+impl Spread {
+    pub(super) fn page_label(&self, suffix: &str) -> String {
+        let first = &self.first;
+        let (page, pages) = (first.index + 1, first.layout.pages.len());
+        match &self.second {
+            Some(next) if next.spine() == first.spine() => format!("{page}–{} / {pages}{suffix}", next.index + 1),
+            Some(next) => format!("Ch {}: {page} / {pages}  ·  Ch {}: {} / {}{suffix}",
+                first.spine() + 1, next.spine() + 1, next.index + 1, next.layout.pages.len()),
+            None => format!("{page} / {pages}{suffix}"),
+        }
+    }
+
+    pub(super) fn layout(&self, spine: usize) -> Option<&ChapterLayout> {
+        if self.first.spine() == spine {
+            Some(&self.first.layout)
+        } else {
+            self.second.as_ref().filter(|leaf| leaf.spine() == spine).map(|leaf| leaf.layout.as_ref())
+        }
+    }
+
+    pub(super) fn contains(&self, anchor: Locator) -> bool {
+        let Some(layout) = self.layout(anchor.spine) else { return false };
+        let target = (anchor.spine, layout.page_of(anchor.position));
+        self.first.cursor() == target || self.second.as_ref().is_some_and(|leaf| leaf.cursor() == target)
+    }
+}
+
+impl FolioReader {
+    pub(super) fn chapter_layout(&self, book: &Book, cache: &LayoutCache, spine: usize)
+        -> anyhow::Result<Arc<ChapterLayout>>
+    {
+        let key = self.page_layout_key();
+        let mut entries = cache.borrow_mut();
+        let hit = entries.iter().position(|slot| slot.as_ref().is_some_and(|layout| layout.spine == spine));
+        let slot = hit.unwrap_or(entries.len() - 1);
+        let layout = if let Some(layout) = hit.and_then(|i| entries[i].as_ref()).filter(|layout| layout.key == key) {
+            Arc::clone(layout)
+        } else {
+            let document = match hit.and_then(|i| entries[i].as_ref()) {
+                Some(layout) if layout.key.book_styles == key.book_styles => Arc::clone(&layout.document),
+                _ => Arc::new(book.chapter(spine, key.book_styles)?),
+            };
+            let pages = self.compute_page_ranges(&document.blocks);
+            Arc::new(ChapterLayout { spine, key, document, pages })
+        };
+        entries[..=slot].rotate_right(1);
+        entries[0] = Some(Arc::clone(&layout));
+        Ok(layout)
+    }
+
+    fn adjacent_leaf(&self, book: &Book, cache: &LayoutCache, leaf: &PageLeaf, forward: bool)
+        -> anyhow::Result<Option<PageLeaf>>
+    {
+        let index = if forward {
+            (leaf.index + 1 < leaf.layout.pages.len()).then_some(leaf.index + 1)
+        } else {
+            leaf.index.checked_sub(1)
+        };
+        if let Some(index) = index {
+            return Ok(Some(PageLeaf { index, layout: Arc::clone(&leaf.layout) }));
+        }
+        let spine = if forward {
+            (leaf.spine() + 1 < book.spine.len()).then_some(leaf.spine() + 1)
+        } else {
+            leaf.spine().checked_sub(1)
+        };
+        let Some(spine) = spine else { return Ok(None) };
+        let layout = self.chapter_layout(book, cache, spine)?;
+        let index = if forward { 0 } else { layout.pages.len() - 1 };
+        Ok(Some(PageLeaf { index, layout }))
+    }
+
+    pub(super) fn spread_from(&self, book: &Book, cache: &LayoutCache, first: PageLeaf) -> Spread {
+        let second = if self.page_step() == 2 {
+            match self.adjacent_leaf(book, cache, &first, true) {
+                Ok(leaf) => leaf,
+                Err(error) => {
+                    // Keep a readable leaf open. Next will surface this error
+                    // if the reader tries to enter the broken chapter.
+                    log::warn!("cannot show facing page: {error}");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        Spread { first, second }
+    }
+
+    pub(super) fn plan_turn(&self, forward: bool) -> anyhow::Result<Option<Spread>> {
+        let Some(open) = &self.open else { return Ok(None) };
+        let book = &open.book;
+        let cache = &open.layouts;
+        let spread = &open.spread;
+        if forward {
+            let last = spread.second.as_ref().unwrap_or(&spread.first);
+            return Ok(self.adjacent_leaf(book, cache, last, true)?
+                .map(|first| self.spread_from(book, cache, first)));
+        }
+        let Some(previous) = self.adjacent_leaf(book, cache, &spread.first, false)? else { return Ok(None) };
+        if self.page_step() == 2
+            && let Some(first) = self.adjacent_leaf(book, cache, &previous, false)?
+        {
+            Ok(Some(Spread { first, second: Some(previous) }))
+        } else {
+            // A jump can start a spread on the second page of a book. Going
+            // back shows just the first page instead of repeating the second.
+            Ok(Some(Spread { first: previous, second: None }))
+        }
+    }
+
+    pub(super) fn place_locator(&mut self, anchor: Locator) -> bool {
+        let Some(open) = &self.open else { return false };
+        let layout = match self.chapter_layout(&open.book, &open.layouts, anchor.spine) {
+            Ok(layout) => layout,
+            Err(error) => {
+                self.status = format!("cannot read chapter: {error}");
+                return false;
+            }
+        };
+        let spread = self.spread_from(&open.book, &open.layouts, layout.leaf_at(anchor.position));
+        self.open.as_mut().expect("book is open").spread = spread;
+        true
+    }
+}

@@ -1,12 +1,12 @@
 //! A progress drag previews a fraction; only its release seeks in the book.
 
 use folio_engine::book::Book;
-use folio_engine::doc::Chapter;
+use folio_engine::doc::Locator;
 use iced::advanced::{Layout, Renderer as _, Widget, layout, renderer, widget::Tree};
 use iced::{Element, Length, Rectangle, Size, Theme, mouse};
 
 use crate::appearance::{Palette, TOUCH};
-use crate::{Message, OpenBook};
+use crate::{Message, OpenBook, Spread};
 
 const THUMB_INSET: f32 = 8.0;
 
@@ -14,11 +14,11 @@ const THUMB_INSET: f32 = 8.0;
 pub(super) struct BookProgress(Vec<usize>);
 
 impl BookProgress {
-    pub(super) fn new(book: &Book, current: usize, document: &Chapter) -> Self {
+    fn new(book: &Book, spread: &Spread) -> Self {
         let mut total = 0;
         Self((0..book.spine.len()).map(|spine| {
-            total += if spine == current {
-                document.weight()
+            total += if let Some(layout) = spread.layout(spine) {
+                layout.document.weight()
             } else {
                 book.chapter(spine, true).map_or(0, |chapter| chapter.weight())
             };
@@ -49,7 +49,12 @@ impl BookProgress {
 
 impl OpenBook {
     pub(super) fn progress_index(&self) -> &BookProgress {
-        self.progress.get_or_init(|| BookProgress::new(&self.book, self.chapter, &self.document))
+        self.progress.get_or_init(|| BookProgress::new(&self.book, &self.spread))
+    }
+
+    pub(super) fn progress_at(&self, anchor: Locator) -> f32 {
+        let layout = self.spread.layout(anchor.spine).expect("locator is on the spread");
+        self.progress_index().fraction(anchor.spine, layout.document.weight_before(anchor.position))
     }
 }
 

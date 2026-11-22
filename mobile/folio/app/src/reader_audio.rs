@@ -1,14 +1,14 @@
 //! Reader controls and reflow handling for narration. The service owns playback.
 
 use folio_engine::bookshelf;
-use folio_engine::doc::{Locator, TextPosition};
+use folio_engine::doc::Locator;
 use folio_engine::sync::{SourceKind, SyncFolder};
 use iced::widget::{column, container, row, rule};
 use iced::{Element, Length, Task};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{FolioReader, Message, OpenBook};
+use super::{FolioReader, Message};
 use crate::appearance::{self as ui, Control, Palette, TOUCH, caption, chip, control, heading};
 use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback};
 use crate::pack_client::{self, DownloadProgress};
@@ -57,7 +57,7 @@ impl FolioReader {
             .or_else(|| (switch && active).then(|| self.listening.current.locator()).flatten())
             .or_else(|| {
                 let anchor = self.library.entry(&open.file)?.locator?;
-                (anchor.spine == open.chapter && self.page_contains(open, anchor.position)).then_some(anchor)
+                open.spread.contains(anchor).then_some(anchor)
             })
             .or_else(|| self.current_locator());
         let Some(anchor) = anchor else { return };
@@ -170,7 +170,7 @@ impl FolioReader {
             return Task::none();
         };
         let file = self.library.book_path(&open.file);
-        let spine = open.chapter;
+        let spine = self.display_anchor().expect("book is open").spine;
         let root = self.root.clone();
         self.listening.discovery = self.listening.discovery.wrapping_add(1);
         let id = self.listening.discovery;
@@ -466,15 +466,10 @@ impl FolioReader {
         }
     }
 
-    fn page_contains(&self, open: &OpenBook, anchor: TextPosition) -> bool {
-        let target = self.page_of_position(&open.document.blocks, anchor);
-        (open.page..open.page + self.page_step()).contains(&target)
-    }
-
     pub(super) fn display_anchor(&self) -> Option<Locator> {
         let open = self.open.as_ref()?;
         let stored = self.library.entry(&open.file).and_then(|entry| entry.locator);
-        stored.filter(|anchor| anchor.spine == open.chapter && self.page_contains(open, anchor.position))
+        stored.filter(|anchor| open.spread.contains(*anchor))
             .or_else(|| self.current_locator())
     }
 
@@ -491,24 +486,8 @@ impl FolioReader {
     }
 
     pub(super) fn show_locator(&mut self, anchor: Locator) {
-        let Some(open) = self.open.as_ref() else { return };
-        if anchor.spine == open.chapter && self.page_contains(open, anchor.position) {
-            return;
-        }
-        self.place_locator(anchor);
-    }
-
-    pub(super) fn place_locator(&mut self, anchor: Locator) {
-        if self.open.as_ref().is_some_and(|open| open.chapter != anchor.spine) {
-            self.load_chapter(anchor.spine, 0);
-        }
-        let Some(open) = self.open.as_ref().filter(|open| open.chapter == anchor.spine) else {
-            return;
-        };
-        let target = self.page_of_position(&open.document.blocks, anchor.position);
-        let step = self.page_step();
-        if let Some(open) = self.open.as_mut() {
-            open.page = target / step * step;
+        if self.open.as_ref().is_some_and(|open| !open.spread.contains(anchor)) {
+            self.place_locator(anchor);
         }
     }
 
@@ -649,6 +628,7 @@ impl FolioReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use folio_engine::doc::TextPosition;
     use folio_engine::library::Library;
 
     #[test]
@@ -690,7 +670,7 @@ mod tests {
         let _ = reader.update(Message::ToggleReaderControls);
         let _ = reader.update(Message::PreviewProgress(0.5));
         let _ = reader.update(Message::FinishProgress(1.0));
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        assert_eq!(reader.current_locator().unwrap().spine, 1);
         assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
         assert_eq!(reader.listening.current.locator(), Some(anchor));
         let _ = reader.update(Message::ReadHere);
@@ -700,7 +680,7 @@ mod tests {
         });
         let _ = reader.update(Message::FontSize(4));
         assert_eq!(reader.listening.mode, Mode::Reading);
-        assert!(reader.page_contains(reader.open.as_ref().unwrap(), anchor.position));
+        assert!(reader.open.as_ref().unwrap().spread.contains(anchor));
         assert_eq!(
             Library::load(&root).unwrap().entry("sample.epub").unwrap().locator,
             Some(anchor)

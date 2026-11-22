@@ -67,6 +67,10 @@ wide enough. The gap follows the reported fold instead of the window's
 midpoint. In a spread, Contents stays on the left and Display on the right.
 **One page** stays available and uses the wider pane if the hinge hides pixels.
 
+In a two-page spread, the next chapter starts on the right if the current
+chapter ends on the left. The next turn starts after both visible pages.
+The saved position is still an EPUB passage, not a spread number.
+
 Tap or drag the progress track in the reading controls to jump through the
 book. The percentage is based on the amount of text, not chapter count.
 Dragging previews the destination percentage without changing pages; release
@@ -189,9 +193,9 @@ for the media playback declaration and listing changes.
 - Pagination measures blocks with Iced `Paragraph` from the active viewport
   and type settings. A block that cannot fit is split at a measured character
   or word prefix; continuation pages render the exact byte slice, including
-  span styles and links. Page ranges are cached per layout key so a redraw does
-  not reshape the chapter; a settings, viewport, or chapter change invalidates
-  the cache. Measurement uses a plain paragraph and does not reproduce GPUI's
+  span styles and links. Folio caches recent chapters by layout key so redraws
+  and turns between nearby pages reuse pagination. Measurement uses a plain
+  paragraph and does not reproduce GPUI's
   full shaped-text pagination. Automatic spreads
   follow the Android hinge angle: folded or half-open devices stay single-page,
   while a flat, wide device gets a spread. Without a hinge sensor, Auto falls

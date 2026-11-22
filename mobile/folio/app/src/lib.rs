@@ -26,7 +26,7 @@ use iced::advanced::text::{
 use iced::font::{Family, Style as FontStyle, Weight};
 use iced::widget::{column, container, image, rich_text, rule, space, span as rich_span, text};
 use iced::{Color, Element, Length, Padding, Pixels, Size, Task};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::OnceLock;
 
 #[cfg(target_os = "android")]
 mod android;
@@ -38,6 +38,7 @@ mod pack_client;
 mod reader_audio;
 #[cfg(any(target_os = "android", test))]
 mod reader_motion;
+mod reader_pages;
 mod reader_progress;
 mod reader_view;
 mod settings_view;
@@ -45,6 +46,7 @@ mod shelf;
 mod sync_source;
 
 use appearance::Palette;
+use reader_pages::{LayoutCache, Spread};
 use reader_view::{BookFold, Fold, PageFrame, Tabletop};
 
 const BODY_SIZE: f32 = 18.0;
@@ -82,7 +84,7 @@ pub enum Message {
     Search(String),
     Sort(SortOrder),
     ToggleUnread,
-    FollowLink(String),
+    FollowLink { spine: usize, href: String },
     ToggleBookmark,
     JumpBookmark(Locator),
     RemoveBookmark(usize),
@@ -187,20 +189,10 @@ fn contrast_color(color: Color, background: Color, contrast: TextContrast) -> Co
 struct OpenBook {
     file: String,
     book: Book,
-    chapter: usize,
-    page: usize,
-    document: Chapter,
+    spread: Spread,
+    layouts: LayoutCache,
     progress: OnceLock<reader_progress::BookProgress>,
     history: Vec<Locator>,
-}
-
-// Same-chapter turns reuse pagination; a neighbor in another chapter owns its
-// parsed document and layout so a drag does not evict the current chapter.
-struct TurnTarget {
-    chapter: usize,
-    page: usize,
-    document: Option<Chapter>,
-    pages: Arc<[Page]>,
 }
 
 #[derive(Clone, Copy)]
@@ -209,12 +201,6 @@ struct PageSource<'a> {
     file: &'a str,
     spine: usize,
     blocks: &'a [Block],
-}
-
-impl OpenBook {
-    fn page_source(&self) -> PageSource<'_> {
-        PageSource { book: &self.book, file: &self.file, spine: self.chapter, blocks: &self.document.blocks }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,7 +217,6 @@ struct PageLayoutKey {
     images: bool,
     book_styles: bool,
     step: usize,
-    block_count: usize,
 }
 
 #[derive(Debug, Default)]
@@ -248,15 +233,13 @@ struct Page {
     segments: Vec<PageSegment>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct PagePosition {
-    block: usize,
-    offset: usize,
-}
-
-struct PageRangesCache {
-    key: PageLayoutKey,
-    ranges: Arc<[Page]>,
+impl Page {
+    fn start(&self) -> TextPosition {
+        self.segments.first().map_or_else(TextPosition::default, |segment| TextPosition {
+            block: segment.block,
+            offset: segment.range.as_ref().map_or(0, |range| range.start),
+        })
+    }
 }
 
 pub struct FolioReader {
@@ -286,7 +269,6 @@ pub struct FolioReader {
     last_auto_sync: Option<std::time::Instant>,
     status: String,
     cover_handles: std::cell::RefCell<HashMap<String, Option<image::Handle>>>,
-    page_cache: Mutex<Option<PageRangesCache>>,
     listening: listening::Listening,
 }
 
@@ -331,7 +313,6 @@ impl FolioReader {
             last_auto_sync: None,
             status,
             cover_handles: Default::default(),
-            page_cache: Mutex::new(None),
             listening: listening::Listening::default(),
         }
     }
@@ -361,22 +342,11 @@ impl FolioReader {
                 } else if let Some(open) = &self.open
                     && let Some(locator) = open.history.last().copied()
                 {
-                    self.listening.browse(&open.file);
-                    let parsed = open
-                        .book
-                        .chapter(locator.spine, self.library.settings.book_styles)
-                        .ok();
-                    if let Some(parsed) = parsed {
-                        self.invalidate_page_cache();
-                        let step = self.page_step();
-                        let page = self.page_of_position(&parsed.blocks, locator.position) / step * step;
-                        let open = self.open.as_mut().expect("book is open");
-                        open.history.pop();
-                        open.chapter = locator.spine;
-                        open.page = page;
-                        open.document = parsed;
+                    if self.place_locator(locator) {
+                        self.detach_audio();
+                        self.open.as_mut().expect("book is open").history.pop();
+                        self.record_position(Some(locator));
                     }
-                    self.record_position(None);
                 } else {
                     self.open = None;
                 }
@@ -470,12 +440,7 @@ impl FolioReader {
                 self.fold_angle = angle;
                 if reflow { self.refit_page(anchor); }
             }
-            Message::SetPageMode(mode) => {
-                let anchor = self.display_anchor();
-                let step = self.page_step();
-                self.update_settings(|settings| settings.page_mode = mode);
-                if step != self.page_step() { self.refit_page(anchor); }
-            }
+            Message::SetPageMode(mode) => self.update_settings(|settings| settings.page_mode = mode),
             Message::Viewport(width, height) => {
                 self.set_viewport(width, height, None);
             }
@@ -559,7 +524,7 @@ impl FolioReader {
                 }
                 _ => {}
             },
-            Message::FollowLink(href) => self.follow_link(&href),
+            Message::FollowLink { spine, href } => self.follow_link(spine, &href),
             Message::ToggleBookmark => {
                 let Some(open) = &self.open else {
                     return Task::none();
@@ -581,7 +546,7 @@ impl FolioReader {
                     }
                 });
             }
-            Message::JumpBookmark(locator) => self.jump_contents(locator.spine, |_| locator.position),
+            Message::JumpBookmark(locator) => self.jump_contents(locator.spine, |_, _| locator.position),
             Message::SetTapZones(zones) => {
                 self.update_settings(|settings| settings.tap_zones = zones);
             }
@@ -643,21 +608,18 @@ impl FolioReader {
             }
             Message::FontSize(delta) => {
                 let old_size = self.library.settings.font_size;
-                let anchor = self.display_anchor();
                 let size = (old_size + f32::from(delta)).clamp(14.0, 28.0);
                 self.update_settings(|settings| settings.font_size = size);
-                if let Some(anchor) = anchor { self.show_locator(anchor); }
-                self.follow_audio();
             }
             Message::ToggleToc => self.show_toc = self.open.is_some() && !self.show_toc,
-            Message::Jump(spine) => self.jump_contents(spine, |_| TextPosition::default()),
+            Message::Jump(spine) => self.jump_contents(spine, |_, _| TextPosition::default()),
             Message::JumpSection(index) => {
                 let Some(item) = self.open.as_ref().and_then(|open| open.book.toc.get(index)) else {
                     return Task::none();
                 };
-                self.jump_contents(item.spine, |open| {
+                self.jump_contents(item.spine, |open, chapter| {
                     let fragment = open.book.toc[index].fragment.as_deref();
-                    let block = xhtml::anchor_block(&open.document.anchors, fragment).unwrap_or(0);
+                    let block = xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0);
                     TextPosition { block, offset: 0 }
                 });
             }
@@ -777,15 +739,12 @@ impl FolioReader {
     fn page_column<'a>(
         &'a self,
         source: PageSource<'a>,
-        page: Option<&Page>,
+        page: &Page,
         body_size: f32,
         foreground: Color,
         colors: Palette,
         width: f32,
     ) -> Element<'a, Message> {
-        let Some(page) = page else {
-            return space().width(Length::Fill).height(Length::Fill).into();
-        };
         let mut blocks = column![].spacing(10);
         let interactive = self.is_reading();
         for segment in &page.segments {
@@ -797,7 +756,7 @@ impl FolioReader {
                 &self.library.settings, PageInk {
                     highlight: self.narration_range(source.file, source.spine, segment.block),
                     pick: (interactive && self.listening.pick).then_some((source.spine, segment.block)),
-                    links: interactive && (!self.reader_controls || self.tabletop().is_some()),
+                    links_from: (interactive && (!self.reader_controls || self.tabletop().is_some())).then_some(source.spine),
                     width,
                     colors,
                     hyphens: &segment.hyphens,
@@ -880,18 +839,10 @@ impl FolioReader {
     }
 
     fn current_locator(&self) -> Option<Locator> {
-        let open = self.open.as_ref()?;
-        let position = self.page_position(&open.document.blocks, open.page);
-        Some(Locator {
-            spine: open.chapter,
-            position: TextPosition {
-                block: position.block,
-                offset: position.offset,
-            },
-        })
+        self.open.as_ref().map(|open| open.spread.first.locator())
     }
 
-    fn jump_contents(&mut self, spine: usize, target: impl FnOnce(&OpenBook) -> TextPosition) {
+    fn jump_contents(&mut self, spine: usize, target: impl FnOnce(&OpenBook, &Chapter) -> TextPosition) {
         if self.jump_to(spine, target) {
             self.show_toc = false;
             self.reader_controls = false;
@@ -906,56 +857,45 @@ impl FolioReader {
         let Some((spine, weight)) = self.open.as_ref().and_then(|open| open.progress_index().target(fraction)) else {
             return;
         };
-        self.jump_to(spine, |open| open.document.position_at_weight(weight));
+        self.jump_to(spine, |_, chapter| chapter.position_at_weight(weight));
     }
 
-    fn jump_to(&mut self, spine: usize, target: impl FnOnce(&OpenBook) -> TextPosition) -> bool {
+    fn jump_to(&mut self, spine: usize, target: impl FnOnce(&OpenBook, &Chapter) -> TextPosition) -> bool {
         let Some(open) = self.open.as_ref().filter(|open| spine < open.book.spine.len()) else { return false };
-        if open.chapter != spine {
-            self.load_chapter(spine, 0);
+        let layout = match self.chapter_layout(&open.book, &open.layouts, spine) {
+            Ok(layout) => layout,
+            Err(error) => {
+                self.status = format!("cannot read chapter: {error}");
+                return false;
+            }
+        };
+        let locator = Locator { spine, position: target(open, &layout.document) };
+        if !open.spread.contains(locator) {
+            let spread = self.spread_from(&open.book, &open.layouts, layout.leaf_at(locator.position));
+            self.open.as_mut().expect("book is open").spread = spread;
         }
-        let Some(open) = self.open.as_ref().filter(|open| open.chapter == spine) else { return false };
-        let position = target(open);
-        let step = self.page_step();
-        let page = self.page_of_position(&open.document.blocks, position) / step * step;
         self.detach_audio();
-        self.open.as_mut().expect("book is open").page = page;
         // A destination can be mid-page. Keep the selected EPUB position, not the page's first line.
-        self.record_position(Some(position));
+        self.record_position(Some(locator));
         true
     }
 
-    fn follow_link(&mut self, href: &str) {
+    fn follow_link(&mut self, from: usize, href: &str) {
         if href.contains("://") || href.starts_with("mailto:") {
             return;
         }
-        let Some(open) = &self.open else { return };
-        let from = open.chapter;
-        let base = xhtml::parent_dir(&open.book.spine[from].path).to_string();
-        let spine = xhtml::resolve_path(&base, href)
+        let Some(open) = self.open.as_ref().filter(|open| open.spread.layout(from).is_some()) else { return };
+        let base = xhtml::parent_dir(&open.book.spine[from].path);
+        let spine = xhtml::resolve_path(base, href)
             .and_then(|path| open.book.spine_index(&path))
             .unwrap_or(from);
         let fragment = href.split_once('#').map(|(_, fragment)| fragment);
-        let Ok(chapter) = open.book.chapter(spine, self.library.settings.book_styles) else {
-            return;
-        };
-        let block = xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0);
-        let history = self.page_position(&open.document.blocks, open.page);
-        self.listening.browse(&open.file);
-        self.invalidate_page_cache();
-        let page = self.page_of_block(&chapter.blocks, block);
-        let open = self.open.as_mut().expect("book is open");
-        open.history.push(Locator {
-            spine: from,
-            position: TextPosition {
-                block: history.block,
-                offset: history.offset,
-            },
-        });
-        open.chapter = spine;
-        open.page = page;
-        open.document = chapter;
-        self.record_position(None);
+        let history = open.spread.first.locator();
+        if self.jump_to(spine, |_, chapter| TextPosition {
+            block: xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0), offset: 0,
+        }) {
+            self.open.as_mut().expect("book is open").history.push(history);
+        }
     }
 
     fn next_queued_sync(&mut self) -> Task<Message> {
@@ -998,18 +938,10 @@ impl FolioReader {
     }
 
     fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
-        let old_styles = self.library.settings.book_styles;
         self.edit_library(|library| {
             change(&mut library.settings);
             library.settings = std::mem::take(&mut library.settings).sanitized();
         });
-        if old_styles != self.library.settings.book_styles
-            && let Some(open) = &self.open
-        {
-            let (chapter, page) = (open.chapter, open.page);
-            self.load_chapter(chapter, page);
-        }
-        self.follow_audio();
     }
 
     fn edit_library(&mut self, change: impl FnOnce(&mut Library)) -> bool {
@@ -1019,6 +951,7 @@ impl FolioReader {
         }) {
             Ok((latest, ())) => {
                 self.library = latest;
+                self.reflow_changed_settings();
                 true
             }
             Err(error) => {
@@ -1030,8 +963,19 @@ impl FolioReader {
 
     fn reload_library(&mut self) {
         match Library::load(&self.root) {
-            Ok(latest) => self.library = latest,
+            Ok(latest) => {
+                self.library = latest;
+                self.reflow_changed_settings();
+            }
             Err(error) => self.status = format!("Cannot refresh library: {error}"),
+        }
+    }
+
+    fn reflow_changed_settings(&mut self) {
+        if self.open.as_ref().is_some_and(|open| open.spread.first.layout.key != self.page_layout_key()) {
+            // The old spread still owns the old pagination, so it can find
+            // the saved passage even after the settings have changed.
+            self.refit_page(self.display_anchor());
         }
     }
 
@@ -1041,7 +985,6 @@ impl FolioReader {
         self.listening.pick = false;
         self.listening.voices.clear();
         self.listening.discovery = self.listening.discovery.wrapping_add(1);
-        self.invalidate_page_cache();
         let Some(entry) = self.library.entry(file).cloned() else {
             return;
         };
@@ -1052,39 +995,19 @@ impl FolioReader {
                     .locator
                     .map(|locator| locator.spine.min(book.spine.len().saturating_sub(1)))
                     .unwrap_or(0);
-                let position = entry.locator.map_or(
-                    TextPosition {
-                        block: 0,
-                        offset: 0,
-                    },
-                    |locator| locator.position,
-                );
-                match book.chapter(chapter, self.library.settings.book_styles) {
-                    Ok(parsed) => {
-                        let ranges = self.page_ranges(&parsed.blocks);
-                        let step = self.page_step();
-                        let mut page = ranges
-                            .iter()
-                            .position(|page| {
-                                page.segments.iter().any(|segment| {
-                                    segment.block == position.block
-                                        && segment.range.as_ref().is_none_or(|range| {
-                                            position.offset >= range.start
-                                                && position.offset < range.end
-                                        })
-                                })
-                            })
-                            .unwrap_or(ranges.len().saturating_sub(1));
-                        page -= page % step;
+                let position = entry.locator.unwrap_or_default().position;
+                let layouts = LayoutCache::default();
+                match self.chapter_layout(&book, &layouts, chapter) {
+                    Ok(layout) => {
+                        let spread = self.spread_from(&book, &layouts, layout.leaf_at(position));
                         self.show_toc = false;
                         self.show_settings = false;
                         self.reader_controls = false;
                         self.open = Some(OpenBook {
                             file: file.to_string(),
                             book,
-                            chapter,
-                            page,
-                            document: parsed,
+                            spread,
+                            layouts,
                             progress: OnceLock::new(),
                             history: Vec::new(),
                         });
@@ -1097,30 +1020,6 @@ impl FolioReader {
         self.follow_audio();
     }
 
-    fn plan_turn(&self, forward: bool) -> anyhow::Result<Option<TurnTarget>> {
-        let Some(open) = &self.open else { return Ok(None); };
-        let step = self.page_step();
-        let pages = self.page_ranges(&open.document.blocks);
-        let page = if forward {
-            (open.page + step < pages.len()).then_some(open.page + step)
-        } else {
-            open.page.checked_sub(step)
-        };
-        if let Some(page) = page {
-            return Ok(Some(TurnTarget { chapter: open.chapter, page, document: None, pages }));
-        }
-        let chapter = if forward {
-            (open.chapter + 1 < open.book.spine.len()).then_some(open.chapter + 1)
-        } else {
-            open.chapter.checked_sub(1)
-        };
-        let Some(chapter) = chapter else { return Ok(None); };
-        let document = open.book.chapter(chapter, self.library.settings.book_styles)?;
-        let pages: Arc<[Page]> = self.compute_page_ranges(&document.blocks).into();
-        let page = if forward { 0 } else { pages.len().saturating_sub(step) };
-        Ok(Some(TurnTarget { chapter, page, document: Some(document), pages }))
-    }
-
     fn turn(&mut self, forward: bool) {
         match self.plan_turn(forward) {
             Ok(Some(target)) => self.commit_turn(target),
@@ -1129,61 +1028,22 @@ impl FolioReader {
         }
     }
 
-    fn commit_turn(&mut self, target: TurnTarget) {
+    fn commit_turn(&mut self, spread: Spread) {
         self.detach_audio();
         self.progress_preview = None;
-        if let Some(document) = target.document {
-            let key = self.page_layout_key(&document.blocks);
-            if let Ok(mut cache) = self.page_cache.lock() {
-                *cache = Some(PageRangesCache { key, ranges: target.pages });
-            }
-            self.open.as_mut().expect("turn from an open book").document = document;
-        }
-        let open = self.open.as_mut().expect("turn from an open book");
-        open.chapter = target.chapter;
-        open.page = target.page;
+        self.open.as_mut().expect("turn from an open book").spread = spread;
         self.record_position(None);
     }
 
-    fn load_chapter(&mut self, chapter: usize, page: usize) {
-        self.invalidate_page_cache();
-        let styled = self.library.settings.book_styles;
-        let step = self.page_step();
-        let parsed = {
-            let Some(open) = &mut self.open else {
-                return;
-            };
-            open.book.chapter(chapter, styled)
-        };
-        match parsed {
-            Ok(parsed) => {
-                let pages = self.page_ranges(&parsed.blocks).len();
-                let open = self.open.as_mut().expect("book is open");
-                open.chapter = chapter;
-                open.page = if page == usize::MAX {
-                    pages.saturating_sub(step)
-                } else {
-                    page.min(pages.saturating_sub(1))
-                };
-                open.document = parsed;
-            }
-            Err(error) => self.status = format!("cannot read chapter: {error}"),
-        }
-    }
-
-    fn record_position(&mut self, position: Option<TextPosition>) {
+    fn record_position(&mut self, locator: Option<Locator>) {
         let Some(open) = &self.open else {
             return;
         };
         if self.listening.protects(&open.file) {
             return;
         }
-        let position = position.unwrap_or_else(|| {
-            let PagePosition { block, offset } = self.page_position(&open.document.blocks, open.page);
-            TextPosition { block, offset }
-        });
-        let locator = Locator { spine: open.chapter, position };
-        let progress = open.progress_index().fraction(open.chapter, open.document.weight_before(position));
+        let locator = locator.unwrap_or_else(|| open.spread.first.locator());
+        let progress = open.progress_at(locator);
         // The borrow ends before the mutable library call.
         let file = open.file.clone();
         self.edit_library(|library| library.record_position(&file, locator, progress));
@@ -1201,7 +1061,7 @@ impl FolioReader {
         self.library.settings.swipe
     }
 
-    fn page_layout_key(&self, blocks: &[Block]) -> PageLayoutKey {
+    fn page_layout_key(&self) -> PageLayoutKey {
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         PageLayoutKey {
             width_bits: self.column_width().to_bits(),
@@ -1216,33 +1076,7 @@ impl FolioReader {
             images: self.library.settings.images,
             book_styles: self.library.settings.book_styles,
             step: self.page_step(),
-            block_count: blocks.len(),
         }
-    }
-
-    fn invalidate_page_cache(&self) {
-        if let Ok(mut cache) = self.page_cache.lock() {
-            *cache = None;
-        }
-    }
-
-    fn page_ranges(&self, blocks: &[Block]) -> Arc<[Page]> {
-        let key = self.page_layout_key(blocks);
-        if let Ok(cache) = self.page_cache.lock()
-            && let Some(cache) = cache.as_ref()
-            && cache.key == key
-        {
-            return cache.ranges.clone();
-        }
-
-        let ranges: Arc<[Page]> = self.compute_page_ranges(blocks).into();
-        if let Ok(mut cache) = self.page_cache.lock() {
-            *cache = Some(PageRangesCache {
-                key,
-                ranges: ranges.clone(),
-            });
-        }
-        ranges
     }
 
     fn column_width(&self) -> f32 {
@@ -1355,39 +1189,6 @@ impl FolioReader {
             pages.push(Page::default());
         }
         pages
-    }
-
-    fn page_of_block(&self, blocks: &[Block], block: usize) -> usize {
-        let ranges = self.page_ranges(blocks);
-        ranges
-            .iter()
-            .position(|page| page.segments.iter().any(|segment| segment.block == block))
-            .unwrap_or(ranges.len().saturating_sub(1))
-    }
-
-    fn page_of_position(&self, blocks: &[Block], position: TextPosition) -> usize {
-        let ranges = self.page_ranges(blocks);
-        ranges
-            .iter()
-            .position(|page| {
-                page.segments.iter().any(|segment| {
-                    segment.block == position.block
-                        && segment.range.as_ref().is_none_or(|range| {
-                            position.offset >= range.start && position.offset < range.end
-                        })
-                })
-            })
-            .unwrap_or_else(|| self.page_of_block(blocks, position.block))
-    }
-
-    fn page_position(&self, blocks: &[Block], page: usize) -> PagePosition {
-        self.page_ranges(blocks)
-            .get(page)
-            .and_then(|page| page.segments.first())
-            .map_or(PagePosition::default(), |segment| PagePosition {
-                block: segment.block,
-                offset: segment.range.as_ref().map_or(0, |range| range.start),
-            })
     }
 
     fn block_height_range(
@@ -1613,6 +1414,7 @@ impl FolioReader {
         if let Err(error) = seed_and_scan(&mut self.library) {
             self.status = format!("cannot refresh the shelf: {error}");
         }
+        self.reflow_changed_settings();
     }
 }
 
@@ -1707,7 +1509,7 @@ fn measurement_content(
 struct PageInk<'a> {
     highlight: Option<std::ops::Range<usize>>,
     pick: Option<(usize, usize)>,
-    links: bool,
+    links_from: Option<usize>,
     width: f32,
     colors: Palette,
     hyphens: &'a OnceLock<Vec<usize>>,
@@ -1715,7 +1517,7 @@ struct PageInk<'a> {
 
 #[derive(Clone, Debug)]
 enum PageHit {
-    Link(String),
+    Link { spine: usize, href: String },
     Sentence(Locator),
 }
 
@@ -1815,12 +1617,10 @@ fn text_block_view<'a>(
             } else {
                 foreground
             };
-            let href = if ink.links {
+            let link = ink.links_from.and_then(|spine| {
                 links.iter().find(|(link_start, link_end, _)| *link_start < slice_end && *link_end > slice_start)
-                    .map(|(_, _, href)| href)
-            } else {
-                None
-            };
+                    .map(|(_, _, href)| (spine, href))
+            });
             let mut at = slice_start;
             while at < slice_end {
                 let sentence = sentences.get(sentences.partition_point(|range| range.end <= at));
@@ -1843,7 +1643,7 @@ fn text_block_view<'a>(
                 {
                     Some(PageHit::Sentence(Locator { spine, position: TextPosition { block, offset: sentence.start } }))
                 } else {
-                    href.map(|href| PageHit::Link(href.clone()))
+                    link.map(|(spine, href)| PageHit::Link { spine, href: href.clone() })
                 };
                 if let Some(hit) = hit { run = run.link(hit); }
                 if selected.as_ref().is_some_and(|range| range.contains(&at)) {
@@ -1885,7 +1685,7 @@ fn text_block_view<'a>(
             .line_height(LineHeight::Relative(settings.line_spacing))
             .align_x(alignment)
             .on_link_click(|hit| match hit {
-                PageHit::Link(href) => Message::FollowLink(href),
+                PageHit::Link { spine, href } => Message::FollowLink { spine, href },
                 PageHit::Sentence(anchor) => Message::ListenSentence(anchor),
             })
             .width(Length::Fill)
@@ -1901,6 +1701,7 @@ fn text_block_view<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     pub(super) fn root(name: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!("folio-reader-{name}-{}", std::process::id()));
@@ -1921,8 +1722,8 @@ mod tests {
 
         reader.open("sample.epub");
         let open = reader.open.as_ref().expect("sample opens");
-        assert_eq!(open.chapter, 0);
-        assert!(!open.document.blocks.is_empty());
+        assert_eq!(open.spread.first.spine(), 0);
+        assert!(!open.spread.first.layout.document.blocks.is_empty());
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1943,32 +1744,30 @@ mod tests {
         let root = root("turns");
         let mut reader = FolioReader::new(root.clone());
         reader.open("sample.epub");
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
+        assert_eq!(reader.current_locator().unwrap().spine, 0);
 
-        let pages = reader
-            .page_ranges(&reader.open.as_ref().unwrap().document.blocks)
-            .len();
+        let pages = reader.open.as_ref().unwrap().spread.first.layout.pages.len();
         for _ in 1..pages {
             let _ = reader.update(Message::Next);
             assert_eq!(
-                reader.open.as_ref().unwrap().chapter,
+                reader.current_locator().unwrap().spine,
                 0,
                 "the page turns stay within the chapter"
             );
         }
         let _ = reader.update(Message::Next);
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        assert_eq!(reader.current_locator().unwrap().spine, 1);
         let saved = reader.library.entry("sample.epub").unwrap().locator;
         assert_eq!(saved.map(|locator| locator.spine), Some(1));
 
         let _ = reader.update(Message::Next);
         assert_eq!(
-            reader.open.as_ref().unwrap().chapter,
+            reader.current_locator().unwrap().spine,
             1,
             "the last chapter holds"
         );
         let _ = reader.update(Message::Previous);
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
+        assert_eq!(reader.current_locator().unwrap().spine, 0);
 
         let reloaded = Library::load(&root).unwrap();
         assert_eq!(
@@ -1991,11 +1790,11 @@ mod tests {
         let old = reader.current_locator();
         let before = std::fs::read(root.join("library.json")).unwrap();
         let open = reader.open.as_ref().unwrap();
-        let pages = reader.page_ranges(&open.document.blocks);
+        let layout = open.spread.first.layout.clone();
         assert!(reader.plan_turn(false).unwrap().is_none());
         let target = reader.plan_turn(true).unwrap().unwrap();
-        assert_eq!(target.chapter, 1);
-        assert!(Arc::ptr_eq(&reader.page_ranges(&open.document.blocks), &pages));
+        assert_eq!(target.first.spine(), 1);
+        assert!(Arc::ptr_eq(&open.spread.first.layout, &layout));
         assert_eq!(reader.current_locator(), old);
         let _ = reader.update(Message::Previous);
         assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
@@ -2014,7 +1813,7 @@ mod tests {
         assert!(reader.show_toc);
         let _ = reader.update(Message::JumpSection(1));
         assert!(!reader.show_toc);
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        assert_eq!(reader.current_locator().unwrap().spine, 1);
         assert_eq!(
             reader
                 .library
@@ -2040,9 +1839,13 @@ mod tests {
             spine: 0,
             fragment: Some("nested".into()),
         });
-        open.document.anchors.insert("nested".into(), 3);
+        let entries = open.layouts.get_mut();
+        entries.fill(None);
+        let layout = Arc::get_mut(&mut open.spread.first.layout).unwrap();
+        Arc::make_mut(&mut layout.document).anchors.insert("nested".into(), 3);
+        entries[0] = Some(open.spread.first.layout.clone());
         let start = reader.current_locator().unwrap();
-        assert_eq!(reader.current_section(reader.open.as_ref().unwrap()), Some(0));
+        assert_eq!(reader.current_section(reader.open.as_ref().unwrap(), start), Some(0));
 
         let _ = reader.update(Message::ToggleReaderControls);
         let _ = reader.update(Message::ToggleToc);
@@ -2052,7 +1855,8 @@ mod tests {
         let target = Locator { spine: 0, position: TextPosition { block: 3, offset: 0 } };
         assert_eq!(entry.locator, Some(target));
         assert_eq!(reader.current_locator(), Some(start), "both sections are on the same page");
-        assert_eq!(reader.current_section(reader.open.as_ref().unwrap()), Some(1));
+        assert_eq!(reader.display_anchor(), Some(target));
+        assert_eq!(reader.current_section(reader.open.as_ref().unwrap(), target), Some(1));
         assert!(!reader.show_toc && !reader.reader_controls);
 
         let _ = reader.update(Message::ToggleToc);
@@ -2084,7 +1888,7 @@ mod tests {
         let saved = Library::load(&root).unwrap();
         let entry = saved.entry("sample.epub").unwrap();
         let locator = entry.locator.unwrap();
-        assert_eq!((open.chapter, locator.spine, locator.position.block), (1, 1, 2));
+        assert_eq!((open.spread.first.spine(), locator.spine, locator.position.block), (1, 1, 2));
         assert!(locator.position.offset > 0 && entry.progress > 0.99);
         assert!(reader.reader_controls);
         let _ = reader.update(Message::Viewport(420.0, 780.0));
@@ -2097,8 +1901,8 @@ mod tests {
         let root = root("links");
         let mut reader = FolioReader::new(root.clone());
         reader.open("sample.epub");
-        let _ = reader.update(Message::FollowLink("chapter2.xhtml".to_string()));
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        let _ = reader.update(Message::FollowLink { spine: 0, href: "chapter2.xhtml".into() });
+        assert_eq!(reader.current_locator().unwrap().spine, 1);
         let locator = reader.current_locator();
         let saved = std::fs::read(root.join("library.json")).unwrap();
         let _ = reader.update(Message::ToggleReaderControls);
@@ -2108,7 +1912,7 @@ mod tests {
         assert_eq!(reader.current_locator(), locator);
         assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
         let _ = reader.update(Message::Back);
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
+        assert_eq!(reader.current_locator().unwrap().spine, 0);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -2149,8 +1953,8 @@ mod tests {
         reader.open("sample.epub");
         let _ = reader.update(Message::Viewport(300.0, 400.0));
         let _ = reader.update(Message::FontSize(10));
-        let blocks = &reader.open.as_ref().unwrap().document.blocks;
-        let pages = reader.page_ranges(blocks);
+        let layout = &reader.open.as_ref().unwrap().spread.first.layout;
+        let pages = &layout.pages;
         assert!(
             pages
                 .iter()
@@ -2165,19 +1969,10 @@ mod tests {
                     .any(|segment| segment.range.as_ref().is_some_and(|range| range.start > 0))
             })
             .expect("a split page exists");
-        let position = reader.page_position(blocks, continued);
+        let position = pages[continued].start();
         assert!(position.offset > 0);
-        assert_eq!(
-            reader.page_of_position(
-                blocks,
-                TextPosition {
-                    block: position.block,
-                    offset: position.offset,
-                }
-            ),
-            continued
-        );
-        reader.open.as_mut().unwrap().page = continued;
+        reader.place_locator(Locator { spine: 0, position });
+        assert_eq!(reader.open.as_ref().unwrap().spread.first.cursor(), (0, continued));
         reader.record_position(None);
         let saved = reader
             .library
@@ -2196,21 +1991,77 @@ mod tests {
         let mut reader = FolioReader::new(root.clone());
         let _ = reader.update(Message::SetPageMode(PageMode::Spread));
         reader.open("sample.epub");
-        assert_eq!(reader.open.as_ref().unwrap().page, 0);
+        let first = |reader: &FolioReader| reader.open.as_ref().unwrap().spread.first.cursor();
+        assert_eq!(first(&reader), (0, 0));
         let _ = reader.update(Message::Next);
-        assert_eq!(reader.open.as_ref().unwrap().page, 2);
-        let mut guard = 0;
-        while reader.open.as_ref().unwrap().chapter == 0 && guard < 5 {
-            let _ = reader.update(Message::Next);
-            guard += 1;
-        }
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        assert_eq!(first(&reader), (0, 2));
         let _ = reader.update(Message::SetPageMode(PageMode::Auto));
         let _ = reader.update(Message::Viewport(1000.0, 800.0));
         assert_eq!(reader.page_step(), 2);
         let _ = reader.update(Message::Viewport(400.0, 800.0));
         assert_eq!(reader.page_step(), 1);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn chapter_boundary_spread_turns_start_after_the_facing_page_and_return_exactly() {
+        let root = root("boundary-spread");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(740.0, 360.0, None);
+        let _ = reader.update(Message::FontSize(10));
+        reader.open("sample.epub");
+        let first = &reader.open.as_ref().unwrap().spread.first.layout;
+        let last = first.pages.len() - 1;
+        let boundary = Locator { spine: 0, position: first.pages[last].start() };
+        assert!(reader.place_locator(boundary));
+        let cursors = |reader: &FolioReader| {
+            let spread = &reader.open.as_ref().unwrap().spread;
+            (spread.first.cursor(), spread.second.as_ref().map(|leaf| leaf.cursor()))
+        };
+        assert_eq!(cursors(&reader), ((0, last), Some((1, 0))));
+        let before = std::fs::read(root.join("library.json")).unwrap();
+        let preview = reader.plan_turn(true).unwrap().unwrap();
+        assert_eq!(preview.first.cursor(), (1, 1));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
+        reader.commit_turn(preview);
+        let advanced = cursors(&reader);
+        reader.open("sample.epub");
+        assert_eq!(cursors(&reader), advanced, "reopen must not round down within chapter two");
+        let _ = reader.update(Message::Previous);
+        assert_eq!(cursors(&reader), ((0, last), Some((1, 0))));
+        assert_eq!(reader.library.entry("sample.epub").unwrap().locator, Some(boundary));
+
+        let page_two = reader.open.as_ref().unwrap().spread.first.layout.pages[1].start();
+        assert!(reader.place_locator(Locator { spine: 0, position: page_two }));
+        let shifted = cursors(&reader);
+        let _ = reader.update(Message::Previous);
+        assert_eq!(cursors(&reader), ((0, 0), None));
+        assert!(reader.plan_turn(false).unwrap().is_none());
+        let _ = reader.update(Message::Next);
+        assert_eq!(cursors(&reader), shifted, "a partial first spread must not skip or repeat a page");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_saved_passage_on_the_facing_chapter_survives_reflow() {
+        let root = root("facing-anchor");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(900.0, 1900.0, None);
+        reader.open("sample.epub");
+        let spread = &reader.open.as_ref().unwrap().spread;
+        assert_eq!(spread.second.as_ref().unwrap().spine(), 1);
+        let before = spread.first.locator();
+        let target = Locator { spine: 1, position: TextPosition { block: 1, offset: 15 } };
+        let _ = reader.update(Message::JumpBookmark(target));
+        assert_eq!(reader.current_locator(), Some(before), "the passage is already visible");
+        assert_eq!(reader.display_anchor(), Some(target));
+        let saved = std::fs::read(root.join("library.json")).unwrap();
+        assert!(reader.plan_turn(true).unwrap().is_none());
+        reader.set_viewport(425.0, 900.0, None);
+        assert_eq!(reader.display_anchor(), Some(target));
+        assert_eq!(reader.current_locator().unwrap().spine, 1);
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2246,12 +2097,12 @@ mod tests {
         assert!(saved.position.offset > 0);
         let before = std::fs::read(root.join("library.json")).unwrap();
         let open = reader.open.as_ref().unwrap();
-        let pages = reader.page_ranges(&open.document.blocks);
+        let layout = open.spread.first.layout.clone();
         let fold = Tabletop { top: 421.0, bottom: 429.0 };
         let _ = reader.update(Message::PreviewProgress(0.9));
         assert!(reader.set_viewport(882.0, 850.0, Some(Fold::Tabletop(fold))));
         let open = reader.open.as_ref().unwrap();
-        assert!(!Arc::ptr_eq(&pages, &reader.page_ranges(&open.document.blocks)));
+        assert!(!Arc::ptr_eq(&layout, &open.spread.first.layout));
         assert_eq!(reader.display_anchor(), Some(saved));
         assert!(reader.can_scrub_progress());
         assert!(!reader.page_band().contains(&fold.top));
@@ -2380,7 +2231,7 @@ mod tests {
         reader.open("sample.epub");
         let _ = reader.update(Message::Theme(Theme::Paper));
         assert_eq!(reader.theme, Theme::Paper);
-        assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
+        assert_eq!(reader.current_locator().unwrap().spine, 0);
         let before = reader.library.settings.font_size;
         let _ = reader.update(Message::FontSize(2));
         assert_eq!(reader.library.settings.font_size, before + 2.0);

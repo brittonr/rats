@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::reader_motion::{Motion, Slide, TOUCH_SLOP, Velocity};
-use crate::{FolioReader, Message, TurnTarget};
+use crate::{FolioReader, Message, Spread};
 use folio_engine::library::TurnAnimation;
 use folio_engine::sync::SourceKind;
 use iced::Color;
@@ -155,7 +155,7 @@ struct ScreenTouch {
 
 struct HeldPage {
     slide: Slide,
-    target: Option<TurnTarget>,
+    target: Option<Spread>,
     fraction: f32,
     painted: bool,
 }
@@ -255,7 +255,7 @@ impl Runner {
         }
     }
 
-    fn turn_page(&mut self, forward: bool, fraction: f32, target: Option<TurnTarget>) {
+    fn turn_page(&mut self, forward: bool, fraction: f32, target: Option<Spread>) {
         let target = match target.map_or_else(|| self.app.plan_turn(forward), |target| Ok(Some(target))) {
             Ok(Some(target)) => target,
             Ok(None) => return,
@@ -336,9 +336,9 @@ impl Runner {
         if event.is_some() || !replies.is_empty() {
             if let Some(event) = event {
                 // Word updates on the same spread should not interrupt a turn.
-                let before = self.app.open.as_ref().map(|open| (open.chapter, open.page));
+                let before = self.app.open.as_ref().map(|open| open.spread.first.cursor());
                 let _ = self.app.update(Message::AudioEvent(event));
-                let after = self.app.open.as_ref().map(|open| (open.chapter, open.page));
+                let after = self.app.open.as_ref().map(|open| open.spread.first.cursor());
                 if before != after { self.stop_motion(); }
                 self.repaint();
             }
@@ -1117,7 +1117,7 @@ impl ApplicationHandler for Runner {
                         prompt = Some(("author", "Book author", self.app.current_author()))
                     }
                     Message::ForgetSource(tree) => forget = Some(tree),
-                    Message::FollowLink(href)
+                    Message::FollowLink { href, .. }
                         if href.contains("://") || href.starts_with("mailto:") =>
                     {
                         external = Some(href);

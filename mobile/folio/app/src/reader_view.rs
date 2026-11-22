@@ -6,7 +6,7 @@ use iced::{Color, Element, Length};
 
 use crate::appearance::{self as ui, Control, Palette, SANS, TOUCH, caption, chip, control, heading};
 use crate::listening::Mode;
-use crate::{FolioReader, Message, OpenBook, Page, PageSource, contrast_color, reader_progress};
+use crate::{FolioReader, Message, OpenBook, PageSource, Spread, contrast_color, reader_progress};
 
 const HEADER: f32 = 56.0;
 const FOOTER: f32 = 128.0;
@@ -82,23 +82,12 @@ impl Tabletop {
 
 impl FolioReader {
     pub(super) fn reading_page<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
-        let ranges = self.page_ranges(&open.document.blocks);
-        let pages = ranges.len();
-        let step = self.page_step();
-        let page = open.page.min(pages.saturating_sub(1));
-        let page_end = (page + step).min(pages);
-        let page_area = self.spread(open.page_source(), &ranges, page, colors);
-
-        let page_label = |suffix| if page + 1 < page_end {
-            format!("{}–{page_end} / {pages}{suffix}", page + 1)
-        } else {
-            format!("{} / {pages}{suffix}", page + 1)
-        };
+        let page_area = self.spread_view(open, &open.spread, colors);
         let status_label = if self.library.settings.status_line { self.system_status.as_str() } else { "" };
         let status = container(caption(status_label, colors).size(12))
             .align_right(Length::Fill).height(STATUS_HEIGHT).align_y(Vertical::Center).padding([0, 12]);
         if let Some(fold) = self.tabletop() {
-            let deck = self.tabletop_deck(open, page_label(""), colors);
+            let deck = self.tabletop_deck(open, open.spread.page_label(""), colors);
             return column![
                 container(column![status, page_area]).width(Length::Fill).height(fold.top).clip(true),
                 space().height(fold.bottom - fold.top),
@@ -111,7 +100,7 @@ impl FolioReader {
         } else if self.listening.pick {
             self.sentence_prompt(colors)
         } else {
-            iced::widget::button(caption(page_label("  ·  Controls"), colors))
+            iced::widget::button(caption(open.spread.page_label("  ·  Controls"), colors))
                 .height(TOUCH).padding([0, 12])
                 .on_press(Message::ToggleReaderControls)
                 .style(move |_, state| colors.button(Control::Quiet, state)).into()
@@ -132,7 +121,7 @@ impl FolioReader {
             book = book.push(column![
                 opaque(self.reader_header(open, colors, status_label)),
                 space().height(Length::Fill),
-                opaque(self.reader_footer(open, page_label(""), colors, false)),
+                opaque(self.reader_footer(open, open.spread.page_label(""), colors, false)),
             ]);
         }
         book.into()
@@ -166,21 +155,25 @@ impl FolioReader {
             .align_y(Vertical::Center).spacing(8).into()
     }
 
-    fn spread<'a>(&'a self, source: PageSource<'a>, ranges: &[Page], page: usize, colors: Palette)
-        -> Element<'a, Message>
-    {
+    fn spread_view<'a>(&'a self, open: &'a OpenBook, spread: &'a Spread, colors: Palette) -> Element<'a, Message> {
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         let ink = contrast_color(colors.ink, colors.page, self.library.settings.text_contrast);
         let step = self.page_step();
         let frame = self.page_frame(step);
         let text_width = self.text_width(frame);
         let mut leaves = row![].width(frame.leaf * step as f32 + frame.gap);
-        for offset in 0..step {
+        for (offset, leaf) in [Some(&spread.first), spread.second.as_ref()].into_iter().take(step).enumerate() {
             if offset != 0 {
                 leaves = leaves.push(container(rule::vertical(1).style(move |_| colors.divider()))
                     .center_x(frame.gap).height(Length::Fill));
             }
-            leaves = leaves.push(self.page_column(source, ranges.get(page + offset), body_size, ink, colors, text_width));
+            leaves = leaves.push(if let Some(leaf) = leaf {
+                let blocks = &leaf.layout.document.blocks;
+                let source = PageSource { book: &open.book, file: &open.file, spine: leaf.spine(), blocks };
+                self.page_column(source, &leaf.layout.pages[leaf.index], body_size, ink, colors, text_width)
+            } else {
+                space().width(Length::Fill).height(Length::Fill).into()
+            });
         }
         container(leaves.height(Length::Fill)).width(Length::Fill).height(Length::Fill)
             .padding(iced::Padding { top: PAGE_PADDING, bottom: PAGE_PADDING, left: frame.left, right: 0.0 })
@@ -188,13 +181,10 @@ impl FolioReader {
     }
 
     #[cfg(target_os = "android")]
-    pub(super) fn turn_preview<'a>(&'a self, target: &'a crate::TurnTarget) -> Element<'a, Message> {
+    pub(super) fn turn_preview<'a>(&'a self, target: &'a Spread) -> Element<'a, Message> {
         let open = self.open.as_ref().expect("preview from an open book");
-        let mut source = open.page_source();
-        source.spine = target.chapter;
-        if let Some(document) = &target.document { source.blocks = &document.blocks; }
         let colors = Palette::for_theme(self.effective_theme());
-        let page = self.spread(source, &target.pages, target.page, colors);
+        let page = self.spread_view(open, target, colors);
         let mut spread = column![space().height(STATUS_HEIGHT), page];
         let content: Element<'_, Message> = if let Some(fold) = self.tabletop() {
             column![container(spread).width(Length::Fill).height(fold.top), space().height(Length::Fill)].into()
@@ -229,15 +219,15 @@ impl FolioReader {
     fn reader_footer<'a>(&self, open: &'a OpenBook, page_label: String, colors: Palette, deck: bool)
         -> Element<'a, Message>
     {
-        let position = self.display_anchor().map_or_else(Default::default, |anchor| anchor.position);
-        let current = open.book.toc_entry_at(open.chapter, position.block, &open.document.anchors);
-        let progress = open.progress_index().fraction(open.chapter, open.document.weight_before(position));
+        let anchor = self.display_anchor().expect("book is open");
+        let current = self.current_section(open, anchor);
+        let progress = open.progress_at(anchor);
         let percentage = if let Some(preview) = self.progress_preview {
             format!("Jump to {:.0}%", preview * 100.0)
         } else {
             format!("{:.0}%", progress * 100.0)
         };
-        let chapter_label = self.section_label(open, current);
+        let chapter_label = self.section_label(open, anchor.spine, current);
         let nav = |label, message| control(colors, if deck { Control::Selected } else { Control::Quiet }, label)
             .on_press(message).width(if deck { 96.0 } else { TOUCH }).height(if deck { 72.0 } else { TOUCH }).padding(0);
         let tool = |label, message, kind| control(colors, kind, label)
@@ -268,17 +258,17 @@ impl FolioReader {
             .width(Length::Fill).style(move |_| colors.surface()).into()
     }
 
-    pub(super) fn current_section(&self, open: &OpenBook) -> Option<usize> {
+    pub(super) fn current_section(&self, open: &OpenBook, anchor: folio_engine::doc::Locator) -> Option<usize> {
         if open.book.toc.is_empty() {
             return None;
         }
-        let position = self.display_anchor()?.position;
-        open.book.toc_entry_at(open.chapter, position.block, &open.document.anchors)
+        let layout = open.spread.layout(anchor.spine)?;
+        open.book.toc_entry_at(anchor.spine, anchor.position.block, &layout.document.anchors)
     }
 
-    fn section_label<'a>(&self, open: &'a OpenBook, index: Option<usize>) -> std::borrow::Cow<'a, str> {
+    fn section_label<'a>(&self, open: &'a OpenBook, spine: usize, index: Option<usize>) -> std::borrow::Cow<'a, str> {
         index.and_then(|i| open.book.toc.get(i)).map_or_else(
-            || format!("Chapter {}", open.chapter + 1).into(),
+            || format!("Chapter {}", spine + 1).into(),
             |item| item.label.as_str().into(),
         )
     }
@@ -307,10 +297,11 @@ impl FolioReader {
             }
         }
         let mut entries = column![heading("Chapters", 18.0, colors)].width(Length::Fill).spacing(8);
-        let current = self.current_section(open);
+        let anchor = self.display_anchor().expect("book is open");
+        let current = self.current_section(open, anchor);
         if open.book.toc.is_empty() {
             for spine in 0..open.book.spine.len() {
-                entries = entries.push(chapter_row(format!("Chapter {}", spine + 1), 0, open.chapter == spine,
+                entries = entries.push(chapter_row(format!("Chapter {}", spine + 1), 0, anchor.spine == spine,
                     Message::Jump(spine), colors));
             }
         } else {
@@ -324,7 +315,7 @@ impl FolioReader {
             rule::horizontal(1).style(move |_| colors.divider()),
             container(column![
                 caption("READING NOW", colors).color(colors.accent).size(12),
-                container(heading(self.section_label(open, current), 18.0, colors)
+                container(heading(self.section_label(open, anchor.spine, current), 18.0, colors)
                     .wrapping(iced::widget::text::Wrapping::None)).width(Length::Fill).clip(true),
             ].spacing(4)).padding([10, 16]).width(Length::Fill),
             rule::horizontal(1).style(move |_| colors.divider()),
