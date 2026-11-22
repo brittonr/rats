@@ -6,10 +6,10 @@ use iced::{Color, Element, Length};
 
 use crate::appearance::{self as ui, Control, Palette, SANS, TOUCH, caption, chip, control, heading};
 use crate::listening::Mode;
-use crate::{FolioReader, Message, OpenBook, contrast_color};
+use crate::{FolioReader, Message, OpenBook, contrast_color, reader_progress};
 
 const HEADER: f32 = 56.0;
-const FOOTER: f32 = 104.0;
+const FOOTER: f32 = 128.0;
 const PAGE_PADDING: f32 = 14.0;
 // Leave half a padding unit between the first line and the revealed header.
 const STATUS_HEIGHT: f32 = HEADER - PAGE_PADDING / 2.0;
@@ -19,7 +19,7 @@ impl FolioReader {
     pub(super) fn reading_page<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         let ink = contrast_color(colors.ink, colors.page, self.library.settings.text_contrast);
-        let ranges = self.page_ranges(&open.blocks);
+        let ranges = self.page_ranges(&open.document.blocks);
         let pages = ranges.len();
         let step = self.page_step();
         let page = open.page.min(pages.saturating_sub(1));
@@ -69,13 +69,11 @@ impl FolioReader {
 
         // The page is always the base layer, with the same bounds and widget state.
         let mut book = stack![base];
-        if self.reader_controls && interactive && !self.listening.pick {
-            let progress = (open.chapter as f32 + page as f32 / pages.max(1) as f32)
-                / open.book.spine.len().max(1) as f32;
+        if self.can_scrub_progress() {
             book = book.push(column![
                 opaque(self.reader_header(open, colors, status_label)),
                 space().height(Length::Fill),
-                opaque(self.reader_footer(open, page_label(""), progress, colors)),
+                opaque(self.reader_footer(open, page_label(""), colors)),
             ]);
         }
         book.into()
@@ -100,10 +98,18 @@ impl FolioReader {
         ]).height(HEADER).width(Length::Fill).style(move |_| colors.surface()).into()
     }
 
-    fn reader_footer<'a>(&self, open: &'a OpenBook, page_label: String, progress: f32, colors: Palette)
+    fn reader_footer<'a>(&self, open: &'a OpenBook, page_label: String, colors: Palette)
         -> Element<'a, Message>
     {
-        let chapter_label = self.section_label(open, self.current_section(open));
+        let position = self.display_anchor().map_or_else(Default::default, |anchor| anchor.position);
+        let current = open.book.toc_entry_at(open.chapter, position.block, &open.document.anchors);
+        let progress = open.progress_index().fraction(open.chapter, open.document.weight_before(position));
+        let percentage = if let Some(preview) = self.progress_preview {
+            format!("Jump to {:.0}%", preview * 100.0)
+        } else {
+            format!("{:.0}%", progress * 100.0)
+        };
+        let chapter_label = self.section_label(open, current);
         let nav = |label, message| control(colors, Control::Quiet, label)
             .on_press(message).width(TOUCH).padding(0);
         let tool = |label, message, kind| control(colors, kind, label)
@@ -123,11 +129,11 @@ impl FolioReader {
                     container(caption(chapter_label, colors).wrapping(iced::widget::text::Wrapping::None))
                         .width(Length::Fill).height(18).clip(true),
                     caption(page_label, colors),
-                    caption(format!("{:.0}%", progress * 100.0), colors).color(colors.accent),
+                    caption(percentage, colors).color(colors.accent),
                 ].height(19).align_y(Vertical::Center).spacing(12),
-                ui::progress(progress, colors),
+                reader_progress::track(progress, self.progress_preview, colors),
                 actions,
-            ].spacing(7)).padding([7, 12]).width(Length::Fill).max_width(720),
+            ].spacing(2)).padding([4, 12]).width(Length::Fill).max_width(720),
         ].align_x(Horizontal::Center).height(FOOTER).width(Length::Fill))
             .width(Length::Fill).style(move |_| colors.surface()).into()
     }
@@ -137,7 +143,7 @@ impl FolioReader {
             return None;
         }
         let position = self.display_anchor()?.position;
-        open.book.toc_entry_at(open.chapter, position.block, &open.anchors)
+        open.book.toc_entry_at(open.chapter, position.block, &open.document.anchors)
     }
 
     fn section_label<'a>(&self, open: &'a OpenBook, index: Option<usize>) -> std::borrow::Cow<'a, str> {
@@ -251,6 +257,12 @@ impl FolioReader {
 
     pub(super) fn page_gutter(&self) -> f32 {
         if self.page_step() > 1 { GUTTER } else { 0.0 }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(super) fn in_reader_footer(&self, y: f32) -> bool {
+        let bottom = self.view_size().height;
+        (bottom - FOOTER..bottom).contains(&y)
     }
 
     #[cfg(target_os = "android")]

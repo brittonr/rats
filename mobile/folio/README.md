@@ -50,6 +50,12 @@ dismiss the bars. They overlay the text without moving or saving your place.
 With the bars hidden, edge taps follow your tap-zone setting; swipes still
 turn pages and tapping a link opens it.
 
+Tap or drag the progress track in the reading controls to jump through the
+book. The percentage is based on the amount of text, not chapter count.
+Dragging previews the destination percentage without changing pages; release
+to jump. If you are listening, the jump only moves the reading view, not the
+narration checkpoint. **Follow audio** returns to the spoken passage.
+
 **Contents** keeps the book in view: it opens as a bottom sheet on a narrow
 screen and over the left page of a wide spread. **Reading now** shows the
 current section. A chapter or bookmark opens its exact EPUB position, even

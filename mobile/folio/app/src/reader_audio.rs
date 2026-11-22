@@ -467,7 +467,7 @@ impl FolioReader {
     }
 
     fn page_contains(&self, open: &OpenBook, anchor: TextPosition) -> bool {
-        let target = self.page_of_position(&open.blocks, anchor);
+        let target = self.page_of_position(&open.document.blocks, anchor);
         (open.page..open.page + self.page_step()).contains(&target)
     }
 
@@ -501,7 +501,7 @@ impl FolioReader {
         let Some(open) = self.open.as_ref().filter(|open| open.chapter == anchor.spine) else {
             return;
         };
-        let target = self.page_of_position(&open.blocks, anchor.position);
+        let target = self.page_of_position(&open.document.blocks, anchor.position);
         let step = self.page_step();
         if let Some(open) = self.open.as_mut() {
             open.page = target / step * step;
@@ -682,6 +682,13 @@ mod tests {
             Library::load(&root).unwrap().entry("sample.epub").unwrap().locator,
             Some(anchor)
         );
+        let before = std::fs::read(root.join("library.json")).unwrap();
+        let _ = reader.update(Message::ToggleReaderControls);
+        let _ = reader.update(Message::PreviewProgress(0.5));
+        let _ = reader.update(Message::FinishProgress(1.0));
+        assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
+        assert_eq!(reader.listening.current.locator(), Some(anchor));
         let _ = reader.update(Message::ReadHere);
         reader.audio_event(Event {
             state: Playback::Paused,

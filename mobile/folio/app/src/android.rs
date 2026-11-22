@@ -111,6 +111,26 @@ struct ScreenTouch {
     start: Point,
     last_y: f32,
     dragged: bool,
+    progress: Option<Rectangle>,
+}
+
+struct ProgressBounds {
+    id: iced::advanced::widget::Id,
+    bounds: Option<Rectangle>,
+}
+
+impl iced::advanced::widget::Operation for ProgressBounds {
+    fn container(&mut self, id: Option<&iced::advanced::widget::Id>, bounds: Rectangle) {
+        if id == Some(&self.id) {
+            self.bounds = Some(bounds);
+        }
+    }
+
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation)) {
+        if self.bounds.is_none() {
+            visit(self);
+        }
+    }
 }
 
 struct Runner {
@@ -969,13 +989,40 @@ impl ApplicationHandler for Runner {
             let reading = self.app.is_reading();
             match touch.phase {
                 TouchPhase::Started if self.touch.is_none() => {
-                    self.touch = Some(ScreenTouch { id: touch.id, start: position, last_y: position.y, dragged: false });
+                    let mut progress = None;
+                    if self.app.can_scrub_progress() && self.app.in_reader_footer(position.y) {
+                        // Measure the laid-out track, including the centered width cap on a spread.
+                        let mut operation = ProgressBounds { id: crate::reader_progress::TRACK_ID.into(), bounds: None };
+                        let mut interface = UserInterface::build(
+                            self.app.view(), data.viewport.logical_size(), std::mem::take(&mut self.cache),
+                            &mut data.renderer,
+                        );
+                        interface.operate(&data.renderer, &mut operation);
+                        self.cache = interface.into_cache();
+                        progress = operation.bounds.filter(|bounds| bounds.contains(position));
+                    }
+                    if let Some(bounds) = progress {
+                        let fraction = crate::reader_progress::track_fraction(bounds, position.x);
+                        let _ = self.app.update(Message::PreviewProgress(fraction));
+                        data.window.request_redraw();
+                    }
+                    self.touch = Some(ScreenTouch {
+                        id: touch.id, start: position, last_y: position.y, dragged: false, progress,
+                    });
                 }
                 TouchPhase::Moved => {
                     if let Some(gesture) = self.touch.as_mut().filter(|gesture| gesture.id == touch.id) {
-                        let delta = position - gesture.start;
-                        gesture.dragged |= delta.x.abs().max(delta.y.abs()) >= 8.0;
-                        if !reading && gesture.dragged {
+                        if let Some(bounds) = gesture.progress {
+                            let fraction = crate::reader_progress::track_fraction(bounds, position.x);
+                            if self.app.progress_preview.is_some_and(|preview| preview != fraction) {
+                                let _ = self.app.update(Message::PreviewProgress(fraction));
+                                data.window.request_redraw();
+                            }
+                        } else {
+                            let delta = position - gesture.start;
+                            gesture.dragged |= delta.x.abs().max(delta.y.abs()) >= 8.0;
+                        }
+                        if gesture.progress.is_none() && !reading && gesture.dragged {
                             // Iced buttons capture a touch press before its scrollable sees it.
                             // Send scroll deltas to the pane where the finger landed instead.
                             self.cursor = mouse::Cursor::Available(gesture.start);
@@ -996,7 +1043,10 @@ impl ApplicationHandler for Runner {
                     let on_page = reading && self.app.in_page_area(gesture.start.y);
                     let swipe = on_page && self.app.swipe_enabled()
                         && delta.x.abs() >= 48.0 && delta.x.abs() > delta.y.abs() * 1.5;
-                    if swipe {
+                    if let Some(bounds) = gesture.progress {
+                        let fraction = crate::reader_progress::track_fraction(bounds, position.x);
+                        let _ = self.app.update(Message::FinishProgress(fraction));
+                    } else if swipe {
                         let _ = self.app.update(if delta.x < 0.0 { Message::Next } else { Message::Previous });
                         data.window.request_redraw();
                     } else if tap {
@@ -1013,6 +1063,9 @@ impl ApplicationHandler for Runner {
                     clear_touch_cursor = true;
                 }
                 TouchPhase::Cancelled if self.touch.as_ref().is_some_and(|gesture| gesture.id == touch.id) => {
+                    if self.touch.as_ref().is_some_and(|gesture| gesture.progress.is_some()) {
+                        let _ = self.app.update(Message::CancelProgress);
+                    }
                     self.touch = None;
                     clear_touch_cursor = true;
                 }
@@ -1164,6 +1217,7 @@ impl ApplicationHandler for Runner {
         // The document picker takes the activity off screen; Android destroys
         // the native window. Keep reader state, but rebuild the surface on
         // resume instead of drawing into the old one.
+        let _ = self.app.update(Message::CancelProgress);
         self.touch = None;
         self.cursor = mouse::Cursor::Unavailable;
         self.data = None;
