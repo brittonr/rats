@@ -72,7 +72,8 @@ def _status(
     if manifest is not None:
         if manifest.voice.kind == "narration":
             state = store.load_narration_state(sha, voice_id)
-            if state is not None and state.get("complete") is True:
+            if (state is not None and state.get("complete") is True and not state.get("omitted_chapters")
+                    and all(chapter.complete for chapter in manifest.chapters)):
                 return "ready"
             return "partial"
         complete = [chapter for chapter in manifest.chapters if chapter.complete]
@@ -151,7 +152,7 @@ def voice_catalogue(
         book_meta = store.load_book_meta(sha)
     except StoreError:
         book_meta = None
-    ordered: list[str] = list(config.voices)
+    ordered = [voice_id for voice_id, voice in config.voices.items() if voice.lazy or voice.kind == "narration"]
     for voice_id in store.list_voice_ids(sha):
         if voice_id not in ordered:
             ordered.append(voice_id)

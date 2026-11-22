@@ -23,6 +23,9 @@ import java.util.Locale;
 import android.window.OnBackInvokedDispatcher;
 import android.util.Log;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -68,6 +71,17 @@ public final class MainActivity extends NativeActivity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivityForResult(intent, PICK_AUDIO_PACK);
         });
+    }
+
+    /** Reads only the sidecar beside this EPUB, through the existing folder grant. */
+    public void importFolderAudio(String request) {
+        try {
+            JSONObject source = new JSONObject(request);
+            AudioPackImport.fromSyncFolder(this, Uri.parse(source.getString("tree")),
+                    source.getString("path"), source.getString("book"));
+        } catch (JSONException error) {
+            throw new IllegalArgumentException("Invalid sync-folder audio request", error);
+        }
     }
 
     /** Lists a persisted tree as the engine's sync::Listing JSON. */

@@ -3,8 +3,10 @@ from __future__ import annotations
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
+from folio_tts.catalog import voice_catalogue
 from folio_tts.config import LibraryConfig
 from folio_tts.library import BookLibrary
 from folio_tts.queue import SynthesisQueue
@@ -113,6 +115,23 @@ class QueueTests(unittest.TestCase):
         manifest = self.store.load_manifest(self.export.book_sha256, "reader")
         assert manifest is not None
         self.assertEqual([chapter.spine for chapter in manifest.chapters], [0])
+
+    def test_batch_only_voice_is_discoverable_only_after_publication(self) -> None:
+        voice = replace(self.config.voices["reader"], lazy=False)
+        self.config = replace(self.config, voices={voice.id: voice})
+        queue = self._queue(FakeBackend())
+        sha = self.export.book_sha256
+
+        def catalogue():
+            return voice_catalogue(sha, config=self.config, store=self.store, active=queue.active_state)
+
+        denied = queue.enqueue(sha, voice.id, 0)
+        self.assertEqual((denied.status_code, denied.body["error"]), (409, "batch_only"))
+        self.assertEqual(catalogue(), [])
+        queue.engine.synthesize_chapter(self.export, voice, 0)
+        self.assertEqual(queue.enqueue(sha, voice.id, 0).status_code, 200)
+        self.assertEqual(catalogue()[0]["status"], "partial")
+        self.assertEqual(queue.enqueue(sha, voice.id, 1).status_code, 409)
 
     def test_narration_voice_is_not_queued(self) -> None:
         from folio_tts.store import VoiceMeta

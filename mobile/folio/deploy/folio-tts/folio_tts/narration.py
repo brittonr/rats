@@ -14,13 +14,14 @@ import shlex
 import subprocess
 import tempfile
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
-from .alignment import AlignedChapter, AlignedSentence, AlignmentError, align_narration
+from . import ctc
+from .alignment import AlignedChapter, AlignedSentence, AlignmentError, NarrationAlignment, align_narration
 from .asr import AsrError, parse_words
-from .audio import Cutter, FfmpegCutter, publish_temp
+from .audio import Cutter, FfmpegCutter, alignment_clip, publish_temp
 from .config import Config
 from .exporter import BookExport
 from .ids import part_name, valid_voice_id
@@ -58,6 +59,7 @@ class NarrationResult:
     coverage: float
     confidence: float
     anchors: int
+    refined_sentences: int
     manifest: Manifest
 
 
@@ -141,6 +143,59 @@ def refine_words(
     if not refined:
         raise NarrationError("refinement output has no words")
     return refined
+
+
+def refine_anchored(
+    alignment: NarrationAlignment, audio: Path, config: Config, language: str,
+) -> tuple[NarrationAlignment, int]:
+    if language.lower().replace("_", "-").split("-", 1)[0] not in ("", "en"):
+        raise NarrationError("--refine-ctc requires English text (set --language en if untagged)")
+    sentences = [sentence for chapter in alignment.chapters for sentence in chapter.sentences]
+    chapters = []
+    count = index = 0
+    with tempfile.TemporaryDirectory(prefix="folio-ctc-") as temporary:
+        clip = Path(temporary) / "sentence.wav"
+        for chapter in alignment.chapters:
+            refined = []
+            for sentence in chapter.sentences:
+                prev = sentences[index - 1].t1 if index else 0
+                after = sentences[index + 1].t0 if index + 1 < len(sentences) else sentence.t1 + 150
+                index += 1
+                # Reserve ASR-only timing for partially matched sentences. A
+                # forced aligner cannot recover text the narrator did not say.
+                refined.append(sentence)
+                if not sentence.words or len(sentence.words) != sentence.total_tokens:
+                    continue
+                text = sentence.ref.sentence.text
+                try:
+                    tokens = ctc.transcript(text)
+                except ctc.UnsupportedText:
+                    continue
+                if len(tokens) != len(sentence.words) or prev > sentence.t0 or after < sentence.t1:
+                    continue
+                left = max((prev + sentence.t0) // 2, sentence.t0 - 150, 0)
+                right = min((after + sentence.t1) // 2, sentence.t1 + 150)
+                if not 80 <= right - left <= 30_000:
+                    continue
+                alignment_clip(config.encoder, audio, clip, left, right)
+                try:
+                    timings = ctc.align({"audio_path": clip, "text": text, "language": language})["words"]
+                    words = tuple(
+                        replace(word, t0=left + cue["start_ms"], t1=left + cue["end_ms"])
+                        for word, cue in zip(sentence.words, timings, strict=True)
+                    )
+                    cursor = left
+                    for word in words:
+                        if not cursor <= word.t0 < word.t1 <= right:
+                            raise ValueError("CTC timings are outside the anchored window or out of order")
+                        cursor = word.t1
+                except (ValueError, RuntimeError, OSError) as error:
+                    where = f"spine {chapter.spine}, block {sentence.ref.sentence.block}"
+                    raise NarrationError(f"CTC refinement failed at {where}: {error}") from error
+                refined[-1] = replace(sentence, t0=words[0].t0, t1=words[-1].t1, words=words)
+                count += 1
+            chapters.append(replace(chapter, sentences=tuple(refined)))
+    return replace(alignment, chapters=tuple(chapters)), count
 
 
 def _voice(options: NarrationOptions, export: BookExport) -> Voice:
@@ -290,6 +345,7 @@ def import_narration(
     cutter: Cutter | None = None,
     generation_factory: Callable[[], str] | None = None,
     refinement: str | None = None,
+    ctc_refine: bool = False,
 ) -> NarrationResult:
     if not options.drm_free_confirmed:
         raise NarrationError("narration import requires confirmation that the recording is DRM-free")
@@ -309,6 +365,9 @@ def import_narration(
         alignment = align_narration(export, words, config.narration)
     except AlignmentError as error:
         raise NarrationError(f"narration alignment failed: {error}") from error
+    refined_sentences = 0
+    if ctc_refine:
+        alignment, refined_sentences = refine_anchored(alignment, audio, config, options.language or export.language or "")
     voice = _voice(options, export)
     voice_dir = store.voice_dir(export.book_sha256, options.voice_id)
     voice_dir.mkdir(parents=True, exist_ok=True)
@@ -389,7 +448,8 @@ def import_narration(
             "version": 1,
             "complete": True,
             "method": options.method,
-            "refinement": bool(refinement),
+            "refinement": bool(refinement) or ctc_refine,
+            "ctc_refined_sentences": refined_sentences,
             "anchors": alignment.anchor_count,
             "coverage": round(coverage, 4),
             "confidence": round(confidence, 4),
@@ -408,5 +468,6 @@ def import_narration(
         coverage=round(coverage, 4),
         confidence=round(confidence, 4),
         anchors=alignment.anchor_count,
+        refined_sentences=refined_sentences,
         manifest=manifest,
     )

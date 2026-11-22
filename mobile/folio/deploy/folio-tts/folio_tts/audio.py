@@ -5,9 +5,10 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import BinaryIO, Iterator, Protocol
 
 from .config import EncoderConfig
 from .fsutil import sha256_file
@@ -80,12 +81,12 @@ def discard_temp(temp: EncodedTemp) -> None:
         pass
 
 
-def _run_ffmpeg(command: list[str], timeout_s: int, *, action: str) -> None:
+def run_ffmpeg(command: list[str], timeout_s: int, *, action: str, output: BinaryIO | None = None) -> None:
     try:
         completed = subprocess.run(
             command,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
+            stdout=output if output is not None else subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=timeout_s,
             check=False,
@@ -97,6 +98,49 @@ def _run_ffmpeg(command: list[str], timeout_s: int, *, action: str) -> None:
     if completed.returncode != 0:
         detail = completed.stderr.decode("utf-8", "replace").strip()[-2000:]
         raise AudioError(f"ffmpeg failed while {action}: {detail or 'no stderr'}")
+
+
+@contextmanager
+def local_recording(path: Path, config: EncoderConfig) -> Iterator[Path]:
+    """Yield a local file, or normalize and join one ordered MP3 directory."""
+    path = path.expanduser().resolve()
+    if path.is_file():
+        yield path
+        return
+    if not path.is_dir():
+        raise AudioError(f"recording is not a local file or MP3 directory: {path}")
+    tracks = sorted(track for track in path.iterdir() if track.suffix.lower() == ".mp3" and track.is_file())
+    if not tracks:
+        raise AudioError(f"recording directory contains no MP3 tracks: {path}")
+
+    with tempfile.TemporaryDirectory(prefix="folio-recording-") as temporary:
+        raw = Path(temporary) / "joined.pcm"
+        joined = Path(temporary) / "joined.flac"
+        base = [config.ffmpeg, "-nostdin", "-v", "error", "-xerror"]
+        with raw.open("wb") as output:
+            for track in tracks:
+                before = output.tell()
+                run_ffmpeg(
+                    [*base, "-f", "mp3", "-i", str(track), "-map", "0:a:0", "-ac", "1",
+                     "-ar", str(config.sample_rate), "-f", "s16le", "pipe:1"],
+                    900, action=f"decoding {track.name}", output=output,
+                )
+                if output.tell() == before:
+                    raise AudioError(f"recording track contains no decoded audio: {track.name}")
+        run_ffmpeg(
+            [*base, "-f", "s16le", "-ar", str(config.sample_rate), "-ac", "1", "-i", str(raw),
+             "-c:a", "flac", str(joined)], 3600, action="joining MP3 tracks",
+        )
+        raw.unlink()
+        yield joined
+
+
+def alignment_clip(config: EncoderConfig, source: Path, target: Path, t0: int, t1: int) -> None:
+    run_ffmpeg(
+        [config.ffmpeg, "-nostdin", "-v", "error", "-y", "-ss", f"{t0 / 1000:.3f}", "-i", str(source),
+         "-t", f"{(t1 - t0) / 1000:.3f}", "-map", "0:a:0", "-ac", "1", "-ar", "16000",
+         "-c:a", "pcm_s16le", str(target)], 120, action="cutting a forced-alignment window",
+    )
 
 
 class FfmpegEncoder:
@@ -148,7 +192,7 @@ class FfmpegEncoder:
                 "ogg",
                 str(out_path),
             ]
-            _run_ffmpeg(command, self._timeout_s, action="encoding Opus")
+            run_ffmpeg(command, self._timeout_s, action="encoding Opus")
             if not out_path.is_file() or out_path.stat().st_size <= 0:
                 raise AudioError("ffmpeg produced no audio")
             return EncodedTemp(
@@ -219,7 +263,7 @@ class FfmpegCutter:
                 "ogg",
                 str(out_path),
             ]
-            _run_ffmpeg(command, self._timeout_s, action="cutting narration")
+            run_ffmpeg(command, self._timeout_s, action="cutting narration")
             if not out_path.is_file() or out_path.stat().st_size <= 0:
                 raise AudioError("ffmpeg produced no narration audio")
             return EncodedTemp(

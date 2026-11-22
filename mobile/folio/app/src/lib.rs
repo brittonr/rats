@@ -111,10 +111,18 @@ pub enum Message {
     AudioVoice(String),
     AudioDefault,
     FindVoices,
-    VoicesLoaded(u64, pack_client::Voices),
+    FindCatalogVoices,
+    VoicesLoaded(u64, pack_client::Voices, Option<String>),
     PromptAudioServer,
     ImportAudio,
-    AudioImported(String),
+    ImportFolderAudio,
+    AudioImported { file: String, note: String },
+    StartAudioDownload,
+    CancelAudioDownload,
+    RemoveAudioDownload(String),
+    AudioDownload(u64, pack_client::DownloadProgress),
+    AudioDownloadDone(u64, Result<pack_client::DownloadProgress, String>),
+    AudioRemoved(String, String, Result<u64, String>),
 }
 
 #[cfg(target_os = "android")]
@@ -549,12 +557,8 @@ impl FolioReader {
             Message::SourceInput(value) => self.source_input = value,
             Message::AddCatalog => match bookshelf::address(&self.source_input) {
                 Ok(address) => {
-                    let source = SyncFolder {
-                        tree: address.base,
-                        name: address.label,
-                        ..SyncFolder::default()
-                    };
-                    return self.start_sync(source);
+                    // OPDS detection promotes this to calibre when appropriate.
+                    return self.start_sync(SyncFolder::bookshelf(address.base, address.label));
                 }
                 Err(error) => self.sync_status = error,
             },
@@ -660,12 +664,25 @@ impl FolioReader {
                 self.listening.notice = "Default voice saved. Apply it per book to opt in.".into();
             }
             Message::FindVoices => return self.find_audio_voices(true),
-            Message::VoicesLoaded(id, voices) => self.audio_voices_loaded(id, voices),
-            Message::AudioImported(note) => {
-                self.listening.notice = note;
-                return self.find_audio_voices(false);
+            Message::FindCatalogVoices => return self.find_catalog_voices(),
+            Message::VoicesLoaded(id, voices, server) => self.audio_voices_loaded(id, voices, server),
+            Message::AudioImported { file, note } => {
+                if self.open.as_ref().is_some_and(|open| open.file == file) {
+                    self.listening.notice = note;
+                    return self.find_audio_voices(false);
+                }
             }
-            Message::PromptAudioServer | Message::ImportAudio => {
+            Message::StartAudioDownload => return self.start_audio_download(),
+            Message::CancelAudioDownload => self.cancel_audio_download(),
+            Message::RemoveAudioDownload(voice) => return self.remove_audio_download(voice),
+            Message::AudioDownload(id, progress) => self.audio_download_progress(id, progress),
+            Message::AudioDownloadDone(id, result) => {
+                return self.audio_download_done(id, result);
+            }
+            Message::AudioRemoved(file, voice, result) => {
+                return self.audio_removed(file, voice, result);
+            }
+            Message::PromptAudioServer | Message::ImportAudio | Message::ImportFolderAudio => {
                 self.listening.notice = "Use the Android reader to open the picker".into();
             }
         }

@@ -1,8 +1,7 @@
 //! Catalog source sync for the Iced shell.
 //!
 //! The pure engine decides what to fetch; this module performs the network and
-//! file operations for Bookshelf and calibre OPDS catalogs. Folder/SAF sync is
-//! not implemented here.
+//! file operations for OPDS catalogs and Android Storage Access Framework folders.
 
 #[cfg(target_os = "android")]
 use jni::JavaVM;
@@ -267,8 +266,6 @@ fn pending_books(snapshot: &Library) -> Result<(Vec<Entry>, Vec<String>), String
     Ok((described, stale))
 }
 
-/// Starts a sync on a worker thread for the custom Android runner, which does
-/// not run Iced's task executor. The report is collected on the next frame.
 #[cfg(target_os = "android")]
 pub fn set_android_app(app: AndroidApp) {
     let _ = ANDROID_APP.set(app);
@@ -279,11 +276,14 @@ pub fn take_folder_chosen() -> Option<(String, String)> {
     FOLDER_CHOSEN.lock().ok().and_then(|mut slot| slot.take())
 }
 
+/// Runs sync independently of Iced's executor and wakes the reader on completion.
 #[cfg(target_os = "android")]
 pub fn start_background(root: std::path::PathBuf, source: SyncFolder, confirmed: bool) {
     log::debug!("sync: background start");
     std::thread::spawn(move || {
-        let report = if source.kind == SourceKind::Folder {
+        // Dispatch by transport: older builds also used Folder as the initial
+        // kind for HTTP catalog records that had not been probed yet.
+        let report = if source.tree.starts_with("content://") {
             match ANDROID_APP.get() {
                 Some(app) => sync_folder(&root, source, app.clone(), confirmed),
                 None => SyncReport {
@@ -301,6 +301,7 @@ pub fn start_background(root: std::path::PathBuf, source: SyncFolder, confirmed:
         if let Ok(mut slot) = PENDING.lock() {
             *slot = Some(report);
         }
+        crate::android::wake_reader();
     });
 }
 

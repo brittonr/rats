@@ -131,7 +131,7 @@ class NarrationTests(unittest.TestCase):
         self.assertTrue(state["complete"])
         self.assertEqual(state["omitted_chapters"], [])
 
-    def test_missing_chapter_is_omitted_and_voice_is_ready_for_the_rest(self) -> None:
+    def test_missing_chapter_leaves_the_narration_voice_partial(self) -> None:
         words = asr_words([A, C])
         result = import_narration(
             self.config,
@@ -155,7 +155,7 @@ class NarrationTests(unittest.TestCase):
             active=lambda sha, voice: None,
         )
         narration = next(voice for voice in voices if voice["id"] == "narrated")
-        self.assertEqual(narration["status"], "ready")
+        self.assertEqual(narration["status"], "partial")
         self.assertEqual(narration["kind"], "narration")
         self.assertEqual(narration["licence"], "CC0-1.0")
         self.assertEqual(narration["narrator"], "Test Narrator")

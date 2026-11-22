@@ -116,14 +116,27 @@ checks the edition, parser version, text ranges and audio checksums before
 making a pack available. A stale pack is rejected; regenerate it for the same
 EPUB rather than moving positions by guesswork.
 
+For a book synced from a folder, put `Book.folio-audio/` next to `Book.epub`
+in that folder. Put `manifest.json` and its Opus parts directly inside it, or
+use one subdirectory per voice. Open the synced copy and choose **Import audio
+from sync folder**. The library sync itself does not copy or delete audio.
+
 For server audio, see [the companion service](deploy/folio-tts/). Set its
 address under **Audio → Set audio server**, choose **Find server voices**, then
-select a voice for this book. The default is a preference, not consent to
-download audio for every book. Folio sends the edition hash and requested voice
-and chapter to a server you configure. It does not upload the EPUB or its
-text. The server uses its own copy of the book. Cached parts can play offline;
-uncached parts require the server. Switching a voice seeks by sentence rather
-than time in the old recording.
+select a voice for this book. If the companion is served alongside the book's
+linked Bookshelf or calibre catalog at `/folio/audio` and no audio server is
+set, choose **Find audio on linked catalog**. The default voice is a preference,
+not consent to download audio for every book. Folio sends the edition hash and
+requested voice and chapter, not the EPUB or its text. The server uses its own
+copy of the book. As you listen, Folio prepares upcoming parts and requests the
+next chapters. For a trip, choose **Download for offline** for the selected
+voice and wait for the download to finish. The panel shows how much is saved.
+Partial narration downloads include only the passages the recording covers. Cached
+parts play without a connection; **Remove downloaded audio** frees that
+voice's cache without touching manually imported packs. Switching a voice
+seeks by sentence rather than by time in the old recording.
+Downloads are resumable and bounded to 512 MiB or 2,048 parts per voice and
+book. If audio is still generating, keep the app running until it is saved.
 
 The Android reader requests internet access for configured servers, foreground
 service/media playback for listening in the background, and wake lock so audio
@@ -150,8 +163,12 @@ and update the shipped privacy and listing text to match the build.
   embedded patterns for the book's declared language.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.
-- The listening build needs a device run before the Play cutover: listen with
-  a downloaded voice, lock the screen through a chapter turn, pause using the
-  media controls, and reopen at a different type size. Then repeat the handoff
-  using a local Opus pack in airplane mode. Native model latency, battery
-  drain, and the premium-voice listening comparison have not been measured.
+- On the x86_64 emulator, Folio found voices on a linked OPDS catalog and
+  imported a narration pack beside a book in a nested sync folder. The
+  imported pack played in airplane mode and paused via Android media controls
+  while the screen was off. The reader's host test covers returning to the
+  saved sentence after a text-size change.
+- Before Play cutover, repeat the listening handoff on the Fold with a
+  downloaded Android voice and an Opus pack: lock through a chapter turn,
+  pause with the media controls, then reopen at a different type size. Battery
+  use and on-device neural synthesis have not been measured.

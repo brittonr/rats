@@ -4,14 +4,95 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
+from .pcm import Pcm
 from .tokens import AsrWord
 
 
 class AsrError(RuntimeError):
     pass
+
+
+_MODEL_GUARD = threading.Lock()
+_MODEL_CACHE: dict[tuple[str, str, str], tuple[Any, threading.Lock]] = {}
+
+
+def _decode_audio_16k(ffmpeg: str, audio: Path) -> Any | None:
+    """Decode to mono float32 16 kHz NumPy, bypassing PyAV.
+
+    faster-whisper's file path goes through PyAV. Some recent faster-whisper
+    releases call an ``av.open`` keyword that older PyAV rejects. A short
+    synthesis unit is already local PCM, so the service's configured ffmpeg
+    can decode it to the array form faster-whisper accepts. ``None`` means the
+    array path is unavailable (no NumPy); the caller may use the file path.
+    """
+    try:
+        import numpy  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    command = [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-i",
+        str(audio),
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-f",
+        "f32le",
+        "-acodec",
+        "pcm_f32le",
+        "pipe:1",
+    ]
+    try:
+        completed = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=120,
+            check=False,
+        )
+    except FileNotFoundError:
+        return None
+    except subprocess.TimeoutExpired as error:
+        raise AsrError("ffmpeg timed out decoding synthesized audio for ASR") from error
+    if completed.returncode != 0:
+        detail = completed.stderr.decode("utf-8", "replace").strip()[-2000:]
+        raise AsrError(f"ffmpeg could not decode synthesized audio for ASR: {detail or 'no stderr'}")
+    if not completed.stdout or len(completed.stdout) % 4:
+        raise AsrError("ffmpeg returned no complete float32 ASR samples")
+    return numpy.frombuffer(completed.stdout, dtype="<f4").copy()
+
+
+def _whisper_model(model_size: str, device: str, compute_type: str) -> tuple[Any, threading.Lock]:
+    """Lazy optional import, cached per model/device/compute tuple."""
+    key = (model_size, device, compute_type)
+    with _MODEL_GUARD:
+        cached = _MODEL_CACHE.get(key)
+        if cached is not None:
+            return cached
+        try:
+            from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+        except ImportError as error:
+            raise AsrError("faster-whisper is not installed in this environment") from error
+        try:
+            model = WhisperModel(model_size, device=device, compute_type=compute_type)
+        except Exception as error:  # noqa: BLE001 - optional model/runtime surface
+            raise AsrError(f"cannot load faster-whisper model: {error}") from error
+        cached = (model, threading.Lock())
+        _MODEL_CACHE[key] = cached
+        return cached
 
 
 def _word_text(raw: dict[str, Any], where: str) -> str:
@@ -88,6 +169,52 @@ def load_words(path: Path) -> list[AsrWord]:
     return parse_words(raw)
 
 
+def _transcribe(
+    audio: Any,
+    model_size: str,
+    *,
+    language: str | None = None,
+    device: str = "auto",
+    compute_type: str = "auto",
+) -> list[AsrWord]:
+    model, lock = _whisper_model(model_size, device, compute_type)
+    raw: list[dict[str, Any]] = []
+    try:
+        with lock:
+            segments, _info = model.transcribe(
+                audio,
+                language=language,
+                word_timestamps=True,
+                vad_filter=True,
+            )
+            for segment in segments:
+                words = getattr(segment, "words", None) or []
+                for word in words:
+                    text = getattr(word, "word", "")
+                    start = getattr(word, "start", None)
+                    end = getattr(word, "end", None)
+                    if (
+                        isinstance(text, str)
+                        and isinstance(start, (int, float))
+                        and isinstance(end, (int, float))
+                    ):
+                        raw.append(
+                            {"text": text, "start": float(start), "end": float(end)}
+                        )
+    except Exception as error:  # noqa: BLE001 - optional model/runtime surface
+        detail = str(error)
+        if "metadata_errors" in detail or "PyAV" in detail or "av.open" in detail:
+            detail += (
+                " (this is a faster-whisper/PyAV version mismatch; install a "
+                "compatible av, for example av==16.1.0, or keep NumPy + ffmpeg "
+                "available so unit ASR uses the float32 decode path)"
+            )
+        raise AsrError(f"faster-whisper failed: {detail}") from error
+    if not raw:
+        raise AsrError("faster-whisper returned no word timestamps")
+    return parse_words({"words": raw})
+
+
 def transcribe_with_faster_whisper(
     audio: Path,
     model_size: str,
@@ -97,29 +224,40 @@ def transcribe_with_faster_whisper(
     compute_type: str = "auto",
 ) -> list[AsrWord]:
     """Lazy optional extraction. The operator opts in; the repo ships no model."""
-    try:
-        from faster_whisper import WhisperModel  # type: ignore[import-not-found]
-    except ImportError as error:
-        raise AsrError("faster-whisper is not installed in this environment") from error
-    try:
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
-        segments, _info = model.transcribe(
-            str(audio),
+    return _transcribe(
+        str(audio),
+        model_size,
+        language=language,
+        device=device,
+        compute_type=compute_type,
+    )
+
+
+def transcribe_pcm_with_faster_whisper(
+    pcm: Pcm,
+    model_size: str,
+    *,
+    language: str | None = None,
+    device: str = "auto",
+    compute_type: str = "auto",
+    ffmpeg: str = "ffmpeg",
+) -> list[AsrWord]:
+    """Transcribe already-synthesized PCM.
+
+    Short unit audio is decoded by ffmpeg to mono float32 16 kHz NumPy and
+    passed to faster-whisper's array input, avoiding its PyAV file decoder.
+    If NumPy is unavailable, the temporary WAV file path is used as a
+    fallback; genuine ASR failures still raise.
+    """
+    with tempfile.TemporaryDirectory(prefix="folio-tts-whisper-") as directory:
+        audio = Path(directory) / "audio.wav"
+        audio.write_bytes(pcm.wav_bytes())
+        samples = _decode_audio_16k(ffmpeg, audio)
+        target: Any = samples if samples is not None else str(audio)
+        return _transcribe(
+            target,
+            model_size,
             language=language,
-            word_timestamps=True,
-            vad_filter=True,
+            device=device,
+            compute_type=compute_type,
         )
-        raw: list[dict[str, Any]] = []
-        for segment in segments:
-            words = getattr(segment, "words", None) or []
-            for word in words:
-                text = getattr(word, "word", "")
-                start = getattr(word, "start", None)
-                end = getattr(word, "end", None)
-                if isinstance(text, str) and isinstance(start, (int, float)) and isinstance(end, (int, float)):
-                    raw.append({"text": text, "start": float(start), "end": float(end)})
-    except Exception as error:  # noqa: BLE001 - optional model/runtime surface
-        raise AsrError(f"faster-whisper failed: {error}") from error
-    if not raw:
-        raise AsrError("faster-whisper returned no word timestamps")
-    return parse_words({"words": raw})

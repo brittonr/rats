@@ -107,6 +107,20 @@ def _string(value: object, where: str, *, allow_empty: bool = False) -> str:
     return value
 
 
+def _boolean(value: object, where: str) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(f"{where} must be a boolean")
+    return value
+
+
+def _choice(value: object, where: str, choices: set[str]) -> str:
+    text = _string(value, where)
+    if text not in choices:
+        allowed = ", ".join(sorted(choices))
+        raise ConfigError(f"{where} must be one of: {allowed}")
+    return text
+
+
 def _command(value: object, where: str) -> tuple[str, ...]:
     if isinstance(value, str):
         parts = shlex.split(value)
@@ -178,6 +192,40 @@ class NarrationConfig:
 
 
 @dataclass(frozen=True)
+class ExpressiveConfig:
+    """Opt-in paragraph grouping for autoregressive/expressive TTS."""
+
+    enabled: bool = False
+    max_chars: int = 800
+    max_sentences: int = 12
+
+
+@dataclass(frozen=True)
+class AsrConfig:
+    """Optional real ASR or operator hook for quality and timing."""
+
+    mode: str = "off"
+    model: str = "small"
+    language: str = ""
+    device: str = "auto"
+    compute_type: str = "auto"
+    callable: str = ""
+
+
+@dataclass(frozen=True)
+class QualityConfig:
+    enabled: bool = False
+    min_accuracy: float = 0.9
+    retries: int = 1
+
+
+@dataclass(frozen=True)
+class TimingConfig:
+    mode: str = "off"
+    callable: str = ""
+
+
+@dataclass(frozen=True)
 class VoiceConfig:
     id: str
     label: str
@@ -191,6 +239,11 @@ class VoiceConfig:
     kind: str = "tts"
     narrator: str = ""
     backend_config: dict[str, Any] = field(default_factory=dict)
+    expressive: ExpressiveConfig | None = None
+    quality: QualityConfig | None = None
+    asr: AsrConfig | None = None
+    timing: TimingConfig | None = None
+    lazy: bool = True
 
     def manifest_fields(self) -> dict[str, Any]:
         value: dict[str, Any] = {
@@ -219,6 +272,10 @@ class Config:
     queue: QueueConfig
     narration: NarrationConfig
     voices: dict[str, VoiceConfig]
+    expressive: ExpressiveConfig = field(default_factory=ExpressiveConfig)
+    asr: AsrConfig = field(default_factory=AsrConfig)
+    quality: QualityConfig = field(default_factory=QualityConfig)
+    timing: TimingConfig = field(default_factory=TimingConfig)
 
     def voice(self, voice_id: str) -> VoiceConfig | None:
         return self.voices.get(voice_id)
@@ -230,8 +287,15 @@ def _parse_voice(voice_id: str, raw: object) -> VoiceConfig:
     if not isinstance(raw, dict):
         raise ConfigError(f"voices.{voice_id} must be an object")
     backend = _string(raw.get("backend", "kokoro"), f"voices.{voice_id}.backend")
-    if backend not in {"kokoro", "callable"}:
-        raise ConfigError(f"voices.{voice_id}.backend must be 'kokoro' or 'callable'")
+    if backend not in {"kokoro", "callable", "chatterbox"}:
+        raise ConfigError(
+            f"voices.{voice_id}.backend must be 'kokoro', 'callable', or 'chatterbox'"
+        )
+    lang = _string(raw.get("lang", "en"), f"voices.{voice_id}.lang")
+    if backend == "chatterbox" and not re.fullmatch(r"en(?:[-_].*)?", lang, re.IGNORECASE):
+        raise ConfigError(
+            f"voices.{voice_id}: Chatterbox Turbo is English-only; use an en-* lang"
+        )
     kind = _string(raw.get("kind", "tts"), f"voices.{voice_id}.kind")
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", kind):
         raise ConfigError(f"voices.{voice_id}.kind is not a slug")
@@ -241,19 +305,45 @@ def _parse_voice(voice_id: str, raw: object) -> VoiceConfig:
     backend_config = raw.get("backend_config", {})
     if not isinstance(backend_config, dict):
         raise ConfigError(f"voices.{voice_id}.backend_config must be an object")
+    expressive = (
+        _parse_expressive(raw["expressive"], f"voices.{voice_id}.expressive")
+        if "expressive" in raw
+        else None
+    )
+    quality = (
+        _parse_quality(raw["quality"], f"voices.{voice_id}.quality")
+        if "quality" in raw
+        else None
+    )
+    asr = (
+        _parse_asr(raw["asr"], f"voices.{voice_id}.asr")
+        if "asr" in raw
+        else None
+    )
+    timing = (
+        _parse_timing(raw["timing"], f"voices.{voice_id}.timing")
+        if "timing" in raw
+        else None
+    )
+    lazy = _boolean(raw.get("lazy", True), f"voices.{voice_id}.lazy")
     return VoiceConfig(
         id=voice_id,
         label=_string(raw.get("label", voice_id), f"voices.{voice_id}.label"),
         backend=backend,
         model=_string(raw.get("model", "unknown"), f"voices.{voice_id}.model"),
         voice=_string(raw.get("voice", voice_id), f"voices.{voice_id}.voice"),
-        lang=_string(raw.get("lang", "en"), f"voices.{voice_id}.lang"),
+        lang=lang,
         speed=speed,
         licence=_string(raw.get("licence", ""), f"voices.{voice_id}.licence", allow_empty=True),
         attribution=_string(raw.get("attribution", ""), f"voices.{voice_id}.attribution", allow_empty=True),
         kind=kind,
         narrator=_string(raw.get("narrator", ""), f"voices.{voice_id}.narrator", allow_empty=True),
         backend_config=dict(backend_config),
+        expressive=expressive,
+        quality=quality,
+        asr=asr,
+        timing=timing,
+        lazy=lazy,
     )
 
 
@@ -272,6 +362,78 @@ def _parse_bitrate(value: object) -> tuple[str, int]:
     if bps < 24000 or bps > 32000:
         raise ConfigError("encoder.bitrate must be between 24k and 32k (mono Opus requirement)")
     return text, bps
+
+
+def _parse_expressive(raw: object, where: str = "expressive") -> ExpressiveConfig:
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{where} must be an object")
+    return ExpressiveConfig(
+        enabled=_boolean(raw.get("enabled", False), f"{where}.enabled"),
+        max_chars=_integer(
+            raw.get("max_chars", 800),
+            f"{where}.max_chars",
+            minimum=32,
+            maximum=4000,
+        ),
+        max_sentences=_integer(
+            raw.get("max_sentences", 12),
+            f"{where}.max_sentences",
+            minimum=1,
+            maximum=32,
+        ),
+    )
+
+
+def _parse_asr(raw: object, where: str = "asr") -> AsrConfig:
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{where} must be an object")
+    mode = _choice(
+        raw.get("mode", "off"),
+        f"{where}.mode",
+        {"off", "faster_whisper", "callable"},
+    )
+    callable_spec = _string(
+        raw.get("callable", ""), f"{where}.callable", allow_empty=True
+    )
+    if mode == "callable" and not callable_spec:
+        raise ConfigError(f"{where}.callable is required when {where}.mode is 'callable'")
+    return AsrConfig(
+        mode=mode,
+        model=_string(raw.get("model", "small"), f"{where}.model"),
+        language=_string(raw.get("language", ""), f"{where}.language", allow_empty=True),
+        device=_string(raw.get("device", "auto"), f"{where}.device"),
+        compute_type=_string(
+            raw.get("compute_type", "auto"), f"{where}.compute_type"
+        ),
+        callable=callable_spec,
+    )
+
+
+def _parse_quality(raw: object, where: str = "quality") -> QualityConfig:
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{where} must be an object")
+    min_accuracy = raw.get("min_accuracy", 0.9)
+    if not isinstance(min_accuracy, (int, float)) or isinstance(min_accuracy, bool):
+        raise ConfigError(f"{where}.min_accuracy must be a number")
+    if not 0 <= float(min_accuracy) <= 1:
+        raise ConfigError(f"{where}.min_accuracy must be between 0 and 1")
+    return QualityConfig(
+        enabled=_boolean(raw.get("enabled", False), f"{where}.enabled"),
+        min_accuracy=float(min_accuracy),
+        retries=_integer(raw.get("retries", 1), f"{where}.retries", minimum=0, maximum=5),
+    )
+
+
+def _parse_timing(raw: object, where: str = "timing") -> TimingConfig:
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{where} must be an object")
+    mode = _choice(raw.get("mode", "off"), f"{where}.mode", {"off", "callable"})
+    callable_spec = _string(
+        raw.get("callable", ""), f"{where}.callable", allow_empty=True
+    )
+    if mode == "callable" and not callable_spec:
+        raise ConfigError(f"{where}.callable is required when {where}.mode is 'callable'")
+    return TimingConfig(mode=mode, callable=callable_spec)
 
 
 def load_config(path: Path | str | None = None) -> Config:
@@ -430,12 +592,28 @@ def load_config(path: Path | str | None = None) -> Config:
     if narration.anchor_ngram_max < narration.anchor_ngram_min:
         raise ConfigError("narration.anchor_ngram_max must be >= anchor_ngram_min")
 
+    expressive = _parse_expressive(raw.get("expressive", {}))
+    asr = _parse_asr(raw.get("asr", {}))
+    quality = _parse_quality(raw.get("quality", {}))
+    timing = _parse_timing(raw.get("timing", {}))
+    if quality.enabled and asr.mode == "off":
+        raise ConfigError(
+            "quality.enabled requires asr.mode 'faster_whisper' or 'callable'"
+        )
+
     voices_raw = raw.get("voices", DEFAULT_VOICES)
     if voices_raw is None:
         voices_raw = {}
     if not isinstance(voices_raw, dict):
         raise ConfigError("voices must be an object keyed by voice id")
     voices = {voice_id: _parse_voice(voice_id, value) for voice_id, value in voices_raw.items()}
+    for voice_id, voice in voices.items():
+        effective_quality = voice.quality or quality
+        effective_asr = voice.asr or asr
+        if effective_quality.enabled and effective_asr.mode == "off":
+            raise ConfigError(
+                f"voices.{voice_id}: quality.enabled requires an effective ASR mode"
+            )
 
     # Environment overrides are intentionally narrow and explicit.
     if os.environ.get("FOLIO_TTS_OUTPUT"):
@@ -488,6 +666,10 @@ def load_config(path: Path | str | None = None) -> Config:
         queue=queue,
         narration=narration,
         voices=voices,
+        expressive=expressive,
+        asr=asr,
+        quality=quality,
+        timing=timing,
     )
 
 

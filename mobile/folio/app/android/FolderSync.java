@@ -149,7 +149,7 @@ final class FolderSync {
      * A folder's children. Storage apps that fetch from a server first answer
      * "loading" and notify the cursor when the rest has arrived; ask again then.
      */
-    private Cursor children(Uri tree, String folder) throws IOException {
+    Cursor children(Uri tree, String folder) throws IOException {
         Uri uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder);
         long deadline = SystemClock.uptimeMillis() + LOADING_TIMEOUT_MS;
         while (true) {

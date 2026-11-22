@@ -21,9 +21,27 @@ the operator's normal package/Hugging Face cache outside the repository.
 - The engine's `folio-audio` binary, built from
   `mobile/folio/engine` (`cargo build --bin folio-audio`), or any executable
   that implements the same `export` contract.
-- Optional: `kokoro` (with its PyTorch/numpy dependencies) for TTS.
-- Optional: `faster-whisper` for word-timestamp extraction from a recording.
+- Optional: `kokoro` (with PyTorch) and spaCy's `en_core_web_sm` for English TTS.
+- Optional: `chatterbox-tts` for the expressive preset.
+- Optional: `faster-whisper` for word timestamps, synthesis quality checks,
+  and audition scoring.
 - Optional: an operator-provided forced aligner for narration refinement.
+
+Install models in a dedicated Python environment. In a locked-down or offline
+setup, install the spaCy English model in advance; Kokoro's underlying
+phonemizer otherwise tries to invoke a package installer at first use. Set
+each voice's `backend_config.device` and ASR `device` for your hardware; use
+`cpu` with ASR `compute_type: "int8"` for a small local proof, or `cuda` with
+a compatible runtime on the generation host. For a pinned or offline ASR
+setup, supply a local faster-whisper model directory instead of a size name.
+
+The CPU setup used for Kokoro and CTC checks was Python 3.12 with `kokoro==0.9.4`,
+`torch==2.6.0`, `torchaudio==2.6.0`, `en_core_web_sm==3.8.0` and
+`faster-whisper==1.2.0`. For ASR on recording files or audition clips, use
+`av==16.1.0` with that faster-whisper version: PyAV 19's file decoder no longer
+accepts the `metadata_errors` keyword it passes. CPU builds of PyTorch and
+TorchAudio are available on PyTorch's CPU wheel index; keep the two versions
+matched for CTC.
 
 ## Quick start
 
@@ -150,6 +168,11 @@ python3 -m folio_tts --config ~/.config/folio-tts/config.json \
 There is no public-bind shortcut and no TLS terminator here. Put the service
 behind the tailnet (or a reverse proxy you operate) if that is required.
 
+To discover audio from a linked Bookshelf or calibre catalog, route the
+catalog address's `/folio/audio` and `/folio/audio/…` requests to the companion
+unchanged. Both services must see the same EPUB bytes. If the companion runs
+on a different address, enter that address in Folio's Audio panel instead.
+
 ## Engine export contract
 
 The Python service invokes:
@@ -214,18 +237,19 @@ flat file names listed by the manifest; requests for anything else are 404.
 }]}
 ```
 
-Statuses: `ready` (all chapters/last narrated span complete), `partial` (some
-published), `queued` (a job is waiting/running and nothing is published yet),
-`failed` (last attempt failed and nothing is published), `available` (voice is
-configured but has no audio). A narration pack whose import completed is
-`ready` even when the reader-app later skips unvoiced chapters.
+Statuses: `ready` (all chapters complete), `partial` (some audio is published,
+but a chapter or passage is missing), `queued` (a job is waiting/running and
+nothing is published yet), `failed` (last attempt failed and nothing is
+published), `available` (voice is configured for lazy synthesis but has no
+audio). Partial narration packs remain playable and skip unvoiced text.
 
 `POST .../chapter/<n>` returns:
 
 - `202` newly queued, or an idempotent duplicate still queued/running;
 - `200` already complete;
 - `404 unknown_book`, `unknown_voice`, or `unknown_chapter`;
-- `409 narration_voice`/`voice_not_configured`;
+- `409 narration_voice`, `voice_not_configured`, or `batch_only` (generate
+  the requested voice with `synth` rather than through the live server);
 - `429 queue_full` when the per-voice bound is reached (the app asks for the
   current chapter and the next two; six pending is the default);
 - `502 book_unavailable` when the exporter fails, or `synthesis_failed` during
@@ -240,6 +264,90 @@ return `206` with `Content-Range`; malformed, multiple, or unsatisfiable
 ranges return `416` with `Content-Range: bytes */<size>`. A manifest part whose
 file size no longer matches is reported as an internal error rather than
 served. There is no EPUB download and no audio upload.
+
+## Compare voices before choosing one
+
+Run `audition` with the configured voices and two representative spine
+items: one with dialogue, the other with numbers, dates, or abbreviations.
+Use the EPUB filenames and spine indices from `folio-audio export`.
+
+```sh
+python3 -m folio_tts --config ~/.config/folio-tts/config.json audition \
+  --case 'Dialogue=/books/fiction.epub#3' \
+  --case 'Dates and numbers=/books/nonfiction.epub#5' \
+  --voice heart --voice premium --out /tmp/folio-audition \
+  --asr-model tiny.en --asr-device cpu --asr-compute-type int8
+```
+
+Open `listen.html`, judge naturalness, pronunciation, and continuity, and
+fill in `scores.csv` **before** opening `answer-key.json`. Clips are blinded
+and shuffled separately for each chapter. The key reports render wall time,
+audio time, real-time factor, and optional ASR word error rate. Render time
+includes pipeline startup, synthesis, configured quality checks, and Opus
+encoding; it isn't pure GPU inference time. An ASR score can flag missing or
+repeated words, but doesn't choose the better narrator. Use full chapters for
+the decision so late drift can show up.
+
+The audition needs a fresh output directory and never reuses or overwrites
+production audio. Omit `--asr-model` to listen without an ASR runtime. Use
+`--seed` to repeat the clip assignment, not to promise identical model output.
+
+For unattended generation, `synth` also accepts several EPUB paths or hashes:
+
+```sh
+python3 -m folio_tts --config ~/.config/folio-tts/config.json synth \
+  /books/fiction.epub /books/nonfiction.epub --voice premium
+```
+
+It keeps completed chapters, reports results per book, and exits nonzero on
+any failure. Don't run a second writer against a live server's output. Run
+offline batches against a separate output root or while the server is stopped.
+
+### Opt in to a paragraph voice
+
+In a CPU or GPU Python environment that supports the installed
+`chatterbox-tts` and `faster-whisper` wheels, add this entry to `voices`.
+Keep the example's Kokoro voice for the fast path; this entry is not enabled
+by default and requires no voice sample or cloning.
+
+```json
+"premium": {
+  "label": "Chatterbox Turbo · preset",
+  "backend": "chatterbox",
+  "model": "Chatterbox-Turbo-350M",
+  "lazy": false,
+  "voice": "preset",
+  "lang": "en-US",
+  "speed": 1.0,
+  "licence": "MIT",
+  "attribution": "Chatterbox by Resemble AI; generated audio is watermarked",
+  "backend_config": {"device": "auto"},
+  "expressive": {"enabled": true, "max_chars": 800, "max_sentences": 12},
+  "quality": {"enabled": true, "min_accuracy": 0.90, "retries": 1},
+  "asr": {"mode": "faster_whisper", "model": "small.en", "language": "en"}
+}
+```
+
+The paragraph renderer joins adjacent sentences in one block. It will not
+invent sentence boundaries from their character counts: it needs valid model
+timings, word-aligned ASR, or a configured timing refiner. The quality gate
+rejects and retries a block with too many unmatched words; if no attempt
+passes, the chapter stops at its last published part. High ASR error can
+also come from an ASR engine's normalization of names and numbers, so listen
+to the clips before changing a threshold.
+
+`"lazy": false` keeps that voice off the HTTP generation queue without
+disabling `synth` or `audition`. Clients see the voice once a pack has been
+published. Generate the premium packs offline, then make the output available
+to the serving host; let Kokoro handle on-demand jobs. Specify a local
+`backend_config.model_path` for a pinned, offline Chatterbox checkpoint.
+
+For written-out English, the optional timing hook
+`{"mode":"callable","callable":"folio_tts.ctc:align"}` uses TorchAudio 2.6's
+Wav2Vec2 forced aligner. It lazily loads its own model and supports CPU or
+`FOLIO_CTC_DEVICE=cuda`. Keep the independent ASR quality gate enabled: a
+forced alignment checks where supplied words fit, not whether speech actually
+matches the reference. Use ASR timing for digit-heavy or non-English text.
 
 ## Manifest
 
@@ -341,10 +449,13 @@ python3 -m folio_tts --config ~/.config/folio-tts/config.json narrate \
   --licence "CC BY 4.0" --attribution "Read by Alex Example" --drm-free
 ```
 
-`--book` may be a local EPUB or a server-side SHA-256. A local audio file is
-required; there is no HTTP upload path. `--drm-free` is a required explicit
-assertion. `--replace` rebuilds an existing narration pack; the old manifest
-stays readable if the rebuild fails.
+The book argument can be a local EPUB or a server-side SHA-256. Pass a local
+recording (such as M4B), or a directory of MP3 tracks named in playback order
+(e.g. `01.mp3`, `02.mp3`). Folio joins them by filename on a single timeline;
+imported ASR JSON must use timestamps on that joined timeline. Joining uses
+temporary disk space for a normalized recording. There is no HTTP upload path.
+`--drm-free` is required. `--replace` rebuilds an existing narration pack; the
+old manifest stays readable if the rebuild fails.
 
 ASR JSON accepts a word array, `{"words":[...]}`, or
 `{"segments":[...]}` (faster-whisper style). Each word needs `text` or `word`
@@ -355,9 +466,9 @@ and either `start_ms`/`end_ms` or seconds in `start`/`end`:
           {"text":"lantern","start_ms":180,"end_ms":560}]}
 ```
 
-Alternatively, `--faster-whisper MODEL` lazy-imports `faster_whisper` and
-requests word timestamps. That opt-in can download a model into the normal
-Hugging Face cache; it is never run by the test suite or by startup.
+Alternatively, `--faster-whisper MODEL` requests word timestamps. That opt-in
+can download a model into the Hugging Face cache; it is never run by the test
+suite or by startup. Set `--asr-device cpu --asr-compute-type int8` for CPU use.
 
 Alignment normalizes Unicode text, selects unique rare 4–8 token phrases as
 anchors, and aligns each chapter inside a window bounded by the next chapter's
@@ -378,7 +489,11 @@ Optional external refinement: `--refine-command` takes an argv template with
 The input JSON contains `audio`, `language`, all export `sentences`, and the
 current `words`; the output must be ASR-style word timestamps. The command is
 run without a shell, its failure is fatal, and its output is re-aligned with
-the same anchor/bounded pass. No aligner is bundled.
+the same anchor/bounded pass. Alternatively, `--refine-ctc` uses the optional
+TorchAudio 2.6 Wav2Vec2 model after anchoring. It refines fully matched English
+sentences in their own bounded audio windows. Partially matched sentences and
+numerals keep ASR timings; omitted sentences remain omitted. The import reports
+`ctc_refined_sentences`. No model weights are bundled.
 
 Imported audio is cut into the same mono Ogg Opus part format. Chapter audio is
 contiguous from the first to the last matched sentence; unmatched speech
@@ -408,7 +523,10 @@ faster-whisper, the network, or `folio-audio`.
   operator-side retention job after the app has refreshed its cache.
 - The service has one in-process queue per configured output; running two
   service processes against the same output directory is not supported.
-- `faster-whisper` and Kokoro are optional and untested against live weights
-  here; the deterministic tests cover the timing/publication code around them.
+- Model-backed verification is separate from the unit tests. A CPU smoke run
+  rendered Kokoro and Chatterbox audio and refined LibriVox excerpts with
+  faster-whisper and Wav2Vec2. Chatterbox passed for a short dialogue paragraph,
+  but a numbers passage failed the 90% ASR gate and no clip was published for it.
+  This is not a long-form quality or GPU throughput measurement.
 - Narration import expects narration order to follow EPUB spine order, which is
   what the reader presents. It does not reorder chapters from audio metadata.

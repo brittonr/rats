@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{FolioReader, Message};
+use folio_engine::sync::SourceKind;
 use iced::Color;
 use iced_winit::core::{Event, Pixels, Rectangle, mouse, renderer, time::Instant, touch, window};
 use iced_winit::graphics::Viewport;
@@ -30,24 +31,32 @@ static VOLUME_REQUEST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI
 static NIGHT_MODE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
 static FOLD_ANGLE: Mutex<Option<f32>> = Mutex::new(None);
 static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
+static READER_WAKE: Mutex<Option<EventLoopProxy<()>>> = Mutex::new(None);
+
+pub(crate) fn wake_reader() {
+    if let Ok(proxy) = READER_WAKE.lock()
+        && let Some(proxy) = proxy.as_ref()
+    {
+        let _ = proxy.send_event(());
+    }
+}
 
 #[derive(Default)]
 struct AudioUpdates {
     serial: u64,
     current: Option<crate::listening::Event>,
     replies: Vec<Message>,
-    wake: Option<EventLoopProxy<()>>,
 }
 
 static AUDIO: Mutex<AudioUpdates> = Mutex::new(AudioUpdates {
-    serial: 0, current: None, replies: Vec::new(), wake: None,
+    serial: 0, current: None, replies: Vec::new(),
 });
 
 pub(crate) fn audio_result(message: Message) {
     if let Ok(mut audio) = AUDIO.lock() {
         audio.replies.push(message);
-        if let Some(wake) = &audio.wake { let _ = wake.send_event(()); }
     }
+    wake_reader();
 }
 
 fn take_imported() -> Option<String> {
@@ -890,6 +899,7 @@ impl ApplicationHandler for Runner {
     }
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, (): ()) {
+        self.poll_sync();
         self.poll_audio();
     }
 
@@ -1060,7 +1070,15 @@ impl ApplicationHandler for Runner {
                             self.app.library.settings.audio_server.clone()));
                     }
                     Message::ImportAudio => {
-                        import_audio = self.app.open.as_ref().map(|open| open.file.clone());
+                        import_audio = self.app.open.as_ref().map(|open| ("pickAudioPack", open.file.clone()));
+                    }
+                    Message::ImportFolderAudio => {
+                        if let Some(open) = self.app.open.as_ref()
+                            && let Some((source, path)) = self.app.linked_audio_source(|kind| kind == SourceKind::Folder)
+                        {
+                            let request = serde_json::json!({"tree": source.tree, "path": path, "book": open.file});
+                            import_audio = Some(("importFolderAudio", request.to_string()));
+                        }
                     }
                     Message::PromptTitle => {
                         prompt = Some(("title", "Book title", self.app.current_title()))
@@ -1098,10 +1116,10 @@ impl ApplicationHandler for Runner {
                 self.forget_folder(&tree);
                 let _ = self.app.update(Message::ForgetSource(tree));
             }
-            if let Some(file) = import_audio
-                && let Err(error) = self.audio_text_call("pickAudioPack", &file)
+            if let Some((method, request)) = import_audio
+                && let Err(error) = self.audio_text_call(method, &request)
             {
-                self.app.listening.notice = format!("Cannot open the audio pack picker: {error}");
+                self.app.listening.notice = format!("Cannot start audio import: {error}");
             }
             self.send_audio_commands();
         }
@@ -1143,7 +1161,9 @@ pub fn android_main(android_app: AndroidApp) {
         .with_android_app(android_app)
         .build()
         .expect("create Android event loop");
-    if let Ok(mut audio) = AUDIO.lock() { audio.wake = Some(event_loop.create_proxy()); }
+    if let Ok(mut proxy) = READER_WAKE.lock() {
+        *proxy = Some(event_loop.create_proxy());
+    }
     let mut runner = Runner::new(root, app_for_runner);
     event_loop
         .run_app(&mut runner)
@@ -1272,35 +1292,37 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeListeningE
         if audio.current.as_ref() == Some(&event) { return }
         audio.serial = audio.serial.wrapping_add(1);
         audio.current = Some(event);
-        if let Some(wake) = &audio.wake { let _ = wake.send_event(()); }
     }
+    wake_reader();
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_ch_robitzs_rats_reader_AudioPackImport_nativeImport(
     mut env: JNIEnv, _class: JClass, root: JString, file: JString, staging: JString,
 ) {
+    let Ok(file) = env.get_string(&file).map(String::from) else { return };
     let result = (|| -> anyhow::Result<String> {
         let root: String = env.get_string(&root)?.into();
-        let file: String = env.get_string(&file)?.into();
         let staging: String = env.get_string(&staging)?.into();
         anyhow::ensure!(crate::listening::valid_file(&file), "Invalid EPUB name");
         let root = Path::new(&root);
-        crate::pack_client::import(root, &root.join("books").join(file), Path::new(&staging))
+        crate::pack_client::import(root, &root.join("books").join(&file), Path::new(&staging))
     })();
     let note = match result {
         Ok(voice) => format!("Imported {voice}. Choose it under Voices for this book."),
         Err(error) => format!("Could not import audio: {error}"),
     };
-    audio_result(Message::AudioImported(note));
+    audio_result(Message::AudioImported { file, note });
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_ch_robitzs_rats_reader_AudioPackImport_nativeImportFailed(
-    mut env: JNIEnv, _class: JClass, reason: JString,
+    mut env: JNIEnv, _class: JClass, file: JString, reason: JString,
 ) {
-    if let Ok(reason) = env.get_string(&reason).map(String::from) {
-        audio_result(Message::AudioImported(reason));
+    if let Ok(file) = env.get_string(&file).map(String::from)
+        && let Ok(note) = env.get_string(&reason).map(String::from)
+    {
+        audio_result(Message::AudioImported { file, note });
     }
 }
 

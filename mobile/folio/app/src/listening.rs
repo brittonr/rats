@@ -2,6 +2,8 @@
 
 use folio_engine::doc::{Locator, TextPosition};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 #[cfg(any(test, target_os = "android"))]
 mod bridge;
@@ -104,6 +106,17 @@ pub struct Listening {
     pub commands: Vec<Command>,
     pub voices: Vec<crate::pack_client::VoiceChoice>,
     pub discovery: u64,
+    /// The one explicit offline download this process is running, if any.
+    pub download: Option<DownloadJob>,
+    pub download_serial: u64,
+}
+
+pub struct DownloadJob {
+    pub id: u64,
+    pub file: String,
+    pub voice: String,
+    pub cancel: Arc<AtomicBool>,
+    pub progress: crate::pack_client::DownloadProgress,
 }
 
 impl Listening {

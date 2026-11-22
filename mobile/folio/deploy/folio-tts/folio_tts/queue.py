@@ -139,6 +139,10 @@ class SynthesisQueue:
             complete = manifest.chapter(chapter)
             if complete is not None and complete.complete:
                 return EnqueueResult(200, {"status": "ready", "chapter": chapter})
+        if not config_voice.lazy:
+            return EnqueueResult(
+                409, {"error": "batch_only", "message": "generate this voice offline with folio-tts synth"},
+            )
         try:
             book_meta = self.store.load_book_meta(sha)
         except StoreError as error:

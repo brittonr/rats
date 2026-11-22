@@ -2,12 +2,19 @@
 
 use folio_engine::bookshelf;
 use folio_engine::doc::{Locator, TextPosition};
+use folio_engine::sync::{SourceKind, SyncFolder};
 use iced::widget::{button, column, row, scrollable, text};
 use iced::{Color, Element, Length, Task};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{FolioReader, Message, OpenBook};
-use crate::listening::{Command, Event, Mode, Play, Playback};
-use crate::pack_client;
+use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback};
+use crate::pack_client::{self, DownloadProgress};
+
+fn megabytes(bytes: u64) -> f64 {
+    bytes as f64 / (1024.0 * 1024.0)
+}
 
 impl FolioReader {
     pub(super) fn selected_audio_voice(&self) -> &str {
@@ -123,32 +130,55 @@ impl FolioReader {
                 }
             }
         };
+        self.listening.discovery = self.listening.discovery.wrapping_add(1);
         self.update_settings(|settings| settings.audio_server = address);
         self.listening.notice = "Use Find server voices to check this book".into();
     }
 
     pub(super) fn find_audio_voices(&mut self, remote: bool) -> Task<Message> {
+        let server = if remote {
+            self.library.settings.audio_server.clone()
+        } else {
+            String::new()
+        };
+        self.load_audio_voices(server, false)
+    }
+
+    pub(super) fn linked_audio_source(&self, filter: impl Fn(SourceKind) -> bool) -> Option<(&SyncFolder, &str)> {
+        let file = &self.open.as_ref()?.file;
+        self.library.sources.iter().filter(|source| filter(source.kind)).find_map(|source| {
+            source.files.iter().find_map(|(path, record)| {
+                (record.local == *file && !record.removed && !record.unreadable).then_some((source, path.as_str()))
+            })
+        })
+    }
+
+    pub(super) fn find_catalog_voices(&mut self) -> Task<Message> {
+        if !self.library.settings.audio_server.is_empty() {
+            return Task::none();
+        }
+        let Some((source, _)) = self.linked_audio_source(|kind| kind != SourceKind::Folder) else {
+            return Task::none();
+        };
+        self.load_audio_voices(source.tree.clone(), true)
+    }
+
+    fn load_audio_voices(&mut self, server: String, connect: bool) -> Task<Message> {
         let Some(open) = self.open.as_ref() else {
             return Task::none();
         };
         let file = self.library.book_path(&open.file);
         let spine = open.chapter;
         let root = self.root.clone();
-        let server = if remote {
-            self.library.settings.audio_server.clone()
-        } else {
-            String::new()
-        };
         self.listening.discovery = self.listening.discovery.wrapping_add(1);
         let id = self.listening.discovery;
         let find = move || {
-            Message::VoicesLoaded(
-                id,
-                pack_client::voices(&root, &file, &server, spine).unwrap_or_else(|error| pack_client::Voices {
-                    choices: Vec::new(),
-                    problem: Some(error.to_string()),
-                }),
-            )
+            let voices = pack_client::voices(&root, &file, &server, spine).unwrap_or_else(|error| pack_client::Voices {
+                choices: Vec::new(),
+                problem: Some(error.to_string()),
+            });
+            let connected = (connect && voices.problem.is_none()).then_some(server);
+            Message::VoicesLoaded(id, voices, connected)
         };
         #[cfg(target_os = "android")]
         {
@@ -159,14 +189,215 @@ impl FolioReader {
         Task::perform(async move { find() }, |message| message)
     }
 
-    pub(super) fn audio_voices_loaded(&mut self, id: u64, voices: pack_client::Voices) {
-        if id != self.listening.discovery {
+    pub(super) fn audio_voices_loaded(&mut self, id: u64, voices: pack_client::Voices, server: Option<String>) {
+        if id != self.listening.discovery || self.open.is_none() {
+            return;
+        }
+        if let Some(server) = &server
+            && (!self.library.settings.audio_server.is_empty()
+                || self.linked_audio_source(|kind| kind != SourceKind::Folder).is_none_or(|(source, _)| &source.tree != server))
+        {
             return;
         }
         self.listening.voices = voices.choices;
         if let Some(problem) = voices.problem {
             self.listening.notice = problem;
+        } else if let Some(server) = server {
+            self.update_settings(|settings| settings.audio_server = server);
+            self.listening.notice = "Connected to the catalog's audio server. Choose a voice for this book.".into();
         }
+    }
+
+    pub(super) fn start_audio_download(&mut self) -> Task<Message> {
+        let Some(open) = self.open.as_ref() else {
+            return Task::none();
+        };
+        let voice = self.selected_audio_voice().to_owned();
+        if voice == "system" {
+            self.listening.notice = "The Android voice already runs on this device.".into();
+            return Task::none();
+        }
+        if !folio_engine::audio::valid_id(&voice) {
+            return Task::none();
+        }
+        let server = self.library.settings.audio_server.clone();
+        if server.is_empty() {
+            self.listening.notice = "Set an audio server before downloading a voice.".into();
+            return Task::none();
+        }
+        let file = open.file.clone();
+        let chapter_count = open.book.spine.len();
+        let book = self.library.book_path(&file);
+        if let Some(previous) = self.listening.download.take() {
+            previous.cancel.store(true, Ordering::Relaxed);
+        }
+        let id = self.listening.download_serial.wrapping_add(1);
+        self.listening.download_serial = id;
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.listening.download = Some(DownloadJob {
+            id,
+            file: file.clone(),
+            voice: voice.clone(),
+            cancel: cancel.clone(),
+            progress: DownloadProgress {
+                note: "Checking the audio pack…".into(),
+                ..DownloadProgress::default()
+            },
+        });
+        self.listening.notice = format!("Downloading {voice} for offline listening…");
+        let root = self.root.clone();
+        #[cfg(target_os = "android")]
+        {
+            let worker_cancel = cancel.clone();
+            std::thread::spawn(move || {
+                let result = pack_client::download(
+                    &root,
+                    &book,
+                    &server,
+                    &voice,
+                    chapter_count,
+                    &worker_cancel,
+                    |progress| crate::android::audio_result(Message::AudioDownload(id, progress)),
+                );
+                crate::android::audio_result(Message::AudioDownloadDone(
+                    id,
+                    result.map_err(|error| error.to_string()),
+                ));
+            });
+            Task::none()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let host_cancel = cancel.clone();
+            Task::perform(
+                async move {
+                    let result = pack_client::download(
+                        &root,
+                        &book,
+                        &server,
+                        &voice,
+                        chapter_count,
+                        &host_cancel,
+                        |_| {},
+                    );
+                    (id, result.map_err(|error| error.to_string()))
+                },
+                |(id, result)| Message::AudioDownloadDone(id, result),
+            )
+        }
+    }
+
+    pub(super) fn cancel_audio_download(&mut self) {
+        if let Some(job) = &self.listening.download {
+            job.cancel.store(true, Ordering::Relaxed);
+            self.listening.notice = "Stopping offline download…".into();
+        }
+    }
+
+    pub(super) fn remove_audio_download(&mut self, voice: String) -> Task<Message> {
+        let Some(open) = self.open.as_ref() else {
+            return Task::none();
+        };
+        if voice == "system" || !folio_engine::audio::valid_id(&voice) {
+            return Task::none();
+        }
+        let file = open.file.clone();
+        if self
+            .listening
+            .download
+            .as_ref()
+            .is_some_and(|job| job.file == file && job.voice == voice)
+        {
+            if let Some(job) = self.listening.download.take() {
+                job.cancel.store(true, Ordering::Relaxed);
+            }
+        }
+        self.listening.notice = format!("Removing downloaded audio for {voice}…");
+        let root = self.root.clone();
+        let book = self.library.book_path(&file);
+        #[cfg(target_os = "android")]
+        {
+            let file_for_result = file.clone();
+            let voice_for_result = voice.clone();
+            std::thread::spawn(move || {
+                let result = pack_client::remove(&root, &book, &voice);
+                crate::android::audio_result(Message::AudioRemoved(
+                    file_for_result,
+                    voice_for_result,
+                    result.map_err(|error| error.to_string()),
+                ));
+            });
+            Task::none()
+        }
+        #[cfg(not(target_os = "android"))]
+        Task::perform(
+            async move {
+                let result = pack_client::remove(&root, &book, &voice);
+                (file, voice, result.map_err(|error| error.to_string()))
+            },
+            |(file, voice, result)| Message::AudioRemoved(file, voice, result),
+        )
+    }
+
+    pub(super) fn audio_download_progress(&mut self, id: u64, progress: DownloadProgress) {
+        if let Some(job) = self.listening.download.as_mut()
+            && job.id == id
+        {
+            job.progress = progress;
+        }
+    }
+
+    pub(super) fn audio_download_done(
+        &mut self,
+        id: u64,
+        result: Result<DownloadProgress, String>,
+    ) -> Task<Message> {
+        let Some(job) = self.listening.download.as_ref().filter(|job| job.id == id) else {
+            return Task::none();
+        };
+        let (file, voice) = (job.file.clone(), job.voice.clone());
+        self.listening.download = None;
+        if !self.open.as_ref().is_some_and(|open| open.file == file) {
+            return Task::none();
+        }
+        let note = match result {
+            Err(error) => format!("Offline download failed: {error}"),
+            Ok(progress) if progress.complete => format!(
+                "Downloaded {voice} for offline listening ({:.1} MB).",
+                megabytes(progress.bytes_present)
+            ),
+            Ok(progress) if !progress.note.is_empty() => progress.note,
+            Ok(progress) => format!(
+                "Saved {:.1} MB of offline audio; tap Download again to continue.",
+                megabytes(progress.bytes_present)
+            ),
+        };
+        if self.selected_audio_voice() == voice {
+            self.listening.notice = note;
+        }
+        self.find_audio_voices(false)
+    }
+
+    pub(super) fn audio_removed(
+        &mut self,
+        file: String,
+        voice: String,
+        result: Result<u64, String>,
+    ) -> Task<Message> {
+        if !self.open.as_ref().is_some_and(|open| open.file == file) {
+            return Task::none();
+        }
+        let note = match result {
+            Ok(bytes) => format!(
+                "Removed downloaded audio for {voice} ({:.1} MB).",
+                megabytes(bytes)
+            ),
+            Err(error) => format!("Could not remove downloaded audio: {error}"),
+        };
+        if self.selected_audio_voice() == voice {
+            self.listening.notice = note;
+        }
+        self.find_audio_voices(false)
     }
 
     pub(super) fn detach_audio(&mut self) {
@@ -335,6 +566,31 @@ impl FolioReader {
             if !voice.attribution.is_empty() {
                 card = card.push(text(&voice.attribution).color(muted).size(13));
             }
+            if voice.bytes > 0 {
+                let label = if voice.imported {
+                    "Imported pack"
+                } else if voice.offline {
+                    "Downloaded for offline"
+                } else {
+                    "On this device"
+                };
+                card = card.push(
+                    text(format!(
+                        "{label} · {:.1} MB · {} parts",
+                        megabytes(voice.bytes),
+                        voice.parts
+                    ))
+                    .color(muted)
+                    .size(13),
+                );
+            }
+            if voice.removable {
+                card = card.push(
+                    button("Remove downloaded audio")
+                        .padding(4)
+                        .on_press(Message::RemoveAudioDownload(voice.id.clone())),
+                );
+            }
             voices = voices.push(card);
         }
         if !self.library.settings.audio_voice.is_empty() && self.library.settings.audio_voice != selected {
@@ -343,6 +599,87 @@ impl FolioReader {
                     .padding(6)
                     .on_press(Message::AudioVoice(self.library.settings.audio_voice.clone())),
             );
+        }
+        let current_file = self.open.as_ref().map(|open| open.file.as_str());
+        let job = self.listening.download.as_ref().filter(|job| {
+            Some(job.file.as_str()) == current_file && job.voice == selected
+        });
+        let selected_voice = self
+            .listening
+            .voices
+            .iter()
+            .find(|voice| voice.id == selected);
+        let imported = selected_voice.is_some_and(|voice| voice.imported);
+        let mut offline = column![text("Offline audio").size(18).color(foreground)].spacing(6);
+        if selected == "system" {
+            offline = offline.push(
+                text("The Android voice is generated on this device; no download is needed.")
+                    .size(13)
+                    .color(muted),
+            );
+        } else if imported {
+            offline = offline.push(
+                text("This imported pack is already on this device.")
+                    .size(13)
+                    .color(muted),
+            );
+        } else if let Some(job) = job {
+            let progress = &job.progress;
+            let percent = if progress.bytes_total > 0 {
+                progress.bytes_present.saturating_mul(100) / progress.bytes_total
+            } else {
+                0
+            };
+            offline = offline.push(
+                text(format!(
+                    "{} · {:.1} of {:.1} MB · {} of {} parts ({percent}%)",
+                    job.voice,
+                    megabytes(progress.bytes_present),
+                    megabytes(progress.bytes_total),
+                    progress.parts_present,
+                    progress.parts_total
+                ))
+                .size(14)
+                .color(foreground),
+            );
+            if !progress.note.is_empty() {
+                offline = offline.push(text(&progress.note).size(13).color(muted));
+            }
+            offline = offline.push(
+                button("Cancel download")
+                    .on_press(Message::CancelAudioDownload)
+                    .padding(6),
+            );
+        } else if !self.library.settings.audio_server.is_empty() {
+            offline = offline.push(
+                button("Download for offline")
+                    .on_press(Message::StartAudioDownload)
+                    .padding(6),
+            );
+            offline = offline.push(
+                text("Downloads every available part for this book's selected server voice. Imported packs are never touched.")
+                    .size(13)
+                    .color(muted),
+            );
+        } else {
+            offline = offline.push(
+                text("Set an audio server to download this voice.")
+                    .size(13)
+                    .color(muted),
+            );
+        }
+        let mut sources = column![
+            button("Set as default").on_press(Message::AudioDefault).padding(6),
+            button("Import local audio pack").on_press(Message::ImportAudio).padding(6),
+            button("Set audio server").on_press(Message::PromptAudioServer).padding(6),
+        ].spacing(10);
+        if cfg!(target_os = "android") && self.linked_audio_source(|kind| kind == SourceKind::Folder).is_some() {
+            sources = sources.push(button("Import audio from sync folder").on_press(Message::ImportFolderAudio).padding(6));
+        }
+        if !self.library.settings.audio_server.is_empty() {
+            sources = sources.push(button("Find server voices").on_press(Message::FindVoices).padding(6));
+        } else if self.linked_audio_source(|kind| kind != SourceKind::Folder).is_some() {
+            sources = sources.push(button("Find audio on linked catalog").on_press(Message::FindCatalogVoices).padding(6));
         }
         column![
             row![button("Back").on_press(Message::ToggleAudio).padding(6), text("Listen").size(22).color(foreground)].spacing(10),
@@ -358,11 +695,8 @@ impl FolioReader {
                 text(&self.listening.notice).size(14).color(muted),
                 text("Voices for this book").size(18).color(foreground),
                 voices,
-                button("Set as default").on_press(Message::AudioDefault).padding(6),
-                button("Import local audio pack").on_press(Message::ImportAudio).padding(6),
-                button("Set audio server").on_press(Message::PromptAudioServer).padding(6),
-                button("Find server voices")
-                    .on_press_maybe((!self.library.settings.audio_server.is_empty()).then_some(Message::FindVoices)).padding(6),
+                offline,
+                sources,
                 text("Folio downloads server audio only when you choose that voice for a book. The Android voice needs no Folio server.")
                     .size(13).color(muted),
             ].spacing(10)).height(Length::Fill),
