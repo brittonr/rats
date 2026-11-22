@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::{FolioReader, Message};
+use crate::reader_motion::{Motion, Slide, TOUCH_SLOP, Velocity};
+use crate::{FolioReader, Message, TurnTarget};
+use folio_engine::library::TurnAnimation;
 use folio_engine::sync::SourceKind;
 use iced::Color;
 use iced_winit::core::{Event, Pixels, Point, Rectangle, mouse, renderer, time::Instant, window};
@@ -22,6 +24,8 @@ use winit::platform::android::EventLoopBuilderExtAndroid;
 use winit::platform::android::activity::AndroidApp;
 use winit::window::{Window, WindowId};
 
+mod blit;
+
 static IMPORTED: Mutex<Option<String>> = Mutex::new(None);
 static BACK_REQUESTED: AtomicBool = AtomicBool::new(false);
 static CAN_BACK: AtomicBool = AtomicBool::new(false);
@@ -32,6 +36,7 @@ static NIGHT_MODE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::ne
 static FOLD_ANGLE: Mutex<Option<f32>> = Mutex::new(None);
 static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
 static READER_WAKE: Mutex<Option<EventLoopProxy<()>>> = Mutex::new(None);
+static ANIMATIONS_ENABLED: AtomicBool = AtomicBool::new(true);
 
 pub(crate) fn wake_reader() {
     if let Ok(proxy) = READER_WAKE.lock()
@@ -67,29 +72,6 @@ fn take_text_result() -> Option<(String, String)> {
     TEXT_RESULT.lock().ok().and_then(|mut slot| slot.take())
 }
 
-const SHADER: &str = r#"
-@group(0) @binding(0) var tex: texture_2d<f32>;
-@group(0) @binding(1) var samp: sampler;
-
-@vertex
-fn vs_main(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
-    var pos = array<vec2<f32>, 3>(
-        vec2<f32>(-1.0, -1.0),
-        vec2<f32>(3.0, -1.0),
-        vec2<f32>(-1.0, 3.0),
-    );
-    return vec4<f32>(pos[idx], 0.0, 1.0);
-}
-
-@fragment
-fn fs_main(@builtin(position) coord: vec4<f32>) -> @location(0) vec4<f32> {
-    let size = vec2<f32>(textureDimensions(tex));
-    let color = textureSample(tex, samp, coord.xy / size);
-    // Iced's tiny-skia compositor packs pixels in desktop BGRA order.
-    return vec4<f32>(color.bgr, 1.0);
-}
-"#;
-
 struct AppData {
     window: Arc<Window>,
     device: wgpu::Device,
@@ -99,11 +81,39 @@ struct AppData {
     renderer: iced::Renderer,
     clipboard: Clipboard,
     viewport: Viewport,
-    texture: wgpu::Texture,
-    bind_group: wgpu::BindGroup,
-    pipeline: wgpu::RenderPipeline,
-    sampler: wgpu::Sampler,
-    bind_group_layout: wgpu::BindGroupLayout,
+    blit: blit::Blit,
+    pixmap: tiny_skia::Pixmap,
+    mask: tiny_skia::Mask,
+}
+
+impl AppData {
+    fn paint(
+        &mut self, view: iced::Element<'_, Message>, cache: user_interface::Cache,
+        cursor: mouse::Cursor, preview: bool,
+    ) -> user_interface::Cache {
+        let size = self.viewport.logical_size();
+        let mut interface = UserInterface::build(view, size, cache, &mut self.renderer);
+        if !preview {
+            let (state, _) = interface.update(
+                &[Event::Window(window::Event::RedrawRequested(Instant::now()))],
+                cursor, &mut self.renderer, &mut self.clipboard, &mut Vec::new(),
+            );
+            if let user_interface::State::Updated { mouse_interaction, .. } = state {
+                if let Some(icon) = conversion::mouse_interaction(mouse_interaction) {
+                    self.window.set_cursor(icon);
+                    self.window.set_cursor_visible(true);
+                } else {
+                    self.window.set_cursor_visible(false);
+                }
+            }
+        }
+        interface.draw(&mut self.renderer, &iced::Theme::Dark, &renderer::Style { text_color: Color::WHITE }, cursor);
+        self.renderer.draw(
+            &mut self.pixmap.as_mut(), &mut self.mask, &self.viewport, &[Rectangle::with_size(size)], Color::BLACK,
+        );
+        self.blit.upload(&self.device, &self.queue, self.pixmap.data(), preview);
+        interface.into_cache()
+    }
 }
 
 struct ScreenTouch {
@@ -112,6 +122,24 @@ struct ScreenTouch {
     last_y: f32,
     dragged: bool,
     progress: Option<Rectangle>,
+    page_swipe: bool,
+    velocity: Option<Velocity>,
+    slide: Option<HeldPage>,
+}
+
+struct HeldPage {
+    slide: Slide,
+    target: Option<TurnTarget>,
+    fraction: f32,
+    painted: bool,
+}
+
+impl HeldPage {
+    fn settle(self) -> Option<Motion> {
+        let has_neighbor = self.target.is_some();
+        if has_neighbor && !self.painted { return None; }
+        Motion::new(TurnAnimation::Slide, self.slide.forward, self.fraction, false, has_neighbor)
+    }
 }
 
 struct ProgressBounds {
@@ -148,6 +176,8 @@ struct Runner {
     fold_angle: Option<f32>,
     last_status: std::time::Instant,
     audio_serial: u64,
+    motion: Option<Motion>,
+    dirty: bool,
 }
 
 impl Runner {
@@ -168,7 +198,55 @@ impl Runner {
             fold_angle: None,
             last_status: std::time::Instant::now() - std::time::Duration::from_secs(31),
             audio_serial: 0,
+            motion: None,
+            dirty: true,
         }
+    }
+
+    fn stop_motion(&mut self) {
+        self.motion = None;
+        if let Some(touch) = &mut self.touch {
+            touch.page_swipe = false;
+            touch.velocity = None;
+            touch.slide = None;
+        }
+    }
+
+    fn repaint(&mut self) {
+        self.dirty = true;
+        if let Some(data) = &self.data { data.window.request_redraw(); }
+    }
+
+    fn dispatch(&mut self, message: Message) {
+        match message {
+            Message::Next => self.turn_page(true, 0.0, None),
+            Message::Previous => self.turn_page(false, 0.0, None),
+            message => {
+                self.stop_motion();
+                let _ = self.app.update(message);
+                self.repaint();
+            }
+        }
+    }
+
+    fn turn_page(&mut self, forward: bool, fraction: f32, target: Option<TurnTarget>) {
+        let target = match target.map_or_else(|| self.app.plan_turn(forward), |target| Ok(Some(target))) {
+            Ok(Some(target)) => target,
+            Ok(None) => return,
+            Err(error) => { self.app.status = format!("cannot read chapter: {error}"); return; }
+        };
+        self.stop_motion();
+        let style = self.app.library.settings.turn_animation;
+        if ANIMATIONS_ENABLED.load(Ordering::Relaxed) && !self.dirty && self.app.is_reading()
+            && !self.app.listening.pick && let Some(data) = &mut self.data
+            && let Some(motion) = Motion::new(style, forward, fraction, true, true)
+        {
+            // The live texture still holds the previous spread; paint the new one into the spare.
+            data.blit.turn(&data.device);
+            self.motion = Some(motion);
+        }
+        self.app.commit_turn(target);
+        self.repaint();
     }
 
     fn pick_book(&self) {
@@ -215,7 +293,7 @@ impl Runner {
                 let mut event = self.app.listening.current.clone();
                 event.state = crate::listening::Playback::Error;
                 event.error = "Could not reach Android audio playback".into();
-                let _ = self.app.update(Message::AudioEvent(event));
+                self.dispatch(Message::AudioEvent(event));
             }
         }
     }
@@ -230,10 +308,16 @@ impl Runner {
             (event, std::mem::take(&mut audio.replies))
         };
         if event.is_some() || !replies.is_empty() {
-            if let Some(event) = event { let _ = self.app.update(Message::AudioEvent(event)); }
-            for reply in replies { let _ = self.app.update(reply); }
+            if let Some(event) = event {
+                // Word updates on the same spread should not interrupt a turn.
+                let before = self.app.open.as_ref().map(|open| (open.chapter, open.page));
+                let _ = self.app.update(Message::AudioEvent(event));
+                let after = self.app.open.as_ref().map(|open| (open.chapter, open.page));
+                if before != after { self.stop_motion(); }
+                self.repaint();
+            }
+            for reply in replies { self.dispatch(reply); }
             self.sync_system_flags();
-            if let Some(data) = &self.data { data.window.request_redraw(); }
         }
     }
 
@@ -345,10 +429,7 @@ impl Runner {
 
     fn poll_folder(&mut self) {
         if let Some((tree, name)) = crate::sync_source::take_folder_chosen() {
-            let _ = self.app.update(Message::FolderChosen(tree, name));
-            if let Some(data) = &self.data {
-                data.window.request_redraw();
-            }
+            self.dispatch(Message::FolderChosen(tree, name));
         }
     }
 
@@ -431,9 +512,7 @@ impl Runner {
             let string = JString::from(object);
             if let Ok(text) = env.get_string(&string) {
                 let _ = self.app.update(Message::StatusLine(text.into()));
-                if let Some(data) = &self.data {
-                    data.window.request_redraw();
-                }
+                self.repaint();
             }
         }
     }
@@ -444,10 +523,7 @@ impl Runner {
             let dark = value == 1;
             if self.night_mode != Some(dark) {
                 self.night_mode = Some(dark);
-                let _ = self.app.update(Message::SystemDark(dark));
-                if let Some(data) = &self.data {
-                    data.window.request_redraw();
-                }
+                self.dispatch(Message::SystemDark(dark));
             }
         }
     }
@@ -461,9 +537,11 @@ impl Runner {
         };
         if changed {
             self.fold_angle = value;
+            let step = self.app.page_step();
             let _ = self.app.update(Message::FoldAngle(value));
-            if let Some(data) = &self.data {
-                data.window.request_redraw();
+            if step != self.app.page_step() {
+                self.stop_motion();
+                self.repaint();
             }
         }
     }
@@ -476,52 +554,32 @@ impl Runner {
             } else {
                 request < 0
             };
-            let message = if forward {
-                Message::Next
-            } else {
-                Message::Previous
-            };
-            let _ = self.app.update(message);
-            if let Some(data) = &self.data {
-                data.window.request_redraw();
-            }
+            self.turn_page(forward, 0.0, None);
         }
     }
 
     fn poll_text(&mut self) {
         if let Some((id, text)) = take_text_result() {
-            let _ = self.app.update(Message::TextResult(id, text));
-            if let Some(data) = &self.data {
-                data.window.request_redraw();
-            }
+            self.dispatch(Message::TextResult(id, text));
         }
     }
 
     fn poll_import(&mut self) {
         if let Some(file) = take_imported() {
             self.app.rescan();
-            self.app.open(&file);
-            if let Some(data) = &self.data {
-                data.window.request_redraw();
-            }
+            self.dispatch(Message::Open(file));
         }
     }
 
     fn poll_sync(&mut self) {
         if let Some(report) = crate::sync_source::take_report() {
-            let _ = self.app.update(Message::SyncDone(report));
-            if let Some(data) = &self.data {
-                data.window.request_redraw();
-            }
+            self.dispatch(Message::SyncDone(report));
         }
     }
 
     fn poll_back(&mut self) {
         if BACK_REQUESTED.swap(false, Ordering::Relaxed) {
-            let _ = self.app.update(Message::Back);
-            if let Some(data) = &self.data {
-                data.window.request_redraw();
-            }
+            self.dispatch(Message::Back);
         }
     }
 
@@ -595,80 +653,7 @@ impl Runner {
             },
         );
 
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("iced-android-blit"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-        });
-
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("iced-android-sampler"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-
-        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("iced-android-bind-group-layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-        });
-
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("iced-android-pipeline-layout"),
-            bind_group_layouts: &[&bind_group_layout],
-            push_constant_ranges: &[],
-        });
-
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("iced-android-blit-pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview: None,
-            cache: None,
-        });
-
-        let (texture, bind_group) = create_target_texture(
-            &device,
-            &bind_group_layout,
-            &sampler,
-            size.width,
-            size.height,
-        );
-
+        let blit = blit::Blit::new(&device, format, size.width, size.height);
         let renderer = iced::Renderer::new(crate::appearance::SANS, Pixels::from(16));
         let clipboard = Clipboard::connect(window.clone());
 
@@ -684,16 +669,18 @@ impl Runner {
             renderer,
             clipboard,
             viewport,
-            texture,
-            bind_group,
-            pipeline,
-            sampler,
-            bind_group_layout,
+            blit,
+            pixmap: tiny_skia::Pixmap::new(size.width, size.height).expect("create Folio raster"),
+            mask: tiny_skia::Mask::new(size.width, size.height).expect("create Folio clip mask"),
         });
+        self.dirty = true;
     }
 
     fn resize(&mut self, width: u32, height: u32) {
         self.light_navigation = None;
+        self.motion = None;
+        self.touch = None;
+        self.cursor = mouse::Cursor::Unavailable;
         let Some(data) = &mut self.data else {
             return;
         };
@@ -716,18 +703,14 @@ impl Runner {
                 desired_maximum_frame_latency: 2,
             },
         );
-        let (texture, bind_group) = create_target_texture(
-            &data.device,
-            &data.bind_group_layout,
-            &data.sampler,
-            width,
-            height,
-        );
-        data.texture = texture;
-        data.bind_group = bind_group;
+        data.blit.resize(&data.device, width, height);
+        data.pixmap = tiny_skia::Pixmap::new(width, height).expect("resize Folio raster");
+        data.mask = tiny_skia::Mask::new(width, height).expect("resize Folio clip mask");
         let _ = self
             .app
             .update(Message::Viewport(logical_width, logical_height));
+        self.dirty = true;
+        data.window.request_redraw();
     }
 
     fn draw(&mut self) {
@@ -741,6 +724,11 @@ impl Runner {
         self.poll_fold_angle();
         self.poll_volume();
         self.sync_system_flags();
+        if !ANIMATIONS_ENABLED.load(Ordering::Relaxed)
+            && (self.motion.is_some() || self.touch.as_ref().is_some_and(|touch| touch.slide.is_some()))
+        {
+            self.stop_motion();
+        }
         let Some(data) = &mut self.data else {
             return;
         };
@@ -756,171 +744,36 @@ impl Runner {
                 return;
             }
         };
-        let frame_view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-
-        let physical = data.viewport.physical_size();
-        let mut pixmap = tiny_skia::Pixmap::new(physical.width, physical.height)
-            .expect("create tiny-skia pixmap");
-        let mut mask =
-            tiny_skia::Mask::new(physical.width, physical.height).expect("create tiny-skia mask");
-
-        let mut interface = UserInterface::build(
-            self.app.view(),
-            data.viewport.logical_size(),
-            std::mem::take(&mut self.cache),
-            &mut data.renderer,
-        );
-        let (state, _) = interface.update(
-            &[Event::Window(
-                window::Event::RedrawRequested(Instant::now()),
-            )],
-            self.cursor,
-            &mut data.renderer,
-            &mut data.clipboard,
-            &mut Vec::new(),
-        );
-        if let user_interface::State::Updated {
-            mouse_interaction, ..
-        } = state
-        {
-            if let Some(icon) = conversion::mouse_interaction(mouse_interaction) {
-                data.window.set_cursor(icon);
-                data.window.set_cursor_visible(true);
-            } else {
-                data.window.set_cursor_visible(false);
+        if self.dirty {
+            self.cache = data.paint(self.app.view(), std::mem::take(&mut self.cache), self.cursor, false);
+            self.dirty = false;
+        }
+        let range = self.app.page_band();
+        let scale = data.viewport.scale_factor();
+        let band = range.start * scale..range.end * scale;
+        let blend = if let Some(held) = self.touch.as_mut().and_then(|touch| touch.slide.as_mut()) {
+            if !held.painted && let Some(target) = &held.target {
+                data.paint(self.app.turn_preview(target), user_interface::Cache::new(), mouse::Cursor::Unavailable, true);
+                held.painted = true;
             }
-        }
-        interface.draw(
-            &mut data.renderer,
-            &iced::Theme::Dark,
-            &renderer::Style {
-                text_color: Color::WHITE,
-            },
-            self.cursor,
-        );
-        self.cache = interface.into_cache();
-
-        let mut pixels = pixmap.as_mut();
-        data.renderer.draw(
-            &mut pixels,
-            &mut mask,
-            &data.viewport,
-            &[Rectangle::with_size(data.viewport.logical_size())],
-            Color::BLACK,
-        );
-
-        upload_pixmap(
-            &data.queue,
-            &data.texture,
-            pixmap.data(),
-            physical.width,
-            physical.height,
-        );
-
-        let mut encoder = data
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("iced-android-encoder"),
-            });
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("iced-android-blit-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &frame_view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                    depth_slice: None,
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            pass.set_pipeline(&data.pipeline);
-            pass.set_bind_group(0, &data.bind_group, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        data.queue.submit([encoder.finish()]);
-        frame.present();
+            Some(blit::Blend {
+                band, fraction: held.fraction, forward: held.slide.forward, committed: false,
+                fade: false, has_neighbor: held.target.is_some(),
+            })
+        } else if let Some(motion) = &mut self.motion {
+            if let Some(fraction) = motion.sample(Instant::now()) {
+                Some(blit::Blend {
+                    band, fraction, forward: motion.forward, committed: motion.committed,
+                    fade: motion.style == TurnAnimation::Fade, has_neighbor: motion.has_neighbor,
+                })
+            } else {
+                self.motion = None;
+                None
+            }
+        } else { None };
+        data.blit.present(&data.device, &data.queue, frame, blend);
+        if self.motion.is_some() { data.window.request_redraw(); }
     }
-}
-
-fn create_target_texture(
-    device: &wgpu::Device,
-    bind_group_layout: &wgpu::BindGroupLayout,
-    sampler: &wgpu::Sampler,
-    width: u32,
-    height: u32,
-) -> (wgpu::Texture, wgpu::BindGroup) {
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("iced-android-target"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("iced-android-bind-group"),
-        layout: bind_group_layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::Sampler(sampler),
-            },
-        ],
-    });
-    (texture, bind_group)
-}
-
-fn upload_pixmap(
-    queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-    data: &[u8],
-    width: u32,
-    height: u32,
-) {
-    let unpadded = (width * 4) as usize;
-    let padded = (unpadded + 255) & !255;
-    let mut bytes = Vec::with_capacity(padded * height as usize);
-    for row in data.chunks_exact(unpadded) {
-        bytes.extend_from_slice(row);
-        bytes.resize(bytes.len() + (padded - unpadded), 0);
-    }
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        &bytes,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(padded as u32),
-            rows_per_image: Some(height),
-        },
-        wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-    );
 }
 
 impl ApplicationHandler for Runner {
@@ -936,21 +789,25 @@ impl ApplicationHandler for Runner {
             {
                 self.resize(size.width, size.height);
             }
-            if let Some(data) = &self.data {
-                data.window.request_redraw();
-            }
         }
         self.poll_audio();
         self.app.reload_library();
         let _ = self.app.update(Message::AutoSync);
         self.poll_import();
         self.sync_reader_back(true);
+        self.repaint();
     }
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, (): ()) {
         self.poll_sync();
         self.poll_audio();
         self.poll_text();
+        if !ANIMATIONS_ENABLED.load(Ordering::Relaxed)
+            && (self.motion.is_some() || self.touch.as_ref().is_some_and(|touch| touch.slide.is_some()))
+            && let Some(data) = &self.data
+        {
+            data.window.request_redraw();
+        }
     }
 
     fn window_event(
@@ -971,12 +828,21 @@ impl ApplicationHandler for Runner {
             return;
         }
 
+        if matches!(&event, WindowEvent::Focused(false)) {
+            self.stop_motion();
+            self.touch = None;
+            self.cursor = mouse::Cursor::Unavailable;
+            let _ = self.app.update(Message::CancelProgress);
+            self.repaint();
+        }
+
         let Some(data) = &mut self.data else {
             return;
         };
 
         let mut clear_touch_cursor = false;
         let mut page_tap = None;
+        let mut swipe_turn = None;
         if let WindowEvent::Touch(touch) = &event {
             use winit::event::TouchPhase;
             let live_rect = self.android_app.content_rect();
@@ -987,8 +853,11 @@ impl ApplicationHandler for Runner {
             );
             let position = conversion::cursor_position(location, data.viewport.scale_factor());
             let reading = self.app.is_reading();
+            let sliding = self.app.library.settings.turn_animation == TurnAnimation::Slide
+                && ANIMATIONS_ENABLED.load(Ordering::Relaxed);
             match touch.phase {
                 TouchPhase::Started if self.touch.is_none() => {
+                    if self.motion.take().is_some() { data.window.request_redraw(); }
                     let mut progress = None;
                     if self.app.can_scrub_progress() && self.app.in_reader_footer(position.y) {
                         // Measure the laid-out track, including the centered width cap on a spread.
@@ -1004,10 +873,18 @@ impl ApplicationHandler for Runner {
                     if let Some(bounds) = progress {
                         let fraction = crate::reader_progress::track_fraction(bounds, position.x);
                         let _ = self.app.update(Message::PreviewProgress(fraction));
+                        self.dirty = true;
                         data.window.request_redraw();
                     }
+                    let page_swipe = reading && self.app.in_page_area(position.y) && self.app.swipe_enabled();
+                    let velocity = (page_swipe && sliding && !self.app.listening.pick).then(|| {
+                        let mut velocity = Velocity::default();
+                        velocity.push(Instant::now(), position.x);
+                        velocity
+                    });
                     self.touch = Some(ScreenTouch {
-                        id: touch.id, start: position, last_y: position.y, dragged: false, progress,
+                        id: touch.id, start: position, last_y: position.y, dragged: false, progress, page_swipe,
+                        velocity, slide: None,
                     });
                 }
                 TouchPhase::Moved => {
@@ -1016,11 +893,33 @@ impl ApplicationHandler for Runner {
                             let fraction = crate::reader_progress::track_fraction(bounds, position.x);
                             if self.app.progress_preview.is_some_and(|preview| preview != fraction) {
                                 let _ = self.app.update(Message::PreviewProgress(fraction));
+                                self.dirty = true;
                                 data.window.request_redraw();
                             }
                         } else {
                             let delta = position - gesture.start;
-                            gesture.dragged |= delta.x.abs().max(delta.y.abs()) >= 8.0;
+                            gesture.dragged |= delta.x.abs().max(delta.y.abs()) >= TOUCH_SLOP;
+                            if let Some(velocity) = &mut gesture.velocity {
+                                velocity.push(Instant::now(), position.x);
+                                if gesture.slide.is_none() && gesture.dragged {
+                                    if delta.x.abs() > delta.y.abs() * 1.5 {
+                                        let slide = Slide { forward: delta.x < 0.0 };
+                                        let target = self.app.plan_turn(slide.forward).ok().flatten();
+                                        gesture.slide = Some(HeldPage { slide, target, fraction: 0.0, painted: false });
+                                    } else {
+                                        // Don't take over a vertical gesture after it crossed the slop.
+                                        gesture.velocity = None;
+                                        gesture.page_swipe = false;
+                                    }
+                                }
+                            }
+                            if let Some(held) = &mut gesture.slide {
+                                let fraction = held.slide.fraction(delta.x, self.app.view_size().width, held.target.is_some());
+                                if held.fraction != fraction {
+                                    held.fraction = fraction;
+                                    data.window.request_redraw();
+                                }
+                            }
                         }
                         if gesture.progress.is_none() && !reading && gesture.dragged {
                             // Iced buttons capture a touch press before its scrollable sees it.
@@ -1037,18 +936,30 @@ impl ApplicationHandler for Runner {
                     }
                 }
                 TouchPhase::Ended if self.touch.as_ref().is_some_and(|gesture| gesture.id == touch.id) => {
-                    let gesture = self.touch.take().expect("touch matches");
+                    let mut gesture = self.touch.take().expect("touch matches");
                     let delta = position - gesture.start;
-                    let tap = !gesture.dragged && delta.x.abs().max(delta.y.abs()) < 8.0;
+                    let tap = !gesture.dragged && delta.x.abs().max(delta.y.abs()) < TOUCH_SLOP;
                     let on_page = reading && self.app.in_page_area(gesture.start.y);
-                    let swipe = on_page && self.app.swipe_enabled()
+                    let swipe = on_page && gesture.page_swipe && self.app.swipe_enabled()
                         && delta.x.abs() >= 48.0 && delta.x.abs() > delta.y.abs() * 1.5;
                     if let Some(bounds) = gesture.progress {
                         let fraction = crate::reader_progress::track_fraction(bounds, position.x);
                         let _ = self.app.update(Message::FinishProgress(fraction));
+                        self.dirty = true;
+                    } else if let Some(mut held) = gesture.slide {
+                        let now = Instant::now();
+                        let velocity = gesture.velocity.as_mut().map_or(0.0, |velocity| {
+                            velocity.push(now, position.x);
+                            velocity.at(now)
+                        });
+                        let fraction = held.slide.fraction(delta.x, self.app.view_size().width, held.target.is_some());
+                        if held.slide.commits(fraction, velocity) && let Some(target) = held.target.take() {
+                            swipe_turn = Some((held.slide.forward, fraction, Some(target)));
+                        } else {
+                            self.motion = held.settle();
+                        }
                     } else if swipe {
-                        let _ = self.app.update(if delta.x < 0.0 { Message::Next } else { Message::Previous });
-                        data.window.request_redraw();
+                        swipe_turn = Some((delta.x < 0.0, 0.0, None));
                     } else if tap {
                         if on_page && self.app.in_page_area(position.y) {
                             page_tap = Some(position.x);
@@ -1063,10 +974,12 @@ impl ApplicationHandler for Runner {
                     clear_touch_cursor = true;
                 }
                 TouchPhase::Cancelled if self.touch.as_ref().is_some_and(|gesture| gesture.id == touch.id) => {
-                    if self.touch.as_ref().is_some_and(|gesture| gesture.progress.is_some()) {
+                    let gesture = self.touch.take().expect("touch matches");
+                    if gesture.progress.is_some() {
                         let _ = self.app.update(Message::CancelProgress);
+                        self.dirty = true;
                     }
-                    self.touch = None;
+                    self.motion = gesture.slide.and_then(HeldPage::settle);
                     clear_touch_cursor = true;
                 }
                 _ => {}
@@ -1121,6 +1034,7 @@ impl ApplicationHandler for Runner {
             if clear_touch_cursor {
                 self.cursor = mouse::Cursor::Unavailable;
             }
+            data.window.request_redraw();
 
             let mut pick_book = false;
             let mut pick_folder = false;
@@ -1172,12 +1086,11 @@ impl ApplicationHandler for Runner {
                         external = Some(href);
                     }
                     message => {
-                        let _ = self.app.update(message);
+                        self.dispatch(message);
                     }
                 }
             }
 
-            data.window.request_redraw();
             self.sync_reader_back(false);
             if pick_book {
                 self.pick_book();
@@ -1202,7 +1115,7 @@ impl ApplicationHandler for Runner {
             }
             if let Some(tree) = forget {
                 self.forget_folder(&tree);
-                let _ = self.app.update(Message::ForgetSource(tree));
+                self.dispatch(Message::ForgetSource(tree));
             }
             if let Some((method, request)) = import_audio
                 && let Err(error) = self.audio_text_call(method, &request)
@@ -1210,6 +1123,11 @@ impl ApplicationHandler for Runner {
                 self.app.listening.notice = format!("Cannot start audio import: {error}");
             }
             self.send_audio_commands();
+            // A scroll or hover can change widget state without publishing a message.
+            if self.motion.is_none() { self.dirty = true; }
+        }
+        if let Some((forward, fraction, target)) = swipe_turn {
+            self.turn_page(forward, fraction, target);
         }
     }
 
@@ -1218,6 +1136,7 @@ impl ApplicationHandler for Runner {
         // the native window. Keep reader state, but rebuild the surface on
         // resume instead of drawing into the old one.
         let _ = self.app.update(Message::CancelProgress);
+        self.motion = None;
         self.touch = None;
         self.cursor = mouse::Cursor::Unavailable;
         self.data = None;
@@ -1268,6 +1187,13 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeNightMode(
     dark: jboolean,
 ) {
     NIGHT_MODE.store(if dark != 0 { 1 } else { 0 }, Ordering::Relaxed);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeAnimationsEnabled(
+    _env: JNIEnv, _class: JClass, enabled: jboolean,
+) {
+    if ANIMATIONS_ENABLED.swap(enabled != 0, Ordering::Relaxed) != (enabled != 0) { wake_reader(); }
 }
 
 #[unsafe(no_mangle)]

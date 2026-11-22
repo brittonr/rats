@@ -1,6 +1,8 @@
 //! Reading presets and sources, with a live page preview when a book is open.
 
 use folio_engine::library::{DarkModeTheme, FontChoice, PageMode, TapZones, TextContrast, Theme};
+#[cfg(target_os = "android")]
+use folio_engine::library::TurnAnimation;
 use folio_engine::sync::SourceKind;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, rule, space, text};
@@ -58,27 +60,34 @@ impl FolioReader {
             options("Pages", PageMode::ALL.into_iter().map(|choice| {
                 choose(choice.label(), settings.page_mode == choice, Message::SetPageMode(choice))
             }).collect()),
-            options("Rendering", vec![
+        ].spacing(14).width(Length::Fill);
+        #[cfg(target_os = "android")]
+        {
+            settings_body = settings_body.push(options("Turn animation", TurnAnimation::ALL.into_iter().map(|choice| {
+                choose(choice.label(), settings.turn_animation == choice, Message::SetTurnAnimation(choice))
+            }).collect()));
+        }
+        settings_body = settings_body
+            .push(options("Rendering", vec![
                 toggle("Book styles", settings.book_styles, Message::ToggleBookStyles),
                 toggle("Images", settings.images, Message::ToggleImages),
-            ]),
-            options("Page turning", vec![
+            ]))
+            .push(options("Page turning", vec![
                 toggle("Swipe", settings.swipe, Message::ToggleSwipe),
                 choose("Tap edges", settings.tap_zones == TapZones::Edges, Message::SetTapZones(TapZones::Edges)),
                 choose("Both forward", settings.tap_zones == TapZones::BothForward, Message::SetTapZones(TapZones::BothForward)),
                 choose("Reverse edges", settings.tap_zones == TapZones::Reversed, Message::SetTapZones(TapZones::Reversed)),
                 choose("No edge taps", settings.tap_zones == TapZones::Off, Message::SetTapZones(TapZones::Off)),
-            ]),
-            options("Volume keys", vec![
+            ]))
+            .push(options("Volume keys", vec![
                 choose("Off", !settings.volume_keys, Message::SetVolumeKeys(false, false)),
                 choose("Down = next", settings.volume_keys && !settings.volume_keys_reversed, Message::SetVolumeKeys(true, false)),
                 choose("Up = next", settings.volume_keys && settings.volume_keys_reversed, Message::SetVolumeKeys(true, true)),
-            ]),
-            options("Device", vec![
+            ]))
+            .push(options("Device", vec![
                 toggle("Clock & battery", settings.status_line, Message::ToggleStatusLine),
                 toggle("Keep screen on", settings.keep_awake, Message::ToggleKeepAwake),
-            ]),
-        ].spacing(14).width(Length::Fill);
+            ]));
         if self.open.is_some() {
             settings_body = settings_body
                 .push(rule::horizontal(1).style(move |_| colors.divider()))

@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsetsController;
@@ -122,6 +123,8 @@ public final class MainActivity extends NativeActivity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        float animatorScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        nativeAnimationsEnabled(animatorScale > 0f);
         updateBackCallback();
         startHingeSensor();
     }
@@ -427,6 +430,8 @@ public final class MainActivity extends NativeActivity {
     private static native boolean nativeVolume(boolean up);
 
     private static native void nativeNightMode(boolean dark);
+
+    private static native void nativeAnimationsEnabled(boolean enabled);
 
     private static native void nativeFoldAngle(float degrees);
 

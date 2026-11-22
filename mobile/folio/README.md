@@ -50,6 +50,12 @@ dismiss the bars. They overlay the text without moving or saving your place.
 With the bars hidden, edge taps follow your tap-zone setting; swipes still
 turn pages and tapping a link opens it.
 
+On Android, **Display → Turn animation** offers **Instant** (the default),
+**Slide**, and **Fade**. Slide follows a horizontal swipe; a short drag that
+isn't a flick returns to the same page without saving a new position. The
+controls stay still. Android's **Remove animations** setting makes turns
+instant. Chapter links, Contents, and progress scrubbing still jump directly.
+
 Tap or drag the progress track in the reading controls to jump through the
 book. The percentage is based on the amount of text, not chapter count.
 Dragging previews the destination percentage without changing pages; release

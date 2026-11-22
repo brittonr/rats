@@ -14,6 +14,8 @@ use folio_engine::library::{
     self, DarkModeTheme, FontChoice, Library, PageMode, Settings, SortOrder, TapZones,
     TextContrast, Theme,
 };
+#[cfg(target_os = "android")]
+use folio_engine::library::TurnAnimation;
 use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
 use iced::Font;
@@ -34,6 +36,8 @@ mod hyphenate;
 mod listening;
 mod pack_client;
 mod reader_audio;
+#[cfg(any(target_os = "android", test))]
+mod reader_motion;
 mod reader_progress;
 mod reader_view;
 mod settings_view;
@@ -57,6 +61,8 @@ pub enum Message {
     CancelProgress,
     Next,
     Previous,
+    #[cfg(target_os = "android")]
+    SetTurnAnimation(TurnAnimation),
     Theme(Theme),
     Import,
     FontSize(i8),
@@ -185,6 +191,29 @@ struct OpenBook {
     document: Chapter,
     progress: OnceLock<reader_progress::BookProgress>,
     history: Vec<Locator>,
+}
+
+// Same-chapter turns reuse pagination; a neighbor in another chapter owns its
+// parsed document and layout so a drag does not evict the current chapter.
+struct TurnTarget {
+    chapter: usize,
+    page: usize,
+    document: Option<Chapter>,
+    pages: Arc<[Page]>,
+}
+
+#[derive(Clone, Copy)]
+struct PageSource<'a> {
+    book: &'a Book,
+    file: &'a str,
+    spine: usize,
+    blocks: &'a [Block],
+}
+
+impl OpenBook {
+    fn page_source(&self) -> PageSource<'_> {
+        PageSource { book: &self.book, file: &self.file, spine: self.chapter, blocks: &self.document.blocks }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -374,6 +403,8 @@ impl FolioReader {
             Message::CancelProgress => self.progress_preview = None,
             Message::Next => self.turn(true),
             Message::Previous => self.turn(false),
+            #[cfg(target_os = "android")]
+            Message::SetTurnAnimation(style) => self.update_settings(|settings| settings.turn_animation = style),
             Message::Theme(theme) => {
                 self.theme = theme;
                 self.update_settings(|settings| settings.theme = theme);
@@ -734,7 +765,7 @@ impl FolioReader {
 
     fn page_column<'a>(
         &'a self,
-        open: &'a OpenBook,
+        source: PageSource<'a>,
         page: Option<&Page>,
         body_size: f32,
         foreground: Color,
@@ -747,14 +778,14 @@ impl FolioReader {
         let width = self.column_width();
         let interactive = self.is_reading();
         for segment in &page.segments {
-            let Some(block) = open.document.blocks.get(segment.block) else {
+            let Some(block) = source.blocks.get(segment.block) else {
                 continue;
             };
             let range = segment.range.clone().unwrap_or(0..block_text_len(block));
-            blocks = blocks.push(block_view(block, &open.book, range, foreground, body_size,
+            blocks = blocks.push(block_view(block, source.book, range, foreground, body_size,
                 &self.library.settings, PageInk {
-                    highlight: self.narration_range(open, segment.block),
-                    pick: (interactive && self.listening.pick).then_some((open.chapter, segment.block)),
+                    highlight: self.narration_range(source.file, source.spine, segment.block),
+                    pick: (interactive && self.listening.pick).then_some((source.spine, segment.block)),
                     links: interactive && !self.reader_controls,
                     width,
                     colors,
@@ -1055,42 +1086,51 @@ impl FolioReader {
         self.follow_audio();
     }
 
-    fn turn(&mut self, forward: bool) {
-        self.detach_audio();
-        enum Turn {
-            Page,
-            Chapter(usize, usize),
-        }
+    fn plan_turn(&self, forward: bool) -> anyhow::Result<Option<TurnTarget>> {
+        let Some(open) = &self.open else { return Ok(None); };
         let step = self.page_step();
-        let pages = self
-            .open
-            .as_ref()
-            .map_or(1, |open| self.page_ranges(&open.document.blocks).len());
-        let turn = {
-            let Some(open) = &mut self.open else {
-                return;
-            };
-            if forward {
-                if open.page + step < pages {
-                    open.page += step;
-                    Turn::Page
-                } else if open.chapter + 1 < open.book.spine.len() {
-                    Turn::Chapter(open.chapter + 1, 0)
-                } else {
-                    Turn::Page
-                }
-            } else if open.page >= step {
-                open.page -= step;
-                Turn::Page
-            } else if open.chapter > 0 {
-                Turn::Chapter(open.chapter - 1, usize::MAX)
-            } else {
-                Turn::Page
-            }
+        let pages = self.page_ranges(&open.document.blocks);
+        let page = if forward {
+            (open.page + step < pages.len()).then_some(open.page + step)
+        } else {
+            open.page.checked_sub(step)
         };
-        if let Turn::Chapter(chapter, page) = turn {
-            self.load_chapter(chapter, page);
+        if let Some(page) = page {
+            return Ok(Some(TurnTarget { chapter: open.chapter, page, document: None, pages }));
         }
+        let chapter = if forward {
+            (open.chapter + 1 < open.book.spine.len()).then_some(open.chapter + 1)
+        } else {
+            open.chapter.checked_sub(1)
+        };
+        let Some(chapter) = chapter else { return Ok(None); };
+        let document = open.book.chapter(chapter, self.library.settings.book_styles)?;
+        let pages: Arc<[Page]> = self.compute_page_ranges(&document.blocks).into();
+        let page = if forward { 0 } else { pages.len().saturating_sub(step) };
+        Ok(Some(TurnTarget { chapter, page, document: Some(document), pages }))
+    }
+
+    fn turn(&mut self, forward: bool) {
+        match self.plan_turn(forward) {
+            Ok(Some(target)) => self.commit_turn(target),
+            Ok(None) => {}
+            Err(error) => self.status = format!("cannot read chapter: {error}"),
+        }
+    }
+
+    fn commit_turn(&mut self, target: TurnTarget) {
+        self.detach_audio();
+        self.progress_preview = None;
+        if let Some(document) = target.document {
+            let key = self.page_layout_key(&document.blocks);
+            if let Ok(mut cache) = self.page_cache.lock() {
+                *cache = Some(PageRangesCache { key, ranges: target.pages });
+            }
+            self.open.as_mut().expect("turn from an open book").document = document;
+        }
+        let open = self.open.as_mut().expect("turn from an open book");
+        open.chapter = target.chapter;
+        open.page = target.page;
         self.record_position(None);
     }
 
@@ -1936,6 +1976,29 @@ mod tests {
             Some(0)
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn previewing_a_chapter_turn_does_not_repaginate_or_save_the_current_spread() {
+        let root = root("turn-preview");
+        let mut reader = FolioReader::new(root.clone());
+        let _ = reader.update(Message::Viewport(400.0, 2100.0));
+        reader.open("sample.epub");
+        let old = reader.current_locator();
+        let before = std::fs::read(root.join("library.json")).unwrap();
+        let open = reader.open.as_ref().unwrap();
+        let pages = reader.page_ranges(&open.document.blocks);
+        assert!(reader.plan_turn(false).unwrap().is_none());
+        let target = reader.plan_turn(true).unwrap().unwrap();
+        assert_eq!(target.chapter, 1);
+        assert!(Arc::ptr_eq(&reader.page_ranges(&open.document.blocks), &pages));
+        assert_eq!(reader.current_locator(), old);
+        let _ = reader.update(Message::Previous);
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
+        reader.commit_turn(target);
+        assert_eq!(Library::load(&root).unwrap().entry("sample.epub").unwrap().locator, reader.current_locator());
+        assert_eq!(reader.current_locator().unwrap().spine, 1);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

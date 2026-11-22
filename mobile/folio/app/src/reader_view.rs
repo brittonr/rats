@@ -6,7 +6,7 @@ use iced::{Color, Element, Length};
 
 use crate::appearance::{self as ui, Control, Palette, SANS, TOUCH, caption, chip, control, heading};
 use crate::listening::Mode;
-use crate::{FolioReader, Message, OpenBook, contrast_color, reader_progress};
+use crate::{FolioReader, Message, OpenBook, Page, PageSource, contrast_color, reader_progress};
 
 const HEADER: f32 = 56.0;
 const FOOTER: f32 = 128.0;
@@ -17,24 +17,12 @@ const GUTTER: f32 = 16.0;
 
 impl FolioReader {
     pub(super) fn reading_page<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
-        let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
-        let ink = contrast_color(colors.ink, colors.page, self.library.settings.text_contrast);
         let ranges = self.page_ranges(&open.document.blocks);
         let pages = ranges.len();
         let step = self.page_step();
         let page = open.page.min(pages.saturating_sub(1));
         let page_end = (page + step).min(pages);
-        let mut leaves = row![].width(self.page_width());
-        for offset in 0..step {
-            if offset != 0 {
-                leaves = leaves.push(container(rule::vertical(1).style(move |_| colors.divider()))
-                    .center_x(GUTTER).height(Length::Fill));
-            }
-            leaves = leaves.push(self.page_column(open, ranges.get(page + offset), body_size, ink, colors));
-        }
-        let page_area = container(leaves.height(Length::Fill))
-            .center_x(Length::Fill).height(Length::Fill)
-            .padding([PAGE_PADDING as u16, 0]).clip(true);
+        let page_area = self.spread(open.page_source(), &ranges, page, colors);
 
         let page_label = |suffix| if page + 1 < page_end {
             format!("{}–{page_end} / {pages}{suffix}", page + 1)
@@ -77,6 +65,36 @@ impl FolioReader {
             ]);
         }
         book.into()
+    }
+
+    fn spread<'a>(&'a self, source: PageSource<'a>, ranges: &[Page], page: usize, colors: Palette)
+        -> Element<'a, Message>
+    {
+        let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
+        let ink = contrast_color(colors.ink, colors.page, self.library.settings.text_contrast);
+        let mut leaves = row![].width(self.page_width());
+        for offset in 0..self.page_step() {
+            if offset != 0 {
+                leaves = leaves.push(container(rule::vertical(1).style(move |_| colors.divider()))
+                    .center_x(GUTTER).height(Length::Fill));
+            }
+            leaves = leaves.push(self.page_column(source, ranges.get(page + offset), body_size, ink, colors));
+        }
+        container(leaves.height(Length::Fill)).center_x(Length::Fill).height(Length::Fill)
+            .padding([PAGE_PADDING as u16, 0]).clip(true).into()
+    }
+
+    #[cfg(target_os = "android")]
+    pub(super) fn turn_preview<'a>(&'a self, target: &'a crate::TurnTarget) -> Element<'a, Message> {
+        let open = self.open.as_ref().expect("preview from an open book");
+        let mut source = open.page_source();
+        source.spine = target.chapter;
+        if let Some(document) = &target.document { source.blocks = &document.blocks; }
+        let colors = Palette::for_theme(self.effective_theme());
+        let page = self.spread(source, &target.pages, target.page, colors);
+        container(column![space().height(STATUS_HEIGHT), page, space().height(TOUCH)])
+            .width(Length::Fill).height(Length::Fill).padding(iced::Padding { bottom: crate::NAVIGATION_SPACE, ..iced::Padding::ZERO })
+            .style(move |_| colors.background()).into()
     }
 
     fn reader_header<'a>(&'a self, open: &'a OpenBook, colors: Palette, status: &'a str) -> Element<'a, Message> {
@@ -267,12 +285,17 @@ impl FolioReader {
 
     #[cfg(target_os = "android")]
     pub(super) fn in_page_area(&self, y: f32) -> bool {
+        self.page_band().contains(&y)
+    }
+
+    #[cfg(target_os = "android")]
+    pub(super) fn page_band(&self) -> std::ops::Range<f32> {
         let (top, bottom) = if self.reader_controls && !self.listening.pick {
             (HEADER, FOOTER)
         } else {
             (STATUS_HEIGHT, TOUCH)
         };
-        (top..self.view_size().height - bottom).contains(&y)
+        top..self.view_size().height - bottom
     }
 
     #[cfg(any(target_os = "android", test))]

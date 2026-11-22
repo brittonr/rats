@@ -508,12 +508,12 @@ impl FolioReader {
         }
     }
 
-    pub(super) fn narration_range(&self, open: &OpenBook, block: usize) -> Option<std::ops::Range<usize>> {
+    pub(super) fn narration_range(&self, file: &str, spine: usize, block: usize) -> Option<std::ops::Range<usize>> {
         let event = &self.listening.current;
-        if event.file == open.file
+        if event.file == file
             && event.state.active()
             && self.listening.mode != Mode::Reading
-            && event.spine == Some(open.chapter)
+            && event.spine == Some(spine)
             && event.block == Some(block)
         {
             event.highlight()
