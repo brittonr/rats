@@ -15,14 +15,20 @@
         android:label="Folio Reader"
         android:hasCode="true"
         android:usesCleartextTraffic="true"
-        android:extractNativeLibs="true"
+        android:extractNativeLibs="false"
         android:allowBackup="false"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
         <service
             android:name="ch.robitzs.rats.reader.AudioService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:process=":about"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

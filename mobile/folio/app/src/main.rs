@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use folio_reader::FolioReader;
+use folio_reader::{FolioReader, Message};
 use iced::Task;
 
 fn main() -> iced::Result {
@@ -36,6 +36,14 @@ fn main() -> iced::Result {
     .font(include_bytes!("../assets/fonts/Literata-Italic.ttf").as_slice())
     .font(include_bytes!("../assets/fonts/Literata-BoldItalic.ttf").as_slice())
     .theme(theme)
+    .subscription(|_| {
+        iced::event::listen_with(|event, _, _| match event {
+            iced::Event::Window(iced::window::Event::Opened { size, .. } | iced::window::Event::Resized(size)) => {
+                Some(Message::Viewport(size.width, size.height))
+            }
+            _ => None,
+        })
+    })
     .window_size((900.0, 700.0))
     .run()
 }

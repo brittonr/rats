@@ -16,7 +16,6 @@ use folio_engine::library::{
 };
 use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
-use hyphenation::{Hyphenator, Iter, Language, Load, Standard};
 use iced::Font;
 use iced::advanced::graphics::text::paragraph::Paragraph;
 use iced::advanced::text::{
@@ -25,15 +24,17 @@ use iced::advanced::text::{
 use iced::font::{Family, Style as FontStyle, Weight};
 use iced::widget::{
     button, column, container, image, rich_text, row, rule, scrollable, space, span as rich_span,
-    text, text_input,
+    text,
 };
+#[cfg(not(target_os = "android"))]
+use iced::widget::text_input;
 use iced::{Color, Element, Length, Padding, Pixels, Size, Task};
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[cfg(target_os = "android")]
 mod android;
 
+mod hyphenate;
 mod listening;
 mod pack_client;
 mod reader_audio;
@@ -53,6 +54,8 @@ pub enum Message {
     ToggleToc,
     Jump(usize),
     ToggleSettings,
+    #[cfg(target_os = "android")]
+    OpenAbout,
     LineSpacing(i8),
     Margin(i8),
     ToggleJustify,
@@ -212,6 +215,7 @@ struct PageLayoutKey {
     margin_bits: u32,
     font: FontChoice,
     hyphenate: bool,
+    justify: bool,
     indent_paragraphs: bool,
     images: bool,
     book_styles: bool,
@@ -219,14 +223,16 @@ struct PageLayoutKey {
     block_count: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, Default)]
 struct PageSegment {
     block: usize,
     /// `None` renders the whole block; `Some` is a byte range in a split text block.
     range: Option<std::ops::Range<usize>>,
+    /// Display-only byte offsets, cached for this viewport and text range.
+    hyphens: OnceLock<Vec<usize>>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 struct Page {
     segments: Vec<PageSegment>,
 }
@@ -239,7 +245,7 @@ struct PagePosition {
 
 struct PageRangesCache {
     key: PageLayoutKey,
-    ranges: Vec<Page>,
+    ranges: Arc<[Page]>,
 }
 
 pub struct FolioReader {
@@ -352,6 +358,8 @@ impl FolioReader {
                 self.update_settings(|settings| settings.theme = theme);
             }
             Message::ToggleSettings => self.show_settings = !self.show_settings,
+            #[cfg(target_os = "android")]
+            Message::OpenAbout => unreachable!("the Android runner opens the About activity"),
             Message::LineSpacing(delta) => {
                 self.update_settings(|settings| settings.line_spacing += f32::from(delta) * 0.1);
             }
@@ -763,11 +771,17 @@ impl FolioReader {
                     .padding(12),
             );
         }
-        column![
+        #[cfg(not(target_os = "android"))]
+        let search = text_input("Search title or author", &self.query)
+            .on_input(Message::Search)
+            .padding(8);
+        #[cfg(target_os = "android")]
+        let search = self.query.trim();
+        #[cfg(target_os = "android")]
+        let search = (!search.is_empty()).then(|| text(format!("Search: {search}")).size(14).color(muted));
+
+        let filters = column![
             text("Folio").size(34).color(foreground),
-            text("Rats Iced reader · sample shelf")
-                .size(14)
-                .color(muted),
             row![
                 button("Import EPUB").on_press(Message::Import).padding(8),
                 button("Settings")
@@ -805,10 +819,13 @@ impl FolioReader {
                 }
                 sources
             },
-            text_input("Search title or author", &self.query)
-                .on_input(Message::Search)
-                .padding(8),
-            row![
+        ];
+        #[cfg(not(target_os = "android"))]
+        let filters = filters.push(search);
+        #[cfg(target_os = "android")]
+        let filters = if let Some(search) = search { filters.push(search) } else { filters };
+        filters
+            .push(row![
                 button("Recent")
                     .on_press(Message::Sort(SortOrder::Recent))
                     .padding(5),
@@ -826,17 +843,16 @@ impl FolioReader {
                 .on_press(Message::ToggleUnread)
                 .padding(5),
             ]
-            .spacing(6),
-            if self.status.is_empty() {
+            .spacing(6).wrap())
+            .push(if self.status.is_empty() {
                 Element::from(rule::horizontal(1))
             } else {
                 Element::from(text(self.status.clone()).size(13).color(muted))
-            },
-            self.continue_reading(foreground, muted),
-            scrollable(books).height(Length::Fill),
-        ]
-        .spacing(12)
-        .into()
+            })
+            .push(self.continue_reading(foreground, muted))
+            .push(scrollable(books).height(Length::Fill))
+            .spacing(12)
+            .into()
     }
 
     fn reader_view<'a>(
@@ -974,6 +990,26 @@ impl FolioReader {
         themes = themes
             .push(button("A-").on_press(Message::FontSize(-1)).padding(5))
             .push(button("A+").on_press(Message::FontSize(1)).padding(5));
+        let controls = if self.listening.pick {
+            row![
+                text("Tap a sentence to listen").size(16).color(foreground),
+                button("Cancel").on_press(Message::Back).padding(6),
+            ]
+        } else {
+            let browsing = self.listening.mode == listening::Mode::Browse;
+            let controls = row![
+                button("Contents").on_press(Message::ToggleToc).padding(6),
+                button("Display").on_press(Message::ToggleSettings).padding(6),
+                button(if browsing { "Audio" } else { self.audio_label() })
+                    .on_press(Message::ToggleAudio)
+                    .padding(6),
+            ];
+            if browsing {
+                controls.push(button("Follow").on_press(Message::FollowNarration).padding(6))
+            } else {
+                controls.push(text(chapter_label).size(13).color(muted))
+            }
+        };
         column![
             row![
                 button("Library").on_press(Message::Back).padding(6),
@@ -983,21 +1019,7 @@ impl FolioReader {
                     .color(muted),
             ]
             .spacing(10),
-            row![
-                button("Contents").on_press(Message::ToggleToc).padding(6),
-                button("Display")
-                    .on_press(Message::ToggleSettings)
-                    .padding(6),
-                button(self.audio_label()).on_press(Message::ToggleAudio).padding(6),
-                if self.listening.pick {
-                    Element::from(button("Tap a sentence · Cancel").on_press(Message::Back).padding(5))
-                } else if self.listening.mode == listening::Mode::Browse {
-                    Element::from(button("Back to narration").on_press(Message::FollowNarration).padding(5))
-                } else {
-                    Element::from(text(chapter_label).size(13).color(muted))
-                },
-            ]
-            .spacing(8),
+            controls.spacing(8),
             page_area,
             row![
                 button("Previous").on_press(Message::Previous).padding(6),
@@ -1028,6 +1050,7 @@ impl FolioReader {
             return space().width(Length::Fill).height(Length::Fill).into();
         };
         let mut blocks = column![].spacing(10);
+        let width = if self.viewport_width > 0.0 { self.column_width() } else { 0.0 };
         for segment in &page.segments {
             let Some(block) = open.blocks.get(segment.block) else {
                 continue;
@@ -1037,6 +1060,8 @@ impl FolioReader {
                 &self.library.settings, PageInk {
                     highlight: self.narration_range(open, segment.block),
                     pick: self.listening.pick.then_some((open.chapter, segment.block)),
+                    width,
+                    hyphens: &segment.hyphens,
                 }));
         }
         container(scrollable(blocks).height(Length::Fill))
@@ -1179,7 +1204,7 @@ impl FolioReader {
                 .on_press(message)
                 .padding(4)
         };
-        let mut themes = row![].spacing(6);
+        let mut themes = row![label("Theme")].spacing(8);
         for theme in Theme::ALL {
             themes = themes.push(chip(
                 theme.label(),
@@ -1187,13 +1212,26 @@ impl FolioReader {
                 Message::Theme(theme),
             ));
         }
+        let header = row![
+            button("Done").on_press(Message::ToggleSettings).padding(8),
+            text("Settings").size(28).color(foreground),
+        ]
+        .spacing(8);
+        #[cfg(target_os = "android")]
+        let header = header.push(button("About").on_press(Message::OpenAbout).padding(8));
+        #[cfg(not(target_os = "android"))]
+        let source_address = text_input("Bookshelf or calibre address", &self.source_input)
+            .on_input(Message::SourceInput)
+            .padding(8);
+        #[cfg(target_os = "android")]
+        let source_address = text(if self.source_input.is_empty() {
+            "Bookshelf or calibre address".to_owned()
+        } else {
+            self.source_input.clone()
+        }).size(14).color(muted);
         scrollable(
             column![
-                row![
-                    button("Done").on_press(Message::ToggleSettings).padding(8),
-                    text("Reading settings").size(28).color(foreground),
-                ]
-                .spacing(12),
+                header.wrap(),
                 row![
                     label("Typeface"),
                     chip(
@@ -1212,7 +1250,7 @@ impl FolioReader {
                         Message::SetFont(FontChoice::SourceSans)
                     ),
                 ]
-                .spacing(8),
+                .spacing(8).wrap(),
                 row![
                     label("Text size"),
                     chip("A-", false, Message::FontSize(-1)),
@@ -1240,7 +1278,7 @@ impl FolioReader {
                     chip("+", false, Message::Margin(1)),
                 ]
                 .spacing(8),
-                row![label("Theme"), themes].spacing(8),
+                themes.wrap(),
                 row![
                     label("In dark mode"),
                     chip(
@@ -1259,7 +1297,7 @@ impl FolioReader {
                         Message::SetDarkMode(DarkModeTheme::Black)
                     ),
                 ]
-                .spacing(8),
+                .spacing(8).wrap(),
                 row![
                     label("Pages"),
                     chip(
@@ -1302,7 +1340,7 @@ impl FolioReader {
                         Message::SetContrast(TextContrast::Highest)
                     ),
                 ]
-                .spacing(8),
+                .spacing(8).wrap(),
                 row![
                     label("Text"),
                     chip("Justify", settings.justify, Message::ToggleJustify),
@@ -1313,7 +1351,7 @@ impl FolioReader {
                     ),
                     chip("Images", settings.images, Message::ToggleImages),
                 ]
-                .spacing(8),
+                .spacing(8).wrap(),
                 row![
                     label("Text extras"),
                     chip("Hyphenation", settings.hyphenate, Message::ToggleHyphenate),
@@ -1323,7 +1361,7 @@ impl FolioReader {
                         Message::ToggleIndent
                     ),
                 ]
-                .spacing(8),
+                .spacing(8).wrap(),
                 row![
                     label("Page turning"),
                     chip("Swipe", settings.swipe, Message::ToggleSwipe),
@@ -1347,7 +1385,7 @@ impl FolioReader {
                         Message::SetVolumeKeys(true, true)
                     ),
                 ]
-                .spacing(8),
+                .spacing(8).wrap(),
                 row![
                     label("Running head"),
                     chip(
@@ -1389,7 +1427,7 @@ impl FolioReader {
                         Message::SetTapZones(TapZones::Off)
                     ),
                 ]
-                .spacing(8),
+                .spacing(8).wrap(),
                 text("Book details").size(20).color(foreground),
                 row![
                     chip("Edit title…", false, Message::PromptTitle),
@@ -1397,9 +1435,7 @@ impl FolioReader {
                 ]
                 .spacing(8),
                 text("Library servers").size(20).color(foreground),
-                text_input("Bookshelf or calibre address", &self.source_input)
-                    .on_input(Message::SourceInput)
-                    .padding(8),
+                source_address,
                 row![
                     button("Set address…")
                         .on_press(Message::PromptSource)
@@ -1470,6 +1506,7 @@ impl FolioReader {
             ]
             .spacing(14),
         )
+        .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new().spacing(6)))
         .height(Length::Fill)
         .into()
     }
@@ -1774,6 +1811,7 @@ impl FolioReader {
             margin_bits: self.library.settings.margin.to_bits(),
             font: self.library.settings.font,
             hyphenate: self.library.settings.hyphenate,
+            justify: self.library.settings.justify,
             indent_paragraphs: self.library.settings.indent_paragraphs,
             images: self.library.settings.images,
             book_styles: self.library.settings.book_styles,
@@ -1788,7 +1826,7 @@ impl FolioReader {
         }
     }
 
-    fn page_ranges(&self, blocks: &[Block]) -> Vec<Page> {
+    fn page_ranges(&self, blocks: &[Block]) -> Arc<[Page]> {
         let key = self.page_layout_key(blocks);
         if let Ok(cache) = self.page_cache.lock()
             && let Some(cache) = cache.as_ref()
@@ -1797,7 +1835,7 @@ impl FolioReader {
             return cache.ranges.clone();
         }
 
-        let ranges = self.compute_page_ranges(blocks);
+        let ranges: Arc<[Page]> = self.compute_page_ranges(blocks).into();
         if let Ok(mut cache) = self.page_cache.lock() {
             *cache = Some(PageRangesCache {
                 key,
@@ -1807,26 +1845,25 @@ impl FolioReader {
         ranges
     }
 
-    fn compute_page_ranges(&self, blocks: &[Block]) -> Vec<Page> {
+    fn column_width(&self) -> f32 {
         let width = if self.viewport_width > 0.0 {
             self.viewport_width
         } else {
             800.0
         };
+        let columns = self.page_step();
+        let margin = self.library.settings.margin.round();
+        let spacing = 8.0 * columns.saturating_sub(1) as f32;
+        ((width - 32.0 - spacing) / columns as f32 - margin * 2.0).max(0.0)
+    }
+
+    fn compute_page_ranges(&self, blocks: &[Block]) -> Vec<Page> {
         let height = if self.viewport_height > 0.0 {
             self.viewport_height
         } else {
             600.0
         };
-        let columns = self.page_step();
-        let margin = self.library.settings.margin;
-        let spacing = if columns > 1 { 8.0 } else { 0.0 };
-        let column_width = ((width
-            - 32.0
-            - margin * 2.0 * columns as f32
-            - spacing * (columns.saturating_sub(1)) as f32)
-            / columns as f32)
-            .max(80.0);
+        let column_width = self.column_width().max(80.0);
         let available_height = (height - 280.0).max(100.0);
         let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         let mut pages = Vec::new();
@@ -1853,6 +1890,7 @@ impl FolioReader {
                     current.segments.push(PageSegment {
                         block: index,
                         range,
+                        ..PageSegment::default()
                     });
                     used += height;
                     break;
@@ -1863,6 +1901,7 @@ impl FolioReader {
                         current.segments.push(PageSegment {
                             block: index,
                             range: Some(range),
+                            ..PageSegment::default()
                         });
                         used += height;
                         break;
@@ -1884,6 +1923,7 @@ impl FolioReader {
                         current.segments.push(PageSegment {
                             block: index,
                             range: Some(start..end),
+                            ..PageSegment::default()
                         });
                         used += segment_height;
                         if end >= len {
@@ -1910,6 +1950,7 @@ impl FolioReader {
                 current.segments.push(PageSegment {
                     block: index,
                     range: Some(range),
+                    ..PageSegment::default()
                 });
                 used += height;
                 break;
@@ -2183,12 +2224,15 @@ impl FolioReader {
 }
 
 fn seed_and_scan(library: &mut Library) -> anyhow::Result<()> {
+    use std::io::Write as _;
+
     let books = library.books_dir();
     std::fs::create_dir_all(&books)?;
-    let sample = books.join("sample.epub");
-    let bundled = include_bytes!("../assets/sample.epub");
-    if std::fs::read(&sample).ok().as_deref() != Some(bundled) {
-        std::fs::write(&sample, bundled)?;
+    // An imported or synced book can already use the sample's file name.
+    match std::fs::File::create_new(books.join("sample.epub")) {
+        Ok(mut file) => file.write_all(include_bytes!("../assets/sample.epub"))?,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error.into()),
     }
     // Extract EPUBs and write thumbnails outside the library transaction.
     let mut described = Vec::new();
@@ -2237,55 +2281,6 @@ fn seed_and_scan(library: &mut Library) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn hyphenator_for(language: &str) -> Option<&'static Standard> {
-    static DICTIONARIES: OnceLock<Mutex<HashMap<Language, Option<&'static Standard>>>> =
-        OnceLock::new();
-    let language = Language::try_from_code(language).or_else(|| {
-        Language::try_from_code(language.split(['-', '_']).next().unwrap_or(language))
-    })?;
-    let dictionaries = DICTIONARIES.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut dictionaries = dictionaries.lock().ok()?;
-    if let Some(dictionary) = dictionaries.get(&language) {
-        return *dictionary;
-    }
-    let dictionary = Standard::from_embedded(language)
-        .ok()
-        .map(|dictionary| &*Box::leak(Box::new(dictionary)));
-    dictionaries.insert(language, dictionary);
-    dictionary
-}
-
-fn hyphenate_words(input: &str, language: &str) -> String {
-    let Some(dictionary) = hyphenator_for(language) else {
-        return input.to_string();
-    };
-    let mut output = String::with_capacity(input.len() + input.len() / 8);
-    let mut word = String::new();
-    let flush = |word: &mut String, output: &mut String| {
-        if word.chars().count() > 4 {
-            let pieces: Vec<String> = dictionary.hyphenate(word).iter().collect();
-            output.push_str(&pieces.join("\u{00AD}"));
-        } else {
-            output.push_str(word);
-        }
-        word.clear();
-    };
-    for character in input.chars() {
-        if character.is_alphabetic() {
-            word.push(character);
-        } else {
-            if !word.is_empty() {
-                flush(&mut word, &mut output);
-            }
-            output.push(character);
-        }
-    }
-    if !word.is_empty() {
-        flush(&mut word, &mut output);
-    }
-    output
-}
-
 fn write_cover(library: &Library, file: &str, book: &Book) -> Option<String> {
     let bytes = book.cover_image()?;
     let name = format!("{file}.cover");
@@ -2316,9 +2311,11 @@ fn measurement_content(
     content
 }
 
-struct PageInk {
+struct PageInk<'a> {
     highlight: Option<std::ops::Range<usize>>,
     pick: Option<(usize, usize)>,
+    width: f32,
+    hyphens: &'a OnceLock<Vec<usize>>,
 }
 
 #[derive(Clone, Debug)]
@@ -2334,7 +2331,7 @@ fn block_view<'a>(
     foreground: Color,
     body_size: f32,
     settings: &'a Settings,
-    ink: PageInk,
+    ink: PageInk<'_>,
 ) -> Element<'a, Message> {
     match block {
         Block::Text(text) => text_block_view(
@@ -2369,7 +2366,7 @@ fn text_block_view<'a>(
     foreground: Color,
     body_size: f32,
     settings: &'a Settings,
-    ink: PageInk,
+    ink: PageInk<'_>,
 ) -> Element<'a, Message> {
     let TextBlock {
         text: value,
@@ -2390,8 +2387,6 @@ fn text_block_view<'a>(
         TextKind::Body => body_size,
     };
     let padding = Padding::from([0, u16::from(*indent) * 12]);
-    let hyphenate = settings.hyphenate;
-    let language = book.language.as_deref().unwrap_or("en");
     let indent_text = settings.indent_paragraphs && matches!(kind, TextKind::Body);
     let content: Element<'a, Message> = {
         let selected = ink.highlight.filter(|selection| selection.start < selection.end
@@ -2431,26 +2426,21 @@ fn text_block_view<'a>(
                     *link_start < slice_end && *link_end > slice_start
                 })
                 .map(|(_, _, href)| href);
-            // Highlighting must not change the characters we shape. Translate
-            // source offsets past any display-only soft hyphens in this run.
-            let original = &value[slice_start..slice_end];
-            let display = if hyphenate { std::borrow::Cow::Owned(hyphenate_words(original, language)) }
-                else { std::borrow::Cow::Borrowed(original) };
             let mut at = slice_start;
-            let mut displayed = 0;
             while at < slice_end {
                 let sentence = sentences.get(sentences.partition_point(|range| range.end <= at));
                 let mut until = slice_end;
                 for boundary in selected.iter().chain(sentence).flat_map(|range| [range.start, range.end]) {
                     if boundary > at { until = until.min(boundary); }
                 }
-                let limit = if until == slice_end { display.len() } else {
-                    display_prefix(&display[displayed..], until - at) + displayed
-                };
-                let mut part = display[displayed..limit].to_owned();
+                let mut part = std::borrow::Cow::Borrowed(&value[at..until]);
                 if first && runs.is_empty() {
-                    if indent_text { part = format!("\u{2003}\u{2003}{part}"); }
-                    if let Some(marker) = marker { part = format!("{marker} {part}"); }
+                    let indent = if indent_text { "\u{2003}\u{2003}" } else { "" };
+                    if let Some(marker) = marker {
+                        part = format!("{marker} {indent}{part}").into();
+                    } else if indent_text {
+                        part = format!("{indent}{part}").into();
+                    }
                 }
                 let mut run = rich_span(part).font(font).color(color);
                 let hit = if let (Some((spine, block)), Some(sentence)) = (ink.pick, sentence)
@@ -2466,7 +2456,6 @@ fn text_block_view<'a>(
                 }
                 runs.push(run);
                 at = until;
-                displayed = limit;
             }
             start = end;
         }
@@ -2475,6 +2464,26 @@ fn text_block_view<'a>(
         } else {
             TextAlignment::Default
         };
+        let width = (ink.width - padding.left - padding.right).max(0.0);
+        if settings.hyphenate && width > 0.0 && !matches!(kind, TextKind::Preformatted) {
+            let placements = ink.hyphens.get_or_init(|| {
+                let Some(dictionary) = hyphenate::dictionary(book.language.as_deref().unwrap_or("en")) else {
+                    return Vec::new();
+                };
+                hyphenate::line_hyphens(&dictionary, &value[range.clone()], &runs, TextSpec {
+                    content: (),
+                    bounds: Size::new(width, f32::INFINITY),
+                    size: Pixels::from(size),
+                    line_height: LineHeight::Relative(settings.line_spacing),
+                    font: reader_font_for(settings.font),
+                    align_x: alignment,
+                    align_y: iced::alignment::Vertical::Top,
+                    shaping: iced::advanced::text::Shaping::Advanced,
+                    wrapping: Default::default(),
+                })
+            });
+            hyphenate::insert_marks(&mut runs, placements, "-");
+        }
         rich_text(runs)
             .size(size)
             .font(reader_font_for(settings.font))
@@ -2492,16 +2501,6 @@ fn text_block_view<'a>(
         .padding(padding)
         .width(Length::Fill)
         .into()
-}
-
-fn display_prefix(display: &str, source_len: usize) -> usize {
-    let mut source = 0;
-    for (byte, character) in display.char_indices() {
-        if character == '\u{00ad}' { continue }
-        if source >= source_len { return byte }
-        source += character.len_utf8();
-    }
-    display.len()
 }
 
 #[cfg(test)]
@@ -2530,6 +2529,18 @@ mod tests {
         assert_eq!(open.chapter, 0);
         assert!(!open.blocks.is_empty());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn seeding_does_not_overwrite_a_book_named_sample() {
+        let root = root("keep-sample");
+        let books = root.join("books");
+        std::fs::create_dir_all(&books).unwrap();
+        let book = books.join("sample.epub");
+        std::fs::write(&book, b"existing imported book bytes").unwrap();
+        let _reader = FolioReader::new(root.clone());
+        assert_eq!(std::fs::read(book).unwrap(), b"existing imported book bytes");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -3,13 +3,13 @@
 A Rats Iced reader for the Pixel 9 Pro Fold, built as the replacement path for
 the existing GPUI Folio app. The first slice runs on Android and on the host:
 
-- a library shelf with generated cover thumbnails, seeded with a bundled EPUB;
+- a library shelf with generated cover thumbnails and a bundled sample EPUB;
 - a Storage Access Framework import button that copies a chosen EPUB into the
   app's private `books/` directory;
 - Bookshelf/calibre catalog sources and SAF folder sources in the settings
   panel; catalog EPUBs and Bookshelf/calibre positions are synced, while a
-  folder uses Folio's `folio-positions.json` exchange; a first catalog sync
-  over 20 books or 64 MB asks for confirmation (catalog and folder);
+  folder uses Folio's `folio-positions.json` exchange; a first sync of at least
+  20 books or 64 MiB asks for confirmation;
 - native Android search and server-address dialogs, with catalog work running
   on a worker thread;
 - an EPUB 3 reader with spine parsing, publisher CSS, chapter turns, coarse
@@ -17,7 +17,7 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
   Literata regular/bold/italic;
 - a reading-settings panel for typeface, type size, line spacing, margins,
   theme, system dark-mode override, text contrast, justification, book styles,
-  images, English hyphenation, paragraph indentation, swipe turns, tap zones,
+  images, language-specific hyphenation, paragraph indentation, swipe turns, tap zones,
   volume keys, keep-screen-on, and a clock/battery running head;
 - shelf search, sort, unread filtering, source filters, one card per work with
   its copy count, a continue-reading card, per-source outcomes/removal, and
@@ -37,8 +37,8 @@ The bundled Literata fonts are OFL-licensed; see
 
 `engine/` is the pure Folio EPUB engine extracted from
 `~/git/epub-gpui/rust/src` (Apache-2.0; see `engine/LICENSE-APACHE` and
-`engine/README.md`). It has no GPUI, Android, or Iced dependency and its 43
-tests pass unchanged. `app/` is the Iced UI, the Java `MainActivity` shell, and
+`engine/README.md`). It has no GPUI, Android, or Iced dependency.
+`app/` is the Iced UI, the Java `MainActivity` shell, and
 the custom Android runner. The settings panel is reachable from the shelf and
 from the reader's Display control; values persist in Folio's `library.json`.
 
@@ -105,7 +105,7 @@ to listen** lets you start in the middle of a page.
 
 Audio keeps playing with the screen locked. Pause or resume from the Android
 media controls. In Folio, **Read here** pauses and reveals the spoken sentence;
-turning a page while listening only leaves follow mode. **Back to narration**
+turning a page while listening only leaves follow mode. **Follow**
 returns to the spoken sentence. A sleep timer and speed are in **Audio**. The
 same reading position is used for listening and reading, including sync; Folio
 does not rewrite the EPUB or store a second position in the timing pack.
@@ -141,33 +141,36 @@ book. If audio is still generating, keep the app running until it is saved.
 The Android reader requests internet access for configured servers, foreground
 service/media playback for listening in the background, and wake lock so audio
 can continue while the screen is off. It includes no TTS model or narrator
-recordings. Before a Play release, declare the media playback foreground service
-and update the shipped privacy and listing text to match the build.
+recordings. **Settings → About** includes the [privacy policy](app/about/PRIVACY.md)
+and licence notices, available offline. See the [Play cutover checklist](../folio-cutover/PLAY_CUTOVER.md)
+for the media playback declaration and listing changes.
 
 ## Limits
 
 - Resume triggers a sequential sync of all sources (at most once a minute);
-  scheduled sync while Folio is closed is not implemented. The first-sync
-  confirmation guard currently applies to catalog sources only.
+  scheduled sync while Folio is closed is not implemented.
 - Pagination measures blocks with Iced `Paragraph` from the active viewport
   and type settings. A block that cannot fit is split at a measured character
   or word prefix; continuation pages render the exact byte slice, including
   span styles and links. Page ranges are cached per layout key so a redraw does
   not reshape the chapter; a settings, viewport, or chapter change invalidates
   the cache. Measurement uses a plain paragraph and does not reproduce GPUI's
-  full shaped-text line breaking or hyphenated line breaking. Automatic spreads
+  full shaped-text pagination. Automatic spreads
   follow the Android hinge angle: folded or half-open devices stay single-page,
   while a flat, wide device gets a spread. Without a hinge sensor, Auto falls
   back to the window-width threshold; explicit One/Spread settings still win.
-- External links open in the Android browser/mail app. Hyphenation uses the
-  embedded patterns for the book's declared language.
+- External links open in the Android browser/mail app. Hyphenation uses
+  [vetted bundled patterns](app/assets/hyphenation/NOTICE.txt) when available
+  for the book's declared language. Dashes appear only at shaped line wraps;
+  the EPUB text and read/listen locators never contain the inserted dashes.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.
 - On the x86_64 emulator, Folio found voices on a linked OPDS catalog and
-  imported a narration pack beside a book in a nested sync folder. The
-  imported pack played in airplane mode and paused via Android media controls
-  while the screen was off. The reader's host test covers returning to the
-  saved sentence after a text-size change.
+  imported a narration pack beside a book in a nested sync folder. With the
+  [Lantern fixture](app/android-test/LISTENING.md), both an imported Opus voice
+  and the offline Android eSpeak NG voice crossed into chapter two in airplane
+  mode with the screen off. System media pause saved the new chapter's locator;
+  **Read here** and changing type size preserved it.
 - Before Play cutover, repeat the listening handoff on the Fold with a
   downloaded Android voice and an Opus pack: lock through a chapter turn,
   pause with the media controls, then reopen at a different type size. Battery

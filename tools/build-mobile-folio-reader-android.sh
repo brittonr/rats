@@ -79,7 +79,9 @@ export CARGO_TARGET_DIR="${MOBILE_FOLIO_READER_TARGET_DIR:-$ROOT/target/mobile-f
 
 WORK="${MOBILE_FOLIO_READER_WORK:-$ROOT/target/mobile-folio-reader-apk}"
 rm -rf "$WORK/apk-lib"
-mkdir -p "$WORK/apk-lib/lib/$ABI"
+mkdir -p "$WORK/apk-lib/lib/$ABI" "$CARGO_TARGET_DIR"
+WORK="$(cd "$WORK" && pwd)"
+CARGO_TARGET_DIR="$(cd "$CARGO_TARGET_DIR" && pwd)"
 
 printf 'mobile-folio-reader: package=%s target=%s lib=%s\n' \
   "ch.robitzs.rats.reader" "$TARGET" "$LIB"
@@ -98,7 +100,9 @@ mkdir -p "$WORK/classes" "$WORK/dex"
 mapfile -t class_files < <(find "$WORK/classes" -name '*.class' -print)
 [[ "${#class_files[@]}" -gt 0 ]] || die "javac produced no classes"
 "$D8" --release --min-api 24 --lib "$AJ" --output "$WORK/dex" "${class_files[@]}"
+python3 "$APP/prepare-about.py" "$WORK/assets" 0.1.0 1 "$TARGET"
 "$AAPT2" link -I "$AJ" --manifest "$MANIFEST" -o "$WORK/unsigned.apk" \
+  -A "$WORK/assets" \
   --min-sdk-version 24 --target-sdk-version 35 \
   --version-code 1 --version-name 0.1.0
 (
@@ -109,7 +113,7 @@ mapfile -t class_files < <(find "$WORK/classes" -name '*.class' -print)
   cd "$WORK/dex"
   "$JAVA_HOME/bin/jar" uf0 "$WORK/unsigned.apk" classes.dex
 )
-"$ZIPALIGN" -p -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
+"$ZIPALIGN" -P 16 -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
 KEYSTORE="${MOBILE_FOLIO_READER_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
 [[ -f "$KEYSTORE" ]] || die "debug keystore not found: $KEYSTORE"
 "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:android \
@@ -124,15 +128,15 @@ if [[ "$INSTALL" -eq 1 ]]; then
   [[ -x "$adb" ]] || adb="$(command -v adb || true)"
   [[ -n "$adb" ]] || die "adb is not available"
   if [[ -z "$DEVICE" ]]; then
-    mapfile -t devices < <("$adb" devices | awk 'NR>1 && $2=="device" {print $1}')
+    mapfile -t devices < <(timeout 10 "$adb" devices | awk 'NR>1 && $2=="device" {print $1}')
     [[ "${#devices[@]}" -eq 1 ]] || die "select a device with --device or ANDROID_SERIAL"
     DEVICE="${devices[0]}"
   fi
-  "$adb" -s "$DEVICE" install -r "$WORK/folio-reader.apk"
-  "$adb" -s "$DEVICE" shell am force-stop ch.robitzs.rats.reader
-  "$adb" -s "$DEVICE" shell am start -n ch.robitzs.rats.reader/.MainActivity
+  timeout 90 "$adb" -s "$DEVICE" install -r "$WORK/folio-reader.apk"
+  timeout 10 "$adb" -s "$DEVICE" shell am force-stop ch.robitzs.rats.reader
+  timeout 15 "$adb" -s "$DEVICE" shell am start -n ch.robitzs.rats.reader/.MainActivity
   sleep 2
-  "$adb" -s "$DEVICE" shell dumpsys activity activities |
+  timeout 10 "$adb" -s "$DEVICE" shell dumpsys activity activities |
     grep -m1 'topResumedActivity=.*ch.robitzs.rats.reader' ||
     die "reader did not become the resumed activity"
   echo "mobile-folio-reader: launched on $DEVICE"

@@ -67,10 +67,6 @@ fn take_text_result() -> Option<(String, String)> {
     TEXT_RESULT.lock().ok().and_then(|mut slot| slot.take())
 }
 
-fn update_can_back(app: &FolioReader) {
-    CAN_BACK.store(app.can_go_back(), Ordering::Relaxed);
-}
-
 const SHADER: &str = r#"
 @group(0) @binding(0) var tex: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -121,7 +117,6 @@ struct Runner {
     touch_start: Option<(f64, f64)>,
     night_mode: Option<bool>,
     fold_angle: Option<f32>,
-    ime_hidden: bool,
     last_status: std::time::Instant,
     audio_serial: u64,
 }
@@ -141,7 +136,6 @@ impl Runner {
             touch_start: None,
             night_mode: None,
             fold_angle: None,
-            ime_hidden: false,
             last_status: std::time::Instant::now() - std::time::Duration::from_secs(31),
             audio_serial: 0,
         }
@@ -326,7 +320,6 @@ impl Runner {
                 data.window.request_redraw();
             }
         }
-        update_can_back(&self.app);
     }
 
     fn set_keep_awake(&self, on: bool) {
@@ -347,11 +340,26 @@ impl Runner {
     }
 
     fn sync_system_flags(&mut self) {
+        self.sync_reader_back(false);
         let keep = self.app.keep_awake_enabled();
         if KEEP_AWAKE.swap(keep, Ordering::Relaxed) != keep {
             self.set_keep_awake(keep);
         }
         CAN_VOLUME.store(self.app.volume_keys(), Ordering::Relaxed);
+    }
+
+    fn sync_reader_back(&self, refresh: bool) {
+        let owns_back = self.app.can_go_back();
+        if CAN_BACK.swap(owns_back, Ordering::Relaxed) == owns_back && !refresh {
+            return;
+        }
+        let Ok(vm) = (unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) }) else {
+            return;
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        if let Ok(mut env) = vm.attach_current_thread() {
+            let _ = env.call_method(&activity, "setReaderOwnsBack", "(Z)V", &[JValue::Bool(u8::from(owns_back))]);
+        }
     }
 
     fn refresh_status(&mut self) {
@@ -450,7 +458,6 @@ impl Runner {
                 data.window.request_redraw();
             }
         }
-        update_can_back(&self.app);
     }
 
     fn poll_sync(&mut self) {
@@ -460,7 +467,6 @@ impl Runner {
                 data.window.request_redraw();
             }
         }
-        update_can_back(&self.app);
     }
 
     fn poll_back(&mut self) {
@@ -470,7 +476,6 @@ impl Runner {
                 data.window.request_redraw();
             }
         }
-        update_can_back(&self.app);
     }
 
     fn initialize(&mut self, event_loop: &ActiveEventLoop) {
@@ -485,7 +490,9 @@ impl Runner {
                 .create_window(Window::default_attributes())
                 .expect("create Android window"),
         );
-        window.set_ime_allowed(true);
+        // Winit shows the IME immediately here if enabled. Only the Java
+        // dialogs have Android text fields and request the keyboard.
+        window.set_ime_allowed(false);
 
         let size = window.inner_size();
         let viewport = Viewport::with_physical_size(
@@ -689,14 +696,6 @@ impl Runner {
         let Some(data) = &mut self.data else {
             return;
         };
-        if self.app.is_reading() {
-            if !self.ime_hidden {
-                data.window.set_ime_allowed(false);
-                self.ime_hidden = true;
-            }
-        } else {
-            self.ime_hidden = false;
-        }
 
         let frame = match data.surface.get_current_texture() {
             Ok(frame) => frame,
@@ -896,11 +895,13 @@ impl ApplicationHandler for Runner {
         self.app.reload_library();
         let _ = self.app.update(Message::AutoSync);
         self.poll_import();
+        self.sync_reader_back(true);
     }
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, (): ()) {
         self.poll_sync();
         self.poll_audio();
+        self.poll_text();
     }
 
     fn window_event(
@@ -1009,9 +1010,9 @@ impl ApplicationHandler for Runner {
         if let Some(event) =
             conversion::window_event(event, data.window.scale_factor() as f32, self.modifiers)
         {
-            // The audio panel uses a real Scrollable and its touch handling;
-            // keep the existing mouse emulation in the paginated reader.
-            let event = if self.app.listening.panel { event } else { match event {
+            // Let scrollable settings and audio controls receive a drag as
+            // touch; keep the existing mouse emulation in the paginated reader.
+            let event = if self.app.show_settings || self.app.listening.panel { event } else { match event {
                 Event::Touch(touch::Event::FingerPressed { .. }) => {
                     Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 }
@@ -1047,6 +1048,7 @@ impl ApplicationHandler for Runner {
 
             let mut pick_book = false;
             let mut pick_folder = false;
+            let mut open_about = false;
             let mut import_audio = None;
             let mut external: Option<String> = None;
             let mut forget: Option<String> = None;
@@ -1054,6 +1056,7 @@ impl ApplicationHandler for Runner {
             for message in messages {
                 match message {
                     Message::Import => pick_book = true,
+                    Message::OpenAbout => open_about = true,
                     Message::PromptSearch => {
                         prompt = Some(("search", "Search", self.app.query().to_string()))
                     }
@@ -1098,10 +1101,19 @@ impl ApplicationHandler for Runner {
                 }
             }
 
-            update_can_back(&self.app);
             data.window.request_redraw();
+            self.sync_reader_back(false);
             if pick_book {
                 self.pick_book();
+            }
+            if open_about {
+                let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+                if let Ok(vm) = unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) }
+                    && let Ok(mut env) = vm.attach_current_thread()
+                    && let Err(error) = env.call_method(&activity, "openAbout", "()V", &[])
+                {
+                    log::warn!("cannot open About: {error}");
+                }
             }
             if let Some((id, title, initial)) = prompt {
                 self.prompt_text(id, title, &initial);
@@ -1208,8 +1220,12 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeBack(
     _env: JNIEnv,
     _class: JClass,
 ) -> jboolean {
+    if !CAN_BACK.load(Ordering::Relaxed) {
+        return jboolean::from(false);
+    }
     BACK_REQUESTED.store(true, Ordering::Relaxed);
-    jboolean::from(CAN_BACK.load(Ordering::Relaxed))
+    wake_reader();
+    jboolean::from(true)
 }
 
 #[unsafe(no_mangle)]
@@ -1236,6 +1252,7 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeTextResult
     if let Ok(mut slot) = TEXT_RESULT.lock() {
         *slot = Some((id, text));
     }
+    wake_reader();
 }
 
 #[unsafe(no_mangle)]

@@ -1,0 +1,51 @@
+# Android read/listen handoff
+
+Use an isolated emulator or a test phone with no personal library. This check
+uses original fixture text and a local Opus voice, not a production catalog.
+Build `folio-audio` and make an EPUB and its matching pack (requires Python,
+eSpeak NG and ffmpeg):
+
+```sh
+scratch=$(mktemp -d)
+CARGO_TARGET_DIR="$scratch/target" \
+  cargo build --locked --manifest-path mobile/folio/engine/Cargo.toml --bin folio-audio
+python3 mobile/folio/app/android-test/lantern_fixture.py \
+  "$scratch/FolioAcceptance" "$scratch/target/debug/folio-audio"
+```
+
+Copy the generated `FolioAcceptance/` directory into the test device's
+Documents folder. The EPUB has two chapters: *First lantern* (about seven
+seconds in the fixture voice) and *Harbor lights* (many pages). The generator
+validates its timed Opus pack against that exact EPUB.
+
+1. Add `FolioAcceptance` as a sync folder in Folio's Settings. Open **Lantern
+   Passage**, then **Audio → Import audio from sync folder → lantern**. The
+   voice chooser should report an imported pack. For a direct SAF check, choose
+   **Import local audio pack** and pick the `lantern` directory instead.
+2. Put the device in airplane mode and turn Wi-Fi off. Pick the imported
+   voice. Jump to *First lantern*, choose **Audio → Tap a sentence to listen**,
+   and tap the second sentence (starts “We are walking”). Start there, not at
+   “The first lantern is green.” Lock the screen as soon as playback starts.
+3. Let audio advance into *Harbor lights*. Pause without reopening Folio:
+   use the Android media notification/lock-screen controls or, on an emulator,
+   `timeout 8 adb -s "$serial" shell cmd media_session dispatch pause`. Record
+   that the device is still asleep and Folio's media session reports `PAUSED`.
+   On a disposable rooted AVD, read Folio's `files/library.json` after pausing:
+   `Lantern.epub` must have `locator.spine == 1`. Periodic writes while playing
+   are throttled; a pause saves immediately. Don't use an old periodic
+   checkpoint alone to decide whether a chapter turn occurred.
+4. Wake the device, choose **Audio → Read here**, and increase the type size
+   with **A+** until the page count changes. The reading page must contain the
+   paused sentence, and the saved `(spine, block, offset)` must not change.
+   Reopen the book and check the same sentence. **Listen here** should resume
+   audio at that anchor.
+5. Repeat from *First lantern* with **Android voice · on device**. Install an
+   offline English voice in Android settings before disconnecting. For an
+   emulator with no downloaded Google voice, eSpeak NG for Android is a
+   separate test-only speech engine. Select it in system settings and run its
+   **Install voice data** activity before the test. It is not bundled by Folio.
+
+Capture the installed APK hash, media-session and power state at pause, saved
+locator before/after reflow, and screenshots of the resumed reading page.
+The emulator proves the state and playback path, not speaker output quality,
+headphone media buttons, hinge behavior, or physical-device battery use.

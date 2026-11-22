@@ -20,6 +20,7 @@ import android.widget.EditText;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import android.util.Log;
 
@@ -53,6 +54,9 @@ public final class MainActivity extends NativeActivity {
 
     private SensorManager hingeManager;
     private SensorEventListener hingeListener;
+    private boolean resumed;
+    private boolean readerOwnsBack;
+    private OnBackInvokedCallback backCallback;
 
     /** Opens Android's tree picker for a sync folder. */
     public void pickFolder() {
@@ -104,16 +108,6 @@ public final class MainActivity extends NativeActivity {
         super.onCreate(state);
         if (state != null) audioImportBook = state.getString("audioImportBook");
         nativeNightMode(isNightMode());
-        if (Build.VERSION.SDK_INT >= 33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                () -> {
-                    if (!nativeBack()) {
-                        finish();
-                    }
-                }
-            );
-        }
     }
 
     @Override
@@ -125,11 +119,15 @@ public final class MainActivity extends NativeActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        updateBackCallback();
         startHingeSensor();
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
+        updateBackCallback();
         stopHingeSensor();
         super.onPause();
     }
@@ -192,6 +190,33 @@ public final class MainActivity extends NativeActivity {
         }
     }
 
+    public void setReaderOwnsBack(boolean ownsBack) {
+        runOnUiThread(() -> {
+            readerOwnsBack = ownsBack;
+            updateBackCallback();
+        });
+    }
+
+    private void updateBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (resumed && readerOwnsBack) {
+            if (backCallback == null) {
+                backCallback = () -> {
+                    if (!nativeBack()) finish();
+                };
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+            }
+        } else if (backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+            backCallback = null;
+        }
+    }
+
+    public void openAbout() {
+        runOnUiThread(() -> startActivity(new Intent(this, AboutActivity.class)));
+    }
+
     /** Opens an external http(s)/mailto link in the user's browser or mail app. */
     public void openUrl(String url) {
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
@@ -237,14 +262,16 @@ public final class MainActivity extends NativeActivity {
             EditText input = new EditText(this);
             input.setText(initial == null ? "" : initial);
             input.setSelection(input.getText().length());
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(input)
-                .setPositiveButton("OK", (dialog, which) ->
+                .setPositiveButton("OK", (ignored, which) ->
                     nativeTextResult(id, input.getText().toString()))
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
             input.requestFocus();
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            dialog.show();
         });
     }
 
