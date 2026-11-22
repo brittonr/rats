@@ -956,6 +956,7 @@ impl ApplicationHandler for Runner {
         };
 
         let mut clear_touch_cursor = false;
+        let mut page_tap = None;
         if let WindowEvent::Touch(touch) = &event {
             use winit::event::TouchPhase;
             let live_rect = self.android_app.content_rect();
@@ -992,36 +993,16 @@ impl ApplicationHandler for Runner {
                     let gesture = self.touch.take().expect("touch matches");
                     let delta = position - gesture.start;
                     let tap = !gesture.dragged && delta.x.abs().max(delta.y.abs()) < 8.0;
-                    let turn = if reading && self.app.in_page_area(gesture.start.y) {
-                        if self.app.swipe_enabled() && delta.x.abs() >= 48.0 && delta.x.abs() > delta.y.abs() * 1.5 {
-                            Some(delta.x < 0.0)
-                        } else if tap && !self.app.listening.pick {
-                            let width = data.viewport.logical_size().width;
-                            if position.x < width * 0.2 {
-                                match self.app.tap_zones() {
-                                    crate::TapZones::Edges => Some(false),
-                                    crate::TapZones::BothForward | crate::TapZones::Reversed => Some(true),
-                                    crate::TapZones::Off => None,
-                                }
-                            } else if position.x > width * 0.8 {
-                                match self.app.tap_zones() {
-                                    crate::TapZones::Edges | crate::TapZones::BothForward => Some(true),
-                                    crate::TapZones::Reversed => Some(false),
-                                    crate::TapZones::Off => None,
-                                }
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    };
-                    if let Some(forward) = turn {
-                        let _ = self.app.update(if forward { Message::Next } else { Message::Previous });
+                    let on_page = reading && self.app.in_page_area(gesture.start.y);
+                    let swipe = on_page && self.app.swipe_enabled()
+                        && delta.x.abs() >= 48.0 && delta.x.abs() > delta.y.abs() * 1.5;
+                    if swipe {
+                        let _ = self.app.update(if delta.x < 0.0 { Message::Next } else { Message::Previous });
                         data.window.request_redraw();
                     } else if tap {
+                        if on_page && self.app.in_page_area(position.y) {
+                            page_tap = Some(position.x);
+                        }
                         self.cursor = mouse::Cursor::Available(position);
                         self.events.extend([
                             Event::Mouse(mouse::Event::CursorMoved { position }),
@@ -1067,13 +1048,21 @@ impl ApplicationHandler for Runner {
                 &mut data.renderer,
             );
             let mut messages = Vec::new();
-            let _ = interface.update(
+            let (_, statuses) = interface.update(
                 &self.events,
                 self.cursor,
                 &mut data.renderer,
                 &mut data.clipboard,
                 &mut messages,
             );
+            // Let Iced's links, sentence targets and scrollbars handle the tap first.
+            if let Some(x) = page_tap
+                && messages.is_empty()
+                && !statuses.contains(&iced::event::Status::Captured)
+                && let Some(message) = self.app.blank_page_tap(x)
+            {
+                messages.push(message);
+            }
             self.events.clear();
             self.cache = interface.into_cache();
             if clear_touch_cursor {

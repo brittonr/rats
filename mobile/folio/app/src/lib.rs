@@ -50,6 +50,8 @@ const NAVIGATION_SPACE: f32 = if cfg!(target_os = "android") { 24.0 } else { 0.0
 pub enum Message {
     Open(String),
     Back,
+    CloseBook,
+    ToggleReaderControls,
     Next,
     Previous,
     Theme(Theme),
@@ -226,6 +228,7 @@ pub struct FolioReader {
     root: PathBuf,
     library: Library,
     open: Option<OpenBook>,
+    reader_controls: bool,
     show_toc: bool,
     show_settings: bool,
     theme: Theme,
@@ -268,6 +271,7 @@ impl FolioReader {
             root,
             library,
             open: None,
+            reader_controls: false,
             show_toc: false,
             show_settings: false,
             theme,
@@ -305,6 +309,8 @@ impl FolioReader {
                     self.show_settings = false;
                 } else if self.show_toc {
                     self.show_toc = false;
+                } else if self.reader_controls {
+                    self.reader_controls = false;
                 } else if let Some(open) = &self.open
                     && let Some(locator) = open.history.last().copied()
                 {
@@ -325,6 +331,15 @@ impl FolioReader {
                     self.record_position();
                 } else {
                     self.open = None;
+                }
+            }
+            Message::CloseBook => {
+                self.open = None;
+                self.reader_controls = false;
+            }
+            Message::ToggleReaderControls => {
+                if self.is_reading() && !self.listening.pick {
+                    self.reader_controls = !self.reader_controls;
                 }
             }
             Message::Next => self.turn(true),
@@ -612,6 +627,7 @@ impl FolioReader {
                 self.detach_audio();
                 self.load_chapter(spine, 0);
                 self.show_toc = false;
+                self.reader_controls = false;
                 self.record_position();
             }
             Message::ToggleAudio => {
@@ -626,6 +642,7 @@ impl FolioReader {
             Message::PickSentence => {
                 self.listening.panel = false;
                 self.listening.pick = true;
+                self.reader_controls = false;
             }
             Message::PauseListening => self.listening.command(listening::Command::Pause),
             Message::ResumeListening => self.listening.command(listening::Command::Resume),
@@ -633,6 +650,7 @@ impl FolioReader {
             Message::ReadHere => self.read_after_listening(),
             Message::FollowNarration => {
                 self.listening.mode = listening::Mode::Follow;
+                self.reader_controls = false;
                 self.follow_audio();
             }
             Message::AudioEvent(event) => self.audio_event(event),
@@ -719,7 +737,7 @@ impl FolioReader {
                 &self.library.settings, PageInk {
                     highlight: self.narration_range(open, segment.block),
                     pick: (!self.show_settings && self.listening.pick).then_some((open.chapter, segment.block)),
-                    links: !self.show_settings,
+                    links: !self.show_settings && !self.reader_controls,
                     width,
                     colors,
                     hyphens: &segment.hyphens,
@@ -966,6 +984,7 @@ impl FolioReader {
                         page -= page % step;
                         self.show_toc = false;
                         self.show_settings = false;
+                        self.reader_controls = false;
                         self.open = Some(OpenBook {
                             file: file.to_string(),
                             book,
@@ -1898,9 +1917,47 @@ mod tests {
         reader.open("sample.epub");
         let _ = reader.update(Message::FollowLink("chapter2.xhtml".to_string()));
         assert_eq!(reader.open.as_ref().unwrap().chapter, 1);
+        let locator = reader.current_locator();
+        let saved = std::fs::read(root.join("library.json")).unwrap();
+        let _ = reader.update(Message::ToggleReaderControls);
+        assert!(reader.reader_controls);
+        let _ = reader.update(Message::Back);
+        assert!(!reader.reader_controls);
+        assert_eq!(reader.current_locator(), locator);
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
         let _ = reader.update(Message::Back);
         assert_eq!(reader.open.as_ref().unwrap().chapter, 0);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn page_taps_respect_edge_settings_and_sentence_picker() {
+        let root = root("page-taps");
+        let mut reader = FolioReader::new(root.clone());
+        reader.open("sample.epub");
+        let width = reader.view_size().width;
+        let actions = |reader: &FolioReader| {
+            [0.1, 0.5, 0.9].map(|fraction| reader.blank_page_tap(fraction * width))
+        };
+        use Message::{Next, Previous, ToggleReaderControls as Controls};
+        for (zones, expected) in [
+            (TapZones::Edges, [Previous, Controls, Next]),
+            (TapZones::BothForward, [Next, Controls, Next]),
+            (TapZones::Reversed, [Next, Controls, Previous]),
+            (TapZones::Off, [Controls, Controls, Controls]),
+        ] {
+            reader.library.settings.tap_zones = zones;
+            let kinds = actions(&reader).map(|action| action.map(|message| std::mem::discriminant(&message)));
+            assert_eq!(kinds, expected.map(|message| Some(std::mem::discriminant(&message))));
+        }
+        reader.library.settings.tap_zones = TapZones::Edges;
+        let _ = reader.update(Controls);
+        assert!(actions(&reader).into_iter().all(|action| matches!(action, Some(Controls))));
+        let _ = reader.update(Message::PickSentence);
+        let _ = reader.update(Controls);
+        assert!(!reader.reader_controls);
+        assert!(actions(&reader).into_iter().all(|action| action.is_none()));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

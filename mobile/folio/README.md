@@ -43,6 +43,13 @@ The bundled Literata fonts are OFL-licensed; see
 the custom Android runner. The settings panel is reachable from the shelf and
 from the reader's Display control; values persist in Folio's `library.json`.
 
+The reader opens with the book controls hidden. Tap the center of the page or
+**Controls** by the page count to reveal **Library**, **Contents**, **Listen**,
+**Display**, and page buttons. Tap the page again or press Android Back to
+dismiss the bars. They overlay the text without moving or saving your place.
+With the bars hidden, edge taps follow your tap-zone setting; swipes still
+turn pages and tapping a link opens it.
+
 ## Host
 
 ```sh
@@ -98,11 +105,11 @@ hinge-sensor, or inner-display claim.
 
 ## Read or listen on Android
 
-Open a book and choose **Listen → Listen here**. The Android voice uses a
-downloaded English voice from the system speech engine. If none is installed,
-download one in Android's text-to-speech settings. A sentence is the resume
-point even when an engine also provides per-word highlights. **Tap a sentence
-to listen** lets you start in the middle of a page.
+Open a book, reveal the controls, and choose **Listen → Listen here**. The
+Android voice uses a downloaded English voice from the system speech engine.
+If none is installed, download one in Android's text-to-speech settings. A
+sentence is the resume point even when an engine also provides per-word
+highlights. **Tap a sentence to listen** lets you start in the middle of a page.
 
 Audio keeps playing with the screen locked. Pause or resume from the Android
 media controls. In Folio, **Read here** pauses and reveals the spoken sentence;

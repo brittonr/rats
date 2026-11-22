@@ -18,6 +18,9 @@ Documents folder. The EPUB has two chapters: *First lantern* (about seven
 seconds in the fixture voice) and *Harbor lights* (many pages). The generator
 validates its timed Opus pack against that exact EPUB.
 
+Tap the center of the page or **Controls** beside the page count before
+choosing **Listen**, **Contents**, or **Display** in these steps.
+
 1. Add `FolioAcceptance` as a sync folder in Folio's Settings. Open **Lantern
    Passage**, then **Listen → Import audio from sync folder**, and select the
    fixture voice. The voice chooser should report an imported pack. For a direct SAF check, choose

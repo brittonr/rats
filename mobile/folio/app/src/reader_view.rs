@@ -1,7 +1,7 @@
 //! Reading chrome, chapter navigation, and the responsive panel frame.
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{column, container, row, rule, stack, text};
+use iced::widget::{column, container, opaque, row, rule, space, stack, text};
 use iced::{Element, Length};
 
 use crate::appearance::{self as ui, Control, Palette, SANS, TOUCH, caption, chip, control, heading};
@@ -11,6 +11,8 @@ use crate::{FolioReader, Message, OpenBook, contrast_color};
 const HEADER: f32 = 56.0;
 const FOOTER: f32 = 104.0;
 const PAGE_PADDING: f32 = 14.0;
+// Leave half a padding unit between the first line and the revealed header.
+const STATUS_HEIGHT: f32 = HEADER - PAGE_PADDING / 2.0;
 const GUTTER: f32 = 16.0;
 
 impl FolioReader {
@@ -34,49 +36,89 @@ impl FolioReader {
             .center_x(Length::Fill).height(Length::Fill)
             .padding([PAGE_PADDING as u16, 0]).clip(true);
 
-        let title = self.library.entry(&open.file).map_or(open.book.title.as_str(), |entry| entry.display_title());
-        let interactive = !self.show_settings;
-        let page_label = if page + 1 < page_end {
-            format!("{}–{page_end} / {pages}", page + 1)
+        let page_label = |suffix| if page + 1 < page_end {
+            format!("{}–{page_end} / {pages}{suffix}", page + 1)
         } else {
-            format!("{} / {pages}", page + 1)
+            format!("{} / {pages}{suffix}", page + 1)
         };
+        let status_label = if self.library.settings.status_line { self.system_status.as_str() } else { "" };
+        let status = container(caption(status_label, colors).size(12))
+            .align_right(Length::Fill).height(STATUS_HEIGHT).align_y(Vertical::Center).padding([0, 12]);
+        let rail: Element<'a, Message> = if self.listening.pick {
+            row![text("Tap a sentence to listen").font(SANS).size(15).width(Length::Fill),
+                control(colors, Control::Outline, "Cancel").on_press(Message::Back)]
+                .align_y(Vertical::Center).spacing(8).into()
+        } else if self.show_settings || self.reader_controls {
+            space().into()
+        } else {
+            iced::widget::button(caption(page_label("  ·  Controls"), colors))
+                .height(TOUCH).padding([0, 12])
+                .on_press(Message::ToggleReaderControls)
+                .style(move |_, state| colors.button(Control::Quiet, state)).into()
+        };
+        let rail = container(container(rail).max_width(720).padding([0, 12]))
+            .center_x(Length::Fill).height(TOUCH);
+        let base = column![status, page_area, rail].width(Length::Fill).height(Length::Fill);
+        #[cfg(not(target_os = "android"))]
+        let base: Element<'a, Message> = if self.show_settings || self.listening.pick {
+            base.into()
+        } else {
+            iced::widget::mouse_area(base).on_press(Message::ToggleReaderControls).into()
+        };
+
+        // The page is always the base layer, with the same bounds and widget state.
+        let mut book = stack![base];
+        if self.reader_controls && !self.show_settings && !self.listening.pick {
+            let progress = (open.chapter as f32 + page as f32 / pages.max(1) as f32)
+                / open.book.spine.len().max(1) as f32;
+            book = book.push(column![
+                opaque(self.reader_header(open, colors, status_label)),
+                space().height(Length::Fill),
+                opaque(self.reader_footer(open, page_label(""), progress, colors)),
+            ]);
+        }
+        book.into()
+    }
+
+    fn reader_header<'a>(&'a self, open: &'a OpenBook, colors: Palette, status: &'a str) -> Element<'a, Message> {
+        let title = self.library.entry(&open.file).map_or(open.book.title.as_str(), |entry| entry.display_title());
+        let header = row![
+            control(colors, Control::Quiet, "‹ Library").on_press(Message::CloseBook),
+            container(heading(title, 16.0, colors).wrapping(iced::widget::text::Wrapping::None))
+                .center_y(HEADER - 1.0).width(Length::Fill).clip(true),
+        ].spacing(6).align_y(Vertical::Center);
+        let header = if self.listening.mode == Mode::Browse {
+            header.push(control(colors, Control::Selected, "Follow audio")
+                .on_press(Message::FollowNarration))
+        } else if !status.is_empty() {
+            header.push(caption(status, colors).size(12))
+        } else { header };
+        container(column![
+            container(header).padding([0, 12]).width(Length::Fill),
+            rule::horizontal(1).style(move |_| colors.divider()),
+        ]).height(HEADER).width(Length::Fill).style(move |_| colors.surface()).into()
+    }
+
+    fn reader_footer<'a>(&self, open: &'a OpenBook, page_label: String, progress: f32, colors: Palette)
+        -> Element<'a, Message>
+    {
         let chapter_label = open.book.toc.iter().find(|item| item.spine == open.chapter)
             .map_or_else(|| format!("Chapter {}", open.chapter + 1).into(), |item| {
                 std::borrow::Cow::Borrowed(item.label.as_str())
             });
-        let progress = (open.chapter as f32 + page as f32 / pages.max(1) as f32)
-            / open.book.spine.len().max(1) as f32;
-        let header = row![
-            control(colors, Control::Quiet, "‹ Library").on_press_maybe(interactive.then_some(Message::Back)),
-            container(heading(title, 16.0, colors).wrapping(iced::widget::text::Wrapping::None))
-                .center_y(HEADER - 1.0).width(Length::Fill).clip(true),
-        ].spacing(6).align_y(Vertical::Center);
-        let header = if self.listening.mode == Mode::Browse && !self.listening.pick {
-            header.push(control(colors, Control::Selected, "Follow audio")
-                .on_press_maybe(interactive.then_some(Message::FollowNarration)))
-        } else if self.library.settings.status_line && !self.system_status.is_empty() {
-            header.push(caption(self.system_status.as_str(), colors).size(12))
-        } else { header };
-        let actions = if self.listening.pick {
-            row![text("Tap a sentence to listen").font(SANS).size(15).width(Length::Fill),
-                control(colors, Control::Outline, "Cancel").on_press_maybe(interactive.then_some(Message::Back))]
-                .align_y(Vertical::Center).spacing(8)
-        } else {
-            let nav = |label, message| control(colors, Control::Quiet, label)
-                .on_press_maybe(interactive.then_some(message)).width(TOUCH).padding(0);
-            let tool = |label, message, kind| control(colors, kind, label)
-                .on_press_maybe(interactive.then_some(message)).width(Length::Fill).padding([0, 4]);
-            let audio = self.audio_label();
-            row![
-                nav("‹ Prev", Message::Previous),
-                tool("Contents", Message::ToggleToc, Control::Outline),
-                tool(audio, Message::ToggleAudio, if audio == "Listen" { Control::Outline } else { Control::Selected }),
-                tool("Display", Message::ToggleSettings, Control::Outline),
-                nav("Next ›", Message::Next),
-            ].align_y(Vertical::Center).spacing(6)
-        };
-        let footer = column![
+        let nav = |label, message| control(colors, Control::Quiet, label)
+            .on_press(message).width(TOUCH).padding(0);
+        let tool = |label, message, kind| control(colors, kind, label)
+            .on_press(message).width(Length::Fill).padding([0, 4]);
+        let audio = self.audio_label();
+        let actions = row![
+            nav("‹ Prev", Message::Previous),
+            tool("Contents", Message::ToggleToc, Control::Outline),
+            tool(audio, Message::ToggleAudio, if audio == "Listen" { Control::Outline } else { Control::Selected }),
+            tool("Display", Message::ToggleSettings, Control::Outline),
+            nav("Next ›", Message::Next),
+        ].align_y(Vertical::Center).spacing(6);
+        container(column![
             rule::horizontal(1).style(move |_| colors.divider()),
             container(column![
                 row![
@@ -88,15 +130,8 @@ impl FolioReader {
                 ui::progress(progress, colors),
                 actions,
             ].spacing(7)).padding([7, 12]).width(Length::Fill).max_width(720),
-        ].align_x(Horizontal::Center).height(FOOTER).width(Length::Fill);
-        column![
-            container(column![
-                container(header).padding([0, 12]).width(Length::Fill),
-                rule::horizontal(1).style(move |_| colors.divider()),
-            ]).height(HEADER).width(Length::Fill).style(move |_| colors.surface()),
-            page_area,
-            container(footer).width(Length::Fill).style(move |_| colors.surface()),
-        ].height(Length::Fill).width(Length::Fill).into()
+        ].align_x(Horizontal::Center).height(FOOTER).width(Length::Fill))
+            .width(Length::Fill).style(move |_| colors.surface()).into()
     }
 
     pub(super) fn contents_view<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
@@ -156,17 +191,17 @@ impl FolioReader {
         let split = size.width >= 720.0 && self.page_step() > 1;
         let panel = container(self.settings_view(colors)).clip(true).style(move |_| colors.sheet());
         let overlay = if split {
-            container(panel.width((size.width / 2.0 - 12.0).clamp(344.0, 600.0)).height(Length::Fill))
+            container(opaque(panel.width((size.width / 2.0 - 12.0).clamp(344.0, 600.0)).height(Length::Fill)))
                 .align_right(Length::Fill).height(Length::Fill).padding(6)
         } else {
-            container(panel.width(Length::Fill).max_width(600).height((size.height * 0.76).min(660.0)))
+            container(opaque(panel.width(Length::Fill).max_width(600).height((size.height * 0.76).min(660.0))))
                 .center_x(Length::Fill).align_bottom(Length::Fill).padding(6)
         };
         stack![self.reading_page(open, colors), overlay].into()
     }
 
     pub(super) fn page_area_height(&self) -> f32 {
-        (self.view_size().height - HEADER - FOOTER - PAGE_PADDING * 2.0).max(0.0)
+        (self.view_size().height - STATUS_HEIGHT - TOUCH - PAGE_PADDING * 2.0).max(0.0)
     }
 
     pub(super) fn page_width(&self) -> f32 {
@@ -179,7 +214,33 @@ impl FolioReader {
 
     #[cfg(target_os = "android")]
     pub(super) fn in_page_area(&self, y: f32) -> bool {
-        (HEADER..self.view_size().height - FOOTER).contains(&y)
+        let (top, bottom) = if self.reader_controls && !self.listening.pick {
+            (HEADER, FOOTER)
+        } else {
+            (STATUS_HEIGHT, TOUCH)
+        };
+        (top..self.view_size().height - bottom).contains(&y)
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub(super) fn blank_page_tap(&self, x: f32) -> Option<Message> {
+        use crate::TapZones;
+
+        if self.listening.pick {
+            return None;
+        }
+        let width = self.view_size().width;
+        let left = x < width * 0.2;
+        let right = x > width * 0.8;
+        if self.reader_controls || !(left || right) {
+            return Some(Message::ToggleReaderControls);
+        }
+        Some(match self.tap_zones() {
+            TapZones::Edges if left => Message::Previous,
+            TapZones::Reversed if right => Message::Previous,
+            TapZones::Edges | TapZones::BothForward | TapZones::Reversed => Message::Next,
+            TapZones::Off => Message::ToggleReaderControls,
+        })
     }
 }
 

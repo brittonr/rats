@@ -81,6 +81,7 @@ impl FolioReader {
                     ..Event::default()
                 };
                 self.listening.panel = false;
+                self.reader_controls = false;
             }
             self.listening.command(Command::Play(command));
         } else {
@@ -412,6 +413,7 @@ impl FolioReader {
             return;
         }
         self.listening.panel = false;
+        self.reader_controls = false;
         self.listening.mode = Mode::Handoff;
         if self.listening.current.state == Playback::Paused {
             self.finish_audio_handoff();
