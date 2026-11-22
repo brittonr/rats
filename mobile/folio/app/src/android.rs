@@ -11,11 +11,11 @@ use iced_winit::graphics::Viewport;
 use iced_winit::runtime::user_interface::{self, UserInterface};
 use iced_winit::{Clipboard, conversion};
 use jni::objects::{JClass, JObject, JString, JValue};
-use jni::sys::{jboolean, jfloat};
+use jni::sys::{jboolean, jfloat, jint, jlong, jstring};
 use jni::{JNIEnv, JavaVM};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::platform::android::EventLoopBuilderExtAndroid;
 use winit::platform::android::activity::AndroidApp;
@@ -30,6 +30,25 @@ static VOLUME_REQUEST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI
 static NIGHT_MODE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
 static FOLD_ANGLE: Mutex<Option<f32>> = Mutex::new(None);
 static TEXT_RESULT: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+#[derive(Default)]
+struct AudioUpdates {
+    serial: u64,
+    current: Option<crate::listening::Event>,
+    replies: Vec<Message>,
+    wake: Option<EventLoopProxy<()>>,
+}
+
+static AUDIO: Mutex<AudioUpdates> = Mutex::new(AudioUpdates {
+    serial: 0, current: None, replies: Vec::new(), wake: None,
+});
+
+pub(crate) fn audio_result(message: Message) {
+    if let Ok(mut audio) = AUDIO.lock() {
+        audio.replies.push(message);
+        if let Some(wake) = &audio.wake { let _ = wake.send_event(()); }
+    }
+}
 
 fn take_imported() -> Option<String> {
     IMPORTED.lock().ok().and_then(|mut slot| slot.take())
@@ -95,6 +114,7 @@ struct Runner {
     fold_angle: Option<f32>,
     ime_hidden: bool,
     last_status: std::time::Instant,
+    audio_serial: u64,
 }
 
 impl Runner {
@@ -114,6 +134,7 @@ impl Runner {
             fold_angle: None,
             ime_hidden: false,
             last_status: std::time::Instant::now() - std::time::Duration::from_secs(31),
+            audio_serial: 0,
         }
     }
 
@@ -139,6 +160,47 @@ impl Runner {
         })();
         if let Err(error) = result {
             log::warn!("cannot open the EPUB picker: {error}");
+        }
+    }
+
+    fn audio_text_call(&self, method: &str, value: &str) -> jni::errors::Result<()> {
+        let vm = unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) }?;
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        let mut env = vm.attach_current_thread()?;
+        let value = env.new_string(value)?;
+        let result = env.call_method(&activity, method, "(Ljava/lang/String;)V", &[JValue::Object(&value)]);
+        if result.is_err() && env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        result.map(|_| ())
+    }
+
+    fn send_audio_commands(&mut self) {
+        for command in std::mem::take(&mut self.app.listening.commands) {
+            let sent = serde_json::to_string(&command).is_ok_and(|text| self.audio_text_call("audioCommand", &text).is_ok());
+            if !sent {
+                let mut event = self.app.listening.current.clone();
+                event.state = crate::listening::Playback::Error;
+                event.error = "Could not reach Android audio playback".into();
+                let _ = self.app.update(Message::AudioEvent(event));
+            }
+        }
+    }
+
+    fn poll_audio(&mut self) {
+        let (event, replies) = {
+            let Ok(mut audio) = AUDIO.lock() else { return };
+            let event = if self.audio_serial != audio.serial {
+                self.audio_serial = audio.serial;
+                audio.current.clone()
+            } else { None };
+            (event, std::mem::take(&mut audio.replies))
+        };
+        if event.is_some() || !replies.is_empty() {
+            if let Some(event) = event { let _ = self.app.update(Message::AudioEvent(event)); }
+            for reply in replies { let _ = self.app.update(reply); }
+            self.sync_system_flags();
+            if let Some(data) = &self.data { data.window.request_redraw(); }
         }
     }
 
@@ -821,8 +883,14 @@ impl ApplicationHandler for Runner {
                 data.window.request_redraw();
             }
         }
+        self.poll_audio();
+        self.app.reload_library();
         let _ = self.app.update(Message::AutoSync);
         self.poll_import();
+    }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, (): ()) {
+        self.poll_audio();
     }
 
     fn window_event(
@@ -885,7 +953,7 @@ impl ApplicationHandler for Runner {
                             };
                             let _ = self.app.update(message);
                             data.window.request_redraw();
-                        } else if dx.abs() < 24.0 && dy.abs() < 24.0 && self.app.is_reading() {
+                        } else if dx.abs() < 24.0 && dy.abs() < 24.0 && self.app.is_reading() && !self.app.listening.pick {
                             let scale = f64::from(data.viewport.scale_factor());
                             let x = location.x / scale;
                             let y = location.y / scale;
@@ -931,7 +999,9 @@ impl ApplicationHandler for Runner {
         if let Some(event) =
             conversion::window_event(event, data.window.scale_factor() as f32, self.modifiers)
         {
-            let event = match event {
+            // The audio panel uses a real Scrollable and its touch handling;
+            // keep the existing mouse emulation in the paginated reader.
+            let event = if self.app.listening.panel { event } else { match event {
                 Event::Touch(touch::Event::FingerPressed { .. }) => {
                     Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 }
@@ -943,7 +1013,7 @@ impl ApplicationHandler for Runner {
                     Event::Mouse(mouse::Event::CursorMoved { position })
                 }
                 event => event,
-            };
+            }};
             self.events.push(event);
         }
 
@@ -967,6 +1037,7 @@ impl ApplicationHandler for Runner {
 
             let mut pick_book = false;
             let mut pick_folder = false;
+            let mut import_audio = None;
             let mut external: Option<String> = None;
             let mut forget: Option<String> = None;
             let mut prompt: Option<(&'static str, &'static str, String)> = None;
@@ -984,6 +1055,13 @@ impl ApplicationHandler for Runner {
                         ))
                     }
                     Message::PromptFolder => pick_folder = true,
+                    Message::PromptAudioServer => {
+                        prompt = Some(("audio-server", "Audio server address (blank to turn off)",
+                            self.app.library.settings.audio_server.clone()));
+                    }
+                    Message::ImportAudio => {
+                        import_audio = self.app.open.as_ref().map(|open| open.file.clone());
+                    }
                     Message::PromptTitle => {
                         prompt = Some(("title", "Book title", self.app.current_title()))
                     }
@@ -1020,6 +1098,12 @@ impl ApplicationHandler for Runner {
                 self.forget_folder(&tree);
                 let _ = self.app.update(Message::ForgetSource(tree));
             }
+            if let Some(file) = import_audio
+                && let Err(error) = self.audio_text_call("pickAudioPack", &file)
+            {
+                self.app.listening.notice = format!("Cannot open the audio pack picker: {error}");
+            }
+            self.send_audio_commands();
         }
     }
 
@@ -1059,6 +1143,7 @@ pub fn android_main(android_app: AndroidApp) {
         .with_android_app(android_app)
         .build()
         .expect("create Android event loop");
+    if let Ok(mut audio) = AUDIO.lock() { audio.wake = Some(event_loop.create_proxy()); }
     let mut runner = Runner::new(root, app_for_runner);
     event_loop
         .run_app(&mut runner)
@@ -1144,6 +1229,78 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeImported(
         if let Ok(mut slot) = IMPORTED.lock() {
             *slot = Some(name.to_string());
         }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeChapter(
+    mut env: JNIEnv, _class: JClass, root: JString, request: JString,
+) -> jstring {
+    let result = (|| -> anyhow::Result<String> {
+        let root: String = env.get_string(&root)?.into();
+        let request: String = env.get_string(&request)?.into();
+        crate::listening::prepare(Path::new(&root), &request)
+    })();
+    let payload = result.unwrap_or_else(|error| serde_json::json!({ "error": error.to_string() }).to_string());
+    env.new_string(payload).map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeCheckpoint(
+    mut env: JNIEnv, _class: JClass, root: JString, file: JString, revision: JString,
+    spine: jint, block: jint, offset: jint, progress: jfloat, updated: jlong,
+) {
+    let result = (|| -> anyhow::Result<()> {
+        let root: String = env.get_string(&root)?.into();
+        let file: String = env.get_string(&file)?.into();
+        let stamp: String = env.get_string(&revision)?.into();
+        let locator = folio_engine::doc::Locator { spine: spine.try_into()?, position: folio_engine::doc::TextPosition {
+            block: block.try_into()?, offset: offset.try_into()?,
+        }};
+        crate::listening::checkpoint(Path::new(&root), &file, &stamp, locator, progress, updated.try_into()?)
+    })();
+    if let Err(error) = result { log::warn!("Audio position not saved: {error}"); }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeListeningEvent(
+    mut env: JNIEnv, _class: JClass, update: JString,
+) {
+    let Ok(update) = env.get_string(&update).map(String::from) else { return };
+    let Ok(event) = serde_json::from_str(&update) else { return };
+    if let Ok(mut audio) = AUDIO.lock() {
+        if audio.current.as_ref() == Some(&event) { return }
+        audio.serial = audio.serial.wrapping_add(1);
+        audio.current = Some(event);
+        if let Some(wake) = &audio.wake { let _ = wake.send_event(()); }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioPackImport_nativeImport(
+    mut env: JNIEnv, _class: JClass, root: JString, file: JString, staging: JString,
+) {
+    let result = (|| -> anyhow::Result<String> {
+        let root: String = env.get_string(&root)?.into();
+        let file: String = env.get_string(&file)?.into();
+        let staging: String = env.get_string(&staging)?.into();
+        anyhow::ensure!(crate::listening::valid_file(&file), "Invalid EPUB name");
+        let root = Path::new(&root);
+        crate::pack_client::import(root, &root.join("books").join(file), Path::new(&staging))
+    })();
+    let note = match result {
+        Ok(voice) => format!("Imported {voice}. Choose it under Voices for this book."),
+        Err(error) => format!("Could not import audio: {error}"),
+    };
+    audio_result(Message::AudioImported(note));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioPackImport_nativeImportFailed(
+    mut env: JNIEnv, _class: JClass, reason: JString,
+) {
+    if let Ok(reason) = env.get_string(&reason).map(String::from) {
+        audio_result(Message::AudioImported(reason));
     }
 }
 

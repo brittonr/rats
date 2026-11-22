@@ -1,0 +1,2679 @@
+package ch.robitzs.rats.reader;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+
+/**
+ * Foreground playback for system TTS and prepared Opus audio packs.
+ *
+ * The reader owns the reading page; this service owns the audible sentence.
+ * Chapter preparation is delegated to the Rust side through {@link
+ * #nativeChapter}, while focus, MediaSession, notification, sleep timer,
+ * checkpoints and the two playback engines stay in Java so playback keeps
+ * running with the screen off and no Activity attached.
+ */
+public final class AudioService extends Service
+        implements AudioManager.OnAudioFocusChangeListener {
+    private static final String TAG = "folio-audio";
+    private static final String CHANNEL_ID = "folio-listen";
+    private static final int NOTIFICATION_ID = 7301;
+
+    private static final String ACTION_COMMAND = "ch.robitzs.rats.reader.audio.COMMAND";
+    private static final String ACTION_PLAY = "ch.robitzs.rats.reader.audio.PLAY";
+    private static final String ACTION_PAUSE = "ch.robitzs.rats.reader.audio.PAUSE";
+    private static final String ACTION_STOP = "ch.robitzs.rats.reader.audio.STOP";
+    private static final String EXTRA_COMMAND = "command";
+
+    private static final String SYSTEM_VOICE = "system";
+    private static final long CHECKPOINT_INTERVAL_MS = 30_000L;
+    private static final long WAKE_TIMEOUT_MS = 10 * 60_000L;
+    private static final long WAKE_RENEW_MS = 5 * 60_000L;
+    private static final long TICK_MS = 100L;
+    private static final long RETRY_DELAY_MS = 3_000L;
+    private static final int MAX_EMPTY_RETRIES = 20;
+
+    private enum Phase {
+        STOPPED,
+        LOADING,
+        PLAYING,
+        PAUSED,
+        ERROR
+    }
+
+    private static final class Anchor {
+        final int spine;
+        final int block;
+        final int offset;
+
+        Anchor(int spine, int block, int offset) {
+            this.spine = spine;
+            this.block = block;
+            this.offset = offset;
+        }
+    }
+
+    private static final class Chapter {
+        final String title;
+        final String lang;
+        final String revision;
+        final String error;
+        final int spine;
+        final int chapterCount;
+        final boolean complete;
+        final long afterMs;
+        final List<AudioCues.Line> lines;
+        final List<AudioCues.Word> words;
+        final List<AudioCues.Part> parts;
+
+        Chapter(String title, String lang, String revision, String error, int spine,
+                int chapterCount, boolean complete, long afterMs,
+                List<AudioCues.Line> lines, List<AudioCues.Word> words,
+                List<AudioCues.Part> parts) {
+            this.title = title;
+            this.lang = lang;
+            this.revision = revision;
+            this.error = error;
+            this.spine = spine;
+            this.chapterCount = chapterCount;
+            this.complete = complete;
+            this.afterMs = afterMs;
+            this.lines = lines;
+            this.words = words;
+            this.parts = parts;
+        }
+
+        AudioCues.Line lastLine() {
+            return lines.isEmpty() ? null : lines.get(lines.size() - 1);
+        }
+    }
+
+    private static final class SwitchCandidate {
+        final Chapter chapter;
+        final String voice;
+        final String server;
+        final int token;
+
+        SwitchCandidate(Chapter chapter, String voice, String server, int token) {
+            this.chapter = chapter;
+            this.voice = voice;
+            this.server = server;
+            this.token = token;
+        }
+    }
+
+    private static volatile AudioService instance;
+    private static final Object PENDING_LOCK = new Object();
+    private static boolean starting;
+    private static final ArrayDeque<String> queuedCommands = new ArrayDeque<>();
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ExecutorService worker;
+    private AudioManager audioManager;
+    private PowerManager.WakeLock wakeLock;
+    private Object focusRequest;
+    private MediaSession session;
+    private TextToSpeech tts;
+    private MediaPlayer player;
+
+    private String root = "";
+    private String file = "";
+    private String voice = SYSTEM_VOICE;
+    private String server = "";
+    private float speed = 1.0f;
+    private float appliedSpeed = Float.NaN;
+    private Phase phase = Phase.STOPPED;
+    private Chapter chapter;
+
+    private int sessionSerial;
+    private int loadSerial;
+    private int switchSerial;
+    private int utteranceSerial;
+    private int delaySerial;
+    private int tickerSerial;
+    private int sleepSerial;
+    private int playerSerial;
+    private int emptyRetries;
+
+    private int requestSpine;
+    private int requestBlock;
+    private int requestOffset;
+    private String checkpointRevision = "";
+
+    private AudioCues.Line activeLine;
+    private int activeCueStart;
+    private int activeCueEnd;
+    private int activeWordStart = -1;
+    private int activeWordEnd = -1;
+    private int activeOffset;
+    private boolean audible;
+    private long lastCheckpointAt;
+
+    private boolean foregrounded;
+    private boolean focusHeld;
+    private boolean ducked;
+    private boolean resumeAfterFocus;
+    private boolean pausedByFocus;
+    private boolean resumeWhenReady;
+    private long wakeTakenAt;
+
+    private boolean ttsReady;
+    private boolean ttsInitializing;
+    private int ttsInitSerial;
+    private List<SpeechText.Chunk> ttsChunks = Collections.emptyList();
+    private int ttsLineIndex = -1;
+    private int ttsChunkIndex = -1;
+    private String currentUtterance;
+    private boolean ttsSpeaking;
+    private boolean rangeReported;
+
+    private int playerPartIndex = -1;
+    private long partSeekMs;
+    private boolean playerPrepared;
+    private boolean partStarted;
+    private boolean awaitingSeek;
+    private boolean playRequested;
+    private int activeWordIndex = -1;
+
+    private SwitchCandidate pendingSwitch;
+    private boolean switchWanted;
+    private String switchTargetVoice = "";
+    private String switchTargetServer = "";
+    private Anchor switchAnchor;
+    private int switchRetry;
+    private String lastError = "";
+
+    private int lastEventBlock = Integer.MIN_VALUE;
+    private int lastEventStart = Integer.MIN_VALUE;
+    private int lastEventEnd = Integer.MIN_VALUE;
+    private int lastEventWordStart = Integer.MIN_VALUE;
+    private int lastEventWordEnd = Integer.MIN_VALUE;
+    private boolean haveEvent;
+    private AudioCues.Line notifiedLine;
+
+    static {
+        System.loadLibrary("folio_reader");
+    }
+
+    static Intent commandIntent(Context context, String json) {
+        return new Intent(context, AudioService.class)
+            .setAction(ACTION_COMMAND)
+            .putExtra(EXTRA_COMMAND, json);
+    }
+
+    static String commandName(String json) {
+        if (json == null || json.isEmpty()) {
+            return "";
+        }
+        try {
+            return new JSONObject(json).optString("cmd", "");
+        } catch (JSONException error) {
+            return "";
+        }
+    }
+
+    /**
+     * Dispatches to the live service, or queues behind a service start that is
+     * already in flight. It never starts a service; MainActivity owns that
+     * decision for the user's Play action.
+     */
+    static boolean dispatchIfRunning(String json) {
+        AudioService service = instance;
+        if (service != null) {
+            service.postCommand(json);
+            return true;
+        }
+        synchronized (PENDING_LOCK) {
+            if (!starting) {
+                return false;
+            }
+            if (queuedCommands.size() < 16) {
+                queuedCommands.add(json);
+            }
+            return true;
+        }
+    }
+
+    static void noteStarting() {
+        synchronized (PENDING_LOCK) {
+            starting = true;
+            queuedCommands.clear();
+        }
+    }
+
+    static void startFailed(String message) {
+        synchronized (PENDING_LOCK) {
+            starting = false;
+            queuedCommands.clear();
+        }
+        reportError(message == null ? "cannot start playback service" : message);
+    }
+
+    static void reportError(String message) {
+        try {
+            JSONObject event = new JSONObject();
+            event.put("state", "error");
+            event.put("error", message == null ? "audio error" : message);
+            nativeListeningEvent(event.toString());
+        } catch (JSONException error) {
+            Log.e(TAG, "cannot build audio error event", error);
+        } catch (RuntimeException error) {
+            Log.e(TAG, "cannot deliver audio error event", error);
+        } catch (LinkageError error) {
+            Log.e(TAG, "audio native library is not loaded", error);
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        instance = this;
+        synchronized (PENDING_LOCK) {
+            starting = false;
+        }
+        root = getFilesDir().getAbsolutePath();
+        worker = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "folio-audio-chapter");
+            thread.setDaemon(true);
+            return thread;
+        });
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+        if (power != null) {
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "folio:listen");
+            wakeLock.setReferenceCounted(false);
+        }
+        createChannel();
+        session = new MediaSession(this, "FolioListen");
+        session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
+            | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        session.setCallback(new SessionCallback(), main);
+        session.setActive(false);
+        updateMetadata();
+        updateSessionState();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        synchronized (PENDING_LOCK) {
+            starting = false;
+        }
+        // A service launched with startForegroundService must call
+        // startForeground before anything that could take time, including
+        // parsing the command or requesting audio focus.
+        if (!foregrounded) {
+            enterForeground("Preparing");
+        }
+        if (phase == Phase.ERROR) {
+            return START_NOT_STICKY;
+        }
+        String action = intent.getAction();
+        if (ACTION_PLAY.equals(action)) {
+            resumeInternal(true);
+            if (phase == Phase.STOPPED && chapter == null && file.isEmpty()) {
+                cleanupAndStop();
+            }
+        } else if (ACTION_PAUSE.equals(action)) {
+            pauseInternal(false, true);
+            if (phase == Phase.STOPPED) {
+                cleanupAndStop();
+            }
+        } else if (ACTION_STOP.equals(action)) {
+            stopInternal();
+        } else {
+            String json = intent.getStringExtra(EXTRA_COMMAND);
+            if (json != null && !json.isEmpty()) {
+                dispatchCommand(json);
+                drainQueued();
+            }
+        }
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // Swiping the reader away does not stop narration, but it is a good
+        // moment to persist the audible cue before Android may reclaim memory.
+        checkpoint(true);
+    }
+
+    @Override
+    public void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        phase = Phase.STOPPED;
+        loadSerial++;
+        switchSerial++;
+        utteranceSerial++;
+        sessionSerial++;
+        pendingSwitch = null;
+        stopAudio(true);
+        releaseWakeLock();
+        abandonFocus();
+        if (session != null) {
+            session.setActive(false);
+            session.release();
+            session = null;
+        }
+        if (worker != null) {
+            worker.shutdownNow();
+        }
+        synchronized (PENDING_LOCK) {
+            starting = false;
+            queuedCommands.clear();
+        }
+        instance = null;
+        super.onDestroy();
+    }
+
+    private void postCommand(String json) {
+        main.post(() -> dispatchCommand(json));
+    }
+
+    private void drainQueued() {
+        ArrayList<String> pending = new ArrayList<>();
+        synchronized (PENDING_LOCK) {
+            while (!queuedCommands.isEmpty()) {
+                pending.add(queuedCommands.removeFirst());
+            }
+        }
+        for (String command : pending) {
+            dispatchCommand(command);
+        }
+    }
+
+    private void dispatchCommand(String json) {
+        JSONObject command;
+        try {
+            command = new JSONObject(json);
+        } catch (JSONException error) {
+            emitError("invalid audio command");
+            return;
+        }
+        String name = command.optString("cmd", "");
+        if ("play".equals(name)) {
+            commandPlay(command);
+        } else if ("switch".equals(name)) {
+            commandSwitch(command);
+        } else if ("pause".equals(name)) {
+            pauseInternal(false, true);
+        } else if ("resume".equals(name)) {
+            resumeInternal(true);
+        } else if ("stop".equals(name)) {
+            stopInternal();
+        } else if ("sleep".equals(name)) {
+            setSleepTimer(command.optInt("minutes", 0));
+        } else if ("speed".equals(name)) {
+            setSpeed(command.optDouble("speed", speed), true);
+        } else {
+            emitError("unknown audio command: " + name);
+        }
+    }
+
+    private void commandPlay(JSONObject command) {
+        String nextFile = text(command, "file", file);
+        if (nextFile.isEmpty()) {
+            fail("playback needs an EPUB file");
+            return;
+        }
+        String nextVoice = normalizeVoice(text(command, "voice", voice));
+        String nextServer = text(command, "server", server);
+        int spine = Math.max(0, command.optInt("spine", requestSpine));
+        int block = Math.max(0, command.optInt("block", requestBlock));
+        int offset = Math.max(0, command.optInt("offset", requestOffset));
+        setSpeed(command.optDouble("speed", speed), false);
+        beginPlayback(nextFile, nextVoice, nextServer, spine, block, offset);
+    }
+
+    private void commandSwitch(JSONObject command) {
+        String nextFile = text(command, "file", file);
+        if (nextFile.isEmpty()) {
+            fail("playback needs an EPUB file");
+            return;
+        }
+        String nextVoice = normalizeVoice(text(command, "voice", voice));
+        String nextServer = text(command, "server", server);
+        boolean sameFile = !file.isEmpty() && nextFile.equals(file);
+        boolean live = sameFile && chapter != null
+            && (phase == Phase.PLAYING || phase == Phase.PAUSED);
+        if (!live) {
+            int spine = Math.max(0, command.optInt("spine", requestSpine));
+            int block = Math.max(0, command.optInt("block", requestBlock));
+            int offset = Math.max(0, command.optInt("offset", requestOffset));
+            setSpeed(command.optDouble("speed", speed), false);
+            beginPlayback(nextFile, nextVoice, nextServer, spine, block, offset);
+            return;
+        }
+        setSpeed(command.optDouble("speed", speed), true);
+        if (nextVoice.equals(voice) && nextServer.equals(server)) {
+            return;
+        }
+        startSwitch(nextVoice, nextServer, liveAnchor());
+    }
+
+    private void beginPlayback(String nextFile, String nextVoice, String nextServer,
+                               int spine, int block, int offset) {
+        if (!foregrounded) {
+            enterForeground("Preparing");
+            if (phase == Phase.ERROR) {
+                return;
+            }
+        }
+        checkpoint(true);
+        sessionSerial++;
+        loadSerial++;
+        switchSerial++;
+        utteranceSerial++;
+        delaySerial++;
+        stopTicker();
+        pendingSwitch = null;
+        switchWanted = false;
+        switchRetry = 0;
+        emptyRetries = 0;
+        stopAudio(!SYSTEM_VOICE.equals(nextVoice));
+        resetChapter();
+        file = nextFile;
+        voice = nextVoice;
+        server = nextServer;
+        requestSpine = spine;
+        requestBlock = block;
+        requestOffset = offset;
+        checkpointRevision = "";
+        lastError = "";
+        phase = Phase.LOADING;
+        playRequested = true;
+        ducked = false;
+        resumeWhenReady = false;
+        haveEvent = false;
+        notifiedLine = null;
+        if (session != null) {
+            session.setActive(true);
+        }
+        if (!requestFocus()) {
+            fail("audio focus is unavailable");
+            return;
+        }
+        acquireWakeLock();
+        if (SYSTEM_VOICE.equals(voice)) {
+            ensureTts();
+        }
+        updateMetadata();
+        emitState("loading", null);
+        updateSessionState();
+        updateNotification();
+        int serial = ++loadSerial;
+        loadChapter(serial, spine, block, offset);
+    }
+
+    private void startSwitch(String nextVoice, String nextServer, Anchor anchor) {
+        switchTargetVoice = nextVoice;
+        switchTargetServer = nextServer;
+        switchWanted = true;
+        switchRetry = 0;
+        if (SYSTEM_VOICE.equals(nextVoice)) {
+            ensureTts();
+        }
+        requestSwitch(anchor);
+    }
+
+    private void requestSwitch(Anchor anchor) {
+        switchAnchor = anchor;
+        final int token = ++switchSerial;
+        final String targetVoice = switchTargetVoice;
+        final String targetServer = switchTargetServer;
+        final String targetFile = file;
+        submit(() -> {
+            String raw = null;
+            String error = null;
+            try {
+                raw = nativeChapter(root, requestJson(
+                    targetFile, targetVoice, targetServer,
+                    anchor.spine, anchor.block, anchor.offset));
+            } catch (JSONException failure) {
+                error = "cannot build chapter request";
+            } catch (RuntimeException failure) {
+                error = message(failure);
+            } catch (LinkageError failure) {
+                error = "native chapter bridge is unavailable";
+            }
+            final String result = raw;
+            final String failure = error;
+            main.post(() -> onSwitchChapter(token, anchor, targetVoice, targetServer,
+                result, failure));
+        });
+    }
+
+    private void onSwitchChapter(int token, Anchor anchor, String targetVoice,
+                                 String targetServer, String raw, String failure) {
+        if (token != switchSerial || phase == Phase.STOPPED || phase == Phase.ERROR) {
+            return;
+        }
+        if (failure != null) {
+            emitSwitchFailure(failure);
+            pendingSwitch = null;
+            switchWanted = false;
+            return;
+        }
+        Chapter candidate;
+        try {
+            candidate = parseChapter(raw, anchor.spine);
+        } catch (JSONException error) {
+            emitSwitchFailure("cannot read the new voice");
+            pendingSwitch = null;
+            switchWanted = false;
+            return;
+        }
+        if (SYSTEM_VOICE.equals(targetVoice) && !ttsReady && !ttsInitializing) {
+            emitSwitchFailure("no downloaded English voice is installed");
+            pendingSwitch = null;
+            switchWanted = false;
+            return;
+        }
+        if (!candidate.error.isEmpty() && !hasCues(candidate, targetVoice)) {
+            emitSwitchFailure(candidate.error);
+            pendingSwitch = null;
+            switchWanted = false;
+            return;
+        }
+        if (!hasCues(candidate, targetVoice)) {
+            emitSwitchFailure("the new voice has no prepared audio");
+            pendingSwitch = null;
+            switchWanted = false;
+            return;
+        }
+        SwitchCandidate ready = new SwitchCandidate(candidate, targetVoice, targetServer, token);
+        pendingSwitch = ready;
+        if (phase == Phase.PAUSED || phase == Phase.LOADING) {
+            attemptCommitSwitch(ready, liveAnchor());
+        } else if (SYSTEM_VOICE.equals(targetVoice) && ttsReady
+                || !SYSTEM_VOICE.equals(targetVoice)) {
+            // Keep the old generation audible until the next sentence or word
+            // boundary; onDone and the pack ticker call commitSwitch.
+            if (phase == Phase.PLAYING && isSystem()) {
+                if (!ttsSpeaking && activeLine != null) {
+                    attemptCommitSwitch(ready,
+                        new Anchor(chapter.spine, activeLine.block, activeLine.end));
+                } else {
+                    maybeCommitTtsSwitch();
+                }
+            }
+        }
+    }
+
+    private boolean attemptCommitSwitch(SwitchCandidate candidate, Anchor at) {
+        if (candidate == null || candidate.token != switchSerial) {
+            pendingSwitch = null;
+            return false;
+        }
+        if (at == null) {
+            pendingSwitch = null;
+            return false;
+        }
+        if (!covers(candidate.chapter, at)) {
+            pendingSwitch = null;
+            if (switchRetry < 1 && chapter != null) {
+                switchRetry++;
+                switchTargetVoice = candidate.voice;
+                switchTargetServer = candidate.server;
+                requestSwitch(switchRetryAnchor());
+            }
+            return false;
+        }
+        if (SYSTEM_VOICE.equals(candidate.voice) && !ttsReady) {
+            pendingSwitch = candidate;
+            return false;
+        }
+        boolean wasPaused = phase == Phase.PAUSED;
+        checkpoint(true);
+        pendingSwitch = null;
+        switchWanted = false;
+        switchRetry = 0;
+        stopAudio(!SYSTEM_VOICE.equals(candidate.voice));
+        sessionSerial++;
+        loadSerial++;
+        switchSerial++;
+        utteranceSerial++;
+        voice = candidate.voice;
+        server = candidate.server;
+        chapter = candidate.chapter;
+        requestSpine = at.spine;
+        requestBlock = at.block;
+        requestOffset = at.offset;
+        checkpointRevision = chapter.revision;
+        activeLine = null;
+        activeWordIndex = -1;
+        activeWordStart = -1;
+        activeWordEnd = -1;
+        activeCueStart = 0;
+        activeCueEnd = 0;
+        audible = false;
+        ttsChunks = Collections.emptyList();
+        ttsLineIndex = -1;
+        ttsChunkIndex = -1;
+        updateMetadata();
+        if (wasPaused) {
+            phase = Phase.PAUSED;
+            setTarget(at.block, at.offset);
+            emitState("paused", null);
+            updateSessionState();
+            updateNotification();
+            return true;
+        }
+        phase = Phase.LOADING;
+        if (SYSTEM_VOICE.equals(voice)) {
+            ensureTts();
+            if (ttsReady) {
+                startSystemAt(at.block, at.offset);
+            } else {
+                resumeWhenReady = true;
+            }
+        } else {
+            startPackAt(at.block, at.offset);
+        }
+        updateSessionState();
+        updateNotification();
+        return true;
+    }
+
+    private boolean covers(Chapter candidate, Anchor anchor) {
+        if (candidate == null) {
+            return false;
+        }
+        return AudioCues.covers(candidate.lines, candidate.spine, anchor.spine,
+            anchor.block, anchor.offset);
+    }
+
+    private void maybeCommitTtsSwitch() {
+        if (pendingSwitch == null || !ttsReady) {
+            return;
+        }
+        if (phase == Phase.PAUSED || phase == Phase.LOADING) {
+            attemptCommitSwitch(pendingSwitch, liveAnchor());
+        }
+    }
+
+    private Anchor switchRetryAnchor() {
+        if (isSystem()) {
+            Anchor next = nextSpeechAnchor();
+            if (next != null) {
+                return next;
+            }
+        }
+        return liveAnchor();
+    }
+
+    private void loadChapter(int serial, int spine, int block, int offset) {
+        final String requestFile = file;
+        final String requestVoice = voice;
+        final String requestServer = server;
+        submit(() -> {
+            String raw = null;
+            String failure = null;
+            try {
+                raw = nativeChapter(root, requestJson(
+                    requestFile, requestVoice, requestServer, spine, block, offset));
+            } catch (JSONException error) {
+                failure = "cannot build chapter request";
+            } catch (RuntimeException error) {
+                failure = message(error);
+            } catch (LinkageError error) {
+                failure = "native chapter bridge is unavailable";
+            }
+            final String result = raw;
+            final String error = failure;
+            main.post(() -> onChapter(serial, spine, block, offset, result, error));
+        });
+    }
+
+    private void submit(Runnable task) {
+        if (worker == null) {
+            return;
+        }
+        try {
+            worker.execute(task);
+        } catch (RejectedExecutionException error) {
+            Log.w(TAG, "chapter worker is shutting down", error);
+        }
+    }
+
+    private void onChapter(int serial, int spine, int block, int offset,
+                           String raw, String failure) {
+        if (serial != loadSerial || phase == Phase.STOPPED || phase == Phase.ERROR) {
+            return;
+        }
+        if (failure != null) {
+            fail(failure);
+            return;
+        }
+        Chapter loaded;
+        try {
+            loaded = parseChapter(raw, spine);
+        } catch (JSONException error) {
+            fail("cannot read the prepared chapter");
+            return;
+        }
+        chapter = loaded;
+        requestSpine = loaded.spine;
+        requestBlock = block;
+        requestOffset = offset;
+        checkpointRevision = loaded.revision;
+        activeLine = null;
+        activeWordIndex = -1;
+        activeWordStart = -1;
+        activeWordEnd = -1;
+        activeCueStart = 0;
+        activeCueEnd = 0;
+        audible = false;
+        updateMetadata();
+        if (!loaded.error.isEmpty() && !hasCues(loaded)) {
+            fail(loaded.error);
+            return;
+        }
+        if (!hasCues(loaded)) {
+            handleEmpty(loaded, serial, block, offset);
+            return;
+        }
+        if (isSystem() && !hasSystemText(loaded)) {
+            handleEmpty(loaded, serial, block, offset);
+            return;
+        }
+        emptyRetries = 0;
+        if (switchWanted && (!switchTargetVoice.equals(voice)
+                || !switchTargetServer.equals(server))) {
+            requestSwitch(liveAnchor());
+        }
+        if (isSystem()) {
+            if (phase == Phase.PAUSED && !resumeWhenReady) {
+                setTarget(block, offset);
+                emitState("paused", null);
+                updateSessionState();
+                updateNotification();
+                return;
+            }
+            if (!ttsReady) {
+                ensureTts();
+                setTarget(block, offset);
+                return;
+            }
+            resumeWhenReady = false;
+            startSystemAt(block, offset);
+            return;
+        }
+        if (phase == Phase.PAUSED && !resumeWhenReady) {
+            setTarget(block, offset);
+            emitState("paused", null);
+            updateSessionState();
+            updateNotification();
+            return;
+        }
+        resumeWhenReady = false;
+        startPackAt(block, offset);
+    }
+
+    private void handleEmpty(Chapter loaded, int serial, int block, int offset) {
+        if (!loaded.error.isEmpty()) {
+            fail(loaded.error);
+            return;
+        }
+        if (phase == Phase.PAUSED && resumeWhenReady) {
+            resumeWhenReady = false;
+            phase = Phase.LOADING;
+        }
+        if (phase == Phase.PAUSED) {
+            setTarget(block, offset);
+            emitState("paused", null);
+            updateSessionState();
+            updateNotification();
+            return;
+        }
+        if (loaded.complete) {
+            int next = loaded.spine + 1;
+            if (next < loaded.chapterCount) {
+                long delay = loaded.afterMs;
+                postAfter(delay, () -> requestContinuation(next, 0, 0, loaded, serial));
+            } else {
+                finishBook(loaded);
+            }
+            return;
+        }
+        if (emptyRetries++ >= MAX_EMPTY_RETRIES) {
+            fail("the prepared audio is not available yet");
+            return;
+        }
+        phase = Phase.LOADING;
+        acquireWakeLock();
+        emitState("loading", null);
+        updateSessionState();
+        updateNotification();
+        postAfter(RETRY_DELAY_MS, () -> {
+            if (chapter != loaded || loadSerial != serial || phase != Phase.LOADING) {
+                return;
+            }
+            int next = ++loadSerial;
+            loadChapter(next, loaded.spine, block, offset);
+        });
+    }
+
+    private void startSystemAt(int block, int offset) {
+        Chapter loaded = chapter;
+        if (loaded == null) {
+            return;
+        }
+        int first = AudioCues.findLine(loaded.lines, block, offset);
+        if (first < 0) {
+            finishSegment(loaded);
+            return;
+        }
+        for (int lineIndex = first; lineIndex < loaded.lines.size(); lineIndex++) {
+            AudioCues.Line line = loaded.lines.get(lineIndex);
+            List<SpeechText.Chunk> chunks = speechLimit(line);
+            if (chunks.isEmpty()) {
+                continue;
+            }
+            ttsLineIndex = lineIndex;
+            ttsChunks = chunks;
+            ttsChunkIndex = 0;
+            speakCurrent();
+            return;
+        }
+        finishSegment(loaded);
+    }
+
+    private static List<SpeechText.Chunk> speechLimit(AudioCues.Line line) {
+        if (line.text == null || line.text.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        return SpeechText.limit(line.text, TextToSpeech.getMaxSpeechInputLength());
+    }
+
+    private void speakCurrent() {
+        Chapter loaded = chapter;
+        if (loaded == null || tts == null || !ttsReady) {
+            resumeWhenReady = true;
+            return;
+        }
+        if (ttsLineIndex < 0 || ttsLineIndex >= loaded.lines.size()) {
+            phase = Phase.PLAYING;
+            finishSegment(loaded);
+            return;
+        }
+        AudioCues.Line line = loaded.lines.get(ttsLineIndex);
+        if (ttsChunks == null || ttsChunks.isEmpty()
+                || ttsChunkIndex < 0 || ttsChunkIndex >= ttsChunks.size()) {
+            advanceTts();
+            return;
+        }
+        SpeechText.Chunk chunk = ttsChunks.get(ttsChunkIndex);
+        String spoken = line.text.substring(chunk.start, chunk.end);
+        activeLine = line;
+        activeCueStart = line.start;
+        activeCueEnd = line.end;
+        activeOffset = line.start;
+        activeWordStart = -1;
+        activeWordEnd = -1;
+        activeWordIndex = -1;
+        rangeReported = false;
+        ttsSpeaking = true;
+        phase = Phase.PLAYING;
+        playRequested = true;
+        final String utterance = "tts:" + sessionSerial + ":" + ttsLineIndex + ":"
+            + ttsChunkIndex + ":" + (++utteranceSerial);
+        currentUtterance = utterance;
+        int result;
+        try {
+            tts.setSpeechRate(speed);
+            result = tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, utterance);
+        } catch (RuntimeException error) {
+            currentUtterance = null;
+            ttsSpeaking = false;
+            fail("the text-to-speech engine failed: " + message(error));
+            return;
+        }
+        if (result != TextToSpeech.SUCCESS) {
+            currentUtterance = null;
+            ttsSpeaking = false;
+            fail("the text-to-speech engine did not accept the sentence");
+            return;
+        }
+        audible = true;
+        acquireWakeLock();
+        updateSessionState();
+        updateNotification();
+        emitProgress(true);
+    }
+
+    private void onTtsStart(String utterance) {
+        if (!utterance.equals(currentUtterance) || rangeReported) {
+            return;
+        }
+        rangeReported = true;
+        activeWordStart = activeCueStart;
+        activeWordEnd = activeCueStart;
+        activeOffset = activeCueStart;
+        emitProgress(false);
+        checkpoint(false);
+    }
+
+    private void onTtsRange(String utterance, int start, int end) {
+        if (!utterance.equals(currentUtterance)) {
+            return;
+        }
+        Chapter loaded = chapter;
+        if (loaded == null || ttsLineIndex < 0 || ttsLineIndex >= loaded.lines.size()) {
+            return;
+        }
+        AudioCues.Line line = loaded.lines.get(ttsLineIndex);
+        if (ttsChunks == null || ttsChunkIndex < 0 || ttsChunkIndex >= ttsChunks.size()) {
+            return;
+        }
+        SpeechText.Chunk chunk = ttsChunks.get(ttsChunkIndex);
+        String spoken = line.text.substring(chunk.start, chunk.end);
+        int rangeStart = Math.max(0, Math.min(start, spoken.length()));
+        int rangeEnd = Math.max(rangeStart, Math.min(end, spoken.length()));
+        int base = line.start + SpeechText.utf8Length(line.text, chunk.start);
+        int wordStart = base + SpeechText.utf8Length(spoken, rangeStart);
+        int wordEnd = base + SpeechText.utf8Length(spoken, rangeEnd);
+        if (wordEnd < wordStart) {
+            wordEnd = wordStart;
+        }
+        activeWordStart = wordStart;
+        activeWordEnd = wordEnd;
+        activeOffset = wordStart;
+        rangeReported = true;
+        emitProgress(false);
+        checkpoint(false);
+    }
+
+    private void onTtsDone(String utterance) {
+        if (!utterance.equals(currentUtterance)) {
+            return;
+        }
+        currentUtterance = null;
+        ttsSpeaking = false;
+        boolean endOfLine = ttsChunks == null || ttsChunkIndex + 1 >= ttsChunks.size();
+        if (endOfLine && pendingSwitch != null && ttsReady && phase == Phase.PLAYING) {
+            Anchor next = nextSpeechAnchor();
+            if (next == null) {
+                next = continuationAnchor(chapter);
+            }
+            if (next != null && attemptCommitSwitch(pendingSwitch, next)) {
+                return;
+            }
+        }
+        advanceTts();
+    }
+
+    private void advanceTts() {
+        Chapter loaded = chapter;
+        if (loaded == null) {
+            return;
+        }
+        if (ttsLineIndex < 0 || ttsLineIndex >= loaded.lines.size()) {
+            phase = Phase.PLAYING;
+            finishSegment(loaded);
+            return;
+        }
+        AudioCues.Line finished = loaded.lines.get(ttsLineIndex);
+        if (ttsChunks != null && ttsChunkIndex + 1 < ttsChunks.size()) {
+            ttsChunkIndex++;
+            speakCurrent();
+            return;
+        }
+        int nextLine = ttsLineIndex + 1;
+        while (nextLine < loaded.lines.size()
+                && speechLimit(loaded.lines.get(nextLine)).isEmpty()) {
+            nextLine++;
+        }
+        if (nextLine < loaded.lines.size()) {
+            ttsLineIndex = nextLine;
+            ttsChunks = speechLimit(loaded.lines.get(nextLine));
+            ttsChunkIndex = 0;
+            postAfter(finished.afterMs, this::speakCurrent);
+            return;
+        }
+        ttsLineIndex = loaded.lines.size();
+        ttsChunks = Collections.emptyList();
+        ttsChunkIndex = -1;
+        postAfter(finished.afterMs, () -> {
+            if (chapter == loaded) {
+                finishSegment(loaded);
+            }
+        });
+    }
+
+    private Anchor nextSpeechAnchor() {
+        Chapter loaded = chapter;
+        if (loaded == null) {
+            return null;
+        }
+        int nextLine = Math.max(0, ttsLineIndex + 1);
+        while (nextLine < loaded.lines.size()) {
+            AudioCues.Line line = loaded.lines.get(nextLine);
+            if (!speechLimit(line).isEmpty()) {
+                return new Anchor(loaded.spine, line.block, line.start);
+            }
+            nextLine++;
+        }
+        return continuationAnchor(loaded);
+    }
+
+    private Anchor continuationAnchor(Chapter loaded) {
+        if (loaded == null) {
+            return null;
+        }
+        if (loaded.complete) {
+            int next = loaded.spine + 1;
+            return next < loaded.chapterCount ? new Anchor(next, 0, 0) : null;
+        }
+        AudioCues.Line last = loaded.lastLine();
+        return last == null ? null : new Anchor(loaded.spine, last.block, last.end);
+    }
+
+    private void startPackAt(int block, int offset) {
+        Chapter loaded = chapter;
+        if (loaded == null || loaded.parts.isEmpty()) {
+            finishSegment(loaded);
+            return;
+        }
+        AudioCues.Word word = null;
+        int wordIndex = AudioCues.findWord(loaded.words, block, offset);
+        if (wordIndex >= 0) {
+            word = loaded.words.get(wordIndex);
+        }
+        int lineIndex = AudioCues.findLine(loaded.lines, block, offset);
+        AudioCues.Line line = word == null
+            ? (lineIndex >= 0 ? loaded.lines.get(lineIndex) : null)
+            : lineForWord(word);
+        if (word == null && line == null && !loaded.lines.isEmpty()) {
+            // The requested locator is past this prepared part. Do not fall
+            // back to the previous sentence; ask for the continuation instead.
+            finishSegment(loaded);
+            return;
+        }
+        long chapterMs = 0;
+        if (word != null) {
+            chapterMs = word.t0;
+            activeWordIndex = wordIndex;
+            activeWordStart = word.start;
+            activeWordEnd = word.end;
+        } else if (line != null && line.t0 >= 0) {
+            chapterMs = line.t0;
+            activeWordStart = -1;
+            activeWordEnd = -1;
+            activeWordIndex = -1;
+        }
+        if (line != null) {
+            activeLine = line;
+            activeCueStart = line.start;
+            activeCueEnd = line.end;
+            activeOffset = word != null ? word.start : line.start;
+        } else {
+            activeLine = null;
+            activeCueStart = block;
+            activeCueEnd = offset;
+            activeOffset = offset;
+        }
+        audible = false;
+        int partIndex = AudioCues.partAt(loaded.parts, chapterMs);
+        if (partIndex < 0) {
+            finishSegment(loaded);
+            return;
+        }
+        AudioCues.Part part = loaded.parts.get(partIndex);
+        long within = chapterMs - part.t0;
+        if (within < 0) {
+            within = 0;
+        }
+        phase = Phase.LOADING;
+        playRequested = true;
+        updateSessionState();
+        playPart(partIndex, within);
+    }
+
+    private AudioCues.Line lineFor(int block, int offset) {
+        Chapter loaded = chapter;
+        if (loaded == null) {
+            return null;
+        }
+        int index = AudioCues.findLine(loaded.lines, block, offset);
+        if (index >= 0) {
+            return loaded.lines.get(index);
+        }
+        AudioCues.Line candidate = null;
+        for (AudioCues.Line line : loaded.lines) {
+            if (line.block < block || line.block == block && line.start <= offset) {
+                candidate = line;
+            }
+        }
+        return candidate;
+    }
+
+    private AudioCues.Line lineForWord(AudioCues.Word word) {
+        Chapter loaded = chapter;
+        if (loaded == null) {
+            return null;
+        }
+        int index = AudioCues.findLine(loaded.lines, word.block, word.start);
+        if (index >= 0) {
+            return loaded.lines.get(index);
+        }
+        return lineFor(word.block, word.start);
+    }
+
+    private void playPart(int index, long offsetMs) {
+        Chapter loaded = chapter;
+        if (loaded == null || index < 0 || index >= loaded.parts.size()) {
+            finishSegment(loaded);
+            return;
+        }
+        releasePlayer();
+        AudioCues.Part part = loaded.parts.get(index);
+        playerPartIndex = index;
+        partSeekMs = Math.max(0, offsetMs);
+        appliedSpeed = Float.NaN;
+        final int serial = ++playerSerial;
+        MediaPlayer next = new MediaPlayer();
+        player = next;
+        try {
+            next.setAudioAttributes(audioAttributes());
+            next.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
+            next.setDataSource(resolvePartPath(part.path));
+            next.setOnPreparedListener(prepared -> main.post(
+                () -> onPartPrepared(serial, prepared)));
+            next.setOnSeekCompleteListener(prepared -> main.post(
+                () -> onPartSeekComplete(serial, prepared)));
+            next.setOnCompletionListener(completed -> main.post(
+                () -> onPartComplete(serial, completed)));
+            next.setOnErrorListener((failed, what, extra) -> {
+                main.post(() -> onPartError(serial, failed, what, extra));
+                return true;
+            });
+            next.prepareAsync();
+        } catch (Exception error) {
+            releasePlayer();
+            fail("cannot open " + part.path + ": " + message(error));
+        }
+    }
+
+    private void onPartPrepared(int serial, MediaPlayer prepared) {
+        if (serial != playerSerial || player != prepared) {
+            return;
+        }
+        playerPrepared = true;
+        if (ducked) {
+            prepared.setVolume(0.2f, 0.2f);
+        }
+        if (partSeekMs > 0) {
+            awaitingSeek = true;
+            seekPlayer(prepared, partSeekMs);
+        } else if (playRequested && phase != Phase.PAUSED) {
+            startPlayer();
+        }
+    }
+
+    private void onPartSeekComplete(int serial, MediaPlayer prepared) {
+        if (serial != playerSerial || player != prepared) {
+            return;
+        }
+        awaitingSeek = false;
+        if (playRequested && phase != Phase.PAUSED) {
+            startPlayer();
+        }
+    }
+
+    private void startPlayer() {
+        MediaPlayer current = player;
+        if (current == null || !playerPrepared || awaitingSeek) {
+            return;
+        }
+        try {
+            current.start();
+        } catch (IllegalStateException error) {
+            fail("cannot start the audio part: " + message(error));
+            return;
+        }
+        phase = Phase.PLAYING;
+        playRequested = true;
+        partStarted = true;
+        audible = true;
+        try {
+            if (ducked) {
+                current.setVolume(0.2f, 0.2f);
+            } else {
+                current.setVolume(1.0f, 1.0f);
+            }
+        } catch (IllegalStateException error) {
+            Log.w(TAG, "cannot set media volume", error);
+        }
+        applyPlaybackSpeed();
+        acquireWakeLock();
+        startTicker();
+        updateSessionState();
+        updateNotification();
+        if (activeLine != null) {
+            emitProgress(true);
+            checkpoint(false);
+        } else {
+            emitState("playing", null);
+        }
+    }
+
+    private void onPartComplete(int serial, MediaPlayer completed) {
+        if (serial != playerSerial || player != completed || chapter == null) {
+            return;
+        }
+        Chapter loaded = chapter;
+        int finished = playerPartIndex;
+        releasePlayer();
+        if (finished >= 0 && finished + 1 < loaded.parts.size()) {
+            playPart(finished + 1, 0);
+            return;
+        }
+        finishSegment(loaded);
+    }
+
+    private void onPartError(int serial, MediaPlayer failed, int what, int extra) {
+        if (serial != playerSerial || player != failed) {
+            return;
+        }
+        releasePlayer();
+        fail("cannot play the audio part (" + what + "/" + extra + ")");
+    }
+
+    private void seekPlayer(MediaPlayer current, long milliseconds) {
+        int position = (int) Math.min(Integer.MAX_VALUE, Math.max(0, milliseconds));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                current.seekTo(position, MediaPlayer.SEEK_CLOSEST);
+                return;
+            } catch (IllegalArgumentException | IllegalStateException ignored) {
+                // Fall back to the approximate seek on an engine that rejects
+                // the closest mode for this container.
+            }
+        }
+        try {
+            current.seekTo(position);
+        } catch (IllegalStateException error) {
+            fail("cannot seek within the audio part");
+        }
+    }
+
+    private void startTicker() {
+        stopTicker();
+        if (phase != Phase.PLAYING) {
+            return;
+        }
+        final int token = tickerSerial;
+        main.postDelayed(() -> {
+            if (token == tickerSerial) {
+                tick();
+            }
+        }, TICK_MS);
+    }
+
+    private void stopTicker() {
+        tickerSerial++;
+    }
+
+    private void tick() {
+        if (phase != Phase.PLAYING || player == null || !partStarted || chapter == null) {
+            return;
+        }
+        Chapter loaded = chapter;
+        if (playerPartIndex < 0 || playerPartIndex >= loaded.parts.size()) {
+            return;
+        }
+        long chapterMs;
+        try {
+            chapterMs = loaded.parts.get(playerPartIndex).t0 + player.getCurrentPosition();
+        } catch (IllegalStateException error) {
+            return;
+        }
+        if (!loaded.words.isEmpty()) {
+            int wordIndex = AudioCues.wordAt(loaded.words, chapterMs);
+            if (wordIndex >= 0 && wordIndex != activeWordIndex) {
+                AudioCues.Word word = loaded.words.get(wordIndex);
+                AudioCues.Line previousLine = activeLine;
+                AudioCues.Line line = lineForWord(word);
+                activeWordIndex = wordIndex;
+                activeWordStart = word.start;
+                activeWordEnd = word.end;
+                activeOffset = word.start;
+                if (line != null) {
+                    activeLine = line;
+                    activeCueStart = line.start;
+                    activeCueEnd = line.end;
+                } else {
+                    activeCueStart = word.start;
+                    activeCueEnd = word.end;
+                }
+                audible = true;
+                emitProgress(false);
+                checkpoint(false);
+                if (pendingSwitch != null
+                        && (previousLine == null || line == null || line != previousLine)) {
+                    attemptCommitSwitch(pendingSwitch, liveAnchor());
+                }
+            }
+        } else if (!loaded.lines.isEmpty()) {
+            int lineIndex = AudioCues.lineAtTime(loaded.lines, chapterMs);
+            if (lineIndex >= 0) {
+                AudioCues.Line line = loaded.lines.get(lineIndex);
+                if (line != activeLine) {
+                    activeLine = line;
+                    activeCueStart = line.start;
+                    activeCueEnd = line.end;
+                    activeOffset = line.start;
+                    activeWordStart = -1;
+                    activeWordEnd = -1;
+                    activeWordIndex = -1;
+                    audible = true;
+                    emitProgress(false);
+                    checkpoint(false);
+                    if (pendingSwitch != null) {
+                        attemptCommitSwitch(pendingSwitch, liveAnchor());
+                    }
+                }
+            }
+        }
+        renewWakeLock();
+        if (phase == Phase.PLAYING) {
+            startTicker();
+        }
+    }
+
+    private void finishSegment(Chapter loaded) {
+        if (loaded == null || (chapter != null && chapter != loaded)) {
+            return;
+        }
+        stopTicker();
+        checkpoint(true);
+        audible = false;
+        if (pendingSwitch != null) {
+            Anchor at = continuationAnchor(loaded);
+            if (at != null && attemptCommitSwitch(pendingSwitch, at)) {
+                return;
+            }
+        }
+        int[] next = AudioCues.continuation(
+            loaded.complete, loaded.spine, loaded.chapterCount, loaded.lines);
+        if (next == null) {
+            if (loaded.complete) {
+                finishBook(loaded);
+            } else {
+                retryEmpty(loaded);
+            }
+            return;
+        }
+        int serial = loadSerial;
+        postAfter(loaded.afterMs,
+            () -> requestContinuation(next[0], next[1], next[2], loaded, serial));
+    }
+
+    private void retryEmpty(Chapter loaded) {
+        if (!loaded.error.isEmpty()) {
+            fail(loaded.error);
+            return;
+        }
+        if (emptyRetries++ >= MAX_EMPTY_RETRIES) {
+            fail("the prepared audio is not available yet");
+            return;
+        }
+        phase = Phase.LOADING;
+        acquireWakeLock();
+        emitState("loading", null);
+        updateSessionState();
+        updateNotification();
+        int serial = loadSerial;
+        postAfter(RETRY_DELAY_MS, () -> {
+            if (chapter != loaded || loadSerial != serial || phase != Phase.LOADING) {
+                return;
+            }
+            int next = ++loadSerial;
+            loadChapter(next, requestSpine, requestBlock, requestOffset);
+        });
+    }
+
+    private void requestContinuation(int spine, int block, int offset,
+                                     Chapter expected, int expectedSerial) {
+        if (chapter != expected || expectedSerial != loadSerial
+                || phase == Phase.STOPPED || phase == Phase.ERROR) {
+            return;
+        }
+        checkpoint(true);
+        phase = Phase.LOADING;
+        stopTicker();
+        activeLine = null;
+        activeWordIndex = -1;
+        activeWordStart = -1;
+        activeWordEnd = -1;
+        activeCueStart = 0;
+        activeCueEnd = 0;
+        audible = false;
+        ttsChunks = Collections.emptyList();
+        ttsLineIndex = -1;
+        ttsChunkIndex = -1;
+        chapter = null;
+        requestSpine = spine;
+        requestBlock = block;
+        requestOffset = offset;
+        acquireWakeLock();
+        emitState("loading", null);
+        updateSessionState();
+        updateNotification();
+        int serial = ++loadSerial;
+        loadChapter(serial, spine, block, offset);
+    }
+
+    private void finishBook(Chapter loaded) {
+        checkpoint(true);
+        phase = Phase.STOPPED;
+        emitState("stopped", null);
+        cleanupAndStop();
+    }
+
+    private void pauseInternal(boolean fromFocus, boolean user) {
+        if (phase == Phase.STOPPED || phase == Phase.ERROR || phase == Phase.PAUSED) {
+            return;
+        }
+        boolean wasPlaying = phase == Phase.PLAYING;
+        if (isSystem()) {
+            if (tts != null && ttsSpeaking) {
+                try {
+                    tts.stop();
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "text-to-speech stop failed", error);
+                }
+            }
+            currentUtterance = null;
+            utteranceSerial++;
+            ttsSpeaking = false;
+            if (!ttsChunks.isEmpty()) {
+                ttsChunkIndex = 0;
+            }
+        } else if (player != null) {
+            try {
+                if (partStarted) {
+                    player.pause();
+                }
+            } catch (IllegalStateException error) {
+                Log.w(TAG, "media pause failed", error);
+            }
+        }
+        playRequested = false;
+        delaySerial++;
+        stopTicker();
+        phase = Phase.PAUSED;
+        pausedByFocus = fromFocus;
+        if (user) {
+            resumeAfterFocus = false;
+        } else if (fromFocus && wasPlaying) {
+            resumeAfterFocus = true;
+        }
+        checkpoint(true);
+        audible = false;
+        releaseWakeLock();
+        if (!fromFocus) {
+            abandonFocus();
+        }
+        updateSessionState();
+        updateNotification();
+        emitState("paused", null);
+    }
+
+    private void resumeInternal(boolean user) {
+        if (phase == Phase.ERROR || phase == Phase.PLAYING) {
+            return;
+        }
+        if (!foregrounded) {
+            enterForeground("Preparing");
+            if (phase == Phase.ERROR) {
+                return;
+            }
+        }
+        if (phase == Phase.LOADING && chapter != null) {
+            if (isSystem() && ttsSpeaking) {
+                return;
+            }
+            if (!isSystem() && player != null) {
+                playRequested = true;
+                return;
+            }
+        }
+        if (switchWanted && pendingSwitch == null && chapter != null
+                && (!switchTargetVoice.equals(voice)
+                    || !switchTargetServer.equals(server))) {
+            requestSwitch(liveAnchor());
+        }
+        if (phase == Phase.STOPPED && chapter == null) {
+            if (!file.isEmpty()) {
+                beginPlayback(file, voice, server, requestSpine, requestBlock, requestOffset);
+            }
+            return;
+        }
+        if (!requestFocus()) {
+            emitError("audio focus is unavailable");
+            return;
+        }
+        acquireWakeLock();
+        resumeWhenReady = false;
+        if (chapter == null) {
+            phase = Phase.LOADING;
+            resumeWhenReady = true;
+            emitState("loading", null);
+            updateSessionState();
+            updateNotification();
+            return;
+        }
+        if (isSystem()) {
+            if (!ttsReady) {
+                ensureTts();
+                phase = Phase.LOADING;
+                resumeWhenReady = true;
+                emitState("loading", null);
+                updateSessionState();
+                updateNotification();
+                return;
+            }
+            if (ttsLineIndex < 0) {
+                phase = Phase.PLAYING;
+                startSystemAt(requestBlock, requestOffset);
+                return;
+            }
+            if (ttsLineIndex >= chapter.lines.size()) {
+                phase = Phase.PLAYING;
+                finishSegment(chapter);
+                return;
+            }
+            phase = Phase.PLAYING;
+            playRequested = true;
+            speakCurrent();
+            return;
+        }
+        if (player != null && playerPrepared) {
+            playRequested = true;
+            phase = Phase.PLAYING;
+            if (awaitingSeek) {
+                updateSessionState();
+            } else {
+                startPlayer();
+            }
+        } else {
+            phase = Phase.LOADING;
+            resumeWhenReady = true;
+            startPackAt(requestBlock, requestOffset);
+        }
+    }
+
+    private void stopInternal() {
+        if (phase == Phase.STOPPED && chapter == null) {
+            cleanupAndStop();
+            return;
+        }
+        checkpoint(true);
+        phase = Phase.STOPPED;
+        emitState("stopped", null);
+        cleanupAndStop();
+    }
+
+    private void fail(String message) {
+        if (phase == Phase.ERROR) {
+            return;
+        }
+        lastError = message == null || message.isEmpty() ? "audio playback failed" : message;
+        checkpoint(true);
+        phase = Phase.ERROR;
+        emitState("error", lastError);
+        cleanupAndStop();
+    }
+
+    private void cleanupAndStop() {
+        sessionSerial++;
+        loadSerial++;
+        switchSerial++;
+        utteranceSerial++;
+        pendingSwitch = null;
+        switchWanted = false;
+        stopAudio(true);
+        releaseWakeLock();
+        abandonFocus();
+        updateSessionState();
+        if (foregrounded) {
+            try {
+                stopForeground(true);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "cannot remove listening notification", error);
+            }
+            foregrounded = false;
+        }
+        stopSelf();
+    }
+
+    private void stopAudio(boolean shutdownTts) {
+        delaySerial++;
+        stopTicker();
+        if (tts != null) {
+            try {
+                tts.stop();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "text-to-speech stop failed", error);
+            }
+        }
+        currentUtterance = null;
+        ttsSpeaking = false;
+        utteranceSerial++;
+        if (shutdownTts) {
+            ttsInitSerial++;
+            if (tts != null) {
+                try {
+                    tts.shutdown();
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "text-to-speech shutdown failed", error);
+                }
+            }
+            tts = null;
+            ttsReady = false;
+            ttsInitializing = false;
+        }
+        releasePlayer();
+    }
+
+    private void releasePlayer() {
+        MediaPlayer current = player;
+        player = null;
+        playerPartIndex = -1;
+        playerPrepared = false;
+        partStarted = false;
+        awaitingSeek = false;
+        appliedSpeed = Float.NaN;
+        playerSerial++;
+        if (current != null) {
+            try {
+                current.reset();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "media reset failed", error);
+            }
+            try {
+                current.release();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "media release failed", error);
+            }
+        }
+    }
+
+    private void resetChapter() {
+        chapter = null;
+        activeLine = null;
+        activeWordIndex = -1;
+        activeWordStart = -1;
+        activeWordEnd = -1;
+        activeCueStart = 0;
+        activeCueEnd = 0;
+        activeOffset = 0;
+        audible = false;
+        ttsChunks = Collections.emptyList();
+        ttsLineIndex = -1;
+        ttsChunkIndex = -1;
+        currentUtterance = null;
+        notifyLineChange();
+    }
+
+    private void setTarget(int block, int offset) {
+        AudioCues.Line line = lineFor(block, offset);
+        activeLine = line;
+        activeWordStart = -1;
+        activeWordEnd = -1;
+        activeWordIndex = -1;
+        if (line != null) {
+            activeCueStart = line.start;
+            activeCueEnd = line.end;
+            activeOffset = Math.max(line.start, Math.min(offset, line.end));
+        } else {
+            activeCueStart = offset;
+            activeCueEnd = offset;
+            activeOffset = offset;
+        }
+    }
+
+    private Anchor liveAnchor() {
+        if (chapter != null) {
+            if (activeLine != null) {
+                int offset = activeWordStart >= 0 ? activeWordStart : activeCueStart;
+                return new Anchor(chapter.spine, activeLine.block, offset);
+            }
+            return new Anchor(chapter.spine, requestBlock, requestOffset);
+        }
+        return new Anchor(requestSpine, requestBlock, requestOffset);
+    }
+
+    private boolean isSystem() {
+        return SYSTEM_VOICE.equals(voice);
+    }
+
+    private boolean hasCues(Chapter loaded) {
+        return hasCues(loaded, voice);
+    }
+
+    private boolean hasCues(Chapter loaded, String forVoice) {
+        if (SYSTEM_VOICE.equals(forVoice)) {
+            return hasSystemText(loaded);
+        }
+        return !loaded.parts.isEmpty();
+    }
+
+    private boolean hasSystemText(Chapter loaded) {
+        for (AudioCues.Line line : loaded.lines) {
+            if (line.text != null && !line.text.trim().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void checkpoint(boolean force) {
+        Chapter loaded = chapter;
+        if (loaded == null || file.isEmpty() || !audible || activeLine == null) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (!force && now - lastCheckpointAt < CHECKPOINT_INTERVAL_MS) {
+            return;
+        }
+        int offset = activeWordStart >= 0 ? activeWordStart : activeCueStart;
+        float progress = activeLine.progress;
+        if (Float.isNaN(progress) || Float.isInfinite(progress)) {
+            progress = 0.0f;
+        }
+        progress = Math.max(0.0f, Math.min(1.0f, progress));
+        try {
+            nativeCheckpoint(root, file, checkpointRevision, loaded.spine,
+                activeLine.block, Math.max(0, offset), progress, System.currentTimeMillis());
+            lastCheckpointAt = now;
+        } catch (RuntimeException error) {
+            Log.e(TAG, "cannot save listening position", error);
+        } catch (LinkageError error) {
+            Log.e(TAG, "native checkpoint bridge is unavailable", error);
+        }
+    }
+
+    private void emitState(String state, String error) {
+        JSONObject event = new JSONObject();
+        try {
+            event.put("state", state);
+            if (!file.isEmpty()) {
+                event.put("file", file);
+            }
+            if (!voice.isEmpty()) {
+                event.put("voice", voice);
+            }
+            event.put("spine", chapter != null ? chapter.spine : requestSpine);
+            if (activeLine != null) {
+                event.put("block", activeLine.block);
+                event.put("start", activeCueStart);
+                event.put("end", activeCueEnd);
+            } else {
+                event.put("block", requestBlock);
+                event.put("start", requestOffset);
+                event.put("end", requestOffset);
+            }
+            if (activeWordStart >= 0) {
+                event.put("word_start", activeWordStart);
+                event.put("word_end", activeWordEnd);
+            }
+            if (error != null && !error.isEmpty()) {
+                event.put("error", error);
+            }
+            nativeListeningEvent(event.toString());
+        } catch (JSONException errorInEvent) {
+            Log.e(TAG, "cannot build listening event", errorInEvent);
+        } catch (RuntimeException errorInEvent) {
+            Log.e(TAG, "cannot deliver listening event", errorInEvent);
+        } catch (LinkageError errorInEvent) {
+            Log.e(TAG, "native listening bridge is unavailable", errorInEvent);
+        }
+    }
+
+    private void emitProgress(boolean force) {
+        if (phase != Phase.PLAYING || activeLine == null) {
+            return;
+        }
+        boolean same = haveEvent
+            && lastEventBlock == activeLine.block
+            && lastEventStart == activeCueStart
+            && lastEventEnd == activeCueEnd
+            && lastEventWordStart == activeWordStart
+            && lastEventWordEnd == activeWordEnd;
+        if (!force && same) {
+            return;
+        }
+        haveEvent = true;
+        lastEventBlock = activeLine.block;
+        lastEventStart = activeCueStart;
+        lastEventEnd = activeCueEnd;
+        lastEventWordStart = activeWordStart;
+        lastEventWordEnd = activeWordEnd;
+        emitState("playing", null);
+        notifyLineChange();
+    }
+
+    private void emitError(String message) {
+        String detail = message == null || message.isEmpty() ? "audio playback failed" : message;
+        lastError = detail;
+        emitState("error", detail);
+    }
+
+    private void emitSwitchFailure(String message) {
+        String detail = message == null || message.isEmpty()
+            ? "the new voice is unavailable" : message;
+        lastError = detail;
+        if (phase == Phase.PLAYING) {
+            emitState("playing", detail);
+        } else if (phase == Phase.PAUSED) {
+            emitState("paused", detail);
+        } else if (phase == Phase.LOADING) {
+            emitState("loading", detail);
+        } else {
+            emitState("error", detail);
+        }
+    }
+
+    private void notifyLineChange() {
+        if (activeLine != notifiedLine) {
+            notifiedLine = activeLine;
+            updateNotification();
+        }
+    }
+
+    private void postAfter(long milliseconds, Runnable action) {
+        if (milliseconds <= 0) {
+            action.run();
+            return;
+        }
+        final int token = ++delaySerial;
+        main.postDelayed(() -> {
+            if (token == delaySerial && (phase == Phase.PLAYING || phase == Phase.LOADING)) {
+                action.run();
+            }
+        }, milliseconds);
+    }
+
+    private void setSleepTimer(int minutes) {
+        final int token = ++sleepSerial;
+        if (minutes <= 0) {
+            return;
+        }
+        long delay = Math.min(Integer.MAX_VALUE, (long) minutes) * 60_000L;
+        main.postDelayed(() -> {
+            if (token != sleepSerial) {
+                return;
+            }
+            sleepSerial = 0;
+            if (phase == Phase.PLAYING || phase == Phase.LOADING) {
+                pauseInternal(false, false);
+            }
+        }, delay);
+    }
+
+    private void setSpeed(double value, boolean applyNow) {
+        if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0) {
+            return;
+        }
+        speed = (float) Math.max(0.25, Math.min(4.0, value));
+        if (applyNow) {
+            if (isSystem()) {
+                if (tts != null && ttsReady) {
+                    try {
+                        tts.setSpeechRate(speed);
+                    } catch (RuntimeException error) {
+                        Log.w(TAG, "cannot change speech rate", error);
+                    }
+                }
+            } else {
+                appliedSpeed = Float.NaN;
+                if (phase == Phase.PLAYING) {
+                    applyPlaybackSpeed();
+                }
+            }
+        }
+    }
+
+    private void applyPlaybackSpeed() {
+        MediaPlayer current = player;
+        if (current == null || !playerPrepared) {
+            return;
+        }
+        if (!Float.isNaN(appliedSpeed) && Math.abs(appliedSpeed - speed) < 0.001f) {
+            return;
+        }
+        try {
+            PlaybackParams params = new PlaybackParams()
+                .setSpeed(speed)
+                .setPitch(1.0f);
+            current.setPlaybackParams(params);
+            appliedSpeed = speed;
+        } catch (RuntimeException error) {
+            Log.w(TAG, "cannot change media speed", error);
+        }
+    }
+
+    private boolean requestFocus() {
+        if (audioManager == null) {
+            focusHeld = true;
+            return true;
+        }
+        int result;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (focusRequest == null) {
+                android.media.AudioFocusRequest request =
+                    new android.media.AudioFocusRequest.Builder(
+                        AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(audioAttributes())
+                        .setOnAudioFocusChangeListener(this)
+                        .build();
+                focusRequest = request;
+            }
+            result = audioManager.requestAudioFocus(
+                (android.media.AudioFocusRequest) focusRequest);
+        } else {
+            result = audioManager.requestAudioFocus(
+                this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+        }
+        focusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        if (focusHeld) {
+            ducked = false;
+        }
+        return focusHeld;
+    }
+
+    private void abandonFocus() {
+        if (audioManager != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+                audioManager.abandonAudioFocusRequest(
+                    (android.media.AudioFocusRequest) focusRequest);
+            } else {
+                audioManager.abandonAudioFocus(this);
+            }
+        }
+        focusHeld = false;
+    }
+
+    @Override
+    public void onAudioFocusChange(int change) {
+        main.post(() -> handleFocusChange(change));
+    }
+
+    private void handleFocusChange(int change) {
+        if (phase == Phase.STOPPED || phase == Phase.ERROR) {
+            return;
+        }
+        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            focusHeld = false;
+            resumeAfterFocus = false;
+            directlyPauseForFocus();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            focusHeld = false;
+            resumeAfterFocus = phase == Phase.PLAYING || phase == Phase.LOADING;
+            directlyPauseForFocus();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            if (isSystem()) {
+                resumeAfterFocus = phase == Phase.PLAYING || phase == Phase.LOADING;
+                directlyPauseForFocus();
+            } else if (player != null) {
+                ducked = true;
+                try {
+                    player.setVolume(0.2f, 0.2f);
+                } catch (IllegalStateException error) {
+                    Log.w(TAG, "cannot duck audio", error);
+                }
+            }
+        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            focusHeld = true;
+            if (ducked) {
+                ducked = false;
+                if (player != null) {
+                    try {
+                        player.setVolume(1.0f, 1.0f);
+                    } catch (IllegalStateException error) {
+                        Log.w(TAG, "cannot unduck audio", error);
+                    }
+                }
+            }
+            if (resumeAfterFocus && phase == Phase.PAUSED) {
+                resumeAfterFocus = false;
+                pausedByFocus = false;
+                resumeInternal(false);
+            }
+        }
+    }
+
+    private void directlyPauseForFocus() {
+        if (phase == Phase.PLAYING || phase == Phase.LOADING) {
+            pauseInternal(true, false);
+        }
+    }
+
+    private void acquireWakeLock() {
+        if (wakeLock == null) {
+            return;
+        }
+        try {
+            if (!wakeLock.isHeld()) {
+                wakeLock.acquire(WAKE_TIMEOUT_MS);
+                wakeTakenAt = SystemClock.elapsedRealtime();
+            } else if (SystemClock.elapsedRealtime() - wakeTakenAt >= WAKE_RENEW_MS) {
+                wakeLock.release();
+                wakeLock.acquire(WAKE_TIMEOUT_MS);
+                wakeTakenAt = SystemClock.elapsedRealtime();
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "cannot hold the playback wake lock", error);
+        }
+    }
+
+    private void renewWakeLock() {
+        acquireWakeLock();
+    }
+
+    private void releaseWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            try {
+                wakeLock.release();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "cannot release the playback wake lock", error);
+            }
+        }
+    }
+
+    private static AudioAttributes audioAttributes() {
+        return new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build();
+    }
+
+    private void ensureTts() {
+        if (ttsReady || ttsInitializing) {
+            return;
+        }
+        ttsInitializing = true;
+        final int token = ++ttsInitSerial;
+        try {
+            tts = new TextToSpeech(getApplicationContext(),
+                status -> main.post(() -> handleTtsInit(token, status)));
+        } catch (RuntimeException error) {
+            ttsInitializing = false;
+            ttsUnavailable("text-to-speech is unavailable");
+        }
+    }
+
+    private void handleTtsInit(int token, int status) {
+        if (token != ttsInitSerial) {
+            return;
+        }
+        ttsInitializing = false;
+        if (ttsReady) {
+            return;
+        }
+        if (status != TextToSpeech.SUCCESS || tts == null) {
+            ttsUnavailable("text-to-speech did not start");
+            return;
+        }
+        Voice selected = selectVoice();
+        if (selected == null) {
+            ttsUnavailable("no downloaded English voice is installed");
+            return;
+        }
+        int result;
+        try {
+            result = tts.setVoice(selected);
+        } catch (RuntimeException error) {
+            ttsUnavailable("the downloaded English voice is not usable");
+            return;
+        }
+        if (result != TextToSpeech.SUCCESS) {
+            ttsUnavailable("the downloaded English voice is not usable");
+            return;
+        }
+        try {
+            tts.setSpeechRate(speed);
+            tts.setOnUtteranceProgressListener(new ProgressListener());
+        } catch (RuntimeException error) {
+            ttsUnavailable("the text-to-speech engine is not usable");
+            return;
+        }
+        ttsReady = true;
+        ttsInitializing = false;
+        if (pendingSwitch != null) {
+            maybeCommitTtsSwitch();
+            return;
+        }
+        if (resumeWhenReady && chapter != null) {
+            resumeWhenReady = false;
+            if (phase == Phase.PAUSED) {
+                phase = Phase.PLAYING;
+            }
+            startSystemAt(requestBlock, requestOffset);
+            return;
+        }
+        if (chapter != null && phase != Phase.PAUSED && isSystem()) {
+            startSystemAt(requestBlock, requestOffset);
+        }
+    }
+
+    private Voice selectVoice() {
+        if (tts == null) {
+            return null;
+        }
+        Set<Voice> voices;
+        try {
+            voices = tts.getVoices();
+        } catch (RuntimeException error) {
+            return null;
+        }
+        if (voices == null || voices.isEmpty()) {
+            return null;
+        }
+        Locale wanted = null;
+        if (chapter != null && chapter.lang != null && !chapter.lang.isEmpty()) {
+            try {
+                wanted = Locale.forLanguageTag(chapter.lang.replace('_', '-'));
+            } catch (RuntimeException ignored) {
+                wanted = null;
+            }
+        }
+        Voice best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (Voice candidate : voices) {
+            if (candidate == null) {
+                continue;
+            }
+            Locale locale = candidate.getLocale();
+            if (locale == null || !"en".equalsIgnoreCase(locale.getLanguage())) {
+                continue;
+            }
+            if (candidate.isNetworkConnectionRequired()) {
+                continue;
+            }
+            Set<String> features = candidate.getFeatures();
+            if (features != null
+                    && features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) {
+                continue;
+            }
+            int score = candidate.getQuality() * 4;
+            if (wanted != null) {
+                if (locale.getLanguage().equalsIgnoreCase(wanted.getLanguage())) {
+                    score += 40;
+                }
+                if (locale.getCountry().equalsIgnoreCase(wanted.getCountry())) {
+                    score += 20;
+                }
+            }
+            if ("US".equalsIgnoreCase(locale.getCountry())) {
+                score += 5;
+            }
+            if (score > bestScore
+                    || score == bestScore && best != null
+                    && candidate.getName().compareTo(best.getName()) < 0) {
+                best = candidate;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private void ttsUnavailable(String message) {
+        ttsReady = false;
+        ttsInitializing = false;
+        ttsInitSerial++;
+        if (tts != null) {
+            try {
+                tts.shutdown();
+            } catch (RuntimeException error) {
+                Log.w(TAG, "text-to-speech shutdown failed", error);
+            }
+            tts = null;
+        }
+        if (pendingSwitch != null) {
+            pendingSwitch = null;
+            switchWanted = false;
+            emitSwitchFailure(message);
+            return;
+        }
+        if (isSystem() && (phase == Phase.LOADING || phase == Phase.PLAYING
+                || phase == Phase.PAUSED)) {
+            fail(message);
+        }
+    }
+
+    private final class ProgressListener extends UtteranceProgressListener {
+        @Override
+        public void onStart(String utterance) {
+            main.post(() -> onTtsStart(utterance));
+        }
+
+        @Override
+        public void onDone(String utterance) {
+            main.post(() -> onTtsDone(utterance));
+        }
+
+        @Override
+        public void onError(String utterance) {
+            main.post(() -> {
+                if (utterance.equals(currentUtterance)) {
+                    fail("the text-to-speech engine failed");
+                }
+            });
+        }
+
+        @Override
+        public void onStop(String utterance, boolean interrupted) {
+            main.post(() -> {
+                if (utterance.equals(currentUtterance)) {
+                    currentUtterance = null;
+                    ttsSpeaking = false;
+                }
+            });
+        }
+
+        @Override
+        public void onRangeStart(String utterance, int start, int end, int frame) {
+            main.post(() -> onTtsRange(utterance, start, end));
+        }
+    }
+
+    private final class SessionCallback extends MediaSession.Callback {
+        @Override
+        public void onPlay() {
+            resumeInternal(true);
+        }
+
+        @Override
+        public void onPause() {
+            pauseInternal(false, true);
+        }
+
+        @Override
+        public void onStop() {
+            stopInternal();
+        }
+    }
+
+    private void enterForeground(String text) {
+        if (foregrounded) {
+            updateNotification();
+            return;
+        }
+        Notification notification = buildNotification(text);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            foregrounded = true;
+        } catch (RuntimeException error) {
+            Log.e(TAG, "cannot enter foreground", error);
+            fail("the playback service could not start");
+        }
+    }
+
+    private void updateNotification() {
+        if (!foregrounded) {
+            return;
+        }
+        try {
+            NotificationManager manager =
+                (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (manager != null) {
+                manager.notify(NOTIFICATION_ID, buildNotification(null));
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "cannot update listening notification", error);
+        }
+    }
+
+    private Notification buildNotification(String overrideText) {
+        String title = chapter != null && chapter.title != null && !chapter.title.isEmpty()
+            ? chapter.title : "Folio Reader";
+        String text = overrideText != null ? overrideText : notificationText();
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent content = PendingIntent.getActivity(this, 1, open, flags);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(this, CHANNEL_ID)
+            : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(content)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            builder.setPriority(Notification.PRIORITY_LOW);
+        }
+        if (phase == Phase.PLAYING || phase == Phase.LOADING) {
+            builder.addAction(new Notification.Action.Builder(
+                android.R.drawable.ic_media_pause, "Pause",
+                servicePending(ACTION_PAUSE, 2, false)).build());
+        } else {
+            builder.addAction(new Notification.Action.Builder(
+                android.R.drawable.ic_media_play, "Play",
+                servicePending(ACTION_PLAY, 3, true)).build());
+        }
+        builder.addAction(new Notification.Action.Builder(
+            android.R.drawable.ic_menu_close_clear_cancel, "Stop",
+            servicePending(ACTION_STOP, 4, false)).build());
+        if (session != null) {
+            builder.setStyle(new Notification.MediaStyle()
+                .setMediaSession(session.getSessionToken())
+                .setShowActionsInCompactView(0, 1));
+        }
+        return builder.build();
+    }
+
+    private PendingIntent servicePending(String action, int request, boolean foreground) {
+        Intent intent = new Intent(this, AudioService.class).setAction(action);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        if (foreground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return PendingIntent.getForegroundService(this, request, intent, flags);
+        }
+        return PendingIntent.getService(this, request, intent, flags);
+    }
+
+    private String notificationText() {
+        if (phase == Phase.ERROR) {
+            return lastError;
+        }
+        if (phase == Phase.LOADING) {
+            return "Preparing";
+        }
+        if (phase == Phase.PAUSED) {
+            return activeLine != null ? "Paused · " + snippet(activeLine.text) : "Paused";
+        }
+        if (phase == Phase.PLAYING && activeLine != null) {
+            return snippet(activeLine.text);
+        }
+        return "Stopped";
+    }
+
+    private static String snippet(String text) {
+        if (text == null) {
+            return "Playing";
+        }
+        String clean = text.replace('\n', ' ').replace('\r', ' ').trim();
+        if (clean.length() > 120) {
+            clean = clean.substring(0, 117) + "…";
+        }
+        return clean.isEmpty() ? "Playing" : clean;
+    }
+
+    private void createChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        NotificationManager manager =
+            (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        NotificationChannel channel = new NotificationChannel(
+            CHANNEL_ID, "Listening", NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("Playback controls while Folio is in the background");
+        channel.setSound(null, null);
+        channel.setShowBadge(false);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        manager.createNotificationChannel(channel);
+    }
+
+    private void updateSessionState() {
+        if (session == null) {
+            return;
+        }
+        int state;
+        switch (phase) {
+            case LOADING:
+                state = PlaybackState.STATE_BUFFERING;
+                break;
+            case PLAYING:
+                state = PlaybackState.STATE_PLAYING;
+                break;
+            case PAUSED:
+                state = PlaybackState.STATE_PAUSED;
+                break;
+            case ERROR:
+                state = PlaybackState.STATE_ERROR;
+                break;
+            case STOPPED:
+            default:
+                state = PlaybackState.STATE_STOPPED;
+                break;
+        }
+        long position = PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+        if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED) {
+            position = chapterPositionMs();
+        }
+        PlaybackState.Builder builder = new PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY
+                | PlaybackState.ACTION_PAUSE
+                | PlaybackState.ACTION_STOP
+                | PlaybackState.ACTION_PLAY_PAUSE)
+            .setState(state, position, speed);
+        session.setPlaybackState(builder.build());
+        session.setActive(phase != Phase.STOPPED && phase != Phase.ERROR);
+    }
+
+    private long chapterPositionMs() {
+        if (isSystem() || chapter == null || player == null
+                || playerPartIndex < 0 || playerPartIndex >= chapter.parts.size()) {
+            return PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+        }
+        try {
+            return chapter.parts.get(playerPartIndex).t0 + player.getCurrentPosition();
+        } catch (IllegalStateException error) {
+            return PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+        }
+    }
+
+    private void updateMetadata() {
+        if (session == null) {
+            return;
+        }
+        String title = chapter != null && chapter.title != null && !chapter.title.isEmpty()
+            ? chapter.title : "Folio Reader";
+        MediaMetadata.Builder builder = new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Folio")
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Folio Reader");
+        session.setMetadata(builder.build());
+    }
+
+    private String resolvePartPath(String path) {
+        if (path.startsWith("file://")) {
+            String decoded = Uri.parse(path).getPath();
+            if (decoded != null && !decoded.isEmpty()) {
+                path = decoded;
+            }
+        }
+        File part = new File(path);
+        if (!part.isAbsolute()) {
+            part = new File(root, path);
+        }
+        return part.getAbsolutePath();
+    }
+
+    private static String text(JSONObject object, String key, String fallback) {
+        if (!object.has(key) || object.isNull(key)) {
+            return fallback == null ? "" : fallback;
+        }
+        String value = object.optString(key, fallback == null ? "" : fallback);
+        return value == null ? "" : value;
+    }
+
+    private static String normalizeVoice(String value) {
+        return value == null || value.isEmpty() ? SYSTEM_VOICE : value;
+    }
+
+    private static String message(Throwable error) {
+        if (error == null) {
+            return "audio error";
+        }
+        String detail = error.getMessage();
+        return detail == null || detail.isEmpty() ? error.getClass().getSimpleName() : detail;
+    }
+
+    private static String requestJson(String file, String voice, String server,
+                                      int spine, int block, int offset) throws JSONException {
+        JSONObject request = new JSONObject();
+        request.put("file", file);
+        request.put("spine", spine);
+        request.put("block", block);
+        request.put("offset", offset);
+        request.put("voice", voice);
+        request.put("server", server);
+        return request.toString();
+    }
+
+    private Chapter parseChapter(String raw, int requestedSpine) throws JSONException {
+        if (raw == null || raw.trim().isEmpty()) {
+            throw new JSONException("empty chapter response");
+        }
+        JSONObject object = new JSONObject(raw);
+        String error = text(object, "error", "");
+        String title = text(object, "title", "");
+        String lang = text(object, "lang", "en");
+        String revision = text(object, "revision", "");
+        int spine = object.optInt("spine", requestedSpine);
+        int chapterCount = object.optInt("chapter_count", spine + 1);
+        boolean complete = object.optBoolean("complete", false);
+        long afterMs = optLong(object, "after_ms", 0);
+        List<AudioCues.Line> lines = new ArrayList<>();
+        JSONArray lineArray = object.optJSONArray("lines");
+        if (lineArray != null) {
+            for (int index = 0; index < lineArray.length(); index++) {
+                JSONObject item = lineArray.optJSONObject(index);
+                if (item == null) {
+                    continue;
+                }
+                int block = Math.max(0, item.optInt("block", 0));
+                int start = Math.max(0, item.optInt("start", 0));
+                int end = Math.max(start, item.optInt("end", start));
+                float progress = (float) item.optDouble("progress", 0.0);
+                String lineText = item.has("text") && !item.isNull("text")
+                    ? item.optString("text", "") : null;
+                long t0 = optLong(item, "t0", -1);
+                long t1 = optLong(item, "t1", -1);
+                long lineAfter = optLong(item, "after_ms", 0);
+                lines.add(new AudioCues.Line(block, start, end, progress, lineText,
+                    t0, t1, lineAfter));
+            }
+        }
+        List<AudioCues.Word> words = new ArrayList<>();
+        JSONArray wordArray = object.optJSONArray("words");
+        if (wordArray != null) {
+            for (int index = 0; index < wordArray.length(); index++) {
+                JSONArray item = wordArray.optJSONArray(index);
+                if (item == null || item.length() < 5) {
+                    continue;
+                }
+                int block = Math.max(0, item.optInt(0, 0));
+                int start = Math.max(0, item.optInt(1, 0));
+                int end = Math.max(start, item.optInt(2, start));
+                long t0 = item.optLong(3, 0);
+                long t1 = Math.max(t0, item.optLong(4, t0));
+                words.add(new AudioCues.Word(block, start, end, t0, t1));
+            }
+        }
+        List<AudioCues.Part> parts = new ArrayList<>();
+        JSONArray partArray = object.optJSONArray("parts");
+        if (partArray != null) {
+            for (int index = 0; index < partArray.length(); index++) {
+                JSONObject item = partArray.optJSONObject(index);
+                if (item == null) {
+                    continue;
+                }
+                String path = text(item, "path", "");
+                if (path.isEmpty()) {
+                    continue;
+                }
+                long t0 = optLong(item, "t0", 0);
+                long duration = Math.max(0, optLong(item, "duration_ms", 0));
+                parts.add(new AudioCues.Part(path, t0, duration));
+            }
+        }
+        return new Chapter(title, lang, revision, error, spine, chapterCount, complete,
+            afterMs, lines, words, parts);
+    }
+
+    private static long optLong(JSONObject object, String key, long fallback) {
+        if (!object.has(key) || object.isNull(key)) {
+            return fallback;
+        }
+        return object.optLong(key, fallback);
+    }
+
+    static native String nativeChapter(String root, String requestJson);
+
+    static native void nativeCheckpoint(String root, String file, String revision,
+                                        int spine, int block, int offset,
+                                        float progress, long updated);
+
+    static native void nativeListeningEvent(String json);
+}

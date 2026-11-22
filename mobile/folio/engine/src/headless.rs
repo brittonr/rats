@@ -52,7 +52,8 @@ pub fn request(root: &Path) -> Option<String> {
 }
 
 /// What the shell should send, `{pushes, took, errors}` as JSON, after reading
-/// what it fetched; positions taken from a server are already applied here.
+/// what it fetched; positions taken from a server are applied to the latest
+/// index under the library edit lock, so a newer local position is not lost.
 pub fn apply(root: &Path, listed_json: &str) -> String {
     let answer = apply_inner(root, listed_json);
     serde_json::to_string(&answer).unwrap_or_else(|error| error_json(&error.to_string()))
@@ -66,8 +67,20 @@ struct Answer {
     errors: Vec<String>,
 }
 
+/// A server position mapped to a locator in the local copy, ready to commit.
+struct Taken {
+    tree: String,
+    key: String,
+    local: String,
+    /// The local file's size when the CFI was mapped.
+    size: u64,
+    locator: Locator,
+    progress: f32,
+    updated: u64,
+}
+
 fn apply_inner(root: &Path, listed_json: &str) -> Answer {
-    let Ok(mut library) = Library::load(root) else {
+    let Ok(library) = Library::load(root) else {
         return Answer { errors: vec!["the library cannot be read".into()], ..Answer::default() };
     };
     let listed: Listed = match serde_json::from_str(listed_json) {
@@ -81,7 +94,7 @@ fn apply_inner(root: &Path, listed_json: &str) -> Answer {
     let books = library.books_dir();
 
     // Decide first, from an unchanging view of the library.
-    let mut takes: Vec<(usize, Saved)> = Vec::new();
+    let mut takes: Vec<(usize, String, String, Saved)> = Vec::new();
     let mut sends: Vec<(String, String, String, Locator, u64, PushTarget)> = Vec::new();
     let mut errors = Vec::new();
     for source in &library.sources {
@@ -122,7 +135,7 @@ fn apply_inner(root: &Path, listed_json: &str) -> Answer {
             let updated = library.entries[entry].position_updated;
             match bookshelf::decide(entry_locator.map(|_| updated), remote.as_ref(), file.pushed.as_ref(), false) {
                 Decision::Keep => {}
-                Decision::Apply(saved) => takes.push((entry, saved)),
+                Decision::Apply(saved) => takes.push((entry, source.tree.clone(), key.clone(), saved)),
                 Decision::Push => {
                     if let Some(locator) = entry_locator {
                         sends.push((
@@ -140,25 +153,51 @@ fn apply_inner(root: &Path, listed_json: &str) -> Answer {
     }
 
     // A server's position is taken only when this file agrees on where it is.
-    let mut took = 0;
-    for (entry, saved) in takes {
-        let local = library.entries[entry].file.clone();
-        let mapped = Book::open(&books.join(&local)).ok().and_then(|book| {
+    let mut mapped = Vec::new();
+    for (entry, tree, key, saved) in takes {
+        let entry = &library.entries[entry];
+        let local = entry.file.clone();
+        let size = entry.size;
+        let located = Book::open(&books.join(&local)).ok().and_then(|book| {
             let locator = cfi::locator_for(&book, saved.cfi.as_deref(), saved.href.as_deref())?;
             Some((locator, cfi::progress(&book, locator)))
         });
-        match mapped {
+        match located {
             Some((locator, progress)) => {
-                let entry = &mut library.entries[entry];
-                entry.locator = Some(locator);
-                entry.progress = progress;
-                entry.position_updated = saved.updated;
-                entry.opened = entry.opened.max(saved.updated / 1000);
-                took += 1;
+                mapped.push(Taken { tree, key, local, size, locator, progress, updated: saved.updated });
             }
             None => errors.push(format!("{local}: the server's position is not in this copy")),
         }
     }
+
+    // Nothing is parsed or fetched under the lock: the latest index is loaded,
+    // each candidate is checked against the source and entry it came from, and
+    // an older checkpoint loses to a newer one recorded meanwhile.
+    let took = match mapped.is_empty() {
+        true => 0,
+        false => match Library::edit(root, |library| {
+            let mut applied = 0;
+            for take in &mapped {
+                let current = library
+                    .source(&take.tree)
+                    .and_then(|source| source.files.get(&take.key))
+                    .is_some_and(|file| !file.removed && file.local == take.local)
+                    && library.entry(&take.local).is_some_and(|entry| entry.size == take.size);
+                if current
+                    && library.record_position_at(&take.local, take.locator, take.progress, take.updated)
+                {
+                    applied += 1;
+                }
+            }
+            Ok(applied)
+        }) {
+            Ok((_, applied)) => applied,
+            Err(error) => {
+                errors.push(format!("the library cannot be written ({error:#})"));
+                0
+            }
+        },
+    };
 
     let mut pushes = Vec::new();
     for (key, local, book_id, locator, updated, target) in sends {
@@ -175,9 +214,6 @@ fn apply_inner(root: &Path, listed_json: &str) -> Answer {
             Err(error) => errors.push(format!("{key}: {error:#}")),
         }
     }
-    if took > 0 || !errors.is_empty() {
-        let _ = library.save();
-    }
     Answer { pushes, took, errors }
 }
 
@@ -188,38 +224,52 @@ enum PushTarget {
 }
 
 /// Records which positions the shell stored, from the plan it carried out and
-/// the shell's report: a short summary for the log.
+/// the shell's report: a short summary for the log. Only the file records
+/// still present in the latest index change.
 pub fn done(root: &Path, plan_json: &str, report_json: &str) -> String {
     #[derive(serde::Deserialize)]
     struct Plan {
         #[serde(default)]
         pushes: Vec<Push>,
     }
-    let Ok(mut library) = Library::load(root) else { return "library unreadable".into() };
     let plan: Plan = serde_json::from_str(plan_json).unwrap_or(Plan { pushes: Vec::new() });
     let report: ApplyReport = serde_json::from_str(report_json).unwrap_or_default();
-    let mut stored = 0;
     let mut errors = Vec::new();
+    let mut stored: Vec<(String, Pushed)> = Vec::new();
     for push in &plan.pushes {
         let result = report.pushes.iter().find(|result| result.key == push.key);
         match result {
             Some(result) if result.ok => {
-                for source in &mut library.sources {
-                    if let Some(file) = source.files.get_mut(&push.key) {
-                        file.pushed = Some(Pushed { cfi: push.cfi.clone(), updated: push.updated });
-                    }
-                }
-                stored += 1;
+                stored.push((push.key.clone(), Pushed { cfi: push.cfi.clone(), updated: push.updated }));
             }
             failed => errors.push(failed.and_then(|result| result.error.clone()).unwrap_or_else(|| "no answer".into())),
         }
     }
-    if stored > 0 {
-        let _ = library.save();
+    let sent = stored.len();
+    if sent > 0 {
+        // The shell did the network work; only the records of what it stored
+        // change here, and only while the source and file are still present.
+        let written = Library::edit(root, |library| {
+            for (key, pushed) in &stored {
+                for source in &mut library.sources {
+                    let Some(file) = source.files.get_mut(key) else { continue };
+                    if file.removed {
+                        continue;
+                    }
+                    if file.pushed.as_ref().is_none_or(|previous| pushed.updated >= previous.updated) {
+                        file.pushed = Some(pushed.clone());
+                    }
+                }
+            }
+            Ok(())
+        });
+        if written.is_err() {
+            return "library unreadable".into();
+        }
     }
     match errors.first() {
-        None => format!("sent {stored}"),
-        Some(first) => format!("sent {stored}, {first}"),
+        None => format!("sent {sent}"),
+        Some(first) => format!("sent {sent}, {first}"),
     }
 }
 
@@ -295,6 +345,45 @@ mod tests {
         library.sources.push(SyncFolder::calibre("http://books:6767".into(), "books".into()));
         library.save().unwrap();
         assert!(request(&root).is_none());
+    }
+
+    #[test]
+    fn done_keeps_a_newer_pushed_record_and_unrelated_settings() {
+        let root = temp_dir("done-stale");
+        let mut library = Library::empty(root.clone());
+        library.settings.font_size = 22.0;
+        let mut source = SyncFolder::bookshelf("http://shelf:39300".into(), "shelf".into());
+        source.files.insert(
+            "x/read.epub".into(),
+            crate::sync::SyncedFile {
+                local: "read.epub".into(),
+                pushed: Some(Pushed { cfi: "epubcfi(new)".into(), updated: 5_000 }),
+                ..Default::default()
+            },
+        );
+        library.sources.push(source);
+        library.save().unwrap();
+
+        let plan = serde_json::json!({
+            "pushes": [{
+                "key": "x/read.epub",
+                "url": "http://shelf/api/progress",
+                "body": "{}",
+                "cfi": "epubcfi(old)",
+                "updated": 1_000
+            }]
+        })
+        .to_string();
+        let report = serde_json::json!({ "pushes": [{ "key": "x/read.epub", "ok": true }] }).to_string();
+        assert_eq!(done(&root, &plan, &report), "sent 1");
+
+        let loaded = Library::load(&root).unwrap();
+        assert_eq!(loaded.settings.font_size, 22.0);
+        assert_eq!(
+            loaded.sources[0].files["x/read.epub"].pushed,
+            Some(Pushed { cfi: "epubcfi(new)".into(), updated: 5_000 }),
+            "a delayed report does not replace a newer exchange"
+        );
     }
 
     #[test]

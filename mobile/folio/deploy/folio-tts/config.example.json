@@ -1,0 +1,88 @@
+{
+  "library": {
+    "roots": ["/srv/books"],
+    "allowlist": null
+  },
+  "output": "/srv/folio-audio",
+  "exporter": {
+    "command": ["folio-audio"],
+    "timeout_s": 120
+  },
+  "encoder": {
+    "ffmpeg": "ffmpeg",
+    "bitrate": "32k",
+    "sample_rate": 24000,
+    "channels": 1,
+    "target_part_ms": 300000
+  },
+  "server": {
+    "bind": "127.0.0.1",
+    "port": 8765,
+    "tailnet_bind": ""
+  },
+  "queue": {
+    "max_pending_per_voice": 6,
+    "workers": 1,
+    "retry_cooldown_ms": 30000
+  },
+  "narration": {
+    "min_sentence_coverage": 0.5,
+    "anchor_ngram_min": 4,
+    "anchor_ngram_max": 8,
+    "window_tokens": 20000,
+    "max_anchors": 4096,
+    "rare_token_max": 3,
+    "lead_ms": 0,
+    "min_confidence": 0.0
+  },
+  "voices": {
+    "heart": {
+      "label": "Heart · US English",
+      "backend": "kokoro",
+      "model": "Kokoro-82M",
+      "voice": "af_heart",
+      "lang": "en-US",
+      "speed": 1.0,
+      "licence": "Apache-2.0",
+      "attribution": "Kokoro-82M by hexgrad",
+      "kind": "tts",
+      "backend_config": {"kokoro_lang": "a"}
+    },
+    "bella": {
+      "label": "Bella · US English",
+      "backend": "kokoro",
+      "model": "Kokoro-82M",
+      "voice": "af_bella",
+      "lang": "en-US",
+      "speed": 1.0,
+      "licence": "Apache-2.0",
+      "attribution": "Kokoro-82M by hexgrad",
+      "kind": "tts",
+      "backend_config": {"kokoro_lang": "a"}
+    },
+    "michael": {
+      "label": "Michael · US English",
+      "backend": "kokoro",
+      "model": "Kokoro-82M",
+      "voice": "am_michael",
+      "lang": "en-US",
+      "speed": 1.0,
+      "licence": "Apache-2.0",
+      "attribution": "Kokoro-82M by hexgrad",
+      "kind": "tts",
+      "backend_config": {"kokoro_lang": "a"}
+    },
+    "emma": {
+      "label": "Emma · British English",
+      "backend": "kokoro",
+      "model": "Kokoro-82M",
+      "voice": "bf_emma",
+      "lang": "en-GB",
+      "speed": 1.0,
+      "licence": "Apache-2.0",
+      "attribution": "Kokoro-82M by hexgrad",
+      "kind": "tts",
+      "backend_config": {"kokoro_lang": "b"}
+    }
+  }
+}

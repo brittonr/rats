@@ -1,0 +1,141 @@
+package ch.robitzs.rats.reader;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Android-free regression checks for the audio anchor and text mapping.
+ *
+ * Run after javac has compiled app/android/*.java and this file together:
+ *   java -cp <classes> ch.robitzs.rats.reader.AudioCuesTest
+ */
+public final class AudioCuesTest {
+    private AudioCuesTest() {
+    }
+
+    public static void main(String[] args) {
+        utf8Offsets();
+        canonicalSentences();
+        longChunks();
+        lineAndWordLookups();
+        partLookup();
+        continuationRule();
+        switchCoverage();
+        System.out.println("AudioCuesTest: ok");
+    }
+
+    private static void utf8Offsets() {
+        String text = "a\u00e9\uD83D\uDE00z";
+        check(SpeechText.utf8Length(text, 0) == 0, "empty prefix");
+        check(SpeechText.utf8Length(text, 1) == 1, "ascii prefix");
+        check(SpeechText.utf8Length(text, 2) == 3, "two-byte prefix");
+        check(SpeechText.utf8Length(text, 4) == 7, "surrogate pair prefix");
+        check(SpeechText.utf8Length(text, 5) == 8, "full prefix");
+    }
+
+    private static void canonicalSentences() {
+        String text = "Dr. Smith left. Then...";
+        List<SpeechText.Chunk> chunks = SpeechText.limit(text, 4000);
+        check(chunks.size() == 1, "canonical sentence is not re-split");
+        check(chunks.get(0).text.equals(text), "sentence text is unchanged");
+        check(chunks.get(0).start == 0 && chunks.get(0).end == text.length(),
+            "sentence offsets are unchanged");
+    }
+
+    private static void longChunks() {
+        StringBuilder builder = new StringBuilder();
+        for (int index = 0; index < 900; index++) {
+            builder.append("word ");
+        }
+        builder.append("end");
+        List<SpeechText.Chunk> chunks = SpeechText.limit(builder.toString(), 100);
+        check(chunks.size() > 1, "long line is split");
+        StringBuilder joined = new StringBuilder();
+        for (SpeechText.Chunk chunk : chunks) {
+            check(chunk.end - chunk.start <= 100, "chunk bounded");
+            check(!chunk.text.isEmpty(), "chunk not empty");
+            check(builder.substring(chunk.start, chunk.end).equals(chunk.text),
+                "chunk indices match text");
+            joined.append(chunk.text);
+        }
+        check(joined.toString().replace(" ", "")
+            .equals(builder.toString().replace(" ", "")), "forced split keeps text");
+    }
+
+    private static void lineAndWordLookups() {
+        List<AudioCues.Line> lines = new ArrayList<>();
+        lines.add(line(0, 0, 10));
+        lines.add(line(0, 10, 20));
+        lines.add(line(1, 0, 5));
+        check(AudioCues.findLine(lines, 0, 0) == 0, "line start");
+        check(AudioCues.findLine(lines, 0, 5) == 0, "line contains");
+        check(AudioCues.findLine(lines, 0, 10) == 1, "line end moves to next");
+        check(AudioCues.findLine(lines, 0, 20) == 2, "past block moves on");
+        check(AudioCues.findLine(lines, 1, 0) == 2, "second block");
+        check(AudioCues.findLine(lines, 2, 0) == -1, "beyond prepared prefix");
+
+        List<AudioCues.Word> words = new ArrayList<>();
+        words.add(new AudioCues.Word(0, 0, 3, 0, 100));
+        words.add(new AudioCues.Word(0, 4, 7, 150, 200));
+        words.add(new AudioCues.Word(1, 0, 2, 250, 300));
+        check(AudioCues.findWord(words, 0, 2) == 0, "word contains");
+        check(AudioCues.findWord(words, 0, 3) == 1, "word end moves on");
+        check(AudioCues.findWord(words, 0, 7) == 2, "past block moves on");
+        check(AudioCues.findWord(words, 2, 0) == -1, "no later word");
+        check(AudioCues.wordAt(words, 120) == 0, "gap holds previous word");
+        check(AudioCues.wordAt(words, 150) == 1, "word start");
+        check(AudioCues.wordAt(words, 240) == 1, "before next word");
+        check(AudioCues.wordAt(words, 250) == 2, "last word");
+        check(AudioCues.wordAt(words, 999) == 2, "after last word");
+    }
+
+    private static void partLookup() {
+        List<AudioCues.Part> parts = new ArrayList<>();
+        parts.add(new AudioCues.Part("part-1.opus", 5000, 4000));
+        parts.add(new AudioCues.Part("part-2.opus", 9000, 4000));
+        check(AudioCues.partAt(parts, 0) == 0, "chapter start uses first part");
+        check(AudioCues.partAt(parts, 5000) == 0, "nonzero part start");
+        check(AudioCues.partAt(parts, 8999) == 0, "end of first part");
+        check(AudioCues.partAt(parts, 9000) == 1, "second part start");
+        check(AudioCues.partAt(parts, 99999) == 1, "after last part");
+    }
+
+    private static void continuationRule() {
+        List<AudioCues.Line> lines = new ArrayList<>();
+        lines.add(line(0, 0, 10));
+        lines.add(line(2, 5, 40));
+        int[] cue = AudioCues.continuation(false, 1, 5, lines);
+        check(cue != null && cue[0] == 1 && cue[1] == 2 && cue[2] == 40,
+            "unfinished part resumes at last line end");
+        int[] next = AudioCues.continuation(true, 1, 3, lines);
+        check(next != null && next[0] == 2 && next[1] == 0 && next[2] == 0,
+            "complete chapter moves to next spine");
+        check(AudioCues.continuation(true, 2, 3, lines) == null,
+            "last chapter finishes the book");
+        check(AudioCues.continuation(false, 1, 3, Collections.<AudioCues.Line>emptyList()) == null,
+            "empty unfinished part must retry the same request");
+    }
+
+    private static void switchCoverage() {
+        List<AudioCues.Line> candidate = new ArrayList<>();
+        candidate.add(line(0, 0, 10));
+        candidate.add(line(2, 5, 40));
+        check(AudioCues.covers(candidate, 1, 1, 2, 20), "live cue inside candidate");
+        check(AudioCues.covers(candidate, 1, 1, 2, 40), "exact continuation end");
+        check(!AudioCues.covers(candidate, 1, 1, 2, 41), "candidate is behind");
+        check(!AudioCues.covers(candidate, 1, 2, 2, 20), "wrong spine");
+        check(!AudioCues.covers(Collections.<AudioCues.Line>emptyList(), 1, 1, 0, 0),
+            "empty candidate");
+    }
+
+    private static AudioCues.Line line(int block, int start, int end) {
+        return new AudioCues.Line(block, start, end, 0.0f, null, -1, -1, 0);
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+}

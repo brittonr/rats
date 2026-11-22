@@ -7,7 +7,10 @@
 //! <root>/library.json     entries, positions, settings and the sync sources
 //! ```
 
+use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result};
@@ -90,6 +93,30 @@ impl Entry {
         match self.authors_override.is_empty() {
             true => &self.authors,
             false => &self.authors_override,
+        }
+    }
+
+    /// Carries over what the reader owns when the same file is described
+    /// again: title and author edits, bookmarks, when it was added and last
+    /// opened. The position and cover travel only when the file's size is
+    /// unchanged, since different bytes need not support the same locator.
+    /// New per-book reader preferences belong in this list too.
+    pub fn preserve_reader_fields(&mut self, previous: &Self) {
+        self.title_override.clone_from(&previous.title_override);
+        self.authors_override.clone_from(&previous.authors_override);
+        self.bookmarks.clone_from(&previous.bookmarks);
+        if previous.added != 0 {
+            self.added = previous.added;
+        }
+        self.opened = self.opened.max(previous.opened);
+        if self.isbn.is_empty() {
+            self.isbn.clone_from(&previous.isbn);
+        }
+        if self.size == previous.size {
+            self.locator = previous.locator;
+            self.progress = previous.progress;
+            self.position_updated = previous.position_updated;
+            self.cover.clone_from(&previous.cover);
         }
     }
 }
@@ -302,6 +329,13 @@ pub struct Settings {
     pub status_line: bool,
     /// Book-server addresses used before, most recent first, for the dialog.
     pub recent_servers: Vec<String>,
+    /// A user-selected companion server. Empty means no remote pack requests.
+    pub audio_server: String,
+    /// Suggested default; a book opts in to it explicitly.
+    pub audio_voice: String,
+    /// Per-book voice IDs, keyed by the library file name, not a server title.
+    pub audio_choices: BTreeMap<String, String>,
+    pub audio_speeds: BTreeMap<String, f32>,
 }
 
 impl Default for Settings {
@@ -328,6 +362,10 @@ impl Default for Settings {
             text_contrast: TextContrast::Normal,
             status_line: false,
             recent_servers: Vec::new(),
+            audio_server: String::new(),
+            audio_voice: "system".into(),
+            audio_choices: BTreeMap::new(),
+            audio_speeds: BTreeMap::new(),
         }
     }
 }
@@ -353,6 +391,9 @@ impl Settings {
         self.font_size = clamp(self.font_size, Self::FONT_SIZES, defaults.font_size);
         self.line_spacing = clamp(self.line_spacing, Self::LINE_SPACINGS, defaults.line_spacing);
         self.margin = clamp(self.margin, Self::MARGINS, defaults.margin);
+        for speed in self.audio_speeds.values_mut() {
+            *speed = clamp(*speed, (0.65, 2.0), 1.0);
+        }
         self
     }
 
@@ -384,6 +425,32 @@ pub struct Library {
     pub settings: Settings,
     /// Every place books and positions sync with: folders and book servers.
     pub sources: Vec<SyncFolder>,
+}
+
+/// Serialises read-modify-write edits to library indexes in this process.
+static EDIT_LOCK: Mutex<()> = Mutex::new(());
+
+thread_local! {
+    /// Whether this thread is inside [`Library::edit`], so a nested edit is
+    /// refused instead of deadlocking on the process lock.
+    static EDITING: Cell<bool> = const { Cell::new(false) };
+}
+
+struct EditSession;
+
+impl EditSession {
+    fn begin() -> Result<Self> {
+        EDITING.with(|editing| match editing.replace(true) {
+            true => Err(anyhow::anyhow!("a library edit is already in progress on this thread")),
+            false => Ok(Self),
+        })
+    }
+}
+
+impl Drop for EditSession {
+    fn drop(&mut self) {
+        EDITING.with(|editing| editing.set(false));
+    }
 }
 
 impl Library {
@@ -432,6 +499,21 @@ impl Library {
         Self { root, entries: Vec::new(), settings: Settings::default(), sources: Vec::new() }
     }
 
+    /// Runs `change` against the latest on-disk index under the process-wide
+    /// edit lock, then commits it atomically with [`Library::save`].
+    ///
+    /// Fetch, parse EPUBs and compute positions before calling: `change` runs
+    /// while the lock is held and must only update fields. A nested
+    /// [`Library::edit`] on the same thread is refused rather than deadlocked.
+    pub fn edit<R>(root: &Path, change: impl FnOnce(&mut Self) -> Result<R>) -> Result<(Self, R)> {
+        let _session = EditSession::begin()?;
+        let _lock = EDIT_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut library = Self::load(root)?;
+        let result = change(&mut library)?;
+        library.save()?;
+        Ok((library, result))
+    }
+
     pub fn books_dir(&self) -> PathBuf {
         self.root.join("books")
     }
@@ -444,7 +526,11 @@ impl Library {
         self.books_dir().join(file)
     }
 
-    /// Writes the index atomically (temporary file + rename).
+    /// Writes the whole index atomically (temporary file + rename).
+    ///
+    /// Fixtures and code that owns the whole index may use this; production
+    /// read-modify-write paths go through [`Library::edit`], which loads the
+    /// latest index under the process lock before committing.
     pub fn save(&self) -> Result<()> {
         let stored = Stored {
             entries: self.entries.clone(),
@@ -538,6 +624,17 @@ impl Library {
         self.entries.push(entry);
     }
 
+    /// Inserts a freshly described entry, keeping the reader's edits,
+    /// bookmarks and, for an unchanged file, its position and cover. Use this
+    /// instead of [`Library::insert`] for a file that may already be known.
+    pub fn insert_described(&mut self, mut entry: Entry) {
+        if let Some(index) = self.entries.iter().position(|existing| existing.file == entry.file) {
+            let previous = self.entries.remove(index);
+            entry.preserve_reader_fields(&previous);
+        }
+        self.entries.push(entry);
+    }
+
     pub fn entry(&self, file: &str) -> Option<&Entry> {
         self.entries.iter().find(|entry| entry.file == file)
     }
@@ -554,6 +651,28 @@ impl Library {
             entry.opened = now();
             entry.position_updated = now_ms();
         }
+    }
+
+    /// Records a position stamped `updated` (Unix milliseconds), ignoring one
+    /// older than the entry already holds: a delayed sync or checkpoint cannot
+    /// move a book backwards over a newer read here or elsewhere. Returns
+    /// whether it was recorded.
+    pub fn record_position_at(
+        &mut self,
+        file: &str,
+        locator: Locator,
+        progress: f32,
+        updated: u64,
+    ) -> bool {
+        let Some(entry) = self.entry_mut(file) else { return false };
+        if updated < entry.position_updated {
+            return false;
+        }
+        entry.locator = Some(locator);
+        entry.progress = progress.clamp(0.0, 1.0);
+        entry.position_updated = updated;
+        entry.opened = entry.opened.max(updated / 1000);
+        true
     }
 
     /// Deletes the book file, its cover and its entry. A book that came from the
@@ -956,6 +1075,144 @@ mod tests {
         );
         assert_eq!((entry.position_updated, library.sources.is_empty()), (0, true));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn edits_commit_the_latest_index_and_older_checkpoints_do_not_win() {
+        let root = temp_dir("edit");
+        let mut library = Library::load(&root).unwrap();
+        let sample = write_sample_epub(&root);
+        std::fs::rename(&sample, library.book_path("sample.epub")).unwrap();
+        let (entry, _) = Library::describe(&library.books_dir(), "sample.epub", std::fs::metadata(library.book_path("sample.epub")).unwrap().len()).unwrap();
+        library.insert(entry);
+        let old_locator = Locator { spine: 1, position: TextPosition { block: 2, offset: 3 } };
+        assert!(library.record_position_at("sample.epub", old_locator, 0.2, 1_000));
+        library.settings.theme = Theme::Sepia;
+        library.entry_mut("sample.epub").unwrap().title_override = "Before".into();
+        library.save().unwrap();
+
+        // A sync or checkpoint starts from this snapshot and reports later.
+        let stale = Library::load(&root).unwrap();
+        let stale_entry = stale.entry("sample.epub").unwrap().clone();
+
+        // Meanwhile the reader moves on and edits unrelated fields.
+        let newer_locator = Locator { spine: 4, position: TextPosition { block: 8, offset: 11 } };
+        let bookmark = Bookmark { locator: newer_locator, added: 7 };
+        let (_, ()) = Library::edit(&root, |latest| {
+            latest.settings.theme = Theme::Black;
+            latest.settings.font_size = 31.0;
+            let entry = latest.entry_mut("sample.epub").unwrap();
+            entry.title_override = "After".into();
+            entry.bookmarks.push(bookmark);
+            assert!(latest.record_position_at("sample.epub", newer_locator, 0.9, 5_000));
+            Ok(())
+        })
+        .unwrap();
+
+        // The delayed snapshot is applied field by field through an edit: the
+        // latest index is loaded first, its settings and marks are untouched,
+        // and the older checkpoint is refused.
+        let (latest, recorded) = Library::edit(&root, |latest| {
+            assert_eq!(latest.settings.theme, Theme::Black, "the latest index is loaded");
+            assert_eq!(latest.settings.font_size, 31.0);
+            Ok(latest.record_position_at(
+                "sample.epub",
+                stale_entry.locator.unwrap(),
+                stale_entry.progress,
+                stale_entry.position_updated,
+            ))
+        })
+        .unwrap();
+        assert!(!recorded, "an older checkpoint does not win");
+        assert_eq!((latest.settings.theme, latest.settings.font_size), (Theme::Black, 31.0));
+        let entry = latest.entry("sample.epub").unwrap();
+        assert_eq!(entry.title_override, "After");
+        assert_eq!(entry.bookmarks, vec![bookmark]);
+        assert_eq!((entry.locator, entry.progress, entry.position_updated), (Some(newer_locator), 0.9, 5_000));
+
+        // Re-entering edit on the same thread is refused, not deadlocked.
+        let nested = Library::edit(&root, |_| Library::edit(&root, |_| Ok(())));
+        assert!(nested.is_err_and(|error| error.to_string().contains("already in progress")));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn describing_again_keeps_reader_edits_marks_and_an_unchanged_position() {
+        let mut library = Library::empty(std::env::temp_dir());
+        let locator = Locator { spine: 2, position: TextPosition { block: 5, offset: 9 } };
+        let first = Entry {
+            file: "book.epub".into(),
+            title: "Old Title".into(),
+            authors: "Old Author".into(),
+            cover: Some("book.png".into()),
+            size: 120,
+            added: 10,
+            opened: 20,
+            locator: Some(locator),
+            progress: 0.4,
+            position_updated: 100,
+            isbn: "9780000000000".into(),
+            title_override: "My Title".into(),
+            authors_override: "My Author".into(),
+            bookmarks: vec![Bookmark { locator, added: 3 }],
+        };
+        library.insert(first.clone());
+
+        // The same bytes described again: fresh metadata wins, the reader's
+        // edits and marks stay, and the position and cover still describe it.
+        let mut fresh = Entry { title: "New Title".into(), authors: "New Author".into(), added: 30, opened: 0, isbn: String::new(), cover: None, ..first.clone() };
+        library.insert_described(fresh.clone());
+        let entry = library.entry("book.epub").unwrap();
+        assert_eq!((entry.title.as_str(), entry.authors.as_str()), ("New Title", "New Author"));
+        assert_eq!((entry.title_override.as_str(), entry.authors_override.as_str()), ("My Title", "My Author"));
+        assert_eq!(entry.bookmarks, first.bookmarks);
+        assert_eq!((entry.locator, entry.progress, entry.position_updated), (Some(locator), 0.4, 100));
+        assert_eq!((entry.cover.as_deref(), entry.added, entry.opened), (Some("book.png"), 10, 20));
+        assert_eq!(entry.isbn, "9780000000000", "an older ISBN is kept when the new description has none");
+
+        // Different bytes: metadata, edits and marks survive, but the locator
+        // and cover may no longer be right.
+        fresh.size = 240;
+        fresh.title = "Replaced".into();
+        fresh.added = 40;
+        fresh.locator = None;
+        fresh.progress = 0.0;
+        fresh.position_updated = 0;
+        library.insert_described(fresh);
+        let entry = library.entry("book.epub").unwrap();
+        assert_eq!(entry.title, "Replaced");
+        assert_eq!((entry.title_override.as_str(), entry.bookmarks.len()), ("My Title", 1));
+        assert_eq!((entry.locator, entry.progress, entry.position_updated), (None, 0.0, 0));
+        assert_eq!(entry.cover, None);
+        assert_eq!(entry.added, 10, "the book keeps when it first arrived");
+    }
+
+    #[test]
+    fn a_position_older_than_the_entry_is_not_taken() {
+        let mut library = Library::empty(std::env::temp_dir());
+        let old = Locator { spine: 1, position: TextPosition { block: 1, offset: 1 } };
+        let new = Locator { spine: 9, position: TextPosition { block: 9, offset: 9 } };
+        library.entries.push(Entry {
+            file: "book.epub".into(),
+            title: "Book".into(),
+            authors: String::new(),
+            cover: None,
+            size: 1,
+            added: 0,
+            opened: 0,
+            locator: None,
+            progress: 0.0,
+            position_updated: 0,
+            isbn: String::new(),
+            title_override: String::new(),
+            authors_override: String::new(),
+            bookmarks: Vec::new(),
+        });
+        assert!(library.record_position_at("book.epub", old, 0.3, 200));
+        assert!(!library.record_position_at("book.epub", new, 0.9, 100), "older loses");
+        assert_eq!(library.entry("book.epub").unwrap().locator, Some(old));
+        assert!(library.record_position_at("book.epub", new, 0.9, 300), "newer wins");
+        assert!(!library.record_position_at("missing.epub", new, 0.9, 400), "an absent book is not created");
     }
 
     #[test]

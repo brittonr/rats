@@ -45,6 +45,8 @@ public final class MainActivity extends NativeActivity {
     private static final String TAG = "folio-reader";
     private static final int PICK_EPUB = 41;
     private static final int PICK_FOLDER = 42;
+    private static final int PICK_AUDIO_PACK = 43;
+    private String audioImportBook;
 
     private SensorManager hingeManager;
     private SensorEventListener hingeListener;
@@ -56,6 +58,16 @@ public final class MainActivity extends NativeActivity {
         intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         intent.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(intent, PICK_FOLDER);
+    }
+
+    /** Opens a single audio voice folder for the EPUB currently being read. */
+    public void pickAudioPack(String book) {
+        runOnUiThread(() -> {
+            audioImportBook = book;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(intent, PICK_AUDIO_PACK);
+        });
     }
 
     /** Lists a persisted tree as the engine's sync::Listing JSON. */
@@ -76,6 +88,7 @@ public final class MainActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) audioImportBook = state.getString("audioImportBook");
         nativeNightMode(isNightMode());
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -87,6 +100,12 @@ public final class MainActivity extends NativeActivity {
                 }
             );
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (audioImportBook != null) state.putString("audioImportBook", audioImportBook);
     }
 
     @Override
@@ -229,9 +248,52 @@ public final class MainActivity extends NativeActivity {
         startActivityForResult(intent, PICK_EPUB);
     }
 
+    /**
+     * Entry point for the reader's listening controls.
+     *
+     * Only a user-initiated Play may start the service: Android 12+ restricts
+     * foreground-service starts from the background, and a pause or speed
+     * change must never create a new service behind the user's back. Every
+     * other command goes to the already-running instance.
+     */
+    public void audioCommand(String json) {
+        String command = AudioService.commandName(json);
+        if (command.isEmpty()) {
+            AudioService.reportError("invalid audio command");
+            return;
+        }
+        if ("play".equals(command)) {
+            if (AudioService.dispatchIfRunning(json)) {
+                return;
+            }
+            AudioService.noteStarting();
+            try {
+                Intent intent = AudioService.commandIntent(this, json);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(intent);
+                } else {
+                    startService(intent);
+                }
+            } catch (RuntimeException error) {
+                Log.e(TAG, "cannot start listening service", error);
+                AudioService.startFailed(error.getMessage());
+            }
+            return;
+        }
+        AudioService.dispatchIfRunning(json);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_AUDIO_PACK) {
+            String book = audioImportBook;
+            audioImportBook = null;
+            if (book != null && resultCode == RESULT_OK && data != null && data.getData() != null) {
+                AudioPackImport.start(this, data.getData(), book);
+            }
+            return;
+        }
         if (requestCode == PICK_FOLDER && resultCode == RESULT_OK && data != null) {
             Uri tree = data.getData();
             if (tree == null) {

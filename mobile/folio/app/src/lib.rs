@@ -34,6 +34,9 @@ use std::sync::{Mutex, OnceLock};
 #[cfg(target_os = "android")]
 mod android;
 
+mod listening;
+mod pack_client;
+mod reader_audio;
 mod sync_source;
 
 const BODY_SIZE: f32 = 18.0;
@@ -93,6 +96,25 @@ pub enum Message {
     ToggleHyphenate,
     ToggleIndent,
     AutoSync,
+    ToggleAudio,
+    ListenHere,
+    ListenSentence(Locator),
+    PickSentence,
+    PauseListening,
+    ResumeListening,
+    StopListening,
+    ReadHere,
+    FollowNarration,
+    AudioEvent(listening::Event),
+    AudioSpeed(f32),
+    AudioSleep(u32),
+    AudioVoice(String),
+    AudioDefault,
+    FindVoices,
+    VoicesLoaded(u64, pack_client::Voices),
+    PromptAudioServer,
+    ImportAudio,
+    AudioImported(String),
 }
 
 #[cfg(target_os = "android")]
@@ -236,6 +258,7 @@ pub struct FolioReader {
     last_auto_sync: Option<std::time::Instant>,
     status: String,
     page_cache: Mutex<Option<PageRangesCache>>,
+    listening: listening::Listening,
 }
 
 impl FolioReader {
@@ -276,6 +299,7 @@ impl FolioReader {
             last_auto_sync: None,
             status,
             page_cache: Mutex::new(None),
+            listening: listening::Listening::default(),
         }
     }
 
@@ -283,13 +307,18 @@ impl FolioReader {
         match message {
             Message::Open(file) => self.open_book(&file),
             Message::Back => {
-                if self.show_settings {
+                if self.listening.pick {
+                    self.listening.pick = false;
+                } else if self.listening.panel {
+                    self.listening.panel = false;
+                } else if self.show_settings {
                     self.show_settings = false;
                 } else if self.show_toc {
                     self.show_toc = false;
                 } else if let Some(open) = &self.open
                     && let Some(locator) = open.history.last().copied()
                 {
+                    self.listening.browse(&open.file);
                     let page = self.page_of_position(&open.blocks, locator.position);
                     let parsed = open
                         .book
@@ -305,7 +334,6 @@ impl FolioReader {
                     }
                     self.record_position();
                 } else {
-                    self.record_position();
                     self.open = None;
                 }
             }
@@ -313,8 +341,7 @@ impl FolioReader {
             Message::Previous => self.turn(false),
             Message::Theme(theme) => {
                 self.theme = theme;
-                self.library.settings.theme = theme;
-                let _ = self.library.save();
+                self.update_settings(|settings| settings.theme = theme);
             }
             Message::ToggleSettings => self.show_settings = !self.show_settings,
             Message::LineSpacing(delta) => {
@@ -376,7 +403,7 @@ impl FolioReader {
                     if let Some(open) = &mut self.open {
                         open.page = (open.page / step * step).min(pages.saturating_sub(step));
                     }
-                    self.record_position();
+                    self.follow_audio();
                 }
             }
             Message::SetPageMode(mode) => {
@@ -391,19 +418,22 @@ impl FolioReader {
                     open.page = (open.page / step * step).min(pages.saturating_sub(step));
                 }
                 if old != self.page_step() {
-                    self.record_position();
+                    self.follow_audio();
                 }
             }
             Message::Viewport(width, height) => {
+                let anchor = self.display_anchor();
                 self.viewport_width = width;
                 self.viewport_height = height;
+                if let Some(anchor) = anchor { self.show_locator(anchor); }
+                self.follow_audio();
             }
             Message::ForgetSource(tree) => {
-                self.library.sources.retain(|source| source.tree != tree);
+                self.edit_library(|library| library.sources.retain(|source| source.tree != tree));
+                self.sync_queue.retain(|source| source.tree != tree);
                 if self.source_filter.as_deref() == Some(tree.as_str()) {
                     self.source_filter = None;
                 }
-                let _ = self.library.save();
                 self.sync_status = "Source removed".to_string();
             }
             Message::PromptTitle => {
@@ -455,29 +485,26 @@ impl FolioReader {
                     name,
                     ..SyncFolder::default()
                 };
-                self.library
-                    .sources
-                    .retain(|known| known.tree != source.tree);
-                self.library.sources.push(source.clone());
-                let _ = self.library.save();
                 return self.start_sync(source);
             }
             Message::TextResult(id, text) => match id.as_str() {
                 "search" => self.query = text,
                 "source" => self.source_input = text,
+                "audio-server" => self.set_audio_server(&text),
                 "title" | "author" => {
                     let Some(open) = &self.open else {
                         return Task::none();
                     };
                     let file = open.file.clone();
-                    if let Some(entry) = self.library.entry_mut(&file) {
-                        if id == "title" {
-                            entry.title_override = text;
-                        } else {
-                            entry.authors_override = text;
+                    self.edit_library(|library| {
+                        if let Some(entry) = library.entry_mut(&file) {
+                            if id == "title" {
+                                entry.title_override = text;
+                            } else {
+                                entry.authors_override = text;
+                            }
                         }
-                        let _ = self.library.save();
-                    }
+                    });
                 }
                 _ => {}
             },
@@ -490,19 +517,21 @@ impl FolioReader {
                     return Task::none();
                 };
                 let file = open.file.clone();
-                if let Some(entry) = self.library.entry_mut(&file) {
-                    if let Some(index) = entry.bookmarks.iter().position(|bookmark| {
-                        bookmark.locator.spine == locator.spine
-                            && bookmark.locator.position.block == locator.position.block
-                    }) {
-                        entry.bookmarks.remove(index);
-                    } else {
-                        library::add_bookmark(&mut entry.bookmarks, locator, library::now());
+                self.edit_library(|library| {
+                    if let Some(entry) = library.entry_mut(&file) {
+                        if let Some(index) = entry.bookmarks.iter().position(|bookmark| {
+                            bookmark.locator.spine == locator.spine
+                                && bookmark.locator.position.block == locator.position.block
+                        }) {
+                            entry.bookmarks.remove(index);
+                        } else {
+                            library::add_bookmark(&mut entry.bookmarks, locator, library::now());
+                        }
                     }
-                    let _ = self.library.save();
-                }
+                });
             }
             Message::JumpBookmark(spine, block) => {
+                self.detach_audio();
                 let block = block;
                 let page = self
                     .open
@@ -549,60 +578,40 @@ impl FolioReader {
                     }
                     return Task::none();
                 }
-                if let Some(source) = report.source {
-                    self.library
-                        .sources
-                        .retain(|known| known.tree != source.tree);
-                    self.library.sources.push(source);
-                }
-                for entry in report.entries {
-                    self.library.insert(entry);
-                }
-                let _ = self.library.save();
+                // The worker has already committed its changes. A report is not
+                // the newest library: a read, a playback checkpoint or an edit
+                // may have committed since it was sent.
+                self.reload_library();
                 self.rescan();
                 self.syncing = false;
                 self.sync_status = match report.error {
                     Some(error) => error,
                     None => format!("Fetched {} book(s)", report.fetched),
                 };
+                return self.next_queued_sync();
             }
             Message::RemoveBookmark(index) => {
                 let Some(open) = &self.open else {
                     return Task::none();
                 };
                 let file = open.file.clone();
-                if let Some(entry) = self.library.entry_mut(&file)
-                    && index < entry.bookmarks.len()
-                {
-                    entry.bookmarks.remove(index);
-                    let _ = self.library.save();
-                }
+                let mark = self.library.entry(&file).and_then(|entry| entry.bookmarks.get(index)).copied();
+                self.edit_library(|library| {
+                    if let (Some(mark), Some(entry)) = (mark, library.entry_mut(&file)) {
+                        entry.bookmarks.retain(|item| *item != mark);
+                    }
+                });
             }
             Message::Import => {
                 self.status = "Use the Android file picker to import an EPUB.".to_string();
             }
             Message::FontSize(delta) => {
                 let old_size = self.library.settings.font_size;
-                let anchor = self
-                    .open
-                    .as_ref()
-                    .map(|open| self.page_position(&open.blocks, open.page));
+                let anchor = self.display_anchor();
                 let size = (old_size + f32::from(delta)).clamp(14.0, 28.0);
-                self.library.settings.font_size = size;
-                if let (Some(open), Some(position)) = (&self.open, anchor) {
-                    let page = self.page_of_position(
-                        &open.blocks,
-                        TextPosition {
-                            block: position.block,
-                            offset: position.offset,
-                        },
-                    );
-                    let step = self.page_step();
-                    let pages = self.page_ranges(&open.blocks).len();
-                    let open = self.open.as_mut().expect("book is open");
-                    open.page = (page / step * step).min(pages.saturating_sub(step));
-                }
-                let _ = self.library.save();
+                self.update_settings(|settings| settings.font_size = size);
+                if let Some(anchor) = anchor { self.show_locator(anchor); }
+                self.follow_audio();
             }
             Message::ToggleToc => self.show_toc = !self.show_toc,
             Message::Jump(spine) => {
@@ -612,9 +621,52 @@ impl FolioReader {
                     };
                     spine.min(open.book.spine.len().saturating_sub(1))
                 };
+                self.detach_audio();
                 self.load_chapter(spine, 0);
                 self.show_toc = false;
                 self.record_position();
+            }
+            Message::ToggleAudio => {
+                self.listening.panel = !self.listening.panel;
+                self.listening.pick = false;
+                if self.listening.panel {
+                    return self.find_audio_voices(false);
+                }
+            }
+            Message::ListenHere => self.listen_at(None, false),
+            Message::ListenSentence(locator) => self.listen_at(Some(locator), false),
+            Message::PickSentence => {
+                self.listening.panel = false;
+                self.listening.pick = true;
+            }
+            Message::PauseListening => self.listening.command(listening::Command::Pause),
+            Message::ResumeListening => self.listening.command(listening::Command::Resume),
+            Message::StopListening => self.listening.command(listening::Command::Stop),
+            Message::ReadHere => self.read_after_listening(),
+            Message::FollowNarration => {
+                self.listening.mode = listening::Mode::Follow;
+                self.follow_audio();
+            }
+            Message::AudioEvent(event) => self.audio_event(event),
+            Message::AudioSpeed(speed) => self.set_audio_speed(speed),
+            Message::AudioSleep(minutes) => {
+                self.listening.command(listening::Command::Sleep { minutes });
+                self.listening.notice = if minutes > 0 { format!("Sleep in {minutes} min") } else { "Sleep timer off".into() };
+            }
+            Message::AudioVoice(voice) => self.set_audio_voice(voice),
+            Message::AudioDefault => {
+                let voice = self.selected_audio_voice().to_owned();
+                self.update_settings(|settings| settings.audio_voice = voice);
+                self.listening.notice = "Default voice saved. Apply it per book to opt in.".into();
+            }
+            Message::FindVoices => return self.find_audio_voices(true),
+            Message::VoicesLoaded(id, voices) => self.audio_voices_loaded(id, voices),
+            Message::AudioImported(note) => {
+                self.listening.notice = note;
+                return self.find_audio_voices(false);
+            }
+            Message::PromptAudioServer | Message::ImportAudio => {
+                self.listening.notice = "Use the Android reader to open the picker".into();
             }
         }
         Task::none()
@@ -776,6 +828,9 @@ impl FolioReader {
         foreground: Color,
         muted: Color,
     ) -> Element<'a, Message> {
+        if self.listening.panel {
+            return self.audio_panel(foreground, muted);
+        }
         if self.show_toc {
             let mut marks = column![].spacing(4);
             let current = self.current_locator();
@@ -916,7 +971,14 @@ impl FolioReader {
                 button("Display")
                     .on_press(Message::ToggleSettings)
                     .padding(6),
-                text(chapter_label).size(13).color(muted),
+                button(self.audio_label()).on_press(Message::ToggleAudio).padding(6),
+                if self.listening.pick {
+                    Element::from(button("Tap a sentence · Cancel").on_press(Message::Back).padding(5))
+                } else if self.listening.mode == listening::Mode::Browse {
+                    Element::from(button("Back to narration").on_press(Message::FollowNarration).padding(5))
+                } else {
+                    Element::from(text(chapter_label).size(13).color(muted))
+                },
             ]
             .spacing(8),
             page_area,
@@ -953,23 +1015,12 @@ impl FolioReader {
             let Some(block) = open.blocks.get(segment.block) else {
                 continue;
             };
-            blocks = blocks.push(match &segment.range {
-                Some(range) => block_slice_view(
-                    block,
-                    &open.book,
-                    range.clone(),
-                    foreground,
-                    body_size,
-                    &self.library.settings,
-                ),
-                None => block_view(
-                    block,
-                    &open.book,
-                    foreground,
-                    body_size,
-                    &self.library.settings,
-                ),
-            });
+            let range = segment.range.clone().unwrap_or(0..block_text_len(block));
+            blocks = blocks.push(block_view(block, &open.book, range, foreground, body_size,
+                &self.library.settings, PageInk {
+                    highlight: self.narration_range(open, segment.block),
+                    pick: self.listening.pick.then_some((open.chapter, segment.block)),
+                }));
         }
         container(scrollable(blocks).height(Length::Fill))
             .padding(Padding::from([
@@ -1434,6 +1485,7 @@ impl FolioReader {
         };
         let block = xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0);
         let history = self.page_position(&open.blocks, open.page);
+        self.listening.browse(&open.file);
         self.invalidate_page_cache();
         let page = self.page_of_block(&chapter.blocks, block);
         let open = self.open.as_mut().expect("book is open");
@@ -1460,6 +1512,14 @@ impl FolioReader {
     }
 
     fn start_sync(&mut self, source: SyncFolder) -> Task<Message> {
+        if !self.edit_library(|library| {
+            if library.source(&source.tree).is_none() {
+                library.sources.push(source.clone());
+            }
+        }) {
+            return Task::none();
+        }
+        let source = self.library.source(&source.tree).cloned().unwrap_or(source);
         self.start_sync_with(source, false)
     }
 
@@ -1483,23 +1543,48 @@ impl FolioReader {
 
     fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
         let old_styles = self.library.settings.book_styles;
-        let mut settings = self.library.settings.clone();
-        change(&mut settings);
-        let settings = settings.sanitized();
-        if settings == self.library.settings {
-            return;
-        }
-        self.library.settings = settings;
+        self.edit_library(|library| {
+            change(&mut library.settings);
+            library.settings = std::mem::take(&mut library.settings).sanitized();
+        });
         if old_styles != self.library.settings.book_styles
             && let Some(open) = &self.open
         {
             let (chapter, page) = (open.chapter, open.page);
             self.load_chapter(chapter, page);
         }
-        let _ = self.library.save();
+        self.follow_audio();
+    }
+
+    fn edit_library(&mut self, change: impl FnOnce(&mut Library)) -> bool {
+        match Library::edit(&self.root, |latest| {
+            change(latest);
+            Ok(())
+        }) {
+            Ok((latest, ())) => {
+                self.library = latest;
+                true
+            }
+            Err(error) => {
+                self.status = format!("Cannot save library: {error}");
+                false
+            }
+        }
+    }
+
+    fn reload_library(&mut self) {
+        match Library::load(&self.root) {
+            Ok(latest) => self.library = latest,
+            Err(error) => self.status = format!("Cannot refresh library: {error}"),
+        }
     }
 
     fn open_book(&mut self, file: &str) {
+        self.reload_library();
+        self.listening.panel = false;
+        self.listening.pick = false;
+        self.listening.voices.clear();
+        self.listening.discovery = self.listening.discovery.wrapping_add(1);
         self.invalidate_page_cache();
         let Some(entry) = self.library.entry(file).cloned() else {
             return;
@@ -1551,9 +1636,11 @@ impl FolioReader {
             }
             Err(error) => self.status = format!("cannot open book: {error}"),
         }
+        self.follow_audio();
     }
 
     fn turn(&mut self, forward: bool) {
+        self.detach_audio();
         enum Turn {
             Page,
             Chapter(usize, usize),
@@ -1621,6 +1708,9 @@ impl FolioReader {
         let Some(open) = &self.open else {
             return;
         };
+        if self.listening.protects(&open.file) {
+            return;
+        }
         let start = self.page_position(&open.blocks, open.page);
         let locator = Locator {
             spine: open.chapter,
@@ -1632,8 +1722,7 @@ impl FolioReader {
         let progress = cfi::progress(&open.book, locator);
         // The borrow ends before the mutable library call.
         let file = open.file.clone();
-        self.library.record_position(&file, locator, progress);
-        let _ = self.library.save();
+        self.edit_library(|library| library.record_position(&file, locator, progress));
     }
 
     pub fn root(&self) -> &Path {
@@ -1641,7 +1730,7 @@ impl FolioReader {
     }
 
     pub fn is_reading(&self) -> bool {
-        self.open.is_some() && !self.show_toc && !self.show_settings
+        self.open.is_some() && !self.show_toc && !self.show_settings && !self.listening.panel
     }
 
     pub fn swipe_enabled(&self) -> bool {
@@ -2002,6 +2091,7 @@ impl FolioReader {
 
     pub fn volume_keys(&self) -> bool {
         self.is_reading() && self.library.settings.volume_keys
+            && self.listening.current.state != listening::Playback::Playing
     }
 
     pub fn volume_reversed(&self) -> bool {
@@ -2083,33 +2173,50 @@ fn seed_and_scan(library: &mut Library) -> anyhow::Result<()> {
     if std::fs::read(&sample).ok().as_deref() != Some(bundled) {
         std::fs::write(&sample, bundled)?;
     }
-    let pending = library.scan()?;
-    for (file, size) in pending {
-        match Library::describe(&books, &file, size) {
-            Ok((mut entry, book)) => {
-                if let Some(cover) = write_cover(library, &file, &book) {
-                    entry.cover = Some(cover);
+    // Extract EPUBs and write thumbnails outside the library transaction.
+    let mut described = Vec::new();
+    let mut covers = Vec::new();
+    for (file, size) in library.book_files()? {
+        match library.entry(&file).filter(|entry| entry.size == size) {
+            Some(entry) if entry.cover.is_none() => {
+                if let Ok(book) = Book::open(&books.join(&file))
+                    && let Some(cover) = write_cover(library, &file, &book)
+                {
+                    covers.push((file, size, cover));
                 }
-                library.insert(entry);
             }
-            Err(error) => log::warn!("cannot describe {file}: {error}"),
+            Some(_) => {}
+            None => match Library::describe(&books, &file, size) {
+                Ok((mut entry, book)) => {
+                    entry.cover = write_cover(library, &file, &book);
+                    described.push(entry);
+                }
+                Err(error) => log::warn!("cannot describe {file}: {error}"),
+            },
         }
     }
-    let missing: Vec<String> = library
-        .entries
-        .iter()
-        .filter(|entry| entry.cover.is_none())
-        .map(|entry| entry.file.clone())
-        .collect();
-    for file in missing {
-        if let Ok(book) = Book::open(&books.join(&file))
-            && let Some(cover) = write_cover(library, &file, &book)
-            && let Some(entry) = library.entry_mut(&file)
-        {
-            entry.cover = Some(cover);
+    let (latest, ()) = Library::edit(library.root(), |latest| {
+        let files = latest.book_files()?;
+        latest.entries.retain(|entry| files.iter().any(|(file, _)| *file == entry.file));
+        for entry in described {
+            if !files.iter().any(|(file, size)| *file == entry.file && *size == entry.size) {
+                continue;
+            }
+            if latest.entry(&entry.file).is_some_and(|old| old.size == entry.size) {
+                continue;
+            }
+            latest.insert_described(entry);
         }
-    }
-    library.save()?;
+        for (file, size, cover) in covers {
+            if let Some(entry) = latest.entry_mut(&file)
+                && entry.size == size && entry.cover.is_none()
+            {
+                entry.cover = Some(cover);
+            }
+        }
+        Ok(())
+    })?;
+    *library = latest;
     Ok(())
 }
 
@@ -2192,21 +2299,35 @@ fn measurement_content(
     content
 }
 
+struct PageInk {
+    highlight: Option<std::ops::Range<usize>>,
+    pick: Option<(usize, usize)>,
+}
+
+#[derive(Clone, Debug)]
+enum PageHit {
+    Link(String),
+    Sentence(Locator),
+}
+
 fn block_view<'a>(
     block: &'a Block,
     book: &'a Book,
+    range: std::ops::Range<usize>,
     foreground: Color,
     body_size: f32,
     settings: &'a Settings,
+    ink: PageInk,
 ) -> Element<'a, Message> {
     match block {
         Block::Text(text) => text_block_view(
             text,
             book,
-            0..text.text.len(),
+            range,
             foreground,
             body_size,
             settings,
+            ink,
         ),
         Block::Image(block) if !settings.images => space().height(Length::Fixed(0.0)).into(),
         Block::Image(block) => match book.resource(&block.path) {
@@ -2224,20 +2345,6 @@ fn block_view<'a>(
     }
 }
 
-fn block_slice_view<'a>(
-    block: &'a Block,
-    book: &'a Book,
-    range: std::ops::Range<usize>,
-    foreground: Color,
-    body_size: f32,
-    settings: &'a Settings,
-) -> Element<'a, Message> {
-    match block {
-        Block::Text(text) => text_block_view(text, book, range, foreground, body_size, settings),
-        _ => block_view(block, book, foreground, body_size, settings),
-    }
-}
-
 fn text_block_view<'a>(
     text_block: &'a TextBlock,
     book: &'a Book,
@@ -2245,6 +2352,7 @@ fn text_block_view<'a>(
     foreground: Color,
     body_size: f32,
     settings: &'a Settings,
+    ink: PageInk,
 ) -> Element<'a, Message> {
     let TextBlock {
         text: value,
@@ -2268,29 +2376,17 @@ fn text_block_view<'a>(
     let hyphenate = settings.hyphenate;
     let language = book.language.as_deref().unwrap_or("en");
     let indent_text = settings.indent_paragraphs && matches!(kind, TextKind::Body);
-    let content: Element<'a, Message> = if spans.is_empty() {
-        let mut body = value[range.clone()].to_string();
-        if hyphenate {
-            body = hyphenate_words(&body, language);
-        }
-        if first && indent_text {
-            body = format!("\u{2003}\u{2003}{body}");
-        }
-        if first && let Some(marker) = marker {
-            body = format!("{marker} {body}");
-        }
-        text(body)
-            .size(size)
-            .font(reader_font_for(settings.font))
-            .line_height(LineHeight::Relative(settings.line_spacing))
-            .color(foreground)
-            .into()
-    } else {
-        let mut runs: Vec<iced::advanced::text::Span<'a, String, Font>> =
+    let content: Element<'a, Message> = {
+        let selected = ink.highlight.filter(|selection| selection.start < selection.end
+            && value.is_char_boundary(selection.start) && value.is_char_boundary(selection.end));
+        let sentences = ink.pick.map_or_else(Vec::new, |_| folio_engine::audio::sentence_ranges(value));
+        let mut runs: Vec<iced::advanced::text::Span<'a, PageHit, Font>> =
             Vec::with_capacity(spans.len());
         let mut start = 0;
-        for run in spans {
-            let end = (start + run.len).min(value.len());
+        let unstyled = folio_engine::doc::Span { len: value.len(), style: Default::default() };
+        let spans = if spans.is_empty() { std::slice::from_ref(&unstyled) } else { spans.as_slice() };
+        for style in spans {
+            let end = (start + style.len).min(value.len());
             let slice_start = start.max(range.start);
             let slice_end = end.min(range.end);
             if slice_start >= slice_end {
@@ -2298,16 +2394,16 @@ fn text_block_view<'a>(
                 continue;
             }
             let mut font = reader_font_for(settings.font);
-            if run.style.bold {
+            if style.style.bold {
                 font.weight = Weight::Bold;
             }
-            if run.style.italic {
+            if style.style.italic {
                 font.style = FontStyle::Italic;
             }
-            if run.style.mono {
+            if style.style.mono {
                 font = Font::MONOSPACE;
             }
-            let color = if run.style.link {
+            let color = if style.style.link {
                 Color::from_rgb(0.20, 0.48, 0.86)
             } else {
                 foreground
@@ -2317,25 +2413,44 @@ fn text_block_view<'a>(
                 .find(|(link_start, link_end, _)| {
                     *link_start < slice_end && *link_end > slice_start
                 })
-                .map(|(_, _, href)| href.clone());
-            let mut part = value[slice_start..slice_end].to_string();
-            if hyphenate {
-                part = hyphenate_words(&part, language);
+                .map(|(_, _, href)| href);
+            // Highlighting must not change the characters we shape. Translate
+            // source offsets past any display-only soft hyphens in this run.
+            let original = &value[slice_start..slice_end];
+            let display = if hyphenate { std::borrow::Cow::Owned(hyphenate_words(original, language)) }
+                else { std::borrow::Cow::Borrowed(original) };
+            let mut at = slice_start;
+            let mut displayed = 0;
+            while at < slice_end {
+                let sentence = sentences.get(sentences.partition_point(|range| range.end <= at));
+                let mut until = slice_end;
+                for boundary in selected.iter().chain(sentence).flat_map(|range| [range.start, range.end]) {
+                    if boundary > at { until = until.min(boundary); }
+                }
+                let limit = if until == slice_end { display.len() } else {
+                    display_prefix(&display[displayed..], until - at) + displayed
+                };
+                let mut part = display[displayed..limit].to_owned();
+                if first && runs.is_empty() {
+                    if indent_text { part = format!("\u{2003}\u{2003}{part}"); }
+                    if let Some(marker) = marker { part = format!("{marker} {part}"); }
+                }
+                let mut run = rich_span(part).font(font).color(color);
+                let hit = if let (Some((spine, block)), Some(sentence)) = (ink.pick, sentence)
+                    && sentence.contains(&at)
+                {
+                    Some(PageHit::Sentence(Locator { spine, position: TextPosition { block, offset: sentence.start } }))
+                } else {
+                    href.map(|href| PageHit::Link(href.clone()))
+                };
+                if let Some(hit) = hit { run = run.link(hit); }
+                if selected.as_ref().is_some_and(|range| range.contains(&at)) {
+                    run = run.background(Color::from_rgba(0.28, 0.59, 0.83, 0.30));
+                }
+                runs.push(run);
+                at = until;
+                displayed = limit;
             }
-            if first && indent_text && runs.is_empty() {
-                part = format!("\u{2003}\u{2003}{part}");
-            }
-            if first
-                && let Some(marker) = marker
-                && runs.is_empty()
-            {
-                part = format!("{marker} {part}");
-            }
-            let mut run = rich_span(part).font(font).color(color);
-            if let Some(href) = href {
-                run = run.link(href);
-            }
-            runs.push(run);
             start = end;
         }
         let alignment = if settings.justify && matches!(kind, TextKind::Body) {
@@ -2348,7 +2463,10 @@ fn text_block_view<'a>(
             .font(reader_font_for(settings.font))
             .line_height(LineHeight::Relative(settings.line_spacing))
             .align_x(alignment)
-            .on_link_click(Message::FollowLink)
+            .on_link_click(|hit| match hit {
+                PageHit::Link(href) => Message::FollowLink(href),
+                PageHit::Sentence(anchor) => Message::ListenSentence(anchor),
+            })
             .width(Length::Fill)
             .color(foreground)
             .into()
@@ -2357,6 +2475,16 @@ fn text_block_view<'a>(
         .padding(padding)
         .width(Length::Fill)
         .into()
+}
+
+fn display_prefix(display: &str, source_len: usize) -> usize {
+    let mut source = 0;
+    for (byte, character) in display.char_indices() {
+        if character == '\u{00ad}' { continue }
+        if source >= source_len { return byte }
+        source += character.len_utf8();
+    }
+    display.len()
 }
 
 #[cfg(test)]

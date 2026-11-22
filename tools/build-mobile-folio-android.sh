@@ -121,7 +121,8 @@ export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
 
 APP_ACTIVITY="android.app.NativeActivity"
 HAS_CODE="false"
-NETWORK_PERMISSION=""
+READER_PERMISSIONS=""
+READER_SERVICES=""
 CLEARTEXT="false"
 if [[ "$READER" -eq 1 ]]; then
   APP_DIR="$ROOT/mobile/folio/app"
@@ -129,7 +130,13 @@ if [[ "$READER" -eq 1 ]]; then
   LIB_PACKAGE=folio-reader
   APP_ACTIVITY="ch.robitzs.rats.reader.MainActivity"
   HAS_CODE="true"
-  NETWORK_PERMISSION='<uses-permission android:name="android.permission.INTERNET" />'
+  READER_PERMISSIONS='<uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>'
+  READER_SERVICES='<service android:name="ch.robitzs.rats.reader.AudioService"
+        android:exported="false" android:foregroundServiceType="mediaPlayback" />'
   CLEARTEXT="true"
 fi
 
@@ -161,7 +168,7 @@ write_manifest() {
   cat >"$path" <<MANIFEST
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$APP_ID">
-    $NETWORK_PERMISSION
+    $READER_PERMISSIONS
     <uses-sdk android:minSdkVersion="$MIN_SDK" android:targetSdkVersion="$TARGET_SDK" />
     <application
         android:label="@string/app_name"
@@ -174,6 +181,7 @@ write_manifest() {
         android:supportsRtl="true"
         $debuggable
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        $READER_SERVICES
         <activity
             android:name="$APP_ACTIVITY"
             android:exported="true"

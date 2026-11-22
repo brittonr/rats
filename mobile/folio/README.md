@@ -95,6 +95,42 @@ the width fallback; `auto_spread_follows_hinge_angle` covers 0/90/180 degrees
 and the missing-sensor case. This is emulator evidence, not a physical-device,
 hinge-sensor, or inner-display claim.
 
+## Read or listen on Android
+
+Open a book and choose **Audio → Listen here**. The Android voice uses a
+downloaded English voice from the system speech engine. If none is installed,
+download one in Android's text-to-speech settings. A sentence is the resume
+point even when an engine also provides per-word highlights. **Tap a sentence
+to listen** lets you start in the middle of a page.
+
+Audio keeps playing with the screen locked. Pause or resume from the Android
+media controls. In Folio, **Read here** pauses and reveals the spoken sentence;
+turning a page while listening only leaves follow mode. **Back to narration**
+returns to the spoken sentence. A sleep timer and speed are in **Audio**. The
+same reading position is used for listening and reading, including sync; Folio
+does not rewrite the EPUB or store a second position in the timing pack.
+
+To add another voice without a server, choose **Import local audio pack** and
+pick the voice directory containing `manifest.json` and its Opus parts. Folio
+checks the edition, parser version, text ranges and audio checksums before
+making a pack available. A stale pack is rejected; regenerate it for the same
+EPUB rather than moving positions by guesswork.
+
+For server audio, see [the companion service](deploy/folio-tts/). Set its
+address under **Audio → Set audio server**, choose **Find server voices**, then
+select a voice for this book. The default is a preference, not consent to
+download audio for every book. Folio sends the edition hash and requested voice
+and chapter to a server you configure. It does not upload the EPUB or its
+text. The server uses its own copy of the book. Cached parts can play offline;
+uncached parts require the server. Switching a voice seeks by sentence rather
+than time in the old recording.
+
+The Android reader requests internet access for configured servers, foreground
+service/media playback for listening in the background, and wake lock so audio
+can continue while the screen is off. It includes no TTS model or narrator
+recordings. Before a Play release, declare the media playback foreground service
+and update the shipped privacy and listing text to match the build.
+
 ## Limits
 
 - Resume triggers a sequential sync of all sources (at most once a minute);
@@ -114,3 +150,8 @@ hinge-sensor, or inner-display claim.
   embedded patterns for the book's declared language.
 - iOS has no Iced backend and cannot be built on this Linux host; it is not
   claimed as supported.
+- The listening build needs a device run before the Play cutover: listen with
+  a downloaded voice, lock the screen through a chapter turn, pause using the
+  media controls, and reopen at a different type size. Then repeat the handoff
+  using a local Opus pack in airplane mode. Native model latency, battery
+  drain, and the premium-voice listening comparison have not been measured.
