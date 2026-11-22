@@ -142,7 +142,8 @@ if [[ "$READER" -eq 1 ]]; then
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>'
-  READER_SERVICES='<service android:name="ch.robitzs.rats.reader.AudioService"
+  READER_SERVICES='<uses-library android:name="androidx.window.extensions" android:required="false" />
+        <service android:name="ch.robitzs.rats.reader.AudioService"
         android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <activity android:name="ch.robitzs.rats.reader.AboutActivity"
             android:exported="false" android:process=":about"
