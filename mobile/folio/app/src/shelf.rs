@@ -8,6 +8,7 @@ use iced::widget::{button, column, container, image, row, rule};
 use iced::{ContentFit, Element, Length};
 
 use crate::appearance::{self as ui, Control, Palette, caption, chip, control, heading};
+use crate::listening::Playback;
 use crate::{FolioReader, Message};
 
 const EDGE: f32 = 20.0;
@@ -92,13 +93,38 @@ impl FolioReader {
             ].height(Length::Fill).into(),
             None => books.into(),
         };
-        container(column![
+        let mut layout = column![
             container(bar).padding([14, EDGE as u16]).width(Length::Fill),
             rule::horizontal(1).style(move |_| colors.divider()),
             body,
-        ].width(Length::Fill).height(Length::Fill))
-            .max_width(MAX_SHELF)
-            .into()
+        ].width(Length::Fill).height(Length::Fill);
+        if let Some(player) = self.shelf_player(colors) {
+            layout = layout.push(rule::horizontal(1).style(move |_| colors.divider())).push(player);
+        }
+        container(layout).max_width(MAX_SHELF).into()
+    }
+
+    fn shelf_player(&self, colors: Palette) -> Option<Element<'_, Message>> {
+        let event = &self.listening.current;
+        let (status, label, transport) = match event.state {
+            Playback::Loading => ("Preparing audio…", "Pause", None),
+            Playback::Playing => ("Now listening", "Pause", Some(Message::PauseListening)),
+            Playback::Paused => (
+                if event.paused_at_chapter_end { "Paused at chapter end" } else { "Narration paused" },
+                "Resume", Some(Message::ResumeListening),
+            ),
+            Playback::Stopped | Playback::Error => return None,
+        };
+        // The service's book need not be recent or match the shelf's filters.
+        let entry = self.library.entry(&event.file)?;
+        let title = heading(entry.display_title(), 16.0, colors).wrapping(iced::widget::text::Wrapping::WordOrGlyph);
+        let details = column![caption(status, colors), container(title).max_height(40).clip(true)]
+            .spacing(2).width(Length::Fill);
+        Some(container(row![details,
+            control(colors, Control::Outline, "Open book").on_press(Message::OpenNarration),
+            control(colors, Control::Primary, label).width(82).on_press_maybe(transport),
+        ].spacing(8).align_y(Vertical::Center))
+            .padding([10, EDGE as u16]).width(Length::Fill).style(move |_| colors.surface()).into())
     }
 
     fn shelf_filters(&self, colors: Palette) -> Element<'_, Message> {

@@ -65,6 +65,14 @@ Confirm the saved locator is in the second chapter. Resume, then use
 **Previous**; narration and the highlight should return to *First lantern*
 without pausing. Only directions with an adjacent chapter are available.
 
+To check the shelf player, start narration in *Harbor lights*, then return
+to the library. The strip at the bottom should name **Lantern Passage** even
+if **Unread** hides its cover. Use the strip to pause and resume, then pause
+again and choose **Open book**. It should show the spoken passage without
+changing the paused media position or saved locator. Check the strip on both
+the cover and the inner display. Stop from **Listen** and return to the shelf;
+the strip should be gone.
+
 For **Listen → Sleep timer → End of chapter**, generate the fixture with
 `--part-ms 1000` to split *First lantern* into several audio parts. Select the
 timer while paused in *First lantern*, resume, and turn the screen off.
