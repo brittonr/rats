@@ -109,6 +109,13 @@ with the old response held after only a prefix of its Opus body. While a
 seek to an uncached target is itself held, a newer scrub to cached audio
 should settle without waiting for it.
 
+With the second part of *Harbor lights* missing, pause in the first cue and
+tap **Next sentence**. Hold the response: **Listen** should show
+**Preparing audio…** and still offer **Resume**, with the clock and saved
+position unchanged. Tap **Resume**, then **Pause** before releasing the part.
+Delivery should save the selected cue and keep playback paused. Disconnect
+the fixture and verify that **Resume** plays from the cached cue.
+
 With only the scrub's destination missing, send the full Content-Length for
 that part but close the first response after a short prefix. Keep the second
 response held: the session should stay paused at the last confirmed time,

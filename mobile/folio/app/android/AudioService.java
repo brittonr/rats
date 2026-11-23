@@ -849,7 +849,7 @@ public final class AudioService extends Service
         lastError = "";
         playRequested = !paused;
         phase = paused ? Phase.PAUSED : Phase.LOADING;
-        emitState("loading", null);
+        emitState(phase.wire, null);
         updateSessionState();
         updateNotification();
         if (ready != null) {
@@ -893,7 +893,7 @@ public final class AudioService extends Service
         final long token = retireSwitch();
         // A seek or rollover that hasn't settled owns the destination.
         // useChapter will start the switch at the new cue, not the old one.
-        if (seekOrigin != null || continuationFromSpine >= 0) {
+        if (preparingSeek() || continuationFromSpine >= 0) {
             return;
         }
         final String targetVoice = switchTargetVoice;
@@ -1914,17 +1914,21 @@ public final class AudioService extends Service
         cleanupAndStop();
     }
 
+    private boolean preparingSeek() {
+        // A seek can be waiting for its chapter before any cue was confirmed.
+        return saveSeek && chapter == null;
+    }
+
     private void readHere() {
-        if (seekOrigin != null) {
-            // The seek released the old player. Report its confirmed cue and
-            // retire the unconfirmed load instead of pausing at its destination.
+        if (preparingSeek()) {
+            // Retire the unconfirmed load instead of pausing at its destination.
             stopInternal();
             return;
         }
         boolean wasPaused = phase == Phase.PAUSED;
         pauseInternal(false, true);
         if (wasPaused) {
-            // The reader may still show loading even though playback is paused.
+            // Acknowledge the handoff even if the service was already paused.
             emitState("paused", null);
         }
     }
@@ -2374,7 +2378,7 @@ public final class AudioService extends Service
             }
             if (phase == Phase.PAUSED && failedSeekMs != NO_FAILED_SEEK) {
                 event.put("retry_seek_token", loadSerial);
-            } else if (seekOrigin != null && (phase == Phase.LOADING || phase == Phase.PAUSED)) {
+            } else if (preparingSeek() && (phase == Phase.LOADING || phase == Phase.PAUSED)) {
                 event.put("seeking", true);
             }
             if (phase == Phase.PAUSED && continuationInterrupted) {

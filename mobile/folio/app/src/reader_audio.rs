@@ -758,7 +758,7 @@ impl FolioReader {
                 }, colors));
             } else if event.continuation_interrupted {
                 deck = deck.push(caption("Audio was interrupted. Resume to retry.", colors));
-            } else if event.state == Playback::Loading {
+            } else if event.state == Playback::Loading || event.seeking {
                 deck = deck.push(caption("Preparing audio…", colors));
             } else if event.paused_at_chapter_end {
                 deck = deck.push(caption("Paused at chapter end", colors));
