@@ -21,7 +21,7 @@ pub const MAX_OFFLINE_PARTS: usize = 2048;
 
 #[cfg(target_os = "android")]
 pub use playback::import;
-pub use playback::{Need, prepare};
+pub use playback::{Need, Start, prepare};
 pub use playback::offline::remove;
 pub use playback::offline::{DownloadProgress, download};
 
@@ -287,6 +287,7 @@ mod playback {
     pub struct Ready {
         pub chapter: TimedChapter,
         pub part: Option<(Part, PathBuf)>,
+        pub seek_target: Option<TextPosition>,
     }
 
     impl Ready {
@@ -309,17 +310,38 @@ mod playback {
                     .as_ref()
                     .is_none_or(|(part, _)| part.t0 + part.duration_ms == self.chapter.duration_ms)
         }
+
+        pub fn duration(&self) -> Option<u64> {
+            self.part.as_ref()?;
+            timeline_duration(&self.chapter)
+        }
     }
 
-    fn part_at(chapter: &TimedChapter, from: TextPosition) -> Option<&Part> {
-        let index = chapter
-            .segments
-            .partition_point(|cue| (cue.0, cue.2) <= (from.block, from.offset));
+    fn timeline_duration(chapter: &TimedChapter) -> Option<u64> {
+        let last = chapter.parts.last()?;
+        (chapter.complete && !chapter.segments.is_empty() && last.t0 + last.duration_ms == chapter.duration_ms)
+            .then_some(chapter.duration_ms)
+    }
+
+    #[derive(Clone, Copy)]
+    pub enum Start {
+        Text(TextPosition),
+        Time(u64),
+    }
+
+    fn part_at(chapter: &TimedChapter, start: Start) -> Option<(&Part, &Cue)> {
+        let segments = &chapter.segments;
+        let index = match start {
+            Start::Text(from) => segments.partition_point(|cue| (cue.0, cue.2) <= (from.block, from.offset)),
+            // Snap to the sentence in progress, including the silence after it.
+            // Before the first or past the last cue, stay inside this chapter.
+            Start::Time(ms) => segments.partition_point(|cue| cue.3 <= ms).saturating_sub(1),
+        };
         let cue = chapter.segments.get(index)?;
         let index = chapter
             .parts
             .partition_point(|part| part.t0 + part.duration_ms <= cue.3);
-        chapter.parts.get(index)
+        Some((chapter.parts.get(index)?, cue))
     }
 
     fn empty(spine: usize) -> TimedChapter {
@@ -343,23 +365,28 @@ mod playback {
         pub spine: usize,
         pub chapter_count: usize,
         pub text: &'a Chapter,
-        pub from: TextPosition,
+        pub start: Start,
     }
 
     fn matched(need: &Need<'_>, pack: Manifest, dir: &Path, remote: Option<&Remote>) -> Result<Option<Ready>> {
         let narration = pack.voice.kind.as_deref() == Some("narration");
+        let by_time = matches!(need.start, Start::Time(_));
         let Some(mut chapter) = pack.chapters.into_iter().find(|chapter| chapter.spine == need.spine) else {
-            return Ok(narration.then(|| Ready {
+            return Ok((narration && !by_time).then(|| Ready {
                 chapter: empty(need.spine),
                 part: None,
+                seek_target: None,
             }));
         };
         chapter.validate_text(need.text)?;
         // An imported narration is final even if the edition left some text
         // unvoiced. Never wait for generation of the omitted sentences.
         chapter.complete |= narration;
-        let Some(part) = part_at(&chapter, need.from) else {
-            return Ok(chapter.complete.then_some(Ready { chapter, part: None }));
+        if by_time && timeline_duration(&chapter).is_none() {
+            return Ok(None);
+        }
+        let Some((part, cue)) = part_at(&chapter, need.start) else {
+            return Ok((chapter.complete && !by_time).then_some(Ready { chapter, part: None, seek_target: None }));
         };
         let path = dir.join(&part.audio);
         if !file_matches(&path, part)? {
@@ -367,9 +394,11 @@ mod playback {
             fetch_part(remote, need.voice, part, &path)?;
         }
         let part = part.clone();
+        let seek_target = by_time.then_some(TextPosition { block: cue.0, offset: cue.1 });
         Ok(Some(Ready {
             chapter,
             part: Some((part, path)),
+            seek_target,
         }))
     }
 
@@ -432,6 +461,7 @@ mod playback {
                         .is_some_and(|error| matches!(error, ureq::Error::StatusCode(404))) => {}
                 Err(error) => return Err(error).context("Audio server could not provide the pack"),
             }
+            ensure!(!matches!(need.start, Start::Time(_)), "This chapter's timed audio is not available");
             if !queued {
                 enqueue(&remote, need.voice, need.spine).context("Could not queue this chapter")?;
                 queue_ahead(&remote, &need);
@@ -1785,7 +1815,7 @@ mod playback {
                 spine: 0,
                 chapter_count: 1,
                 text,
-                from,
+                start: Start::Text(from),
             }
         }
 
@@ -2054,7 +2084,7 @@ mod playback {
                     "parts":[{"audio":"00.opus","t0":0,"duration_ms":100,"size":1,"sha256": "2".repeat(64)}]}]
             })).unwrap();
             let need = Need { root: Path::new("."), sha: &sha, voice: "narrated", server: "", spine: 0,
-                chapter_count: 2, text: &text, from: TextPosition { block: 0, offset: 7 } };
+                chapter_count: 2, text: &text, start: Start::Text(TextPosition { block: 0, offset: 7 }) };
             let ready = matched(&need, pack, Path::new("."), None).unwrap().unwrap();
             assert!(ready.complete());
             let (cues, previous) = ready.cues();
@@ -2082,17 +2112,53 @@ mod playback {
             ];
             chapter.segments = vec![Cue(0, 0, 6, 0, 80), Cue(2, 7, 18, 100, 200)];
             assert_eq!(
-                part_at(&chapter, TextPosition { block: 0, offset: 3 }).map(|p| p.t0),
+                part_at(&chapter, Start::Text(TextPosition { block: 0, offset: 3 })).map(|(part, _)| part.t0),
                 Some(0)
             );
             assert_eq!(
-                part_at(&chapter, TextPosition { block: 0, offset: 6 }).map(|p| p.t0),
+                part_at(&chapter, Start::Text(TextPosition { block: 0, offset: 6 })).map(|(part, _)| part.t0),
                 Some(100)
             );
             assert_eq!(
-                part_at(&chapter, TextPosition { block: 2, offset: 18 }).map(|p| p.t0),
+                part_at(&chapter, Start::Text(TextPosition { block: 2, offset: 18 })).map(|(part, _)| part.t0),
                 None
             );
+        }
+
+        #[test]
+        fn chapter_time_seek_resolves_parts_without_exposing_an_unfinished_timeline() {
+            let root = scratch("time-seek");
+            let (_, sha) = book(&root);
+            let text = folio_engine::xhtml::parse_chapter(
+                "<html><body><p>First sentence here. Second sentence here.</p></body></html>",
+                "chapter.xhtml", true, |_| None,
+            );
+            let (mut chapter, parts) = two_part_chapter(&text);
+            let dir = imported(&root, &sha, "reader");
+            std::fs::create_dir_all(&dir).unwrap();
+            for (name, bytes) in parts {
+                std::fs::write(dir.join(name), bytes).unwrap();
+            }
+            let first = chapter.segments[0];
+            let second = chapter.segments[1];
+            let start = TextPosition::default();
+            let request = |at| Need { start: at, ..need(&root, &sha, "reader", "", &text, start) };
+            let path = dir.join("manifest.json");
+            std::fs::write(&path, manifest_bytes(&sha, "reader", "tts", chapter.clone())).unwrap();
+            let ready = prepare(request(Start::Text(start))).unwrap();
+            assert!(!ready.complete(), "the current part is not the last part");
+            assert_eq!(ready.duration(), Some(200));
+
+            for (when, cue) in [(0, first), (99, first), (100, second), (u64::MAX, second)] {
+                let ready = prepare(request(Start::Time(when))).unwrap();
+                assert_eq!(ready.seek_target, Some(TextPosition { block: cue.0, offset: cue.1 }));
+                assert_eq!(ready.part.unwrap().0.t0, cue.3);
+            }
+            chapter.complete = false;
+            std::fs::write(&path, manifest_bytes(&sha, "reader", "tts", chapter)).unwrap();
+            assert!(prepare(request(Start::Time(150))).is_err());
+            assert_eq!(prepare(request(Start::Text(start))).unwrap().duration(), None);
+            std::fs::remove_dir_all(root).unwrap();
         }
     }
 }

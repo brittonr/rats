@@ -76,6 +76,7 @@ public final class AudioService extends Service
     private static final int MAX_EMPTY_RETRIES = 20;
     private static final int ARTWORK_EDGE = 384;
     private static final long MAX_COVER_BYTES = 16L * 1024 * 1024;
+    private static final long SEEK_BY_TEXT = -1L;
 
     private enum Phase {
         STOPPED,
@@ -127,16 +128,18 @@ public final class AudioService extends Service
         final int spine;
         final int chapterCount;
         final long bookWeight;
+        final long durationMs;
         final boolean complete;
         final long afterMs;
         final List<AudioCues.Line> lines;
         final Anchor previousSentence;
+        final Anchor seekTarget;
         final List<AudioCues.Word> words;
         final List<AudioCues.Part> parts;
 
         Chapter(String title, String chapterTitle, String lang, String revision, String error, int spine,
-                int chapterCount, long bookWeight, boolean complete, long afterMs,
-                List<AudioCues.Line> lines, Anchor previousSentence, List<AudioCues.Word> words,
+                int chapterCount, long bookWeight, long durationMs, boolean complete, long afterMs,
+                List<AudioCues.Line> lines, Anchor previousSentence, Anchor seekTarget, List<AudioCues.Word> words,
                 List<AudioCues.Part> parts) {
             this.title = title;
             this.mediaLabel = chapterTitle.isEmpty()
@@ -147,10 +150,12 @@ public final class AudioService extends Service
             this.spine = spine;
             this.chapterCount = chapterCount;
             this.bookWeight = bookWeight;
+            this.durationMs = durationMs;
             this.complete = complete;
             this.afterMs = afterMs;
             this.lines = lines;
             this.previousSentence = previousSentence;
+            this.seekTarget = seekTarget;
             this.words = words;
             this.parts = parts;
         }
@@ -709,8 +714,12 @@ public final class AudioService extends Service
     }
 
     private void seekTo(int spine, int block, int offset, long request) {
+        seekTo(spine, block, offset, request, SEEK_BY_TEXT);
+    }
+
+    private void seekTo(int spine, int block, int offset, long request, long seekMs) {
         boolean paused = phase == Phase.PAUSED;
-        Chapter ready = reusableChapter(spine, block, offset);
+        Chapter ready = seekMs == SEEK_BY_TEXT ? reusableChapter(spine, block, offset) : null;
         // Retire all callbacks for the old position before reporting the new
         // one. Keep the voice, speed, focus and sleep timer of this session.
         int serial = ++loadSerial;
@@ -735,7 +744,7 @@ public final class AudioService extends Service
         if (ready != null) {
             useChapter(ready, serial, block, offset);
         } else {
-            loadChapter(serial, spine, block, offset);
+            loadChapter(serial, spine, block, offset, seekMs);
         }
     }
 
@@ -774,7 +783,7 @@ public final class AudioService extends Service
             try {
                 raw = nativeChapter(root, requestJson(
                     targetFile, targetVoice, targetServer,
-                    anchor.spine, anchor.block, anchor.offset));
+                    anchor.spine, anchor.block, anchor.offset, SEEK_BY_TEXT));
             } catch (JSONException failure) {
                 error = "cannot build chapter request";
             } catch (RuntimeException failure) {
@@ -948,6 +957,10 @@ public final class AudioService extends Service
     }
 
     private void loadChapter(int serial, int spine, int block, int offset) {
+        loadChapter(serial, spine, block, offset, SEEK_BY_TEXT);
+    }
+
+    private void loadChapter(int serial, int spine, int block, int offset, long seekMs) {
         final String requestFile = file;
         final String requestVoice = voice;
         final String requestServer = server;
@@ -959,7 +972,7 @@ public final class AudioService extends Service
             String failure = null;
             try {
                 raw = nativeChapter(root, requestJson(
-                    requestFile, requestVoice, requestServer, spine, block, offset));
+                    requestFile, requestVoice, requestServer, spine, block, offset, seekMs));
             } catch (JSONException error) {
                 failure = "cannot build chapter request";
             } catch (RuntimeException error) {
@@ -1000,7 +1013,8 @@ public final class AudioService extends Service
             fail("cannot read the prepared chapter");
             return;
         }
-        useChapter(loaded, serial, block, offset);
+        Anchor seek = loaded.seekTarget;
+        useChapter(loaded, serial, seek == null ? block : seek.block, seek == null ? offset : seek.offset);
     }
 
     private void useChapter(Chapter loaded, int serial, int block, int offset) {
@@ -1325,10 +1339,16 @@ public final class AudioService extends Service
     }
 
     private void setPackTarget(int block, int offset) {
-        int index = AudioCues.findWord(chapter.words, block, offset);
+        int line = AudioCues.findLine(chapter.lines, block, offset);
+        activeLine = line < 0 ? null : chapter.lines.get(line);
+        int index = activeLine == null ? -1 : AudioCues.findWord(chapter.words, block, offset);
         AudioCues.Word word = index < 0 ? null : chapter.words.get(index);
-        int line = word == null ? AudioCues.findLine(chapter.lines, block, offset) : -1;
-        activeLine = word != null ? lineForWord(word) : line < 0 ? null : chapter.lines.get(line);
+        // An optional word map can skip sentences. Never jump past the selected sentence.
+        if (word != null && (word.block != activeLine.block || word.start < activeLine.start
+                || word.end > activeLine.end || word.t0 < activeLine.t0 || word.t0 >= activeLine.t1)) {
+            index = -1;
+            word = null;
+        }
         activeCueStart = activeLine == null ? offset : activeLine.start;
         activeCueEnd = activeLine == null ? offset : activeLine.end;
         activeWordIndex = index;
@@ -2602,6 +2622,28 @@ public final class AudioService extends Service
         public void onSkipToNext() {
             skipChapter(1);
         }
+
+        @Override
+        public void onSeekTo(long positionMs) {
+            if (!canSeekChapterTime()) {
+                return;
+            }
+            long target = Math.max(0, Math.min(positionMs, chapter.durationMs));
+            int partIndex = AudioCues.partAt(chapter.parts, target);
+            if (partIndex >= 0) {
+                AudioCues.Part part = chapter.parts.get(partIndex);
+                if (part.t0 <= target && target < part.t0 + part.durationMs) {
+                    int lineIndex = AudioCues.seekLine(chapter.lines, target);
+                    if (lineIndex >= 0) {
+                        AudioCues.Line line = chapter.lines.get(lineIndex);
+                        seekTo(chapter.spine, line.block, line.start, positionRequest);
+                        return;
+                    }
+                }
+            }
+            Anchor at = liveAnchor();
+            seekTo(at.spine, at.block, at.offset, positionRequest, target);
+        }
     }
 
     private void enterForeground(String text) {
@@ -2754,6 +2796,11 @@ public final class AudioService extends Service
         manager.createNotificationChannel(channel);
     }
 
+    private boolean canSeekChapterTime() {
+        return (phase == Phase.PLAYING || phase == Phase.PAUSED) && !isSystem()
+            && chapter != null && chapter.durationMs > 0;
+    }
+
     private void updateSessionState() {
         if (session == null) {
             return;
@@ -2788,6 +2835,9 @@ public final class AudioService extends Service
         }
         if (adjacentChapter(1) >= 0) {
             actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+        }
+        if (canSeekChapterTime()) {
+            actions |= PlaybackState.ACTION_SEEK_TO;
         }
         session.setPlaybackState(new PlaybackState.Builder()
             .setActions(actions).setState(state, position, speed).build());
@@ -2867,9 +2917,11 @@ public final class AudioService extends Service
             ? chapter.title : "Folio Reader";
         // Android's media card shows the artist field beneath the title.
         String subtitle = chapter == null ? "Folio" : chapter.mediaLabel;
+        long duration = chapter == null ? 0 : chapter.durationMs;
         if (publishedMetadata != null
                 && title.equals(publishedMetadata.getString(MediaMetadata.METADATA_KEY_TITLE))
                 && subtitle.equals(publishedMetadata.getString(MediaMetadata.METADATA_KEY_ARTIST))
+                && duration == publishedMetadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
                 && coverArt == publishedMetadata.getBitmap(MediaMetadata.METADATA_KEY_ART)) {
             return;
         }
@@ -2877,6 +2929,9 @@ public final class AudioService extends Service
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, "Folio Reader");
+        if (duration > 0) {
+            builder.putLong(MediaMetadata.METADATA_KEY_DURATION, duration);
+        }
         if (coverArt != null) {
             builder.putBitmap(MediaMetadata.METADATA_KEY_ART, coverArt);
         }
@@ -2919,7 +2974,7 @@ public final class AudioService extends Service
     }
 
     private static String requestJson(String file, String voice, String server,
-                                      int spine, int block, int offset) throws JSONException {
+                                      int spine, int block, int offset, long seekMs) throws JSONException {
         JSONObject request = new JSONObject();
         request.put("file", file);
         request.put("spine", spine);
@@ -2927,6 +2982,9 @@ public final class AudioService extends Service
         request.put("offset", offset);
         request.put("voice", voice);
         request.put("server", server);
+        if (seekMs != SEEK_BY_TEXT) {
+            request.put("seek_ms", seekMs);
+        }
         return request.toString();
     }
 
@@ -2943,6 +3001,11 @@ public final class AudioService extends Service
         int spine = object.optInt("spine", requestedSpine);
         int chapterCount = object.optInt("chapter_count", spine + 1);
         long bookWeight = optLong(object, "book_weight", 0);
+        long durationMs = optLong(object, "duration_ms", 0);
+        // Android's SeekBar range is int-sized; don't advertise a truncated timeline.
+        if (durationMs < 0 || durationMs > Integer.MAX_VALUE) {
+            durationMs = 0;
+        }
         boolean complete = object.optBoolean("complete", false);
         long afterMs = optLong(object, "after_ms", 0);
         List<AudioCues.Line> lines = new ArrayList<>();
@@ -3002,8 +3065,10 @@ public final class AudioService extends Service
         JSONObject earlier = object.optJSONObject("previous_sentence");
         Anchor previous = earlier == null ? null
             : new Anchor(spine, earlier.getInt("block"), earlier.getInt("offset"));
-        return new Chapter(title, chapterTitle, lang, revision, error, spine, chapterCount, bookWeight, complete,
-            afterMs, lines, previous, words, parts);
+        JSONObject sought = object.optJSONObject("seek_target");
+        Anchor seek = sought == null ? null : new Anchor(spine, sought.getInt("block"), sought.getInt("offset"));
+        return new Chapter(title, chapterTitle, lang, revision, error, spine, chapterCount, bookWeight, durationMs,
+            complete, afterMs, lines, previous, seek, words, parts);
     }
 
     private static long optLong(JSONObject object, String key, long fallback) {

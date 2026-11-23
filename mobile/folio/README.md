@@ -171,10 +171,12 @@ highlights. **Tap a sentence to listen** lets you start in the middle of a page.
 
 Audio keeps playing with the screen locked. The Android media card shows the
 book title, its local cover when available, and the narrated chapter. Use its
-controls to pause, resume, or skip chapters. By default, **Listen → Sync text
-and audio** keeps the text and narration together: the highlight follows
-speech, and a page turn or a jump seeks the active voice to the new passage.
-Paused narration stays paused.
+controls to pause, resume, or skip chapters. When a timed chapter is ready,
+drag its timeline to jump to a sentence without resuming paused audio.
+Android voice and chapters still generating do not show a seekable timeline.
+By default, **Listen → Sync text and audio** keeps the text and narration
+together: the highlight follows speech, and a page turn or a jump seeks the
+active voice to the new passage. Paused narration stays paused.
 Turn the setting off to browse without moving audio; **Follow audio** returns
 to the spoken passage. **Read here** pauses and reveals the current passage.
 A sleep timer and speed are in **Listen**. Folio shares one reading position;

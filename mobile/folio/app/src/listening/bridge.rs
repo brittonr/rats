@@ -12,7 +12,7 @@ use folio_engine::library::Library;
 use serde::{Deserialize, Serialize};
 
 use super::chapter_title;
-use crate::pack_client::{self, Need};
+use crate::pack_client::{self, Need, Start};
 
 #[derive(Deserialize)]
 struct Request {
@@ -20,6 +20,7 @@ struct Request {
     spine: usize,
     block: usize,
     offset: usize,
+    seek_ms: Option<u64>,
     voice: String,
     #[serde(default)]
     server: String,
@@ -64,6 +65,10 @@ struct Prepared<'a> {
     lines: Vec<Line<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     previous_sentence: Option<TextPosition>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seek_target: Option<TextPosition>,
     parts: Option<[MediaPart<'a>; 1]>,
     words: &'a [Cue],
 }
@@ -163,10 +168,13 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
         complete: true,
         lines: Vec::new(),
         previous_sentence: None,
+        duration_ms: None,
+        seek_target: None,
         parts: None,
         words: &[],
     };
     if request.voice == "system" {
+        ensure!(request.seek_ms.is_none(), "Android voice has no timed chapter");
         output.lines = audio::sentences(&parsed)
             .into_iter()
             .map(|sentence| Line {
@@ -184,6 +192,10 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
         return Ok(serde_json::to_string(&output)?);
     }
     let sha = audio::sha256(&path)?;
+    let start = request.seek_ms.map_or(
+        Start::Text(TextPosition { block: request.block, offset: request.offset }),
+        Start::Time,
+    );
     let ready = pack_client::prepare(Need {
         root,
         sha: &sha,
@@ -192,12 +204,11 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
         spine: request.spine,
         chapter_count: book.spine.len(),
         text: &parsed,
-        from: TextPosition {
-            block: request.block,
-            offset: request.offset,
-        },
+        start,
     })?;
     output.complete = ready.complete();
+    output.duration_ms = ready.duration();
+    output.seek_target = ready.seek_target;
     if let Some((part, path)) = &ready.part {
         output.parts = Some([MediaPart {
             path,

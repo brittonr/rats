@@ -162,6 +162,21 @@ final class AudioCues {
         return -1;
     }
 
+    /** Last line whose start is at or before the scrub time. */
+    static int seekLine(List<Line> lines, long chapterMs) {
+        int lo = 0;
+        int hi = lines.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (lines.get(mid).t0 <= chapterMs) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo - 1;
+    }
+
     /**
      * The next request after one prepared part is exhausted.
      *

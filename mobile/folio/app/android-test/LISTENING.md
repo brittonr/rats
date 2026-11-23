@@ -69,6 +69,13 @@ its next/previous controls while paused: the subtitle and saved locator
 should change together without resuming. An unnamed spine item shows
 **Chapter N of M** instead of borrowing a nearby heading.
 
+With the multipart Opus fixture (`--part-ms 1000`), pause near the start of
+*First lantern* and drag the Android media card's timeline into a later
+part. It should show the full chapter duration, land at that sentence's cue
+and save its locator while staying paused. Scrub back, resume, and confirm it
+plays from the selected sentence. The timeline must not be seekable with
+**Android voice** or a generation prefix.
+
 With an EPUB that has a cover, check for its artwork on the Android media
 card. Skip a chapter and confirm the cover stays the same. Start a different
 book without a cover without stopping the service first; the card must show
