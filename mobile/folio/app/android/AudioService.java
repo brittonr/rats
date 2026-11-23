@@ -209,6 +209,7 @@ public final class AudioService extends Service
     };
     private ExecutorService worker;
     private ExecutorService seekWorker;
+    private ExecutorService switchWorker;
     private final AtomicInteger chapterJobs = new AtomicInteger();
     private AudioManager audioManager;
     private PowerManager.WakeLock wakeLock;
@@ -291,6 +292,7 @@ public final class AudioService extends Service
 
     private SwitchCandidate pendingSwitch;
     private boolean switchWanted;
+    private boolean switchPreparing;
     private String switchTargetVoice = "";
     private String switchTargetServer = "";
     private float switchTargetSpeed;
@@ -413,13 +415,9 @@ public final class AudioService extends Service
             thread.setDaemon(true);
             return thread;
         });
-        // Only the latest queued seek matters. This lane must not wait for HTTP.
-        seekWorker = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(1), runnable -> {
-                Thread thread = new Thread(runnable, "folio-audio-seek");
-                thread.setDaemon(true);
-                return thread;
-            }, new ThreadPoolExecutor.DiscardOldestPolicy());
+        // Cached seeks and replacement downloads must not block chapter playback.
+        seekWorker = latestChapterWorker("folio-audio-seek");
+        switchWorker = latestChapterWorker("folio-audio-switch");
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         if (power != null) {
@@ -446,6 +444,16 @@ public final class AudioService extends Service
         } else {
             registerReceiver(noisyOutput, routeChanges);
         }
+    }
+
+    private static ExecutorService latestChapterWorker(String name) {
+        // Keep only the newest queued request; the native ticket retires the running one.
+        return new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1), runnable -> {
+                Thread thread = new Thread(runnable, name);
+                thread.setDaemon(true);
+                return thread;
+            }, new ThreadPoolExecutor.DiscardOldestPolicy());
     }
 
     @Override
@@ -530,6 +538,9 @@ public final class AudioService extends Service
         }
         if (seekWorker != null) {
             seekWorker.shutdownNow();
+        }
+        if (switchWorker != null) {
+            switchWorker.shutdownNow();
         }
         synchronized (PENDING_LOCK) {
             starting = false;
@@ -864,17 +875,18 @@ public final class AudioService extends Service
     }
 
     private void requestSwitch(Anchor anchor) {
-        // An unfinished seek (including Retry seek) owns the destination.
-        // useChapter will start the switch at the new cue, not the old one.
-        if (seekOrigin != null) {
-            return;
-        }
         pendingSwitch = null;
         final long token = retireSwitch();
+        // A seek or rollover that hasn't settled owns the destination.
+        // useChapter will start the switch at the new cue, not the old one.
+        if (seekOrigin != null || continuationFromSpine >= 0) {
+            return;
+        }
         final String targetVoice = switchTargetVoice;
         final String targetServer = switchTargetServer;
         final String targetFile = file;
-        submit(() -> {
+        switchPreparing = true;
+        switchWorker.execute(() -> {
             if (token != switchSerial) {
                 return;
             }
@@ -905,6 +917,10 @@ public final class AudioService extends Service
                                  String targetServer, String raw, String failure) {
         if (token != switchSerial || phase == Phase.STOPPED || phase == Phase.ERROR) {
             return;
+        }
+        switchPreparing = false;
+        if (continuationFromSpine >= 0) {
+            return; // Retarget after the current narrator's next part settles.
         }
         if (failure != null) {
             emitSwitchFailure(failure);
@@ -951,6 +967,9 @@ public final class AudioService extends Service
         }
         if (at == null) {
             pendingSwitch = null;
+            return false;
+        }
+        if (continuationFromSpine >= 0) {
             return false;
         }
         if (sleepTimer == SleepTimer.CHAPTER_END && chapter != null && at.spine != chapter.spine) {
@@ -1060,6 +1079,7 @@ public final class AudioService extends Service
     }
 
     private long retireSwitch() {
+        switchPreparing = false;
         switchSerial = ++nextChapterGeneration;
         nativeRetireChapter(true, switchSerial);
         return switchSerial;
@@ -1218,7 +1238,7 @@ public final class AudioService extends Service
             return;
         }
         emptyRetries = 0;
-        if (switchWanted && (!switchTargetVoice.equals(voice)
+        if (switchWanted && !switchPreparing && (!switchTargetVoice.equals(voice)
                 || !switchTargetServer.equals(server))) {
             requestSwitch(liveAnchor());
         }
@@ -1999,7 +2019,7 @@ public final class AudioService extends Service
                 return;
             }
         }
-        if (switchWanted && pendingSwitch == null && chapter != null
+        if (switchWanted && !switchPreparing && pendingSwitch == null && chapter != null
                 && (!switchTargetVoice.equals(voice)
                     || !switchTargetServer.equals(server))) {
             requestSwitch(liveAnchor());

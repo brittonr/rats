@@ -178,6 +178,13 @@ original voice should still play at 0.65×. Pause, adjust the selected
 alternate to 1.60× before releasing the part, then let the switch finish.
 The new voice should stay paused and start at 1.60× on the next Play.
 
+Leave the alternate's first part held while the original voice reaches the
+next part of *Harbor lights*. With that next part already on the device,
+playback should advance past its boundary at the original speed before the
+server releases any replacement audio. Pause in the second part and release
+the gate. The alternate should prepare the new cue, not rewind to the first
+part; it should stay paused and leave the saved position unchanged.
+
 Repeat with the opposite delivery order. In the first cue of *Harbor lights*,
 resume the original voice, release the held part, and verify its cached digest
 while the original is still playing. Press **Pause** before that cue ends.
