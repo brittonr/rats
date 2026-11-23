@@ -156,7 +156,6 @@ impl FolioReader {
     }
 
     fn spread_view<'a>(&'a self, open: &'a OpenBook, spread: &'a Spread, colors: Palette) -> Element<'a, Message> {
-        let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
         let ink = contrast_color(colors.ink, colors.page, self.library.settings.text_contrast);
         let step = self.page_step();
         let frame = self.page_frame(step);
@@ -170,7 +169,7 @@ impl FolioReader {
             leaves = leaves.push(if let Some(leaf) = leaf {
                 let blocks = &leaf.layout.document.blocks;
                 let source = PageSource { book: &open.book, file: &open.file, spine: leaf.spine(), blocks };
-                self.page_column(source, &leaf.layout.pages[leaf.index], body_size, ink, colors, text_width)
+                self.page_column(source, &leaf.layout.pages[leaf.index], ink, colors, text_width)
             } else {
                 space().width(Length::Fill).height(Length::Fill).into()
             });

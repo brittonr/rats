@@ -190,13 +190,11 @@ for the media playback declaration and listing changes.
 
 - Resume triggers a sequential sync of all sources (at most once a minute);
   scheduled sync while Folio is closed is not implemented.
-- Pagination measures blocks with Iced `Paragraph` from the active viewport
-  and type settings. A block that cannot fit is split at a measured character
-  or word prefix; continuation pages render the exact byte slice, including
-  span styles and links. Folio caches recent chapters by layout key so redraws
-  and turns between nearby pages reuse pagination. Measurement uses a plain
-  paragraph and does not reproduce GPUI's
-  full shaped-text pagination. Automatic spreads
+- Pagination measures the same styled spans, wrapping, indentation, and
+  discretionary dashes that the Iced reader paints. Long paragraphs split at
+  shaped lines without changing EPUB byte offsets for links, bookmarks, or
+  narration. Folio caches recent chapters by layout key so redraws and turns
+  between nearby pages reuse pagination. Automatic spreads
   follow the Android hinge angle: folded or half-open devices stay single-page,
   while a flat, wide device gets a spread. Without a hinge sensor, Auto falls
   back to the window-width threshold; explicit One/Spread settings still win.

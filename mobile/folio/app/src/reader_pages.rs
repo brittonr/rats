@@ -97,7 +97,7 @@ impl FolioReader {
                 Some(layout) if layout.key.book_styles == key.book_styles => Arc::clone(&layout.document),
                 _ => Arc::new(book.chapter(spine, key.book_styles)?),
             };
-            let pages = self.compute_page_ranges(&document.blocks);
+            let pages = self.compute_page_ranges(&document.blocks, book.language.as_deref());
             Arc::new(ChapterLayout { spine, key, document, pages })
         };
         entries[..=slot].rotate_right(1);

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use folio_engine::book::Book;
 use folio_engine::bookshelf;
-use folio_engine::doc::{Block, Chapter, Locator, TextBlock, TextKind, TextPosition};
+use folio_engine::doc::{Block, Chapter, Locator, TextBlock, TextPosition};
 use folio_engine::library::{
     self, DarkModeTheme, FontChoice, Library, PageMode, Settings, SortOrder, TapZones,
     TextContrast, Theme,
@@ -19,13 +19,9 @@ use folio_engine::library::TurnAnimation;
 use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
 use iced::Font;
-use iced::advanced::graphics::text::paragraph::Paragraph;
-use iced::advanced::text::{
-    Alignment as TextAlignment, LineHeight, Paragraph as _, Text as TextSpec,
-};
-use iced::font::{Family, Style as FontStyle, Weight};
+use iced::font::Family;
 use iced::widget::{column, container, image, rich_text, rule, space, span as rich_span, text};
-use iced::{Color, Element, Length, Padding, Pixels, Size, Task};
+use iced::{Color, Element, Length, Padding, Size, Task};
 use std::sync::OnceLock;
 
 #[cfg(target_os = "android")]
@@ -40,6 +36,7 @@ mod reader_audio;
 mod reader_motion;
 mod reader_pages;
 mod reader_progress;
+mod reader_text;
 mod reader_view;
 mod settings_view;
 mod shelf;
@@ -47,9 +44,12 @@ mod sync_source;
 
 use appearance::Palette;
 use reader_pages::{LayoutCache, Spread};
+use reader_text::StyledText;
 use reader_view::{BookFold, Fold, PageFrame, Tabletop};
 
 const BODY_SIZE: f32 = 18.0;
+const BLOCK_GAP: f32 = 10.0;
+const IMAGE_HEIGHT: f32 = 440.0;
 // Android draws edge to edge under the gesture handle. Keep controls above it.
 const NAVIGATION_SPACE: f32 = if cfg!(target_os = "android") { 24.0 } else { 0.0 };
 
@@ -224,8 +224,8 @@ struct PageSegment {
     block: usize,
     /// `None` renders the whole block; `Some` is a byte range in a split text block.
     range: Option<std::ops::Range<usize>>,
-    /// Display-only byte offsets, cached for this viewport and text range.
-    hyphens: OnceLock<Vec<usize>>,
+    /// Display-only byte offsets shared between fitting and painting.
+    hyphens: Vec<usize>,
 }
 
 #[derive(Debug, Default)]
@@ -740,19 +740,18 @@ impl FolioReader {
         &'a self,
         source: PageSource<'a>,
         page: &Page,
-        body_size: f32,
         foreground: Color,
         colors: Palette,
         width: f32,
     ) -> Element<'a, Message> {
-        let mut blocks = column![].spacing(10);
+        let mut blocks = column![].spacing(BLOCK_GAP);
         let interactive = self.is_reading();
         for segment in &page.segments {
             let Some(block) = source.blocks.get(segment.block) else {
                 continue;
             };
             let range = segment.range.clone().unwrap_or(0..block_text_len(block));
-            blocks = blocks.push(block_view(block, source.book, range, foreground, body_size,
+            blocks = blocks.push(block_view(block, source.book, range, foreground,
                 &self.library.settings, PageInk {
                     highlight: self.narration_range(source.file, source.spine, segment.block),
                     pick: (interactive && self.listening.pick).then_some((source.spine, segment.block)),
@@ -1087,98 +1086,60 @@ impl FolioReader {
         (frame.leaf - self.library.settings.margin.round() * 2.0).max(0.0)
     }
 
-    fn compute_page_ranges(&self, blocks: &[Block]) -> Vec<Page> {
-        let column_width = self.column_width().max(80.0);
-        let available_height = self.page_area_height().max(100.0);
-        let body_size = self.library.settings.font_size.clamp(14.0, 28.0);
+    fn compute_page_ranges(&self, blocks: &[Block], language: Option<&str>) -> Vec<Page> {
+        let width = self.column_width();
+        let available = self.page_area_height();
+        let settings = &self.library.settings;
+        let dictionary = settings.hyphenate.then(|| hyphenate::dictionary(language.unwrap_or("en"))).flatten();
         let mut pages = Vec::new();
         let mut current = Page::default();
         let mut used = 0.0;
 
         for (index, block) in blocks.iter().enumerate() {
-            let len = block_text_len(block);
-            let mut start = 0;
-            loop {
-                let first = start == 0;
-                let range = start..len;
-                let height =
-                    self.block_height_range(block, range.clone(), first, column_width, body_size);
-                let is_text = matches!(block, Block::Text(_));
-                if start >= len || used + height <= available_height {
-                    let range = if first && start == 0 {
-                        None
-                    } else if len == 0 {
-                        None
-                    } else {
-                        Some(range)
+            let gap = if current.segments.is_empty() { 0.0 } else { BLOCK_GAP };
+            if let Block::Text(text) = block {
+                let layout = StyledText::new(text, settings, width);
+                let mut start = 0;
+                let mut gap = gap;
+                loop {
+                    let fragment = match layout.fit(start, available - used - gap, dictionary.as_deref()) {
+                        Some(fragment) => fragment,
+                        None if current.segments.is_empty() => {
+                            // An extremely short window cannot fit even one
+                            // line. Keep the block available in the scrollable.
+                            layout.scrollable(start, dictionary.as_deref())
+                        }
+                        None => {
+                            pages.push(std::mem::take(&mut current));
+                            used = 0.0;
+                            gap = 0.0;
+                            continue;
+                        }
                     };
-                    current.segments.push(PageSegment {
-                        block: index,
-                        range,
-                        ..PageSegment::default()
-                    });
-                    used += height;
-                    break;
-                }
-
-                if !is_text {
-                    if current.segments.is_empty() {
-                        current.segments.push(PageSegment {
-                            block: index,
-                            range: Some(range),
-                            ..PageSegment::default()
-                        });
-                        used += height;
-                        break;
-                    }
-                    pages.push(current);
-                    current = Page::default();
+                    let end = fragment.end;
+                    let range = (start != 0 || end < text.text.len()).then_some(start..end);
+                    current.segments.push(PageSegment { block: index, range, hyphens: fragment.hyphens });
+                    used += gap + fragment.height;
+                    if end == text.text.len() { break; }
+                    pages.push(std::mem::take(&mut current));
                     used = 0.0;
-                    continue;
+                    gap = 0.0;
+                    start = end;
                 }
-
-                let remaining = (available_height - used).max(0.0);
-                if remaining > 0.0
-                    && let Some((end, next)) =
-                        self.split_text_block(block, start, column_width, body_size, remaining)
-                {
-                    let segment_height =
-                        self.block_height_range(block, start..end, first, column_width, body_size);
-                    if segment_height <= remaining {
-                        current.segments.push(PageSegment {
-                            block: index,
-                            range: Some(start..end),
-                            ..PageSegment::default()
-                        });
-                        used += segment_height;
-                        if end >= len {
-                            break;
-                        }
-                        pages.push(current);
-                        current = Page::default();
-                        used = 0.0;
-                        start = next;
-                        if start >= len {
-                            break;
-                        }
-                        continue;
-                    }
-                }
-
-                if !current.segments.is_empty() {
-                    pages.push(current);
-                    current = Page::default();
+            } else {
+                let height = match block {
+                    Block::Image(_) if settings.images => IMAGE_HEIGHT,
+                    Block::Image(_) => 0.0,
+                    Block::Rule => 1.0,
+                    Block::Text(_) => unreachable!(),
+                };
+                if !current.segments.is_empty() && height + used + gap > available {
+                    pages.push(std::mem::take(&mut current));
                     used = 0.0;
-                    continue;
                 }
-
-                current.segments.push(PageSegment {
-                    block: index,
-                    range: Some(range),
-                    ..PageSegment::default()
-                });
+                if !current.segments.is_empty() { used += gap; }
+                current.segments.push(PageSegment { block: index, ..PageSegment::default() });
                 used += height;
-                break;
             }
         }
 
@@ -1189,118 +1150,6 @@ impl FolioReader {
             pages.push(Page::default());
         }
         pages
-    }
-
-    fn block_height_range(
-        &self,
-        block: &Block,
-        range: std::ops::Range<usize>,
-        first: bool,
-        width: f32,
-        body_size: f32,
-    ) -> f32 {
-        match block {
-            Block::Text(text_block) => {
-                let scale = body_size / BODY_SIZE;
-                let size = match text_block.kind {
-                    TextKind::Heading(1) => 27.0 * scale,
-                    TextKind::Heading(2) => 23.0 * scale,
-                    TextKind::Heading(_) => 20.0 * scale,
-                    TextKind::Preformatted => 15.0 * scale,
-                    TextKind::Body => body_size,
-                };
-                let indent = f32::from(text_block.indent) * 12.0;
-                let content =
-                    measurement_content(text_block, &range, first, &self.library.settings);
-                let paragraph = Paragraph::with_text(TextSpec {
-                    content: content.as_str(),
-                    bounds: Size::new((width - indent).max(40.0), f32::INFINITY),
-                    size: Pixels::from(size),
-                    line_height: LineHeight::Relative(self.library.settings.line_spacing),
-                    font: reader_font_for(self.library.settings.font),
-                    align_x: TextAlignment::Default,
-                    align_y: iced::alignment::Vertical::Top,
-                    shaping: Default::default(),
-                    wrapping: Default::default(),
-                });
-                // Shaped paragraphs and the rendered rich text can differ by a
-                // line at large type sizes. Keep half a line of slack so a page
-                // never ends with a clipped line.
-                let line_height = size * self.library.settings.line_spacing;
-                paragraph.min_bounds().height.max(size) + line_height * 0.5 + 10.0
-            }
-            Block::Image(_) if !self.library.settings.images => 0.0,
-            Block::Image(_) => 440.0,
-            Block::Rule => 12.0,
-        }
-    }
-
-    fn split_text_block(
-        &self,
-        block: &Block,
-        start: usize,
-        width: f32,
-        body_size: f32,
-        remaining: f32,
-    ) -> Option<(usize, usize)> {
-        let Block::Text(text_block) = block else {
-            return None;
-        };
-        let text = text_block.text.as_str();
-        let len = text.len();
-        if start >= len {
-            return None;
-        }
-        let first = start == 0;
-        let boundaries: Vec<usize> = text
-            .char_indices()
-            .map(|(index, _)| index)
-            .filter(|index| *index >= start)
-            .chain(std::iter::once(len))
-            .collect();
-        if boundaries.len() < 2 {
-            return None;
-        }
-        let last = boundaries.len() - 1;
-        let mut low = 0;
-        let mut high = last;
-        while low < high {
-            let middle = (low + high + 1) / 2;
-            let end = boundaries[middle];
-            let height = self.block_height_range(block, start..end, first, width, body_size);
-            if height <= remaining {
-                low = middle;
-            } else {
-                high = middle - 1;
-            }
-        }
-        let mut end = boundaries[low];
-        if end <= start {
-            end = boundaries.get(1).copied().unwrap_or(len);
-        }
-        if end < len && !matches!(text_block.kind, TextKind::Preformatted) {
-            if let Some(whitespace) = text[start..end].rfind(char::is_whitespace) {
-                let candidate = start + whitespace;
-                if candidate > start {
-                    end = candidate;
-                }
-            }
-        }
-        let mut next = end;
-        if !matches!(text_block.kind, TextKind::Preformatted) {
-            while next < len {
-                let character = text[next..].chars().next().expect("valid text boundary");
-                if character.is_whitespace() {
-                    next += character.len_utf8();
-                } else {
-                    break;
-                }
-            }
-        }
-        if next <= start {
-            return None;
-        }
-        Some((end, next))
     }
 
     fn auto_spread(&self, angle: Option<f32>) -> bool {
@@ -1490,29 +1339,13 @@ fn block_text_len(block: &Block) -> usize {
     }
 }
 
-fn measurement_content(
-    text: &TextBlock,
-    range: &std::ops::Range<usize>,
-    first: bool,
-    settings: &Settings,
-) -> String {
-    let mut content = text.text[range.clone()].to_string();
-    if first && settings.indent_paragraphs && matches!(text.kind, TextKind::Body) {
-        content = format!("\u{2003}\u{2003}{content}");
-    }
-    if first && let Some(marker) = &text.marker {
-        content = format!("{marker} {content}");
-    }
-    content
-}
-
 struct PageInk<'a> {
     highlight: Option<std::ops::Range<usize>>,
     pick: Option<(usize, usize)>,
     links_from: Option<usize>,
     width: f32,
     colors: Palette,
-    hyphens: &'a OnceLock<Vec<usize>>,
+    hyphens: &'a [usize],
 }
 
 #[derive(Clone, Debug)]
@@ -1526,17 +1359,14 @@ fn block_view<'a>(
     book: &'a Book,
     range: std::ops::Range<usize>,
     foreground: Color,
-    body_size: f32,
     settings: &'a Settings,
     ink: PageInk<'_>,
 ) -> Element<'a, Message> {
     match block {
         Block::Text(text) => text_block_view(
             text,
-            book,
             range,
             foreground,
-            body_size,
             settings,
             ink,
         ),
@@ -1544,7 +1374,7 @@ fn block_view<'a>(
         Block::Image(block) => match book.resource(&block.path) {
             Ok(bytes) => image(image::Handle::from_bytes(bytes))
                 .width(Length::Fill)
-                .height(Length::Fixed(440.0))
+                .height(Length::Fixed(IMAGE_HEIGHT))
                 .content_fit(iced::ContentFit::Contain)
                 .into(),
             Err(_) => text(format!("[image: {}]", block.alt))
@@ -1558,86 +1388,33 @@ fn block_view<'a>(
 
 fn text_block_view<'a>(
     text_block: &'a TextBlock,
-    book: &'a Book,
     range: std::ops::Range<usize>,
     foreground: Color,
-    body_size: f32,
     settings: &'a Settings,
     ink: PageInk<'_>,
 ) -> Element<'a, Message> {
-    let TextBlock {
-        text: value,
-        spans,
-        links,
-        kind,
-        indent,
-        marker,
-        ..
-    } = text_block;
-    let first = range.start == 0;
-    let scale = body_size / BODY_SIZE;
-    let size = match kind {
-        TextKind::Heading(1) => 27.0 * scale,
-        TextKind::Heading(2) => 23.0 * scale,
-        TextKind::Heading(_) => 20.0 * scale,
-        TextKind::Preformatted => 15.0 * scale,
-        TextKind::Body => body_size,
-    };
-    let padding = Padding::from([0, u16::from(*indent) * 12]);
-    let indent_text = settings.indent_paragraphs && matches!(kind, TextKind::Body);
+    let layout = StyledText::new(text_block, settings, ink.width);
+    let value = &text_block.text;
     let content: Element<'a, Message> = {
         let selected = ink.highlight.filter(|selection| selection.start < selection.end
             && value.is_char_boundary(selection.start) && value.is_char_boundary(selection.end));
         let sentences = ink.pick.map_or_else(Vec::new, |_| folio_engine::audio::sentence_ranges(value));
-        let mut runs: Vec<iced::advanced::text::Span<'a, PageHit, Font>> =
-            Vec::with_capacity(spans.len());
-        let mut start = 0;
-        let unstyled = folio_engine::doc::Span { len: value.len(), style: Default::default() };
-        let spans = if spans.is_empty() { std::slice::from_ref(&unstyled) } else { spans.as_slice() };
-        for style in spans {
-            let end = (start + style.len).min(value.len());
-            let slice_start = start.max(range.start);
-            let slice_end = end.min(range.end);
-            if slice_start >= slice_end {
-                start = end;
-                continue;
-            }
-            let mut font = reader_font_for(settings.font);
-            if style.style.bold {
-                font.weight = Weight::Bold;
-            }
-            if style.style.italic {
-                font.style = FontStyle::Italic;
-            }
-            if style.style.mono {
-                font = Font::MONOSPACE;
-            }
-            let color = if style.style.link {
-                ink.colors.accent
-            } else {
-                foreground
-            };
+        let mut runs: Vec<iced::advanced::text::Span<'a, PageHit, Font>> = Vec::new();
+        for (slice, style) in layout.runs(range) {
+            let font = layout.font(style);
+            let color = if style.link { ink.colors.accent } else { foreground };
             let link = ink.links_from.and_then(|spine| {
-                links.iter().find(|(link_start, link_end, _)| *link_start < slice_end && *link_end > slice_start)
+                text_block.links.iter().find(|(start, end, _)| *start < slice.end && *end > slice.start)
                     .map(|(_, _, href)| (spine, href))
             });
-            let mut at = slice_start;
-            while at < slice_end {
+            let mut at = slice.start;
+            while at < slice.end {
                 let sentence = sentences.get(sentences.partition_point(|range| range.end <= at));
-                let mut until = slice_end;
+                let mut until = slice.end;
                 for boundary in selected.iter().chain(sentence).flat_map(|range| [range.start, range.end]) {
                     if boundary > at { until = until.min(boundary); }
                 }
-                let mut part = std::borrow::Cow::Borrowed(&value[at..until]);
-                if first && runs.is_empty() {
-                    let indent = if indent_text { "\u{2003}\u{2003}" } else { "" };
-                    if let Some(marker) = marker {
-                        part = format!("{marker} {indent}{part}").into();
-                    } else if indent_text {
-                        part = format!("{indent}{part}").into();
-                    }
-                }
-                let mut run = rich_span(part).font(font).color(color);
+                let mut run = rich_span(layout.run_text(at..until)).font(font).color(color);
                 let hit = if let (Some((spine, block)), Some(sentence)) = (ink.pick, sentence)
                     && sentence.contains(&at)
                 {
@@ -1652,38 +1429,14 @@ fn text_block_view<'a>(
                 runs.push(run);
                 at = until;
             }
-            start = end;
         }
-        let alignment = if settings.justify && matches!(kind, TextKind::Body) {
-            TextAlignment::Justified
-        } else {
-            TextAlignment::Default
-        };
-        let width = (ink.width - padding.left - padding.right).max(0.0);
-        if settings.hyphenate && width > 0.0 && !matches!(kind, TextKind::Preformatted) {
-            let placements = ink.hyphens.get_or_init(|| {
-                let Some(dictionary) = hyphenate::dictionary(book.language.as_deref().unwrap_or("en")) else {
-                    return Vec::new();
-                };
-                hyphenate::line_hyphens(&dictionary, &value[range.clone()], &runs, TextSpec {
-                    content: (),
-                    bounds: Size::new(width, f32::INFINITY),
-                    size: Pixels::from(size),
-                    line_height: LineHeight::Relative(settings.line_spacing),
-                    font: reader_font_for(settings.font),
-                    align_x: alignment,
-                    align_y: iced::alignment::Vertical::Top,
-                    shaping: iced::advanced::text::Shaping::Advanced,
-                    wrapping: Default::default(),
-                })
-            });
-            hyphenate::insert_marks(&mut runs, placements, "-");
-        }
+        hyphenate::insert_marks(&mut runs, ink.hyphens, "-");
         rich_text(runs)
-            .size(size)
-            .font(reader_font_for(settings.font))
-            .line_height(LineHeight::Relative(settings.line_spacing))
-            .align_x(alignment)
+            .size(layout.spec.size)
+            .font(layout.spec.font)
+            .line_height(layout.spec.line_height)
+            .align_x(layout.spec.align_x)
+            .wrapping(layout.spec.wrapping)
             .on_link_click(|hit| match hit {
                 PageHit::Link { spine, href } => Message::FollowLink { spine, href },
                 PageHit::Sentence(anchor) => Message::ListenSentence(anchor),
@@ -1693,7 +1446,7 @@ fn text_block_view<'a>(
             .into()
     };
     container(content)
-        .padding(padding)
+        .padding(layout.padding)
         .width(Length::Fill)
         .into()
 }
@@ -1983,6 +1736,52 @@ mod tests {
         assert_eq!(saved.position.block, position.block);
         assert_eq!(saved.position.offset, position.offset);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn styled_page_fragments_fit_the_rendered_widget_and_keep_the_epub_bytes() {
+        use iced::advanced::{layout::Limits, widget::Tree};
+
+        let root = root("styled-breaks");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(360.0, 410.0, None);
+        reader.library.settings.font_size = 28.0;
+        let paragraph = concat!("<b>Wide lamps</b> and <i>quiet rooms</i>. Café and e\u{301}lan. ",
+            "<code>MWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMW</code> ",
+            "<a href=\"#anchor\">Extraordinary lanterns</a> stay bright.<br/>Next line. ").repeat(12);
+        let chapter = xhtml::parse_chapter(&format!("<html><body><ol><li>{paragraph}</li></ol></body></html>"),
+            "/styled.xhtml", true, |_| None);
+        let pages = reader.compute_page_ranges(&chapter.blocks, Some("en"));
+        let width = reader.column_width();
+        let colors = Palette::for_theme(Theme::Paper);
+        let renderer = iced::Renderer::new(appearance::SANS, iced::Pixels(16.0));
+        let limits = Limits::new(Size::ZERO, Size::new(width, f32::INFINITY));
+        let mut reconstructed: Vec<String> = chapter.blocks.iter().map(|_| String::new()).collect();
+        assert!(pages.len() > 1);
+        for page in &pages {
+            let mut height = BLOCK_GAP * page.segments.len().saturating_sub(1) as f32;
+            for segment in &page.segments {
+                let Block::Text(text) = &chapter.blocks[segment.block] else { panic!("not text") };
+                let range = segment.range.clone().unwrap_or(0..text.text.len());
+                let emitted = &mut reconstructed[segment.block];
+                assert_eq!(emitted.len(), range.start, "page breaks must not skip or repeat EPUB bytes");
+                emitted.push_str(&text.text[range.clone()]);
+                let highlight = text.text.find("Wide lamps").map(|at| at..at + "Wide lamps".len());
+                let mut view = text_block_view(text, range, colors.ink, &reader.library.settings, PageInk {
+                    highlight, pick: Some((0, segment.block)), links_from: Some(0), width, colors,
+                    hyphens: &segment.hyphens,
+                });
+                let mut tree = Tree::new(view.as_widget());
+                let bounds = view.as_widget_mut().layout(&mut tree, &renderer, &limits).bounds();
+                height += bounds.height;
+            }
+            assert!(height <= reader.page_area_height() + 0.01, "styled text exceeds the page: {height}");
+        }
+        for (actual, block) in reconstructed.iter().zip(&chapter.blocks) {
+            let Block::Text(text) = block else { panic!("not text") };
+            assert_eq!(actual, &text.text);
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
