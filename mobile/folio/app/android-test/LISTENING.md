@@ -137,6 +137,12 @@ last confirmed passage, and the saved locator and timestamp stay unchanged.
 Remove the fixture connection and tap **Listen here**; the cached original
 cue should play. **Read here** during settled playback still pauses it.
 
+With narration paused partway into a sentence, choose a second voice whose
+first requested part is held on the fixture server. Reselect the original
+voice before delivery. The obsolete fetch should close without replacing the
+paused narrator, media time, or saved checkpoint. Remove the fixture link
+and resume; the original downloaded voice should continue from that spot.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.

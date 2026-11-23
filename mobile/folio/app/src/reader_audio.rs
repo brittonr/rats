@@ -186,7 +186,11 @@ impl FolioReader {
             self.listening.command(Command::Play(command));
         } else {
             // The service retains the old engine until the new voice is ready.
-            self.listening.notice = format!("Preparing {}…", command.voice);
+            self.listening.notice = if command.voice == self.listening.current.voice {
+                "Voice selected for this book".into()
+            } else {
+                format!("Preparing {}…", command.voice)
+            };
             self.listening.command(Command::Switch(command));
         }
         self.listening.pick = false;
@@ -212,7 +216,8 @@ impl FolioReader {
         self.update_settings(|settings| {
             settings.audio_choices.insert(file, voice);
         });
-        if self.playing_this_book() && self.selected_audio_voice() != self.listening.current.voice {
+        if self.playing_this_book() {
+            // Selecting the audible voice can cancel a switch still in flight.
             self.listen_at(None, true);
         } else {
             self.listening.notice = "Voice selected for this book".into();

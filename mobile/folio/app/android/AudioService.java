@@ -640,6 +640,11 @@ public final class AudioService extends Service
         }
         setSpeed(command.optDouble("speed", speed), true);
         if (nextVoice.equals(voice) && nextServer.equals(server)) {
+            if (switchWanted || pendingSwitch != null) {
+                retireSwitch();
+                pendingSwitch = null;
+                switchWanted = false;
+            }
             return;
         }
         startSwitch(nextVoice, nextServer, liveAnchor());
