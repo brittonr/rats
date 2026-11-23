@@ -100,6 +100,9 @@ current section. A chapter or bookmark opens its exact EPUB position, even
 when chapters share an XHTML file. Tap **Done**, Back, or the exposed page to
 dismiss the sheet without changing your place.
 
+Links in the reading text open their own destinations, even when adjacent
+links share the same style. Back returns from an internal link.
+
 ## Host
 
 ```sh

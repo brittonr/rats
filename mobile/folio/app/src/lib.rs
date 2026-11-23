@@ -1291,7 +1291,7 @@ struct PageInk<'a> {
 
 #[derive(Clone, Debug)]
 enum PageHit {
-    Link { spine: usize, href: String },
+    Link { spine: usize, index: usize },
     Sentence(Locator),
 }
 
@@ -1312,14 +1312,13 @@ fn text_block_view<'a>(
         let selected = ink.highlight.filter(|selection| selection.start < selection.end
             && value.is_char_boundary(selection.start) && value.is_char_boundary(selection.end));
         let sentences = ink.pick.map_or_else(Vec::new, |_| folio_engine::audio::sentence_ranges(value));
+        let links = if ink.links_from.is_some() { text_block.links.as_slice() } else { &[] };
+        // The parser records a link when its anchor closes, in order of end byte.
+        let mut first_link = links.partition_point(|(_, end, _)| *end <= range.start);
         let mut runs: Vec<iced::advanced::text::Span<'a, PageHit, Font>> = Vec::new();
         for (slice, style) in layout.runs(range) {
             let font = layout.font(style);
             let color = if style.link { ink.colors.accent } else { foreground };
-            let link = ink.links_from.and_then(|spine| {
-                text_block.links.iter().find(|(start, end, _)| *start < slice.end && *end > slice.start)
-                    .map(|(_, _, href)| (spine, href))
-            });
             let mut at = slice.start;
             while at < slice.end {
                 let sentence = sentences.get(sentences.partition_point(|range| range.end <= at));
@@ -1327,13 +1326,28 @@ fn text_block_view<'a>(
                 for boundary in selected.iter().chain(sentence).flat_map(|range| [range.start, range.end]) {
                     if boundary > at { until = until.min(boundary); }
                 }
+                let mut link = None;
+                if let Some(spine) = ink.links_from.filter(|_| style.link) {
+                    while links.get(first_link).is_some_and(|(_, end, _)| *end <= at) {
+                        first_link += 1;
+                    }
+                    // Identical styling can cover several adjacent anchors.
+                    for (offset, (start, end, _)) in links[first_link..].iter().enumerate() {
+                        if *start <= at {
+                            until = until.min(*end);
+                            link = Some(PageHit::Link { spine, index: first_link + offset });
+                            break;
+                        }
+                        until = until.min(*start);
+                    }
+                }
                 let mut run = rich_span(layout.run_text(at..until)).font(font).color(color);
                 let hit = if let (Some((spine, block)), Some(sentence)) = (ink.pick, sentence)
                     && sentence.contains(&at)
                 {
                     Some(PageHit::Sentence(Locator { spine, position: TextPosition { block, offset: sentence.start } }))
                 } else {
-                    link.map(|(spine, href)| PageHit::Link { spine, href: href.clone() })
+                    link
                 };
                 if let Some(hit) = hit { run = run.link(hit); }
                 if selected.as_ref().is_some_and(|range| range.contains(&at)) {
@@ -1350,8 +1364,8 @@ fn text_block_view<'a>(
             .line_height(layout.spec.line_height)
             .align_x(layout.spec.align_x)
             .wrapping(layout.spec.wrapping)
-            .on_link_click(|hit| match hit {
-                PageHit::Link { spine, href } => Message::FollowLink { spine, href },
+            .on_link_click(move |hit| match hit {
+                PageHit::Link { spine, index } => Message::FollowLink { spine, href: text_block.links[index].2.clone() },
                 PageHit::Sentence(anchor) => Message::ListenSentence(anchor),
             })
             .width(content_width)
@@ -1719,10 +1733,30 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    fn tap_text(
+        view: &mut Element<'_, Message>,
+        tree: &mut iced::advanced::widget::Tree,
+        renderer: &iced::Renderer,
+        node: &iced::advanced::layout::Node,
+        point: iced::Point,
+    ) -> Vec<Message> {
+        use iced::advanced::{Shell, clipboard, layout::Layout};
+        use iced::{Event, mouse};
+
+        let mut messages = Vec::new();
+        let mut shell = Shell::new(&mut messages);
+        let cursor = mouse::Cursor::Available(point);
+        for event in [mouse::Event::ButtonPressed(mouse::Button::Left), mouse::Event::ButtonReleased(mouse::Button::Left)] {
+            view.as_widget_mut().update(tree, &Event::Mouse(event), Layout::new(node), cursor,
+                renderer, &mut clipboard::Null, &mut shell, &node.bounds());
+        }
+        messages
+    }
+
     #[test]
     fn publisher_aligned_links_hit_the_visible_text() {
-        use iced::advanced::{Shell, clipboard, layout::{Layout, Limits}, widget::Tree};
-        use iced::{Event, Point, mouse};
+        use iced::Point;
+        use iced::advanced::{layout::Limits, widget::Tree};
 
         let source = concat!("<html><body>",
             "<p style=\"text-align:center\"><a href=\"#pier\">At the pier<br/>before dawn</a></p>",
@@ -1743,16 +1777,7 @@ mod tests {
                 });
                 let mut tree = Tree::new(view.as_widget());
                 let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
-                let mut click = |x, y| {
-                    let mut messages = Vec::new();
-                    let mut shell = Shell::new(&mut messages);
-                    let cursor = mouse::Cursor::Available(Point::new(x, y));
-                    for event in [mouse::Event::ButtonPressed(mouse::Button::Left), mouse::Event::ButtonReleased(mouse::Button::Left)] {
-                        view.as_widget_mut().update(&mut tree, &Event::Mouse(event), Layout::new(&node), cursor,
-                            &renderer, &mut clipboard::Null, &mut shell, &node.bounds());
-                    }
-                    messages
-                };
+                let mut click = |x, y| tap_text(&mut view, &mut tree, &renderer, &node, Point::new(x, y));
                 let (link, blank) = if book_styles { (aligned_x, 25.0) } else { (25.0, aligned_x) };
                 let lines = if index == 0 { 2 } else { 1 };
                 for line in 0..lines {
@@ -1761,6 +1786,39 @@ mod tests {
                         "{href}: the visible text should activate the link, book_styles={book_styles}, line={line}");
                     assert!(click(blank, y).is_empty(), "blank margin must not activate {href}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn adjacent_epub_links_keep_separate_destinations_in_page_fragments() {
+        use iced::advanced::graphics::text::paragraph::Paragraph;
+        use iced::advanced::text::{Paragraph as _, Span};
+        use iced::advanced::{layout::Limits, widget::Tree};
+
+        let chapter = xhtml::parse_chapter(concat!("<html><body><p>",
+            "<a href=\"#north\">North pier</a><a href=\"#south\"> South pier</a></p></body></html>"),
+            "/atlas.xhtml", true, |_| None);
+        let Block::Text(text) = &chapter.blocks[0] else { panic!("expected text") };
+        let settings = Settings::default();
+        let colors = Palette::for_theme(Theme::Paper);
+        let width = 420.0;
+        let renderer = iced::Renderer::new(appearance::SANS, iced::Pixels(16.0));
+        let limits = Limits::new(Size::ZERO, Size::new(width, f32::INFINITY));
+        for start in [0, "North ".len()] {
+            let style = StyledText::new(text, &settings, width);
+            let spans = [Span::<()>::new(&text.text[start.."North pier".len()]), Span::new(" South pier")];
+            let paragraph = Paragraph::with_spans(style.spec.with_content(spans.as_slice()));
+            let mut view = text_block_view(text, start..text.text.len(), colors.ink, &settings, PageInk {
+                highlight: None, pick: None, links_from: Some(2), width, colors, gap_before: 0.0, hyphens: &[],
+            });
+            let mut tree = Tree::new(view.as_widget());
+            let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+            for (index, href) in ["#north", "#south"].into_iter().enumerate() {
+                let hit = paragraph.span_bounds(index)[0].center();
+                let messages = tap_text(&mut view, &mut tree, &renderer, &node, hit);
+                assert!(matches!(&messages[..], [Message::FollowLink { spine: 2, href: actual }] if actual == href),
+                    "tap on {href} emitted {messages:?} (fragment starts at {start})");
             }
         }
     }
