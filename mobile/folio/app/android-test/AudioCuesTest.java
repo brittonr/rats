@@ -1,5 +1,6 @@
 package ch.robitzs.rats.reader;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -17,6 +18,7 @@ public final class AudioCuesTest {
     public static void main(String[] args) {
         utf8Offsets();
         canonicalSentences();
+        resumeInsideSentence();
         longChunks();
         lineAndWordLookups();
         partLookup();
@@ -30,33 +32,52 @@ public final class AudioCuesTest {
         check(SpeechText.utf8Length(text, 0) == 0, "empty prefix");
         check(SpeechText.utf8Length(text, 1) == 1, "ascii prefix");
         check(SpeechText.utf8Length(text, 2) == 3, "two-byte prefix");
+        check(SpeechText.utf8Length(text, 3) == 3, "callback never points into a surrogate pair");
         check(SpeechText.utf8Length(text, 4) == 7, "surrogate pair prefix");
         check(SpeechText.utf8Length(text, 5) == 8, "full prefix");
     }
 
     private static void canonicalSentences() {
         String text = "Dr. Smith left. Then...";
-        List<SpeechText.Chunk> chunks = SpeechText.limit(text, 4000);
+        List<SpeechText.Chunk> chunks = SpeechText.limit(text, 0, 4000);
         check(chunks.size() == 1, "canonical sentence is not re-split");
         check(chunks.get(0).text.equals(text), "sentence text is unchanged");
-        check(chunks.get(0).start == 0 && chunks.get(0).end == text.length(),
+        check(chunks.get(0).startByte == 0 && chunks.get(0).endByte == text.length(),
             "sentence offsets are unchanged");
+    }
+
+    private static void resumeInsideSentence() {
+        String text = "Caf\u00e9 \uD83C\uDF0A water, where lamps shine.";
+        // A page starts at "water" in the same canonical sentence. Neither
+        // the spoken suffix nor its highlight may return to the first page.
+        List<SpeechText.Chunk> chunks = SpeechText.limit(text, 11, 4000);
+        check(chunks.size() == 1 && chunks.get(0).text.equals("water, where lamps shine."),
+            "seek only speaks the visible suffix");
+        SpeechText.Chunk first = chunks.get(0);
+        check(first.startByte == 11 && first.endByte == text.getBytes(StandardCharsets.UTF_8).length,
+            "suffix retains original byte positions");
+        check(first.startByte + SpeechText.utf8Length(first.text, 5) == 16,
+            "a word callback counts from the resumed byte");
+        check(SpeechText.limit(text, 7, 4000).get(0).startByte == 11,
+            "a partial Unicode character never reaches the engine");
     }
 
     private static void longChunks() {
         StringBuilder builder = new StringBuilder();
         for (int index = 0; index < 900; index++) {
-            builder.append("word ");
+            builder.append("caf\u00e9 ");
         }
         builder.append("end");
-        List<SpeechText.Chunk> chunks = SpeechText.limit(builder.toString(), 100);
+        String text = builder.toString();
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        List<SpeechText.Chunk> chunks = SpeechText.limit(text, 0, 100);
         check(chunks.size() > 1, "long line is split");
         StringBuilder joined = new StringBuilder();
         for (SpeechText.Chunk chunk : chunks) {
-            check(chunk.end - chunk.start <= 100, "chunk bounded");
+            check(chunk.text.length() <= 100, "chunk bounded");
             check(!chunk.text.isEmpty(), "chunk not empty");
-            check(builder.substring(chunk.start, chunk.end).equals(chunk.text),
-                "chunk indices match text");
+            check(new String(bytes, chunk.startByte, chunk.endByte - chunk.startByte, StandardCharsets.UTF_8)
+                .equals(chunk.text), "chunk byte ranges match input");
             joined.append(chunk.text);
         }
         check(joined.toString().replace(" ", "")

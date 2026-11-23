@@ -49,6 +49,14 @@ choosing **Listen**, **Contents**, or **Display** in these steps.
    separate test-only speech engine. Select it in system settings and run its
    **Install voice data** activity before the test. It is not bundled by Folio.
 
+With **Sync text and audio** on, use a long sentence split across two pages
+and turn forward once without audio to record the continuation's byte locator.
+Return to the first page, start the Android voice, pause, and turn forward
+again. The continuation must stay in view at the same byte and progress while
+the media session remains paused. Resume and pause again before the sentence
+ends; the checkpoint must not move back to the first page. A voice that does
+not report word ranges highlights the spoken text chunk instead of each word.
+
 Capture the installed APK hash, media-session and power state at pause, saved
 locator before/after reflow, and screenshots of the resumed reading page.
 The emulator proves the state and playback path, not speaker output quality,

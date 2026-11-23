@@ -55,6 +55,7 @@ struct Prepared<'a> {
     lang: &'a str,
     spine: usize,
     chapter_count: usize,
+    book_weight: usize,
     revision: &'a str,
     complete: bool,
     lines: Vec<Line<'a>>,
@@ -143,21 +144,15 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
     let book = Book::open(&path)?;
     let parsed = book.chapter(request.spine, true)?;
     let weights = weights(&book, &path, &stamp);
+    let book_weight = weights.spine.last().copied().unwrap_or_default();
     let prefix = block_prefix(&parsed);
-    let progress = |block, start| {
-        progress_at(
-            &prefix,
-            weights.spine[request.spine],
-            weights.spine.last().copied().unwrap_or_default(),
-            block,
-            start,
-        )
-    };
+    let progress = |block, start| progress_at(&prefix, weights.spine[request.spine], book_weight, block, start);
     let mut output = Prepared {
         title: &book.title,
         lang: book.language.as_deref().unwrap_or("en"),
         spine: request.spine,
         chapter_count: book.spine.len(),
+        book_weight,
         revision: &stamp,
         complete: true,
         lines: Vec::new(),
@@ -259,6 +254,9 @@ mod tests {
         library.save().unwrap();
         let request = serde_json::json!({"file":file,"spine":0,"block":0,"offset":0,"voice":"system"});
         let result: serde_json::Value = serde_json::from_str(&prepare(&root, &request.to_string()).unwrap()).unwrap();
+        let book = Book::open(&library.book_path(file)).unwrap();
+        let expected_weight: usize = (0..book.spine.len()).map(|i| book.chapter(i, true).unwrap().weight()).sum();
+        assert_eq!(result["book_weight"].as_u64(), Some(expected_weight as u64));
         let line = result["lines"]
             .as_array()
             .unwrap()

@@ -98,6 +98,7 @@ public final class AudioService extends Service
         final String error;
         final int spine;
         final int chapterCount;
+        final long bookWeight;
         final boolean complete;
         final long afterMs;
         final List<AudioCues.Line> lines;
@@ -105,7 +106,7 @@ public final class AudioService extends Service
         final List<AudioCues.Part> parts;
 
         Chapter(String title, String lang, String revision, String error, int spine,
-                int chapterCount, boolean complete, long afterMs,
+                int chapterCount, long bookWeight, boolean complete, long afterMs,
                 List<AudioCues.Line> lines, List<AudioCues.Word> words,
                 List<AudioCues.Part> parts) {
             this.title = title;
@@ -114,6 +115,7 @@ public final class AudioService extends Service
             this.error = error;
             this.spine = spine;
             this.chapterCount = chapterCount;
+            this.bookWeight = bookWeight;
             this.complete = complete;
             this.afterMs = afterMs;
             this.lines = lines;
@@ -185,7 +187,6 @@ public final class AudioService extends Service
     private int activeCueEnd;
     private int activeWordStart = -1;
     private int activeWordEnd = -1;
-    private int activeOffset;
     private boolean audible;
     private long lastCheckpointAt;
 
@@ -205,7 +206,6 @@ public final class AudioService extends Service
     private int ttsChunkIndex = -1;
     private String currentUtterance;
     private boolean ttsSpeaking;
-    private boolean rangeReported;
 
     private int playerPartIndex = -1;
     private long partSeekMs;
@@ -903,7 +903,6 @@ public final class AudioService extends Service
             }
             if (!ttsReady) {
                 ensureTts();
-                setTarget(block, offset);
                 return;
             }
             resumeWhenReady = false;
@@ -964,31 +963,45 @@ public final class AudioService extends Service
         if (loaded == null) {
             return;
         }
+        if (prepareSystemAt(block, offset)) {
+            speakCurrent();
+        } else {
+            finishSegment(loaded);
+        }
+    }
+
+    private boolean prepareSystemAt(int block, int offset) {
+        Chapter loaded = chapter;
         int first = AudioCues.findLine(loaded.lines, block, offset);
         if (first < 0) {
-            finishSegment(loaded);
-            return;
+            return false;
         }
         for (int lineIndex = first; lineIndex < loaded.lines.size(); lineIndex++) {
             AudioCues.Line line = loaded.lines.get(lineIndex);
-            List<SpeechText.Chunk> chunks = speechLimit(line);
+            int fromByte = line.block == block ? Math.max(0, offset - line.start) : 0;
+            List<SpeechText.Chunk> chunks = speechLimit(line, fromByte);
             if (chunks.isEmpty()) {
                 continue;
             }
             ttsLineIndex = lineIndex;
             ttsChunks = chunks;
             ttsChunkIndex = 0;
-            speakCurrent();
-            return;
+            return true;
         }
-        finishSegment(loaded);
+        return false;
     }
 
-    private static List<SpeechText.Chunk> speechLimit(AudioCues.Line line) {
-        if (line.text == null || line.text.trim().isEmpty()) {
-            return Collections.emptyList();
-        }
-        return SpeechText.limit(line.text, TextToSpeech.getMaxSpeechInputLength());
+    private static List<SpeechText.Chunk> speechLimit(AudioCues.Line line, int fromByte) {
+        return SpeechText.limit(line.text, fromByte, TextToSpeech.getMaxSpeechInputLength());
+    }
+
+    private void setSystemCue(AudioCues.Line line, SpeechText.Chunk chunk) {
+        activeLine = line;
+        activeCueStart = line.start + chunk.startByte;
+        activeCueEnd = line.start + chunk.endByte;
+        activeWordStart = -1;
+        activeWordEnd = -1;
+        activeWordIndex = -1;
     }
 
     private void speakCurrent() {
@@ -1009,15 +1022,7 @@ public final class AudioService extends Service
             return;
         }
         SpeechText.Chunk chunk = ttsChunks.get(ttsChunkIndex);
-        String spoken = line.text.substring(chunk.start, chunk.end);
-        activeLine = line;
-        activeCueStart = line.start;
-        activeCueEnd = line.end;
-        activeOffset = line.start;
-        activeWordStart = -1;
-        activeWordEnd = -1;
-        activeWordIndex = -1;
-        rangeReported = false;
+        setSystemCue(line, chunk);
         ttsSpeaking = true;
         phase = Phase.PLAYING;
         playRequested = true;
@@ -1027,7 +1032,7 @@ public final class AudioService extends Service
         int result;
         try {
             tts.setSpeechRate(speed);
-            result = tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, utterance);
+            result = tts.speak(chunk.text, TextToSpeech.QUEUE_FLUSH, null, utterance);
         } catch (RuntimeException error) {
             currentUtterance = null;
             ttsSpeaking = false;
@@ -1048,14 +1053,9 @@ public final class AudioService extends Service
     }
 
     private void onTtsStart(String utterance) {
-        if (!utterance.equals(currentUtterance) || rangeReported) {
+        if (!utterance.equals(currentUtterance)) {
             return;
         }
-        rangeReported = true;
-        activeWordStart = activeCueStart;
-        activeWordEnd = activeCueStart;
-        activeOffset = activeCueStart;
-        emitProgress(false);
         checkpoint(false);
     }
 
@@ -1067,24 +1067,15 @@ public final class AudioService extends Service
         if (loaded == null || ttsLineIndex < 0 || ttsLineIndex >= loaded.lines.size()) {
             return;
         }
-        AudioCues.Line line = loaded.lines.get(ttsLineIndex);
         if (ttsChunks == null || ttsChunkIndex < 0 || ttsChunkIndex >= ttsChunks.size()) {
             return;
         }
-        SpeechText.Chunk chunk = ttsChunks.get(ttsChunkIndex);
-        String spoken = line.text.substring(chunk.start, chunk.end);
-        int rangeStart = Math.max(0, Math.min(start, spoken.length()));
-        int rangeEnd = Math.max(rangeStart, Math.min(end, spoken.length()));
-        int base = line.start + SpeechText.utf8Length(line.text, chunk.start);
-        int wordStart = base + SpeechText.utf8Length(spoken, rangeStart);
-        int wordEnd = base + SpeechText.utf8Length(spoken, rangeEnd);
-        if (wordEnd < wordStart) {
-            wordEnd = wordStart;
-        }
+        String spoken = ttsChunks.get(ttsChunkIndex).text;
+        int wordStart = activeCueStart + SpeechText.utf8Length(spoken, Math.max(0, start));
+        int wordEnd = activeCueStart + SpeechText.utf8Length(spoken, Math.max(start, end));
+        if (wordStart >= wordEnd) return;
         activeWordStart = wordStart;
         activeWordEnd = wordEnd;
-        activeOffset = wordStart;
-        rangeReported = true;
         emitProgress(false);
         checkpoint(false);
     }
@@ -1125,16 +1116,16 @@ public final class AudioService extends Service
             return;
         }
         int nextLine = ttsLineIndex + 1;
-        while (nextLine < loaded.lines.size()
-                && speechLimit(loaded.lines.get(nextLine)).isEmpty()) {
+        while (nextLine < loaded.lines.size()) {
+            List<SpeechText.Chunk> chunks = speechLimit(loaded.lines.get(nextLine), 0);
+            if (!chunks.isEmpty()) {
+                ttsLineIndex = nextLine;
+                ttsChunks = chunks;
+                ttsChunkIndex = 0;
+                postAfter(finished.afterMs, this::speakCurrent);
+                return;
+            }
             nextLine++;
-        }
-        if (nextLine < loaded.lines.size()) {
-            ttsLineIndex = nextLine;
-            ttsChunks = speechLimit(loaded.lines.get(nextLine));
-            ttsChunkIndex = 0;
-            postAfter(finished.afterMs, this::speakCurrent);
-            return;
         }
         ttsLineIndex = loaded.lines.size();
         ttsChunks = Collections.emptyList();
@@ -1154,7 +1145,7 @@ public final class AudioService extends Service
         int nextLine = Math.max(0, ttsLineIndex + 1);
         while (nextLine < loaded.lines.size()) {
             AudioCues.Line line = loaded.lines.get(nextLine);
-            if (!speechLimit(line).isEmpty()) {
+            if (hasSpeech(line)) {
                 return new Anchor(loaded.spine, line.block, line.start);
             }
             nextLine++;
@@ -1215,7 +1206,6 @@ public final class AudioService extends Service
         activeWordIndex = index;
         activeWordStart = word == null ? -1 : word.start;
         activeWordEnd = word == null ? -1 : word.end;
-        activeOffset = word == null ? activeCueStart : word.start;
     }
 
     private long targetPackTime() {
@@ -1433,7 +1423,6 @@ public final class AudioService extends Service
                 activeWordIndex = wordIndex;
                 activeWordStart = word.start;
                 activeWordEnd = word.end;
-                activeOffset = word.start;
                 if (line != null) {
                     activeLine = line;
                     activeCueStart = line.start;
@@ -1458,7 +1447,6 @@ public final class AudioService extends Service
                     activeLine = line;
                     activeCueStart = line.start;
                     activeCueEnd = line.end;
-                    activeOffset = line.start;
                     activeWordStart = -1;
                     activeWordEnd = -1;
                     activeWordIndex = -1;
@@ -1583,9 +1571,6 @@ public final class AudioService extends Service
             currentUtterance = null;
             utteranceSerial++;
             ttsSpeaking = false;
-            if (!ttsChunks.isEmpty()) {
-                ttsChunkIndex = 0;
-            }
         } else if (player != null) {
             try {
                 if (partStarted) {
@@ -1682,7 +1667,13 @@ public final class AudioService extends Service
             }
             phase = Phase.PLAYING;
             playRequested = true;
-            speakCurrent();
+            // A paused utterance was stopped, not suspended. Use its latest
+            // word, but don't rewind a new sentence queued during a pause gap.
+            if (activeLine == chapter.lines.get(ttsLineIndex) && activeWordStart > activeCueStart) {
+                startSystemAt(activeLine.block, activeWordStart);
+            } else {
+                speakCurrent();
+            }
             return;
         }
         if (player != null && playerPrepared) {
@@ -1804,7 +1795,6 @@ public final class AudioService extends Service
         activeWordEnd = -1;
         activeCueStart = 0;
         activeCueEnd = 0;
-        activeOffset = 0;
         audible = false;
         ttsChunks = Collections.emptyList();
         ttsLineIndex = -1;
@@ -1822,26 +1812,24 @@ public final class AudioService extends Service
         if (line != null) {
             activeCueStart = line.start;
             activeCueEnd = line.end;
-            activeOffset = Math.max(line.start, Math.min(offset, line.end));
         } else {
             activeCueStart = offset;
             activeCueEnd = offset;
-            activeOffset = offset;
         }
     }
 
     private void pauseAtTarget(int block, int offset) {
-        if (saveSeek) {
-            if (!isSystem()) {
-                setPackTarget(block, offset);
-            } else if (AudioCues.findLine(chapter.lines, block, offset) >= 0) {
-                setTarget(block, offset);
+        if (isSystem()) {
+            if (prepareSystemAt(block, offset)) {
+                setSystemCue(chapter.lines.get(ttsLineIndex), ttsChunks.get(0));
             }
-            if (activeLine != null) {
-                saveCheckpoint();
-            }
+        } else if (saveSeek) {
+            setPackTarget(block, offset);
         } else {
             setTarget(block, offset);
+        }
+        if (saveSeek && activeLine != null) {
+            saveCheckpoint();
         }
         emitState("paused", null);
         updateSessionState();
@@ -1876,11 +1864,16 @@ public final class AudioService extends Service
 
     private boolean hasSystemText(Chapter loaded) {
         for (AudioCues.Line line : loaded.lines) {
-            if (line.text != null && !line.text.trim().isEmpty()) {
+            if (hasSpeech(line)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean hasSpeech(AudioCues.Line line) {
+        // The native bridge sends trimmed, nonempty canonical sentences.
+        return line.text != null && !line.text.isEmpty();
     }
 
     private void checkpoint(boolean force) {
@@ -1898,6 +1891,9 @@ public final class AudioService extends Service
         saveSeek = false;
         int offset = activeWordStart >= 0 ? activeWordStart : activeCueStart;
         float progress = activeLine.progress;
+        if (chapter.bookWeight > 0) {
+            progress += (offset - activeLine.start) / (float) chapter.bookWeight;
+        }
         if (Float.isNaN(progress) || Float.isInfinite(progress)) {
             progress = 0.0f;
         }
@@ -2677,6 +2673,7 @@ public final class AudioService extends Service
         String revision = text(object, "revision", "");
         int spine = object.optInt("spine", requestedSpine);
         int chapterCount = object.optInt("chapter_count", spine + 1);
+        long bookWeight = optLong(object, "book_weight", 0);
         boolean complete = object.optBoolean("complete", false);
         long afterMs = optLong(object, "after_ms", 0);
         List<AudioCues.Line> lines = new ArrayList<>();
@@ -2733,7 +2730,7 @@ public final class AudioService extends Service
                 parts.add(new AudioCues.Part(path, t0, duration));
             }
         }
-        return new Chapter(title, lang, revision, error, spine, chapterCount, complete,
+        return new Chapter(title, lang, revision, error, spine, chapterCount, bookWeight, complete,
             afterMs, lines, words, parts);
     }
 

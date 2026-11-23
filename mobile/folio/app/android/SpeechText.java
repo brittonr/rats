@@ -1,6 +1,7 @@
 package ch.robitzs.rats.reader;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -8,18 +9,18 @@ import java.util.List;
  *
  * The Rust seam already supplies canonical sentence text, so this class never
  * invents sentence boundaries. It maps UTF-16 engine offsets to the UTF-8 byte
- * locators used by the reader and, only if an engine rejects a very long line,
- * splits at whitespace under the engine's hard input limit.
+ * locators used by the reader. It can start inside a canonical sentence and
+ * splits at whitespace only to respect the engine's hard input limit.
  */
 final class SpeechText {
     static final class Chunk {
-        final int start;
-        final int end;
+        final int startByte;
+        final int endByte;
         final String text;
 
-        Chunk(int start, int end, String text) {
-            this.start = start;
-            this.end = end;
+        Chunk(int startByte, int endByte, String text) {
+            this.startByte = startByte;
+            this.endByte = endByte;
             this.text = text;
         }
     }
@@ -28,20 +29,28 @@ final class SpeechText {
     }
 
     /**
-     * One chunk unless {@code maxUtf16} is exceeded. A forced split prefers the
-     * last whitespace in the back half of the window, so punctuation such as
-     * "Dr." is never treated as a sentence boundary.
+     * Speak from the requested byte in the original sentence. A forced split
+     * prefers whitespace in the back half of the engine's input window.
      */
-    static List<Chunk> limit(String text, int maxUtf16) {
-        List<Chunk> out = new ArrayList<>();
+    static List<Chunk> limit(String text, int fromByte, int maxUtf16) {
         if (text == null || text.isEmpty()) {
-            return out;
+            return Collections.emptyList();
         }
-        int maximum = Math.max(1, maxUtf16);
+        int maximum = Math.max(2, maxUtf16);
         int length = text.length();
         int start = 0;
+        int bytes = 0;
+        while (start < length && bytes < fromByte) {
+            int code = text.codePointAt(start);
+            start += Character.charCount(code);
+            bytes += utf8Length(code);
+        }
+        if (start == length) {
+            return Collections.emptyList();
+        }
+        List<Chunk> out = new ArrayList<>();
         while (start < length) {
-            int end = Math.min(length, start + maximum);
+            int end = start + Math.min(length - start, maximum);
             if (end < length) {
                 int cut = lastSpace(text, start + maximum / 2, end);
                 if (cut > start) {
@@ -53,27 +62,33 @@ final class SpeechText {
                     end--;
                 }
             }
-            if (end <= start) {
-                end = Math.min(length, start + 1);
-            }
-            addTrimmed(out, text, start, end);
+            int first = start;
+            int last = end;
+            while (first < last && Character.isWhitespace(text.charAt(first))) first++;
+            while (last > first && Character.isWhitespace(text.charAt(last - 1))) last--;
+            int firstByte = bytes + utf8Length(text, start, first);
+            int lastByte = firstByte + utf8Length(text, first, last);
+            if (first < last) out.add(new Chunk(firstByte, lastByte, text.substring(first, last)));
+            bytes = lastByte + utf8Length(text, last, end);
             start = end;
-            while (start < length && Character.isWhitespace(text.charAt(start))) {
-                start++;
-            }
         }
         return out;
     }
 
     /** UTF-8 byte length of the first {@code endUtf16} UTF-16 units. */
     static int utf8Length(CharSequence text, int endUtf16) {
+        return utf8Length(text, 0, endUtf16);
+    }
+
+    private static int utf8Length(CharSequence text, int start, int endUtf16) {
         int end = Math.min(endUtf16, text.length());
         int bytes = 0;
-        int index = 0;
+        int index = start;
         while (index < end) {
             int code = Character.codePointAt(text, index);
-            bytes += utf8Length(code);
             index += Character.charCount(code);
+            if (index > end) break;
+            bytes += utf8Length(code);
         }
         return bytes;
     }
@@ -86,20 +101,6 @@ final class SpeechText {
             }
         }
         return -1;
-    }
-
-    private static void addTrimmed(List<Chunk> out, String text, int start, int end) {
-        int first = Math.min(start, end);
-        int last = Math.min(end, text.length());
-        while (first < last && Character.isWhitespace(text.charAt(first))) {
-            first++;
-        }
-        while (last > first && Character.isWhitespace(text.charAt(last - 1))) {
-            last--;
-        }
-        if (first < last) {
-            out.add(new Chunk(first, last, text.substring(first, last)));
-        }
     }
 
     private static int utf8Length(int code) {
