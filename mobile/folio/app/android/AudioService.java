@@ -665,7 +665,7 @@ public final class AudioService extends Service
             }
             return;
         }
-        startSwitch(nextVoice, nextServer, nextSpeed, liveAnchor());
+        startSwitch(nextVoice, nextServer, nextSpeed);
     }
 
     private void beginPlayback(String nextFile, String nextCover, String nextVoice, String nextServer,
@@ -863,15 +863,20 @@ public final class AudioService extends Service
         return isSystem() || inPart ? chapter : null;
     }
 
-    private void startSwitch(String nextVoice, String nextServer, float nextSpeed, Anchor anchor) {
+    private void startSwitch(String nextVoice, String nextServer, float nextSpeed) {
         switchTargetVoice = nextVoice;
         switchTargetServer = nextServer;
         switchTargetSpeed = nextSpeed;
         switchWanted = true;
         switchRetry = 0;
         switchError = "";
-        requestSwitch(anchor);
+        requestSwitch();
         emitState(phase.wire, null);
+    }
+
+    private void requestSwitch() {
+        requestSwitch(nextChapterAfterSleep >= 0
+            ? new Anchor(nextChapterAfterSleep, 0, 0) : liveAnchor());
     }
 
     private void requestSwitch(Anchor anchor) {
@@ -969,7 +974,8 @@ public final class AudioService extends Service
             pendingSwitch = null;
             return false;
         }
-        if (continuationFromSpine >= 0) {
+        if (continuationFromSpine >= 0 || nextChapterAfterSleep >= 0) {
+            // A rollover or chapter-end pause owns the destination until it settles.
             return false;
         }
         if (sleepTimer == SleepTimer.CHAPTER_END && chapter != null && at.spine != chapter.spine) {
@@ -1240,7 +1246,7 @@ public final class AudioService extends Service
         emptyRetries = 0;
         if (switchWanted && !switchPreparing && (!switchTargetVoice.equals(voice)
                 || !switchTargetServer.equals(server))) {
-            requestSwitch(liveAnchor());
+            requestSwitch();
         }
         // A load can complete after Pause, even if Play requested it earlier.
         if (phase == Phase.PAUSED) {
@@ -1836,6 +1842,11 @@ public final class AudioService extends Service
                 } else {
                     pauseInternal(false, true);
                 }
+                if (switchWanted && (pendingSwitch == null || pendingSwitch.chapter.spine != nextChapterAfterSleep)) {
+                    // The just-finished chapter no longer needs a replacement.
+                    switchRetry = 0;
+                    requestSwitch();
+                }
             } else {
                 finishBook(loaded);
             }
@@ -2022,7 +2033,7 @@ public final class AudioService extends Service
         if (switchWanted && !switchPreparing && pendingSwitch == null && chapter != null
                 && (!switchTargetVoice.equals(voice)
                     || !switchTargetServer.equals(server))) {
-            requestSwitch(liveAnchor());
+            requestSwitch();
         }
         if (phase == Phase.STOPPED && chapter == null) {
             if (!file.isEmpty()) {
@@ -2039,6 +2050,11 @@ public final class AudioService extends Service
             nextChapterAfterSleep = -1;
             phase = Phase.LOADING;
             playRequested = true;
+            if (pendingSwitch != null && pendingSwitch.chapter.spine == next
+                    && attemptCommitSwitch(pendingSwitch, new Anchor(next, 0, 0))) {
+                return;
+            }
+            // If the replacement isn't ready, don't block the active narrator.
             requestContinuation(next, 0, 0, chapter, loadSerial);
             return;
         }

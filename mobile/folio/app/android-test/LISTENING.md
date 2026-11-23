@@ -284,6 +284,17 @@ boundary the media session must pause and save the last spoken passage, not
 chapter two. Wake and confirm the timer shows **Off**. Resume from the media
 controls and require *Harbor lights* to start without replaying chapter one.
 
+Repeat with a second voice that covers only the first sentence of *First
+lantern*, but all of *Harbor lights*. Hold its first part while the timer
+pauses the original voice. The old request should close and the replacement
+should request the opening of *Harbor lights*. Release only that part. The
+Listen deck should still show the original narrator and **Paused at chapter
+end**, with **Switching to … on resume**. The media clock and saved checkpoint
+must stay unchanged. Disconnect the fixture and explicitly resume: the next
+chapter should start in the replacement voice at its own speed. Repeat by
+choosing the replacement only after the timer pauses; it should never request
+audio for *First lantern* in that case.
+
 Capture the installed APK hash, media-session and power state at pause, saved
 locator before/after reflow, and screenshots of the resumed reading page.
 The emulator proves the state and playback path, not speaker output quality,

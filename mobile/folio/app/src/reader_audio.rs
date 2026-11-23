@@ -764,7 +764,9 @@ impl FolioReader {
                 deck = deck.push(caption("Paused at chapter end", colors));
             }
             if let Some(voice) = preparing {
-                let notice = if event.seeking || retry.is_some() {
+                let notice = if event.paused_at_chapter_end {
+                    format!("Switching to {voice} on resume")
+                } else if event.seeking || retry.is_some() {
                     format!("Switching to {voice} after the seek")
                 } else {
                     format!("Preparing {voice}…")
