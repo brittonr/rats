@@ -108,24 +108,25 @@ final class AudioCues {
         return -1;
     }
 
-    /** Last word whose start is at or before the chapter time. */
-    static int wordAt(List<Word> words, long chapterMs) {
-        if (words.isEmpty()) {
-            return -1;
-        }
+    /** Last started word, only if it belongs to the current timed sentence. */
+    static int wordAt(List<Word> words, Line line, long chapterMs) {
         int low = 0;
-        int high = words.size() - 1;
-        int found = 0;
-        while (low <= high) {
+        int high = words.size();
+        while (low < high) {
             int middle = (low + high) >>> 1;
             if (words.get(middle).t0 <= chapterMs) {
-                found = middle;
                 low = middle + 1;
             } else {
-                high = middle - 1;
+                high = middle;
             }
         }
-        return found;
+        int index = low - 1;
+        return index >= 0 && containsWord(line, words.get(index)) ? index : -1;
+    }
+
+    static boolean containsWord(Line line, Word word) {
+        return word.block == line.block && word.start >= line.start && word.end <= line.end
+            && word.t0 >= line.t0 && word.t0 < line.t1;
     }
 
     /** Last part whose start is at or before the chapter time. */
@@ -148,18 +149,19 @@ final class AudioCues {
         return found;
     }
 
-    /** First line in a part that starts at or after a chapter time. */
+    /** First timed sentence whose cue has not ended, including the next one in a pause. */
     static int lineAtTime(List<Line> lines, long chapterMs) {
-        for (int index = 0; index < lines.size(); index++) {
-            Line line = lines.get(index);
-            if (line.t0 >= 0 && line.t0 > chapterMs) {
-                return index;
-            }
-            if (line.t1 >= 0 && line.t1 > chapterMs) {
-                return index;
+        int low = 0;
+        int high = lines.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (lines.get(middle).t1 <= chapterMs) {
+                low = middle + 1;
+            } else {
+                high = middle;
             }
         }
-        return -1;
+        return low < lines.size() ? low : -1;
     }
 
     /** Last line whose start is at or before the scrub time. */

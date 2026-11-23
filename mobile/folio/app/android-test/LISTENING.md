@@ -59,6 +59,15 @@ the media session remains paused. Resume and pause again before the sentence
 ends; the checkpoint must not move back to the first page. A voice that does
 not report word ranges highlights the spoken text chunk instead of each word.
 
+For an imported recording with sparse word timing, put the three *First
+lantern* sentences in one Opus part. Add word cues in the first and third
+sentences only. Pause inside a timed word, then resume and pause during the
+second sentence. The highlight should cover the whole second sentence and the
+saved byte should be its start, not the previous word. Resume to a timed word
+in the third sentence; both the highlight and the saved byte should follow
+that word again. Check the pause times against the manifest and keep the
+device offline throughout.
+
 In **Listen**, pause in *First lantern* and use **Next chapter**. Folio should
 highlight the first cue of *Harbor lights* without resuming. Confirm the saved
 locator is in the second chapter and **Next chapter** is now disabled. Resume,

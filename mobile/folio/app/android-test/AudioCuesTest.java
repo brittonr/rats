@@ -21,6 +21,7 @@ public final class AudioCuesTest {
         resumeInsideSentence();
         longChunks();
         lineAndWordLookups();
+        sparseWordsFollowSentenceClock();
         partLookup();
         continuationRule();
         switchCoverage();
@@ -104,11 +105,31 @@ public final class AudioCuesTest {
         check(AudioCues.findWord(words, 0, 3) == 1, "word end moves on");
         check(AudioCues.findWord(words, 0, 7) == 2, "past block moves on");
         check(AudioCues.findWord(words, 2, 0) == -1, "no later word");
-        check(AudioCues.wordAt(words, 120) == 0, "gap holds previous word");
-        check(AudioCues.wordAt(words, 150) == 1, "word start");
-        check(AudioCues.wordAt(words, 240) == 1, "before next word");
-        check(AudioCues.wordAt(words, 250) == 2, "last word");
-        check(AudioCues.wordAt(words, 999) == 2, "after last word");
+    }
+
+    private static void sparseWordsFollowSentenceClock() {
+        List<AudioCues.Line> lines = new ArrayList<>();
+        lines.add(new AudioCues.Line(0, 0, 10, 0.0f, null, 0, 200, 0));
+        lines.add(new AudioCues.Line(0, 11, 20, 0.0f, null, 250, 500, 0));
+        lines.add(new AudioCues.Line(0, 21, 30, 0.0f, null, 500, 800, 0));
+        List<AudioCues.Word> words = new ArrayList<>();
+        words.add(new AudioCues.Word(0, 0, 3, 40, 100));
+        words.add(new AudioCues.Word(0, 4, 7, 150, 190));
+        words.add(new AudioCues.Word(0, 22, 27, 610, 720));
+
+        check(AudioCues.wordAt(words, lines.get(0), 0) == -1, "don't highlight a future word");
+        check(AudioCues.wordAt(words, lines.get(0), 120) == 0, "gap within a sentence holds the word");
+        check(AudioCues.wordAt(words, lines.get(0), 150) == 1, "word starts at its cue");
+        check(AudioCues.lineAtTime(lines, 199) == 0 && AudioCues.lineAtTime(lines, 200) == 1,
+            "sentence advances at the exclusive end even in a pause");
+        int middle = AudioCues.lineAtTime(lines, 330);
+        check(middle == 1 && AudioCues.wordAt(words, lines.get(middle), 330) == -1,
+            "the sentence without words must not keep a word from the previous sentence");
+        int last = AudioCues.lineAtTime(lines, 500);
+        check(last == 2 && AudioCues.wordAt(words, lines.get(last), 500) == -1,
+            "a later sentence uses its whole cue until its first timed word");
+        check(AudioCues.wordAt(words, lines.get(last), 610) == 2, "word highlighting returns in the later sentence");
+        check(AudioCues.lineAtTime(lines, 800) == -1, "the final cue has ended");
     }
 
     private static void partLookup() {

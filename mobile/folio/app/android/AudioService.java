@@ -1551,8 +1551,7 @@ public final class AudioService extends Service
         int index = AudioCues.findWord(chapter.words, block, offset);
         AudioCues.Word word = index < 0 ? null : chapter.words.get(index);
         // An optional word map can skip sentences. Never jump past the selected sentence.
-        if (word != null && (word.block != activeLine.block || word.start < activeLine.start
-                || word.end > activeLine.end || word.t0 < activeLine.t0 || word.t0 >= activeLine.t1)) {
+        if (word != null && !AudioCues.containsWord(activeLine, word)) {
             index = -1;
             word = null;
         }
@@ -1568,36 +1567,6 @@ public final class AudioService extends Service
             return chapter.words.get(activeWordIndex).t0;
         }
         return activeLine == null ? 0 : Math.max(0, activeLine.t0);
-    }
-
-    private AudioCues.Line lineFor(int block, int offset) {
-        Chapter loaded = chapter;
-        if (loaded == null) {
-            return null;
-        }
-        int index = AudioCues.findLine(loaded.lines, block, offset);
-        if (index >= 0) {
-            return loaded.lines.get(index);
-        }
-        AudioCues.Line candidate = null;
-        for (AudioCues.Line line : loaded.lines) {
-            if (line.block < block || line.block == block && line.start <= offset) {
-                candidate = line;
-            }
-        }
-        return candidate;
-    }
-
-    private AudioCues.Line lineForWord(AudioCues.Word word) {
-        Chapter loaded = chapter;
-        if (loaded == null) {
-            return null;
-        }
-        int index = AudioCues.findLine(loaded.lines, word.block, word.start);
-        if (index >= 0) {
-            return loaded.lines.get(index);
-        }
-        return lineFor(word.block, word.start);
     }
 
     private void playPart(int index, long offsetMs) {
@@ -1761,48 +1730,26 @@ public final class AudioService extends Service
         } catch (IllegalStateException error) {
             return;
         }
-        if (!loaded.words.isEmpty()) {
-            int wordIndex = AudioCues.wordAt(loaded.words, chapterMs);
-            if (wordIndex >= 0 && wordIndex != activeWordIndex) {
-                AudioCues.Word word = loaded.words.get(wordIndex);
-                AudioCues.Line previousLine = activeLine;
-                AudioCues.Line line = lineForWord(word);
-                activeWordIndex = wordIndex;
-                activeWordStart = word.start;
-                activeWordEnd = word.end;
-                if (line != null) {
-                    activeLine = line;
-                    activeCueStart = line.start;
-                    activeCueEnd = line.end;
-                } else {
-                    activeCueStart = word.start;
-                    activeCueEnd = word.end;
+        // Sentence timing drives the checkpoint even when only some sentences
+        // have words. Refine the highlight only with a word from that sentence.
+        int lineIndex = AudioCues.lineAtTime(loaded.lines, chapterMs);
+        if (lineIndex >= 0) {
+            AudioCues.Line line = loaded.lines.get(lineIndex);
+            int wordIndex = AudioCues.wordAt(loaded.words, line, chapterMs);
+            boolean sentenceChanged = line != activeLine;
+            if (sentenceChanged || wordIndex != activeWordIndex) {
+                setLineCue(line, line.start);
+                if (wordIndex >= 0) {
+                    AudioCues.Word word = loaded.words.get(wordIndex);
+                    activeWordIndex = wordIndex;
+                    activeWordStart = word.start;
+                    activeWordEnd = word.end;
                 }
                 audible = true;
                 emitProgress(false);
                 checkpoint(false);
-                if (pendingSwitch != null
-                        && (previousLine == null || line == null || line != previousLine)) {
+                if (sentenceChanged && pendingSwitch != null) {
                     attemptCommitSwitch(pendingSwitch, liveAnchor());
-                }
-            }
-        } else if (!loaded.lines.isEmpty()) {
-            int lineIndex = AudioCues.lineAtTime(loaded.lines, chapterMs);
-            if (lineIndex >= 0) {
-                AudioCues.Line line = loaded.lines.get(lineIndex);
-                if (line != activeLine) {
-                    activeLine = line;
-                    activeCueStart = line.start;
-                    activeCueEnd = line.end;
-                    activeWordStart = -1;
-                    activeWordEnd = -1;
-                    activeWordIndex = -1;
-                    audible = true;
-                    emitProgress(false);
-                    checkpoint(false);
-                    if (pendingSwitch != null) {
-                        attemptCommitSwitch(pendingSwitch, liveAnchor());
-                    }
                 }
             }
         }
