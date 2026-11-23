@@ -107,11 +107,11 @@ impl FolioReader {
     fn shelf_player(&self, colors: Palette) -> Option<Element<'_, Message>> {
         let event = &self.listening.current;
         let (status, label, transport) = match event.state {
-            Playback::Loading => ("Preparing audio…", "Pause", None),
-            Playback::Playing => ("Now listening", "Pause", Some(Message::PauseListening)),
+            Playback::Loading => ("Preparing audio…", "Pause", Message::PauseListening),
+            Playback::Playing => ("Now listening", "Pause", Message::PauseListening),
             Playback::Paused => (
                 if event.paused_at_chapter_end { "Paused at chapter end" } else { "Narration paused" },
-                "Resume", Some(Message::ResumeListening),
+                "Resume", Message::ResumeListening,
             ),
             Playback::Stopped | Playback::Error => return None,
         };
@@ -122,7 +122,7 @@ impl FolioReader {
             .spacing(2).width(Length::Fill);
         Some(container(row![details,
             control(colors, Control::Outline, "Open book").on_press(Message::OpenNarration),
-            control(colors, Control::Primary, label).width(82).on_press_maybe(transport),
+            control(colors, Control::Primary, label).width(82).on_press(transport),
         ].spacing(8).align_y(Vertical::Center))
             .padding([10, EDGE as u16]).width(Length::Fill).style(move |_| colors.surface()).into())
     }

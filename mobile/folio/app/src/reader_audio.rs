@@ -578,16 +578,15 @@ impl FolioReader {
         let selected = self.selected_audio_voice();
         let speed = self.audio_speed(selected);
         let (label, action) = match self.listening.current.state {
-            Playback::Loading if active => ("Preparing…", None),
-            Playback::Playing if active => ("Pause", Some(Message::PauseListening)),
+            Playback::Loading | Playback::Playing if active => ("Pause", Message::PauseListening),
             Playback::Paused if active && self.listening.mode != Mode::Reading => {
-                ("Resume", Some(Message::ResumeListening))
+                ("Resume", Message::ResumeListening)
             }
-            _ => ("Listen here", Some(Message::ListenHere)),
+            _ => ("Listen here", Message::ListenHere),
         };
         let voice = self.listening.voices.iter().find(|voice| voice.id == selected);
         let voice_label = voice.map_or(if selected == "system" { "Android voice" } else { selected }, |voice| &voice.label);
-        let mut transport = row![control(colors, Control::Primary, label).on_press_maybe(action)].spacing(8);
+        let mut transport = row![control(colors, Control::Primary, label).on_press(action)].spacing(8);
         if active {
             transport = transport
                 .push(control(colors, Control::Outline, "Read here").on_press(Message::ReadHere))
@@ -599,8 +598,12 @@ impl FolioReader {
             transport.wrap(),
             control(colors, Control::Quiet, "Tap a sentence to listen").on_press(Message::PickSentence),
         ].spacing(8);
-        if active && self.listening.current.paused_at_chapter_end {
-            deck = deck.push(caption("Paused at chapter end", colors));
+        if active {
+            if self.listening.current.state == Playback::Loading {
+                deck = deck.push(caption("Preparing audio…", colors));
+            } else if self.listening.current.paused_at_chapter_end {
+                deck = deck.push(caption("Paused at chapter end", colors));
+            }
         }
         if !self.listening.notice.is_empty() {
             deck = deck.push(caption(self.listening.notice.as_str(), colors));

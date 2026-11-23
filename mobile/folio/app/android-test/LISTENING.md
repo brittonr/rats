@@ -73,6 +73,16 @@ changing the paused media position or saved locator. Check the strip on both
 the cover and the inner display. Stop from **Listen** and return to the shelf;
 the strip should be gone.
 
+To check Pause during buffering, serve the Lantern fixture from a local
+test server and hold the response for the second part of *Harbor lights*
+(including any prefetch). Keep the first part available. Start listening and
+return to the shelf. Once it shows **Preparing audio…**, tap **Pause**, then
+**Resume**, then **Pause** while the part is still held. Repeat with the final
+Pause in **Listen**. Release the part: the media session must stay paused at
+the second part's start, and the saved position must not advance until you
+resume. Disconnect the fixture server, then resume from the shelf and verify
+playback advances using the cached bytes.
+
 For **Listen → Sleep timer → End of chapter**, generate the fixture with
 `--part-ms 1000` to split *First lantern* into several audio parts. Select the
 timer while paused in *First lantern*, resume, and turn the screen off.

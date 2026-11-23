@@ -221,7 +221,6 @@ public final class AudioService extends Service
     private boolean ducked;
     private boolean resumeAfterFocus;
     private boolean pausedByFocus;
-    private boolean resumeWhenReady;
     private long wakeTakenAt;
 
     private boolean ttsReady;
@@ -586,7 +585,6 @@ public final class AudioService extends Service
         phase = Phase.LOADING;
         playRequested = true;
         ducked = false;
-        resumeWhenReady = false;
         haveEvent = false;
         notifiedLine = null;
         if (session != null) {
@@ -657,7 +655,6 @@ public final class AudioService extends Service
         haveEvent = false;
         lastError = "";
         playRequested = !paused;
-        resumeWhenReady = false;
         phase = paused ? Phase.PAUSED : Phase.LOADING;
         emitState("loading", null);
         updateSessionState();
@@ -841,8 +838,6 @@ public final class AudioService extends Service
             ensureTts();
             if (ttsReady) {
                 startSystemAt(at.block, at.offset);
-            } else {
-                resumeWhenReady = true;
             }
         } else {
             startPackAt(at.block, at.offset);
@@ -966,35 +961,26 @@ public final class AudioService extends Service
                 || !switchTargetServer.equals(server))) {
             requestSwitch(liveAnchor());
         }
+        // A load can complete after Pause, even if Play requested it earlier.
+        if (phase == Phase.PAUSED) {
+            pauseAtTarget(block, offset);
+            return;
+        }
         if (isSystem()) {
-            if (phase == Phase.PAUSED && !resumeWhenReady) {
-                pauseAtTarget(block, offset);
-                return;
-            }
             if (!ttsReady) {
                 ensureTts();
                 return;
             }
-            resumeWhenReady = false;
             startSystemAt(block, offset);
-            return;
+        } else {
+            startPackAt(block, offset);
         }
-        if (phase == Phase.PAUSED && !resumeWhenReady) {
-            pauseAtTarget(block, offset);
-            return;
-        }
-        resumeWhenReady = false;
-        startPackAt(block, offset);
     }
 
     private void handleEmpty(Chapter loaded, int serial, int block, int offset) {
         if (!loaded.error.isEmpty()) {
             fail(loaded.error);
             return;
-        }
-        if (phase == Phase.PAUSED && resumeWhenReady) {
-            resumeWhenReady = false;
-            phase = Phase.LOADING;
         }
         if (phase == Phase.PAUSED) {
             pauseAtTarget(block, offset);
@@ -1077,7 +1063,6 @@ public final class AudioService extends Service
     private void speakCurrent() {
         Chapter loaded = chapter;
         if (loaded == null || tts == null || !ttsReady) {
-            resumeWhenReady = true;
             return;
         }
         if (ttsLineIndex < 0 || ttsLineIndex >= loaded.lines.size()) {
@@ -1737,10 +1722,8 @@ public final class AudioService extends Service
             return;
         }
         acquireWakeLock();
-        resumeWhenReady = false;
         if (chapter == null) {
             phase = Phase.LOADING;
-            resumeWhenReady = true;
             emitState("loading", null);
             updateSessionState();
             updateNotification();
@@ -1750,7 +1733,6 @@ public final class AudioService extends Service
             if (!ttsReady) {
                 ensureTts();
                 phase = Phase.LOADING;
-                resumeWhenReady = true;
                 emitState("loading", null);
                 updateSessionState();
                 updateNotification();
@@ -1787,7 +1769,6 @@ public final class AudioService extends Service
             }
         } else {
             phase = Phase.LOADING;
-            resumeWhenReady = true;
             startPackAt(requestBlock, requestOffset);
         }
     }
@@ -2380,14 +2361,6 @@ public final class AudioService extends Service
         ttsInitializing = false;
         if (pendingSwitch != null) {
             maybeCommitTtsSwitch();
-            return;
-        }
-        if (resumeWhenReady && chapter != null) {
-            resumeWhenReady = false;
-            if (phase == Phase.PAUSED) {
-                phase = Phase.PLAYING;
-            }
-            startSystemAt(requestBlock, requestOffset);
             return;
         }
         if (chapter != null && phase != Phase.PAUSED && isSystem()) {
