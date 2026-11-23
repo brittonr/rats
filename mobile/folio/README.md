@@ -71,6 +71,10 @@ In a two-page spread, the next chapter starts on the right if the current
 chapter ends on the left. The next turn starts after both visible pages.
 The saved position is still an EPUB passage, not a spread number.
 
+Section headings stay with their opening text when there is room on a fresh
+page. Folio avoids starting a long paragraph with just one line at the foot
+of a page; a complete one-line paragraph can still go there.
+
 Illustrations keep their proportions and fit within one page, including above
 the hinge in tabletop mode. Small ornaments keep their size instead of taking
 up a full illustration slot. Turn **Images** off in Display to remove them

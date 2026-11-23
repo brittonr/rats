@@ -5,15 +5,17 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use folio_engine::book::Book;
-use folio_engine::doc::{Chapter, Locator, TextPosition};
+use folio_engine::doc::{Block, Chapter, Locator, TextKind, TextPosition};
+use iced::Size;
 
-use crate::{FolioReader, Page, PageLayoutKey, reader_art::Illustrations};
+use crate::reader_text::{Fragment, StyledText};
+use crate::{BLOCK_GAP, FolioReader, Page, PageLayoutKey, PageSegment, hyphenate, reader_art};
 
 // A current and a preview spread can together show up to four chapters.
 #[derive(Default)]
 pub(super) struct LayoutCache {
     pub(super) chapters: RefCell<[Option<Arc<ChapterLayout>>; 4]>,
-    pub(super) illustrations: Illustrations,
+    pub(super) illustrations: reader_art::Illustrations,
 }
 
 pub(super) struct ChapterLayout {
@@ -86,7 +88,150 @@ impl Spread {
     }
 }
 
+#[derive(Default)]
+struct PageBreaker {
+    pages: Vec<Page>,
+    current: Page,
+    height: f32,
+    used: f32,
+    // The segment index and height before the run of trailing headings.
+    headings: Option<(usize, f32)>,
+}
+
+impl PageBreaker {
+    fn gap(&self) -> f32 {
+        if self.current.segments.is_empty() { 0.0 } else { BLOCK_GAP }
+    }
+
+    fn room(&self) -> f32 {
+        self.height - self.used - self.gap()
+    }
+
+    fn room_after_moving_headings(&self) -> Option<f32> {
+        let (index, before) = self.headings?;
+        // If the headings already start the page, moving them gains no room.
+        (index > 0).then_some(self.height - (self.used - before))
+    }
+
+    fn move_headings(&mut self) {
+        let (index, before) = self.headings.expect("headings were measured for the next page");
+        let used = self.used - before - BLOCK_GAP;
+        let mut headings = Vec::with_capacity(self.current.segments.len() - index + 1);
+        headings.extend(self.current.segments.drain(index..));
+        self.new_page();
+        self.current.segments = headings;
+        self.used = used;
+        self.headings = Some((0, 0.0));
+    }
+
+    fn push(&mut self, segment: PageSegment, height: f32, heading: bool) {
+        if heading {
+            self.headings.get_or_insert((self.current.segments.len(), self.used));
+        } else {
+            self.headings = None;
+        }
+        self.used += self.gap() + height;
+        self.current.segments.push(segment);
+    }
+
+    fn new_page(&mut self) {
+        if !self.current.segments.is_empty() {
+            self.pages.push(std::mem::take(&mut self.current));
+        }
+        self.used = 0.0;
+        self.headings = None;
+    }
+}
+
 impl FolioReader {
+    pub(super) fn compute_page_ranges(
+        &self,
+        blocks: &[Block],
+        language: Option<&str>,
+        mut image_size: impl FnMut(&str) -> Option<Size>,
+    ) -> Vec<Page> {
+        let width = self.column_width();
+        let height = self.page_area_height();
+        let settings = &self.library.settings;
+        let dictionary = settings.hyphenate.then(|| hyphenate::dictionary(language.unwrap_or("en"))).flatten();
+        let mut breaker = PageBreaker { height, ..PageBreaker::default() };
+
+        for (index, block) in blocks.iter().enumerate() {
+            if let Block::Text(text) = block {
+                let layout = StyledText::new(text, settings, width);
+                let heading = matches!(text.kind, TextKind::Heading(_));
+                let line_height = layout.line_height();
+                let mut start = 0;
+                loop {
+                    let fit = |room| layout.fit(start, room, dictionary.as_deref());
+                    let enough = |fragment: &Fragment| {
+                        // Keep a title whole if possible, and start a split
+                        // paragraph with two lines. Continuations start on empty pages.
+                        fragment.end == text.text.len() || match text.kind {
+                            TextKind::Heading(_) => false,
+                            TextKind::Body => fragment.height > line_height,
+                            TextKind::Preformatted => true,
+                        }
+                    };
+                    let empty = breaker.current.segments.is_empty();
+                    let fragment = match fit(breaker.room()) {
+                        Some(fragment) if empty || enough(&fragment) => fragment,
+                        // Preserve the text in the scrollable if even one line does not fit.
+                        None if empty => layout.scrollable(start, dictionary.as_deref()),
+                        fallback => {
+                            // Prefer two opening lines. If only one fits with the
+                            // headings, move them only when they'd otherwise get none.
+                            let together = breaker.room_after_moving_headings().and_then(fit)
+                                .filter(|fragment| enough(fragment) || (!heading && fallback.is_none()));
+                            if let Some(fragment) = together {
+                                breaker.move_headings();
+                                fragment
+                            } else if let Some(fragment) = fallback.filter(|_| {
+                                breaker.headings.is_some() && text.kind == TextKind::Body
+                            }) {
+                                // A short page may only fit one line with its title.
+                                fragment
+                            } else {
+                                breaker.new_page();
+                                continue;
+                            }
+                        }
+                    };
+                    let end = fragment.end;
+                    let complete = end == text.text.len();
+                    let range = (start != 0 || !complete).then_some(start..end);
+                    breaker.push(PageSegment { block: index, range, hyphens: fragment.hyphens, illustration: None },
+                        fragment.height, heading && complete);
+                    if complete { break; }
+                    breaker.new_page();
+                    start = end;
+                }
+            } else {
+                let (fixed, illustration) = match block {
+                    Block::Image(_) if !settings.images => continue,
+                    Block::Image(image) => {
+                        let bounds = image_size(&image.path).map(|size| reader_art::fit(size, width, height));
+                        (bounds.map_or(reader_art::ALT_HEIGHT, |size| size.height), bounds)
+                    }
+                    Block::Rule => (1.0, None),
+                    Block::Text(_) => unreachable!(),
+                };
+                if !breaker.current.segments.is_empty() && fixed > breaker.room() {
+                    if breaker.room_after_moving_headings().is_some_and(|room| fixed <= room) {
+                        breaker.move_headings();
+                    } else {
+                        breaker.new_page();
+                    }
+                }
+                breaker.push(PageSegment { block: index, illustration, ..PageSegment::default() }, fixed, false);
+            }
+        }
+
+        breaker.new_page();
+        if breaker.pages.is_empty() { breaker.pages.push(Page::default()); }
+        breaker.pages
+    }
+
     pub(super) fn chapter_layout(&self, book: &Book, cache: &LayoutCache, spine: usize)
         -> anyhow::Result<Arc<ChapterLayout>>
     {

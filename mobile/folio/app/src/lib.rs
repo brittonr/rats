@@ -1093,80 +1093,6 @@ impl FolioReader {
         (frame.leaf - self.library.settings.margin.round() * 2.0).max(0.0)
     }
 
-    fn compute_page_ranges(
-        &self,
-        blocks: &[Block],
-        language: Option<&str>,
-        mut image_size: impl FnMut(&str) -> Option<Size>,
-    ) -> Vec<Page> {
-        let width = self.column_width();
-        let available = self.page_area_height();
-        let settings = &self.library.settings;
-        let dictionary = settings.hyphenate.then(|| hyphenate::dictionary(language.unwrap_or("en"))).flatten();
-        let mut pages = Vec::new();
-        let mut current = Page::default();
-        let mut used = 0.0;
-
-        for (index, block) in blocks.iter().enumerate() {
-            let gap = if current.segments.is_empty() { 0.0 } else { BLOCK_GAP };
-            if let Block::Text(text) = block {
-                let layout = StyledText::new(text, settings, width);
-                let mut start = 0;
-                let mut gap = gap;
-                loop {
-                    let fragment = match layout.fit(start, available - used - gap, dictionary.as_deref()) {
-                        Some(fragment) => fragment,
-                        None if current.segments.is_empty() => {
-                            // An extremely short window cannot fit even one
-                            // line. Keep the block available in the scrollable.
-                            layout.scrollable(start, dictionary.as_deref())
-                        }
-                        None => {
-                            pages.push(std::mem::take(&mut current));
-                            used = 0.0;
-                            gap = 0.0;
-                            continue;
-                        }
-                    };
-                    let end = fragment.end;
-                    let range = (start != 0 || end < text.text.len()).then_some(start..end);
-                    current.segments.push(PageSegment { block: index, range, hyphens: fragment.hyphens, illustration: None });
-                    used += gap + fragment.height;
-                    if end == text.text.len() { break; }
-                    pages.push(std::mem::take(&mut current));
-                    used = 0.0;
-                    gap = 0.0;
-                    start = end;
-                }
-            } else {
-                let (height, illustration) = match block {
-                    Block::Image(_) if !settings.images => continue,
-                    Block::Image(image) => {
-                        let bounds = image_size(&image.path).map(|size| reader_art::fit(size, width, available));
-                        (bounds.map_or(reader_art::ALT_HEIGHT, |size| size.height), bounds)
-                    }
-                    Block::Rule => (1.0, None),
-                    Block::Text(_) => unreachable!(),
-                };
-                if !current.segments.is_empty() && height + used + gap > available {
-                    pages.push(std::mem::take(&mut current));
-                    used = 0.0;
-                }
-                if !current.segments.is_empty() { used += gap; }
-                current.segments.push(PageSegment { block: index, illustration, ..PageSegment::default() });
-                used += height;
-            }
-        }
-
-        if !current.segments.is_empty() {
-            pages.push(current);
-        }
-        if pages.is_empty() {
-            pages.push(Page::default());
-        }
-        pages
-    }
-
     fn auto_spread(&self, angle: Option<f32>) -> bool {
         if let Some(fold) = self.book_fold() {
             return fold.allows_spread(self.view_size().width);
@@ -1712,6 +1638,73 @@ mod tests {
         assert_eq!(saved.position.block, position.block);
         assert_eq!(saved.position.offset, position.offset);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn headings_keep_the_opening_lines_of_the_section() {
+        let root = root("heading-break");
+        let mut reader = FolioReader::new(root.clone());
+        reader.library.settings.font_size = 28.0;
+        let chapter = xhtml::parse_chapter(concat!("<html><body>",
+            "<p>First light.<br/>A quiet shore.<br/>The tide turns.</p>",
+            "<h2>Harbour notes</h2><p>Light the lamp.<br/>Trace the rocks.<br/>Watch the tide.</p>",
+            "</body></html>"), "/harbour.xhtml", true, |_| None);
+        let reserves = reader.view_size().height - reader.page_area_height();
+        // Both a heading alone and a heading with only one body line used to
+        // fit here. Both should move, without changing the section's offset.
+        for height in [214.0, 255.0] {
+            reader.set_viewport(420.0, height + reserves, None);
+            let pages = reader.compute_page_ranges(&chapter.blocks, Some("en"), |_| None);
+            assert_eq!(pages[0].segments.iter().map(|segment| segment.block).collect::<Vec<_>>(), [0]);
+            assert_eq!(pages[1].start(), TextPosition { block: 1, offset: 0 });
+            assert_eq!(pages[1].segments[1].block, 2);
+            assert!(pages[1].segments[1].range.is_none(), "all three body lines fit on the next page");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_short_page_keeps_a_heading_with_one_line_if_two_cannot_fit() {
+        let root = root("short-heading-break");
+        let mut reader = FolioReader::new(root.clone());
+        reader.library.settings.font_size = 28.0;
+        let reserves = reader.view_size().height - reader.page_area_height();
+        reader.set_viewport(420.0, 122.0 + reserves, None);
+        let chapter = xhtml::parse_chapter(concat!("<html><body><p>First light.</p>",
+            "<h2>Harbour notes</h2><p>Light the lamp.<br/>Trace the rocks.</p></body></html>"),
+            "/harbour.xhtml", true, |_| None);
+        let pages = reader.compute_page_ranges(&chapter.blocks, Some("en"), |_| None);
+        assert_eq!(pages[0].segments.len(), 1);
+        assert_eq!(pages[1].start(), TextPosition { block: 1, offset: 0 });
+        let opening = &pages[1].segments[1];
+        let continuation = pages[2].start();
+        assert_eq!(opening.block, 2);
+        assert_eq!(continuation.block, 2);
+        let range = opening.range.as_ref().expect("only the first body line fits with the heading");
+        assert_eq!(*range, 0..continuation.offset);
+        let Block::Text(body) = &chapter.blocks[2] else { panic!("expected body text") };
+        assert_eq!(body.text[..range.end].trim_end(), "Light the lamp.");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn page_break_moves_a_one_line_paragraph_start_but_not_a_complete_paragraph() {
+        let root = root("paragraph-break");
+        let mut reader = FolioReader::new(root.clone());
+        reader.library.settings.font_size = 28.0;
+        let reserves = reader.view_size().height - reader.page_area_height();
+        reader.set_viewport(420.0, 194.0 + reserves, None);
+        for (body, page) in [("Light the lamp.", 0), ("Light the lamp.<br/>Trace the rocks.", 1)] {
+            let chapter = xhtml::parse_chapter(&format!("<html><body>\
+                <p>First light.<br/>A quiet shore.<br/>The tide turns.</p><p>{body}</p></body></html>"),
+                "/harbour.xhtml", true, |_| None);
+            let pages = reader.compute_page_ranges(&chapter.blocks, None, |_| None);
+            assert_eq!(pages[0].segments.len(), 2 - page, "{body}");
+            let opening = pages[page].segments.last().unwrap();
+            assert_eq!(opening.block, 1);
+            assert!(opening.range.is_none(), "the paragraph fits whole");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

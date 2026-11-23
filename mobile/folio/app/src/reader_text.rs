@@ -96,10 +96,14 @@ impl<'a> StyledText<'a> {
         }
     }
 
+    pub(super) fn line_height(&self) -> f32 {
+        self.spec.line_height.to_absolute(self.spec.size).0
+    }
+
     /// Finish at a shaped line boundary, then remeasure that exact fragment:
     /// removing later text can change contextual glyphs or discretionary dashes.
     pub(super) fn fit(&self, start: usize, room: f32, dictionary: Option<&Standard>) -> Option<Fragment> {
-        if room < self.spec.line_height.to_absolute(self.spec.size).0 { return None; }
+        if room < self.line_height() { return None; }
         let text = self.block.text.as_str();
         // Shape at most a few pages of a very long block, not the whole tail
         // again on every split. Grow only if all of the probe fits.
