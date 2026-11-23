@@ -79,6 +79,19 @@ impl FolioReader {
         }
     }
 
+    fn retry_seek_token(&self) -> Option<u64> {
+        let event = &self.listening.current;
+        let timeline = event.timeline?;
+        (event.can_retry_seek && event.state == Playback::Paused && self.same_audio_book()).then_some(timeline.token)
+    }
+
+    pub(super) fn retry_audio_seek(&mut self, token: u64) {
+        if self.retry_seek_token() == Some(token) {
+            self.listening.time_preview = None;
+            self.listening.command(Command::RetrySeek { token });
+        }
+    }
+
     fn narrated_chapter(&self) -> Option<String> {
         if !self.playing_this_book() {
             return None;
@@ -666,12 +679,17 @@ impl FolioReader {
         let active = self.playing_this_book();
         let selected = self.selected_audio_voice();
         let speed = self.audio_speed(selected);
-        let (label, action) = match self.listening.current.state {
-            Playback::Loading | Playback::Playing if active => ("Pause", Message::PauseListening),
-            Playback::Paused if active && self.listening.mode != Mode::Reading => {
-                ("Resume", Message::ResumeListening)
+        let retry = self.retry_seek_token();
+        let (label, action) = if let Some(token) = retry {
+            ("Retry seek", Message::RetryAudioSeek(token))
+        } else {
+            match self.listening.current.state {
+                Playback::Loading | Playback::Playing if active => ("Pause", Message::PauseListening),
+                Playback::Paused if active && self.listening.mode != Mode::Reading => {
+                    ("Resume", Message::ResumeListening)
+                }
+                _ => ("Listen here", Message::ListenHere),
             }
-            _ => ("Listen here", Message::ListenHere),
         };
         let voice = self.listening.voices.iter().find(|voice| voice.id == selected);
         let voice_label = voice.map_or(if selected == "system" { "Android voice" } else { selected }, |voice| &voice.label);
@@ -707,7 +725,9 @@ impl FolioReader {
         }
         deck = deck.push(control(colors, Control::Quiet, "Tap a sentence to listen").on_press(Message::PickSentence));
         if active {
-            if self.listening.current.state == Playback::Loading {
+            if retry.is_some() {
+                deck = deck.push(caption("Audio was interrupted. Retry the seek or choose another time.", colors));
+            } else if self.listening.current.state == Playback::Loading {
                 deck = deck.push(caption("Preparing audio…", colors));
             } else if self.listening.current.paused_at_chapter_end {
                 deck = deck.push(caption("Paused at chapter end", colors));
@@ -884,6 +904,42 @@ mod tests {
         let _ = reader.update(Message::PreviewAudioTime(1.0));
         let _ = reader.update(Message::FinishAudioTime(1.0));
         assert!(reader.listening.commands.is_empty(), "Android voice has no chapter timeline");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn retry_seek_is_bound_to_the_failed_timeline_and_book() {
+        let root = crate::tests::root("retry-seek");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(425.0, 720.0, None);
+        reader.open("sample.epub");
+        reader.listening.panel = true;
+        let timeline = Timeline { token: 14, position_ms: 2_000, duration_ms: 40_000 };
+        let failed = Event {
+            state: Playback::Paused, file: "sample.epub".into(), voice: "lantern".into(),
+            spine: Some(0), block: Some(1), start: Some(0), timeline: Some(timeline), can_retry_seek: true,
+            ..Default::default()
+        };
+        reader.audio_event(failed.clone());
+        let checkpoint = std::fs::read(root.join("library.json")).unwrap();
+        let anchor = reader.display_anchor();
+        assert_eq!(reader.audio_timeline(), Some(timeline), "failure must still allow another scrub");
+
+        reader.audio_event(Event { timeline: Some(Timeline { token: 15, ..timeline }), ..failed.clone() });
+        let _ = reader.update(Message::RetryAudioSeek(14));
+        assert!(reader.listening.commands.is_empty(), "an old button cannot retry a newer failed seek");
+        let _ = reader.update(Message::RetryAudioSeek(15));
+        assert!(matches!(reader.listening.commands.as_slice(), [Command::RetrySeek { token: 15 }]));
+        assert_eq!(reader.display_anchor(), anchor);
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), checkpoint);
+
+        reader.listening.commands.clear();
+        reader.audio_event(Event { can_retry_seek: false, ..failed.clone() });
+        let _ = reader.update(Message::RetryAudioSeek(14));
+        assert!(reader.listening.commands.is_empty(), "a settled seek cannot be retried");
+        reader.audio_event(Event { file: "other.epub".into(), ..failed });
+        let _ = reader.update(Message::RetryAudioSeek(14));
+        assert!(reader.listening.commands.is_empty(), "another book cannot use the retry control");
         std::fs::remove_dir_all(root).unwrap();
     }
 

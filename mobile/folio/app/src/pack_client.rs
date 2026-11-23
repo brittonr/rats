@@ -26,6 +26,8 @@ pub const MAX_OFFLINE_PARTS: usize = 2048;
 
 #[cfg(target_os = "android")]
 pub use playback::import;
+#[cfg(target_os = "android")]
+pub(crate) use playback::InterruptedPartBody;
 pub use playback::{Need, Start, prepare};
 pub use playback::offline::remove;
 pub use playback::offline::{DownloadProgress, download};
@@ -556,7 +558,7 @@ mod playback {
     }
 
     #[derive(Debug)]
-    struct InterruptedPartBody;
+    pub(crate) struct InterruptedPartBody;
 
     impl std::fmt::Display for InterruptedPartBody {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

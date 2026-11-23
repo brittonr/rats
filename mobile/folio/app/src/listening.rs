@@ -82,6 +82,7 @@ pub struct Event {
     pub can_restart_sentence: bool,
     pub can_advance_sentence: bool,
     pub can_go_back_sentence: bool,
+    pub can_retry_seek: bool,
     pub error: String,
 }
 
@@ -122,6 +123,7 @@ pub enum Command {
     Switch(Play),
     Seek { file: String, spine: usize, block: usize, offset: usize, position_request: u64 },
     SeekChapterTime { token: u64, position_ms: u64 },
+    RetrySeek { token: u64 },
     SkipChapter { forward: bool },
     RestartSentence,
     NextSentence,

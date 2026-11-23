@@ -124,6 +124,7 @@ pub enum Message {
     PickSentence,
     PauseListening,
     ResumeListening,
+    RetryAudioSeek(u64),
     StopListening,
     SkipAudioChapter { forward: bool },
     RestartAudioSentence,
@@ -655,6 +656,7 @@ impl FolioReader {
             }
             Message::PauseListening => self.listening.command(listening::Command::Pause),
             Message::ResumeListening => self.listening.command(listening::Command::Resume),
+            Message::RetryAudioSeek(token) => self.retry_audio_seek(token),
             Message::StopListening => self.listening.command(listening::Command::Stop),
             Message::SkipAudioChapter { forward } => self.skip_audio_chapter(forward),
             Message::RestartAudioSentence => self.restart_audio_sentence(),

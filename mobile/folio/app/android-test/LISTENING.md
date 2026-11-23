@@ -95,8 +95,12 @@ that part but close the first response after a short prefix. Keep the second
 response held: the session should stay paused at the last confirmed time,
 with no saved-position change. Deliver the complete part and check that
 the slider and locator settle at the selected cue. Disconnect the fixture
-and resume from that cue. Two truncated responses, or a full part with the
-wrong checksum, should still fail without publishing a damaged cache file.
+and resume from that cue. With two truncated responses, verify that the
+paused chapter clock and saved locator stay at the last confirmed cue. In
+**Listen**, tap **Retry seek** after restoring the server: the original
+target should settle while still paused. A new scrub supersedes the failed
+seek. A full part with the wrong checksum is still rejected, not offered as
+an interrupted seek. No failed request should publish a damaged cache file.
 
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time

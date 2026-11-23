@@ -129,6 +129,7 @@ public final class AudioService extends Service
         final String lang;
         final String revision;
         final String error;
+        final boolean interruptedPart;
         final int spine;
         final int chapterCount;
         final long bookWeight;
@@ -141,7 +142,8 @@ public final class AudioService extends Service
         final List<AudioCues.Word> words;
         final List<AudioCues.Part> parts;
 
-        Chapter(String title, String chapterTitle, String lang, String revision, String error, int spine,
+        Chapter(String title, String chapterTitle, String lang, String revision, String error,
+                boolean interruptedPart, int spine,
                 int chapterCount, long bookWeight, long durationMs, boolean complete, long afterMs,
                 List<AudioCues.Line> lines, Anchor previousSentence, Anchor seekTarget, List<AudioCues.Word> words,
                 List<AudioCues.Part> parts) {
@@ -151,6 +153,7 @@ public final class AudioService extends Service
             this.lang = lang;
             this.revision = revision;
             this.error = error;
+            this.interruptedPart = interruptedPart;
             this.spine = spine;
             this.chapterCount = chapterCount;
             this.bookWeight = bookWeight;
@@ -232,6 +235,7 @@ public final class AudioService extends Service
     private int requestOffset;
     private long positionRequest;
     private boolean saveSeek;
+    private long failedSeekMs = SEEK_BY_TEXT;
     private String checkpointRevision = "";
 
     private AudioCues.Line activeLine;
@@ -542,6 +546,11 @@ public final class AudioService extends Service
             // The chapter or voice may have changed since the reader drew the track.
             if (command.optLong("token", -1) == timelineToken) {
                 seekChapterTime(command.optLong("position_ms", 0));
+            }
+        } else if ("retry_seek".equals(name)) {
+            if (phase == Phase.PAUSED && failedSeekMs != SEEK_BY_TEXT
+                    && command.optLong("token", -1) == timelineToken) {
+                retryFailedSeek();
             }
         } else if ("skip_chapter".equals(name)) {
             skipChapter(command.optBoolean("forward") ? 1 : -1);
@@ -1005,6 +1014,7 @@ public final class AudioService extends Service
     }
 
     private long retireLoad() {
+        failedSeekMs = SEEK_BY_TEXT;
         loadSerial = ++nextChapterGeneration;
         nativeRetireChapter(false, loadSerial);
         return loadSerial;
@@ -1030,9 +1040,9 @@ public final class AudioService extends Service
             }
             try {
                 String request = requestJson(requestFile, requestVoice, requestServer, spine, block, offset, seekMs);
-                prepareChapter(serial, spine, block, offset, request, cacheFirst);
+                prepareChapter(serial, spine, block, offset, seekMs, request, cacheFirst);
             } catch (JSONException error) {
-                main.post(() -> onChapter(serial, spine, block, offset, null, "cannot build chapter request"));
+                main.post(() -> onChapter(serial, spine, block, offset, seekMs, null, "cannot build chapter request"));
             }
         };
         if (cacheFirst) {
@@ -1042,7 +1052,8 @@ public final class AudioService extends Service
         }
     }
 
-    private void prepareChapter(long serial, int spine, int block, int offset, String request, boolean cacheOnly) {
+    private void prepareChapter(long serial, int spine, int block, int offset, long seekMs,
+                                String request, boolean cacheOnly) {
         if (serial != loadSerial) {
             return;
         }
@@ -1061,11 +1072,11 @@ public final class AudioService extends Service
         if (cacheOnly && raw == null && failure == null) {
             // Check again on the chapter worker: warming or the retired load
             // may have filled the cache by the time this request runs.
-            submit(() -> prepareChapter(serial, spine, block, offset, request, false));
+            submit(() -> prepareChapter(serial, spine, block, offset, seekMs, request, false));
         } else {
             final String result = raw;
             final String error = failure;
-            main.post(() -> onChapter(serial, spine, block, offset, result, error));
+            main.post(() -> onChapter(serial, spine, block, offset, seekMs, result, error));
         }
     }
 
@@ -1088,7 +1099,7 @@ public final class AudioService extends Service
         }
     }
 
-    private void onChapter(long serial, int spine, int block, int offset,
+    private void onChapter(long serial, int spine, int block, int offset, long seekMs,
                            String raw, String failure) {
         if (serial != loadSerial || phase == Phase.STOPPED || phase == Phase.ERROR) {
             return;
@@ -1104,8 +1115,27 @@ public final class AudioService extends Service
             fail("cannot read the prepared chapter");
             return;
         }
+        if (loaded.interruptedPart && seekMs != SEEK_BY_TEXT && hasChapterTimeline()) {
+            // Preserve the confirmed clock, not the unconfirmed target. Do not
+            // checkpoint or hold audio focus while waiting for a user action.
+            failedSeekMs = seekMs;
+            phase = Phase.PAUSED;
+            playRequested = false;
+            resumeAfterFocus = false;
+            pausedByFocus = false;
+            releaseWakeLock();
+            abandonFocus();
+            emitState("paused", null);
+            updateSessionState();
+            updateNotification();
+            return;
+        }
         Anchor seek = loaded.seekTarget;
         useChapter(loaded, serial, seek == null ? block : seek.block, seek == null ? offset : seek.offset);
+    }
+
+    private void retryFailedSeek() {
+        seekTo(requestSpine, requestBlock, requestOffset, positionRequest, failedSeekMs);
     }
 
     private void useChapter(Chapter loaded, long serial, int block, int offset) {
@@ -1926,6 +1956,11 @@ public final class AudioService extends Service
         acquireWakeLock();
         if (chapter == null) {
             phase = Phase.LOADING;
+            if (failedSeekMs != SEEK_BY_TEXT) {
+                // Play explicitly retries and resumes; Retry seek stays paused.
+                retryFailedSeek();
+                return;
+            }
             emitState("loading", null);
             updateSessionState();
             updateNotification();
@@ -2239,6 +2274,9 @@ public final class AudioService extends Service
             }
             if (phase == Phase.PAUSED && nextChapterAfterSleep >= 0) {
                 event.put("paused_at_chapter_end", true);
+            }
+            if (phase == Phase.PAUSED && failedSeekMs != SEEK_BY_TEXT) {
+                event.put("can_retry_seek", true);
             }
             if (adjacentChapter(-1) >= 0) {
                 event.put("can_skip_previous", true);
@@ -3220,8 +3258,8 @@ public final class AudioService extends Service
             : new Anchor(spine, earlier.getInt("block"), earlier.getInt("offset"));
         JSONObject sought = object.optJSONObject("seek_target");
         Anchor seek = sought == null ? null : new Anchor(spine, sought.getInt("block"), sought.getInt("offset"));
-        return new Chapter(title, chapterTitle, lang, revision, error, spine, chapterCount, bookWeight, durationMs,
-            complete, afterMs, lines, previous, seek, words, parts);
+        return new Chapter(title, chapterTitle, lang, revision, error, object.optBoolean("interrupted_part"),
+            spine, chapterCount, bookWeight, durationMs, complete, afterMs, lines, previous, seek, words, parts);
     }
 
     private static long optLong(JSONObject object, String key, long fallback) {
