@@ -44,6 +44,34 @@ impl FolioReader {
         self.listening.current.state.active() && self.same_audio_book()
     }
 
+    fn narrated_chapter(&self) -> Option<String> {
+        if !self.playing_this_book() {
+            return None;
+        }
+        let book = &self.open.as_ref()?.book;
+        let spine = self.listening.current.spine?;
+        let count = book.spine.len();
+        if spine >= count {
+            return None;
+        }
+        // Skips address spine items. Prefer a title for the whole item; don't
+        // guess which fragment heading names it when several share the file.
+        let (mut title, mut ambiguous) = (None, false);
+        for entry in book.toc.iter().filter(|entry| entry.spine == spine) {
+            if entry.fragment.is_none() {
+                title = Some(entry.label.as_str());
+                ambiguous = false;
+                break;
+            }
+            ambiguous |= title.replace(entry.label.as_str()).is_some();
+        }
+        let number = spine + 1;
+        Some(match title.filter(|_| !ambiguous) {
+            Some(title) => format!("Chapter {number} of {count} · {title}"),
+            None => format!("Chapter {number} of {count}"),
+        })
+    }
+
     fn can_skip_audio_chapter(&self, forward: bool) -> bool {
         let event = &self.listening.current;
         self.playing_this_book() && if forward { event.can_skip_next } else { event.can_skip_previous }
@@ -608,6 +636,10 @@ impl FolioReader {
             heading(self.current_title(), 23.0, colors),
             transport.wrap(),
         ].spacing(8);
+        if let Some(chapter) = self.narrated_chapter() {
+            deck = deck.push(container(caption(chapter, colors).wrapping(iced::widget::text::Wrapping::WordOrGlyph))
+                .max_height(40).width(Length::Fill).clip(true));
+        }
         if active {
             let skip = |label, forward| control(colors, Control::Outline, label).on_press_maybe(
                 self.can_skip_audio_chapter(forward).then_some(Message::SkipAudioChapter { forward }),

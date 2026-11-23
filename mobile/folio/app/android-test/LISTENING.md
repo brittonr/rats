@@ -66,6 +66,11 @@ then use **Previous chapter**; narration and the highlight should return to
 *First lantern* without pausing. **Previous chapter** is disabled there.
 Android's media controls offer the same skips.
 
+With **Sync text and audio** off, pause narration in *First lantern* and
+turn to *Harbor lights* in the reader. **Listen** should still show
+**Chapter 1 of 2 · First lantern**. Use **Next chapter** and check that it
+now shows **Chapter 2 of 2 · Harbor lights**, with playback still paused.
+
 To check the shelf player, start narration in *Harbor lights*, then return
 to the library. The strip at the bottom should name **Lantern Passage** even
 if **Unread** hides its cover. Use the strip to pause and resume, then pause
