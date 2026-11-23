@@ -82,7 +82,8 @@ pub struct Event {
     pub can_restart_sentence: bool,
     pub can_advance_sentence: bool,
     pub can_go_back_sentence: bool,
-    pub can_retry_seek: bool,
+    pub seeking: bool,
+    pub retry_seek_token: Option<u64>,
     pub continuation_interrupted: bool,
     pub error: String,
 }
@@ -204,7 +205,11 @@ impl Listening {
         {
             return false;
         }
-        if event.state != Playback::Loading {
+        // Keep an explicit text destination visible through a recoverable seek.
+        // The service's event still describes the last confirmed narration cue.
+        let waiting = event.state == Playback::Loading
+            || (event.state == Playback::Paused && (event.seeking || event.retry_seek_token.is_some()));
+        if !waiting {
             self.pending_position = None;
         }
         true

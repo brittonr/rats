@@ -120,6 +120,16 @@ saved position. **Retry seek** should settle at the intended cue without
 playing; **Resume** should play the missing continuation. An HTTP refusal,
 invalid pack, or local storage error must still surface as an error.
 
+With audio paused in *First lantern*, leave the opening part of *Harbor
+lights* uncached and disconnect the fixture. Jump to it using the Android
+media card's **Next track**, then repeat with Folio's **Contents** and
+**Sync text and audio** enabled. The media clock, chapter, and saved locator
+must still refer to *First lantern*. A Contents jump should leave the
+selected text visible, without marking it as heard. Restore the connection
+and use **Listen → Retry seek**; only successful delivery should save the
+first cue in *Harbor lights*, still paused. A newer seek replaces the failed
+request, even when neither chapter has a complete timeline.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.
