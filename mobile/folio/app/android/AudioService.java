@@ -496,6 +496,8 @@ public final class AudioService extends Service
             skipChapter(command.optBoolean("forward") ? 1 : -1);
         } else if ("restart_sentence".equals(name)) {
             restartSentence();
+        } else if ("next_sentence".equals(name)) {
+            nextSentence();
         } else if ("pause".equals(name)) {
             pauseInternal(false, true);
         } else if ("resume".equals(name)) {
@@ -647,6 +649,24 @@ public final class AudioService extends Service
         if (canRestartSentence()) {
             // Use the whole sentence, not the highlighted word or resumed TTS chunk.
             seekTo(chapter.spine, activeLine.block, activeLine.start, positionRequest);
+        }
+    }
+
+    private boolean canAdvanceSentence() {
+        return canRestartSentence() && (activeLine != chapter.lastLine() || !chapter.complete
+            || chapter.spine + 1 < chapter.chapterCount);
+    }
+
+    private void nextSentence() {
+        if (!canAdvanceSentence()) {
+            return;
+        }
+        if (chapter.complete && activeLine == chapter.lastLine()) {
+            seekTo(chapter.spine + 1, 0, 0, positionRequest);
+        } else {
+            // The end is exclusive. The seek can reuse a loaded sentence or
+            // prepare the next Opus part if this is the last cue in the part.
+            seekTo(chapter.spine, activeLine.block, activeLine.end, positionRequest);
         }
     }
 
@@ -2046,6 +2066,9 @@ public final class AudioService extends Service
             }
             if (canRestartSentence()) {
                 event.put("can_restart_sentence", true);
+            }
+            if (canAdvanceSentence()) {
+                event.put("can_advance_sentence", true);
             }
             if (error != null && !error.isEmpty()) {
                 event.put("error", error);

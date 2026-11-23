@@ -78,6 +78,14 @@ should restart the current sentence without pausing. Repeat with **Android
 voice** starting inside a sentence: the saved byte should move to the
 beginning of that sentence, not just to the beginning of the spoken chunk.
 
+For **Next sentence**, pause in *First lantern* with the multipart pack and
+tap **Next sentence**. The paused media position and saved locator should
+match the next cue, even when it is in another Opus part. Resume in the final
+sentence of *First lantern* and tap **Next sentence** while playing: playback
+should continue from the first cue of *Harbor lights*. At the last sentence
+of the book, **Next sentence** is disabled and a tap must not move the
+checkpoint or stop narration. Repeat a same-chapter skip with Android voice.
+
 To check the shelf player, start narration in *Harbor lights*, then return
 to the library. The strip at the bottom should name **Lantern Passage** even
 if **Unread** hides its cover. Use the strip to pause and resume, then pause

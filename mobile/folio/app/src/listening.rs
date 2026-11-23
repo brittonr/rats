@@ -55,6 +55,7 @@ pub struct Event {
     pub can_skip_previous: bool,
     pub can_skip_next: bool,
     pub can_restart_sentence: bool,
+    pub can_advance_sentence: bool,
     pub error: String,
 }
 
@@ -96,6 +97,7 @@ pub enum Command {
     Seek { file: String, spine: usize, block: usize, offset: usize, position_request: u64 },
     SkipChapter { forward: bool },
     RestartSentence,
+    NextSentence,
     Pause,
     Resume,
     Stop,

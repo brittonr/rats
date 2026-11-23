@@ -89,6 +89,12 @@ impl FolioReader {
         }
     }
 
+    pub(super) fn next_audio_sentence(&mut self) {
+        if self.playing_this_book() && self.listening.current.can_advance_sentence {
+            self.listening.command(Command::NextSentence);
+        }
+    }
+
     fn same_audio_book(&self) -> bool {
         self.open
             .as_ref()
@@ -634,9 +640,6 @@ impl FolioReader {
         let mut transport = row![control(colors, Control::Primary, label).on_press(action)].spacing(8);
         if active {
             transport = transport
-                .push(control(colors, Control::Outline, "Restart sentence").on_press_maybe(
-                    self.listening.current.can_restart_sentence.then_some(Message::RestartAudioSentence),
-                ))
                 .push(control(colors, Control::Outline, "Read here").on_press(Message::ReadHere))
                 .push(control(colors, Control::Quiet, "Stop").on_press(Message::StopListening));
         }
@@ -650,6 +653,13 @@ impl FolioReader {
                 .max_height(40).width(Length::Fill).clip(true));
         }
         if active {
+            let event = &self.listening.current;
+            deck = deck.push(row![
+                control(colors, Control::Outline, "Restart sentence")
+                    .on_press_maybe(event.can_restart_sentence.then_some(Message::RestartAudioSentence)),
+                control(colors, Control::Outline, "Next sentence")
+                    .on_press_maybe(event.can_advance_sentence.then_some(Message::NextAudioSentence)),
+            ].spacing(8).wrap());
             let skip = |label, forward| control(colors, Control::Outline, label).on_press_maybe(
                 self.can_skip_audio_chapter(forward).then_some(Message::SkipAudioChapter { forward }),
             );
