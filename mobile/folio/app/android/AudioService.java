@@ -1894,16 +1894,24 @@ public final class AudioService extends Service
             // The seek released the old player. Report its confirmed cue and
             // retire the unconfirmed load instead of pausing at its destination.
             stopInternal();
-        } else if (phase == Phase.PAUSED) {
-            resumeAfterFocus = false;
+            return;
+        }
+        boolean wasPaused = phase == Phase.PAUSED;
+        pauseInternal(false, true);
+        if (wasPaused) {
             // The reader may still show loading even though playback is paused.
             emitState("paused", null);
-        } else {
-            pauseInternal(false, true);
         }
     }
 
     private void pauseInternal(boolean fromFocus, boolean user) {
+        if (user) {
+            // A media Pause during an interruption overrides automatic resume.
+            resumeAfterFocus = false;
+            if (phase == Phase.PAUSED && (pausedByFocus || focusHeld)) {
+                abandonFocus();
+            }
+        }
         if (phase == Phase.STOPPED || phase == Phase.ERROR || phase == Phase.PAUSED) {
             return;
         }
@@ -1933,9 +1941,7 @@ public final class AudioService extends Service
         stopTicker();
         phase = Phase.PAUSED;
         pausedByFocus = fromFocus;
-        if (user) {
-            resumeAfterFocus = false;
-        } else if (fromFocus && wasPlaying) {
+        if (fromFocus && wasPlaying) {
             resumeAfterFocus = true;
         }
         checkpoint(true);
@@ -2536,6 +2542,7 @@ public final class AudioService extends Service
             }
         }
         focusHeld = false;
+        pausedByFocus = false;
     }
 
     @Override

@@ -198,6 +198,15 @@ the second part's start, and the saved position must not advance until you
 resume. Disconnect the fixture server, then resume from the shelf and verify
 playback advances using the cached bytes.
 
+To check an explicit Pause during an interruption, play the local Opus pack
+and have a foreground test activity request `AUDIOFOCUS_GAIN_TRANSIENT`
+through `AudioManager`. Require `LOSS_TRANSIENT` for Folio in `dumpsys audio`
+and `PAUSED` in `FolioListen`. Abandon the test request; Folio should resume
+without a command. Repeat the interruption, but send `pause`, then `q`, to
+`cmd media_session monitor FolioListen` before releasing focus. Folio should
+drop its focus request and stay paused at the same media time and saved
+locator (including its timestamp). Explicit Play should still resume.
+
 For **Listen → Sleep timer → End of chapter**, generate the fixture with
 `--part-ms 1000` to split *First lantern* into several audio parts. Select the
 timer while paused in *First lantern*, resume, and turn the screen off.
