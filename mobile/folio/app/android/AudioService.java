@@ -1550,7 +1550,7 @@ public final class AudioService extends Service
         activeLine = chapter.lines.get(line);
         int index = AudioCues.findWord(chapter.words, block, offset);
         AudioCues.Word word = index < 0 ? null : chapter.words.get(index);
-        // An optional word map can skip sentences. Never jump past the selected sentence.
+        // A word can only refine its own sentence's cue.
         if (word != null && !AudioCues.containsWord(activeLine, word)) {
             index = -1;
             word = null;

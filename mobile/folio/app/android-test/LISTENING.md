@@ -172,7 +172,9 @@ word different times in the two maps and pause with it highlighted. After
 the switch, the paused clock should show the new voice's word time and the
 reader should still highlight just “lantern,” with the same saved checkpoint.
 Explicit Play should start at the displayed cue. Repeat with no word map in
-the new voice; both the highlight and clock should fall back to the sentence.
+the new voice, then with a cue only for a later word in the same sentence.
+Both the highlight and clock should fall back to the sentence without
+changing the saved checkpoint or jumping to that later word.
 
 For a partial narration pack, omit the first recorded sentence of *Harbor
 lights*. Pause the original voice in that sentence and select the partial
@@ -227,9 +229,11 @@ now shows **Chapter 2 of 2 · Harbor lights**, with playback still paused.
 To check **Restart sentence**, pause partway through a timed sentence and
 tap it in **Listen**. The media position should return to that cue's start,
 not the chapter start, and stay paused. While playing, the same action
-should restart the current sentence without pausing. Repeat with **Android
-voice** starting inside a sentence: the saved byte should move to the
-beginning of that sentence, not just to the beginning of the spoken chunk.
+should restart the current sentence without pausing. Repeat with the first
+word cue later in the sentence than its start: the clock and saved byte
+must still land at the sentence start. Repeat with **Android voice** starting
+inside a sentence: the saved byte should move to the beginning of that
+sentence, not just to the beginning of the spoken chunk.
 
 For **Next sentence**, pause in *First lantern* with the multipart pack and
 tap **Next sentence**. The paused media position and saved locator should

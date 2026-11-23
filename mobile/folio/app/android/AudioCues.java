@@ -88,20 +88,11 @@ final class AudioCues {
         return -1;
     }
 
-    /**
-     * Index of the word containing or following the locator. Returns -1 when
-     * no prepared word can cover it.
-     */
+    /** Index of the word containing the locator, or -1 to use sentence timing. */
     static int findWord(List<Word> words, int block, int offset) {
         for (int index = 0; index < words.size(); index++) {
             Word word = words.get(index);
-            if (word.block == block) {
-                if (offset < word.end) {
-                    return index;
-                }
-                continue;
-            }
-            if (word.block > block) {
+            if (word.block == block && word.start <= offset && offset < word.end) {
                 return index;
             }
         }

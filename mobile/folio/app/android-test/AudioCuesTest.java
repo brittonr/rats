@@ -100,11 +100,13 @@ public final class AudioCuesTest {
         List<AudioCues.Word> words = new ArrayList<>();
         words.add(new AudioCues.Word(0, 0, 3, 0, 100));
         words.add(new AudioCues.Word(0, 4, 7, 150, 200));
-        words.add(new AudioCues.Word(1, 0, 2, 250, 300));
+        words.add(new AudioCues.Word(1, 3, 5, 250, 300));
         check(AudioCues.findWord(words, 0, 2) == 0, "word contains");
-        check(AudioCues.findWord(words, 0, 3) == 1, "word end moves on");
-        check(AudioCues.findWord(words, 0, 7) == 2, "past block moves on");
-        check(AudioCues.findWord(words, 2, 0) == -1, "no later word");
+        check(AudioCues.findWord(words, 0, 3) == -1, "an exclusive end in a gap must not skip to the next word");
+        check(AudioCues.findWord(words, 0, 4) == 1, "word start is inclusive");
+        check(AudioCues.findWord(words, 0, 7) == -1, "a word in a later block must not refine the anchor");
+        check(AudioCues.findWord(words, 1, 0) == -1, "an untimed sentence opening stays at the sentence start");
+        check(AudioCues.findWord(words, 1, 3) == 2, "the timed word still resolves at its own byte");
     }
 
     private static void sparseWordsFollowSentenceClock() {
