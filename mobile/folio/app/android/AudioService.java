@@ -261,6 +261,8 @@ public final class AudioService extends Service
     // the last spoken cue until that part is ready.
     private int continuationFromSpine = -1;
     private boolean continuationInterrupted;
+    // Retained while a continuation or seek has no chapter of its own.
+    private int chapterCount;
     private String checkpointRevision = "";
 
     private AudioCues.Line activeLine;
@@ -747,12 +749,16 @@ public final class AudioService extends Service
     }
 
     private int adjacentChapter(int direction) {
-        Chapter loaded = chapter;
-        if (loaded == null || (phase != Phase.PLAYING && phase != Phase.PAUSED)) {
+        if (phase == Phase.STOPPED || phase == Phase.ERROR || chapterCount <= 0) {
             return -1;
         }
-        int spine = loaded.spine + direction;
-        return spine >= 0 && spine < loaded.chapterCount ? spine : -1;
+        Anchor confirmed = confirmedAnchor();
+        int base = confirmed != null ? confirmed.spine : continuationFromSpine;
+        if (base < 0) {
+            return -1;
+        }
+        int spine = base + direction;
+        return spine >= 0 && spine < chapterCount ? spine : -1;
     }
 
     private void skipChapter(int direction) {
@@ -1022,6 +1028,7 @@ public final class AudioService extends Service
         server = candidate.server;
         speed = switchTargetSpeed;
         chapter = candidate.chapter;
+        chapterCount = chapter.chapterCount;
         clearTimeline();
         prepareTimeline(chapter);
         requestSpine = at.spine;
@@ -1227,6 +1234,7 @@ public final class AudioService extends Service
         seekOrigin = null;
         continuationFromSpine = -1;
         chapter = loaded;
+        chapterCount = loaded.chapterCount;
         prepareTimeline(loaded);
         requestSpine = loaded.spine;
         requestBlock = block;

@@ -318,6 +318,18 @@ part boundary. On delivery, the session must stay paused and the saved cue
 and timestamp must remain unchanged. Disconnect the fixture, then confirm
 one more press plays the delivered part offline.
 
+While a continuation is held, chapter navigation must still work. Check the
+media card's **Previous** and **Next** while the audio is buffering: both
+should be enabled. Repeat **Previous** from *Harbor lights*, paused at its
+part boundary, with `cmd media_session dispatch previous`. *First lantern*
+should settle paused at its first cue, and the obsolete part request should
+close. Repeat **Next** from *First lantern* while its second part is held:
+*Harbor lights* should start at its first cue. Release the held part
+afterwards; it may fill the cache, but the media state, saved cue and
+timestamp must not change. Remove the fixture link and resume: the new
+chapter should play offline. The same skip should work from **Listen**
+without waiting for the part.
+
 To check an explicit Pause during an interruption, play the local Opus pack
 and have a foreground test activity request `AUDIOFOCUS_GAIN_TRANSIENT`
 through `AudioManager`. Require `LOSS_TRANSIENT` for Folio in `dumpsys audio`
