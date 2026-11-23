@@ -202,20 +202,21 @@ final class AudioCues {
     }
 
     /**
-     * Whether a switch candidate prepared at an earlier anchor still covers
-     * the live cue. Passing the candidate's last cue end is accepted: that is
-     * the point where the next request would continue, not a cue the old
-     * generation already played past.
+     * A switch at a confirmed paused cue must actually contain that byte.
+     * Other handovers may advance to a following cue, or land at the exact
+     * end of a prepared part and continue from there.
      */
     static boolean covers(List<Line> lines, int candidateSpine, int anchorSpine,
-                          int block, int offset) {
+                          int block, int offset, boolean requireContainingCue) {
         if (candidateSpine != anchorSpine) {
             return false;
         }
-        if (findLine(lines, block, offset) >= 0) {
-            return true;
+        int index = findLine(lines, block, offset);
+        if (index >= 0) {
+            Line line = lines.get(index);
+            return !requireContainingCue || (line.block == block && line.start <= offset);
         }
-        if (lines.isEmpty()) {
+        if (requireContainingCue || lines.isEmpty()) {
             return false;
         }
         Line last = lines.get(lines.size() - 1);

@@ -157,6 +157,13 @@ should close and **Preparing** should disappear without replacing the paused
 narrator, media time, or saved checkpoint. If preparation fails instead, the
 deck should show the failure and stay paused with the original narrator.
 
+For a partial narration pack, omit the first recorded sentence of *Harbor
+lights*. Pause the original voice in that sentence and select the partial
+pack. **Could not switch voice** should replace **Preparing** without moving
+the paused clock or saved cue. **Resume** should play the original sentence.
+Pause again, choose **Next sentence**, and reselect the partial voice there:
+it should take over while paused because it covers that sentence.
+
 Give the original and alternate voices different speeds (for example 0.65×
 and 1.50×). Hold the alternate part again and resume while it is held. The
 original voice should still play at 0.65×. Pause, adjust the selected

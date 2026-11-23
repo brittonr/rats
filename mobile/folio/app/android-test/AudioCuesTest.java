@@ -142,11 +142,15 @@ public final class AudioCuesTest {
         List<AudioCues.Line> candidate = new ArrayList<>();
         candidate.add(line(0, 0, 10));
         candidate.add(line(2, 5, 40));
-        check(AudioCues.covers(candidate, 1, 1, 2, 20), "live cue inside candidate");
-        check(AudioCues.covers(candidate, 1, 1, 2, 40), "exact continuation end");
-        check(!AudioCues.covers(candidate, 1, 1, 2, 41), "candidate is behind");
-        check(!AudioCues.covers(candidate, 1, 2, 2, 20), "wrong spine");
-        check(!AudioCues.covers(Collections.<AudioCues.Line>emptyList(), 1, 1, 0, 0),
+        check(AudioCues.covers(candidate, 1, 1, 2, 20, true), "live cue inside candidate");
+        check(AudioCues.covers(candidate, 1, 1, 2, 5, true), "paused at the first byte of a recorded sentence");
+        check(!AudioCues.covers(candidate, 1, 1, 2, 0, true), "cannot skip later in the same block while paused");
+        check(!AudioCues.covers(candidate, 1, 1, 1, 0, true), "cannot skip an omitted block while paused");
+        check(!AudioCues.covers(candidate, 1, 1, 2, 40, true), "a paused cue does not extend past its last byte");
+        check(AudioCues.covers(candidate, 1, 1, 2, 40, false), "exact continuation end");
+        check(!AudioCues.covers(candidate, 1, 1, 2, 41, false), "candidate is behind");
+        check(!AudioCues.covers(candidate, 1, 2, 2, 20, true), "wrong spine");
+        check(!AudioCues.covers(Collections.<AudioCues.Line>emptyList(), 1, 1, 0, 0, true),
             "empty candidate");
     }
 

@@ -1027,7 +1027,7 @@ public final class AudioService extends Service
             return false;
         }
         return AudioCues.covers(candidate.lines, candidate.spine, anchor.spine,
-            anchor.block, anchor.offset);
+            anchor.block, anchor.offset, phase == Phase.PAUSED && activeLine != null);
     }
 
     private void maybeCommitTtsSwitch() {
@@ -1040,7 +1040,7 @@ public final class AudioService extends Service
     }
 
     private Anchor switchRetryAnchor() {
-        if (isSystem()) {
+        if (phase != Phase.PAUSED && isSystem()) {
             Anchor next = nextSpeechAnchor();
             if (next != null) {
                 return next;
