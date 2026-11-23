@@ -109,6 +109,9 @@ impl FolioReader {
         let (status, label, transport) = match event.state {
             Playback::Loading => ("Preparing audio…", "Pause", Message::PauseListening),
             Playback::Playing => ("Now listening", "Pause", Message::PauseListening),
+            Playback::Paused if event.continuation_interrupted => (
+                "Audio interrupted", "Resume", Message::ResumeListening,
+            ),
             Playback::Paused => (
                 if event.paused_at_chapter_end { "Paused at chapter end" } else { "Narration paused" },
                 "Resume", Message::ResumeListening,

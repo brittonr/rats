@@ -102,6 +102,17 @@ target should settle while still paused. A new scrub supersedes the failed
 seek. A full part with the wrong checksum is still rejected, not offered as
 an interrupted seek. No failed request should publish a damaged cache file.
 
+Let playback reach an uncached part on its own. Truncate the prefetch, the
+foreground download and its automatic retry. **Listen** and the shelf should
+keep the session paused at the last spoken passage and offer **Resume**. For
+same-chapter rollover, the time slider stays at the part boundary; at a
+chapter turn, the old chapter stays visible until the new audio is ready.
+Tap **Resume**, hold the response, and pause through Android media controls.
+On delivery the new part should be ready, still paused, with the saved
+locator and timestamp unchanged. Remove the fixture connection and resume:
+only playing the received part should advance the saved cue. Run both a
+same-chapter rollover and the turn from *First lantern* to *Harbor lights*.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.

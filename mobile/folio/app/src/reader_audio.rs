@@ -679,13 +679,14 @@ impl FolioReader {
         let active = self.playing_this_book();
         let selected = self.selected_audio_voice();
         let speed = self.audio_speed(selected);
+        let event = &self.listening.current;
         let retry = self.retry_seek_token();
         let (label, action) = if let Some(token) = retry {
             ("Retry seek", Message::RetryAudioSeek(token))
         } else {
-            match self.listening.current.state {
+            match event.state {
                 Playback::Loading | Playback::Playing if active => ("Pause", Message::PauseListening),
-                Playback::Paused if active && self.listening.mode != Mode::Reading => {
+                Playback::Paused if active && (self.listening.mode != Mode::Reading || event.continuation_interrupted) => {
                     ("Resume", Message::ResumeListening)
                 }
                 _ => ("Listen here", Message::ListenHere),
@@ -694,7 +695,6 @@ impl FolioReader {
         let voice = self.listening.voices.iter().find(|voice| voice.id == selected);
         let voice_label = voice.map_or(if selected == "system" { "Android voice" } else { selected }, |voice| &voice.label);
         let mut transport = row![control(colors, Control::Primary, label).on_press(action)].spacing(8);
-        let event = &self.listening.current;
         if active {
             transport = transport
                 .push(control(colors, Control::Outline, "Restart sentence")
@@ -727,9 +727,11 @@ impl FolioReader {
         if active {
             if retry.is_some() {
                 deck = deck.push(caption("Audio was interrupted. Retry the seek or choose another time.", colors));
-            } else if self.listening.current.state == Playback::Loading {
+            } else if event.continuation_interrupted {
+                deck = deck.push(caption("Audio was interrupted. Resume to retry.", colors));
+            } else if event.state == Playback::Loading {
                 deck = deck.push(caption("Preparing audio…", colors));
-            } else if self.listening.current.paused_at_chapter_end {
+            } else if event.paused_at_chapter_end {
                 deck = deck.push(caption("Paused at chapter end", colors));
             }
         }

@@ -236,6 +236,10 @@ public final class AudioService extends Service
     private long positionRequest;
     private boolean saveSeek;
     private long failedSeekMs = SEEK_BY_TEXT;
+    // The requested anchor is for the next part; activeLine still describes
+    // the last spoken cue until that part is ready.
+    private int continuationFromSpine = -1;
+    private boolean continuationInterrupted;
     private String checkpointRevision = "";
 
     private AudioCues.Line activeLine;
@@ -1015,6 +1019,8 @@ public final class AudioService extends Service
 
     private long retireLoad() {
         failedSeekMs = SEEK_BY_TEXT;
+        continuationFromSpine = -1;
+        continuationInterrupted = false;
         loadSerial = ++nextChapterGeneration;
         nativeRetireChapter(false, loadSerial);
         return loadSerial;
@@ -1115,10 +1121,12 @@ public final class AudioService extends Service
             fail("cannot read the prepared chapter");
             return;
         }
-        if (loaded.interruptedPart && seekMs != SEEK_BY_TEXT && hasChapterTimeline()) {
+        if (loaded.interruptedPart && (continuationFromSpine >= 0
+                || (seekMs != SEEK_BY_TEXT && hasChapterTimeline()))) {
             // Preserve the confirmed clock, not the unconfirmed target. Do not
             // checkpoint or hold audio focus while waiting for a user action.
             failedSeekMs = seekMs;
+            continuationInterrupted = continuationFromSpine >= 0;
             phase = Phase.PAUSED;
             playRequested = false;
             resumeAfterFocus = false;
@@ -1139,6 +1147,7 @@ public final class AudioService extends Service
     }
 
     private void useChapter(Chapter loaded, long serial, int block, int offset) {
+        continuationFromSpine = -1;
         chapter = loaded;
         prepareTimeline(loaded);
         requestSpine = loaded.spine;
@@ -1831,14 +1840,7 @@ public final class AudioService extends Service
             return;
         }
         checkpoint(true);
-        phase = Phase.LOADING;
         stopTicker();
-        activeLine = null;
-        activeWordIndex = -1;
-        activeWordStart = -1;
-        activeWordEnd = -1;
-        activeCueStart = 0;
-        activeCueEnd = 0;
         audible = false;
         ttsChunks = Collections.emptyList();
         ttsLineIndex = -1;
@@ -1851,12 +1853,20 @@ public final class AudioService extends Service
         requestSpine = spine;
         requestBlock = block;
         requestOffset = offset;
-        acquireWakeLock();
-        emitState("loading", null);
+        if (phase != Phase.PAUSED) {
+            phase = Phase.LOADING;
+            acquireWakeLock();
+        }
+        loadContinuation(expected.spine);
+    }
+
+    private void loadContinuation(int fromSpine) {
+        long serial = retireLoad();
+        continuationFromSpine = fromSpine;
+        emitState(phase == Phase.PAUSED ? "paused" : "loading", null);
         updateSessionState();
         updateNotification();
-        long serial = retireLoad();
-        loadChapter(serial, spine, block, offset);
+        loadChapter(serial, requestSpine, requestBlock, requestOffset);
     }
 
     private void finishBook(Chapter loaded) {
@@ -1949,6 +1959,7 @@ public final class AudioService extends Service
         if (nextChapterAfterSleep >= 0) {
             int next = nextChapterAfterSleep;
             nextChapterAfterSleep = -1;
+            phase = Phase.LOADING;
             playRequested = true;
             requestContinuation(next, 0, 0, chapter, loadSerial);
             return;
@@ -1956,7 +1967,10 @@ public final class AudioService extends Service
         acquireWakeLock();
         if (chapter == null) {
             phase = Phase.LOADING;
-            if (failedSeekMs != SEEK_BY_TEXT) {
+            if (continuationInterrupted) {
+                loadContinuation(continuationFromSpine);
+                return;
+            } else if (failedSeekMs != SEEK_BY_TEXT) {
                 // Play explicitly retries and resumes; Retry seek stays paused.
                 retryFailedSeek();
                 return;
@@ -2245,7 +2259,8 @@ public final class AudioService extends Service
             if (!voice.isEmpty()) {
                 event.put("voice", voice);
             }
-            event.put("spine", chapter != null ? chapter.spine : requestSpine);
+            event.put("spine", chapter != null ? chapter.spine
+                : continuationFromSpine >= 0 ? continuationFromSpine : requestSpine);
             if (activeLine != null) {
                 event.put("block", activeLine.block);
                 event.put("start", activeCueStart);
@@ -2277,6 +2292,9 @@ public final class AudioService extends Service
             }
             if (phase == Phase.PAUSED && failedSeekMs != SEEK_BY_TEXT) {
                 event.put("can_retry_seek", true);
+            }
+            if (phase == Phase.PAUSED && continuationInterrupted) {
+                event.put("continuation_interrupted", true);
             }
             if (adjacentChapter(-1) >= 0) {
                 event.put("can_skip_previous", true);
@@ -2380,7 +2398,7 @@ public final class AudioService extends Service
             main.postDelayed(expireSleep, timer.minutes * 60_000L);
         }
         emitState(phase == Phase.PLAYING ? "playing"
-            : phase == Phase.PAUSED && chapter != null ? "paused" : "loading", null);
+            : phase == Phase.PAUSED && (chapter != null || continuationInterrupted) ? "paused" : "loading", null);
     }
 
     private void clearSleepTimer() {
@@ -2901,6 +2919,9 @@ public final class AudioService extends Service
             return "Preparing";
         }
         if (phase == Phase.PAUSED) {
+            if (continuationInterrupted) {
+                return "Audio interrupted · Play to retry";
+            }
             if (nextChapterAfterSleep >= 0) {
                 return "Paused at chapter end";
             }

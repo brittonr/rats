@@ -83,6 +83,7 @@ pub struct Event {
     pub can_advance_sentence: bool,
     pub can_go_back_sentence: bool,
     pub can_retry_seek: bool,
+    pub continuation_interrupted: bool,
     pub error: String,
 }
 
