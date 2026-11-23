@@ -86,11 +86,13 @@ public final class AudioService extends Service
     private static final long NO_FAILED_SEEK = Long.MIN_VALUE;
 
     private enum Phase {
-        STOPPED,
-        LOADING,
-        PLAYING,
-        PAUSED,
-        ERROR
+        STOPPED("stopped"), LOADING("loading"), PLAYING("playing"), PAUSED("paused"), ERROR("error");
+
+        final String wire;
+
+        Phase(String wire) {
+            this.wire = wire;
+        }
     }
 
     private enum SleepTimer {
@@ -292,8 +294,8 @@ public final class AudioService extends Service
     private String switchTargetVoice = "";
     private String switchTargetServer = "";
     private float switchTargetSpeed;
-    private Anchor switchAnchor;
     private int switchRetry;
+    private String switchError = "";
     private String lastError = "";
 
     private int lastEventBlock = Integer.MIN_VALUE;
@@ -641,12 +643,15 @@ public final class AudioService extends Service
             return;
         }
         if (nextVoice.equals(voice) && nextServer.equals(server)) {
-            if (switchWanted || pendingSwitch != null) {
-                retireSwitch();
-                pendingSwitch = null;
-                switchWanted = false;
+            boolean changed = switchWanted || !switchError.isEmpty();
+            if (switchWanted) {
+                endSwitch();
             }
+            switchError = "";
             setSpeed(nextSpeed);
+            if (changed) {
+                emitState(phase.wire, null);
+            }
             return;
         }
         startSwitch(nextVoice, nextServer, nextSpeed, liveAnchor());
@@ -663,13 +668,11 @@ public final class AudioService extends Service
         checkpoint(true);
         sessionSerial++;
         long serial = retireLoad();
-        retireSwitch();
+        endSwitch();
         utteranceSerial++;
         delaySerial++;
         stopTicker();
-        pendingSwitch = null;
-        switchWanted = false;
-        switchRetry = 0;
+        switchError = "";
         emptyRetries = 0;
         stopAudio(!SYSTEM_VOICE.equals(nextVoice));
         resetChapter();
@@ -855,14 +858,16 @@ public final class AudioService extends Service
         switchTargetSpeed = nextSpeed;
         switchWanted = true;
         switchRetry = 0;
+        switchError = "";
+        requestSwitch(anchor);
+        emitState(phase.wire, null);
         if (SYSTEM_VOICE.equals(nextVoice)) {
             ensureTts();
         }
-        requestSwitch(anchor);
     }
 
     private void requestSwitch(Anchor anchor) {
-        switchAnchor = anchor;
+        pendingSwitch = null;
         final long token = retireSwitch();
         final String targetVoice = switchTargetVoice;
         final String targetServer = switchTargetServer;
@@ -898,8 +903,6 @@ public final class AudioService extends Service
         }
         if (failure != null) {
             emitSwitchFailure(failure);
-            pendingSwitch = null;
-            switchWanted = false;
             return;
         }
         Chapter candidate;
@@ -907,26 +910,14 @@ public final class AudioService extends Service
             candidate = parseChapter(raw, anchor.spine);
         } catch (JSONException error) {
             emitSwitchFailure("cannot read the new voice");
-            pendingSwitch = null;
-            switchWanted = false;
             return;
         }
         if (SYSTEM_VOICE.equals(targetVoice) && !ttsReady && !ttsInitializing) {
             emitSwitchFailure("no downloaded English voice is installed");
-            pendingSwitch = null;
-            switchWanted = false;
-            return;
-        }
-        if (!candidate.error.isEmpty() && !hasCues(candidate, targetVoice)) {
-            emitSwitchFailure(candidate.error);
-            pendingSwitch = null;
-            switchWanted = false;
             return;
         }
         if (!hasCues(candidate, targetVoice)) {
-            emitSwitchFailure("the new voice has no prepared audio");
-            pendingSwitch = null;
-            switchWanted = false;
+            emitSwitchFailure(candidate.error.isEmpty() ? "the new voice has no prepared audio" : candidate.error);
             return;
         }
         SwitchCandidate ready = new SwitchCandidate(candidate, targetVoice, targetServer, token);
@@ -963,11 +954,15 @@ public final class AudioService extends Service
         }
         if (!covers(candidate.chapter, at)) {
             pendingSwitch = null;
-            if (switchRetry < 1 && chapter != null) {
+            if (chapter == null) {
+                // The current voice's load will retarget the switch when it settles.
+                return false;
+            }
+            if (switchRetry < 1) {
                 switchRetry++;
-                switchTargetVoice = candidate.voice;
-                switchTargetServer = candidate.server;
                 requestSwitch(switchRetryAnchor());
+            } else {
+                emitSwitchFailure("the new voice has no audio at the current passage");
             }
             return false;
         }
@@ -977,13 +972,10 @@ public final class AudioService extends Service
         }
         boolean wasPaused = phase == Phase.PAUSED;
         checkpoint(true);
-        pendingSwitch = null;
-        switchWanted = false;
-        switchRetry = 0;
+        endSwitch();
         stopAudio(!SYSTEM_VOICE.equals(candidate.voice));
         sessionSerial++;
         retireLoad();
-        retireSwitch();
         utteranceSerial++;
         voice = candidate.voice;
         server = candidate.server;
@@ -1066,6 +1058,13 @@ public final class AudioService extends Service
         switchSerial = ++nextChapterGeneration;
         nativeRetireChapter(true, switchSerial);
         return switchSerial;
+    }
+
+    private void endSwitch() {
+        retireSwitch();
+        pendingSwitch = null;
+        switchWanted = false;
+        switchRetry = 0;
     }
 
     private void loadChapter(long serial, int spine, int block, int offset) {
@@ -2092,10 +2091,8 @@ public final class AudioService extends Service
     private void cleanupAndStop() {
         sessionSerial++;
         retireLoad();
-        retireSwitch();
+        endSwitch();
         utteranceSerial++;
-        pendingSwitch = null;
-        switchWanted = false;
         clearSleepTimer();
         stopAudio(true);
         releaseWakeLock();
@@ -2308,6 +2305,15 @@ public final class AudioService extends Service
             if (!voice.isEmpty()) {
                 event.put("voice", voice);
             }
+            // Native snapshots can be coalesced. Keep the switch outcome in each
+            // active snapshot rather than publishing a one-shot UI notice.
+            if (phase != Phase.STOPPED && phase != Phase.ERROR) {
+                if (switchWanted) {
+                    event.put("preparing_voice", switchTargetVoice);
+                } else if (!switchError.isEmpty()) {
+                    event.put("switch_error", switchError);
+                }
+            }
             event.put("spine", seekOrigin != null ? seekOrigin.spine : chapter != null ? chapter.spine
                 : continuationFromSpine >= 0 ? continuationFromSpine : requestSpine);
             if (activeLine != null) {
@@ -2406,18 +2412,10 @@ public final class AudioService extends Service
     }
 
     private void emitSwitchFailure(String message) {
-        String detail = message == null || message.isEmpty()
+        endSwitch();
+        switchError = message == null || message.isEmpty()
             ? "the new voice is unavailable" : message;
-        lastError = detail;
-        if (phase == Phase.PLAYING) {
-            emitState("playing", detail);
-        } else if (phase == Phase.PAUSED) {
-            emitState("paused", detail);
-        } else if (phase == Phase.LOADING) {
-            emitState("loading", detail);
-        } else {
-            emitState("error", detail);
-        }
+        emitState(phase.wire, null);
     }
 
     private void notifyLineChange() {
@@ -2774,9 +2772,7 @@ public final class AudioService extends Service
             }
             tts = null;
         }
-        if (pendingSwitch != null) {
-            pendingSwitch = null;
-            switchWanted = false;
+        if (!isSystem() && switchWanted && SYSTEM_VOICE.equals(switchTargetVoice)) {
             emitSwitchFailure(message);
             return;
         }

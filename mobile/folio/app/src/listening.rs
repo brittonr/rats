@@ -68,6 +68,8 @@ pub struct Event {
     pub position_request: u64,
     pub file: String,
     pub voice: String,
+    pub preparing_voice: Option<String>,
+    pub switch_error: String,
     pub spine: Option<usize>,
     pub block: Option<usize>,
     pub start: Option<usize>,

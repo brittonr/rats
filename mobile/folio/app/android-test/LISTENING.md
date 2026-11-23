@@ -138,10 +138,15 @@ Remove the fixture connection and tap **Listen here**; the cached original
 cue should play. **Read here** during settled playback still pauses it.
 
 With narration paused partway into a sentence, choose a second voice whose
-first requested part is held on the fixture server. Reselect the original
-voice before delivery. The obsolete fetch should close without replacing the
-paused narrator, media time, or saved checkpoint. Remove the fixture link
-and resume; the original downloaded voice should continue from that spot.
+first requested part is held on the fixture server. The Listen deck should
+still name the active narrator, with **Preparing** naming the selected voice
+separately. Release the part while paused: the deck should name the new
+narrator and drop **Preparing**, without resuming or saving a new text cue.
+Remove the fixture link and verify explicit Play resumes the prepared voice.
+Repeat and reselect the original voice before delivery. The obsolete fetch
+should close and **Preparing** should disappear without replacing the paused
+narrator, media time, or saved checkpoint. If preparation fails instead, the
+deck should show the failure and stay paused with the original narrator.
 
 Give the original and alternate voices different speeds (for example 0.65×
 and 1.50×). Hold the alternate part again and resume while it is held. The

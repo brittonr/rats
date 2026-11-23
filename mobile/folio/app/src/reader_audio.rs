@@ -41,6 +41,22 @@ impl FolioReader {
         self.library.settings.audio_speeds.get(voice).copied().unwrap_or(1.0)
     }
 
+    fn voice_label<'a>(&'a self, id: &'a str) -> &'a str {
+        self.listening.voices.iter().find(|voice| voice.id == id).map_or(
+            if id == "system" { "Android voice" } else { id }, |voice| voice.label.as_str(),
+        )
+    }
+
+    fn narrator(&self) -> (&str, Option<&str>) {
+        let event = &self.listening.current;
+        if self.playing_this_book() {
+            let id = if event.voice.is_empty() { self.selected_audio_voice() } else { &event.voice };
+            (self.voice_label(id), event.preparing_voice.as_deref().map(|id| self.voice_label(id)))
+        } else {
+            (self.voice_label(self.selected_audio_voice()), None)
+        }
+    }
+
     pub(super) fn audio_label(&self) -> &'static str {
         match self.playing_this_book() {
             true if self.listening.current.state == Playback::Loading => "Loading…",
@@ -186,11 +202,6 @@ impl FolioReader {
             self.listening.command(Command::Play(command));
         } else {
             // The service retains the old engine until the new voice is ready.
-            self.listening.notice = if command.voice == self.listening.current.voice {
-                "Voice selected for this book".into()
-            } else {
-                format!("Preparing {}…", command.voice)
-            };
             self.listening.command(Command::Switch(command));
         }
         self.listening.pick = false;
@@ -221,8 +232,6 @@ impl FolioReader {
         if self.playing_this_book() {
             // Selecting the audible voice can cancel a switch still in flight.
             self.listen_at(None, true);
-        } else {
-            self.listening.notice = "Voice selected for this book".into();
         }
     }
 
@@ -613,8 +622,6 @@ impl FolioReader {
         if !event.error.is_empty() {
             self.listening.notice.clone_from(&event.error);
             self.status.clone_from(&event.error);
-        } else if self.listening.current.voice != event.voice && event.state == Playback::Playing {
-            self.listening.notice.clear();
         }
         if event.state.active()
             && (event.file != self.listening.current.file
@@ -711,7 +718,7 @@ impl FolioReader {
             }
         };
         let voice = self.listening.voices.iter().find(|voice| voice.id == selected);
-        let voice_label = voice.map_or(if selected == "system" { "Android voice" } else { selected }, |voice| &voice.label);
+        let (narrator, preparing) = self.narrator();
         let mut transport = row![control(colors, Control::Primary, label).on_press(action)].spacing(8);
         if active {
             transport = transport
@@ -721,7 +728,7 @@ impl FolioReader {
                 .push(control(colors, Control::Quiet, "Stop").on_press(Message::StopListening));
         }
         let mut deck = column![
-            caption(voice_label, colors),
+            caption(narrator, colors),
             heading(self.current_title(), 23.0, colors),
             transport.wrap(),
         ].spacing(8);
@@ -756,6 +763,11 @@ impl FolioReader {
             } else if event.paused_at_chapter_end {
                 deck = deck.push(caption("Paused at chapter end", colors));
             }
+            if let Some(voice) = preparing {
+                deck = deck.push(caption(format!("Preparing {voice}…"), colors));
+            } else if !event.switch_error.is_empty() {
+                deck = deck.push(caption(format!("Could not switch voice: {}", event.switch_error), colors));
+            }
         }
         if !self.listening.notice.is_empty() {
             deck = deck.push(caption(self.listening.notice.as_str(), colors));
@@ -766,7 +778,7 @@ impl FolioReader {
             let kind = if selected { Control::Selected } else { Control::Outline };
             control(colors, kind, label).on_press_maybe(active.then_some(Message::AudioSleep(timer)))
         };
-        let timing = column![
+        let mut timing = column![
             heading("Playback", 18.0, colors),
             chip(colors, "Sync text and audio", self.library.settings.audio_link_text, Message::ToggleAudioLink),
             caption(if self.library.settings.audio_link_text {
@@ -779,11 +791,14 @@ impl FolioReader {
                 container(caption(format!("Speed {speed:.2}×"), colors)).center_x(108),
                 control(colors, Control::Outline, "+").on_press(Message::AudioSpeed(speed + 0.1)).width(TOUCH).padding(0),
             ].spacing(6).align_y(iced::alignment::Vertical::Center),
-            caption("Sleep timer", colors),
-            row![sleep_option("15 min", SleepTimer::Min15), sleep_option("30 min", SleepTimer::Min30),
-                sleep_option("End of chapter", SleepTimer::ChapterEnd), sleep_option("Off", SleepTimer::Off),
-            ].spacing(8).wrap(),
         ].spacing(8);
+        if active && !event.voice.is_empty() && event.voice != selected {
+            timing = timing.push(caption(format!("Speed applies to {}", self.voice_label(selected)), colors));
+        }
+        let timing = timing.push(caption("Sleep timer", colors)).push(row![
+            sleep_option("15 min", SleepTimer::Min15), sleep_option("30 min", SleepTimer::Min30),
+            sleep_option("End of chapter", SleepTimer::ChapterEnd), sleep_option("Off", SleepTimer::Off),
+        ].spacing(8).wrap());
         let mut voices = column![heading("Voices for this book", 18.0, colors)].spacing(8);
         if self.listening.voices.is_empty() {
             voices = voices.push(chip(colors, "Android voice", selected == "system", Message::AudioVoice("system".into())));
@@ -880,6 +895,43 @@ mod tests {
     use super::*;
     use folio_engine::doc::TextPosition;
     use folio_engine::library::Library;
+
+    #[test]
+    fn listen_names_the_service_narrator_until_a_paused_switch_settles() {
+        let root = crate::tests::root("paused-narrator-switch");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(425.0, 720.0, None);
+        reader.open("sample.epub");
+        reader.listening.voices = vec![pack_client::VoiceChoice {
+            id: "juniper".into(), label: "Fixture · Juniper".into(), ..Default::default()
+        }];
+        let paused: Event = serde_json::from_str(r#"{
+            "state":"paused", "file":"sample.epub", "voice":"system", "spine":0, "block":1, "start":0
+        }"#).unwrap();
+        reader.audio_event(paused.clone());
+        let anchor = reader.display_anchor();
+        reader.set_audio_voice("juniper".into());
+        assert_eq!(reader.selected_audio_voice(), "juniper");
+        assert_eq!(reader.narrator(), ("Android voice", None), "selection does not commit the switch");
+
+        let preparing: Event = serde_json::from_str(r#"{
+            "state":"paused", "file":"sample.epub", "voice":"system", "preparing_voice":"juniper",
+            "spine":0, "block":1, "start":0
+        }"#).unwrap();
+        reader.audio_event(preparing.clone());
+        assert_eq!(reader.narrator(), ("Android voice", Some("Fixture · Juniper")));
+        reader.audio_event(Event { file: "other.epub".into(), ..preparing.clone() });
+        assert_eq!(reader.narrator(), ("Fixture · Juniper", None), "another book's preparation is not shown here");
+
+        reader.audio_event(preparing);
+        reader.audio_event(paused.clone());
+        assert_eq!(reader.narrator(), ("Android voice", None), "cancellation retains the narrator");
+        reader.audio_event(Event { voice: "juniper".into(), ..paused });
+        assert_eq!(reader.narrator(), ("Fixture · Juniper", None));
+        assert_eq!(reader.audio_label(), "Paused");
+        assert_eq!(reader.display_anchor(), anchor);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn chapter_time_drag_commits_once_and_discards_a_replaced_timeline() {
