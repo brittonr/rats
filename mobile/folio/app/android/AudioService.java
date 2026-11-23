@@ -266,7 +266,6 @@ public final class AudioService extends Service
 
     private boolean foregrounded;
     private boolean focusHeld;
-    private boolean ducked;
     private boolean resumeAfterFocus;
     private boolean pausedByFocus;
     private long wakeTakenAt;
@@ -686,7 +685,6 @@ public final class AudioService extends Service
         lastError = "";
         phase = Phase.LOADING;
         playRequested = true;
-        ducked = false;
         haveEvent = false;
         notifiedLine = null;
         if (session != null) {
@@ -1599,9 +1597,6 @@ public final class AudioService extends Service
             return;
         }
         playerPrepared = true;
-        if (ducked) {
-            prepared.setVolume(0.2f, 0.2f);
-        }
         if (partSeekMs > 0) {
             awaitingSeek = true;
             seekPlayer(prepared, partSeekMs);
@@ -1635,15 +1630,6 @@ public final class AudioService extends Service
         playRequested = true;
         partStarted = true;
         audible = true;
-        try {
-            if (ducked) {
-                current.setVolume(0.2f, 0.2f);
-            } else {
-                current.setVolume(1.0f, 1.0f);
-            }
-        } catch (IllegalStateException error) {
-            Log.w(TAG, "cannot set media volume", error);
-        }
         applyPlaybackSpeed();
         acquireWakeLock();
         startTicker();
@@ -1934,7 +1920,6 @@ public final class AudioService extends Service
         if (phase == Phase.STOPPED || phase == Phase.ERROR || phase == Phase.PAUSED) {
             return;
         }
-        boolean wasPlaying = phase == Phase.PLAYING;
         if (isSystem()) {
             if (tts != null && ttsSpeaking) {
                 try {
@@ -1960,9 +1945,6 @@ public final class AudioService extends Service
         stopTicker();
         phase = Phase.PAUSED;
         pausedByFocus = fromFocus;
-        if (fromFocus && wasPlaying) {
-            resumeAfterFocus = true;
-        }
         checkpoint(true);
         audible = false;
         releaseWakeLock();
@@ -2534,6 +2516,7 @@ public final class AudioService extends Service
                     new android.media.AudioFocusRequest.Builder(
                         AudioManager.AUDIOFOCUS_GAIN)
                         .setAudioAttributes(audioAttributes())
+                        .setWillPauseWhenDucked(true)
                         .setOnAudioFocusChangeListener(this)
                         .build();
                 focusRequest = request;
@@ -2545,9 +2528,6 @@ public final class AudioService extends Service
                 this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
         }
         focusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-        if (focusHeld) {
-            ducked = false;
-        }
         return focusHeld;
     }
 
@@ -2573,49 +2553,24 @@ public final class AudioService extends Service
         if (phase == Phase.STOPPED || phase == Phase.ERROR) {
             return;
         }
-        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+        boolean transientLoss = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+            || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK;
+        if (change == AudioManager.AUDIOFOCUS_LOSS || transientLoss) {
             focusHeld = false;
-            resumeAfterFocus = false;
-            directlyPauseForFocus();
-        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            focusHeld = false;
-            resumeAfterFocus = phase == Phase.PLAYING || phase == Phase.LOADING;
-            directlyPauseForFocus();
-        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            if (isSystem()) {
-                resumeAfterFocus = phase == Phase.PLAYING || phase == Phase.LOADING;
-                directlyPauseForFocus();
-            } else if (player != null) {
-                ducked = true;
-                try {
-                    player.setVolume(0.2f, 0.2f);
-                } catch (IllegalStateException error) {
-                    Log.w(TAG, "cannot duck audio", error);
-                }
+            if (phase == Phase.PLAYING || phase == Phase.LOADING) {
+                // Never advance through speech under a navigation prompt.
+                resumeAfterFocus = transientLoss;
+                pauseInternal(true, false);
+            } else if (!transientLoss) {
+                resumeAfterFocus = false;
             }
         } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
             focusHeld = true;
-            if (ducked) {
-                ducked = false;
-                if (player != null) {
-                    try {
-                        player.setVolume(1.0f, 1.0f);
-                    } catch (IllegalStateException error) {
-                        Log.w(TAG, "cannot unduck audio", error);
-                    }
-                }
-            }
             if (resumeAfterFocus && phase == Phase.PAUSED) {
                 resumeAfterFocus = false;
                 pausedByFocus = false;
                 resumeInternal(false);
             }
-        }
-    }
-
-    private void directlyPauseForFocus() {
-        if (phase == Phase.PLAYING || phase == Phase.LOADING) {
-            pauseInternal(true, false);
         }
     }
 

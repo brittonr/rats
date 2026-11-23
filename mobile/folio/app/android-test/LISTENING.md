@@ -207,6 +207,12 @@ without a command. Repeat the interruption, but send `pause`, then `q`, to
 drop its focus request and stay paused at the same media time and saved
 locator (including its timestamp). Explicit Play should still resume.
 
+Repeat with `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` and
+`USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`. Require `LOSS_TRANSIENT_CAN_DUCK`
+in the focus stack. Timed narration should pause, not keep advancing at a
+lower volume. Hold the request for longer than a sentence, verify the media
+time and checkpoint are unchanged, then check both focus-return cases above.
+
 To check speaker fallback, play the local pack through a Bluetooth A2DP
 headset and put the display to sleep. Disconnect the headset. Verify the
 active output changed from A2DP to the speaker in `dumpsys media.audio_policy`
