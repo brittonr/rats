@@ -223,6 +223,8 @@ struct PageLayoutKey {
 #[derive(Debug, Default)]
 struct PageSegment {
     block: usize,
+    /// The page breaker's spacing above this segment, zero at a page start.
+    gap_before: f32,
     /// `None` renders the whole block; `Some` is a byte range in a split text block.
     range: Option<std::ops::Range<usize>>,
     /// Display-only byte offsets shared between fitting and painting.
@@ -746,7 +748,7 @@ impl FolioReader {
         colors: Palette,
         width: f32,
     ) -> Element<'a, Message> {
-        let mut blocks = column![].spacing(BLOCK_GAP);
+        let mut blocks = column![];
         let interactive = self.is_reading();
         for segment in &page.segments {
             let Some(block) = source.blocks.get(segment.block) else {
@@ -761,11 +763,15 @@ impl FolioReader {
                             .then_some(source.spine),
                         width,
                         colors,
+                        gap_before: segment.gap_before,
                         hyphens: &segment.hyphens,
                     }),
                 Block::Image(block) => source.illustrations.view(source.book, block, segment.illustration, foreground),
                 Block::Rule => rule::horizontal(1).style(move |_| colors.divider()).into(),
             };
+            if segment.gap_before > 0.0 && !matches!(block, Block::Text(_)) {
+                blocks = blocks.push(iced::widget::space().height(segment.gap_before));
+            }
             blocks = blocks.push(view);
         }
         container(appearance::scroll(blocks, colors))
@@ -1279,6 +1285,7 @@ struct PageInk<'a> {
     links_from: Option<usize>,
     width: f32,
     colors: Palette,
+    gap_before: f32,
     hyphens: &'a [usize],
 }
 
@@ -1352,7 +1359,7 @@ fn text_block_view<'a>(
             .into()
     };
     container(content)
-        .padding(layout.padding)
+        .padding(Padding { top: ink.gap_before, ..layout.padding })
         .width(Length::Fill)
         .align_x(alignment)
         .into()
@@ -1732,7 +1739,7 @@ mod tests {
             for (index, (href, aligned_x)) in [("#pier", width / 2.0), ("#keeper", width - 25.0)].into_iter().enumerate() {
                 let Block::Text(text) = &chapter.blocks[index] else { panic!("expected linked text") };
                 let mut view = text_block_view(text, 0..text.text.len(), colors.ink, &settings, PageInk {
-                    highlight: None, pick: None, links_from: Some(0), width, colors, hyphens: &[],
+                    highlight: None, pick: None, links_from: Some(0), width, colors, gap_before: 0.0, hyphens: &[],
                 });
                 let mut tree = Tree::new(view.as_widget());
                 let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
@@ -1759,6 +1766,42 @@ mod tests {
     }
 
     #[test]
+    fn book_indents_start_only_inside_a_prose_run() {
+        let chapter = xhtml::parse_chapter(concat!("<html><body><h2>The inlet</h2>",
+            "<p>At dawn.</p><p>By the pier.</p><ol start=\"3\"><li>Light the lamp.</li></ol>",
+            "<hr/><p>Watch the tide.</p></body></html>"), "/inlet.xhtml", true, |_| None);
+        let settings = Settings { indent_paragraphs: true, ..Settings::default() };
+        let expected = [(1, "At dawn."), (2, "\u{2003}By the pier."), (3, "3. Light the lamp."), (5, "Watch the tide.")];
+        for (index, first_line) in expected {
+            let Block::Text(text) = &chapter.blocks[index] else { panic!("expected text") };
+            let layout = StyledText::new(text, &settings, 360.0);
+            assert_eq!(layout.run_text(0..text.text.len()), first_line, "block {index}");
+        }
+        let Block::Text(text) = &chapter.blocks[2] else { panic!("expected prose") };
+        let range = "By ".len()..text.text.len();
+        assert_eq!(StyledText::new(text, &settings, 360.0).run_text(range), "the pier.");
+    }
+
+    #[test]
+    fn indented_paragraphs_fit_without_an_extra_gap() {
+        let root = root("indent-spacing");
+        let mut reader = FolioReader::new(root.clone());
+        reader.library.settings.font_size = 28.0;
+        let reserves = reader.view_size().height - reader.page_area_height();
+        // Two 42 px lines fit, but not with the extra inter-paragraph gap.
+        reader.set_viewport(420.0, 89.0 + reserves, None);
+        let chapter = xhtml::parse_chapter("<html><body><p>At dawn.</p><p>By the pier.</p></body></html>",
+            "/inlet.xhtml", true, |_| None);
+        for (indent, leaves) in [(true, 1), (false, 2)] {
+            reader.library.settings.indent_paragraphs = indent;
+            let pages = reader.compute_page_ranges(&chapter.blocks, None, |_| None);
+            assert_eq!(pages.len(), leaves, "with Indent={indent}");
+            assert_eq!(pages[leaves - 1].segments.last().unwrap().block, 1);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn styled_page_fragments_fit_the_rendered_widget_and_keep_the_epub_bytes() {
         use iced::advanced::{layout::Limits, widget::Tree};
 
@@ -1779,7 +1822,7 @@ mod tests {
         let mut reconstructed: Vec<String> = chapter.blocks.iter().map(|_| String::new()).collect();
         assert!(pages.len() > 1);
         for page in &pages {
-            let mut height = BLOCK_GAP * page.segments.len().saturating_sub(1) as f32;
+            let mut height = 0.0;
             for segment in &page.segments {
                 let Block::Text(text) = &chapter.blocks[segment.block] else { panic!("not text") };
                 let range = segment.range.clone().unwrap_or(0..text.text.len());
@@ -1789,7 +1832,7 @@ mod tests {
                 let highlight = text.text.find("Wide lamps").map(|at| at..at + "Wide lamps".len());
                 let mut view = text_block_view(text, range, colors.ink, &reader.library.settings, PageInk {
                     highlight, pick: Some((0, segment.block)), links_from: Some(0), width, colors,
-                    hyphens: &segment.hyphens,
+                    gap_before: segment.gap_before, hyphens: &segment.hyphens,
                 });
                 let mut tree = Tree::new(view.as_widget());
                 let bounds = view.as_widget_mut().layout(&mut tree, &renderer, &limits).bounds();

@@ -94,43 +94,46 @@ struct PageBreaker {
     current: Page,
     height: f32,
     used: f32,
-    // The segment index and height before the run of trailing headings.
+    // The first trailing heading's segment index and top within the page.
     headings: Option<(usize, f32)>,
 }
 
 impl PageBreaker {
-    fn gap(&self) -> f32 {
-        if self.current.segments.is_empty() { 0.0 } else { BLOCK_GAP }
+    fn gap(&self, gap: f32) -> f32 {
+        if self.current.segments.is_empty() { 0.0 } else { gap }
     }
 
-    fn room(&self) -> f32 {
-        self.height - self.used - self.gap()
+    fn room(&self, gap: f32) -> f32 {
+        self.height - self.used - self.gap(gap)
     }
 
-    fn room_after_moving_headings(&self) -> Option<f32> {
-        let (index, before) = self.headings?;
+    fn room_after_moving_headings(&self, gap: f32) -> Option<f32> {
+        let (index, top) = self.headings?;
         // If the headings already start the page, moving them gains no room.
-        (index > 0).then_some(self.height - (self.used - before))
+        (index > 0).then_some(self.height - (self.used - top) - gap)
     }
 
     fn move_headings(&mut self) {
-        let (index, before) = self.headings.expect("headings were measured for the next page");
-        let used = self.used - before - BLOCK_GAP;
+        let (index, top) = self.headings.expect("headings were measured for the next page");
+        let used = self.used - top;
         let mut headings = Vec::with_capacity(self.current.segments.len() - index + 1);
         headings.extend(self.current.segments.drain(index..));
+        headings[0].gap_before = 0.0;
         self.new_page();
         self.current.segments = headings;
         self.used = used;
         self.headings = Some((0, 0.0));
     }
 
-    fn push(&mut self, segment: PageSegment, height: f32, heading: bool) {
+    fn push(&mut self, mut segment: PageSegment, height: f32, heading: bool) {
+        segment.gap_before = self.gap(segment.gap_before);
+        let top = self.used + segment.gap_before;
         if heading {
-            self.headings.get_or_insert((self.current.segments.len(), self.used));
+            self.headings.get_or_insert((self.current.segments.len(), top));
         } else {
             self.headings = None;
         }
-        self.used += self.gap() + height;
+        self.used = top + height;
         self.current.segments.push(segment);
     }
 
@@ -159,6 +162,7 @@ impl FolioReader {
         for (index, block) in blocks.iter().enumerate() {
             if let Block::Text(text) = block {
                 let layout = StyledText::new(text, settings, width);
+                let gap = if layout.indent_first { 0.0 } else { BLOCK_GAP };
                 let heading = matches!(text.kind, TextKind::Heading(_));
                 let line_height = layout.line_height();
                 let mut start = 0;
@@ -174,14 +178,14 @@ impl FolioReader {
                         }
                     };
                     let empty = breaker.current.segments.is_empty();
-                    let fragment = match fit(breaker.room()) {
+                    let fragment = match fit(breaker.room(gap)) {
                         Some(fragment) if empty || enough(&fragment) => fragment,
                         // Preserve the text in the scrollable if even one line does not fit.
                         None if empty => layout.scrollable(start, dictionary.as_deref()),
                         fallback => {
                             // Prefer two opening lines. If only one fits with the
                             // headings, move them only when they'd otherwise get none.
-                            let together = breaker.room_after_moving_headings().and_then(fit)
+                            let together = breaker.room_after_moving_headings(gap).and_then(fit)
                                 .filter(|fragment| enough(fragment) || (!heading && fallback.is_none()));
                             if let Some(fragment) = together {
                                 breaker.move_headings();
@@ -200,8 +204,9 @@ impl FolioReader {
                     let end = fragment.end;
                     let complete = end == text.text.len();
                     let range = (start != 0 || !complete).then_some(start..end);
-                    breaker.push(PageSegment { block: index, range, hyphens: fragment.hyphens, illustration: None },
-                        fragment.height, heading && complete);
+                    breaker.push(PageSegment {
+                        block: index, gap_before: gap, range, hyphens: fragment.hyphens, illustration: None,
+                    }, fragment.height, heading && complete);
                     if complete { break; }
                     breaker.new_page();
                     start = end;
@@ -216,14 +221,16 @@ impl FolioReader {
                     Block::Rule => (1.0, None),
                     Block::Text(_) => unreachable!(),
                 };
-                if !breaker.current.segments.is_empty() && fixed > breaker.room() {
-                    if breaker.room_after_moving_headings().is_some_and(|room| fixed <= room) {
+                if !breaker.current.segments.is_empty() && fixed > breaker.room(BLOCK_GAP) {
+                    if breaker.room_after_moving_headings(BLOCK_GAP).is_some_and(|room| fixed <= room) {
                         breaker.move_headings();
                     } else {
                         breaker.new_page();
                     }
                 }
-                breaker.push(PageSegment { block: index, illustration, ..PageSegment::default() }, fixed, false);
+                breaker.push(PageSegment {
+                    block: index, gap_before: BLOCK_GAP, illustration, ..PageSegment::default()
+                }, fixed, false);
             }
         }
 

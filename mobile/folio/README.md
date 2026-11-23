@@ -79,6 +79,10 @@ of a page; a complete one-line paragraph can still go there.
 alignment. Centered and right-aligned paragraphs don't get a first-line
 indent. Turn Book styles off to use Folio's alignment instead.
 
+**Display → Paragraphs → Indent** uses a first-line indent instead of a gap
+between consecutive prose paragraphs. The opening paragraph after a heading
+or section break stays flush. Turn Indent off for spaced paragraphs.
+
 Illustrations keep their proportions and fit within one page, including above
 the hinge in tabletop mode. Small ornaments keep their size instead of taking
 up a full illustration slot. Turn **Images** off in Display to remove them

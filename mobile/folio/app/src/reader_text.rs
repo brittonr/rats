@@ -16,7 +16,7 @@ use crate::{BODY_SIZE, hyphenate, reader_font_for};
 
 pub(super) struct StyledText<'a> {
     block: &'a TextBlock,
-    indent_first: bool,
+    pub(super) indent_first: bool,
     pub(super) padding: Padding,
     pub(super) spec: Text<()>,
 }
@@ -50,8 +50,7 @@ impl<'a> StyledText<'a> {
         };
         Self {
             block,
-            indent_first: settings.indent_paragraphs && block.kind == TextKind::Body
-                && !matches!(align_x, Alignment::Center | Alignment::Right),
+            indent_first: settings.indent_paragraphs && block.continues,
             padding,
             spec: Text {
                 content: (),
@@ -90,11 +89,10 @@ impl<'a> StyledText<'a> {
     pub(super) fn run_text(&self, range: Range<usize>) -> Cow<'a, str> {
         let text = &self.block.text[range.clone()];
         if range.start != 0 { return Cow::Borrowed(text); }
-        let indent = if self.indent_first { "\u{2003}\u{2003}" } else { "" };
         if let Some(marker) = &self.block.marker {
-            format!("{marker} {indent}{text}").into()
+            format!("{marker} {text}").into()
         } else if self.indent_first {
-            format!("{indent}{text}").into()
+            format!("\u{2003}{text}").into()
         } else {
             text.into()
         }
