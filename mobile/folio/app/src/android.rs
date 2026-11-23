@@ -250,6 +250,7 @@ impl Runner {
             message => {
                 self.stop_motion();
                 let _ = self.app.update(message);
+                self.send_audio_commands();
                 self.repaint();
             }
         }
@@ -272,6 +273,7 @@ impl Runner {
             self.motion = Some(motion);
         }
         self.app.commit_turn(target);
+        self.send_audio_commands();
         self.repaint();
     }
 
@@ -316,10 +318,13 @@ impl Runner {
         for command in std::mem::take(&mut self.app.listening.commands) {
             let sent = serde_json::to_string(&command).is_ok_and(|text| self.audio_text_call("audioCommand", &text).is_ok());
             if !sent {
-                let mut event = self.app.listening.current.clone();
-                event.state = crate::listening::Playback::Error;
-                event.error = "Could not reach Android audio playback".into();
-                self.dispatch(Message::AudioEvent(event));
+                let event = crate::listening::Event {
+                    state: crate::listening::Playback::Error,
+                    error: "Could not reach Android audio playback".into(),
+                    ..Default::default()
+                };
+                let _ = self.app.update(Message::AudioEvent(event));
+                self.repaint();
             }
         }
     }
@@ -880,6 +885,7 @@ impl ApplicationHandler for Runner {
         let mut clear_touch_cursor = false;
         let mut page_tap = None;
         let mut swipe_turn = None;
+        let mut progress_finish = None;
         if let WindowEvent::Touch(touch) = &event {
             use winit::event::TouchPhase;
             let live_rect = self.android_app.content_rect();
@@ -980,9 +986,7 @@ impl ApplicationHandler for Runner {
                     let swipe = on_page && gesture.page_swipe && self.app.swipe_enabled()
                         && delta.x.abs() >= 48.0 && delta.x.abs() > delta.y.abs() * 1.5;
                     if let Some(bounds) = gesture.progress {
-                        let fraction = crate::reader_progress::track_fraction(bounds, position.x);
-                        let _ = self.app.update(Message::FinishProgress(fraction));
-                        self.dirty = true;
+                        progress_finish = Some(crate::reader_progress::track_fraction(bounds, position.x));
                     } else if let Some(mut held) = gesture.slide {
                         let now = Instant::now();
                         let velocity = gesture.velocity.as_mut().map_or(0.0, |velocity| {
@@ -1159,9 +1163,11 @@ impl ApplicationHandler for Runner {
             {
                 self.app.listening.notice = format!("Cannot start audio import: {error}");
             }
-            self.send_audio_commands();
             // A scroll or hover can change widget state without publishing a message.
             if self.motion.is_none() { self.dirty = true; }
+        }
+        if let Some(fraction) = progress_finish {
+            self.dispatch(Message::FinishProgress(fraction));
         }
         if let Some((forward, fraction, target)) = swipe_turn {
             self.turn_page(forward, fraction, target);

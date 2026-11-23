@@ -164,7 +164,7 @@ public final class AudioService extends Service
     private Chapter chapter;
 
     private int sessionSerial;
-    private int loadSerial;
+    private volatile int loadSerial;
     private int switchSerial;
     private int utteranceSerial;
     private int delaySerial;
@@ -176,6 +176,8 @@ public final class AudioService extends Service
     private int requestSpine;
     private int requestBlock;
     private int requestOffset;
+    private long positionRequest;
+    private boolean saveSeek;
     private String checkpointRevision = "";
 
     private AudioCues.Line activeLine;
@@ -288,9 +290,14 @@ public final class AudioService extends Service
     }
 
     static void reportError(String message) {
+        reportError(message, 0);
+    }
+
+    private static void reportError(String message, long positionRequest) {
         try {
             JSONObject event = new JSONObject();
             event.put("state", "error");
+            event.put("position_request", positionRequest);
             event.put("error", message == null ? "audio error" : message);
             nativeListeningEvent(event.toString());
         } catch (JSONException error) {
@@ -441,6 +448,8 @@ public final class AudioService extends Service
             commandPlay(command);
         } else if ("switch".equals(name)) {
             commandSwitch(command);
+        } else if ("seek".equals(name)) {
+            commandSeek(command);
         } else if ("pause".equals(name)) {
             pauseInternal(false, true);
         } else if ("resume".equals(name)) {
@@ -468,7 +477,8 @@ public final class AudioService extends Service
         int block = Math.max(0, command.optInt("block", requestBlock));
         int offset = Math.max(0, command.optInt("offset", requestOffset));
         setSpeed(command.optDouble("speed", speed), false);
-        beginPlayback(nextFile, nextVoice, nextServer, spine, block, offset);
+        beginPlayback(nextFile, nextVoice, nextServer, spine, block, offset,
+            command.optLong("position_request", 0));
     }
 
     private void commandSwitch(JSONObject command) {
@@ -480,14 +490,13 @@ public final class AudioService extends Service
         String nextVoice = normalizeVoice(text(command, "voice", voice));
         String nextServer = text(command, "server", server);
         boolean sameFile = !file.isEmpty() && nextFile.equals(file);
-        boolean live = sameFile && chapter != null
-            && (phase == Phase.PLAYING || phase == Phase.PAUSED);
+        boolean live = sameFile && (phase == Phase.PLAYING || phase == Phase.PAUSED || phase == Phase.LOADING);
         if (!live) {
             int spine = Math.max(0, command.optInt("spine", requestSpine));
             int block = Math.max(0, command.optInt("block", requestBlock));
             int offset = Math.max(0, command.optInt("offset", requestOffset));
             setSpeed(command.optDouble("speed", speed), false);
-            beginPlayback(nextFile, nextVoice, nextServer, spine, block, offset);
+            beginPlayback(nextFile, nextVoice, nextServer, spine, block, offset, 0);
             return;
         }
         setSpeed(command.optDouble("speed", speed), true);
@@ -498,7 +507,7 @@ public final class AudioService extends Service
     }
 
     private void beginPlayback(String nextFile, String nextVoice, String nextServer,
-                               int spine, int block, int offset) {
+                               int spine, int block, int offset, long nextRequest) {
         if (!foregrounded) {
             enterForeground("Preparing");
             if (phase == Phase.ERROR) {
@@ -524,6 +533,8 @@ public final class AudioService extends Service
         requestSpine = spine;
         requestBlock = block;
         requestOffset = offset;
+        positionRequest = nextRequest;
+        saveSeek = false;
         checkpointRevision = "";
         lastError = "";
         phase = Phase.LOADING;
@@ -549,6 +560,59 @@ public final class AudioService extends Service
         updateNotification();
         int serial = ++loadSerial;
         loadChapter(serial, spine, block, offset);
+    }
+
+    private void commandSeek(JSONObject command) {
+        long request = command.optLong("position_request", 0);
+        if (phase == Phase.STOPPED || phase == Phase.ERROR || file.isEmpty()
+                || !file.equals(command.optString("file"))) {
+            reportError("Narration is no longer active for this book", request);
+            return;
+        }
+        int spine = Math.max(0, command.optInt("spine"));
+        int block = Math.max(0, command.optInt("block"));
+        int offset = Math.max(0, command.optInt("offset"));
+        boolean paused = phase == Phase.PAUSED;
+        Chapter ready = reusableChapter(spine, block, offset);
+        // Retire all callbacks for the old position before reporting the new
+        // one. Keep the voice, speed, focus and sleep timer of this session.
+        int serial = ++loadSerial;
+        switchSerial++;
+        pendingSwitch = null;
+        switchRetry = 0;
+        emptyRetries = 0;
+        stopAudio(false);
+        resetChapter();
+        requestSpine = spine;
+        requestBlock = block;
+        requestOffset = offset;
+        positionRequest = request;
+        saveSeek = true;
+        haveEvent = false;
+        lastError = "";
+        playRequested = !paused;
+        resumeWhenReady = false;
+        phase = paused ? Phase.PAUSED : Phase.LOADING;
+        emitState("loading", null);
+        updateSessionState();
+        updateNotification();
+        if (ready != null) {
+            useChapter(ready, serial, block, offset);
+        } else {
+            loadChapter(serial, spine, block, offset);
+        }
+    }
+
+    private Chapter reusableChapter(int spine, int block, int offset) {
+        if (chapter == null || chapter.spine != spine || chapter.lines.isEmpty()) {
+            return null;
+        }
+        AudioCues.Line first = chapter.lines.get(0);
+        // TTS has the whole chapter. A timed pack can have just one part;
+        // never round a backward seek up to the start of a later part.
+        boolean inPart = (block > first.block || block == first.block && offset >= first.start)
+            && AudioCues.findLine(chapter.lines, block, offset) >= 0;
+        return isSystem() || inPart ? chapter : null;
     }
 
     private void startSwitch(String nextVoice, String nextServer, Anchor anchor) {
@@ -699,10 +763,7 @@ public final class AudioService extends Service
         updateMetadata();
         if (wasPaused) {
             phase = Phase.PAUSED;
-            setTarget(at.block, at.offset);
-            emitState("paused", null);
-            updateSessionState();
-            updateNotification();
+            pauseAtTarget(at.block, at.offset);
             return true;
         }
         phase = Phase.LOADING;
@@ -753,6 +814,9 @@ public final class AudioService extends Service
         final String requestVoice = voice;
         final String requestServer = server;
         submit(() -> {
+            if (serial != loadSerial) {
+                return;
+            }
             String raw = null;
             String failure = null;
             try {
@@ -798,6 +862,10 @@ public final class AudioService extends Service
             fail("cannot read the prepared chapter");
             return;
         }
+        useChapter(loaded, serial, block, offset);
+    }
+
+    private void useChapter(Chapter loaded, int serial, int block, int offset) {
         chapter = loaded;
         requestSpine = loaded.spine;
         requestBlock = block;
@@ -830,10 +898,7 @@ public final class AudioService extends Service
         }
         if (isSystem()) {
             if (phase == Phase.PAUSED && !resumeWhenReady) {
-                setTarget(block, offset);
-                emitState("paused", null);
-                updateSessionState();
-                updateNotification();
+                pauseAtTarget(block, offset);
                 return;
             }
             if (!ttsReady) {
@@ -846,10 +911,7 @@ public final class AudioService extends Service
             return;
         }
         if (phase == Phase.PAUSED && !resumeWhenReady) {
-            setTarget(block, offset);
-            emitState("paused", null);
-            updateSessionState();
-            updateNotification();
+            pauseAtTarget(block, offset);
             return;
         }
         resumeWhenReady = false;
@@ -866,10 +928,7 @@ public final class AudioService extends Service
             phase = Phase.LOADING;
         }
         if (phase == Phase.PAUSED) {
-            setTarget(block, offset);
-            emitState("paused", null);
-            updateSessionState();
-            updateNotification();
+            pauseAtTarget(block, offset);
             return;
         }
         if (loaded.complete) {
@@ -1121,44 +1180,14 @@ public final class AudioService extends Service
             finishSegment(loaded);
             return;
         }
-        AudioCues.Word word = null;
-        int wordIndex = AudioCues.findWord(loaded.words, block, offset);
-        if (wordIndex >= 0) {
-            word = loaded.words.get(wordIndex);
-        }
-        int lineIndex = AudioCues.findLine(loaded.lines, block, offset);
-        AudioCues.Line line = word == null
-            ? (lineIndex >= 0 ? loaded.lines.get(lineIndex) : null)
-            : lineForWord(word);
-        if (word == null && line == null && !loaded.lines.isEmpty()) {
+        setPackTarget(block, offset);
+        if (activeLine == null && !loaded.lines.isEmpty()) {
             // The requested locator is past this prepared part. Do not fall
             // back to the previous sentence; ask for the continuation instead.
             finishSegment(loaded);
             return;
         }
-        long chapterMs = 0;
-        if (word != null) {
-            chapterMs = word.t0;
-            activeWordIndex = wordIndex;
-            activeWordStart = word.start;
-            activeWordEnd = word.end;
-        } else if (line != null && line.t0 >= 0) {
-            chapterMs = line.t0;
-            activeWordStart = -1;
-            activeWordEnd = -1;
-            activeWordIndex = -1;
-        }
-        if (line != null) {
-            activeLine = line;
-            activeCueStart = line.start;
-            activeCueEnd = line.end;
-            activeOffset = word != null ? word.start : line.start;
-        } else {
-            activeLine = null;
-            activeCueStart = block;
-            activeCueEnd = offset;
-            activeOffset = offset;
-        }
+        long chapterMs = targetPackTime();
         audible = false;
         int partIndex = AudioCues.partAt(loaded.parts, chapterMs);
         if (partIndex < 0) {
@@ -1174,6 +1203,26 @@ public final class AudioService extends Service
         playRequested = true;
         updateSessionState();
         playPart(partIndex, within);
+    }
+
+    private void setPackTarget(int block, int offset) {
+        int index = AudioCues.findWord(chapter.words, block, offset);
+        AudioCues.Word word = index < 0 ? null : chapter.words.get(index);
+        int line = word == null ? AudioCues.findLine(chapter.lines, block, offset) : -1;
+        activeLine = word != null ? lineForWord(word) : line < 0 ? null : chapter.lines.get(line);
+        activeCueStart = activeLine == null ? offset : activeLine.start;
+        activeCueEnd = activeLine == null ? offset : activeLine.end;
+        activeWordIndex = index;
+        activeWordStart = word == null ? -1 : word.start;
+        activeWordEnd = word == null ? -1 : word.end;
+        activeOffset = word == null ? activeCueStart : word.start;
+    }
+
+    private long targetPackTime() {
+        if (activeWordIndex >= 0) {
+            return chapter.words.get(activeWordIndex).t0;
+        }
+        return activeLine == null ? 0 : Math.max(0, activeLine.t0);
     }
 
     private AudioCues.Line lineFor(int block, int offset) {
@@ -1593,7 +1642,7 @@ public final class AudioService extends Service
         }
         if (phase == Phase.STOPPED && chapter == null) {
             if (!file.isEmpty()) {
-                beginPlayback(file, voice, server, requestSpine, requestBlock, requestOffset);
+                beginPlayback(file, voice, server, requestSpine, requestBlock, requestOffset, 0);
             }
             return;
         }
@@ -1781,6 +1830,24 @@ public final class AudioService extends Service
         }
     }
 
+    private void pauseAtTarget(int block, int offset) {
+        if (saveSeek) {
+            if (!isSystem()) {
+                setPackTarget(block, offset);
+            } else if (AudioCues.findLine(chapter.lines, block, offset) >= 0) {
+                setTarget(block, offset);
+            }
+            if (activeLine != null) {
+                saveCheckpoint();
+            }
+        } else {
+            setTarget(block, offset);
+        }
+        emitState("paused", null);
+        updateSessionState();
+        updateNotification();
+    }
+
     private Anchor liveAnchor() {
         if (chapter != null) {
             if (activeLine != null) {
@@ -1821,10 +1888,14 @@ public final class AudioService extends Service
         if (loaded == null || file.isEmpty() || !audible || activeLine == null) {
             return;
         }
-        long now = SystemClock.elapsedRealtime();
-        if (!force && now - lastCheckpointAt < CHECKPOINT_INTERVAL_MS) {
+        if (!force && !saveSeek && SystemClock.elapsedRealtime() - lastCheckpointAt < CHECKPOINT_INTERVAL_MS) {
             return;
         }
+        saveCheckpoint();
+    }
+
+    private void saveCheckpoint() {
+        saveSeek = false;
         int offset = activeWordStart >= 0 ? activeWordStart : activeCueStart;
         float progress = activeLine.progress;
         if (Float.isNaN(progress) || Float.isInfinite(progress)) {
@@ -1832,9 +1903,9 @@ public final class AudioService extends Service
         }
         progress = Math.max(0.0f, Math.min(1.0f, progress));
         try {
-            nativeCheckpoint(root, file, checkpointRevision, loaded.spine,
+            nativeCheckpoint(root, file, checkpointRevision, chapter.spine,
                 activeLine.block, Math.max(0, offset), progress, System.currentTimeMillis());
-            lastCheckpointAt = now;
+            lastCheckpointAt = SystemClock.elapsedRealtime();
         } catch (RuntimeException error) {
             Log.e(TAG, "cannot save listening position", error);
         } catch (LinkageError error) {
@@ -1846,6 +1917,7 @@ public final class AudioService extends Service
         JSONObject event = new JSONObject();
         try {
             event.put("state", state);
+            event.put("position_request", positionRequest);
             if (!file.isEmpty()) {
                 event.put("file", file);
             }
@@ -2521,9 +2593,12 @@ public final class AudioService extends Service
     }
 
     private long chapterPositionMs() {
-        if (isSystem() || chapter == null || player == null
-                || playerPartIndex < 0 || playerPartIndex >= chapter.parts.size()) {
+        if (isSystem() || chapter == null) {
             return PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+        }
+        if (player == null || playerPartIndex < 0 || playerPartIndex >= chapter.parts.size()) {
+            return phase == Phase.PAUSED && activeLine != null
+                ? targetPackTime() : PlaybackState.PLAYBACK_POSITION_UNKNOWN;
         }
         try {
             return chapter.parts.get(playerPartIndex).t0 + player.getCurrentPosition();

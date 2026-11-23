@@ -336,6 +336,8 @@ pub struct Settings {
     /// Per-book voice IDs, keyed by the library file name, not a server title.
     pub audio_choices: BTreeMap<String, String>,
     pub audio_speeds: BTreeMap<String, f32>,
+    /// Page turns and jumps seek the active narration for this book.
+    pub audio_link_text: bool,
 }
 
 impl Default for Settings {
@@ -366,6 +368,7 @@ impl Default for Settings {
             audio_voice: "system".into(),
             audio_choices: BTreeMap::new(),
             audio_speeds: BTreeMap::new(),
+            audio_link_text: true,
         }
     }
 }

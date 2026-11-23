@@ -54,15 +54,11 @@ impl FolioReader {
         let Some(open) = self.open.as_ref() else { return };
         let active = self.playing_this_book();
         let anchor = tapped
-            .or_else(|| (switch && active).then(|| self.listening.current.locator()).flatten())
-            .or_else(|| {
-                let anchor = self.library.entry(&open.file)?.locator?;
-                open.spread.contains(anchor).then_some(anchor)
-            })
-            .or_else(|| self.current_locator());
+            .or_else(|| (switch && active).then(|| self.listening.target()).flatten())
+            .or_else(|| self.display_anchor());
         let Some(anchor) = anchor else { return };
         let voice = self.selected_audio_voice().to_owned();
-        let command = Play {
+        let mut command = Play {
             file: open.file.clone(),
             spine: anchor.spine,
             block: anchor.position.block,
@@ -70,14 +66,17 @@ impl FolioReader {
             speed: self.audio_speed(&voice),
             voice,
             server: self.library.settings.audio_server.clone(),
+            position_request: 0,
         };
         if !switch || !active {
             self.listening.mode = Mode::Follow;
-            if cfg!(target_os = "android") {
+            if cfg!(any(target_os = "android", test)) {
+                command.position_request = self.listening.request_position(anchor);
                 self.listening.current = Event {
                     state: Playback::Loading,
                     file: command.file.clone(),
                     voice: command.voice.clone(),
+                    position_request: command.position_request,
                     ..Event::default()
                 };
                 self.listening.panel = false;
@@ -402,9 +401,40 @@ impl FolioReader {
         self.find_audio_voices(false)
     }
 
-    pub(super) fn detach_audio(&mut self) {
-        if let Some(open) = &self.open {
-            self.listening.browse(&open.file);
+    /// Returns whether the audio service, not the reader, owns the checkpoint.
+    pub(super) fn navigate_audio(&mut self, anchor: Locator) -> bool {
+        self.listening.pick = false;
+        if !self.playing_this_book() {
+            return false;
+        }
+        if !self.library.settings.audio_link_text {
+            if self.listening.mode == Mode::Reading {
+                return false;
+            }
+            self.listening.mode = Mode::Browse;
+            return true;
+        }
+        if self.listening.mode != Mode::Reading {
+            self.listening.mode = Mode::Follow;
+        }
+        if self.listening.target() != Some(anchor) {
+            let position_request = self.listening.request_position(anchor);
+            let open = self.open.as_ref().expect("this book is playing");
+            self.listening.command(Command::Seek {
+                file: open.file.clone(), spine: anchor.spine,
+                block: anchor.position.block, offset: anchor.position.offset, position_request,
+            });
+        }
+        true
+    }
+
+    pub(super) fn toggle_audio_link(&mut self) {
+        let enabled = !self.library.settings.audio_link_text;
+        self.update_settings(|settings| settings.audio_link_text = enabled);
+        if self.library.settings.audio_link_text && self.listening.mode == Mode::Browse
+            && let Some(anchor) = self.display_anchor()
+        {
+            self.navigate_audio(anchor);
         }
     }
 
@@ -415,7 +445,7 @@ impl FolioReader {
         self.listening.panel = false;
         self.reader_controls = false;
         self.listening.mode = Mode::Handoff;
-        if self.listening.current.state == Playback::Paused {
+        if self.listening.current.state == Playback::Paused && self.listening.pending_position.is_none() {
             self.finish_audio_handoff();
         } else {
             self.listening.command(Command::Pause);
@@ -424,7 +454,7 @@ impl FolioReader {
 
     fn finish_audio_handoff(&mut self) {
         if self.same_audio_book()
-            && let Some(anchor) = self.listening.current.locator()
+            && let Some(anchor) = self.listening.current.visible_locator()
         {
             self.show_toc = false;
             self.show_settings = false;
@@ -435,6 +465,11 @@ impl FolioReader {
     }
 
     pub(super) fn audio_event(&mut self, event: Event) {
+        let requested = self.listening.pending_position.map(|(_, anchor)| anchor);
+        let requested = requested.filter(|_| self.same_audio_book());
+        if !self.listening.accept(&event) {
+            return;
+        }
         if !event.error.is_empty() {
             self.listening.notice.clone_from(&event.error);
             self.status.clone_from(&event.error);
@@ -463,13 +498,26 @@ impl FolioReader {
         } else {
             self.reload_library();
             self.listening.mode = Mode::Reading;
+            // A failed seek must not discard the reader's explicit destination.
+            if self.listening.current.state == Playback::Error
+                && let Some(anchor) = requested
+                && self.open.as_ref().is_some_and(|open| open.spread.contains(anchor))
+            {
+                self.finish_navigation(anchor);
+            }
         }
     }
 
     pub(super) fn display_anchor(&self) -> Option<Locator> {
         let open = self.open.as_ref()?;
-        let stored = self.library.entry(&open.file).and_then(|entry| entry.locator);
-        stored.filter(|anchor| open.spread.contains(*anchor))
+        let audible = if self.playing_this_book()
+            && (self.listening.mode == Mode::Follow
+                || self.listening.mode == Mode::Reading && self.library.settings.audio_link_text)
+        {
+            self.listening.target()
+        } else { None };
+        audible.or_else(|| self.library.entry(&open.file).and_then(|entry| entry.locator))
+            .filter(|anchor| open.spread.contains(*anchor))
             .or_else(|| self.current_locator())
     }
 
@@ -477,10 +525,7 @@ impl FolioReader {
         if self.listening.mode != Mode::Follow || !self.same_audio_book() {
             return;
         }
-        if let Some(mut anchor) = self.listening.current.locator() {
-            if let Some(word) = self.listening.current.highlight() {
-                anchor.position.offset = word.start;
-            }
+        if let Some(anchor) = self.listening.target() {
             self.show_locator(anchor);
         }
     }
@@ -496,6 +541,7 @@ impl FolioReader {
         if event.file == file
             && event.state.active()
             && self.listening.mode != Mode::Reading
+            && self.listening.pending_position.is_none()
             && event.spine == Some(spine)
             && event.block == Some(block)
         {
@@ -537,6 +583,12 @@ impl FolioReader {
         let deck = container(deck).padding(16).width(Length::Fill).style(move |_| colors.card(14.0));
         let timing = column![
             heading("Playback", 18.0, colors),
+            chip(colors, "Sync text and audio", self.library.settings.audio_link_text, Message::ToggleAudioLink),
+            caption(if self.library.settings.audio_link_text {
+                "Page turns and jumps move narration to the new passage."
+            } else {
+                "Browse without moving narration. Follow audio returns to the spoken passage."
+            }, colors),
             row![
                 control(colors, Control::Outline, "−").on_press(Message::AudioSpeed(speed - 0.1)).width(TOUCH).padding(0),
                 container(caption(format!("Speed {speed:.2}×"), colors)).center_x(108),
@@ -632,10 +684,55 @@ mod tests {
     use folio_engine::library::Library;
 
     #[test]
+    fn linked_scrub_ignores_superseded_audio_and_follows_the_confirmed_cue() {
+        let root = crate::tests::root("linked-scrub");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(425.0, 720.0, None);
+        reader.open("sample.epub");
+        let spoken = Event {
+            state: Playback::Paused, file: "sample.epub".into(), voice: "system".into(),
+            spine: Some(0), block: Some(1), start: Some(0), end: Some(15), ..Default::default()
+        };
+        reader.audio_event(spoken.clone());
+        let before = reader.display_anchor();
+        let saved = std::fs::read(root.join("library.json")).unwrap();
+        let _ = reader.update(Message::ToggleReaderControls);
+        let _ = reader.update(Message::PreviewProgress(0.99));
+        assert_eq!(reader.display_anchor(), before);
+        assert!(reader.listening.commands.is_empty());
+        let _ = reader.update(Message::FinishProgress(0.99));
+        let target = reader.display_anchor().unwrap();
+        assert_eq!(target.spine, 1);
+        let [Command::Seek { spine, block, offset, position_request, .. }] = reader.listening.commands.as_slice()
+        else { panic!("released scrub must seek once") };
+        assert_eq!((*spine, *block, *offset), (1, target.position.block, target.position.offset));
+        let id = *position_request;
+        reader.audio_event(spoken.clone());
+        assert_eq!(reader.display_anchor(), Some(target), "late cue must not pull text back");
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved, "UI must not race the audio checkpoint");
+
+        let confirmed = Event {
+            position_request: id, spine: Some(1), block: Some(1), start: Some(2), end: Some(16), ..spoken
+        };
+        reader.audio_event(confirmed.clone());
+        assert_eq!(reader.display_anchor(), confirmed.locator());
+        assert_eq!(reader.narration_range("sample.epub", 1, 1), Some(2..16));
+
+        // Advancing audio is not a reader gesture and must never send a seek back.
+        reader.listening.commands.clear();
+        let progressed = Event { state: Playback::Playing, spine: Some(0), ..confirmed };
+        reader.audio_event(progressed.clone());
+        assert_eq!(reader.display_anchor(), progressed.locator());
+        assert!(reader.listening.commands.is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn browsing_does_not_publish_a_page_start_over_narration() {
         let root = std::env::temp_dir().join(format!("folio-listen-handoff-{}", std::process::id()));
         let mut reader = FolioReader::new(root.clone());
         reader.open("sample.epub");
+        let _ = reader.update(Message::ToggleAudioLink);
         let open = reader.open.as_ref().unwrap();
         let chapter = open.book.chapter(0, true).unwrap();
         let sentence = folio_engine::audio::sentences(&chapter)
@@ -671,6 +768,7 @@ mod tests {
         let _ = reader.update(Message::PreviewProgress(0.5));
         let _ = reader.update(Message::FinishProgress(1.0));
         assert_eq!(reader.current_locator().unwrap().spine, 1);
+        assert!(reader.listening.commands.is_empty());
         assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
         assert_eq!(reader.listening.current.locator(), Some(anchor));
         let _ = reader.update(Message::ReadHere);

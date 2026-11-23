@@ -127,6 +127,7 @@ pub enum Message {
     StopListening,
     ReadHere,
     FollowNarration,
+    ToggleAudioLink,
     AudioEvent(listening::Event),
     AudioSpeed(f32),
     AudioSleep(u32),
@@ -347,9 +348,8 @@ impl FolioReader {
                     && let Some(locator) = open.history.last().copied()
                 {
                     if self.place_locator(locator) {
-                        self.detach_audio();
                         self.open.as_mut().expect("book is open").history.pop();
-                        self.record_position(Some(locator));
+                        self.finish_navigation(locator);
                     }
                 } else {
                     self.open = None;
@@ -650,6 +650,7 @@ impl FolioReader {
                 self.reader_controls = false;
                 self.follow_audio();
             }
+            Message::ToggleAudioLink => self.toggle_audio_link(),
             Message::AudioEvent(event) => self.audio_event(event),
             Message::AudioSpeed(speed) => self.set_audio_speed(speed),
             Message::AudioSleep(minutes) => {
@@ -886,9 +887,8 @@ impl FolioReader {
             let spread = self.spread_from(&open.book, &open.layouts, layout.leaf_at(locator.position));
             self.open.as_mut().expect("book is open").spread = spread;
         }
-        self.detach_audio();
         // A destination can be mid-page. Keep the selected EPUB position, not the page's first line.
-        self.record_position(Some(locator));
+        self.finish_navigation(locator);
         true
     }
 
@@ -902,7 +902,7 @@ impl FolioReader {
             .and_then(|path| open.book.spine_index(&path))
             .unwrap_or(from);
         let fragment = href.split_once('#').map(|(_, fragment)| fragment);
-        let history = open.spread.first.locator();
+        let history = self.display_anchor().unwrap_or_else(|| open.spread.first.locator());
         if self.jump_to(spine, |_, chapter| TextPosition {
             block: xhtml::anchor_block(&chapter.anchors, fragment).unwrap_or(0), offset: 0,
         }) {
@@ -1041,20 +1041,17 @@ impl FolioReader {
     }
 
     fn commit_turn(&mut self, spread: Spread) {
-        self.detach_audio();
+        let locator = spread.first.locator();
         self.progress_preview = None;
         self.open.as_mut().expect("turn from an open book").spread = spread;
-        self.record_position(None);
+        self.finish_navigation(locator);
     }
 
-    fn record_position(&mut self, locator: Option<Locator>) {
-        let Some(open) = &self.open else {
-            return;
-        };
-        if self.listening.protects(&open.file) {
+    fn finish_navigation(&mut self, locator: Locator) {
+        if self.navigate_audio(locator) {
             return;
         }
-        let locator = locator.unwrap_or_else(|| open.spread.first.locator());
+        let Some(open) = &self.open else { return };
         let progress = open.progress_at(locator);
         // The borrow ends before the mutable library call.
         let file = open.file.clone();
@@ -1654,7 +1651,7 @@ mod tests {
         assert!(position.offset > 0);
         reader.place_locator(Locator { spine: 0, position });
         assert_eq!(reader.open.as_ref().unwrap().spread.first.cursor(), (0, continued));
-        reader.record_position(None);
+        reader.finish_navigation(reader.current_locator().unwrap());
         let saved = reader
             .library
             .entry("sample.epub")

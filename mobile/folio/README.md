@@ -97,8 +97,7 @@ from the layout without changing your saved place.
 Tap or drag the progress track in the reading controls to jump through the
 book. The percentage is based on the amount of text, not chapter count.
 Dragging previews the destination percentage without changing pages; release
-to jump. If you are listening, the jump only moves the reading view, not the
-narration checkpoint. **Follow audio** returns to the spoken passage.
+to jump. With **Sync text and audio** on, only the release moves narration.
 
 **Contents** keeps the book in view: it opens as a bottom sheet on a narrow
 screen and over the left page of a wide spread. **Reading now** shows the
@@ -171,11 +170,13 @@ sentence is the resume point even when an engine also provides per-word
 highlights. **Tap a sentence to listen** lets you start in the middle of a page.
 
 Audio keeps playing with the screen locked. Pause or resume from the Android
-media controls. In Folio, **Read here** pauses and reveals the spoken sentence;
-turning a page while listening only leaves follow mode. **Follow audio**
-returns to the spoken sentence. A sleep timer and speed are in **Listen**. The
-same reading position is used for listening and reading, including sync; Folio
-does not rewrite the EPUB or store a second position in the timing pack.
+media controls. By default, **Listen → Sync text and audio** keeps the text
+and narration together: the highlight follows speech, and a page turn or a
+jump seeks the active voice to the new passage. Paused narration stays paused.
+Turn the setting off to browse without moving audio; **Follow audio** returns
+to the spoken passage. **Read here** pauses and reveals the current passage.
+A sleep timer and speed are in **Listen**. Folio shares one reading position;
+it does not rewrite the EPUB or store a second position in the timing pack.
 
 To add another voice without a server, choose **Import local audio pack** and
 pick the voice directory containing `manifest.json` and its Opus parts. Folio

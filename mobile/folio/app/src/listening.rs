@@ -3,7 +3,7 @@
 use folio_engine::doc::{Locator, TextPosition};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[cfg(any(test, target_os = "android"))]
 mod bridge;
@@ -31,6 +31,7 @@ impl Playback {
 #[serde(default)]
 pub struct Event {
     pub state: Playback,
+    pub position_request: u64,
     pub file: String,
     pub voice: String,
     pub spine: Option<usize>,
@@ -62,6 +63,14 @@ impl Event {
             _ => None,
         }
     }
+
+    pub fn visible_locator(&self) -> Option<Locator> {
+        let mut anchor = self.locator()?;
+        if let Some(range) = self.highlight() {
+            anchor.position.offset = range.start;
+        }
+        Some(anchor)
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -69,6 +78,7 @@ impl Event {
 pub enum Command {
     Play(Play),
     Switch(Play),
+    Seek { file: String, spine: usize, block: usize, offset: usize, position_request: u64 },
     Pause,
     Resume,
     Stop,
@@ -85,6 +95,7 @@ pub struct Play {
     pub voice: String,
     pub server: String,
     pub speed: f32,
+    pub position_request: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -99,6 +110,7 @@ pub enum Mode {
 #[derive(Default)]
 pub struct Listening {
     pub current: Event,
+    pub pending_position: Option<(u64, Locator)>,
     pub mode: Mode,
     pub panel: bool,
     pub pick: bool,
@@ -120,19 +132,33 @@ pub struct DownloadJob {
 }
 
 impl Listening {
-    pub fn protects(&self, file: &str) -> bool {
-        self.current.file == file && self.current.state.active() && self.mode != Mode::Reading
+    pub fn request_position(&mut self, target: Locator) -> u64 {
+        // The Activity can be recreated while the service still has queued events.
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let request = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.pending_position = Some((request, target));
+        request
     }
 
-    pub fn browse(&mut self, file: &str) {
-        self.pick = false;
-        if self.protects(file) {
-            self.mode = Mode::Browse;
+    pub fn target(&self) -> Option<Locator> {
+        self.pending_position.map(|(_, target)| target).or_else(|| self.current.visible_locator())
+    }
+
+    pub fn accept(&mut self, event: &Event) -> bool {
+        if let Some((request, _)) = self.pending_position
+            && event.position_request != request
+            && !(event.position_request == 0 && event.state == Playback::Error && event.file.is_empty())
+        {
+            return false;
         }
+        if event.state != Playback::Loading {
+            self.pending_position = None;
+        }
+        true
     }
 
     pub fn command(&mut self, command: Command) {
-        if cfg!(target_os = "android") {
+        if cfg!(any(target_os = "android", test)) {
             self.commands.push(command);
         } else {
             self.notice = "Playback is available in Folio for Android".into();
