@@ -5,8 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -194,6 +196,15 @@ public final class AudioService extends Service
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable expireSleep = this::expireSleepTimer;
+    private final BroadcastReceiver noisyOutput = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                // Do not resume from audio focus after losing a private output.
+                pauseInternal(false, true);
+            }
+        }
+    };
     private ExecutorService worker;
     private ExecutorService seekWorker;
     private final AtomicInteger chapterJobs = new AtomicInteger();
@@ -426,6 +437,13 @@ public final class AudioService extends Service
         session.setActive(false);
         updateMetadata();
         updateSessionState();
+        // Playback continues even with no reader Activity attached.
+        IntentFilter routeChanges = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(noisyOutput, routeChanges, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(noisyOutput, routeChanges);
+        }
     }
 
     @Override
@@ -489,6 +507,7 @@ public final class AudioService extends Service
 
     @Override
     public void onDestroy() {
+        unregisterReceiver(noisyOutput);
         main.removeCallbacksAndMessages(null);
         phase = Phase.STOPPED;
         retireLoad();

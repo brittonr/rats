@@ -207,6 +207,13 @@ without a command. Repeat the interruption, but send `pause`, then `q`, to
 drop its focus request and stay paused at the same media time and saved
 locator (including its timestamp). Explicit Play should still resume.
 
+To check speaker fallback, play the local pack through a Bluetooth A2DP
+headset and put the display to sleep. Disconnect the headset. Verify the
+active output changed from A2DP to the speaker in `dumpsys media.audio_policy`
+and Android emitted `ACTION_AUDIO_BECOMING_NOISY` in `dumpsys audio`. Require
+`FolioListen` to pause at the current passage without waking the display.
+The media time and saved locator should stay put until explicit Play.
+
 For **Listen → Sleep timer → End of chapter**, generate the fixture with
 `--part-ms 1000` to split *First lantern* into several audio parts. Select the
 timer while paused in *First lantern*, resume, and turn the screen off.
