@@ -861,12 +861,14 @@ public final class AudioService extends Service
         switchError = "";
         requestSwitch(anchor);
         emitState(phase.wire, null);
-        if (SYSTEM_VOICE.equals(nextVoice)) {
-            ensureTts();
-        }
     }
 
     private void requestSwitch(Anchor anchor) {
+        // An unfinished seek (including Retry seek) owns the destination.
+        // useChapter will start the switch at the new cue, not the old one.
+        if (seekOrigin != null) {
+            return;
+        }
         pendingSwitch = null;
         final long token = retireSwitch();
         final String targetVoice = switchTargetVoice;
@@ -894,6 +896,9 @@ public final class AudioService extends Service
             main.post(() -> onSwitchChapter(token, anchor, targetVoice, targetServer,
                 result, failure));
         });
+        if (SYSTEM_VOICE.equals(targetVoice)) {
+            ensureTts();
+        }
     }
 
     private void onSwitchChapter(long token, Anchor anchor, String targetVoice,

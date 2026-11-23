@@ -130,6 +130,15 @@ and use **Listen → Retry seek**; only successful delivery should save the
 first cue in *Harbor lights*, still paused. A newer seek replaces the failed
 request, even when neither chapter has a complete timeline.
 
+Repeat an uncached chapter jump with an alternate voice already imported.
+Choose it in **Listen** while the original part is held, then in a separate
+run after a disconnected jump offers **Retry seek**. The active narrator and
+paused chapter clock must still describe the last confirmed cue. Listen should
+say the switch follows the seek and keep **Retry seek** available after failure.
+Reconnect and retry if needed, then deliver the original part. The selected
+chapter and saved cue should settle before the alternate voice takes over, still
+paused. Disconnect again and verify **Resume** plays the new voice at that cue.
+
 Repeat the linked Contents jump with the requested Opus part held on the
 server. Tap **Listen → Read here** before delivery. Unlike **Pause**, this
 abandons an unfinished seek: the fetch closes, the reader returns to the
