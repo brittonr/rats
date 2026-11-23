@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{FolioReader, Message};
 use crate::appearance::{self as ui, Control, Palette, TOUCH, caption, chip, control, heading};
-use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback, SleepTimer};
+use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback, SleepTimer, chapter_title};
 use crate::pack_client::{self, DownloadProgress};
 
 fn megabytes(bytes: u64) -> f64 {
@@ -54,19 +54,8 @@ impl FolioReader {
         if spine >= count {
             return None;
         }
-        // Skips address spine items. Prefer a title for the whole item; don't
-        // guess which fragment heading names it when several share the file.
-        let (mut title, mut ambiguous) = (None, false);
-        for entry in book.toc.iter().filter(|entry| entry.spine == spine) {
-            if entry.fragment.is_none() {
-                title = Some(entry.label.as_str());
-                ambiguous = false;
-                break;
-            }
-            ambiguous |= title.replace(entry.label.as_str()).is_some();
-        }
         let number = spine + 1;
-        Some(match title.filter(|_| !ambiguous) {
+        Some(match chapter_title(book, spine) {
             Some(title) => format!("Chapter {number} of {count} · {title}"),
             None => format!("Chapter {number} of {count}"),
         })

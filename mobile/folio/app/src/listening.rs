@@ -1,5 +1,6 @@
 //! Separate the visible reading cursor from the service's audible cursor.
 
+use folio_engine::book::Book;
 use folio_engine::doc::{Locator, TextPosition};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -9,6 +10,22 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 mod bridge;
 #[cfg(target_os = "android")]
 pub use bridge::{checkpoint, prepare, valid_file};
+
+/// Chapter skips address spine items, not fragments within an item.
+pub(crate) fn chapter_title(book: &Book, spine: usize) -> Option<&str> {
+    let (mut title, mut ambiguous) = (None, false);
+    for entry in book.toc.iter().filter(|entry| entry.spine == spine) {
+        let label = entry.label.trim();
+        if label.is_empty() {
+            continue;
+        }
+        if entry.fragment.is_none() {
+            return Some(label);
+        }
+        ambiguous |= title.replace(label).is_some();
+    }
+    title.filter(|_| !ambiguous)
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -116,6 +116,7 @@ public final class AudioService extends Service
 
     private static final class Chapter {
         final String title;
+        final String mediaLabel;
         final String lang;
         final String revision;
         final String error;
@@ -129,11 +130,13 @@ public final class AudioService extends Service
         final List<AudioCues.Word> words;
         final List<AudioCues.Part> parts;
 
-        Chapter(String title, String lang, String revision, String error, int spine,
+        Chapter(String title, String chapterTitle, String lang, String revision, String error, int spine,
                 int chapterCount, long bookWeight, boolean complete, long afterMs,
                 List<AudioCues.Line> lines, Anchor previousSentence, List<AudioCues.Word> words,
                 List<AudioCues.Part> parts) {
             this.title = title;
+            this.mediaLabel = chapterTitle.isEmpty()
+                ? "Chapter " + (spine + 1) + " of " + chapterCount : chapterTitle;
             this.lang = lang;
             this.revision = revision;
             this.error = error;
@@ -2641,6 +2644,9 @@ public final class AudioService extends Service
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setVisibility(Notification.VISIBILITY_PUBLIC);
+        if (chapter != null) {
+            builder.setSubText(chapter.mediaLabel);
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setPriority(Notification.PRIORITY_LOW);
         }
@@ -2803,7 +2809,8 @@ public final class AudioService extends Service
             ? chapter.title : "Folio Reader";
         MediaMetadata.Builder builder = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Folio")
+            // Android's media card shows the artist field beneath the title.
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, chapter == null ? "Folio" : chapter.mediaLabel)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, "Folio Reader");
         session.setMetadata(builder.build());
     }
@@ -2861,6 +2868,7 @@ public final class AudioService extends Service
         JSONObject object = new JSONObject(raw);
         String error = text(object, "error", "");
         String title = text(object, "title", "");
+        String chapterTitle = text(object, "chapter_title", "");
         String lang = text(object, "lang", "en");
         String revision = text(object, "revision", "");
         int spine = object.optInt("spine", requestedSpine);
@@ -2925,7 +2933,7 @@ public final class AudioService extends Service
         JSONObject earlier = object.optJSONObject("previous_sentence");
         Anchor previous = earlier == null ? null
             : new Anchor(spine, earlier.getInt("block"), earlier.getInt("offset"));
-        return new Chapter(title, lang, revision, error, spine, chapterCount, bookWeight, complete,
+        return new Chapter(title, chapterTitle, lang, revision, error, spine, chapterCount, bookWeight, complete,
             afterMs, lines, previous, words, parts);
     }
 

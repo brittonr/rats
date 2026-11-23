@@ -64,7 +64,10 @@ highlight the first cue of *Harbor lights* without resuming. Confirm the saved
 locator is in the second chapter and **Next chapter** is now disabled. Resume,
 then use **Previous chapter**; narration and the highlight should return to
 *First lantern* without pausing. **Previous chapter** is disabled there.
-Android's media controls offer the same skips.
+Android's media card shows the narrated chapter under the book title. Use
+its next/previous controls while paused: the subtitle and saved locator
+should change together without resuming. An unnamed spine item shows
+**Chapter N of M** instead of borrowing a nearby heading.
 
 With **Sync text and audio** off, pause narration in *First lantern* and
 turn to *Harbor lights* in the reader. **Listen** should still show

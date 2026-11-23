@@ -11,6 +11,7 @@ use folio_engine::doc::{Chapter, Locator, TextPosition};
 use folio_engine::library::Library;
 use serde::{Deserialize, Serialize};
 
+use super::chapter_title;
 use crate::pack_client::{self, Need};
 
 #[derive(Deserialize)]
@@ -52,6 +53,8 @@ struct MediaPart<'a> {
 #[derive(Serialize)]
 struct Prepared<'a> {
     title: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chapter_title: Option<&'a str>,
     lang: &'a str,
     spine: usize,
     chapter_count: usize,
@@ -151,6 +154,7 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
     let progress = |block, start| progress_at(&prefix, weights.spine[request.spine], book_weight, block, start);
     let mut output = Prepared {
         title: &book.title,
+        chapter_title: chapter_title(&book, request.spine),
         lang: book.language.as_deref().unwrap_or("en"),
         spine: request.spine,
         chapter_count: book.spine.len(),
