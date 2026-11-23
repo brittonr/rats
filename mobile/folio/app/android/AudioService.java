@@ -1726,31 +1726,17 @@ public final class AudioService extends Service
         }
         long chapterMs;
         try {
-            chapterMs = loaded.parts.get(playerPartIndex).t0 + player.getCurrentPosition();
+            chapterMs = currentPartTimeMs(loaded);
         } catch (IllegalStateException error) {
             return;
         }
-        // Sentence timing drives the checkpoint even when only some sentences
-        // have words. Refine the highlight only with a word from that sentence.
-        int lineIndex = AudioCues.lineAtTime(loaded.lines, chapterMs);
-        if (lineIndex >= 0) {
-            AudioCues.Line line = loaded.lines.get(lineIndex);
-            int wordIndex = AudioCues.wordAt(loaded.words, line, chapterMs);
-            boolean sentenceChanged = line != activeLine;
-            if (sentenceChanged || wordIndex != activeWordIndex) {
-                setLineCue(line, line.start);
-                if (wordIndex >= 0) {
-                    AudioCues.Word word = loaded.words.get(wordIndex);
-                    activeWordIndex = wordIndex;
-                    activeWordStart = word.start;
-                    activeWordEnd = word.end;
-                }
-                audible = true;
-                emitProgress(false);
-                checkpoint(false);
-                if (sentenceChanged && pendingSwitch != null) {
-                    attemptCommitSwitch(pendingSwitch, liveAnchor());
-                }
+        AudioCues.Line previousLine = activeLine;
+        if (updatePackCue(loaded, chapterMs)) {
+            audible = true;
+            emitProgress(false);
+            checkpoint(false);
+            if (activeLine != previousLine && pendingSwitch != null) {
+                attemptCommitSwitch(pendingSwitch, liveAnchor());
             }
         }
         renewWakeLock();
@@ -1763,6 +1749,28 @@ public final class AudioService extends Service
             }
             startTicker();
         }
+    }
+
+    private boolean updatePackCue(Chapter loaded, long chapterMs) {
+        // Sentence timing drives the checkpoint even when only some sentences
+        // have words. Refine the highlight only with a word from that sentence.
+        int lineIndex = AudioCues.lineAtTime(loaded.lines, chapterMs);
+        if (lineIndex < 0) {
+            return false;
+        }
+        AudioCues.Line line = loaded.lines.get(lineIndex);
+        int wordIndex = AudioCues.wordAt(loaded.words, line, chapterMs);
+        if (line == activeLine && wordIndex == activeWordIndex) {
+            return false;
+        }
+        setLineCue(line, line.start);
+        if (wordIndex >= 0) {
+            AudioCues.Word word = loaded.words.get(wordIndex);
+            activeWordIndex = wordIndex;
+            activeWordStart = word.start;
+            activeWordEnd = word.end;
+        }
+        return true;
     }
 
     private void finishSegment(Chapter loaded) {
@@ -1927,13 +1935,16 @@ public final class AudioService extends Service
             currentUtterance = null;
             utteranceSerial++;
             ttsSpeaking = false;
-        } else if (player != null) {
+        } else if (player != null && partStarted) {
             try {
-                if (partStarted) {
-                    player.pause();
+                player.pause();
+                if (wasPlaying && chapter != null) {
+                    // The player can cross a cue after the last tick. Save the
+                    // frozen cue before publishing Pause or switching voices.
+                    updatePackCue(chapter, currentPartTimeMs(chapter));
                 }
             } catch (IllegalStateException error) {
-                Log.w(TAG, "media pause failed", error);
+                Log.w(TAG, "cannot pause at the current media time", error);
             }
         }
         playRequested = false;
@@ -3100,10 +3111,14 @@ public final class AudioService extends Service
             return retained;
         }
         try {
-            return chapter.parts.get(playerPartIndex).t0 + player.getCurrentPosition();
+            return currentPartTimeMs(chapter);
         } catch (IllegalStateException error) {
             return retained;
         }
+    }
+
+    private long currentPartTimeMs(Chapter loaded) {
+        return loaded.parts.get(playerPartIndex).t0 + player.getCurrentPosition();
     }
 
     private void loadCover(int serial, String name) {

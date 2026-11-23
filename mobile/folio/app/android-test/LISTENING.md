@@ -68,6 +68,16 @@ in the third sentence; both the highlight and the saved byte should follow
 that word again. Check the pause times against the manifest and keep the
 device offline throughout.
 
+To check checkpoint freshness, add word timings throughout the first few
+sentences of *Harbor lights* and play the cached multipart pack at 2×. Send
+Play and Pause to `cmd media_session monitor FolioListen` with varying short
+delays. For pauses that land in a later word of the same part, compare the
+`PAUSED` position in `dumpsys media_session` to the manifest's chapter-relative
+word times. The highlight and `locator.position.offset` in `files/library.json`
+must use the word at the paused time, not the last word seen while playing.
+Include a part with nonzero `t0`; Resume should continue from the paused
+clock without seeking back to the checkpoint byte.
+
 In **Listen**, pause in *First lantern* and use **Next chapter**. Folio should
 highlight the first cue of *Harbor lights* without resuming. Confirm the saved
 locator is in the second chapter and **Next chapter** is now disabled. Resume,
