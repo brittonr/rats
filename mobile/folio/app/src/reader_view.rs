@@ -1,11 +1,14 @@
 //! Reading chrome, chapter navigation, and the responsive panel frame.
 
+use std::borrow::Cow;
+
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{column, container, mouse_area, opaque, row, rule, space, stack, text};
 use iced::{Color, Element, Length};
 
 use crate::appearance::{self as ui, Control, Palette, SANS, TOUCH, caption, chip, control, heading};
 use crate::listening::Mode;
+use crate::reader_pages::PageLeaf;
 use crate::{FolioReader, Message, OpenBook, PageSource, Spread, contrast_color, reader_progress};
 
 const HEADER: f32 = 56.0;
@@ -84,12 +87,11 @@ impl FolioReader {
     pub(super) fn reading_page<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
         let page_area = self.spread_view(open, &open.spread, colors);
         let status_label = if self.library.settings.status_line { self.system_status.as_str() } else { "" };
-        let status = container(caption(status_label, colors).size(12))
-            .align_right(Length::Fill).height(STATUS_HEIGHT).align_y(Vertical::Center).padding([0, 12]);
+        let heads = self.running_heads(open, status_label, colors);
         if let Some(fold) = self.tabletop() {
             let deck = self.tabletop_deck(open, open.spread.page_label(""), colors);
             return column![
-                container(column![status, page_area]).width(Length::Fill).height(fold.top).clip(true),
+                container(column![heads, page_area]).width(Length::Fill).height(fold.top).clip(true),
                 space().height(fold.bottom - fold.top),
                 deck,
             ].width(Length::Fill).height(Length::Fill).into();
@@ -107,7 +109,7 @@ impl FolioReader {
         };
         let rail = container(container(rail).max_width(720).padding([0, 12]))
             .center_x(Length::Fill).height(TOUCH);
-        let base = column![status, page_area, rail].width(Length::Fill).height(Length::Fill);
+        let base = column![heads, page_area, rail].width(Length::Fill).height(Length::Fill);
         #[cfg(not(target_os = "android"))]
         let base: Element<'a, Message> = if !interactive || self.listening.pick {
             base.into()
@@ -125,6 +127,49 @@ impl FolioReader {
             ]);
         }
         book.into()
+    }
+
+    fn head_titles<'a>(&'a self, open: &'a OpenBook) -> (Cow<'a, str>, Option<Cow<'a, str>>) {
+        let section = |leaf: &PageLeaf| {
+            let start = leaf.locator();
+            let index = open.book.toc_entry_at(start.spine, start.position.block, &leaf.layout.document.anchors);
+            self.section_label(open, start.spine, index)
+        };
+        if let Some(right) = &open.spread.second {
+            (self.book_title(open).into(), Some(section(right)))
+        } else {
+            (section(&open.spread.first), None)
+        }
+    }
+
+    fn running_heads<'a>(&'a self, open: &'a OpenBook, status: &'a str, colors: Palette) -> Element<'a, Message> {
+        let frame = self.page_frame(self.page_step());
+        let margin = self.library.settings.margin.round().min(frame.leaf / 4.0);
+        let (left, right) = self.head_titles(open);
+        let (clock, charge) = status.split_once(" · ").unwrap_or((status, ""));
+        let head = |label: Cow<'a, str>, start: &'a str, end: &'a str| {
+            let title = container(caption(label, colors).wrapping(iced::widget::text::Wrapping::None))
+                .center_x(Length::Fill).height(STATUS_HEIGHT).align_y(Vertical::Center).clip(true);
+            let text_width = frame.leaf - margin * 2.0;
+            let mut line = row![].height(STATUS_HEIGHT).align_y(Vertical::Center);
+            if !start.is_empty() || !end.is_empty() {
+                // Reserve equal space at both ends so the heading stays centered.
+                let slot = (text_width / 4.0).min(44.0);
+                line = line.push(container(caption(start, colors).size(12)).align_left(slot).clip(true));
+                line = line.push(title);
+                line = line.push(container(caption(end, colors).size(12)).align_right(slot).clip(true));
+            } else {
+                line = line.push(title);
+            }
+            container(line).padding([0.0, margin]).width(frame.leaf)
+        };
+        let heads = if let Some(right) = right {
+            row![head(left, clock, ""), space().width(frame.gap), head(right, "", charge)]
+        } else {
+            row![head(left, clock, charge)]
+        };
+        container(heads).width(Length::Fill).height(STATUS_HEIGHT)
+            .padding(iced::Padding { left: frame.left, ..iced::Padding::ZERO }).into()
     }
 
     fn tabletop_deck<'a>(&'a self, open: &'a OpenBook, label: String, colors: Palette) -> Element<'a, Message> {
@@ -199,11 +244,14 @@ impl FolioReader {
             .style(move |_| colors.background()).into()
     }
 
+    fn book_title<'a>(&'a self, open: &'a OpenBook) -> &'a str {
+        self.library.entry(&open.file).map_or(open.book.title.as_str(), |entry| entry.display_title())
+    }
+
     fn reader_header<'a>(&'a self, open: &'a OpenBook, colors: Palette, status: &'a str) -> Element<'a, Message> {
-        let title = self.library.entry(&open.file).map_or(open.book.title.as_str(), |entry| entry.display_title());
         let header = row![
             control(colors, Control::Quiet, "‹ Library").on_press(Message::CloseBook),
-            container(heading(title, 16.0, colors).wrapping(iced::widget::text::Wrapping::None))
+            container(heading(self.book_title(open), 16.0, colors).wrapping(iced::widget::text::Wrapping::None))
                 .center_y(HEADER - 1.0).width(Length::Fill).clip(true),
         ].spacing(6).align_y(Vertical::Center);
         let header = if self.listening.mode == Mode::Browse {
@@ -268,7 +316,7 @@ impl FolioReader {
         open.book.toc_entry_at(anchor.spine, anchor.position.block, &layout.document.anchors)
     }
 
-    fn section_label<'a>(&self, open: &'a OpenBook, spine: usize, index: Option<usize>) -> std::borrow::Cow<'a, str> {
+    fn section_label<'a>(&self, open: &'a OpenBook, spine: usize, index: Option<usize>) -> Cow<'a, str> {
         index.and_then(|i| open.book.toc.get(i)).map_or_else(
             || format!("Chapter {}", spine + 1).into(),
             |item| item.label.as_str().into(),
@@ -450,7 +498,7 @@ impl FolioReader {
     }
 }
 
-fn chapter_row<'a>(label: impl Into<std::borrow::Cow<'a, str>>, depth: usize, current: bool, jump: Message, colors: Palette)
+fn chapter_row<'a>(label: impl Into<Cow<'a, str>>, depth: usize, current: bool, jump: Message, colors: Palette)
     -> Element<'a, Message> {
     let mark = if current { "●" } else { "" };
     let kind = if current { Control::Selected } else { Control::Quiet };
@@ -468,6 +516,30 @@ fn chapter_row<'a>(label: impl Into<std::borrow::Cow<'a, str>>, depth: usize, cu
 mod tests {
     use super::*;
     use crate::PageMode;
+
+    #[test]
+    fn running_heads_follow_the_visible_leaf_across_a_chapter_boundary() {
+        let root = crate::tests::root("running-heads");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(900.0, 1900.0, None);
+        reader.open("sample.epub");
+        let open = reader.open.as_ref().unwrap();
+        let (left, right) = reader.head_titles(open);
+        assert_eq!(left, "The Rats Reader Sample");
+        assert_eq!(right.as_deref(), Some("The Next Turning"));
+
+        let facing = open.spread.second.as_ref().unwrap().locator();
+        let _ = reader.update(Message::JumpBookmark(facing));
+        let saved = std::fs::read(root.join("library.json")).unwrap();
+        let _ = reader.update(Message::ToggleReaderControls);
+        reader.set_viewport(425.0, 900.0, None);
+        let (head, empty) = reader.head_titles(reader.open.as_ref().unwrap());
+        assert_eq!(head, "The Next Turning");
+        assert_eq!(empty, None);
+        assert_eq!(reader.display_anchor(), Some(facing));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn off_center_fold_separates_both_leaves_without_changing_the_saved_passage() {

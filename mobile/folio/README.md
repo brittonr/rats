@@ -71,6 +71,11 @@ In a two-page spread, the next chapter starts on the right if the current
 chapter ends on the left. The next turn starts after both visible pages.
 The saved position is still an EPUB passage, not a spread number.
 
+Running heads show the book title on the left and the right page’s section
+on the right. A single page shows its own section. **Clock & battery** puts
+the time and charge at the outer edges. Hiding the controls, folding, and
+changing this setting leave the saved passage alone.
+
 Section headings stay with their opening text when there is room on a fresh
 page. Folio avoids starting a long paragraph with just one line at the foot
 of a page; a complete one-line paragraph can still go there.
