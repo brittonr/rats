@@ -154,6 +154,14 @@ original voice should still play at 0.65×. Pause, adjust the selected
 alternate to 1.60× before releasing the part, then let the switch finish.
 The new voice should stay paused and start at 1.60× on the next Play.
 
+Repeat with the opposite delivery order. In the first cue of *Harbor lights*,
+resume the original voice, release the held part, and verify its cached digest
+while the original is still playing. Press **Pause** before that cue ends.
+The already prepared voice should take over immediately while paused, clearing
+**Preparing** at the same text cue. Its chapter clock can snap back to the
+cue's start. Remove the fixture link and verify that the new narrator does not
+play until explicit **Resume**, then plays at its own speed.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.

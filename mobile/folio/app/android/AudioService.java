@@ -1928,6 +1928,7 @@ public final class AudioService extends Service
         if (phase == Phase.STOPPED || phase == Phase.ERROR || phase == Phase.PAUSED) {
             return;
         }
+        boolean wasPlaying = phase == Phase.PLAYING;
         if (isSystem()) {
             if (tts != null && ttsSpeaking) {
                 try {
@@ -1958,6 +1959,12 @@ public final class AudioService extends Service
         releaseWakeLock();
         if (!fromFocus) {
             abandonFocus();
+        }
+        // No next cue will arrive while paused. Commit the prepared voice at
+        // this cue, except when chapter-end sleep is holding a resume target.
+        if (wasPlaying && nextChapterAfterSleep < 0 && pendingSwitch != null
+                && attemptCommitSwitch(pendingSwitch, liveAnchor())) {
+            return; // The new voice already published its paused state.
         }
         updateSessionState();
         updateNotification();
