@@ -569,6 +569,10 @@ public final class AudioService extends Service
             previousSentence();
         } else if ("pause".equals(name)) {
             pauseInternal(false, true);
+        } else if ("read_here".equals(name)) {
+            if (file.equals(command.optString("file"))) {
+                readHere();
+            }
         } else if ("resume".equals(name)) {
             resumeInternal(true);
         } else if ("stop".equals(name)) {
@@ -1883,6 +1887,20 @@ public final class AudioService extends Service
         phase = Phase.STOPPED;
         emitState("stopped", null);
         cleanupAndStop();
+    }
+
+    private void readHere() {
+        if (seekOrigin != null) {
+            // The seek released the old player. Report its confirmed cue and
+            // retire the unconfirmed load instead of pausing at its destination.
+            stopInternal();
+        } else if (phase == Phase.PAUSED) {
+            resumeAfterFocus = false;
+            // The reader may still show loading even though playback is paused.
+            emitState("paused", null);
+        } else {
+            pauseInternal(false, true);
+        }
     }
 
     private void pauseInternal(boolean fromFocus, boolean user) {

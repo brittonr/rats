@@ -130,6 +130,13 @@ and use **Listen → Retry seek**; only successful delivery should save the
 first cue in *Harbor lights*, still paused. A newer seek replaces the failed
 request, even when neither chapter has a complete timeline.
 
+Repeat the linked Contents jump with the requested Opus part held on the
+server. Tap **Listen → Read here** before delivery. Unlike **Pause**, this
+abandons an unfinished seek: the fetch closes, the reader returns to the
+last confirmed passage, and the saved locator and timestamp stay unchanged.
+Remove the fixture connection and tap **Listen here**; the cached original
+cue should play. **Read here** during settled playback still pauses it.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.

@@ -372,7 +372,7 @@ public final class MainActivity extends NativeActivity {
             }
             return;
         }
-        if (!AudioService.dispatchIfRunning(json) && "seek".equals(command)) {
+        if (!AudioService.dispatchIfRunning(json) && ("seek".equals(command) || "read_here".equals(command))) {
             AudioService.reportError("Narration is no longer active");
         }
     }

@@ -563,20 +563,20 @@ impl FolioReader {
     }
 
     pub(super) fn read_after_listening(&mut self) {
-        if !self.same_audio_book() {
+        if !self.playing_this_book() {
             return;
         }
         self.listening.panel = false;
         self.listening.time_preview = None;
         self.reader_controls = false;
         self.listening.mode = Mode::Handoff;
-        if self.listening.current.state == Playback::Paused
-            && !self.listening.current.seeking
-            && (self.listening.pending_position.is_none() || self.retry_seek_token().is_some())
-        {
+        let event = &self.listening.current;
+        let already_settled = event.state == Playback::Paused && !event.seeking
+            && event.retry_seek_token.is_none() && self.listening.pending_position.is_none();
+        // A transport command can be in flight even if the last event was paused.
+        self.listening.command(Command::ReadHere { file: event.file.clone() });
+        if already_settled {
             self.finish_audio_handoff();
-        } else {
-            self.listening.command(Command::Pause);
         }
     }
 
@@ -991,6 +991,38 @@ mod tests {
         reader.audio_event(confirmed.clone());
         assert_eq!(reader.display_anchor(), confirmed.locator());
         assert!(reader.listening.pending_position.is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn read_here_returns_to_the_confirmed_cue_after_an_abandoned_seek() {
+        let root = crate::tests::root("read-handoff-seek");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(425.0, 720.0, None);
+        reader.open("sample.epub");
+        let chapter = reader.open.as_ref().unwrap().book.chapter(0, true).unwrap();
+        let sentence = folio_engine::audio::sentences(&chapter).into_iter().find(|line| line.start > 0).unwrap();
+        let confirmed = Locator { spine: 0, position: TextPosition { block: sentence.block, offset: sentence.start } };
+        reader.edit_library(|library| library.record_position("sample.epub", confirmed, 0.25));
+        let previous = Event {
+            state: Playback::Paused, file: "sample.epub".into(), voice: "lantern".into(),
+            spine: Some(0), block: Some(sentence.block), start: Some(sentence.start), ..Default::default()
+        };
+        reader.audio_event(previous.clone());
+        let saved = std::fs::read(root.join("library.json")).unwrap();
+        let _ = reader.update(Message::Jump(1));
+        let (position_request, target) = reader.listening.pending_position.unwrap();
+        let in_flight = Event { position_request, seeking: true, ..previous };
+        reader.audio_event(in_flight.clone());
+        let _ = reader.update(Message::ReadHere);
+        reader.audio_event(in_flight.clone());
+        assert_eq!(reader.listening.mode, Mode::Handoff, "a pending pause event is not the handoff");
+        assert!(reader.open.as_ref().unwrap().spread.contains(target));
+
+        reader.audio_event(Event { state: Playback::Stopped, seeking: false, ..in_flight });
+        assert_eq!(reader.listening.mode, Mode::Reading);
+        assert_eq!(reader.display_anchor(), Some(confirmed));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
         std::fs::remove_dir_all(root).unwrap();
     }
 

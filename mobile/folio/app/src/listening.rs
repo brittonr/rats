@@ -131,6 +131,7 @@ pub enum Command {
     NextSentence,
     PreviousSentence,
     Pause,
+    ReadHere { file: String },
     Resume,
     Stop,
     Sleep { timer: SleepTimer },
