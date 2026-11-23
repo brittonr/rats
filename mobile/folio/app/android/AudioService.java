@@ -82,7 +82,9 @@ public final class AudioService extends Service
     private static final int MAX_EMPTY_RETRIES = 20;
     private static final int ARTWORK_EDGE = 384;
     private static final long MAX_COVER_BYTES = 16L * 1024 * 1024;
+    // Negative seek times resolve by locator; only SEEK_BY_TEXT refines to a word.
     private static final long SEEK_BY_TEXT = -1L;
+    private static final long SEEK_BY_SENTENCE = -2L;
     private static final long NO_FAILED_SEEK = Long.MIN_VALUE;
 
     private enum Phase {
@@ -248,6 +250,7 @@ public final class AudioService extends Service
     private int requestSpine;
     private int requestBlock;
     private int requestOffset;
+    private boolean requestSentenceStart;
     private long positionRequest;
     private boolean saveSeek;
     // Keep the last confirmed passage separate from the requested destination.
@@ -700,6 +703,7 @@ public final class AudioService extends Service
         requestSpine = spine;
         requestBlock = block;
         requestOffset = offset;
+        requestSentenceStart = false;
         positionRequest = nextRequest;
         saveSeek = false;
         checkpointRevision = "";
@@ -752,7 +756,7 @@ public final class AudioService extends Service
     private void skipChapter(int direction) {
         int spine = adjacentChapter(direction);
         if (spine >= 0) {
-            seekTo(spine, 0, 0, positionRequest);
+            seekToSentence(spine, 0, 0);
         }
     }
 
@@ -763,7 +767,7 @@ public final class AudioService extends Service
     private void restartSentence() {
         if (canRestartSentence()) {
             // Use the whole sentence, not the highlighted word or resumed TTS chunk.
-            seekTo(chapter.spine, activeLine.block, activeLine.start, positionRequest);
+            seekToSentence(chapter.spine, activeLine.block, activeLine.start);
         }
     }
 
@@ -777,11 +781,11 @@ public final class AudioService extends Service
             return;
         }
         if (chapter.complete && activeLine == chapter.lastLine()) {
-            seekTo(chapter.spine + 1, 0, 0, positionRequest);
+            seekToSentence(chapter.spine + 1, 0, 0);
         } else {
             // The end is exclusive. The seek can reuse a loaded sentence or
             // prepare the next Opus part if this is the last cue in the part.
-            seekTo(chapter.spine, activeLine.block, activeLine.end, positionRequest);
+            seekToSentence(chapter.spine, activeLine.block, activeLine.end);
         }
     }
 
@@ -797,11 +801,15 @@ public final class AudioService extends Service
         int index = chapter.lines.indexOf(activeLine);
         if (index > 0) {
             AudioCues.Line previous = chapter.lines.get(index - 1);
-            seekTo(chapter.spine, previous.block, previous.start, positionRequest);
+            seekToSentence(chapter.spine, previous.block, previous.start);
         } else if (index == 0 && chapter.previousSentence != null) {
             Anchor previous = chapter.previousSentence;
-            seekTo(previous.spine, previous.block, previous.offset, positionRequest);
+            seekToSentence(previous.spine, previous.block, previous.offset);
         }
+    }
+
+    private void seekToSentence(int spine, int block, int offset) {
+        seekTo(spine, block, offset, positionRequest, SEEK_BY_SENTENCE);
     }
 
     private void seekTo(int spine, int block, int offset, long request) {
@@ -810,7 +818,7 @@ public final class AudioService extends Service
 
     private void seekTo(int spine, int block, int offset, long request, long seekMs) {
         boolean paused = phase == Phase.PAUSED;
-        Chapter ready = seekMs == SEEK_BY_TEXT ? reusableChapter(spine, block, offset) : null;
+        Chapter ready = seekMs < 0 ? reusableChapter(spine, block, offset) : null;
         Anchor origin = ready == null ? confirmedAnchor() : null;
         // Retire all callbacks for the old position before reporting the new
         // one. Keep the voice, speed, focus and sleep timer of this session.
@@ -834,6 +842,7 @@ public final class AudioService extends Service
         requestSpine = spine;
         requestBlock = block;
         requestOffset = offset;
+        requestSentenceStart = seekMs != SEEK_BY_TEXT;
         positionRequest = request;
         saveSeek = true;
         haveEvent = false;
@@ -1016,6 +1025,7 @@ public final class AudioService extends Service
         requestSpine = at.spine;
         requestBlock = at.block;
         requestOffset = at.offset;
+        requestSentenceStart = false;
         checkpointRevision = chapter.revision;
         activeLine = null;
         activeWordIndex = -1;
@@ -1548,7 +1558,7 @@ public final class AudioService extends Service
             return;
         }
         activeLine = chapter.lines.get(line);
-        int index = AudioCues.findWord(chapter.words, block, offset);
+        int index = requestSentenceStart ? -1 : AudioCues.findWord(chapter.words, block, offset);
         AudioCues.Word word = index < 0 ? null : chapter.words.get(index);
         // A word can only refine its own sentence's cue.
         if (word != null && !AudioCues.containsWord(activeLine, word)) {
@@ -1880,6 +1890,7 @@ public final class AudioService extends Service
         requestSpine = spine;
         requestBlock = block;
         requestOffset = offset;
+        requestSentenceStart = false;
         if (phase != Phase.PAUSED) {
             phase = Phase.LOADING;
             acquireWakeLock();
@@ -2214,7 +2225,7 @@ public final class AudioService extends Service
                 setSystemCue(chapter.lines.get(ttsLineIndex), ttsChunks.get(0));
             }
         } else {
-            // Use the same word cue as Resume, even when no seek is being saved.
+            // Resolve the same sentence or word cue that Resume will use.
             setPackTarget(block, offset, !saveSeek);
         }
         if (saveSeek && activeLine != null) {
@@ -3050,7 +3061,7 @@ public final class AudioService extends Service
                     int lineIndex = AudioCues.seekLine(chapter.lines, target);
                     if (lineIndex >= 0) {
                         AudioCues.Line line = chapter.lines.get(lineIndex);
-                        seekTo(chapter.spine, line.block, line.start, positionRequest);
+                        seekToSentence(chapter.spine, line.block, line.start);
                         return;
                     }
                 }
@@ -3253,7 +3264,7 @@ public final class AudioService extends Service
         request.put("offset", offset);
         request.put("voice", voice);
         request.put("server", server);
-        if (seekMs != SEEK_BY_TEXT) {
+        if (seekMs >= 0) {
             request.put("seek_ms", seekMs);
         }
         return request.toString();

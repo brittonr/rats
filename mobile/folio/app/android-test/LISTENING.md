@@ -239,9 +239,15 @@ now shows **Chapter 2 of 2 · Harbor lights**, with playback still paused.
 To check **Restart sentence**, pause partway through a timed sentence and
 tap it in **Listen**. The media position should return to that cue's start,
 not the chapter start, and stay paused. While playing, the same action
-should restart the current sentence without pausing. Repeat with the first
-word cue later in the sentence than its start: the clock and saved byte
-must still land at the sentence start. Repeat with **Android voice** starting
+should restart the current sentence without pausing. Repeat with a first
+word that shares the sentence's opening byte but starts 500 ms later in
+the recording. **Restart sentence** must land at the sentence timestamp,
+not the word timestamp, and **Resume** must start there. Check the same
+distinction for **Previous sentence**, chapter skips, and **Chapter time**
+scrubs within and across parts. **Listen here** from a saved mid-sentence
+word should still start at that word's timestamp.
+
+Repeat **Restart sentence** with **Android voice** starting
 inside a sentence: the saved byte should move to the beginning of that
 sentence, not just to the beginning of the spoken chunk.
 
