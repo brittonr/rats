@@ -49,6 +49,8 @@ These requests begin at the source addresses you added. A catalog can link to an
 
 Folio can read a book aloud. It includes no speech model and no narrator recordings.
 
+While listening, Folio gives Android the current book title, chapter and any locally stored cover for its media controls. Android can show them on the lock screen, depending on your settings.
+
 For the Android voice, Folio asks Android's text-to-speech engine for an installed English voice that does not require a network connection. It passes the sentence text to that engine on your device. If no such voice is installed, Folio does not read aloud until you install one in Android's text-to-speech settings. The engine may be supplied by Android, your device maker or another installed app, and it processes text according to its own terms and privacy policy. Folio does not send the text to its developer.
 
 You can import an audio pack from a folder you choose. Imported audio stays in private storage and is not uploaded.

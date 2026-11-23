@@ -106,6 +106,7 @@ impl FolioReader {
         let voice = self.selected_audio_voice().to_owned();
         let mut command = Play {
             file: open.file.clone(),
+            cover: self.library.entry(&open.file).and_then(|entry| entry.cover.clone()),
             spine: anchor.spine,
             block: anchor.position.block,
             offset: anchor.position.offset,

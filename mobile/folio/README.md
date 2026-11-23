@@ -169,10 +169,12 @@ If none is installed, download one in Android's text-to-speech settings. A
 sentence is the resume point even when an engine also provides per-word
 highlights. **Tap a sentence to listen** lets you start in the middle of a page.
 
-Audio keeps playing with the screen locked. Pause or resume from the Android
-media controls. By default, **Listen → Sync text and audio** keeps the text
-and narration together: the highlight follows speech, and a page turn or a
-jump seeks the active voice to the new passage. Paused narration stays paused.
+Audio keeps playing with the screen locked. The Android media card shows the
+book title, its local cover when available, and the narrated chapter. Use its
+controls to pause, resume, or skip chapters. By default, **Listen → Sync text
+and audio** keeps the text and narration together: the highlight follows
+speech, and a page turn or a jump seeks the active voice to the new passage.
+Paused narration stays paused.
 Turn the setting off to browse without moving audio; **Follow audio** returns
 to the spoken passage. **Read here** pauses and reveals the current passage.
 A sleep timer and speed are in **Listen**. Folio shares one reading position;

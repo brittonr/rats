@@ -69,6 +69,11 @@ its next/previous controls while paused: the subtitle and saved locator
 should change together without resuming. An unnamed spine item shows
 **Chapter N of M** instead of borrowing a nearby heading.
 
+With an EPUB that has a cover, check for its artwork on the Android media
+card. Skip a chapter and confirm the cover stays the same. Start a different
+book without a cover without stopping the service first; the card must show
+the new title without the old artwork.
+
 With **Sync text and audio** off, pause narration in *First lantern* and
 turn to *Harbor lights* in the reader. **Listen** should still show
 **Chapter 1 of 2 · First lantern**. Use **Next chapter** and check that it

@@ -127,6 +127,8 @@ pub enum Command {
 #[derive(Debug, Serialize)]
 pub struct Play {
     pub file: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
     pub spine: usize,
     pub block: usize,
     pub offset: usize,

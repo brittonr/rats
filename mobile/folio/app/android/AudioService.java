@@ -8,6 +8,8 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
@@ -72,6 +74,8 @@ public final class AudioService extends Service
     private static final long TICK_MS = 100L;
     private static final long RETRY_DELAY_MS = 3_000L;
     private static final int MAX_EMPTY_RETRIES = 20;
+    private static final int ARTWORK_EDGE = 384;
+    private static final long MAX_COVER_BYTES = 16L * 1024 * 1024;
 
     private enum Phase {
         STOPPED,
@@ -182,12 +186,16 @@ public final class AudioService extends Service
     private PowerManager.WakeLock wakeLock;
     private Object focusRequest;
     private MediaSession session;
+    private MediaMetadata publishedMetadata;
     private PendingIntent openNarration;
     private TextToSpeech tts;
     private MediaPlayer player;
 
     private String root = "";
     private String file = "";
+    private String coverName = "";
+    private Bitmap coverArt;
+    private volatile int coverSerial;
     private String voice = SYSTEM_VOICE;
     private String server = "";
     private float speed = 1.0f;
@@ -532,7 +540,7 @@ public final class AudioService extends Service
         int block = Math.max(0, command.optInt("block", requestBlock));
         int offset = Math.max(0, command.optInt("offset", requestOffset));
         setSpeed(command.optDouble("speed", speed), false);
-        beginPlayback(nextFile, nextVoice, nextServer, spine, block, offset,
+        beginPlayback(nextFile, text(command, "cover", ""), nextVoice, nextServer, spine, block, offset,
             command.optLong("position_request", 0));
     }
 
@@ -551,7 +559,7 @@ public final class AudioService extends Service
             int block = Math.max(0, command.optInt("block", requestBlock));
             int offset = Math.max(0, command.optInt("offset", requestOffset));
             setSpeed(command.optDouble("speed", speed), false);
-            beginPlayback(nextFile, nextVoice, nextServer, spine, block, offset, 0);
+            beginPlayback(nextFile, text(command, "cover", ""), nextVoice, nextServer, spine, block, offset, 0);
             return;
         }
         setSpeed(command.optDouble("speed", speed), true);
@@ -561,7 +569,7 @@ public final class AudioService extends Service
         startSwitch(nextVoice, nextServer, liveAnchor());
     }
 
-    private void beginPlayback(String nextFile, String nextVoice, String nextServer,
+    private void beginPlayback(String nextFile, String nextCover, String nextVoice, String nextServer,
                                int spine, int block, int offset, long nextRequest) {
         if (!foregrounded) {
             enterForeground("Preparing");
@@ -586,6 +594,9 @@ public final class AudioService extends Service
             clearSleepTimer();
         }
         file = nextFile;
+        coverName = nextCover;
+        coverArt = null;
+        int artworkSerial = ++coverSerial;
         voice = nextVoice;
         server = nextServer;
         requestSpine = spine;
@@ -617,6 +628,7 @@ public final class AudioService extends Service
         updateNotification();
         int serial = ++loadSerial;
         loadChapter(serial, spine, block, offset);
+        loadCover(artworkSerial, nextCover);
     }
 
     private void commandSeek(JSONObject command) {
@@ -1767,7 +1779,7 @@ public final class AudioService extends Service
         }
         if (phase == Phase.STOPPED && chapter == null) {
             if (!file.isEmpty()) {
-                beginPlayback(file, voice, server, requestSpine, requestBlock, requestOffset, 0);
+                beginPlayback(file, coverName, voice, server, requestSpine, requestBlock, requestOffset, 0);
             }
             return;
         }
@@ -2801,18 +2813,75 @@ public final class AudioService extends Service
         }
     }
 
+    private void loadCover(int serial, String name) {
+        // Read only an extracted cover in our private cache, never a URI or EPUB resource path.
+        if (!name.endsWith(".cover") || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0
+                || name.indexOf('\0') >= 0) {
+            return;
+        }
+        submit(() -> {
+            if (serial != coverSerial) {
+                return;
+            }
+            Bitmap decoded = decodeCover(new File(new File(root, "covers"), name));
+            if (decoded == null) {
+                return;
+            }
+            main.post(() -> {
+                if (serial != coverSerial || phase == Phase.STOPPED || phase == Phase.ERROR) {
+                    return;
+                }
+                coverArt = decoded;
+                if (chapter != null) {
+                    updateMetadata();
+                }
+            });
+        });
+    }
+
+    private static Bitmap decodeCover(File cover) {
+        if (!cover.isFile() || cover.length() > MAX_COVER_BYTES) {
+            return null;
+        }
+        String path = cover.getPath();
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, options);
+        if (options.outWidth <= 0 || options.outHeight <= 0) {
+            return null;
+        }
+        int edge = Math.max(options.outWidth, options.outHeight);
+        options.inSampleSize = 1;
+        while ((edge - 1) / options.inSampleSize >= ARTWORK_EDGE) {
+            options.inSampleSize *= 2;
+        }
+        options.inJustDecodeBounds = false;
+        return BitmapFactory.decodeFile(path, options);
+    }
+
     private void updateMetadata() {
         if (session == null) {
             return;
         }
         String title = chapter != null && chapter.title != null && !chapter.title.isEmpty()
             ? chapter.title : "Folio Reader";
+        // Android's media card shows the artist field beneath the title.
+        String subtitle = chapter == null ? "Folio" : chapter.mediaLabel;
+        if (publishedMetadata != null
+                && title.equals(publishedMetadata.getString(MediaMetadata.METADATA_KEY_TITLE))
+                && subtitle.equals(publishedMetadata.getString(MediaMetadata.METADATA_KEY_ARTIST))
+                && coverArt == publishedMetadata.getBitmap(MediaMetadata.METADATA_KEY_ART)) {
+            return;
+        }
         MediaMetadata.Builder builder = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            // Android's media card shows the artist field beneath the title.
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, chapter == null ? "Folio" : chapter.mediaLabel)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, "Folio Reader");
-        session.setMetadata(builder.build());
+        if (coverArt != null) {
+            builder.putBitmap(MediaMetadata.METADATA_KEY_ART, coverArt);
+        }
+        publishedMetadata = builder.build();
+        session.setMetadata(publishedMetadata);
     }
 
     private String resolvePartPath(String path) {
