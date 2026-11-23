@@ -30,6 +30,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -2843,6 +2844,25 @@ public final class AudioService extends Service
     }
 
     private final class SessionCallback extends MediaSession.Callback {
+        @Override
+        public boolean onMediaButtonEvent(Intent intent) {
+            if (phase == Phase.LOADING && Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) {
+                Object extra = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                if (extra instanceof KeyEvent) {
+                    KeyEvent key = (KeyEvent) extra;
+                    int code = key.getKeyCode();
+                    if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_HEADSETHOOK) {
+                        // Android toggles BUFFERING to Play, but playback is already requested.
+                        if (key.getAction() == KeyEvent.ACTION_DOWN && key.getRepeatCount() == 0) {
+                            onPause();
+                        }
+                        return true;
+                    }
+                }
+            }
+            return super.onMediaButtonEvent(intent);
+        }
+
         @Override
         public void onPlay() {
             resumeInternal(true);

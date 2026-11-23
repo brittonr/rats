@@ -308,6 +308,16 @@ the second part's start, and the saved position must not advance until you
 resume. Disconnect the fixture server, then resume from the shelf and verify
 playback advances using the cached bytes.
 
+Repeat the held-part test with Android media toggle events. On the guarded
+emulator, confirm `FolioListen` is the media button session and use
+`cmd media_session dispatch play-pause` (then repeat with `headsethook`),
+not the monitor's separate `play` and `pause` commands. Check that a key
+press pauses audible playback and the next resumes. While the next part is
+held, three presses should give **Paused → Buffering → Paused** at the same
+part boundary. On delivery, the session must stay paused and the saved cue
+and timestamp must remain unchanged. Disconnect the fixture, then confirm
+one more press plays the delivered part offline.
+
 To check an explicit Pause during an interruption, play the local Opus pack
 and have a foreground test activity request `AUDIOFOCUS_GAIN_TRANSIENT`
 through `AudioManager`. Require `LOSS_TRANSIENT` for Folio in `dumpsys audio`
