@@ -83,6 +83,11 @@ Cancel once, then drag and release: only release should seek and save the
 cue, with no playback restart. Resume and check elapsed time advances in
 Listen. The track is separate from the reader's book progress bar.
 
+Hold a drag while *First lantern* plays past an Opus part boundary. **Jump to**
+should stay visible, and releasing should seek while playback continues. Now
+hold another drag and skip to *Harbor lights* from Android's media controls.
+The old drag must cancel; releasing it must not seek in the new chapter.
+
 With an EPUB that has a cover, check for its artwork on the Android media
 card. Skip a chapter and confirm the cover stays the same. Start a different
 book without a cover without stopping the service first; the card must show

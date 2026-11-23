@@ -277,7 +277,8 @@ public final class AudioService extends Service
     private static long nextTimelineToken;
     private static boolean timelineVisible;
     private long timelineToken;
-    private long lastTimelineSecond = -1;
+    private long timelineDurationMs;
+    private long timelinePositionMs;
 
     static void setTimelineVisible(boolean visible) {
         timelineVisible = visible;
@@ -909,7 +910,8 @@ public final class AudioService extends Service
         voice = candidate.voice;
         server = candidate.server;
         chapter = candidate.chapter;
-        timelineToken = ++nextTimelineToken;
+        clearTimeline();
+        prepareTimeline(chapter);
         requestSpine = at.spine;
         requestBlock = at.block;
         requestOffset = at.offset;
@@ -1034,7 +1036,7 @@ public final class AudioService extends Service
 
     private void useChapter(Chapter loaded, int serial, int block, int offset) {
         chapter = loaded;
-        timelineToken = ++nextTimelineToken;
+        prepareTimeline(loaded);
         requestSpine = loaded.spine;
         requestBlock = block;
         requestOffset = offset;
@@ -1513,6 +1515,10 @@ public final class AudioService extends Service
         }
         Chapter loaded = chapter;
         int finished = playerPartIndex;
+        if (timelineDurationMs > 0 && finished >= 0) {
+            AudioCues.Part part = loaded.parts.get(finished);
+            timelinePositionMs = Math.min(timelineDurationMs, part.t0 + part.durationMs);
+        }
         releasePlayer();
         if (finished >= 0 && finished + 1 < loaded.parts.size()) {
             playPart(finished + 1, 0);
@@ -1627,8 +1633,8 @@ public final class AudioService extends Service
         if (phase == Phase.PLAYING) {
             // Cues do not always change once a second. Only publish extra clock
             // updates when the reader is displaying the chapter timeline.
-            if (timelineVisible && chapter == loaded && canSeekChapterTime()
-                    && Math.min(chapterMs, loaded.durationMs) / 1000 != lastTimelineSecond) {
+            if (timelineVisible && chapter == loaded && timelineDurationMs > 0
+                    && Math.min(chapterMs, timelineDurationMs) / 1000 != timelinePositionMs / 1000) {
                 emitState("playing", null, chapterMs);
             }
             startTicker();
@@ -1730,6 +1736,10 @@ public final class AudioService extends Service
         ttsChunks = Collections.emptyList();
         ttsLineIndex = -1;
         ttsChunkIndex = -1;
+        // Loading another part does not change the chapter's seek domain.
+        if (spine != expected.spine) {
+            clearTimeline();
+        }
         chapter = null;
         requestSpine = spine;
         requestBlock = block;
@@ -1987,6 +1997,7 @@ public final class AudioService extends Service
 
     private void resetChapter() {
         chapter = null;
+        clearTimeline();
         nextChapterAfterSleep = -1;
         activeLine = null;
         activeWordIndex = -1;
@@ -2108,8 +2119,7 @@ public final class AudioService extends Service
     }
 
     private void emitState(String state, String error) {
-        long position = ("playing".equals(state) || "paused".equals(state)) && canSeekChapterTime()
-            ? chapterPositionMs() : -1;
+        long position = canSeekChapterTime() ? chapterPositionMs() : -1;
         emitState(state, error, position);
     }
 
@@ -2138,16 +2148,15 @@ public final class AudioService extends Service
                 event.put("word_start", activeWordStart);
                 event.put("word_end", activeWordEnd);
             }
-            if (chapterMs >= 0) {
-                long position = Math.min(chapterMs, chapter.durationMs);
+            if (hasChapterTimeline() && !"error".equals(state)) {
+                if (chapterMs >= 0) {
+                    timelinePositionMs = Math.min(chapterMs, timelineDurationMs);
+                }
                 JSONObject timeline = new JSONObject();
                 timeline.put("token", timelineToken);
-                timeline.put("position_ms", position);
-                timeline.put("duration_ms", chapter.durationMs);
+                timeline.put("position_ms", timelinePositionMs);
+                timeline.put("duration_ms", timelineDurationMs);
                 event.put("timeline", timeline);
-                lastTimelineSecond = position / 1000;
-            } else {
-                lastTimelineSecond = -1;
             }
             if (sleepTimer != SleepTimer.OFF && phase != Phase.STOPPED && phase != Phase.ERROR) {
                 event.put("sleep_timer", sleepTimer.wire);
@@ -2664,7 +2673,9 @@ public final class AudioService extends Service
 
         @Override
         public void onSeekTo(long positionMs) {
-            seekChapterTime(positionMs);
+            if (canSeekChapterTime()) {
+                seekChapterTime(positionMs);
+            }
         }
     }
 
@@ -2818,25 +2829,48 @@ public final class AudioService extends Service
         manager.createNotificationChannel(channel);
     }
 
+    private void clearTimeline() {
+        timelineToken = 0;
+        timelineDurationMs = 0;
+        timelinePositionMs = 0;
+    }
+
+    private void prepareTimeline(Chapter loaded) {
+        if (loaded.durationMs == 0) {
+            clearTimeline();
+        } else if (timelineDurationMs != loaded.durationMs || !loaded.revision.equals(checkpointRevision)) {
+            timelineToken = ++nextTimelineToken;
+            timelineDurationMs = loaded.durationMs;
+            timelinePositionMs = 0;
+        }
+    }
+
+    private boolean hasChapterTimeline() {
+        return timelineDurationMs > 0 && (phase == Phase.LOADING || phase == Phase.PLAYING || phase == Phase.PAUSED);
+    }
+
     private boolean canSeekChapterTime() {
+        // The media card keeps its existing actions while a part is buffering.
         return (phase == Phase.PLAYING || phase == Phase.PAUSED) && !isSystem()
             && chapter != null && chapter.durationMs > 0;
     }
 
     private void seekChapterTime(long positionMs) {
-        if (!canSeekChapterTime()) {
+        if (!hasChapterTimeline()) {
             return;
         }
-        long target = Math.max(0, Math.min(positionMs, chapter.durationMs));
-        int partIndex = AudioCues.partAt(chapter.parts, target);
-        if (partIndex >= 0) {
-            AudioCues.Part part = chapter.parts.get(partIndex);
-            if (part.t0 <= target && target < part.t0 + part.durationMs) {
-                int lineIndex = AudioCues.seekLine(chapter.lines, target);
-                if (lineIndex >= 0) {
-                    AudioCues.Line line = chapter.lines.get(lineIndex);
-                    seekTo(chapter.spine, line.block, line.start, positionRequest);
-                    return;
+        long target = Math.max(0, Math.min(positionMs, timelineDurationMs));
+        if (chapter != null) {
+            int partIndex = AudioCues.partAt(chapter.parts, target);
+            if (partIndex >= 0) {
+                AudioCues.Part part = chapter.parts.get(partIndex);
+                if (part.t0 <= target && target < part.t0 + part.durationMs) {
+                    int lineIndex = AudioCues.seekLine(chapter.lines, target);
+                    if (lineIndex >= 0) {
+                        AudioCues.Line line = chapter.lines.get(lineIndex);
+                        seekTo(chapter.spine, line.block, line.start, positionRequest);
+                        return;
+                    }
                 }
             }
         }

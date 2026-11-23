@@ -59,7 +59,7 @@ impl FolioReader {
         let timeline = event.timeline?;
         (self.listening.panel && !self.show_settings && self.same_audio_book()
             && self.listening.pending_position.is_none() && timeline.duration_ms > 0
-            && matches!(event.state, Playback::Playing | Playback::Paused)).then_some(timeline)
+            && event.state.active()).then_some(timeline)
     }
 
     pub(super) fn preview_audio_time(&mut self, fraction: f32) {
@@ -577,7 +577,7 @@ impl FolioReader {
         if !self.listening.accept(&event) {
             return;
         }
-        // The service replaces the token when it prepares another chapter or voice.
+        // The token survives part rollover, not a new chapter, voice or seek.
         if event.timeline.map(|time| time.token) != self.listening.current.timeline.map(|time| time.token) {
             self.listening.time_preview = None;
         }
@@ -855,7 +855,9 @@ mod tests {
         let anchor = reader.display_anchor();
 
         let _ = reader.update(Message::PreviewAudioTime(0.25));
-        reader.audio_event(Event { timeline: Some(Timeline { position_ms: 2_000, ..time }), ..playing.clone() });
+        let buffering = Timeline { position_ms: 2_000, ..time };
+        reader.audio_event(Event { state: Playback::Loading, timeline: Some(buffering), ..playing.clone() });
+        assert_eq!(reader.audio_timeline(), Some(buffering), "loading a part must not hide the track");
         assert_eq!(reader.listening.time_preview, Some(0.25));
         assert_eq!(reader.display_anchor(), anchor);
         assert!(reader.listening.commands.is_empty());
@@ -870,7 +872,7 @@ mod tests {
         reader.listening.commands.clear();
         let _ = reader.update(Message::PreviewAudioTime(0.5));
         let paused = Event { state: Playback::Paused, ..playing };
-        reader.audio_event(Event { timeline: Some(Timeline { token: 15, ..time }), ..paused.clone() });
+        reader.audio_event(Event { timeline: Some(Timeline { token: 15, ..time }), spine: Some(1), ..paused.clone() });
         let _ = reader.update(Message::FinishAudioTime(0.25));
         assert!(reader.listening.commands.is_empty(), "a stale drag must not move the new chapter");
         let _ = reader.update(Message::PreviewAudioTime(0.5));
