@@ -59,6 +59,12 @@ the media session remains paused. Resume and pause again before the sentence
 ends; the checkpoint must not move back to the first page. A voice that does
 not report word ranges highlights the spoken text chunk instead of each word.
 
+In Android's media controls, pause in *First lantern* and use **Next**.
+Folio should highlight the first cue of *Harbor lights* without resuming.
+Confirm the saved locator is in the second chapter. Resume, then use
+**Previous**; narration and the highlight should return to *First lantern*
+without pausing. Only directions with an adjacent chapter are available.
+
 Capture the installed APK hash, media-session and power state at pause, saved
 locator before/after reflow, and screenshots of the resumed reading page.
 The emulator proves the state and playback path, not speaker output quality,

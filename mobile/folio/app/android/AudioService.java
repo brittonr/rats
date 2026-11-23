@@ -61,6 +61,8 @@ public final class AudioService extends Service
     private static final String ACTION_PLAY = "ch.robitzs.rats.reader.audio.PLAY";
     private static final String ACTION_PAUSE = "ch.robitzs.rats.reader.audio.PAUSE";
     private static final String ACTION_STOP = "ch.robitzs.rats.reader.audio.STOP";
+    private static final String ACTION_PREVIOUS_CHAPTER = "ch.robitzs.rats.reader.audio.PREVIOUS_CHAPTER";
+    private static final String ACTION_NEXT_CHAPTER = "ch.robitzs.rats.reader.audio.NEXT_CHAPTER";
     private static final String EXTRA_COMMAND = "command";
 
     private static final String SYSTEM_VOICE = "system";
@@ -381,6 +383,12 @@ public final class AudioService extends Service
             }
         } else if (ACTION_STOP.equals(action)) {
             stopInternal();
+        } else if (ACTION_PREVIOUS_CHAPTER.equals(action) || ACTION_NEXT_CHAPTER.equals(action)) {
+            if (phase == Phase.STOPPED) {
+                cleanupAndStop();
+            } else {
+                skipChapter(ACTION_NEXT_CHAPTER.equals(action) ? 1 : -1);
+            }
         } else {
             String json = intent.getStringExtra(EXTRA_COMMAND);
             if (json != null && !json.isEmpty()) {
@@ -584,6 +592,26 @@ public final class AudioService extends Service
         int spine = Math.max(0, command.optInt("spine"));
         int block = Math.max(0, command.optInt("block"));
         int offset = Math.max(0, command.optInt("offset"));
+        seekTo(spine, block, offset, request);
+    }
+
+    private int adjacentChapter(int direction) {
+        Chapter loaded = chapter;
+        if (loaded == null || (phase != Phase.PLAYING && phase != Phase.PAUSED)) {
+            return -1;
+        }
+        int spine = loaded.spine + direction;
+        return spine >= 0 && spine < loaded.chapterCount ? spine : -1;
+    }
+
+    private void skipChapter(int direction) {
+        int spine = adjacentChapter(direction);
+        if (spine >= 0) {
+            seekTo(spine, 0, 0, positionRequest);
+        }
+    }
+
+    private void seekTo(int spine, int block, int offset, long request) {
         boolean paused = phase == Phase.PAUSED;
         Chapter ready = reusableChapter(spine, block, offset);
         // Retire all callbacks for the old position before reporting the new
@@ -2422,6 +2450,16 @@ public final class AudioService extends Service
         public void onStop() {
             stopInternal();
         }
+
+        @Override
+        public void onSkipToPrevious() {
+            skipChapter(-1);
+        }
+
+        @Override
+        public void onSkipToNext() {
+            skipChapter(1);
+        }
     }
 
     private void enterForeground(String text) {
@@ -2479,6 +2517,13 @@ public final class AudioService extends Service
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setPriority(Notification.PRIORITY_LOW);
         }
+        boolean previous = adjacentChapter(-1) >= 0;
+        boolean next = adjacentChapter(1) >= 0;
+        if (previous) {
+            builder.addAction(new Notification.Action.Builder(
+                android.R.drawable.ic_media_previous, "Previous chapter",
+                servicePending(ACTION_PREVIOUS_CHAPTER, 5, false)).build());
+        }
         if (phase == Phase.PLAYING || phase == Phase.LOADING) {
             builder.addAction(new Notification.Action.Builder(
                 android.R.drawable.ic_media_pause, "Pause",
@@ -2488,13 +2533,18 @@ public final class AudioService extends Service
                 android.R.drawable.ic_media_play, "Play",
                 servicePending(ACTION_PLAY, 3, true)).build());
         }
+        if (next) {
+            builder.addAction(new Notification.Action.Builder(
+                android.R.drawable.ic_media_next, "Next chapter",
+                servicePending(ACTION_NEXT_CHAPTER, 6, false)).build());
+        }
         builder.addAction(new Notification.Action.Builder(
             android.R.drawable.ic_menu_close_clear_cancel, "Stop",
             servicePending(ACTION_STOP, 4, false)).build());
         if (session != null) {
             builder.setStyle(new Notification.MediaStyle()
                 .setMediaSession(session.getSessionToken())
-                .setShowActionsInCompactView(0, 1));
+                .setShowActionsInCompactView(previous || next ? new int[] {0, 1, 2} : new int[] {0, 1}));
         }
         return builder.build();
     }
@@ -2583,13 +2633,16 @@ public final class AudioService extends Service
         if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED) {
             position = chapterPositionMs();
         }
-        PlaybackState.Builder builder = new PlaybackState.Builder()
-            .setActions(PlaybackState.ACTION_PLAY
-                | PlaybackState.ACTION_PAUSE
-                | PlaybackState.ACTION_STOP
-                | PlaybackState.ACTION_PLAY_PAUSE)
-            .setState(state, position, speed);
-        session.setPlaybackState(builder.build());
+        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+            | PlaybackState.ACTION_STOP | PlaybackState.ACTION_PLAY_PAUSE;
+        if (adjacentChapter(-1) >= 0) {
+            actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+        }
+        if (adjacentChapter(1) >= 0) {
+            actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+        }
+        session.setPlaybackState(new PlaybackState.Builder()
+            .setActions(actions).setState(state, position, speed).build());
         session.setActive(phase != Phase.STOPPED && phase != Phase.ERROR);
     }
 
