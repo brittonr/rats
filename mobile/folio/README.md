@@ -75,6 +75,10 @@ Section headings stay with their opening text when there is room on a fresh
 page. Folio avoids starting a long paragraph with just one line at the foot
 of a page; a complete one-line paragraph can still go there.
 
+**Display → Book styles** honors the EPUB's left, centered, and right
+alignment. Centered and right-aligned paragraphs don't get a first-line
+indent. Turn Book styles off to use Folio's alignment instead.
+
 Illustrations keep their proportions and fit within one page, including above
 the hinge in tabletop mode. Small ornaments keep their size instead of taking
 up a full illustration slot. Turn **Images** off in Display to remove them

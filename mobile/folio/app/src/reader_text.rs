@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use folio_engine::doc::{InlineStyle, Span as BookSpan, TextBlock, TextKind};
+use folio_engine::doc::{Align, InlineStyle, Span as BookSpan, TextBlock, TextKind};
 use folio_engine::library::Settings;
 use hyphenation::Standard;
 use iced::advanced::graphics::text::paragraph::Paragraph;
@@ -40,14 +40,18 @@ impl<'a> StyledText<'a> {
             TextKind::Body => body,
         };
         let padding = Padding::from([0, u16::from(block.indent) * 12]);
-        let align_x = if settings.justify && block.kind == TextKind::Body {
-            Alignment::Justified
-        } else {
-            Alignment::Default
+        let align_x = match (block.kind, block.align) {
+            (TextKind::Preformatted, _) => Alignment::Default,
+            (_, Align::Start) => Alignment::Left,
+            (_, Align::Center) => Alignment::Center,
+            (_, Align::End) => Alignment::Right,
+            (TextKind::Body, Align::Auto | Align::Justify) if settings.justify => Alignment::Justified,
+            _ => Alignment::Default,
         };
         Self {
             block,
-            indent_first: settings.indent_paragraphs && block.kind == TextKind::Body,
+            indent_first: settings.indent_paragraphs && block.kind == TextKind::Body
+                && !matches!(align_x, Alignment::Center | Alignment::Right),
             padding,
             spec: Text {
                 content: (),

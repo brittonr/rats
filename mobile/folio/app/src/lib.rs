@@ -1296,6 +1296,10 @@ fn text_block_view<'a>(
     ink: PageInk<'_>,
 ) -> Element<'a, Message> {
     let layout = StyledText::new(text_block, settings, ink.width);
+    let alignment = iced::alignment::Horizontal::from(layout.spec.align_x);
+    // Position the whole rich-text widget, not just its glyphs. Iced measures
+    // link hits and span highlights from the widget's origin.
+    let content_width = if alignment == iced::alignment::Horizontal::Left { Length::Fill } else { Length::Shrink };
     let value = &text_block.text;
     let content: Element<'a, Message> = {
         let selected = ink.highlight.filter(|selection| selection.start < selection.end
@@ -1343,13 +1347,14 @@ fn text_block_view<'a>(
                 PageHit::Link { spine, href } => Message::FollowLink { spine, href },
                 PageHit::Sentence(anchor) => Message::ListenSentence(anchor),
             })
-            .width(Length::Fill)
+            .width(content_width)
             .color(foreground)
             .into()
     };
     container(content)
         .padding(layout.padding)
         .width(Length::Fill)
+        .align_x(alignment)
         .into()
 }
 
@@ -1705,6 +1710,52 @@ mod tests {
             assert!(opening.range.is_none(), "the paragraph fits whole");
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn publisher_aligned_links_hit_the_visible_text() {
+        use iced::advanced::{Shell, clipboard, layout::{Layout, Limits}, widget::Tree};
+        use iced::{Event, Point, mouse};
+
+        let source = concat!("<html><body>",
+            "<p style=\"text-align:center\"><a href=\"#pier\">At the pier<br/>before dawn</a></p>",
+            "<p align=\"right\"><a href=\"#keeper\">The keeper</a></p>",
+            "</body></html>");
+        let settings = Settings { indent_paragraphs: false, ..Settings::default() };
+        let width = 500.0;
+        let line_height = settings.font_size * settings.line_spacing;
+        let colors = Palette::for_theme(Theme::Paper);
+        let renderer = iced::Renderer::new(appearance::SANS, iced::Pixels(16.0));
+        let limits = Limits::new(Size::ZERO, Size::new(width, f32::INFINITY));
+        for book_styles in [true, false] {
+            let chapter = xhtml::parse_chapter(source, "/atlas.xhtml", book_styles, |_| None);
+            for (index, (href, aligned_x)) in [("#pier", width / 2.0), ("#keeper", width - 25.0)].into_iter().enumerate() {
+                let Block::Text(text) = &chapter.blocks[index] else { panic!("expected linked text") };
+                let mut view = text_block_view(text, 0..text.text.len(), colors.ink, &settings, PageInk {
+                    highlight: None, pick: None, links_from: Some(0), width, colors, hyphens: &[],
+                });
+                let mut tree = Tree::new(view.as_widget());
+                let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+                let mut click = |x, y| {
+                    let mut messages = Vec::new();
+                    let mut shell = Shell::new(&mut messages);
+                    let cursor = mouse::Cursor::Available(Point::new(x, y));
+                    for event in [mouse::Event::ButtonPressed(mouse::Button::Left), mouse::Event::ButtonReleased(mouse::Button::Left)] {
+                        view.as_widget_mut().update(&mut tree, &Event::Mouse(event), Layout::new(&node), cursor,
+                            &renderer, &mut clipboard::Null, &mut shell, &node.bounds());
+                    }
+                    messages
+                };
+                let (link, blank) = if book_styles { (aligned_x, 25.0) } else { (25.0, aligned_x) };
+                let lines = if index == 0 { 2 } else { 1 };
+                for line in 0..lines {
+                    let y = (line as f32 + 0.5) * line_height;
+                    assert!(matches!(&click(link, y)[..], [Message::FollowLink { spine: 0, href: hit }] if hit == href),
+                        "{href}: the visible text should activate the link, book_styles={book_styles}, line={line}");
+                    assert!(click(blank, y).is_empty(), "blank margin must not activate {href}");
+                }
+            }
+        }
     }
 
     #[test]
