@@ -2462,9 +2462,8 @@ public final class AudioService extends Service
         if (timer.minutes > 0) {
             main.postDelayed(expireSleep, timer.minutes * 60_000L);
         }
-        boolean paused = phase == Phase.PAUSED
-            && (chapter != null || continuationInterrupted || failedSeekMs != NO_FAILED_SEEK);
-        emitState(phase == Phase.PLAYING ? "playing" : paused ? "paused" : "loading", null);
+        // A paused download still needs Resume, not a buffering Pause button.
+        emitState(phase.wire, null);
     }
 
     private void clearSleepTimer() {

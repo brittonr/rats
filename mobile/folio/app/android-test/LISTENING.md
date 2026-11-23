@@ -272,7 +272,12 @@ test server and hold the response for the second part of *Harbor lights*
 (including any prefetch). Keep the first part available. Start listening and
 return to the shelf. Once it shows **Preparing audio…**, tap **Pause**, then
 **Resume**, then **Pause** while the part is still held. Repeat with the final
-Pause in **Listen**. Release the part: the media session must stay paused at
+Pause in **Listen**. While still paused with the download held, select
+**15 min**. The timer selection should change without replacing **Resume**
+with **Pause** or changing the paused media clock, saved locator, or timestamp.
+Tap **Resume** and then **Pause** before delivery.
+
+Release the part: the media session must stay paused at
 the second part's start, and the saved position must not advance until you
 resume. Disconnect the fixture server, then resume from the shelf and verify
 playback advances using the cached bytes.
