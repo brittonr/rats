@@ -438,6 +438,28 @@ impl FolioReader {
         }
     }
 
+    pub(super) fn open_narration(&mut self) {
+        let event = &self.listening.current;
+        if !event.state.active() || event.file.is_empty() {
+            return;
+        }
+        if !self.same_audio_book() {
+            let file = event.file.clone();
+            self.open_book(&file);
+            if !self.same_audio_book() {
+                return;
+            }
+        }
+        self.listening.mode = Mode::Follow;
+        self.listening.panel = false;
+        self.listening.pick = false;
+        self.show_toc = false;
+        self.show_settings = false;
+        self.reader_controls = false;
+        self.progress_preview = None;
+        self.follow_audio();
+    }
+
     pub(super) fn read_after_listening(&mut self) {
         if !self.same_audio_book() {
             return;
@@ -682,6 +704,31 @@ mod tests {
     use super::*;
     use folio_engine::doc::TextPosition;
     use folio_engine::library::Library;
+
+    #[test]
+    fn opening_narration_from_the_shelf_uses_the_live_passage_without_a_seek() {
+        let root = crate::tests::root("open-narration");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(425.0, 720.0, None);
+        let saved = std::fs::read(root.join("library.json")).unwrap();
+        let paused = Event {
+            state: Playback::Paused, file: "sample.epub".into(), voice: "system".into(),
+            spine: Some(1), block: Some(1), start: Some(2), end: Some(16), ..Default::default()
+        };
+        reader.audio_event(paused.clone());
+        assert!(reader.open.is_none());
+        let _ = reader.update(Message::OpenNarration);
+        assert_eq!(reader.display_anchor(), paused.locator());
+        assert_eq!(reader.listening.current.state, Playback::Paused);
+        assert!(reader.listening.commands.is_empty());
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
+
+        let _ = reader.update(Message::CloseBook);
+        reader.audio_event(Event { state: Playback::Stopped, ..paused });
+        let _ = reader.update(Message::OpenNarration);
+        assert!(reader.open.is_none(), "a stopped session cannot reopen its old book");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn linked_scrub_ignores_superseded_audio_and_follows_the_confirmed_cue() {

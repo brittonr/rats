@@ -126,6 +126,7 @@ pub enum Message {
     ResumeListening,
     StopListening,
     ReadHere,
+    OpenNarration,
     FollowNarration,
     ToggleAudioLink,
     AudioEvent(listening::Event),
@@ -645,6 +646,7 @@ impl FolioReader {
             Message::ResumeListening => self.listening.command(listening::Command::Resume),
             Message::StopListening => self.listening.command(listening::Command::Stop),
             Message::ReadHere => self.read_after_listening(),
+            Message::OpenNarration => self.open_narration(),
             Message::FollowNarration => {
                 self.listening.mode = listening::Mode::Follow;
                 self.reader_controls = false;

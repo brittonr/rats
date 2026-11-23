@@ -37,7 +37,9 @@ choosing **Listen**, **Contents**, or **Display** in these steps.
    `Lantern.epub` must have `locator.spine == 1`. Periodic writes while playing
    are throttled; a pause saves immediately. Don't use an old periodic
    checkpoint alone to decide whether a chapter turn occurred.
-4. Wake the device, open the listening panel and choose **Read here**. Open
+4. Wake the device. From the shelf, tap the book title on Folio's Android
+   media card. This should open the paused passage without seeking or
+   restarting playback. Open the listening panel and choose **Read here**. Open
    **Display** and increase **Text size** with **+** until the page count
    changes. The reading page must contain the paused sentence, and the saved
    `(spine, block, offset)` must not change.

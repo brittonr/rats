@@ -50,6 +50,7 @@ public final class MainActivity extends NativeActivity {
     }
 
     private static final String TAG = "folio-reader";
+    static final String ACTION_OPEN_NARRATION = "ch.robitzs.rats.reader.OPEN_NARRATION";
     private static final int PICK_EPUB = 41;
     private static final int PICK_FOLDER = 42;
     private static final int PICK_AUDIO_PACK = 43;
@@ -112,6 +113,20 @@ public final class MainActivity extends NativeActivity {
         super.onCreate(state);
         if (state != null) audioImportBook = state.getString("audioImportBook");
         nativeNightMode(isNightMode());
+        if (state == null) openFromMedia(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openFromMedia(intent);
+    }
+
+    private void openFromMedia(Intent intent) {
+        // The live service event, not any incoming intent data, owns the book and locator.
+        if (intent != null && ACTION_OPEN_NARRATION.equals(intent.getAction()) && AudioService.hasActiveNarration()) {
+            nativeOpenNarration();
+        }
     }
 
     @Override
@@ -429,6 +444,8 @@ public final class MainActivity extends NativeActivity {
     }
 
     private static native void nativeImported(String path);
+
+    private static native void nativeOpenNarration();
 
     private static native boolean nativeBack();
 

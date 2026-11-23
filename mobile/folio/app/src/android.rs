@@ -1224,6 +1224,11 @@ pub fn android_main(android_app: AndroidApp) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeOpenNarration(_env: JNIEnv, _class: JClass) {
+    audio_result(Message::OpenNarration);
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeNightMode(
     _env: JNIEnv,
     _class: JClass,

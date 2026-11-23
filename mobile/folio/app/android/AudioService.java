@@ -153,6 +153,7 @@ public final class AudioService extends Service
     private PowerManager.WakeLock wakeLock;
     private Object focusRequest;
     private MediaSession session;
+    private PendingIntent openNarration;
     private TextToSpeech tts;
     private MediaPlayer player;
 
@@ -293,6 +294,12 @@ public final class AudioService extends Service
         reportError(message, 0);
     }
 
+    static boolean hasActiveNarration() {
+        AudioService service = instance;
+        return service != null && (service.phase == Phase.LOADING
+            || service.phase == Phase.PLAYING || service.phase == Phase.PAUSED);
+    }
+
     private static void reportError(String message, long positionRequest) {
         try {
             JSONObject event = new JSONObject();
@@ -330,6 +337,11 @@ public final class AudioService extends Service
         }
         createChannel();
         session = new MediaSession(this, "FolioListen");
+        Intent open = new Intent(this, MainActivity.class)
+            .setAction(MainActivity.ACTION_OPEN_NARRATION)
+            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        openNarration = PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE);
+        session.setSessionActivity(openNarration);
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
             | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setCallback(new SessionCallback(), main);
@@ -2451,20 +2463,13 @@ public final class AudioService extends Service
         String title = chapter != null && chapter.title != null && !chapter.title.isEmpty()
             ? chapter.title : "Folio Reader";
         String text = overrideText != null ? overrideText : notificationText();
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        Intent open = new Intent(this, MainActivity.class);
-        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent content = PendingIntent.getActivity(this, 1, open, flags);
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? new Notification.Builder(this, CHANNEL_ID)
             : new Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(content)
+            .setContentIntent(openNarration)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
