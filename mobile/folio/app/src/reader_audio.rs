@@ -44,6 +44,17 @@ impl FolioReader {
         self.listening.current.state.active() && self.same_audio_book()
     }
 
+    fn can_skip_audio_chapter(&self, forward: bool) -> bool {
+        let event = &self.listening.current;
+        self.playing_this_book() && if forward { event.can_skip_next } else { event.can_skip_previous }
+    }
+
+    pub(super) fn skip_audio_chapter(&mut self, forward: bool) {
+        if self.can_skip_audio_chapter(forward) {
+            self.listening.command(Command::SkipChapter { forward });
+        }
+    }
+
     fn same_audio_book(&self) -> bool {
         self.open
             .as_ref()
@@ -596,8 +607,14 @@ impl FolioReader {
             caption(voice_label, colors),
             heading(self.current_title(), 23.0, colors),
             transport.wrap(),
-            control(colors, Control::Quiet, "Tap a sentence to listen").on_press(Message::PickSentence),
         ].spacing(8);
+        if active {
+            let skip = |label, forward| control(colors, Control::Outline, label).on_press_maybe(
+                self.can_skip_audio_chapter(forward).then_some(Message::SkipAudioChapter { forward }),
+            );
+            deck = deck.push(row![skip("Previous chapter", false), skip("Next chapter", true)].spacing(8).wrap());
+        }
+        deck = deck.push(control(colors, Control::Quiet, "Tap a sentence to listen").on_press(Message::PickSentence));
         if active {
             if self.listening.current.state == Playback::Loading {
                 deck = deck.push(caption("Preparing audio…", colors));

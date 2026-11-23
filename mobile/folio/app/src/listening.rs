@@ -52,6 +52,8 @@ pub struct Event {
     pub word_end: Option<usize>,
     pub sleep_timer: SleepTimer,
     pub paused_at_chapter_end: bool,
+    pub can_skip_previous: bool,
+    pub can_skip_next: bool,
     pub error: String,
 }
 
@@ -91,6 +93,7 @@ pub enum Command {
     Play(Play),
     Switch(Play),
     Seek { file: String, spine: usize, block: usize, offset: usize, position_request: u64 },
+    SkipChapter { forward: bool },
     Pause,
     Resume,
     Stop,

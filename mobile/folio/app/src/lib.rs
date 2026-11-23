@@ -125,6 +125,7 @@ pub enum Message {
     PauseListening,
     ResumeListening,
     StopListening,
+    SkipAudioChapter { forward: bool },
     ReadHere,
     OpenNarration,
     FollowNarration,
@@ -645,6 +646,7 @@ impl FolioReader {
             Message::PauseListening => self.listening.command(listening::Command::Pause),
             Message::ResumeListening => self.listening.command(listening::Command::Resume),
             Message::StopListening => self.listening.command(listening::Command::Stop),
+            Message::SkipAudioChapter { forward } => self.skip_audio_chapter(forward),
             Message::ReadHere => self.read_after_listening(),
             Message::OpenNarration => self.open_narration(),
             Message::FollowNarration => {

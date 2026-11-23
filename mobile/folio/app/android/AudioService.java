@@ -492,6 +492,8 @@ public final class AudioService extends Service
             commandSwitch(command);
         } else if ("seek".equals(name)) {
             commandSeek(command);
+        } else if ("skip_chapter".equals(name)) {
+            skipChapter(command.optBoolean("forward") ? 1 : -1);
         } else if ("pause".equals(name)) {
             pauseInternal(false, true);
         } else if ("resume".equals(name)) {
@@ -2022,6 +2024,12 @@ public final class AudioService extends Service
             }
             if (phase == Phase.PAUSED && nextChapterAfterSleep >= 0) {
                 event.put("paused_at_chapter_end", true);
+            }
+            if (adjacentChapter(-1) >= 0) {
+                event.put("can_skip_previous", true);
+            }
+            if (adjacentChapter(1) >= 0) {
+                event.put("can_skip_next", true);
             }
             if (error != null && !error.isEmpty()) {
                 event.put("error", error);

@@ -59,11 +59,12 @@ the media session remains paused. Resume and pause again before the sentence
 ends; the checkpoint must not move back to the first page. A voice that does
 not report word ranges highlights the spoken text chunk instead of each word.
 
-In Android's media controls, pause in *First lantern* and use **Next**.
-Folio should highlight the first cue of *Harbor lights* without resuming.
-Confirm the saved locator is in the second chapter. Resume, then use
-**Previous**; narration and the highlight should return to *First lantern*
-without pausing. Only directions with an adjacent chapter are available.
+In **Listen**, pause in *First lantern* and use **Next chapter**. Folio should
+highlight the first cue of *Harbor lights* without resuming. Confirm the saved
+locator is in the second chapter and **Next chapter** is now disabled. Resume,
+then use **Previous chapter**; narration and the highlight should return to
+*First lantern* without pausing. **Previous chapter** is disabled there.
+Android's media controls offer the same skips.
 
 To check the shelf player, start narration in *Harbor lights*, then return
 to the library. The strip at the bottom should name **Lantern Passage** even
