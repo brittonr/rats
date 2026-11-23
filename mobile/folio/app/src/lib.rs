@@ -20,7 +20,7 @@ use folio_engine::sync::{SourceKind, SyncFolder};
 use folio_engine::xhtml;
 use iced::Font;
 use iced::font::Family;
-use iced::widget::{column, container, image, rich_text, rule, space, span as rich_span, text};
+use iced::widget::{column, container, image, rich_text, rule, span as rich_span};
 use iced::{Color, Element, Length, Padding, Size, Task};
 use std::sync::OnceLock;
 
@@ -31,6 +31,7 @@ mod appearance;
 mod hyphenate;
 mod listening;
 mod pack_client;
+mod reader_art;
 mod reader_audio;
 #[cfg(any(target_os = "android", test))]
 mod reader_motion;
@@ -49,7 +50,6 @@ use reader_view::{BookFold, Fold, PageFrame, Tabletop};
 
 const BODY_SIZE: f32 = 18.0;
 const BLOCK_GAP: f32 = 10.0;
-const IMAGE_HEIGHT: f32 = 440.0;
 // Android draws edge to edge under the gesture handle. Keep controls above it.
 const NAVIGATION_SPACE: f32 = if cfg!(target_os = "android") { 24.0 } else { 0.0 };
 
@@ -198,6 +198,7 @@ struct OpenBook {
 #[derive(Clone, Copy)]
 struct PageSource<'a> {
     book: &'a Book,
+    illustrations: &'a reader_art::Illustrations,
     file: &'a str,
     spine: usize,
     blocks: &'a [Block],
@@ -226,6 +227,7 @@ struct PageSegment {
     range: Option<std::ops::Range<usize>>,
     /// Display-only byte offsets shared between fitting and painting.
     hyphens: Vec<usize>,
+    illustration: Option<Size>,
 }
 
 #[derive(Debug, Default)]
@@ -750,16 +752,21 @@ impl FolioReader {
             let Some(block) = source.blocks.get(segment.block) else {
                 continue;
             };
-            let range = segment.range.clone().unwrap_or(0..block_text_len(block));
-            blocks = blocks.push(block_view(block, source.book, range, foreground,
-                &self.library.settings, PageInk {
-                    highlight: self.narration_range(source.file, source.spine, segment.block),
-                    pick: (interactive && self.listening.pick).then_some((source.spine, segment.block)),
-                    links_from: (interactive && (!self.reader_controls || self.tabletop().is_some())).then_some(source.spine),
-                    width,
-                    colors,
-                    hyphens: &segment.hyphens,
-                }));
+            let view = match block {
+                Block::Text(text) => text_block_view(text, segment.range.clone().unwrap_or(0..text.text.len()),
+                    foreground, &self.library.settings, PageInk {
+                        highlight: self.narration_range(source.file, source.spine, segment.block),
+                        pick: (interactive && self.listening.pick).then_some((source.spine, segment.block)),
+                        links_from: (interactive && (!self.reader_controls || self.tabletop().is_some()))
+                            .then_some(source.spine),
+                        width,
+                        colors,
+                        hyphens: &segment.hyphens,
+                    }),
+                Block::Image(block) => source.illustrations.view(source.book, block, segment.illustration, foreground),
+                Block::Rule => rule::horizontal(1).style(move |_| colors.divider()).into(),
+            };
+            blocks = blocks.push(view);
         }
         container(appearance::scroll(blocks, colors))
             .padding(Padding::from([
@@ -1086,7 +1093,12 @@ impl FolioReader {
         (frame.leaf - self.library.settings.margin.round() * 2.0).max(0.0)
     }
 
-    fn compute_page_ranges(&self, blocks: &[Block], language: Option<&str>) -> Vec<Page> {
+    fn compute_page_ranges(
+        &self,
+        blocks: &[Block],
+        language: Option<&str>,
+        mut image_size: impl FnMut(&str) -> Option<Size>,
+    ) -> Vec<Page> {
         let width = self.column_width();
         let available = self.page_area_height();
         let settings = &self.library.settings;
@@ -1118,7 +1130,7 @@ impl FolioReader {
                     };
                     let end = fragment.end;
                     let range = (start != 0 || end < text.text.len()).then_some(start..end);
-                    current.segments.push(PageSegment { block: index, range, hyphens: fragment.hyphens });
+                    current.segments.push(PageSegment { block: index, range, hyphens: fragment.hyphens, illustration: None });
                     used += gap + fragment.height;
                     if end == text.text.len() { break; }
                     pages.push(std::mem::take(&mut current));
@@ -1127,10 +1139,13 @@ impl FolioReader {
                     start = end;
                 }
             } else {
-                let height = match block {
-                    Block::Image(_) if settings.images => IMAGE_HEIGHT,
-                    Block::Image(_) => 0.0,
-                    Block::Rule => 1.0,
+                let (height, illustration) = match block {
+                    Block::Image(_) if !settings.images => continue,
+                    Block::Image(image) => {
+                        let bounds = image_size(&image.path).map(|size| reader_art::fit(size, width, available));
+                        (bounds.map_or(reader_art::ALT_HEIGHT, |size| size.height), bounds)
+                    }
+                    Block::Rule => (1.0, None),
                     Block::Text(_) => unreachable!(),
                 };
                 if !current.segments.is_empty() && height + used + gap > available {
@@ -1138,7 +1153,7 @@ impl FolioReader {
                     used = 0.0;
                 }
                 if !current.segments.is_empty() { used += gap; }
-                current.segments.push(PageSegment { block: index, ..PageSegment::default() });
+                current.segments.push(PageSegment { block: index, illustration, ..PageSegment::default() });
                 used += height;
             }
         }
@@ -1332,13 +1347,6 @@ fn write_cover(library: &Library, file: &str, book: &Book) -> Option<String> {
     Some(name)
 }
 
-fn block_text_len(block: &Block) -> usize {
-    match block {
-        Block::Text(text) => text.text.len(),
-        Block::Image(_) | Block::Rule => 0,
-    }
-}
-
 struct PageInk<'a> {
     highlight: Option<std::ops::Range<usize>>,
     pick: Option<(usize, usize)>,
@@ -1352,38 +1360,6 @@ struct PageInk<'a> {
 enum PageHit {
     Link { spine: usize, href: String },
     Sentence(Locator),
-}
-
-fn block_view<'a>(
-    block: &'a Block,
-    book: &'a Book,
-    range: std::ops::Range<usize>,
-    foreground: Color,
-    settings: &'a Settings,
-    ink: PageInk<'_>,
-) -> Element<'a, Message> {
-    match block {
-        Block::Text(text) => text_block_view(
-            text,
-            range,
-            foreground,
-            settings,
-            ink,
-        ),
-        Block::Image(block) if !settings.images => space().height(Length::Fixed(0.0)).into(),
-        Block::Image(block) => match book.resource(&block.path) {
-            Ok(bytes) => image(image::Handle::from_bytes(bytes))
-                .width(Length::Fill)
-                .height(Length::Fixed(IMAGE_HEIGHT))
-                .content_fit(iced::ContentFit::Contain)
-                .into(),
-            Err(_) => text(format!("[image: {}]", block.alt))
-                .size(14)
-                .color(foreground)
-                .into(),
-        },
-        Block::Rule => rule::horizontal(1).style(move |_| ink.colors.divider()).into(),
-    }
 }
 
 fn text_block_view<'a>(
@@ -1592,7 +1568,7 @@ mod tests {
             spine: 0,
             fragment: Some("nested".into()),
         });
-        let entries = open.layouts.get_mut();
+        let entries = open.layouts.chapters.get_mut();
         entries.fill(None);
         let layout = Arc::get_mut(&mut open.spread.first.layout).unwrap();
         Arc::make_mut(&mut layout.document).anchors.insert("nested".into(), 3);
@@ -1751,7 +1727,7 @@ mod tests {
             "<a href=\"#anchor\">Extraordinary lanterns</a> stay bright.<br/>Next line. ").repeat(12);
         let chapter = xhtml::parse_chapter(&format!("<html><body><ol><li>{paragraph}</li></ol></body></html>"),
             "/styled.xhtml", true, |_| None);
-        let pages = reader.compute_page_ranges(&chapter.blocks, Some("en"));
+        let pages = reader.compute_page_ranges(&chapter.blocks, Some("en"), |_| None);
         let width = reader.column_width();
         let colors = Palette::for_theme(Theme::Paper);
         let renderer = iced::Renderer::new(appearance::SANS, iced::Pixels(16.0));
@@ -1781,6 +1757,40 @@ mod tests {
             let Block::Text(text) = block else { panic!("not text") };
             assert_eq!(actual, &text.text);
         }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn tabletop_illustrations_fit_the_leaf_without_reserving_full_pages_for_ornaments() {
+        let root = root("art-fit");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(882.0, 850.0, Some(Fold::Tabletop(Tabletop { top: 420.0, bottom: 430.0 })));
+        let art = |path: &str| Block::Image(folio_engine::doc::ImageBlock { path: path.into(), alt: String::new() });
+        let blocks = [Block::Rule, art("ornament"), art("map"), art("frontispiece"), art("missing"), Block::Rule];
+        let pages = reader.compute_page_ranges(&blocks, None, |path| match path {
+            "ornament" => Some(Size::new(80.0, 18.0)),
+            "map" => Some(Size::new(1800.0, 450.0)),
+            "frontispiece" => Some(Size::new(600.0, 1800.0)),
+            _ => None,
+        });
+        assert_eq!(pages.len(), 3);
+        let first = &pages[0].segments;
+        assert_eq!(first[1].illustration, Some(Size::new(80.0, 18.0)));
+        let map = first[2].illustration.unwrap();
+        assert!((map.width - reader.column_width()).abs() < 0.01);
+        assert!((map.width / map.height - 4.0).abs() < 0.01);
+        let plate = &pages[1].segments[0];
+        assert_eq!(plate.block, 3);
+        let plate = plate.illustration.unwrap();
+        assert!((plate.height - reader.page_area_height()).abs() < 0.01);
+        assert!((plate.height / plate.width - 3.0).abs() < 0.01);
+        assert_eq!(pages[2].segments[0].block, 4);
+        assert_eq!(pages[2].segments[0].illustration, None, "missing art has a compact text fallback");
+
+        reader.library.settings.images = false;
+        let hidden = reader.compute_page_ranges(&blocks, None, |_| panic!("hidden art should not be read"));
+        assert_eq!(hidden.len(), 1);
+        assert_eq!(hidden[0].segments.iter().map(|segment| segment.block).collect::<Vec<_>>(), [0, 5]);
         std::fs::remove_dir_all(root).unwrap();
     }
 

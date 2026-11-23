@@ -168,7 +168,10 @@ impl FolioReader {
             }
             leaves = leaves.push(if let Some(leaf) = leaf {
                 let blocks = &leaf.layout.document.blocks;
-                let source = PageSource { book: &open.book, file: &open.file, spine: leaf.spine(), blocks };
+                let source = PageSource {
+                    book: &open.book, illustrations: &open.layouts.illustrations, file: &open.file,
+                    spine: leaf.spine(), blocks,
+                };
                 self.page_column(source, &leaf.layout.pages[leaf.index], ink, colors, text_width)
             } else {
                 space().width(Length::Fill).height(Length::Fill).into()

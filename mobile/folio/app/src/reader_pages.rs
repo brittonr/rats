@@ -7,10 +7,14 @@ use std::sync::Arc;
 use folio_engine::book::Book;
 use folio_engine::doc::{Chapter, Locator, TextPosition};
 
-use crate::{FolioReader, Page, PageLayoutKey};
+use crate::{FolioReader, Page, PageLayoutKey, reader_art::Illustrations};
 
 // A current and a preview spread can together show up to four chapters.
-pub(super) type LayoutCache = RefCell<[Option<Arc<ChapterLayout>>; 4]>;
+#[derive(Default)]
+pub(super) struct LayoutCache {
+    pub(super) chapters: RefCell<[Option<Arc<ChapterLayout>>; 4]>,
+    pub(super) illustrations: Illustrations,
+}
 
 pub(super) struct ChapterLayout {
     spine: usize,
@@ -87,7 +91,7 @@ impl FolioReader {
         -> anyhow::Result<Arc<ChapterLayout>>
     {
         let key = self.page_layout_key();
-        let mut entries = cache.borrow_mut();
+        let mut entries = cache.chapters.borrow_mut();
         let hit = entries.iter().position(|slot| slot.as_ref().is_some_and(|layout| layout.spine == spine));
         let slot = hit.unwrap_or(entries.len() - 1);
         let layout = if let Some(layout) = hit.and_then(|i| entries[i].as_ref()).filter(|layout| layout.key == key) {
@@ -97,7 +101,9 @@ impl FolioReader {
                 Some(layout) if layout.key.book_styles == key.book_styles => Arc::clone(&layout.document),
                 _ => Arc::new(book.chapter(spine, key.book_styles)?),
             };
-            let pages = self.compute_page_ranges(&document.blocks, book.language.as_deref());
+            let pages = self.compute_page_ranges(&document.blocks, book.language.as_deref(), |path| {
+                cache.illustrations.size(book, path)
+            });
             Arc::new(ChapterLayout { spine, key, document, pages })
         };
         entries[..=slot].rotate_right(1);

@@ -71,6 +71,11 @@ In a two-page spread, the next chapter starts on the right if the current
 chapter ends on the left. The next turn starts after both visible pages.
 The saved position is still an EPUB passage, not a spread number.
 
+Illustrations keep their proportions and fit within one page, including above
+the hinge in tabletop mode. Small ornaments keep their size instead of taking
+up a full illustration slot. Turn **Images** off in Display to remove them
+from the layout without changing your saved place.
+
 Tap or drag the progress track in the reading controls to jump through the
 book. The percentage is based on the amount of text, not chapter count.
 Dragging previews the destination percentage without changing pages; release
