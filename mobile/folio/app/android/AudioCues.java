@@ -170,6 +170,16 @@ final class AudioCues {
         return lo - 1;
     }
 
+    /** Last sentence within the completed part, whose end is exclusive. */
+    static Line lastLineInPart(List<Line> lines, long startMs, long endMs) {
+        int index = seekLine(lines, endMs - 1);
+        if (index < 0) {
+            return null;
+        }
+        Line line = lines.get(index);
+        return line.t0 >= startMs && line.t1 <= endMs ? line : null;
+    }
+
     /**
      * The next request after one prepared part is exhausted.
      *

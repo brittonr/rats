@@ -307,6 +307,12 @@ boundary the media session must pause and save the last spoken passage, not
 chapter two. Wake and confirm the timer shows **Off**. Resume from the media
 controls and require *Harbor lights* to start without replaying chapter one.
 
+Repeat with word timings in the final sentence and a short last word cue
+that ends at the sentence's end. At 2×, the last playback tick can miss that
+word. At the automatic pause, the saved byte and highlight must name the last
+word, including when the last part has trailing silence. The media clock must
+still show the full chapter duration; Resume must still start chapter two.
+
 Repeat with a second voice that covers only the first sentence of *First
 lantern*, but all of *Harbor lights*. Hold its first part while the timer
 pauses the original voice. The old request should close and the replacement

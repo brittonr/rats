@@ -1661,9 +1661,20 @@ public final class AudioService extends Service
         }
         Chapter loaded = chapter;
         int finished = playerPartIndex;
-        if (timelineDurationMs > 0 && finished >= 0) {
+        if (finished >= 0) {
             AudioCues.Part part = loaded.parts.get(finished);
-            timelinePositionMs = Math.min(timelineDurationMs, part.t0 + part.durationMs);
+            long end = part.t0 + part.durationMs;
+            if (timelineDurationMs > 0) {
+                timelinePositionMs = Math.min(timelineDurationMs, end);
+            }
+            if (audible) {
+                // Completion can fall between ticks. Resolve inside this part's
+                // last sentence, not at the exclusive end or in its silence.
+                AudioCues.Line last = AudioCues.lastLineInPart(loaded.lines, part.t0, end);
+                if (last != null) {
+                    updatePackCue(loaded, last, last.t1 - 1);
+                }
+            }
         }
         releasePlayer();
         if (finished >= 0 && finished + 1 < loaded.parts.size()) {
@@ -1752,13 +1763,13 @@ public final class AudioService extends Service
     }
 
     private boolean updatePackCue(Chapter loaded, long chapterMs) {
+        int lineIndex = AudioCues.lineAtTime(loaded.lines, chapterMs);
+        return lineIndex >= 0 && updatePackCue(loaded, loaded.lines.get(lineIndex), chapterMs);
+    }
+
+    private boolean updatePackCue(Chapter loaded, AudioCues.Line line, long chapterMs) {
         // Sentence timing drives the checkpoint even when only some sentences
         // have words. Refine the highlight only with a word from that sentence.
-        int lineIndex = AudioCues.lineAtTime(loaded.lines, chapterMs);
-        if (lineIndex < 0) {
-            return false;
-        }
-        AudioCues.Line line = loaded.lines.get(lineIndex);
         int wordIndex = AudioCues.wordAt(loaded.words, line, chapterMs);
         if (line == activeLine && wordIndex == activeWordIndex) {
             return false;
@@ -1782,11 +1793,6 @@ public final class AudioService extends Service
             clearSleepTimer();
             if (loaded.spine + 1 < loaded.chapterCount) {
                 // Keep the finished passage visible and resume from a separate target.
-                // The timed player's last tick may not have reached the final cue.
-                AudioCues.Line last = loaded.lastLine();
-                if (!isSystem() && audible && last != null && last != activeLine) {
-                    setLineCue(last, last.start);
-                }
                 nextChapterAfterSleep = loaded.spine + 1;
                 if (phase == Phase.PAUSED) {
                     // Completion may already be queued when a manual pause arrives.

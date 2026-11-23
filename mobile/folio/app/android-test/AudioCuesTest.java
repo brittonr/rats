@@ -22,6 +22,7 @@ public final class AudioCuesTest {
         longChunks();
         lineAndWordLookups();
         sparseWordsFollowSentenceClock();
+        completedPartKeepsItsLastCue();
         partLookup();
         continuationRule();
         switchCoverage();
@@ -132,6 +133,21 @@ public final class AudioCuesTest {
             "a later sentence uses its whole cue until its first timed word");
         check(AudioCues.wordAt(words, lines.get(last), 610) == 2, "word highlighting returns in the later sentence");
         check(AudioCues.lineAtTime(lines, 800) == -1, "the final cue has ended");
+    }
+
+    private static void completedPartKeepsItsLastCue() {
+        AudioCues.Line last = new AudioCues.Line(0, 20, 40, 0.0f, null, 1000, 1900, 0);
+        List<AudioCues.Line> lines = new ArrayList<>();
+        lines.add(new AudioCues.Line(0, 0, 19, 0.0f, null, 0, 900, 0));
+        lines.add(last);
+        lines.add(new AudioCues.Line(1, 0, 20, 0.0f, null, 2000, 2800, 0));
+        AudioCues.Line completed = AudioCues.lastLineInPart(lines, 1000, 2000);
+        check(completed == last, "completion keeps the spoken sentence, not silence or the next part");
+        check(AudioCues.lastLineInPart(lines, 1000, 1900) == last, "sentence can end exactly at completion");
+        List<AudioCues.Word> words = Collections.singletonList(new AudioCues.Word(0, 37, 39, 1890, 1900));
+        check(AudioCues.wordAt(words, completed, completed.t1 - 1) == 0,
+            "the final word survives even when no tick landed inside it");
+        check(AudioCues.lastLineInPart(lines, 2800, 3000) == null, "a silent part cannot move the cue");
     }
 
     private static void partLookup() {
