@@ -83,9 +83,12 @@ slider to a cue in a cached part before delivering the held reply. Check
 that the rendered thumb, media position, and saved locator settle at the
 selected cue while the reply is still held, and stay put when it arrives.
 Repeat with the target part absent from the cache: it should be fetched by
-the chapter worker and settle at the selected cue without resuming. While
-that fetch is held, a newer scrub to cached audio should settle first and
-stay put when the older fetch completes.
+the chapter worker before the superseded response is released. Require the
+old foreground connection to close, the new cue to settle while paused,
+and the background prefetch to finish without changing that cue. Repeat
+with the old response held after only a prefix of its Opus body. While a
+seek to an uncached target is itself held, a newer scrub to cached audio
+should settle without waiting for it.
 
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time

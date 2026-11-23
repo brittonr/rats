@@ -13,6 +13,11 @@ const MAX_INDEX: u64 = 16 * 1024 * 1024;
 const OFFLINE_MARKER: &str = "offline.json";
 const OFFLINE_VERSION: u32 = 1;
 
+mod request;
+#[cfg(target_os = "android")]
+pub(crate) use request::RequestLane;
+pub(crate) use request::Ticket;
+
 /// A per-book budget for explicitly downloaded audio. Streaming cache may grow
 /// past this over time, but "Download for offline" stops at the budget instead
 /// of filling the phone.
@@ -366,6 +371,7 @@ mod playback {
         pub chapter_count: usize,
         pub text: &'a Chapter,
         pub start: Start,
+        pub request: Option<Ticket<'a>>,
     }
 
     fn matched(need: &Need<'_>, pack: Manifest, dir: &Path, remote: Option<&Remote>) -> Result<Option<Ready>> {
@@ -391,7 +397,10 @@ mod playback {
         let path = dir.join(&part.audio);
         if !file_matches(&path, part)? {
             let Some(remote) = remote else { return Ok(None) };
-            fetch_part(remote, need.voice, part, &path)?;
+            let keep_going = || need.request.is_none_or(Ticket::current);
+            if fetch_part_checked(remote, need.voice, part, &path, &keep_going)? == Fetch::Stopped {
+                bail!("Audio request was superseded");
+            }
         }
         let part = part.clone();
         let seek_target = by_time.then_some(TextPosition { block: cue.0, offset: cue.1 });
@@ -405,6 +414,7 @@ mod playback {
     /// A cache-only seek neither waits for a transfer nor queues work on the server.
     /// `None` means the caller must retry on the streaming worker.
     pub fn prepare(need: Need<'_>, cache_only: bool) -> Result<Option<Ready>> {
+        ensure!(need.request.is_none_or(Ticket::current), "Audio request was superseded");
         ensure!(
             audio::valid_id(need.voice) && need.voice != "system",
             "Invalid audio voice"
@@ -442,6 +452,7 @@ mod playback {
             "This voice has no downloaded audio for this chapter"
         );
         let remote = Remote::new(need.server, need.sha)?;
+        let _active = need.request.map(|ticket| ticket.bind(&remote.agent)).transpose()?;
         let url = format!("{}/{}/manifest.json", remote.catalogue, need.voice);
         let mut queued = false;
         let deadline = Instant::now() + PACK_WAIT;
@@ -480,7 +491,12 @@ mod playback {
                 Instant::now() < deadline,
                 "Audio is still generating; try Listen again in a moment"
             );
-            std::thread::sleep(Duration::from_secs(2));
+            let delay = Duration::from_secs(2);
+            if let Some(request) = need.request {
+                request.wait(delay)?;
+            } else {
+                std::thread::sleep(delay);
+            }
         }
     }
 
@@ -527,13 +543,6 @@ mod playback {
     enum Fetch {
         Complete,
         Stopped,
-    }
-
-    fn fetch_part(remote: &Remote, voice: &str, part: &Part, path: &Path) -> Result<()> {
-        match fetch_part_checked(remote, voice, part, path, &|| true)? {
-            Fetch::Complete => Ok(()),
-            Fetch::Stopped => bail!("Audio download was stopped"),
-        }
     }
 
     /// One part, one request, one checksum. `keep_going` is checked between
@@ -1825,6 +1834,7 @@ mod playback {
                 chapter_count: 1,
                 text,
                 start: Start::Text(from),
+                request: None,
             }
         }
 
@@ -2096,7 +2106,7 @@ mod playback {
                     "parts":[{"audio":"00.opus","t0":0,"duration_ms":100,"size":1,"sha256": "2".repeat(64)}]}]
             })).unwrap();
             let need = Need { root: Path::new("."), sha: &sha, voice: "narrated", server: "", spine: 0,
-                chapter_count: 2, text: &text, start: Start::Text(TextPosition { block: 0, offset: 7 }) };
+                chapter_count: 2, text: &text, start: Start::Text(TextPosition { block: 0, offset: 7 }), request: None };
             let ready = matched(&need, pack, Path::new("."), None).unwrap().unwrap();
             assert!(ready.complete());
             let (cues, previous) = ready.cues();

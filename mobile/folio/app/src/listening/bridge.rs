@@ -12,7 +12,7 @@ use folio_engine::library::Library;
 use serde::{Deserialize, Serialize};
 
 use super::chapter_title;
-use crate::pack_client::{self, Need, Start};
+use crate::pack_client::{self, Need, Start, Ticket};
 
 #[derive(Deserialize)]
 struct Request {
@@ -146,7 +146,7 @@ fn block_prefix(chapter: &Chapter) -> Vec<usize> {
         .collect()
 }
 
-pub fn prepare(root: &Path, request: &str, cache_only: bool) -> Result<Option<String>> {
+pub fn prepare(root: &Path, request: &str, cache_only: bool, ticket: Option<Ticket<'_>>) -> Result<Option<String>> {
     let request: Request = serde_json::from_str(request)?;
     ensure!(valid_file(&request.file), "Invalid EPUB name");
     let path = root.join("books").join(request.file);
@@ -171,6 +171,7 @@ pub fn prepare(root: &Path, request: &str, cache_only: bool) -> Result<Option<St
             chapter_count: book.spine.len(),
             text: &parsed,
             start,
+            request: ticket,
         }, cache_only)? else {
             return Ok(None);
         };
@@ -279,7 +280,7 @@ mod tests {
         );
         library.save().unwrap();
         let request = serde_json::json!({"file":file,"spine":0,"block":0,"offset":0,"voice":"system"});
-        let prepared = prepare(&root, &request.to_string(), false).unwrap().unwrap();
+        let prepared = prepare(&root, &request.to_string(), false, None).unwrap().unwrap();
         let result: serde_json::Value = serde_json::from_str(&prepared).unwrap();
         let book = Book::open(&library.book_path(file)).unwrap();
         let expected_weight: usize = (0..book.spine.len()).map(|i| book.chapter(i, true).unwrap().weight()).sum();

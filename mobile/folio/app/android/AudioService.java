@@ -173,9 +173,9 @@ public final class AudioService extends Service
         final Chapter chapter;
         final String voice;
         final String server;
-        final int token;
+        final long token;
 
-        SwitchCandidate(Chapter chapter, String voice, String server, int token) {
+        SwitchCandidate(Chapter chapter, String voice, String server, long token) {
             this.chapter = chapter;
             this.voice = voice;
             this.server = server;
@@ -215,8 +215,10 @@ public final class AudioService extends Service
     private Chapter chapter;
 
     private int sessionSerial;
-    private volatile int loadSerial;
-    private int switchSerial;
+    // Allocated on the main thread, including across service recreation.
+    private static long nextChapterGeneration;
+    private volatile long loadSerial;
+    private volatile long switchSerial;
     private int utteranceSerial;
     private int delaySerial;
     private int tickerSerial;
@@ -478,8 +480,8 @@ public final class AudioService extends Service
     public void onDestroy() {
         main.removeCallbacksAndMessages(null);
         phase = Phase.STOPPED;
-        loadSerial++;
-        switchSerial++;
+        retireLoad();
+        retireSwitch();
         utteranceSerial++;
         sessionSerial++;
         pendingSwitch = null;
@@ -615,8 +617,8 @@ public final class AudioService extends Service
         }
         checkpoint(true);
         sessionSerial++;
-        loadSerial++;
-        switchSerial++;
+        long serial = retireLoad();
+        retireSwitch();
         utteranceSerial++;
         delaySerial++;
         stopTicker();
@@ -663,7 +665,6 @@ public final class AudioService extends Service
         emitState("loading", null);
         updateSessionState();
         updateNotification();
-        int serial = ++loadSerial;
         loadChapter(serial, spine, block, offset);
         loadCover(artworkSerial, nextCover);
     }
@@ -754,8 +755,8 @@ public final class AudioService extends Service
         Chapter ready = seekMs == SEEK_BY_TEXT ? reusableChapter(spine, block, offset) : null;
         // Retire all callbacks for the old position before reporting the new
         // one. Keep the voice, speed, focus and sleep timer of this session.
-        int serial = ++loadSerial;
-        switchSerial++;
+        long serial = retireLoad();
+        retireSwitch();
         pendingSwitch = null;
         switchRetry = 0;
         emptyRetries = 0;
@@ -815,17 +816,20 @@ public final class AudioService extends Service
 
     private void requestSwitch(Anchor anchor) {
         switchAnchor = anchor;
-        final int token = ++switchSerial;
+        final long token = retireSwitch();
         final String targetVoice = switchTargetVoice;
         final String targetServer = switchTargetServer;
         final String targetFile = file;
         submit(() -> {
+            if (token != switchSerial) {
+                return;
+            }
             String raw = null;
             String error = null;
             try {
                 raw = nativeChapter(root, requestJson(
                     targetFile, targetVoice, targetServer,
-                    anchor.spine, anchor.block, anchor.offset, SEEK_BY_TEXT), false);
+                    anchor.spine, anchor.block, anchor.offset, SEEK_BY_TEXT), false, true, token);
             } catch (JSONException failure) {
                 error = "cannot build chapter request";
             } catch (RuntimeException failure) {
@@ -840,7 +844,7 @@ public final class AudioService extends Service
         });
     }
 
-    private void onSwitchChapter(int token, Anchor anchor, String targetVoice,
+    private void onSwitchChapter(long token, Anchor anchor, String targetVoice,
                                  String targetServer, String raw, String failure) {
         if (token != switchSerial || phase == Phase.STOPPED || phase == Phase.ERROR) {
             return;
@@ -931,8 +935,8 @@ public final class AudioService extends Service
         switchRetry = 0;
         stopAudio(!SYSTEM_VOICE.equals(candidate.voice));
         sessionSerial++;
-        loadSerial++;
-        switchSerial++;
+        retireLoad();
+        retireSwitch();
         utteranceSerial++;
         voice = candidate.voice;
         server = candidate.server;
@@ -1000,11 +1004,23 @@ public final class AudioService extends Service
         return liveAnchor();
     }
 
-    private void loadChapter(int serial, int spine, int block, int offset) {
+    private long retireLoad() {
+        loadSerial = ++nextChapterGeneration;
+        nativeRetireChapter(false, loadSerial);
+        return loadSerial;
+    }
+
+    private long retireSwitch() {
+        switchSerial = ++nextChapterGeneration;
+        nativeRetireChapter(true, switchSerial);
+        return switchSerial;
+    }
+
+    private void loadChapter(long serial, int spine, int block, int offset) {
         loadChapter(serial, spine, block, offset, SEEK_BY_TEXT, false);
     }
 
-    private void loadChapter(int serial, int spine, int block, int offset, long seekMs, boolean cacheFirst) {
+    private void loadChapter(long serial, int spine, int block, int offset, long seekMs, boolean cacheFirst) {
         final String requestFile = file;
         final String requestVoice = voice;
         final String requestServer = server;
@@ -1026,14 +1042,14 @@ public final class AudioService extends Service
         }
     }
 
-    private void prepareChapter(int serial, int spine, int block, int offset, String request, boolean cacheOnly) {
+    private void prepareChapter(long serial, int spine, int block, int offset, String request, boolean cacheOnly) {
         if (serial != loadSerial) {
             return;
         }
         String raw = null;
         String failure = null;
         try {
-            raw = nativeChapter(root, request, cacheOnly);
+            raw = nativeChapter(root, request, cacheOnly, false, serial);
         } catch (RuntimeException error) {
             failure = message(error);
         } catch (LinkageError error) {
@@ -1072,7 +1088,7 @@ public final class AudioService extends Service
         }
     }
 
-    private void onChapter(int serial, int spine, int block, int offset,
+    private void onChapter(long serial, int spine, int block, int offset,
                            String raw, String failure) {
         if (serial != loadSerial || phase == Phase.STOPPED || phase == Phase.ERROR) {
             return;
@@ -1092,7 +1108,7 @@ public final class AudioService extends Service
         useChapter(loaded, serial, seek == null ? block : seek.block, seek == null ? offset : seek.offset);
     }
 
-    private void useChapter(Chapter loaded, int serial, int block, int offset) {
+    private void useChapter(Chapter loaded, long serial, int block, int offset) {
         chapter = loaded;
         prepareTimeline(loaded);
         requestSpine = loaded.spine;
@@ -1140,7 +1156,7 @@ public final class AudioService extends Service
         }
     }
 
-    private void handleEmpty(Chapter loaded, int serial, int block, int offset) {
+    private void handleEmpty(Chapter loaded, long serial, int block, int offset) {
         if (!loaded.error.isEmpty()) {
             fail(loaded.error);
             return;
@@ -1172,7 +1188,7 @@ public final class AudioService extends Service
             if (chapter != loaded || loadSerial != serial || phase != Phase.LOADING) {
                 return;
             }
-            int next = ++loadSerial;
+            long next = retireLoad();
             loadChapter(next, loaded.spine, block, offset);
         });
     }
@@ -1749,7 +1765,7 @@ public final class AudioService extends Service
             }
             return;
         }
-        int serial = loadSerial;
+        long serial = loadSerial;
         postAfter(loaded.afterMs,
             () -> requestContinuation(next[0], next[1], next[2], loaded, serial));
     }
@@ -1768,18 +1784,18 @@ public final class AudioService extends Service
         emitState("loading", null);
         updateSessionState();
         updateNotification();
-        int serial = loadSerial;
+        long serial = loadSerial;
         postAfter(RETRY_DELAY_MS, () -> {
             if (chapter != loaded || loadSerial != serial || phase != Phase.LOADING) {
                 return;
             }
-            int next = ++loadSerial;
+            long next = retireLoad();
             loadChapter(next, requestSpine, requestBlock, requestOffset);
         });
     }
 
     private void requestContinuation(int spine, int block, int offset,
-                                     Chapter expected, int expectedSerial) {
+                                     Chapter expected, long expectedSerial) {
         if (chapter != expected || expectedSerial != loadSerial
                 || phase == Phase.STOPPED || phase == Phase.ERROR) {
             return;
@@ -1809,7 +1825,7 @@ public final class AudioService extends Service
         emitState("loading", null);
         updateSessionState();
         updateNotification();
-        int serial = ++loadSerial;
+        long serial = retireLoad();
         loadChapter(serial, spine, block, offset);
     }
 
@@ -1983,8 +1999,8 @@ public final class AudioService extends Service
 
     private void cleanupAndStop() {
         sessionSerial++;
-        loadSerial++;
-        switchSerial++;
+        retireLoad();
+        retireSwitch();
         utteranceSerial++;
         pendingSwitch = null;
         switchWanted = false;
@@ -3215,8 +3231,11 @@ public final class AudioService extends Service
         return object.optLong(key, fallback);
     }
 
-    // Only a cache-only request with no local match returns null.
-    static native String nativeChapter(String root, String requestJson, boolean cacheOnly);
+    // A retired request or a cache-only miss returns null.
+    static native String nativeChapter(String root, String requestJson, boolean cacheOnly,
+                                       boolean voiceSwitch, long generation);
+
+    static native void nativeRetireChapter(boolean voiceSwitch, long generation);
 
     static native void nativeCheckpoint(String root, String file, String revision,
                                         int spine, int block, int offset,

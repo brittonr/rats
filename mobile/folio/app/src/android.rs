@@ -1367,15 +1367,40 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeImported(
     }
 }
 
+fn audio_request_lane(voice_switch: jboolean) -> &'static crate::pack_client::RequestLane {
+    use crate::pack_client::RequestLane;
+    static PLAYBACK: RequestLane = RequestLane::new();
+    static VOICE_SWITCH: RequestLane = RequestLane::new();
+    if voice_switch != 0 { &VOICE_SWITCH } else { &PLAYBACK }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeRetireChapter(
+    _env: JNIEnv, _class: JClass, voice_switch: jboolean, generation: jlong,
+) {
+    if let Ok(generation) = u64::try_from(generation) {
+        audio_request_lane(voice_switch).advance(generation);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeChapter(
     mut env: JNIEnv, _class: JClass, root: JString, request: JString, cache_only: jboolean,
+    voice_switch: jboolean, generation: jlong,
 ) -> jstring {
+    let Ok(generation) = u64::try_from(generation) else { return std::ptr::null_mut() };
+    let ticket = audio_request_lane(voice_switch).ticket(generation);
+    if !ticket.current() {
+        return std::ptr::null_mut();
+    }
     let result = (|| -> anyhow::Result<Option<String>> {
         let root: String = env.get_string(&root)?.into();
         let request: String = env.get_string(&request)?.into();
-        crate::listening::prepare(Path::new(&root), &request, cache_only != 0)
+        crate::listening::prepare(Path::new(&root), &request, cache_only != 0, Some(ticket))
     })();
+    if !ticket.current() {
+        return std::ptr::null_mut();
+    }
     let payload = match result {
         Ok(Some(chapter)) => chapter,
         Ok(None) => return std::ptr::null_mut(),
