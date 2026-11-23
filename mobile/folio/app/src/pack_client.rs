@@ -398,7 +398,17 @@ mod playback {
         if !file_matches(&path, part)? {
             let Some(remote) = remote else { return Ok(None) };
             let keep_going = || need.request.is_none_or(Ticket::current);
-            if fetch_part_checked(remote, need.voice, part, &path, &keep_going)? == Fetch::Stopped {
+            let fetch = || fetch_part_checked(remote, need.voice, part, &path, &keep_going);
+            let mut fetched = fetch();
+            if let Some(request) = need.request
+                && fetched.as_ref().is_err_and(|error| error.is::<InterruptedPartBody>())
+            {
+                // Keep the same cue and cancellation ticket. A network read
+                // may be retried once; a bad checksum or local I/O may not.
+                request.wait(Duration::from_millis(350))?;
+                fetched = if file_matches(&path, part)? { Ok(Fetch::Complete) } else { fetch() };
+            }
+            if fetched? == Fetch::Stopped {
                 bail!("Audio request was superseded");
             }
         }
@@ -545,6 +555,23 @@ mod playback {
         Stopped,
     }
 
+    #[derive(Debug)]
+    struct InterruptedPartBody;
+
+    impl std::fmt::Display for InterruptedPartBody {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("Audio part transfer was interrupted")
+        }
+    }
+
+    fn part_body_error(error: std::io::Error) -> anyhow::Error {
+        use std::io::ErrorKind;
+        let disconnected = matches!(error.kind(),
+            ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted);
+        let error = anyhow::Error::from(error);
+        if disconnected { error.context(InterruptedPartBody) } else { error }
+    }
+
     /// One part, one request, one checksum. `keep_going` is checked between
     /// chunks so a cancelled download or an obsolete voice stops promptly.
     fn fetch_part_checked(
@@ -579,7 +606,7 @@ mod playback {
                 if !keep_going() {
                     return Ok(Fetch::Stopped);
                 }
-                let read = reader.read(&mut buffer)?;
+                let read = reader.read(&mut buffer).map_err(part_body_error)?;
                 if read == 0 {
                     break;
                 }
@@ -1594,6 +1621,7 @@ mod playback {
             address: String,
             requests: Arc<Mutex<Vec<String>>>,
             posts: Arc<Mutex<Vec<String>>>,
+            truncated_parts: Arc<AtomicU64>,
             stop: Arc<AtomicBool>,
             thread: Option<JoinHandle<()>>,
         }
@@ -1615,12 +1643,14 @@ mod playback {
                 ));
                 let requests = Arc::new(Mutex::new(Vec::new()));
                 let posts = Arc::new(Mutex::new(Vec::new()));
+                let truncated_parts = Arc::new(AtomicU64::new(0));
                 let stop = Arc::new(AtomicBool::new(false));
                 let thread = {
                     let manifest = manifest.clone();
                     let parts = parts.clone();
                     let requests = requests.clone();
                     let posts = posts.clone();
+                    let truncated_parts = truncated_parts.clone();
                     let stop = stop.clone();
                     let sha = sha.to_owned();
                     let voice = voice.to_owned();
@@ -1689,7 +1719,11 @@ mod playback {
                                 "HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                                 body.len()
                             );
-                            let _ = stream.write_all(&body);
+                            let short = status == 200 && path.ends_with(".opus")
+                                && truncated_parts.fetch_update(Ordering::Relaxed, Ordering::Relaxed,
+                                    |remaining| remaining.checked_sub(1)).is_ok();
+                            let bytes = if short { &body[..body.len() / 2] } else { &body };
+                            let _ = stream.write_all(bytes);
                         }
                     })
                 };
@@ -1697,6 +1731,7 @@ mod playback {
                     address,
                     requests,
                     posts,
+                    truncated_parts,
                     stop,
                     thread: Some(thread),
                 }
@@ -2217,6 +2252,56 @@ mod playback {
             assert!(fixture.requests().is_empty(), "{:?}", fixture.requests());
             assert!(fixture.posts().is_empty());
             drop(fixture);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[test]
+        fn playback_retries_a_truncated_part_only_once_and_never_retries_a_checksum_failure() {
+            use crate::pack_client::request::RequestLane;
+
+            let root = scratch("part-retry");
+            let (_, sha) = book(&root);
+            let text = folio_engine::xhtml::parse_chapter(
+                "<html><body><p>First sentence here. Second sentence here.</p></body></html>",
+                "chapter.xhtml", true, |_| None,
+            );
+            let (chapter, parts) = two_part_chapter(&text);
+            let dir = cache(&root, &sha, "reader");
+            let path = dir.join("01.opus");
+            let cue = chapter.segments[1];
+            let lane = RequestLane::new();
+            lane.advance(1);
+            for drops in [1, 2, 0] {
+                let mut wire = parts.clone();
+                if drops == 0 {
+                    wire[1].1[0] ^= 1;
+                }
+                let index = manifest_bytes(&sha, "reader", "tts", chapter.clone());
+                let fixture = Fixture::new(&sha, "reader", index, wire);
+                fixture.truncated_parts.store(drops, Ordering::Relaxed);
+                let server = fixture.server();
+                let request = Need {
+                    start: Start::Time(150),
+                    request: Some(lane.ticket(1)),
+                    ..need(&root, &sha, "reader", &server, &text, TextPosition::default())
+                };
+                let result = prepare(request, false);
+                if drops == 1 {
+                    let ready = result.unwrap().unwrap();
+                    assert_eq!(ready.seek_target, Some(TextPosition { block: cue.0, offset: cue.1 }));
+                    assert_eq!(std::fs::read(&path).unwrap(), parts[1].1);
+                    std::fs::remove_file(&path).unwrap();
+                } else {
+                    let error = result.err().expect("damaged part must not play");
+                    assert_eq!(error.is::<InterruptedPartBody>(), drops == 2);
+                    assert!(!path.exists());
+                }
+                assert_eq!(fixture.requests().iter().filter(|url| url.ends_with("/01.opus")).count(),
+                    if drops == 0 { 1 } else { 2 });
+                assert!(fixture.posts().is_empty());
+                assert!(std::fs::read_dir(&dir).unwrap().all(|entry|
+                    !entry.unwrap().file_name().to_string_lossy().starts_with(".partial-")));
+            }
             std::fs::remove_dir_all(root).unwrap();
         }
     }

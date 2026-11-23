@@ -90,6 +90,14 @@ with the old response held after only a prefix of its Opus body. While a
 seek to an uncached target is itself held, a newer scrub to cached audio
 should settle without waiting for it.
 
+With only the scrub's destination missing, send the full Content-Length for
+that part but close the first response after a short prefix. Keep the second
+response held: the session should stay paused at the last confirmed time,
+with no saved-position change. Deliver the complete part and check that
+the slider and locator settle at the selected cue. Disconnect the fixture
+and resume from that cue. Two truncated responses, or a full part with the
+wrong checksum, should still fail without publishing a damaged cache file.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.
