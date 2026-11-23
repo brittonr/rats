@@ -1487,7 +1487,7 @@ public final class AudioService extends Service
             finishSegment(loaded);
             return;
         }
-        setPackTarget(block, offset);
+        setPackTarget(block, offset, false);
         if (activeLine == null && !loaded.lines.isEmpty()) {
             // The requested locator is past this prepared part. Do not fall
             // back to the previous sentence; ask for the continuation instead.
@@ -1515,10 +1515,14 @@ public final class AudioService extends Service
         playPart(partIndex, within);
     }
 
-    private void setPackTarget(int block, int offset) {
+    private void setPackTarget(int block, int offset, boolean keepLastCue) {
         int line = AudioCues.findLine(chapter.lines, block, offset);
-        activeLine = line < 0 ? null : chapter.lines.get(line);
-        int index = activeLine == null ? -1 : AudioCues.findWord(chapter.words, block, offset);
+        if (line < 0) {
+            setLineCue(keepLastCue ? chapter.lastLine() : null, offset);
+            return;
+        }
+        activeLine = chapter.lines.get(line);
+        int index = AudioCues.findWord(chapter.words, block, offset);
         AudioCues.Word word = index < 0 ? null : chapter.words.get(index);
         // An optional word map can skip sentences. Never jump past the selected sentence.
         if (word != null && (word.block != activeLine.block || word.start < activeLine.start
@@ -1526,8 +1530,8 @@ public final class AudioService extends Service
             index = -1;
             word = null;
         }
-        activeCueStart = activeLine == null ? offset : activeLine.start;
-        activeCueEnd = activeLine == null ? offset : activeLine.end;
+        activeCueStart = activeLine.start;
+        activeCueEnd = activeLine.end;
         activeWordIndex = index;
         activeWordStart = word == null ? -1 : word.start;
         activeWordEnd = word == null ? -1 : word.end;
@@ -2209,10 +2213,9 @@ public final class AudioService extends Service
             if (prepareSystemAt(block, offset)) {
                 setSystemCue(chapter.lines.get(ttsLineIndex), ttsChunks.get(0));
             }
-        } else if (saveSeek) {
-            setPackTarget(block, offset);
         } else {
-            setLineCue(lineFor(block, offset), offset);
+            // Use the same word cue as Resume, even when no seek is being saved.
+            setPackTarget(block, offset, !saveSeek);
         }
         if (saveSeek && activeLine != null) {
             saveCheckpoint();

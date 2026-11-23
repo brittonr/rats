@@ -157,6 +157,14 @@ should close and **Preparing** should disappear without replacing the paused
 narrator, media time, or saved checkpoint. If preparation fails instead, the
 deck should show the failure and stay paused with the original narrator.
 
+Repeat with word cues in both voices. In the first *Harbor lights* sentence,
+the UTF-8 range for “lantern” is `[0, 10, 17]` (block, start, end). Give that
+word different times in the two maps and pause with it highlighted. After
+the switch, the paused clock should show the new voice's word time and the
+reader should still highlight just “lantern,” with the same saved checkpoint.
+Explicit Play should start at the displayed cue. Repeat with no word map in
+the new voice; both the highlight and clock should fall back to the sentence.
+
 For a partial narration pack, omit the first recorded sentence of *Harbor
 lights*. Pause the original voice in that sentence and select the partial
 pack. **Could not switch voice** should replace **Preparing** without moving
