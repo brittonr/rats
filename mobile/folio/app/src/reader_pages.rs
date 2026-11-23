@@ -62,14 +62,14 @@ pub(super) struct Spread {
 }
 
 impl Spread {
-    pub(super) fn page_label(&self, suffix: &str) -> String {
+    pub(super) fn page_label(&self) -> String {
         let first = &self.first;
         let (page, pages) = (first.index + 1, first.layout.pages.len());
         match &self.second {
-            Some(next) if next.spine() == first.spine() => format!("{page}–{} / {pages}{suffix}", next.index + 1),
-            Some(next) => format!("Ch {}: {page} / {pages}  ·  Ch {}: {} / {}{suffix}",
+            Some(next) if next.spine() == first.spine() => format!("{page}–{} / {pages}", next.index + 1),
+            Some(next) => format!("Ch {}: {page} / {pages}  ·  Ch {}: {} / {}",
                 first.spine() + 1, next.spine() + 1, next.index + 1, next.layout.pages.len()),
-            None => format!("{page} / {pages}{suffix}"),
+            None => format!("{page} / {pages}"),
         }
     }
 

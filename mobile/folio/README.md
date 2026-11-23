@@ -43,12 +43,13 @@ The bundled Literata fonts are OFL-licensed; see
 the custom Android runner. The settings panel is reachable from the shelf and
 from the reader's Display control; values persist in Folio's `library.json`.
 
-The reader opens with the book controls hidden. Tap the center of the page or
-**Controls** by the page count to reveal **Library**, **Contents**, **Listen**,
-**Display**, and page buttons. Tap the page again or press Android Back to
-dismiss the bars. They overlay the text without moving or saving your place.
-With the bars hidden, edge taps follow your tap-zone setting; swipes still
-turn pages and tapping a link opens it.
+The reader opens with the book controls hidden. Page numbers sit under their
+pages. The last visible page shows its chapter's total and a **Controls**
+button, clear of the hinge. Tap it or the center of a page to reveal
+**Library**, **Contents**, **Listen**, **Display**, and page buttons. Tap the
+page again or press Android Back to dismiss the bars. They overlay the text
+without moving or saving your place. With the bars hidden, edge taps follow
+your tap-zone setting; swipes still turn pages and tapping a link opens it.
 
 On Android, **Display → Turn animation** offers **Instant** (the default),
 **Slide**, and **Fade**. Slide follows a horizontal swipe; a short drag that
