@@ -129,7 +129,7 @@ public final class AudioService extends Service
         final String lang;
         final String revision;
         final String error;
-        final boolean interruptedPart;
+        final boolean transportInterrupted;
         final int spine;
         final int chapterCount;
         final long bookWeight;
@@ -143,7 +143,7 @@ public final class AudioService extends Service
         final List<AudioCues.Part> parts;
 
         Chapter(String title, String chapterTitle, String lang, String revision, String error,
-                boolean interruptedPart, int spine,
+                boolean transportInterrupted, int spine,
                 int chapterCount, long bookWeight, long durationMs, boolean complete, long afterMs,
                 List<AudioCues.Line> lines, Anchor previousSentence, Anchor seekTarget, List<AudioCues.Word> words,
                 List<AudioCues.Part> parts) {
@@ -153,7 +153,7 @@ public final class AudioService extends Service
             this.lang = lang;
             this.revision = revision;
             this.error = error;
-            this.interruptedPart = interruptedPart;
+            this.transportInterrupted = transportInterrupted;
             this.spine = spine;
             this.chapterCount = chapterCount;
             this.bookWeight = bookWeight;
@@ -1121,7 +1121,7 @@ public final class AudioService extends Service
             fail("cannot read the prepared chapter");
             return;
         }
-        if (loaded.interruptedPart && (continuationFromSpine >= 0
+        if (loaded.transportInterrupted && (continuationFromSpine >= 0
                 || (seekMs != SEEK_BY_TEXT && hasChapterTimeline()))) {
             // Preserve the confirmed clock, not the unconfirmed target. Do not
             // checkpoint or hold audio focus while waiting for a user action.
@@ -3279,7 +3279,7 @@ public final class AudioService extends Service
             : new Anchor(spine, earlier.getInt("block"), earlier.getInt("offset"));
         JSONObject sought = object.optJSONObject("seek_target");
         Anchor seek = sought == null ? null : new Anchor(spine, sought.getInt("block"), sought.getInt("offset"));
-        return new Chapter(title, chapterTitle, lang, revision, error, object.optBoolean("interrupted_part"),
+        return new Chapter(title, chapterTitle, lang, revision, error, object.optBoolean("transport_interrupted"),
             spine, chapterCount, bookWeight, durationMs, complete, afterMs, lines, previous, seek, words, parts);
     }
 

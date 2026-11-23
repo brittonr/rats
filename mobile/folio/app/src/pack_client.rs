@@ -26,11 +26,25 @@ pub const MAX_OFFLINE_PARTS: usize = 2048;
 
 #[cfg(target_os = "android")]
 pub use playback::import;
-#[cfg(target_os = "android")]
-pub(crate) use playback::InterruptedPartBody;
 pub use playback::{Need, Start, prepare};
 pub use playback::offline::remove;
 pub use playback::offline::{DownloadProgress, download};
+
+/// Use the HTTP error type, not a bare I/O error that could come from the EPUB or cache.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn playback_transport_interrupted(error: &anyhow::Error) -> bool {
+    use std::io::ErrorKind;
+    use ureq::Error as HttpError;
+
+    error.is::<playback::InterruptedPartBody>() || match error.downcast_ref::<HttpError>() {
+        Some(HttpError::Timeout(_) | HttpError::HostNotFound | HttpError::ConnectionFailed) => true,
+        Some(HttpError::Io(error)) => matches!(error.kind(),
+            ErrorKind::ConnectionRefused | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted
+            | ErrorKind::NotConnected | ErrorKind::BrokenPipe | ErrorKind::TimedOut | ErrorKind::UnexpectedEof
+            | ErrorKind::NetworkDown | ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable),
+        _ => false,
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, Default)]
 pub struct VoiceChoice {
@@ -102,7 +116,8 @@ impl Remote {
             .body_mut()
             .as_reader()
             .take(MAX_INDEX + 1)
-            .read_to_end(&mut data)?;
+            .read_to_end(&mut data)
+            .map_err(ureq::Error::from)?;
         ensure!(data.len() as u64 <= MAX_INDEX, "Audio index is too large");
         Ok(data)
     }
@@ -558,7 +573,7 @@ mod playback {
     }
 
     #[derive(Debug)]
-    pub(crate) struct InterruptedPartBody;
+    pub(super) struct InterruptedPartBody;
 
     impl std::fmt::Display for InterruptedPartBody {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -570,7 +585,7 @@ mod playback {
         use std::io::ErrorKind;
         let disconnected = matches!(error.kind(),
             ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted);
-        let error = anyhow::Error::from(error);
+        let error = anyhow::Error::from(ureq::Error::from(error));
         if disconnected { error.context(InterruptedPartBody) } else { error }
     }
 
@@ -2295,7 +2310,7 @@ mod playback {
                     std::fs::remove_file(&path).unwrap();
                 } else {
                     let error = result.err().expect("damaged part must not play");
-                    assert_eq!(error.is::<InterruptedPartBody>(), drops == 2);
+                    assert_eq!(playback_transport_interrupted(&error), drops == 2);
                     assert!(!path.exists());
                 }
                 assert_eq!(fixture.requests().iter().filter(|url| url.ends_with("/01.opus")).count(),
@@ -2305,6 +2320,25 @@ mod playback {
                     !entry.unwrap().file_name().to_string_lossy().starts_with(".partial-")));
             }
             std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[test]
+        fn playback_recovers_transport_failures_but_not_server_or_disk_errors() {
+            use std::io::{self, ErrorKind};
+            use ureq::Error as HttpError;
+
+            let refused = HttpError::Io(io::Error::from(ErrorKind::ConnectionRefused));
+            let request = anyhow::Error::new(refused).context("Audio server could not provide the pack");
+            assert!(playback_transport_interrupted(&request));
+            let timed_out = part_body_error(HttpError::Timeout(ureq::Timeout::Global).into_io());
+            assert!(playback_transport_interrupted(&timed_out));
+            assert!(!timed_out.is::<InterruptedPartBody>(), "do not increase the automatic retry budget");
+
+            for error in [HttpError::StatusCode(401), HttpError::StatusCode(503), HttpError::Tls("untrusted peer")] {
+                assert!(!playback_transport_interrupted(&error.into()));
+            }
+            let disk = anyhow::Error::new(io::Error::from(ErrorKind::UnexpectedEof)).context("Reading cached audio");
+            assert!(!playback_transport_interrupted(&disk));
         }
     }
 }

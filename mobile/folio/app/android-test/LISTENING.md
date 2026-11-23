@@ -113,6 +113,13 @@ locator and timestamp unchanged. Remove the fixture connection and resume:
 only playing the received part should advance the saved cue. Run both a
 same-chapter rollover and the turn from *First lantern* to *Harbor lights*.
 
+Also remove the only loopback link before the timed seek or part rollover.
+Verify the device gets connection refused, not a truncated HTTP reply.
+The session should stay paused, and reconnecting alone must not move the
+saved position. **Retry seek** should settle at the intended cue without
+playing; **Resume** should play the missing continuation. An HTTP refusal,
+invalid pack, or local storage error must still surface as an error.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.

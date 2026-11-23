@@ -1406,7 +1406,7 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeChapter(
         Ok(None) => return std::ptr::null_mut(),
         Err(error) => serde_json::json!({
             "error": error.to_string(),
-            "interrupted_part": error.is::<crate::pack_client::InterruptedPartBody>(),
+            "transport_interrupted": crate::pack_client::playback_transport_interrupted(&error),
         }).to_string(),
     };
     env.new_string(payload).map_or(std::ptr::null_mut(), JString::into_raw)
