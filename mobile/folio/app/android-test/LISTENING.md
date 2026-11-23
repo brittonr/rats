@@ -139,6 +139,19 @@ locator and timestamp unchanged. Remove the fixture connection and resume:
 only playing the received part should advance the saved cue. Run both a
 same-chapter rollover and the turn from *First lantern* to *Harbor lights*.
 
+With a complete timed pack, hold the opening part of *Harbor lights* and
+pause at the chapter turn. **Chapter time** should still show the end of
+*First lantern*, and the Android media session should still advertise seeking.
+Scrub back to a cached cue in *First lantern*. It should settle and save
+while paused, before the held reply is released. The obsolete foreground
+request should close, and a late warming response must not change the cue.
+
+Repeat with both chapters the same duration. Start dragging the old slider,
+then deliver the opening part of *Harbor lights* before lifting your finger.
+The preview should clear and the new chapter should stay paused at its first
+cue. Lifting your finger must not move its clock or change the saved position.
+Disconnect the fixture and resume: only playback should save the new chapter.
+
 Also remove the only loopback link before the timed seek or part rollover.
 Verify the device gets connection refused, not a truncated HTTP reply.
 The session should stay paused, and reconnecting alone must not move the

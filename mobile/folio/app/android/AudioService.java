@@ -314,6 +314,7 @@ public final class AudioService extends Service
     private static long nextTimelineToken;
     private static boolean timelineVisible;
     private long timelineToken;
+    private int timelineSpine = -1;
     private long timelineDurationMs;
     private long timelinePositionMs;
 
@@ -1222,9 +1223,6 @@ public final class AudioService extends Service
     }
 
     private void useChapter(Chapter loaded, long serial, int block, int offset) {
-        if (seekOrigin != null && loaded.spine != seekOrigin.spine) {
-            clearTimeline();
-        }
         seekOrigin = null;
         continuationFromSpine = -1;
         chapter = loaded;
@@ -1882,10 +1880,7 @@ public final class AudioService extends Service
         ttsChunks = Collections.emptyList();
         ttsLineIndex = -1;
         ttsChunkIndex = -1;
-        // Loading another part does not change the chapter's seek domain.
-        if (spine != expected.spine) {
-            clearTimeline();
-        }
+        // Keep the confirmed chapter seekable until the continuation is ready.
         chapter = null;
         requestSpine = spine;
         requestBlock = block;
@@ -3034,6 +3029,7 @@ public final class AudioService extends Service
 
     private void clearTimeline() {
         timelineToken = 0;
+        timelineSpine = -1;
         timelineDurationMs = 0;
         timelinePositionMs = 0;
     }
@@ -3041,8 +3037,10 @@ public final class AudioService extends Service
     private void prepareTimeline(Chapter loaded) {
         if (loaded.durationMs == 0) {
             clearTimeline();
-        } else if (timelineDurationMs != loaded.durationMs || !loaded.revision.equals(checkpointRevision)) {
+        } else if (timelineSpine != loaded.spine || timelineDurationMs != loaded.durationMs
+                || !loaded.revision.equals(checkpointRevision)) {
             timelineToken = ++nextTimelineToken;
+            timelineSpine = loaded.spine;
             timelineDurationMs = loaded.durationMs;
             timelinePositionMs = 0;
         }
@@ -3072,7 +3070,8 @@ public final class AudioService extends Service
             }
         }
         Anchor at = liveAnchor();
-        seekTo(at.spine, at.block, at.offset, positionRequest, target);
+        boolean sameChapter = at.spine == timelineSpine;
+        seekTo(timelineSpine, sameChapter ? at.block : 0, sameChapter ? at.offset : 0, positionRequest, target);
     }
 
     private void updateSessionState() {
@@ -3200,7 +3199,7 @@ public final class AudioService extends Service
             }
             subtitle = chapter.mediaLabel;
         } else if (duration > 0 && publishedMetadata != null) {
-            // Artwork may arrive before the next part of this chapter.
+            // Artwork may arrive while the previous chapter is still seekable.
             title = publishedMetadata.getString(MediaMetadata.METADATA_KEY_TITLE);
             subtitle = publishedMetadata.getString(MediaMetadata.METADATA_KEY_ARTIST);
         }
