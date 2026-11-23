@@ -86,6 +86,12 @@ should continue from the first cue of *Harbor lights*. At the last sentence
 of the book, **Next sentence** is disabled and a tap must not move the
 checkpoint or stop narration. Repeat a same-chapter skip with Android voice.
 
+For **Previous sentence**, use `--part-ms 1000`, pause on the third sentence
+of *First lantern*, and go back to the second. The media position and saved
+locator should match that cue in the earlier part, and playback should stay
+paused. The first cue disables **Previous sentence** in every chapter.
+Repeat with **Android voice**, checking the preceding sentence's saved byte.
+
 To check the shelf player, start narration in *Harbor lights*, then return
 to the library. The strip at the bottom should name **Lantern Passage** even
 if **Unread** hides its cover. Use the strip to pause and resume, then pause

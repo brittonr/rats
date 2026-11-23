@@ -125,12 +125,13 @@ public final class AudioService extends Service
         final boolean complete;
         final long afterMs;
         final List<AudioCues.Line> lines;
+        final Anchor previousSentence;
         final List<AudioCues.Word> words;
         final List<AudioCues.Part> parts;
 
         Chapter(String title, String lang, String revision, String error, int spine,
                 int chapterCount, long bookWeight, boolean complete, long afterMs,
-                List<AudioCues.Line> lines, List<AudioCues.Word> words,
+                List<AudioCues.Line> lines, Anchor previousSentence, List<AudioCues.Word> words,
                 List<AudioCues.Part> parts) {
             this.title = title;
             this.lang = lang;
@@ -142,6 +143,7 @@ public final class AudioService extends Service
             this.complete = complete;
             this.afterMs = afterMs;
             this.lines = lines;
+            this.previousSentence = previousSentence;
             this.words = words;
             this.parts = parts;
         }
@@ -498,6 +500,8 @@ public final class AudioService extends Service
             restartSentence();
         } else if ("next_sentence".equals(name)) {
             nextSentence();
+        } else if ("previous_sentence".equals(name)) {
+            previousSentence();
         } else if ("pause".equals(name)) {
             pauseInternal(false, true);
         } else if ("resume".equals(name)) {
@@ -667,6 +671,25 @@ public final class AudioService extends Service
             // The end is exclusive. The seek can reuse a loaded sentence or
             // prepare the next Opus part if this is the last cue in the part.
             seekTo(chapter.spine, activeLine.block, activeLine.end, positionRequest);
+        }
+    }
+
+    private boolean canGoBackSentence() {
+        return canRestartSentence() && !chapter.lines.isEmpty()
+            && (activeLine != chapter.lines.get(0) || chapter.previousSentence != null);
+    }
+
+    private void previousSentence() {
+        if (!canGoBackSentence()) {
+            return;
+        }
+        int index = chapter.lines.indexOf(activeLine);
+        if (index > 0) {
+            AudioCues.Line previous = chapter.lines.get(index - 1);
+            seekTo(chapter.spine, previous.block, previous.start, positionRequest);
+        } else if (index == 0 && chapter.previousSentence != null) {
+            Anchor previous = chapter.previousSentence;
+            seekTo(previous.spine, previous.block, previous.offset, positionRequest);
         }
     }
 
@@ -2070,6 +2093,9 @@ public final class AudioService extends Service
             if (canAdvanceSentence()) {
                 event.put("can_advance_sentence", true);
             }
+            if (canGoBackSentence()) {
+                event.put("can_go_back_sentence", true);
+            }
             if (error != null && !error.isEmpty()) {
                 event.put("error", error);
             }
@@ -2896,8 +2922,11 @@ public final class AudioService extends Service
                 parts.add(new AudioCues.Part(path, t0, duration));
             }
         }
+        JSONObject earlier = object.optJSONObject("previous_sentence");
+        Anchor previous = earlier == null ? null
+            : new Anchor(spine, earlier.getInt("block"), earlier.getInt("offset"));
         return new Chapter(title, lang, revision, error, spine, chapterCount, bookWeight, complete,
-            afterMs, lines, words, parts);
+            afterMs, lines, previous, words, parts);
     }
 
     private static long optLong(JSONObject object, String key, long fallback) {

@@ -59,6 +59,8 @@ struct Prepared<'a> {
     revision: &'a str,
     complete: bool,
     lines: Vec<Line<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_sentence: Option<TextPosition>,
     parts: Option<[MediaPart<'a>; 1]>,
     words: &'a [Cue],
 }
@@ -156,6 +158,7 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
         revision: &stamp,
         complete: true,
         lines: Vec::new(),
+        previous_sentence: None,
         parts: None,
         words: &[],
     };
@@ -204,8 +207,9 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
             .partition_point(|cue| cue.3 < part.t0 + part.duration_ms);
         output.words = &ready.chapter.words[start..end];
     }
-    output.lines = ready
-        .cues()
+    let (cues, previous) = ready.cues();
+    output.previous_sentence = previous.map(|&Cue(block, offset, ..)| TextPosition { block, offset });
+    output.lines = cues
         .iter()
         .map(|&Cue(block, start, end, t0, t1)| Line {
             block,

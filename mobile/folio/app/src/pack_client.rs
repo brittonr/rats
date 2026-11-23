@@ -290,16 +290,16 @@ mod playback {
     }
 
     impl Ready {
-        /// Only the downloaded part goes to the player. The next request resumes at
-        /// its last sentence's byte end, without restating the sound already heard.
-        pub fn cues(&self) -> &[Cue] {
-            let Some((part, _)) = &self.part else { return &[] };
-            let start = self.chapter.segments.partition_point(|cue| cue.3 < part.t0);
-            let end = self
-                .chapter
-                .segments
-                .partition_point(|cue| cue.3 < part.t0 + part.duration_ms);
-            &self.chapter.segments[start..end]
+        /// Cues in the prepared part, plus the last cue before it in this chapter.
+        /// Only the prepared part's audio goes to the player.
+        pub fn cues(&self) -> (&[Cue], Option<&Cue>) {
+            let Some((part, _)) = &self.part else { return (&[], None) };
+            let segments = &self.chapter.segments;
+            let start = segments.partition_point(|cue| cue.3 < part.t0);
+            let (earlier, remaining) = segments.split_at(start);
+            let end_ms = part.t0 + part.duration_ms;
+            let len = remaining.partition_point(|cue| cue.3 < end_ms);
+            (&remaining[..len], earlier.last())
         }
 
         pub fn complete(&self) -> bool {
@@ -2057,7 +2057,8 @@ mod playback {
                 chapter_count: 2, text: &text, from: TextPosition { block: 0, offset: 7 } };
             let ready = matched(&need, pack, Path::new("."), None).unwrap().unwrap();
             assert!(ready.complete());
-            assert!(ready.cues().is_empty());
+            let (cues, previous) = ready.cues();
+            assert!(cues.is_empty() && previous.is_none());
         }
 
         #[test]

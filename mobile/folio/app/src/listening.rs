@@ -56,6 +56,7 @@ pub struct Event {
     pub can_skip_next: bool,
     pub can_restart_sentence: bool,
     pub can_advance_sentence: bool,
+    pub can_go_back_sentence: bool,
     pub error: String,
 }
 
@@ -98,6 +99,7 @@ pub enum Command {
     SkipChapter { forward: bool },
     RestartSentence,
     NextSentence,
+    PreviousSentence,
     Pause,
     Resume,
     Stop,
