@@ -40,9 +40,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Foreground playback for system TTS and prepared Opus audio packs.
@@ -187,6 +191,8 @@ public final class AudioService extends Service
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable expireSleep = this::expireSleepTimer;
     private ExecutorService worker;
+    private ExecutorService seekWorker;
+    private final AtomicInteger chapterJobs = new AtomicInteger();
     private AudioManager audioManager;
     private PowerManager.WakeLock wakeLock;
     private Object focusRequest;
@@ -381,6 +387,13 @@ public final class AudioService extends Service
             thread.setDaemon(true);
             return thread;
         });
+        // Only the latest queued seek matters. This lane must not wait for HTTP.
+        seekWorker = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1), runnable -> {
+                Thread thread = new Thread(runnable, "folio-audio-seek");
+                thread.setDaemon(true);
+                return thread;
+            }, new ThreadPoolExecutor.DiscardOldestPolicy());
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         if (power != null) {
@@ -480,6 +493,9 @@ public final class AudioService extends Service
         }
         if (worker != null) {
             worker.shutdownNow();
+        }
+        if (seekWorker != null) {
+            seekWorker.shutdownNow();
         }
         synchronized (PENDING_LOCK) {
             starting = false;
@@ -769,7 +785,8 @@ public final class AudioService extends Service
         if (ready != null) {
             useChapter(ready, serial, block, offset);
         } else {
-            loadChapter(serial, spine, block, offset, seekMs);
+            boolean cacheFirst = !isSystem() && !server.isEmpty() && chapterJobs.get() > 0;
+            loadChapter(serial, spine, block, offset, seekMs, cacheFirst);
         }
     }
 
@@ -808,7 +825,7 @@ public final class AudioService extends Service
             try {
                 raw = nativeChapter(root, requestJson(
                     targetFile, targetVoice, targetServer,
-                    anchor.spine, anchor.block, anchor.offset, SEEK_BY_TEXT));
+                    anchor.spine, anchor.block, anchor.offset, SEEK_BY_TEXT), false);
             } catch (JSONException failure) {
                 error = "cannot build chapter request";
             } catch (RuntimeException failure) {
@@ -984,42 +1001,73 @@ public final class AudioService extends Service
     }
 
     private void loadChapter(int serial, int spine, int block, int offset) {
-        loadChapter(serial, spine, block, offset, SEEK_BY_TEXT);
+        loadChapter(serial, spine, block, offset, SEEK_BY_TEXT, false);
     }
 
-    private void loadChapter(int serial, int spine, int block, int offset, long seekMs) {
+    private void loadChapter(int serial, int spine, int block, int offset, long seekMs, boolean cacheFirst) {
         final String requestFile = file;
         final String requestVoice = voice;
         final String requestServer = server;
-        submit(() -> {
+        Runnable load = () -> {
             if (serial != loadSerial) {
                 return;
             }
-            String raw = null;
-            String failure = null;
             try {
-                raw = nativeChapter(root, requestJson(
-                    requestFile, requestVoice, requestServer, spine, block, offset, seekMs));
+                String request = requestJson(requestFile, requestVoice, requestServer, spine, block, offset, seekMs);
+                prepareChapter(serial, spine, block, offset, request, cacheFirst);
             } catch (JSONException error) {
-                failure = "cannot build chapter request";
-            } catch (RuntimeException error) {
-                failure = message(error);
-            } catch (LinkageError error) {
-                failure = "native chapter bridge is unavailable";
+                main.post(() -> onChapter(serial, spine, block, offset, null, "cannot build chapter request"));
             }
+        };
+        if (cacheFirst) {
+            seekWorker.execute(load);
+        } else {
+            submit(load);
+        }
+    }
+
+    private void prepareChapter(int serial, int spine, int block, int offset, String request, boolean cacheOnly) {
+        if (serial != loadSerial) {
+            return;
+        }
+        String raw = null;
+        String failure = null;
+        try {
+            raw = nativeChapter(root, request, cacheOnly);
+        } catch (RuntimeException error) {
+            failure = message(error);
+        } catch (LinkageError error) {
+            failure = "native chapter bridge is unavailable";
+        }
+        if (serial != loadSerial) {
+            return;
+        }
+        if (cacheOnly && raw == null && failure == null) {
+            // Check again on the chapter worker: warming or the retired load
+            // may have filled the cache by the time this request runs.
+            submit(() -> prepareChapter(serial, spine, block, offset, request, false));
+        } else {
             final String result = raw;
             final String error = failure;
             main.post(() -> onChapter(serial, spine, block, offset, result, error));
-        });
+        }
     }
 
     private void submit(Runnable task) {
         if (worker == null) {
             return;
         }
+        chapterJobs.incrementAndGet();
         try {
-            worker.execute(task);
+            worker.execute(() -> {
+                try {
+                    task.run();
+                } finally {
+                    chapterJobs.decrementAndGet();
+                }
+            });
         } catch (RejectedExecutionException error) {
+            chapterJobs.decrementAndGet();
             Log.w(TAG, "chapter worker is shutting down", error);
         }
     }
@@ -3167,7 +3215,8 @@ public final class AudioService extends Service
         return object.optLong(key, fallback);
     }
 
-    static native String nativeChapter(String root, String requestJson);
+    // Only a cache-only request with no local match returns null.
+    static native String nativeChapter(String root, String requestJson, boolean cacheOnly);
 
     static native void nativeCheckpoint(String root, String file, String revision,
                                         int spine, int block, int offset,

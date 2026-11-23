@@ -146,13 +146,36 @@ fn block_prefix(chapter: &Chapter) -> Vec<usize> {
         .collect()
 }
 
-pub fn prepare(root: &Path, request: &str) -> Result<String> {
+pub fn prepare(root: &Path, request: &str, cache_only: bool) -> Result<Option<String>> {
     let request: Request = serde_json::from_str(request)?;
     ensure!(valid_file(&request.file), "Invalid EPUB name");
     let path = root.join("books").join(request.file);
     let stamp = revision(&path).context("The book is no longer on this device")?;
     let book = Book::open(&path)?;
     let parsed = book.chapter(request.spine, true)?;
+    let ready = if request.voice == "system" {
+        ensure!(request.seek_ms.is_none(), "Android voice has no timed chapter");
+        None
+    } else {
+        let sha = audio::sha256(&path)?;
+        let start = request.seek_ms.map_or(
+            Start::Text(TextPosition { block: request.block, offset: request.offset }),
+            Start::Time,
+        );
+        let Some(ready) = pack_client::prepare(Need {
+            root,
+            sha: &sha,
+            voice: &request.voice,
+            server: &request.server,
+            spine: request.spine,
+            chapter_count: book.spine.len(),
+            text: &parsed,
+            start,
+        }, cache_only)? else {
+            return Ok(None);
+        };
+        Some(ready)
+    };
     let weights = weights(&book, &path, &stamp);
     let book_weight = weights.spine.last().copied().unwrap_or_default();
     let prefix = block_prefix(&parsed);
@@ -173,8 +196,7 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
         parts: None,
         words: &[],
     };
-    if request.voice == "system" {
-        ensure!(request.seek_ms.is_none(), "Android voice has no timed chapter");
+    let Some(ready) = &ready else {
         output.lines = audio::sentences(&parsed)
             .into_iter()
             .map(|sentence| Line {
@@ -189,23 +211,8 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
             })
             .collect();
         ensure!(revision(&path)? == stamp, "The EPUB changed while audio was opening");
-        return Ok(serde_json::to_string(&output)?);
-    }
-    let sha = audio::sha256(&path)?;
-    let start = request.seek_ms.map_or(
-        Start::Text(TextPosition { block: request.block, offset: request.offset }),
-        Start::Time,
-    );
-    let ready = pack_client::prepare(Need {
-        root,
-        sha: &sha,
-        voice: &request.voice,
-        server: &request.server,
-        spine: request.spine,
-        chapter_count: book.spine.len(),
-        text: &parsed,
-        start,
-    })?;
+        return Ok(Some(serde_json::to_string(&output)?));
+    };
     output.complete = ready.complete();
     output.duration_ms = ready.duration();
     output.seek_target = ready.seek_target;
@@ -238,7 +245,7 @@ pub fn prepare(root: &Path, request: &str) -> Result<String> {
         })
         .collect();
     ensure!(revision(&path)? == stamp, "The EPUB changed while audio was opening");
-    Ok(serde_json::to_string(&output)?)
+    Ok(Some(serde_json::to_string(&output)?))
 }
 
 pub fn checkpoint(root: &Path, file: &str, stamp: &str, locator: Locator, progress: f32, updated: u64) -> Result<()> {
@@ -272,7 +279,8 @@ mod tests {
         );
         library.save().unwrap();
         let request = serde_json::json!({"file":file,"spine":0,"block":0,"offset":0,"voice":"system"});
-        let result: serde_json::Value = serde_json::from_str(&prepare(&root, &request.to_string()).unwrap()).unwrap();
+        let prepared = prepare(&root, &request.to_string(), false).unwrap().unwrap();
+        let result: serde_json::Value = serde_json::from_str(&prepared).unwrap();
         let book = Book::open(&library.book_path(file)).unwrap();
         let expected_weight: usize = (0..book.spine.len()).map(|i| book.chapter(i, true).unwrap().weight()).sum();
         assert_eq!(result["book_weight"].as_u64(), Some(expected_weight as u64));

@@ -402,20 +402,24 @@ mod playback {
         }))
     }
 
-    pub fn prepare(need: Need<'_>) -> Result<Ready> {
+    /// A cache-only seek neither waits for a transfer nor queues work on the server.
+    /// `None` means the caller must retry on the streaming worker.
+    pub fn prepare(need: Need<'_>, cache_only: bool) -> Result<Option<Ready>> {
         ensure!(
             audio::valid_id(need.voice) && need.voice != "system",
             "Invalid audio voice"
         );
-        // Every new playback request retires packets queued for an older
-        // book or voice. The prepare itself never waits for warming.
+        // Normal preparation retires warming queued for an older book or
+        // voice; a cache-only probe must not change what the worker is doing.
         #[cfg(not(test))]
-        warm::focus(need.root, need.sha, need.voice);
+        if !cache_only {
+            warm::focus(need.root, need.sha, need.voice);
+        }
         let local = imported(need.root, need.sha, need.voice);
         if local.join("manifest.json").exists() {
             let pack = manifest(&local, need.sha, need.voice).context("Imported audio is stale or unreadable")?;
             if let Some(ready) = matched(&need, pack, &local, None)? {
-                return Ok(ready);
+                return Ok(Some(ready));
             }
             if need.server.is_empty() {
                 bail!("This part is not in the imported audio pack")
@@ -425,8 +429,13 @@ mod playback {
         if let Ok(pack) = manifest(&dir, need.sha, need.voice)
             && let Some(ready) = matched(&need, pack, &dir, None)?
         {
-            warm_ahead(&need, &ready);
-            return Ok(ready);
+            if !cache_only {
+                warm_ahead(&need, &ready);
+            }
+            return Ok(Some(ready));
+        }
+        if cache_only {
+            return Ok(None);
         }
         ensure!(
             !need.server.is_empty(),
@@ -452,7 +461,7 @@ mod playback {
                             queue_ahead(&remote, &need);
                         }
                         warm_ahead(&need, &ready);
-                        return Ok(ready);
+                        return Ok(Some(ready));
                     }
                 }
                 Err(error)
@@ -1845,7 +1854,8 @@ mod playback {
                     block: first.block,
                     offset: first.start,
                 },
-            ))
+            ), false)
+            .unwrap()
             .unwrap();
             assert_eq!(ready.part.as_ref().map(|(part, _)| part.audio.as_str()), Some("00.opus"));
             super::warm::run_now(
@@ -1871,7 +1881,8 @@ mod playback {
                     block: second.block,
                     offset: second.start,
                 },
-            ))
+            ), false)
+            .unwrap()
             .unwrap();
             assert_eq!(ready.part.as_ref().map(|(part, _)| part.audio.as_str()), Some("01.opus"));
             assert!(ready.complete());
@@ -2046,7 +2057,7 @@ mod playback {
             );
             request.spine = 1;
             request.chapter_count = 2;
-            let ready = prepare(request).unwrap();
+            let ready = prepare(request, false).unwrap().unwrap();
             assert!(ready.complete());
             assert!(ready.part.is_none());
             let ready = prepare(need(
@@ -2059,7 +2070,8 @@ mod playback {
                     block: second.block,
                     offset: second.start,
                 },
-            ))
+            ), false)
+            .unwrap()
             .unwrap();
             assert!(ready.complete());
             assert!(ready.part.is_none());
@@ -2145,19 +2157,56 @@ mod playback {
             let request = |at| Need { start: at, ..need(&root, &sha, "reader", "", &text, start) };
             let path = dir.join("manifest.json");
             std::fs::write(&path, manifest_bytes(&sha, "reader", "tts", chapter.clone())).unwrap();
-            let ready = prepare(request(Start::Text(start))).unwrap();
+            let ready = prepare(request(Start::Text(start)), false).unwrap().unwrap();
             assert!(!ready.complete(), "the current part is not the last part");
             assert_eq!(ready.duration(), Some(200));
 
             for (when, cue) in [(0, first), (99, first), (100, second), (u64::MAX, second)] {
-                let ready = prepare(request(Start::Time(when))).unwrap();
+                let ready = prepare(request(Start::Time(when)), false).unwrap().unwrap();
                 assert_eq!(ready.seek_target, Some(TextPosition { block: cue.0, offset: cue.1 }));
                 assert_eq!(ready.part.unwrap().0.t0, cue.3);
             }
             chapter.complete = false;
             std::fs::write(&path, manifest_bytes(&sha, "reader", "tts", chapter)).unwrap();
-            assert!(prepare(request(Start::Time(150))).is_err());
-            assert_eq!(prepare(request(Start::Text(start))).unwrap().duration(), None);
+            assert!(prepare(request(Start::Time(150)), false).is_err());
+            assert_eq!(prepare(request(Start::Text(start)), false).unwrap().unwrap().duration(), None);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[test]
+        fn cache_only_seek_verifies_the_target_without_contacting_the_server() {
+            let root = scratch("cached-seek");
+            let (_, sha) = book(&root);
+            let text = folio_engine::xhtml::parse_chapter(
+                "<html><body><p>First sentence here. Second sentence here.</p></body></html>",
+                "chapter.xhtml", true, |_| None,
+            );
+            let (chapter, parts) = two_part_chapter(&text);
+            let cue = chapter.segments[1];
+            let (name, bytes) = &parts[1];
+            let index = manifest_bytes(&sha, "reader", "tts", chapter);
+            let dir = cache(&root, &sha, "reader");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("manifest.json"), &index).unwrap();
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            let fixture = Fixture::new(&sha, "reader", index, parts);
+            let server = fixture.server();
+            let request = || Need {
+                start: Start::Time(150),
+                ..need(&root, &sha, "reader", &server, &text, TextPosition::default())
+            };
+
+            let ready = prepare(request(), true).unwrap().unwrap();
+            assert_eq!(ready.seek_target, Some(TextPosition { block: cue.0, offset: cue.1 }));
+            assert_eq!(ready.part.unwrap().1, path);
+            std::fs::write(&path, b"part-two").unwrap(); // Same size; wrong checksum.
+            assert!(prepare(request(), true).unwrap().is_none());
+            std::fs::remove_file(&path).unwrap();
+            assert!(prepare(request(), true).unwrap().is_none());
+            assert!(fixture.requests().is_empty(), "{:?}", fixture.requests());
+            assert!(fixture.posts().is_empty());
+            drop(fixture);
             std::fs::remove_dir_all(root).unwrap();
         }
     }

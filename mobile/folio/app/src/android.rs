@@ -1369,14 +1369,18 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_MainActivity_nativeImported(
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeChapter(
-    mut env: JNIEnv, _class: JClass, root: JString, request: JString,
+    mut env: JNIEnv, _class: JClass, root: JString, request: JString, cache_only: jboolean,
 ) -> jstring {
-    let result = (|| -> anyhow::Result<String> {
+    let result = (|| -> anyhow::Result<Option<String>> {
         let root: String = env.get_string(&root)?.into();
         let request: String = env.get_string(&request)?.into();
-        crate::listening::prepare(Path::new(&root), &request)
+        crate::listening::prepare(Path::new(&root), &request, cache_only != 0)
     })();
-    let payload = result.unwrap_or_else(|error| serde_json::json!({ "error": error.to_string() }).to_string());
+    let payload = match result {
+        Ok(Some(chapter)) => chapter,
+        Ok(None) => return std::ptr::null_mut(),
+        Err(error) => serde_json::json!({ "error": error.to_string() }).to_string(),
+    };
     env.new_string(payload).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 

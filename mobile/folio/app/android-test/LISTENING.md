@@ -81,7 +81,11 @@ server. In Android Quick Settings the seek bar should stay enabled at the
 part boundary and show the full chapter duration. Pause, then drag the
 slider to a cue in a cached part before delivering the held reply. Check
 that the rendered thumb, media position, and saved locator settle at the
-selected cue without resuming or jumping back when the reply arrives.
+selected cue while the reply is still held, and stay put when it arrives.
+Repeat with the target part absent from the cache: it should be fetched by
+the chapter worker and settle at the selected cue without resuming. While
+that fetch is held, a newer scrub to cached audio should settle first and
+stay put when the older fetch completes.
 
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
