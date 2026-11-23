@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
 # Build the Rats Iced shell under Folio's permanent Play identity.
 #
-# By default this builds the Iced showcase shell under Folio's identity. Pass
-# --reader to package the Iced EPUB reader instead. Both modes use the exact
-# Folio package id, label, icon, SDK levels and upload-key AAB; publishing still
-# waits for the reader feature and data-migration gaps to close.
+# The showcase is APK-only. Only the Iced EPUB reader may be signed for Play.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FOLIO_DIR="$ROOT/mobile/folio-cutover"
 APP_DIR="$ROOT/mobile/iced-showcase-mobile"
 EX_DATAERR=65
-WORK="$ROOT/target/folio-cutover"
-TARGET="aarch64-linux-android"
-ABI="arm64-v8a"
+WORK="${MOBILE_FOLIO_WORK:-$ROOT/target/folio-cutover}"
 MODE=""
 READER=0
 INSTALL=0
@@ -29,7 +24,7 @@ Build the Rats Iced shell (or reader with --reader) under Folio's package identi
 
 Modes (choose at least one):
   --apk               Build a debug-signed installable APK
-  --aab               Build the signed Play App Bundle (upload key required)
+  --aab               Build the signed Play App Bundle (requires --reader and upload key)
   --reader            Package the Iced EPUB reader instead of the showcase
 
 Options:
@@ -51,6 +46,7 @@ Optional:
   FOLIO_BUNDLETOOL_JAR      bundletool-all-1.18.3.jar path; downloaded to the
                             Android cache when absent
   MOBILE_FOLIO_CARGO_TARGET_DIR  cargo target root
+  MOBILE_FOLIO_WORK         artifact and packaging work directory
   FOLIO_UPLOAD_KEY_ALIAS    upload key alias (default upload)
   MOBILE_FOLIO_DEBUG_KEYSTORE    debug APK signer (default ~/.android/debug.keystore)
 USAGE
@@ -76,6 +72,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$MODE" ]] || { usage >&2; exit 64; }
+if [[ "$MODE" == *aab* && "$READER" -ne 1 ]]; then
+  die "--aab requires --reader; the showcase is not a Play update"
+fi
 if [[ "$INSTALL" -eq 1 ]]; then
   [[ "$MODE" == *apk* ]] || die "--install requires --apk"
   [[ -n "$DEVICE" ]] || die "--install requires --device <serial>"
@@ -112,25 +111,47 @@ JAVAC="$JAVA_HOME/bin/javac"
 [[ -x "$JAVAC" ]] || die "missing $JAVAC"
 
 NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-LINKER="$NDK_BIN/aarch64-linux-android24-clang"
-[[ -x "$LINKER" ]] || die "missing NDK linker $LINKER"
 export CARGO_TARGET_DIR="${MOBILE_FOLIO_CARGO_TARGET_DIR:-${CARGO_TARGET_DIR:-$ROOT/target/mobile-folio-cargo}}"
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
-export CC_aarch64_linux_android="$LINKER"
-export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+
+build_native() (
+  local target="$1" linker="$NDK_BIN/${1}24-clang" upper under
+  [[ -x "$linker" ]] || die "missing NDK linker $linker"
+  upper="$(tr 'a-z-' 'A-Z_' <<<"$target")"
+  under="${target//-/_}"
+  cd "$APP_DIR"
+  env "CARGO_TARGET_${upper}_LINKER=$linker" "CC_${under}=$linker" \
+    "AR_${under}=$NDK_BIN/llvm-ar" cargo build --locked --release --lib --target "$target"
+)
 
 APP_ACTIVITY="android.app.NativeActivity"
 HAS_CODE="false"
-NETWORK_PERMISSION=""
+READER_PERMISSIONS=""
+READER_SERVICES=""
+READER_BACK=""
 CLEARTEXT="false"
+EXTRACT_NATIVE="true"
+CONFIG_CHANGES="orientation|keyboardHidden|screenSize|screenLayout|uiMode"
 if [[ "$READER" -eq 1 ]]; then
   APP_DIR="$ROOT/mobile/folio/app"
   LIB_NAME=folio_reader
   LIB_PACKAGE=folio-reader
   APP_ACTIVITY="ch.robitzs.rats.reader.MainActivity"
   HAS_CODE="true"
-  NETWORK_PERMISSION='<uses-permission android:name="android.permission.INTERNET" />'
+  READER_PERMISSIONS='<uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>'
+  READER_SERVICES='<uses-library android:name="androidx.window.extensions" android:required="false" />
+        <service android:name="ch.robitzs.rats.reader.AudioService"
+        android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name="ch.robitzs.rats.reader.AboutActivity"
+            android:exported="false" android:process=":about"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />'
+  READER_BACK='android:enableOnBackInvokedCallback="true"'
   CLEARTEXT="true"
+  EXTRACT_NATIVE="false"
+  CONFIG_CHANGES+='|density|smallestScreenSize'
 fi
 
 prepare_reader_dex() {
@@ -144,24 +165,28 @@ prepare_reader_dex() {
   "$D8" --release --min-api "$MIN_SDK" --lib "$AJ" --output "$work/dex" "${class_files[@]}"
 }
 
-printf 'mobile-folio: app=%s version=%s (%s) sdk=%s..%s target=%s mode=%s\n' \
-  "$APP_ID" "$VERSION_NAME" "$VERSION_CODE" "$MIN_SDK" "$TARGET_SDK" "$ABI" "$([[ "$READER" -eq 1 ]] && echo reader || echo showcase)"
+printf 'mobile-folio: app=%s version=%s (%s) sdk=%s..%s mode=%s\n' \
+  "$APP_ID" "$VERSION_NAME" "$VERSION_CODE" "$MIN_SDK" "$TARGET_SDK" "$([[ "$READER" -eq 1 ]] && echo reader || echo showcase)"
 
-(
-  cd "$APP_DIR"
-  cargo build --locked --release --target "$TARGET"
-)
-SO="$CARGO_TARGET_DIR/$TARGET/release/lib$LIB_NAME.so"
+mkdir -p "$WORK" "$CARGO_TARGET_DIR"
+WORK="$(cd "$WORK" && pwd)"
+CARGO_TARGET_DIR="$(cd "$CARGO_TARGET_DIR" && pwd)"
+build_native aarch64-linux-android
+SO="$CARGO_TARGET_DIR/aarch64-linux-android/release/lib$LIB_NAME.so"
 [[ -f "$SO" ]] || die "built library not found: $SO"
-
-mkdir -p "$WORK"
+X86_SO=""
+if [[ "$READER" -eq 1 && "$MODE" == *aab* ]]; then
+  build_native x86_64-linux-android
+  X86_SO="$CARGO_TARGET_DIR/x86_64-linux-android/release/lib$LIB_NAME.so"
+  [[ -f "$X86_SO" ]] || die "built library not found: $X86_SO"
+fi
 
 write_manifest() {
   local path="$1" debuggable="$2"
   cat >"$path" <<MANIFEST
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$APP_ID">
-    $NETWORK_PERMISSION
+    $READER_PERMISSIONS
     <uses-sdk android:minSdkVersion="$MIN_SDK" android:targetSdkVersion="$TARGET_SDK" />
     <application
         android:label="@string/app_name"
@@ -169,15 +194,17 @@ write_manifest() {
         android:roundIcon="@mipmap/ic_launcher"
         android:hasCode="$HAS_CODE"
         android:usesCleartextTraffic="$CLEARTEXT"
-        android:extractNativeLibs="true"
+        android:extractNativeLibs="$EXTRACT_NATIVE"
         android:allowBackup="false"
         android:supportsRtl="true"
+        $READER_BACK
         $debuggable
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        $READER_SERVICES
         <activity
             android:name="$APP_ACTIVITY"
             android:exported="true"
-            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode"
+            android:configChanges="$CONFIG_CHANGES"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
             <meta-data android:name="android.app.lib_name" android:value="$LIB_NAME" />
             <intent-filter>
@@ -194,20 +221,25 @@ build_apk() {
   local work="$WORK/apk"
   rm -rf "$work"
   mkdir -p "$work"
+  local assets=()
+  if [[ "$READER" -eq 1 ]]; then
+    python3 "$APP_DIR/prepare-about.py" "$work/assets" "$VERSION_NAME" "$VERSION_CODE" aarch64-linux-android
+    assets=(-A "$work/assets")
+  fi
   "$AAPT2" compile --dir "$FOLIO_DIR/res" -o "$work/res.zip"
   write_manifest "$work/AndroidManifest-debug.xml" 'android:debuggable="true"'
   local unsigned="$work/folio-debug-unsigned.apk"
   local aligned="$work/folio-debug-aligned.apk"
   local apk="$WORK/folio-debug.apk"
   "$AAPT2" link -I "$AJ" --manifest "$work/AndroidManifest-debug.xml" \
-    -o "$unsigned" "$work/res.zip" \
+    -o "$unsigned" "${assets[@]}" "$work/res.zip" \
     --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
     --version-code "$VERSION_CODE" --version-name "$VERSION_NAME"
-  mkdir -p "$work/apk-lib/lib/$ABI"
-  cp "$SO" "$work/apk-lib/lib/$ABI/"
+  mkdir -p "$work/apk-lib/lib/arm64-v8a"
+  cp "$SO" "$work/apk-lib/lib/arm64-v8a/"
   (
     cd "$work/apk-lib"
-    "$JAVA_HOME/bin/jar" uf0 "$unsigned" "lib/$ABI/lib$LIB_NAME.so"
+    "$JAVA_HOME/bin/jar" uf0 "$unsigned" "lib/arm64-v8a/lib$LIB_NAME.so"
   )
   if [[ "$READER" -eq 1 ]]; then
     prepare_reader_dex "$work"
@@ -216,7 +248,7 @@ build_apk() {
       "$JAVA_HOME/bin/jar" uf0 "$unsigned" classes.dex
     )
   fi
-  "$ZIPALIGN" -p -f 4 "$unsigned" "$aligned"
+  "$ZIPALIGN" -P 16 -f 4 "$unsigned" "$aligned"
   KEYSTORE="${MOBILE_FOLIO_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
   [[ -f "$KEYSTORE" ]] || die "debug keystore not found: $KEYSTORE"
   "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:android \
@@ -229,11 +261,13 @@ build_apk() {
     local adb="$ANDROID_HOME/platform-tools/adb"
     [[ -x "$adb" ]] || adb="$(command -v adb || true)"
     [[ -n "$adb" ]] || die "adb is not available"
-    "$adb" -s "$DEVICE" get-state >/dev/null 2>&1 || die "adb device $DEVICE is not available"
-    if "$adb" -s "$DEVICE" shell pm path "$APP_ID" 2>/dev/null | grep -q '^package:'; then
+    timeout 10 "$adb" -s "$DEVICE" get-state >/dev/null 2>&1 || die "adb device $DEVICE is not available"
+    local packages
+    packages="$(timeout 10 "$adb" -s "$DEVICE" shell pm list packages "$APP_ID")" || die "cannot inspect installed packages"
+    if grep -qx "package:$APP_ID" <<< "${packages//$'\r'/}"; then
       die "refusing to install the debug-signed APK over an existing $APP_ID; back up and uninstall it manually, or use a different device"
     fi
-    "$adb" -s "$DEVICE" install -r -t "$apk"
+    timeout 90 "$adb" -s "$DEVICE" install -t "$apk"
   fi
 }
 
@@ -264,17 +298,19 @@ build_aab() {
   local work="$WORK/aab"
   rm -rf "$work"
   mkdir -p "$work"
+  python3 "$APP_DIR/prepare-about.py" "$work/assets" "$VERSION_NAME" "$VERSION_CODE" \
+    aarch64-linux-android x86_64-linux-android
   "$AAPT2" compile --dir "$FOLIO_DIR/res" -o "$work/res.zip"
   write_manifest "$work/AndroidManifest-release.xml" ""
   local linked="$work/linked.apk"
   "$AAPT2" link -I "$AJ" --manifest "$work/AndroidManifest-release.xml" \
-    -o "$linked" "$work/res.zip" --proto-format \
+    -o "$linked" -A "$work/assets" "$work/res.zip" --proto-format \
     --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
     --version-code "$VERSION_CODE" --version-name "$VERSION_NAME"
 
   local module="$work/module"
   rm -rf "$module"
-  mkdir -p "$module/manifest" "$module/lib/$ABI"
+  mkdir -p "$module/manifest" "$module/lib/arm64-v8a"
   (
     cd "$work"
     rm -rf linked
@@ -283,12 +319,12 @@ build_aab() {
     mv linked/AndroidManifest.xml module/manifest/AndroidManifest.xml
     cp linked/resources.pb module/
     cp -r linked/res module/
-    cp "$SO" "module/lib/$ABI/lib$LIB_NAME.so"
-    if [[ "$READER" -eq 1 ]]; then
-      prepare_reader_dex "$work"
-      mkdir -p module/dex
-      cp "$work/dex/classes.dex" module/dex/classes.dex
-    fi
+    cp -r linked/assets module/
+    cp "$SO" "module/lib/arm64-v8a/lib$LIB_NAME.so"
+    prepare_reader_dex "$work"
+    mkdir -p module/dex module/lib/x86_64
+    cp "$work/dex/classes.dex" module/dex/classes.dex
+    cp "$X86_SO" "module/lib/x86_64/lib$LIB_NAME.so"
     cd module
     "$JAVA_HOME/bin/jar" cfM "$work/base.zip" .
   )
@@ -303,30 +339,34 @@ JSON
   local bundletool_jar
   bundletool_jar="$(ensure_bundletool)"
   local unsigned="$work/folio-unsigned.aab"
-  local aab="$WORK/folio-$VERSION_NAME-$VERSION_CODE.aab"
+  local filename="folio-$VERSION_NAME-$VERSION_CODE.aab"
+  local signed="$work/$filename"
   "$JAVA_HOME"/bin/java -jar "$bundletool_jar" build-bundle \
     --modules="$work/base.zip" --config="$work/BundleConfig.json" --output="$unsigned"
   "$JAVA_HOME/bin/jarsigner" -keystore "$keystore" -storetype PKCS12 \
     -storepass:file "$password_file" -sigalg SHA256withRSA -digestalg SHA-256 \
-    -signedjar "$aab" "$unsigned" "$alias" >/dev/null
-  "$JAVA_HOME/bin/jarsigner" -verify "$aab" | grep -q '^jar verified' || die "bundle signature does not verify"
+    -signedjar "$signed" "$unsigned" "$alias" >/dev/null
+  "$JAVA_HOME/bin/jarsigner" -verify "$signed" > "$work/signature.txt"
+  grep -q '^jar verified' "$work/signature.txt" || die "bundle signature does not verify"
   if [[ -n "${UPLOAD_CERT_SHA256:-}" ]]; then
     local actual_cert
-    actual_cert="$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$aab" 2>/dev/null \
+    actual_cert="$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$signed" 2>/dev/null \
       | awk '/SHA256:/ { print $2; exit }')"
     [[ "$actual_cert" == "$UPLOAD_CERT_SHA256" ]] \
       || die "bundle signer $actual_cert does not match Folio upload certificate $UPLOAD_CERT_SHA256"
   fi
-  "$JAVA_HOME"/bin/java -jar "$bundletool_jar" validate --bundle="$aab" >/dev/null
-  "$JAVA_HOME"/bin/java -jar "$bundletool_jar" dump manifest --bundle="$aab" > "$work/manifest.xml"
+  "$JAVA_HOME"/bin/java -jar "$bundletool_jar" validate --bundle="$signed" >/dev/null
+  "$JAVA_HOME"/bin/java -jar "$bundletool_jar" dump manifest --bundle="$signed" > "$work/manifest.xml"
   grep -q "package=\"$APP_ID\"" "$work/manifest.xml" || die "bundle package mismatch"
   grep -q "versionCode=\"$VERSION_CODE\"" "$work/manifest.xml" || die "bundle versionCode mismatch"
   grep -q "versionName=\"$VERSION_NAME\"" "$work/manifest.xml" || die "bundle versionName mismatch"
   grep -q "minSdkVersion=\"$MIN_SDK\"" "$work/manifest.xml" || die "bundle minSdkVersion mismatch"
   grep -q "targetSdkVersion=\"$TARGET_SDK\"" "$work/manifest.xml" || die "bundle targetSdkVersion mismatch"
   if grep -q 'debuggable="true"' "$work/manifest.xml"; then die "bundle is debuggable"; fi
+  local aab="$WORK/$filename"
+  mv -f -- "$signed" "$aab"
   printf 'mobile-folio: aab=%s\n' "$aab"
-  printf '%s  %s\n' "$(sha256sum "$aab" | cut -d' ' -f1)" "$aab"
+  sha256sum "$aab" "$module/lib/arm64-v8a/lib$LIB_NAME.so" "$module/lib/x86_64/lib$LIB_NAME.so"
 }
 
 if [[ "$MODE" == *apk* ]]; then

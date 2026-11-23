@@ -14,14 +14,21 @@ import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.EditText;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import android.util.Log;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -43,11 +50,19 @@ public final class MainActivity extends NativeActivity {
     }
 
     private static final String TAG = "folio-reader";
+    static final String ACTION_OPEN_NARRATION = "ch.robitzs.rats.reader.OPEN_NARRATION";
     private static final int PICK_EPUB = 41;
     private static final int PICK_FOLDER = 42;
+    private static final int PICK_AUDIO_PACK = 43;
+    private String audioImportBook;
 
+    private final FoldTracker foldTracker = new FoldTracker(this, MainActivity::nativeWindowFold);
     private SensorManager hingeManager;
     private SensorEventListener hingeListener;
+    private boolean resumed;
+    private boolean timelineVisible;
+    private boolean readerOwnsBack;
+    private OnBackInvokedCallback backCallback;
 
     /** Opens Android's tree picker for a sync folder. */
     public void pickFolder() {
@@ -56,6 +71,27 @@ public final class MainActivity extends NativeActivity {
         intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         intent.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(intent, PICK_FOLDER);
+    }
+
+    /** Opens a single audio voice folder for the EPUB currently being read. */
+    public void pickAudioPack(String book) {
+        runOnUiThread(() -> {
+            audioImportBook = book;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(intent, PICK_AUDIO_PACK);
+        });
+    }
+
+    /** Reads only the sidecar beside this EPUB, through the existing folder grant. */
+    public void importFolderAudio(String request) {
+        try {
+            JSONObject source = new JSONObject(request);
+            AudioPackImport.fromSyncFolder(this, Uri.parse(source.getString("tree")),
+                    source.getString("path"), source.getString("book"));
+        } catch (JSONException error) {
+            throw new IllegalArgumentException("Invalid sync-folder audio request", error);
+        }
     }
 
     /** Lists a persisted tree as the engine's sync::Listing JSON. */
@@ -76,27 +112,48 @@ public final class MainActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) audioImportBook = state.getString("audioImportBook");
         nativeNightMode(isNightMode());
-        if (Build.VERSION.SDK_INT >= 33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                () -> {
-                    if (!nativeBack()) {
-                        finish();
-                    }
-                }
-            );
+        if (state == null) openFromMedia(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openFromMedia(intent);
+    }
+
+    private void openFromMedia(Intent intent) {
+        // The live service event, not any incoming intent data, owns the book and locator.
+        if (intent != null && ACTION_OPEN_NARRATION.equals(intent.getAction()) && AudioService.hasActiveNarration()) {
+            nativeOpenNarration();
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (audioImportBook != null) state.putString("audioImportBook", audioImportBook);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        AudioService.setTimelineVisible(timelineVisible);
+        float animatorScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        nativeAnimationsEnabled(animatorScale > 0f);
+        updateBackCallback();
+        foldTracker.start();
         startHingeSensor();
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
+        AudioService.setTimelineVisible(false);
+        updateBackCallback();
+        foldTracker.stop();
         stopHingeSensor();
         super.onPause();
     }
@@ -159,6 +216,33 @@ public final class MainActivity extends NativeActivity {
         }
     }
 
+    public void setReaderOwnsBack(boolean ownsBack) {
+        runOnUiThread(() -> {
+            readerOwnsBack = ownsBack;
+            updateBackCallback();
+        });
+    }
+
+    private void updateBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (resumed && readerOwnsBack) {
+            if (backCallback == null) {
+                backCallback = () -> {
+                    if (!nativeBack()) finish();
+                };
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+            }
+        } else if (backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+            backCallback = null;
+        }
+    }
+
+    public void openAbout() {
+        runOnUiThread(() -> startActivity(new Intent(this, AboutActivity.class)));
+    }
+
     /** Opens an external http(s)/mailto link in the user's browser or mail app. */
     public void openUrl(String url) {
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
@@ -173,6 +257,24 @@ public final class MainActivity extends NativeActivity {
             : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         String clock = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
         return percent >= 0 ? clock + " · " + percent + "%" : clock;
+    }
+
+    /** The navigation handle sits on the reader's page colour. */
+    public void setLightNavigation(boolean light) {
+        runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController bars = getWindow().getInsetsController();
+                if (bars != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    bars.setSystemBarsAppearance(light ? mask : 0, mask);
+                }
+            } else if (Build.VERSION.SDK_INT >= 26) {
+                View decor = getWindow().getDecorView();
+                int flags = decor.getSystemUiVisibility();
+                int mask = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                decor.setSystemUiVisibility(light ? flags | mask : flags & ~mask);
+            }
+        });
     }
 
     /** Keeps the screen awake while a book is open, when the reader asks. */
@@ -204,14 +306,16 @@ public final class MainActivity extends NativeActivity {
             EditText input = new EditText(this);
             input.setText(initial == null ? "" : initial);
             input.setSelection(input.getText().length());
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(input)
-                .setPositiveButton("OK", (dialog, which) ->
+                .setPositiveButton("OK", (ignored, which) ->
                     nativeTextResult(id, input.getText().toString()))
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
             input.requestFocus();
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            dialog.show();
         });
     }
 
@@ -229,9 +333,61 @@ public final class MainActivity extends NativeActivity {
         startActivityForResult(intent, PICK_EPUB);
     }
 
+    public void setAudioTimelineVisible(boolean visible) {
+        runOnUiThread(() -> {
+            timelineVisible = visible;
+            AudioService.setTimelineVisible(resumed && visible);
+        });
+    }
+
+    /**
+     * Entry point for the reader's listening controls.
+     *
+     * Only a user-initiated Play may start the service: Android 12+ restricts
+     * foreground-service starts from the background, and a pause or speed
+     * change must never create a new service behind the user's back. Every
+     * other command goes to the already-running instance.
+     */
+    public void audioCommand(String json) {
+        String command = AudioService.commandName(json);
+        if (command.isEmpty()) {
+            AudioService.reportError("invalid audio command");
+            return;
+        }
+        if ("play".equals(command)) {
+            if (AudioService.dispatchIfRunning(json)) {
+                return;
+            }
+            AudioService.noteStarting();
+            try {
+                Intent intent = AudioService.commandIntent(this, json);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(intent);
+                } else {
+                    startService(intent);
+                }
+            } catch (RuntimeException error) {
+                Log.e(TAG, "cannot start listening service", error);
+                AudioService.startFailed(error.getMessage());
+            }
+            return;
+        }
+        if (!AudioService.dispatchIfRunning(json) && ("seek".equals(command) || "read_here".equals(command))) {
+            AudioService.reportError("Narration is no longer active");
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_AUDIO_PACK) {
+            String book = audioImportBook;
+            audioImportBook = null;
+            if (book != null && resultCode == RESULT_OK && data != null && data.getData() != null) {
+                AudioPackImport.start(this, data.getData(), book);
+            }
+            return;
+        }
         if (requestCode == PICK_FOLDER && resultCode == RESULT_OK && data != null) {
             Uri tree = data.getData();
             if (tree == null) {
@@ -299,13 +455,19 @@ public final class MainActivity extends NativeActivity {
 
     private static native void nativeImported(String path);
 
+    private static native void nativeOpenNarration();
+
     private static native boolean nativeBack();
 
     private static native boolean nativeVolume(boolean up);
 
     private static native void nativeNightMode(boolean dark);
 
+    private static native void nativeAnimationsEnabled(boolean enabled);
+
     private static native void nativeFoldAngle(float degrees);
+
+    private static native void nativeWindowFold(int width, int height, boolean vertical, int start, int end);
 
     private static native void nativeTextResult(String id, String text);
 

@@ -1,14 +1,13 @@
 //! Catalog source sync for the Iced shell.
 //!
 //! The pure engine decides what to fetch; this module performs the network and
-//! file operations for Bookshelf and calibre OPDS catalogs. Folder/SAF sync is
-//! not implemented here.
+//! file operations for OPDS catalogs and Android Storage Access Framework folders.
 
 #[cfg(target_os = "android")]
 use jni::JavaVM;
 #[cfg(target_os = "android")]
 use jni::objects::{JObject, JString, JValue};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 #[cfg(target_os = "android")]
 #[cfg(target_os = "android")]
@@ -21,6 +20,7 @@ use folio_engine::bookshelf::{self, Decision};
 use folio_engine::calibre;
 use folio_engine::catalog::{self, Served};
 use folio_engine::cfi;
+use folio_engine::doc::Locator;
 use folio_engine::library::{Entry, Library};
 use folio_engine::sync::{
     self, Download, Listing, Pushed, RemoteBook, SourceKind, SyncFolder, SyncedFile,
@@ -43,7 +43,11 @@ pub fn queue_folder_chosen(tree: String, name: String) {
 
 #[derive(Debug, Clone)]
 pub struct SyncReport {
+    /// The source's record after the commit, when it is still in the library.
+    /// `None` when it was removed while the sync was running.
     pub source: Option<SyncFolder>,
+    /// The committed index, for display only. The UI reloads the latest index
+    /// on receipt; it must never write this snapshot back.
     pub entries: Vec<Entry>,
     pub fetched: usize,
     pub error: Option<String>,
@@ -56,8 +60,212 @@ pub struct Confirmation {
     pub bytes: u64,
 }
 
-/// Starts a sync on a worker thread for the custom Android runner, which does
-/// not run Iced's task executor. The report is collected on the next frame.
+/// A source position mapped to a locator in the local copy, ready to commit.
+struct TakenPosition {
+    tree: String,
+    path: String,
+    local: String,
+    /// The local file's size when the server CFI was mapped; a different
+    /// size means the copy was replaced and the locator cannot be trusted.
+    size: u64,
+    locator: Locator,
+    progress: f32,
+    updated: u64,
+}
+
+/// A position the source stored, to remember on its file record.
+struct StoredPush {
+    tree: String,
+    path: String,
+    local: String,
+    pushed: Pushed,
+}
+
+/// What one sync changes in the index, gathered outside the edit lock.
+struct SyncCommit {
+    source: SyncFolder,
+    /// Whether the source was in the index when the sync started: when it is
+    /// gone now, the reader removed it and the sync does not add it back.
+    had_source: bool,
+    /// Only the file records this pass fetched or adopted.
+    upserts: Vec<(String, SyncedFile)>,
+    described: Vec<Entry>,
+    /// Entry files the pre-sync listing did not match; confirmed by stat below.
+    stale: Vec<String>,
+    takes: Vec<TakenPosition>,
+    pushes: Vec<StoredPush>,
+}
+
+/// Applies a sync's intended source-file, entry and position changes in one
+/// edit against the latest index. Network work and EPUB parsing have finished.
+fn commit_sync(root: &Path, commit: SyncCommit) -> Result<Library, String> {
+    let SyncCommit { source, had_source, upserts, described, stale, takes, pushes } = commit;
+    let (library, covers) = Library::edit(root, move |library| {
+        let mut covers = Vec::new();
+        // A book the reader removed while the pass ran is not described again,
+        // even when the source copy arrived after the removal.
+        let removed: HashSet<String> = library
+            .sources
+            .iter()
+            .flat_map(|source| source.files.values())
+            .filter(|file| file.removed)
+            .map(|file| file.local.clone())
+            .collect();
+        for file in stale {
+            let Some(entry) = library.entry(&file).cloned() else { continue };
+            // A file added or replaced after the listing keeps its entry.
+            let current = std::fs::metadata(library.book_path(&file)).ok().map(|metadata| metadata.len());
+            if current == Some(entry.size) {
+                continue;
+            }
+            // A fresh description carries the reader's edits and marks over;
+            // only a file with no description loses its entry.
+            let re_described = current.is_some_and(|size| {
+                described.iter().any(|candidate| candidate.file == file && candidate.size == size)
+            });
+            if let Some(cover) = entry.cover {
+                covers.push(cover);
+            }
+            if !re_described {
+                library.entries.retain(|candidate| candidate.file != file);
+            }
+        }
+        for entry in described {
+            if removed.contains(&entry.file) {
+                continue;
+            }
+            let present =
+                std::fs::metadata(library.book_path(&entry.file)).is_ok_and(|metadata| metadata.len() == entry.size);
+            let known = library.entry(&entry.file).is_some_and(|existing| existing.size == entry.size);
+            if present && !known {
+                library.insert_described(entry);
+            }
+        }
+        apply_source(library, source, had_source, upserts);
+        for take in takes {
+            let current = library
+                .source(&take.tree)
+                .and_then(|source| source.files.get(&take.path))
+                .is_some_and(|file| !file.removed && file.local == take.local)
+                && library.entry(&take.local).is_some_and(|entry| entry.size == take.size);
+            if current {
+                library.record_position_at(&take.local, take.locator, take.progress, take.updated);
+            }
+        }
+        for push in pushes {
+            if let Some(source) = library.source_mut(&push.tree)
+                && let Some(file) = source.files.get_mut(&push.path)
+                && !file.removed
+                && file.local == push.local
+                && file.pushed.as_ref().is_none_or(|previous| push.pushed.updated >= previous.updated)
+            {
+                file.pushed = Some(push.pushed);
+            }
+        }
+        Ok(covers)
+    })
+    .map_err(|error| error.to_string())?;
+    for cover in covers {
+        let _ = std::fs::remove_file(library.covers_dir().join(cover));
+    }
+    Ok(library)
+}
+
+/// Updates the source's own fields and the file records this pass touched;
+/// every other file, and the latest source name, stay as the reader left them.
+fn apply_source(library: &mut Library, source: SyncFolder, had_source: bool, mut upserts: Vec<(String, SyncedFile)>) {
+    // A book deleted by the reader between the download and this commit is
+    // remembered as removed, so the next pass does not fetch it again.
+    let missing: HashSet<String> = upserts
+        .iter()
+        .filter(|(_, record)| !record.unreadable && !record.local.is_empty())
+        .map(|(_, record)| record.local.clone())
+        .filter(|local| std::fs::metadata(library.book_path(local)).is_err())
+        .collect();
+    for (_, record) in &mut upserts {
+        if missing.contains(&record.local) {
+            record.removed = true;
+        }
+    }
+    let Some(index) = library.source_index(&source.tree) else {
+        if !had_source {
+            let mut source = source;
+            for (path, record) in upserts {
+                source.files.insert(path, record);
+            }
+            library.sources.push(source);
+        }
+        return;
+    };
+    let known = &mut library.sources[index];
+    known.kind = source.kind;
+    if !source.feed.is_empty() {
+        known.feed = source.feed;
+    }
+    if !source.positions.is_empty() {
+        known.positions = source.positions;
+    }
+    if known.name.is_empty() {
+        known.name = source.name;
+    }
+    known.last_sync = source.last_sync;
+    known.last_outcome = source.last_outcome;
+    for (path, record) in upserts {
+        match known.files.get_mut(&path) {
+            Some(existing) => {
+                if existing.removed {
+                    continue;
+                }
+                *existing = merged_record(existing, record);
+            }
+            None => {
+                known.files.insert(path, record);
+            }
+        }
+    }
+}
+
+/// A record from this pass, keeping what a concurrent exchange already knows.
+fn merged_record(existing: &SyncedFile, mut incoming: SyncedFile) -> SyncedFile {
+    if incoming.local.is_empty() {
+        incoming.local.clone_from(&existing.local);
+    }
+    if incoming.book_id.is_empty() {
+        incoming.book_id.clone_from(&existing.book_id);
+    }
+    if incoming.reader.is_empty() {
+        incoming.reader.clone_from(&existing.reader);
+    }
+    let same_copy =
+        incoming.local == existing.local && incoming.size == existing.size && incoming.modified == existing.modified;
+    if same_copy
+        && let Some(previous) = &existing.pushed
+        && incoming.pushed.as_ref().is_none_or(|next| previous.updated > next.updated)
+    {
+        incoming.pushed = Some(previous.clone());
+    }
+    incoming
+}
+
+/// Lists `books/` now and describes files the snapshot does not know at that
+/// size. EPUB parsing happens here, outside the edit lock.
+fn pending_books(snapshot: &Library) -> Result<(Vec<Entry>, Vec<String>), String> {
+    let files = snapshot.book_files().map_err(|error| error.to_string())?;
+    let on_disk: HashMap<&str, u64> = files.iter().map(|(file, size)| (file.as_str(), *size)).collect();
+    let stale = snapshot
+        .entries
+        .iter()
+        .filter(|entry| on_disk.get(entry.file.as_str()) != Some(&entry.size))
+        .map(|entry| entry.file.clone())
+        .collect();
+    let described = files
+        .iter()
+        .filter(|(file, size)| snapshot.entry(file).is_none_or(|entry| entry.size != *size))
+        .filter_map(|(file, size)| Library::describe(&snapshot.books_dir(), file, *size).ok().map(|(entry, _)| entry))
+        .collect();
+    Ok((described, stale))
+}
+
 #[cfg(target_os = "android")]
 pub fn set_android_app(app: AndroidApp) {
     let _ = ANDROID_APP.set(app);
@@ -68,11 +276,14 @@ pub fn take_folder_chosen() -> Option<(String, String)> {
     FOLDER_CHOSEN.lock().ok().and_then(|mut slot| slot.take())
 }
 
+/// Runs sync independently of Iced's executor and wakes the reader on completion.
 #[cfg(target_os = "android")]
 pub fn start_background(root: std::path::PathBuf, source: SyncFolder, confirmed: bool) {
     log::debug!("sync: background start");
     std::thread::spawn(move || {
-        let report = if source.kind == SourceKind::Folder {
+        // Dispatch by transport: older builds also used Folder as the initial
+        // kind for HTTP catalog records that had not been probed yet.
+        let report = if source.tree.starts_with("content://") {
             match ANDROID_APP.get() {
                 Some(app) => sync_folder(&root, source, app.clone(), confirmed),
                 None => SyncReport {
@@ -90,6 +301,7 @@ pub fn start_background(root: std::path::PathBuf, source: SyncFolder, confirmed:
         if let Ok(mut slot) = PENDING.lock() {
             *slot = Some(report);
         }
+        crate::android::wake_reader();
     });
 }
 
@@ -153,7 +365,7 @@ fn sync_folder(
     app: AndroidApp,
     confirmed: bool,
 ) -> SyncReport {
-    let mut library = match Library::load(root) {
+    let library = match Library::load(root) {
         Ok(library) => library,
         Err(error) => {
             return SyncReport {
@@ -172,28 +384,30 @@ fn sync_folder(
     {
         source = existing.clone();
     }
+    let had_source = library.source(&source.tree).is_some();
+    let tree = source.tree.clone();
     let listing_json = match folder_list(&app, &source.tree) {
         Ok(json) => json,
-        Err(error) => return report_error(&mut library, source, error),
+        Err(error) => return report_error(root, &library, source, had_source, error),
     };
     let listing: Listing = match serde_json::from_str(&listing_json) {
         Ok(listing) => listing,
         Err(error) => {
-            return report_error(&mut library, source, format!("folder listing: {error}"));
+            return report_error(root, &library, source, had_source, format!("folder listing: {error}"));
         }
     };
     if let Some(error) = listing.error.clone() {
-        return report_error(&mut library, source, error);
+        return report_error(root, &library, source, had_source, error);
     }
     let on_disk: HashMap<String, u64> = match library.book_files() {
         Ok(files) => files.into_iter().collect(),
-        Err(error) => return report_error(&mut library, source, error.to_string()),
+        Err(error) => return report_error(root, &library, source, had_source, error.to_string()),
     };
     let plan = sync::plan(&source, &library.entries, &on_disk, &listing, None);
     if !confirmed && let Some(confirmation) = needs_confirmation(&source, &plan.downloads) {
         return SyncReport {
             source: Some(source),
-            entries: library.entries,
+            entries: library.entries.clone(),
             fetched: 0,
             error: None,
             confirmation: Some(confirmation),
@@ -201,25 +415,27 @@ fn sync_folder(
     }
     let plan_json = match serde_json::to_string(&plan) {
         Ok(json) => json,
-        Err(error) => return report_error(&mut library, source, error.to_string()),
+        Err(error) => return report_error(root, &library, source, had_source, error.to_string()),
     };
     let applied_json = match folder_apply(&app, &source.tree, &plan_json) {
         Ok(json) => json,
-        Err(error) => return report_error(&mut library, source, error),
+        Err(error) => return report_error(root, &library, source, had_source, error),
     };
     let applied: sync::Applied = match serde_json::from_str(&applied_json) {
         Ok(applied) => applied,
-        Err(error) => return report_error(&mut library, source, format!("folder apply: {error}")),
+        Err(error) => return report_error(root, &library, source, had_source, format!("folder apply: {error}")),
     };
     if let Some(error) = applied.error.clone() {
-        return report_error(&mut library, source, error);
+        return report_error(root, &library, source, had_source, error);
     }
     let remote: HashMap<&str, &RemoteBook> = listing
         .books
         .iter()
         .map(|book| (book.path.as_str(), book))
         .collect();
+    let mut upserts = Vec::new();
     for (path, record) in plan.adopted {
+        upserts.push((path.clone(), record.clone()));
         source.files.insert(path, record);
     }
     let mut fetched = 0;
@@ -230,31 +446,27 @@ fn sync_folder(
             .iter()
             .find(|outcome| outcome.local == download.local);
         let record = remote.get(download.path.as_str()).copied();
-        if outcome.is_some_and(|outcome| outcome.ok) {
+        let record = if outcome.is_some_and(|outcome| outcome.ok) {
             fetched += 1;
-            source.files.insert(
-                download.path.clone(),
-                SyncedFile {
-                    local: download.local.clone(),
-                    size: record.map_or(download.size, |book| book.size),
-                    modified: record.map_or(download.modified, |book| book.modified),
-                    ..SyncedFile::default()
-                },
-            );
+            SyncedFile {
+                local: download.local.clone(),
+                size: record.map_or(download.size, |book| book.size),
+                modified: record.map_or(download.modified, |book| book.modified),
+                ..SyncedFile::default()
+            }
         } else {
             failed += 1;
-            source.files.insert(
-                download.path.clone(),
-                SyncedFile {
-                    local: download.local.clone(),
-                    unreadable: true,
-                    reason: outcome
-                        .and_then(|outcome| outcome.error.clone())
-                        .unwrap_or_else(|| "folder copy failed".into()),
-                    ..SyncedFile::default()
-                },
-            );
-        }
+            SyncedFile {
+                local: download.local.clone(),
+                unreadable: true,
+                reason: outcome
+                    .and_then(|outcome| outcome.error.clone())
+                    .unwrap_or_else(|| "folder copy failed".into()),
+                ..SyncedFile::default()
+            }
+        };
+        upserts.push((download.path.clone(), record.clone()));
+        source.files.insert(download.path.clone(), record);
     }
     source.last_sync = folio_engine::library::now();
     source.last_outcome = if failed == 0 {
@@ -262,36 +474,35 @@ fn sync_folder(
     } else {
         format!("Fetched {fetched}; {failed} failed")
     };
-    library.sources.retain(|known| known.tree != source.tree);
-    library.sources.push(source.clone());
-    if let Err(error) = library.save() {
-        return report_error(&mut library, source, error.to_string());
-    }
-    let mut refreshed = match Library::load(root) {
-        Ok(library) => library,
-        Err(error) => return report_error(&mut library, source, error.to_string()),
-    };
-    if let Err(error) = refreshed.scan() {
-        return report_error(&mut refreshed, source, error.to_string());
-    }
-    let pending = match refreshed.scan() {
+
+    let (described, stale) = match pending_books(&library) {
         Ok(pending) => pending,
-        Err(error) => return report_error(&mut refreshed, source, error.to_string()),
+        Err(error) => return report_error(root, &library, source, had_source, error),
     };
-    for (file, size) in pending {
-        if let Ok((entry, _)) = Library::describe(&refreshed.books_dir(), &file, size) {
-            refreshed.insert(entry);
+    let commit = SyncCommit {
+        source,
+        had_source,
+        upserts,
+        described,
+        stale,
+        takes: Vec::new(),
+        pushes: Vec::new(),
+    };
+    match commit_sync(root, commit) {
+        Ok(library) => {
+            let source = library.source(&tree).cloned();
+            SyncReport { source, entries: library.entries, fetched, error: None, confirmation: None }
         }
-    }
-    if let Err(error) = refreshed.save() {
-        return report_error(&mut refreshed, source, error.to_string());
-    }
-    SyncReport {
-        source: Some(source),
-        entries: refreshed.entries,
-        fetched,
-        error: None,
-        confirmation: None,
+        Err(error) => {
+            let source = library.source(&tree).cloned();
+            SyncReport {
+                source,
+                entries: library.entries,
+                fetched,
+                error: Some(format!("the library cannot be written ({error})")),
+                confirmation: None,
+            }
+        }
     }
 }
 
@@ -300,10 +511,13 @@ pub fn take_report() -> Option<SyncReport> {
     PENDING.lock().ok().and_then(|mut slot| slot.take())
 }
 
-/// Synchronizes one Bookshelf or calibre catalog into the library.
+/// Synchronizes one Bookshelf or calibre catalog into the library. Fetches,
+/// downloads and EPUB parsing finish before one [`Library::edit`] applies the
+/// source, file and position changes; the report's `entries` are that committed
+/// index for display, not something to write back.
 pub fn sync_catalog(root: &Path, mut source: SyncFolder, confirmed: bool) -> SyncReport {
     log::debug!("sync: catalog start {}", source.tree);
-    let mut library = match Library::load(root) {
+    let library = match Library::load(root) {
         Ok(library) => library,
         Err(error) => {
             return SyncReport {
@@ -323,20 +537,13 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder, confirmed: bool) -> Syn
         source = existing.clone();
     }
     source.tree = source.tree.trim_end_matches('/').to_string();
+    let had_source = library.source(&source.tree).is_some();
+    let tree = source.tree.clone();
 
     if source.feed.is_empty() {
         log::debug!("sync: detecting {}", source.tree);
-        match detect(&mut source) {
-            Ok(()) => {}
-            Err(error) => {
-                return SyncReport {
-                    source: Some(source),
-                    entries: library.entries.clone(),
-                    fetched: 0,
-                    error: Some(error),
-                    confirmation: None,
-                };
-            }
+        if let Err(error) = detect(&mut source) {
+            return report_error(root, &library, source, had_source, error);
         }
     }
 
@@ -352,12 +559,12 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder, confirmed: bool) -> Syn
         let xml = match get_text(&feed) {
             Ok(xml) => xml,
             Err(error) => {
-                return report_error(&mut library, source, error);
+                return report_error(root, &library, source, had_source, error);
             }
         };
         match bookshelf::parse_feed(&xml, &feed) {
             Ok(mut page) => books.append(&mut page),
-            Err(error) => return report_error(&mut library, source, error),
+            Err(error) => return report_error(root, &library, source, had_source, error),
         }
         match next_link(&xml, &feed) {
             Some(next) => feed = next,
@@ -365,7 +572,7 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder, confirmed: bool) -> Syn
         }
     }
     if books.is_empty() {
-        return report_error(&mut library, source, "the catalog lists no EPUBs".into());
+        return report_error(root, &library, source, had_source, "the catalog lists no EPUBs".into());
     }
 
     let mut metadata = HashMap::new();
@@ -386,20 +593,22 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder, confirmed: bool) -> Syn
     };
     let on_disk: HashMap<String, u64> = match library.book_files() {
         Ok(files) => files.into_iter().collect(),
-        Err(error) => return report_error(&mut library, source, error.to_string()),
+        Err(error) => return report_error(root, &library, source, had_source, error.to_string()),
     };
     let plan = sync::plan(&source, &library.entries, &on_disk, &listing, None);
     if !confirmed && let Some(confirmation) = needs_confirmation(&source, &plan.downloads) {
         return SyncReport {
             source: Some(source),
-            entries: library.entries,
+            entries: library.entries.clone(),
             fetched: 0,
             error: None,
             confirmation: Some(confirmation),
         };
     }
     let adopted_count = plan.adopted.len();
+    let mut upserts = Vec::new();
     for (path, record) in plan.adopted {
+        upserts.push((path.clone(), record.clone()));
         source.files.insert(path, record);
     }
     let mut fetched = 0;
@@ -411,24 +620,23 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder, confirmed: bool) -> Syn
     );
     for download in plan.downloads {
         log::debug!("sync: download {}", download.document);
-        match fetch_download(&library, &metadata, &download) {
+        let record = match fetch_download(&library, &metadata, &download) {
             Ok(record) => {
-                source.files.insert(download.path, record);
                 fetched += 1;
+                record
             }
             Err(error) => {
                 failed += 1;
-                source.files.insert(
-                    download.path,
-                    SyncedFile {
-                        local: download.local,
-                        unreadable: true,
-                        reason: error,
-                        ..SyncedFile::default()
-                    },
-                );
+                SyncedFile {
+                    local: download.local,
+                    unreadable: true,
+                    reason: error,
+                    ..SyncedFile::default()
+                }
             }
-        }
+        };
+        upserts.push((download.path.clone(), record.clone()));
+        source.files.insert(download.path, record);
     }
 
     source.last_sync = folio_engine::library::now();
@@ -437,39 +645,42 @@ pub fn sync_catalog(root: &Path, mut source: SyncFolder, confirmed: bool) -> Syn
     } else {
         format!("Fetched {fetched}; {failed} failed")
     };
-    library.sources.retain(|known| known.tree != source.tree);
-    library.sources.push(source.clone());
-    if let Err(error) = library.save() {
-        return report_error(&mut library, source, error.to_string());
-    }
-    // Re-open and scan so entries describe the downloaded files with their sizes.
-    let mut refreshed = match Library::load(root) {
-        Ok(library) => library,
-        Err(error) => return report_error(&mut library, source, error.to_string()),
-    };
-    if let Err(error) = refreshed.scan() {
-        return report_error(&mut refreshed, source, error.to_string());
-    }
-    let pending = match refreshed.scan() {
+
+    let (described, stale) = match pending_books(&library) {
         Ok(pending) => pending,
-        Err(error) => return report_error(&mut refreshed, source, error.to_string()),
+        Err(error) => return report_error(root, &library, source, had_source, error),
     };
-    for (file, size) in pending {
-        if let Ok((entry, _)) = Library::describe(&refreshed.books_dir(), &file, size) {
-            refreshed.insert(entry);
+    // Positions are decided from the files just fetched, but every network
+    // exchange and EPUB mapping finishes before the edit below.
+    let mut planner = match Library::load(root) {
+        Ok(planner) => planner,
+        Err(error) => return report_error(root, &library, source, had_source, error.to_string()),
+    };
+    for entry in &described {
+        planner.insert(entry.clone());
+    }
+    let (mut takes, mut pushes) = exchange_bookshelf_positions(&source, &planner);
+    let (calibre_takes, calibre_pushes) = exchange_calibre_positions(&source, &planner);
+    takes.extend(calibre_takes);
+    pushes.extend(calibre_pushes);
+
+    let commit = SyncCommit { source, had_source, upserts, described, stale, takes, pushes };
+    match commit_sync(root, commit) {
+        Ok(library) => {
+            let source = library.source(&tree).cloned();
+            SyncReport { source, entries: library.entries, fetched, error: None, confirmation: None }
         }
-    }
-    sync_bookshelf_positions(&mut refreshed);
-    sync_calibre_positions(&mut refreshed);
-    if let Err(error) = refreshed.save() {
-        return report_error(&mut refreshed, source, error.to_string());
-    }
-    SyncReport {
-        source: Some(source),
-        entries: refreshed.entries,
-        fetched,
-        error: None,
-        confirmation: None,
+        Err(error) => {
+            let latest = Library::load(root).unwrap_or(library);
+            let source = latest.source(&tree).cloned();
+            SyncReport {
+                source,
+                entries: latest.entries,
+                fetched,
+                error: Some(format!("the library cannot be written ({error})")),
+                confirmation: None,
+            }
+        }
     }
 }
 
@@ -531,15 +742,12 @@ fn fetch_download(
     })
 }
 
-fn sync_bookshelf_positions(library: &mut Library) {
-    let Some(source) = library
-        .sources
-        .iter()
-        .find(|source| source.kind == SourceKind::Bookshelf)
-        .cloned()
-    else {
-        return;
-    };
+/// Reads a bookshelf's reader pages and sends newer local positions. Network
+/// and EPUB mapping happen here; the returned changes are committed later.
+fn exchange_bookshelf_positions(source: &SyncFolder, library: &Library) -> (Vec<TakenPosition>, Vec<StoredPush>) {
+    if source.kind != SourceKind::Bookshelf {
+        return (Vec::new(), Vec::new());
+    }
     let records: Vec<(String, String, String, String, Option<Pushed>)> = source
         .files
         .iter()
@@ -554,11 +762,10 @@ fn sync_bookshelf_positions(library: &mut Library) {
             )
         })
         .collect();
+    let mut takes = Vec::new();
     let mut pushes = Vec::new();
     for (path, local, reader, book_id, pushed) in records {
-        let Some(entry_index) = library.entries.iter().position(|entry| entry.file == local) else {
-            continue;
-        };
+        let Some(entry) = library.entry(&local) else { continue };
         let Ok(book) = Book::open(&library.books_dir().join(&local)) else {
             continue;
         };
@@ -568,7 +775,6 @@ fn sync_bookshelf_positions(library: &mut Library) {
         let Ok(Some(remote)) = bookshelf::saved_position(&page) else {
             continue;
         };
-        let entry = &library.entries[entry_index];
         let decision = bookshelf::decide(
             entry.locator.map(|_| entry.position_updated),
             Some(&remote),
@@ -582,19 +788,24 @@ fn sync_bookshelf_positions(library: &mut Library) {
                 else {
                     continue;
                 };
-                library.entries[entry_index].locator = Some(locator);
-                library.entries[entry_index].progress = cfi::progress(&book, locator);
-                library.entries[entry_index].position_updated = saved.updated;
-                library.entries[entry_index].opened = library.entries[entry_index]
-                    .opened
-                    .max(saved.updated / 1000);
-                pushes.push((
+                takes.push(TakenPosition {
+                    tree: source.tree.clone(),
+                    path: path.clone(),
+                    local: local.clone(),
+                    size: entry.size,
+                    locator,
+                    progress: cfi::progress(&book, locator),
+                    updated: saved.updated,
+                });
+                pushes.push(StoredPush {
+                    tree: source.tree.clone(),
                     path,
-                    Pushed {
+                    local,
+                    pushed: Pushed {
                         cfi: saved.cfi.unwrap_or_default(),
                         updated: saved.updated,
                     },
-                ));
+                });
             }
             Decision::Push => {
                 let Some(locator) = entry.locator else {
@@ -607,42 +818,34 @@ fn sync_bookshelf_positions(library: &mut Library) {
                 let push =
                     bookshelf::Push::bookshelf(&source.tree, &path, &book_id, &cfi, &href, updated);
                 if post_json(&push.url, &push.body).is_ok() {
-                    pushes.push((path, Pushed { cfi, updated }));
+                    pushes.push(StoredPush {
+                        tree: source.tree.clone(),
+                        path,
+                        local,
+                        pushed: Pushed { cfi, updated },
+                    });
                 }
             }
             Decision::Keep => {}
         }
     }
-    if let Some(source) = library
-        .sources
-        .iter_mut()
-        .find(|known| known.tree == source.tree)
-    {
-        for (path, pushed) in pushes {
-            if let Some(file) = source.files.get_mut(&path) {
-                file.pushed = Some(pushed);
-            }
-        }
-    }
+    (takes, pushes)
 }
 
-fn sync_calibre_positions(library: &mut Library) {
-    let Some(source) = library
-        .sources
-        .iter()
-        .find(|source| source.kind == SourceKind::Calibre && !source.positions.is_empty())
-        .cloned()
-    else {
-        return;
-    };
+/// Reads a calibre positions service and sends newer local positions, with the
+/// same split: network and EPUB mapping first, changes committed later.
+fn exchange_calibre_positions(source: &SyncFolder, library: &Library) -> (Vec<TakenPosition>, Vec<StoredPush>) {
+    if source.kind != SourceKind::Calibre || source.positions.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
     let Ok(text) = get_text(&format!(
         "{}/positions",
         source.positions.trim_end_matches('/')
     )) else {
-        return;
+        return (Vec::new(), Vec::new());
     };
     let Ok(remote) = calibre::parse_positions(&text) else {
-        return;
+        return (Vec::new(), Vec::new());
     };
     let records: Vec<(String, String, String, Option<Pushed>)> = source
         .files
@@ -657,15 +860,13 @@ fn sync_calibre_positions(library: &mut Library) {
             )
         })
         .collect();
+    let mut takes = Vec::new();
     let mut pushes = Vec::new();
     for (path, local, book_id, pushed) in records {
-        let Some(entry_index) = library.entries.iter().position(|entry| entry.file == local) else {
-            continue;
-        };
+        let Some(entry) = library.entry(&local) else { continue };
         let Ok(book) = Book::open(&library.books_dir().join(&local)) else {
             continue;
         };
-        let entry = &library.entries[entry_index];
         let remote_position = remote.get(&book_id);
         let decision = bookshelf::decide(
             entry.locator.map(|_| entry.position_updated),
@@ -678,19 +879,24 @@ fn sync_calibre_positions(library: &mut Library) {
                 let Some(locator) = cfi::locator_for(&book, saved.cfi.as_deref(), None) else {
                     continue;
                 };
-                library.entries[entry_index].locator = Some(locator);
-                library.entries[entry_index].progress = cfi::progress(&book, locator);
-                library.entries[entry_index].position_updated = saved.updated;
-                library.entries[entry_index].opened = library.entries[entry_index]
-                    .opened
-                    .max(saved.updated / 1000);
-                pushes.push((
+                takes.push(TakenPosition {
+                    tree: source.tree.clone(),
+                    path: path.clone(),
+                    local: local.clone(),
+                    size: entry.size,
+                    locator,
+                    progress: cfi::progress(&book, locator),
+                    updated: saved.updated,
+                });
+                pushes.push(StoredPush {
+                    tree: source.tree.clone(),
                     path,
-                    Pushed {
+                    local,
+                    pushed: Pushed {
                         cfi: saved.cfi.unwrap_or_default(),
                         updated: saved.updated,
                     },
-                ));
+                });
             }
             Decision::Push => {
                 let Some(locator) = entry.locator else {
@@ -709,23 +915,18 @@ fn sync_calibre_positions(library: &mut Library) {
                     updated,
                 );
                 if post_json(&push.url, &push.body).is_ok() {
-                    pushes.push((path, Pushed { cfi, updated }));
+                    pushes.push(StoredPush {
+                        tree: source.tree.clone(),
+                        path,
+                        local,
+                        pushed: Pushed { cfi, updated },
+                    });
                 }
             }
             Decision::Keep => {}
         }
     }
-    if let Some(source) = library
-        .sources
-        .iter_mut()
-        .find(|known| known.tree == source.tree)
-    {
-        for (path, pushed) in pushes {
-            if let Some(file) = source.files.get_mut(&path) {
-                file.pushed = Some(pushed);
-            }
-        }
-    }
+    (takes, pushes)
 }
 
 fn post_json(url: &str, body: &str) -> Result<(), String> {
@@ -740,20 +941,40 @@ fn post_json(url: &str, body: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn report_error(library: &mut Library, mut source: SyncFolder, error: String) -> SyncReport {
-    source.last_outcome = error.clone();
-    if !source.tree.is_empty() {
-        library.sources.retain(|known| known.tree != source.tree);
-        library.sources.push(source.clone());
-    }
-    let _ = library.save();
-    SyncReport {
-        source: Some(source),
-        entries: library.entries.clone(),
-        fetched: 0,
-        error: Some(error),
-        confirmation: None,
-    }
+/// Records only the source's outcome, against the latest index; a source
+/// removed while the pass ran is not added back.
+fn report_error(root: &Path, fallback: &Library, mut source: SyncFolder, had_source: bool, error: String) -> SyncReport {
+    source.last_outcome.clone_from(&error);
+    let tree = source.tree.clone();
+    let committed = Library::edit(root, |library| {
+        match library.source_index(&tree) {
+            Some(index) => {
+                let known = &mut library.sources[index];
+                known.kind = source.kind;
+                if !source.feed.is_empty() {
+                    known.feed.clone_from(&source.feed);
+                }
+                if !source.positions.is_empty() {
+                    known.positions.clone_from(&source.positions);
+                }
+                known.last_outcome.clone_from(&source.last_outcome);
+            }
+            None if !had_source && !tree.is_empty() => library.sources.push(source.clone()),
+            None => {}
+        }
+        Ok(())
+    });
+    let (entries, kept) = match committed {
+        Ok((library, ())) => {
+            let kept = library.source(&tree).cloned();
+            (library.entries, kept)
+        }
+        Err(write_error) => {
+            log::warn!("sync: cannot record outcome: {write_error}");
+            (fallback.entries.clone(), fallback.source(&tree).cloned())
+        }
+    };
+    SyncReport { source: kept, entries, fetched: 0, error: Some(error), confirmation: None }
 }
 
 fn get_text(url: &str) -> Result<String, String> {
@@ -942,6 +1163,240 @@ mod tests {
     }
 
     #[test]
+    fn a_delayed_sync_does_not_resurrect_a_removed_source() {
+        use folio_engine::doc::{Locator, TextPosition};
+        let root = temp_root("removed-source");
+        let books = root.join("books");
+        std::fs::create_dir_all(&books).unwrap();
+        let sample = books.join("Sample.epub");
+        std::fs::write(&sample, include_bytes!("../assets/sample.epub")).unwrap();
+        let size = std::fs::metadata(&sample).unwrap().len();
+        let mut library = Library::load(&root).unwrap();
+        let (entry, _) = Library::describe(&books, "Sample.epub", size).unwrap();
+        library.insert(entry);
+        let mut source = SyncFolder::bookshelf("http://shelf:39300".into(), "shelf".into());
+        source.files.insert(
+            "Sample.epub".into(),
+            SyncedFile {
+                local: "Sample.epub".into(),
+                size,
+                book_id: "one".into(),
+                reader: "http://shelf/read/one".into(),
+                ..SyncedFile::default()
+            },
+        );
+        library.sources.push(source.clone());
+        library.save().unwrap();
+        let tree = source.tree.clone();
+        let stale_source = source;
+
+        // The reader removes the source while the sync is still running.
+        let (_, ()) = Library::edit(&root, |latest| {
+            latest.sources.clear();
+            Ok(())
+        })
+        .unwrap();
+
+        let locator = Locator {
+            spine: 2,
+            position: TextPosition {
+                block: 3,
+                offset: 4,
+            },
+        };
+        commit_sync(
+            &root,
+            SyncCommit {
+                source: stale_source,
+                had_source: true,
+                upserts: vec![(
+                    "Sample.epub".into(),
+                    SyncedFile {
+                        local: "Sample.epub".into(),
+                        size,
+                        ..SyncedFile::default()
+                    },
+                )],
+                described: Vec::new(),
+                stale: Vec::new(),
+                takes: vec![TakenPosition {
+                    tree: tree.clone(),
+                    path: "Sample.epub".into(),
+                    local: "Sample.epub".into(),
+                    size,
+                    locator,
+                    progress: 0.5,
+                    updated: 9_000,
+                }],
+                pushes: vec![StoredPush {
+                    tree,
+                    path: "Sample.epub".into(),
+                    local: "Sample.epub".into(),
+                    pushed: Pushed {
+                        cfi: "epubcfi(x)".into(),
+                        updated: 9_000,
+                    },
+                }],
+            },
+        )
+        .unwrap();
+
+        let loaded = Library::load(&root).unwrap();
+        assert!(loaded.sources.is_empty(), "the removed source is not added back");
+        assert_eq!(
+            loaded.entry("Sample.epub").unwrap().locator,
+            None,
+            "a position from the removed source is not taken"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_delayed_sync_keeps_reader_edits_and_the_newer_position() {
+        use folio_engine::doc::{Locator, TextPosition};
+        use folio_engine::library::Bookmark;
+        let root = temp_root("stale-sync");
+        let books = root.join("books");
+        std::fs::create_dir_all(&books).unwrap();
+        let sample = books.join("Sample.epub");
+        std::fs::write(&sample, include_bytes!("../assets/sample.epub")).unwrap();
+        let size = std::fs::metadata(&sample).unwrap().len();
+        let mut library = Library::load(&root).unwrap();
+        let (mut entry, _) = Library::describe(&books, "Sample.epub", size).unwrap();
+        let old = Locator {
+            spine: 0,
+            position: TextPosition {
+                block: 1,
+                offset: 0,
+            },
+        };
+        entry.locator = Some(old);
+        entry.progress = 0.1;
+        entry.position_updated = 1_000;
+        entry.title_override = "Before".into();
+        library.insert(entry);
+        let mut source = SyncFolder::bookshelf("http://shelf:39300".into(), "shelf".into());
+        source.files.insert(
+            "Sample.epub".into(),
+            SyncedFile {
+                local: "Sample.epub".into(),
+                size,
+                book_id: "one".into(),
+                reader: "http://shelf/read/one".into(),
+                ..SyncedFile::default()
+            },
+        );
+        library.sources.push(source.clone());
+        library.save().unwrap();
+        let tree = source.tree.clone();
+
+        // The sync starts holding this entry and source.
+        let stale_source = library.source(&tree).unwrap().clone();
+
+        // While it runs the reader moves on, edits unrelated fields and marks a
+        // page, and a position exchange records a newer pushed position.
+        let newer = Locator {
+            spine: 2,
+            position: TextPosition {
+                block: 3,
+                offset: 4,
+            },
+        };
+        let bookmark = Bookmark {
+            locator: newer,
+            added: 8,
+        };
+        let (_, ()) = Library::edit(&root, |latest| {
+            latest.settings.font_size = 33.0;
+            let entry = latest.entry_mut("Sample.epub").unwrap();
+            entry.title_override = "After".into();
+            entry.bookmarks.push(bookmark);
+            latest.record_position_at("Sample.epub", newer, 0.7, 5_000);
+            let file = latest
+                .source_mut(&tree)
+                .unwrap()
+                .files
+                .get_mut("Sample.epub")
+                .unwrap();
+            file.pushed = Some(Pushed {
+                cfi: "epubcfi(new)".into(),
+                updated: 5_000,
+            });
+            Ok(())
+        })
+        .unwrap();
+
+        // The delayed pass commits its snapshot: an unchanged file record, an
+        // older take and an older pushed record must all lose to the latest.
+        let mut stale_source = stale_source;
+        stale_source.last_outcome = "Fetched 0 book(s)".into();
+        let older = Locator {
+            spine: 1,
+            position: TextPosition {
+                block: 2,
+                offset: 0,
+            },
+        };
+        commit_sync(
+            &root,
+            SyncCommit {
+                source: stale_source,
+                had_source: true,
+                upserts: vec![(
+                    "Sample.epub".into(),
+                    SyncedFile {
+                        local: "Sample.epub".into(),
+                        size,
+                        book_id: "one".into(),
+                        reader: "http://shelf/read/one".into(),
+                        ..SyncedFile::default()
+                    },
+                )],
+                described: Vec::new(),
+                stale: Vec::new(),
+                takes: vec![TakenPosition {
+                    tree: tree.clone(),
+                    path: "Sample.epub".into(),
+                    local: "Sample.epub".into(),
+                    size,
+                    locator: older,
+                    progress: 0.05,
+                    updated: 1_000,
+                }],
+                pushes: vec![StoredPush {
+                    tree: tree.clone(),
+                    path: "Sample.epub".into(),
+                    local: "Sample.epub".into(),
+                    pushed: Pushed {
+                        cfi: "epubcfi(old)".into(),
+                        updated: 1_000,
+                    },
+                }],
+            },
+        )
+        .unwrap();
+
+        let loaded = Library::load(&root).unwrap();
+        assert_eq!(loaded.settings.font_size, 33.0);
+        let entry = loaded.entry("Sample.epub").unwrap();
+        assert_eq!(entry.title_override, "After");
+        assert_eq!(entry.bookmarks, vec![bookmark]);
+        assert_eq!(
+            (entry.locator, entry.progress, entry.position_updated),
+            (Some(newer), 0.7, 5_000)
+        );
+        let file = loaded.source(&tree).unwrap().files.get("Sample.epub").unwrap();
+        assert_eq!(
+            file.pushed,
+            Some(Pushed {
+                cfi: "epubcfi(new)".into(),
+                updated: 5_000
+            })
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn calibre_positions_are_applied() {
         use folio_engine::doc::{Locator, TextPosition};
         let root = temp_root("calibre-positions");
@@ -986,8 +1441,22 @@ mod tests {
         );
         library.sources.push(source);
         library.save().unwrap();
-        sync_calibre_positions(&mut library);
-        library.save().unwrap();
+        let source = library.sources[0].clone();
+        let (takes, pushes) = exchange_calibre_positions(&source, &library);
+        assert_eq!(takes.len(), 1);
+        commit_sync(
+            &root,
+            SyncCommit {
+                source,
+                had_source: true,
+                upserts: Vec::new(),
+                described: Vec::new(),
+                stale: Vec::new(),
+                takes,
+                pushes,
+            },
+        )
+        .unwrap();
         let loaded = Library::load(&root).unwrap();
         assert!(loaded.entries[0].locator.is_some());
         assert!((loaded.entries[0].position_updated as i64 - 1_762_000_000_000).abs() < 1);
