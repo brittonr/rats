@@ -76,6 +76,13 @@ and save its locator while staying paused. Scrub back, resume, and confirm it
 plays from the selected sentence. The timeline must not be seekable with
 **Android voice** or a generation prefix.
 
+With a complete streamed chapter, hold the next Opus part on the fixture
+server. In Android Quick Settings the seek bar should stay enabled at the
+part boundary and show the full chapter duration. Pause, then drag the
+slider to a cue in a cached part before delivering the held reply. Check
+that the rendered thumb, media position, and saved locator settle at the
+selected cue without resuming or jumping back when the reply arrives.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.

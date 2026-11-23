@@ -610,6 +610,7 @@ public final class AudioService extends Service
         emptyRetries = 0;
         stopAudio(!SYSTEM_VOICE.equals(nextVoice));
         resetChapter();
+        clearTimeline();
         if (!nextFile.equals(file)) {
             clearSleepTimer();
         }
@@ -742,6 +743,15 @@ public final class AudioService extends Service
         pendingSwitch = null;
         switchRetry = 0;
         emptyRetries = 0;
+        if (spine == requestSpine && hasChapterTimeline()) {
+            // Keep the confirmed clock until the new cue is ready. An unknown
+            // position makes Android animate the thumb back toward zero.
+            timelinePositionMs = Math.min(chapterPositionMs(), timelineDurationMs);
+            // A seek supersedes any drag started before it.
+            timelineToken = ++nextTimelineToken;
+        } else {
+            clearTimeline();
+        }
         stopAudio(false);
         resetChapter();
         requestSpine = spine;
@@ -1352,6 +1362,9 @@ public final class AudioService extends Service
         }
         phase = Phase.LOADING;
         playRequested = true;
+        if (timelineDurationMs > 0) {
+            timelinePositionMs = Math.min(chapterMs, timelineDurationMs);
+        }
         updateSessionState();
         playPart(partIndex, within);
     }
@@ -1997,7 +2010,6 @@ public final class AudioService extends Service
 
     private void resetChapter() {
         chapter = null;
-        clearTimeline();
         nextChapterAfterSleep = -1;
         activeLine = null;
         activeWordIndex = -1;
@@ -2119,7 +2131,7 @@ public final class AudioService extends Service
     }
 
     private void emitState(String state, String error) {
-        long position = canSeekChapterTime() ? chapterPositionMs() : -1;
+        long position = hasChapterTimeline() ? chapterPositionMs() : -1;
         emitState(state, error, position);
     }
 
@@ -2673,9 +2685,7 @@ public final class AudioService extends Service
 
         @Override
         public void onSeekTo(long positionMs) {
-            if (canSeekChapterTime()) {
-                seekChapterTime(positionMs);
-            }
+            seekChapterTime(positionMs);
         }
     }
 
@@ -2849,12 +2859,6 @@ public final class AudioService extends Service
         return timelineDurationMs > 0 && (phase == Phase.LOADING || phase == Phase.PLAYING || phase == Phase.PAUSED);
     }
 
-    private boolean canSeekChapterTime() {
-        // The media card keeps its existing actions while a part is buffering.
-        return (phase == Phase.PLAYING || phase == Phase.PAUSED) && !isSystem()
-            && chapter != null && chapter.durationMs > 0;
-    }
-
     private void seekChapterTime(long positionMs) {
         if (!hasChapterTimeline()) {
             return;
@@ -2901,10 +2905,6 @@ public final class AudioService extends Service
                 state = PlaybackState.STATE_STOPPED;
                 break;
         }
-        long position = PlaybackState.PLAYBACK_POSITION_UNKNOWN;
-        if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED) {
-            position = chapterPositionMs();
-        }
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
             | PlaybackState.ACTION_STOP | PlaybackState.ACTION_PLAY_PAUSE;
         if (adjacentChapter(-1) >= 0) {
@@ -2913,30 +2913,34 @@ public final class AudioService extends Service
         if (adjacentChapter(1) >= 0) {
             actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
         }
-        if (canSeekChapterTime()) {
+        if (hasChapterTimeline()) {
             actions |= PlaybackState.ACTION_SEEK_TO;
         }
+        // Do not extrapolate the clock while waiting for bytes or paused.
         session.setPlaybackState(new PlaybackState.Builder()
-            .setActions(actions).setState(state, position, speed).build());
+            .setActions(actions).setState(state, chapterPositionMs(), phase == Phase.PLAYING ? speed : 0f).build());
         session.setActive(phase != Phase.STOPPED && phase != Phase.ERROR);
     }
 
     private long chapterPositionMs() {
-        if (isSystem() || chapter == null) {
-            return PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+        long retained = hasChapterTimeline() ? timelinePositionMs : PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+        if ((phase != Phase.PLAYING && phase != Phase.PAUSED) || isSystem() || chapter == null) {
+            return retained;
         }
         if (nextChapterAfterSleep >= 0 && chapter.complete && !chapter.parts.isEmpty()) {
             AudioCues.Part last = chapter.parts.get(chapter.parts.size() - 1);
             return last.t0 + last.durationMs;
         }
         if (player == null || playerPartIndex < 0 || playerPartIndex >= chapter.parts.size()) {
-            return phase == Phase.PAUSED && activeLine != null
-                ? targetPackTime() : PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+            return phase == Phase.PAUSED && activeLine != null ? targetPackTime() : retained;
+        }
+        if (!playerPrepared || awaitingSeek) {
+            return retained;
         }
         try {
             return chapter.parts.get(playerPartIndex).t0 + player.getCurrentPosition();
         } catch (IllegalStateException error) {
-            return PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+            return retained;
         }
     }
 
@@ -2990,11 +2994,19 @@ public final class AudioService extends Service
         if (session == null) {
             return;
         }
-        String title = chapter != null && chapter.title != null && !chapter.title.isEmpty()
-            ? chapter.title : "Folio Reader";
-        // Android's media card shows the artist field beneath the title.
-        String subtitle = chapter == null ? "Folio" : chapter.mediaLabel;
-        long duration = chapter == null ? 0 : chapter.durationMs;
+        String title = "Folio Reader";
+        String subtitle = "Folio";
+        long duration = hasChapterTimeline() ? timelineDurationMs : 0;
+        if (chapter != null) {
+            if (chapter.title != null && !chapter.title.isEmpty()) {
+                title = chapter.title;
+            }
+            subtitle = chapter.mediaLabel;
+        } else if (duration > 0 && publishedMetadata != null) {
+            // Artwork may arrive before the next part of this chapter.
+            title = publishedMetadata.getString(MediaMetadata.METADATA_KEY_TITLE);
+            subtitle = publishedMetadata.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        }
         if (publishedMetadata != null
                 && title.equals(publishedMetadata.getString(MediaMetadata.METADATA_KEY_TITLE))
                 && subtitle.equals(publishedMetadata.getString(MediaMetadata.METADATA_KEY_ARTIST))
