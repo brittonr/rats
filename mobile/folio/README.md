@@ -171,9 +171,12 @@ highlights. **Tap a sentence to listen** lets you start in the middle of a page.
 
 Audio keeps playing with the screen locked. The Android media card shows the
 book title, its local cover when available, and the narrated chapter. Use its
-controls to pause, resume, or skip chapters. When a timed chapter is ready,
-drag its timeline to jump to a sentence without resuming paused audio.
-Android voice and chapters still generating do not show a seekable timeline.
+controls to pause, resume, or skip chapters. A ready timed chapter has a
+timeline on the media card and under **Listen → Chapter time**. In Listen,
+drag to preview a time and release to jump to its sentence. Paused audio
+stays paused. The reader's progress bar still jumps by position in the book,
+not by audio time. Android voice and chapters still generating do not show a
+seekable timeline.
 By default, **Listen → Sync text and audio** keeps the text and narration
 together: the highlight follows speech, and a page turn or a jump seeks the
 active voice to the new passage. Paused narration stays paused.

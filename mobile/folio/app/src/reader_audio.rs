@@ -10,11 +10,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{FolioReader, Message};
 use crate::appearance::{self as ui, Control, Palette, TOUCH, caption, chip, control, heading};
-use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback, SleepTimer, chapter_title};
+use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback, SleepTimer, Timeline, chapter_title};
 use crate::pack_client::{self, DownloadProgress};
+use crate::reader_progress::{self, TrackKind};
 
 fn megabytes(bytes: u64) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
+}
+
+fn chapter_time(ms: u64) -> String {
+    let seconds = ms / 1000;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn seek_time(fraction: f32, duration_ms: u64) -> u64 {
+    (f64::from(fraction.clamp(0.0, 1.0)) * duration_ms as f64).round() as u64
 }
 
 impl FolioReader {
@@ -42,6 +52,31 @@ impl FolioReader {
 
     fn playing_this_book(&self) -> bool {
         self.listening.current.state.active() && self.same_audio_book()
+    }
+
+    pub(super) fn audio_timeline(&self) -> Option<Timeline> {
+        let event = &self.listening.current;
+        let timeline = event.timeline?;
+        (self.listening.panel && !self.show_settings && self.same_audio_book()
+            && self.listening.pending_position.is_none() && timeline.duration_ms > 0
+            && matches!(event.state, Playback::Playing | Playback::Paused)).then_some(timeline)
+    }
+
+    pub(super) fn preview_audio_time(&mut self, fraction: f32) {
+        if self.audio_timeline().is_some() && fraction.is_finite() {
+            self.listening.time_preview = Some(fraction.clamp(0.0, 1.0));
+        }
+    }
+
+    pub(super) fn finish_audio_time(&mut self, fraction: f32) {
+        if self.listening.time_preview.take().is_none() || !fraction.is_finite() {
+            return;
+        }
+        if let Some(timeline) = self.audio_timeline() {
+            self.listening.command(Command::SeekChapterTime {
+                token: timeline.token, position_ms: seek_time(fraction, timeline.duration_ms),
+            });
+        }
     }
 
     fn narrated_chapter(&self) -> Option<String> {
@@ -127,6 +162,7 @@ impl FolioReader {
                     ..Event::default()
                 };
                 self.listening.panel = false;
+                self.listening.time_preview = None;
                 self.reader_controls = false;
             }
             self.listening.command(Command::Play(command));
@@ -499,6 +535,7 @@ impl FolioReader {
         }
         self.listening.mode = Mode::Follow;
         self.listening.panel = false;
+        self.listening.time_preview = None;
         self.listening.pick = false;
         self.show_toc = false;
         self.show_settings = false;
@@ -512,6 +549,7 @@ impl FolioReader {
             return;
         }
         self.listening.panel = false;
+        self.listening.time_preview = None;
         self.reader_controls = false;
         self.listening.mode = Mode::Handoff;
         if self.listening.current.state == Playback::Paused && self.listening.pending_position.is_none() {
@@ -538,6 +576,10 @@ impl FolioReader {
         let requested = requested.filter(|_| self.same_audio_book());
         if !self.listening.accept(&event) {
             return;
+        }
+        // The service replaces the token when it prepares another chapter or voice.
+        if event.timeline.map(|time| time.token) != self.listening.current.timeline.map(|time| time.token) {
+            self.listening.time_preview = None;
         }
         if !event.error.is_empty() {
             self.listening.notice.clone_from(&event.error);
@@ -764,14 +806,28 @@ impl FolioReader {
             sources = sources.push(control(colors, Control::Outline, "Find audio on linked catalog").on_press(Message::FindCatalogVoices));
         }
         let divider = || rule::horizontal(1).style(move |_| colors.divider());
-        column![
-            ui::panel_header("Listen", "Done", Message::ToggleAudio, colors),
-            divider(),
-            ui::scroll(container(column![
-                deck, timing, divider(), voices, divider(), offline, sources.wrap(),
-                caption("Folio downloads server audio only when you choose that voice for a book.", colors),
-            ].spacing(16)).padding(16), colors),
-        ].height(Length::Fill).width(Length::Fill).into()
+        let mut panel = column![ui::panel_header("Listen", "Done", Message::ToggleAudio, colors), divider()];
+        // Keep the timeline outside the scroller so it stays available even on the tabletop deck.
+        if let Some(time) = self.audio_timeline() {
+            let preview = self.listening.time_preview;
+            let elapsed = preview.map_or(time.position_ms, |fraction| seek_time(fraction, time.duration_ms));
+            let label = if preview.is_some() { "Jump to" } else { "Chapter time" };
+            let rail = reader_progress::track(
+                TrackKind::Chapter, time.position_ms.min(time.duration_ms) as f32 / time.duration_ms as f32, preview, colors,
+            );
+            panel = panel.push(container(column![
+                row![caption(label, colors).width(Length::Fill),
+                    caption(format!("{} / {}", chapter_time(elapsed), chapter_time(time.duration_ms)), colors)
+                        .color(colors.accent),
+                ],
+                // Keep the end thumbs clear of Android's Back gesture strips.
+                container(rail).padding([0, 24]),
+            ]).padding([8, 16])).push(divider());
+        }
+        panel.push(ui::scroll(container(column![
+            deck, timing, divider(), voices, divider(), offline, sources.wrap(),
+            caption("Folio downloads server audio only when you choose that voice for a book.", colors),
+        ].spacing(16)).padding(16), colors)).height(Length::Fill).width(Length::Fill).into()
     }
 }
 
@@ -780,6 +836,54 @@ mod tests {
     use super::*;
     use folio_engine::doc::TextPosition;
     use folio_engine::library::Library;
+
+    #[test]
+    fn chapter_time_drag_commits_once_and_discards_a_replaced_timeline() {
+        let root = crate::tests::root("chapter-time");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(425.0, 720.0, None);
+        reader.open("sample.epub");
+        reader.listening.panel = true;
+        let time = Timeline { token: 14, position_ms: 800, duration_ms: 40_000 };
+        let playing = Event {
+            state: Playback::Playing, file: "sample.epub".into(), voice: "lantern".into(),
+            spine: Some(0), block: Some(1), start: Some(0), end: Some(15), timeline: Some(time),
+            ..Default::default()
+        };
+        reader.audio_event(playing.clone());
+        let saved = std::fs::read(root.join("library.json")).unwrap();
+        let anchor = reader.display_anchor();
+
+        let _ = reader.update(Message::PreviewAudioTime(0.25));
+        reader.audio_event(Event { timeline: Some(Timeline { position_ms: 2_000, ..time }), ..playing.clone() });
+        assert_eq!(reader.listening.time_preview, Some(0.25));
+        assert_eq!(reader.display_anchor(), anchor);
+        assert!(reader.listening.commands.is_empty());
+        let _ = reader.update(Message::FinishAudioTime(0.75));
+        let _ = reader.update(Message::FinishAudioTime(0.75));
+        assert!(matches!(reader.listening.commands.as_slice(),
+            [Command::SeekChapterTime { token: 14, position_ms: 30_000 }]));
+        // Neither preview nor release moves the reader before the service confirms the target.
+        assert_eq!(reader.display_anchor(), anchor);
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
+
+        reader.listening.commands.clear();
+        let _ = reader.update(Message::PreviewAudioTime(0.5));
+        let paused = Event { state: Playback::Paused, ..playing };
+        reader.audio_event(Event { timeline: Some(Timeline { token: 15, ..time }), ..paused.clone() });
+        let _ = reader.update(Message::FinishAudioTime(0.25));
+        assert!(reader.listening.commands.is_empty(), "a stale drag must not move the new chapter");
+        let _ = reader.update(Message::PreviewAudioTime(0.5));
+        let _ = reader.update(Message::CancelProgress);
+        let _ = reader.update(Message::FinishAudioTime(1.0));
+        assert!(reader.listening.commands.is_empty());
+
+        reader.audio_event(Event { voice: "system".into(), timeline: None, ..paused });
+        let _ = reader.update(Message::PreviewAudioTime(1.0));
+        let _ = reader.update(Message::FinishAudioTime(1.0));
+        assert!(reader.listening.commands.is_empty(), "Android voice has no chapter timeline");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn opening_narration_from_the_shelf_uses_the_live_passage_without_a_seek() {

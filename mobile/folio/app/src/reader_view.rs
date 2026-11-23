@@ -311,7 +311,7 @@ impl FolioReader {
                 caption(open.spread.page_label(), colors),
                 caption(percentage, colors).color(colors.accent),
             ].height(19).align_y(Vertical::Center).spacing(12),
-            reader_progress::track(progress, self.progress_preview, colors),
+            reader_progress::track(reader_progress::TrackKind::Book, progress, self.progress_preview, colors),
             actions,
         ].spacing(2)).padding([4, 12]).width(Length::Fill).max_width(720);
         if deck {

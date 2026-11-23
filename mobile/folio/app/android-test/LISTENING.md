@@ -76,6 +76,13 @@ and save its locator while staying paused. Scrub back, resume, and confirm it
 plays from the selected sentence. The timeline must not be seekable with
 **Android voice** or a generation prefix.
 
+Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
+over the same cue in a different part. **Jump to** should preview the time
+without moving the media clock or changing the saved locator and timestamp.
+Cancel once, then drag and release: only release should seek and save the
+cue, with no playback restart. Resume and check elapsed time advances in
+Listen. The track is separate from the reader's book progress bar.
+
 With an EPUB that has a cover, check for its artwork on the Android media
 card. Skip a chapter and confirm the cover stays the same. Start a different
 book without a cover without stopping the service first; the card must show

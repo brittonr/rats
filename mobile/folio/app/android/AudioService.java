@@ -273,6 +273,15 @@ public final class AudioService extends Service
     private int lastEventWordEnd = Integer.MIN_VALUE;
     private boolean haveEvent;
     private AudioCues.Line notifiedLine;
+    // Main thread only. Tokens remain distinct across service recreation.
+    private static long nextTimelineToken;
+    private static boolean timelineVisible;
+    private long timelineToken;
+    private long lastTimelineSecond = -1;
+
+    static void setTimelineVisible(boolean visible) {
+        timelineVisible = visible;
+    }
 
     static {
         System.loadLibrary("folio_reader");
@@ -510,6 +519,11 @@ public final class AudioService extends Service
             commandSwitch(command);
         } else if ("seek".equals(name)) {
             commandSeek(command);
+        } else if ("seek_chapter_time".equals(name)) {
+            // The chapter or voice may have changed since the reader drew the track.
+            if (command.optLong("token", -1) == timelineToken) {
+                seekChapterTime(command.optLong("position_ms", 0));
+            }
         } else if ("skip_chapter".equals(name)) {
             skipChapter(command.optBoolean("forward") ? 1 : -1);
         } else if ("restart_sentence".equals(name)) {
@@ -895,6 +909,7 @@ public final class AudioService extends Service
         voice = candidate.voice;
         server = candidate.server;
         chapter = candidate.chapter;
+        timelineToken = ++nextTimelineToken;
         requestSpine = at.spine;
         requestBlock = at.block;
         requestOffset = at.offset;
@@ -1019,6 +1034,7 @@ public final class AudioService extends Service
 
     private void useChapter(Chapter loaded, int serial, int block, int offset) {
         chapter = loaded;
+        timelineToken = ++nextTimelineToken;
         requestSpine = loaded.spine;
         requestBlock = block;
         requestOffset = offset;
@@ -1609,6 +1625,12 @@ public final class AudioService extends Service
         }
         renewWakeLock();
         if (phase == Phase.PLAYING) {
+            // Cues do not always change once a second. Only publish extra clock
+            // updates when the reader is displaying the chapter timeline.
+            if (timelineVisible && chapter == loaded && canSeekChapterTime()
+                    && Math.min(chapterMs, loaded.durationMs) / 1000 != lastTimelineSecond) {
+                emitState("playing", null, chapterMs);
+            }
             startTicker();
         }
     }
@@ -2086,6 +2108,12 @@ public final class AudioService extends Service
     }
 
     private void emitState(String state, String error) {
+        long position = ("playing".equals(state) || "paused".equals(state)) && canSeekChapterTime()
+            ? chapterPositionMs() : -1;
+        emitState(state, error, position);
+    }
+
+    private void emitState(String state, String error, long chapterMs) {
         JSONObject event = new JSONObject();
         try {
             event.put("state", state);
@@ -2109,6 +2137,17 @@ public final class AudioService extends Service
             if (activeWordStart >= 0) {
                 event.put("word_start", activeWordStart);
                 event.put("word_end", activeWordEnd);
+            }
+            if (chapterMs >= 0) {
+                long position = Math.min(chapterMs, chapter.durationMs);
+                JSONObject timeline = new JSONObject();
+                timeline.put("token", timelineToken);
+                timeline.put("position_ms", position);
+                timeline.put("duration_ms", chapter.durationMs);
+                event.put("timeline", timeline);
+                lastTimelineSecond = position / 1000;
+            } else {
+                lastTimelineSecond = -1;
             }
             if (sleepTimer != SleepTimer.OFF && phase != Phase.STOPPED && phase != Phase.ERROR) {
                 event.put("sleep_timer", sleepTimer.wire);
@@ -2625,24 +2664,7 @@ public final class AudioService extends Service
 
         @Override
         public void onSeekTo(long positionMs) {
-            if (!canSeekChapterTime()) {
-                return;
-            }
-            long target = Math.max(0, Math.min(positionMs, chapter.durationMs));
-            int partIndex = AudioCues.partAt(chapter.parts, target);
-            if (partIndex >= 0) {
-                AudioCues.Part part = chapter.parts.get(partIndex);
-                if (part.t0 <= target && target < part.t0 + part.durationMs) {
-                    int lineIndex = AudioCues.seekLine(chapter.lines, target);
-                    if (lineIndex >= 0) {
-                        AudioCues.Line line = chapter.lines.get(lineIndex);
-                        seekTo(chapter.spine, line.block, line.start, positionRequest);
-                        return;
-                    }
-                }
-            }
-            Anchor at = liveAnchor();
-            seekTo(at.spine, at.block, at.offset, positionRequest, target);
+            seekChapterTime(positionMs);
         }
     }
 
@@ -2799,6 +2821,27 @@ public final class AudioService extends Service
     private boolean canSeekChapterTime() {
         return (phase == Phase.PLAYING || phase == Phase.PAUSED) && !isSystem()
             && chapter != null && chapter.durationMs > 0;
+    }
+
+    private void seekChapterTime(long positionMs) {
+        if (!canSeekChapterTime()) {
+            return;
+        }
+        long target = Math.max(0, Math.min(positionMs, chapter.durationMs));
+        int partIndex = AudioCues.partAt(chapter.parts, target);
+        if (partIndex >= 0) {
+            AudioCues.Part part = chapter.parts.get(partIndex);
+            if (part.t0 <= target && target < part.t0 + part.durationMs) {
+                int lineIndex = AudioCues.seekLine(chapter.lines, target);
+                if (lineIndex >= 0) {
+                    AudioCues.Line line = chapter.lines.get(lineIndex);
+                    seekTo(chapter.spine, line.block, line.start, positionRequest);
+                    return;
+                }
+            }
+        }
+        Anchor at = liveAnchor();
+        seekTo(at.spine, at.block, at.offset, positionRequest, target);
     }
 
     private void updateSessionState() {

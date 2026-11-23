@@ -1,4 +1,4 @@
-//! A progress drag previews a fraction; only its release seeks in the book.
+//! Reading and listening tracks preview a fraction; only release seeks.
 
 use folio_engine::book::Book;
 use folio_engine::doc::Locator;
@@ -58,13 +58,44 @@ impl OpenBook {
     }
 }
 
-#[cfg(target_os = "android")]
-pub(super) const TRACK_ID: &str = "folio-book-progress";
+#[derive(Clone, Copy)]
+pub(super) enum TrackKind {
+    Book,
+    Chapter,
+}
 
-pub(super) fn track(value: f32, preview: Option<f32>, colors: Palette) -> Element<'static, Message> {
-    let element = Element::new(Track { value, preview, colors });
+impl TrackKind {
     #[cfg(target_os = "android")]
-    let element = iced::widget::container(element).id(TRACK_ID).into();
+    pub(super) fn id(self) -> &'static str {
+        match self {
+            Self::Book => "folio-book-progress",
+            Self::Chapter => "folio-chapter-time",
+        }
+    }
+
+    pub(super) fn preview(self, fraction: f32) -> Message {
+        match self {
+            Self::Book => Message::PreviewProgress(fraction),
+            Self::Chapter => Message::PreviewAudioTime(fraction),
+        }
+    }
+
+    pub(super) fn finish(self, fraction: f32) -> Message {
+        match self {
+            Self::Book => Message::FinishProgress(fraction),
+            Self::Chapter => Message::FinishAudioTime(fraction),
+        }
+    }
+}
+
+pub(super) fn track(kind: TrackKind, value: f32, preview: Option<f32>, colors: Palette) -> Element<'static, Message> {
+    let element = Element::new(Track {
+        value, preview, colors,
+        #[cfg(not(target_os = "android"))]
+        kind,
+    });
+    #[cfg(target_os = "android")]
+    let element = iced::widget::container(element).id(kind.id()).into();
     element
 }
 
@@ -82,6 +113,8 @@ struct Track {
     value: f32,
     preview: Option<f32>,
     colors: Palette,
+    #[cfg(not(target_os = "android"))]
+    kind: TrackKind,
 }
 
 impl Widget<Message, Theme, iced::Renderer> for Track {
@@ -103,27 +136,29 @@ impl Widget<Message, Theme, iced::Renderer> for Track {
         use iced::{Event, window};
         let bounds = layout.bounds();
         let fraction = |x| track_fraction(bounds, x);
-        let message = match event {
+        let (message, preview) = match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                cursor.position_over(bounds).map(|point| Message::PreviewProgress(fraction(point.x)))
+                let Some(point) = cursor.position_over(bounds) else { return };
+                let value = fraction(point.x);
+                (self.kind.preview(value), Some(value))
             }
             Event::Mouse(mouse::Event::CursorMoved { position }) if self.preview.is_some() => {
-                Some(Message::PreviewProgress(fraction(position.x)))
+                let value = fraction(position.x);
+                (self.kind.preview(value), Some(value))
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if self.preview.is_some() => {
-                cursor.position().map_or(Some(Message::CancelProgress), |point| {
-                    Some(Message::FinishProgress(fraction(point.x)))
-                })
+                let message = cursor.position().map_or(Message::CancelProgress, |point| {
+                    self.kind.finish(fraction(point.x))
+                });
+                (message, None)
             }
             Event::Window(window::Event::Unfocused) | Event::Mouse(mouse::Event::CursorLeft)
-                if self.preview.is_some() => Some(Message::CancelProgress),
-            _ => None,
+                if self.preview.is_some() => (Message::CancelProgress, None),
+            _ => return,
         };
-        if let Some(message) = message {
-            self.preview = if let Message::PreviewProgress(value) = message { Some(value) } else { None };
-            shell.publish(message);
-            shell.capture_event();
-        }
+        self.preview = preview;
+        shell.publish(message);
+        shell.capture_event();
     }
 
     fn draw(

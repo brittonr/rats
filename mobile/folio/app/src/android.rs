@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::reader_motion::{Motion, Slide, TOUCH_SLOP, Velocity};
+use crate::reader_progress::{TrackKind, track_fraction};
 use crate::{FolioReader, Message, Spread};
 use folio_engine::library::TurnAnimation;
 use folio_engine::sync::SourceKind;
@@ -147,7 +148,7 @@ struct ScreenTouch {
     start: Point,
     last_y: f32,
     dragged: bool,
-    progress: Option<Rectangle>,
+    progress: Option<(TrackKind, Rectangle)>,
     page_swipe: bool,
     velocity: Option<Velocity>,
     slide: Option<HeldPage>,
@@ -202,6 +203,7 @@ struct Runner {
     fold_angle: Option<f32>,
     last_status: std::time::Instant,
     audio_serial: u64,
+    timeline_visible: bool,
     motion: Option<Motion>,
     dirty: bool,
 }
@@ -224,6 +226,7 @@ impl Runner {
             fold_angle: None,
             last_status: std::time::Instant::now() - std::time::Duration::from_secs(31),
             audio_serial: 0,
+            timeline_visible: false,
             motion: None,
             dirty: true,
         }
@@ -484,11 +487,28 @@ impl Runner {
     fn sync_system_flags(&mut self) {
         self.sync_reader_back(false);
         self.sync_navigation_appearance();
+        self.sync_audio_timeline();
         let keep = self.app.keep_awake_enabled();
         if KEEP_AWAKE.swap(keep, Ordering::Relaxed) != keep {
             self.set_keep_awake(keep);
         }
         CAN_VOLUME.store(self.app.volume_keys(), Ordering::Relaxed);
+    }
+
+    fn sync_audio_timeline(&mut self) {
+        let visible = self.data.is_some() && self.app.audio_timeline().is_some();
+        if self.timeline_visible == visible {
+            return;
+        }
+        let Ok(vm) = (unsafe { JavaVM::from_raw(self.android_app.vm_as_ptr().cast()) }) else {
+            return;
+        };
+        let activity = unsafe { JObject::from_raw(self.android_app.activity_as_ptr().cast()) };
+        if let Ok(mut env) = vm.attach_current_thread()
+            && env.call_method(&activity, "setAudioTimelineVisible", "(Z)V", &[JValue::Bool(u8::from(visible))]).is_ok()
+        {
+            self.timeline_visible = visible;
+        }
     }
 
     fn sync_navigation_appearance(&mut self) {
@@ -724,6 +744,7 @@ impl Runner {
         self.motion = None;
         self.touch = None;
         self.cursor = mouse::Cursor::Unavailable;
+        let _ = self.app.update(Message::CancelProgress);
         let Some(data) = &mut self.data else {
             return;
         };
@@ -901,21 +922,26 @@ impl ApplicationHandler for Runner {
             match touch.phase {
                 TouchPhase::Started if self.touch.is_none() => {
                     if self.motion.take().is_some() { data.window.request_redraw(); }
-                    let mut progress = None;
-                    if self.app.can_scrub_progress() && self.app.in_reader_footer(position.y) {
-                        // Measure the laid-out track, including the centered width cap on a spread.
-                        let mut operation = ProgressBounds { id: crate::reader_progress::TRACK_ID.into(), bounds: None };
+                    let track = if self.app.audio_timeline().is_some() {
+                        Some(TrackKind::Chapter)
+                    } else if self.app.can_scrub_progress() && self.app.in_reader_footer(position.y) {
+                        Some(TrackKind::Book)
+                    } else {
+                        None
+                    };
+                    let progress = track.and_then(|kind| {
+                        // Measure the track itself, including the panel or footer's centered width cap.
+                        let mut operation = ProgressBounds { id: kind.id().into(), bounds: None };
                         let mut interface = UserInterface::build(
                             self.app.view(), data.viewport.logical_size(), std::mem::take(&mut self.cache),
                             &mut data.renderer,
                         );
                         interface.operate(&data.renderer, &mut operation);
                         self.cache = interface.into_cache();
-                        progress = operation.bounds.filter(|bounds| bounds.contains(position));
-                    }
-                    if let Some(bounds) = progress {
-                        let fraction = crate::reader_progress::track_fraction(bounds, position.x);
-                        let _ = self.app.update(Message::PreviewProgress(fraction));
+                        operation.bounds.filter(|bounds| bounds.contains(position)).map(|bounds| (kind, bounds))
+                    });
+                    if let Some((kind, bounds)) = progress {
+                        let _ = self.app.update(kind.preview(track_fraction(bounds, position.x)));
                         self.dirty = true;
                         data.window.request_redraw();
                     }
@@ -932,10 +958,14 @@ impl ApplicationHandler for Runner {
                 }
                 TouchPhase::Moved => {
                     if let Some(gesture) = self.touch.as_mut().filter(|gesture| gesture.id == touch.id) {
-                        if let Some(bounds) = gesture.progress {
-                            let fraction = crate::reader_progress::track_fraction(bounds, position.x);
-                            if self.app.progress_preview.is_some_and(|preview| preview != fraction) {
-                                let _ = self.app.update(Message::PreviewProgress(fraction));
+                        if let Some((kind, bounds)) = gesture.progress {
+                            let fraction = track_fraction(bounds, position.x);
+                            let preview = match kind {
+                                TrackKind::Book => self.app.progress_preview,
+                                TrackKind::Chapter => self.app.listening.time_preview,
+                            };
+                            if preview.is_some_and(|preview| preview != fraction) {
+                                let _ = self.app.update(kind.preview(fraction));
                                 self.dirty = true;
                                 data.window.request_redraw();
                             }
@@ -985,8 +1015,8 @@ impl ApplicationHandler for Runner {
                     let on_page = reading && self.app.in_page_area(gesture.start.y);
                     let swipe = on_page && gesture.page_swipe && self.app.swipe_enabled()
                         && delta.x.abs() >= 48.0 && delta.x.abs() > delta.y.abs() * 1.5;
-                    if let Some(bounds) = gesture.progress {
-                        progress_finish = Some(crate::reader_progress::track_fraction(bounds, position.x));
+                    if let Some((kind, bounds)) = gesture.progress {
+                        progress_finish = Some(kind.finish(track_fraction(bounds, position.x)));
                     } else if let Some(mut held) = gesture.slide {
                         let now = Instant::now();
                         let velocity = gesture.velocity.as_mut().map_or(0.0, |velocity| {
@@ -1166,8 +1196,8 @@ impl ApplicationHandler for Runner {
             // A scroll or hover can change widget state without publishing a message.
             if self.motion.is_none() { self.dirty = true; }
         }
-        if let Some(fraction) = progress_finish {
-            self.dispatch(Message::FinishProgress(fraction));
+        if let Some(message) = progress_finish {
+            self.dispatch(message);
         }
         if let Some((forward, fraction, target)) = swipe_turn {
             self.turn_page(forward, fraction, target);
@@ -1183,6 +1213,7 @@ impl ApplicationHandler for Runner {
         self.touch = None;
         self.cursor = mouse::Cursor::Unavailable;
         self.data = None;
+        self.sync_audio_timeline();
     }
 
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: StartCause) {

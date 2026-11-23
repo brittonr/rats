@@ -54,6 +54,13 @@ pub enum SleepTimer {
     ChapterEnd,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct Timeline {
+    pub token: u64,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Event {
@@ -67,6 +74,7 @@ pub struct Event {
     pub end: Option<usize>,
     pub word_start: Option<usize>,
     pub word_end: Option<usize>,
+    pub timeline: Option<Timeline>,
     pub sleep_timer: SleepTimer,
     pub paused_at_chapter_end: bool,
     pub can_skip_previous: bool,
@@ -113,6 +121,7 @@ pub enum Command {
     Play(Play),
     Switch(Play),
     Seek { file: String, spine: usize, block: usize, offset: usize, position_request: u64 },
+    SeekChapterTime { token: u64, position_ms: u64 },
     SkipChapter { forward: bool },
     RestartSentence,
     NextSentence,
@@ -153,6 +162,7 @@ pub struct Listening {
     pub pending_position: Option<(u64, Locator)>,
     pub mode: Mode,
     pub panel: bool,
+    pub time_preview: Option<f32>,
     pub pick: bool,
     pub notice: String,
     pub commands: Vec<Command>,

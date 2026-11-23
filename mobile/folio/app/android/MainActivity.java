@@ -60,6 +60,7 @@ public final class MainActivity extends NativeActivity {
     private SensorManager hingeManager;
     private SensorEventListener hingeListener;
     private boolean resumed;
+    private boolean timelineVisible;
     private boolean readerOwnsBack;
     private OnBackInvokedCallback backCallback;
 
@@ -139,6 +140,7 @@ public final class MainActivity extends NativeActivity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        AudioService.setTimelineVisible(timelineVisible);
         float animatorScale = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         nativeAnimationsEnabled(animatorScale > 0f);
         updateBackCallback();
@@ -149,6 +151,7 @@ public final class MainActivity extends NativeActivity {
     @Override
     protected void onPause() {
         resumed = false;
+        AudioService.setTimelineVisible(false);
         updateBackCallback();
         foldTracker.stop();
         stopHingeSensor();
@@ -328,6 +331,13 @@ public final class MainActivity extends NativeActivity {
         });
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startActivityForResult(intent, PICK_EPUB);
+    }
+
+    public void setAudioTimelineVisible(boolean visible) {
+        runOnUiThread(() -> {
+            timelineVisible = visible;
+            AudioService.setTimelineVisible(resumed && visible);
+        });
     }
 
     /**

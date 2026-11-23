@@ -134,6 +134,8 @@ pub enum Message {
     FollowNarration,
     ToggleAudioLink,
     AudioEvent(listening::Event),
+    PreviewAudioTime(f32),
+    FinishAudioTime(f32),
     AudioSpeed(f32),
     AudioSleep(listening::SleepTimer),
     AudioVoice(String),
@@ -335,6 +337,7 @@ impl FolioReader {
         )
         {
             self.progress_preview = None;
+            self.listening.time_preview = None;
         }
         match message {
             Message::Open(file) => self.open_book(&file),
@@ -382,7 +385,10 @@ impl FolioReader {
                     self.seek_progress(fraction.clamp(0.0, 1.0));
                 }
             }
-            Message::CancelProgress => self.progress_preview = None,
+            Message::CancelProgress => {
+                self.progress_preview = None;
+                self.listening.time_preview = None;
+            }
             Message::Next => self.turn(true),
             Message::Previous => self.turn(false),
             #[cfg(target_os = "android")]
@@ -643,6 +649,7 @@ impl FolioReader {
             Message::ListenSentence(locator) => self.listen_at(Some(locator), false),
             Message::PickSentence => {
                 self.listening.panel = false;
+                self.listening.time_preview = None;
                 self.listening.pick = true;
                 self.reader_controls = false;
             }
@@ -662,6 +669,8 @@ impl FolioReader {
             }
             Message::ToggleAudioLink => self.toggle_audio_link(),
             Message::AudioEvent(event) => self.audio_event(event),
+            Message::PreviewAudioTime(fraction) => self.preview_audio_time(fraction),
+            Message::FinishAudioTime(fraction) => self.finish_audio_time(fraction),
             Message::AudioSpeed(speed) => self.set_audio_speed(speed),
             Message::AudioSleep(timer) => self.listening.command(listening::Command::Sleep { timer }),
             Message::AudioVoice(voice) => self.set_audio_voice(voice),
@@ -744,6 +753,7 @@ impl FolioReader {
 
     fn refit_page(&mut self, anchor: Option<Locator>) {
         self.progress_preview = None;
+        self.listening.time_preview = None;
         if let Some(anchor) = anchor { self.place_locator(anchor); }
         self.follow_audio();
     }
