@@ -494,6 +494,8 @@ public final class AudioService extends Service
             commandSeek(command);
         } else if ("skip_chapter".equals(name)) {
             skipChapter(command.optBoolean("forward") ? 1 : -1);
+        } else if ("restart_sentence".equals(name)) {
+            restartSentence();
         } else if ("pause".equals(name)) {
             pauseInternal(false, true);
         } else if ("resume".equals(name)) {
@@ -634,6 +636,17 @@ public final class AudioService extends Service
         int spine = adjacentChapter(direction);
         if (spine >= 0) {
             seekTo(spine, 0, 0, positionRequest);
+        }
+    }
+
+    private boolean canRestartSentence() {
+        return chapter != null && activeLine != null && (phase == Phase.PLAYING || phase == Phase.PAUSED);
+    }
+
+    private void restartSentence() {
+        if (canRestartSentence()) {
+            // Use the whole sentence, not the highlighted word or resumed TTS chunk.
+            seekTo(chapter.spine, activeLine.block, activeLine.start, positionRequest);
         }
     }
 
@@ -2030,6 +2043,9 @@ public final class AudioService extends Service
             }
             if (adjacentChapter(1) >= 0) {
                 event.put("can_skip_next", true);
+            }
+            if (canRestartSentence()) {
+                event.put("can_restart_sentence", true);
             }
             if (error != null && !error.isEmpty()) {
                 event.put("error", error);

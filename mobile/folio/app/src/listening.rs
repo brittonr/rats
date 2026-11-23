@@ -54,6 +54,7 @@ pub struct Event {
     pub paused_at_chapter_end: bool,
     pub can_skip_previous: bool,
     pub can_skip_next: bool,
+    pub can_restart_sentence: bool,
     pub error: String,
 }
 
@@ -94,6 +95,7 @@ pub enum Command {
     Switch(Play),
     Seek { file: String, spine: usize, block: usize, offset: usize, position_request: u64 },
     SkipChapter { forward: bool },
+    RestartSentence,
     Pause,
     Resume,
     Stop,

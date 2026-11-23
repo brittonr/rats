@@ -71,6 +71,13 @@ turn to *Harbor lights* in the reader. **Listen** should still show
 **Chapter 1 of 2 · First lantern**. Use **Next chapter** and check that it
 now shows **Chapter 2 of 2 · Harbor lights**, with playback still paused.
 
+To check **Restart sentence**, pause partway through a timed sentence and
+tap it in **Listen**. The media position should return to that cue's start,
+not the chapter start, and stay paused. While playing, the same action
+should restart the current sentence without pausing. Repeat with **Android
+voice** starting inside a sentence: the saved byte should move to the
+beginning of that sentence, not just to the beginning of the spoken chunk.
+
 To check the shelf player, start narration in *Harbor lights*, then return
 to the library. The strip at the bottom should name **Lantern Passage** even
 if **Unread** hides its cover. Use the strip to pause and resume, then pause

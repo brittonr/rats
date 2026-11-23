@@ -83,6 +83,12 @@ impl FolioReader {
         }
     }
 
+    pub(super) fn restart_audio_sentence(&mut self) {
+        if self.playing_this_book() && self.listening.current.can_restart_sentence {
+            self.listening.command(Command::RestartSentence);
+        }
+    }
+
     fn same_audio_book(&self) -> bool {
         self.open
             .as_ref()
@@ -628,6 +634,9 @@ impl FolioReader {
         let mut transport = row![control(colors, Control::Primary, label).on_press(action)].spacing(8);
         if active {
             transport = transport
+                .push(control(colors, Control::Outline, "Restart sentence").on_press_maybe(
+                    self.listening.current.can_restart_sentence.then_some(Message::RestartAudioSentence),
+                ))
                 .push(control(colors, Control::Outline, "Read here").on_press(Message::ReadHere))
                 .push(control(colors, Control::Quiet, "Stop").on_press(Message::StopListening));
         }
