@@ -143,6 +143,12 @@ voice before delivery. The obsolete fetch should close without replacing the
 paused narrator, media time, or saved checkpoint. Remove the fixture link
 and resume; the original downloaded voice should continue from that spot.
 
+Give the original and alternate voices different speeds (for example 0.65×
+and 1.50×). Hold the alternate part again and resume while it is held. The
+original voice should still play at 0.65×. Pause, adjust the selected
+alternate to 1.60× before releasing the part, then let the switch finish.
+The new voice should stay paused and start at 1.60× on the next Play.
+
 Repeat using **Listen → Chapter time**. With the audio paused, hold a drag
 over the same cue in a different part. **Jump to** should preview the time
 without moving the media clock or changing the saved locator and timestamp.

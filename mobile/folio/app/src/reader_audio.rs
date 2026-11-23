@@ -199,8 +199,10 @@ impl FolioReader {
     pub(super) fn set_audio_speed(&mut self, speed: f32) {
         let voice = self.selected_audio_voice().to_owned();
         let speed = speed.clamp(0.65, 2.0);
-        if self.playing_this_book() && self.listening.current.voice == voice {
-            self.listening.command(Command::Speed { speed });
+        if self.playing_this_book() {
+            self.listening.command(Command::Speed {
+                file: self.listening.current.file.clone(), voice: voice.clone(), speed,
+            });
         }
         self.update_settings(|settings| {
             settings.audio_speeds.insert(voice, speed);

@@ -135,7 +135,7 @@ pub enum Command {
     Resume,
     Stop,
     Sleep { timer: SleepTimer },
-    Speed { speed: f32 },
+    Speed { file: String, voice: String, speed: f32 },
 }
 
 #[derive(Debug, Serialize)]

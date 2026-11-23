@@ -291,6 +291,7 @@ public final class AudioService extends Service
     private boolean switchWanted;
     private String switchTargetVoice = "";
     private String switchTargetServer = "";
+    private float switchTargetSpeed;
     private Anchor switchAnchor;
     private int switchRetry;
     private String lastError = "";
@@ -598,7 +599,7 @@ public final class AudioService extends Service
         } else if ("sleep".equals(name)) {
             setSleepTimer(SleepTimer.parse(command.optString("timer")));
         } else if ("speed".equals(name)) {
-            setSpeed(command.optDouble("speed", speed), true);
+            commandSpeed(command);
         } else {
             emitError("unknown audio command: " + name);
         }
@@ -615,7 +616,7 @@ public final class AudioService extends Service
         int spine = Math.max(0, command.optInt("spine", requestSpine));
         int block = Math.max(0, command.optInt("block", requestBlock));
         int offset = Math.max(0, command.optInt("offset", requestOffset));
-        setSpeed(command.optDouble("speed", speed), false);
+        speed = requestedSpeed(command, speed);
         beginPlayback(nextFile, text(command, "cover", ""), nextVoice, nextServer, spine, block, offset,
             command.optLong("position_request", 0));
     }
@@ -628,26 +629,27 @@ public final class AudioService extends Service
         }
         String nextVoice = normalizeVoice(text(command, "voice", voice));
         String nextServer = text(command, "server", server);
+        float nextSpeed = requestedSpeed(command, speed);
         boolean sameFile = !file.isEmpty() && nextFile.equals(file);
         boolean live = sameFile && (phase == Phase.PLAYING || phase == Phase.PAUSED || phase == Phase.LOADING);
         if (!live) {
             int spine = Math.max(0, command.optInt("spine", requestSpine));
             int block = Math.max(0, command.optInt("block", requestBlock));
             int offset = Math.max(0, command.optInt("offset", requestOffset));
-            setSpeed(command.optDouble("speed", speed), false);
+            speed = nextSpeed;
             beginPlayback(nextFile, text(command, "cover", ""), nextVoice, nextServer, spine, block, offset, 0);
             return;
         }
-        setSpeed(command.optDouble("speed", speed), true);
         if (nextVoice.equals(voice) && nextServer.equals(server)) {
             if (switchWanted || pendingSwitch != null) {
                 retireSwitch();
                 pendingSwitch = null;
                 switchWanted = false;
             }
+            setSpeed(nextSpeed);
             return;
         }
-        startSwitch(nextVoice, nextServer, liveAnchor());
+        startSwitch(nextVoice, nextServer, nextSpeed, liveAnchor());
     }
 
     private void beginPlayback(String nextFile, String nextCover, String nextVoice, String nextServer,
@@ -847,9 +849,10 @@ public final class AudioService extends Service
         return isSystem() || inPart ? chapter : null;
     }
 
-    private void startSwitch(String nextVoice, String nextServer, Anchor anchor) {
+    private void startSwitch(String nextVoice, String nextServer, float nextSpeed, Anchor anchor) {
         switchTargetVoice = nextVoice;
         switchTargetServer = nextServer;
+        switchTargetSpeed = nextSpeed;
         switchWanted = true;
         switchRetry = 0;
         if (SYSTEM_VOICE.equals(nextVoice)) {
@@ -984,6 +987,7 @@ public final class AudioService extends Service
         utteranceSerial++;
         voice = candidate.voice;
         server = candidate.server;
+        speed = switchTargetSpeed;
         chapter = candidate.chapter;
         clearTimeline();
         prepareTimeline(chapter);
@@ -2467,26 +2471,44 @@ public final class AudioService extends Service
         }
     }
 
-    private void setSpeed(double value, boolean applyNow) {
-        if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0) {
+    private void commandSpeed(JSONObject command) {
+        if (!file.equals(command.optString("file"))) {
             return;
         }
-        speed = (float) Math.max(0.25, Math.min(4.0, value));
-        if (applyNow) {
-            if (isSystem()) {
-                if (tts != null && ttsReady) {
-                    try {
-                        tts.setSpeechRate(speed);
-                    } catch (RuntimeException error) {
-                        Log.w(TAG, "cannot change speech rate", error);
-                    }
-                }
-            } else {
-                appliedSpeed = Float.NaN;
-                if (phase == Phase.PLAYING) {
-                    applyPlaybackSpeed();
+        String targetVoice = command.optString("voice");
+        if (switchWanted && switchTargetVoice.equals(targetVoice)) {
+            // Keep speed edits with the switch intent across preparation and retries.
+            switchTargetSpeed = requestedSpeed(command, switchTargetSpeed);
+        }
+        if (voice.equals(targetVoice)) {
+            setSpeed(requestedSpeed(command, speed));
+        }
+    }
+
+    private static float requestedSpeed(JSONObject command, float fallback) {
+        double value = command.optDouble("speed", fallback);
+        return Double.isFinite(value) && value > 0
+            ? (float) Math.max(0.25, Math.min(4.0, value)) : fallback;
+    }
+
+    private void setSpeed(float value) {
+        if (speed == value) {
+            return;
+        }
+        speed = value;
+        if (isSystem()) {
+            if (tts != null && ttsReady) {
+                try {
+                    tts.setSpeechRate(speed);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "cannot change speech rate", error);
                 }
             }
+        } else if (phase == Phase.PLAYING) {
+            applyPlaybackSpeed();
+        }
+        if (phase == Phase.PLAYING) {
+            updateSessionState();
         }
     }
 
