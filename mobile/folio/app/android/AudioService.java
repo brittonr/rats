@@ -81,6 +81,27 @@ public final class AudioService extends Service
         ERROR
     }
 
+    private enum SleepTimer {
+        OFF("off", 0), MIN15("min15", 15), MIN30("min30", 30), CHAPTER_END("chapter_end", 0);
+
+        final String wire;
+        final int minutes;
+
+        SleepTimer(String wire, int minutes) {
+            this.wire = wire;
+            this.minutes = minutes;
+        }
+
+        static SleepTimer parse(String value) {
+            switch (value) {
+                case "min15": return MIN15;
+                case "min30": return MIN30;
+                case "chapter_end": return CHAPTER_END;
+                default: return OFF;
+            }
+        }
+    }
+
     private static final class Anchor {
         final int spine;
         final int block;
@@ -150,6 +171,7 @@ public final class AudioService extends Service
     private static final ArrayDeque<String> queuedCommands = new ArrayDeque<>();
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable expireSleep = this::expireSleepTimer;
     private ExecutorService worker;
     private AudioManager audioManager;
     private PowerManager.WakeLock wakeLock;
@@ -174,9 +196,10 @@ public final class AudioService extends Service
     private int utteranceSerial;
     private int delaySerial;
     private int tickerSerial;
-    private int sleepSerial;
     private int playerSerial;
     private int emptyRetries;
+    private SleepTimer sleepTimer = SleepTimer.OFF;
+    private int nextChapterAfterSleep = -1;
 
     private int requestSpine;
     private int requestBlock;
@@ -477,7 +500,7 @@ public final class AudioService extends Service
         } else if ("stop".equals(name)) {
             stopInternal();
         } else if ("sleep".equals(name)) {
-            setSleepTimer(command.optInt("minutes", 0));
+            setSleepTimer(SleepTimer.parse(command.optString("timer")));
         } else if ("speed".equals(name)) {
             setSpeed(command.optDouble("speed", speed), true);
         } else {
@@ -547,6 +570,9 @@ public final class AudioService extends Service
         emptyRetries = 0;
         stopAudio(!SYSTEM_VOICE.equals(nextVoice));
         resetChapter();
+        if (!nextFile.equals(file)) {
+            clearSleepTimer();
+        }
         file = nextFile;
         voice = nextVoice;
         server = nextServer;
@@ -757,6 +783,10 @@ public final class AudioService extends Service
         }
         if (at == null) {
             pendingSwitch = null;
+            return false;
+        }
+        if (sleepTimer == SleepTimer.CHAPTER_END && chapter != null && at.spine != chapter.spine) {
+            // A prepared voice must not start the next chapter before the timer pauses.
             return false;
         }
         if (!covers(candidate.chapter, at)) {
@@ -1510,6 +1540,30 @@ public final class AudioService extends Service
             return;
         }
         stopTicker();
+        if (loaded.complete && sleepTimer == SleepTimer.CHAPTER_END) {
+            clearSleepTimer();
+            if (loaded.spine + 1 < loaded.chapterCount) {
+                // Keep the finished passage visible and resume from a separate target.
+                // The timed player's last tick may not have reached the final cue.
+                AudioCues.Line last = loaded.lastLine();
+                if (!isSystem() && audible && last != null && last != activeLine) {
+                    setLineCue(last, last.start);
+                }
+                nextChapterAfterSleep = loaded.spine + 1;
+                if (phase == Phase.PAUSED) {
+                    // Completion may already be queued when a manual pause arrives.
+                    resumeAfterFocus = false;
+                    updateSessionState();
+                    updateNotification();
+                    emitState("paused", null);
+                } else {
+                    pauseInternal(false, true);
+                }
+            } else {
+                finishBook(loaded);
+            }
+            return;
+        }
         checkpoint(true);
         audible = false;
         if (pendingSwitch != null) {
@@ -1675,6 +1729,13 @@ public final class AudioService extends Service
             emitError("audio focus is unavailable");
             return;
         }
+        if (nextChapterAfterSleep >= 0) {
+            int next = nextChapterAfterSleep;
+            nextChapterAfterSleep = -1;
+            playRequested = true;
+            requestContinuation(next, 0, 0, chapter, loadSerial);
+            return;
+        }
         acquireWakeLock();
         resumeWhenReady = false;
         if (chapter == null) {
@@ -1760,6 +1821,7 @@ public final class AudioService extends Service
         utteranceSerial++;
         pendingSwitch = null;
         switchWanted = false;
+        clearSleepTimer();
         stopAudio(true);
         releaseWakeLock();
         abandonFocus();
@@ -1829,6 +1891,7 @@ public final class AudioService extends Service
 
     private void resetChapter() {
         chapter = null;
+        nextChapterAfterSleep = -1;
         activeLine = null;
         activeWordIndex = -1;
         activeWordStart = -1;
@@ -1843,8 +1906,7 @@ public final class AudioService extends Service
         notifyLineChange();
     }
 
-    private void setTarget(int block, int offset) {
-        AudioCues.Line line = lineFor(block, offset);
+    private void setLineCue(AudioCues.Line line, int offset) {
         activeLine = line;
         activeWordStart = -1;
         activeWordEnd = -1;
@@ -1866,7 +1928,7 @@ public final class AudioService extends Service
         } else if (saveSeek) {
             setPackTarget(block, offset);
         } else {
-            setTarget(block, offset);
+            setLineCue(lineFor(block, offset), offset);
         }
         if (saveSeek && activeLine != null) {
             saveCheckpoint();
@@ -1974,6 +2036,12 @@ public final class AudioService extends Service
                 event.put("word_start", activeWordStart);
                 event.put("word_end", activeWordEnd);
             }
+            if (sleepTimer != SleepTimer.OFF && phase != Phase.STOPPED && phase != Phase.ERROR) {
+                event.put("sleep_timer", sleepTimer.wire);
+            }
+            if (phase == Phase.PAUSED && nextChapterAfterSleep >= 0) {
+                event.put("paused_at_chapter_end", true);
+            }
             if (error != null && !error.isEmpty()) {
                 event.put("error", error);
             }
@@ -2051,21 +2119,34 @@ public final class AudioService extends Service
         }, milliseconds);
     }
 
-    private void setSleepTimer(int minutes) {
-        final int token = ++sleepSerial;
-        if (minutes <= 0) {
+    private void setSleepTimer(SleepTimer timer) {
+        if (!hasActiveNarration()) {
             return;
         }
-        long delay = Math.min(Integer.MAX_VALUE, (long) minutes) * 60_000L;
-        main.postDelayed(() -> {
-            if (token != sleepSerial) {
-                return;
-            }
-            sleepSerial = 0;
-            if (phase == Phase.PLAYING || phase == Phase.LOADING) {
-                pauseInternal(false, false);
-            }
-        }, delay);
+        clearSleepTimer();
+        sleepTimer = timer;
+        if (timer.minutes > 0) {
+            main.postDelayed(expireSleep, timer.minutes * 60_000L);
+        }
+        emitState(phase == Phase.PLAYING ? "playing"
+            : phase == Phase.PAUSED && chapter != null ? "paused" : "loading", null);
+    }
+
+    private void clearSleepTimer() {
+        if (sleepTimer.minutes > 0) {
+            main.removeCallbacks(expireSleep);
+        }
+        sleepTimer = SleepTimer.OFF;
+    }
+
+    private void expireSleepTimer() {
+        sleepTimer = SleepTimer.OFF;
+        if (phase == Phase.PAUSED) {
+            resumeAfterFocus = false;
+            emitState("paused", null);
+        } else {
+            pauseInternal(false, true);
+        }
     }
 
     private void setSpeed(double value, boolean applyNow) {
@@ -2569,6 +2650,9 @@ public final class AudioService extends Service
             return "Preparing";
         }
         if (phase == Phase.PAUSED) {
+            if (nextChapterAfterSleep >= 0) {
+                return "Paused at chapter end";
+            }
             return activeLine != null ? "Paused · " + snippet(activeLine.text) : "Paused";
         }
         if (phase == Phase.PLAYING && activeLine != null) {
@@ -2649,6 +2733,10 @@ public final class AudioService extends Service
     private long chapterPositionMs() {
         if (isSystem() || chapter == null) {
             return PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+        }
+        if (nextChapterAfterSleep >= 0 && chapter.complete && !chapter.parts.isEmpty()) {
+            AudioCues.Part last = chapter.parts.get(chapter.parts.size() - 1);
+            return last.t0 + last.durationMs;
         }
         if (player == null || playerPartIndex < 0 || playerPartIndex >= chapter.parts.size()) {
             return phase == Phase.PAUSED && activeLine != null

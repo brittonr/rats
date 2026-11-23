@@ -131,7 +131,7 @@ pub enum Message {
     ToggleAudioLink,
     AudioEvent(listening::Event),
     AudioSpeed(f32),
-    AudioSleep(u32),
+    AudioSleep(listening::SleepTimer),
     AudioVoice(String),
     AudioDefault,
     FindVoices,
@@ -655,10 +655,7 @@ impl FolioReader {
             Message::ToggleAudioLink => self.toggle_audio_link(),
             Message::AudioEvent(event) => self.audio_event(event),
             Message::AudioSpeed(speed) => self.set_audio_speed(speed),
-            Message::AudioSleep(minutes) => {
-                self.listening.command(listening::Command::Sleep { minutes });
-                self.listening.notice = if minutes > 0 { format!("Sleep in {minutes} min") } else { "Sleep timer off".into() };
-            }
+            Message::AudioSleep(timer) => self.listening.command(listening::Command::Sleep { timer }),
             Message::AudioVoice(voice) => self.set_audio_voice(voice),
             Message::AudioDefault => {
                 let voice = self.selected_audio_voice().to_owned();

@@ -27,6 +27,16 @@ impl Playback {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SleepTimer {
+    #[default]
+    Off,
+    Min15,
+    Min30,
+    ChapterEnd,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Event {
@@ -40,6 +50,8 @@ pub struct Event {
     pub end: Option<usize>,
     pub word_start: Option<usize>,
     pub word_end: Option<usize>,
+    pub sleep_timer: SleepTimer,
+    pub paused_at_chapter_end: bool,
     pub error: String,
 }
 
@@ -82,7 +94,7 @@ pub enum Command {
     Pause,
     Resume,
     Stop,
-    Sleep { minutes: u32 },
+    Sleep { timer: SleepTimer },
     Speed { speed: f32 },
 }
 

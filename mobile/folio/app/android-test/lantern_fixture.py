@@ -69,6 +69,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help="new output directory to expose in Android's file picker")
     parser.add_argument("exporter", type=Path, help="compiled folio-audio CLI")
+    parser.add_argument("--part-ms", type=int, default=4200, help="target audio part length in milliseconds")
     args = parser.parse_args()
     exporter = args.exporter.resolve()
     if not exporter.is_file() or not os.access(exporter, os.X_OK):
@@ -92,7 +93,7 @@ def main():
             "library": {"roots": [str(out)]},
             "output": str(packs),
             "exporter": {"command": [str(exporter)]},
-            "encoder": {"target_part_ms": 4200},
+            "encoder": {"target_part_ms": args.part_ms},
             "voices": {"lantern": {
                 "label": "Folio chapter-turn fixture", "backend": "callable", "model": "eSpeak NG",
                 "voice": "lantern", "lang": "en-US", "licence": "Synthetic test audio", "lazy": False,

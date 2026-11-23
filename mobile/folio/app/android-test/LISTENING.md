@@ -65,6 +65,14 @@ Confirm the saved locator is in the second chapter. Resume, then use
 **Previous**; narration and the highlight should return to *First lantern*
 without pausing. Only directions with an adjacent chapter are available.
 
+For **Listen → Sleep timer → End of chapter**, generate the fixture with
+`--part-ms 1000` to split *First lantern* into several audio parts. Select the
+timer while paused in *First lantern*, resume, and turn the screen off.
+Playback should continue across parts of the same chapter. At the chapter
+boundary the media session must pause and save the last spoken passage, not
+chapter two. Wake and confirm the timer shows **Off**. Resume from the media
+controls and require *Harbor lights* to start without replaying chapter one.
+
 Capture the installed APK hash, media-session and power state at pause, saved
 locator before/after reflow, and screenshots of the resumed reading page.
 The emulator proves the state and playback path, not speaker output quality,

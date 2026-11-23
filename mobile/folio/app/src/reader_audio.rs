@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{FolioReader, Message};
 use crate::appearance::{self as ui, Control, Palette, TOUCH, caption, chip, control, heading};
-use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback};
+use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback, SleepTimer};
 use crate::pack_client::{self, DownloadProgress};
 
 fn megabytes(bytes: u64) -> f64 {
@@ -599,10 +599,18 @@ impl FolioReader {
             transport.wrap(),
             control(colors, Control::Quiet, "Tap a sentence to listen").on_press(Message::PickSentence),
         ].spacing(8);
+        if active && self.listening.current.paused_at_chapter_end {
+            deck = deck.push(caption("Paused at chapter end", colors));
+        }
         if !self.listening.notice.is_empty() {
             deck = deck.push(caption(self.listening.notice.as_str(), colors));
         }
         let deck = container(deck).padding(16).width(Length::Fill).style(move |_| colors.card(14.0));
+        let sleep_option = |label, timer| {
+            let selected = active && self.listening.current.sleep_timer == timer;
+            let kind = if selected { Control::Selected } else { Control::Outline };
+            control(colors, kind, label).on_press_maybe(active.then_some(Message::AudioSleep(timer)))
+        };
         let timing = column![
             heading("Playback", 18.0, colors),
             chip(colors, "Sync text and audio", self.library.settings.audio_link_text, Message::ToggleAudioLink),
@@ -617,9 +625,8 @@ impl FolioReader {
                 control(colors, Control::Outline, "+").on_press(Message::AudioSpeed(speed + 0.1)).width(TOUCH).padding(0),
             ].spacing(6).align_y(iced::alignment::Vertical::Center),
             caption("Sleep timer", colors),
-            row![control(colors, Control::Outline, "15 min").on_press_maybe(active.then_some(Message::AudioSleep(15))),
-                control(colors, Control::Outline, "30 min").on_press_maybe(active.then_some(Message::AudioSleep(30))),
-                control(colors, Control::Outline, "Off").on_press_maybe(active.then_some(Message::AudioSleep(0))),
+            row![sleep_option("15 min", SleepTimer::Min15), sleep_option("30 min", SleepTimer::Min30),
+                sleep_option("End of chapter", SleepTimer::ChapterEnd), sleep_option("Off", SleepTimer::Off),
             ].spacing(8).wrap(),
         ].spacing(8);
         let mut voices = column![heading("Voices for this book", 18.0, colors)].spacing(8);
