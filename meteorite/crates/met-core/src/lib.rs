@@ -37,8 +37,11 @@ pub mod variant {
 pub use kind::Variant;
 pub use scale::Size;
 pub use style::Appearance;
+pub use style::ENGINEERING_CSS;
+pub use style::ENGINEERING_SCOPE_CLASS;
 pub use style::EngineeringPalette;
 pub use style::EngineeringRecipes;
+pub use style::EngineeringRecipesProps;
 pub use style::Palette;
 pub use style::Theme;
 pub use style::ThemeProvider;

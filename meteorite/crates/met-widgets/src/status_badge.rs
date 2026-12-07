@@ -131,6 +131,7 @@ fn status_label<'a>(variant: StatusVariant, text: &'a str) -> &'a str {
     if text.is_empty() { variant.label() } else { text }
 }
 
+#[cfg(test)]
 fn status_badge_classes(variant: StatusVariant, animated: bool, extra_class: &str) -> String {
     status_badge_classes_with_tone(variant, animated, extra_class, None)
 }

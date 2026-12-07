@@ -96,6 +96,7 @@ mod mobile;
 mod navigation;
 mod overlays;
 mod ratzilla_embed;
+mod rich_components;
 mod state;
 mod workspace_shell;
 
@@ -321,6 +322,42 @@ fn Showcase() -> Element {
 
             SectionDivider { title: "Embedded Ratzilla Surface" }
             RatzillaEmbeddingDemo {}
+
+            SectionDivider { title: "Rich Icons and Status" }
+            rich_components::RichIconStatusDemo {}
+
+            SectionDivider { title: "Engineering Recipes" }
+            rich_components::EngineeringRecipesDemo {}
+
+            SectionDivider { title: "Rich Display Table" }
+            rich_components::RichDataTableDemo {}
+
+            SectionDivider { title: "Code Viewer" }
+            rich_components::CodeViewerDemo {}
+
+            SectionDivider { title: "Supplied Diff" }
+            rich_components::DiffViewDemo {}
+
+            SectionDivider { title: "Bounded Log" }
+            rich_components::LogViewDemo {}
+
+            SectionDivider { title: "Dependency Graph" }
+            rich_components::DependencyGraphDemo {}
+
+            SectionDivider { title: "Board Selection and Move Requests" }
+            rich_components::BoardViewDemo {}
+
+            SectionDivider { title: "Facts, Records and Activity" }
+            rich_components::FactRecordDemo {}
+
+            SectionDivider { title: "Record Peek" }
+            rich_components::RecordPeekDemo {}
+
+            SectionDivider { title: "Navigation Rail and Page Header" }
+            rich_components::NavigationRailDemo {}
+
+            SectionDivider { title: "Story Comparison" }
+            rich_components::StoryComparisonDemo {}
 
             SectionDivider { title: "Fixture Parity" }
             FixtureParityDemo {}

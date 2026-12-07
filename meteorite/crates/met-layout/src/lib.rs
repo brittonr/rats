@@ -2,6 +2,7 @@
 
 mod flow;
 mod matrix;
+mod navigation_impl;
 mod panes;
 mod rail;
 mod surface;
@@ -39,9 +40,28 @@ pub mod stack {
     pub use super::flow::VStack;
 }
 
+pub mod navigation {
+    pub use super::navigation_impl::NavigationRail;
+    pub use super::navigation_impl::NavigationRailIntent;
+    pub use super::navigation_impl::NavigationRailItem;
+    pub use super::navigation_impl::NavigationRailLayout;
+    pub use super::navigation_impl::NavigationRailProps;
+    pub use super::navigation_impl::NavigationRailVisual;
+    pub use super::navigation_impl::PageHeader;
+    pub use super::navigation_impl::PageHeaderProps;
+    pub use super::navigation_impl::navigation_rail_visual;
+}
+
 pub use flow::HStack;
 pub use flow::VStack;
 pub use matrix::Grid;
+pub use navigation::NavigationRail;
+pub use navigation::NavigationRailIntent;
+pub use navigation::NavigationRailItem;
+pub use navigation::NavigationRailLayout;
+pub use navigation::NavigationRailVisual;
+pub use navigation::PageHeader;
+pub use navigation::navigation_rail_visual;
 pub use panes::Split;
 pub use rail::Sidebar;
 pub use surface::Panel;
