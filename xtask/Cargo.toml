@@ -13,5 +13,8 @@ name = "rats-xtask"
 path = "src/main.rs"
 
 [dependencies]
+ratcore = { workspace = true }
+rats-sim = { workspace = true }
 rats-verify = { path = "../crates/rats-verify" }
+serde = { workspace = true }
 serde_json = { workspace = true }

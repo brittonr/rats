@@ -5611,7 +5611,10 @@ dependencies = [
 name = "rats-xtask"
 version = "0.1.0"
 dependencies = [
+ "ratcore",
+ "rats-sim",
  "rats-verify",
+ "serde",
  "serde_json",
 ]
 

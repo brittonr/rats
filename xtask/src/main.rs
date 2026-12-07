@@ -7,6 +7,7 @@ mod commands;
 mod context;
 mod hygiene;
 mod output;
+mod portability;
 
 use std::process::ExitCode;
 
