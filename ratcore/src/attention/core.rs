@@ -260,7 +260,7 @@ mod motion;
 mod semantics;
 mod views;
 pub use accessibility::*;
-pub use model::FocusGraph;
+pub use model::{FocusGraph, ModalFrame};
 pub use semantics::{FocusRole, FocusWidgetKind};
 pub use views::{AriaProjection, TuiFocusProjection};
 

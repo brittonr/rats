@@ -110,7 +110,7 @@ fn drive_loop(
         // and cancel what it dropped before any rendering or waiting.
         sync_subscriptions(app, registry, deliveries)?;
         if timing.take_redraw() {
-            start_work(
+            let draw = start_work(
                 registry,
                 deliveries,
                 crate::application::WorkRequest {
@@ -122,8 +122,8 @@ fn drive_loop(
             if let Err(error) = tui.draw(|frame| drawn = Some(crate::draw(frame, app))) {
                 // A failed draw never returns its candidate, so the last good
                 // surface stays committed and routable.
-                if let Ok(outcome) =
-                    registry.fail(draw_id, crate::application::FailureCode::Execution)
+                if let Ok(crate::application::Completion::Accepted(outcome)) =
+                    registry.fail(&draw, crate::application::FailureCode::Execution)
                 {
                     let _ = observe_outcome(app, timing, registry, deliveries, outcome);
                 }
@@ -143,9 +143,14 @@ fn drive_loop(
                     });
                 }
             }
-            let completed = registry
-                .complete(draw_id)
+            let completion = registry
+                .complete(&draw)
                 .map_err(|_| std::io::Error::other("draw effect ownership was lost"))?;
+            let crate::application::Completion::Accepted(completed) = completion else {
+                return Err(std::io::Error::other(
+                    "draw effect generation was superseded",
+                ));
+            };
             enqueue(deliveries, completed)?;
         }
         drain_deliveries(app, timing, registry, deliveries)?;
@@ -153,7 +158,10 @@ fn drive_loop(
         let messages = match next_messages(timing) {
             Ok(messages) => messages,
             Err(error) => {
-                if let Ok(outcome) = registry.source_closed(timer_id) {
+                if let Some(ticket) = registry.ticket(timer_id)
+                    && let Ok(crate::application::Completion::Accepted(outcome)) =
+                        registry.source_closed(&ticket)
+                {
                     let _ = observe_outcome(app, timing, registry, deliveries, outcome);
                 }
                 return Err(error);
@@ -211,9 +219,13 @@ fn sync_subscriptions(
     deliveries: &mut crate::application::DeliveryQueue,
 ) -> std::io::Result<()> {
     let declared = crate::application::subscriptions(app);
-    for id in registry.active_subscriptions() {
-        if !declared.iter().any(|subscription| subscription.id == id) {
-            if let Ok(outcome) = registry.cancel(&id) {
+    for ticket in registry.active_subscriptions() {
+        if !declared
+            .iter()
+            .any(|subscription| subscription.id == ticket.id)
+        {
+            if let Ok(crate::application::Completion::Accepted(outcome)) = registry.cancel(&ticket)
+            {
                 enqueue(deliveries, outcome)?;
             }
         }
@@ -238,14 +250,14 @@ fn start_work(
     registry: &mut crate::application::WorkRegistry,
     deliveries: &mut crate::application::DeliveryQueue,
     request: crate::application::WorkRequest,
-) -> std::io::Result<()> {
-    let replaced = registry
+) -> std::io::Result<crate::application::WorkTicket> {
+    let start = registry
         .start(request)
         .map_err(|_| std::io::Error::other("runtime work capacity was exceeded"))?;
-    if let Some(outcome) = replaced {
+    if let Some(outcome) = start.replaced {
         enqueue(deliveries, outcome)?;
     }
-    Ok(())
+    Ok(start.ticket)
 }
 
 fn enqueue(

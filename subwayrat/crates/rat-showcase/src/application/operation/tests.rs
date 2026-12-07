@@ -28,24 +28,35 @@ fn keyed_replacement_and_completion_are_typed() {
     let mut registry = WorkRegistry::default();
     let effect = request("effect.export", WorkClass::Effect);
 
-    assert_eq!(registry.start(effect.clone()), Ok(None));
+    let first = registry.start(effect.clone()).expect("first generation");
+    assert!(first.replaced.is_none());
     assert_eq!(registry.active_count(), 1);
+    let second = registry.start(effect.clone()).expect("second generation");
     assert_eq!(
-        registry.start(effect.clone()),
-        Ok(Some(WorkOutcome::Replaced {
+        second.replaced,
+        Some(WorkOutcome::Replaced {
             id: effect.id.clone(),
             previous_class: WorkClass::Effect,
-        }))
+        })
     );
+    assert!(second.ticket.generation > first.ticket.generation);
     assert_eq!(registry.active_count(), 1);
     assert_eq!(
-        registry.complete(&effect.id),
-        Ok(WorkOutcome::Completed {
+        registry.complete(&first.ticket),
+        Ok(Completion::Stale {
             id: effect.id.clone(),
+            generation: first.ticket.generation,
+            current: second.ticket.generation,
         })
     );
     assert_eq!(
-        registry.complete(&effect.id),
+        registry.complete(&second.ticket),
+        Ok(Completion::Accepted(WorkOutcome::Completed {
+            id: effect.id.clone(),
+        }))
+    );
+    assert_eq!(
+        registry.complete(&second.ticket),
         Err(RegistryError::UnknownWork)
     );
     assert_eq!(registry.active_count(), 0);
@@ -57,26 +68,30 @@ fn failure_cancellation_and_source_closure_preserve_unrelated_work() {
     let failed = request("effect.failed", WorkClass::Effect);
     let cancelled = request("effect.cancelled", WorkClass::Effect);
     let closed = request("subscription.closed", WorkClass::Subscription);
-    registry.start(failed.clone()).expect("start failed work");
-    registry
+    let failed = registry.start(failed).expect("start failed work");
+    let cancelled = registry
         .start(cancelled.clone())
         .expect("start cancelled work");
-    registry.start(closed.clone()).expect("start subscription");
+    let closed = registry.start(closed).expect("start subscription");
 
     assert_eq!(
-        registry.fail(&failed.id, FailureCode::Execution),
-        Ok(WorkOutcome::Failed {
-            id: failed.id,
+        registry.fail(&failed.ticket, FailureCode::Execution),
+        Ok(Completion::Accepted(WorkOutcome::Failed {
+            id: failed.ticket.id,
             code: FailureCode::Execution,
-        })
+        }))
     );
     assert_eq!(
-        registry.cancel(&cancelled.id),
-        Ok(WorkOutcome::Cancelled { id: cancelled.id })
+        registry.cancel(&cancelled.ticket),
+        Ok(Completion::Accepted(WorkOutcome::Cancelled {
+            id: cancelled.ticket.id,
+        }))
     );
     assert_eq!(
-        registry.source_closed(&closed.id),
-        Ok(WorkOutcome::SourceClosed { id: closed.id })
+        registry.source_closed(&closed.ticket),
+        Ok(Completion::Accepted(WorkOutcome::SourceClosed {
+            id: closed.ticket.id,
+        }))
     );
     assert_eq!(registry.active_count(), 0);
 }
@@ -85,16 +100,18 @@ fn failure_cancellation_and_source_closure_preserve_unrelated_work() {
 fn source_closure_rejects_effect_without_losing_ownership() {
     let mut registry = WorkRegistry::default();
     let effect = request("effect.not-source", WorkClass::Effect);
-    registry.start(effect.clone()).expect("start effect");
+    let effect = registry.start(effect).expect("start effect");
 
     assert_eq!(
-        registry.source_closed(&effect.id),
+        registry.source_closed(&effect.ticket),
         Err(RegistryError::WrongClass)
     );
     assert_eq!(registry.active_count(), 1);
     assert_eq!(
-        registry.cancel(&effect.id),
-        Ok(WorkOutcome::Cancelled { id: effect.id })
+        registry.cancel(&effect.ticket),
+        Ok(Completion::Accepted(WorkOutcome::Cancelled {
+            id: effect.ticket.id,
+        }))
     );
 }
 
@@ -139,6 +156,7 @@ fn registry_rejects_growth_past_the_explicit_bound() {
         registry
             .start(request("effect.0", WorkClass::Subscription))
             .expect("replacement remains available")
+            .replaced
             .is_some()
     );
 }

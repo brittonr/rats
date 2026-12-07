@@ -41,6 +41,7 @@ pub const VISUAL_ADAPTERS: &[&str] = &[
     "date_picker",
     "time_input",
     "dialog",
+    "posture",
 ];
 
 /// Builds the adapter gallery. `noop` receives every adapter event.
@@ -66,6 +67,12 @@ pub fn adapter_gallery<'a, Message: Clone + 'a>(
         theme,
         ("date_picker", date_picker_example(theme, noop)),
         ("time_input", time_input_example(theme, noop)),
+    ));
+    let posture = crate::posture::tabletop_fixture();
+    rows = rows.push(block(
+        theme,
+        "posture",
+        crate::posture::posture_fixture_view(&posture, theme),
     ));
     section(ADAPTERS_TITLE, rows.into())
 }
@@ -296,6 +303,7 @@ mod tests {
             "date_picker",
             "time_input",
             "dialog",
+            "posture",
         ] {
             assert!(seen.contains(expected), "missing adapter {expected}");
         }

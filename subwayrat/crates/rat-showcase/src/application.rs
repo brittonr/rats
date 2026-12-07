@@ -8,7 +8,8 @@
 mod operation;
 
 pub(crate) use operation::{
-    DeliveryQueue, FailureCode, WorkClass, WorkId, WorkOutcome, WorkRegistry, WorkRequest,
+    Completion, DeliveryQueue, FailureCode, StartOutcome, WorkClass, WorkId, WorkOutcome,
+    WorkRegistry, WorkRequest, WorkTicket,
 };
 
 pub(crate) const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);

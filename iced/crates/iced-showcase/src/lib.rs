@@ -9,6 +9,7 @@
 pub mod evidence;
 pub mod fixtures;
 pub mod gallery;
+pub mod posture;
 pub mod replay;
 pub mod runtime;
 pub mod smoke;

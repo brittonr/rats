@@ -59,8 +59,14 @@ pub mod docking {
 pub mod focus {
     pub use crate::attention_core::*;
 }
+/// Back-stack projection over the focus graph's modal frames.
+pub mod back_stack;
+/// Renderer-neutral fold and posture layout projection.
+pub mod posture_layout;
 #[path = "search/core.rs"]
 mod search_core;
+/// Generation-guarded asynchronous task slots.
+pub mod task_slots;
 /// Framework-neutral fuzzy scoring helpers.
 pub mod fuzzy {
     pub use crate::search_core::*;
