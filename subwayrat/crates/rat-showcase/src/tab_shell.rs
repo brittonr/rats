@@ -37,6 +37,8 @@ pub enum ShowcaseTab {
     DatePick,
     Misc,
     Extras,
+    #[cfg(feature = "typst")]
+    Typst,
     Overlays,
     Parity,
     TerminalIde,
@@ -81,6 +83,8 @@ pub const TAB_REGISTRY: &[ShowcaseTab] = &[
     ShowcaseTab::DatePick,
     ShowcaseTab::Misc,
     ShowcaseTab::Extras,
+    #[cfg(feature = "typst")]
+    ShowcaseTab::Typst,
     ShowcaseTab::Overlays,
     ShowcaseTab::Parity,
     ShowcaseTab::TerminalIde,
@@ -92,6 +96,11 @@ pub const CHROME_TAB_INDEX: usize = TAB_REGISTRY.len() - LAST_TAB_OFFSET;
 pub const TERMINAL_IDE_TAB_INDEX: usize = TAB_REGISTRY.len() - TERMINAL_IDE_TAB_OFFSET_FROM_END;
 pub const PARITY_TAB_INDEX: usize = TAB_REGISTRY.len() - PARITY_TAB_OFFSET_FROM_END;
 pub const OVERLAYS_TAB_INDEX: usize = PARITY_TAB_INDEX - 1;
+#[cfg(feature = "typst")]
+pub const TYPST_TAB_INDEX: usize = PARITY_TAB_INDEX - 2;
+#[cfg(feature = "typst")]
+pub const EXTRAS_TAB_INDEX: usize = PARITY_TAB_INDEX - 3;
+#[cfg(not(feature = "typst"))]
 pub const EXTRAS_TAB_INDEX: usize = PARITY_TAB_INDEX - 2;
 
 impl ShowcaseTab {
@@ -111,6 +120,8 @@ impl ShowcaseTab {
             Self::DatePick => "DatePick",
             Self::Misc => "Misc",
             Self::Extras => "Extras",
+            #[cfg(feature = "typst")]
+            Self::Typst => "Typst",
             Self::Overlays => "Overlays",
             Self::Parity => "Parity",
             Self::TerminalIde => "Terminal IDE",
@@ -134,6 +145,8 @@ impl ShowcaseTab {
             Self::DatePick => DATE_PICKER_FOCUSABLE_COUNT,
             Self::Misc => MISC_FOCUSABLE_COUNT,
             Self::Extras => EXTRAS_FOCUSABLE_COUNT,
+            #[cfg(feature = "typst")]
+            Self::Typst => EXTRAS_FOCUSABLE_COUNT,
             Self::Overlays => EXTRAS_FOCUSABLE_COUNT,
             Self::Parity => PARITY_FOCUSABLE_COUNT,
             Self::TerminalIde => TERMINAL_IDE_FOCUSABLE_COUNT,
@@ -156,6 +169,8 @@ impl ShowcaseTab {
             Self::DatePick => TabKeyRoute::DatePicker,
             Self::TerminalIde => TabKeyRoute::TerminalIde,
             Self::Extras | Self::Overlays => TabKeyRoute::Noop,
+            #[cfg(feature = "typst")]
+            Self::Typst => TabKeyRoute::Noop,
             Self::Markdown | Self::Misc | Self::Parity | Self::Chrome => TabKeyRoute::Noop,
         }
     }
@@ -215,7 +230,10 @@ mod tests {
     use super::*;
 
     const UNKNOWN_TAB_INDEX: usize = usize::MAX;
+    #[cfg(not(feature = "typst"))]
     const EXPECTED_TAB_COUNT: usize = 18;
+    #[cfg(feature = "typst")]
+    const EXPECTED_TAB_COUNT: usize = 19;
     const EXPECTED_EXPORT_CONTRIBUTOR_COUNT: usize = 3;
 
     #[test]
@@ -283,6 +301,21 @@ mod tests {
                 ShowcaseTab::TerminalIde,
                 ShowcaseTab::Chrome
             ]
+        );
+    }
+
+    #[cfg(feature = "typst")]
+    #[test]
+    fn typst_tab_is_registered_between_extras_and_overlays() {
+        assert_eq!(tab_labels().len(), EXPECTED_TAB_COUNT);
+        assert_eq!(tab_labels()[TYPST_TAB_INDEX], "Typst");
+        assert_eq!(EXTRAS_TAB_INDEX + 1, TYPST_TAB_INDEX);
+        assert_eq!(TYPST_TAB_INDEX + 1, OVERLAYS_TAB_INDEX);
+        assert_eq!(key_route_for_index(TYPST_TAB_INDEX), TabKeyRoute::Noop);
+        assert_eq!(focusable_count(TYPST_TAB_INDEX), 0);
+        assert_eq!(
+            export_contributors().len(),
+            EXPECTED_EXPORT_CONTRIBUTOR_COUNT
         );
     }
 }

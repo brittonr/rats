@@ -109,6 +109,50 @@ the writer and positions the image at its reserved rows. Oracle-backed
 libghostty-vt assertions and reply-to-stdin isolation remain #36/#37 evidence;
 this crate tests the prepared bytes, not a live terminal.
 
+### Showcase panel
+
+`rat-showcase` has a default-off `typst` feature that enables
+`rat-typst/compiler` and adds a `Typst` tab:
+
+```bash
+cargo run --offline -p rat-showcase --features typst
+```
+
+The tab compiles a two-page fixture when it is first selected, paints
+`PreviewWidget` status and diagnostics, and writes one prepared page after a
+successful draw at the rectangle that draw reserved. `n`/`p` (or Left/Right)
+changes the page, `r` recompiles, and `1`-`4` supplies Kitty, iTerm2, Sixel, or
+text-placeholder protocol facts. Kitty reuses one caller-owned key through
+`write_kitty_replacement`; the other protocols use `write_image`. Compile and
+raster run only on the update path; `PreviewWidget` painting does no work.
+
+Without the feature the binary, tab registry, CLI, and `--export-typst` path are
+unchanged and contain no `typst*`, `rat-image`, or `blake3` dependency edge from
+the showcase. Live image replacement, leftover placements after a page change,
+and Typst replies reaching stdin are not asserted by this panel: that evidence
+is the #36 libghostty-vt oracle, still blocked as recorded by #48.
+
+### Timing receipt
+
+[`docs/generated/typst/timing-receipt.txt`](../../../docs/generated/typst/timing-receipt.txt)
+records one debug, `x86_64-unknown-linux-gnu`, 80x24 observation of a one-page
+and a three-page fixture. Each row records compile microseconds, first-page
+raster microseconds, raster dimensions, and the deterministic PNG content hash.
+It is a receipt, not a performance budget or a cross-machine claim.
+
+Regenerate it with:
+
+```bash
+cargo run --offline -p rat-typst --features compiler \
+  --example typst_timing > docs/generated/typst/timing-receipt.txt
+./tools/check-typst-timing-receipt.sh
+```
+
+`tests/timing_receipt.rs` checks the committed schema, viewport, fixture page
+counts, positive times, raster bounds, and hash shape. The check script
+regenerates the example and compares every deterministic field against the
+checked receipt; only the measured microsecond values may differ.
+
 ### Licensing, size, and inventory
 
 - `typst`, `typst-layout`, `typst-kit`, and `typst-render` 0.15.1 are

@@ -1,0 +1,6 @@
+schema=rats.typst-timing.v1
+viewport=80x24
+profile=debug
+fixture=small pages=1 compile_us=19414 raster_us=332469 raster=1191x1684 content_hash=d38ebad631a5e899966d84cb9f729a2d90662f2b3e61586cfeae13582a284902
+fixture=large pages=3 compile_us=27508 raster_us=431754 raster=1191x1684 content_hash=331c65a24b1b010988cfc7ce40f2895a166661ae002dc57effcf3e504fd178cf
+claim=single-local-observation-not-a-performance-budget

@@ -10,6 +10,11 @@ publish = false
 name = "rat-showcase"
 path = "src/main.rs"
 
+[features]
+default = []
+# Default-off in-process Typst preview tab. The export path never needs this.
+typst = ["rat-typst/compiler"]
+
 [dependencies]
 blake3 = { workspace = true }
 ratatui = { workspace = true, features = ["crossterm"] }

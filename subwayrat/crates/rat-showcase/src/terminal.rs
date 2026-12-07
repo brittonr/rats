@@ -129,6 +129,10 @@ fn drive_loop(
                 }
                 return Err(error);
             }
+            // The draw reserved the image rectangle; write one prepared page
+            // through the application-owned backend only after the frame flush.
+            #[cfg(feature = "typst")]
+            crate::emit_typst_preview(app, tui.backend_mut())?;
             // The draw succeeded: commit the surface it returned. An invalid
             // candidate is rejected and the previous surface remains routable.
             debug_assert!(drawn.is_some(), "a successful draw returns its candidate");

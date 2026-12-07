@@ -256,6 +256,8 @@ pub(crate) fn update(app: &mut crate::App, message: Message) -> Transition {
         Message::Input { input, observed_at } => update_input(app, input, observed_at),
         Message::Resize { columns, rows } => {
             app.viewport = ratcore::viewport::Viewport::new(columns, rows);
+            #[cfg(feature = "typst")]
+            app.typst.set_viewport(columns, rows);
             Transition::accepted(Invalidation::redraw())
         }
         Message::TimerElapsed {

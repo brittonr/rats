@@ -20,6 +20,8 @@ mod splat;
 
 mod tab_shell;
 mod terminal;
+#[cfg(feature = "typst")]
+mod typst_panel;
 
 use application::{KeyCode, KeyModifiers};
 use ratatui::Frame;
@@ -848,6 +850,10 @@ struct App {
     motion: ratcore::animation_parity::AnimationMotionPreference,
     /// Whether the one-shot motion observation has been delivered.
     motion_observed: bool,
+
+    /// Default-off Typst preview tab. Compiles only on the update path.
+    #[cfg(feature = "typst")]
+    typst: typst_panel::TypstPreviewPanel,
 }
 
 impl App {
@@ -1258,6 +1264,8 @@ impl App {
             extras: extras::ExtrasState::new(),
             motion: ratcore::animation_parity::AnimationMotionPreference::FullMotion,
             motion_observed: false,
+            #[cfg(feature = "typst")]
+            typst: typst_panel::TypstPreviewPanel::new(),
         }
     }
 
@@ -1349,6 +1357,14 @@ impl App {
                 self.tab_bar.select_next();
             }
             self.focus = 0;
+            self.after_tab_change();
+        }
+    }
+
+    fn after_tab_change(&mut self) {
+        #[cfg(feature = "typst")]
+        if self.tab_bar.active_index() == tab_shell::TYPST_TAB_INDEX {
+            self.typst.ensure_ready();
         }
     }
 
@@ -1373,11 +1389,13 @@ impl App {
                 KeyCode::Left => {
                     self.tab_bar.select_prev();
                     self.focus = 0;
+                    self.after_tab_change();
                     return;
                 }
                 KeyCode::Right => {
                     self.tab_bar.select_next();
                     self.focus = 0;
+                    self.after_tab_change();
                     return;
                 }
                 _ => {}
@@ -1386,6 +1404,12 @@ impl App {
 
         if self.tab_bar.active_index() == TERMINAL_IDE_TAB_INDEX
             && self.handle_terminal_ide_key(code, modifiers)
+        {
+            return;
+        }
+
+        #[cfg(feature = "typst")]
+        if self.tab_bar.active_index() == tab_shell::TYPST_TAB_INDEX && self.handle_typst_key(code)
         {
             return;
         }
@@ -1460,6 +1484,21 @@ impl App {
         };
         self.terminal_ide_state =
             apply_terminal_ide_action(&self.terminal_ide_state, &model, interaction);
+        true
+    }
+
+    #[cfg(feature = "typst")]
+    fn handle_typst_key(&mut self, code: KeyCode) -> bool {
+        match code {
+            KeyCode::Left | KeyCode::PageUp | KeyCode::Char('p') => self.typst.previous_page(),
+            KeyCode::Right | KeyCode::PageDown | KeyCode::Char('n') => self.typst.next_page(),
+            KeyCode::Char('r') | KeyCode::Char('R') => self.typst.refresh(),
+            KeyCode::Char('1') => self.typst.set_protocol(rat_typst::ImageProtocol::Kitty),
+            KeyCode::Char('2') => self.typst.set_protocol(rat_typst::ImageProtocol::Iterm2),
+            KeyCode::Char('3') => self.typst.set_protocol(rat_typst::ImageProtocol::Sixel),
+            KeyCode::Char('4') => self.typst.set_protocol(rat_typst::ImageProtocol::None),
+            _ => return false,
+        }
         true
     }
 
@@ -2069,6 +2108,8 @@ fn draw(frame: &mut Frame, app: &mut App) -> interaction_surface::SurfaceCandida
         11 => draw_datepicker_tab(frame, content_area, app, &mut candidate),
         12 => draw_misc_tab(frame, content_area, app),
         EXTRAS_TAB_INDEX => app.extras.draw_data(frame, content_area, &app.theme),
+        #[cfg(feature = "typst")]
+        tab_shell::TYPST_TAB_INDEX => draw_typst_tab(frame, content_area, app),
         OVERLAYS_TAB_INDEX => app.extras.draw_overlays(frame, content_area, &app.theme),
         PARITY_TAB_INDEX => draw_parity_tab(frame, content_area),
         TERMINAL_IDE_TAB_INDEX => {
@@ -2103,6 +2144,33 @@ fn draw(frame: &mut Frame, app: &mut App) -> interaction_surface::SurfaceCandida
     }
 
     candidate
+}
+
+#[cfg(feature = "typst")]
+fn draw_typst_tab(frame: &mut Frame, area: Rect, app: &mut App) {
+    let image_area = app.typst.paint(area, frame.buffer_mut());
+    app.typst.record_image_area(image_area);
+}
+
+/// Writes one pending Typst page after a completed draw.
+///
+/// The update path compiles and prepares; this only moves the cursor to the
+/// rectangle the last draw reserved and writes already-prepared bytes. Kitty
+/// reuses one caller-owned key, so a page change deletes and replaces its
+/// placement. Live replacement, leftover images, and Typst replies reaching
+/// stdin remain #36/#48 oracle evidence; this shell does not claim them.
+#[cfg(feature = "typst")]
+fn emit_typst_preview(app: &mut App, writer: &mut impl io::Write) -> io::Result<()> {
+    if app.tab_bar.active_index() != tab_shell::TYPST_TAB_INDEX {
+        return Ok(());
+    }
+    if !app.typst.has_pending_emit() {
+        return Ok(());
+    }
+    if app.typst.write_pending(writer)? {
+        writer.flush()?;
+    }
+    Ok(())
 }
 
 fn draw_widgets_tab(
@@ -4835,6 +4903,19 @@ mod tests {
             "Terminal IDE",
         );
         assert_eq!(tab_shell::TAB_REGISTRY[CHROME_TAB_INDEX].label(), "Chrome");
+    }
+
+    #[cfg(feature = "typst")]
+    #[test]
+    fn typst_tab_compiles_on_activation_and_paints_cached_status() {
+        let mut app = App::new();
+        app.switch_tab(tab_shell::TYPST_TAB_INDEX);
+        assert_eq!(app.typst.page_indices(), (0, 2));
+
+        let buffer = draw_committed(&mut app, 80, 24);
+        let painted: String = buffer.content().iter().map(|cell| cell.symbol()).collect();
+        assert!(painted.contains("typst: page 1/2"));
+        assert!(painted.contains("text placeholder"));
     }
 
     #[test]

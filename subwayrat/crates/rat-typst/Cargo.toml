@@ -33,3 +33,8 @@ unicode-width = { workspace = true }
 name = "typst_preview"
 path = "examples/preview.rs"
 required-features = ["compiler"]
+
+[[example]]
+name = "typst_timing"
+path = "examples/timing_receipt.rs"
+required-features = ["compiler"]
