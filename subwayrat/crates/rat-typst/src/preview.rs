@@ -24,6 +24,7 @@ use crate::compile::{
     PageMode, PreviewError, RasterOptions, RenderedPage,
 };
 use crate::theme::Theme;
+use crate::watch::{SourceSnapshot, WatchError};
 
 const CACHE_CAPACITY: usize = 32;
 const DEFAULT_IMAGE_COLUMNS: u16 = 80;
@@ -182,6 +183,8 @@ pub struct PreviewStats {
     pub rasters: usize,
     /// Page requests served from the raster cache.
     pub raster_cache_hits: usize,
+    /// Incremental refreshes skipped because source and appearance were unchanged.
+    pub skipped_refreshes: usize,
 }
 
 /// Result metadata for one [`Preview::refresh`].
@@ -212,6 +215,7 @@ pub struct Preview {
     page_index: usize,
     cache: PageCache,
     last_prepared: Option<PreparedPage>,
+    last_attempt: Option<[u8; 32]>,
     stats: PreviewStats,
 }
 
@@ -231,6 +235,7 @@ impl Preview {
             page_index: 0,
             cache: PageCache::default(),
             last_prepared: None,
+            last_attempt: None,
             stats: PreviewStats::default(),
         }
     }
@@ -274,6 +279,32 @@ impl Preview {
     /// preparation failure keeps the last good prepared image and returns the
     /// typed error.
     pub fn refresh(&mut self) -> Result<PreviewReport, PreviewError> {
+        self.refresh_inner(true)?.ok_or(PreviewError::NoPreparedPage)
+    }
+
+    /// Compiles only when the source or theme/no-colour/page appearance changed.
+    ///
+    /// Returns `None` when the previous attempt already compiled the same
+    /// source and appearance, including a failed attempt whose diagnostics and
+    /// last good page are still retained. Application shells call this from
+    /// their own reload adapter so a filesystem poll does not force a compile.
+    pub fn refresh_if_changed(&mut self) -> Result<Option<PreviewReport>, PreviewError> {
+        self.refresh_inner(false)
+    }
+
+    /// Whether [`refresh_if_changed`](Self::refresh_if_changed) would compile.
+    #[must_use]
+    pub fn needs_refresh(&self) -> bool {
+        self.last_attempt != Some(self.refresh_key())
+    }
+
+    fn refresh_inner(&mut self, force: bool) -> Result<Option<PreviewReport>, PreviewError> {
+        let key = self.refresh_key();
+        if !force && self.last_attempt == Some(key) {
+            self.stats.skipped_refreshes = self.stats.skipped_refreshes.saturating_add(1);
+            return Ok(None);
+        }
+        self.last_attempt = Some(key);
         let reused_world = self.compiler.compile_count() > 0;
         let output = self
             .compiler
@@ -289,21 +320,29 @@ impl Preview {
             self.document = Some(document);
             self.page_index = self.page_index.min(page_count.saturating_sub(1));
             let image = self.prepare()?;
-            return Ok(PreviewReport {
+            return Ok(Some(PreviewReport {
                 compiled: true,
                 page_count: self.page_count(),
                 page_index: self.page_index,
                 diagnostics: self.diagnostics.clone(),
                 image,
-            });
+            }));
         }
-        Ok(PreviewReport {
+        Ok(Some(PreviewReport {
             compiled: false,
             page_count: self.page_count(),
             page_index: self.page_index,
             diagnostics: self.diagnostics.clone(),
             image: self.last_prepared.clone(),
-        })
+        }))
+    }
+
+    fn refresh_key(&self) -> [u8; 32] {
+        let wrapper = self.appearance().wrapper();
+        let mut hasher = Hasher::new();
+        hasher.update(self.source.as_bytes());
+        hasher.update(wrapper.as_bytes());
+        *hasher.finalize().as_bytes()
     }
 
     /// Rasterizes and prepares the selected page if needed.
@@ -407,6 +446,34 @@ impl Preview {
     #[must_use]
     pub const fn stats(&self) -> PreviewStats {
         self.stats
+    }
+
+    /// Embedded font faces retained by the compiler world.
+    #[must_use]
+    pub fn font_count(&self) -> usize {
+        self.compiler.font_count()
+    }
+
+    /// Root-relative files the last compile attempted to load, sorted.
+    ///
+    /// Failed loads are included so a missing include becoming available can
+    /// trigger a reload.
+    #[must_use]
+    pub fn loaded_files(&self) -> Vec<String> {
+        self.compiler.loaded_files()
+    }
+
+    /// Captures source-file stamps for the last compile's include graph.
+    ///
+    /// Returns `Ok(None)` when no caller-supplied root is configured. The
+    /// application compares snapshots with [`SourceSnapshot::changed_files`]
+    /// and calls [`refresh_if_changed`](Self::refresh_if_changed) only when a
+    /// file changed.
+    pub fn source_snapshot(&self) -> Result<Option<SourceSnapshot>, WatchError> {
+        let Some(root) = self.compiler.root() else {
+            return Ok(None);
+        };
+        SourceSnapshot::capture(root, &self.compiler.loaded_files()).map(Some)
     }
 
     /// Writes the prepared image bytes to an application-owned writer.
@@ -529,6 +596,7 @@ fn page_cache_key(
     page_index: usize,
 ) -> [u8; 32] {
     let mut hasher = Hasher::new();
+    hasher.update(&document.document_hash());
     hasher.update(&document.source_hash());
     hasher.update(&document.appearance_hash());
     hasher.update(&raster.pixel_per_pt.to_le_bytes());

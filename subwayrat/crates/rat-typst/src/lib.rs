@@ -12,6 +12,8 @@ mod export;
 mod preview;
 #[cfg(feature = "compiler")]
 mod theme;
+#[cfg(feature = "compiler")]
+mod watch;
 
 pub use export::{
     DEFAULT_CELL_HEIGHT_EM, DEFAULT_CELL_WIDTH_EM, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE_PT,
@@ -35,6 +37,8 @@ pub use rat_image::{
 };
 #[cfg(feature = "compiler")]
 pub use theme::{Rgb, Theme};
+#[cfg(feature = "compiler")]
+pub use watch::{DEFAULT_MAX_WATCHED_FILES, SourceSnapshot, SourceStamp, WatchError};
 #[cfg(feature = "compiler")]
 pub use typst::foundations::Datetime;
 

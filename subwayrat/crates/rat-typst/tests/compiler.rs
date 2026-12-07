@@ -1,11 +1,13 @@
 #![cfg(feature = "compiler")]
 
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
 use rat_typst::{
     CompileAppearance, Compiler, CompilerOptions, Datetime, DiagnosticSeverity, ImageOptions,
     ImageProtocol, PageMode, Preview, PreviewError, PreviewOptions, PreviewWidget, RasterOptions,
-    Rgb, TerminalCellHeight, TerminalCellWidth, TerminalImageBounds, TerminalImageLimits, Theme,
+    Rgb, SourceSnapshot, TerminalCellHeight, TerminalCellWidth, TerminalImageBounds,
+    TerminalImageLimits, Theme, WatchError,
 };
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -20,6 +22,7 @@ const DATE_FIXTURE: &str =
     "Fixed date: #datetime.today().display()\n\n$sum_(i=1)^n i = (n(n+1))/2$";
 const HASH_HEX_LEN: usize = 64;
 const SNAPSHOT_HASH: &str = "570beeda1478c3b7c5a9f02eeb2d5e27a2e85d15451b02df9ca8c3dff4afaad4";
+const TEMP_ROOT_PREFIX: &str = "rat_typst_compiler_test";
 
 fn test_lock() -> MutexGuard<'static, ()> {
     TEST_LOCK
@@ -37,6 +40,20 @@ fn compiler(root: Option<&str>) -> Compiler {
         options = options.with_root(root);
     }
     Compiler::new(options)
+}
+
+fn temp_root(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "{TEMP_ROOT_PREFIX}_{}_{name}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("temporary fixture root");
+    root
+}
+
+fn remove_temp_root(root: &PathBuf) {
+    let _ = std::fs::remove_dir_all(root);
 }
 
 fn image_options(protocol: ImageProtocol) -> ImageOptions {
@@ -318,6 +335,235 @@ fn multi_page_navigation_preserves_index_and_caches_rasters() {
 }
 
 #[test]
+fn unchanged_source_recompile_reuses_the_raster_cache() {
+    let _guard = test_lock();
+    let mut preview = Preview::new(PreviewOptions::default());
+    preview.set_source("cache hit fixture");
+    preview.refresh().expect("first refresh");
+    let raster_hash = preview
+        .prepared()
+        .expect("prepared page")
+        .rendered()
+        .content_hash();
+
+    preview.refresh().expect("unchanged refresh");
+    let revisited = preview.prepared().expect("prepared page");
+
+    assert_eq!(revisited.rendered().content_hash(), raster_hash);
+    assert_eq!(preview.stats().rasters, 1);
+    assert_eq!(preview.stats().raster_cache_hits, 1);
+}
+
+#[test]
+fn included_file_change_invalidates_the_cached_page() {
+    let _guard = test_lock();
+    let root = temp_root("include_change");
+    std::fs::write(root.join("allowed.txt"), "first payload").expect("initial include");
+    let mut preview = Preview::new(PreviewOptions {
+        compiler: CompilerOptions::new()
+            .with_root(&root)
+            .with_today(fixed_datetime()),
+        ..PreviewOptions::default()
+    });
+    preview.set_source("#read(\"allowed.txt\")");
+    preview.refresh().expect("first include compile");
+    let first_hash = preview
+        .prepared()
+        .expect("first page")
+        .rendered()
+        .content_hash();
+    assert_eq!(preview.stats().rasters, 1);
+
+    std::fs::write(
+        root.join("allowed.txt"),
+        "second payload with visibly different content and length",
+    )
+    .expect("edited include");
+    preview.refresh().expect("second include compile");
+    let second_hash = preview
+        .prepared()
+        .expect("second page")
+        .rendered()
+        .content_hash();
+
+    assert_ne!(first_hash, second_hash);
+    assert_eq!(
+        preview.stats().rasters,
+        2,
+        "an edited include must miss the raster cache"
+    );
+    remove_temp_root(&root);
+}
+
+#[test]
+fn incremental_refresh_skips_unchanged_source_and_reuses_the_world() {
+    let _guard = test_lock();
+    let mut preview = Preview::new(PreviewOptions::default());
+    preview.set_source("incremental fixture");
+    preview.refresh().expect("initial refresh");
+    assert!(!preview.needs_refresh());
+
+    assert!(
+        preview
+            .refresh_if_changed()
+            .expect("unchanged incremental refresh")
+            .is_none()
+    );
+    assert_eq!(preview.stats().compiles, 1);
+    assert_eq!(preview.stats().skipped_refreshes, 1);
+
+    preview.set_source("incremental fixture with one small edit");
+    assert!(preview.needs_refresh());
+    let report = preview
+        .refresh_if_changed()
+        .expect("changed incremental refresh")
+        .expect("changed source compiles");
+    assert!(report.compiled);
+    assert_eq!(preview.stats().compiles, 2);
+    assert_eq!(preview.stats().world_reuses, 1);
+    assert_eq!(preview.stats().evictions, 2);
+}
+
+#[test]
+fn failed_incremental_refresh_does_not_recompile_the_same_error() {
+    let _guard = test_lock();
+    let mut preview = Preview::new(PreviewOptions::default());
+    preview.set_source("good page before failure");
+    preview.refresh().expect("initial refresh");
+    let good_hash = preview
+        .prepared()
+        .expect("good page")
+        .rendered()
+        .content_hash();
+
+    preview.set_source("#panic(\"incremental failure\")");
+    let failed = preview
+        .refresh_if_changed()
+        .expect("failed compile is reported")
+        .expect("changed source attempts a compile");
+    assert!(!failed.compiled);
+    assert_eq!(preview.stats().compiles, 2);
+    assert!(
+        preview
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+    );
+
+    assert!(
+        preview
+            .refresh_if_changed()
+            .expect("same failing source is skipped")
+            .is_none()
+    );
+    assert_eq!(preview.stats().compiles, 2);
+    assert_eq!(preview.stats().skipped_refreshes, 1);
+    assert_eq!(
+        preview
+            .prepared()
+            .expect("last good page")
+            .rendered()
+            .content_hash(),
+        good_hash
+    );
+}
+
+#[test]
+fn source_snapshots_track_include_edits() {
+    let _guard = test_lock();
+    let root = temp_root("watch_include");
+    std::fs::write(root.join("allowed.txt"), "first watched payload").expect("initial include");
+    let mut preview = Preview::new(PreviewOptions {
+        compiler: CompilerOptions::new()
+            .with_root(&root)
+            .with_today(fixed_datetime()),
+        ..PreviewOptions::default()
+    });
+    preview.set_source("#read(\"allowed.txt\")");
+    preview.refresh().expect("initial include compile");
+
+    assert_eq!(preview.loaded_files(), vec!["allowed.txt".to_string()]);
+    let first = preview
+        .source_snapshot()
+        .expect("snapshot")
+        .expect("configured root");
+    assert!(first.matches(&first));
+
+    std::fs::write(
+        root.join("allowed.txt"),
+        "second watched payload with a longer value",
+    )
+    .expect("edited include");
+    let updated = preview
+        .source_snapshot()
+        .expect("updated snapshot")
+        .expect("configured root");
+    assert_eq!(
+        updated.changed_files(&first),
+        vec!["allowed.txt".to_string()]
+    );
+    assert!(!first.matches(&updated));
+
+    assert!(
+        preview
+            .refresh_if_changed()
+            .expect("source string unchanged")
+            .is_none()
+    );
+    assert!(preview.refresh().expect("file change reload").compiled);
+    remove_temp_root(&root);
+}
+
+#[test]
+fn source_snapshots_observe_a_missing_include_becoming_available() {
+    let _guard = test_lock();
+    let root = temp_root("watch_missing");
+    let mut preview = Preview::new(PreviewOptions {
+        compiler: CompilerOptions::new()
+            .with_root(&root)
+            .with_today(fixed_datetime()),
+        ..PreviewOptions::default()
+    });
+    preview.set_source("#read(\"later.txt\")");
+    let failed = preview.refresh().expect("missing include reports diagnostics");
+    assert!(!failed.compiled);
+    assert_eq!(preview.loaded_files(), vec!["later.txt".to_string()]);
+    let missing = preview
+        .source_snapshot()
+        .expect("snapshot")
+        .expect("configured root");
+    assert!(missing.stamps()[0].is_missing());
+
+    std::fs::write(root.join("later.txt"), "now available").expect("create include");
+    let created = preview
+        .source_snapshot()
+        .expect("created snapshot")
+        .expect("configured root");
+    assert_eq!(
+        created.changed_files(&missing),
+        vec!["later.txt".to_string()]
+    );
+    assert!(preview.refresh().expect("created include reload").compiled);
+    remove_temp_root(&root);
+}
+
+#[test]
+fn source_snapshot_rejects_paths_outside_the_root() {
+    let root = temp_root("watch_escape");
+    let escaped = vec!["../outside.txt".to_string()];
+    assert!(matches!(
+        SourceSnapshot::capture(&root, &escaped),
+        Err(WatchError::InvalidPath { .. })
+    ));
+    let absolute = vec!["/etc/passwd".to_string()];
+    assert!(matches!(
+        SourceSnapshot::capture(&root, &absolute),
+        Err(WatchError::InvalidPath { .. })
+    ));
+    remove_temp_root(&root);
+}
+
+#[test]
 fn compile_error_keeps_last_good_page() {
     let _guard = test_lock();
     let mut preview = Preview::new(PreviewOptions::default());
@@ -344,6 +590,35 @@ fn compile_error_keeps_last_good_page() {
             .diagnostics()
             .iter()
             .any(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+    );
+}
+
+#[test]
+fn compile_error_keeps_last_good_page_at_nonzero_index() {
+    let _guard = test_lock();
+    let mut preview = Preview::new(PreviewOptions::default());
+    preview.set_source("first\n#pagebreak()\nsecond\n#pagebreak()\nthird");
+    preview.refresh().expect("multi-page refresh");
+    preview.set_page(2).expect("last page");
+    let good_hash = preview
+        .prepared()
+        .expect("third page")
+        .rendered()
+        .content_hash();
+
+    preview.set_source("#panic(\"failure while reading page three\")");
+    let report = preview.refresh().expect("failed refresh");
+
+    assert!(!report.compiled);
+    assert_eq!(report.page_count, 3);
+    assert_eq!(preview.page_index(), 2);
+    assert_eq!(
+        preview
+            .prepared()
+            .expect("last good third page")
+            .rendered()
+            .content_hash(),
+        good_hash
     );
 }
 

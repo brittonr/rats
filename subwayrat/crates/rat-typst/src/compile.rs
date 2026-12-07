@@ -5,8 +5,9 @@
 //! downloads are disabled, and the current date is injectable. The Typst CLI is
 //! never spawned.
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::collections::BTreeSet;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use blake3::Hasher;
 use typst::diag::{
@@ -121,7 +122,7 @@ pub struct CompileAppearance {
 }
 
 impl CompileAppearance {
-    fn wrapper(self) -> String {
+    pub(crate) fn wrapper(self) -> String {
         let mut wrapper = self
             .theme
             .prelude(self.no_color, self.page_mode == PageMode::Auto);
@@ -169,12 +170,12 @@ impl CompilerOptions {
 /// Serves project files from one canonical root and rejects package roots.
 struct RootLoader {
     root: Option<PathBuf>,
+    seen: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl RootLoader {
-    fn new(root: Option<PathBuf>) -> Self {
-        let root = root.map(|root| root.canonicalize().unwrap_or(root));
-        Self { root }
+    fn new(root: Option<PathBuf>, seen: Arc<Mutex<BTreeSet<String>>>) -> Self {
+        Self { root, seen }
     }
 }
 
@@ -193,19 +194,51 @@ impl FileLoader for RootLoader {
             .vpath()
             .realize(root)
             .map_err(|error| FileError::from(error))?;
-        let canonical = path
-            .canonicalize()
-            .map_err(|error| FileError::from_io(error, &path))?;
+        let watched = watch_path(root, &path);
+        let canonical = match path.canonicalize() {
+            Ok(canonical) => canonical,
+            Err(error) => {
+                if let Some(watched) = watched {
+                    self.record_watched(&watched);
+                }
+                return Err(FileError::from_io(error, &path));
+            }
+        };
         if !canonical.starts_with(root) {
             return Err(FileError::AccessDenied);
         }
         if canonical.is_dir() {
             return Err(FileError::IsDirectory);
         }
+        if let Some(watched) = watched {
+            self.record_watched(&watched);
+        }
         std::fs::read(&canonical)
             .map(Bytes::new)
             .map_err(|error| FileError::from_io(error, &canonical))
     }
+}
+
+impl RootLoader {
+    fn record_watched(&self, path: &str) {
+        self.seen
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(path.to_string());
+    }
+}
+
+fn watch_path(root: &Path, path: &Path) -> Option<String> {
+    let relative = path.strip_prefix(root).ok()?;
+    if relative.components().any(|component| {
+        matches!(
+            component,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
+        return None;
+    }
+    Some(relative.to_string_lossy().replace('\\', "/"))
 }
 
 /// A retained Typst world. The font store and library survive across compiles.
@@ -218,21 +251,27 @@ struct PreviewWorld {
     main_source: typst::syntax::Source,
     user_source: typst::syntax::Source,
     today: Option<Datetime>,
+    root: Option<PathBuf>,
+    loaded: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl PreviewWorld {
     fn new(fonts: Arc<FontStore>, root: Option<PathBuf>, today: Option<Datetime>) -> Self {
         let main = intern_project_file(MAIN_FILE);
         let user = intern_project_file(USER_FILE);
+        let root = root.map(|root| root.canonicalize().unwrap_or(root));
+        let loaded = Arc::new(Mutex::new(BTreeSet::new()));
         Self {
             library: LazyHash::new(Library::default()),
             fonts,
-            files: FileStore::new(RootLoader::new(root)),
+            files: FileStore::new(RootLoader::new(root.clone(), Arc::clone(&loaded))),
             main,
             user,
             main_source: typst::syntax::Source::new(main, String::new()),
             user_source: typst::syntax::Source::new(user, String::new()),
             today,
+            root,
+            loaded,
         }
     }
 
@@ -243,6 +282,23 @@ impl PreviewWorld {
 
     fn reset_files(&mut self) {
         self.files.reset();
+        self.loaded
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+    }
+
+    fn root(&self) -> Option<&Path> {
+        self.root.as_deref()
+    }
+
+    fn loaded_files(&self) -> Vec<String> {
+        self.loaded
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .cloned()
+            .collect()
     }
 
     fn display_name(&self, id: FileId) -> String {
@@ -422,6 +478,7 @@ pub struct CompiledDocument {
     document: PagedDocument,
     source_hash: [u8; 32],
     appearance_hash: [u8; 32],
+    document_hash: [u8; 32],
 }
 
 impl CompiledDocument {
@@ -489,6 +546,31 @@ impl CompiledDocument {
     pub(crate) fn appearance_hash(&self) -> [u8; 32] {
         self.appearance_hash
     }
+
+    pub(crate) fn document_hash(&self) -> [u8; 32] {
+        self.document_hash
+    }
+}
+
+/// Adapts [`blake3::Hasher`] to [`std::hash::Hasher`] so the compiled
+/// document's own `Hash` implementation keys the raster cache.
+struct Blake3State(blake3::Hasher);
+
+impl std::hash::Hasher for Blake3State {
+    fn finish(&self) -> u64 {
+        0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+}
+
+fn document_content_hash(document: &PagedDocument) -> [u8; 32] {
+    use std::hash::Hash as _;
+    let mut state = Blake3State(blake3::Hasher::new());
+    document.hash(&mut state);
+    *state.0.finalize().as_bytes()
 }
 
 fn page_size(page: &Page) -> Option<PageSize> {
@@ -599,6 +681,7 @@ impl Compiler {
                         .map(|warning| Diagnostic::from_typst(&self.world, warning)),
                 );
                 Some(CompiledDocument {
+                    document_hash: document_content_hash(&document),
                     document,
                     source_hash: *blake3::hash(source.as_bytes()).as_bytes(),
                     appearance_hash: *blake3::hash(wrapper.as_bytes()).as_bytes(),
@@ -635,6 +718,21 @@ impl Compiler {
     #[must_use]
     pub const fn evictions(&self) -> usize {
         self.evictions
+    }
+
+    /// Caller-supplied file root, canonicalized when it existed.
+    #[must_use]
+    pub fn root(&self) -> Option<&Path> {
+        self.world.root()
+    }
+
+    /// Root-relative files the last compile attempted to load, sorted.
+    ///
+    /// Failed loads are included so a missing include becoming available can
+    /// trigger a reload.
+    #[must_use]
+    pub fn loaded_files(&self) -> Vec<String> {
+        self.world.loaded_files()
     }
 
     /// Number of embedded font faces retained by the shared font book.
