@@ -7,7 +7,7 @@
 
 use super::checklist::{
     HeadlessContractDeclaration, HeadlessContractFacet, HeadlessContractIssue,
-    HeadlessContractIssueCode, HeadlessStateOwnership, validate_headless_contract,
+    HeadlessStateOwnership, validate_headless_contract,
 };
 
 /// Number of families the maintained contract declares.
@@ -126,6 +126,23 @@ impl CoreTenFamily {
                 "headless.time-input.v1",
                 "headless.validated-inputs.v1",
             ],
+        }
+    }
+
+    /// Stable artifact slug used by receipts and documentation.
+    #[must_use]
+    pub const fn artifact_slug(self) -> &'static str {
+        match self {
+            Self::Tabs => "tabs",
+            Self::DialogSheet => "dialog",
+            Self::MenuContextMenuPopover => "menu",
+            Self::ListboxSelectCombobox => "listbox",
+            Self::CommandPalette => "command-palette",
+            Self::Tree => "tree",
+            Self::VirtualizedTableDataGrid => "virtualized-table",
+            Self::DockingSplitPane => "docking-split-pane",
+            Self::NotificationsActivityCenter => "notifications-activity",
+            Self::DateTimeValidatedInputs => "date-time-validated",
         }
     }
 }
@@ -378,7 +395,7 @@ fn shared_type_paths(family: CoreTenFamily) -> Vec<String> {
 }
 
 fn evidence(family: CoreTenFamily) -> Vec<String> {
-    let slug = family_slug(family);
+    let slug = family.artifact_slug();
     let mut evidence = vec![
         format!("headless-{slug}.normal-v1"),
         format!("headless-{slug}.invalid-v1"),
@@ -395,21 +412,6 @@ fn evidence(family: CoreTenFamily) -> Vec<String> {
         _ => {}
     }
     evidence
-}
-
-fn family_slug(family: CoreTenFamily) -> &'static str {
-    match family {
-        CoreTenFamily::Tabs => "tabs",
-        CoreTenFamily::DialogSheet => "dialog",
-        CoreTenFamily::MenuContextMenuPopover => "menu",
-        CoreTenFamily::ListboxSelectCombobox => "listbox",
-        CoreTenFamily::CommandPalette => "command-palette",
-        CoreTenFamily::Tree => "tree",
-        CoreTenFamily::VirtualizedTableDataGrid => "virtualized-table",
-        CoreTenFamily::DockingSplitPane => "docking-split-pane",
-        CoreTenFamily::NotificationsActivityCenter => "notifications-activity",
-        CoreTenFamily::DateTimeValidatedInputs => "date-time-validated",
-    }
 }
 
 fn contract_issue_subject(issue: &HeadlessContractIssue) -> String {
@@ -431,6 +433,7 @@ fn contains_pilot_wording(contract: &HeadlessContractDeclaration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::headless_components::HeadlessContractIssueCode;
 
     #[test]
     fn every_maintained_family_declares_a_valid_contract_once() {

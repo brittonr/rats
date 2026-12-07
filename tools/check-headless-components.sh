@@ -32,6 +32,7 @@ fi
 
 (
   cd "$ROOT"
+  cargo run -q -p ratcore --example headless_adapter_rail -- "$ROOT"
   cargo run -q -p ratcore --example headless_component_evidence > "$TMP/tabs-fixtures.txt"
   cargo run -q -p met-widgets --example meteorite_headless_tabs_receipt > "$TMP/meteorite-tabs.txt"
   cargo run -q -p rat-widgets --example subwayrat_headless_tabs_receipt > "$TMP/subwayrat-tabs.txt"

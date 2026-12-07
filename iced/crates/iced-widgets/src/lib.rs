@@ -19,3 +19,4 @@ pub mod tabs;
 pub mod theme;
 pub mod time_input;
 pub mod tree;
+pub mod virtualized_table;

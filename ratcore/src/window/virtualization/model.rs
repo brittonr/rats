@@ -249,7 +249,9 @@ pub struct CollectionDiagnostic {
 }
 
 impl CollectionDiagnostic {
-    pub(crate) fn new(code: CollectionDiagnosticCode, subject: impl Into<String>) -> Self {
+    /// Creates a stable collection diagnostic.
+    #[must_use]
+    pub fn new(code: CollectionDiagnosticCode, subject: impl Into<String>) -> Self {
         Self {
             code,
             subject: subject.into(),
