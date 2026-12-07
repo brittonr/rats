@@ -14,6 +14,7 @@ use ratcore::motion_twos::PoseTrack;
 use ratcore::motion_twos::pose_started_ms;
 
 /// Components that must have an opt-in story.
+#[cfg(test)]
 pub const REQUIRED_STORY_COMPONENTS: [MotionComponent; 8] = [
     MotionComponent::Dialog,
     MotionComponent::Popover,
