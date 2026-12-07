@@ -226,6 +226,7 @@ impl ActionDescriptor {
 }
 
 mod assembly;
+mod binding_defaults;
 #[path = "key_sequence.rs"]
 mod binding_core;
 mod compatibility;
@@ -235,6 +236,13 @@ mod diagnostics;
 mod keybinding_editor;
 mod surfaces;
 pub use assembly::build_registry;
+pub use binding_defaults::{
+    APPLICATION_DEFAULT_LAYER_ID, APPLICATION_DEFAULT_PRECEDENCE, BindingCatalogBuilder,
+    LEADER_TRANSIENT_LAYER_ID, LEADER_TRANSIENT_PRECEDENCE, LeaderCatalogSelection,
+    LeaderSelectionOutcome, USER_BINDING_LAYER_ID, USER_BINDING_PRECEDENCE, activate_leader_layer,
+    application_routing_snapshot, dispatch_leader_selection, leader_transient_layer,
+    rebind_to_user_layer, sequence_label, stroke_label,
+};
 pub use compatibility::*;
 pub use contextual::*;
 

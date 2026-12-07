@@ -4,6 +4,8 @@ const MODIFIER_SEPARATOR: &str = "+";
 const STROKE_SEPARATOR: &str = " ";
 const MIN_FUNCTION_KEY: u8 = 1;
 const MAX_FUNCTION_KEY: u8 = 35;
+const MIN_PARSE_FUNCTION_KEY: u8 = 1;
+const MAX_PARSE_FUNCTION_KEY: u8 = 12;
 
 /// Canonical modifier understood by the shared logical key model.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -151,6 +153,16 @@ impl KeySequenceDiagnostic {
             message: message.into(),
         }
     }
+
+    /// Creates a deterministic diagnostic for an unparsable binding label.
+    #[must_use]
+    pub fn malformed_label(message: impl Into<String>) -> Self {
+        Self::new(
+            KeySequenceDiagnosticCode::UnsupportedKey,
+            None,
+            message,
+        )
+    }
 }
 
 /// Validated renderer-neutral keystroke with canonical modifier order.
@@ -289,6 +301,107 @@ impl KeySequence {
     pub(super) fn starts_with(&self, prefix: &Self) -> bool {
         self.strokes.starts_with(prefix.strokes.as_slice())
     }
+}
+
+/// Parses one human-readable logical stroke such as `Ctrl+k`, `Alt+Enter`, or `e`.
+///
+/// Modifier names are explicit policy: unknown, duplicate, or empty parts are
+/// rejected. Formatting a stroke with [`LogicalKeystroke::canonical_label`] and
+/// parsing the result round-trips.
+#[must_use]
+pub fn parse_logical_stroke(value: &str) -> Option<LogicalKeystroke> {
+    let trimmed = value.trim();
+    let (modifier_text, key_part) = if trimmed == "+" {
+        (None, "+")
+    } else if let Some(modifiers) = trimmed.strip_suffix("++") {
+        (Some(modifiers), "+")
+    } else if let Some((modifiers, key)) = trimmed.rsplit_once('+') {
+        (Some(modifiers), key)
+    } else {
+        (None, trimmed)
+    };
+    let modifier_parts: Vec<&str> = modifier_text
+        .map(|text| text.split('+').map(str::trim).collect())
+        .unwrap_or_default();
+    let key_part = key_part.trim();
+    if key_part.is_empty() || modifier_parts.iter().any(|part| part.is_empty()) {
+        return None;
+    }
+
+    let mut modifiers = Vec::with_capacity(modifier_parts.len());
+    for part in &modifier_parts {
+        let modifier = match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => KeyModifier::Control,
+            "alt" | "option" => KeyModifier::Alt,
+            "shift" => KeyModifier::Shift,
+            "meta" => KeyModifier::Meta,
+            "super" | "cmd" | "command" | "win" => KeyModifier::Super,
+            _ => return None,
+        };
+        if modifiers.contains(&modifier) {
+            return None;
+        }
+        modifiers.push(modifier);
+    }
+
+    let key = parse_logical_key(key_part)?;
+    if matches!(key, LogicalKey::Character(letter) if letter.is_ascii_uppercase())
+        && !modifiers.contains(&KeyModifier::Shift)
+    {
+        modifiers.push(KeyModifier::Shift);
+    }
+
+    LogicalKeystroke::try_new(key, modifiers).ok()
+}
+
+/// Parses a whitespace-separated sequence of logical strokes.
+///
+/// # Errors
+///
+/// Returns `None` when a stroke is malformed or the sequence exceeds the
+/// default stroke bound.
+#[must_use]
+pub fn parse_key_sequence(value: &str) -> Option<KeySequence> {
+    let strokes = value
+        .split_whitespace()
+        .map(parse_logical_stroke)
+        .collect::<Option<Vec<_>>>()?;
+    KeySequence::try_new(strokes, &BindingCatalogLimits::default()).ok()
+}
+
+fn parse_logical_key(value: &str) -> Option<LogicalKey> {
+    let normalized = value.to_ascii_lowercase();
+    let key = match normalized.as_str() {
+        "enter" | "return" | "cr" => LogicalKey::Enter,
+        "esc" | "escape" => LogicalKey::Escape,
+        "tab" => LogicalKey::Tab,
+        "backspace" | "bs" => LogicalKey::Backspace,
+        "delete" | "del" => LogicalKey::Delete,
+        "insert" | "ins" => LogicalKey::Insert,
+        "up" | "arrowup" => LogicalKey::ArrowUp,
+        "down" | "arrowdown" => LogicalKey::ArrowDown,
+        "left" | "arrowleft" => LogicalKey::ArrowLeft,
+        "right" | "arrowright" => LogicalKey::ArrowRight,
+        "home" => LogicalKey::Home,
+        "end" => LogicalKey::End,
+        "pageup" | "pgup" => LogicalKey::PageUp,
+        "pagedown" | "pgdn" => LogicalKey::PageDown,
+        "space" | "spc" | " " => LogicalKey::Space,
+        _ => return parse_logical_literal_key(value),
+    };
+    Some(key)
+}
+
+fn parse_logical_literal_key(value: &str) -> Option<LogicalKey> {
+    let mut characters = value.chars();
+    if let (Some(character), None) = (characters.next(), characters.next()) {
+        return Some(LogicalKey::Character(character));
+    }
+
+    let number = value.strip_prefix(['f', 'F'])?.parse::<u8>().ok()?;
+    (MIN_PARSE_FUNCTION_KEY..=MAX_PARSE_FUNCTION_KEY)
+        .contains(&number)
+        .then_some(LogicalKey::Function(number))
 }
 
 #[path = "logical/validation.rs"]

@@ -59,7 +59,7 @@ pub use introspection::{
 };
 pub use logical::{
     KeyModifier, KeySequence, KeySequenceDiagnostic, KeySequenceDiagnosticCode, LogicalKey,
-    LogicalKeystroke,
+    LogicalKeystroke, parse_key_sequence, parse_logical_stroke,
 };
 pub use reducer::{
     KeySequenceInput, KeySequenceReducerOutcome, KeySequenceState, KeySequenceTransition,
