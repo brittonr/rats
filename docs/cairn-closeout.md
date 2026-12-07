@@ -1,25 +1,26 @@
 # Cairn closeout audit
 
-Audited 2026-12-07 against `f485d85` (`fix(ratcore): correct the posture layout
-doctest field access`) after the Wave 4/5 work. A task is checked only when its
-acceptance is present in the tree and covered by a checked-in test, probe, or
-generated artifact. Device, browser, runner-registration, and CI-run evidence is
-never inferred; an unchecked task below names the exact remaining gap.
+Audited 2026-12-07 against `6106705` (`refactor(met-widgets): derive
+follow-request suppression from the snapshot`) after the Wave 6 catalog split,
+xtask profile ports, effect-seed classification, motion and render-progress
+contracts, splat benchmarks, and pointer-target floors. A task is checked only
+when its acceptance is present in the tree and covered by a checked-in test,
+probe, or generated artifact. Device, browser, runner-registration, and CI-run
+evidence is never inferred; an unchecked task below names the exact remaining
+gap.
 
 | Change | Tasks | Complete | Remaining |
 | --- | ---: | ---: | ---: |
-| `adopt-rats-in-folio-and-facade-crates` | 23 | 9 | 14 |
+| `adopt-rats-in-folio-and-facade-crates` | 23 | 10 | 13 |
 | `automate-portability-ci-and-unblock-iced-upstream` | 19 | 9 | 10 |
 | `build-rats-sim-deterministic-harness` | 27 | 14 | 13 |
 | `complete-core-ten-headless-and-input-authority` | 23 | 9 | 14 |
 | `ship-multi-surface-workbench-demo-and-docs` | 23 | 4 | 19 |
 | `split-ratcore-governance-into-xtask` | 22 | 10 | 12 |
+| **Total** | **137** | **56** | **81** |
 
 ## adopt-rats-in-folio-and-facade-crates
 
-- `folio_adoption.authority`: the scan and its probes live in
-  `tools/check-downstream-authority.sh`; `cargo xtask check downstream-authority`
-  is still unported and exits `blocked` before running the scan.
 - `folio_adoption.reading_themes`: `mobile/folio/app/src/appearance.rs` keeps
   raw color arrays and validates contrast locally; it does not project Paper,
   Sepia, Night, and Black through `ratcore::theme_tokens`.
@@ -45,8 +46,9 @@ never inferred; an unchecked task below names the exact remaining gap.
   `rats-verify` has no monotone promotion or facade-minimum enforcement.
 - `facade_crates.graduation.scenario`: no under-evidenced promotion test.
 - `folio_adoption.authority` (closeout): the Folio cutover docs now describe the
-  posture, back-stack, and task-slot contracts, but `downstream-authority`,
-  `mobile-folio`, and `iced-showcase` remain unported checks and the facades are
+  posture, back-stack, and task-slot contracts, and `8078bcd` ported
+  `downstream-authority`, `mobile-folio`, and `hygiene`; `iced-showcase` remains
+  unported, and `subwayrat/crates/subwayrat` and `iced/crates/rats-iced` are
   still absent.
 
 ## automate-portability-ci-and-unblock-iced-upstream
@@ -80,9 +82,10 @@ never inferred; an unchecked task below names the exact remaining gap.
   records native accessibility `unsupported` with the `iced-maintainers` owner
   and the revisit trigger, but no test or generated matrix derives that state
   from a semantic receipt.
-- Closeout: no dispatched workflow run with ingest; `cargo xtask check
-  host-portability-matrix-policy` remains unported, and `docs/host-portability.md`
-  has not been refreshed from ingested receipts.
+- `portability_ci.ingest` (closeout): no dispatched workflow run with ingest;
+  `8078bcd` ported `host-portability-matrix-policy`, but `iced-showcase` remains
+  unported and `docs/host-portability.md` has not been refreshed from ingested
+  receipts.
 
 ## build-rats-sim-deterministic-harness
 
@@ -123,8 +126,11 @@ never inferred; an unchecked task below names the exact remaining gap.
   with a pending buffer completion.
 - `folio_narration_sim.device_evidence`: no emulator or test-phone
   `LISTENING.md` run exists for any decision group.
-- Closeout: `cargo xtask check simulation-hooks` remains unported; the full
-  test/fmt list is not recorded.
+- `rats_sim.migration` (closeout): `8078bcd` ported `simulation-hooks` and
+  `hygiene`, but `simulation-hooks` fails closed without `CHAOSCONTROL_SOURCE`,
+  and no checked receipt records the full `cargo test -p rats-sim`,
+  `cargo test -p ratcore`, Folio `cargo test --locked`, and
+  `cargo xtask check simulation-hooks hygiene` list.
 
 ## complete-core-ten-headless-and-input-authority
 
@@ -159,9 +165,10 @@ never inferred; an unchecked task below names the exact remaining gap.
   rail probe.
 - `canonical_input_authority.parity.scenario`: no test asserts a stack with
   remaining local dispatch stays `partial` and names it.
-- Closeout: `headless-components`, `mounted-tabs-policy`,
-  `backend-neutral-input`, and `iced-showcase` remain unported checks, so the
-  full package test/fmt/check list cannot run through xtask.
+- `core_ten_headless.conformance_kit` (closeout): `headless-components`,
+  `mounted-tabs-policy`, `backend-neutral-input`, and `iced-showcase` remain
+  unported checks, so the full package test/fmt/check list cannot run through
+  xtask.
 
 ## ship-multi-surface-workbench-demo-and-docs
 
@@ -206,8 +213,9 @@ never inferred; an unchecked task below names the exact remaining gap.
   owner decision and version before `published`.
 - `ratcore_publication.owner_decision.scenario`: no `published`-without-decision
   failure test.
-- Closeout: `cargo xtask check workbench readme-quickstart ratcore-publication
-  hygiene` cannot pass because two checks are unported, and the runtime cells
+- `workbench_demo.surface_evidence` (closeout): `cargo xtask check workbench
+  readme-quickstart ratcore-publication hygiene` cannot pass because
+  `readme-quickstart` and `ratcore-publication` do not exist; the runtime cells
   remain blocked.
 
 ## split-ratcore-governance-into-xtask
@@ -217,21 +225,33 @@ never inferred; an unchecked task below names the exact remaining gap.
   `rat-ratzilla` and `iced-widgets` plus both declared-target builds.
 - `ratcore_kernel_boundary.governance_eviction`: `host_portability`,
   `renderer_parity`, `ratatui_integration`, `snapshot_docs`, and
-  `interaction_replay` now live in `rats-verify`. `renderer_target_policy` is a
-  `rats-verify` re-export of `ratcore::showcase_renderers`, and
-  `showcase_fixtures` and `arlan_vault` are still exported by `ratcore`, so the
-  eviction is incomplete.
+  `interaction_replay` now live in `rats-verify`, and `renderer_target_policy`
+  is a `rats-verify` re-export of `ratcore::showcase_renderers`. Wave 6
+  (`cc4c07c`) moved showcase fixture validation, parity summaries, and edge-case
+  policy to `rats_verify::showcase_fixtures`, but deliberately retained the
+  renderer-neutral fixture schema and built-in catalog in
+  `ratcore::showcase_fixtures`; `ratcore::arlan_vault` is also still exported.
+  The signed requirement forbids both module names in Ratcore, so the eviction
+  is incomplete until either the exports move or a MODIFIED delta records the
+  accepted split.
 - `ratcore_kernel_boundary.governance_eviction.scenario`: no hygiene probe for a
   re-added `pub mod host_portability`, and the moved-test name check is absent.
-- `rats_xtask.check_parity`: six of the 52 named checks are ported (`metadata`,
-  `ratcore`, `ratcore-format`, `workbench`, `terminal-integrity`, and
-  `hygiene`); the other 46 emit `blocked`.
+- `rats_xtask.check_parity`: 13 of the 53 named profiles declared in
+  `tools/check-workspace.sh` (omitting the `all` aggregate) are ported
+  (`metadata`, `ratcore`, `ratcore-format`, `mobile-android`,
+  `mobile-iced-android`, `mobile-folio`, `host-portability-matrix-policy`,
+  `host-portability-matrix`, `browser-accessibility-runtime`,
+  `downstream-authority`, `terminal-integrity`, `simulation-hooks`, and
+  `hygiene`); the other 40 emit `blocked`. `workbench` is an additional
+  xtask-only ported check that is not in the script list.
 - `rats_xtask.check_parity.scenario`: `tools/check-downstream-authority.sh`
   still exists; no per-check receipt and negative-probe recording or deletion.
-- `rats_xtask.fail_closed`: `blocked` receipts cover unported checks and runner
-  mismatches, but missing-browser/display/PTY/toolchain handling is not
-  implemented per check and no rule forbids workspace-wide test/fmt/clippy
-  invocations.
+- `rats_xtask.fail_closed`: `8078bcd` added typed `blocked` receipts and
+  nonzero exits for the command, environment, and file prerequisites of the
+  prerequisite-bearing ported profiles, but unported profiles still emit the
+  generic `check-not-ported-to-xtask` receipt; missing-browser/display/PTY
+  handling is not implemented per check, and no rule forbids workspace-wide
+  test/fmt/clippy invocations.
 - `rats_xtask.fail_closed.scenario`: `meteorite-showcase-web` is unported, so a
   missing Chromium cannot exercise the specified path.
 - `rats_xtask.bless.scenario`: no test that a source edit leaves `receipts.tsv`
@@ -243,7 +263,9 @@ never inferred; an unchecked task below names the exact remaining gap.
   describe them as live.
 - `rats_xtask.script_retirement.scenario`: no hygiene rule finds retired script
   paths outside `.cairn/archive/`.
-- Closeout deltas: no MODIFIED deltas are authored for the seven accepted
-  requirement files.
-- Closeout verification: the full test/fmt/xtask list is not run; several named
-  checks remain unported.
+- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): no MODIFIED
+  deltas are authored for the seven accepted requirement files.
+- `rats_xtask.check_parity` (closeout verification): the full test/fmt/xtask
+  list is not run; 40 script profiles remain unported, and the unported
+  `iced-showcase` and `headless-components` profiles block the related closeout
+  commands.
