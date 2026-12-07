@@ -63,6 +63,12 @@ pub const CHECKS: &[CheckSpec] = &[
         true,
     ),
     spec(
+        "ratcore-publication",
+        "ratcore",
+        "verify package contents, API baseline, targets, and the owner decision",
+        true,
+    ),
+    spec(
         "ratcore-format",
         "ratcore",
         "format-check only the shared pure-logic crate",
@@ -424,6 +430,7 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "ratcore" => run_ratcore(root),
         "workbench" => run_workbench(root),
         "readme-quickstart" => crate::readme::run(root),
+        "ratcore-publication" => crate::publication::run(root),
         "downstream-authority" => run_downstream_authority(root),
         "simulation-hooks" => run_simulation_hooks(root),
         "mobile-android" => run_mobile_android(root),

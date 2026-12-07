@@ -1,7 +1,9 @@
 //! Cargo-metadata, inventory, and source-backed hygiene checks.
 
 use crate::output::{EX_DATAERR, emit_receipt};
-use rats_verify::graduation::{GraduationFacts, InventoryEntry, validate_graduation};
+use rats_verify::graduation::{
+    GraduationFacts, InventoryEntry, parse_publication_decisions, validate_graduation,
+};
 use rats_verify::hygiene::{
     FacadePackageFacts, InventoryRow, PackageFacts, PackageSource, SourceFile, ambient_violations,
     no_std_readiness, scan_ambient_sources, scan_simulation_sources, simulation_violations,
@@ -434,6 +436,10 @@ fn graduation_facts(
     inventory: &Inventory,
 ) -> Vec<GraduationFacts> {
     let matrix = read_host_matrix(root);
+    let decisions = std::fs::read_to_string(root.join("docs/publication-decisions.tsv"))
+        .ok()
+        .and_then(|text| parse_publication_decisions(&text).ok())
+        .unwrap_or_default();
     inventory
         .entries
         .iter()
@@ -462,8 +468,9 @@ fn graduation_facts(
                     .join(format!("tools/check-{}.sh", entry.package))
                     .is_file()
                     || text.contains(&format!("r[{snake}."));
-                facts.owner_decision = text.contains(&format!("r[{snake}.owner_decision"))
-                    || lower.contains("owner decision");
+                facts.owner_decision = decisions
+                    .iter()
+                    .any(|decision| decision.package == entry.package);
                 facts.semver_policy =
                     text.contains(&format!("r[{snake}.semver")) || lower.contains("semver policy");
                 facts.cargo_package = text.contains(&format!("r[{snake}.cargo_package"))
@@ -481,12 +488,33 @@ fn graduation_facts(
                             let lower = text.to_ascii_lowercase();
                             lower.contains("license audit") || lower.contains("notice audit")
                         }));
+                facts.manifest_version = manifest_version(text);
+            }
+            if let Some(decision) = decisions
+                .iter()
+                .find(|decision| decision.package == entry.package)
+            {
+                facts.recorded_decision = Some(decision.decision.clone());
+                facts.recorded_version = Some(decision.version.clone());
             }
             facts.host_cells_supported =
                 host_cells_supported(&matrix, &entry.package, &entry.target);
             facts
         })
         .collect()
+}
+
+fn manifest_version(manifest: &str) -> Option<String> {
+    manifest.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("version")?.trim_start();
+        let value = rest.strip_prefix('=')?.trim();
+        let value = value.trim_matches('"');
+        if value.is_empty() {
+            None
+        } else {
+            Some(value.to_string())
+        }
+    })
 }
 
 #[derive(Default)]

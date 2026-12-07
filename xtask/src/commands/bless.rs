@@ -32,6 +32,7 @@ enum Selection {
     Snapshot,
     Replay,
     Visual,
+    PublicApi,
 }
 
 impl Selection {
@@ -45,6 +46,10 @@ impl Selection {
 
     fn includes_visual(self) -> bool {
         matches!(self, Self::All | Self::Visual)
+    }
+
+    fn includes_public_api(self) -> bool {
+        matches!(self, Self::All | Self::PublicApi)
     }
 }
 
@@ -61,7 +66,7 @@ fn run(context: &Context, args: &[String]) -> u8 {
                 }
                 check = true;
             }
-            "all" | "snapshot" | "replay" | "visual" => {
+            "all" | "snapshot" | "replay" | "visual" | "public-api" => {
                 if selection_given {
                     eprintln!("bless: pass one generated-view selection");
                     return EX_USAGE;
@@ -70,13 +75,16 @@ fn run(context: &Context, args: &[String]) -> u8 {
                     "snapshot" => Selection::Snapshot,
                     "replay" => Selection::Replay,
                     "visual" => Selection::Visual,
+                    "public-api" => Selection::PublicApi,
                     _ => Selection::All,
                 };
                 selection_given = true;
             }
             flag => {
                 eprintln!("bless: unknown argument: {flag}");
-                eprintln!("usage: cargo xtask bless [--check] [snapshot|replay|visual|all]");
+                eprintln!(
+                    "usage: cargo xtask bless [--check] [snapshot|replay|visual|public-api|all]"
+                );
                 return EX_USAGE;
             }
         }
@@ -126,7 +134,14 @@ fn run(context: &Context, args: &[String]) -> u8 {
     let plan = plan_golden_bless(&host, views, &bindings);
 
     if check {
-        return check_views(root, &plan, manifest.as_ref(), selection);
+        let mut code = check_views(root, &plan, manifest.as_ref(), selection);
+        if selection.includes_public_api() {
+            let api_code = crate::publication::bless_api(root, true);
+            if api_code != 0 && code == 0 {
+                code = api_code;
+            }
+        }
+        return code;
     }
 
     if selection.includes_visual() && !plan.visual_target_matches() {
@@ -148,6 +163,12 @@ fn run(context: &Context, args: &[String]) -> u8 {
         if let Err(error) = portability::write_view(root, &view.path, &view.bytes) {
             eprintln!("bless: {error}");
             return EX_DATAERR;
+        }
+    }
+    if selection.includes_public_api() {
+        let code = crate::publication::bless_api(root, false);
+        if code != 0 {
+            return code;
         }
     }
     println!(

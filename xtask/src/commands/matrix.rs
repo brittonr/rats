@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use rats_verify::host_portability::{
-    BlockedRunnerReceiptParts, HostEvidenceGrade, PortabilityMatrixCounts, PortabilityMatrixIssue,
-    PortabilityPackageProfile, PortabilityReceipt, PortabilityReceiptContext,
-    PortabilityRunnerDecision, blocked_runner_receipt, build_portability_matrix,
-    built_in_matrix_policy_views, built_in_matrix_receipt_views,
+    BlockedRunnerReceiptParts, HostEvidenceGrade, PortabilityCheckOutcome, PortabilityMatrixCounts,
+    PortabilityMatrixIssue, PortabilityPackageProfile, PortabilityReceipt,
+    PortabilityReceiptContext, PortabilityRunnerDecision, blocked_runner_receipt,
+    build_portability_matrix, built_in_matrix_policy_views, built_in_matrix_receipt_views,
     built_in_portability_matrix_requirements, built_in_portability_profiles, built_in_rust_targets,
     check_portability_matrix, classify_portability_runner, ingest_portability_receipts,
     parse_portability_receipts_tsv, render_portability_receipts_tsv,
@@ -125,7 +125,6 @@ fn check(context: &Context, args: &[String]) -> u8 {
     let root = context.root();
     let profiles = built_in_portability_profiles();
     let requirements = built_in_portability_matrix_requirements();
-    let targets = built_in_rust_targets();
     if let Some(profile) = &require_fresh
         && !profiles
             .iter()
@@ -135,38 +134,16 @@ fn check(context: &Context, args: &[String]) -> u8 {
         return EX_USAGE;
     }
 
-    let receipts_path = root.join(portability::RECEIPT_TABLE_PATH);
-    let text = match fs::read_to_string(&receipts_path) {
-        Ok(text) => text,
-        Err(error) => {
-            eprintln!(
-                "matrix check: cannot read {}: {error}",
-                portability::RECEIPT_TABLE_PATH
-            );
-            return EX_DATAERR;
-        }
-    };
-    let parsed = parse_portability_receipts_tsv(&text);
-    for issue in &parsed.issues {
-        print_issue("matrix check: receipt parse error", issue);
-    }
-
-    let source = match portability::source_identity(root) {
-        Ok(source) => source,
+    let (outcome, receipt_issues) = match current_matrix(root, require_fresh.as_deref()) {
+        Ok(result) => result,
         Err(error) => {
             eprintln!("matrix check: {error}");
             return EX_DATAERR;
         }
     };
-    let receipt_context = PortabilityReceiptContext {
-        source_revision: &source.revision,
-        source_hash: &source.hash,
-        profiles: &profiles,
-        requirements: &requirements,
-        targets: &targets,
-    };
-    let outcome =
-        check_portability_matrix(&parsed.receipts, receipt_context, require_fresh.as_deref());
+    for issue in &receipt_issues {
+        print_issue("matrix check: receipt parse error", issue);
+    }
 
     for issue in outcome.build.validity_issues() {
         print_issue("matrix check: policy error", issue);
@@ -201,7 +178,7 @@ fn check(context: &Context, args: &[String]) -> u8 {
             eprintln!("matrix check: require-fresh {profile} failed");
         }
     }
-    let past = parsed.issues.is_empty()
+    let past = receipt_issues.is_empty()
         && outcome.policy_valid()
         && outcome.require_fresh_passed
         && !view_drift;
@@ -211,6 +188,30 @@ fn check(context: &Context, args: &[String]) -> u8 {
     } else {
         EX_DATAERR
     }
+}
+
+/// Builds the checked matrix at the current source and receipt table.
+pub(crate) fn current_matrix(
+    root: &Path,
+    require_fresh: Option<&str>,
+) -> Result<(PortabilityCheckOutcome, Vec<PortabilityMatrixIssue>), String> {
+    let receipts_path = root.join(portability::RECEIPT_TABLE_PATH);
+    let text = fs::read_to_string(&receipts_path)
+        .map_err(|error| format!("cannot read {}: {error}", portability::RECEIPT_TABLE_PATH))?;
+    let parsed = parse_portability_receipts_tsv(&text);
+    let source = portability::source_identity(root)?;
+    let profiles = built_in_portability_profiles();
+    let requirements = built_in_portability_matrix_requirements();
+    let targets = built_in_rust_targets();
+    let receipt_context = PortabilityReceiptContext {
+        source_revision: &source.revision,
+        source_hash: &source.hash,
+        profiles: &profiles,
+        requirements: &requirements,
+        targets: &targets,
+    };
+    let outcome = check_portability_matrix(&parsed.receipts, receipt_context, require_fresh);
+    Ok((outcome, parsed.issues))
 }
 
 fn run_profile(context: &Context, args: &[String]) -> u8 {

@@ -8,6 +8,7 @@ mod context;
 mod hygiene;
 mod output;
 mod portability;
+mod publication;
 mod readme;
 
 use std::process::ExitCode;
