@@ -419,6 +419,279 @@ pub fn stroke_label(stroke: &LogicalKeystroke) -> String {
     stroke.canonical_label()
 }
 
+/// Build failure for a [`CatalogInput`] authority.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CatalogInputBuildError {
+    /// The action registry rejected one or more descriptors.
+    Registry(Vec<super::ActionRegistryIssue>),
+    /// The binding catalog rejected one or more bindings or layers.
+    Catalog(Vec<super::BindingCatalogDiagnostic>),
+    /// The contextual router rejected the application root snapshot.
+    Routing(Vec<super::RoutingDiagnostic>),
+}
+
+/// Observable result of one logical stroke through a [`CatalogInput`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CatalogInputOutcome {
+    /// A complete binding resolved and passed contextual dispatch.
+    Invoked {
+        /// Invoked action identity.
+        action_id: ActionId,
+        /// Binding and contextual-route receipt.
+        dispatch: super::ResolvedBindingDispatch,
+    },
+    /// A valid prefix is waiting for the next stroke.
+    Pending(Vec<super::PendingContinuation>),
+    /// The catalog or context generations advanced past the input surface.
+    Stale(String),
+    /// No active binding accepts the stroke.
+    Unbound,
+    /// Renderer input was unsupported and prior state was preserved.
+    Unsupported(String),
+    /// Equal precedence made the sequence ambiguous.
+    Ambiguous(Vec<super::ActionBindingId>),
+    /// Modal or enablement policy blocked the sequence.
+    Blocked(String),
+}
+
+/// One accepted catalog, active-layer stack, router, and pending sequence.
+///
+/// This is the shared application input authority: renderers normalize physical
+/// input and map [`CatalogInputOutcome`] into their own messages. It stores no
+/// callbacks, clocks, executors, or renderer events.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogInput {
+    registry: ActionRegistrySnapshot,
+    catalog: BindingCatalogSnapshot,
+    active: ActiveBindingLayers,
+    routing: super::ActionRoutingSnapshot,
+    state: super::KeySequenceState,
+    generation: u64,
+    renderer: super::ActionRendererAdapter,
+}
+
+impl CatalogInput {
+    /// Builds one application input authority from descriptors and defaults.
+    ///
+    /// # Errors
+    ///
+    /// Returns registry, catalog, or routing diagnostics when the supplied
+    /// descriptors/defaults do not form an accepted snapshot.
+    pub fn new(
+        actions: Vec<super::ActionDescriptor>,
+        defaults: BindingCatalogBuilder,
+        context_generation: u64,
+        renderer: super::ActionRendererAdapter,
+    ) -> Result<Self, CatalogInputBuildError> {
+        let registry_build = super::build_registry(actions);
+        if !registry_build.is_valid() {
+            return Err(CatalogInputBuildError::Registry(registry_build.issues));
+        }
+        let registry = registry_build.snapshot;
+        let generation = defaults.generation();
+        let catalog_build = super::accept_binding_catalog(
+            defaults.with_user_layer().candidate(),
+            &registry,
+            None,
+        );
+        let catalog = catalog_build
+            .snapshot
+            .ok_or(CatalogInputBuildError::Catalog(catalog_build.diagnostics))?;
+        let active = catalog
+            .activate(
+                context_generation,
+                vec![
+                    ActiveBindingLayer::new(APPLICATION_DEFAULT_LAYER_ID, generation),
+                    ActiveBindingLayer::new(USER_BINDING_LAYER_ID, generation),
+                ],
+            )
+            .map_err(CatalogInputBuildError::Catalog)?;
+        let routing_build = application_routing_snapshot(context_generation, &registry);
+        let routing = routing_build
+            .snapshot
+            .ok_or(CatalogInputBuildError::Routing(routing_build.diagnostics))?;
+        Ok(Self {
+            registry,
+            catalog,
+            active,
+            routing,
+            state: super::KeySequenceState::default(),
+            generation,
+            renderer,
+        })
+    }
+
+    /// Returns the accepted registry.
+    #[must_use]
+    pub const fn registry(&self) -> &ActionRegistrySnapshot {
+        &self.registry
+    }
+
+    /// Returns the accepted binding catalog.
+    #[must_use]
+    pub const fn catalog(&self) -> &BindingCatalogSnapshot {
+        &self.catalog
+    }
+
+    /// Returns the accepted active layers.
+    #[must_use]
+    pub const fn active(&self) -> &ActiveBindingLayers {
+        &self.active
+    }
+
+    /// Returns the accepted application routing snapshot.
+    #[must_use]
+    pub const fn routing(&self) -> &super::ActionRoutingSnapshot {
+        &self.routing
+    }
+
+    /// Returns the catalog generation consumed by input.
+    #[must_use]
+    pub const fn catalog_generation(&self) -> u64 {
+        self.catalog.generation()
+    }
+
+    /// Returns the context generation consumed by input.
+    #[must_use]
+    pub const fn context_generation(&self) -> u64 {
+        self.active.context_generation()
+    }
+
+    /// Returns the renderer provenance used for dispatch receipts.
+    #[must_use]
+    pub const fn renderer(&self) -> super::ActionRendererAdapter {
+        self.renderer
+    }
+
+    /// Clears any pending prefix.
+    pub fn reset(&mut self) {
+        self.state = super::KeySequenceState::default();
+    }
+
+    /// Feeds one normalized logical stroke through reduce and contextual dispatch.
+    pub fn push_stroke(&mut self, stroke: &LogicalKeystroke) -> CatalogInputOutcome {
+        let transition = super::reduce_key_sequence(
+            &self.state,
+            &super::KeySequenceInput::Stroke {
+                stroke: stroke.clone(),
+                observed_catalog_generation: self.catalog.generation(),
+                observed_context_generation: self.active.context_generation(),
+            },
+            &self.catalog,
+            &self.registry,
+            &self.active,
+        );
+        self.state = transition.state.clone();
+        match transition.outcome {
+            super::KeySequenceReducerOutcome::Resolved(binding) => {
+                let dispatch = super::dispatch_resolved_binding(
+                    &self.routing,
+                    &self.catalog,
+                    &self.active,
+                    &binding,
+                    self.renderer,
+                );
+                if dispatch.invocation.is_none() {
+                    return CatalogInputOutcome::Stale(
+                        dispatch
+                            .diagnostic
+                            .clone()
+                            .unwrap_or_else(|| "binding dispatch observed stale authority".to_string()),
+                    );
+                }
+                CatalogInputOutcome::Invoked {
+                    action_id: binding.action_id,
+                    dispatch,
+                }
+            }
+            super::KeySequenceReducerOutcome::Pending(continuations) => {
+                CatalogInputOutcome::Pending(continuations)
+            }
+            super::KeySequenceReducerOutcome::Unbound => CatalogInputOutcome::Unbound,
+            super::KeySequenceReducerOutcome::Stale(reason) => CatalogInputOutcome::Stale(reason),
+            super::KeySequenceReducerOutcome::Unsupported(reason) => {
+                CatalogInputOutcome::Unsupported(reason)
+            }
+            super::KeySequenceReducerOutcome::Ambiguous(ids) => {
+                CatalogInputOutcome::Ambiguous(ids)
+            }
+            super::KeySequenceReducerOutcome::Blocked(reason) => CatalogInputOutcome::Blocked(reason),
+            super::KeySequenceReducerOutcome::Cancelled
+            | super::KeySequenceReducerOutcome::Expired
+            | super::KeySequenceReducerOutcome::Reset => CatalogInputOutcome::Unbound,
+        }
+    }
+
+    /// Cancels a pending sequence with the observed generations.
+    pub fn cancel(&mut self) -> CatalogInputOutcome {
+        let transition = super::reduce_key_sequence(
+            &self.state,
+            &super::KeySequenceInput::Cancel {
+                observed_catalog_generation: self.catalog.generation(),
+                observed_context_generation: self.active.context_generation(),
+            },
+            &self.catalog,
+            &self.registry,
+            &self.active,
+        );
+        self.state = transition.state.clone();
+        match transition.outcome {
+            super::KeySequenceReducerOutcome::Stale(reason) => CatalogInputOutcome::Stale(reason),
+            _ => CatalogInputOutcome::Unbound,
+        }
+    }
+
+    /// Rebinds one accepted default to a user sequence and advances generations.
+    ///
+    /// # Errors
+    ///
+    /// Returns the atomic edit outcome; a rejected edit preserves the current
+    /// catalog, routing snapshot, active layers, and pending state.
+    pub fn rebind(
+        &mut self,
+        binding_id: &super::ActionBindingId,
+        sequence: KeySequence,
+    ) -> BindingEditOutcome {
+        let next_generation = self.generation.saturating_add(1);
+        let outcome = rebind_to_user_layer(
+            &self.catalog,
+            &self.registry,
+            binding_id,
+            sequence,
+            next_generation,
+        );
+        if !outcome.accepted {
+            return outcome;
+        }
+        self.generation = next_generation;
+        self.catalog = outcome.snapshot.clone();
+        let application_generation = self
+            .catalog
+            .layer(&APPLICATION_DEFAULT_LAYER_ID.into())
+            .map_or(next_generation, |layer| layer.generation);
+        let user_generation = self
+            .catalog
+            .layer(&USER_BINDING_LAYER_ID.into())
+            .map_or(next_generation, |layer| layer.generation);
+        self.active = self
+            .catalog
+            .activate(
+                next_generation,
+                vec![
+                    ActiveBindingLayer::new(APPLICATION_DEFAULT_LAYER_ID, application_generation),
+                    ActiveBindingLayer::new(USER_BINDING_LAYER_ID, user_generation),
+                ],
+            )
+            .expect("replacement catalog retains accepted layers");
+        let routing_build = application_routing_snapshot(next_generation, &self.registry);
+        self.routing = routing_build
+            .snapshot
+            .expect("registry actions accepted in the previous routing snapshot");
+        self.reset();
+        outcome
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -592,5 +865,47 @@ mod tests {
             ActionRendererAdapter::Subwayrat,
         );
         assert!(matches!(stale, LeaderSelectionOutcome::Stale(_)));
+    }
+
+    #[test]
+    fn catalog_input_rebinds_two_strokes_and_the_old_chord_is_inert() {
+        let actions = vec![
+            ActionDescriptor::new("workspace.save", "Save", ActionSource::new("test")),
+            ActionDescriptor::new("workspace.open", "Open", ActionSource::new("test")),
+        ];
+        let defaults = BindingCatalogBuilder::application_defaults(1)
+            .bind(
+                APPLICATION_DEFAULT_LAYER_ID,
+                "workspace.save",
+                "Ctrl+s",
+            )
+            .expect("save binding");
+        let mut input =
+            CatalogInput::new(actions, defaults, 1, ActionRendererAdapter::Subwayrat)
+                .expect("accepted application input");
+        let save_binding = input
+            .catalog()
+            .bindings()
+            .iter()
+            .find(|binding| binding.action_id.as_str() == "workspace.save")
+            .expect("save binding")
+            .id
+            .clone();
+        let outcome = input.rebind(
+            &save_binding,
+            super::super::parse_key_sequence("g s").expect("two-stroke sequence"),
+        );
+        assert!(outcome.accepted, "{:?}", outcome.diagnostics);
+
+        let old = input.push_stroke(&super::super::parse_logical_stroke("s").expect("s"));
+        assert_eq!(old, CatalogInputOutcome::Unbound);
+        let first = input.push_stroke(&super::super::parse_logical_stroke("g").expect("g"));
+        assert!(matches!(first, CatalogInputOutcome::Pending(_)));
+        let second = input.push_stroke(&super::super::parse_logical_stroke("s").expect("s"));
+        let CatalogInputOutcome::Invoked { action_id, dispatch } = second else {
+            panic!("two-stroke sequence should invoke save");
+        };
+        assert_eq!(action_id.as_str(), "workspace.save");
+        assert!(dispatch.invocation.is_some());
     }
 }
