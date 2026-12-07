@@ -27,6 +27,8 @@ use ratcore::animation_parity::AnimationReducedMotionPolicy;
 
 const DEFAULT_WIDTH: f32 = 900.0;
 const DEFAULT_HEIGHT: f32 = 650.0;
+const ACTION_WORKSPACE_SAVE: &str = "workspace.save";
+const ACTION_WORKSPACE_RUN_TESTS: &str = "workspace.run-tests";
 
 #[derive(Debug, Clone)]
 enum Message {
@@ -49,6 +51,8 @@ struct ShowcaseState {
     shell: IcedShellState,
     input: IcedInputAdapter,
     motion: AnimationReducedMotionPolicy,
+    catalog_input: ratcore::action_registry::CatalogInput,
+    workspace_saved: bool,
     smoke_receipt: Option<PathBuf>,
     run: SmokeRun,
 }
@@ -75,6 +79,8 @@ impl ShowcaseState {
                 1.0,
             )),
             motion: AnimationReducedMotionPolicy::FullMotion,
+            catalog_input: showcase_catalog_input()?,
+            workspace_saved: false,
             smoke_receipt,
             run: SmokeRun::new(backend),
         })
@@ -240,6 +246,34 @@ fn policy_for_reduced_motion(reduced: bool) -> AnimationReducedMotionPolicy {
     }
 }
 
+fn showcase_catalog_input() -> Result<ratcore::action_registry::CatalogInput, String> {
+    use ratcore::action_registry::{
+        APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionRendererAdapter, ActionSource,
+        BindingCatalogBuilder, CatalogInput,
+    };
+    let actions = vec![
+        ActionDescriptor::new(ACTION_WORKSPACE_SAVE, "Save", ActionSource::new("iced-showcase"))
+            .with_category("workspace"),
+        ActionDescriptor::new(
+            ACTION_WORKSPACE_RUN_TESTS,
+            "Run positive fixture",
+            ActionSource::new("iced-showcase"),
+        )
+        .with_category("workspace"),
+    ];
+    let defaults = BindingCatalogBuilder::application_defaults(1)
+        .bind(APPLICATION_DEFAULT_LAYER_ID, ACTION_WORKSPACE_SAVE, "Ctrl+s")
+        .map_err(|issues| format!("save binding: {issues:?}"))?
+        .bind(
+            APPLICATION_DEFAULT_LAYER_ID,
+            ACTION_WORKSPACE_RUN_TESTS,
+            "Ctrl+Enter",
+        )
+        .map_err(|issues| format!("run binding: {issues:?}"))?;
+    CatalogInput::new(actions, defaults, 1, ActionRendererAdapter::Iced)
+        .map_err(|error| format!("iced input catalog rejected: {error:?}"))
+}
+
 fn subscription(_state: &ShowcaseState) -> Subscription<Message> {
     Subscription::batch([
         event::listen().map(Message::Native),
@@ -355,8 +389,34 @@ fn handle_native_inputs(
                 state.chrome_fixture =
                     iced_chrome_fixture(u16::try_from(*width / 8).unwrap_or(u16::MAX));
             }
-            IcedNormalizedInput::Key(_)
-            | IcedNormalizedInput::Text(_)
+            IcedNormalizedInput::Key(key) => {
+                let Some(stroke) = key.stroke.as_ref() else {
+                    continue;
+                };
+                match state.catalog_input.push_stroke(stroke) {
+                    ratcore::action_registry::CatalogInputOutcome::Invoked {
+                        action_id, ..
+                    } => match action_id.as_str() {
+                        ACTION_WORKSPACE_SAVE => {
+                            state.workspace_saved = true;
+                            state
+                                .shell
+                                .record_diagnostics(&["workspace-save-accepted".to_string()]);
+                        }
+                        ACTION_WORKSPACE_RUN_TESTS => {
+                            return Task::done(Message::RunPositiveFixture);
+                        }
+                        _ => {}
+                    },
+                    ratcore::action_registry::CatalogInputOutcome::Stale(reason) => {
+                        state
+                            .shell
+                            .record_diagnostics(&[format!("input-stale:{reason}")]);
+                    }
+                    _ => {}
+                }
+            }
+            IcedNormalizedInput::Text(_)
             | IcedNormalizedInput::Pointer(_)
             | IcedNormalizedInput::Window(_) => {}
         }
@@ -400,6 +460,42 @@ fn workspace_root() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_rebinding_retires_the_old_chord() {
+        use ratcore::action_registry::{
+            CatalogInputOutcome, parse_key_sequence, parse_logical_stroke,
+        };
+        let mut input = showcase_catalog_input().expect("iced catalog");
+        let binding = input
+            .catalog()
+            .bindings()
+            .iter()
+            .find(|binding| binding.action_id.as_str() == ACTION_WORKSPACE_SAVE)
+            .expect("save binding")
+            .id
+            .clone();
+        let outcome = input.rebind(
+            &binding,
+            parse_key_sequence("g s").expect("two-stroke sequence"),
+        );
+        assert!(outcome.accepted, "{:?}", outcome.diagnostics);
+
+        assert_eq!(
+            input.push_stroke(&parse_logical_stroke("Ctrl+s").expect("old chord")),
+            CatalogInputOutcome::Unbound
+        );
+        assert!(matches!(
+            input.push_stroke(&parse_logical_stroke("g").expect("g")),
+            CatalogInputOutcome::Pending(_)
+        ));
+        let invoked = input.push_stroke(&parse_logical_stroke("s").expect("s"));
+        assert!(matches!(
+            invoked,
+            CatalogInputOutcome::Invoked { ref action_id, .. }
+                if action_id.as_str() == ACTION_WORKSPACE_SAVE
+        ));
+    }
 
     #[test]
     fn a_reduced_motion_observation_selects_the_snap_policy() {
