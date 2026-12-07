@@ -5,6 +5,12 @@ edition.workspace = true
 license.workspace = true
 description = "Markdown to ratatui Spans renderer with syntax highlighting"
 
+[features]
+default = []
+# Compile fenced typst snippets to terminal images through rat-typst.
+typst = ["dep:rat-typst", "rat-typst/compiler"]
+
 [dependencies]
+rat-typst = { version = "0.1.0", path = "../rat-typst", optional = true }
 ratatui = { workspace = true }
 unicode-width = { workspace = true }

@@ -11,6 +11,12 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::text::Span;
 
+#[cfg(feature = "typst")]
+mod typst;
+
+#[cfg(feature = "typst")]
+pub use typst::{TypstFence, TypstFenceOptions, TypstFenceRenderer, TypstMarkdown};
+
 // ── Syntax highlighting abstraction ──────────────────────────────────────────
 
 /// A highlighted span of text with optional foreground color.
@@ -151,6 +157,86 @@ fn try_render_code_fence(
             *fence = None;
             Some(Line::from(Span::styled("───", style.code_fence)))
         }
+    }
+}
+
+/// A fenced block whose content is collected before rendering.
+struct InterceptedFence {
+    start_line: usize,
+    indent: usize,
+    run: usize,
+    language: String,
+    source: String,
+}
+
+/// Optional hook for a fenced language that needs the whole block.
+///
+/// The default markdown path streams fences line by line. Feature-backed fence
+/// renderers (today: typst) need the complete body before they can compile it.
+trait FenceSink {
+    fn intercept(&mut self, language: &str) -> bool;
+
+    fn render(
+        &mut self,
+        start_line: usize,
+        language: &str,
+        source: &str,
+        style: &MarkdownStyle,
+    ) -> Option<Vec<Line<'static>>>;
+}
+
+struct NoFenceSink;
+
+impl FenceSink for NoFenceSink {
+    fn intercept(&mut self, _language: &str) -> bool {
+        false
+    }
+
+    fn render(
+        &mut self,
+        _start_line: usize,
+        _language: &str,
+        _source: &str,
+        _style: &MarkdownStyle,
+    ) -> Option<Vec<Line<'static>>> {
+        None
+    }
+}
+
+/// Whether `line` closes a fence opened with `run` backticks.
+fn is_closing_fence(line: &str, run: usize) -> bool {
+    let indent = leading_spaces(line);
+    let after_indent = &line[indent..];
+    let count = after_indent.chars().take_while(|&c| c == '`').count();
+    count >= run && after_indent[count..].trim().is_empty()
+}
+
+/// Renders a collected fence as text, matching the streaming path's labels and
+/// indentation.
+fn push_fence_source(
+    lines: &mut Vec<Line<'static>>,
+    language: &str,
+    source: &str,
+    style: &MarkdownStyle,
+    highlighter: &dyn SyntaxHighlighter,
+    closed: bool,
+) {
+    let label = if language.is_empty() {
+        "───".to_string()
+    } else {
+        format!("─── {language} ")
+    };
+    lines.push(Line::from(Span::styled(label, style.code_fence)));
+    for source_line in source.lines() {
+        lines.push(render_code_block_line(
+            source_line,
+            language,
+            style,
+            highlighter,
+        ));
+    }
+    if closed {
+        lines.push(Line::from(Span::styled("───", style.code_fence)));
     }
 }
 
@@ -305,12 +391,62 @@ pub fn render_markdown(
     style: &MarkdownStyle,
     highlighter: &dyn SyntaxHighlighter,
 ) -> Vec<Line<'static>> {
+    render_markdown_with_sink(text, style, highlighter, &mut NoFenceSink)
+}
+
+fn render_markdown_with_sink(
+    text: &str,
+    style: &MarkdownStyle,
+    highlighter: &dyn SyntaxHighlighter,
+    sink: &mut impl FenceSink,
+) -> Vec<Line<'static>> {
     let mut lines: Vec<Line<'static>> = Vec::new();
     let mut fence: Option<OpenFence> = None;
+    let mut intercepted: Option<InterceptedFence> = None;
 
     for raw_line in text.lines() {
+        // ── Intercepted fenced block ─────────────────
+        if let Some(mut block) = intercepted.take() {
+            if is_closing_fence(raw_line, block.run) {
+                let rendered = sink.render(block.start_line, &block.language, &block.source, style);
+                match rendered {
+                    Some(rendered) => lines.extend(rendered),
+                    None => push_fence_source(
+                        &mut lines,
+                        &block.language,
+                        &block.source,
+                        style,
+                        highlighter,
+                        true,
+                    ),
+                }
+                fence = None;
+            } else {
+                block
+                    .source
+                    .push_str(strip_fence_indent(raw_line, block.indent));
+                block.source.push('\n');
+                intercepted = Some(block);
+            }
+            continue;
+        }
+
         // ── Code fences ──────────────────────────────
+        let was_open = fence.is_some();
         if let Some(fence_line) = try_render_code_fence(raw_line, &mut fence, style) {
+            if !was_open
+                && let Some(open) = &fence
+                && sink.intercept(&open.lang)
+            {
+                intercepted = Some(InterceptedFence {
+                    start_line: lines.len(),
+                    indent: open.indent,
+                    run: open.run,
+                    language: open.lang.clone(),
+                    source: String::new(),
+                });
+                continue;
+            }
             lines.push(fence_line);
             continue;
         }
@@ -352,6 +488,21 @@ pub fn render_markdown(
         // ── Regular paragraph text ───────────────────
         let spans = render_inline_spans(raw_line, style);
         lines.push(Line::from(spans));
+    }
+
+    if let Some(block) = intercepted {
+        let rendered = sink.render(block.start_line, &block.language, &block.source, style);
+        match rendered {
+            Some(rendered) => lines.extend(rendered),
+            None => push_fence_source(
+                &mut lines,
+                &block.language,
+                &block.source,
+                style,
+                highlighter,
+                false,
+            ),
+        }
     }
 
     lines

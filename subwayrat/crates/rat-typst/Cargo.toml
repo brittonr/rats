@@ -5,6 +5,26 @@ edition.workspace = true
 license.workspace = true
 description = "Typst exporter backend for ratatui buffers and subwayrat widgets"
 
+[features]
+default = []
+# In-process Typst compilation, page rasterization, and terminal preview.
+# Typst is pinned exactly: its Rust API changes between minor releases.
+compiler = [
+    "dep:blake3",
+    "dep:rat-image",
+    "dep:typst",
+    "dep:typst-kit",
+    "dep:typst-layout",
+    "dep:typst-render",
+    "typst-kit/embedded-fonts",
+]
+
 [dependencies]
+blake3 = { workspace = true, optional = true }
+rat-image = { version = "0.1.0", path = "../rat-image", optional = true }
 ratatui = { workspace = true }
+typst = { version = "=0.15.1", optional = true }
+typst-kit = { version = "=0.15.1", optional = true }
+typst-layout = { version = "=0.15.1", optional = true }
+typst-render = { version = "=0.15.1", optional = true }
 unicode-width = { workspace = true }

@@ -6,12 +6,32 @@
 
 mod backend;
 mod export;
+#[cfg(feature = "compiler")]
+mod compile;
+#[cfg(feature = "compiler")]
+mod preview;
+#[cfg(feature = "compiler")]
+mod theme;
 
 pub use export::{
     DEFAULT_CELL_HEIGHT_EM, DEFAULT_CELL_WIDTH_EM, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE_PT,
     DEFAULT_PAGE_MARGIN_PT, PositiveTypstPoints, TypstEm, TypstPoints, render_to_typst,
     render_to_typst_with,
 };
+
+#[cfg(feature = "compiler")]
+pub use compile::{
+    CompileAppearance, CompileOutput, CompiledDocument, Compiler, CompilerOptions, Diagnostic,
+    DiagnosticLocation, DiagnosticSeverity, PageMode, PageSize, PreviewError, RasterOptions,
+    RenderedPage,
+};
+#[cfg(feature = "compiler")]
+pub use preview::{
+    ImageOptions, PreparedPage, Preview, PreviewOptions, PreviewReport, PreviewStats,
+    PreviewWidget,
+};
+#[cfg(feature = "compiler")]
+pub use theme::{Rgb, Theme};
 
 /// Public backend type for capturing ratatui frames into Typst documents.
 pub type TypstBackend = backend::Capture;
