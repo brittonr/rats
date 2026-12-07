@@ -1,14 +1,21 @@
 # Workbench runtime evidence, generated 2026-12-07 on Linux x86_64.
 # Model receipts are not runtime evidence. A blocked cell names the exact
 # missing capability; it is never inferred from another surface.
+# The Iced X11 cell ran under Xvfb :99 with the host Nix libX11/libxcb/
+# libxkbcommon/libXcursor/libXrandr/libXi/libXinerama/libXext/libXrender/
+# libXfixes directories on LD_LIBRARY_PATH; see tools/run-workbench-smoke.sh.
 cell	status	evidence	blocker
 model-and-cross-surface	pass	cargo xtask check workbench	-
+met-workbench-wasm32-compile	pass	cargo check -p met-workbench --target wasm32-unknown-unknown	-
+portal-host-shared-projection	pass	cargo test -p met-workbench portal::tests::pane_projection_follows_every_host_mutation portal::tests::portal_receipt_matches_the_model_reference	-
+iced-mobile-shared-update-path	pass	cargo test -p iced-workbench app::tests::platform_events_reach_the_one_model	-
 subwayrat-tui-test-backend	pass	target/workbench-evidence/subwayrat-tui-test-backend.receipt sha256=df10f90d1900eb3446ac4700761c08a3c5f67723cce18b9c66247e060f6aacb6	-
 subwayrat-tui-linux-pty	pass	target/workbench-evidence/subwayrat-tui-pty.receipt sha256=1e193193350849d5bf0a70d674295f7ab139108d6f9aed50ac6391b5a0e37f9a	-
-iced-linux-x11	blocked	-	winit cannot open libX11.so.6 in this environment
-iced-linux-wayland	blocked	-	winit reports WaylandError(Connection(NoWaylandLib))
-meteorite-exact-chromium	blocked	-	no dx-built met-workbench bundle and no exact-Chromium scenario harness
-ratzilla-exact-chromium	blocked	-	no dx-built rat-workbench bundle and no exact-Chromium scenario harness
-portal-exact-chromium-keyboard-tree	blocked	-	no portal browser bundle or harness; host test only
+iced-linux-x11	pass	target/workbench-evidence/iced-workbench-x11.receipt sha256=77f458dc3135ca92dd024231e2c0eacf768126bbeec7aaf24a72bf2db4fbb0a9	-
+iced-linux-wayland	blocked	-	winit reports WaylandError(Connection(NoWaylandLib)); the X11 Xvfb cell is the recorded Linux run
+mobile-iced-android	blocked	-	no adb device; ANDROID_NDK_HOME, ANDROID_NDK_ROOT, and ANDROID_HOME unset, so cargo check fails on missing aarch64-linux-android-clang; only the shared iced-workbench update path is host-tested
 pixel-9-pro-fold-android	blocked	-	adb devices lists no device; ANDROID_HOME, ANDROID_NDK_HOME, and JAVA_HOME unset; no Android build or run performed
+meteorite-exact-chromium	blocked	-	wasm32 compile passes, but no dx-built met-workbench bundle and no exact-Chromium scenario harness
+ratzilla-exact-chromium	blocked	-	no dx-built rat-workbench bundle and no exact-Chromium scenario harness
+portal-exact-chromium-keyboard-tree	blocked	-	no portal browser bundle or harness; the host test covers host-owned projection, dispatch, and time travel
 windows-macos-ios	missing	-	out of scope for this change

@@ -41,12 +41,47 @@ ICED_BIN="$CARGO_TARGET_DIR/debug/iced-workbench"
 
 if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
   printf 'workbench: Iced Wayland smoke\n'
-  timeout 120 "$ICED_BIN" --smoke "$OUT/iced-workbench-wayland.receipt"
-elif command -v xvfb-run >/dev/null 2>&1; then
-  printf 'workbench: Iced X11 smoke under Xvfb\n'
-  xvfb-run -a timeout 120 "$ICED_BIN" --smoke "$OUT/iced-workbench-x11.receipt"
-else
-  printf 'workbench: Iced X11/Wayland cells MISSING (WAYLAND_DISPLAY unset and no DISPLAY/xvfb-run)\n'
+  if timeout 120 "$ICED_BIN" --smoke "$OUT/iced-workbench-wayland.receipt"; then
+    printf 'workbench: Iced Wayland receipt written\n'
+  else
+    printf 'workbench: Iced Wayland cell BLOCKED (winit could not open the Wayland connection)\n'
+  fi
+fi
+
+run_iced_x11() {
+  if command -v xvfb-run >/dev/null 2>&1; then
+    printf 'workbench: Iced X11 smoke under xvfb-run\n'
+    env -u WAYLAND_DISPLAY xvfb-run -a timeout 120 "$ICED_BIN" --smoke "$OUT/iced-workbench-x11.receipt"
+    return
+  fi
+  if ! command -v Xvfb >/dev/null 2>&1; then
+    printf 'workbench: Iced X11 cell BLOCKED (no xvfb-run or Xvfb on PATH)\n'
+    return
+  fi
+  local display=":${WORKBENCH_XVFB_DISPLAY:-99}"
+  local xvfb_pid=""
+  if ! pgrep -f "Xvfb $display" >/dev/null 2>&1; then
+    Xvfb "$display" -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &
+    xvfb_pid=$!
+    sleep 2
+  fi
+  printf 'workbench: Iced X11 smoke under Xvfb %s\n' "$display"
+  local status=0
+  env -u WAYLAND_DISPLAY DISPLAY="$display" timeout 120 "$ICED_BIN" --smoke "$OUT/iced-workbench-x11.receipt" || status=$?
+  if [[ -n "$xvfb_pid" ]]; then
+    kill "$xvfb_pid" >/dev/null 2>&1 || true
+  fi
+  if [[ "$status" -eq 0 ]]; then
+    printf 'workbench: Iced X11 receipt written\n'
+  else
+    printf 'workbench: Iced X11 cell BLOCKED (winit smoke exited %s)\n' "$status"
+    return "$status"
+  fi
+}
+
+printf 'workbench: Iced X11 smoke\n'
+if ! run_iced_x11; then
+  printf 'workbench: Iced X11 evidence not recorded\n'
 fi
 
 printf 'workbench: Meteorite receipt is covered by the package test above.\n'

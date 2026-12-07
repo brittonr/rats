@@ -33,23 +33,29 @@ table in `rats_workbench::bindings`.
 
 ## Evidence
 
-`cargo xtask check workbench` runs the model package and each shell package.
-Every shell test compares its receipt through
-`rats_workbench::compare_receipts`, which names the surface, step, and field of
-the first difference instead of failing anonymously.
+`cargo xtask check workbench` runs the model package and each shell package,
+compiles `met-workbench` for `wasm32-unknown-unknown`, and reports the Android
+shell as blocked when no SDK/NDK is present. Every shell test compares its
+receipt through `rats_workbench::compare_receipts`, which names the surface,
+step, and field of the first difference instead of failing anonymously. The
+portal host also compares `Session::receipt()` with the model reference.
 
 Runtime receipts are written by `tools/run-workbench-smoke.sh`:
 
 | Cell | Status | Evidence or exact blocker |
 | --- | --- | --- |
-| Model and cross-surface receipts | pass | `cargo xtask check workbench`; four byte-identical receipts |
+| Model and cross-surface receipts | pass | `cargo xtask check workbench`; model, three shell, and portal receipts are byte-identical |
+| Meteorite wasm32 compile | pass | `cargo check -p met-workbench --target wasm32-unknown-unknown` |
+| Portal host projection and receipt | pass | `cargo test -p met-workbench`; one host cell changes on dispatch, scrub, return, branch, and import |
+| Mobile shared update path | pass | `cargo test -p iced-workbench app::tests::platform_events_reach_the_one_model` |
 | Subwayrat terminal TestBackend smoke | pass | `subwayrat-tui-test-backend.receipt` |
 | Subwayrat Linux PTY smoke | pass | `subwayrat-tui-pty.receipt` via `script(1)` |
-| Iced Linux X11 smoke | blocked | winit cannot open `libX11.so.6` in this environment |
-| Iced Linux Wayland smoke | blocked | winit reports `WaylandError(Connection(NoWaylandLib))` |
-| Meteorite exact-Chromium runtime | blocked | no `dx`-built `met-workbench` bundle and no exact-Chromium scenario harness |
+| Iced Linux X11 smoke | pass | `iced-workbench-x11.receipt` under `Xvfb :99`; host Nix X11 libraries on `LD_LIBRARY_PATH` |
+| Iced Linux Wayland smoke | blocked | winit reports `WaylandError(Connection(NoWaylandLib))`; the X11 Xvfb cell is the recorded Linux run |
+| Mobile Android shell | blocked | no adb device and unset `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `ANDROID_HOME`; `cargo check --target aarch64-linux-android` fails on the missing `aarch64-linux-android-clang`; only the shared Iced update path is host-tested |
+| Meteorite exact-Chromium runtime | blocked | wasm32 compile passes, but no `dx`-built `met-workbench` bundle and no exact-Chromium scenario harness |
 | Ratzilla exact-Chromium runtime | blocked | no `dx`-built `rat-workbench` bundle and no exact-Chromium scenario harness |
-| Portal exact-Chromium keyboard/tree test | blocked | no portal browser bundle or harness; the host test covers dispatch and both projections only |
+| Portal exact-Chromium keyboard/tree test | blocked | no portal browser bundle or harness; the host test covers host-owned projection, dispatch, and time travel |
 | Pixel 9 Pro Fold Android run | blocked | `adb devices` lists no device and `ANDROID_HOME`, `ANDROID_NDK_HOME`, `JAVA_HOME` are unset |
 | Windows, macOS, iOS | missing | out of scope for this change |
 
@@ -64,13 +70,17 @@ each blocked cell.
 ## Split-screen portal
 
 `met-workbench` owns one `PortalHost`, and therefore one `Session` and one
-`AppModel`. The DOM pane renders `WorkbenchView` projections; the embedded
-Ratzilla pane is mounted with `rat_workbench::web::mount_external` over a
-projection cell and an input callback, so it stores no model of its own.
-`normalize_key` turns a DOM keyboard event into a `SurfaceInput`, one dispatch
-appends exactly one log entry, and both panes read the same updated projection.
-The host test `keyboard_tree_selection_appears_in_both_panes` proves that
-selection flow without a browser.
+`AppModel`. `PortalHost` also owns the projection cell that the embedded pane
+reads, and refreshes it after every dispatch, scrub, return-to-live, branch, and
+import, so the embedded pane cannot show a stale revision that the DOM pane has
+already left. The DOM pane renders `WorkbenchView` projections; the embedded
+Ratzilla pane is mounted with `rat_workbench::web::mount_external` over that
+cell and an input callback, so it stores no model of its own. `normalize_key`
+turns a DOM keyboard event into a `SurfaceInput`, one dispatch appends exactly
+one log entry, and both panes read the same updated projection. The host tests
+`keyboard_tree_selection_appears_in_both_panes`,
+`pane_projection_follows_every_host_mutation`, and
+`portal_receipt_matches_the_model_reference` prove that flow without a browser.
 
 ## Time travel
 
