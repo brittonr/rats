@@ -28,3 +28,8 @@ typst-kit = { version = "=0.15.1", optional = true }
 typst-layout = { version = "=0.15.1", optional = true }
 typst-render = { version = "=0.15.1", optional = true }
 unicode-width = { workspace = true }
+
+[[example]]
+name = "typst_preview"
+path = "examples/preview.rs"
+required-features = ["compiler"]

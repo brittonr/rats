@@ -20,8 +20,8 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
 
 use crate::compile::{
-    CompileAppearance, CompiledDocument, Compiler, CompilerOptions, Diagnostic,
-    DiagnosticSeverity, PageMode, PreviewError, RasterOptions, RenderedPage,
+    CompileAppearance, CompiledDocument, Compiler, CompilerOptions, Diagnostic, DiagnosticSeverity,
+    PageMode, PreviewError, RasterOptions, RenderedPage,
 };
 use crate::theme::Theme;
 
@@ -90,10 +90,7 @@ pub struct PreparedPage {
 
 impl PreparedPage {
     /// Rasterizes and prepares one page.
-    pub fn prepare(
-        rendered: RenderedPage,
-        options: &ImageOptions,
-    ) -> Result<Self, PreviewError> {
+    pub fn prepare(rendered: RenderedPage, options: &ImageOptions) -> Result<Self, PreviewError> {
         Self::prepare_shared(Arc::new(rendered), options)
     }
 
@@ -290,9 +287,7 @@ impl Preview {
         if let Some(document) = output.document {
             let page_count = document.page_count();
             self.document = Some(document);
-            self.page_index = self
-                .page_index
-                .min(page_count.saturating_sub(1));
+            self.page_index = self.page_index.min(page_count.saturating_sub(1));
             let image = self.prepare()?;
             return Ok(PreviewReport {
                 compiled: true,
@@ -452,9 +447,12 @@ impl Preview {
                 DiagnosticSeverity::Error => "error: ",
                 DiagnosticSeverity::Warning => "warning: ",
             };
-            let location = diagnostic.location.as_ref().map_or_else(String::new, |location| {
-                format!("{}:{}:{}: ", location.file, location.line, location.column)
-            });
+            let location = diagnostic
+                .location
+                .as_ref()
+                .map_or_else(String::new, |location| {
+                    format!("{}:{}:{}: ", location.file, location.line, location.column)
+                });
             let text = format!("{location}{prefix}{}", diagnostic.message);
             buffer.set_stringn(
                 area.x,
@@ -486,7 +484,11 @@ impl Preview {
             }
             return "typst: no compiled page".to_string();
         }
-        let page = format!("page {}/{}", self.page_index.saturating_add(1), self.page_count());
+        let page = format!(
+            "page {}/{}",
+            self.page_index.saturating_add(1),
+            self.page_count()
+        );
         if has_error {
             return format!("typst: {page} (compile error; last good page kept)");
         }

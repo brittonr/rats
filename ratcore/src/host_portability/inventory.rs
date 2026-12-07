@@ -114,6 +114,7 @@ const ICED_OWNER: &str = "iced-maintainers";
 const CONFORMING: super::PortabilityDisposition = super::PortabilityDisposition::Conforming;
 const EVIDENCE_ONLY: super::PortabilityDisposition = super::PortabilityDisposition::EvidenceOnly;
 const INCLUDED: super::DefaultFeatureDisposition = super::DefaultFeatureDisposition::Included;
+const EXCLUDED: super::DefaultFeatureDisposition = super::DefaultFeatureDisposition::Excluded;
 const NA: super::DefaultFeatureDisposition = super::DefaultFeatureDisposition::NotApplicable;
 const PURE: super::PortabilityRole = super::PortabilityRole::PureCore;
 const REUSABLE: super::PortabilityRole = super::PortabilityRole::ReusableLibrary;
@@ -301,7 +302,7 @@ const PACKAGE_SEEDS: &[PackageSeed] = &[
         surface: PRODUCTION,
         scope: super::SCOPE_BROWSER_WASM,
         defaults: INCLUDED,
-        default_features: "-",
+        default_features: "web",
         disposition: CONFORMING,
         change: None,
     },
@@ -1213,6 +1214,40 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         None,
         FS_SCAN,
         3
+    ),
+    effect!(
+        "effect.rat-typst.compiler-root-files",
+        "rat-typst",
+        "subwayrat/crates/rat-typst/src/compile.rs",
+        super::SourceSurface::OptionalFeature,
+        FILESYSTEM,
+        READ,
+        SUBWAY_OWNER,
+        ADAPTER,
+        super::SCOPE_NATIVE_UNCLAIMED,
+        EXCLUDED,
+        "rat-typst.compiler-files",
+        CONFORMING,
+        None,
+        FS_SCAN,
+        1
+    ),
+    effect!(
+        "effect.rat-typst.compiler-root-paths",
+        "rat-typst",
+        "subwayrat/crates/rat-typst/src/compile.rs",
+        super::SourceSurface::OptionalFeature,
+        PATH,
+        READ,
+        SUBWAY_OWNER,
+        ADAPTER,
+        super::SCOPE_NATIVE_UNCLAIMED,
+        EXCLUDED,
+        "rat-typst.compiler-paths",
+        CONFORMING,
+        None,
+        PATH_SCAN,
+        1
     ),
     effect!(
         "effect.rat-typst.test-files",

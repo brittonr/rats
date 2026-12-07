@@ -144,10 +144,10 @@ mod tests {
     #[test]
     fn auto_page_precedes_theme_fills() {
         let prelude = Theme::monochrome().prelude(false, true);
-        let page = prelude.find("#set page(width: auto").expect("auto page rule");
-        let fill = prelude
-            .find("#set page(fill:")
-            .expect("page fill rule");
+        let page = prelude
+            .find("#set page(width: auto")
+            .expect("auto page rule");
+        let fill = prelude.find("#set page(fill:").expect("page fill rule");
 
         assert!(page < fill);
     }

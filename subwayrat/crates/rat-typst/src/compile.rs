@@ -69,7 +69,11 @@ pub struct Diagnostic {
 impl Diagnostic {
     fn from_typst(world: &PreviewWorld, diagnostic: SourceDiagnostic) -> Self {
         let location = diagnostic_location(world, &diagnostic.span);
-        let hints = diagnostic.hints.iter().map(|hint| hint.v.to_string()).collect();
+        let hints = diagnostic
+            .hints
+            .iter()
+            .map(|hint| hint.v.to_string())
+            .collect();
         Self {
             severity: match diagnostic.severity {
                 TypstSeverity::Error => DiagnosticSeverity::Error,
@@ -118,7 +122,9 @@ pub struct CompileAppearance {
 
 impl CompileAppearance {
     fn wrapper(self) -> String {
-        let mut wrapper = self.theme.prelude(self.no_color, self.page_mode == PageMode::Auto);
+        let mut wrapper = self
+            .theme
+            .prelude(self.no_color, self.page_mode == PageMode::Auto);
         wrapper.push_str("#include \"/");
         wrapper.push_str(USER_FILE);
         wrapper.push_str("\"\n");
@@ -181,9 +187,7 @@ impl FileLoader for RootLoader {
             }
         }
         let Some(root) = &self.root else {
-            return Err(FileError::NotFound(
-                id.vpath().get_without_slash().into(),
-            ));
+            return Err(FileError::NotFound(id.vpath().get_without_slash().into()));
         };
         let path = id
             .vpath()
@@ -689,7 +693,10 @@ impl std::fmt::Display for PreviewError {
                 "Typst page exceeds raster limits ({max_width}x{max_height}, {max_pixels} pixels)"
             ),
             Self::PageOutOfRange { index, page_count } => {
-                write!(formatter, "Typst page {index} out of range (0..{page_count})")
+                write!(
+                    formatter,
+                    "Typst page {index} out of range (0..{page_count})"
+                )
             }
             Self::Png(error) => write!(formatter, "Typst PNG encoding failed: {error}"),
             Self::TerminalImage(error) => write!(formatter, "terminal image rejected: {error:?}"),

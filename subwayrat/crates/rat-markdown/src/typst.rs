@@ -6,14 +6,12 @@
 //! falls back to the existing source-text fence and retains typed diagnostics.
 
 use rat_typst::{
-    CompileAppearance, CompileOutput, Compiler, CompilerOptions, Diagnostic,
-    DiagnosticSeverity, ImageOptions, PageMode, PreparedPage, RasterOptions, Theme,
+    CompileAppearance, CompileOutput, Compiler, CompilerOptions, Diagnostic, DiagnosticSeverity,
+    ImageOptions, PageMode, PreparedPage, RasterOptions, Theme,
 };
 use ratatui::text::{Line, Span};
 
-use super::{
-    FenceSink, MarkdownStyle, SyntaxHighlighter, render_markdown_with_sink,
-};
+use super::{FenceSink, MarkdownStyle, SyntaxHighlighter, render_markdown_with_sink};
 
 /// Options for the typst fence renderer.
 #[derive(Debug, Clone, Default)]
@@ -134,9 +132,9 @@ impl TypstFenceRenderer {
                     diagnostics,
                 };
             }
-            let rendered = document.render_page(0, &self.raster).and_then(|page| {
-                PreparedPage::prepare(page, &self.image)
-            });
+            let rendered = document
+                .render_page(0, &self.raster)
+                .and_then(|page| PreparedPage::prepare(page, &self.image));
             match rendered {
                 Ok(image) => {
                     return RenderedFence {

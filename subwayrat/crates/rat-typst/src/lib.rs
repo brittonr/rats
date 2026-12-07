@@ -5,9 +5,9 @@
 //! Typst document for screenshots, docs, and visual snapshot tests.
 
 mod backend;
-mod export;
 #[cfg(feature = "compiler")]
 mod compile;
+mod export;
 #[cfg(feature = "compiler")]
 mod preview;
 #[cfg(feature = "compiler")]
@@ -27,11 +27,16 @@ pub use compile::{
 };
 #[cfg(feature = "compiler")]
 pub use preview::{
-    ImageOptions, PreparedPage, Preview, PreviewOptions, PreviewReport, PreviewStats,
-    PreviewWidget,
+    ImageOptions, PreparedPage, Preview, PreviewOptions, PreviewReport, PreviewStats, PreviewWidget,
+};
+#[cfg(feature = "compiler")]
+pub use rat_image::{
+    ImageProtocol, TerminalCellHeight, TerminalCellWidth, TerminalImageBounds, TerminalImageLimits,
 };
 #[cfg(feature = "compiler")]
 pub use theme::{Rgb, Theme};
+#[cfg(feature = "compiler")]
+pub use typst::foundations::Datetime;
 
 /// Public backend type for capturing ratatui frames into Typst documents.
 pub type TypstBackend = backend::Capture;
