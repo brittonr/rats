@@ -210,6 +210,32 @@ fn list_marks_every_newly_ported_check() {
 }
 
 #[test]
+fn list_covers_every_script_supported_check() {
+    let script = std::fs::read_to_string(workspace_root().join("tools/check-workspace.sh"))
+        .expect("check-workspace script is readable");
+    let names = script
+        .split("SUPPORTED_CHECKS=(")
+        .nth(1)
+        .and_then(|tail| tail.split(')').next())
+        .expect("the script declares SUPPORTED_CHECKS")
+        .split_whitespace();
+    let output = run(&["list"]);
+    assert!(output.status.success(), "{}", combined(&output));
+    let text = String::from_utf8_lossy(&output.stdout);
+    for name in names {
+        assert!(
+            text.lines().any(|line| {
+                line.trim_start()
+                    .split('\t')
+                    .next()
+                    .is_some_and(|value| value == name)
+            }),
+            "cargo xtask list omits a script profile: {name}"
+        );
+    }
+}
+
+#[test]
 fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
     for (profile, blocker) in [
         ("downstream-authority", "missing-prerequisite:command:bash"),
