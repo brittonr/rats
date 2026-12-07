@@ -36,3 +36,38 @@ pub fn Dialog(props: DialogProps) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opened_dialog() -> Element {
+        rsx! {
+            Dialog {
+                default_open: true,
+                DialogContent {
+                    DialogTitle { "Confirm action" }
+                    DialogDescription { "This action cannot be undone." }
+                    button { "Cancel" }
+                    button { "Confirm" }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_primitive_dialog_publishes_a_labelled_description_target() {
+        let mut dom = VirtualDom::new(opened_dialog);
+        dom.rebuild_in_place();
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        let mut rendered = String::new();
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut context);
+            rendered.push_str(&format!("{:?}", dom.render_immediate_to_vec().edits));
+        }
+
+        assert!(rendered.contains("aria-labelledby"), "{rendered}");
+        assert!(rendered.contains("aria-describedby"), "{rendered}");
+        assert!(!rendered.contains("aria-describedby\", ns: None, value: None"), "{rendered}");
+    }
+}

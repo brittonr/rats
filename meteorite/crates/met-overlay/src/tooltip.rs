@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use dioxus::prelude::*;
 
-const NEXT_TOOLTIP_ID: AtomicUsize = AtomicUsize::new(0);
+static NEXT_TOOLTIP_ID: AtomicUsize = AtomicUsize::new(0);
 
 /// Preferred placement of the tooltip content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

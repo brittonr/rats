@@ -3,9 +3,13 @@
 //! The primitive wrapper mirrors `dioxus_primitives::dialog`. `ModalShell`
 //! provides a data-driven compatibility modal with legacy class hooks.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use dioxus::prelude::*;
 pub use dioxus_primitives::dialog::DialogContent as ModalContent;
 pub use dioxus_primitives::dialog::DialogTitle as ModalTitle;
+
+static NEXT_MODAL_INSTANCE: AtomicUsize = AtomicUsize::new(0);
 
 const MODAL_BASE_CLASS: &str = "met-modal";
 const MODAL_OVERLAY_CLASS: &str = "met-modal-overlay";
@@ -123,12 +127,16 @@ pub struct ModalShellProps {
 
 #[component]
 pub fn ModalShell(props: ModalShellProps) -> Element {
+    let instance = use_hook(|| modal_instance_id(NEXT_MODAL_INSTANCE.fetch_add(1, Ordering::Relaxed)));
+    let title_id = format!("{instance}-title");
+
     #[cfg(target_arch = "wasm32")]
-    use_effect(use_reactive((&props.open,), move |(open,)| {
-        if open {
-            let _ = dioxus::document::eval("document.querySelector('.met-modal-overlay')?.focus();");
-        }
-    }));
+    {
+        let instance = instance.clone();
+        use_effect(use_reactive((&props.open,), move |(open,)| {
+            let _ = dioxus::document::eval(&modal_focus_eval(&instance, open));
+        }));
+    }
 
     if !props.open {
         return rsx! {};
@@ -140,6 +148,7 @@ pub fn ModalShell(props: ModalShellProps) -> Element {
         div {
             class: "{props.classes.overlay}",
             tabindex: "0",
+            "data-modal-instance": "{instance}",
             onclick: move |_| props.onclose.call(()),
             onkeydown: move |event: KeyboardEvent| {
                 if event.key() == Key::Escape {
@@ -151,12 +160,13 @@ pub fn ModalShell(props: ModalShellProps) -> Element {
                 class: "{panel_class}",
                 role: "dialog",
                 "aria-modal": "true",
+                "aria-labelledby": props.title.as_ref().map(|_| title_id.clone()),
                 "data-testid": props.testid.unwrap_or_default(),
                 onclick: move |event: Event<MouseData>| event.stop_propagation(),
                 if props.title.is_some() || props.close_button {
                     div { class: "{props.classes.header}",
                         if let Some(title) = &props.title {
-                            h2 { class: "{props.classes.title}", {title.clone()} }
+                            h2 { id: "{title_id}", class: "{props.classes.title}", {title.clone()} }
                         }
                         if props.close_button {
                             button {
@@ -194,6 +204,29 @@ pub fn ModalFooter(props: ModalFooterProps) -> Element {
 
 fn modal_panel_class(size: ModalSize, extra_class: &str, classes: &ModalShellClasses) -> String {
     join_classes(&[&classes.panel, modal_size_class(size, classes), extra_class])
+}
+
+fn modal_instance_id(raw: usize) -> String {
+    format!("met-modal-instance-{raw}")
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn modal_focus_selector(instance: &str) -> String {
+    format!("[data-modal-instance=\"{instance}\"]")
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn modal_focus_eval(instance: &str, open: bool) -> String {
+    let selector = modal_focus_selector(instance);
+    if open {
+        format!(
+            "(()=>{{const key='{instance}';window.__metModalFocus=window.__metModalFocus||{{}};window.__metModalFocus[key]=document.activeElement;const root=document.querySelector('{selector}');if(!root)return;root.focus();if(root.__metModalTrap)return;root.__metModalTrap=(event)=>{{if(event.key!=='Tab')return;const nodes=[...root.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex=\"-1\"])')].filter((element)=>!element.disabled&&element.tabIndex>=0);if(!nodes.length){{event.preventDefault();return;}}const current=nodes.indexOf(document.activeElement);const next=event.shiftKey?(current<=0?nodes.length-1:current-1):(current===nodes.length-1?0:current+1);event.preventDefault();nodes[next].focus();}};root.addEventListener('keydown',root.__metModalTrap);}})()"
+        )
+    } else {
+        format!(
+            "(()=>{{const key='{instance}';const target=window.__metModalFocus?.[key];if(target&&document.contains(target))target.focus();delete window.__metModalFocus?.[key];}})()"
+        )
+    }
 }
 
 fn modal_size_class(size: ModalSize, classes: &ModalShellClasses) -> &str {
@@ -235,5 +268,26 @@ mod tests {
         let classes = ModalShellClasses::default();
 
         assert_eq!(modal_size_class(ModalSize::Full, &classes), "met-modal-full");
+    }
+
+    #[test]
+    fn focus_targets_are_scoped_to_the_instance_not_a_global_class() {
+        let first = modal_instance_id(1);
+        let second = modal_instance_id(2);
+        assert_ne!(first, second);
+        assert_eq!(modal_focus_selector(&first), "[data-modal-instance=\"met-modal-instance-1\"]");
+        assert!(!modal_focus_selector(&first).contains(MODAL_OVERLAY_CLASS));
+    }
+
+    #[test]
+    fn open_and_close_scripts_use_the_same_instance_key() {
+        let open = modal_focus_eval("met-modal-instance-7", true);
+        let close = modal_focus_eval("met-modal-instance-7", false);
+        assert!(open.contains("data-modal-instance=\"met-modal-instance-7\""), "{open}");
+        assert!(open.contains("const key='met-modal-instance-7'"), "{open}");
+        assert!(close.contains("const key='met-modal-instance-7'"), "{close}");
+        assert!(open.contains("event.key!=='Tab'"), "{open}");
+        assert!(open.contains("event.shiftKey"), "{open}");
+        assert!(!open.contains(MODAL_OVERLAY_CLASS), "{open}");
     }
 }
