@@ -7,3 +7,6 @@ row-estimation	Kitty height;iTerm width cap;Sixel resized pixels	identical formu
 protocol-detection	environment precedence	pure caller-supplied ProtocolEnvironmentSnapshot	precedence preserved; ambient acquisition removed	supplied facts are not authorization
 controlling-terminal	/dev/tty then stdout fallback	no acquisition; caller supplies writer capability and writer	ambient convenience removed	terminal availability not protocol support
 legacy-Option	direct protocol processing and effect	removed; prepare then explicit supplied writer	source-breaking ownership correction	checked API is conformance authority
+Kitty-lifecycle	anonymous a=T f=100 without ids or quiet	caller-owned i/p,q=2 transmit/place/delete/replace/cleanup	new checked API; anonymous path retained	reference-oracle conformance only
+Kitty-placeholder	none	opt-in U=1 virtual placement plus U+10EEEE diacritics	new opt-in path	reference-oracle cell read-back only
+Kitty-RGBA	none	checked f=32 RGBA8 under source/decode limits	new opt-in path	no visual claim

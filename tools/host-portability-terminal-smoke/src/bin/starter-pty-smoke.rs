@@ -1,10 +1,9 @@
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
-use std::io::{Read as _, Write as _};
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use rats_terminal_oracle::oracle::TerminalStateOracle as _;
+use rats_terminal_oracle::pty::{CHECKPOINT_TIMEOUT, PtyOptions, PtySession};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-const TIMEOUT: Duration = Duration::from_secs(8);
-const OUTPUT_LIMIT: usize = 64 * 1024;
+const OUTPUT_LIMIT: usize = 256 * 1024;
 
 fn main() {
     let binary = std::env::args_os().nth(1).map(PathBuf::from);
@@ -20,24 +19,133 @@ fn main() {
 
 fn run(binary: &PathBuf) -> Result<(), String> {
     redirected_input_fails(binary)?;
-    let output = run_pty(binary)?;
+    let mut session = PtySession::spawn(
+        binary,
+        &[],
+        PtyOptions {
+            columns: 80,
+            rows: 24,
+            output_limit: OUTPUT_LIMIT,
+            timeout: CHECKPOINT_TIMEOUT,
+        },
+    )?;
+
+    let initial = session.wait_for_text("80x24", CHECKPOINT_TIMEOUT)?;
+    assert_screen(&initial, "initial")?;
+    expect(&initial, "Rats Linux starter")?;
+    expect(&initial, "Count: 0")?;
+    expect(&initial, "Acknowledged: none")?;
+    if initial.columns != 80 || initial.rows != 24 {
+        return Err(format!(
+            "initial dimensions were {}x{}",
+            initial.columns, initial.rows
+        ));
+    }
+
+    session.resize(100, 30)?;
+    let resized = session.wait_for_text("100x30", CHECKPOINT_TIMEOUT)?;
+    assert_screen(&resized, "resized")?;
+    expect(&resized, "Count: 0")?;
+    reject(&resized, "80x24")?;
+    if resized.columns != 100 || resized.rows != 30 {
+        return Err(format!(
+            "resized dimensions were {}x{}",
+            resized.columns, resized.rows
+        ));
+    }
+
+    session.send(b"iii")?;
+    let counted = session.wait_for_text("Count: 3", CHECKPOINT_TIMEOUT)?;
+    assert_screen(&counted, "counted")?;
+    if counted.count("Count: 3") != 1 {
+        return Err(format!(
+            "expected one visible Count: 3 record, saw {}",
+            counted.count("Count: 3")
+        ));
+    }
+    for stale in ["Count: 1", "Count: 2"] {
+        reject(&counted, stale)?;
+    }
+
+    session.send(b"q")?;
+    let outcome = session.finish(Duration::from_secs(8))?;
+    if !outcome.success {
+        return Err("starter exited unsuccessfully".to_string());
+    }
+    if outcome.bytes.len() > OUTPUT_LIMIT {
+        return Err(format!(
+            "PTY output exceeded {OUTPUT_LIMIT} bytes: {}",
+            outcome.bytes.len()
+        ));
+    }
     for marker in [
-        "Rats Linux starter",
-        "Count:",
-        "Acknowledged:",
-        "100x30",
-        "\u{1b}[?25h",
-        "\u{1b}[?1049l",
+        b"\x1b[?25h".as_slice(),
+        b"\x1b[?1049l".as_slice(),
     ] {
-        if !output.contains(marker) {
-            return Err(format!("missing bounded PTY marker: {marker:?}"));
+        if !outcome
+            .bytes
+            .windows(marker.len())
+            .any(|window| window == marker)
+        {
+            return Err(format!(
+                "missing cleanup sequence {:?}",
+                String::from_utf8_lossy(marker)
+            ));
         }
     }
-    println!("starter Linux PTY render/input/resize/effect/cleanup smoke passed");
+    println!(
+        "starter Linux PTY render/input/resize/effect/cleanup integrity passed ({} bytes, oracle={})",
+        outcome.bytes.len(),
+        rats_terminal_oracle::oracle::ReferenceTerminal::new(1, 1).profile()
+    );
     Ok(())
 }
 
-fn redirected_input_fails(binary: &PathBuf) -> Result<(), String> {
+fn expect(
+    snapshot: &rats_terminal_oracle::oracle::TerminalSnapshot,
+    needle: &str,
+) -> Result<(), String> {
+    if snapshot.screen_text().contains(needle) {
+        Ok(())
+    } else {
+        Err(format!(
+            "missing {needle:?}; screen was:\n{}",
+            snapshot.screen_text()
+        ))
+    }
+}
+
+fn reject(
+    snapshot: &rats_terminal_oracle::oracle::TerminalSnapshot,
+    needle: &str,
+) -> Result<(), String> {
+    if snapshot.screen_text().contains(needle) {
+        Err(format!(
+            "stale {needle:?} remained visible; screen was:\n{}",
+            snapshot.screen_text()
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn assert_screen(
+    snapshot: &rats_terminal_oracle::oracle::TerminalSnapshot,
+    checkpoint: &str,
+) -> Result<(), String> {
+    if !snapshot.errors.is_empty() {
+        return Err(format!(
+            "{checkpoint} oracle errors: {}",
+            snapshot.errors.join("; ")
+        ));
+    }
+    if snapshot.alternate_screen != true {
+        return Err(format!("{checkpoint} was not on the alternate screen"));
+    }
+    Ok(())
+}
+
+fn redirected_input_fails(binary: &Path) -> Result<(), String> {
     let output = std::process::Command::new(binary)
         .output()
         .map_err(|error| format!("redirected launch failed: {error}"))?;
@@ -47,81 +155,4 @@ fn redirected_input_fails(binary: &PathBuf) -> Result<(), String> {
         return Err("missing-TTY negative did not fail closed".to_string());
     }
     Ok(())
-}
-
-fn run_pty(binary: &PathBuf) -> Result<String, String> {
-    let pair = native_pty_system()
-        .openpty(PtySize {
-            rows: 24,
-            cols: 80,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|error| format!("PTY open failed: {error}"))?;
-    let command = CommandBuilder::new(binary);
-    let mut child = pair
-        .slave
-        .spawn_command(command)
-        .map_err(|error| format!("PTY spawn failed: {error}"))?;
-    drop(pair.slave);
-
-    let mut reader = pair
-        .master
-        .try_clone_reader()
-        .map_err(|error| format!("PTY reader clone failed: {error}"))?;
-    let reader_thread = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes).map(|_| bytes)
-    });
-    let mut writer = pair
-        .master
-        .take_writer()
-        .map_err(|error| format!("PTY writer failed: {error}"))?;
-
-    std::thread::sleep(Duration::from_millis(100));
-    pair.master
-        .resize(PtySize {
-            rows: 30,
-            cols: 100,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|error| format!("PTY resize failed: {error}"))?;
-    std::thread::sleep(Duration::from_millis(50));
-    writer
-        .write_all(b"ixarqu")
-        .map_err(|error| format!("PTY input failed: {error}"))?;
-    writer
-        .flush()
-        .map_err(|error| format!("PTY flush failed: {error}"))?;
-
-    let deadline = Instant::now() + TIMEOUT;
-    let status = loop {
-        if let Some(status) = child
-            .try_wait()
-            .map_err(|error| format!("PTY wait failed: {error}"))?
-        {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            child
-                .kill()
-                .map_err(|error| format!("timed-out child kill failed: {error}"))?;
-            return Err("starter PTY scenario timed out".to_string());
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    drop(writer);
-    drop(pair.master);
-    let bytes = reader_thread
-        .join()
-        .map_err(|_| "PTY reader panicked".to_string())?
-        .map_err(|error| format!("PTY read failed: {error}"))?;
-    if !status.success() {
-        return Err(format!("starter exited with {status}"));
-    }
-    if bytes.len() > OUTPUT_LIMIT {
-        return Err(format!("PTY output exceeded {OUTPUT_LIMIT} bytes"));
-    }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

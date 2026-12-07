@@ -671,7 +671,12 @@ fn transmit(
         staging.append(chunk, profile)?;
         staging.append(b"\x1b\\", profile)?;
     }
-    staging.append(b"\n", profile)?;
+    // A virtual placement (`U=1`) is not displayed and does not advance the
+    // cursor. The placeholder cells that follow must start in the cursor
+    // cell, so no line break may separate the command from that text.
+    if !unicode_placeholder {
+        staging.append(b"\n", profile)?;
+    }
     Ok(())
 }
 

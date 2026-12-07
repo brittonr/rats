@@ -11,7 +11,7 @@ awk -F '\t' 'NR==1{if(NF!=8)exit 10;next} NF!=8||$1==""||$2==""||$4==""||$7==""|
 awk -F '\t' 'NR==1{if(NF!=5)exit 20;next} NF!=5||$1==""||$2==""||$3==""||$4==""||$5==""||seen[$1]++{exit 21} END{if(NR<17)exit 22}' "$GENERATED/allocation-inventory.tsv"
 awk -F '\t' 'NR==1{if(NF!=4)exit 30;next} NF!=4||$1==""||$2==""||$3==""||$4==""||seen[$1]++{exit 31} END{if(NR!=15)exit 32}' "$GENERATED/limits.tsv"
 awk -F '\t' 'NR==1{if(NF!=5)exit 40;next} NF!=5||$1==""||$2==""||$3==""||$4==""||$5==""||seen[$1]++{exit 41} END{if(NR<16)exit 42}' "$GENERATED/corpus.tsv"
-awk -F '\t' 'NR==1{if(NF!=5)exit 50;next} NF!=5||$1==""||$2==""||$3==""||$4==""||$5==""||seen[$1]++{exit 51} END{if(NR!=9)exit 52}' "$GENERATED/compatibility.tsv"
+awk -F '\t' 'NR==1{if(NF!=5)exit 50;next} NF!=5||$1==""||$2==""||$3==""||$4==""||$5==""||seen[$1]++{exit 51} END{if(NR!=12)exit 52}' "$GENERATED/compatibility.tsv"
 
 grep -q 'image = { version = "0.25", default-features = false, features = \["png", "jpeg", "gif", "webp"\] }' "$CRATE/Cargo.toml"
 grep -A4 'name = "image"' "$ROOT/Cargo.lock" | grep -q 'version = "0.25.10"'

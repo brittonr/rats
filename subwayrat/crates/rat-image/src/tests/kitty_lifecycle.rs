@@ -222,6 +222,10 @@ fn unicode_placeholder_emits_diacritics_and_requires_bounded_cells() {
     assert!(text.contains("\u{10EEEE}\u{0305}\u{030D}"));
     assert!(text.contains("\r\n"));
     assert!(text.ends_with("\x1b[39m"));
+    // A virtual placement does not occupy rows: the first placeholder cell
+    // must follow the APC directly instead of a cursor-advancing newline.
+    assert!(text.contains("\x1b\\\u{10EEEE}"));
+    assert!(!text.contains("\x1b\\\n\u{10EEEE}"));
 
     let large_id = crate::KittyTransmitRequest {
         key: key(33_554_474, 7),

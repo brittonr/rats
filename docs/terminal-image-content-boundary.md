@@ -56,6 +56,51 @@ The dependency graph and licenses are not process-containment evidence. Safe Rus
 
 Tests are preparation/protocol-byte compatibility evidence, not visual correctness. There is no live emulator, screenshot, browser/native accessibility, screen reader, speech/braille or cross-platform terminal receipt.
 
+## Kitty image lifecycle
+
+The explicit lifecycle surface is `prepare_kitty_transmit`,
+`prepare_kitty_place`, `prepare_kitty_delete_placement`,
+`prepare_kitty_delete_image`, `prepare_kitty_cleanup`,
+`prepare_kitty_replace`, and `prepare_kitty_unicode_placeholder`. It keeps the
+caller authoritative:
+
+- `KittyIdAllocator` is bounded caller-owned state; image and placement ids are
+  non-zero and never allocated from ambient storage.
+- Transmit, place, delete, replace, and cleanup commands always include
+  `q=2`, so terminal replies cannot leak into stdin. The legacy anonymous
+  `prepare_terminal_image` Kitty path is retained unchanged for compatibility.
+- Replacement emits `a=d,d=I` for the old image before retransmitting, because
+  Kitty requires existing image data and placements to be deleted first.
+  Re-placing the same image/placement id with `a=p` is the flicker-free resize
+  path.
+- `prepare_kitty_cleanup` emits one data delete per unique caller-owned image
+  id and is bounded by the prepared-byte budget.
+- The opt-in Unicode-placeholder path creates a virtual placement with `U=1`
+  and emits `U+10EEEE` cells whose foreground colour carries the image id and
+  whose combining diacritics carry row/column (and the high id byte). Cells
+  are limited to 255 rows and columns. This is not a tmux support claim.
+- `KittyImageSource::Rgba8` transmits checked `f=32,s=<width>,v=<height>` raw
+  RGBA8 within the existing source and decoded-byte limits.
+
+## Terminal-state oracle evidence
+
+`tools/host-portability-terminal-smoke` carries a deterministic reference VT
+interpreter (`rats-reference-vt-oracle-v1`). It reconstructs cells,
+scrollback, alternate-screen state, Kitty image records, placements, and
+terminal responses, and the same oracle is shared by the PTY integrity and
+Kitty conformance harnesses. The conformance corpus covers chunked transmit,
+`c`/`r` sizing, RGBA8, place/resize, delete/replace/cleanup, Unicode
+placeholders, malformed control data, and `q=2` reply suppression.
+
+The libghostty-vt backend is a fail-closed seam, not a passing receipt. The
+exact intended dependency is `libghostty-vt = "0.2.2"` (crates.io; MSRV 1.90;
+its default build vendors libghostty and requires Zig). Nothing is pinned or
+vendored in this workspace; the local Nix store only supplies the 0.1.0 C
+shared library. Until that dependency is provisioned, `ghostty_vt_oracle()`
+returns `GhosttyVtUnavailable` and the harness labels its evidence
+`rats-reference-vt-oracle-v1`. These tests do not claim Ghostty parity, other
+emulators, tmux support, or visual correctness.
+
 ## Downstream authority
 
 The library accepts bytes, protocol, limits, dimensions and a writer supplied by its caller. It does not:
