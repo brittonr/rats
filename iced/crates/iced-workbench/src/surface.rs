@@ -98,7 +98,9 @@ pub fn model_reference() -> rats_workbench::SurfaceReceipt {
 /// Returns the cross-surface trace through the Iced projection.
 #[must_use]
 pub fn surface_trace() -> (String, Vec<String>) {
-    run_trace(dispatch, |model| visible_row_labels(&model.view()).join(","))
+    run_trace(dispatch, |model| {
+        visible_row_labels(&model.view()).join(",")
+    })
 }
 
 /// Returns the semantic row labels painted by the Iced view.

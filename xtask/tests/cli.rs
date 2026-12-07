@@ -32,6 +32,15 @@ fn run_without_environment(args: &[&str]) -> Output {
         .expect("xtask runs")
 }
 
+fn run_in(root: &Path, args: &[&str]) -> Output {
+    Command::new(binary())
+        .args(args)
+        .env("RATS_ROOT", root)
+        .current_dir(root)
+        .output()
+        .expect("xtask runs")
+}
+
 fn combined(output: &Output) -> String {
     format!(
         "{}{}",
@@ -299,6 +308,47 @@ fn iced_in_rats_sim_fails_with_package_and_rule() {
 }
 
 #[test]
+fn renderer_in_the_workbench_model_fails_with_package_and_rule() {
+    for renderer in ["ratatui", "dioxus"] {
+        assert_hygiene_probe(
+            "rats-workbench",
+            renderer,
+            "application",
+            "workbench-model-dependency",
+        );
+    }
+}
+
+#[test]
+fn readme_quickstart_missing_package_fails_with_command_and_status() {
+    let root = std::env::temp_dir().join(format!(
+        "rats-readme-quickstart-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("temp root");
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = []\nresolver = \"2\"\n",
+    )
+    .expect("workspace manifest");
+    std::fs::write(
+        root.join("README.md"),
+        "## Quickstart\n\n```bash\ncargo test --offline -p rats-package-that-does-not-exist\ncargo run -p rat-starter\n```\n",
+    )
+    .expect("README");
+    let output = run_in(&root, &["check", "readme-quickstart"]);
+    let text = combined(&output);
+    assert_eq!(output.status.code(), Some(65), "{text}");
+    assert!(
+        text.contains("cargo test --offline -p rats-package-that-does-not-exist"),
+        "{text}"
+    );
+    assert!(text.contains("status 101"), "{text}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn list_marks_every_newly_ported_check() {
     let output = run(&["list"]);
     assert!(output.status.success(), "{}", combined(&output));
@@ -313,6 +363,8 @@ fn list_marks_every_newly_ported_check() {
         "host-portability-matrix-policy",
         "host-portability-matrix",
         "terminal-integrity",
+        "readme-quickstart",
+        "workbench",
     ] {
         let row = text
             .lines()

@@ -11,9 +11,7 @@ use dioxus::prelude::{Key, Modifiers};
 use rats_sim::harness::SubjectIdentity;
 use rats_sim::replay::ReplayFixture;
 use rats_workbench::history::{HistoryError, LogEntry, Session, SessionMode, SessionTransition};
-use rats_workbench::message::{
-    KeyModifier, SurfaceInput, SurfaceKey, SurfaceKeyCode,
-};
+use rats_workbench::message::{KeyModifier, SurfaceInput, SurfaceKey, SurfaceKeyCode};
 use rats_workbench::model::AppModel;
 use rats_workbench::projection::{WorkbenchView, project};
 use rats_workbench::receipt::SurfaceReceipt;
@@ -35,10 +33,7 @@ impl PortalHost {
     pub fn new() -> Self {
         let session = Session::new();
         let projection = Rc::new(RefCell::new(project(session.model())));
-        Self {
-            session,
-            projection,
-        }
+        Self { session, projection }
     }
 
     /// Returns the one session.
@@ -115,12 +110,7 @@ impl PortalHost {
     pub fn export(&self) -> Result<String, HistoryError> {
         let subject = fixture_subject()?;
         let (initial, steps) = replay_log(self.session.log())?;
-        let inputs = self
-            .session
-            .log()
-            .iter()
-            .map(|entry| entry.input.encode())
-            .collect::<Vec<_>>();
+        let inputs = self.session.log().iter().map(|entry| entry.input.encode()).collect::<Vec<_>>();
         ReplayFixture::from_observations(subject, inputs, &initial, &steps)
             .map(|fixture| fixture.render())
             .map_err(|error| HistoryError::from_detail(error.to_string()))
@@ -132,16 +122,14 @@ impl PortalHost {
     ///
     /// Returns the parser/replay error.
     pub fn import(&mut self, text: &str) -> Result<(), HistoryError> {
-        let fixture = ReplayFixture::parse(text)
-            .map_err(|error| HistoryError::from_detail(error.to_string()))?;
+        let fixture = ReplayFixture::parse(text).map_err(|error| HistoryError::from_detail(error.to_string()))?;
         let subject = fixture_subject()?;
         let mut session = Session::new();
         let initial = observation(session.model());
         let mut steps = Vec::with_capacity(fixture.inputs().len());
         for (index, encoded) in fixture.inputs().iter().enumerate() {
-            let input = SurfaceInput::decode(encoded).map_err(|error| {
-                HistoryError::from_detail(format!("step={}: {error}", index + 1))
-            })?;
+            let input = SurfaceInput::decode(encoded)
+                .map_err(|error| HistoryError::from_detail(format!("step={}: {error}", index + 1)))?;
             let transition = session.dispatch(input.clone());
             steps.push(rats_workbench::step_observation(
                 &input,
@@ -197,8 +185,7 @@ impl Default for PortalHost {
 }
 
 fn fixture_subject() -> Result<SubjectIdentity, HistoryError> {
-    SubjectIdentity::new(TRACE_SUBJECT, TRACE_VERSION)
-        .map_err(|error| HistoryError::from_detail(error.to_string()))
+    SubjectIdentity::new(TRACE_SUBJECT, TRACE_VERSION).map_err(|error| HistoryError::from_detail(error.to_string()))
 }
 
 fn observation(model: &AppModel) -> String {
@@ -219,17 +206,9 @@ fn replay_log(log: &[LogEntry]) -> Result<(String, Vec<String>), HistoryError> {
             || transition.effects != entry.effects
             || transition.diagnostics != entry.diagnostics
         {
-            return Err(HistoryError::from_detail(format!(
-                "step={} replay diverged from the recorded log",
-                index + 1
-            )));
+            return Err(HistoryError::from_detail(format!("step={} replay diverged from the recorded log", index + 1)));
         }
-        steps.push(rats_workbench::step_observation(
-            &entry.input,
-            &transition,
-            &model,
-            &painted_rows(&model),
-        ));
+        steps.push(rats_workbench::step_observation(&entry.input, &transition, &model, &painted_rows(&model)));
     }
     Ok((initial, steps))
 }
@@ -450,6 +429,39 @@ mod tests {
         assert!(transition.accepted);
         assert!(host.is_live());
         assert_eq!(host.position(), length);
+    }
+
+    #[test]
+    fn two_hundred_message_session_round_trips_through_a_rats_sim_fixture() {
+        let mut host = PortalHost::new();
+        for index in 0..200_u32 {
+            let input = match index % 5 {
+                0 => press(SurfaceKeyCode::Down),
+                1 => press(SurfaceKeyCode::PageDown),
+                2 => press(SurfaceKeyCode::Up),
+                3 => SurfaceInput::Key(SurfaceKey::new(
+                    SurfaceKeyCode::Character('t'),
+                    &[KeyModifier::Control],
+                )),
+                _ => SurfaceInput::Noop,
+            };
+            let transition = host.dispatch(input);
+            assert!(!transition.effects_run);
+        }
+        let live_view = host.view();
+        let live_receipt = host.surface_receipt().render();
+        let transition = host.scrub_to(120);
+        assert!(transition.accepted);
+        assert!(transition.effects.is_empty());
+        let transition = host.scrub_to(200);
+        assert!(transition.accepted);
+        assert_eq!(host.view(), live_view);
+
+        let exported = host.export().expect("export");
+        let mut restored = PortalHost::new();
+        restored.import(&exported).expect("import");
+        assert_eq!(restored.view(), live_view);
+        assert_eq!(restored.surface_receipt().render(), live_receipt);
     }
 
     #[test]

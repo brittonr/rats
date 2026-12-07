@@ -21,6 +21,15 @@ decision. The shared fixture in `rats_workbench::fixture` is dispatched through
 each shell's normalized adapter and compared byte for byte against
 `reference_receipt()`.
 
+The cross-surface proof is a checked `rats-sim` replay fixture at
+`docs/generated/workbench/cross-surface.rats-sim`. It records every encoded
+input plus the BLAKE3 initial and per-step observation hashes. The terminal,
+Iced, Meteorite DOM, and portal adapters each replay the same fixture through
+their own dispatch and painted-row projection; `rats-workbench-conformance`
+requires one identical trace and names the surface and first differing step.
+Regenerate the fixture only with the ignored
+`write_checked_fixture` test in that package.
+
 ## Committed channels
 
 The Workbench composes Core 10 families without moving them: command palette,
@@ -34,8 +43,9 @@ table in `rats_workbench::bindings`.
 ## Evidence
 
 `cargo xtask check workbench` runs the model package and each shell package,
-compiles `met-workbench` for `wasm32-unknown-unknown`, and reports the Android
-shell as blocked when no SDK/NDK is present. Every shell test compares its
+including `rats-workbench-conformance`, compiles `met-workbench` for
+`wasm32-unknown-unknown`, and reports the Android shell as blocked when no
+SDK/NDK is present. Every shell test compares its
 receipt through `rats_workbench::compare_receipts`, which names the surface,
 step, and field of the first difference instead of failing anonymously. The
 portal host also compares `Session::receipt()` with the model reference.
@@ -88,5 +98,7 @@ The portal host owns one `Session`: an append-only log of accepted and rejected
 inputs. Scrubbing replays `1..=N` from the initial model with pure `update` and
 executes no effect. Input while scrubbed is rejected with a typed `Scrubbed`
 diagnostic. Return-to-live replays the whole log; branch truncates the log at
-the cursor; export writes the log as a canonical versioned fixture and import
-replays it.
+the cursor. Export writes the log as a `rats-sim` replay fixture through
+`rats_sim::replay::ReplayFixture`; import parses that fixture, replays it, and
+rejects subject, initial, step, or trace-hash drift before adopting the new
+session.

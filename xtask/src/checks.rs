@@ -55,6 +55,12 @@ pub const CHECKS: &[CheckSpec] = &[
         true,
     ),
     spec(
+        "readme-quickstart",
+        "readme",
+        "execute every README quickstart command",
+        true,
+    ),
+    spec(
         "ratcore-format",
         "ratcore",
         "format-check only the shared pure-logic crate",
@@ -415,6 +421,7 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "ratcore-format" => run_ratcore_format(root),
         "ratcore" => run_ratcore(root),
         "workbench" => run_workbench(root),
+        "readme-quickstart" => crate::readme::run(root),
         "downstream-authority" => run_downstream_authority(root),
         "simulation-hooks" => run_simulation_hooks(root),
         "mobile-android" => run_mobile_android(root),
@@ -564,6 +571,7 @@ fn run_ratcore(root: &Path) -> u8 {
 fn run_workbench(root: &Path) -> u8 {
     const SURFACES: &[(&str, &str)] = &[
         ("model", "rats-workbench"),
+        ("conformance", "rats-workbench-conformance"),
         ("subwayrat", "rat-workbench"),
         ("iced", "iced-workbench"),
         ("meteorite", "met-workbench"),
@@ -633,7 +641,7 @@ fn run_workbench(root: &Path) -> u8 {
     emit_receipt(
         "workbench",
         "receipts",
-        "cargo test -p rats-workbench -p rat-workbench -p iced-workbench -p met-workbench; cargo check -p met-workbench --target wasm32-unknown-unknown",
+        "cargo test -p rats-workbench -p rats-workbench-conformance -p rat-workbench -p iced-workbench -p met-workbench; cargo check -p met-workbench --target wasm32-unknown-unknown",
         "pass",
         "-",
         "docs/workbench-demo.md",
