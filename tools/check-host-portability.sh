@@ -124,8 +124,8 @@ fi
 # The pure policy has only plain values and must not acquire host/renderer/runtime
 # APIs merely to evaluate classification.
 if rg -n -i 'ratatui::|ratzilla::|dioxus::|iced::|web_sys::|crossterm::|tile::|downstream::|std::(fs|env|process)::|(Instant|SystemTime)::now\(|tokio::|async[[:space:]]+fn|executor::|WindowHandle|GraphicsContext|NodeRef' \
-  ratcore/src/host_portability.rs ratcore/src/host_portability; then
-  echo "Ratcore host portability policy contains renderer, host I/O, clock, or executor coupling" >&2
+  crates/rats-verify/src/host_portability.rs crates/rats-verify/src/host_portability; then
+  echo "rats-verify host portability policy contains renderer, host I/O, clock, or executor coupling" >&2
   exit 1
 fi
 if ! jq -e '
@@ -142,7 +142,7 @@ check_generated() {
   local checked_file="$2"
   local generated
   generated="$(mktemp)"
-  cargo run --quiet -p ratcore --example host_portability_inventory -- "$mode" >"$generated"
+  cargo xtask matrix dump "$mode" >"$generated"
   if ! cmp -s "$checked_file" "$generated"; then
     echo "stale generated host portability inventory: $checked_file" >&2
     diff -u "$checked_file" "$generated" >&2 || true

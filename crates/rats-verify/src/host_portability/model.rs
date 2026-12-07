@@ -1,5 +1,7 @@
 //! Nominal identities and plain host-portability policy values.
 
+use ratcore::semantic_string_id;
+
 semantic_string_id!(
     /// Stable host-family identity.
     pub struct HostFamilyId;

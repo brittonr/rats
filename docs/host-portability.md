@@ -1,6 +1,6 @@
 # Rats host-portability boundary
 
-Ratcore exposes the pure policy as `ratcore::host_portability`. This document defines classification and evidence vocabulary. It does **not** claim whole-workspace, whole-OS, all-architecture, graphical-runtime, mobile, embedded, release, or downstream application support. Classification and exact evidence are separate; missing direct-host cells remain intentionally non-passing.
+The internal `rats-verify` crate exposes the pure policy as `rats_verify::host_portability`. This document defines classification and evidence vocabulary. It does **not** claim whole-workspace, whole-OS, all-architecture, graphical-runtime, mobile, embedded, release, or downstream application support. Classification and exact evidence are separate; missing direct-host cells remain intentionally non-passing.
 
 Accepted requirements are in `.cairn/specs/host-portability/spec.md`; completed proposal/design/tasks are archived at `.cairn/archive/1970-01-01-define-rats-host-portability-boundaries/`.
 
@@ -93,7 +93,7 @@ The policy is pure and tested in Ratcore; `rats-xtask` owns process execution, f
 
 | Command | Policy module | Effect the command adds |
 | --- | --- | --- |
-| `matrix check [--require-fresh <profile>]` | `ratcore::host_portability::check_portability_matrix`, `PortabilityCheckOutcome`, `built_in_matrix_policy_views` | read the checked table and views, print validity plus `freshness_counts()`, compare policy views, exit nonzero only on invalid policy or a failed `--require-fresh` |
+| `matrix check [--require-fresh <profile>]` | `rats_verify::host_portability::check_portability_matrix`, `PortabilityCheckOutcome`, `built_in_matrix_policy_views` | read the checked table and views, print validity plus `freshness_counts()`, compare policy views, exit nonzero only on invalid policy or a failed `--require-fresh` |
 | `matrix run --profile P --target T --grade G --output F` | `classify_portability_runner`, `blocked_runner_receipt` | resolve the exact requirement, write a blocked receipt on a runner mismatch, otherwise spawn the matching command and append its receipt to `F` |
 | `matrix ingest --input D [--dry-run] [--commit]` | `parse_portability_receipts_tsv`, `ingest_portability_receipts`, `built_in_matrix_receipt_views`, `MATRIX_VIEW_DIR` | read candidate and checked TSVs, print each dropped diagnostic, write only the matrix view directory, optionally `git commit --only` with the supplied bot identity |
 | `bless [--check] [snapshot\|replay\|visual\|all]` | `built_in_semantic_views`, `built_in_replay_views`, `plan_golden_bless`, `visual_bless_refusals` | compare or write target-independent views, parse the visual manifest, refuse any visual whose `binding.target_triple` differs from the runner, then run Iced regeneration/validation only for allowed visual artifacts |
@@ -182,7 +182,7 @@ r[host_portability.roles]
 
 A pure-core or reusable-library effect can be present in the inventory only as a non-passing `MigrationBlocker` with an owner and dependent Cairn. It cannot be labeled conforming. Backend adapters such as `rat-inline`, shells, and harnesses may own effects only with a declared scope, narrow capability, content-free diagnostic, and explicit unsupported/failure fallback. Runtime dependencies receive the same classification instead of being inferred from package names.
 
-`ratcore/src/host_portability` uses only plain in-memory values. The checker rejects renderer frameworks, filesystem/process/environment acquisition, ambient clock calls, browser globals, async runtimes, executors, and host handles from this policy source. Ratcore's checked dependency set remains only `blake3`.
+`crates/rats-verify/src/host_portability` uses only plain in-memory values. The checker rejects renderer frameworks, filesystem/process/environment acquisition, ambient clock calls, browser globals, async runtimes, executors, and host handles from this policy source. Ratcore's checked dependency set remains only `blake3`; `rats-verify` is not a dependency of any public library.
 
 r[host_portability.roles.scenario]
 

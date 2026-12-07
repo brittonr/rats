@@ -152,11 +152,11 @@ pub fn blocked_runner_receipt(parts: BlockedRunnerReceiptParts<'_>) -> super::Po
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoldenBlessPlan {
     /// Target-independent semantic and replay views with expected bytes.
-    pub views: Vec<crate::generated_views::GeneratedView>,
+    pub views: Vec<ratcore::generated_views::GeneratedView>,
     /// Visual artifacts whose exact-target binding matches this runner.
-    pub visual_allowed: Vec<crate::generated_views::VisualGoldenBinding>,
+    pub visual_allowed: Vec<ratcore::generated_views::VisualGoldenBinding>,
     /// Visual artifacts this runner must not overwrite.
-    pub visual_refusals: Vec<crate::generated_views::VisualGoldenRefusal>,
+    pub visual_refusals: Vec<ratcore::generated_views::VisualGoldenRefusal>,
 }
 
 impl GoldenBlessPlan {
@@ -171,16 +171,16 @@ impl GoldenBlessPlan {
 #[must_use]
 pub fn plan_golden_bless(
     host_target: &str,
-    mut views: Vec<crate::generated_views::GeneratedView>,
-    visual_bindings: &[crate::generated_views::VisualGoldenBinding],
+    mut views: Vec<ratcore::generated_views::GeneratedView>,
+    visual_bindings: &[ratcore::generated_views::VisualGoldenBinding],
 ) -> GoldenBlessPlan {
     views.sort_by(|left, right| left.path.cmp(&right.path));
     let visual_refusals =
-        crate::generated_views::visual_bless_refusals(host_target, visual_bindings);
+        ratcore::generated_views::visual_bless_refusals(host_target, visual_bindings);
     let visual_allowed = visual_bindings
         .iter()
         .filter(|binding| {
-            crate::generated_views::visual_golden_overwrite_allowed(
+            ratcore::generated_views::visual_golden_overwrite_allowed(
                 host_target,
                 &binding.target_triple,
             )
@@ -429,11 +429,11 @@ mod tests {
 
     #[test]
     fn golden_plan_refuses_a_linux_capture_on_apple_silicon() {
-        let bindings = vec![crate::generated_views::VisualGoldenBinding {
+        let bindings = vec![ratcore::generated_views::VisualGoldenBinding {
             path: "docs/generated/iced/visual/chrome-shell.iced-visual.png".to_string(),
             target_triple: "x86_64-unknown-linux-gnu".to_string(),
         }];
-        let views = vec![crate::generated_views::GeneratedView::new(
+        let views = vec![ratcore::generated_views::GeneratedView::new(
             "docs/generated/example.md",
             b"example".to_vec(),
         )];

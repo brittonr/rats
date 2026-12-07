@@ -16,6 +16,8 @@ on:
       - "xtask/**"
       - "dylint.toml"
       - "ratcore/**"
+      - "crates/rats-verify/**"
+      - "xtask/**"
       - "subwayrat/crates/**"
       - "subwayrat/Cargo.toml"
       - "meteorite/crates/**"

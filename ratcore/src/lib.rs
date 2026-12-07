@@ -140,8 +140,6 @@ pub mod terminal_ide_kit {
 }
 #[path = "renderer/capabilities.rs"]
 mod capability_core;
-#[path = "host_portability.rs"]
-mod host_portability_core;
 #[path = "renderer/parity.rs"]
 mod parity_core;
 #[path = "subwayrat_web/core.rs"]
@@ -160,10 +158,6 @@ pub mod renderer_parity {
 /// Typed renderer families, targets, evidence adapters, scopes, and lifecycle policy.
 pub mod renderer_target_policy {
     pub use crate::targeting_core::*;
-}
-/// Host-family, exact-target, capability, effect, ownership, and evidence policy.
-pub mod host_portability {
-    pub use crate::host_portability_core::*;
 }
 #[path = "chrome/meteorite.rs"]
 mod meteorite_chrome_core;

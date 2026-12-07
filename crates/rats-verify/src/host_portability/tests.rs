@@ -70,8 +70,8 @@ fn host_renderer_target_and_capability_domains_remain_nominal() {
     let host = super::HostFamilyId::new("same-label");
     let target = super::RustTargetId::new("same-label");
     let capability = super::HostCapabilityId::new("same-label");
-    let renderer_family = crate::renderer_target_policy::RendererFamilyId::new("same-label");
-    let renderer_target = crate::renderer_target_policy::RendererTargetId::new("same-label");
+    let renderer_family = ratcore::renderer_target_policy::RendererFamilyId::new("same-label");
+    let renderer_target = ratcore::renderer_target_policy::RendererTargetId::new("same-label");
     assert_eq!(host.as_str(), target.as_str());
     assert_eq!(target.as_str(), capability.as_str());
     assert_eq!(capability.as_str(), renderer_family.as_str());

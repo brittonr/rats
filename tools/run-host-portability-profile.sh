@@ -194,7 +194,7 @@ mkdir -p "$(dirname "$RECEIPTS")"
 if [[ ! -f "$RECEIPTS" ]]; then
   printf 'schema\tid\tprofile\ttarget\trunner_host\tgrade\tmethod\tstate\tsource_revision\tsource_hash\tpackage_set_hash\tcommand\tcommand_hash\ttoolchain\tfreshness\tdiagnostic\tnon_claims\tbinding_hash\treserved\n' >"$RECEIPTS"
 fi
-ROW="$(cargo run --quiet -p ratcore --example host_portability_matrix -- receipt-row \
+ROW="$(cargo xtask matrix dump receipt-row \
   "$PROFILE" "$TARGET" "$HOST_TARGET" "$GRADE" "$METHOD" "$STATE" \
   "$SOURCE_REVISION" "$SOURCE_HASH" "$TOOLCHAIN")" || exit 1
 if awk -F '\t' -v id="$(printf '%s' "$ROW" | cut -f2)" 'NR > 1 && $2 == id { found=1 } END { exit !found }' "$RECEIPTS"; then

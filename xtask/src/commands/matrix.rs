@@ -1,7 +1,7 @@
 //! `cargo xtask matrix`.
 //!
 //! Registration seam for host-portability view generation. Policy and render
-//! logic live in `ratcore::host_portability`; this command only parses
+//! logic live in `rats-verify`; this command only parses
 //! arguments, reads and writes files, spawns the matching direct-host runner,
 //! and emits receipts.
 
@@ -10,7 +10,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ratcore::host_portability::{
+use rats_verify::host_portability::{
     BlockedRunnerReceiptParts, HostEvidenceGrade, PortabilityMatrixCounts, PortabilityMatrixIssue,
     PortabilityPackageProfile, PortabilityReceipt, PortabilityReceiptContext,
     PortabilityRunnerDecision, blocked_runner_receipt, build_portability_matrix,
@@ -25,6 +25,8 @@ use crate::context::Context;
 use crate::output::{EX_DATAERR, EX_USAGE, emit_receipt};
 use crate::portability;
 
+mod dump;
+
 /// Command registration.
 pub const SPEC: RegisteredCommand = RegisteredCommand {
     name: "matrix",
@@ -34,6 +36,7 @@ pub const SPEC: RegisteredCommand = RegisteredCommand {
 
 fn run(context: &Context, args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
+        Some("dump") => dump::run(&args[1..]),
         Some("check") => check(context, &args[1..]),
         Some("run") => run_profile(context, &args[1..]),
         Some("ingest") => ingest(context, &args[1..]),
@@ -56,6 +59,9 @@ fn usage() {
     );
     eprintln!(
         "       cargo xtask matrix ingest --input <dir> [--dry-run | --commit --bot-name <n> --bot-email <e>]"
+    );
+    eprintln!(
+        "       cargo xtask matrix dump <packages-tsv|effects-tsv|packages-markdown|effects-markdown|profiles-tsv|profiles-markdown|requirements-tsv|policy|receipt-row|check|matrix-tsv|matrix-markdown|validate|gate> [args]"
     );
 }
 
@@ -303,7 +309,7 @@ fn run_profile(context: &Context, args: &[String]) -> u8 {
 fn run_external(
     root: &Path,
     profile: &PortabilityPackageProfile,
-    requirement: &ratcore::host_portability::PortabilityMatrixRequirement,
+    requirement: &rats_verify::host_portability::PortabilityMatrixRequirement,
     host: &str,
     output_arg: &str,
     grade_arg: &str,
@@ -355,7 +361,7 @@ fn run_external(
 fn publish_blocked(
     root: &Path,
     profile: &PortabilityPackageProfile,
-    requirement: &ratcore::host_portability::PortabilityMatrixRequirement,
+    requirement: &rats_verify::host_portability::PortabilityMatrixRequirement,
     host: &str,
     diagnostic: &str,
     output_arg: &str,
@@ -677,7 +683,7 @@ fn collect_tsv_files(directory: &Path, files: &mut Vec<PathBuf>) {
 }
 
 fn commit_views(root: &Path, bot_name: Option<&str>, bot_email: Option<&str>) -> Result<(), String> {
-    let relative = ratcore::host_portability::MATRIX_VIEW_DIR;
+    let relative = rats_verify::host_portability::MATRIX_VIEW_DIR;
     let changed = Command::new("git")
         .args(["diff", "--quiet", "HEAD", "--", relative])
         .current_dir(root)

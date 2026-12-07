@@ -24,7 +24,7 @@ done
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-cargo run --quiet -p ratcore --example host_portability_matrix -- profiles-tsv >"$scratch/all-profiles.tsv"
+cargo xtask matrix dump profiles-tsv >"$scratch/all-profiles.tsv"
 awk -F '\t' 'NR == 1 || $1 == "reusable-subwayrat" || $1 == "meteorite-components-wasm"' \
   "$scratch/all-profiles.tsv" >"$scratch/profiles.tsv"
 if ! cmp -s "$CHECKED" "$scratch/profiles.tsv"; then
@@ -88,7 +88,7 @@ done
 
 # The malformed policy and exact identity transitions are executable rather
 # than inferred from successful cross-target compilation.
-cargo test -p ratcore host_portability_core::matrix --lib
+cargo test -p rats-verify host_portability::matrix --lib
 cargo test -p rat-layers
 cargo test -p met-docking
 

@@ -1,5 +1,7 @@
 //! Plain nominal portability-matrix values.
 
+use ratcore::semantic_string_id;
+
 semantic_string_id!(
     /// Stable package-profile identity.
     pub struct PortabilityProfileId;

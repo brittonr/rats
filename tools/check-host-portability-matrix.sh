@@ -73,7 +73,7 @@ trap 'rm -rf "$scratch"' EXIT
 REVISION="$(git rev-parse HEAD)"
 SOURCE_HASH="$(bash tools/host-portability-source-hash.sh)"
 run_matrix() {
-  cargo run --quiet -p ratcore --example host_portability_matrix -- "$@"
+  cargo xtask matrix dump "$@"
 }
 run_matrix profiles-tsv >"$scratch/profiles.tsv"
 run_matrix profiles-markdown >"$scratch/profiles.md"
@@ -122,13 +122,13 @@ if cargo metadata --locked --format-version 1 | rg -q 'rats-host-portability-ter
   exit 1
 fi
 
-cargo test -p ratcore host_portability_core --lib
+cargo test -p rats-verify host_portability::matrix --lib
 cargo test --locked --manifest-path tools/host-portability-terminal-smoke/Cargo.toml
 rustfmt --edition 2024 --check \
-  ratcore/src/host_portability.rs ratcore/src/host_portability/matrix.rs \
-  ratcore/src/host_portability/matrix/*.rs \
-  ratcore/src/host_portability/ci.rs ratcore/src/generated_views.rs \
-  ratcore/examples/host_portability_matrix.rs \
+  crates/rats-verify/src/host_portability.rs crates/rats-verify/src/host_portability/matrix.rs \
+  crates/rats-verify/src/host_portability/matrix/*.rs \
+  crates/rats-verify/src/host_portability/ci.rs ratcore/src/generated_views.rs \
+  xtask/src/commands/matrix.rs xtask/src/commands/matrix/dump.rs \
   tools/host-portability-host-semantics.rs \
   tools/host-portability-terminal-smoke/src/main.rs
 bash tools/check-host-portability.sh

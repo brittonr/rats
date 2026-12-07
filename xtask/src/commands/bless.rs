@@ -10,7 +10,7 @@ use std::path::Path;
 use std::process::Command;
 
 use ratcore::generated_views::{GeneratedView, VISUAL_MANIFEST_PATH, VisualGoldenBinding};
-use ratcore::host_portability::plan_golden_bless;
+use rats_verify::host_portability::plan_golden_bless;
 
 use super::CommandSpec as RegisteredCommand;
 use crate::context::Context;
@@ -169,7 +169,7 @@ fn run(context: &Context, args: &[String]) -> u8 {
 
 fn check_views(
     root: &Path,
-    plan: &ratcore::host_portability::GoldenBlessPlan,
+    plan: &rats_verify::host_portability::GoldenBlessPlan,
     manifest: Option<&VisualManifest>,
     selection: Selection,
 ) -> u8 {

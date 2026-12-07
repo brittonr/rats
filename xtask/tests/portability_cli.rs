@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use ratcore::host_portability::{
+use rats_verify::host_portability::{
     EvidenceFreshness, HostEvidenceGrade, HostEvidenceMethod, HostEvidenceState,
     MATRIX_NON_CLAIMS, PortabilityReceipt, PortabilityReceiptParts, RunnerHostScopeId,
     RustTargetId, TARGET_WASM_BROWSER,
@@ -83,7 +83,9 @@ fn write_receipt_table(root: &Path, receipts: &[PortabilityReceipt]) {
     );
 }
 
-fn fresh_receipt(requirement: &ratcore::host_portability::PortabilityMatrixRequirement) -> PortabilityReceipt {
+fn fresh_receipt(
+    requirement: &rats_verify::host_portability::PortabilityMatrixRequirement,
+) -> PortabilityReceipt {
     let profiles = built_in_portability_profiles();
     let profile = profiles
         .iter()

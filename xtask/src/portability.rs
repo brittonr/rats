@@ -1,6 +1,6 @@
 //! Process and filesystem helpers shared by the host-portability commands.
 //!
-//! Policy decisions stay in `ratcore::host_portability`; this module only reads
+//! Policy decisions stay in `rats_verify::host_portability`; this module only reads
 //! the checkout's source identity, the runner's exact target, and the toolchain
 //! token bound into receipts.
 

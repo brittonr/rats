@@ -11,6 +11,9 @@ pub mod hygiene;
 /// Target-independent semantic and replay generated views.
 pub mod generated_views;
 
+/// Host-family, exact-target, capability, effect, ownership, and evidence policy.
+pub mod host_portability;
+
 pub(crate) use ratcore::action_registry;
 pub(crate) use ratcore::command_palette;
 pub(crate) use ratcore::headless_components as shared_behavior;
