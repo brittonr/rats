@@ -1,16 +1,11 @@
 //! Meteorite-owned catalog input for the maintained showcase actions.
 
-use dioxus::prelude::KeyboardEvent;
-use dioxus::prelude::ModifiersInteraction;
-use met_widgets::MeteoriteKeyFacts;
-use met_widgets::MeteoriteKeyPhase;
-use ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID;
-use ratcore::action_registry::ActionDescriptor;
-use ratcore::action_registry::ActionRendererAdapter;
-use ratcore::action_registry::ActionSource;
-use ratcore::action_registry::BindingCatalogBuilder;
-use ratcore::action_registry::CatalogInput;
-use ratcore::action_registry::CatalogInputOutcome;
+use dioxus::prelude::{KeyboardEvent, ModifiersInteraction};
+use met_widgets::{MeteoriteKeyCadence, MeteoriteKeyFacts, MeteoriteKeyPhase};
+use ratcore::action_registry::{
+    APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionRendererAdapter, ActionSource,
+    BindingCatalogBuilder, CatalogInput, CatalogInputOutcome,
+};
 
 pub(crate) const ACTION_WORKSPACE_SAVE: &str = "workspace.save";
 pub(crate) const ACTION_WORKSPACE_RUN_FIXTURE: &str = "workspace.run-fixture";
@@ -53,6 +48,11 @@ pub fn facts_from_key(event: &KeyboardEvent) -> MeteoriteKeyFacts {
         MeteoriteKeyPhase::Composing
     } else {
         MeteoriteKeyPhase::Committed
+    };
+    facts.cadence = if event.is_auto_repeating() {
+        MeteoriteKeyCadence::Repeat
+    } else {
+        MeteoriteKeyCadence::Initial
     };
     facts.location = Some(format!("{:?}", event.location()));
     facts
