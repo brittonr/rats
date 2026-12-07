@@ -74,6 +74,29 @@ mod target_size_tests {
         (".met-datepicker-nav", "date picker navigation button"),
         (".met-datepicker-day", "date picker day"),
         (".met-time-input-field", "time input field"),
+        (".met-tree-toggle", "tree expand/collapse toggle"),
+        (".met-table-th-sortable", "sortable table header"),
+        (".met-context-menu [data-component=\"context-menu-item\"]", "context menu item"),
+        (".met-command-palette-item", "command palette row"),
+        (".met-knowledge-graph-node", "knowledge graph node"),
+    ];
+
+    /// Pointer selectors whose 24px floor belongs to a child or to the row
+    /// content the selector wraps. Every other `cursor: pointer` selector must
+    /// appear in [`TARGET_SIZE_CONTROLS`] and carry the floor itself.
+    const POINTER_SELECTOR_EXCEPTIONS: &[(&str, &str)] = &[
+        (
+            ".met-tree-row",
+            "row container; the toggle child carries the floor and sets the row's minimum height",
+        ),
+        (
+            ".met-card-hoverable",
+            "whole-card surface; card content is larger than the floor by construction",
+        ),
+        (
+            ".met-code-line-number",
+            "gutter button inside an editor row; the row owns the line height",
+        ),
     ];
 
     fn rule_body(css: &str, selector: &str) -> String {
@@ -90,6 +113,26 @@ mod target_size_tests {
             }
         }
         panic!("missing rule for selector {selector}");
+    }
+
+    fn cursor_pointer_selectors(css: &str) -> Vec<String> {
+        let mut selectors = Vec::new();
+        for block in css.split('}') {
+            let Some((head, body)) = block.split_once('{') else {
+                continue;
+            };
+            if !body.contains("cursor: pointer") {
+                continue;
+            }
+            let selector_line = head.lines().last().unwrap_or(head);
+            for candidate in selector_line.split(',') {
+                let candidate = candidate.trim();
+                if !candidate.is_empty() {
+                    selectors.push(candidate.to_string());
+                }
+            }
+        }
+        selectors
     }
 
     #[test]
@@ -127,6 +170,34 @@ mod target_size_tests {
             assert!(
                 TARGET_SIZE_CONTROLS.iter().any(|(_, role)| *role == required),
                 "target-size registry lost {required}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_cursor_pointer_selector_is_registered() {
+        for selector in cursor_pointer_selectors(METEORITE_CSS) {
+            let has_floor = TARGET_SIZE_CONTROLS
+                .iter()
+                .any(|(control, _)| *control == selector.as_str());
+            let is_named_exception = POINTER_SELECTOR_EXCEPTIONS
+                .iter()
+                .any(|(exception, _)| *exception == selector.as_str());
+            assert!(
+                has_floor || is_named_exception,
+                "cursor: pointer selector {selector} has no target-size registry entry"
+            );
+        }
+    }
+
+    #[test]
+    fn pointer_selector_exceptions_stay_live_and_reasoned() {
+        let selectors = cursor_pointer_selectors(METEORITE_CSS);
+        for (selector, reason) in POINTER_SELECTOR_EXCEPTIONS {
+            assert!(!reason.is_empty(), "pointer exception {selector} has no reason");
+            assert!(
+                selectors.iter().any(|candidate| candidate == selector),
+                "pointer exception {selector} no longer uses cursor: pointer"
             );
         }
     }

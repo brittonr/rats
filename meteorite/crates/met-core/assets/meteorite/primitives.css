@@ -206,6 +206,8 @@
 }
 .met-context-menu [data-component="context-menu-item"] {
     padding: var(--met-space-xs) var(--met-space-md);
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
     font-size: var(--met-font-md);
     color: var(--met-fg);
     cursor: pointer;
