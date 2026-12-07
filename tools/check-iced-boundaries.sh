@@ -3,7 +3,8 @@
 #
 # Enforces r[iced_native_renderer.boundary] and r[iced_native_renderer.support_window]:
 #   * the audited exact Iced release and feature set (docs/iced-native-renderer.md);
-#   * Iced, Winit, Softbuffer, and the Wayland client reachable only from the two Iced packages;
+#   * Iced, Winit, Softbuffer, and the Wayland client reachable only from the Iced renderer
+#     packages and the cross-surface Workbench conformance harness;
 #   * no Iced manifest entry or framework type in Ratcore, Subwayrat, or Meteorite.
 #   * every fork commit classified in docs/iced-fork-delta.md.
 #
@@ -35,7 +36,7 @@ FORK_HEAD_REV="12964902550c35bd984d7628d646cd8190a92af6"
 FORK_COMMITS="$FORK_HEAD_REV"
 FORK_DELTA_DOC="docs/iced-fork-delta.md"
 # cargo tree marks an already-printed node with a trailing " (*)".
-ICED_MEMBER_PATTERN='\(.*/iced/crates/(iced-widgets|iced-showcase)\)( \(\*\))?$'
+ICED_MEMBER_PATTERN='\(.*/(iced/crates/[^/]+|crates/rats-workbench-conformance)\)( \(\*\))?$'
 
 # validate_iced_requirement LINE: succeeds only for the exact audited requirement.
 validate_iced_requirement() {
