@@ -35,7 +35,7 @@ Status vocabulary:
 
 ## Embedded Ratzilla surface matrix
 
-Embedded Ratzilla rows use separate renderer columns so a mounted terminal surface cannot accidentally satisfy native Meteorite DOM parity. Rows are validated by `ratcore::renderer_parity::validate_embedded_ratzilla_surface_rows`.
+Embedded Ratzilla rows use separate renderer columns so a mounted terminal surface cannot accidentally satisfy native Meteorite DOM parity. Rows are validated by `rats_verify::renderer_parity::validate_embedded_ratzilla_surface_rows`.
 
 | Feature ID | Family | Shared core owner | Subwayrat terminal | Subwayrat Ratzilla | Meteorite embedded Ratzilla | Meteorite native DOM | Evidence links | Divergence reason | Diagnostics coverage | Next action |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -43,7 +43,7 @@ Embedded Ratzilla rows use separate renderer columns so a mounted terminal surfa
 
 ## Full mouse support matrix
 
-Status vocabulary for this matrix is `complete`, `partial`, `unsupported`, `blocked`, and `divergent`. Complete and partial statuses must cite evidence; unsupported, blocked, and divergent statuses must cite a reason and next action. Rows are validated by `ratcore::renderer_parity::validate_full_mouse_support_matrix`.
+Status vocabulary for this matrix is `complete`, `partial`, `unsupported`, `blocked`, and `divergent`. Complete and partial statuses must cite evidence; unsupported, blocked, and divergent statuses must cite a reason and next action. Rows are validated by `rats_verify::renderer_parity::validate_full_mouse_support_matrix`.
 
 | Capability ID | Event class | Surface family | Shared core owner | Subwayrat terminal | Subwayrat Ratzilla | Meteorite DOM | Evidence links | Unsupported/divergent reason | Diagnostics coverage | Next action |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ Shared-core candidates use the same evidence discipline as renderer parity rows,
 
 | Feature ID | Family | Subwayrat owner/status | Meteorite owner/status | Proposed Ratcore owner | Extraction status | Evidence links | Renderer-owned / divergent reason | Next action |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `renderer.parity.shared-core-inventory` | Parity evidence | `docs/renderer-parity-matrix.md` inventory | `docs/renderer-parity-matrix.md` inventory | `ratcore::renderer_parity::ContractCandidate` | extracted | `validate_contract_candidates`; positive and negative `ratcore::renderer_parity` tests |  | Keep inventory rows fresh when shared-core decisions change. |
+| `renderer.parity.shared-core-inventory` | Parity evidence | `docs/renderer-parity-matrix.md` inventory | `docs/renderer-parity-matrix.md` inventory | `rats_verify::renderer_parity::ContractCandidate` | extracted | `validate_contract_candidates`; positive and negative `rats_verify::renderer_parity` tests |  | Keep inventory rows fresh when shared-core decisions change. |
 | `accessibility.semantic-tree.core` | Accessibility semantics | `rat-widgets` consumes structured terminal summaries | `met-widgets` consumes DOM semantic records | `ratcore::focus` semantic tree | extracted | `docs/accessibility-semantics.md`; Ratcore positive/negative tree, update, routing, support, and evidence tests; focused renderer adapter tests | Platform geometry, native nodes/actions, DOM mounting, and terminal rendering stay renderer-owned. | Grow the bounded vocabulary only from accepted fixtures and add platform runtime evidence separately. |
 | `workspace.shell.core` | Terminal IDE kit | `rat-showcase` Terminal IDE tab consumes `ratcore::terminal_ide_kit` | `met-showcase` Workspace Shell consumes workspace shell projections | `ratcore::terminal_ide_kit` | extracted | `docs/terminal-ide-kit-showcase.md`; `docs/contextual-action-routing.md`; workspace shell reducer/contextual-routing tests; replay snapshots | Renderer event/callback/effect ownership remains outside Ratcore. | Keep workspace responsibilities in focused pure modules and require generation-bound routes before extending contextual parity. |
 | `chrome.menu.navigation-layout` | Chrome primitives | `rat-chrome` owns menu bar navigation/layout/rendering | Meteorite has semantic desktop chrome but not ratatui menu rendering | `renderer-owned: rat-chrome` | renderer-owned | `rat-chrome` menu bar tests; `rat-showcase` Chrome tab | Menu/dropdown rendering depends on ratatui buffers and terminal chrome style, while only the pure navigation/layout seam is shareable by pattern. | Keep model/nav/layout renderer-free inside `rat-chrome`; do not move ratatui rendering into `ratcore`. |
@@ -75,7 +75,7 @@ Prompt/completion semantic parity is recorded separately in `docs/generated/prom
 
 ## Validation
 
-The pure validator lives in `ratcore::renderer_parity` and enforces the row contract:
+The pure validator lives in `rats_verify::renderer_parity` and enforces the row contract:
 
 - registry and ordered scope declarations are validated first;
 - duplicate feature IDs and duplicate, unknown, missing, out-of-scope, or out-of-order family cells are rejected;
@@ -87,9 +87,9 @@ The pure validator lives in `ratcore::renderer_parity` and enforces the row cont
 
 Typed `FamilySupport` cells are the generic source of truth; legacy string support cells remain a default-scope compatibility view. The full mouse validator separately resolves `full-mouse.targets` and enforces stable capability IDs, required `subwayrat-terminal`, `subwayrat-ratzilla`, and `meteorite-dom` target cells, diagnostic coverage, complete/partial evidence, unsupported/blocked/divergent reasons, and next actions for gaps. Adding a registry target does not expand this scope.
 
-The shared-core candidate validator is exposed as `ratcore::renderer_parity::validate_contract_candidates`; it enforces duplicate feature IDs, required family/renderer-status/proposed-owner/status fields, known extraction status vocabulary, extracted rows with evidence and tests, renderer-owned/divergent reasons, and next actions for incomplete extraction decisions.
+The shared-core candidate validator is exposed as `rats_verify::renderer_parity::validate_contract_candidates`; it enforces duplicate feature IDs, required family/renderer-status/proposed-owner/status fields, known extraction status vocabulary, extracted rows with evidence and tests, renderer-owned/divergent reasons, and next actions for incomplete extraction decisions.
 
-The embedded Ratzilla validator is exposed as `ratcore::renderer_parity::validate_embedded_ratzilla_surface_rows`; it resolves the fixed `embedded-ratzilla.targets` scope, enforces separate Subwayrat terminal, Subwayrat Ratzilla, Meteorite embedded-Ratzilla, and Meteorite native-DOM columns, diagnostics coverage, and gap next actions, and rejects native DOM completion based only on embedded evidence. Browser showcase and snapshot evidence use their own target/adapter scopes rather than inheriting general parity members.
+The embedded Ratzilla validator is exposed as `rats_verify::renderer_parity::validate_embedded_ratzilla_surface_rows`; it resolves the fixed `embedded-ratzilla.targets` scope, enforces separate Subwayrat terminal, Subwayrat Ratzilla, Meteorite embedded-Ratzilla, and Meteorite native-DOM columns, diagnostics coverage, and gap next actions, and rejects native DOM completion based only on embedded evidence. Browser showcase and snapshot evidence use their own target/adapter scopes rather than inheriting general parity members.
 
 Positive coverage validates a complete shared row with evidence, animation parity rows, a valid full-mouse matrix, valid embedded Ratzilla rows, and valid shared-core candidate rows for extracted and renderer-owned decisions. Negative coverage validates duplicate feature IDs, missing evidence, missing tests, unknown statuses, missing unsupported/divergent reasons, missing renderer labels, missing diagnostics coverage, invalid embedded/native DOM status relationships, missing proposed owners, and missing next actions.
 
@@ -146,4 +146,4 @@ nix develop ./ratcore -c cargo test -p rat-showcase
 ./tools/check-workspace.sh quality
 ```
 
-Both checks passed after adding the pure `ratcore::renderer_parity` validator and matrix rows.
+Both checks passed after adding the pure `rats_verify::renderer_parity` validator and matrix rows.

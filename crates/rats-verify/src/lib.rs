@@ -18,8 +18,8 @@ pub(crate) use ratcore::action_registry;
 pub(crate) use ratcore::command_palette;
 pub(crate) use ratcore::headless_components as shared_behavior;
 pub(crate) use ratcore::leaderkey;
-pub(crate) use ratcore::terminal_ide_kit;
 pub(crate) use ratcore::showcase_renderers as targeting_core;
+pub(crate) use ratcore::terminal_ide_kit;
 
 #[path = "renderer/capabilities.rs"]
 mod capability_core;

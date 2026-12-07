@@ -4,6 +4,8 @@ Ratcore is the renderer-neutral functional core for Subwayrat and Meteorite. The
 
 `rc-inv-014` moved to `rats_sim::deterministic_simulation` by `build-rats-sim-deterministic-harness`; Ratcore retains only `hash::blake3_hex` as a kernel hashing contract.
 
+`rc-inv-005` and `rc-inv-008` now live in the internal `rats-verify` crate as `rats_verify::renderer_parity` and `rats_verify::renderer_target_policy`. Ratcore keeps only the shared renderer identity, registry, scope, and validation vocabulary under `showcase_renderers` because `showcase_fixtures` exposes those values to public-library consumers.
+
 ## Invariants
 
 | ID | Shared model / operation | Preconditions | Postconditions | Deterministic diagnostics | Renderer consumers |
