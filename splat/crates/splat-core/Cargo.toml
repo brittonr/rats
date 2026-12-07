@@ -3,7 +3,7 @@ name = "splat-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Renderer-neutral Gaussian and triangle splat primitives, loaders, sorting and CPU rasterizers"
+description = "Renderer-neutral Gaussian and triangle splat primitives, loaders, spherical harmonics, LOD and CPU rasterizers"
 repository.workspace = true
 homepage.workspace = true
 
