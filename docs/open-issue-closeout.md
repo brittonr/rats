@@ -14,9 +14,9 @@ checked rails that exist at `aba5212`.
 At the original audit (`aba5212`), GitHub reported **43 open issues**: #5, #6,
 #7, #10 through #49. Issues #8 and #9 were already closed.
 
-**Current snapshot (Wave 6, main `a2fa254`).** GitHub reports **34 open
-issues**: #5, #7, #10, #12–#14, #16–#37, #40, #41, #43, #45, #47, #48. Status:
-**4 close-ready**, **14 keep-open**, **16 blocked**. The tables below record the
+**Current snapshot (Wave 6 closeout, main `6106705`).** GitHub reports **27
+open issues**: #5, #13, #14, #16–#26, #28, #30–#37, #40, #41, #47, #48. Status:
+**0 close-ready**, **11 keep-open**, **16 blocked**. The tables below record the
 original `aba5212` audit and the `f485d85` addendum; the Wave 6 addendum at the
 end supersedes their status counts and gap statements.
 
@@ -174,7 +174,22 @@ suite was run and no GitHub issue was closed, commented on, labelled, or edited.
 This section supersedes the counts and gap statements in the `f485d85`
 addendum.
 
-Counts: **4 close-ready**, **14 keep-open**, **16 blocked**.
+Counts at `a2fa254`: **4 close-ready**, **14 keep-open**, **16 blocked**.
+
+### Closed at the Wave 6 closeout
+
+The four close-ready issues above were closed, then three more code-side gaps
+were closed after `6106705`:
+
+| Issue | Closing evidence |
+| --- | --- |
+| #7 target size | `216bb40`: five remaining pointer-target floors and `every_cursor_pointer_selector_is_registered`, which rejects any new unregistered `cursor: pointer` selector; stale exceptions are rejected. |
+| #10 controlled-widget default | `ee799ff`, `6eba99b`, `c4032b2`, `b934b54`, `6106705`: date/time/table state is derived from props; log-view follow suppression is derived from the snapshot generation. `tools/check-elm-widget-default.sh` reports 4 named external side effects and zero state-reconciliation effects. |
+| #12 per-component gallery | Closed from the table above; 66-entry inventory, full anchors, 16 story presets, README route docs and `showcase-coverage`. |
+| #27 PTY output integrity | Closed from the table above; four-checkpoint real-PTY retention receipt, negative window test, `terminal-integrity` profile. |
+| #29 splat-core M1 | `c8ee5ca`: checked CPU benchmark receipts for 100k/1M Gaussians and the ~2M-triangle mesh; `tools/check-splat-bench.sh policy`; GPU/WebP/SOG explicitly blocked. |
+| #43 typst preview through rat-image | Closed from the table above; default-off panel, protocol tests, last-good page and purity. |
+| #45 typst multi-page/cache/timing | Closed from the table above; checked 80x24 timing receipt, cache/navigation tests and Kitty replacement seam. |
 
 ### Newly close-ready
 
@@ -185,7 +200,15 @@ Counts: **4 close-ready**, **14 keep-open**, **16 blocked**.
 | #43 typst preview through rat-image | `984e630` (with `b82d96c`, `a0b595b`). `rat-showcase` gains a default-off `typst` feature (`typst = ["rat-typst/compiler"]`) and `typst_panel.rs`; the tab compiles only on the update path, paints prepared status/diagnostics without work, keeps the last good page on failure, and writes prepared bytes after the draw. Tests `panel_compiles_the_two_page_fixture_and_paints_without_work`, `every_supplied_protocol_prepares_admitted_bytes` (Kitty/iTerm2/Sixel/None), `compile_failure_keeps_the_last_good_page` and `resize_updates_the_bounds_without_changing_the_raster`; earlier rat-typst tests cover protocol bytes, the placeholder, raster limits and replacement cleanup. `rat-typst/README.md` documents the panel and explicitly withholds the #36/#48 live-terminal claims. | The default-off showcase panel was the only Wave 5 gap; compile/raster are off the draw path, all four protocol facts and the text placeholder are exercised, and the documentation does not overclaim. |
 | #45 typst multi-page/cache/timing | `95cdd59`, `984e630`. `docs/generated/typst/timing-receipt.txt` records small (1 page) and large (3 pages) fixtures at `viewport=80x24` with compile microseconds, raster microseconds, raster dimensions and content hashes; `tests/timing_receipt.rs` checks both rows, positive times, bounds and hashes, and `tools/check-typst-timing-receipt.sh` regenerates/compares the deterministic fields. `tests/compiler.rs` keeps `multi_page_navigation_preserves_index_and_caches_rasters`, `unchanged_source_recompile_reuses_the_raster_cache`, `included_file_change_invalidates_the_cached_page`, and the last-good-page/failure tests; page replacement uses `write_kitty_replacement`. | The only Wave 5 gap was the timing receipt; it now exists at the required viewport with a checked rail, and the earlier navigation/cache/last-good/lifecycle evidence still holds. |
 
-### Keep-open (14)
+### Keep-open (11; #7, #10 and #29 closed)
+
+The #7, #10 and #29 rows below are retained from the `a2fa254` audit for
+history; they were closed at `6106705` with the evidence in the closed table
+above. #13 and #35 also closed their code-side gaps at `6106705`; only mounted
+browser evidence remains for them. #30 now has a checked 1M half-block frame
+receipt at 80x24 and 200x60 (`c8ee5ca`); its remaining gap is the rat-image
+limits/preparation path. #43 and #45 are closed, so #41's only remaining
+dependencies are #47 and #48.
 
 | Issue | Evidence at `a2fa254` | Exact remaining gap |
 | --- | --- | --- |
