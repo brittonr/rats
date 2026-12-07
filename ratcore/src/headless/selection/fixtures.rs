@@ -38,7 +38,7 @@ impl TabsAdapterReceipt {
     }
 }
 
-/// Returns the canonical three-tab pilot state.
+/// Returns the canonical three-tab reference state.
 ///
 /// # Errors
 ///

@@ -39,7 +39,9 @@ pub enum HeadlessContractFacet {
 }
 
 impl HeadlessContractFacet {
-    fn all() -> [Self; 10] {
+    /// Returns every required checklist facet.
+    #[must_use]
+    pub fn all() -> [Self; 10] {
         [
             Self::AcceptedModel,
             Self::Configuration,
@@ -119,7 +121,7 @@ pub fn validate_headless_contract(
     if declaration.ownership.is_none() {
         issues.push(contract_issue(
             HeadlessContractIssueCode::MissingOwnership,
-            &declaration.component_id,
+            &format!("{}:ownership", declaration.component_id),
         ));
     }
     for facet in HeadlessContractFacet::all() {
@@ -153,19 +155,19 @@ pub fn validate_headless_contract(
     if declaration.adapter_recomputes_semantics {
         issues.push(contract_issue(
             HeadlessContractIssueCode::AdapterRecomputesSemantics,
-            &declaration.component_id,
+            &format!("{}:adapter-recomputation", declaration.component_id),
         ));
     }
     if !declaration.diagnostics_exposed {
         issues.push(contract_issue(
             HeadlessContractIssueCode::DiagnosticsHidden,
-            &declaration.component_id,
+            &format!("{}:diagnostics", declaration.component_id),
         ));
     }
     if declaration.evidence.is_empty() {
         issues.push(contract_issue(
             HeadlessContractIssueCode::MissingEvidence,
-            &declaration.component_id,
+            &format!("{}:evidence", declaration.component_id),
         ));
     }
     issues.sort();
@@ -179,26 +181,10 @@ pub fn validate_headless_contract(
     issues
 }
 
-/// Returns the complete declaration used by the tabs pilot.
+/// Returns the complete declaration for the tabs reference family.
 #[must_use]
 pub fn tabs_contract_declaration() -> HeadlessContractDeclaration {
-    HeadlessContractDeclaration {
-        component_id: "headless.tabs.v1".to_string(),
-        ownership: Some(HeadlessStateOwnership::Split),
-        facets: HeadlessContractFacet::all().into_iter().collect(),
-        shared_type_paths: vec![
-            "TabsState".to_string(),
-            "TabsMessage".to_string(),
-            "TabsTransition".to_string(),
-            "TabsProjection".to_string(),
-        ],
-        adapter_recomputes_semantics: false,
-        diagnostics_exposed: true,
-        evidence: vec![
-            "headless-tabs.normal-v1".to_string(),
-            "headless-tabs.invalid-v1".to_string(),
-        ],
-    }
+    super::families::core_ten_family_declaration(super::families::CoreTenFamily::Tabs).contract
 }
 
 fn valid_contract_text(value: &str) -> bool {

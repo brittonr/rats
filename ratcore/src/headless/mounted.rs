@@ -1,4 +1,4 @@
-//! Closed mounted-runtime evidence contract for the existing tabs pilot.
+//! Closed mounted-runtime evidence contract for the tabs reference family.
 //!
 //! This module describes finite tabs objectives and normalized outcomes. It is
 //! not a renderer driver, component inspector, query language, or process
