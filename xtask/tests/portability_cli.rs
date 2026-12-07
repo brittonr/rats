@@ -442,7 +442,7 @@ fn git(root: &Path, args: &[&str]) -> String {
 fn bless_checks_and_restores_semantic_and_replay_views() {
     let root = fixture("bless");
     let semantic = rats_verify::generated_views::built_in_semantic_views();
-    let replay = rats_sim::generated_views::built_in_replay_views();
+    let replay = rats_verify::generated_views::built_in_replay_views();
     for view in &semantic {
         write(&root, &view.path, "placeholder\n");
     }

@@ -96,7 +96,7 @@ fn run(context: &Context, args: &[String]) -> u8 {
         views.extend(rats_verify::generated_views::built_in_semantic_views());
     }
     if selection.includes_replay() {
-        views.extend(rats_sim::generated_views::built_in_replay_views());
+        views.extend(rats_verify::generated_views::built_in_replay_views());
     }
 
     let manifest = if selection.includes_visual() {
