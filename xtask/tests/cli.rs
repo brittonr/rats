@@ -1,0 +1,172 @@
+//! CLI contract tests for the xtask scaffold and hygiene rails.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn binary() -> &'static str {
+    env!("CARGO_BIN_EXE_rats-xtask")
+}
+
+fn workspace_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("xtask lives under the workspace root")
+}
+
+fn run(args: &[&str]) -> Output {
+    Command::new(binary())
+        .args(args)
+        .env("RATS_ROOT", workspace_root())
+        .current_dir(workspace_root())
+        .output()
+        .expect("xtask runs")
+}
+
+fn combined(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+#[test]
+fn list_names_every_supported_check_and_command() {
+    let output = run(&["list"]);
+    assert!(output.status.success(), "{}", combined(&output));
+    let text = String::from_utf8_lossy(&output.stdout);
+    for expected in [
+        "commands:",
+        "checks:",
+        "check",
+        "hygiene",
+        "matrix",
+        "bless",
+        "metadata",
+        "ratcore",
+        "host-portability-matrix-policy",
+        "downstream-authority",
+        "hygiene",
+        "all",
+    ] {
+        assert!(text.contains(expected), "missing {expected} in {text}");
+    }
+}
+
+#[test]
+fn unknown_check_exits_nonzero_lists_names_and_emits_no_receipt() {
+    let output = run(&["check", "not-a-real-check"]);
+    assert!(!output.status.success());
+    assert_eq!(output.status.code(), Some(64));
+    let text = combined(&output);
+    assert!(text.contains("unsupported workspace check"), "{text}");
+    assert!(text.contains("requested profile=not-a-real-check"), "{text}");
+    assert!(text.contains("supported checks:"), "{text}");
+    assert!(text.contains("host-portability-matrix-policy"), "{text}");
+    assert!(
+        !String::from_utf8_lossy(&output.stdout).contains("validation receipt:"),
+        "unknown checks must not emit a receipt"
+    );
+}
+
+#[test]
+fn mixed_known_and_unknown_check_runs_nothing() {
+    let output = run(&["check", "metadata", "not-a-real-check"]);
+    assert!(!output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !stdout.contains("== metadata:") && !stdout.contains("validation receipt:"),
+        "pre-validation must reject the batch before running anything: {stdout}"
+    );
+}
+
+fn write_file(directory: &Path, name: &str, contents: &str) -> PathBuf {
+    let path = directory.join(name);
+    std::fs::write(&path, contents).expect("fixture writes");
+    path
+}
+
+fn hygiene_fixture(
+    directory: &Path,
+    package: &str,
+    dependency: &str,
+    role: &str,
+) -> (PathBuf, PathBuf) {
+    let metadata = format!(
+        r#"{{
+  "packages": [
+    {{"id": "pkg:{package}", "name": "{package}", "dependencies": [{{"name": "{dependency}"}}]}},
+    {{"id": "pkg:{dependency}", "name": "{dependency}", "dependencies": []}}
+  ],
+  "workspace_members": ["pkg:{package}", "pkg:{dependency}"],
+  "resolve": {{"nodes": [
+    {{"id": "pkg:{package}", "deps": [{{"pkg": "pkg:{dependency}"}}]}},
+    {{"id": "pkg:{dependency}", "deps": []}}
+  ]}}
+}}"#
+    );
+    let inventory = format!("package\trole\n{package}\t{role}\n");
+    (
+        write_file(directory, "metadata.json", &metadata),
+        write_file(directory, "inventory.tsv", &inventory),
+    )
+}
+
+fn assert_hygiene_probe(
+    package: &str,
+    dependency: &str,
+    role: &str,
+    expected_rule: &str,
+) {
+    let directory = std::env::temp_dir().join(format!(
+        "rats-xtask-hygiene-{package}-{dependency}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).expect("fixture directory");
+    let (metadata, inventory) = hygiene_fixture(&directory, package, dependency, role);
+    let output = run(&[
+        "hygiene",
+        "--metadata-file",
+        metadata.to_str().expect("utf-8 path"),
+        "--inventory-file",
+        inventory.to_str().expect("utf-8 path"),
+    ]);
+    let text = combined(&output);
+    assert!(!output.status.success(), "{text}");
+    assert!(text.contains(&format!("package '{package}'")), "{text}");
+    assert!(text.contains(dependency), "{text}");
+    assert!(text.contains(expected_rule), "{text}");
+    assert!(text.contains("validation receipt:"), "{text}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn rats_verify_in_a_public_library_fails_with_package_and_rule() {
+    assert_hygiene_probe(
+        "rat-widgets",
+        "rats-verify",
+        "public-library",
+        "public-library-tool-dependency",
+    );
+}
+
+#[test]
+fn ratatui_in_ratcore_fails_with_package_and_rule() {
+    assert_hygiene_probe(
+        "ratcore",
+        "ratatui",
+        "public-library",
+        "ratcore-pure-dependencies",
+    );
+}
+
+#[test]
+fn iced_in_rats_verify_fails_with_package_and_rule() {
+    assert_hygiene_probe(
+        "rats-verify",
+        "iced",
+        "evidence-fixture",
+        "rats-verify-renderer-dependency",
+    );
+}

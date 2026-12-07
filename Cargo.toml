@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "ratcore",
+    "crates/rats-verify",
+    "xtask",
     "subwayrat/crates/rat-*",
     "meteorite/crates/met-*",
     "iced/crates/iced-*",
@@ -48,6 +50,9 @@ web-time = "1.1"
 
 # shared pure logic
 ratcore = { path = "ratcore" }
+
+# internal workspace validation
+rats-verify = { path = "crates/rats-verify" }
 
 # iced crates
 iced-widgets = { path = "iced/crates/iced-widgets" }

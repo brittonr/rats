@@ -1,0 +1,13 @@
+[package]
+name = "rats-verify"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Internal workspace-governance policy for the Rats repository"
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+blake3 = { workspace = true }
+ratcore = { workspace = true }

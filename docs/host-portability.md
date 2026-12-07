@@ -77,7 +77,7 @@ The evidence policy is accepted in `.cairn/specs/host-portability-evidence/spec.
 
 r[host_portability.inventory]
 
-Every one of the 54 Cargo workspace packages has exactly one `package.*.production` row with current manifest path, owner, role, target scope, sorted default features, and disposition. Finer rows are required when a package's role, target, defaults, or evidence status changes. Relevant optional features, examples, tests, build scripts, and evidence tools are also represented by source-slice or effect rows.
+Every one of the 56 Cargo workspace packages has exactly one `package.*.production` row with current manifest path, owner, role, target scope, sorted default features, and disposition. Finer rows are required when a package's role, target, defaults, or evidence status changes. Relevant optional features, examples, tests, build scripts, and evidence tools are also represented by source-slice or effect rows.
 
 The five roles are:
 

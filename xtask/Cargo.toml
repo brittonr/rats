@@ -1,0 +1,17 @@
+[package]
+name = "rats-xtask"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Repository automation and validation entry point for Rats"
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[[bin]]
+name = "rats-xtask"
+path = "src/main.rs"
+
+[dependencies]
+rats-verify = { path = "../crates/rats-verify" }
+serde_json = { workspace = true }

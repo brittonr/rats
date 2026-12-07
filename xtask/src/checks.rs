@@ -1,0 +1,221 @@
+//! Check registry and package-scoped check execution.
+
+use crate::hygiene;
+use crate::output::{EX_DATAERR, EX_USAGE, emit_receipt, report, run_process, run_process_captured};
+use std::path::Path;
+
+/// One named validation check.
+#[derive(Debug, Clone, Copy)]
+pub struct CheckSpec {
+    /// Stable check name accepted by `cargo xtask check`.
+    pub name: &'static str,
+    /// Receipt scope used for the primary phase.
+    pub scope: &'static str,
+    /// One-line description for `cargo xtask list`.
+    pub description: &'static str,
+    /// Whether this check is implemented natively by xtask.
+    pub ported: bool,
+}
+
+const fn spec(name: &'static str, scope: &'static str, description: &'static str, ported: bool) -> CheckSpec {
+    CheckSpec {
+        name,
+        scope,
+        description,
+        ported,
+    }
+}
+
+/// Every check name supported by the workspace, including `all`.
+pub const CHECKS: &[CheckSpec] = &[
+    spec("metadata", "workspace", "resolve root workspace metadata", true),
+    spec("ratcore", "ratcore", "format and test the shared pure-logic crate", true),
+    spec("ratcore-format", "ratcore", "format-check only the shared pure-logic crate", true),
+    spec("met-showcase", "met-showcase", "test the Meteorite showcase", false),
+    spec("mobile-android", "build", "build the Meteorite Android APK", false),
+    spec("mobile-iced-android", "build", "build the Iced Android APK", false),
+    spec("mobile-folio", "build", "build the Folio-identity Iced shell APK", false),
+    spec("rat-showcase", "rat-showcase", "check the Subwayrat showcase", false),
+    spec("starter", "starter", "test the Linux starter and PTY lifecycle", false),
+    spec("consumer-test-kit", "consumer-test-kit", "test the consumer test kit", false),
+    spec("performance-short", "evidence", "run release Linux performance samples", false),
+    spec("performance-extended", "evidence", "run exact-Chromium release samples", false),
+    spec("subwayrat-web", "subwayrat-web", "run wasm checks and browser smoke", false),
+    spec("meteorite-showcase-web", "runtime", "run production Meteorite browser interactions", false),
+    spec("meteorite-ratzilla-embedding", "runtime", "run the embedded Ratzilla host scenarios", false),
+    spec("browser-delivery", "browser-delivery", "verify release bundles and engine receipts", false),
+    spec("iced-showcase", "iced-showcase", "test Iced packages and run the native smoke", false),
+    spec("headless-components", "headless-components", "test shared components and adapters", false),
+    spec("date-picker-model", "date-picker-model", "test shared date-picker behavior", false),
+    spec("mounted-tabs-policy", "mounted-tabs-policy", "validate mounted-tabs policy and receipts", false),
+    spec("mounted-tabs-runtime", "mounted-tabs-runtime", "rebuild mounted tabs runtime receipts", false),
+    spec("docking-identities", "docking-identities", "test docking identities and persistence", false),
+    spec("spreadsheet-addresses", "spreadsheet-addresses", "test typed spreadsheet coordinates", false),
+    spec("text-selection", "text-selection", "test text selection and adapters", false),
+    spec("prompt-completion", "prompt-completion", "test prompt sessions and adapters", false),
+    spec("host-portability", "host-portability", "validate host-portability policy and inventories", false),
+    spec("reusable-host-effects", "reusable-host-effects", "test reusable host-effect boundaries", false),
+    spec("backend-neutral-input", "backend-neutral-input", "test logical input and adapters", false),
+    spec("wasm-library-coverage", "wasm-library-coverage", "compile reusable component libraries for WASM", false),
+    spec("host-portability-matrix-policy", "host-portability-matrix-policy", "validate exact matrix policy and freshness", false),
+    spec("host-portability-matrix", "host-portability-matrix", "require every maintained cell to pass", false),
+    spec("browser-accessibility-runtime", "browser-accessibility-runtime", "capture mounted accessibility evidence", false),
+    spec("downstream-authority", "downstream-authority", "validate owner and authority boundaries", false),
+    spec("downstream-authority-compat", "downstream-authority-compat", "compile pinned Tile source evidence", false),
+    spec("terminal-image-boundary", "terminal-image-boundary", "validate terminal image admission and writers", false),
+    spec("terminal-glyph-boundary", "terminal-glyph-boundary", "validate Glyph Protocol frames and writers", false),
+    spec("arlan-vault-port-catalog", "arlan-vault-port-catalog", "validate the immutable Vault catalog", false),
+    spec("arlan-vault-batches", "arlan-vault-batches", "validate Vault semantic batches", false),
+    spec("arlan-vault-showcase", "arlan-vault-showcase", "validate all Vault fixtures and receipts", false),
+    spec("arlan-vault-runtime", "arlan-vault-runtime", "rebuild Vault runtime receipts", false),
+    spec("component-ir-pilot", "component-ir-pilot", "validate the component IR defer decision", false),
+    spec("application-persistence", "application-persistence", "validate native and browser storage boundaries", false),
+    spec("browser-persistence-runtime", "browser-persistence-runtime", "run browser persistence scenarios", false),
+    spec("browser-application-effects", "browser-application-effects", "run clipboard and file import/export scenarios", false),
+    spec("editor-document-view-evaluation", "editor-document-view-evaluation", "validate the editor/view defer decision", false),
+    spec("component-inspection-evaluation", "component-inspection-evaluation", "validate the inspector defer decision", false),
+    spec("simulation-hooks", "simulation-hooks", "test deterministic hooks and compatibility", false),
+    spec("showcase-coverage", "showcase-coverage", "require component showcase coverage", false),
+    spec("hygiene", "workspace", "validate dependency direction and ambient effects", true),
+    spec("quality", "workspace", "run the Octet pre-commit quality gate", false),
+    spec("all", "workspace", "run every included check", true),
+];
+
+/// Returns every supported check name.
+#[must_use]
+pub fn supported_names() -> Vec<&'static str> {
+    CHECKS.iter().map(|check| check.name).collect()
+}
+
+/// Returns the supported checks as a comma-separated string.
+#[must_use]
+pub fn supported_names_csv() -> String {
+    supported_names().join(", ")
+}
+
+/// Looks up a check by exact name.
+#[must_use]
+pub fn find(name: &str) -> Option<&'static CheckSpec> {
+    CHECKS.iter().find(|check| check.name == name)
+}
+
+/// Runs one named check and returns its process exit code.
+#[must_use]
+pub fn run(root: &Path, name: &str) -> u8 {
+    let Some(check) = find(name) else {
+        eprintln!(
+            "unsupported workspace check: requested profile={name}; supported checks: {}",
+            supported_names_csv()
+        );
+        return EX_USAGE;
+    };
+    if name == "all" {
+        return run_all(root);
+    }
+    if !check.ported {
+        emit_receipt(
+            check.name,
+            check.scope,
+            "cargo xtask check",
+            "blocked",
+            "check-not-ported-to-xtask",
+            "docs/workspace-validation.md",
+        );
+        eprintln!(
+            "check is not yet ported to xtask: profile={}; the original script remains authoritative",
+            check.name
+        );
+        return EX_DATAERR;
+    }
+    match name {
+        "metadata" => run_metadata(root),
+        "ratcore-format" => run_ratcore_format(root),
+        "ratcore" => run_ratcore(root),
+        "hygiene" => hygiene::run(root, None, None),
+        _ => unreachable!("ported check without a handler: {name}"),
+    }
+}
+
+fn run_all(root: &Path) -> u8 {
+    let mut failed = false;
+    for check in CHECKS {
+        if check.name == "all" {
+            continue;
+        }
+        if !check.ported {
+            emit_receipt(
+                check.name,
+                check.scope,
+                "cargo xtask check all",
+                "blocked",
+                "check-not-ported-to-xtask",
+                "docs/workspace-validation.md",
+            );
+            failed = true;
+            continue;
+        }
+        let code = run(root, check.name);
+        if code != 0 {
+            failed = true;
+        }
+    }
+    if failed {
+        1
+    } else {
+        0
+    }
+}
+
+fn run_metadata(root: &Path) -> u8 {
+    let command = "cargo metadata --locked --no-deps --format-version 1";
+    let result = run_process_captured(
+        "metadata",
+        "workspace",
+        root,
+        "cargo",
+        &["metadata", "--locked", "--no-deps", "--format-version", "1"],
+    );
+    report("metadata", "workspace", command, result)
+}
+
+fn run_ratcore_format(root: &Path) -> u8 {
+    let command = "cargo fmt --check -p ratcore";
+    let result = run_process(
+        "ratcore-format",
+        "ratcore",
+        root,
+        "cargo",
+        &["fmt", "--check", "-p", "ratcore"],
+    );
+    report("ratcore-format", "ratcore", command, result)
+}
+
+fn run_ratcore(root: &Path) -> u8 {
+    let format = run_process(
+        "ratcore",
+        "format",
+        root,
+        "cargo",
+        &["fmt", "--check", "-p", "ratcore"],
+    );
+    let format_code = report("ratcore", "format", "cargo fmt --check -p ratcore", format);
+    if format_code != 0 {
+        return format_code;
+    }
+    let test = run_process("ratcore", "tests", root, "cargo", &["test", "-p", "ratcore"]);
+    report("ratcore", "tests", "cargo test -p ratcore", test)
+}
+
+/// Emits a blocked receipt without running anything.
+pub fn blocked(profile: &str, scope: &str, command: &str, reason: &str) -> u8 {
+    emit_receipt(
+        profile,
+        scope,
+        command,
+        "blocked",
+        reason,
+        "docs/workspace-validation.md",
+    );
+    EX_DATAERR
+}
+
