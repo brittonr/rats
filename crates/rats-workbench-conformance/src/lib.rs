@@ -13,7 +13,8 @@ use rats_workbench::model::AppModel;
 use rats_workbench::{TRACE_SUBJECT, TRACE_VERSION};
 
 /// Checked cross-surface replay fixture.
-pub const FIXTURE_TEXT: &str = include_str!("../../../docs/generated/workbench/cross-surface.rats-sim");
+pub const FIXTURE_TEXT: &str =
+    include_str!("../../../docs/generated/workbench/cross-surface.rats-sim");
 
 /// One surface trace: initial observation plus one observation per step.
 pub type SurfaceTrace = (String, Vec<String>);
@@ -117,27 +118,35 @@ mod tests {
                 first.trace_hash(),
                 "surface={surface} differs from surface={first_surface}"
             );
-            assert_eq!(report.step_hashes(), first.step_hashes(), "surface={surface}");
+            assert_eq!(
+                report.step_hashes(),
+                first.step_hashes(),
+                "surface={surface}"
+            );
         }
     }
 
     #[test]
     fn shell_local_row_filter_is_named_with_its_first_step() {
         let fixture = ReplayFixture::parse(FIXTURE_TEXT).expect("checked fixture parses");
-        let (initial, steps) = rats_workbench::run_trace(
-            iced_workbench::surface::dispatch,
-            filtered_iced_rows,
-        );
+        let (initial, steps) =
+            rats_workbench::run_trace(iced_workbench::surface::dispatch, filtered_iced_rows);
         assert_ne!(steps, rats_workbench::reference_trace().1);
         let error = fixture
             .verify(&subject(), &initial, &steps)
             .expect_err("a local row filter must fail the cross-surface fixture");
-        assert!(matches!(
-            error,
-            rats_sim::replay::ReplayFixtureError::StepMismatch { .. }
-        ), "{error:?}");
+        assert!(
+            matches!(
+                error,
+                rats_sim::replay::ReplayFixtureError::StepMismatch { .. }
+            ),
+            "{error:?}"
+        );
         let diagnostic = format!("surface=iced-workbench {error}");
-        assert!(diagnostic.contains("surface=iced-workbench"), "{diagnostic}");
+        assert!(
+            diagnostic.contains("surface=iced-workbench"),
+            "{diagnostic}"
+        );
         assert!(diagnostic.contains("step="), "{diagnostic}");
     }
 }
