@@ -22,6 +22,11 @@ impl members, non-identity macro expansions, or documentation text. Those
 changes are reviewed in the changelog and by the API reviewer; they are not
 claimed as machine-checked by this baseline.
 
+The inventory is conservative: it records public declarations in module files
+that back exported facades, including members of private helper types. A
+removal of any recorded name still requires a changelog entry and a blessed
+baseline, so this over-approximation fails closed rather than hiding a removal.
+
 ## Change rules
 
 1. Any public addition, removal, rename, or kind change requires an entry in

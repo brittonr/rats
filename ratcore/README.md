@@ -7,14 +7,17 @@ It does not own terminals, browsers, clocks, files, processes, executors, or dow
 ## Publication status
 
 Ratcore is `approved` for publication preparation and is **not published**.
-The checked dossier is [`../docs/ratcore-publication.md`](../docs/ratcore-publication.md);
-the written semver policy is [`SEMVER.md`](SEMVER.md); the changelog is
-[`CHANGELOG.md`](CHANGELOG.md).
+The checked dossier is
+[docs/ratcore-publication.md](https://github.com/brittonr/rats/blob/main/docs/ratcore-publication.md);
+the written semver policy is
+[SEMVER.md](https://github.com/brittonr/rats/blob/main/ratcore/SEMVER.md); the
+changelog is [`CHANGELOG.md`](CHANGELOG.md).
 
 `cargo xtask check ratcore-publication` verifies the package contents, the
 checked public-API baseline, the declared release targets, and the owner
 decision. Readiness is not publication: a `publish` decision at this version
-must be recorded in [`../docs/publication-decisions.tsv`](../docs/publication-decisions.tsv)
+must be recorded in
+[docs/publication-decisions.tsv](https://github.com/brittonr/rats/blob/main/docs/publication-decisions.tsv)
 before the inventory row may move to `published`, and no automated job runs
 `cargo publish`.
 
