@@ -52,7 +52,7 @@ pub(super) fn projection() -> Projection {
     let plan = plan_for_fixture(fixture_id);
 
     let valid_row = valid_parity_row();
-    let parity = ratcore::renderer_parity::validate_embedded_ratzilla_surface_rows(&[valid_row]);
+    let parity = rats_verify::renderer_parity::validate_embedded_ratzilla_surface_rows(&[valid_row]);
     Projection {
         plan,
         rows: fixture_rows.into_iter().map(row_from_fixture).collect(),
@@ -79,44 +79,44 @@ pub(super) fn plan_for_fixture(fixture_id: &str) -> ratcore::subwayrat_web_rende
 }
 
 pub(super) fn invalid_native_dom_claim_diagnostics() -> Vec<String> {
-    let invalid = ratcore::renderer_parity::EmbeddedRatzillaSurfaceRow::new(FEATURE_ID, FAMILY, OWNER, NEXT_NATIVE_DOM)
+    let invalid = rats_verify::renderer_parity::EmbeddedRatzillaSurfaceRow::new(FEATURE_ID, FAMILY, OWNER, NEXT_NATIVE_DOM)
         .with_renderer(
-            ratcore::renderer_parity::Support::new(COLUMN_SUBWAYRAT_TERMINAL, STATUS_COMPLETE)
+            rats_verify::renderer_parity::Support::new(COLUMN_SUBWAYRAT_TERMINAL, STATUS_COMPLETE)
                 .with_evidence(EVIDENCE_TERMINAL),
         )
         .with_renderer(
-            ratcore::renderer_parity::Support::new(COLUMN_SUBWAYRAT_RATZILLA, STATUS_COMPLETE)
+            rats_verify::renderer_parity::Support::new(COLUMN_SUBWAYRAT_RATZILLA, STATUS_COMPLETE)
                 .with_evidence(EVIDENCE_EMBEDDED),
         )
         .with_renderer(
-            ratcore::renderer_parity::Support::new(COLUMN_METEORITE_RATZILLA, STATUS_COMPLETE)
+            rats_verify::renderer_parity::Support::new(COLUMN_METEORITE_RATZILLA, STATUS_COMPLETE)
                 .with_evidence(EVIDENCE_EMBEDDED),
         )
         .with_renderer(
-            ratcore::renderer_parity::Support::new(COLUMN_METEORITE_NATIVE_DOM, STATUS_COMPLETE)
+            rats_verify::renderer_parity::Support::new(COLUMN_METEORITE_NATIVE_DOM, STATUS_COMPLETE)
                 .with_evidence(EVIDENCE_INVALID_NATIVE),
         )
         .with_diagnostics_coverage(DIAGNOSTICS_COVERAGE);
-    let report = ratcore::renderer_parity::validate_embedded_ratzilla_surface_rows(&[invalid]);
+    let report = rats_verify::renderer_parity::validate_embedded_ratzilla_surface_rows(&[invalid]);
     report.issues.iter().map(|issue| format!("{:?}:{}", issue.code, issue.subject)).collect()
 }
 
-fn valid_parity_row() -> ratcore::renderer_parity::EmbeddedRatzillaSurfaceRow {
-    ratcore::renderer_parity::EmbeddedRatzillaSurfaceRow::new(FEATURE_ID, FAMILY, OWNER, NEXT_NATIVE_DOM)
+fn valid_parity_row() -> rats_verify::renderer_parity::EmbeddedRatzillaSurfaceRow {
+    rats_verify::renderer_parity::EmbeddedRatzillaSurfaceRow::new(FEATURE_ID, FAMILY, OWNER, NEXT_NATIVE_DOM)
         .with_renderer(
-            ratcore::renderer_parity::Support::new(COLUMN_SUBWAYRAT_TERMINAL, STATUS_COMPLETE)
+            rats_verify::renderer_parity::Support::new(COLUMN_SUBWAYRAT_TERMINAL, STATUS_COMPLETE)
                 .with_evidence(EVIDENCE_TERMINAL),
         )
         .with_renderer(
-            ratcore::renderer_parity::Support::new(COLUMN_SUBWAYRAT_RATZILLA, STATUS_COMPLETE)
+            rats_verify::renderer_parity::Support::new(COLUMN_SUBWAYRAT_RATZILLA, STATUS_COMPLETE)
                 .with_evidence(EVIDENCE_EMBEDDED),
         )
         .with_renderer(
-            ratcore::renderer_parity::Support::new(COLUMN_METEORITE_RATZILLA, STATUS_COMPLETE)
+            rats_verify::renderer_parity::Support::new(COLUMN_METEORITE_RATZILLA, STATUS_COMPLETE)
                 .with_evidence(EVIDENCE_EMBEDDED),
         )
         .with_renderer(
-            ratcore::renderer_parity::Support::new(COLUMN_METEORITE_NATIVE_DOM, STATUS_PARTIAL)
+            rats_verify::renderer_parity::Support::new(COLUMN_METEORITE_NATIVE_DOM, STATUS_PARTIAL)
                 .with_evidence(EVIDENCE_NATIVE_DOM)
                 .with_reason(NATIVE_PENDING_REASON),
         )

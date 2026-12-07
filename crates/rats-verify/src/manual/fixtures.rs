@@ -1,8 +1,8 @@
 use super::*;
 
-pub(super) const RENDERER_SUBWAYRAT_TYPST: &str = ratcore::renderer_target_policy::ADAPTER_SUBWAYRAT_TYPST;
-pub(super) const RENDERER_METEORITE_DOM: &str = ratcore::renderer_target_policy::ADAPTER_METEORITE_DOM;
-pub(super) const RENDERER_ICED_VISUAL: &str = ratcore::renderer_target_policy::ADAPTER_ICED_VISUAL;
+pub(super) const RENDERER_SUBWAYRAT_TYPST: &str = crate::renderer_target_policy::ADAPTER_SUBWAYRAT_TYPST;
+pub(super) const RENDERER_METEORITE_DOM: &str = crate::renderer_target_policy::ADAPTER_METEORITE_DOM;
+pub(super) const RENDERER_ICED_VISUAL: &str = crate::renderer_target_policy::ADAPTER_ICED_VISUAL;
 pub(super) const GENERATOR_VERSION: &str = "snapshot-docs-v1";
 /// Generator label for Iced captures, which `iced-showcase --generate-evidence` writes.
 const ICED_GENERATOR_VERSION: &str = "iced-visual-v1";

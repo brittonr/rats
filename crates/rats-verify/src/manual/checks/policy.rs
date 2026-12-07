@@ -1,8 +1,8 @@
 pub(super) fn registry_scope_issues(
-    registry: &ratcore::renderer_target_policy::RendererRegistry,
-    scope: &ratcore::renderer_target_policy::RendererRequirementScope,
+    registry: &crate::renderer_target_policy::RendererRegistry,
+    scope: &crate::renderer_target_policy::RendererRequirementScope,
 ) -> Vec<super::SnapshotIssue> {
-    ratcore::renderer_target_policy::validate_renderer_scope(registry, scope)
+    crate::renderer_target_policy::validate_renderer_scope(registry, scope)
         .issues
         .into_iter()
         .map(|issue| {
@@ -17,8 +17,8 @@ pub(super) fn registry_scope_issues(
 
 pub(super) fn manifest_adapter_issues(
     entry: &super::super::SnapshotManifestEntry,
-    registry: &ratcore::renderer_target_policy::RendererRegistry,
-    scope: &ratcore::renderer_target_policy::RendererRequirementScope,
+    registry: &crate::renderer_target_policy::RendererRegistry,
+    scope: &crate::renderer_target_policy::RendererRequirementScope,
 ) -> Vec<super::SnapshotIssue> {
     let descriptor = registry.evidence_adapter(&entry.evidence_adapter);
     let mut issues = label_issues(entry);
@@ -54,7 +54,7 @@ fn label_issues(entry: &super::super::SnapshotManifestEntry) -> Vec<super::Snaps
 
 fn unknown_adapter_issue(
     entry: &super::super::SnapshotManifestEntry,
-    descriptor: Option<&ratcore::renderer_target_policy::EvidenceAdapterDescriptor>,
+    descriptor: Option<&crate::renderer_target_policy::EvidenceAdapterDescriptor>,
 ) -> Option<super::SnapshotIssue> {
     descriptor.is_none().then(|| {
         super::SnapshotIssue::new(
@@ -67,10 +67,10 @@ fn unknown_adapter_issue(
 
 fn wrong_role_issue(
     entry: &super::super::SnapshotManifestEntry,
-    descriptor: Option<&ratcore::renderer_target_policy::EvidenceAdapterDescriptor>,
+    descriptor: Option<&crate::renderer_target_policy::EvidenceAdapterDescriptor>,
 ) -> Option<super::SnapshotIssue> {
     descriptor
-        .is_some_and(|adapter| adapter.role != ratcore::renderer_target_policy::EvidenceRole::VisualSnapshot)
+        .is_some_and(|adapter| adapter.role != crate::renderer_target_policy::EvidenceRole::VisualSnapshot)
         .then(|| {
             super::SnapshotIssue::new(
                 super::SnapshotIssueCode::WrongEvidenceRole,
@@ -82,12 +82,12 @@ fn wrong_role_issue(
 
 fn out_of_scope_issue(
     entry: &super::super::SnapshotManifestEntry,
-    scope: &ratcore::renderer_target_policy::RendererRequirementScope,
+    scope: &crate::renderer_target_policy::RendererRequirementScope,
 ) -> Option<super::SnapshotIssue> {
     let is_in_scope = scope.members.iter().any(|member| {
         matches!(
             member,
-            ratcore::renderer_target_policy::RendererSubject::EvidenceAdapter(id)
+            crate::renderer_target_policy::RendererSubject::EvidenceAdapter(id)
                 if id == &entry.evidence_adapter
         )
     });
@@ -101,11 +101,11 @@ fn out_of_scope_issue(
 }
 
 pub(super) fn visual_adapter_for_family<'a>(
-    registry: &'a ratcore::renderer_target_policy::RendererRegistry,
-    family: &ratcore::renderer_target_policy::RendererFamilyId,
-) -> Option<&'a ratcore::renderer_target_policy::EvidenceAdapterDescriptor> {
+    registry: &'a crate::renderer_target_policy::RendererRegistry,
+    family: &crate::renderer_target_policy::RendererFamilyId,
+) -> Option<&'a crate::renderer_target_policy::EvidenceAdapterDescriptor> {
     registry
-        .evidence_adapter_for_family(family, ratcore::renderer_target_policy::EvidenceRole::VisualSnapshot)
+        .evidence_adapter_for_family(family, crate::renderer_target_policy::EvidenceRole::VisualSnapshot)
 }
 
 #[cfg(test)]

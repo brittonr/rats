@@ -510,7 +510,7 @@ mod tests {
 
     #[test]
     fn the_shared_catalog_and_the_iced_coverage_agree_on_what_iced_supports() {
-        let iced = ratcore::renderer_target_policy::FAMILY_ICED;
+        let iced = rats_verify::renderer_target_policy::FAMILY_ICED;
         let coverage = iced_fixture_coverage();
         let parity_rows = ratcore::showcase_fixtures::built_in_fixture_parity_rows();
         let fixtures = built_in_fixtures();

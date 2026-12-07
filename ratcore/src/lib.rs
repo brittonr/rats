@@ -138,26 +138,15 @@ pub mod terminal_ide_kit {
     pub use crate::surface_core::*;
     pub use crate::terminalkit::*;
 }
-#[path = "renderer/capabilities.rs"]
-mod capability_core;
-#[path = "renderer/parity.rs"]
-mod parity_core;
+#[path = "showcase_renderers/taxonomy.rs"]
+/// Renderer family, target, evidence-adapter, scope, and lifecycle vocabulary.
+pub mod showcase_renderers;
+use crate::showcase_renderers as targeting_core;
 #[path = "subwayrat_web/core.rs"]
 mod sr_core;
-#[path = "renderer/taxonomy.rs"]
-mod targeting_core;
 /// Subwayrat Ratzilla web-renderer evidence and input adapter contracts.
 pub mod subwayrat_web_renderer {
     pub use crate::sr_core::*;
-}
-/// Cross-renderer feature parity matrix validation.
-pub mod renderer_parity {
-    pub use crate::capability_core::*;
-    pub use crate::parity_core::*;
-}
-/// Typed renderer families, targets, evidence adapters, scopes, and lifecycle policy.
-pub mod renderer_target_policy {
-    pub use crate::targeting_core::*;
 }
 #[path = "chrome/meteorite.rs"]
 mod meteorite_chrome_core;

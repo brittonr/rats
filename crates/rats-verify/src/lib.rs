@@ -19,6 +19,23 @@ pub(crate) use ratcore::command_palette;
 pub(crate) use ratcore::headless_components as shared_behavior;
 pub(crate) use ratcore::leaderkey;
 pub(crate) use ratcore::terminal_ide_kit;
+pub(crate) use ratcore::showcase_renderers as targeting_core;
+
+#[path = "renderer/capabilities.rs"]
+mod capability_core;
+#[path = "renderer/parity.rs"]
+mod parity_core;
+
+/// Cross-renderer feature parity matrix validation.
+pub mod renderer_parity {
+    pub use crate::capability_core::*;
+    pub use crate::parity_core::*;
+}
+
+/// Typed renderer families, targets, evidence adapters, scopes, and lifecycle policy.
+pub mod renderer_target_policy {
+    pub use ratcore::showcase_renderers::*;
+}
 
 /// Renderer-neutral interaction replay scripts, targets, and evidence bundles.
 pub mod interaction_replay;

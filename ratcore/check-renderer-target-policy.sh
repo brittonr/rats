@@ -25,7 +25,7 @@ if ! jq -e '
   exit 1
 fi
 
-policy_sources="ratcore/src/renderer/taxonomy"
+policy_sources="ratcore/src/showcase_renderers/taxonomy"
 if rg -n -i 'ratatui::|ratzilla::|dioxus::|iced::|web_sys|crossterm::|std::(fs|env|process|time)|tokio::|async[[:space:]]+fn|executor::|WindowHandle|GraphicsContext|NodeRef|(^|[^A-Za-z])Document([^A-Za-z]|$)|terminal::' \
   "$policy_sources"; then
   echo "Ratcore renderer target policy contains renderer, runtime, I/O, clock, environment, or executor coupling" >&2
