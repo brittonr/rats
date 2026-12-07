@@ -165,11 +165,8 @@ fn check(context: &Context, args: &[String]) -> u8 {
         requirements: &requirements,
         targets: &targets,
     };
-    let outcome = check_portability_matrix(
-        &parsed.receipts,
-        receipt_context,
-        require_fresh.as_deref(),
-    );
+    let outcome =
+        check_portability_matrix(&parsed.receipts, receipt_context, require_fresh.as_deref());
 
     for issue in outcome.build.validity_issues() {
         print_issue("matrix check: policy error", issue);
@@ -187,7 +184,10 @@ fn check(context: &Context, args: &[String]) -> u8 {
                 view_drift = true;
             }
             Err(error) => {
-                eprintln!("matrix check: policy view unreadable: {}: {error}", view.path);
+                eprintln!(
+                    "matrix check: policy view unreadable: {}: {error}",
+                    view.path
+                );
                 view_drift = true;
             }
         }
@@ -245,9 +245,7 @@ fn run_profile(context: &Context, args: &[String]) -> u8 {
     let (Some(profile_arg), Some(target_arg), Some(grade_arg), Some(output_arg)) =
         (profile_arg, target_arg, grade_arg, output_arg)
     else {
-        eprintln!(
-            "matrix run: --profile, --target, --grade, and --output are all required"
-        );
+        eprintln!("matrix run: --profile, --target, --grade, and --output are all required");
         usage();
         return EX_USAGE;
     };
@@ -290,9 +288,7 @@ fn run_profile(context: &Context, args: &[String]) -> u8 {
             run_external(root, profile, requirement, &host, &output_arg, &grade_arg)
         }
         decision => {
-            let diagnostic = decision
-                .blocked_diagnostic()
-                .unwrap_or("runner-blocked");
+            let diagnostic = decision.blocked_diagnostic().unwrap_or("runner-blocked");
             publish_blocked(
                 root,
                 profile,
@@ -424,11 +420,7 @@ fn append_receipt(path: &Path, receipt: PortabilityReceipt) -> Result<(), String
         if !parsed.issues.is_empty() {
             return Err(format!("receipt table {} is malformed", path.display()));
         }
-        if parsed
-            .receipts
-            .iter()
-            .any(|row| row.id == receipt.id)
-        {
+        if parsed.receipts.iter().any(|row| row.id == receipt.id) {
             return Err(format!("receipt identity already exists: {}", receipt.id));
         }
     }
@@ -609,12 +601,8 @@ fn ingest(context: &Context, args: &[String]) -> u8 {
     }
 
     let build = build_portability_matrix(&result.receipts, receipt_context);
-    let views = built_in_matrix_receipt_views(
-        &result.receipts,
-        &build,
-        &source.hash,
-        requirements.len(),
-    );
+    let views =
+        built_in_matrix_receipt_views(&result.receipts, &build, &source.hash, requirements.len());
 
     if dry_run {
         for view in &views {
@@ -682,7 +670,11 @@ fn collect_tsv_files(directory: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-fn commit_views(root: &Path, bot_name: Option<&str>, bot_email: Option<&str>) -> Result<(), String> {
+fn commit_views(
+    root: &Path,
+    bot_name: Option<&str>,
+    bot_email: Option<&str>,
+) -> Result<(), String> {
     let relative = rats_verify::host_portability::MATRIX_VIEW_DIR;
     let changed = Command::new("git")
         .args(["diff", "--quiet", "HEAD", "--", relative])

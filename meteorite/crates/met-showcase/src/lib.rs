@@ -87,7 +87,6 @@ mod arlan_vault;
 mod browser_effects;
 mod chrome;
 mod collections;
-#[cfg(test)]
 mod coverage;
 mod forms;
 mod knowledge;
