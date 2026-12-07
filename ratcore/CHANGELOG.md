@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to Ratcore are recorded here. The public-API baseline in
+`public-api.tsv` is bound to this file's bytes; after any change run
+`cargo xtask bless public-api` and record the change below.
+
+## [Unreleased]
+
+- Establish the `0.1.0` public-API baseline for the crates.io readiness rail.
+- Record the package include list, MSRV, keywords, categories, license, and
+  publication dossier.
+
+## [0.1.0] - 2026-12-07
+
+- Initial `0.1.0` release candidate: renderer-neutral action, adapter,
+  animation, arrangement, attention, calendar, catalog, chrome, docking,
+  filter, headless, hierarchy, interaction, leader-key, palette, posture,
+  prompt, query, search, task-slot, theme-token, tree, vault, viewport, and
+  workspace-shell models shared by Subwayrat and Meteorite.

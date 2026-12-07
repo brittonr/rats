@@ -76,10 +76,22 @@ A package claiming `approved` together with `maintained`, or claiming
 | License and notice audit | The manifest declares a license and the repository records the audit. |
 | `cargo package` | A recorded passing package receipt. |
 
-An `approved` row that is still `preview` records publication intent; the
-publication-readiness checks for the kernel remain owned by the
-`ratcore-publication` change, which is not implemented here. No package is
-`published`, and this document does not authorize publication.
+An `approved` row that is still `preview` records publication intent. The
+kernel readiness checks are implemented by
+`cargo xtask check ratcore-publication` and documented in
+`docs/ratcore-publication.md`. No package is `published`, and this document
+does not authorize publication.
+
+### Publication decision record
+
+`docs/publication-decisions.tsv` records the owner's decision for a package:
+`hold` (intent only) or `publish`, with the covered version, named owner, and
+decision date. A `published` inventory row requires a `publish` decision at
+the package's manifest version; `hold` keeps the row `approved`. The parser
+and rule live in `rats_verify::graduation`, and `cargo xtask hygiene` enforces
+them. No automated job may run `cargo publish`;
+`cargo xtask check ratcore-publication` fails naming any workflow or script
+that does.
 
 ### Facade minimum
 
@@ -91,12 +103,13 @@ an unlisted member, or a non-`public-library` member fails the rail.
 ## Enforcement
 
 `cargo xtask hygiene` reads Cargo metadata, this inventory, package library
-roots, documentation text, package manifests, and the checked
-`docs/generated/host-portability-matrix` views. Pure policy lives in
-`rats_verify::hygiene` and `rats_verify::graduation`; filesystem and process
-access stay in `rats-xtask`. Focused unit tests cover the facade scanner,
-facade membership and surface agreement, ladder values, every maintained and
-approval criterion, and the facade minimum.
+roots, documentation text, package manifests, the publication decision
+record, and the checked `docs/generated/host-portability-matrix` views. Pure
+policy lives in `rats_verify::hygiene` and `rats_verify::graduation`;
+filesystem and process access stay in `rats-xtask`. Focused unit tests cover
+the facade scanner, facade membership and surface agreement, ladder values,
+every maintained and approval criterion, the publication decision rule, and
+the facade minimum.
 
 This inventory classifies packages and records intents. It does not claim OS
 support, publication, downstream compatibility, or that a promoted package's

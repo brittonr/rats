@@ -61,7 +61,7 @@ rat-widgets	public-library	preview	not-approved	linux-terminal	./docs/headless-c
 rat-workbench	application	maintained	non-publishable	linux-terminal	./docs/workbench-demo.md
 rats-workbench	application	preview	non-publishable	portable	./docs/workbench-demo.md
 rats-workbench-conformance	evidence-fixture	evidence-only	non-publishable	linux-x86_64	./docs/workbench-demo.md
-ratcore	public-library	preview	approved	portable	./ratcore/README.md
+ratcore	public-library	preview	approved	portable	./docs/ratcore-publication.md
 rats-iced	facade	preview	not-approved	linux-x86_64	./docs/package-inventory.md
 rats-sim	public-library	preview	not-approved	portable	./docs/deterministic-simulation-hooks.md
 rats-verify	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md

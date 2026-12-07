@@ -2,12 +2,23 @@
 name = "ratcore"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
 license = "MIT"
 description = "Pure-logic modules shared between meteorite and subwayrat"
 repository.workspace = true
 homepage.workspace = true
 documentation = "https://docs.rs/ratcore"
 readme = "README.md"
+keywords = ["tui", "ratatui", "ui", "widgets"]
+categories = ["gui", "development-tools"]
+include = [
+    "Cargo.toml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "src/**/*.rs",
+    "src/generated/**",
+]
 
 [dependencies]
 blake3 = { workspace = true }

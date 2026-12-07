@@ -91,7 +91,7 @@ mod tests {
 
     #[test]
     fn the_nickel_source_declares_the_same_renderer_amounts() {
-        let source = include_str!("../../../../themes/rats-theme-tokens.ncl");
+        let source = include_str!("../../generated/theme/source/rats-theme-tokens.ncl");
         for line in [
             "meteorite_css = { amount = 16, unit = \"css-pixel\" }",
             "meteorite_css = { amount = 24, unit = \"css-pixel\" }",

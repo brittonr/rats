@@ -5617,6 +5617,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "ratcore",
+ "syn 2.0.119",
 ]
 
 [[package]]
