@@ -68,9 +68,10 @@ resolves them.
   low-pass term; soft triangles use `max(0, φ(p) / φ(incenter))^σ` with φ the
   negative minimum-distance-to-edge field.
 - Opaque path: edge-function scanline rasterization with near-plane clipping
-  and a per-pixel depth buffer. Equal depths are broken by a triangle-content
-  hash, so interpenetrating and coplanar triangles resolve identically in any
-  submission order.
+  and a per-pixel depth buffer. Mesh vertices are world space and transform
+  into view space before clipping, so camera orbit and zoom move the mesh.
+  Equal depths are broken by a triangle-content hash, so interpenetrating and
+  coplanar triangles resolve identically in any submission order.
 - Output is byte-stable for a fixed scene, camera, viewport and options.
   Blended sets composite in scene order; opaque sets write opaque coverage.
   Mixed scenes composite in set order rather than depth-testing blended layers
@@ -106,17 +107,19 @@ pixel), true colour or xterm-256 fallback. `OrbitCamera::apply` accepts typed
 `rat-image` boundary already admits for Kitty, iTerm2 and Sixel; terminals
 without a protocol keep the half-block path.
 
-`rat-showcase --splat` mounts the panel interactively: arrows or `hjkl` orbit,
-`+`/`-` zoom, `r` resets and `q` quits. Only a camera change re-rasterizes;
-the draw path paints the stored frame. `rat-showcase --splat-receipt
-docs/generated/splat/terminal-runtime-receipt.txt` draws the fixed
-`gaussian-cloud-96` fixture through a real PTY in an 80x24 cell grid and
-records four buffer digests: initial, orbit, zoom and reset. The receipt is
-written through a pending file so a failed run never publishes stale
-evidence. `tools/check-splat-runtime.sh policy` checks the receipt shape,
-crate formatting and focused tests; `... runtime` rebuilds the binary,
-reproduces the receipt twice under `script`, compares it with the checked
-file, and rejects regular-file, missing-path and extra-argument runs.
+`rat-showcase --splat` mounts the panel interactively: `1`, `2` and `3`
+select the Gaussian, soft-triangle and opaque-mesh fixtures, arrows or `hjkl`
+orbit, `+`/`-` zoom, `r` resets and `q` quits. Switching fixtures resets the
+camera; only a camera or fixture change re-rasterizes, and the draw path
+paints the stored frame. `rat-showcase --splat-receipt
+docs/generated/splat/terminal-runtime-receipt.txt` draws all three fixtures
+through a real PTY in an 80x24 cell grid and records four buffer digests per
+fixture: initial, orbit, zoom and reset. The receipt is written through a
+pending file so a failed run never publishes stale evidence.
+`tools/check-splat-runtime.sh policy` checks the receipt shape, crate
+formatting and focused tests; `... runtime` rebuilds the binary, reproduces
+the receipt twice under `script`, compares it with the checked file, and
+rejects regular-file, missing-path and extra-argument runs.
 
 ## Iced-splat
 

@@ -23,11 +23,48 @@ use splat_core::{SplatError, SplatScene, fixture};
 
 pub(crate) const SPLAT_FIXTURE: &str = "gaussian-cloud-96";
 const SPLAT_SEED: u64 = 7;
-const SPLAT_COUNT: usize = 96;
-const HELP_LINE: &str = "arrows/hjkl orbit   +/- zoom   r reset   q quit";
+const GAUSSIAN_COUNT: usize = 96;
+const SOFT_TRIANGLE_COUNT: usize = 24;
+const MESH_GRID: u32 = 12;
+const HELP_LINE: &str = "1/2/3 fixture   arrows/hjkl orbit   +/- zoom   r reset   q quit";
+
+/// One selectable CPU fixture, covering every shared primitive family.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SplatFixture {
+    /// Seeded Gaussian cloud, the half-block blended path.
+    Gaussians,
+    /// Seeded soft-triangle cloud, the window-function blended path.
+    SoftTriangles,
+    /// Seeded opaque triangle mesh, the unsorted z-buffer path.
+    Mesh,
+}
+
+impl SplatFixture {
+    /// Every fixture in receipt order.
+    pub(crate) const ALL: [Self; 3] = [Self::Gaussians, Self::SoftTriangles, Self::Mesh];
+
+    /// Stable fixture identity used by the receipt and tests.
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Gaussians => SPLAT_FIXTURE,
+            Self::SoftTriangles => "soft-triangle-cloud-24",
+            Self::Mesh => "triangle-mesh-12",
+        }
+    }
+
+    /// Builds the deterministic scene for this fixture.
+    pub(crate) fn scene(self) -> SplatScene {
+        match self {
+            Self::Gaussians => fixture::gaussian_cloud(SPLAT_SEED, GAUSSIAN_COUNT),
+            Self::SoftTriangles => fixture::soft_triangle_cloud(SPLAT_SEED, SOFT_TRIANGLE_COUNT),
+            Self::Mesh => fixture::triangle_mesh(SPLAT_SEED, MESH_GRID),
+        }
+    }
+}
 
 /// One splat demo panel: scene, camera and the last completed frame.
 pub(crate) struct SplatPanel {
+    fixture: SplatFixture,
     scene: SplatScene,
     orbit: OrbitCamera,
     frame: SplatFrame,
@@ -39,10 +76,20 @@ pub(crate) struct SplatPanel {
 impl SplatPanel {
     /// Builds the fixture and rasterizes the first frame.
     pub(crate) fn new(cell_width: u16, cell_height: u16) -> Result<Self, SplatError> {
-        let scene = fixture::gaussian_cloud(SPLAT_SEED, SPLAT_COUNT);
+        Self::for_fixture(SplatFixture::Gaussians, cell_width, cell_height)
+    }
+
+    /// Builds one named fixture and rasterizes its first frame.
+    pub(crate) fn for_fixture(
+        fixture: SplatFixture,
+        cell_width: u16,
+        cell_height: u16,
+    ) -> Result<Self, SplatError> {
+        let scene = fixture.scene();
         let orbit = OrbitCamera::default();
         let frame = SplatFrame::render_orbit(&scene, &orbit, cell_width, cell_height)?;
         Ok(Self {
+            fixture,
             scene,
             orbit,
             frame,
@@ -52,10 +99,22 @@ impl SplatPanel {
         })
     }
 
-    /// Applies typed camera input and re-rasterizes only when it moved.
-    pub(crate) fn apply(&mut self, input: SplatCameraInput) -> Result<bool, SplatError> {
-        if !self.orbit.apply(input) {
-            return Ok(false);
+    /// Applies one demo input and re-rasterizes only when the state moved.
+    pub(crate) fn apply(&mut self, input: SplatDemoInput) -> Result<bool, SplatError> {
+        match input {
+            SplatDemoInput::Camera(camera) => {
+                if !self.orbit.apply(camera) {
+                    return Ok(false);
+                }
+            }
+            SplatDemoInput::Fixture(fixture) => {
+                if fixture == self.fixture {
+                    return Ok(false);
+                }
+                self.fixture = fixture;
+                self.scene = fixture.scene();
+                self.orbit = OrbitCamera::default();
+            }
         }
         self.frame =
             SplatFrame::render_orbit(&self.scene, &self.orbit, self.cell_width, self.cell_height)?;
@@ -83,30 +142,60 @@ impl SplatPanel {
     pub(crate) const fn renders(&self) -> u64 {
         self.renders
     }
+
+    pub(crate) const fn fixture(&self) -> SplatFixture {
+        self.fixture
+    }
 }
 
-/// Maps one key to a typed camera input.
-pub(crate) const fn map_key(code: KeyCode) -> Option<SplatCameraInput> {
+/// Typed demo input: a camera message or a fixture selection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum SplatDemoInput {
+    Camera(SplatCameraInput),
+    Fixture(SplatFixture),
+}
+
+/// Maps one key to a typed demo input.
+pub(crate) const fn map_key(code: KeyCode) -> Option<SplatDemoInput> {
     match code {
-        KeyCode::Left | KeyCode::Char('h') => Some(SplatCameraInput::Orbit {
-            yaw_delta: -0.15,
-            pitch_delta: 0.0,
-        }),
-        KeyCode::Right | KeyCode::Char('l') => Some(SplatCameraInput::Orbit {
-            yaw_delta: 0.15,
-            pitch_delta: 0.0,
-        }),
-        KeyCode::Up | KeyCode::Char('k') => Some(SplatCameraInput::Orbit {
+        KeyCode::Char('1') => Some(SplatDemoInput::Fixture(SplatFixture::Gaussians)),
+        KeyCode::Char('2') => Some(SplatDemoInput::Fixture(SplatFixture::SoftTriangles)),
+        KeyCode::Char('3') => Some(SplatDemoInput::Fixture(SplatFixture::Mesh)),
+        KeyCode::Left | KeyCode::Char('h') => {
+            Some(SplatDemoInput::Camera(SplatCameraInput::Orbit {
+                yaw_delta: -0.15,
+                pitch_delta: 0.0,
+            }))
+        }
+        KeyCode::Right | KeyCode::Char('l') => {
+            Some(SplatDemoInput::Camera(SplatCameraInput::Orbit {
+                yaw_delta: 0.15,
+                pitch_delta: 0.0,
+            }))
+        }
+        KeyCode::Up | KeyCode::Char('k') => Some(SplatDemoInput::Camera(SplatCameraInput::Orbit {
             yaw_delta: 0.0,
             pitch_delta: 0.12,
-        }),
-        KeyCode::Down | KeyCode::Char('j') => Some(SplatCameraInput::Orbit {
-            yaw_delta: 0.0,
-            pitch_delta: -0.12,
-        }),
-        KeyCode::Char('+') | KeyCode::Char('=') => Some(SplatCameraInput::Zoom { factor: 0.85 }),
-        KeyCode::Char('-') | KeyCode::Char('_') => Some(SplatCameraInput::Zoom { factor: 1.15 }),
-        KeyCode::Char('r') | KeyCode::Char('R') => Some(SplatCameraInput::Reset),
+        })),
+        KeyCode::Down | KeyCode::Char('j') => {
+            Some(SplatDemoInput::Camera(SplatCameraInput::Orbit {
+                yaw_delta: 0.0,
+                pitch_delta: -0.12,
+            }))
+        }
+        KeyCode::Char('+') | KeyCode::Char('=') => {
+            Some(SplatDemoInput::Camera(SplatCameraInput::Zoom {
+                factor: 0.85,
+            }))
+        }
+        KeyCode::Char('-') | KeyCode::Char('_') => {
+            Some(SplatDemoInput::Camera(SplatCameraInput::Zoom {
+                factor: 1.15,
+            }))
+        }
+        KeyCode::Char('r') | KeyCode::Char('R') => {
+            Some(SplatDemoInput::Camera(SplatCameraInput::Reset))
+        }
         _ => None,
     }
 }
@@ -169,8 +258,9 @@ fn run_demo(stdout: &mut io::Stdout) -> io::Result<()> {
     }
 }
 
-/// Writes a deterministic runtime receipt after drawing the panel through a
-/// real PTY. The camera steps are initial, orbit, zoom and reset.
+/// Writes a deterministic runtime receipt after drawing every fixture through
+/// a real PTY. Each fixture applies the initial, orbit, zoom and reset camera
+/// steps before its buffer digest is recorded.
 pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> io::Result<()> {
     if !io::stdout().is_terminal() {
         return Err(io::Error::other("Splat runtime receipt requires a PTY"));
@@ -183,28 +273,38 @@ pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> io::Result<(
     let backend = ratatui::backend::CrosstermBackend::new(stdout);
     let mut terminal = ratatui::Terminal::new(backend)?;
     let size = terminal.size()?;
+    let cell_width = size.width.max(1);
     let cell_height = size.height.max(1);
-    let mut panel = SplatPanel::new(size.width.max(1), cell_height).map_err(io::Error::other)?;
-    let mut hashes = Vec::with_capacity(4);
-    for step in [
-        None,
-        Some(SplatCameraInput::Orbit {
-            yaw_delta: -0.35,
-            pitch_delta: 0.12,
-        }),
-        Some(SplatCameraInput::Zoom { factor: 0.8 }),
-        Some(SplatCameraInput::Reset),
-    ] {
-        if let Some(input) = step {
-            panel.apply(input).map_err(io::Error::other)?;
+    let mut records: Vec<(SplatFixture, Vec<String>)> = Vec::with_capacity(SplatFixture::ALL.len());
+    let mut renders = 0;
+    for fixture in SplatFixture::ALL {
+        let mut panel =
+            SplatPanel::for_fixture(fixture, cell_width, cell_height).map_err(io::Error::other)?;
+        let mut hashes = Vec::with_capacity(4);
+        for step in [
+            None,
+            Some(SplatCameraInput::Orbit {
+                yaw_delta: -0.35,
+                pitch_delta: 0.12,
+            }),
+            Some(SplatCameraInput::Zoom { factor: 0.8 }),
+            Some(SplatCameraInput::Reset),
+        ] {
+            if let Some(camera) = step {
+                panel
+                    .apply(SplatDemoInput::Camera(camera))
+                    .map_err(io::Error::other)?;
+            }
+            let completed = terminal.draw(|frame| {
+                frame.render_widget(
+                    SplatWidget::new(panel.image()).with_style(HalfBlockStyle::TrueColor),
+                    frame.area(),
+                );
+            })?;
+            hashes.push(buffer_digest(completed.buffer));
         }
-        let completed = terminal.draw(|frame| {
-            frame.render_widget(
-                SplatWidget::new(panel.image()).with_style(HalfBlockStyle::TrueColor),
-                frame.area(),
-            );
-        })?;
-        hashes.push(buffer_digest(completed.buffer));
+        renders += panel.renders();
+        records.push((fixture, hashes));
     }
     let cleanup = execute!(terminal.backend_mut(), LeaveAlternateScreen);
     let cursor = terminal.show_cursor();
@@ -212,7 +312,7 @@ pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> io::Result<(
     cleanup?;
     cursor?;
 
-    let body = receipt_body(size.width.max(1), cell_height, &hashes, panel.renders());
+    let body = receipt_body(cell_width, cell_height, &records, renders);
     let receipt = format!(
         "{body}body_hash={}\n",
         blake3::hash(body.as_bytes()).to_hex()
@@ -222,11 +322,28 @@ pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> io::Result<(
     std::fs::rename(pending, output)
 }
 
-pub(crate) fn receipt_body(width: u16, height: u16, hashes: &[String], renders: u64) -> String {
+pub(crate) fn receipt_body(
+    width: u16,
+    height: u16,
+    records: &[(SplatFixture, Vec<String>)],
+    renders: u64,
+) -> String {
+    let fixtures = records
+        .iter()
+        .map(|(fixture, _)| fixture.label())
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut hashes = String::new();
+    for (fixture, digest) in records {
+        hashes.push_str(&format!(
+            "fixture_hashes={}:{}\n",
+            fixture.label(),
+            digest.join(",")
+        ));
+    }
     format!(
-        "schema=rats.splat-terminal-runtime.v1\ntarget=subwayrat.linux-pty\nadapter=rat-showcase.splat.v1\nfixture={SPLAT_FIXTURE}\ncell_size={width}x{height}\npixel_size={width}x{}\ncamera_steps=initial,orbit-left,zoom-in,reset\nframe_hashes={}\nrenders={renders}\nprotocol=half-block-truecolor\nrendering=update-path\ncleanup=pass\nevidence_grade=mounted-terminal-runtime\nvisual_grade=approximate-or-static\n",
+        "schema=rats.splat-terminal-runtime.v2\ntarget=subwayrat.linux-pty\nadapter=rat-showcase.splat.v2\nfixtures={fixtures}\ncell_size={width}x{height}\npixel_size={width}x{}\ncamera_steps=initial,orbit-left,zoom-in,reset\n{hashes}renders={renders}\nprotocol=half-block-truecolor\nrendering=update-path\nblended=front-to-back-alpha\nopaque=z-buffer-unsorted\ncleanup=pass\nevidence_grade=mounted-terminal-runtime\nvisual_grade=approximate-or-static\n",
         u32::from(height).saturating_mul(2),
-        hashes.join(","),
     )
 }
 
@@ -250,16 +367,18 @@ mod tests {
         assert_eq!(panel.renders(), 1);
         assert!(
             !panel
-                .apply(SplatCameraInput::Zoom { factor: 1.0 })
+                .apply(SplatDemoInput::Camera(SplatCameraInput::Zoom {
+                    factor: 1.0
+                }))
                 .expect("applies")
         );
         assert_eq!(panel.renders(), 1);
         assert!(
             panel
-                .apply(SplatCameraInput::Orbit {
+                .apply(SplatDemoInput::Camera(SplatCameraInput::Orbit {
                     yaw_delta: 0.3,
                     pitch_delta: 0.1,
-                })
+                }))
                 .expect("applies")
         );
         assert_eq!(panel.renders(), 2);
@@ -267,23 +386,64 @@ mod tests {
         assert_eq!(panel.renders(), 2);
         panel.resize(30, 14).expect("resizes");
         assert_eq!(panel.renders(), 3);
-        assert!(panel.apply(SplatCameraInput::Reset).expect("applies"));
+        assert!(
+            panel
+                .apply(SplatDemoInput::Camera(SplatCameraInput::Reset))
+                .expect("applies")
+        );
         assert_eq!(panel.renders(), 4);
     }
 
     #[test]
-    fn key_map_covers_orbit_zoom_and_reset() {
+    fn fixture_switch_resets_the_camera_and_rerenders() {
+        let mut panel = SplatPanel::new(24, 12).expect("panel");
+        assert_eq!(panel.fixture(), SplatFixture::Gaussians);
+        assert!(
+            !panel
+                .apply(SplatDemoInput::Fixture(SplatFixture::Gaussians))
+                .expect("same fixture is a no-op")
+        );
+        assert_eq!(panel.renders(), 1);
+        assert!(
+            panel
+                .apply(SplatDemoInput::Camera(SplatCameraInput::Orbit {
+                    yaw_delta: 0.4,
+                    pitch_delta: 0.2,
+                }))
+                .expect("orbits")
+        );
+        let blended = panel.image().clone();
+        assert!(
+            panel
+                .apply(SplatDemoInput::Fixture(SplatFixture::Mesh))
+                .expect("switches")
+        );
+        assert_eq!(panel.fixture(), SplatFixture::Mesh);
+        assert_eq!(panel.renders(), 3);
+        assert_ne!(panel.image(), &blended);
+        for fixture in SplatFixture::ALL {
+            assert!(!fixture.scene().is_empty());
+        }
+    }
+
+    #[test]
+    fn key_map_covers_fixtures_orbit_zoom_and_reset() {
+        assert!(matches!(
+            map_key(KeyCode::Char('3')),
+            Some(SplatDemoInput::Fixture(SplatFixture::Mesh))
+        ));
         assert!(matches!(
             map_key(KeyCode::Left),
-            Some(SplatCameraInput::Orbit { yaw_delta, .. }) if yaw_delta < 0.0
+            Some(SplatDemoInput::Camera(SplatCameraInput::Orbit { yaw_delta, .. }))
+                if yaw_delta < 0.0
         ));
         assert!(matches!(
             map_key(KeyCode::Char('+')),
-            Some(SplatCameraInput::Zoom { factor }) if factor < 1.0
+            Some(SplatDemoInput::Camera(SplatCameraInput::Zoom { factor })) if factor < 1.0
         ));
         assert!(matches!(
             map_key(KeyCode::Char('r')),
-            Some(SplatCameraInput::Reset)
+            Some(SplatDemoInput::Camera(SplatCameraInput::Reset))
         ));
         assert!(map_key(KeyCode::Char('q')).is_none());
     }
@@ -311,18 +471,32 @@ mod tests {
 
     #[test]
     fn receipt_body_records_the_frames() {
-        let hashes = vec![
-            "a".to_owned(),
-            "b".to_owned(),
-            "c".to_owned(),
-            "d".to_owned(),
-        ];
-        let body = receipt_body(80, 24, &hashes, 4);
-        assert!(body.contains("schema=rats.splat-terminal-runtime.v1"));
+        let records = SplatFixture::ALL
+            .into_iter()
+            .map(|fixture| {
+                (
+                    fixture,
+                    vec![
+                        "a".to_owned(),
+                        "b".to_owned(),
+                        "c".to_owned(),
+                        "d".to_owned(),
+                    ],
+                )
+            })
+            .collect::<Vec<_>>();
+        let body = receipt_body(80, 24, &records, 12);
+        assert!(body.contains("schema=rats.splat-terminal-runtime.v2"));
         assert!(body.contains("cell_size=80x24"));
         assert!(body.contains("pixel_size=80x48"));
-        assert!(body.contains("frame_hashes=a,b,c,d"));
-        assert!(body.contains("renders=4"));
+        assert!(
+            body.contains("fixtures=gaussian-cloud-96,soft-triangle-cloud-24,triangle-mesh-12")
+        );
+        assert!(body.contains("fixture_hashes=gaussian-cloud-96:a,b,c,d"));
+        assert!(body.contains("fixture_hashes=soft-triangle-cloud-24:a,b,c,d"));
+        assert!(body.contains("fixture_hashes=triangle-mesh-12:a,b,c,d"));
+        assert!(body.contains("renders=12"));
         assert!(body.contains("protocol=half-block-truecolor"));
+        assert!(body.contains("opaque=z-buffer-unsorted"));
     }
 }

@@ -23,9 +23,13 @@ fn encode_colour(colour: Color) -> String {
     }
 }
 
-fn buffer_snapshot(width: u16, height: u16, style: HalfBlockStyle) -> String {
-    let scene = fixture::tiny_gaussians();
-    let frame = SplatFrame::render(&scene, &camera(), width, height).expect("renders");
+fn buffer_snapshot(
+    scene: &splat_core::SplatScene,
+    width: u16,
+    height: u16,
+    style: HalfBlockStyle,
+) -> String {
+    let frame = SplatFrame::render(scene, &camera(), width, height).expect("renders");
     let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("terminal");
     terminal
         .draw(|frame_area| {
@@ -77,7 +81,7 @@ fn check_golden(name: &str, actual: &str) {
 
 #[test]
 fn half_block_buffer_snapshot_is_stable() {
-    let snapshot = buffer_snapshot(9, 5, HalfBlockStyle::TrueColor);
+    let snapshot = buffer_snapshot(&fixture::tiny_gaussians(), 9, 5, HalfBlockStyle::TrueColor);
     check_golden("tiny-gaussians-9x5.truecolor.txt", &snapshot);
     assert!(snapshot.contains('▀'), "covered cells use half blocks");
     assert!(snapshot.contains("rgb("), "true colour path emits RGB");
@@ -85,10 +89,34 @@ fn half_block_buffer_snapshot_is_stable() {
 
 #[test]
 fn ansi256_fallback_quantizes_to_indexed_colours() {
-    let snapshot = buffer_snapshot(9, 5, HalfBlockStyle::Ansi256);
+    let snapshot = buffer_snapshot(&fixture::tiny_gaussians(), 9, 5, HalfBlockStyle::Ansi256);
     check_golden("tiny-gaussians-9x5.ansi256.txt", &snapshot);
     assert!(!snapshot.contains("rgb("));
     assert!(snapshot.contains("idx("));
+}
+
+#[test]
+fn soft_triangle_buffer_snapshot_is_stable() {
+    let snapshot = buffer_snapshot(&fixture::tiny_triangles(), 9, 5, HalfBlockStyle::TrueColor);
+    check_golden("tiny-triangles-9x5.truecolor.txt", &snapshot);
+    assert!(
+        snapshot.contains('▀'),
+        "blended triangles paint half blocks"
+    );
+    assert!(snapshot.contains("rgb("), "true colour path emits RGB");
+}
+
+#[test]
+fn opaque_mesh_buffer_snapshot_is_stable() {
+    let snapshot = buffer_snapshot(
+        &fixture::triangle_mesh(7, 12),
+        9,
+        5,
+        HalfBlockStyle::TrueColor,
+    );
+    check_golden("triangle-mesh-9x5.truecolor.txt", &snapshot);
+    assert!(snapshot.contains('▀'), "opaque mesh paints half blocks");
+    assert!(snapshot.contains("rgb("), "true colour path emits RGB");
 }
 
 #[test]
