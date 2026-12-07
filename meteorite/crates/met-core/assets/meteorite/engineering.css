@@ -1,0 +1,117 @@
+/*
+ * Optional engineering recipe cohort.
+ *
+ * Opt in by adding the `met-engineering` class to an application-owned root
+ * (or any scope that should receive the recipes). Every selector is scoped so
+ * default Meteorite consumers and external stylesheets are unaffected.
+ *
+ * Role tokens come from `EngineeringPalette`: brand, action and status roles
+ * are distinct and are never derived from one another.
+ */
+
+.met-engineering {
+  --met-radius-sm: 0;
+  --met-radius-md: 0;
+  --met-radius-lg: 0;
+  --met-eng-ink: var(--met-eng-ink, currentColor);
+  --met-eng-paper: var(--met-eng-paper, transparent);
+  --met-eng-brand: var(--met-eng-brand, var(--met-primary));
+  --met-eng-action: var(--met-eng-action, var(--met-primary));
+  --met-eng-success: var(--met-eng-success, var(--met-success));
+  --met-eng-warning: var(--met-eng-warning, var(--met-warning));
+  --met-eng-danger: var(--met-eng-danger, var(--met-danger));
+  --met-eng-surface: var(--met-eng-surface, var(--met-bg));
+  --met-eng-border: var(--met-eng-border, var(--met-border));
+  --met-eng-muted: var(--met-eng-muted, var(--met-muted));
+  --met-eng-shadow-hard: 4px 4px 0 var(--met-eng-ink);
+  --met-eng-transition: none;
+  font-family: var(--met-eng-font-family, ui-sans-serif, system-ui, sans-serif);
+  line-height: 1.25;
+}
+
+.met-engineering .met-button,
+.met-engineering .met-card,
+.met-engineering .met-input,
+.met-engineering .met-select-trigger,
+.met-engineering .met-textarea {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.met-engineering .met-button {
+  border: 1px solid var(--met-eng-ink);
+  background: var(--met-eng-surface);
+  color: var(--met-eng-ink);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: var(--met-eng-transition);
+}
+
+.met-engineering .met-button:hover:not(:disabled),
+.met-engineering .met-button:focus-visible {
+  outline: 2px solid var(--met-eng-action);
+  outline-offset: 2px;
+}
+
+.met-engineering .met-button:active:not(:disabled) {
+  transform: translate(1px, 1px);
+}
+
+.met-engineering .met-button:disabled {
+  cursor: not-allowed;
+  color: var(--met-eng-muted);
+  border-style: dashed;
+}
+
+.met-engineering .met-card,
+.met-engineering .met-panel {
+  border: 1px solid var(--met-eng-border);
+  border-radius: 0;
+  background: var(--met-eng-surface);
+}
+
+.met-engineering .met-modal-panel,
+.met-engineering .met-popover-content,
+.met-engineering .met-menu-content {
+  border: 1px solid var(--met-eng-ink);
+  border-radius: 0;
+  box-shadow: var(--met-eng-shadow-hard);
+}
+
+.met-engineering .met-eng-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--met-eng-muted);
+}
+
+.met-engineering .met-eng-status {
+  border: 1px solid currentColor;
+  border-radius: 0;
+}
+
+.met-engineering .met-eng-status--success { color: var(--met-eng-success); }
+.met-engineering .met-eng-status--warning { color: var(--met-eng-warning); }
+.met-engineering .met-eng-status--danger { color: var(--met-eng-danger); }
+.met-engineering .met-eng-status--unknown {
+  color: var(--met-eng-muted);
+  border-style: dashed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .met-engineering *,
+  .met-engineering *::before,
+  .met-engineering *::after {
+    transition: none;
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .met-engineering .met-button,
+  .met-engineering .met-card,
+  .met-engineering .met-eng-status {
+    border-color: CanvasText;
+  }
+}

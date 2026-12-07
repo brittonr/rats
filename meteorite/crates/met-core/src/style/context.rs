@@ -24,7 +24,15 @@ const METEORITE_CSS: &str = concat!(
     include_str!("../../assets/meteorite/date_markdown.css"),
     "\n",
     include_str!("../../assets/meteorite/animations.css"),
+    "\n",
+    include_str!("../../assets/meteorite/rich_components.css"),
 );
+
+/// The bundled Meteorite component stylesheet, for applications that serve it
+/// externally instead of letting [`ThemeProvider`] inject it.
+pub fn meteorite_stylesheet() -> &'static str {
+    METEORITE_CSS
+}
 
 /// Read the current theme from context.
 pub fn use_theme() -> super::Theme {
@@ -38,12 +46,36 @@ pub fn use_theme_signal() -> dioxus::prelude::Signal<super::Theme> {
 
 #[derive(dioxus::prelude::Props, Clone, PartialEq)]
 pub struct ThemeProviderProps {
+    /// Accepted theme supplied by the application.
     #[props(default)]
     pub theme: super::Theme,
+    /// Emit the theme's CSS custom properties. Set to `false` for a
+    /// context-only provider that leaves host styles untouched.
+    #[props(default = true)]
+    pub emit_variables: bool,
+    /// Selector that receives the CSS custom properties. `None` keeps the
+    /// historical document-level `:root` output. Scoped output never writes
+    /// `:root` and scopes extra-color variant rules beneath the same selector.
+    #[props(default)]
+    pub variable_scope: Option<String>,
+    /// Emit the bundled Meteorite component stylesheet. Set to `false` when
+    /// the application serves its own CSS (including externally served files).
+    #[props(default = true)]
+    pub emit_stylesheet: bool,
+    /// Appearance for the emitted `color-scheme`. Independent of the theme
+    /// display name, so renaming a custom theme cannot change host controls.
+    #[props(default)]
+    pub appearance: super::Appearance,
     pub children: dioxus::prelude::Element,
 }
 
 /// Provides a [`Theme`](super::Theme) to the component subtree via context.
+///
+/// The standard path emits the theme variables at `:root` plus the bundled
+/// stylesheet. Applications preserving their own visual identity can render
+/// context only by setting `emit_variables: false` and
+/// `emit_stylesheet: false`; no layout wrapper or style node is inserted in
+/// either mode.
 #[dioxus::prelude::component]
 pub fn ThemeProvider(props: ThemeProviderProps) -> dioxus::prelude::Element {
     let mut theme_signal = dioxus::prelude::use_context_provider(|| dioxus::prelude::Signal::new(props.theme.clone()));
@@ -54,11 +86,21 @@ pub fn ThemeProvider(props: ThemeProviderProps) -> dioxus::prelude::Element {
         theme_signal.set(theme);
     }));
 
-    let vars_css = dioxus::prelude::use_memo(move || theme_signal.read().to_css_vars());
+    let (vars_css, stylesheet) = provider_styles(
+        &theme_signal.read(),
+        props.emit_variables,
+        props.variable_scope.as_deref(),
+        props.emit_stylesheet,
+        props.appearance,
+    );
 
     dioxus::prelude::rsx! {
-        style { "{vars_css}" }
-        style { "{METEORITE_CSS}" }
+        if let Some(vars_css) = vars_css {
+            style { "{vars_css}" }
+        }
+        if stylesheet {
+            style { "{METEORITE_CSS}" }
+        }
         {props.children}
     }
 }
@@ -113,5 +155,42 @@ mod tests {
 
         let light_background = format!("--met-bg: {}", Theme::light().palette.bg);
         assert!(edits.contains(&light_background), "the old theme stayed provided: {edits}");
+    }
+
+    #[test]
+    fn context_only_provider_emits_no_style_nodes_or_variables() {
+        let theme = Theme::custom("kiln", crate::Palette::dark());
+        let (vars, stylesheet) = provider_styles(&theme, false, None, false, crate::Appearance::Inherit);
+
+        assert_eq!(vars, None);
+        assert!(!stylesheet);
+    }
+
+    #[test]
+    fn scoped_provider_emits_only_the_requested_selector() {
+        let (vars, stylesheet) = provider_styles(
+            &Theme::dark(),
+            true,
+            Some(".consumer-root"),
+            false,
+            crate::Appearance::Inherit,
+        );
+        let vars = vars.expect("variables requested");
+
+        assert!(vars.contains(".consumer-root"));
+        assert!(!vars.contains(":root"));
+        assert!(!vars.contains("color-scheme"));
+        assert!(!stylesheet);
+    }
+
+    #[test]
+    fn standard_provider_keeps_document_defaults() {
+        let (vars, stylesheet) = provider_styles(&Theme::light(), true, None, true, crate::Appearance::FromTheme);
+        let vars = vars.expect("variables requested");
+
+        assert!(vars.contains(":root"));
+        assert!(vars.contains("color-scheme: light"));
+        assert!(stylesheet);
+        assert!(METEORITE_CSS.contains("box-sizing"));
     }
 }
