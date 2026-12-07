@@ -165,6 +165,46 @@ cargo check -p rat-showcase
 cargo run -p rat-showcase -- --export-typst showcase.typ
 ```
 
+Run the browser component gallery:
+
+```bash
+cargo run -p met-showcase
+```
+
+`met-showcase` renders every maintained Meteorite, table, tree, date, overlay,
+markdown, command-palette, leader-key, and layout component in one page. The
+browser showcase portal documents serving and bundle commands in
+`docs/browser-showcase-portal.md`.
+
+The gallery also exposes direct routes:
+
+- `?story=<id>` opens one interactive story preset, for example
+  `?story=code-viewer` or `?story=log-view@error`.
+- `?compare=<pane>,<pane>` opens exactly two independent panes, for example
+  `?compare=code-viewer@highlighted@390x844@light@reduced,log-view@error`.
+  Each pane has its own story/state, viewport, theme, motion, focus scope and
+  reset. Build facts come from separately supplied deployment manifests; an
+  absent or malformed right-hand manifest stays visibly unverified.
+- The gallery index links every component to its section anchor under
+  `#met-section-*`, including components that have no standalone preset.
+
+Component story inventory, edge-state rows, and the source-checked coverage
+rail live in `docs/showcase-component-coverage.md` and
+`docs/showcase-edge-coverage.md`. When adding a widget:
+
+1. Add or extend its example in `met-showcase` (the existing section may be
+   enough).
+2. Add the component id to `COMPONENT_EXAMPLES` and its section anchor to
+   `GALLERY_SECTION_BY_COMPONENT` in
+   `meteorite/crates/met-showcase/src/coverage.rs`.
+3. If the widget has a controllable state worth comparing, add a story entry
+   in `meteorite/crates/met-showcase/src/stories.rs`, a `StoryPreset` arm in
+   `rich_components.rs`, and a state list.
+4. Run `./tools/check-showcase-components.sh`.
+
+Theme and stylesheet ownership (standard, context-only, scoped, and
+overlay/portal roots) is documented in `docs/meteorite-theme-ownership.md`.
+
 Discover browser showcase entrypoints, fixture coverage, launch commands, and evidence status in `docs/browser-showcase-portal.md`. The Arlan Vault contract and current semantic-only/unsupported grades are in `docs/arlan-vault-port-plan.md`; the checked Glyph Protocol boundary is in `docs/terminal-glyph-protocol.md`.
 
 Run the Subwayrat Ratzilla web showcase through its Nix app:

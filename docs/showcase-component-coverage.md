@@ -72,6 +72,21 @@ Non-visual Subwayrat crates are excluded because they own no drawable surface: `
 
 Browser fixtures (`BrowserAccessibilityFixture`, `BrowserListboxFixture`, `BrowserMountedKnowledgeGraphFixture`, `BrowserMountedTabsFixture`, `BrowserTableEditFixture`) are harness components, not UI surfaces; their examples live in the browser harnesses. The same applies to the `WorkspaceShell*` parts composed inside `WorkspaceShellSidebar` and to `ToastNotification` composed inside `ToastContainer`.
 
+### Routed stories and full-gallery anchors
+
+`met-showcase` has two routing levels:
+
+| Route | Coverage |
+| --- | --- |
+| `?story=<id>` | 16 interactive story presets in `stories.rs`, each with a named state list and a mounted `StoryPreset` arm. |
+| `?compare=<pane>,<pane>` | Exactly two independent pane instances, each with its own story/state, viewport, theme, motion and reset. Build facts are supplied per pane; a missing right manifest stays unverified. |
+| `#met-section-<slug>` | Every entry in `COMPONENT_EXAMPLES` via `GALLERY_SECTION_BY_COMPONENT` in `coverage.rs`. This covers the dedicated sections that have no standalone preset. |
+
+`StoryIndex` renders both the preset list and the full component anchor list.
+Tests in `coverage.rs` fail when a `COMPONENT_EXAMPLES` entry has no anchor, when
+an anchor does not match a rendered `SectionDivider` title, or when a listed
+title is no longer in the showcase source.
+
 ## Iced (`iced-showcase`)
 
 | Adapter | Example |

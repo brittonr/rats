@@ -105,11 +105,35 @@ Apple's 44 pt phone target is a touch-density goal for pointer renderers, not a 
 `themes/rats-theme-tokens.ncl` now carries a `density_renderer_targets` block with the same
 per-renderer amounts (`css-pixel`, `native-logical-pixel`, and `cell`). Ratcore's checked
 `density_renderer_targets()` table is tested against the generated profiles and against
-the Nickel source lines, so a bare logical-step amount cannot drift silently. Meteorite's
-`.met-btn` rule enforces `min-block-size`/`min-inline-size` from
-`--rats-density-comfortable-target` (24 px), and the Iced dialog, listbox, menu, date
-picker, and time-input control constants are tested against the 24 px floor. Compact
-pointer profiles remain a recorded spacing-exception case.
+the Nickel source lines, so a bare logical-step amount cannot drift silently.
+
+Meteorite's pointer controls enforce `min-block-size`/`min-inline-size` from
+`--rats-density-comfortable-target` (24 px) on the rendered interaction target.
+`met-core`'s `target_size_tests` extract each named selector's rule from the bundled
+stylesheet and fail when a control loses either declaration:
+
+| Control family | Selector whose box is the target |
+| --- | --- |
+| Button and icon button | `.met-btn` |
+| Alert dismiss icon button | `.met-alert-dismiss` |
+| Text input, native select | `.met-input`, `.met-native-select` |
+| Form checkbox, checkbox label | `.met-form-checkbox`, `.met-checkbox` |
+| Switch label | `.met-switch` |
+| Slider | `.met-slider` |
+| Accordion trigger | `.met-accordion-trigger` |
+| Radio option label | `.met-radio-label` |
+| Simple tab, primitive tab trigger | `.met-tab`, `.met-tabs [data-component="tab-trigger"]` |
+| Theme switcher button | `.met-theme-button` |
+| Select trigger and option | `.met-select [data-component="select-trigger"]`, `...select-option` |
+| Date picker navigation and day | `.met-datepicker-nav`, `.met-datepicker-day` |
+| Time input field | `.met-time-input-field` |
+| Shortcuts/modal close buttons | `.met-shortcuts-close`, `.met-modal-close` |
+
+The Iced dialog, listbox, menu, date-picker, and time-input control constants are tested
+against the same 24 px floor. Compact pointer profiles remain a recorded
+spacing-exception case. These are declaration-level rails: they do not compute mounted
+box geometry, so a host stylesheet that overrides `min-block-size`/`min-inline-size`
+still requires a mounted-browser measurement.
 
 ## Motion bridge
 

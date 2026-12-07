@@ -92,6 +92,8 @@
     color: var(--met-muted);
     cursor: pointer;
     padding: 0; font-size: 1em;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 .met-alert-dismiss:hover { color: var(--met-fg); }
 
@@ -130,6 +132,8 @@
 .met-input, .met-textarea, .met-form-input, .met-form-textarea, .met-form-select, .met-native-select {
     display: block;
     width: 100%;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
     padding: var(--_pad, var(--met-space-sm) var(--met-space-md));
     font-size: var(--_font, var(--met-font-md));
     font-family: inherit;
@@ -167,6 +171,8 @@
 .met-form-checkbox {
     display: inline-flex; align-items: center; gap: var(--met-space-xs);
     cursor: pointer; font-size: var(--met-font-md);
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 
 /* ── Checkbox (primitives) ─────────────────────────────────────── */
@@ -174,6 +180,8 @@
 .met-checkbox {
     display: inline-flex; align-items: center; gap: var(--met-space-xs);
     cursor: pointer;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 .met-checkbox [data-component="checkbox"] {
     display: inline-flex; align-items: center; justify-content: center;
@@ -197,6 +205,8 @@
 .met-switch {
     display: inline-flex; align-items: center; gap: var(--met-space-sm);
     cursor: pointer;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 .met-switch [data-component="switch"] {
     position: relative;
@@ -224,7 +234,11 @@
 
 /* ── Slider (primitives) ───────────────────────────────────────── */
 
-.met-slider { position: relative; display: flex; align-items: center; width: 100%; touch-action: none; }
+.met-slider {
+    position: relative; display: flex; align-items: center; width: 100%; touch-action: none;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
+}
 .met-slider [data-component="slider-track"] {
     position: relative;
     flex: 1; height: 6px;
@@ -262,6 +276,8 @@
     width: 100%; padding: var(--met-space-sm) var(--met-space-md);
     background: transparent; border: 0; color: var(--met-fg);
     font: inherit; text-align: left; cursor: pointer;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 .met-accordion-trigger:hover { background: color-mix(in srgb, var(--met-primary) 8%, transparent); }
 .met-accordion-item[data-disabled="true"] .met-accordion-trigger { opacity: 0.5; cursor: not-allowed; }
@@ -277,7 +293,11 @@
 
 .met-radio { display: flex; gap: var(--met-space-md); }
 .met-radio--vertical { flex-direction: column; }
-.met-radio-label { display: inline-flex; align-items: center; gap: var(--met-space-sm); cursor: pointer; }
+.met-radio-label {
+    display: inline-flex; align-items: center; gap: var(--met-space-sm); cursor: pointer;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
+}
 .met-radio-item {
     display: inline-grid; place-content: center;
     width: 16px; height: 16px; padding: 0;
@@ -318,6 +338,8 @@
     padding: var(--met-space-xs) var(--met-space-md);
     background: transparent; border: 0; border-bottom: 2px solid transparent;
     color: var(--met-muted); font: inherit; cursor: pointer;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 .met-tab:hover { color: var(--met-fg); }
 .met-tab.met-active { color: var(--met-primary); border-bottom-color: var(--met-primary); }
@@ -335,6 +357,8 @@
     background: transparent; color: var(--met-muted);
     border: 1px solid var(--met-border); border-radius: var(--met-radius-sm);
     font: inherit; font-size: var(--met-font-sm); cursor: pointer;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 .met-theme-button-active { background: var(--met-primary); color: var(--met-bg); border-color: var(--met-primary); }
 
@@ -395,7 +419,11 @@
 .met-shortcuts-row { display: flex; justify-content: space-between; gap: var(--met-space-md); }
 .met-shortcuts-key { color: var(--met-primary); font-family: monospace; }
 .met-shortcuts-desc { color: var(--met-muted); }
-.met-shortcuts-close { background: transparent; border: 0; color: var(--met-muted); font: inherit; cursor: pointer; }
+.met-shortcuts-close {
+    background: transparent; border: 0; color: var(--met-muted); font: inherit; cursor: pointer;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
+}
 .met-shortcuts-close:hover { color: var(--met-fg); }
 
 /* ── Modal shell ───────────────────────────────────────────────── */
@@ -419,7 +447,11 @@
 .met-modal-panel.met-modal-full { width: 90vw; max-width: 90vw; height: 85vh; }
 .met-modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--met-space-md); }
 .met-modal-title { margin: 0; font-size: var(--met-font-lg); font-weight: 600; }
-.met-modal-close { padding: 0; background: transparent; border: 0; color: var(--met-muted); font: inherit; cursor: pointer; }
+.met-modal-close {
+    padding: 0; background: transparent; border: 0; color: var(--met-muted); font: inherit; cursor: pointer;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
+}
 .met-modal-close:hover { color: var(--met-fg); }
 .met-modal-footer {
     display: flex; justify-content: flex-end; gap: var(--met-space-sm);

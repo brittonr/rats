@@ -385,6 +385,54 @@ fn short_hash(value: &str) -> &str {
     value.get(..12).unwrap_or(value)
 }
 
+/// The two independently supplied build identities used by comparison mode.
+///
+/// Each pane names the build it actually runs. A missing or malformed
+/// right-hand manifest stays explicitly unverified; it never inherits the
+/// left identity or the current build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoryBuildIdentities {
+    pub left: StoryBuildIdentity,
+    pub right: StoryBuildIdentity,
+}
+
+impl StoryBuildIdentities {
+    pub fn unverified() -> Self {
+        Self {
+            left: StoryBuildIdentity::unverified(),
+            right: StoryBuildIdentity::unverified(),
+        }
+    }
+
+    /// Accepts two supplied manifest texts independently. A wrong schema,
+    /// entrypoint or digest shape on either side leaves only that side
+    /// unverified.
+    pub fn from_manifests(left: Option<&str>, right: Option<&str>) -> Self {
+        let parse = |manifest: Option<&str>| {
+            manifest
+                .and_then(|manifest| StoryBuildIdentity::from_manifest_json(manifest).ok())
+                .unwrap_or_else(StoryBuildIdentity::unverified)
+        };
+        Self {
+            left: parse(left),
+            right: parse(right),
+        }
+    }
+
+    pub fn pane_identity(&self, side: PaneSide) -> &StoryBuildIdentity {
+        match side {
+            PaneSide::Left => &self.left,
+            PaneSide::Right => &self.right,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneSide {
+    Left,
+    Right,
+}
+
 /// Read the initial route from the browser location, or the gallery route when
 /// no location is available.
 pub fn initial_route_from_location() -> StoryRoute {
@@ -400,30 +448,40 @@ pub fn initial_route_from_location() -> StoryRoute {
 /// Accept build facts only from a deployment-supplied global or a
 /// build-time-provided manifest. Absent or malformed facts stay unverified.
 pub fn supplied_build_identity() -> StoryBuildIdentity {
-    if let Some(manifest) = option_env!("MET_SHOWCASE_BUILD_MANIFEST")
-        && let Ok(identity) = StoryBuildIdentity::from_manifest_json(manifest)
-    {
-        return identity;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if let Some(manifest) = supplied_manifest_global()
-            && let Ok(identity) = StoryBuildIdentity::from_manifest_json(&manifest)
-        {
-            return identity;
-        }
-    }
-    StoryBuildIdentity::unverified()
+    supplied_build_identities().left
 }
 
 #[cfg(target_arch = "wasm32")]
-fn supplied_manifest_global() -> Option<String> {
+fn supplied_manifest_global(global: &str) -> Option<String> {
     let window = web_sys::window()?;
-    let value = js_sys::Reflect::get(&window, &wasm_bindgen::JsValue::from_str("__RATS_SHOWCASE_BUILD__")).ok()?;
+    let value = js_sys::Reflect::get(&window, &wasm_bindgen::JsValue::from_str(global)).ok()?;
     if let Some(text) = value.as_string() {
         return Some(text);
     }
     js_sys::JSON::stringify(&value).ok().map(String::from)
+}
+
+/// Accept exactly two independently supplied build manifests, one per
+/// comparison pane. The right-hand manifest has its own deployment global and
+/// build-time variable; it is never derived from the left one.
+pub fn supplied_build_identities() -> StoryBuildIdentities {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        StoryBuildIdentities::from_manifests(
+            option_env!("MET_SHOWCASE_BUILD_MANIFEST"),
+            option_env!("MET_SHOWCASE_COMPARISON_BUILD_MANIFEST"),
+        )
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let left = option_env!("MET_SHOWCASE_BUILD_MANIFEST")
+            .map(String::from)
+            .or_else(|| supplied_manifest_global("__RATS_SHOWCASE_BUILD__"));
+        let right = option_env!("MET_SHOWCASE_COMPARISON_BUILD_MANIFEST")
+            .map(String::from)
+            .or_else(|| supplied_manifest_global("__RATS_SHOWCASE_COMPARISON_BUILD__"));
+        StoryBuildIdentities::from_manifests(left.as_deref(), right.as_deref())
+    }
 }
 
 #[cfg(test)]
@@ -437,6 +495,15 @@ mod tests {
         "command_sha256": "f056ae84440976e8e988fc2524bf1c5352605ec31387849bd1c7a574debbe9c7",
         "target": "wasm32-unknown-unknown",
         "tools": {"rustc": "rustc test", "dioxus_cli": "dioxus test"}
+    }"#;
+
+    const RIGHT_MANIFEST: &str = r#"{
+        "schema": "rats.browser-delivery-manifest.v1",
+        "entrypoint": "met-showcase",
+        "source_sha256": "22ca5828a033d442131af8b72c5c7ddef69cd8748b791be2fcade2345fae7bbb",
+        "command_sha256": "33fae84440976e8e988fc2524bf1c5352605ec31387849bd1c7a574debbe9ccc",
+        "target": "wasm32-unknown-unknown",
+        "tools": {"rustc": "rustc right", "dioxus_cli": "dioxus right"}
     }"#;
 
     #[test]
@@ -534,5 +601,39 @@ mod tests {
         let identity = StoryBuildIdentity::unverified();
         assert!(!identity.verified());
         assert!(identity.source_label().contains("unverified"));
+    }
+
+    #[test]
+    fn comparison_uses_two_separately_verified_build_identities() {
+        let identities = StoryBuildIdentities::from_manifests(Some(MANIFEST), Some(RIGHT_MANIFEST));
+        let left = identities.pane_identity(PaneSide::Left);
+        let right = identities.pane_identity(PaneSide::Right);
+
+        assert!(left.verified());
+        assert!(right.verified());
+        assert_ne!(left.source_sha256, right.source_sha256);
+        assert_ne!(left.command_sha256, right.command_sha256);
+        assert_eq!(left.rustc, "rustc test");
+        assert_eq!(right.rustc, "rustc right");
+    }
+
+    #[test]
+    fn a_missing_right_manifest_never_inherits_the_left_identity() {
+        let identities = StoryBuildIdentities::from_manifests(Some(MANIFEST), None);
+
+        assert!(identities.left.verified());
+        assert!(!identities.right.verified());
+        assert!(identities.right.entrypoint.contains("unverified"));
+        assert_ne!(identities.left, identities.right);
+    }
+
+    #[test]
+    fn a_wrong_right_manifest_stays_unverified_without_relabelling() {
+        let wrong = RIGHT_MANIFEST.replace("met-showcase", "rat-ratzilla");
+        let identities = StoryBuildIdentities::from_manifests(Some(MANIFEST), Some(&wrong));
+
+        assert!(identities.left.verified());
+        assert!(!identities.right.verified());
+        assert_eq!(identities.right, StoryBuildIdentity::unverified());
     }
 }

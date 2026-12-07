@@ -9,25 +9,29 @@ use met_core::Appearance;
 use met_core::Theme;
 use met_core::ThemeScope;
 
+use crate::coverage::gallery_section_for;
+use crate::coverage::COMPONENT_EXAMPLES;
 use crate::rich_components::story_supported;
 use crate::rich_components::StoryPreset;
 use crate::stories::PaneSelection;
+use crate::stories::PaneSide;
 use crate::stories::PaneTheme;
 use crate::stories::StoryBuildIdentity;
+use crate::stories::StoryBuildIdentities;
 use crate::stories::StoryRoute;
 use crate::stories::STORIES;
 
 #[component]
-pub fn StoryRouteView(route: StoryRoute, identity: StoryBuildIdentity) -> Element {
+pub fn StoryRouteView(route: StoryRoute, identities: StoryBuildIdentities) -> Element {
     match route {
-        StoryRoute::Gallery => rsx! { StoryIndex { identity } },
+        StoryRoute::Gallery => rsx! { StoryIndex { identity: identities.left } },
         StoryRoute::Story(pane) => rsx! {
             section {
                 class: "met-story-route",
                 "data-met-route": "story",
                 "aria-label": "Story route",
                 p { a { href: "?", "← All stories" } }
-                StoryPane { pane, identity, side: "single".to_string() }
+                StoryPane { pane, identity: identities.left, side: "single".to_string() }
             }
         },
         StoryRoute::Compare { left, right } => rsx! {
@@ -39,8 +43,18 @@ pub fn StoryRouteView(route: StoryRoute, identity: StoryBuildIdentity) -> Elemen
                 div {
                     class: "met-story-comparison",
                     style: "display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));",
-                    StoryPane { key: "left", pane: left, identity: identity.clone(), side: "left".to_string() }
-                    StoryPane { key: "right", pane: right, identity, side: "right".to_string() }
+                    StoryPane {
+                        key: "left",
+                        pane: left,
+                        identity: identities.pane_identity(PaneSide::Left).clone(),
+                        side: "left".to_string(),
+                    }
+                    StoryPane {
+                        key: "right",
+                        pane: right,
+                        identity: identities.pane_identity(PaneSide::Right).clone(),
+                        side: "right".to_string(),
+                    }
                 }
             }
         },
@@ -82,6 +96,25 @@ pub fn StoryIndex(identity: StoryBuildIdentity) -> Element {
                     li { key: "{story.id}",
                         a { href: "?story={story.id}", "data-story-id": "{story.id}", "{story.title}" }
                         span { class: "met-story-index-states", " — states: {story.states.join(\", \")}" }
+                    }
+                }
+            }
+            h3 { "Full gallery component anchors" }
+            p {
+                "Every maintained component also has a section in the main gallery. "
+                "Use these anchors when the component has no standalone story preset."
+            }
+            ul {
+                for component in COMPONENT_EXAMPLES.iter() {
+                    if let Some(section) = gallery_section_for(component) {
+                        li { key: "{component}",
+                            a {
+                                href: "#met-section-{section}",
+                                "data-component-anchor": "{component}",
+                                "data-gallery-section": "{section}",
+                                "{component}"
+                            }
+                        }
                     }
                 }
             }

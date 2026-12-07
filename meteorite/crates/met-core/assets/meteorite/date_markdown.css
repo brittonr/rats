@@ -17,6 +17,8 @@
     background: none; border: none; cursor: pointer;
     color: var(--met-muted); font-size: var(--met-font-md);
     padding: 2px 6px; border-radius: var(--met-radius-sm);
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 .met-datepicker-nav:hover { color: var(--met-fg); background: color-mix(in srgb, var(--met-fg) 8%, transparent); }
 .met-datepicker-grid {
@@ -33,6 +35,8 @@
     padding: 6px 0; border-radius: var(--met-radius-sm);
     color: var(--met-fg); font-size: var(--met-font-md);
     font-family: inherit;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
 }
 .met-datepicker-day:hover { background: color-mix(in srgb, var(--met-primary) 12%, transparent); }
 .met-datepicker-day-selected {
@@ -51,6 +55,8 @@
 }
 .met-time-input-field {
     width: 3em; text-align: center;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
     padding: var(--met-space-xs); font: inherit;
     color: var(--met-fg); background: var(--met-bg);
     border: 1px solid var(--met-border);

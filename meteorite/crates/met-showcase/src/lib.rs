@@ -216,7 +216,7 @@ fn Showcase() -> Element {
     use_viewport_size(model);
     let is_dark = theme_sig.read().name == "dark";
     let story_route = use_signal(stories::initial_route_from_location);
-    let story_build = use_signal(stories::supplied_build_identity);
+    let story_builds = use_signal(stories::supplied_build_identities);
     let selected_route = story_route();
 
     if !matches!(selected_route, stories::StoryRoute::Gallery) {
@@ -227,7 +227,7 @@ fn Showcase() -> Element {
                 "data-met-showcase-ready": "true",
                 "data-met-showcase-id": "met-showcase",
                 "data-met-story-route": "true",
-                story_router::StoryRouteView { route: selected_route, identity: story_build() }
+                story_router::StoryRouteView { route: selected_route, identities: story_builds() }
             }
         };
     }
@@ -242,7 +242,7 @@ fn Showcase() -> Element {
 
             h1 { style: "margin-bottom: var(--met-space-lg);", "☄️ meteorite showcase" }
 
-            story_router::StoryIndex { identity: story_build() }
+            story_router::StoryIndex { identity: story_builds().left }
 
             nav { class: "met-mobile-nav", "aria-label": "Showcase sections",
                 MobileNavLink { target: "met-showcase-top", label: "Top" }
@@ -713,14 +713,7 @@ fn MobileNavLink(target: String, label: String) -> Element {
 
 #[component]
 fn SectionDivider(title: String) -> Element {
-    let id = format!(
-        "met-section-{}",
-        title
-            .to_lowercase()
-            .replace(' ', "-")
-            .replace('&', "-")
-            .replace('.', "-")
-    );
+    let id = format!("met-section-{}", coverage::section_slug(&title));
     rsx! {
         div { id: id, style: "margin-top: var(--met-space-xl);",
             Divider { text: title }

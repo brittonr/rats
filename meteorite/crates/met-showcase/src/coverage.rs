@@ -73,11 +73,164 @@ pub const COMPONENT_EXAMPLES: &[&str] = &[
     "workspace-shell",
 ];
 
+/// Normalizes a section title into the stable anchor suffix used by
+/// `SectionDivider`.
+pub(crate) fn section_slug(title: &str) -> String {
+    let mut slug = String::with_capacity(title.len());
+    let mut last_was_separator = true;
+    for character in title.chars() {
+        if character.is_ascii_alphanumeric() {
+            slug.push(character.to_ascii_lowercase());
+            last_was_separator = false;
+        } else if !last_was_separator && !slug.is_empty() {
+            slug.push('-');
+            last_was_separator = true;
+        }
+    }
+    while slug.ends_with('-') {
+        slug.pop();
+    }
+    slug
+}
+
+/// Section titles rendered by the main gallery. Every anchor in
+/// [`GALLERY_SECTION_BY_COMPONENT`] must resolve to one of these.
+pub(crate) const GALLERY_SECTION_TITLES: &[&str] = &[
+    "Buttons",
+    "Badges",
+    "Alerts",
+    "Cards",
+    "Desktop Chrome",
+    "Panels",
+    "Icons",
+    "Form Controls",
+    "Form Field",
+    "Parameter Input",
+    "Checkbox & Switch",
+    "Slider",
+    "Select",
+    "Searchable Select",
+    "Progress",
+    "Tabs",
+    "Spinner & Loader",
+    "Tooltip",
+    "Dialog",
+    "Popover",
+    "Context Menu",
+    "Toast",
+    "Divider",
+    "Knowledge Workflow",
+    "Workspace Shell",
+    "Mobile UI Primitives",
+    "Accordion, Date & Time, Markdown, Palette",
+    "Data Tables & Tree",
+    "Form & Status Primitives",
+    "Modal, Shortcuts & Leader Key",
+    "Layout Primitives",
+    "Animation Parity",
+    "Embedded Ratzilla Surface",
+    "Rich Icons and Status",
+    "Engineering Recipes",
+    "Rich Display Table",
+    "Code Viewer",
+    "Supplied Diff",
+    "Bounded Log",
+    "Dependency Graph",
+    "Board Selection and Move Requests",
+    "Facts, Records and Activity",
+    "Record Peek",
+    "Navigation Rail and Page Header",
+    "Story Comparison",
+    "Fixture Parity",
+    "Edge States",
+];
+
+/// Component example id to the section anchor that demonstrates it in the
+/// full gallery. `tools/check-showcase-components.sh` proves the example
+/// exists; this table routes the reader to it.
+pub(crate) const GALLERY_SECTION_BY_COMPONENT: &[(&str, &str)] = &[
+    ("accordion", "accordion-date-time-markdown-palette"),
+    ("alert", "alerts"),
+    ("badge", "badges"),
+    ("board-view", "board-selection-and-move-requests"),
+    ("button", "buttons"),
+    ("card", "cards"),
+    ("checkbox", "checkbox-switch"),
+    ("chrome", "desktop-chrome"),
+    ("command-palette", "accordion-date-time-markdown-palette"),
+    ("code-viewer", "code-viewer"),
+    ("container", "layout-primitives"),
+    ("context-menu", "context-menu"),
+    ("data-table-basic", "data-tables-tree"),
+    ("data-table-edit", "data-tables-tree"),
+    ("dependency-graph", "dependency-graph"),
+    ("date-picker", "accordion-date-time-markdown-palette"),
+    ("diff-view", "supplied-diff"),
+    ("dialog", "dialog"),
+    ("divider", "divider"),
+    ("form-controls", "form-controls"),
+    ("form-field", "form-field"),
+    ("fact-grid", "facts-records-and-activity"),
+    ("grid", "layout-primitives"),
+    ("icon", "icons"),
+    ("knowledge-graph", "knowledge-workflow"),
+    ("leader-key", "modal-shortcuts-leader-key"),
+    ("log-view", "bounded-log"),
+    ("loading-overlay", "form-status-primitives"),
+    ("markdown", "accordion-date-time-markdown-palette"),
+    ("mobile", "mobile-ui-primitives"),
+    ("modal", "modal-shortcuts-leader-key"),
+    ("native-select", "form-controls"),
+    ("panel", "panels"),
+    ("parameter-input", "parameter-input"),
+    ("popover", "popover"),
+    ("progress", "progress"),
+    ("record-inspector", "facts-records-and-activity"),
+    ("record-peek", "record-peek"),
+    ("radio-group", "form-status-primitives"),
+    ("ratzilla-embed", "embedded-ratzilla-surface"),
+    ("searchable-select", "searchable-select"),
+    ("select", "select"),
+    ("shortcuts-overlay", "modal-shortcuts-leader-key"),
+    ("sidebar", "layout-primitives"),
+    ("simple-tabs", "form-status-primitives"),
+    ("slider", "slider"),
+    ("spinner-loader", "spinner-loader"),
+    ("split", "layout-primitives"),
+    ("status-badge", "form-status-primitives"),
+    ("story-comparison", "story-comparison"),
+    ("switch", "checkbox-switch"),
+    ("tabs", "tabs"),
+    ("text-input", "form-controls"),
+    ("textarea", "form-controls"),
+    ("time-input", "accordion-date-time-markdown-palette"),
+    ("toast", "toast"),
+    ("tooltip", "tooltip"),
+    ("tree", "data-tables-tree"),
+    ("activity-list", "facts-records-and-activity"),
+    ("engineering-recipes", "engineering-recipes"),
+    ("navigation-rail", "navigation-rail-and-page-header"),
+    ("page-header", "navigation-rail-and-page-header"),
+    ("rich-data-table", "rich-display-table"),
+    ("rich-icon", "rich-icons-and-status"),
+    ("workspace-shell", "workspace-shell"),
+];
+
+pub(crate) fn gallery_section_for(component: &str) -> Option<&'static str> {
+    GALLERY_SECTION_BY_COMPONENT
+        .iter()
+        .find(|(id, _)| *id == component)
+        .map(|(_, section)| *section)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::COMPONENT_EXAMPLES;
+    use super::{
+        COMPONENT_EXAMPLES, GALLERY_SECTION_BY_COMPONENT, GALLERY_SECTION_TITLES, gallery_section_for,
+        section_slug,
+    };
 
     #[test]
     fn component_examples_are_unique() {
@@ -107,6 +260,35 @@ mod tests {
             "tree",
         ] {
             assert!(COMPONENT_EXAMPLES.contains(&expected), "{expected} has no example entry");
+        }
+    }
+
+    #[test]
+    fn every_component_example_has_a_gallery_section() {
+        for component in COMPONENT_EXAMPLES {
+            assert!(
+                gallery_section_for(component).is_some(),
+                "{component} has no gallery section anchor"
+            );
+        }
+        assert_eq!(GALLERY_SECTION_BY_COMPONENT.len(), COMPONENT_EXAMPLES.len());
+    }
+
+    #[test]
+    fn gallery_section_anchors_are_derived_from_rendered_titles() {
+        let slugs = GALLERY_SECTION_TITLES
+            .iter()
+            .map(|title| section_slug(title))
+            .collect::<BTreeSet<_>>();
+        for (component, anchor) in GALLERY_SECTION_BY_COMPONENT {
+            assert!(slugs.contains(*anchor), "{component} points at unknown anchor {anchor}");
+        }
+        let showcase_source = include_str!("lib.rs");
+        for title in GALLERY_SECTION_TITLES {
+            assert!(
+                showcase_source.contains(&format!("title: \"{title}\"")),
+                "gallery title {title} is not rendered by the showcase"
+            );
         }
     }
 }

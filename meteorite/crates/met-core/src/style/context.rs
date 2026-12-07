@@ -48,15 +48,87 @@ pub fn use_theme_signal() -> dioxus::prelude::Signal<super::Theme> {
 mod target_size_tests {
     use super::METEORITE_CSS;
 
+    const TARGET_FLOOR: &str = "var(--rats-density-comfortable-target, 24px)";
+
+    /// Every pointer-operable Meteorite control, named by the selector whose
+    /// rendered box is the interaction target. Icon-only buttons reuse
+    /// `.met-btn`, so they inherit the same floor.
+    const TARGET_SIZE_CONTROLS: &[(&str, &str)] = &[
+        (".met-btn", "button and icon button"),
+        (".met-alert-dismiss", "alert dismiss icon button"),
+        (".met-input", "text input"),
+        (".met-native-select", "native select"),
+        (".met-form-checkbox", "form checkbox label"),
+        (".met-checkbox", "checkbox label"),
+        (".met-switch", "switch label"),
+        (".met-slider", "slider"),
+        (".met-accordion-trigger", "accordion trigger"),
+        (".met-radio-label", "radio option label"),
+        (".met-tab", "simple tab"),
+        (".met-theme-button", "theme switcher button"),
+        (".met-shortcuts-close", "shortcuts close button"),
+        (".met-modal-close", "modal close button"),
+        (".met-select [data-component=\"select-trigger\"]", "select trigger"),
+        (".met-select [data-component=\"select-option\"]", "select option"),
+        (".met-tabs [data-component=\"tab-trigger\"]", "primitive tab trigger"),
+        (".met-datepicker-nav", "date picker navigation button"),
+        (".met-datepicker-day", "date picker day"),
+        (".met-time-input-field", "time input field"),
+    ];
+
+    fn rule_body(css: &str, selector: &str) -> String {
+        for block in css.split('}') {
+            let Some((head, body)) = block.split_once('{') else {
+                continue;
+            };
+            let selector_line = head.lines().last().unwrap_or(head);
+            if selector_line
+                .split(',')
+                .any(|candidate| candidate.trim() == selector)
+            {
+                return body.to_string();
+            }
+        }
+        panic!("missing rule for selector {selector}");
+    }
+
     #[test]
     fn button_targets_use_the_checked_density_floor() {
-        let rule = METEORITE_CSS
-            .split(".met-btn {")
-            .nth(1)
-            .and_then(|rest| rest.split('}').next())
-            .expect("met-btn rule");
-        assert!(rule.contains("min-block-size: var(--rats-density-comfortable-target, 24px)"), "{rule}");
-        assert!(rule.contains("min-inline-size: var(--rats-density-comfortable-target, 24px)"), "{rule}");
+        let rule = rule_body(METEORITE_CSS, ".met-btn");
+        assert!(rule.contains(&format!("min-block-size: {TARGET_FLOOR}")), "{rule}");
+        assert!(rule.contains(&format!("min-inline-size: {TARGET_FLOOR}")), "{rule}");
+    }
+
+    #[test]
+    fn every_pointer_control_keeps_the_checked_density_floor() {
+        for (selector, role) in TARGET_SIZE_CONTROLS {
+            let rule = rule_body(METEORITE_CSS, selector);
+            assert!(
+                rule.contains(&format!("min-block-size: {TARGET_FLOOR}")),
+                "{role} ({selector}) has no 24px block floor: {rule}"
+            );
+            assert!(
+                rule.contains(&format!("min-inline-size: {TARGET_FLOOR}")),
+                "{role} ({selector}) has no 24px inline floor: {rule}"
+            );
+        }
+    }
+
+    #[test]
+    fn target_size_control_registry_covers_the_required_families() {
+        for required in [
+            "button and icon button",
+            "checkbox label",
+            "radio option label",
+            "simple tab",
+            "select trigger",
+            "switch label",
+        ] {
+            assert!(
+                TARGET_SIZE_CONTROLS.iter().any(|(_, role)| *role == required),
+                "target-size registry lost {required}"
+            );
+        }
     }
 }
 
