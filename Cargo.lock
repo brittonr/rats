@@ -3989,6 +3989,7 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "rat-workbench",
+ "rats-sim",
  "rats-workbench",
  "wasm-bindgen",
  "web-sys",
@@ -5622,6 +5623,17 @@ name = "rats-workbench"
 version = "0.1.0"
 dependencies = [
  "ratcore",
+]
+
+[[package]]
+name = "rats-workbench-conformance"
+version = "0.1.0"
+dependencies = [
+ "iced-workbench",
+ "met-workbench",
+ "rat-workbench",
+ "rats-sim",
+ "rats-workbench",
 ]
 
 [[package]]
