@@ -97,11 +97,15 @@ claim covers the terminal-output path rather than only in-process bytes.
 ```bash
 cargo run --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
   --bin kitty-conformance
+./tools/check-workspace.sh terminal-integrity
 ```
 
 The receipt names the interpretation profile (`rats-reference-vt-oracle-v1`)
 and reports `ghostty_vt=unavailable` with the exact dependency. It does not
-produce a libghostty-backed passing receipt.
+produce a libghostty-backed passing receipt. The maintained gate rebuilds the
+harness into the configured `CARGO_TARGET_DIR`, runs the eleven Kitty cases,
+the starter PTY scenarios, and the renderer-integrity checkpoints twice, and
+compares `docs/generated/terminal-integrity/receipt.txt` byte for byte.
 
 The libghostty-vt backend is a fail-closed seam, not a passing receipt. The
 exact intended dependency is `libghostty-vt = "0.2.2"` (crates.io; MSRV 1.90;

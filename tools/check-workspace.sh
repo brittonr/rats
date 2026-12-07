@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase mobile-android mobile-iced-android mobile-folio rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components headless-conformance date-picker-model mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation accessibility-evals simulation-hooks showcase-coverage hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase mobile-android mobile-iced-android mobile-folio rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components headless-conformance date-picker-model mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary terminal-integrity arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation accessibility-evals simulation-hooks showcase-coverage hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -76,6 +76,7 @@ Supported checks:
   downstream-authority-compat explicitly compile a clean pinned TILE_SOURCE as non-promoting evidence
   terminal-image-boundary validate finite image admission, staged protocols, explicit writers, and content authority
   terminal-glyph-boundary validate checked Glyph Protocol frames, writer, audit, and authority boundary
+  terminal-integrity run reference-oracle unit tests plus repeated starter, Kitty, and renderer PTY cases against a checked receipt
   arlan-vault-port-catalog validate the immutable 39-entry source/port contract and exact batch split
   arlan-vault-batches validate the three effect-specific semantic batches and authority boundaries
   arlan-vault-showcase validate all 39 shared Vault fixtures, exact edge states, receipts, and 117 target-grade rows
@@ -889,6 +890,14 @@ check_terminal_glyph_boundary() {
   emit_receipt terminal-glyph-boundary rat-glyph "$test_command" pass "-"
 }
 
+check_terminal_integrity() {
+  local command_text="bash tools/check-terminal-integrity.sh runtime"
+  echo "== terminal-integrity: reference oracle, Kitty, starter PTY, and renderer PTY cases =="
+  run_devshell_command terminal-integrity runtime "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-terminal-integrity.sh" runtime
+  emit_receipt terminal-integrity runtime "$command_text" pass "-"
+}
+
 check_arlan_vault_port_catalog() {
   local command_text="bash tools/check-arlan-vault-port-catalog.sh"
   echo "== arlan-vault-port-catalog: immutable snapshot and 39-row contract =="
@@ -1189,6 +1198,9 @@ run_check() {
     terminal-glyph-boundary)
       check_terminal_glyph_boundary
       ;;
+    terminal-integrity)
+      check_terminal_integrity
+      ;;
     arlan-vault-port-catalog)
       check_arlan_vault_port_catalog
       ;;
@@ -1258,6 +1270,7 @@ run_check() {
       check_downstream_authority
       check_terminal_image_boundary
       check_terminal_glyph_boundary
+      check_terminal_integrity
       check_arlan_vault_port_catalog
       check_arlan_vault_batches
       check_arlan_vault_showcase

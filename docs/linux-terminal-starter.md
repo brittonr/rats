@@ -17,6 +17,7 @@ From the repository root on Linux:
 ```bash
 ./subwayrat/.cargo-check.sh run -p rat-starter
 ./tools/check-workspace.sh starter
+./tools/check-workspace.sh terminal-integrity
 ```
 
 Inside a development shell that supplies Cargo, Rust, GCC, and terminal dependencies:
@@ -71,8 +72,13 @@ cargo run --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
   tools/host-portability-terminal-smoke/target/debug/render-integrity-fixture
 ```
 
-The fixture path is the harness crate's own target directory; substitute your
-configured `CARGO_TARGET_DIR` when one is set.
+The commands above use the harness crate's own target directory. The maintained
+`terminal-integrity` profile builds the starter and fixture into the configured
+`CARGO_TARGET_DIR` (or `target/terminal-integrity`), runs the starter PTY,
+Kitty conformance, and renderer-integrity cases twice, and compares the
+deterministic output with `docs/generated/terminal-integrity/receipt.txt`.
+The receipt names `rats-reference-vt-oracle-v1` and `ghostty_vt=unavailable`;
+it is not a libghostty-vt-backed receipt.
 
 The renderer fixture drives the maintained Ratatui/Crossterm output path with
 supplied CJK, combining, emoji, long wrapped lines, and a clipped record list.

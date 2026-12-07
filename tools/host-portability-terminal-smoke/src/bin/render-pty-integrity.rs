@@ -81,8 +81,7 @@ fn run(fixture: &PathBuf) -> Result<(), String> {
         return Err("renderer fixture left the alternate screen active".to_string());
     }
     println!(
-        "renderer PTY wide/combining/wrap/clip/resize integrity passed ({} bytes, oracle={})",
-        outcome.bytes.len(),
+        "render-pty oracle={} checkpoints=80x24,100x30,60x16 cases=wide,combining,emoji,wrap,clip,order,cleanup",
         rats_terminal_oracle::oracle::ReferenceTerminal::new(1, 1).profile()
     );
     Ok(())

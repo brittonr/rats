@@ -92,8 +92,7 @@ fn run(binary: &PathBuf) -> Result<(), String> {
         }
     }
     println!(
-        "starter Linux PTY render/input/resize/effect/cleanup integrity passed ({} bytes, oracle={})",
-        outcome.bytes.len(),
+        "starter-pty oracle={} cases=initial,resize,input,count,cleanup,no-color,missing-tty",
         rats_terminal_oracle::oracle::ReferenceTerminal::new(1, 1).profile()
     );
     Ok(())
