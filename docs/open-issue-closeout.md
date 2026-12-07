@@ -11,10 +11,16 @@ checked rails that exist at `aba5212`.
 
 ## Scope and counts
 
-GitHub reports **43 open issues**: #5, #6, #7, #10 through #49. Issues #8 and
-#9 are already closed and are not part of this audit.
+At the original audit (`aba5212`), GitHub reported **43 open issues**: #5, #6,
+#7, #10 through #49. Issues #8 and #9 were already closed.
 
-| Status | Count | Meaning |
+**Current snapshot (Wave 6, main `a2fa254`).** GitHub reports **34 open
+issues**: #5, #7, #10, #12–#14, #16–#37, #40, #41, #43, #45, #47, #48. Status:
+**4 close-ready**, **14 keep-open**, **16 blocked**. The tables below record the
+original `aba5212` audit and the `f485d85` addendum; the Wave 6 addendum at the
+end supersedes their status counts and gap statements.
+
+| Status (at `aba5212`) | Count | Meaning |
 | --- | ---: | --- |
 | Close-ready | 9 | Every acceptance item has checked code/test/doc evidence at `aba5212`; close with the cited evidence. |
 | Keep-open | 19 | Some acceptance items remain and are reachable in this checkout. Each row names the exact gap. |
@@ -158,3 +164,67 @@ governs #36, #37, #47, and #48, and the unprovisioned Relax binary still governs
 
 This addendum is another static source/test/doc audit; no test suite was run and
 no GitHub issue was closed, commented on, labelled, or edited.
+
+## Addendum: 2026-12-07 Wave 6 re-audit at `a2fa254`
+
+Re-audited all 34 open issues against `a2fa254` after the Wave 5/6 commits
+(`32a2e72`, `912dcfb`, `569883c`, `0c0bd4e`, `2787568`, `725ab65`, `984e630`,
+`0130af2`, `a2fa254`). This is another static source/test/doc audit; no test
+suite was run and no GitHub issue was closed, commented on, labelled, or edited.
+This section supersedes the counts and gap statements in the `f485d85`
+addendum.
+
+Counts: **4 close-ready**, **14 keep-open**, **16 blocked**.
+
+### Newly close-ready
+
+| Issue | Evidence at `a2fa254` | Close rationale |
+| --- | --- | --- |
+| #12 per-component gallery | `32a2e72`, `0130af2`, `a2fa254`. `meteorite/crates/met-showcase/src/coverage.rs` holds `COMPONENT_EXAMPLES` (66 entries), `GALLERY_SECTION_BY_COMPONENT`, and the tests `every_component_example_has_a_gallery_section` and `gallery_section_anchors_are_derived_from_rendered_titles`; `StoryIndex` renders an anchor for every component. `docs/showcase-component-coverage.md` is the checked inventory, `docs/showcase-edge-coverage.md` records supported edge states, and `stories.rs` lists 16 rich story presets with named state lists. `README.md` documents `cargo run -p met-showcase`, `?story=`, `?compare=` and the add-a-widget steps. `tools/check-showcase-components.sh` (with `--self-test`) is wired as the `showcase-coverage` profile. | Inventory, one routed example per inventoried component, state coverage, controlled story presets, documented launch/routing/add-story commands, and the fail-closed source rail are all present. |
+| #27 PTY output integrity | `912dcfb`, `569883c`. `render-retention-fixture` and `render-retention-pty` drive `rat-streaming` head/tail retention through a real PTY at four checkpoints (12/28/44/52 records), checking exact visible windows, omission-notice counts, scroll-away, streaming updates, follow resume, order and alternate-screen cleanup. The negative test `retention_window_rejects_deleted_reordered_and_duplicated_rows` proves deleted/reordered/duplicated rows fail. `docs/generated/terminal-integrity/receipt.txt` carries the `retention-pty` line, `tools/check-terminal-integrity.sh runtime` rebuilds and compares it, and the `terminal-integrity` check is ported into the workspace/xtask profiles. The existing starter/renderer PTY cases still cover resize, wide/combining characters, wrapping/clipping and cleanup. | The Wave 5 gap (retained head/tail omissions, omission notices, scroll-away/follow-resume, streaming retention) is closed and pinned by a negative oracle test and a checked receipt. |
+| #43 typst preview through rat-image | `984e630` (with `b82d96c`, `a0b595b`). `rat-showcase` gains a default-off `typst` feature (`typst = ["rat-typst/compiler"]`) and `typst_panel.rs`; the tab compiles only on the update path, paints prepared status/diagnostics without work, keeps the last good page on failure, and writes prepared bytes after the draw. Tests `panel_compiles_the_two_page_fixture_and_paints_without_work`, `every_supplied_protocol_prepares_admitted_bytes` (Kitty/iTerm2/Sixel/None), `compile_failure_keeps_the_last_good_page` and `resize_updates_the_bounds_without_changing_the_raster`; earlier rat-typst tests cover protocol bytes, the placeholder, raster limits and replacement cleanup. `rat-typst/README.md` documents the panel and explicitly withholds the #36/#48 live-terminal claims. | The default-off showcase panel was the only Wave 5 gap; compile/raster are off the draw path, all four protocol facts and the text placeholder are exercised, and the documentation does not overclaim. |
+| #45 typst multi-page/cache/timing | `95cdd59`, `984e630`. `docs/generated/typst/timing-receipt.txt` records small (1 page) and large (3 pages) fixtures at `viewport=80x24` with compile microseconds, raster microseconds, raster dimensions and content hashes; `tests/timing_receipt.rs` checks both rows, positive times, bounds and hashes, and `tools/check-typst-timing-receipt.sh` regenerates/compares the deterministic fields. `tests/compiler.rs` keeps `multi_page_navigation_preserves_index_and_caches_rasters`, `unchanged_source_recompile_reuses_the_raster_cache`, `included_file_change_invalidates_the_cached_page`, and the last-good-page/failure tests; page replacement uses `write_kitty_replacement`. | The only Wave 5 gap was the timing receipt; it now exists at the required viewport with a checked rail, and the earlier navigation/cache/last-good/lifecycle evidence still holds. |
+
+### Keep-open (14)
+
+| Issue | Evidence at `a2fa254` | Exact remaining gap |
+| --- | --- | --- |
+| #5 modal focus proof | `0f8c573`. `met-overlay/src/modal.rs` now sets `role="dialog"` and `aria-modal="true"` on `ModalShell`, keeps the instance-scoped selector, initial focus, Tab trap, Escape/backdrop close and focus return; tests pin the scoped selector/key and Tab trap, and `dialog.rs` proves the labelled/described targets. | No modal scenario in the mounted-tabs harness; Meteorite does not assert the primitive's `aria-modal`/trap/return itself; the mounted focus receipt needs the pinned Chromium runtime. |
+| #7 target size | `32a2e72`. `met-core/src/style/context.rs` adds `TARGET_SIZE_CONTROLS` and `every_pointer_control_keeps_the_checked_density_floor` over 20 controls, with CSS floors in `core.css`; `themes/rats-theme-tokens.ncl` carries the per-renderer mapping and `docs/theme-token-previews.md` states the Apple/touch scope. | The registry is not exhaustive: `.met-tree-toggle` (1.25em, no floor), `.met-table-th-sortable`, `.met-context-menu [data-component="context-menu-item"]`, `.met-command-palette-item` and `.met-knowledge-graph-node` are pointer-operable with no `min-block-size`/`min-inline-size`, and no test fails a new `cursor: pointer` selector that lacks a floor. The "any control" criterion is therefore not enforced yet. |
+| #10 controlled-widget default | `b0ad46d` plus the ledger. `docs/generated/elm-widget-default/render-count.tsv` and `tools/check-elm-widget-default.sh` enforce the default; `legacy-prop-sync-effects.tsv` still records three effects. | The three accepted state-reconciliation effects remain in `met-table/src/grid.rs`, `met-datepicker/src/datepicker.rs` and `met-datepicker/src/time_input.rs`. |
+| #13 tiled-render progress view | `0c0bd4e`, `2787568`. `ratcore/src/render_progress.rs` implements the bounded projection (generation checks, duplicate/overlap handling, snapshot-plus-watermark replay, retention gaps, distinct completion/cancellation/artifact states, limits) with tests such as `duplicate_delivery_does_not_change_coverage_or_allocate_a_region`, `snapshot_plus_watermark_replay_matches_uninterrupted_history`, `a_retention_gap_requires_a_snapshot_and_blocks_contiguous_events`, `cancellation_states_remain_distinct` and `oversized_geometry_and_invalid_regions_are_refused`; `met-widgets/src/render_progress.rs` adds the controlled view and intent controls. | No projection/intent contract document, no fake application adapter proving view/paint/replay do not perform downstream effects, no showcase fixture/gallery registration, and no mounted-browser evidence for image updates, keyboard access, accessible descriptions or responsive layout. |
+| #14 story comparison | `32a2e72`. `stories.rs` adds `StoryBuildIdentities` with `comparison_uses_two_separately_verified_build_identities`, `a_missing_right_manifest_never_inherits_the_left_identity` and `a_wrong_right_manifest_stays_unverified_without_relabelling`; `story_router.rs` gives each pane its own identity. | Mounted-browser independence/ID/focus/reset checks and cold-mount/accepted-interaction one-versus-two-pane timing are still absent. |
+| #28 splat epic | M1 core, M2 Ratatui, M3 CPU Iced fallback, M4 Dioxus canvas, terminal Ratzilla view, met-showcase mount and triangle CPU work are present. | Tracking issue stays open while #29–#34 retain their gaps below. |
+| #29 splat-core M1 | Generic primitive enum, bounded loaders, deterministic sort, opaque z-buffer and blended raster, checked goldens and malformed/order-independence tests remain as recorded. | No benchmark receipts for 100k/1M Gaussians or the roughly 2M-triangle opaque mesh. |
+| #30 rat-splat M2 | `725ab65`. `rat-ratzilla/src/splat.rs` renders the truecolor half-block panel behind `?view=splat` with shared orbit/zoom/reset keys and byte-stable tests (`the_ratzilla_view_is_byte_stable_for_a_fixed_camera_and_size`, `orbit_and_reset_change_and_restore_the_ratzilla_buffer`); `rat-splat/examples/frame_time.rs` emits a `rats.splat-frame-time.v1` receipt. | No checked 1M-splat frame-time receipt at 80x24 and a large viewport, and no test that passes a splat frame through `rat-image` limits/preparation (the Kitty/Sixel path is still only an `encode_png` handoff). |
+| #31 iced-splat M3 | The shared orbit camera, `SplatView` caching and documented option-A decision remain. | The opt-in wgpu 27 instanced shader widget is still absent (no wgpu graph in the offline lockfile); no iced-showcase mount, device-loss/resize handling or 1M frame-time receipt. |
+| #32 met-splat M4 | `725ab65`, `0130af2`, `a2fa254`. `met-showcase/Cargo.toml` depends on `met-splat`; `met-showcase/src/splat.rs` mounts Gaussian and opaque-mesh canvases with checked fixture digests and a routed `Splat Canvas` section; the wasm adapter is compile-checked. | Browser runtime receipt, worker-sort main-thread timing on the 1M fixture, mounted context-loss/restore checks, wasm bundle-size growth and desktop/mobile shell fallback evidence are missing. `docs/splat-rendering.md` still says the showcase mount is missing. |
+| #33 splat M5 | `725ab65`. `splat-core/src/chunks.rs` adds bounded spatial chunks and `select_lod_with_chunks`/`render_scene_with_chunks`; tests `chunks_behind_the_camera_are_skipped_without_visiting_primitives`, `chunked_selection_and_render_match_the_full_scan_byte_for_byte`, `opaque_meshes_keep_submission_order_and_have_no_chunks` and `chunked_rendering_requires_lod_options` pin the CPU path. | GPU radix sort, CPU/GPU SH tolerance goldens, a SOG loader, and a measured 5M-splat frame budget remain unimplemented or unrecorded. |
+| #34 triangle primitives | The CPU soft-triangle/opaque z-buffer path, OFF/COFF and face-bearing PLY loaders, met-splat opaque pipeline and terminal receipt remain. | GPU soft-triangle pipelines, CPU/GPU tolerance matching, per-backend opaque-mesh receipts (Iced/met) and 2M-triangle/soft-triangle frame-time receipts are missing. |
+| #35 on-twos motion | `0c0bd4e`. `ratcore/src/motion_twos.rs` implements the default-off 12 fps pose clock, reduced-motion instant resolution, pointer-smooth menu/slider positions and per-component pose budgets with tests `twelve_poses_take_exactly_one_second`, `the_default_resolution_is_not_on_twos`, `reduced_motion_overrides_an_explicit_request`, `every_required_story_declares_its_budget` and `overlay_evidence_forbids_opacity_fades`. | The written motion note, default-off gallery stories for dialog/popover/menu/tooltip/tabs/accordion/toast/slider with recorded pose counts and durations, and the opt-in story isolation are still missing. |
+| #41 typst preview epic | `b82d96c`, `95cdd59`, `a0b595b`, `8df2d42`, `984e630`. #43 and #45 are now close-ready; #42/#44/#46 are closed. | The epic stays open because #47 and #48 still need the libghostty-vt oracle. |
+
+### Blocked (16)
+
+| Issue | Evidence at `a2fa254` | Blocker / exact missing evidence |
+| --- | --- | --- |
+| #16 theme context / stylesheet ownership | `c69aa76`, `d4eaaba`, `cc24c41`, `32a2e72`. Context-only/scoped variables and appearance APIs are tested, and `docs/meteorite-theme-ownership.md` now documents standard, context-only, scoped and overlay/portal use. | The mounted-browser fixture for context-only/scoped computed styles, host-root preservation and two-instance isolation is still absent. Pinned Chromium runtime. |
+| #17 engineering visual recipes | Opt-in `met-engineering` scope, independent roles, square geometry and `engineering-recipes` story remain. | Mounted browser cohort evidence and Kiln #66's zero-unexplained-difference gate. Pinned Chromium. |
+| #18 rich SVG icons / status | `d4eaaba`, `1a71cff`. Multi-shape SVG, decoration/label split and caller-owned status remain tested. | Mounted browser fixture for SVG structure, dimensions, inherited colour and accessible names. Pinned Chromium. |
+| #19 rich display table | `54a3482`. Rich cells, groups, diagnostics and story remain. | Mounted fixture for classes/structure, geometry, associations, selection and callbacks. Pinned Chromium. |
+| #20 responsive navigation rail | `1a71cff`, `ed5626f`. Compact/expanded/pinned/drawer states and focus script remain. | Mounted drawer/rail checks for Escape/backdrop, focus restoration, independent instances and modified-click links. Pinned Chromium. |
+| #21 read-only code viewer | `6976789`. Span validation, exact rejoin, Unicode/tab preservation and typed selection remain. | Mounted browser checks for wrap/focus/scroll continuity, pointer/keyboard range selection and application-owned styling. Pinned Chromium. |
+| #22 supplied diff view | `6976789`. Supplied coordinates, unified/split, renames and truncation remain. | Mounted browser checks for selection equivalence, focus/scroll continuity and annotation controls. Pinned Chromium. |
+| #23 bounded log view | `6976789`, `8f69c4e`. Bounded retention, source gaps, inert text, search and follow remain. | Mounted browser checks for controlled updates, cleanup, selection/copy and styled layout. Pinned Chromium. |
+| #24 dependency graph | `1a71cff`, `8f69c4e`. Deterministic layout, cycle/dangling diagnostics and keyboard focus remain. | Mounted DAG fixtures for linear/branching/merging/disconnected/empty, list markers, narrow/dark/reduced-motion and stale selection. Pinned Chromium. |
+| #25 board selection / move requests | `1a71cff`, `8f69c4e`. Caller-owned selection, typed move requests, generation binding and IME handling remain. | Mounted empty/bounded/long-label/pending/narrow/keyboard fixtures and drag/drop parity. Pinned Chromium. |
+| #26 fact/record/activity/peek | `1a71cff`. Distinct empty/zero/false/missing/redacted/unavailable states, bounded text and typed intents remain. | Mounted loading/empty/partial/error/redacted/nested/long-content fixtures in narrow/light/dark, including late-result rejection. Pinned Chromium. |
+| #36 libghostty-vt oracle | The reference interpreter, Kitty conformance corpus, real-PTY case and fail-closed `ghostty_vt_oracle()` remain. | `libghostty-vt 0.2.2` is not pinned or vendored; the default build needs Zig/libghostty and the local store has only 0.1.0. |
+| #37 Kitty image lifecycle | `0b99a9c`. Caller-owned IDs, delete/re-place, `q=2`, RGBA8, placeholders and cleanup remain tested through the reference oracle. | The issue asks for lifecycle evidence through the #36 libghostty-vt oracle; same missing dependency. |
+| #40 Makepad Relax evaluation | `93f371a`. Evaluation docs, targets and the no-adoption decision remain. | No `relax` binary/release artifact and the pinned 579 MB source build was not provisioned; execution cell is unmeasured. |
+| #47 typst incremental/live reload | `95cdd59`. World/font reuse, comemo eviction, bounded source snapshots, symlink/path refusal and Kitty replacement seam remain tested. | The #36 oracle assertion for leftover placements after a typst change is still blocked on libghostty-vt. |
+| #48 typst fixture compilation / oracle hook | `8df2d42`, `a0b595b`. In-process fixture compilation, hashes, raster limits, placeholder and NO_COLOR tests remain. | Feeding typst-produced Kitty bytes into the #36 libghostty-vt oracle (image count, placement rectangle, no leftovers after a page change) is not implemented; same dependency blocker. |
+
+The pinned Chromium identity still governs #5 and #16–#26, `libghostty-vt`
+still governs #36, #37, #47 and #48, and the unprovisioned Relax binary still
+governs #40.
