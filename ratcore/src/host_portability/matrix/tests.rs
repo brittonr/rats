@@ -81,7 +81,7 @@ fn profiles_are_generated_from_inventory_without_workspace_expansion() {
             .iter()
             .map(|package| package.package.as_str())
             .collect::<Vec<_>>(),
-        vec!["ratcore"]
+        vec!["ratcore", "rats-workbench", "splat-core"]
     );
     let reusable = profiles
         .iter()
@@ -182,7 +182,12 @@ fn the_iced_packages_are_maintained_native_profiles_with_a_separate_wayland_cell
                 .iter()
                 .map(|package| package.package.as_str())
                 .collect::<Vec<_>>(),
-            vec!["iced-showcase", "iced-widgets"],
+            vec![
+                "iced-showcase",
+                "iced-splat",
+                "iced-widgets",
+                "iced-workbench",
+            ],
             "{id}"
         );
     }
