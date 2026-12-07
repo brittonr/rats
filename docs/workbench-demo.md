@@ -12,6 +12,7 @@ Shells own only their platform vocabulary:
 | Subwayrat terminal | `rat-workbench` | Crossterm normalization, terminal lifecycle, Ratatui painting |
 | Subwayrat Ratzilla | `rat-workbench/web` | DOM backend, cell geometry, Ratzilla input, redraw |
 | Iced desktop | `iced-workbench` | Iced events, window measurement, tasks, painting |
+| Iced Android | `iced-workbench-mobile` | Android event loop, wgpu surface, touch and keyboard normalization |
 | Meteorite DOM | `met-workbench` | Dioxus events, DOM structure, portal time-travel controls |
 | Portal embedded pane | `rat-workbench/web::mount_external` | Terminal construction only; reads the host projection cell |
 
@@ -32,27 +33,44 @@ table in `rats_workbench::bindings`.
 
 ## Evidence
 
-Machine-readable receipts are written by `tools/run-workbench-smoke.sh`:
+`cargo xtask check workbench` runs the model package and each shell package.
+Every shell test compares its receipt through
+`rats_workbench::compare_receipts`, which names the surface, step, and field of
+the first difference instead of failing anonymously.
 
-The Cairn asks for this comparison as `cargo xtask check workbench`. This branch
-has no `xtask` package (the foundation lane owns it), so the script is the
-interim owner; the missing integration is reported rather than faked.
+Runtime receipts are written by `tools/run-workbench-smoke.sh`:
 
-| Cell | Status | Receipt |
+| Cell | Status | Evidence or exact blocker |
 | --- | --- | --- |
-| Model and cross-surface receipts | available | `cargo test -p rats-workbench -p rat-workbench -p iced-workbench -p met-workbench` |
-| Subwayrat terminal TestBackend smoke | available | `subwayrat-tui-test-backend.receipt` |
-| Subwayrat Linux PTY smoke | available when `script(1)` and a PTY exist | `subwayrat-tui-pty.receipt` |
-| Iced X11 smoke | available when `xvfb-run` exists | `iced-workbench-x11.receipt` |
-| Iced Wayland smoke | available when `WAYLAND_DISPLAY` is set | `iced-workbench-wayland.receipt` |
-| Meteorite exact-Chromium runtime | missing: no browser harness in this change | none |
-| Ratzilla exact-Chromium runtime and portal | missing: no browser harness in this change | none |
-| Pixel 9 Pro Fold | missing: no Android SDK/NDK or device in this environment | none |
-| Windows, macOS, iOS | missing by scope | none |
+| Model and cross-surface receipts | pass | `cargo xtask check workbench`; four byte-identical receipts |
+| Subwayrat terminal TestBackend smoke | pass | `subwayrat-tui-test-backend.receipt` |
+| Subwayrat Linux PTY smoke | pass | `subwayrat-tui-pty.receipt` via `script(1)` |
+| Iced Linux X11 smoke | blocked | winit cannot open `libX11.so.6` in this environment |
+| Iced Linux Wayland smoke | blocked | winit reports `WaylandError(Connection(NoWaylandLib))` |
+| Meteorite exact-Chromium runtime | blocked | no `dx`-built `met-workbench` bundle and no exact-Chromium scenario harness |
+| Ratzilla exact-Chromium runtime | blocked | no `dx`-built `rat-workbench` bundle and no exact-Chromium scenario harness |
+| Portal exact-Chromium keyboard/tree test | blocked | no portal browser bundle or harness; the host test covers dispatch and both projections only |
+| Pixel 9 Pro Fold Android run | blocked | `adb devices` lists no device and `ANDROID_HOME`, `ANDROID_NDK_HOME`, `JAVA_HOME` are unset |
+| Windows, macOS, iOS | missing | out of scope for this change |
 
 A missing cell is not inferred from another surface's receipt. Model receipts
 prove identical behavior; they never satisfy a runtime, device, browser, or
 host-portability grade.
+
+The checked summary is `docs/generated/workbench/runtime-status.tsv`. It records
+the receipt hashes for the two available runtime runs and the exact blocker for
+each blocked cell.
+
+## Split-screen portal
+
+`met-workbench` owns one `PortalHost`, and therefore one `Session` and one
+`AppModel`. The DOM pane renders `WorkbenchView` projections; the embedded
+Ratzilla pane is mounted with `rat_workbench::web::mount_external` over a
+projection cell and an input callback, so it stores no model of its own.
+`normalize_key` turns a DOM keyboard event into a `SurfaceInput`, one dispatch
+appends exactly one log entry, and both panes read the same updated projection.
+The host test `keyboard_tree_selection_appears_in_both_panes` proves that
+selection flow without a browser.
 
 ## Time travel
 

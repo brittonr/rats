@@ -1,0 +1,14 @@
+# Workbench runtime evidence, generated 2026-12-07 on Linux x86_64.
+# Model receipts are not runtime evidence. A blocked cell names the exact
+# missing capability; it is never inferred from another surface.
+cell	status	evidence	blocker
+model-and-cross-surface	pass	cargo xtask check workbench	-
+subwayrat-tui-test-backend	pass	target/workbench-evidence/subwayrat-tui-test-backend.receipt sha256=df10f90d1900eb3446ac4700761c08a3c5f67723cce18b9c66247e060f6aacb6	-
+subwayrat-tui-linux-pty	pass	target/workbench-evidence/subwayrat-tui-pty.receipt sha256=1e193193350849d5bf0a70d674295f7ab139108d6f9aed50ac6391b5a0e37f9a	-
+iced-linux-x11	blocked	-	winit cannot open libX11.so.6 in this environment
+iced-linux-wayland	blocked	-	winit reports WaylandError(Connection(NoWaylandLib))
+meteorite-exact-chromium	blocked	-	no dx-built met-workbench bundle and no exact-Chromium scenario harness
+ratzilla-exact-chromium	blocked	-	no dx-built rat-workbench bundle and no exact-Chromium scenario harness
+portal-exact-chromium-keyboard-tree	blocked	-	no portal browser bundle or harness; host test only
+pixel-9-pro-fold-android	blocked	-	adb devices lists no device; ANDROID_HOME, ANDROID_NDK_HOME, and JAVA_HOME unset; no Android build or run performed
+windows-macos-ios	missing	-	out of scope for this change

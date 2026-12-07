@@ -14,6 +14,7 @@ Ratcore, Subwayrat, Ratzilla, or downstream applications.
 | --- | --- | --- |
 | Android Meteorite arm64 application | Built, installed, launched, and interacted with on a physical Pixel 9 Pro Fold running Android 16 (SDK 36) | `tools/build-mobile-android.sh --verify --device 53011FDKD000TX`; APK package `ch.robitzs.rats.metshowcase`, label `Meteorite`; cold launch 384-423 ms across verified runs; theme toggle, dialog, and page scroll observed; no fatal logcat output |
 | Android Iced arm64 application | Built, installed, and launched on the same Pixel 9 Pro Fold; all five showcase sections reached through touch tabs | `tools/build-mobile-iced-android.sh --verify --device 53011FDKD000TX`; APK package `ch.robitzs.rats.iced`, label `Rats Iced`; theme, chrome, dialog, adapters, and workspace tabs rendered; chrome `File` published a message; dialog `Delete` produced `activated:dialog.basic.delete`; cold launch 148-180 ms; no fatal logcat output |
+| Android Iced Workbench arm64 shell | Source and NativeActivity build script added; **not built or run on a device here** | `mobile/iced-workbench-mobile`; `tools/build-mobile-workbench-android.sh`; blocked by no attached adb device and unset `ANDROID_HOME`/`ANDROID_NDK_HOME`/`JAVA_HOME`; this is not a runtime claim |
 | Android debug builds | Reproducible on this Linux host with Android platform 35/build-tools 35.0.0/NDK 29.0.14206865, JDK 21, `dx 0.7.10` for Meteorite, and the pinned Iced fork for Iced | `tools/build-mobile-android.sh` / `./tools/check-workspace.sh mobile-android`; `tools/build-mobile-iced-android.sh` / `./tools/check-workspace.sh mobile-iced-android` |
 | iOS application source and configuration | Present in the same crate and `Dioxus.toml`; **not built or verified here** | `mobile/met-showcase-mobile/Dioxus.toml`; `tools/build-mobile-ios.sh`; `dx build --platform ios` stops on this Linux host at the missing Apple SDK |
 | Subwayrat terminal UI, Ratzilla | Unchanged; not mobile targets | Their existing renderer and host-portability documents remain authoritative |
@@ -38,12 +39,14 @@ it.
 | `mobile/met-showcase-mobile/` | Standalone application workspace (`[workspace]`), `dioxus = { features = ["mobile"] }`, Dioxus app entrypoint, Android/iOS bundle configuration |
 | `mobile/met-showcase-mobile/android/MainActivity.kt` | Custom Android shell: Back dispatches Escape before finishing; polls the showcase theme to set system-bar icon appearance |
 | `mobile/iced-showcase-mobile/` | Standalone application workspace (`[workspace]`), native winit event loop, main-thread wgpu surface, tiny-skia renderer, and wgpu blit |
+| `mobile/iced-workbench-mobile/` | Standalone application workspace (`[workspace]`), native winit event loop for the Workbench, main-thread wgpu surface, tiny-skia renderer, and wgpu blit; forwards normalized input to `iced-workbench` |
 | `meteorite/crates/met-showcase/src/lib.rs` | Production showcase tree; exposes `pub fn app()` |
 | `meteorite/crates/met-showcase/src/main.rs` | Web binary entrypoint; calls `dioxus::launch(met_showcase::app)` |
 | `meteorite/crates/met-showcase/Cargo.toml` | `web` feature (default) owns `dioxus/web`, `dioxus-primitives/web`; the mobile workspace selects `default-features = false` |
 | `iced/crates/iced-widgets` and `iced/crates/iced-showcase` | Shared Iced adapters and showcase tree; compiled unchanged for Android against the pinned 0.15-dev fork |
 | `tools/build-mobile-android.sh` | Build, APK inspection, optional install, foreground/logcat verification |
 | `tools/build-mobile-iced-android.sh` | Cargo NDK build, signed NativeActivity APK assembly, optional install/foreground/logcat verification |
+| `tools/build-mobile-workbench-android.sh` | Cargo NDK build, signed NativeActivity APK assembly for the Workbench, optional install/foreground/logcat verification |
 | `tools/check-workspace.sh mobile-android` / `mobile-iced-android` | Maintained build profiles |
 
 Both mobile packages are intentionally outside the root Cargo workspace.

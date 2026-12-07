@@ -1,0 +1,29 @@
+[package]
+name = "iced-workbench-mobile"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Android shell for the Rats Workbench"
+publish = false
+build = "build.rs"
+
+# Standalone application workspace: the Android event loop, wgpu surface, and
+# tiny-skia-to-wgpu blit are application-owned and must not enter the root
+# workspace's host test and lint graphs.
+[workspace]
+
+[lib]
+name = "iced_workbench_mobile"
+crate-type = ["cdylib"]
+
+[dependencies]
+iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }
+iced_winit = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false }
+iced-workbench = { path = "../../iced/crates/iced-workbench" }
+winit = { git = "https://github.com/iced-rs/winit.git", rev = "05b8ff17a06562f0a10bb46e6eaacbe2a95cb5ed", default-features = false, features = ["rwh_06", "android-native-activity"] }
+android-activity = { version = "0.6", features = ["native-activity"] }
+android_logger = "0.14"
+log = "0.4"
+tiny-skia = "0.11"
+wgpu = "27"
+pollster = "0.4"
