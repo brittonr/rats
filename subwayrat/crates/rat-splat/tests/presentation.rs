@@ -44,20 +44,23 @@ fn admitted_bytes(presentation: &SplatPresentation) -> Vec<u8> {
 #[test]
 fn kitty_iterm2_and_sixel_emit_checked_protocol_bytes() {
     let frame = fixture_frame();
-    for (protocol, prefix, expected_rows) in [
+    for (protocol, prefix, suffix, expected_rows) in [
         (
             ImageProtocol::Kitty,
             b"\x1b_Ga=T,f=100,m=0,c=16,r=8;".as_slice(),
+            b"\x1b\\\n".as_slice(),
             CELL_HEIGHT,
         ),
         (
             ImageProtocol::Iterm2,
             b"\x1b]1337;File=inline=1;size=".as_slice(),
+            b"\x07\n".as_slice(),
             CELL_WIDTH,
         ),
         (
             ImageProtocol::Sixel,
             b"\x1bP0;1;0q\"1;1;128;128".as_slice(),
+            b"\x1b\\\n".as_slice(),
             CELL_HEIGHT,
         ),
     ] {
@@ -70,6 +73,10 @@ fn kitty_iterm2_and_sixel_emit_checked_protocol_bytes() {
         assert!(
             bytes.starts_with(prefix),
             "{protocol:?} bytes did not start with the protocol header"
+        );
+        assert!(
+            bytes.ends_with(suffix),
+            "{protocol:?} bytes did not end with the protocol terminator"
         );
         assert_eq!(
             u64::try_from(bytes.len()).expect("bounded length"),
