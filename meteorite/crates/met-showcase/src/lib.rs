@@ -1670,10 +1670,7 @@ mod tests {
     #[test]
     fn one_state_message_only_reruns_model_signal_subscribers() {
         let cases = [
-            (
-                "TabSelected",
-                state::AppMessage::TabSelected("details".to_string()),
-            ),
+            ("TabSelected", state::AppMessage::TabSelected("details".to_string())),
             (
                 "ViewportChanged",
                 state::AppMessage::ViewportChanged {
@@ -1695,14 +1692,9 @@ mod tests {
                 ("Showcase", false),
             ];
             for (component, output_changed) in components {
-                let executions = counts
-                    .iter()
-                    .find(|(name, _)| *name == component)
-                    .map(|(_, count)| *count)
-                    .unwrap_or(0);
-                receipt.push_str(&format!(
-                    "{message}\t{component}\t{executions}\t{output_changed}\t{edits}\n"
-                ));
+                let executions =
+                    counts.iter().find(|(name, _)| *name == component).map(|(_, count)| *count).unwrap_or(0);
+                receipt.push_str(&format!("{message}\t{component}\t{executions}\t{output_changed}\t{edits}\n"));
             }
         }
 
@@ -1711,10 +1703,7 @@ mod tests {
             "/../../../docs/generated/elm-widget-default/render-count.tsv"
         ))
         .expect("the checked render-count receipt is missing");
-        assert_eq!(
-            checked, receipt,
-            "render counts changed; review the new rerender set before updating the receipt"
-        );
+        assert_eq!(checked, receipt, "render counts changed; review the new rerender set before updating the receipt");
     }
 
     #[test]

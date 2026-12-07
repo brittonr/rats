@@ -1,0 +1,6 @@
+proposal	decision	reason
+sexpr-row-as-function	defer	no named consumer; second formula language/address space; no pending model
+remote-evaluator	reject	synchronous FunctionRegistry; no pending or failed-async value; no auth/timeout/sandbox
+uri-referenced-code	reject	would fetch and execute external Git/HTTP code
+entangle-dollar-n-aliasing	reject	Entangle $N row output must not share org-compat $N column meaning
+local-a1-engine	unchanged	parser, AST, registry, evaluator, dependency graph and interaction reducer untouched

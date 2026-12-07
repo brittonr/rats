@@ -1,0 +1,15 @@
+schema=gpucanvas-qualification-v1
+decision=defer
+default_renderer=dom
+adapter_dependency=none
+cohort=runtime-evidence,form-controls,data-table-basic,tree,searchable-select,theme-switch
+source_revision=338a88d390dfa68ad10e43625d5fbf179f37c38e
+source_license=MIT
+prerequisite_1=OnixResearch/graphics-lab#1-open
+prerequisite_2=OnixResearch/graphics-lab#2-open
+prerequisite_3=OnixResearch/graphics-lab#3-open
+pinned_chromium=149
+host_chromium=157.0.8103.38
+blocked_cell=mounted-consumer
+adoption_gate=all-adopt-required-cells-pass
+claim=evaluation-only

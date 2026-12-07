@@ -48,6 +48,11 @@ if rg -n '^\s*(pub(\([^)]*\))?\s+)?trait\s+(App|Runtime)\b' \
   fail "a universal App/Runtime trait is forbidden by docs/elm-refactor-ledger.md"
 fi
 
+# External facts must enter as messages. The render receipt covers viewport;
+# reduced motion must stay a subscription message as well.
+rg -q 'AppMessage::ReducedMotion' "$showcase" || fail "reduced motion is no longer a subscription message"
+rg -q 'AppMessage::ViewportChanged' "$showcase" || fail "viewport size is no longer a subscription message"
+
 # The receipt is executable: the test rebuilds the production showcase tree,
 # dispatches one selection and one viewport message, and compares the actual
 # component-body counts with the checked table.

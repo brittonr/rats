@@ -26,3 +26,6 @@ pub trait Grid {
 #[cfg(test)]
 #[path = "formula/tests/mod.rs"]
 mod tests;
+
+#[cfg(test)]
+mod lane_evaluation;

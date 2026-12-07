@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase mobile-android mobile-iced-android mobile-folio rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components date-picker-model mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation simulation-hooks showcase-coverage hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase mobile-android mobile-iced-android mobile-folio rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components date-picker-model mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation accessibility-evals simulation-hooks showcase-coverage hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -85,6 +85,7 @@ Supported checks:
   browser-application-effects run authorized clipboard-write and bounded file import/export through exact Chromium
   editor-document-view-evaluation validate private multi-view/position studies and the no-public-API defer decision
   component-inspection-evaluation validate private bounded candidates and the no-public-API defer decision
+  accessibility-evals execute the #10 controlled-widget rail/render receipt and the #15/#40/#49 decision rails
   simulation-hooks test the provider-neutral hooks/evidence/boundaries and explicit ChaosControl compatibility harness
   showcase-coverage require every reusable component name in its own showcase source
   hygiene        run workspace hygiene inventory and stale-pattern checks
@@ -1001,6 +1002,14 @@ check_component_inspection_evaluation() {
   emit_receipt component-inspection-evaluation evidence "$evaluation_command_text" pass "-"
 }
 
+check_accessibility_evals() {
+  local command_text="bash tools/check-accessibility-evals.sh"
+  echo "== accessibility-evals: #10 rail/receipt, #15 defer, #40 no-go, #49 local-A1 decision =="
+  run_devshell_command accessibility-evals evidence "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-accessibility-evals.sh"
+  emit_receipt accessibility-evals evidence "$command_text" pass "-"
+}
+
 check_simulation_hooks() {
   local fmt_command_text="cargo fmt --check -p rats-sim"
   local test_command_text="cargo test -p rats-sim"
@@ -1198,6 +1207,9 @@ run_check() {
     component-inspection-evaluation)
       check_component_inspection_evaluation
       ;;
+    accessibility-evals)
+      check_accessibility_evals
+      ;;
     simulation-hooks)
       check_simulation_hooks
       ;;
@@ -1240,6 +1252,7 @@ run_check() {
       check_component_ir_pilot
       check_editor_document_view_evaluation
       check_component_inspection_evaluation
+      check_accessibility_evals
       check_showcase_coverage
       check_hygiene
       ;;

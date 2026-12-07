@@ -1,0 +1,5 @@
+target	workspace_package	shape	status	blocker
+rat-starter	rat-starter	crossterm-0.29-raw-mode-terminal-loop	blocked-relax-unavailable	no relax binary and no PTY live-edit receipt
+rat-showcase	rat-showcase	ratatui-crossterm-binary	blocked-relax-unavailable	no relax binary and no PTY live-edit receipt
+iced-showcase	iced-showcase	pinned-ibaryshnikov-iced-git-fork-1296490	blocked-relax-unavailable	no relax binary and upstream has no receipt for this fork/workspace
+met-showcase	met-showcase	dioxus-wasm32-browser	not-applicable	relax targets host x86-64/aarch64 and supplies no wasm32 path
