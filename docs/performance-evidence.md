@@ -28,11 +28,36 @@ Extended exact Chromium evidence:
 
 The extended profile rebuilds the release bundle and takes new browser samples. Neither profile rewrites the accepted reports or budget files. A baseline or ceiling update requires a reviewed source change and a new direct receipt.
 
+## Splat CPU benchmark
+
+The splat CPU path has a separate checked observation in
+`docs/generated/splat/benchmark-receipt.txt`. Its 1M-Gaussian and
+2,000,000-triangle fixtures are larger than the bounded scenario inventory in
+this suite, so it is not part of the `performance-short` gate. It uses the same
+release protocol: two warm-ups, nine direct samples, median and p95
+microseconds, a five-second sample timeout, and a semantic output hash that
+must remain equal for every sample.
+
+The receipt covers Gaussian sort at 100k and 1M, Gaussian raster at `80x48`
+and `400x120` pixels, the opaque-mesh submission decision and raster for
+2,000,000 triangles at the same pixel viewports, and the `rat-splat`
+half-block frame path at `80x24` and `200x60` cells for 1M Gaussians. Fixtures
+are generated in memory from fixed seeds; no captures or files are read. GPU
+sort, GPU raster, WebP export and SOG loading are recorded as blocked rather
+than measured.
+
+`bash tools/check-splat-bench.sh policy` validates the receipt shape, fixture
+bound and focused tests. `bash tools/check-splat-bench.sh bench` rebuilds the
+release example, takes a fresh run, normalizes only the elapsed fields, and
+requires the checked fixture identity, semantic hashes and blocked decisions
+to match. The receipt records one local x86_64 Linux observation and is not a
+cross-machine budget.
+
 ## Scope and non-claims
 
 The native scenarios cover starter transitions and replay, large table materialization and rendering, large tree rendering, bounded editor input/rendering, and the starter shell projection. The browser scenarios cover one maintained Ratzilla release bundle and one accepted Enter interaction.
 
-These results do not prove performance on Windows, macOS, mobile devices, another browser, another CPU, another build profile, native Iced, downstream applications, physical input, PTY lifecycle, effect execution, GPU, battery, network transfer, accessibility, security, or release eligibility. They do not show that Rats is faster than another framework.
+These results do not prove performance on Windows, macOS, mobile devices, another browser, another CPU, another build profile, native Iced, downstream applications, physical input, PTY lifecycle, effect execution, GPU, battery, network transfer, accessibility, security, or release eligibility. They do not show that Rats is faster than another framework. The splat receipt adds no GPU, browser, terminal-protocol, or cross-machine claim.
 
 ## Drain verification
 

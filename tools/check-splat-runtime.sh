@@ -33,6 +33,12 @@ rg -q '^sog=unavailable-no-webp-decoder$' "$CAPABILITY" || fail 'SOG decision mi
 rg -q '^webp_export=unavailable-png-handoff$' "$CAPABILITY" || fail 'WebP decision missing'
 rg -q '^measured_5m_lod_budget=unavailable$' "$CAPABILITY" \
   || fail 'unmeasured LOD budget must stay unavailable'
+rg -q '^measured_2m_triangle_budget=recorded-in-benchmark-receipt$' "$CAPABILITY" \
+  || fail 'measured 2M triangle budget must point at the benchmark receipt'
+rg -q '^benchmark_receipt=docs/generated/splat/benchmark-receipt\.txt$' "$CAPABILITY" \
+  || fail 'benchmark receipt path missing from the capability receipt'
+rg -q '^benchmark_grade=single-local-release-observation$' "$CAPABILITY" \
+  || fail 'benchmark evidence grade mismatch'
 
 for crate in splat-core rat-splat; do
   cargo fmt --check -p "$crate" >/dev/null || fail "crate $crate is not rustfmt-clean"

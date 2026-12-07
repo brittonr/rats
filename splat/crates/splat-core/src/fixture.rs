@@ -295,12 +295,20 @@ pub fn soft_triangle_cloud(seed: u64, count: usize) -> SplatScene {
     SplatScene::new().with_set(PrimitiveSet::SoftTriangles(triangles))
 }
 
+/// Largest accepted grid for [`triangle_mesh`].
+///
+/// A `1024 x 1024` vertex grid produces 2,093,058 triangles, which keeps the
+/// deterministic fixture bounded while covering the roughly 2M-triangle
+/// benchmark scene.
+pub const TRIANGLE_MESH_MAX_GRID: u32 = 1024;
+
 /// A seeded `grid x grid` vertex coloured mesh with a shallow wave.
 ///
-/// `grid` is clamped to `2..=128` so accidental huge fixtures stay bounded.
+/// `grid` is clamped to `2..=TRIANGLE_MESH_MAX_GRID` so accidental huge
+/// fixtures stay bounded.
 #[must_use]
 pub fn triangle_mesh(seed: u64, grid: u32) -> SplatScene {
-    let grid = grid.clamp(2, 128);
+    let grid = grid.clamp(2, TRIANGLE_MESH_MAX_GRID);
     let mut rng = SplitMix64::new(seed);
     let mut vertices = Vec::with_capacity((grid * grid) as usize);
     for row in 0..grid {

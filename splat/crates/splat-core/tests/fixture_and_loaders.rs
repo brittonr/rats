@@ -58,6 +58,26 @@ fn seeded_fixtures_are_deterministic() {
 }
 
 #[test]
+fn extended_triangle_mesh_is_bounded_and_index_safe() {
+    let scene = fixture::triangle_mesh(3, 1001);
+    let mesh = mesh(&scene);
+    assert_eq!(mesh.vertices.len(), 1_002_001);
+    assert_eq!(mesh.faces.len(), 2_000_000);
+    assert!(
+        mesh.faces
+            .iter()
+            .flatten()
+            .all(|&index| (index as usize) < mesh.vertices.len()),
+        "every face index must stay inside the vertex array"
+    );
+    assert!(mesh.vertices.iter().all(|vertex| {
+        vertex.position.iter().all(|value| value.is_finite())
+            && vertex.color.iter().all(|value| (0.0..=1.0).contains(value))
+    }));
+    assert_eq!(fixture::TRIANGLE_MESH_MAX_GRID, 1024);
+}
+
+#[test]
 fn fixture_exports_are_byte_identical_across_runs() {
     let gaussians = fixture::gaussian_cloud(9, 32);
     assert_eq!(

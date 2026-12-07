@@ -98,9 +98,10 @@ The target profiles use a 2 px size floor. The EWA projection's 0.3 low-pass
 term gives even a point-sized Gaussian a three-sigma radius near 1.64 px, so a
 lower floor would never cull a Gaussian.
 
-These are deterministic feed caps, not measured frame-time claims. No 5M-splat
-frame budget has been recorded on the reference Linux machine; #33's LOD
-performance criterion remains open until that receipt exists.
+These are deterministic feed caps, not measured frame-time claims. A CPU
+observation for 1M Gaussians and a 2M-triangle mesh is recorded below; no
+5M-splat frame budget has been recorded on the reference Linux machine, so
+#33's LOD performance criterion remains open until that receipt exists.
 
 ## CPU rasterizers
 
@@ -127,8 +128,11 @@ performance criterion remains open until that receipt exists.
 `fixture` provides seeded, clock-free scenes: `tiny_gaussians`,
 `shaded_gaussians` (fixed degree 1/2/3 SH literals), `tiny_triangles`,
 `pixel_art_grid`, scalable `gaussian_cloud` and `soft_triangle_cloud`, and
-`triangle_mesh`. No large captures are checked in. Exporters round-trip the
-same scenes through PLY, SPLAT, SPZ and OFF/COFF.
+`triangle_mesh`. `triangle_mesh` accepts grids up to
+`TRIANGLE_MESH_MAX_GRID` (1024), so `triangle_mesh(3, 1001)` is the
+2,000,000-triangle benchmark scene without a checked-in capture. No large
+captures are checked in. Exporters round-trip the same scenes through PLY,
+SPLAT, SPZ and OFF/COFF.
 
 Golden PNGs and half-block buffer snapshots are checked in under
 `tests/goldens/` and refreshed explicitly:
@@ -138,6 +142,57 @@ SPLAT_BLESS=1 cargo test -p splat-core --test golden --offline
 SPLAT_BLESS=1 cargo test -p rat-splat --offline
 cargo test -p splat-core -p rat-splat --offline
 ```
+
+## CPU benchmarks
+
+`docs/generated/splat/benchmark-receipt.txt` is one local release-profile
+observation of the CPU path, following the native protocol in
+`docs/performance-evidence.md`: two warm-ups, nine direct samples, median and
+p95 microseconds, a five-second sample timeout, and a semantic output hash
+that must remain equal across all samples. Fixtures are generated in memory
+from fixed seeds. The receipt's `semantic_hash` values are FNV-1a digests of
+the ordered indices or RGBA output, so a code or fixture change makes the
+checked run stale.
+
+The measured viewports are `80x48` and `400x120` pixels for `render_scene`,
+and `80x24` and `200x60` cells (`80x48` and `400x120` pixels) for the
+`rat-splat` half-block frame. Camera state is the default orbit camera
+(`z = 4`, 55 degree vertical field of view).
+
+| Measurement | Median | p95 |
+| --- | ---: | ---: |
+| 100k Gaussian sort | 457 us | 507 us |
+| 100k Gaussian raster, 80x48 | 39,491 us | 40,630 us |
+| 100k Gaussian raster, 400x120 | 87,330 us | 96,495 us |
+| 1M Gaussian sort | 9,766 us | 11,210 us |
+| 1M Gaussian raster, 80x48 | 376,603 us | 403,536 us |
+| 1M Gaussian raster, 400x120 | 728,988 us | 795,135 us |
+| 2M opaque triangle order (submission) | 1 us | 1 us |
+| 2M opaque triangle raster, 80x48 | 117,861 us | 122,637 us |
+| 2M opaque triangle raster, 400x120 | 110,335 us | 123,384 us |
+| 1M Gaussian half-block frame, 80x24 cells | 425,937 us | 465,215 us |
+| 1M Gaussian half-block frame, 200x60 cells | 835,812 us | 1,100,053 us |
+
+The opaque-mesh rows confirm that the mesh path performs no per-primitive
+sort; the 1 us row is the `Submission` decision, not a measured raster.
+
+These numbers are one local x86_64 Linux observation, not a performance
+budget. They do not prove another CPU, build profile, terminal, browser, GPU,
+or frame-rate target. GPU sort/raster, WebP export and SOG loading are
+recorded as blocked in the receipt because this workspace has no wgpu graph,
+WebP encoder or WebP decoder; they are not measured.
+
+Re-run and check the receipt with:
+
+```sh
+bash tools/check-splat-bench.sh policy
+bash tools/check-splat-bench.sh bench
+```
+
+`policy` validates the receipt shape and runs the fixture and receipt tests.
+`bench` rebuilds the release example, takes a fresh run, normalizes only the
+elapsed fields, and requires the checked fixture identity, semantic hashes and
+blocked decisions to match.
 
 ## Rat-splat
 
@@ -237,12 +292,13 @@ checked capability receipt is
 | SOG loader | Not implemented. No SOG bytes are detected, loaded or claimed. | SOG compresses means/SH into WebP textures inside a container; this workspace has no WebP decoder dependency and the offline lockfile cannot add one. Unlock by writing the loader from the published spec with a bounded WebP decoder or a pure-Rust decode path, then a fixture that matches the PLY scene. |
 | WebP export | Not implemented and not needed for the shipping handoff. `rat-splat` encodes PNG with the existing workspace `png` dependency. | `rat-image` accepts WebP input, but adding a WebP encoder would grow the dependency graph without a demonstrated need. Revisit only if a protocol needs smaller frames than PNG. |
 | Measured 5M LOD budget | Not recorded. Target caps and culling are deterministic and tested, but no frame time on the reference Linux machine is claimed. | #33's LOD criterion needs a release-profile receipt with two warm-ups and nine samples; shared-runner noise makes an unmeasured budget claim invalid. |
+| GPU measurement | Not recorded. The benchmark receipt records only CPU `sort_scene` and `render_scene` calls plus the half-block frame path. | `gpu_sort` and `gpu_raster` stay `blocked-no-wgpu-graph` until the wgpu 27 path exists and has an order/parity test. |
 
 ## Remaining backend work
 
-- #30: the showcase panel and PTY receipt ship. Ratzilla half-block proof and
-  live 1M-splat frame-time measurements remain; no timing claim is recorded
-  here.
+- #30: the showcase panel and PTY receipt ship, and the 1M-Gaussian
+  half-block frame time is recorded at 80x24 and 200x60 cells in the CPU
+  benchmark receipt. Ratzilla half-block proof remains.
 - #31: add the opt-in wgpu 27 shader widget. The CPU fallback and the decision
   ship; the offline lockfile has no wgpu graph, so the GPU path is not compiled
   here.
@@ -254,5 +310,6 @@ checked capability receipt is
   GPU sort, GPU SH, SOG and a measured 5M frame budget remain unavailable as
   recorded above.
 - #34: the shared CPU window function, opaque z-buffer, near-plane clipping,
-  winding/degenerate edge cases and per-backend CPU/Canvas slices ship.
-  Soft-triangle GPU pipelines and the measured 2M-triangle frame time remain.
+  winding/degenerate edge cases and per-backend CPU/Canvas slices ship. The
+  2M-triangle CPU raster time is recorded at 80x48 and 400x120. Soft-triangle
+  GPU pipelines remain.

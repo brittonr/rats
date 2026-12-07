@@ -1,0 +1,28 @@
+schema=rats.splat-bench.v1
+profile=release
+target=x86_64-linux
+backend=cpu
+warmups=2
+samples=9
+sample_timeout_ms=5000
+camera=orbit-default-z4-fov55
+viewports=core-80x48,core-400x120,half-block-80x24,half-block-200x60
+fixture=gaussian-cloud-100k seed=7 primitives=100000
+fixture=gaussian-cloud-1m seed=7 primitives=1000000
+fixture=triangle-mesh-1001 seed=3 vertices=1002001 triangles=2000000
+gpu_sort=blocked-no-wgpu-graph
+gpu_raster=blocked-no-wgpu-graph
+webp_export=blocked-no-webp-encoder
+sog_loader=blocked-no-webp-decoder
+claim=single-local-observation-not-a-performance-budget
+measurement=sort-gaussians-100k mode=sort-only timed_call=sort_scene fixture=gaussian-cloud-100k primitives=100000 viewport=none warmups=2 samples=9 min_us=437 median_us=457 p95_us=507 max_us=507 semantic_hash=c60c3d9869a78ec1 coverage=front-to-back-indices-100000
+measurement=raster-gaussians-100k-80x48 mode=render-sort-and-raster timed_call=render_scene fixture=gaussian-cloud-100k primitives=100000 viewport=core-80x48 warmups=2 samples=9 min_us=37558 median_us=39491 p95_us=40630 max_us=40630 semantic_hash=f30287e8974a49b2 coverage=covered-pixels-3676
+measurement=raster-gaussians-100k-400x120 mode=render-sort-and-raster timed_call=render_scene fixture=gaussian-cloud-100k primitives=100000 viewport=core-400x120 warmups=2 samples=9 min_us=85971 median_us=87330 p95_us=96495 max_us=96495 semantic_hash=121cbe39a4aa4a17 coverage=covered-pixels-22905
+measurement=sort-gaussians-1m mode=sort-only timed_call=sort_scene fixture=gaussian-cloud-1m primitives=1000000 viewport=none warmups=2 samples=9 min_us=8941 median_us=9766 p95_us=11210 max_us=11210 semantic_hash=ae809ae3f85f10dd coverage=front-to-back-indices-1000000
+measurement=raster-gaussians-1m-80x48 mode=render-sort-and-raster timed_call=render_scene fixture=gaussian-cloud-1m primitives=1000000 viewport=core-80x48 warmups=2 samples=9 min_us=345808 median_us=376603 p95_us=403536 max_us=403536 semantic_hash=8dfd7bf5a521d147 coverage=covered-pixels-3802
+measurement=raster-gaussians-1m-400x120 mode=render-sort-and-raster timed_call=render_scene fixture=gaussian-cloud-1m primitives=1000000 viewport=core-400x120 warmups=2 samples=9 min_us=705163 median_us=728988 p95_us=795135 max_us=795135 semantic_hash=e99fb2c42f944bdc coverage=covered-pixels-23776
+measurement=order-opaque-mesh-2m mode=order-only-submission timed_call=sort_scene fixture=triangle-mesh-1001 primitives=2000000 viewport=none warmups=2 samples=9 min_us=1 median_us=1 p95_us=1 max_us=1 semantic_hash=68074f8bd243d696 coverage=opaque-submission-no-sort
+measurement=raster-opaque-mesh-2m-80x48 mode=render-opaque-no-sort timed_call=render_scene fixture=triangle-mesh-1001 primitives=2000000 viewport=core-80x48 warmups=2 samples=9 min_us=107771 median_us=117861 p95_us=122637 max_us=122637 semantic_hash=a1d0d083fc341d62 coverage=covered-pixels-536
+measurement=raster-opaque-mesh-2m-400x120 mode=render-opaque-no-sort timed_call=render_scene fixture=triangle-mesh-1001 primitives=2000000 viewport=core-400x120 warmups=2 samples=9 min_us=108411 median_us=110335 p95_us=123384 max_us=123384 semantic_hash=79cf0be8ba3178b1 coverage=covered-pixels-3332
+measurement=frame-gaussians-1m-80x24 mode=half-block-render timed_call=SplatFrame::render_orbit fixture=gaussian-cloud-1m primitives=1000000 viewport=half-block-80x24 warmups=2 samples=9 min_us=408616 median_us=425937 p95_us=465215 max_us=465215 semantic_hash=8dfd7bf5a521d147 coverage=covered-pixels-3802
+measurement=frame-gaussians-1m-200x60 mode=half-block-render timed_call=SplatFrame::render_orbit fixture=gaussian-cloud-1m primitives=1000000 viewport=half-block-200x60 warmups=2 samples=9 min_us=727020 median_us=835812 p95_us=1100053 max_us=1100053 semantic_hash=6fb87b30625b5a80 coverage=covered-pixels-23712
