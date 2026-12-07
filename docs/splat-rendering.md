@@ -1,0 +1,115 @@
+# Splat rendering
+
+Renderer-neutral splat support for Gaussian scenes and triangle meshes. The
+shared crate is `splat/crates/splat-core`; `subwayrat/crates/rat-splat` is the
+Ratatui view. Iced (`iced-splat`), Dioxus (`met-splat`) and the GPU work remain
+open on the tracking issues (#30–#34).
+
+## Layout
+
+| Crate | Role | Status |
+| --- | --- | --- |
+| `splat-core` | Scene types, loaders, exporters, per-primitive sort, CPU rasterizers | implemented, preview |
+| `rat-splat` | Half-block Ratatui view, typed orbit camera, PNG handoff for `rat-image` | implemented, preview |
+
+`splat-core` has no renderer, runtime, clock, environment or filesystem
+coupling. Every loader takes bytes; renderers take a scene, camera, viewport and
+options. It builds for `wasm32-unknown-unknown` with no platform dependencies
+beyond `flate2`'s pure-Rust backend.
+
+## Scene model
+
+`SplatScene` holds one or more `PrimitiveSet` values:
+
+- `Gaussians(Vec<Gaussian>)` — position, linear scale, normalized `(x, y, z, w)`
+  quaternion, opacity in `[0, 1]`, display-referred linear RGB.
+- `SoftTriangles(Vec<SoftTriangle>)` — three world vertices, window exponent
+  `sigma`, opacity and colour.
+- `Mesh(TriangleMesh)` — indexed vertices with RGBA colours, optional per-face
+  colours, drawn through a depth buffer.
+
+`SceneCapabilities` reports `needs_sort`, `needs_blending`, `has_opaque_mesh`
+and `max_sh_degree`; backend signatures take the scene and never match on every
+primitive variant themselves.
+
+## Loaders
+
+All loaders enforce `LoadLimits` (input bytes, decompressed bytes, primitives,
+vertices, faces, header bytes) before allocation and return `SplatError`.
+Out-of-range face indices and non-finite transforms are typed errors.
+
+| Format | Conventions | Notes |
+| --- | --- | --- |
+| PLY | Binary little-endian or ASCII. Gaussian properties `x/y/z`, `scale_0..2` (log), `rot_0..3` (`w, x, y, z`), `opacity` (logit), `f_dc_0..2` (SH DC). Mesh properties `x/y/z`, `red/green/blue[/alpha]`, `face` element with `vertex_indices`. | Triangles only; face colours are read when present. |
+| `.splat` | 32-byte records: three `f32` position, three `f32` log-scale, four `u8` RGBA, four `u8` quaternion `(x, y, z, w)` decoded as `byte / 127.5 - 1`. | No signature; callers must pass `SplatFormat::Splat`. |
+| `.spz` | Gzip-wrapped Niantic version 2: 24-bit fixed-point positions, `u8` alpha, `u8` SH-DC colours (`(byte/255 - 0.5) / 0.15`), `u8` log scales (`byte/16 - 10`), `u8` rotation x/y/z with reconstructed w. | Degree 0 only. Version 3 packed rotations and version 4 plaintext headers return `Unsupported`. |
+| OFF / COFF | Text `OFF`/`COFF`, one record per line, optional 3/4 colour components on vertices and faces; colour values over one are treated as `[0, 255]`. | Triangles only. |
+
+Gaussian colour conversion is `rgb = 0.5 + 0.28209479 * SH_DC`; opacity is
+`1 / (1 + exp(-logit))`; scales are exponentiated.
+
+## Sorting
+
+`sort_scene(scene, camera)` returns one `SortOrder` per set. Gaussians sort by
+view depth; soft triangles sort by centroid view depth. Both use a stable,
+two-pass 16-bit radix sort over `quantize_depth(depth, near, far)`; equal keys
+keep submission order, matching a naive `(key, index)` comparison sort. Opaque
+meshes return `Submission` and are never sorted — the rasterizer's depth buffer
+resolves them.
+
+## CPU rasterizers
+
+`render_scene(scene, camera, viewport, options)` produces `RgbaImage`.
+
+- Blended path: front-to-back alpha compositing. Gaussians use an EWA
+  projection of `R diag(scale²) Rᵀ` with the perspective Jacobian and a 0.3
+  low-pass term; soft triangles use `max(0, φ(p) / φ(incenter))^σ` with φ the
+  negative minimum-distance-to-edge field.
+- Opaque path: edge-function scanline rasterization with near-plane clipping
+  and a per-pixel depth buffer. Equal depths are broken by a triangle-content
+  hash, so interpenetrating and coplanar triangles resolve identically in any
+  submission order.
+- Output is byte-stable for a fixed scene, camera, viewport and options.
+  Blended sets composite in scene order; opaque sets write opaque coverage.
+  Mixed scenes composite in set order rather than depth-testing blended layers
+  against meshes.
+
+## Fixtures and goldens
+
+`fixture` provides seeded, clock-free scenes: `tiny_gaussians`,
+`tiny_triangles`, `pixel_art_grid`, scalable `gaussian_cloud` and
+`soft_triangle_cloud`, and `triangle_mesh`. No large captures are checked in.
+Exporters round-trip the same scenes through PLY, SPLAT, SPZ and OFF/COFF.
+
+Golden PNGs and half-block buffer snapshots are checked in under
+`tests/goldens/` and refreshed explicitly:
+
+```sh
+SPLAT_BLESS=1 cargo test -p splat-core --test golden --offline
+SPLAT_BLESS=1 cargo test -p rat-splat --offline
+cargo test -p splat-core -p rat-splat --offline
+```
+
+## Rat-splat
+
+`SplatFrame::render(scene, camera, cell_width, cell_height)` rasterizes
+`cell_width × 2 * cell_height` pixels on the update path. `SplatWidget` paints
+the stored frame with `▀` cells (foreground top pixel, background bottom
+pixel), true colour or xterm-256 fallback. `OrbitCamera::apply` accepts typed
+`Orbit`, `Zoom` and `Reset` messages and clamps pitch and distance.
+`SplatFrame::encode_png` produces the encoded image that the existing
+`rat-image` boundary already admits for Kitty, iTerm2 and Sixel; terminals
+without a protocol keep the half-block path.
+
+## Remaining backend work
+
+- #30: rat-showcase splat panel, PTY receipt, Ratzilla half-block proof, live
+  frame-time measurements. The widget and camera messages exist.
+- #31: decide wgpu 27 vs 30, add an opt-in `iced-splat` shader widget and a
+  tiny-skia fallback. The workspace pin exposes only tiny-skia and the root
+  lockfile has no wgpu, so no GPU path is added here.
+- #32: `met-splat` WebGL2 renderer, worker sort and Canvas 2D fallback; needs
+  WebGL2/worker `web-sys` features and a wasm/browser receipt.
+- #33: GPU radix sort, SH degrees 1–3, SOG, LOD and culling.
+- #34: soft-triangle GPU pipelines and per-backend opaque-mesh slices; the
+  shared CPU triangle primitives and rasterizers are in place.

@@ -5246,6 +5246,15 @@ name = "rat-spinner"
 version = "0.1.0"
 
 [[package]]
+name = "rat-splat"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "ratatui",
+ "splat-core",
+]
+
+[[package]]
 name = "rat-spreadsheet"
 version = "0.1.0"
 dependencies = [

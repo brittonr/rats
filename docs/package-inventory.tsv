@@ -43,6 +43,7 @@ rat-ratzilla	public-library	preview	not-approved	browser-wasm	./docs/browser-sho
 rat-scrolltile	public-library	preview	not-approved	portable	./docs/virtualized-collections.md
 rat-selection	public-library	preview	not-approved	linux-terminal	./docs/text-selection-cell-model.md
 rat-showcase	application	maintained	non-publishable	linux-terminal	./README.md
+rat-splat	public-library	preview	not-approved	linux-terminal	./docs/splat-rendering.md
 rat-spinner	public-library	preview	not-approved	portable	./docs/host-portability.md
 rat-spreadsheet	public-library	preview	not-approved	linux-terminal	./docs/spreadsheet-address-types.md
 rat-starter	application	maintained	non-publishable	linux-terminal	./docs/linux-terminal-starter.md
@@ -57,3 +58,4 @@ ratcore	public-library	preview	approved	portable	./ratcore/README.md
 rats-sim	public-library	preview	not-approved	portable	./docs/deterministic-simulation-hooks.md
 rats-verify	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md
 rats-xtask	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md
+splat-core	public-library	preview	not-approved	portable	./docs/splat-rendering.md

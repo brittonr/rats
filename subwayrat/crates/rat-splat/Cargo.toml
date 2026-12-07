@@ -1,0 +1,21 @@
+[package]
+name = "rat-splat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Ratatui half-block Gaussian and triangle splat view built on splat-core"
+repository.workspace = true
+homepage.workspace = true
+
+[features]
+default = ["png-export"]
+png-export = ["dep:png"]
+
+[dependencies]
+png = { workspace = true, optional = true }
+ratatui = { workspace = true }
+splat-core = { workspace = true }
+
+[dev-dependencies]
+png = { workspace = true }
+splat-core = { workspace = true }
