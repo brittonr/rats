@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use dioxus::prelude::*;
 
 use crate::edit_session::CellEditProposed;
@@ -8,8 +10,11 @@ use crate::edit_session::TableEditMessage;
 use crate::edit_session::TableEditModel;
 use crate::edit_session::TableEditPolicy;
 use crate::edit_session::TableEditSnapshot;
+use crate::edit_session::TableEditState;
 use crate::edit_session::TableEditTarget;
+use crate::edit_session::TableExternalUpdatePolicy;
 use crate::edit_session::TableGeneration;
+use crate::edit_session::TableIdentityKind;
 use crate::edit_session::TableRowId;
 use crate::edit_session::TableRowSnapshot;
 use crate::edit_session::TableSnapshotError;
@@ -132,55 +137,12 @@ pub struct DataTableProps {
 #[component]
 pub fn DataTable(props: DataTableProps) -> Element {
     let generation = props.snapshot_generation;
-    let snapshot_result = edit_snapshot(&props.columns, &props.rows, props.row_ids.as_deref(), generation);
-    let initial_snapshot = snapshot_result.clone().ok();
-    let initial_policy = props.edit_policy;
-    let mut edit_model =
-        use_signal(move || initial_snapshot.map(|snapshot| TableEditModel::new(snapshot, initial_policy)));
+    let snapshot_result = Rc::new(edit_snapshot(&props.columns, &props.rows, props.row_ids.as_deref(), generation));
+    let policy = props.edit_policy;
+    let interaction = use_signal(Interaction::default);
     let mut composition_is_active = use_signal(|| false);
-
-    use_effect(use_reactive((&snapshot_result, &props.edit_policy), {
-        let on_edit_diagnostic = props.on_edit_diagnostic;
-        let on_snapshot_error = props.on_snapshot_error;
-        move |(snapshot_result, policy)| match snapshot_result {
-            Ok(snapshot) => {
-                let current = edit_model.peek().clone();
-                let Some(current) = current else {
-                    edit_model.set(Some(TableEditModel::new(snapshot, policy)));
-                    return;
-                };
-
-                let snapshot_transition = current.dispatch(TableEditMessage::ReplaceSnapshot(snapshot));
-                let mut next = snapshot_transition.model;
-                let mut diagnostics = Vec::new();
-                if next != current {
-                    diagnostics.push(snapshot_transition.diagnostic);
-                }
-                let policy_transition = next.dispatch(TableEditMessage::ReplacePolicy(policy));
-                if policy_transition.model != next {
-                    diagnostics.push(policy_transition.diagnostic);
-                }
-                next = policy_transition.model;
-
-                if next != current {
-                    edit_model.set(Some(next));
-                    if let Some(handler) = on_edit_diagnostic {
-                        for diagnostic in diagnostics {
-                            handler.call(diagnostic);
-                        }
-                    }
-                }
-            }
-            Err(error) => {
-                edit_model.set(None);
-                if let Some(handler) = on_snapshot_error {
-                    handler.call(error);
-                }
-            }
-        }
-    }));
-
-    let snapshot = snapshot_result.ok();
+    let current = project_model(&snapshot_result, policy, &interaction.read());
+    let snapshot = snapshot_result.as_ref().as_ref().ok();
     let mut table_class = format!("met-table {}", props.class);
     if props.is_striped {
         table_class.push_str(" met-table-striped");
@@ -271,9 +233,9 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                         let is_col_editable = props.columns.get(ci).map(|c| c.editable).unwrap_or(false);
                                         let col_key = props.columns.get(ci).map(|c| c.key.clone()).unwrap_or_default();
                                         let target = snapshot.as_ref().and_then(|snapshot| snapshot.target_at(ri, ci));
-                                        let editing = target
+                                        let editing = current
                                             .as_ref()
-                                            .and_then(|target| edit_model.read().as_ref()?.editing(target).cloned());
+                                            .and_then(|model| model.editing(target.as_ref()?).cloned());
                                         let is_editing = editing.is_some();
                                         let input_value = editing.map_or_else(|| cell_val.clone(), |editing| editing.draft);
                                         let on_cell_edit = props.on_cell_edit;
@@ -297,16 +259,17 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                         onblur: {
                                                             let target = input_target.clone();
                                                             let col_key = col_key.clone();
+                                                            let snapshot_result = Rc::clone(&snapshot_result);
                                                             move |_| {
-                                                                let current = edit_model.peek().clone();
-                                                                let transition = dispatch_current(
-                                                                    current,
+                                                                let transition = apply_message(
+                                                                    &snapshot_result,
+                                                                    policy,
+                                                                    interaction,
                                                                     TableEditMessage::Blur { target: target.clone() },
                                                                 );
                                                                 if let Some(transition) = transition {
                                                                     let proposal = transition.proposal.clone();
                                                                     let diagnostic = transition.diagnostic;
-                                                                    edit_model.set(Some(transition.model));
                                                                     if let Some(handler) = on_edit_diagnostic {
                                                                         handler.call(diagnostic);
                                                                     }
@@ -323,6 +286,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                         onkeydown: {
                                                             let target = input_target.clone();
                                                             let col_key = col_key.clone();
+                                                            let snapshot_result = Rc::clone(&snapshot_result);
                                                             move |evt: KeyboardEvent| {
                                                                 let message = match evt.key() {
                                                                     Key::Enter => Some(TableEditMessage::Commit {
@@ -333,13 +297,16 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                                     }),
                                                                     _ => None,
                                                                 };
-                                                                let current = edit_model.peek().clone();
                                                                 if let Some(message) = message
-                                                                    && let Some(transition) = dispatch_current(current, message)
+                                                                    && let Some(transition) = apply_message(
+                                                                        &snapshot_result,
+                                                                        policy,
+                                                                        interaction,
+                                                                        message,
+                                                                    )
                                                                 {
                                                                     let proposal = transition.proposal.clone();
                                                                     let diagnostic = transition.diagnostic;
-                                                                    edit_model.set(Some(transition.model));
                                                                     if let Some(handler) = on_edit_diagnostic {
                                                                         handler.call(diagnostic);
                                                                     }
@@ -356,6 +323,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                         oninput: {
                                                             let target = input_target.clone();
                                                             let col_key = col_key.clone();
+                                                            let snapshot_result = Rc::clone(&snapshot_result);
                                                             move |evt: FormEvent| {
                                                                 let Some(message) = draft_message(
                                                                     target.clone(),
@@ -364,11 +332,14 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                                 ) else {
                                                                     return;
                                                                 };
-                                                                let current = edit_model.peek().clone();
-                                                                if let Some(transition) = dispatch_current(current, message) {
+                                                                if let Some(transition) = apply_message(
+                                                                    &snapshot_result,
+                                                                    policy,
+                                                                    interaction,
+                                                                    message,
+                                                                ) {
                                                                     let accepted = transition.accepted;
                                                                     let diagnostic = transition.diagnostic;
-                                                                    edit_model.set(Some(transition.model));
                                                                     if let Some(handler) = on_edit_diagnostic {
                                                                         handler.call(diagnostic);
                                                                     }
@@ -386,22 +357,23 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                                 }
                                             }
                                         } else {
+                                            let snapshot_result = Rc::clone(&snapshot_result);
                                             rsx! {
                                                 td {
                                                     class: "met-table-cell",
                                                     "data-table-row": "{ri}",
                                                     "data-table-column": "{ci}",
                                                     ondoubleclick: move |_| {
-                                                        let current = edit_model.peek().clone();
                                                         if is_col_editable
                                                             && let Some(target) = target.clone()
-                                                            && let Some(transition) = dispatch_current(
-                                                                current,
+                                                            && let Some(transition) = apply_message(
+                                                                &snapshot_result,
+                                                                policy,
+                                                                interaction,
                                                                 TableEditMessage::Begin { target },
                                                             )
                                                         {
                                                             let diagnostic = transition.diagnostic;
-                                                            edit_model.set(Some(transition.model));
                                                             if let Some(handler) = on_edit_diagnostic {
                                                                 handler.call(diagnostic);
                                                             }
@@ -422,11 +394,92 @@ pub fn DataTable(props: DataTableProps) -> Element {
     }
 }
 
-fn dispatch_current(
-    model: Option<TableEditModel>,
+/// The local edit draft the caller does not own. Row and column identities are
+/// kept instead of the source generation so the draft can be re-anchored to the
+/// caller's current snapshot on every render.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct EditingDraft {
+    row: TableRowId,
+    column: TableColumnId,
+    original: String,
+    draft: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Interaction {
+    editing: Option<EditingDraft>,
+}
+
+impl Interaction {
+    fn from_model(model: &TableEditModel) -> Self {
+        match model.state() {
+            TableEditState::Idle => Self::default(),
+            TableEditState::Editing(cell) => Self {
+                editing: Some(EditingDraft {
+                    row: cell.target.row.clone(),
+                    column: cell.target.column.clone(),
+                    original: cell.original.clone(),
+                    draft: cell.draft.clone(),
+                }),
+            },
+        }
+    }
+}
+
+/// Rebuilds the edit model from the caller's snapshot and the local draft.
+///
+/// This mirrors `ReplaceSnapshot`: a removed identity, a non-editable column,
+/// a positional snapshot, or a changed accepted value under the cancel policy
+/// drops the draft; the preserve policy re-anchors the draft to the new value.
+fn project_model(
+    snapshot_result: &Result<TableEditSnapshot, TableSnapshotError>,
+    policy: TableEditPolicy,
+    interaction: &Interaction,
+) -> Option<TableEditModel> {
+    let snapshot = snapshot_result.as_ref().ok()?;
+    let mut model = TableEditModel::new(snapshot.clone(), policy);
+    let Some(edit) = &interaction.editing else {
+        return Some(model);
+    };
+    if snapshot.identity_kind() != TableIdentityKind::Stable {
+        return Some(model);
+    }
+    let Some(row_index) = snapshot.rows().iter().position(|row| row.id == edit.row) else {
+        return Some(model);
+    };
+    let Some(column_index) = snapshot.columns().iter().position(|column| column.id == edit.column) else {
+        return Some(model);
+    };
+    let accepted = &snapshot.rows()[row_index].values[column_index];
+    if accepted != &edit.original && policy.external_update == TableExternalUpdatePolicy::Cancel {
+        return Some(model);
+    }
+    let target = snapshot.target_at(row_index, column_index)?;
+    let begun = model.dispatch(TableEditMessage::Begin { target: target.clone() });
+    if !begun.accepted {
+        return Some(model);
+    }
+    let drafted = begun.model.dispatch(TableEditMessage::ReplaceDraft {
+        target,
+        draft: edit.draft.clone(),
+    });
+    if drafted.accepted {
+        model = drafted.model;
+    }
+    Some(model)
+}
+
+/// Applies one message against this render's props-derived model.
+fn apply_message(
+    snapshot_result: &Rc<Result<TableEditSnapshot, TableSnapshotError>>,
+    policy: TableEditPolicy,
+    mut interaction: Signal<Interaction>,
     message: TableEditMessage,
 ) -> Option<crate::edit_session::TableEditTransition> {
-    Some(model?.dispatch(message))
+    let model = project_model(snapshot_result, policy, &interaction.peek())?;
+    let transition = model.dispatch(message);
+    interaction.set(Interaction::from_model(&transition.model));
+    Some(transition)
 }
 
 fn report_proposal(
@@ -600,5 +653,119 @@ mod tests {
             CALLBACK_ORDER.with(|order| order.borrow().clone()),
             vec!["dispatch", "proposal", "legacy-callback"]
         );
+    }
+
+    fn stable_snapshot(value: &str, generation: u64) -> TableEditSnapshot {
+        edit_snapshot(
+            &[editable_column()],
+            &[vec![value.to_string()]],
+            Some(&[TableRowId::new("row-a").unwrap()]),
+            TableGeneration::new(generation),
+        )
+        .unwrap()
+    }
+
+    fn editing_draft(original: &str, draft: &str) -> Interaction {
+        Interaction {
+            editing: Some(EditingDraft {
+                row: TableRowId::new("row-a").unwrap(),
+                column: TableColumnId::new("name").unwrap(),
+                original: original.to_string(),
+                draft: draft.to_string(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_stable_snapshot_reanchors_the_derived_draft() {
+        let interaction = editing_draft("old", "new");
+        let model = project_model(&Ok(stable_snapshot("old", 2)), TableEditPolicy::default(), &interaction)
+            .expect("a valid snapshot produces a model");
+        let target = model.snapshot().target_at(0, 0).unwrap();
+        let editing = model.editing(&target).expect("the draft survives an unchanged value");
+
+        assert_eq!(model.snapshot().generation(), TableGeneration::new(2));
+        assert_eq!(editing.original, "old");
+        assert_eq!(editing.draft, "new");
+    }
+
+    #[test]
+    fn a_changed_value_cancels_the_derived_draft_under_the_cancel_policy() {
+        let interaction = editing_draft("old", "new");
+        let model = project_model(&Ok(stable_snapshot("changed", 2)), TableEditPolicy::default(), &interaction)
+            .expect("a valid snapshot produces a model");
+
+        assert_eq!(model.state(), &TableEditState::Idle);
+    }
+
+    #[test]
+    fn a_changed_value_keeps_the_derived_draft_under_the_preserve_policy() {
+        let interaction = editing_draft("old", "new");
+        let policy = TableEditPolicy {
+            external_update: TableExternalUpdatePolicy::PreserveDraft,
+            ..TableEditPolicy::default()
+        };
+        let model = project_model(&Ok(stable_snapshot("changed", 2)), policy, &interaction)
+            .expect("a valid snapshot produces a model");
+        let target = model.snapshot().target_at(0, 0).unwrap();
+        let editing = model.editing(&target).expect("the draft is preserved");
+
+        assert_eq!(editing.original, "changed");
+        assert_eq!(editing.draft, "new");
+    }
+
+    #[test]
+    fn a_removed_identity_or_positional_snapshot_drops_the_derived_draft() {
+        let interaction = Interaction {
+            editing: Some(EditingDraft {
+                row: TableRowId::new("row-b").unwrap(),
+                column: TableColumnId::new("name").unwrap(),
+                original: "old".to_string(),
+                draft: "new".to_string(),
+            }),
+        };
+        let removed = project_model(&Ok(stable_snapshot("old", 2)), TableEditPolicy::default(), &interaction)
+            .expect("a valid snapshot produces a model");
+        assert_eq!(removed.state(), &TableEditState::Idle);
+
+        let positional =
+            edit_snapshot(&[editable_column()], &[vec!["old".to_string()]], None, TableGeneration::new(2)).unwrap();
+        let positional_model = project_model(&Ok(positional), TableEditPolicy::default(), &editing_draft("old", "new"))
+            .expect("a valid snapshot produces a model");
+        assert_eq!(positional_model.state(), &TableEditState::Idle);
+    }
+
+    #[test]
+    fn an_invalid_snapshot_produces_no_edit_model() {
+        let model = project_model(
+            &Err(TableSnapshotError::EmptyIdentity),
+            TableEditPolicy::default(),
+            &editing_draft("old", "new"),
+        );
+
+        assert!(model.is_none());
+    }
+
+    #[component]
+    fn idle_mount_harness() -> Element {
+        rsx! {
+            DataTable {
+                columns: vec![editable_column()],
+                rows: vec![vec!["old".to_string()]],
+                row_ids: Some(vec![TableRowId::new("row-a").unwrap()]),
+                snapshot_generation: TableGeneration::new(1),
+            }
+        }
+    }
+
+    #[test]
+    fn the_table_mounts_without_queued_prop_sync_work() {
+        let mut dom = VirtualDom::new(idle_mount_harness);
+        let edits = format!("{:?}", dom.rebuild_to_vec().edits);
+        assert!(edits.contains("met-table"), "the table did not render: {edits}");
+
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let idle = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+        assert!(idle.is_pending(), "the table still has prop-sync effect work queued after mounting");
     }
 }
