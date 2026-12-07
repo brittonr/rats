@@ -16,6 +16,7 @@ done
 source_paths() {
   git ls-files --cached --others --exclude-standard -- \
     Cargo.toml Cargo.lock .cargo dylint.toml \
+    crates/rats-verify xtask \
     ratcore/Cargo.toml ratcore/src ratcore/examples \
     subwayrat/crates subwayrat/Cargo.toml \
     meteorite/crates meteorite/Cargo.toml \

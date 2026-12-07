@@ -86,35 +86,24 @@ for generated in profiles.tsv profiles.md requirements.tsv; do
   fi
 done
 
-run_matrix validate "$GENERATED/receipts.tsv" "$REVISION" "$SOURCE_HASH" >/dev/null
+# Policy validity fails; freshness is reported as counted data. A source edit legitimately
+# stales receipts, so regenerating the aggregate never fails this local rail. Release gates
+# pass `--require-fresh` (through `cargo xtask matrix check`) and ingestion refreshes the
+# checked aggregate views.
+run_matrix check "$GENERATED/receipts.tsv" "$REVISION" "$SOURCE_HASH"
 run_matrix matrix-tsv "$GENERATED/receipts.tsv" "$REVISION" "$SOURCE_HASH" >"$scratch/matrix.tsv"
 run_matrix matrix-markdown "$GENERATED/receipts.tsv" "$REVISION" "$SOURCE_HASH" >"$scratch/matrix.md"
-for generated in matrix.tsv matrix.md; do
-  if ! cmp -s "$GENERATED/$generated" "$scratch/$generated"; then
-    echo "stale generated portability aggregate: $generated" >&2
-    diff -u "$GENERATED/$generated" "$scratch/$generated" >&2 || true
-    exit 1
-  fi
-done
+if ! cmp -s "$GENERATED/matrix.tsv" "$scratch/matrix.tsv" \
+  || ! cmp -s "$GENERATED/matrix.md" "$scratch/matrix.md"; then
+  echo "freshness views differ from the current source hash; run ingest to refresh them" >&2
+fi
 
 required_grades="$(awk -F '\t' 'NR > 1 {count++} END {print count+0}' "$GENERATED/requirements.tsv")"
-required_cells="$(awk -F '\t' 'NR > 1 && $5 != "" {count++} END {print count+0}' "$GENERATED/matrix.tsv")"
-supported_cells="$(awk -F '\t' 'NR > 1 && $5 != "" && $4 == "supported" {count++} END {print count+0}' "$GENERATED/matrix.tsv")"
+required_cells="$(awk -F '\t' 'NR > 1 && $5 != "" {count++} END {print count+0}' "$scratch/matrix.tsv")"
+supported_cells="$(awk -F '\t' 'NR > 1 && $5 != "" && $4 == "supported" {count++} END {print count+0}' "$scratch/matrix.tsv")"
 verdict="BLOCKED"
 if [[ "$required_cells" -eq "$supported_cells" ]]; then
   verdict="PASS"
-fi
-{
-  printf 'source_hash=%s\n' "$SOURCE_HASH"
-  printf 'required_grades=%s\n' "$required_grades"
-  printf 'required_cells=%s\n' "$required_cells"
-  printf 'supported_cells=%s\n' "$supported_cells"
-  printf 'verdict=%s\n' "$verdict"
-} >"$scratch/receipt.txt"
-if ! cmp -s "$GENERATED/receipt.txt" "$scratch/receipt.txt"; then
-  echo "stale portability matrix freshness receipt" >&2
-  diff -u "$GENERATED/receipt.txt" "$scratch/receipt.txt" >&2 || true
-  exit 1
 fi
 
 if rg -n '/home/|/Users/|[A-Za-z]:\\|BEGIN (RSA|OPENSSH)|password=|token=|raw stdout|raw stderr|\x1b' \
@@ -133,11 +122,12 @@ if cargo metadata --locked --format-version 1 | rg -q 'rats-host-portability-ter
   exit 1
 fi
 
-cargo test -p ratcore host_portability_core::matrix --lib
+cargo test -p ratcore host_portability_core --lib
 cargo test --locked --manifest-path tools/host-portability-terminal-smoke/Cargo.toml
 rustfmt --edition 2024 --check \
   ratcore/src/host_portability.rs ratcore/src/host_portability/matrix.rs \
   ratcore/src/host_portability/matrix/*.rs \
+  ratcore/src/host_portability/ci.rs ratcore/src/generated_views.rs \
   ratcore/examples/host_portability_matrix.rs \
   tools/host-portability-host-semantics.rs \
   tools/host-portability-terminal-smoke/src/main.rs
@@ -146,5 +136,5 @@ bash tools/check-host-portability.sh
 if [[ "$MODE" == "gate" ]]; then
   run_matrix gate "$GENERATED/receipts.tsv" "$REVISION" "$SOURCE_HASH"
 fi
-printf 'host portability matrix policy, receipts, profiles, malformed seeds, and freshness passed; aggregate=%s supported=%s/%s\n' \
+printf 'host portability matrix policy, receipts, profiles, malformed seeds passed; freshness reported; aggregate=%s supported=%s/%s\n' \
   "$verdict" "$supported_cells" "$required_cells"

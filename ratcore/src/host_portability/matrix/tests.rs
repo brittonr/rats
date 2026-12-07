@@ -832,3 +832,183 @@ fn generated_profiles_requirements_and_empty_matrix_are_deterministic() {
         super::render_portability_matrix_tsv(&build)
     );
 }
+
+fn stale_copy(receipt: &super::PortabilityReceipt) -> super::PortabilityReceipt {
+    let mut stale = receipt.clone();
+    stale.source_hash =
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string();
+    stale.binding_hash = super::receipt_binding_hash(&stale);
+    stale
+}
+
+#[test]
+fn policy_validity_ignores_freshness_and_require_fresh_sees_stale_cells() {
+    let (profiles, requirements, targets) = policy();
+    let receipt_context = context(&profiles, &requirements, &targets);
+    let fresh = passing_receipts(
+        &profiles,
+        &requirements,
+        "native-iced-wayland",
+        super::super::TARGET_X86_64_LINUX_GNU,
+    );
+    let fresh_build = super::build_portability_matrix(&fresh, receipt_context);
+    assert_eq!(fresh_build.validity_issues().count(), 0);
+    assert!(fresh_build.profile_is_fresh("native-iced-wayland"));
+
+    let stale = fresh.iter().map(stale_copy).collect::<Vec<_>>();
+    let stale_build = super::build_portability_matrix(&stale, receipt_context);
+    assert_eq!(
+        stale_build.validity_issues().count(),
+        0,
+        "stale source hashes are freshness, not policy failure"
+    );
+    assert!(!stale_build.profile_is_fresh("native-iced-wayland"));
+    assert_eq!(stale_build.freshness_counts().stale, 1);
+    assert!(stale_build.freshness_counts().maintained() > 1);
+}
+
+#[test]
+fn a_relabelled_runner_is_a_policy_failure_not_freshness() {
+    let (profiles, requirements, targets) = policy();
+    let mut receipts = passing_receipts(
+        &profiles,
+        &requirements,
+        "pure-core",
+        super::super::TARGET_X86_64_LINUX_GNU,
+    );
+    let mut relabelled = receipts.remove(0);
+    relabelled.runner_host =
+        super::RunnerHostScopeId::new(super::super::TARGET_X86_64_WINDOWS_MSVC);
+    relabelled.binding_hash = super::receipt_binding_hash(&relabelled);
+    let build =
+        super::build_portability_matrix(&[relabelled], context(&profiles, &requirements, &targets));
+    assert!(
+        build
+            .validity_issues()
+            .any(|issue| issue.code == super::PortabilityMatrixIssueCode::WrongRunnerHost)
+    );
+}
+
+#[test]
+fn a_changed_command_hash_stales_without_failing_policy_validity() {
+    let (profiles, requirements, targets) = policy();
+    let mut receipts = passing_receipts(
+        &profiles,
+        &requirements,
+        "pure-core",
+        super::super::TARGET_X86_64_LINUX_GNU,
+    );
+    let mut changed = receipts.remove(0);
+    changed.command_hash =
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd".to_string();
+    changed.binding_hash = super::receipt_binding_hash(&changed);
+    let build =
+        super::build_portability_matrix(&[changed], context(&profiles, &requirements, &targets));
+    assert!(
+        build
+            .issues
+            .iter()
+            .any(|issue| issue.code == super::PortabilityMatrixIssueCode::CommandHashMismatch)
+    );
+    assert_eq!(
+        build.validity_issues().count(),
+        0,
+        "a changed command implementation is freshness, not a relabel"
+    );
+}
+
+#[test]
+fn ingest_drops_a_relabelled_wasm_receipt_and_keeps_the_linux_cell() {
+    let (profiles, requirements, targets) = policy();
+    let receipt_context = context(&profiles, &requirements, &targets);
+    let existing = passing_receipts(
+        &profiles,
+        &requirements,
+        "pure-core",
+        super::super::TARGET_X86_64_LINUX_GNU,
+    );
+    let mut relabelled = existing[0].clone();
+    relabelled.id = "receipt.pure-core.wasm32-unknown-unknown.compile".to_string();
+    relabelled.target = super::super::RustTargetId::new(super::super::TARGET_WASM_BROWSER);
+    relabelled.runner_host = super::RunnerHostScopeId::new(super::super::TARGET_X86_64_LINUX_GNU);
+    let ingest = super::ingest_portability_receipts(&existing, &[relabelled], receipt_context);
+    assert!(ingest.accepted.is_empty());
+    assert!(
+        ingest
+            .dropped
+            .iter()
+            .any(|issue| issue.code == super::PortabilityMatrixIssueCode::BindingHashMismatch),
+        "{:?}",
+        ingest.dropped
+    );
+    assert_eq!(ingest.receipts, {
+        let mut sorted = existing.clone();
+        sorted.sort_by(|left, right| left.id.cmp(&right.id));
+        sorted
+    });
+    let build = super::build_portability_matrix(&ingest.receipts, receipt_context);
+    assert_eq!(
+        cell_status(&build, "pure-core", super::super::TARGET_X86_64_LINUX_GNU),
+        super::PortabilityMatrixStatus::Supported
+    );
+    assert_eq!(
+        cell_status(&build, "pure-core", super::super::TARGET_WASM_BROWSER),
+        super::PortabilityMatrixStatus::Missing
+    );
+}
+
+#[test]
+fn ingest_rejects_a_wasm_receipt_that_claims_a_wasm_runner() {
+    let (profiles, requirements, targets) = policy();
+    let receipt_context = context(&profiles, &requirements, &targets);
+    let mut wasm = passing_receipts(
+        &profiles,
+        &requirements,
+        "pure-core",
+        super::super::TARGET_WASM_BROWSER,
+    )
+    .remove(0);
+    wasm.runner_host = super::RunnerHostScopeId::new(super::super::TARGET_WASM_BROWSER);
+    wasm.binding_hash = super::receipt_binding_hash(&wasm);
+    let ingest = super::ingest_portability_receipts(&[], &[wasm], receipt_context);
+    assert!(ingest.accepted.is_empty());
+    assert!(
+        ingest
+            .dropped
+            .iter()
+            .any(|issue| issue.code == super::PortabilityMatrixIssueCode::WrongRunnerHost)
+    );
+}
+
+#[test]
+fn ingest_replaces_a_stale_cell_and_rejects_a_competing_identity() {
+    let (profiles, requirements, targets) = policy();
+    let receipt_context = context(&profiles, &requirements, &targets);
+    let fresh = passing_receipts(
+        &profiles,
+        &requirements,
+        "native-iced-wayland",
+        super::super::TARGET_X86_64_LINUX_GNU,
+    );
+    let existing = fresh.iter().map(stale_copy).collect::<Vec<_>>();
+    let mut competitor = fresh[0].clone();
+    competitor.id = "receipt.competing-wayland".to_string();
+    competitor.binding_hash = super::receipt_binding_hash(&competitor);
+
+    let ingest = super::ingest_portability_receipts(
+        &existing,
+        &[fresh[0].clone(), competitor],
+        receipt_context,
+    );
+    assert_eq!(ingest.accepted, vec![fresh[0].id.clone()]);
+    assert_eq!(
+        ingest
+            .dropped
+            .iter()
+            .filter(|issue| issue.code == super::PortabilityMatrixIssueCode::DuplicateReceipt)
+            .count(),
+        1
+    );
+    let build = super::build_portability_matrix(&ingest.receipts, receipt_context);
+    assert!(build.profile_is_fresh("native-iced-wayland"));
+}

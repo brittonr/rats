@@ -48,7 +48,7 @@ The matrix defines 40 required evidence grades across 19 maintained profile/targ
 | `meteorite-showcase-web` | production `met-showcase` application shell | exact WASM compile + real Dioxus bundle + mounted exact-Chromium accepted-state interactions |
 | `evidence-only` | inventory-derived excluded packages | visible as irrelevant and never accepted for maintained cells |
 
-Checked normalized receipts currently support 5 of 19 exact cells, all on `x86_64-unknown-linux-gnu`: `pure-core`, `reusable-subwayrat`, `native-terminal`, `native-iced`, and `native-iced-wayland`. Their eleven grades were refreshed together by direct runs of `tools/run-host-portability-profile.sh` at one source hash. The Wayland receipt was produced against the desktop session's niri compositor, not a headless one.
+At the source hash of the receipt-only CI change, no cell is fresh: 11 of 19 exact cells are `stale` and 8 are `missing`. Before that source edit, five Linux cells were supported by direct receipts: `pure-core`, `reusable-subwayrat`, `native-terminal`, `native-iced`, and `native-iced-wayland`. Their eleven grades were refreshed together by direct runs at one source hash. The Wayland receipt was produced against the desktop session's niri compositor, not a headless one. Staleness is expected and reported, not hidden: the receipts bind the bounded source-content hash, so any source edit stales them until a matching runner refreshes them.
 
 The 2026-11-01 Iced 0.15-dev fork upgrade changed `iced-widgets`/`iced-showcase` source and the workspace dependency graph. The checked `native-iced` and `native-iced-wayland` receipts predate that upgrade; their cells must be treated as stale until `tools/run-host-portability-profile.sh` and the normalized matrix regeneration are rerun at the new source hash. The direct Iced library tests and both native smokes passed with the fork, but those runs do not satisfy the source-bound matrix cells.
 
@@ -65,11 +65,70 @@ Receipts bind schema, profile, exact target, runner target, grade, direct/cross 
 Repository-owned commands:
 
 ```bash
-./tools/check-workspace.sh host-portability-matrix-policy  # passing policy/freshness rail
+cargo xtask matrix check                     # validate policy and report stale/missing counts
+cargo xtask matrix check --require-fresh pure-core  # release gate: every declared cell must be fresh
+cargo xtask bless --check                    # semantic, replay, and exact-target visual goldens
+./tools/check-workspace.sh host-portability-matrix-policy  # policy rail; freshness is data
 ./tools/check-workspace.sh host-portability-matrix         # fail-closed aggregate; currently non-passing
 ```
 
-Matching direct-host execution uses `tools/run-host-portability-profile.sh`; `.github/workflows/host-portability.yml` selects Linux, Windows, Apple Silicon macOS, and Linux-hosted WASM/browser jobs without putting CI authority into Ratcore. Missing toolchains, linkers, browsers, PTY/ConPTY capability, private dependency resolution, or workflow artifacts are blocked/failed—not successful skips.
+Matching direct-host execution uses `cargo xtask matrix run --profile <p> --target <t> --grade <g> --output <tsv>`; it delegates to `tools/run-host-portability-profile.sh` for the actual command and emits a `blocked` receipt when a native grade lands on a different exact target instead of skipping it. `.github/workflows/host-portability.yml` selects Linux, Windows, Apple Silicon macOS, and Linux-hosted WASM/browser jobs without putting CI authority into Ratcore. Missing toolchains, linkers, browsers, PTY/ConPTY capability, private dependency resolution, or workflow artifacts are blocked/failed—not successful skips.
+
+`cargo xtask matrix ingest --input <dir>` re-validates every downloaded receipt with the same fail-closed rules (direct method, exact runner target, current source hash, current package and command hashes, unique exact cell) and drops a failing receipt with its diagnostic. Accepted receipts replace their previous cell; the cell keeps its previous state otherwise and is reported `stale` or `missing`. Ingest writes only `docs/generated/host-portability-matrix/` and can create a receipt-only commit with the scoped bot identity; it never pushes.
+
+### Runner registration
+
+Hosted `ubuntu-24.04`, `windows-2025`, and `macos-14` runners cover the exact hosted cells. Two fleet-backed jobs select `kiln-fleet` runners through repository variables so the workflow changes without editing YAML:
+
+| Variable | Default | Label array for the exact fleet runner |
+| --- | --- | --- |
+| `HOST_PORTABILITY_WASM_RUNNER_LABELS` | `["ubuntu-24.04"]` | `["self-hosted","kiln-fleet","exact-target-x86_64-unknown-linux-gnu","grade-wasm-browser","chromium"]` |
+| `HOST_PORTABILITY_WAYLAND_RUNNER_LABELS` | `["ubuntu-24.04"]` | `["self-hosted","kiln-fleet","exact-target-x86_64-unknown-linux-gnu","grade-native-iced-wayland","wayland"]` |
+
+Registering the external runners is an operations step outside this repository: run the runner `config.sh` on the fleet host with `--labels self-hosted,kiln-fleet,exact-target-x86_64-unknown-linux-gnu,grade-wasm-browser,chromium` (or the Wayland label set), install the service, then set the matching repository variable. A runner must advertise exactly one exact target and grade set; a runner that lands without the required browser, compositor, PTY, or toolchain emits `blocked`. Until registration and a run on `main` happen, the six `wasm32-unknown-unknown` cells and the `native-iced`/`native-iced-wayland` Linux cells stay stale; the repository does not claim otherwise.
+
+### `xtask` integration
+
+The policy is pure and tested in Ratcore; `rats-xtask` owns process execution, file reads/writes, and receipt-only commits. Exact seams:
+
+| Command | Policy module | Effect the command adds |
+| --- | --- | --- |
+| `matrix check [--require-fresh <profile>]` | `ratcore::host_portability::check_portability_matrix`, `PortabilityCheckOutcome`, `built_in_matrix_policy_views` | read the checked table and views, print validity plus `freshness_counts()`, compare policy views, exit nonzero only on invalid policy or a failed `--require-fresh` |
+| `matrix run --profile P --target T --grade G --output F` | `classify_portability_runner`, `blocked_runner_receipt` | resolve the exact requirement, write a blocked receipt on a runner mismatch, otherwise spawn the matching command and append its receipt to `F` |
+| `matrix ingest --input D [--dry-run] [--commit]` | `parse_portability_receipts_tsv`, `ingest_portability_receipts`, `built_in_matrix_receipt_views`, `MATRIX_VIEW_DIR` | read candidate and checked TSVs, print each dropped diagnostic, write only the matrix view directory, optionally `git commit --only` with the supplied bot identity |
+| `bless [--check] [snapshot\|replay\|visual\|all]` | `built_in_semantic_views`, `built_in_replay_views`, `plan_golden_bless`, `visual_bless_refusals` | compare or write target-independent views, parse the visual manifest, refuse any visual whose `binding.target_triple` differs from the runner, then run Iced regeneration/validation only for allowed visual artifacts |
+
+The callable seam, unchanged after the move to `rats-verify`:
+
+```rust
+pub fn check_portability_matrix(
+    receipts: &[PortabilityReceipt],
+    context: PortabilityReceiptContext<'_>,
+    require_fresh: Option<&str>,
+) -> PortabilityCheckOutcome;
+
+pub fn classify_portability_runner(
+    target: &str,
+    host_target: &str,
+    targets: &[RustTargetDescriptor],
+) -> PortabilityRunnerDecision;
+
+pub fn blocked_runner_receipt(/* profile, requirement, runner, source, toolchain, diagnostic */)
+    -> PortabilityReceipt;
+
+pub fn ingest_portability_receipts(
+    existing: &[PortabilityReceipt],
+    candidates: &[PortabilityReceipt],
+    context: PortabilityReceiptContext<'_>,
+) -> PortabilityReceiptIngest;
+
+pub fn plan_golden_bless(
+    host_target: &str,
+    visual_bindings: &[VisualGoldenBinding],
+) -> GoldenBlessPlan;
+```
+
+`blocked_runner_receipt` is the only receipt constructor in the seam and is called only by `matrix run`, matching the rule that direct execution is the only receipt producer. `bless` never calls it and never touches `receipts.tsv`.
 
 The evidence policy is accepted in `.cairn/specs/host-portability-evidence/spec.md`. Its implementation is archived without promoting the current matrix: fresh direct `x86_64-pc-windows-msvc` and `aarch64-apple-darwin` compile/test/terminal receipts are still required before those maintained cells or any broader portability claim can pass.
 
