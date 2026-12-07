@@ -133,8 +133,14 @@ fn chunked_selection_and_render_match_the_full_scan_byte_for_byte() {
     let chunked = select_lod_with_chunks(&scene, &layout, &camera(), viewport, &options)
         .expect("chunked selection");
     let stats = chunked.chunk_stats().expect("chunk stats");
-    assert!(stats.chunks_culled > 0, "camera should leave chunks off-screen");
-    assert_eq!(stats.chunks_tested + stats.chunks_culled, stats.chunks_total);
+    assert!(
+        stats.chunks_culled > 0,
+        "camera should leave chunks off-screen"
+    );
+    assert_eq!(
+        stats.chunks_tested + stats.chunks_culled,
+        stats.chunks_total
+    );
     let full = select_lod(&scene, &camera(), viewport, &options).expect("full selection");
     assert_eq!(chunked.indices(0), full.indices(0));
     assert_eq!(chunked.stats(0), full.stats(0));
@@ -143,8 +149,9 @@ fn chunked_selection_and_render_match_the_full_scan_byte_for_byte() {
         lod: Some(options),
         ..RenderOptions::default()
     };
-    let chunked_image = render_scene_with_chunks(&scene, &camera(), viewport, &render_options, &layout)
-        .expect("chunked render");
+    let chunked_image =
+        render_scene_with_chunks(&scene, &camera(), viewport, &render_options, &layout)
+            .expect("chunked render");
     let full_image = render_scene(&scene, &camera(), viewport, &render_options).expect("render");
     assert_eq!(chunked_image.as_raw(), full_image.as_raw());
 }
