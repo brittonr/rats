@@ -1142,7 +1142,10 @@ mod tests {
 
     #[test]
     fn iced_in_rats_sim_fails_the_boundary_rule() {
-        let packages = vec![PackageFacts::new("rats-sim", &["blake3", "ratcore", "iced"])];
+        let packages = vec![PackageFacts::new(
+            "rats-sim",
+            &["blake3", "ratcore", "iced"],
+        )];
         let violations = validate_dependency_direction(&packages, &BTreeMap::new());
         assert_names_package_dependency_and_rule(
             &violations,

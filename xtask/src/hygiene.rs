@@ -117,7 +117,15 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
     let mut migration_sources = source_files;
     migration_sources.extend(contract_sources);
     let migration = validate_rats_sim_migration(&migration_sources);
-    let inventory_rules = validate_rats_sim_inventory(&inventory.rows);
+    let inventory_rules = if metadata
+        .packages
+        .iter()
+        .any(|package| package.name == "rats-sim")
+    {
+        validate_rats_sim_inventory(&inventory.rows)
+    } else {
+        Vec::new()
+    };
 
     let mut violations = Vec::new();
     violations.extend(direct);

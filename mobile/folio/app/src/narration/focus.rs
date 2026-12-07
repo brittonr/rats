@@ -115,9 +115,7 @@ pub fn decide(context: FocusContext, change: FocusChange) -> FocusDecision {
             let transient = change == FocusChange::TransientLoss;
             decision.focus_held = false;
             let pause = match context.phase {
-                Phase::Playing => {
-                    !context.user_paused && !context.media_pause_during_loading
-                }
+                Phase::Playing => !context.user_paused && !context.media_pause_during_loading,
                 Phase::Loading => !context.user_paused,
                 Phase::Stopped | Phase::Paused => false,
             };
@@ -215,8 +213,8 @@ fn error_json(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        FOCUS_GAIN, FOCUS_PERMANENT_LOSS, FOCUS_TRANSIENT_LOSS, FocusChange, FocusContext,
-        decide, decide_json,
+        FOCUS_GAIN, FOCUS_PERMANENT_LOSS, FOCUS_TRANSIENT_LOSS, FocusChange, FocusContext, decide,
+        decide_json,
     };
     use crate::narration::Phase;
 
@@ -375,13 +373,14 @@ mod tests {
             .find("private void handleFocusChange(int change)")
             .expect("handleFocusChange exists");
         let body = &java[start..];
-        let end = body
-            .find("\n    }\n")
-            .expect("handleFocusChange body ends");
+        let end = body.find("\n    }\n").expect("handleFocusChange body ends");
         let body = &body[..end];
         assert!(body.contains("nativeFocusDecision"), "{body}");
         assert!(body.contains("decision.optBoolean(\"resume\""), "{body}");
         assert!(!body.contains("resumeAfterFocus = transientLoss"), "{body}");
-        assert!(!body.contains("if (resumeAfterFocus && phase == Phase.PAUSED)"), "{body}");
+        assert!(
+            !body.contains("if (resumeAfterFocus && phase == Phase.PAUSED)"),
+            "{body}"
+        );
     }
 }

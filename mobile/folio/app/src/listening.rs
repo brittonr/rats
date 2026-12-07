@@ -278,7 +278,10 @@ mod tests {
         listening.request_position(
             Locator {
                 spine: 1,
-                position: TextPosition { block: 2, offset: 3 },
+                position: TextPosition {
+                    block: 2,
+                    offset: 3,
+                },
             },
             request,
         );
