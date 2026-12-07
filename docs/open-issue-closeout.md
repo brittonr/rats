@@ -228,3 +228,25 @@ Counts: **4 close-ready**, **14 keep-open**, **16 blocked**.
 The pinned Chromium identity still governs #5 and #16–#26, `libghostty-vt`
 still governs #36, #37, #47 and #48, and the unprovisioned Relax binary still
 governs #40.
+
+### Wave 6 code-side closure follow-up
+
+`8b7329c` (with `c80ee64`, `ea0226f`, `7d2ee1b`, `0a84f04`) closes the
+code-side gaps recorded for #13 and #35:
+
+- #13: `docs/render-progress-contract.md` defines the projection/intent
+  ownership. `met-showcase/src/render_progress.rs` mounts the controlled view
+  over five checked frame-progress fixtures (`rendering`, `retention-gap`,
+  `completed`, `cancelled`, `artifact-unavailable`) with pinned identity
+  strings. The fake adapter proof lives in the met-widgets tests, and the
+  completed phase no longer offers `cancel`.
+- #35: `docs/motion-twos.md` defines the default-off treatment, pose clock,
+  budgets, pointer rule and adapter ownership. `met-showcase/src/motion.rs`
+  mounts the eight required stories with pinned pose identities, and the doc
+  test keeps the written budget and story tables in sync with the reducer.
+- The coverage registry now builds in production, so the showcase binary can
+  mount the routes; the missing `RenderProgressView` showcase example is gone.
+
+Remaining evidence for both issues is the mounted-browser run in the pinned
+Chromium runtime: image updates, keyboard access, accessible descriptions and
+responsive layout for #13; default-off/opt-in story pixels and layout for #35.
