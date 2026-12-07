@@ -20,7 +20,7 @@
 //!     true,
 //! );
 //! let layout = project(facts, PosturePolicy::default()).unwrap();
-//! assert!(layout.controls().is_some());
+//! assert!(layout.controls.is_some());
 //! assert!(layout.pages().all(|page| page.bottom() <= 420.0));
 //! ```
 
