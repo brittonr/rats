@@ -65,14 +65,17 @@ minimum. The named scenarios are covered by
   `native-iced-wayland` cells `stale`; `native-terminal`, `pure-core`, and
   `reusable-subwayrat` Linux cells are also stale. No run on `main` refreshed
   them.
-- `iced_upstream.single_pin`: `tools/check-iced-boundaries.sh` compares the
-  root with `mobile/folio/app` only; `mobile/iced-showcase-mobile` declares its
-  own matching pin but is not scanned.
-- `iced_upstream.single_pin.scenario`: no showcase-mobile drift probe naming
-  both manifests.
-- `iced_upstream.fork_audit`: `docs/iced-fork-delta.md` is absent; no upstream
-  pull requests are filed and the boundary check has no fork table.
-- `iced_upstream.fork_audit.scenario`: no omitted-fork-commit failure test.
+- `iced_upstream.single_pin`: complete in Wave 8:
+  `tools/check-iced-boundaries.sh` compares the root, `mobile/folio/app`, and
+  `mobile/iced-showcase-mobile`, and fails naming both manifests and revisions.
+- `iced_upstream.single_pin.scenario`: complete; the self-test rejects a
+  divergent showcase-mobile revision and names both manifests, both revisions.
+- `iced_upstream.fork_audit`: `docs/iced-fork-delta.md` classifies the single
+  fork commit and its five hunks; `tools/check-iced-boundaries.sh` compares the
+  table with the pinned `74ac7fc6..12964902` range. Filing upstream pull
+  requests remains external: no upstream remote or owner authorization exists.
+- `iced_upstream.fork_audit.scenario`: complete; a table missing the pinned
+  commit fails the rail and names the commit.
 - `iced_upstream.tracking_decision`: `docs/iced-native-renderer.md` records the
   `promote` decision and its five-step upgrade procedure. The 2026-11-01 fork
   upgrade completed steps 1–4; step 5 is pending because the source-bound
@@ -109,28 +112,31 @@ request id and `PlaybackCapability`; and `0314127` and `d53c6c6` added focus,
 route, foreground/background, and late-completion facts with the 2048-seed
 lifecycle exploration that asserts no unrequested resume.
 
-- `rats_sim.migration.scenario`: `cargo xtask hygiene` asserts
-  `ratcore` no longer owns or exports the moved modules, but the pilot, receipt, and
-  replay hashes in `docs/interaction-replay-fixtures.md` are only documented,
-  not re-asserted by a check.
+- `rats_sim.migration.scenario`: complete in Wave 8;
+  `crates/rats-verify/src/interaction_replay/doc_hashes.rs` recomputes every
+  BLAKE3 value in `docs/interaction-replay-fixtures.md` and requires exact set
+  equality, and asserts `ratcore/src/lib.rs` declares neither moved module.
 - `folio_narration_sim.injected_inputs.scenario`: host and Android profile
   equality is tested through the same injected request and capability inputs;
   no on-device instrumentation test has run.
-- `folio_narration_sim.model_authority`: partial. The audio-focus group is cut
-  over: `narration::focus::decide` is shared by the model, the
-  `nativeFocusDecision` JNI bridge, and `AudioService.handleFocusChange`, with a
-  static assertion that no Java resume branch remains. Seek/retry, voice
-  switch/speed, sleep timer, buffering/media buttons, and chapter rollover still
-  decide in Java.
-- `folio_narration_sim.model_authority.scenario`: focus group passes; the other
-  five groups still need their Java-free assertions.
+- `folio_narration_sim.model_authority`: partial. Three groups are cut over:
+  audio focus (`narration::focus`, `nativeFocusDecision`), sleep timer
+  (`narration::sleep`, `nativeSleepDecision`, including the chapter-end hold),
+  and buffering/media buttons (`narration::media`, `nativeMediaDecision` and
+  `nativeBufferDecision`). Seek/retry, voice switch/speed, and the
+  continuation/rollover decision in `finishSegment` still decide in Java.
+- `folio_narration_sim.model_authority.scenario`: focus, sleep, and
+  buffering/media pass their static Java-free assertions; seek/retry, voice
+  switch/speed, and chapter rollover still need assertions and cutovers.
 - `folio_narration_sim.device_evidence`: no emulator or test-phone
   `LISTENING.md` run exists for any decision group.
 - `rats_sim.migration` (closeout): `8078bcd` ported `simulation-hooks` and
-  `hygiene`, but `simulation-hooks` fails closed without `CHAOSCONTROL_SOURCE`,
-  and no checked receipt records the full `cargo test -p rats-sim`,
-  `cargo test -p ratcore`, Folio `cargo test --locked`, and
-  `cargo xtask check simulation-hooks hygiene` list.
+  `hygiene`, and `docs/workspace-validation.md` now records the Wave 8 receipt:
+  `cargo fmt --check -p rats-sim`, 47 `rats-sim` tests, the checked pilot
+  evidence, 635 Ratcore unit plus 36 integration tests, 200 `rats-verify`
+  tests, Folio `cargo test --locked` with 112 tests, and the Iced boundary
+  self-test. `cargo xtask check simulation-hooks hygiene` remains unrun because
+  `simulation-hooks` fails closed without `CHAOSCONTROL_SOURCE`.
 
 ## complete-core-ten-headless-and-input-authority
 

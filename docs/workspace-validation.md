@@ -367,3 +367,21 @@ bash ./tools/pre-commit-octet.sh
 | Unsupported label diagnostic | Passed | `./tools/check-workspace.sh unsupported-quality-target` failed closed with `requested profile=unsupported-quality-target` and supported alternatives. |
 | Missing prerequisite diagnostic | Passed | `metadata` with `nix` hidden failed closed with `missing prerequisite: nix; requested profile=metadata scope=workspace`. |
 | Static quality baseline | Passed | `./tools/check-workspace.sh quality` accepted 1242 current Octet stable IDs after the `met-layout` layout split; package-specific Octet debt remains tracked by stable IDs rather than broad cleanup churn, and stale IDs are advisory for target-cache-sensitive runs. |
+
+## Wave 8 deterministic-simulation and narration receipt
+
+This receipt was produced on the `swarm/wave8-simdocs` worktree with the
+workspace toolchain (Rust/Cargo 1.96.1), `CARGO_TARGET_DIR` shared with the
+main checkout, `RUSTC_WRAPPER` and `RUSTC_WORKSPACE_WRAPPER` empty, and Cargo
+offline mode. It records only commands that were actually run.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Replay hash re-assertion | Passed | `cargo test -p rats-verify --lib` passed 200 tests, including `interaction_replay::doc_hashes`, which recomputes every BLAKE3 value in `docs/interaction-replay-fixtures.md` and requires exact set equality. |
+| `ratcore` module retirement | Passed | The same test reads `ratcore/src/lib.rs` and rejects `pub mod deterministic_simulation` and `pub mod interaction_replay`; `cargo test -p ratcore` passed 635 unit and 36 integration tests. |
+| Simulation pilot bytes | Passed | `cargo fmt --check -p rats-sim`, `cargo test -p rats-sim` (47 tests), and `cargo run -p rats-sim --example deterministic_simulation_evidence -- --check` passed. |
+| Folio narration decisions | Passed | `cd mobile/folio/app && cargo test --locked` passed 112 tests (1 ignored fixture generator), including the pure sleep, media-toggle, and buffer-delivery decisions and their static Java forwarding assertions. |
+| Iced single pin and fork audit self-test | Passed | `bash tools/check-iced-boundaries.sh --self-test` rejected divergent root/Folio/showcase-mobile pins and an omitted fork commit. |
+| Full Iced boundary rail | Blocked, pre-existing | The real `tools/check-iced-boundaries.sh` run reaches the inverse-tree check and fails on the pre-existing `iced-splat` package (`workspace package outside the Iced packages depends on iced`). The root pin, Folio pin, showcase-mobile pin, and fork-table checks before it pass. |
+| `cargo xtask check simulation-hooks hygiene` | Not run | `simulation-hooks` fails closed without `CHAOSCONTROL_SOURCE` (reviewed external checkout); the focused simulation-hooks subcommands above passed without it. |
+| Device narration evidence | Not run | No emulator or test-phone `LISTENING.md` run exists, so every narration cutover remains host-only and `folio_narration_sim.device_evidence` stays unchecked. |

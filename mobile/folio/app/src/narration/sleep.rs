@@ -257,8 +257,8 @@ fn error_json(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        EVENT_CHAPTER_END, EVENT_CLEAR, EVENT_EXPIRE, EVENT_SET, SleepContext, SleepEvent,
-        decide, decide_json,
+        EVENT_CHAPTER_END, EVENT_CLEAR, EVENT_EXPIRE, EVENT_SET, SleepContext, SleepEvent, decide,
+        decide_json,
     };
     use crate::narration::{Phase, SleepTimer};
 
