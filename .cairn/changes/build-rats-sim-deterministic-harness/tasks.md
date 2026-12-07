@@ -1,7 +1,7 @@
 ## Phase 1: Move existing simulation and replay
 
-- [ ] [serial] r[rats_sim.crate_boundary] Add `crates/rats-sim` (inventory: `public-library`, `preview`, `not-approved`) depending on `ratcore` and `blake3` only; add the hygiene rule.
-- [ ] [parallel] r[rats_sim.crate_boundary.scenario] Negative probes adding `ratatui` and `iced` to `rats-sim` fail `cargo xtask hygiene`.
+- [x] [serial] r[rats_sim.crate_boundary] Add `crates/rats-sim` (inventory: `public-library`, `preview`, `not-approved`) depending on `ratcore` and `blake3` only; add the hygiene rule.
+- [x] [parallel] r[rats_sim.crate_boundary.scenario] Negative probes adding `ratatui` and `iced` to `rats-sim` fail `cargo xtask hygiene`.
 - [x] [serial] r[rats_sim.migration] Move `ratcore/src/simulation/` and the replay runner from `ratcore/src/evidence/` into `rats-sim` with no re-export; update `iced-showcase`, `met-showcase`, `rat-performance-evidence`, `tools/chaoscontrol-bridge-harness`, and the moved example.
 - [ ] [parallel] r[rats_sim.migration.scenario] Assert the pilot probe and receipt hashes and every replay state hash in `docs/interaction-replay-fixtures.md` are unchanged; assert `ratcore` no longer exports `deterministic_simulation`.
 
@@ -17,17 +17,17 @@
 - [x] [parallel] r[rats_sim.shrinking.scenario] RED: planted pause/seek/late-completion bug is found; GREEN: shrunk fixture is 1-minimal and reproduces its hash; budget exhaustion is reported.
 - [x] [serial] r[rats_sim.fixture_drift] Implement fixture replay with schema, subject, invariant, and hash checks; route rewrites only through `cargo xtask bless`.
 - [x] [parallel] r[rats_sim.fixture_drift.scenario] Test that a changed subject fails the fixture and leaves the file unchanged.
-- [ ] [serial] r[rats_sim.evidence_role] Register the deterministic-simulation evidence role in `rats-verify` and reject it for native, device, visual, browser, and host-portability grades.
-- [ ] [parallel] r[rats_sim.evidence_role.scenario] Offer a simulation receipt as `native-runtime-smoke` and assert rejection.
+- [x] [serial] r[rats_sim.evidence_role] Register the deterministic-simulation evidence role in `rats-verify` and reject it for native, device, visual, browser, and host-portability grades.
+- [x] [parallel] r[rats_sim.evidence_role.scenario] Offer a simulation receipt as `native-runtime-smoke` and assert rejection.
 
 ## Phase 3: Folio narration model
 
-- [ ] [serial] r[folio_narration_sim.injected_inputs] Replace `Listening::request_position`'s `static NEXT: AtomicU64` and `Listening::command`'s `cfg!` branch with injected request IDs and capability.
+- [x] [serial] r[folio_narration_sim.injected_inputs] Replace `Listening::request_position`'s `static NEXT: AtomicU64` and `Listening::command`'s `cfg!` branch with injected request IDs and capability.
 - [ ] [parallel] r[folio_narration_sim.injected_inputs.scenario] Host and Android instrumentation tests produce the same command sequence for the same inputs.
 - [ ] [serial] r[folio_narration_sim.model_authority] Extract narration decisions from `AudioService.java` into `mobile/folio/app/src/narration/` and route them through the JNI bridge in `android.rs`, one decision group per commit: audio focus and route, seek and retry, voice switch and speed, sleep timer, buffering and media buttons, chapter rollover.
 - [ ] [parallel] r[folio_narration_sim.model_authority.scenario] For each group, assert no Java decision branch remains and the service executes only returned commands.
-- [ ] [serial] r[folio_narration_sim.properties] Declare the narration invariants and a `rats-sim` subject with lifecycle facts for focus, route, foreground/background, and late player completions.
-- [ ] [parallel] r[folio_narration_sim.properties.scenario] Run focus-loss/user-pause/regain exploration with a pending buffer completion and assert no unrequested resume.
+- [x] [serial] r[folio_narration_sim.properties] Declare the narration invariants and a `rats-sim` subject with lifecycle facts for focus, route, foreground/background, and late player completions.
+- [x] [parallel] r[folio_narration_sim.properties.scenario] Run focus-loss/user-pause/regain exploration with a pending buffer completion and assert no unrequested resume.
 
 ## Phase 4: Regression corpus and closeout
 

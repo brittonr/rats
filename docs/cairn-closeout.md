@@ -1,23 +1,23 @@
 # Cairn closeout audit
 
-Audited 2026-12-07 against `6106705` (`refactor(met-widgets): derive
-follow-request suppression from the snapshot`) after the Wave 6 catalog split,
-xtask profile ports, effect-seed classification, motion and render-progress
-contracts, splat benchmarks, and pointer-target floors. A task is checked only
-when its acceptance is present in the tree and covered by a checked-in test,
-probe, or generated artifact. Device, browser, runner-registration, and CI-run
-evidence is never inferred; an unchecked task below names the exact remaining
-gap.
+Audited 2026-12-07 against `432e136` (`style(input): format the catalog and app
+cutover files`) after Wave 7: the facade crates, `rats-sim` governance and
+Folio focus authority, the Workbench model and cross-surface fixture, the
+CoreTen catalog cutover, and the prior Wave 6 code. A task is checked only when
+its acceptance is present in the tree and covered by a checked-in test, probe,
+or generated artifact. Device, browser, runner-registration, CI-run, and
+leader-adapter evidence is never inferred; an unchecked task below names the
+exact remaining gap.
 
 | Change | Tasks | Complete | Remaining |
 | --- | ---: | ---: | ---: |
-| `adopt-rats-in-folio-and-facade-crates` | 23 | 10 | 13 |
+| `adopt-rats-in-folio-and-facade-crates` | 23 | 16 | 7 |
 | `automate-portability-ci-and-unblock-iced-upstream` | 19 | 9 | 10 |
-| `build-rats-sim-deterministic-harness` | 27 | 14 | 13 |
-| `complete-core-ten-headless-and-input-authority` | 23 | 9 | 14 |
-| `ship-multi-surface-workbench-demo-and-docs` | 23 | 4 | 19 |
+| `build-rats-sim-deterministic-harness` | 27 | 21 | 6 |
+| `complete-core-ten-headless-and-input-authority` | 23 | 14 | 9 |
+| `ship-multi-surface-workbench-demo-and-docs` | 23 | 11 | 12 |
 | `split-ratcore-governance-into-xtask` | 22 | 10 | 12 |
-| **Total** | **137** | **56** | **81** |
+| **Total** | **137** | **81** | **56** |
 
 ## adopt-rats-in-folio-and-facade-crates
 
@@ -36,20 +36,23 @@ gap.
   asserts a byte-identical `library.json` across posture changes and
   `three_backs_close_display_then_contents_and_keep_the_saved_locator` asserts
   it across a Contents open/close; no single host test covers both.
-- `facade_crates.set`: `subwayrat/crates/subwayrat` and `iced/crates/rats-iced`
-  are absent, as are facade inventory rows.
-- `facade_crates.set.scenario`: no rail rejecting an unlisted re-export-only
-  package.
-- `facade_crates.reexport_only`: no facade content rule in `cargo xtask hygiene`.
-- `facade_crates.reexport_only.scenario`: no `pub struct App;` facade probe.
-- `facade_crates.graduation`: `docs/package-inventory.md` is absent and
-  `rats-verify` has no monotone promotion or facade-minimum enforcement.
-- `facade_crates.graduation.scenario`: no under-evidenced promotion test.
+
+Wave 7 (`cfdac6f`) completed the facade phase. `subwayrat/crates/subwayrat`,
+`iced/crates/rats-iced`, and the curated `meteorite` facade are explicit
+workspace members with `facade` inventory rows; `cargo xtask hygiene` enforces
+the content, membership, dependency, and re-export-agreement rules and calls
+the graduation rail; and `docs/package-inventory.md` documents the maturity and
+publication ladders, the maintained and approved criteria, and the facade
+minimum. The named scenarios are covered by
+`facade_defined_item_fails_naming_package_and_item`,
+`unlisted_reexport_only_package_fails_the_inventory_rail`,
+`under_evidenced_promotion_lists_every_unmet_maintained_criterion`, and
+`facade_cannot_exceed_its_least_mature_member`.
+
 - `folio_adoption.authority` (closeout): the Folio cutover docs now describe the
   posture, back-stack, and task-slot contracts, and `8078bcd` ported
   `downstream-authority`, `mobile-folio`, and `hygiene`; `iced-showcase` remains
-  unported, and `subwayrat/crates/subwayrat` and `iced/crates/rats-iced` are
-  still absent.
+  unported, so the closeout verification command cannot pass.
 
 ## automate-portability-ci-and-unblock-iced-upstream
 
@@ -92,25 +95,24 @@ gap.
 - `rats_sim.migration` is complete and was later reorganized: `be0b400` moved
   the replay evidence from `rats-sim` to `rats-verify`; `ratcore` exports
   neither module.
-- `rats_sim.crate_boundary`: complete. `cargo xtask hygiene` now enforces the
-  `rats-sim` dependency allowlist, renderer/ambient source ban, moved-module
-  layout, and the `public-library`/`preview`/`not-approved` inventory row.
-- `rats_sim.crate_boundary.scenario`: complete. `ratatui` and `iced` negative
-  probes fail the `rats-sim-boundary` rule in `rats-verify` and through the
-  `rats-xtask` metadata path; the duplicate shell script is deleted.
+
+Wave 7 completed the boundary and evidence/governance tasks. `5f592ec` added
+the `rats-sim` hygiene rule (dependency allowlist, renderer/ambient source ban,
+moved-module layout, and the `public-library`/`preview`/`not-approved`
+inventory row); `a835c95` and `2c99006` added the `ratatui` and `iced` negative
+probes through the `rats-xtask` metadata path; `8d73406` registered the
+`deterministic-simulation` evidence role and rejects every native, device,
+visual, browser, compile, and host-portability grade, including the
+`HostEvidenceGrade` bridge, with a `native-runtime-smoke` rejection test;
+`167e063` replaced the listening statics and `cfg!` with a shell-supplied
+request id and `PlaybackCapability`; and `0314127` and `d53c6c6` added focus,
+route, foreground/background, and late-completion facts with the 2048-seed
+lifecycle exploration that asserts no unrequested resume.
+
 - `rats_sim.migration.scenario`: `cargo xtask hygiene` asserts
   `ratcore` no longer owns or exports the moved modules, but the pilot, receipt, and
   replay hashes in `docs/interaction-replay-fixtures.md` are only documented,
   not re-asserted by a check.
-- `rats_sim.evidence_role`: complete. `rats-verify::evidence` registers the
-  `deterministic-simulation` role and rejects every native, device, visual,
-  browser, compile, and host-portability grade, including the
-  `HostEvidenceGrade` bridge.
-- `rats_sim.evidence_role.scenario`: complete. A simulation receipt offered as
-  `native-runtime-smoke` is rejected with the role and grade named.
-- `folio_narration_sim.injected_inputs`: complete. `Listening::command` uses a
-  shell-supplied `PlaybackCapability`; no `cfg!` or process-global counter
-  remains in the listening transition.
 - `folio_narration_sim.injected_inputs.scenario`: host and Android profile
   equality is tested through the same injected request and capability inputs;
   no on-device instrumentation test has run.
@@ -122,12 +124,6 @@ gap.
   decide in Java.
 - `folio_narration_sim.model_authority.scenario`: focus group passes; the other
   five groups still need their Java-free assertions.
-- `folio_narration_sim.properties`: complete. Focus, route,
-  foreground/background, and late player-completion facts feed the subject; the
-  lifecycle invariant is checked after every transition.
-- `folio_narration_sim.properties.scenario`: complete. The harness explores
-  focus loss, user pause, focus regain, background/foreground, and a pending
-  buffer completion, and asserts no unrequested resume across 2048 seeds.
 - `folio_narration_sim.device_evidence`: no emulator or test-phone
   `LISTENING.md` run exists for any decision group.
 - `rats_sim.migration` (closeout): `8078bcd` ported `simulation-hooks` and
@@ -138,35 +134,45 @@ gap.
 
 ## complete-core-ten-headless-and-input-authority
 
-- `core_ten_headless.family_registry`: the declarations and the
-  `PilotWording` validator exist, but `docs/headless-component-contracts.md`
-  still uses "Tabs pilot" wording; the code validator only rejects pilot wording
-  inside declarations.
+Wave 7 completed the family registry and most of the catalog input authority.
+`ratcore::headless::families` declares all ten families with their owner
+modules and rejects retired pilot wording; `docs/headless-component-contracts.md`
+and the tabs adapter comments now describe the maintained tabs contract. Tree
+arrow navigation remains the only local `rat-keymap::Map` because it produces no
+`ActionId`, while `rat-showcase` rename and terminal actions dispatch through
+`CatalogInput` (`tree_navigation_stays_local_while_rename_uses_catalog_dispatch`).
+Desktop menus, shortcut help, palette rows, and Meteorite shortcut labels carry
+`BindingInspection` winners, and the preformatted accelerator/shortcut fields
+are removed (`shadowed_binding_is_marked_and_the_winner_is_displayed`).
+`ActionShortcut`, `with_shortcut`, the one-shortcut editor API, and
+`binding_catalog_from_registry_defaults` are removed, with a reintroduction
+rail in `tools/check-backend-neutral-input.sh`.
+
 - `core_ten_headless.mounted`: only the two tabs cells are complete; the other
   28 cells remain `partial` in
   `docs/generated/headless/mounted-family-cells.tsv`.
-- `canonical_input_authority.single_catalog`: descriptor defaults are still a
-  compatibility input (`binding_catalog_from_registry_defaults`), and the four
-  applications are not all on catalog dispatch.
-- `canonical_input_authority.single_catalog.scenario`: no two-stroke rebinding
-  replay per application.
-- `canonical_input_authority.local_maps`: `rat-keymap::Map` and showcase-local
-  maps remain.
-- `canonical_input_authority.local_maps.scenario`: no tree-navigation-local plus
-  rename-via-catalog test.
-- `canonical_input_authority.display_projection`: preformatted palette/help
-  strings and desktop-menu accelerators remain.
+- `canonical_input_authority.single_catalog`: `rat-starter`, `rat-showcase`, and
+  `iced-showcase` dispatch through `CatalogInput`, but `met-showcase` exposes
+  only a catalog authority in `input.rs`; its live gallery keyboard handler
+  still routes only Enter, so the fourth application is not switched.
+- `canonical_input_authority.single_catalog.scenario`: `met-showcase` and
+  `iced-showcase` replay the two-stroke `workspace.save` rebinding and retire
+  the old chord; `rat-showcase` has no rebinding test, and `rat-starter` rebinds
+  `increment` rather than `workspace.save`, so the per-application scenario is
+  incomplete.
 - `canonical_input_authority.display_projection.scenario`: no shadowed-binding
-  inactive projection test.
-- `canonical_input_authority.leader_layer`: no transient catalog layer exists in
-  Ratcore, `rat-leaderkey`, or `met-leaderkey`.
-- `canonical_input_authority.leader_layer.scenario`: no stale-generation leader
-  selection test.
-- `canonical_input_authority.descriptor_retirement`: `ActionShortcut`,
-  `with_shortcut`, the one-shortcut editor API, and
-  `binding_catalog_from_registry_defaults` still have callers.
-- `canonical_input_authority.descriptor_retirement.scenario`: no reintroduction
-  rail probe.
+  palette test; the menu projection test covers only the menu side.
+- `canonical_input_authority.leader_layer`: Ratcore provides the generation-bound
+  transient leader layer and stale-selection dispatch, but `rat-leaderkey` and
+  `met-leaderkey` still use their own menu state machines; the adapter wiring is
+  the remaining gap.
+- `canonical_input_authority.leader_layer.scenario`: Ratcore has
+  `stale_leader_selection_produces_no_invocation`, but no adapter-level test
+  proves a stale generation emits no shell message.
+- `canonical_input_authority.descriptor_retirement.scenario`: the rail rejects a
+  reintroduced `ActionShortcut`, `with_shortcut`,
+  `binding_catalog_from_registry_defaults`, or descriptor `shortcut` field, but
+  no checked negative probe records that failure.
 - `canonical_input_authority.parity.scenario`: no test asserts a stack with
   remaining local dispatch stays `partial` and names it.
 - `core_ten_headless.conformance_kit` (closeout): `headless-components`,
@@ -176,18 +182,15 @@ gap.
 
 ## ship-multi-surface-workbench-demo-and-docs
 
-- `workbench_demo.model`: the crate exists, but the dependency rule is only an
-  in-crate manifest test, not a `cargo xtask hygiene` rule.
-- `workbench_demo.model.scenario`: the probes are not run through
-  `cargo xtask hygiene`.
-- `workbench_demo.four_surfaces`: the four shells and their shared receipt
-  comparison exist, but there is no cross-surface `rats-sim` fixture;
-  `cargo xtask check workbench` runs per-package tests and the wasm32 compile,
-  not a cross-surface fixture.
-- `workbench_demo.four_surfaces.scenario`: `compare_receipts` names the surface,
-  step, and field, and its test mutates an `iced-workbench` receipt, but there is
-  no shell-local row-filter probe and no single four-surface receipt
-  comparison.
+Wave 7 completed the model, cross-surface, README, and time-travel tasks.
+`08cd05a` added the `rats-workbench` hygiene rule, the checked
+`docs/generated/workbench/cross-surface.rats-sim` fixture, and the conformance
+package whose tests produce four identical receipts and name a shell-local row
+filter by surface and step; `8ba127d` added `cargo xtask check workbench` and
+`cargo xtask check readme-quickstart`; `dfd5089` exposed the README policy; and
+`met-workbench::PortalHost` exports and imports the session log as a `rats-sim`
+replay fixture with subject, initial, step, and hash drift rejection.
+
 - `workbench_demo.surface_evidence`: `docs/generated/workbench/runtime-status.tsv`
   records Subwayrat PTY, Iced X11, wasm32 compile, portal host tests, and the
   Iced mobile shared update path as pass. Iced Wayland, Pixel 9 Pro Fold, exact-
@@ -198,11 +201,6 @@ gap.
   model-receipt-without-mounted-run rule.
 - `workbench_demo.portal.scenario`: the exact-Chromium portal test is blocked;
   only the host portal tests exist.
-- `workbench_demo.time_travel`: the append-only log, scrubbing, return-to-live,
-  and branch exist, but export/import uses the local `rats-workbench-log-v1`
-  schema; there is no `rats-sim` export/import path.
-- `workbench_demo.readme`: `cargo xtask check readme-quickstart` does not exist.
-- `workbench_demo.readme.scenario`: no missing-package command failure check.
 - `ratcore_publication.package`: package metadata exists, but there are no
   include/exclude lists and no `cargo xtask check ratcore-publication`.
 - `ratcore_publication.package.scenario`: no probe restoring
@@ -219,8 +217,8 @@ gap.
   failure test.
 - `workbench_demo.surface_evidence` (closeout): `cargo xtask check workbench
   readme-quickstart ratcore-publication hygiene` cannot pass because
-  `readme-quickstart` and `ratcore-publication` do not exist; the runtime cells
-  remain blocked.
+  `ratcore-publication` does not exist; `readme-quickstart` is ported, and the
+  runtime cells remain blocked.
 
 ## split-ratcore-governance-into-xtask
 

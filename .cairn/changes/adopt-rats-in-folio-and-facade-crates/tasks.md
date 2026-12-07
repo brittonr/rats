@@ -22,12 +22,12 @@
 
 ## Phase 3: Facades and graduation
 
-- [ ] [serial] r[facade_crates.set] Add `subwayrat/crates/subwayrat` and `iced/crates/rats-iced`, curate `meteorite/crates/meteorite`, add explicit root members, and add inventory rows with role `facade`.
-- [ ] [parallel] r[facade_crates.set.scenario] An unlisted re-export-only package fails the inventory rail.
-- [ ] [serial] r[facade_crates.reexport_only] Add the facade content rule to `cargo xtask hygiene`.
-- [ ] [parallel] r[facade_crates.reexport_only.scenario] Probe `pub struct App;` in the `subwayrat` facade fails naming the item.
-- [ ] [serial] r[facade_crates.graduation] Document the ladder in `docs/package-inventory.md` (new) and enforce monotone transitions, criteria, and facade minimum in `rats-verify`.
-- [ ] [parallel] r[facade_crates.graduation.scenario] Under-evidenced `rat-table` promotion fails listing each unmet criterion; facade above member minimum fails.
+- [x] [serial] r[facade_crates.set] Add `subwayrat/crates/subwayrat` and `iced/crates/rats-iced`, curate `meteorite/crates/meteorite`, add explicit root members, and add inventory rows with role `facade`.
+- [x] [parallel] r[facade_crates.set.scenario] An unlisted re-export-only package fails the inventory rail.
+- [x] [serial] r[facade_crates.reexport_only] Add the facade content rule to `cargo xtask hygiene`.
+- [x] [parallel] r[facade_crates.reexport_only.scenario] Probe `pub struct App;` in the `subwayrat` facade fails naming the item.
+- [x] [serial] r[facade_crates.graduation] Document the ladder in `docs/package-inventory.md` (new) and enforce monotone transitions, criteria, and facade minimum in `rats-verify`.
+- [x] [parallel] r[facade_crates.graduation.scenario] Under-evidenced `rat-table` promotion fails listing each unmet criterion; facade above member minimum fails.
 
 ## Phase 4: Closeout
 

@@ -1,6 +1,6 @@
 ## Phase 1: Declarations and template
 
-- [ ] [serial] r[core_ten_headless.family_registry] Add checklist declarations for the Core 10 families referencing their owner modules; rename the tabs "pilot" wording in code and `docs/headless-component-contracts.md`.
+- [x] [serial] r[core_ten_headless.family_registry] Add checklist declarations for the Core 10 families referencing their owner modules; rename the tabs "pilot" wording in code and `docs/headless-component-contracts.md`.
 - [x] [parallel] r[core_ten_headless.family_registry.scenario] Negative declaration tests for each missing checklist item on Docking/SplitPane.
 - [x] [serial] r[core_ten_headless.thin_adapters] Extend the headless-components rail to detect adapter recomputation per family.
 - [x] [parallel] r[core_ten_headless.thin_adapters.scenario] Probe Listbox adapter computing its own selection fails naming the adapter.
@@ -18,13 +18,13 @@
 
 - [ ] [serial] r[canonical_input_authority.single_catalog] Move descriptor defaults into catalog layers; switch `rat-starter`, `rat-showcase`, `met-showcase`, and `iced-showcase` to catalog dispatch.
 - [ ] [parallel] r[canonical_input_authority.single_catalog.scenario] Replay a two-stroke user rebinding of `workspace.save` in each application; the old chord is inert.
-- [ ] [serial] r[canonical_input_authority.local_maps] Convert `rat-tree`, `rat-showcase`, and other local `rat-keymap::Map` modes to catalog layers or delete them; keep only non-`ActionId` navigation local.
-- [ ] [parallel] r[canonical_input_authority.local_maps.scenario] Tree navigation stays local while rename arrives via catalog dispatch.
-- [ ] [serial] r[canonical_input_authority.display_projection] Derive desktop-menu accelerators, palette rows, help, and Meteorite shortcut strings from projections; remove preformatted fields.
+- [x] [serial] r[canonical_input_authority.local_maps] Convert `rat-tree`, `rat-showcase`, and other local `rat-keymap::Map` modes to catalog layers or delete them; keep only non-`ActionId` navigation local.
+- [x] [parallel] r[canonical_input_authority.local_maps.scenario] Tree navigation stays local while rename arrives via catalog dispatch.
+- [x] [serial] r[canonical_input_authority.display_projection] Derive desktop-menu accelerators, palette rows, help, and Meteorite shortcut strings from projections; remove preformatted fields.
 - [ ] [parallel] r[canonical_input_authority.display_projection.scenario] Shadowed binding is not displayed as active in menu or palette.
 - [ ] [serial] r[canonical_input_authority.leader_layer] Make leader entry a transient catalog layer in Ratcore, `rat-leaderkey`, and `met-leaderkey`.
 - [ ] [parallel] r[canonical_input_authority.leader_layer.scenario] Stale-generation leader selection produces no shell message.
-- [ ] [serial] r[canonical_input_authority.descriptor_retirement] Remove `ActionShortcut`, `with_shortcut`, the one-shortcut editor API, and `binding_catalog_from_registry_defaults` once no caller remains; add the reintroduction rail.
+- [x] [serial] r[canonical_input_authority.descriptor_retirement] Remove `ActionShortcut`, `with_shortcut`, the one-shortcut editor API, and `binding_catalog_from_registry_defaults` once no caller remains; add the reintroduction rail.
 - [ ] [parallel] r[canonical_input_authority.descriptor_retirement.scenario] Probe reintroducing a descriptor `shortcut` field fails the rail.
 
 ## Phase 4: Closeout
