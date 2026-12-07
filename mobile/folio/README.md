@@ -44,6 +44,21 @@ model through the `iced_widgets::scrubber` track. Dragging only previews the
 fraction; release commits exactly once to the page and, when text/audio sync is
 on, the linked narration position; cancellation commits nothing.
 
+The fold, spread, and tabletop panes come from `ratcore::posture_layout`
+through `iced_widgets::posture`: Folio supplies the reported hinge and posture,
+the shared projection returns the page, hinge, content, and controls
+rectangles, and no page crosses the hinge. Android Back is projected by
+`ratcore::back_stack::next_back` over the existing modal frames; Folio commits
+the typed intent and leaves the saved locator alone. Catalog refreshes and
+narration seeks use `ratcore::task_slots::GenerationSlot`, so a completion from
+a superseded request is reported stale instead of replacing the current shelf
+or chapter.
+
+Ratcore and `iced-widgets` are upstream of Folio. They name no `folio_engine`
+or `folio_reader` type and take no Folio dependency; `cargo xtask check
+downstream-authority` scans both trees and fails naming the file and type if
+that direction is reversed.
+
 The bundled Literata fonts are OFL-licensed; see
 `app/assets/fonts/Literata-OFL.txt`.
 
@@ -126,6 +141,13 @@ export PATH="$HOME/.rustup/toolchains/1.96.1-x86_64-unknown-linux-gnu/bin:$PATH"
 cd mobile/folio/engine && cargo test
 cd ../app && cargo test
 cargo run
+```
+
+The shared-model checks run from the repository root:
+
+```sh
+cargo test -p ratcore -p iced-widgets -p rat-showcase
+cargo xtask check iced-showcase hygiene downstream-authority mobile-folio
 ```
 
 `FOLIO_ROOT` selects the data directory; `FOLIO_OPEN=sample.epub` starts

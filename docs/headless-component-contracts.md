@@ -37,6 +37,28 @@ Declarations fail closed for missing ownership, hidden diagnostics, adapter reco
 
 `ratcore::theme_tokens::validate_authored_contrast` validates a caller-owned role set, such as `page`, `ink`, `text`, `muted`, and `accent`, at a caller-declared contrast level. The caller chooses the roles and the floor; Ratcore parses only explicit `#rrggbb` tokens, applies the same unrounded sRGB model used for generated presets, and reports missing, malformed, or duplicate roles. A failing pair's diagnostic names the theme, the level, the foreground/background roles, and the measured and required ratios. `iced-widgets::reading_theme` parses the same tokens into Iced colors by role and chooses no color or level of its own. Folio declares its four reading themes and their level floors; the shared validator supplies the evidence.
 
+## Posture layout contract
+
+`ratcore::posture_layout::project` consumes validated `PostureFacts` (window size, an optional fold band with its orientation, the reported posture, and whether a spread is wanted) and a `PosturePolicy`, and returns a `PostureLayout` of page and facing-page panes, a hinge band, the page-content region, and an optional tabletop controls region. The projection is pure and reads no platform API. Pages never intersect the hinge, a fold outside the window is rejected, and an invalid window, fold, or policy returns a stable diagnostic code instead of a clamped layout.
+
+`iced-widgets::posture::project_iced_posture` maps the validated panes to Iced rectangles and computes no page, hinge, or tabletop geometry of its own. Folio reports the Android hinge and posture in `android.rs` and uses the projection for its single, spread, and tabletop layouts; changing posture leaves the saved reading position unchanged.
+
+## Back-stack contract
+
+Open surfaces are already ordered bottom-first as `ModalFrame` entries in `ratcore::focus::FocusGraph`. `ratcore::back_stack::next_back` reads that order and returns exactly one typed `BackIntent`: `CloseSurface { scope }` for the current top frame, or `CloseRoot` when no modal frame remains. It stores no frames and keeps no parallel stack.
+
+`ratcore::back_stack::committed` checks a caller-committed intent against the current top frame and returns the remaining frames. A stale or mismatched intent fails with a stable diagnostic rather than closing a different surface. Folio commits three Backs as Display, Contents, then the reader, and the saved locator stays byte-identical across the sequence.
+
+## Generation-guarded task slots
+
+`ratcore::task_slots::WorkRegistry` owns bounded asynchronous work identities for an application shell. `WorkId` values are validated and bounded to `MAX_ACTIVE_WORK` active identities; `start` issues a `WorkTicket` carrying a monotonic `TaskGeneration`. Reissuing an active identity supersedes its generation and reports the replaced class. A `complete`, `fail`, `cancel`, or `source_closed` carrying a superseded ticket is a typed stale outcome: it never completes the current work and never removes the current owner.
+
+`GenerationSlot` is the single-key form for a catalog refresh or a seek. Issuing a new generation supersedes the previous one, `complete` accepts only the current generation, and a late completion is reported `SlotCompletion::Stale` with the current generation when one remains. Executors, threads, scheduling, persistence, and effects stay in the shell. `rat-showcase` application operations and Folio catalog and narration requests use the shared contract; `rats-sim` exercises a late superseded completion.
+
+## Downstream authority
+
+Ratcore and `iced-widgets` are upstream of Folio, not the reverse. They may not import `folio_engine` or `folio_reader`, name their types, or take a Folio package dependency. `cargo xtask check downstream-authority` scans the Ratcore and `iced-widgets` source and manifests for those names; a probe that adds `use folio_reader::FolioReader` fails naming the file and the downstream type. The reading applications depend on the shared crates; shared crates never acquire the application.
+
 ## Tabs family contract
 
 `ratcore::headless_components` contains the tabs contract. `TabsState` owns a validated catalog, selected identity, focused identity, orientation, and activation policy. Selection remains caller-controlled: automatic focus movement or pointer activation emits a typed `SelectionProposed` intent, and accepted selection changes only after `CommitSelection`. Focus is therefore never inferred from selection.

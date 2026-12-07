@@ -281,6 +281,37 @@ scenario, and the theme contrast failures. Those are host tests. No Pixel 9 Pro
 Fold run of the shared-model slice exists yet; the device posture check remains
 the remaining evidence gap.
 
+The reader reports its Android hinge and posture through
+`ratcore::posture_layout::PostureFacts` in `app/src/android.rs`; the shared
+projection returns page, hinge, content, and tabletop-controls rectangles and
+keeps every page clear of the hinge, and `iced_widgets::posture` converts those
+rectangles without computing geometry of its own. `Auto`, `One page`, and
+`Spread` choose how the projection is asked; changing posture never writes a
+new locator. Android Back is ordered by
+`ratcore::back_stack::next_back` over the existing `FocusGraph` modal frames,
+so three Backs close Display, Contents, and the reader in that order while the
+saved locator stays byte-identical. Catalog refreshes and narration seeks use
+`ratcore::task_slots::GenerationSlot`: a completion from a superseded request
+is reported stale and cannot replace the current shelf or chapter.
+
+`mobile/folio/app/Cargo.toml` takes path dependencies on `ratcore` and
+`iced-widgets`, never the reverse. `cargo xtask check downstream-authority`
+scans both shared trees for `folio_engine`/`folio_reader` names and dependencies
+and fails naming the file and downstream type if Folio authority leaks
+upstream. `cargo xtask check mobile-folio` builds the debug-signed showcase APK
+under the cutover identity; it is not a reader device run.
+
+On 2026-12-07 the authority command set passed on this host:
+`cargo test -p ratcore -p iced-widgets -p rat-showcase` (unit, integration, and
+doc suites, zero failures); the package `cargo fmt --check`; Folio's
+`cargo test --locked` (117 passed, 1 ignored); and
+`cargo xtask check iced-showcase hygiene downstream-authority mobile-folio`
+(the Wayland smoke cell stays blocked as not requested). Building the APK
+required regenerating `mobile/iced-showcase-mobile/Cargo.lock` after
+`iced-widgets` gained its `rats-verify` path dependency. The Pixel 9 Pro Fold
+posture pass through `tools/build-mobile-folio-reader-android.sh` remains
+unrun; no device posture or inner-display evidence is claimed.
+
 ## iOS
 
 The Meteorite crate is the iOS application definition. Building it requires
