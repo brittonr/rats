@@ -1,6 +1,6 @@
 //! Cargo-metadata, inventory, and source-backed hygiene checks.
 
-use crate::output::{EX_DATAERR, emit_receipt, run_process_captured};
+use crate::output::{EX_DATAERR, emit_receipt};
 use rats_verify::hygiene::{
     PackageFacts, SourceFile, ambient_violations, no_std_readiness, scan_ambient_sources,
     validate_dependency_direction, validate_transitive_tool_exclusion,
