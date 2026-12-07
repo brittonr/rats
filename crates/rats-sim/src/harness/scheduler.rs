@@ -233,6 +233,8 @@ pub struct RunReport<Model> {
     pub choices: Vec<Choice>,
     /// Executed transitions.
     pub steps: Vec<StepRecord>,
+    /// Virtual clock ticks reached by explicit choices, in execution order.
+    pub clock_advances: Vec<u64>,
     /// All supersessions recorded during the run.
     pub supersessions: Vec<Supersession>,
     /// Final canonical observation.
@@ -456,6 +458,7 @@ struct Machine<'a, Model, Message, Effect, Fact> {
     ledger: EffectLedger<Effect>,
     choices: Vec<Choice>,
     steps: Vec<StepRecord>,
+    clock_advances: Vec<u64>,
     supersessions: Vec<Supersession>,
     violation: Option<InvariantViolation>,
     stop: Option<StopReason>,
@@ -480,6 +483,7 @@ where
             ledger: EffectLedger::new(),
             choices: Vec::new(),
             steps: Vec::new(),
+            clock_advances: Vec::new(),
             supersessions: Vec::new(),
             violation: None,
             stop: None,
@@ -558,7 +562,12 @@ where
         match choice {
             Choice::DeliverMessage { index } => self.deliver_message(*index, choice),
             Choice::DeliverFact { index } => self.deliver_fact(*index, choice),
-            Choice::AdvanceClock { to_tick } => self.advance_clock(*to_tick),
+            Choice::AdvanceClock { to_tick } => {
+                self.advance_clock(*to_tick)?;
+                self.choices.push(choice.clone());
+                self.clock_advances.push(*to_tick);
+                Ok(())
+            }
             Choice::ResolveEffect {
                 effect_id,
                 generation,
@@ -798,6 +807,7 @@ where
         let stop = self.stop.unwrap_or(StopReason::Completed);
         let trace = render_trace(
             self.subject.identity(),
+            &self.clock_advances,
             &self.steps,
             &self.supersessions,
             &stop,
@@ -808,6 +818,7 @@ where
             subject: self.subject.identity().clone(),
             choices: self.choices,
             steps: self.steps,
+            clock_advances: self.clock_advances,
             supersessions: self.supersessions,
             observation,
             model: self.model,
@@ -821,6 +832,7 @@ where
 
 fn render_trace(
     subject: &SubjectIdentity,
+    clock_advances: &[u64],
     steps: &[StepRecord],
     supersessions: &[Supersession],
     stop: &StopReason,
@@ -832,6 +844,10 @@ fn render_trace(
     debug_assert!(write_result.is_ok());
     let write_result = writeln!(text, "subject {} {}", subject.id(), subject.version());
     debug_assert!(write_result.is_ok());
+    for tick in clock_advances {
+        let write_result = writeln!(text, "clock-advance {tick}");
+        debug_assert!(write_result.is_ok());
+    }
     for step in steps {
         let superseded = step
             .superseded

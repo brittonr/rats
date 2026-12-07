@@ -5,6 +5,7 @@ use super::scheduler::{ChoiceRejection, Harness, RunReport, StopReason};
 pub const FIXTURE_SCHEMA_VERSION: u32 = 1;
 
 const FIXTURE_HEADER: &str = "rats-sim-fixture";
+const MAX_FIXTURE_CHOICES: u32 = 100_000;
 
 /// Versioned replay fixture emitted from a shrunk failing run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +88,12 @@ impl Fixture {
         let trace_hash = parse_field(&mut lines, "trace")?;
         let choices_line = parse_field(&mut lines, "choices")?;
         let choice_count = parse_u32(Some(&choices_line), 6, "choice count")?;
+        if choice_count > MAX_FIXTURE_CHOICES {
+            return Err(FixtureError::Malformed {
+                line: 6,
+                reason: "choice count exceeds the fixture bound",
+            });
+        }
         let subject = SubjectIdentity::new(subject_id, subject_version).map_err(|_| {
             FixtureError::Malformed {
                 line: 2,
