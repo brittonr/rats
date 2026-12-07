@@ -273,7 +273,11 @@ fn evaluate_samples(samples: &[u64], ceiling: u64) -> Result<(u64, u64, u64), St
 }
 
 fn action_registry_transition() -> Result<(u64, String), String> {
-    use ratcore::action_registry::{ActionDescriptor, ActionSource, build_registry};
+    use ratcore::action_registry::{
+        ActiveBindingLayer, ActionDescriptor, ActionSource, BindingCatalogBuilder,
+        RendererKeyCapabilities, accept_binding_catalog, build_registry,
+        project_binding_command_views, project_menu_items,
+    };
 
     let actions = (0..1_000)
         .map(|index| {
@@ -289,7 +293,29 @@ fn action_registry_transition() -> Result<(u64, String), String> {
     if !registry.is_valid() {
         return Err("fixed Ratcore action registry failed validation".into());
     }
-    let menu = registry.snapshot.menu_items();
+    let catalog = accept_binding_catalog(
+        BindingCatalogBuilder::application_defaults(1).candidate(),
+        &registry.snapshot,
+        None,
+    )
+    .snapshot
+    .ok_or("fixed Ratcore binding catalog failed validation")?;
+    let active = catalog
+        .activate(
+            1,
+            vec![ActiveBindingLayer::new(
+                ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+                1,
+            )],
+        )
+        .map_err(|issues| format!("fixed Ratcore active layers failed: {issues:?}"))?;
+    let views = project_binding_command_views(
+        &catalog,
+        &registry.snapshot,
+        &active,
+        &RendererKeyCapabilities::subwayrat(),
+    );
+    let menu = project_menu_items(&views);
     let first = menu.first().ok_or("missing first action projection")?;
     let last = menu.last().ok_or("missing last action projection")?;
     Ok((

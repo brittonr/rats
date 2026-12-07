@@ -249,6 +249,7 @@ pub fn WorkspaceShellActionButton(props: WorkspaceShellActionButtonProps) -> Ele
     };
     let action_handler = props.on_intent.clone();
     let disabled_reason = props.action.disabled_reason.clone().unwrap_or_else(|| EMPTY_MARKER.to_string());
+    let shortcut_label = action_shortcut_label(&props.action);
 
     rsx! {
         button {
@@ -256,12 +257,28 @@ pub fn WorkspaceShellActionButton(props: WorkspaceShellActionButtonProps) -> Ele
             disabled: !props.action.enabled,
             onclick: move |_| emit_intent(&action_handler, intent.clone()),
             span { "{props.action.label}" }
-            span { class: "met-workspace-shell-action-shortcut", "{props.action.shortcut_label.clone().unwrap_or_else(|| EMPTY_MARKER.to_string())}" }
+            span { class: "met-workspace-shell-action-shortcut", "{shortcut_label}" }
             span { class: "met-workspace-shell-action-focus", "{props.action.focus_policy:?}" }
             if !props.action.enabled {
                 span { class: "met-workspace-shell-action-reason", "{disabled_reason}" }
             }
         }
+    }
+}
+
+fn action_shortcut_label(action: &WorkspaceShellActionProjection) -> String {
+    let labels = action
+        .bindings
+        .iter()
+        .filter(|binding| {
+            binding.state == ratcore::action_registry::BindingInspectionState::Winner
+        })
+        .map(|binding| binding.sequence_label.clone())
+        .collect::<Vec<_>>();
+    if labels.is_empty() {
+        EMPTY_MARKER.to_string()
+    } else {
+        labels.join(", ")
     }
 }
 
@@ -427,11 +444,24 @@ mod tests {
                     )),
             ])],
         )]);
-        let actions = project_workspace_shell_actions(vec![
-            WorkspaceShellActionDescriptor::new(ACTION_ID, "Enabled", WorkspaceFocusPolicy::Transfer),
-            WorkspaceShellActionDescriptor::new(DISABLED_ACTION_ID, "Disabled", WorkspaceFocusPolicy::Preserve)
+        let actions = project_workspace_shell_actions(
+            vec![
+                WorkspaceShellActionDescriptor::new(
+                    ACTION_ID,
+                    "Enabled",
+                    WorkspaceFocusPolicy::Transfer,
+                ),
+                WorkspaceShellActionDescriptor::new(
+                    DISABLED_ACTION_ID,
+                    "Disabled",
+                    WorkspaceFocusPolicy::Preserve,
+                )
                 .disabled(DISABLED_REASON),
-        ]);
+            ],
+            ratcore::action_registry::BindingCatalogBuilder::application_defaults(1),
+            1,
+            &ratcore::action_registry::RendererKeyCapabilities::meteorite(),
+        );
         build_workspace_shell_view_model(&model, &actions)
     }
 }

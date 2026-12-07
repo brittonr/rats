@@ -3,9 +3,6 @@
 const ACTION_SAVE: &str = "file.save";
 const ACTION_OPEN: &str = "file.open";
 const ACTION_SOURCE: &str = "builtin";
-const ACTION_SAVE_KEY: &str = "s";
-const ACTION_OPEN_KEY: &str = "o";
-const ACTION_MODIFIER: &str = "Ctrl";
 const FIXTURE_DIALOG: &str = "dialog.basic";
 const FIXTURE_FAMILY: &str = "dialog";
 const FIXTURE_STATE: &str = "default";
@@ -108,14 +105,7 @@ fn stale_parity_row_reports_renderer_and_documentation_invariants() {
 }
 
 fn action(id: &str) -> ratcore::action_registry::ActionDescriptor {
-    let key = if id == ACTION_OPEN {
-        ACTION_OPEN_KEY
-    } else {
-        ACTION_SAVE_KEY
-    };
-    ratcore::action_registry::ActionDescriptor::new(id, id, source()).with_shortcut(
-        ratcore::action_registry::ActionShortcut::global(key, vec![ACTION_MODIFIER.to_string()]),
-    )
+    ratcore::action_registry::ActionDescriptor::new(id, id, source())
 }
 
 fn source() -> ratcore::action_registry::ActionSource {

@@ -14,8 +14,6 @@ const PANE_UNKNOWN_LIVE: &str = "pane:unknown";
 const PANE_UNKNOWN_PERSISTED: &str = "pane:unknown:persisted";
 const ACTION_SPLIT: &str = "workspace.split.background";
 const ACTION_CLOSE: &str = "workspace.close.disabled";
-const SHORTCUT_KEY: &str = "\\";
-const SHORTCUT_MODIFIER: &str = "Ctrl";
 const MISSING_ADAPTER_REASON: &str = "missing adapter";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,22 +107,30 @@ fn pane(
 }
 
 fn workspace_actions() -> ratcore::terminal_ide_kit::WorkspaceShellActionSurfaces {
-    ratcore::terminal_ide_kit::project_workspace_shell_actions(vec![
-        ratcore::terminal_ide_kit::WorkspaceShellActionDescriptor::new(
-            ACTION_SPLIT,
-            "Split background pane",
-            ratcore::terminal_ide_kit::WorkspaceFocusPolicy::Preserve,
-        )
-        .with_shortcut(ratcore::action_registry::ActionShortcut::global(SHORTCUT_KEY, vec![
-            SHORTCUT_MODIFIER.to_string(),
-        ])),
-        ratcore::terminal_ide_kit::WorkspaceShellActionDescriptor::new(
-            ACTION_CLOSE,
-            "Close locked pane",
-            ratcore::terminal_ide_kit::WorkspaceFocusPolicy::Transfer,
-        )
-        .disabled(MISSING_ADAPTER_REASON),
-    ])
+    ratcore::terminal_ide_kit::project_workspace_shell_actions(
+        vec![
+            ratcore::terminal_ide_kit::WorkspaceShellActionDescriptor::new(
+                ACTION_SPLIT,
+                "Split background pane",
+                ratcore::terminal_ide_kit::WorkspaceFocusPolicy::Preserve,
+            ),
+            ratcore::terminal_ide_kit::WorkspaceShellActionDescriptor::new(
+                ACTION_CLOSE,
+                "Close locked pane",
+                ratcore::terminal_ide_kit::WorkspaceFocusPolicy::Transfer,
+            )
+            .disabled(MISSING_ADAPTER_REASON),
+        ],
+        ratcore::action_registry::BindingCatalogBuilder::application_defaults(1)
+            .bind(
+                ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+                ACTION_SPLIT,
+                "Ctrl+\\",
+            )
+            .expect("split binding"),
+        1,
+        &ratcore::action_registry::RendererKeyCapabilities::meteorite(),
+    )
 }
 
 fn replay_evidence_rows() -> Vec<EvidenceRow> {

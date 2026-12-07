@@ -63,7 +63,7 @@ use rat_tree::{
     TreeStyle as RatTreeStyle, default_keymap,
 };
 use rat_typst::{TypstExportOptions, render_to_typst_with};
-use ratcore::action_registry::{ActionDescriptor, ActionEnablement, ActionShortcut, ActionSource};
+use ratcore::action_registry::{ActionDescriptor, ActionEnablement, ActionSource};
 use rats_verify::showcase_fixtures::{FixtureParitySummary, built_in_fixture_parity_summary};
 #[cfg(test)]
 use ratcore::terminal_ide_kit::IdeIssueCode;
@@ -189,6 +189,7 @@ const TERMINAL_IDE_OPEN_ACTION: &str = "terminal.open-file";
 const TERMINAL_IDE_PALETTE_ACTION: &str = "terminal.command-palette";
 const TERMINAL_IDE_TEST_ACTION: &str = "terminal.run-tests";
 const TERMINAL_IDE_PREVIEW_ACTION: &str = "terminal.toggle-preview";
+const TERMINAL_IDE_SAVE_ACTION: &str = "workspace.save";
 const TERMINAL_IDE_DISABLED_ACTION: &str = "terminal.publish-docs";
 const TERMINAL_IDE_FILE_CATEGORY: &str = "file";
 const TERMINAL_IDE_COMMAND_CATEGORY: &str = "command";
@@ -594,7 +595,13 @@ fn build_terminal_ide_showcase_model(
     config: IdeShellConfig,
     adapters: IdeAdapterSet,
 ) -> TerminalIdeShowcaseModel {
-    let shell = build_ide_shell(&config, &adapters, terminal_ide_showcase_actions());
+    let shell = build_ide_shell(
+        &config,
+        &adapters,
+        terminal_ide_showcase_actions(),
+        terminal_ide_binding_defaults(),
+        &ratcore::action_registry::RendererKeyCapabilities::subwayrat(),
+    );
     TerminalIdeShowcaseModel {
         shell,
         project_entries: terminal_ide_project_entries(),
@@ -621,32 +628,35 @@ fn terminal_ide_showcase_actions() -> Vec<ActionDescriptor> {
             terminal_ide_action_source(),
         )
         .with_description("Open the selected project file")
-        .with_category(TERMINAL_IDE_FILE_CATEGORY)
-        .with_shortcut(terminal_ide_shortcut(TERMINAL_IDE_OPEN_KEY)),
+        .with_category(TERMINAL_IDE_FILE_CATEGORY),
         ActionDescriptor::new(
             TERMINAL_IDE_PALETTE_ACTION,
             "Command palette",
             terminal_ide_action_source(),
         )
         .with_description("Search every registered IDE action")
-        .with_category(TERMINAL_IDE_COMMAND_CATEGORY)
-        .with_shortcut(terminal_ide_shortcut(TERMINAL_IDE_PALETTE_KEY)),
+        .with_category(TERMINAL_IDE_COMMAND_CATEGORY),
         ActionDescriptor::new(
             TERMINAL_IDE_TEST_ACTION,
             "Run focused tests",
             terminal_ide_action_source(),
         )
         .with_description("Run the selected package test target")
-        .with_category(TERMINAL_IDE_TASK_CATEGORY)
-        .with_shortcut(terminal_ide_shortcut(TERMINAL_IDE_TEST_KEY)),
+        .with_category(TERMINAL_IDE_TASK_CATEGORY),
         ActionDescriptor::new(
             TERMINAL_IDE_PREVIEW_ACTION,
             "Toggle preview",
             terminal_ide_action_source(),
         )
         .with_description("Show or hide the markdown preview panel")
-        .with_category(TERMINAL_IDE_VIEW_CATEGORY)
-        .with_shortcut(terminal_ide_shortcut(TERMINAL_IDE_PREVIEW_KEY)),
+        .with_category(TERMINAL_IDE_VIEW_CATEGORY),
+        ActionDescriptor::new(
+            TERMINAL_IDE_SAVE_ACTION,
+            "Save workspace",
+            terminal_ide_action_source(),
+        )
+        .with_description("Persist the workspace shell state")
+        .with_category(TERMINAL_IDE_FILE_CATEGORY),
         ActionDescriptor::new(
             TERMINAL_IDE_DISABLED_ACTION,
             "Publish docs",
@@ -664,8 +674,37 @@ fn terminal_ide_action_source() -> ActionSource {
     ActionSource::new(TERMINAL_IDE_ACTION_SOURCE)
 }
 
-fn terminal_ide_shortcut(key: &str) -> ActionShortcut {
-    ActionShortcut::global(key, vec![TERMINAL_IDE_CTRL_MODIFIER.to_string()])
+fn terminal_ide_binding_defaults() -> ratcore::action_registry::BindingCatalogBuilder {
+    use ratcore::action_registry::{
+        APPLICATION_DEFAULT_LAYER_ID, BindingCatalogBuilder,
+    };
+    BindingCatalogBuilder::application_defaults(1)
+        .bind(APPLICATION_DEFAULT_LAYER_ID, TERMINAL_IDE_OPEN_ACTION, "Ctrl+o")
+        .expect("built-in open binding")
+        .bind(
+            APPLICATION_DEFAULT_LAYER_ID,
+            TERMINAL_IDE_PALETTE_ACTION,
+            "Ctrl+p",
+        )
+        .expect("built-in palette binding")
+        .bind(
+            APPLICATION_DEFAULT_LAYER_ID,
+            TERMINAL_IDE_TEST_ACTION,
+            "Ctrl+Enter",
+        )
+        .expect("built-in test binding")
+        .bind(
+            APPLICATION_DEFAULT_LAYER_ID,
+            TERMINAL_IDE_PREVIEW_ACTION,
+            "Ctrl+m",
+        )
+        .expect("built-in preview binding")
+        .bind(
+            APPLICATION_DEFAULT_LAYER_ID,
+            TERMINAL_IDE_SAVE_ACTION,
+            "Ctrl+s",
+        )
+        .expect("built-in save binding")
 }
 
 fn terminal_ide_project_entries()
@@ -3904,7 +3943,19 @@ fn terminal_ide_command_line(
     item: &ratcore::action_registry::CommandPaletteItemProjection,
     selected_command: usize,
 ) -> Line<'static> {
-    let shortcut = item.shortcut_label.as_deref().unwrap_or("—");
+    let labels = item
+        .bindings
+        .iter()
+        .filter(|binding| {
+            binding.state == ratcore::action_registry::BindingInspectionState::Winner
+        })
+        .map(|binding| binding.sequence_label.as_str())
+        .collect::<Vec<_>>();
+    let shortcut = if labels.is_empty() {
+        "—".to_string()
+    } else {
+        labels.join(", ")
+    };
     let state = if item.enabled { "enabled" } else { "disabled" };
     let selected = index == selected_command;
     let marker = if selected { "▸ " } else { "  " };

@@ -24,8 +24,8 @@ pub struct PaletteItem {
     pub id: ActionId,
     /// Human-readable label.
     pub label: String,
-    /// Optional shortcut hint rendered beside the label.
-    pub shortcut: Option<String>,
+    /// Catalog-derived winning shortcut labels rendered beside the label.
+    pub shortcuts: Vec<String>,
     /// Optional icon text rendered before the label.
     pub icon: Option<String>,
     /// Optional visual grouping label.
@@ -39,7 +39,14 @@ impl From<CommandPaletteItemProjection> for PaletteItem {
         Self {
             id: projection.action_id,
             label: projection.label,
-            shortcut: projection.shortcut_label,
+            shortcuts: projection
+                .bindings
+                .iter()
+                .filter(|binding| {
+                    binding.state == ratcore::action_registry::BindingInspectionState::Winner
+                })
+                .map(|binding| binding.sequence_label.clone())
+                .collect(),
             icon: None,
             group: Some(projection.category),
             disabled_reason: if projection.enabled {
@@ -58,7 +65,7 @@ impl PaletteItem {
         Self {
             id: id.into(),
             label: label.into(),
-            shortcut: None,
+            shortcuts: Vec::new(),
             icon: None,
             group: None,
             disabled_reason: None,
@@ -68,7 +75,7 @@ impl PaletteItem {
     /// Adds a shortcut hint.
     #[must_use]
     pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
-        self.shortcut = Some(shortcut.into());
+        self.shortcuts.push(shortcut.into());
         self
     }
 
@@ -254,7 +261,7 @@ fn CommandPaletteSurface(props: PaletteSurfaceProps) -> Element {
                             let label_chars = candidate.label().chars().collect::<Vec<_>>();
                             let match_set = row.positions().iter().copied().collect::<BTreeSet<_>>();
                             let icon = item.icon.clone();
-                            let shortcut = item.shortcut.clone();
+                            let shortcuts = item.shortcuts.clone();
                             let row_items = items.clone();
 
                             rsx! {
@@ -308,7 +315,7 @@ fn CommandPaletteSurface(props: PaletteSurfaceProps) -> Element {
                                         }
                                     }
 
-                                    if let Some(ref shortcut_text) = shortcut {
+                                    for shortcut_text in shortcuts {
                                         span { class: "met-command-palette-shortcut", "{shortcut_text}" }
                                     }
                                 }
@@ -468,12 +475,29 @@ mod tests {
             label: "Save".to_string(),
             description: Some("Save the document".to_string()),
             category: "File".to_string(),
-            shortcut_label: Some("Ctrl+S".to_string()),
+            bindings: vec![ratcore::action_registry::BindingInspection {
+                binding_id: ratcore::action_registry::ActionBindingId::new("binding.save"),
+                action_id: ActionId::new("action.save"),
+                sequence: ratcore::action_registry::parse_key_sequence("Ctrl+S")
+                    .expect("save sequence"),
+                sequence_label: "Ctrl+S".to_string(),
+                layer_id: ratcore::action_registry::BindingLayerId::new("application.defaults"),
+                source: ratcore::action_registry::ActionBindingSource::new(
+                    "test",
+                    ratcore::action_registry::ActionBindingSourceKind::Default,
+                ),
+                state: ratcore::action_registry::BindingInspectionState::Winner,
+                reason: None,
+                renderer_support: ratcore::action_registry::RendererBindingSupport {
+                    supported: true,
+                    reasons: Vec::new(),
+                },
+            }],
             enabled: false,
             disabled_reason: Some("read only".to_string()),
         });
         assert_eq!(projected.id, ActionId::new("action.save"));
-        assert_eq!(projected.shortcut.as_deref(), Some("Ctrl+S"));
+        assert_eq!(projected.shortcuts, vec!["Ctrl+S".to_string()]);
         assert_eq!(projected.disabled_reason.as_deref(), Some("read only"));
     }
 
