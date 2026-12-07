@@ -7,6 +7,7 @@ MODE="${1:-policy}"
 TARGET="${CARGO_TARGET_DIR:-$ROOT/target/splat-runtime}"
 TMP="$TARGET/check"
 RECEIPT="$ROOT/docs/generated/splat/terminal-runtime-receipt.txt"
+CAPABILITY="$ROOT/docs/generated/splat/backend-capability-receipt.txt"
 mkdir -p "$TMP"
 
 fail() { printf 'splat-runtime conformance error: %s\n' "$*" >&2; exit 65; }
@@ -15,6 +16,21 @@ for command_name in cargo rg; do
   command -v "$command_name" >/dev/null 2>&1 || fail "missing prerequisite $command_name"
 done
 [[ -f "$RECEIPT" ]] || fail "missing checked receipt $RECEIPT"
+[[ -f "$CAPABILITY" ]] || fail "missing backend capability receipt $CAPABILITY"
+
+rg -q '^schema=rats\.splat-backend-capability\.v1$' "$CAPABILITY" \
+  || fail 'capability schema missing'
+rg -q '^core_sh_degrees=0-3$' "$CAPABILITY" || fail 'SH degree range mismatch'
+rg -q '^target_caps=terminal=16384,web=1048576,desktop=5000000$' "$CAPABILITY" \
+  || fail 'target cap roster mismatch'
+rg -q '^gpu_sort=unavailable-cpu-radix-only$' "$CAPABILITY" \
+  || fail 'GPU sort availability claim mismatch'
+rg -q '^iced_gpu_path=none$' "$CAPABILITY" || fail 'iced GPU receipt mismatch'
+rg -q '^met_webgl2_sh_degree=0$' "$CAPABILITY" || fail 'met WebGL2 SH receipt mismatch'
+rg -q '^sog=unavailable-no-webp-decoder$' "$CAPABILITY" || fail 'SOG decision missing'
+rg -q '^webp_export=unavailable-png-handoff$' "$CAPABILITY" || fail 'WebP decision missing'
+rg -q '^measured_5m_lod_budget=unavailable$' "$CAPABILITY" \
+  || fail 'unmeasured LOD budget must stay unavailable'
 
 for crate in splat-core rat-splat; do
   cargo fmt --check -p "$crate" >/dev/null || fail "crate $crate is not rustfmt-clean"

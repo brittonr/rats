@@ -24,15 +24,30 @@ beyond `flate2`'s pure-Rust backend.
 `SplatScene` holds one or more `PrimitiveSet` values:
 
 - `Gaussians(Vec<Gaussian>)` — position, linear scale, normalized `(x, y, z, w)`
-  quaternion, opacity in `[0, 1]`, display-referred linear RGB.
+  quaternion, opacity in `[0, 1]`, display-referred linear RGB, and optional
+  `ShCoefficients` for rest degrees 1–3.
 - `SoftTriangles(Vec<SoftTriangle>)` — three world vertices, window exponent
-  `sigma`, opacity and colour.
+  `sigma`, opacity, colour and the same optional rest SH.
 - `Mesh(TriangleMesh)` — indexed vertices with RGBA colours, optional per-face
   colours, drawn through a depth buffer.
 
 `SceneCapabilities` reports `needs_sort`, `needs_blending`, `has_opaque_mesh`
-and `max_sh_degree`; backend signatures take the scene and never match on every
-primitive variant themselves.
+and the highest `max_sh_degree`; backend signatures take the scene and never
+match on every primitive variant themselves.
+
+### Spherical harmonics
+
+`ShCoefficients` stores channel-major 3DGS `f_rest_*` values in basis-major
+form. Degree 1 uses 3 values per channel, degree 2 uses 8 and degree 3 uses 15.
+The standard real-SH basis is evaluated on the CPU per view direction pointing
+from the camera to the primitive. `shade_capped` exposes a quality cap;
+`RenderOptions::max_sh_degree` defaults to 3. The degree-0 term stays in
+`Gaussian::color` (`0.5 + C0 * dc`).
+
+PLY loads and writes `f_rest_0..44` when any Gaussian has rest coefficients.
+SPLAT and SPZ have no rest storage, so exporting a scene with higher SH returns
+`SplatError::Unsupported` instead of silently dropping the term. The SPZ loader
+keeps refusing degree > 0.
 
 ## Loaders
 
@@ -59,14 +74,44 @@ keep submission order, matching a naive `(key, index)` comparison sort. Opaque
 meshes return `Submission` and are never sorted — the rasterizer's depth buffer
 resolves them.
 
+## Level of detail
+
+`select_lod(scene, camera, viewport, options)` is the CPU culling and budget
+policy. It keeps the blended primitives with the largest projected
+contribution, then re-sorts the survivors front to back by the same quantized
+depth key as `sort_scene`. Ties keep the lower `(set, index)` pair. Opaque
+meshes keep submission order and do not consume the blended budget.
+
+`LodOptions` controls the global `max_primitives`, `min_opacity`,
+`min_radius_pixels` and viewport culling. `LodSelection` reports per-set
+`submitted`, `opacity_culled`, `size_culled`, `frustum_culled`,
+`invalid_culled` and `budget_dropped` counts. `RenderOptions::lod` is `None` by
+default; when set, the raster uses the selection instead of the full sort.
+
+| Target | Cap | Derivation |
+| --- | --- | --- |
+| `Terminal` | 16,384 | four splats per pixel of an 80x48 half-block raster, rounded |
+| `Web` | 1,048,576 | about one splat per two pixels of a 1920x1080 canvas |
+| `Desktop` | 5,000,000 | the 5M-splat acceptance fixture in #33 |
+
+The target profiles use a 2 px size floor. The EWA projection's 0.3 low-pass
+term gives even a point-sized Gaussian a three-sigma radius near 1.64 px, so a
+lower floor would never cull a Gaussian.
+
+These are deterministic feed caps, not measured frame-time claims. No 5M-splat
+frame budget has been recorded on the reference Linux machine; #33's LOD
+performance criterion remains open until that receipt exists.
+
 ## CPU rasterizers
 
 `render_scene(scene, camera, viewport, options)` produces `RgbaImage`.
 
 - Blended path: front-to-back alpha compositing. Gaussians use an EWA
   projection of `R diag(scale²) Rᵀ` with the perspective Jacobian and a 0.3
-  low-pass term; soft triangles use `max(0, φ(p) / φ(incenter))^σ` with φ the
-  negative minimum-distance-to-edge field.
+  low-pass term; soft triangles use the public `SoftTriangleWindow`, which
+  returns `max(0, φ(p) / φ(incenter))^σ` with φ the negative
+  minimum-distance-to-edge field. Coverage is 1 at the incenter, 0 on the
+  edges and outside, and is invariant under uniform scale and winding.
 - Opaque path: edge-function scanline rasterization with near-plane clipping
   and a per-pixel depth buffer. Mesh vertices are world space and transform
   into view space before clipping, so camera orbit and zoom move the mesh.
@@ -80,9 +125,10 @@ resolves them.
 ## Fixtures and goldens
 
 `fixture` provides seeded, clock-free scenes: `tiny_gaussians`,
-`tiny_triangles`, `pixel_art_grid`, scalable `gaussian_cloud` and
-`soft_triangle_cloud`, and `triangle_mesh`. No large captures are checked in.
-Exporters round-trip the same scenes through PLY, SPLAT, SPZ and OFF/COFF.
+`shaded_gaussians` (fixed degree 1/2/3 SH literals), `tiny_triangles`,
+`pixel_art_grid`, scalable `gaussian_cloud` and `soft_triangle_cloud`, and
+`triangle_mesh`. No large captures are checked in. Exporters round-trip the
+same scenes through PLY, SPLAT, SPZ and OFF/COFF.
 
 Golden PNGs and half-block buffer snapshots are checked in under
 `tests/goldens/` and refreshed explicitly:
@@ -124,10 +170,17 @@ rejects regular-file, missing-path and extra-argument runs.
 ## Iced-splat
 
 `iced-splat::render_handle` rasterizes through `splat-core` and returns an
-`iced::widget::image::Handle`; `SplatView` caches the handle and re-rasterizes
+`iced::widget::image::Handle`; `render_handle_with_options` accepts the same
+SH and LOD options as the core. `SplatView` caches the handle and re-rasterizes
 only when typed orbit input or the requested size changes. The handle works
 with the pinned tiny-skia renderer, including the `iced-widgets` headless
-surface, and covers Gaussian, soft-triangle and opaque-mesh sets.
+surface, and covers Gaussian, soft-triangle and opaque-mesh sets, including
+rest SH degrees 1–3.
+
+`iced_splat::gpu_path()` returns `None` and `sh_degree_supported()` returns 3.
+The first is a receipt that no shader widget is compiled into this build, so a
+caller cannot claim a GPU render; the second records the CPU fallback's SH
+range.
 
 ### Decision for #31: Option A on wgpu 27
 
@@ -156,10 +209,33 @@ index order; the Rust model reproduces that order exactly and the CPU sort
 stays as the fallback. Context loss swaps to the 2D canvas, and restore
 remounts the GL objects with a bumped context generation.
 
+The WebGL2 instance buffer stores degree-0 RGB and opacity only.
+`webgl_sh_degree_supported()` returns 0, and
+`project_draw_data_with_order` refuses any scene whose
+`SceneCapabilities::max_sh_degree` is higher with
+`SplatError::Unsupported { format: "met-splat-webgl2", .. }`. The component
+then mounts the Canvas 2D fallback, which evaluates the rest SH through
+`splat-core`. This is deliberate: drawing the base colour while claiming the
+GPU path rendered the scene would be a silent visual lie.
+
 The wasm adapter is checked with `cargo check -p met-splat --target
 wasm32-unknown-unknown`. A browser runtime receipt, met-showcase mount and
 wasm bundle-size measurement remain open on #32; no WebGL2 runtime was
 available to this worker.
+
+## Unavailable backend decisions
+
+These pieces are recorded as unavailable rather than stubbed or faked. The
+checked capability receipt is
+`docs/generated/splat/backend-capability-receipt.txt`.
+
+| Piece | Decision | Why / unlock condition |
+| --- | --- | --- |
+| GPU radix sort | Not implemented. The CPU two-pass radix sort is the only sort and both GPU paths stay CPU-sorted. | The offline lockfile has no wgpu graph and WebGL2 has no compute shaders. Unlock when the wgpu 27 lockfile is refreshed and a GPU sort has an order-parity test against `radix_sort`. |
+| GPU SH | Not implemented. Iced reports `gpu_path() == None`; met-splat's WebGL2 projection refuses higher SH and falls back to Canvas 2D. | Shader evaluation needs the wgpu 27 pipeline (#31) and a WGSL/GLSL basis. Unlock with CPU/GPU golden parity within a stated tolerance. |
+| SOG loader | Not implemented. No SOG bytes are detected, loaded or claimed. | SOG compresses means/SH into WebP textures inside a container; this workspace has no WebP decoder dependency and the offline lockfile cannot add one. Unlock by writing the loader from the published spec with a bounded WebP decoder or a pure-Rust decode path, then a fixture that matches the PLY scene. |
+| WebP export | Not implemented and not needed for the shipping handoff. `rat-splat` encodes PNG with the existing workspace `png` dependency. | `rat-image` accepts WebP input, but adding a WebP encoder would grow the dependency graph without a demonstrated need. Revisit only if a protocol needs smaller frames than PNG. |
+| Measured 5M LOD budget | Not recorded. Target caps and culling are deterministic and tested, but no frame time on the reference Linux machine is claimed. | #33's LOD criterion needs a release-profile receipt with two warm-ups and nine samples; shared-runner noise makes an unmeasured budget claim invalid. |
 
 ## Remaining backend work
 
@@ -172,6 +248,10 @@ available to this worker.
 - #32: mount `met-splat` in met-showcase and record the browser runtime
   receipt and wasm bundle-size growth. The renderer, worker sort, fallback and
   host tests are in place.
-- #33: GPU radix sort, SH degrees 1–3, SOG, LOD and culling.
-- #34: soft-triangle GPU pipelines and per-backend opaque-mesh slices; the
-  shared CPU triangle primitives and rasterizers are in place.
+- #33: the CPU slices ship: degrees 0–3 SH with a quality cap, PLY `f_rest_*`
+  round trips, CPU LOD/culling with target budgets, and deterministic goldens.
+  GPU sort, GPU SH, SOG and a measured 5M frame budget remain unavailable as
+  recorded above.
+- #34: the shared CPU window function, opaque z-buffer, near-plane clipping,
+  winding/degenerate edge cases and per-backend CPU/Canvas slices ship.
+  Soft-triangle GPU pipelines and the measured 2M-triangle frame time remain.
