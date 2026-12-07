@@ -289,6 +289,21 @@ fn unlisted_reexport_only_package_fails_the_inventory_rail() {
 }
 
 #[test]
+fn ratatui_in_rats_sim_fails_with_package_and_rule() {
+    assert_hygiene_probe(
+        "rats-sim",
+        "ratatui",
+        "public-library",
+        "rats-sim-boundary",
+    );
+}
+
+#[test]
+fn iced_in_rats_sim_fails_with_package_and_rule() {
+    assert_hygiene_probe("rats-sim", "iced", "public-library", "rats-sim-boundary");
+}
+
+#[test]
 fn list_marks_every_newly_ported_check() {
     let output = run(&["list"]);
     assert!(output.status.success(), "{}", combined(&output));
