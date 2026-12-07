@@ -1,0 +1,39 @@
+[package]
+name = "met-splat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Dioxus splat canvas: WebGL2 instanced quads, worker sort and Canvas 2D fallback"
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+splat-core = { workspace = true }
+
+[dev-dependencies]
+ratcore = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dioxus = { workspace = true, features = ["web"] }
+js-sys = "=0.3.98"
+wasm-bindgen = "=0.2.121"
+web-sys = { version = "=0.3.98", features = [
+    "Blob",
+    "CanvasRenderingContext2d",
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlCanvasElement",
+    "ImageData",
+    "MessageEvent",
+    "Url",
+    "WebGl2RenderingContext",
+    "WebGlBuffer",
+    "WebGlProgram",
+    "WebGlShader",
+    "WebGlVertexArrayObject",
+    "Window",
+    "Worker",
+] }

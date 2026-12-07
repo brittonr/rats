@@ -77,6 +77,7 @@ met-layout = { path = "meteorite/crates/met-layout" }
 met-leaderkey = { path = "meteorite/crates/met-leaderkey" }
 met-markdown = { path = "meteorite/crates/met-markdown" }
 met-overlay = { path = "meteorite/crates/met-overlay" }
+met-splat = { path = "meteorite/crates/met-splat" }
 met-table = { path = "meteorite/crates/met-table" }
 met-tree = { path = "meteorite/crates/met-tree" }
 met-widgets = { path = "meteorite/crates/met-widgets" }

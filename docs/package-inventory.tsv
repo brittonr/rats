@@ -15,6 +15,7 @@ met-leaderkey	public-library	preview	not-approved	browser-wasm	./docs/backend-ne
 met-markdown	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md
 met-overlay	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md
 met-showcase	application	maintained	non-publishable	browser-wasm	./docs/browser-showcase-portal.md
+met-splat	public-library	preview	not-approved	browser-wasm	./docs/splat-rendering.md
 met-storage-runtime-fixture	evidence-fixture	evidence-only	non-publishable	browser-wasm	./docs/application-persistence.md
 met-table	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md
 met-tree	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md

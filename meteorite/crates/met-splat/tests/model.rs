@@ -1,0 +1,155 @@
+//! Host-side tests for the platform-neutral splat canvas model.
+
+use met_splat::model::{
+    Backend, DrawData, GAUSSIAN_STRIDE_FLOATS, MESH_STRIDE_FLOATS, SplatLifecycle, WORKER_SORT_THRESHOLD,
+    fallback_frame, gaussian_sort_keys, project_draw_data, project_draw_data_with_order, select_backend,
+};
+use met_splat::sort::{SORT_REQUEST_KIND, SORT_RESPONSE_KIND, SORT_WORKER_SOURCE, stable_radix_order};
+use splat_core::orbit::OrbitCamera;
+use splat_core::{Camera, PrimitiveSet, fixture};
+
+const FALLBACK_DIGEST: &str = "51e26c1d77fab6472c21d4eb04e5fff629daf464a4650016495875402556ec38";
+
+fn camera() -> Camera {
+    OrbitCamera::default().camera()
+}
+
+#[test]
+fn backend_selection_prefers_webgl2_and_falls_back_on_loss() {
+    assert_eq!(select_backend(true, false), Backend::WebGl2);
+    assert_eq!(select_backend(true, true), Backend::Canvas2d);
+    assert_eq!(select_backend(false, false), Backend::Canvas2d);
+    assert_eq!(select_backend(false, true), Backend::Canvas2d);
+}
+
+#[test]
+fn lifecycle_tracks_loss_restore_and_cleanup() {
+    let mut lifecycle = SplatLifecycle::default();
+    assert_eq!(lifecycle.state(), "normal");
+    assert_eq!(lifecycle.scheduling(), "active");
+    lifecycle.reduced_motion = true;
+    assert_eq!(lifecycle.state(), "reduced-motion");
+    assert_eq!(lifecycle.scheduling(), "quiescent");
+    lifecycle.reduced_motion = false;
+    lifecycle.context_lost();
+    assert_eq!(lifecycle.state(), "context-lost");
+    assert_eq!(lifecycle.context_generation, 1);
+    lifecycle.context_restored();
+    assert_eq!(lifecycle.context_generation, 2);
+    assert_eq!(lifecycle.state(), "normal");
+    lifecycle.context_restored();
+    assert_eq!(lifecycle.context_generation, 2);
+    lifecycle.capability_available = false;
+    assert_eq!(lifecycle.state(), "capability-denied");
+    lifecycle.capability_available = true;
+    lifecycle.cleanup();
+    assert_eq!(lifecycle.state(), "quiescent");
+}
+
+#[test]
+fn worker_sort_matches_splat_core_radix_order() {
+    let scene = fixture::gaussian_cloud(11, 193);
+    let camera = camera();
+    let keys = gaussian_sort_keys(&scene, &camera).expect("gaussian set");
+    let expected = splat_core::sort_scene(&scene, &camera)
+        .expect("sorts")
+        .indices(0)
+        .expect("gaussian set sorted")
+        .to_vec();
+    assert_eq!(stable_radix_order(&keys), expected);
+}
+
+#[test]
+fn equal_worker_keys_keep_submission_order() {
+    assert_eq!(stable_radix_order(&[7, 7, 7, 7]), vec![0, 1, 2, 3]);
+    assert_eq!(stable_radix_order(&[2, 1, 2, 0, 1]), vec![3, 1, 4, 0, 2]);
+}
+
+#[test]
+fn worker_source_declares_both_message_kinds() {
+    assert!(SORT_WORKER_SOURCE.contains(SORT_REQUEST_KIND));
+    assert!(SORT_WORKER_SOURCE.contains(SORT_RESPONSE_KIND));
+    assert!(SORT_WORKER_SOURCE.contains("Uint32Array(65536)"));
+    assert!(SORT_WORKER_SOURCE.contains("postMessage"));
+    assert!(WORKER_SORT_THRESHOLD >= 1_024);
+}
+
+#[test]
+fn gaussian_instances_are_back_to_front() {
+    let scene = fixture::gaussian_cloud(7, 96);
+    let camera = camera();
+    let data = project_draw_data(&scene, &camera, 160, 90).expect("projects");
+    let PrimitiveSet::Gaussians(items) = &scene.sets()[0] else {
+        panic!("expected gaussians");
+    };
+    let sorted = splat_core::sort_scene(&scene, &camera).expect("sorts").indices(0).expect("sorted").to_vec();
+    assert_eq!(data.gaussian_count(), items.len());
+    let front = items[sorted[0] as usize].position;
+    let back = items[sorted[sorted.len() - 1] as usize].position;
+    let front_center = project_center(&camera, front);
+    let back_center = project_center(&camera, back);
+    assert!(
+        (data.gaussians[0].center[0] - back_center[0]).abs() < 1.0e-4
+            && (data.gaussians[0].center[1] - back_center[1]).abs() < 1.0e-4
+    );
+    let last = data.gaussians.len() - 1;
+    assert!(
+        (data.gaussians[last].center[0] - front_center[0]).abs() < 1.0e-4
+            && (data.gaussians[last].center[1] - front_center[1]).abs() < 1.0e-4
+    );
+}
+
+#[test]
+fn explicit_worker_order_is_honoured() {
+    let scene = fixture::gaussian_cloud(3, 24);
+    let camera = camera();
+    let default_data = project_draw_data(&scene, &camera, 64, 48).expect("projects");
+    let reversed: Vec<u32> = (0..24).rev().collect();
+    let explicit = project_draw_data_with_order(&scene, &camera, 64, 48, Some(&reversed)).expect("projects");
+    assert_eq!(explicit.gaussian_count(), default_data.gaussian_count());
+    assert_ne!(explicit.gaussians, default_data.gaussians);
+    let wrong_length = project_draw_data_with_order(&scene, &camera, 64, 48, Some(&[0, 1])).expect("projects");
+    assert_eq!(wrong_length.gaussians, default_data.gaussians);
+}
+
+#[test]
+fn buffers_use_the_declared_strides() {
+    let scene = fixture::tiny_gaussians();
+    let data = project_draw_data(&scene, &camera(), 32, 24).expect("projects");
+    assert_eq!(data.gaussian_buffer().len(), data.gaussian_count() * GAUSSIAN_STRIDE_FLOATS);
+    let mesh = fixture::triangle_mesh(2, 5);
+    let data = project_draw_data(&mesh, &camera(), 32, 24).expect("projects");
+    assert_eq!(data.mesh_buffer().len(), data.mesh_vertices.len() * MESH_STRIDE_FLOATS);
+    assert_eq!(data.mesh_indices.len() % 3, 0);
+    assert!(data.mesh_face_count() > 0);
+    assert!(data.mesh_indices.iter().all(|index| (*index as usize) < data.mesh_vertices.len()));
+}
+
+#[test]
+fn opaque_mesh_has_no_gaussian_instances() {
+    let scene = fixture::triangle_mesh(4, 7);
+    let data = project_draw_data(&scene, &camera(), 80, 60).expect("projects");
+    assert_eq!(data.gaussian_count(), 0);
+    assert!(data.mesh_face_count() > 0);
+    assert_eq!(DrawData::default().gaussian_count(), 0);
+}
+
+#[test]
+fn fallback_frame_is_byte_stable() {
+    let scene = fixture::tiny_gaussians();
+    let orbit = OrbitCamera::default();
+    let first = fallback_frame(&scene, &orbit, 48, 32).expect("renders");
+    let second = fallback_frame(&scene, &orbit, 48, 32).expect("renders");
+    assert_eq!(first.as_raw(), second.as_raw());
+    assert!(first.as_raw().chunks_exact(4).any(|pixel| pixel[3] > 0));
+    assert_eq!(
+        ratcore::hash::blake3_hex(first.as_raw()),
+        FALLBACK_DIGEST,
+        "Canvas 2D fallback changed; refresh only for an intentional raster change"
+    );
+}
+
+fn project_center(camera: &Camera, position: [f32; 3]) -> [f32; 2] {
+    let projected = camera.project(position, 160, 90).expect("projects");
+    [2.0 * projected.x / 160.0 - 1.0, 1.0 - 2.0 * projected.y / 90.0]
+}

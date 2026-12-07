@@ -3928,6 +3928,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "met-splat"
+version = "0.1.0"
+dependencies = [
+ "dioxus",
+ "js-sys",
+ "ratcore",
+ "splat-core",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "met-storage-runtime-fixture"
 version = "0.1.0"
 dependencies = [

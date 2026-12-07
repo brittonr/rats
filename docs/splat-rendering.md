@@ -12,6 +12,7 @@ open on the tracking issues (#30–#34).
 | `splat-core` | Scene types, loaders, exporters, per-primitive sort, CPU rasterizers | implemented, preview |
 | `rat-splat` | Half-block Ratatui view, typed orbit camera, PNG handoff for `rat-image` | implemented, preview |
 | `iced-splat` | Iced image view over the CPU raster; tiny-skia and headless goldens | implemented, preview |
+| `met-splat` | Dioxus canvas: WebGL2 instanced quads, worker sort, Canvas 2D fallback | implemented, preview |
 
 `splat-core` has no renderer, runtime, clock, environment or filesystem
 coupling. Every loader takes bytes; renderers take a scene, camera, viewport and
@@ -123,6 +124,28 @@ opt-in shader widget is not compiled here; the CPU fallback above is the
 shipping path and the required tiny-skia fallback. Revisit only when the fork
 is rebased for other reasons.
 
+## Met-splat
+
+`met-splat` owns one `<canvas>` and offers two stacked surfaces: a WebGL2
+canvas and a Canvas 2D fallback. `SplatCanvas` renders `splat-core` scenes
+through instanced screen-space quads (Gaussians and soft triangles) and an
+indexed, depth-tested triangle pipeline for opaque meshes. Arrow keys orbit,
+`+`/`-` zoom, and `r` resets; no auto-orbit runs under reduced motion.
+
+The platform-neutral model projects to normalized device coordinates, packs
+the GPU buffer layouts, selects `WebGl2` or `Canvas2d` from capability and
+context-loss facts, and produces the CPU fallback frame. It is compiled and
+tested on the host. Above `WORKER_SORT_THRESHOLD` (4,096) Gaussians the adapter
+posts quantized depth keys to a Blob-URL worker that returns a stable radix
+index order; the Rust model reproduces that order exactly and the CPU sort
+stays as the fallback. Context loss swaps to the 2D canvas, and restore
+remounts the GL objects with a bumped context generation.
+
+The wasm adapter is checked with `cargo check -p met-splat --target
+wasm32-unknown-unknown`. A browser runtime receipt, met-showcase mount and
+wasm bundle-size measurement remain open on #32; no WebGL2 runtime was
+available to this worker.
+
 ## Remaining backend work
 
 - #30: rat-showcase splat panel, PTY receipt, Ratzilla half-block proof, live
@@ -130,8 +153,9 @@ is rebased for other reasons.
 - #31: add the opt-in wgpu 27 shader widget. The CPU fallback and the decision
   ship; the offline lockfile has no wgpu graph, so the GPU path is not compiled
   here.
-- #32: `met-splat` WebGL2 renderer, worker sort and Canvas 2D fallback; needs
-  WebGL2/worker `web-sys` features and a wasm/browser receipt.
+- #32: mount `met-splat` in met-showcase and record the browser runtime
+  receipt and wasm bundle-size growth. The renderer, worker sort, fallback and
+  host tests are in place.
 - #33: GPU radix sort, SH degrees 1–3, SOG, LOD and culling.
 - #34: soft-triangle GPU pipelines and per-backend opaque-mesh slices; the
   shared CPU triangle primitives and rasterizers are in place.

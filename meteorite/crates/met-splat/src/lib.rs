@@ -1,0 +1,34 @@
+//! Dioxus splat canvas.
+//!
+//! `met-splat` owns one `<canvas>` and renders a [`splat_core::SplatScene`]:
+//!
+//! - WebGL2 instanced screen-space quads for Gaussians and soft triangles,
+//!   drawn back to front with source-alpha blending.
+//! - A depth-tested indexed triangle pipeline for opaque meshes.
+//! - A Web Worker stable radix sort for scenes above
+//!   [`model::WORKER_SORT_THRESHOLD`]; the CPU sort remains the fallback.
+//! - Canvas 2D `putImageData` over the `splat-core` CPU raster when WebGL2 is
+//!   unavailable or the context is lost.
+//!
+//! The platform-neutral model is compiled and tested on the host; the Dioxus
+//! component and WebGL/worker adapters are wasm32-only.
+
+pub mod model;
+pub mod sort;
+
+pub use model::{
+    Backend, DrawData, GaussianInstance, MeshGpuVertex, SplatLifecycle, fallback_frame, gaussian_sort_keys,
+    project_draw_data, project_draw_data_with_order, select_backend,
+};
+
+#[cfg(target_arch = "wasm32")]
+mod component;
+#[cfg(target_arch = "wasm32")]
+mod fallback;
+#[cfg(target_arch = "wasm32")]
+mod webgl;
+#[cfg(target_arch = "wasm32")]
+mod worker;
+
+#[cfg(target_arch = "wasm32")]
+pub use component::SplatCanvas;

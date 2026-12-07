@@ -126,7 +126,9 @@ mod tests {
             pitch_delta: 0.0,
         }));
         assert!(!orbit.apply(SplatCameraInput::Zoom { factor: 0.0 }));
-        assert!(!orbit.apply(SplatCameraInput::Zoom { factor: f32::INFINITY }));
+        assert!(!orbit.apply(SplatCameraInput::Zoom {
+            factor: f32::INFINITY
+        }));
         assert!(!orbit.apply(SplatCameraInput::Orbit {
             yaw_delta: 0.0,
             pitch_delta: 0.0,

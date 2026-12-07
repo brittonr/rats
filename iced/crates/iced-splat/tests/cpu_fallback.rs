@@ -43,13 +43,8 @@ fn orbit_handle_matches_projected_camera_handle() {
 
 #[test]
 fn view_rerenders_only_on_camera_change() {
-    let mut view = SplatView::new(
-        fixture::pixel_art_grid(7),
-        OrbitCamera::default(),
-        16,
-        12,
-    )
-    .expect("renders");
+    let mut view = SplatView::new(fixture::pixel_art_grid(7), OrbitCamera::default(), 16, 12)
+        .expect("renders");
     assert_eq!(view.renders(), 1);
     assert!(
         !view
@@ -101,16 +96,10 @@ fn opaque_mesh_frame_is_byte_stable() {
 
 #[test]
 fn tiny_skia_headless_golden() {
-    let view = SplatView::new(
-        fixture::tiny_gaussians(),
-        OrbitCamera::default(),
-        96,
-        64,
-    )
-    .expect("renders");
-    let mut surface =
-        HeadlessSurface::new(96, 64, iced::Color::from_rgba(0.0, 0.0, 0.0, 0.0))
-            .expect("headless surface");
+    let view =
+        SplatView::new(fixture::tiny_gaussians(), OrbitCamera::default(), 96, 64).expect("renders");
+    let mut surface = HeadlessSurface::new(96, 64, iced::Color::from_rgba(0.0, 0.0, 0.0, 0.0))
+        .expect("headless surface");
     let capture = surface.render::<()>(view.image(), &Theme::Dark);
     assert_eq!((capture.width(), capture.height()), (96, 64));
     assert!(
