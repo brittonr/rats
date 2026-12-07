@@ -1,5 +1,6 @@
 package	role	maturity	publication	target	documentation
 iced-showcase	application	maintained	non-publishable	linux-x86_64	./docs/iced-native-renderer.md
+iced-splat	public-library	preview	not-approved	linux-x86_64	./docs/splat-rendering.md
 iced-widgets	public-library	preview	not-approved	linux-x86_64	./docs/iced-native-renderer.md
 iced-workbench	application	maintained	non-publishable	linux-x86_64	./docs/workbench-demo.md
 met-accessibility-runtime-fixture	evidence-fixture	evidence-only	non-publishable	browser-wasm	./docs/browser-accessibility-runtime.md

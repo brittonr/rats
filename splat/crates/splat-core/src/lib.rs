@@ -20,6 +20,7 @@ pub mod export;
 pub mod fixture;
 pub mod format;
 mod math;
+pub mod orbit;
 pub mod primitive;
 pub mod raster;
 pub mod sort;
@@ -27,6 +28,7 @@ pub mod sort;
 pub use camera::{Camera, ProjectedPoint};
 pub use error::SplatError;
 pub use format::{LoadLimits, SplatFormat, detect_format, load_scene};
+pub use orbit::{OrbitCamera, SplatCameraInput};
 pub use primitive::{
     Gaussian, MeshVertex, PrimitiveKind, PrimitiveSet, SceneCapabilities, SoftTriangle, SplatScene,
     TriangleMesh,

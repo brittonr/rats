@@ -64,6 +64,7 @@ splat-core = { path = "splat/crates/splat-core" }
 
 # iced crates
 iced-widgets = { path = "iced/crates/iced-widgets" }
+iced-splat = { path = "iced/crates/iced-splat" }
 
 # meteorite crates
 met-cache = { path = "meteorite/crates/met-cache" }

@@ -11,6 +11,7 @@ open on the tracking issues (#30–#34).
 | --- | --- | --- |
 | `splat-core` | Scene types, loaders, exporters, per-primitive sort, CPU rasterizers | implemented, preview |
 | `rat-splat` | Half-block Ratatui view, typed orbit camera, PNG handoff for `rat-image` | implemented, preview |
+| `iced-splat` | Iced image view over the CPU raster; tiny-skia and headless goldens | implemented, preview |
 
 `splat-core` has no renderer, runtime, clock, environment or filesystem
 coupling. Every loader takes bytes; renderers take a scene, camera, viewport and
@@ -92,6 +93,9 @@ cargo test -p splat-core -p rat-splat --offline
 
 ## Rat-splat
 
+`OrbitCamera` and `SplatCameraInput` live in `splat-core::orbit`, so every
+backend shares the same clamped camera state and typed intents.
+
 `SplatFrame::render(scene, camera, cell_width, cell_height)` rasterizes
 `cell_width × 2 * cell_height` pixels on the update path. `SplatWidget` paints
 the stored frame with `▀` cells (foreground top pixel, background bottom
@@ -101,13 +105,31 @@ pixel), true colour or xterm-256 fallback. `OrbitCamera::apply` accepts typed
 `rat-image` boundary already admits for Kitty, iTerm2 and Sixel; terminals
 without a protocol keep the half-block path.
 
+## Iced-splat
+
+`iced-splat::render_handle` rasterizes through `splat-core` and returns an
+`iced::widget::image::Handle`; `SplatView` caches the handle and re-rasterizes
+only when typed orbit input or the requested size changes. The handle works
+with the pinned tiny-skia renderer, including the `iced-widgets` headless
+surface, and covers Gaussian, soft-triangle and opaque-mesh sets.
+
+### Decision for #31: Option A on wgpu 27
+
+Keep the `ibaryshnikov/iced@1296490` pin (wgpu 27) and, when the GPU path is
+enabled, write our own instanced-quad and triangle WGSL pipelines plus an
+instance/index buffer built from `splat-core`'s sort. Do not bump the fork to
+wgpu 30 for this feature. The offline lockfile carries no wgpu graph, so the
+opt-in shader widget is not compiled here; the CPU fallback above is the
+shipping path and the required tiny-skia fallback. Revisit only when the fork
+is rebased for other reasons.
+
 ## Remaining backend work
 
 - #30: rat-showcase splat panel, PTY receipt, Ratzilla half-block proof, live
   frame-time measurements. The widget and camera messages exist.
-- #31: decide wgpu 27 vs 30, add an opt-in `iced-splat` shader widget and a
-  tiny-skia fallback. The workspace pin exposes only tiny-skia and the root
-  lockfile has no wgpu, so no GPU path is added here.
+- #31: add the opt-in wgpu 27 shader widget. The CPU fallback and the decision
+  ship; the offline lockfile has no wgpu graph, so the GPU path is not compiled
+  here.
 - #32: `met-splat` WebGL2 renderer, worker sort and Canvas 2D fallback; needs
   WebGL2/worker `web-sys` features and a wasm/browser receipt.
 - #33: GPU radix sort, SH degrees 1–3, SOG, LOD and culling.
