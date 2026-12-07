@@ -174,7 +174,7 @@ rail in `tools/check-backend-neutral-input.sh`.
   28 cells remain `partial` in
   `docs/generated/headless/mounted-family-cells.tsv`.
 
-Wave 8 (`857ecb2`..`494d2d9`) completed the remaining input-authority tasks.
+Wave 8 (`857ecb2`..`494d2d9`) completed six input-authority tasks.
 `met-showcase` now routes every live gallery key through `CatalogInput`
 (`live_gallery_keyboard_routes_event_facts_through_the_catalog`,
 `live_gallery_rebinding_retires_the_old_chord`), joining `rat-starter`,
