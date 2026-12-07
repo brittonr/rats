@@ -83,20 +83,18 @@ struct WindowFold {
     end: i32,
 }
 
-fn fold_for(viewport: &Viewport) -> Option<crate::reader_view::Fold> {
-    use crate::reader_view::{BookFold, Fold, Tabletop};
-
+fn fold_for(viewport: &Viewport) -> Option<ratcore::posture_layout::FoldFacts> {
     let fold = (*WINDOW_FOLD.lock().ok()?)?;
     let size = viewport.physical_size();
     // The window and the OEM fold callback can arrive in either order.
     if size.width as i32 != fold.width || size.height as i32 != fold.height { return None; }
     let scale = viewport.scale_factor();
     let (start, end) = (fold.start as f32 / scale, fold.end as f32 / scale);
-    Some(if fold.vertical {
-        Fold::Book(BookFold { left: start, right: end })
+    if fold.vertical {
+        ratcore::posture_layout::FoldFacts::vertical(start, end).ok()
     } else {
-        Fold::Tabletop(Tabletop { top: start, bottom: end })
-    })
+        ratcore::posture_layout::FoldFacts::tabletop(start, end).ok()
+    }
 }
 
 struct AppData {
@@ -634,8 +632,8 @@ impl Runner {
     }
 
     fn poll_sync(&mut self) {
-        if let Some(report) = crate::sync_source::take_report() {
-            self.dispatch(Message::SyncDone(report));
+        if let Some((generation, report)) = crate::sync_source::take_report() {
+            self.dispatch(Message::SyncDone(generation, report));
         }
     }
 

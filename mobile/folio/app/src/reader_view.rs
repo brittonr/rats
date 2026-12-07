@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{column, container, mouse_area, opaque, row, rule, space, stack, text};
 use iced::{Color, Element, Length};
+use ratcore::posture_layout::PostureLayout;
 
 use crate::appearance::{self as ui, Control, Palette, SANS, TOUCH, caption, chip, control, heading};
 use crate::listening::Mode;
@@ -16,43 +17,6 @@ const FOOTER: f32 = 128.0;
 const PAGE_PADDING: f32 = 14.0;
 // Leave half a padding unit between the first line and the revealed header.
 const STATUS_HEIGHT: f32 = HEADER - PAGE_PADDING / 2.0;
-const GUTTER: f32 = 16.0;
-const MAX_LEAF: f32 = 680.0;
-const MIN_LEAF: f32 = 260.0;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))] // Window events construct these on Android.
-pub(super) enum Fold {
-    Tabletop(Tabletop),
-    Book(BookFold),
-}
-
-impl Fold {
-    pub(super) fn fits(self, width: f32, height: f32) -> bool {
-        match self {
-            Self::Tabletop(fold) => fold.fits(width, height),
-            Self::Book(fold) => fold.left > 0.0 && fold.right >= fold.left && fold.right < width,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct BookFold {
-    pub left: f32,
-    pub right: f32,
-}
-
-impl BookFold {
-    fn gutter(self) -> std::ops::Range<f32> {
-        let inset = ((GUTTER - (self.right - self.left)) / 2.0).max(0.0);
-        self.left - inset..self.right + inset
-    }
-
-    pub(super) fn allows_spread(self, width: f32) -> bool {
-        let gap = self.gutter();
-        gap.start.min(width - gap.end) >= MIN_LEAF
-    }
-}
 
 /// Both leaves use the narrower width so the same chapter pagination applies
 /// on either side of an asymmetric fold.
@@ -67,19 +31,14 @@ impl PageFrame {
     fn right_leaf(self) -> f32 {
         self.left + self.leaf + self.gap
     }
-}
 
-/// Edges of a horizontal, half-open fold in logical window coordinates.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Tabletop {
-    pub top: f32,
-    pub bottom: f32,
-}
-
-impl Tabletop {
-    pub(super) fn fits(self, width: f32, height: f32) -> bool {
-        // Both halves must fit useful content even in a resized window.
-        width >= 480.0 && self.top >= 200.0 && self.bottom >= self.top && height - self.bottom >= 220.0
+    fn from_layout(layout: &PostureLayout) -> Self {
+        let mut pages = layout.pages();
+        let Some(first) = pages.next() else {
+            return Self { left: 0.0, leaf: 0.0, gap: 0.0 };
+        };
+        let gap = pages.next().map_or(0.0, |second| (second.left - first.right()).max(0.0));
+        Self { left: first.left, leaf: first.width, gap }
     }
 }
 
@@ -88,11 +47,12 @@ impl FolioReader {
         let page_area = self.spread_view(open, &open.spread, colors);
         let status_label = if self.library.settings.status_line { self.system_status.as_str() } else { "" };
         let heads = self.running_heads(open, status_label, colors);
-        if let Some(fold) = self.tabletop() {
+        if let Some(content) = self.tabletop_content() {
             let deck = self.tabletop_deck(open, colors);
+            let hinge = self.tabletop_hinge().map_or(0.0, |hinge| hinge.height);
             return column![
-                container(column![heads, page_area]).width(Length::Fill).height(fold.top).clip(true),
-                space().height(fold.bottom - fold.top),
+                container(column![heads, page_area]).width(Length::Fill).height(content.height).clip(true),
+                space().height(hinge),
                 deck,
             ].width(Length::Fill).height(Length::Fill).into();
         }
@@ -249,8 +209,8 @@ impl FolioReader {
         let colors = Palette::for_theme(self.effective_theme());
         let page = self.spread_view(open, target, colors);
         let mut spread = column![space().height(STATUS_HEIGHT), page];
-        let content: Element<'_, Message> = if let Some(fold) = self.tabletop() {
-            column![container(spread).width(Length::Fill).height(fold.top), space().height(Length::Fill)].into()
+        let content: Element<'_, Message> = if let Some(content) = self.tabletop_content() {
+            column![container(spread).width(Length::Fill).height(content.height), space().height(Length::Fill)].into()
         } else {
             spread = spread.push(space().height(TOUCH));
             spread.into()
@@ -393,7 +353,7 @@ impl FolioReader {
 
     pub(super) fn contents_preview<'a>(&'a self, open: &'a OpenBook, colors: Palette) -> Element<'a, Message> {
         let size = self.view_size();
-        let spread = self.page_step() > 1 && (self.book_fold().is_some() || size.width >= 720.0);
+        let spread = self.page_step() > 1 && (self.has_vertical_hinge() || size.width >= 720.0);
         // Keep the right leaf unobscured on a spread. On a narrow window, dim the page above the sheet.
         let shade = if spread { Color::TRANSPARENT } else { Color::BLACK.scale_alpha(0.24) };
         let backdrop = mouse_area(container(space()).width(Length::Fill).height(Length::Fill)
@@ -421,7 +381,7 @@ impl FolioReader {
         let size = self.view_size();
         let split = size.width >= 720.0 && self.page_step() > 1;
         let panel = container(self.settings_view(colors)).clip(true).style(move |_| colors.sheet());
-        let overlay = if self.book_fold().is_some() && self.page_step() > 1 {
+        let overlay = if self.has_vertical_hinge() && self.page_step() > 1 {
             let frame = self.page_frame(2);
             let width = (frame.leaf - 12.0).min(600.0);
             let left = frame.right_leaf() + frame.leaf - width - 6.0;
@@ -438,38 +398,18 @@ impl FolioReader {
     }
 
     pub(super) fn page_area_height(&self) -> f32 {
-        let bottom = self.tabletop().map_or_else(|| self.view_size().height - TOUCH, |fold| fold.top);
+        let bottom = self.tabletop_content().map_or_else(|| self.view_size().height - TOUCH, |content| content.bottom());
         (bottom - STATUS_HEIGHT - PAGE_PADDING * 2.0).max(0.0)
     }
 
     pub(super) fn page_frame(&self, step: usize) -> PageFrame {
-        let width = self.view_size().width;
-        if let Some(fold) = self.book_fold() {
-            if step == 2 {
-                let gap = fold.gutter();
-                let leaf = gap.start.min(width - gap.end).min(MAX_LEAF - GUTTER / 2.0);
-                return PageFrame { left: gap.start - leaf, leaf, gap: gap.end - gap.start };
-            } else if fold.left < fold.right {
-                // A single page may cross a crease but not an opaque hinge.
-                let (pane_start, pane_width) = if fold.left >= width - fold.right {
-                    (0.0, fold.left)
-                } else {
-                    (fold.right, width - fold.right)
-                };
-                let leaf = pane_width.min(MAX_LEAF);
-                return PageFrame { left: pane_start + (pane_width - leaf) / 2.0, leaf, gap: 0.0 };
-            }
-        }
-        let gap = if step == 2 { GUTTER } else { 0.0 };
-        let total = width.min(MAX_LEAF * step as f32);
-        let leaf = (total - gap).max(0.0) / step as f32;
-        PageFrame { left: (width - total) / 2.0, leaf, gap }
+        PageFrame::from_layout(&self.posture_layout(step > 1))
     }
 
     #[cfg(any(target_os = "android", test))]
     pub(super) fn in_reader_footer(&self, y: f32) -> bool {
         let bottom = self.view_size().height;
-        (self.tabletop().map_or(bottom - FOOTER, |fold| fold.bottom)..bottom).contains(&y)
+        (self.tabletop_controls().map_or(bottom - FOOTER, |controls| controls.top)..bottom).contains(&y)
     }
 
     #[cfg(target_os = "android")]
@@ -479,7 +419,7 @@ impl FolioReader {
 
     #[cfg(any(target_os = "android", test))]
     pub(super) fn page_band(&self) -> std::ops::Range<f32> {
-        if let Some(fold) = self.tabletop() { return STATUS_HEIGHT..fold.top; }
+        if let Some(content) = self.tabletop_content() { return STATUS_HEIGHT..content.bottom(); }
         let (top, bottom) = if self.reader_controls && !self.listening.pick {
             (HEADER, FOOTER)
         } else {
@@ -498,7 +438,7 @@ impl FolioReader {
         let width = self.view_size().width;
         let left = x < width * 0.2;
         let right = x > width * 0.8;
-        let tabletop = self.tabletop().is_some();
+        let tabletop = self.is_tabletop();
         let toggle = (!tabletop).then_some(Message::ToggleReaderControls);
         if (self.reader_controls && !tabletop) || !(left || right) {
             return toggle;
@@ -530,6 +470,7 @@ fn chapter_row<'a>(label: impl Into<Cow<'a, str>>, depth: usize, current: bool, 
 mod tests {
     use super::*;
     use crate::PageMode;
+    use ratcore::posture_layout::FoldFacts;
 
     #[test]
     fn running_heads_follow_the_visible_leaf_across_a_chapter_boundary() {
@@ -556,6 +497,31 @@ mod tests {
     }
 
     #[test]
+    fn tabletop_projection_matches_the_shared_fixture_and_avoids_the_hinge() {
+        let root = crate::tests::root("tabletop-projection");
+        let mut reader = FolioReader::new(root.clone());
+        let fold = FoldFacts::tabletop(421.0, 429.0).expect("tabletop fold");
+        assert!(reader.set_viewport(882.0, 850.0, Some(fold)));
+        reader.open("sample.epub");
+        assert!(reader.is_tabletop());
+        let frame = reader.page_frame(2);
+        // The same 882x850 tabletop fixture the iced-showcase adapter draws.
+        assert_eq!((frame.left, frame.leaf, frame.gap), (0.0, 433.0, 16.0));
+        assert_eq!(frame.right_leaf(), 449.0);
+        let hinge = reader.tabletop_hinge().expect("hinge");
+        assert_eq!((hinge.top, hinge.height), (421.0, 8.0));
+        let content = reader.tabletop_content().expect("content");
+        assert_eq!(content.height, 421.0);
+        assert!(content.bottom() <= hinge.top, "content crossed the hinge");
+        let controls = reader.tabletop_controls().expect("controls");
+        assert_eq!(controls.top, 429.0);
+        assert_eq!(controls.height, 421.0);
+        assert!(!reader.page_band().contains(&hinge.top));
+        assert!(reader.in_reader_footer(hinge.bottom()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn off_center_fold_separates_both_leaves_without_changing_the_saved_passage() {
         let root = crate::tests::root("book-fold");
         let mut reader = FolioReader::new(root.clone());
@@ -567,13 +533,13 @@ mod tests {
         let anchor = reader.display_anchor().unwrap();
         let saved = std::fs::read(root.join("library.json")).unwrap();
 
-        let fold = BookFold { left: 610.0, right: 654.0 };
-        reader.set_viewport(1050.0, 850.0, Some(Fold::Book(fold)));
+        let fold = FoldFacts::vertical(610.0, 654.0).expect("book fold");
+        reader.set_viewport(1050.0, 850.0, Some(fold));
         assert_eq!(reader.page_step(), 2);
         let frame = reader.page_frame(reader.page_step());
         assert!(frame.left > 0.0);
-        assert_eq!(frame.left + frame.leaf, fold.left);
-        assert_eq!(frame.right_leaf(), fold.right);
+        assert_eq!(frame.left + frame.leaf, 610.0);
+        assert_eq!(frame.right_leaf(), 654.0);
         assert_eq!(frame.right_leaf() + frame.leaf, 1050.0);
         assert_eq!(reader.display_anchor(), Some(anchor));
         reader.set_viewport(443.0, 995.0, None);
@@ -586,7 +552,7 @@ mod tests {
     fn one_page_avoids_an_opaque_hinge_and_a_narrow_pane_disables_the_spread() {
         let root = crate::tests::root("book-single");
         let mut reader = FolioReader::new(root.clone());
-        let fold = Fold::Book(BookFold { left: 365.0, right: 395.0 });
+        let fold = FoldFacts::vertical(365.0, 395.0).expect("book fold");
         reader.set_viewport(840.0, 850.0, Some(fold));
         let _ = reader.update(Message::SetPageMode(PageMode::Single));
         assert_eq!(reader.page_step(), 1);

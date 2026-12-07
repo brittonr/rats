@@ -29,7 +29,8 @@ use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
 #[cfg(target_os = "android")]
-static PENDING: Mutex<Option<SyncReport>> = Mutex::new(None);
+static PENDING: Mutex<Option<(ratcore::task_slots::TaskGeneration, SyncReport)>> =
+    Mutex::new(None);
 #[cfg(target_os = "android")]
 static ANDROID_APP: OnceLock<AndroidApp> = OnceLock::new();
 #[cfg(target_os = "android")]
@@ -278,7 +279,12 @@ pub fn take_folder_chosen() -> Option<(String, String)> {
 
 /// Runs sync independently of Iced's executor and wakes the reader on completion.
 #[cfg(target_os = "android")]
-pub fn start_background(root: std::path::PathBuf, source: SyncFolder, confirmed: bool) {
+pub fn start_background(
+    root: std::path::PathBuf,
+    source: SyncFolder,
+    confirmed: bool,
+    generation: ratcore::task_slots::TaskGeneration,
+) {
     log::debug!("sync: background start");
     std::thread::spawn(move || {
         // Dispatch by transport: older builds also used Folder as the initial
@@ -299,7 +305,7 @@ pub fn start_background(root: std::path::PathBuf, source: SyncFolder, confirmed:
         };
         log::debug!("sync: background done error={:?}", report.error);
         if let Ok(mut slot) = PENDING.lock() {
-            *slot = Some(report);
+            *slot = Some((generation, report));
         }
         crate::android::wake_reader();
     });
@@ -507,7 +513,7 @@ fn sync_folder(
 }
 
 #[cfg(target_os = "android")]
-pub fn take_report() -> Option<SyncReport> {
+pub fn take_report() -> Option<(ratcore::task_slots::TaskGeneration, SyncReport)> {
     PENDING.lock().ok().and_then(|mut slot| slot.take())
 }
 

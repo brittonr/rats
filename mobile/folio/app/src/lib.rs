@@ -22,6 +22,13 @@ use iced::Font;
 use iced::font::Family;
 use iced::widget::{column, container, image, rich_text, rule, span as rich_span};
 use iced::{Color, Element, Length, Padding, Size, Task};
+use ratcore::back_stack::{BackIntent, next_back};
+use ratcore::focus::{FocusScopeId, ModalFrame};
+use ratcore::posture_layout::{
+    FoldFacts, LayoutMode, PaneRect, Posture, PostureFacts, PostureLayout, PosturePolicy,
+    WindowSize, project,
+};
+use ratcore::task_slots::{GenerationSlot, SlotCompletion, TaskGeneration};
 use std::sync::OnceLock;
 
 #[cfg(target_os = "android")]
@@ -47,10 +54,16 @@ mod sync_source;
 use appearance::Palette;
 use reader_pages::{LayoutCache, Spread};
 use reader_text::StyledText;
-use reader_view::{BookFold, Fold, PageFrame, Tabletop};
+use reader_view::PageFrame;
 
 const BODY_SIZE: f32 = 18.0;
 const BLOCK_GAP: f32 = 10.0;
+// Modal scopes ordered bottom first. Back closes the last open frame, then the
+// reader root, and never closes a surface that is not on the stack.
+const CONTENTS_SCOPE: &str = "folio.reader.contents";
+const DISPLAY_SCOPE: &str = "folio.reader.display";
+const LISTEN_SCOPE: &str = "folio.reader.listen";
+const PICK_SCOPE: &str = "folio.reader.pick";
 // Android draws edge to edge under the gesture handle. Keep controls above it.
 const NAVIGATION_SPACE: f32 = if cfg!(target_os = "android") { 24.0 } else { 0.0 };
 
@@ -94,7 +107,7 @@ pub enum Message {
     SourceInput(String),
     AddCatalog,
     SyncSource(String),
-    SyncDone(sync_source::SyncReport),
+    SyncDone(TaskGeneration, sync_source::SyncReport),
     FilterSource(Option<String>),
     PromptSearch,
     PromptSource,
@@ -274,11 +287,12 @@ pub struct FolioReader {
     syncing: bool,
     system_dark: bool,
     fold_angle: Option<f32>,
-    fold: Option<Fold>,
+    fold: Option<FoldFacts>,
     viewport_width: f32,
     viewport_height: f32,
     system_status: String,
     pending_confirmation: Option<(SyncFolder, sync_source::Confirmation)>,
+    catalog: GenerationSlot,
     sync_queue: Vec<SyncFolder>,
     last_auto_sync: Option<std::time::Instant>,
     status: String,
@@ -323,6 +337,7 @@ impl FolioReader {
             viewport_height: 0.0,
             system_status: String::new(),
             pending_confirmation: None,
+            catalog: GenerationSlot::default(),
             sync_queue: Vec::new(),
             last_auto_sync: None,
             status,
@@ -344,25 +359,28 @@ impl FolioReader {
         match message {
             Message::Open(file) => self.open_book(&file),
             Message::Back => {
-                if self.listening.pick {
-                    self.listening.pick = false;
-                } else if self.listening.panel {
-                    self.listening.panel = false;
-                } else if self.show_settings {
-                    self.show_settings = false;
-                } else if self.show_toc {
-                    self.show_toc = false;
-                } else if self.reader_controls && self.tabletop().is_none() {
-                    self.reader_controls = false;
-                } else if let Some(open) = &self.open
-                    && let Some(locator) = open.history.last().copied()
-                {
-                    if self.place_locator(locator) {
-                        self.open.as_mut().expect("book is open").history.pop();
-                        self.finish_navigation(locator);
+                match next_back(&self.back_frames()) {
+                    BackIntent::CloseSurface { scope } => match scope.as_str() {
+                        PICK_SCOPE => self.listening.pick = false,
+                        LISTEN_SCOPE => self.listening.panel = false,
+                        DISPLAY_SCOPE => self.show_settings = false,
+                        CONTENTS_SCOPE => self.show_toc = false,
+                        _ => {}
+                    },
+                    BackIntent::CloseRoot => {
+                        if self.reader_controls && !self.is_tabletop() {
+                            self.reader_controls = false;
+                        } else if let Some(open) = &self.open
+                            && let Some(locator) = open.history.last().copied()
+                        {
+                            if self.place_locator(locator) {
+                                self.open.as_mut().expect("book is open").history.pop();
+                                self.finish_navigation(locator);
+                            }
+                        } else {
+                            self.open = None;
+                        }
                     }
-                } else {
-                    self.open = None;
                 }
             }
             Message::CloseBook => {
@@ -370,7 +388,7 @@ impl FolioReader {
                 self.reader_controls = false;
             }
             Message::ToggleReaderControls => {
-                if self.is_reading() && !self.listening.pick && self.tabletop().is_none() {
+                if self.is_reading() && !self.listening.pick && !self.is_tabletop() {
                     self.reader_controls = !self.reader_controls;
                     if self.reader_controls && let Some(open) = self.open.as_ref() {
                         open.progress_index();
@@ -587,7 +605,26 @@ impl FolioReader {
                     return self.start_sync(source);
                 }
             }
-            Message::SyncDone(report) => {
+            Message::SyncDone(generation, report) => {
+                match self.catalog.complete(generation) {
+                    SlotCompletion::Stale { current, .. } => {
+                        self.sync_status = current.map_or_else(
+                            || format!("Ignored superseded catalog result {}", generation.get()),
+                            |current| {
+                                format!(
+                                    "Ignored superseded catalog result {} (current {})",
+                                    generation.get(),
+                                    current.get()
+                                )
+                            },
+                        );
+                        if current.is_none() {
+                            self.syncing = false;
+                        }
+                        return Task::none();
+                    }
+                    SlotCompletion::Accepted { .. } => {}
+                }
                 if let Some(confirmation) = report.confirmation {
                     if let Some(source) = report.source {
                         self.pending_confirmation = Some((source, confirmation));
@@ -711,7 +748,7 @@ impl FolioReader {
     pub fn view(&self) -> Element<'_, Message> {
         let colors = Palette::for_theme(self.effective_theme());
         let content = match &self.open {
-            Some(book) if self.tabletop().is_some() => self.reading_page(book, colors),
+            Some(book) if self.is_tabletop() => self.reading_page(book, colors),
             Some(book) if self.show_settings => self.display_preview(book, colors),
             Some(_) if self.listening.panel => self.panel_frame(self.audio_panel(colors), colors),
             Some(book) if self.show_toc => self.contents_preview(book, colors),
@@ -733,8 +770,16 @@ impl FolioReader {
         Size::new(width, (height - NAVIGATION_SPACE).max(0.0))
     }
 
-    fn set_viewport(&mut self, width: f32, height: f32, fold: Option<Fold>) -> bool {
-        let fold = fold.filter(|fold| fold.fits(width, height - NAVIGATION_SPACE));
+    fn set_viewport(&mut self, width: f32, height: f32, fold: Option<FoldFacts>) -> bool {
+        let fold = fold.filter(|fold| {
+            WindowSize::new(width, (height - NAVIGATION_SPACE).max(0.0)).is_ok_and(|window| {
+                project(
+                    PostureFacts::new(window, Some(*fold), Posture::HalfOpened, false),
+                    PosturePolicy::default(),
+                )
+                .is_ok()
+            })
+        });
         if (self.viewport_width, self.viewport_height, self.fold) == (width, height, fold) {
             return false;
         }
@@ -746,12 +791,64 @@ impl FolioReader {
         true
     }
 
-    fn tabletop(&self) -> Option<Tabletop> {
-        if let Some(Fold::Tabletop(fold)) = self.fold { Some(fold) } else { None }
+    fn posture_layout(&self, spread: bool) -> PostureLayout {
+        let size = self.view_size();
+        let window = WindowSize::new(size.width.max(1.0), size.height.max(1.0))
+            .expect("the fallback window is positive");
+        let posture = if self.fold.is_some() { Posture::HalfOpened } else { Posture::Flat };
+        project(
+            PostureFacts::new(window, self.fold, posture, spread),
+            PosturePolicy::default(),
+        )
+        .unwrap_or_else(|_| {
+            project(
+                PostureFacts::flat(window, spread),
+                PosturePolicy::default(),
+            )
+            .expect("flat posture facts are valid")
+        })
     }
 
-    fn book_fold(&self) -> Option<BookFold> {
-        if let Some(Fold::Book(fold)) = self.fold { Some(fold) } else { None }
+    fn is_tabletop(&self) -> bool {
+        self.posture_layout(false).mode == LayoutMode::Tabletop
+    }
+
+    fn tabletop_content(&self) -> Option<PaneRect> {
+        let layout = self.posture_layout(self.page_step() > 1);
+        (layout.mode == LayoutMode::Tabletop).then_some(layout.content)
+    }
+
+    fn tabletop_hinge(&self) -> Option<PaneRect> {
+        let layout = self.posture_layout(self.page_step() > 1);
+        (layout.mode == LayoutMode::Tabletop).then_some(layout.hinge).flatten()
+    }
+
+    fn tabletop_controls(&self) -> Option<PaneRect> {
+        let layout = self.posture_layout(self.page_step() > 1);
+        (layout.mode == LayoutMode::Tabletop).then_some(layout.controls).flatten()
+    }
+
+    fn has_vertical_hinge(&self) -> bool {
+        let layout = self.posture_layout(false);
+        layout.mode != LayoutMode::Tabletop && layout.hinge.is_some()
+    }
+
+    fn back_frames(&self) -> Vec<ModalFrame> {
+        let mut frames = Vec::new();
+        for (open, scope) in [
+            (self.show_toc, CONTENTS_SCOPE),
+            (self.show_settings, DISPLAY_SCOPE),
+            (self.listening.panel, LISTEN_SCOPE),
+            (self.listening.pick, PICK_SCOPE),
+        ] {
+            if open {
+                frames.push(ModalFrame {
+                    scope: FocusScopeId::new(scope),
+                    saved_focus: None,
+                });
+            }
+        }
+        frames
     }
 
     fn refit_page(&mut self, anchor: Option<Locator>) {
@@ -780,7 +877,7 @@ impl FolioReader {
                     foreground, &self.library.settings, PageInk {
                         highlight: self.narration_range(source.file, source.spine, segment.block),
                         pick: (interactive && self.listening.pick).then_some((source.spine, segment.block)),
-                        links_from: (interactive && (!self.reader_controls || self.tabletop().is_some()))
+                        links_from: (interactive && (!self.reader_controls || self.is_tabletop()))
                             .then_some(source.spine),
                         width,
                         colors,
@@ -883,7 +980,7 @@ impl FolioReader {
     }
 
     fn can_scrub_progress(&self) -> bool {
-        (self.reader_controls || self.tabletop().is_some()) && self.is_reading() && !self.listening.pick
+        (self.reader_controls || self.is_tabletop()) && self.is_reading() && !self.listening.pick
     }
 
     fn seek_progress(&mut self, fraction: f32) {
@@ -955,16 +1052,22 @@ impl FolioReader {
         self.syncing = true;
         self.sync_status = format!("Syncing {}…", source.name);
         let root = self.root.clone();
+        let generation = self.catalog.issue();
         #[cfg(target_os = "android")]
         {
-            sync_source::start_background(root, source, confirmed);
+            sync_source::start_background(root, source, confirmed, generation);
             Task::none()
         }
         #[cfg(not(target_os = "android"))]
         {
             Task::perform(
-                async move { sync_source::sync_catalog(&root, source, confirmed) },
-                Message::SyncDone,
+                async move {
+                    (
+                        generation,
+                        sync_source::sync_catalog(&root, source, confirmed),
+                    )
+                },
+                |(generation, report)| Message::SyncDone(generation, report),
             )
         }
     }
@@ -1117,17 +1220,17 @@ impl FolioReader {
     }
 
     fn auto_spread(&self, angle: Option<f32>) -> bool {
-        if let Some(fold) = self.book_fold() {
-            return fold.allows_spread(self.view_size().width);
+        if self.has_vertical_hinge() {
+            return self.posture_layout(true).mode == LayoutMode::Spread;
         }
         self.viewport_width >= 700.0
-            && (self.tabletop().is_some() || angle.is_none_or(|angle| (160.0..=200.0).contains(&angle)))
+            && (self.is_tabletop() || angle.is_none_or(|angle| (160.0..=200.0).contains(&angle)))
     }
 
     fn page_step(&self) -> usize {
         let spread = match self.library.settings.page_mode {
             PageMode::Single => false,
-            PageMode::Spread => self.book_fold().is_none_or(|fold| fold.allows_spread(self.view_size().width)),
+            PageMode::Spread => self.posture_layout(true).pages().count() > 1,
             PageMode::Auto => self.auto_spread(self.fold_angle),
         };
         if spread { 2 } else { 1 }
@@ -1615,6 +1718,59 @@ mod tests {
     }
 
     #[test]
+    fn three_backs_close_display_then_contents_and_keep_the_saved_locator() {
+        let root = root("three-back");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(520.0, 900.0, None);
+        reader.open("sample.epub");
+        let locator = reader.current_locator().expect("open book locator");
+        let saved = std::fs::read(root.join("library.json")).unwrap();
+
+        let _ = reader.update(Message::ToggleToc);
+        let _ = reader.update(Message::ToggleSettings);
+        assert!(reader.show_toc && reader.show_settings);
+
+        let _ = reader.update(Message::Back);
+        assert!(!reader.show_settings && reader.show_toc, "Back closes Display first");
+        let _ = reader.update(Message::Back);
+        assert!(!reader.show_toc, "Back closes Contents second");
+        assert!(reader.open.is_some());
+        assert_eq!(reader.current_locator(), Some(locator));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
+
+        let _ = reader.update(Message::Back);
+        assert!(reader.open.is_none(), "the third Back closes the reader root");
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), saved);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_late_catalog_completion_does_not_replace_the_current_result() {
+        let root = root("catalog-generations");
+        let mut reader = FolioReader::new(root.clone());
+        let report = |fetched| sync_source::SyncReport {
+            source: None,
+            entries: Vec::new(),
+            fetched,
+            error: None,
+            confirmation: None,
+        };
+        let late = reader.catalog.issue();
+        let current = reader.catalog.issue();
+
+        let _ = reader.update(Message::SyncDone(late, report(9)));
+        assert!(
+            reader.sync_status.contains("Ignored superseded catalog result"),
+            "a late report must not overwrite the shelf: {}",
+            reader.sync_status
+        );
+        let _ = reader.update(Message::SyncDone(current, report(2)));
+        assert_eq!(reader.sync_status, "Fetched 2 book(s)");
+        assert!(!reader.syncing);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn page_taps_respect_edge_settings_and_sentence_picker() {
         let root = root("page-taps");
         let mut reader = FolioReader::new(root.clone());
@@ -1926,7 +2082,7 @@ mod tests {
     fn tabletop_illustrations_fit_the_leaf_without_reserving_full_pages_for_ornaments() {
         let root = root("art-fit");
         let mut reader = FolioReader::new(root.clone());
-        reader.set_viewport(882.0, 850.0, Some(Fold::Tabletop(Tabletop { top: 420.0, bottom: 430.0 })));
+        reader.set_viewport(882.0, 850.0, Some(FoldFacts::tabletop(420.0, 430.0).expect("tabletop fold")));
         let art = |path: &str| Block::Image(folio_engine::doc::ImageBlock { path: path.into(), alt: String::new() });
         let blocks = [Block::Rule, art("ornament"), art("map"), art("frontispiece"), art("missing"), Block::Rule];
         let pages = reader.compute_page_ranges(&blocks, None, |path| match path {
@@ -2069,23 +2225,23 @@ mod tests {
         let before = std::fs::read(root.join("library.json")).unwrap();
         let open = reader.open.as_ref().unwrap();
         let layout = open.spread.first.layout.clone();
-        let fold = Tabletop { top: 421.0, bottom: 429.0 };
+        let fold = FoldFacts::tabletop(421.0, 429.0).expect("tabletop fold");
         let _ = reader.update(Message::PreviewProgress(0.9));
-        assert!(reader.set_viewport(882.0, 850.0, Some(Fold::Tabletop(fold))));
+        assert!(reader.set_viewport(882.0, 850.0, Some(fold)));
         let open = reader.open.as_ref().unwrap();
         assert!(!Arc::ptr_eq(&layout, &open.spread.first.layout));
         assert_eq!(reader.display_anchor(), Some(saved));
         assert!(reader.can_scrub_progress());
-        assert!(!reader.page_band().contains(&fold.top));
-        assert!(!reader.in_reader_footer(fold.top));
-        assert!(reader.in_reader_footer(fold.bottom));
+        assert!(!reader.page_band().contains(&fold.bounds.start));
+        assert!(!reader.in_reader_footer(fold.bounds.start));
+        assert!(reader.in_reader_footer(fold.bounds.end));
         assert!(reader.blank_page_tap(441.0).is_none());
         assert!(matches!(reader.blank_page_tap(860.0), Some(Message::Next)));
 
         let _ = reader.update(Message::PreviewProgress(0.95));
         // A resized window with too little space beneath the hinge falls back.
-        assert!(reader.set_viewport(882.0, 610.0, Some(Fold::Tabletop(fold))));
-        assert!(reader.tabletop().is_none() && reader.progress_preview.is_none());
+        assert!(reader.set_viewport(882.0, 610.0, Some(fold)));
+        assert!(!reader.is_tabletop() && reader.progress_preview.is_none());
         let _ = reader.update(Message::FinishProgress(0.95));
         reader.set_viewport(441.0, 990.0, None);
         assert_eq!(reader.display_anchor(), Some(saved));

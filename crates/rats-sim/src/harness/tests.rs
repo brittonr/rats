@@ -500,3 +500,81 @@ fn malformed_fixture_choices_fail_closed() {
         Err(FixtureError::Malformed { .. })
     ));
 }
+
+#[test]
+fn a_late_task_slot_completion_is_stale_and_leaves_generation_two_on_the_shelf() {
+    #[derive(Debug, Clone, Default)]
+    struct Shelf {
+        registry: ratcore::task_slots::WorkRegistry,
+        tickets: Vec<ratcore::task_slots::WorkTicket>,
+        stale: u32,
+        shelf: String,
+    }
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Message {
+        Request,
+        Complete(usize),
+    }
+    let identity = SubjectIdentity::new("task-slots", "v1").unwrap();
+    let subject = SimSubject::<Shelf, Message, (), ()>::new(
+        identity,
+        Shelf::default(),
+        |state, message| match message {
+            Message::Request => {
+                let request = ratcore::task_slots::WorkRequest {
+                    id: ratcore::task_slots::WorkId::try_new("catalog.fetch")
+                        .expect("valid work id"),
+                    class: ratcore::task_slots::WorkClass::Effect,
+                };
+                let start = state.registry.start(request).expect("bounded work");
+                state.shelf = format!("generation {}", start.ticket.generation.get());
+                state.tickets.push(start.ticket);
+                Transition::accepted(Vec::new())
+            }
+            Message::Complete(index) => {
+                let ticket = state.tickets[*index].clone();
+                match state.registry.complete(&ticket) {
+                    Ok(ratcore::task_slots::Completion::Stale { .. }) => {
+                        state.stale = state.stale.saturating_add(1);
+                        Transition::rejected()
+                    }
+                    Ok(ratcore::task_slots::Completion::Accepted(_)) => {
+                        state.shelf = format!("completed generation {}", ticket.generation.get());
+                        Transition::accepted(Vec::new())
+                    }
+                    Err(_) => Transition::rejected(),
+                }
+            }
+        },
+        |state: &Shelf| {
+            Observation::new([
+                ("shelf".to_string(), state.shelf.clone()),
+                ("stale".to_string(), state.stale.to_string()),
+            ])
+        },
+    );
+    let scenario = Scenario::new(
+        vec![
+            Scheduled::new(0, Message::Request),
+            Scheduled::new(0, Message::Request),
+            Scheduled::new(0, Message::Complete(0)),
+            Scheduled::new(0, Message::Complete(1)),
+        ],
+        Vec::new(),
+    );
+    let harness = Harness::new(subject, scenario);
+    let report = harness.replay(&[
+        Choice::DeliverMessage { index: 0 },
+        Choice::DeliverMessage { index: 1 },
+        Choice::DeliverMessage { index: 2 },
+        Choice::DeliverMessage { index: 3 },
+    ]);
+
+    assert!(!report.failed());
+    assert_eq!(report.model.tickets[1].generation.get(), 2);
+    assert_eq!(report.model.stale, 1);
+    assert_eq!(report.model.shelf, "completed generation 2");
+    assert_eq!(report.steps[2].disposition, TransitionDisposition::Rejected);
+    assert!(!report.steps[2].stale_effect);
+    assert_eq!(report.steps[3].disposition, TransitionDisposition::Accepted);
+}

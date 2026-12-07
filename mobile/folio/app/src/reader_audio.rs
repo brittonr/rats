@@ -5,8 +5,9 @@ use folio_engine::doc::Locator;
 use folio_engine::sync::{SourceKind, SyncFolder};
 use iced::widget::{column, container, row, rule};
 use iced::{Element, Length, Task};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use ratcore::task_slots::{GenerationSlot, TaskGeneration};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{FolioReader, Message};
 use crate::appearance::{self as ui, Control, Palette, TOUCH, caption, chip, control, heading};
@@ -14,12 +15,16 @@ use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback, SleepT
 use crate::pack_client::{self, DownloadProgress};
 use crate::reader_progress::{self, TrackKind};
 
-/// The shell owns process-wide request identity so a recreated activity keeps
-/// distinct IDs even while the service still holds queued events.
-static NEXT_POSITION_REQUEST: AtomicU64 = AtomicU64::new(1);
+/// The shell owns process-wide position identity so a recreated activity keeps
+/// distinct generations while the service still holds queued events.
+static POSITION_SLOT: LazyLock<Mutex<GenerationSlot>> =
+    LazyLock::new(|| Mutex::new(GenerationSlot::default()));
 
-fn next_position_request() -> u64 {
-    NEXT_POSITION_REQUEST.fetch_add(1, Ordering::Relaxed)
+fn next_position_request() -> TaskGeneration {
+    POSITION_SLOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .issue()
 }
 
 fn megabytes(bytes: u64) -> f64 {
@@ -106,7 +111,7 @@ impl FolioReader {
     fn retry_seek_token(&self) -> Option<u64> {
         let event = &self.listening.current;
         if event.state == Playback::Paused && self.same_audio_book()
-            && self.listening.pending_position.is_none_or(|(request, _)| event.position_request == request)
+            && self.listening.pending_position.is_none_or(|(request, _)| event.position_request == request.get())
         {
             event.retry_seek_token
         } else {
@@ -196,7 +201,7 @@ impl FolioReader {
             self.listening.mode = Mode::Follow;
             if cfg!(any(target_os = "android", test)) {
                 command.position_request =
-                    self.listening.request_position(anchor, next_position_request());
+                    self.listening.request_position(anchor, next_position_request().get());
                 self.listening.current = Event {
                     state: Playback::Loading,
                     file: command.file.clone(),
@@ -545,7 +550,7 @@ impl FolioReader {
         }
         if self.listening.target() != Some(anchor) {
             let position_request =
-                self.listening.request_position(anchor, next_position_request());
+                self.listening.request_position(anchor, next_position_request().get());
             let open = self.open.as_ref().expect("this book is playing");
             self.listening.command(Command::Seek {
                 file: open.file.clone(), spine: anchor.spine,
@@ -615,7 +620,7 @@ impl FolioReader {
             self.show_locator(anchor);
         }
         self.reload_library();
-        self.listening.pending_position = None;
+        self.listening.cancel_position();
         self.listening.mode = Mode::Reading;
     }
 
@@ -1088,7 +1093,7 @@ mod tests {
         let saved = std::fs::read(root.join("library.json")).unwrap();
         let _ = reader.update(Message::Jump(1));
         let (position_request, target) = reader.listening.pending_position.unwrap();
-        let in_flight = Event { position_request, seeking: true, ..previous };
+        let in_flight = Event { position_request: position_request.get(), seeking: true, ..previous };
         reader.audio_event(in_flight.clone());
         let _ = reader.update(Message::ReadHere);
         reader.audio_event(in_flight.clone());

@@ -2,6 +2,7 @@
 
 use folio_engine::book::Book;
 use folio_engine::doc::{Locator, TextPosition};
+use ratcore::task_slots::TaskGeneration;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -163,9 +164,10 @@ pub enum Mode {
     Handoff,
 }
 
+#[derive(Default)]
 pub struct Listening {
     pub current: Event,
-    pub pending_position: Option<(u64, Locator)>,
+    pub pending_position: Option<(TaskGeneration, Locator)>,
     pub mode: Mode,
     pub panel: bool,
     pub time_preview: Option<f32>,
@@ -177,8 +179,6 @@ pub struct Listening {
     /// The one explicit offline download this process is running, if any.
     pub download: Option<DownloadJob>,
     pub download_serial: u64,
-    /// Whether this build can hand narration commands to a platform service.
-    pub platform_playback: bool,
 }
 
 pub struct DownloadJob {
@@ -190,57 +190,13 @@ pub struct DownloadJob {
 }
 
 impl Listening {
-    /// Creates a listening model with injected platform capability.
+    /// Records a position request identity supplied by the application shell.
     ///
-    /// Request identities are supplied by the application shell so host tests
-    /// and Android instrumentation can feed identical inputs.
-    #[must_use]
-    pub const fn new(platform_playback: bool) -> Self {
-        Self {
-            current: Event {
-                state: Playback::Stopped,
-                position_request: 0,
-                file: String::new(),
-                voice: String::new(),
-                preparing_voice: None,
-                switch_error: String::new(),
-                spine: None,
-                block: None,
-                start: None,
-                end: None,
-                word_start: None,
-                word_end: None,
-                timeline: None,
-                sleep_timer: SleepTimer::Off,
-                paused_at_chapter_end: false,
-                can_skip_previous: false,
-                can_skip_next: false,
-                can_restart_sentence: false,
-                can_advance_sentence: false,
-                can_go_back_sentence: false,
-                seeking: false,
-                retry_seek_token: None,
-                continuation_interrupted: false,
-                error: String::new(),
-            },
-            pending_position: None,
-            mode: Mode::Reading,
-            panel: false,
-            time_preview: None,
-            pick: false,
-            notice: String::new(),
-            commands: Vec::new(),
-            voices: Vec::new(),
-            discovery: 0,
-            download: None,
-            download_serial: 0,
-            platform_playback,
-        }
-    }
-
-    /// Records a caller-supplied position request identity.
+    /// The shell owns the process-wide generation source so a recreated
+    /// activity keeps distinct identities while the service still has queued
+    /// events. A zero identity is not a generation and clears the pending slot.
     pub fn request_position(&mut self, target: Locator, request: u64) -> u64 {
-        self.pending_position = Some((request, target));
+        self.pending_position = TaskGeneration::from_wire(request).map(|request| (request, target));
         request
     }
 
@@ -250,7 +206,7 @@ impl Listening {
 
     pub fn accept(&mut self, event: &Event) -> bool {
         if let Some((request, _)) = self.pending_position
-            && event.position_request != request
+            && event.position_request != request.get()
             && !(event.position_request == 0 && event.state == Playback::Error && event.file.is_empty())
         {
             return false;
@@ -265,18 +221,17 @@ impl Listening {
         true
     }
 
+    /// Cancels the pending position request and its generation.
+    pub fn cancel_position(&mut self) {
+        self.pending_position = None;
+    }
+
     pub fn command(&mut self, command: Command) {
-        if self.platform_playback {
+        if cfg!(any(target_os = "android", test)) {
             self.commands.push(command);
         } else {
             self.notice = "Playback is available in Folio for Android".into();
         }
-    }
-}
-
-impl Default for Listening {
-    fn default() -> Self {
-        Self::new(false)
     }
 }
 
@@ -285,18 +240,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn injected_request_ids_and_capability_are_the_model_inputs() {
+    fn the_shell_supplies_position_identity_and_a_zero_identity_is_empty() {
         let target = Locator { spine: 2, position: TextPosition { block: 3, offset: 4 } };
-        let mut listening = Listening::new(true);
+        let mut listening = Listening::default();
         assert_eq!(listening.request_position(target, 41), 41);
-        assert_eq!(listening.pending_position, Some((41, target)));
-        listening.command(Command::Pause);
-        assert_eq!(listening.commands.len(), 1);
-        assert!(listening.notice.is_empty());
-
-        let mut host = Listening::new(false);
-        host.command(Command::Pause);
-        assert!(host.commands.is_empty());
-        assert_eq!(host.notice, "Playback is available in Folio for Android");
+        assert_eq!(
+            listening.pending_position,
+            Some((TaskGeneration::from_wire(41).expect("positive generation"), target))
+        );
+        listening.cancel_position();
+        assert!(listening.pending_position.is_none());
+        assert_eq!(listening.request_position(target, 0), 0);
+        assert!(listening.pending_position.is_none());
     }
 }
