@@ -2,3 +2,4 @@ schema=terminal-integrity-v1
 kitty-conformance oracle=rats-reference-vt-oracle-v1 cases=11 ghostty_vt=unavailable dependency=libghostty-vt = "0.2.2" (crates.io; MSRV 1.90; default build vendors libghostty and requires Zig)
 starter-pty oracle=rats-reference-vt-oracle-v1 cases=initial,resize,input,count,cleanup,no-color,missing-tty
 render-pty oracle=rats-reference-vt-oracle-v1 checkpoints=80x24,100x30,60x16 cases=wide,combining,emoji,wrap,clip,order,cleanup
+retention-pty oracle=rats-reference-vt-oracle-v1 checkpoints=12,28,44,52 cases=retained-head,retained-tail,omission-notice,scroll-away,streaming,follow-resume,order,cleanup

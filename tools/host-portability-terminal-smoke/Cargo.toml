@@ -14,6 +14,7 @@ base64 = "0.23"
 crossterm = "0.29"
 image = { version = "0.25", default-features = false, features = ["png"] }
 rat-image = { path = "../../subwayrat/crates/rat-image" }
+rat-streaming = { path = "../../subwayrat/crates/rat-streaming" }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 portable-pty = { version = "0.9.0", default-features = false }
 unicode-width = "0.2"
@@ -21,5 +22,13 @@ unicode-width = "0.2"
 [[bin]]
 name = "starter-pty-smoke"
 path = "src/bin/starter-pty-smoke.rs"
+
+[[bin]]
+name = "render-retention-fixture"
+path = "src/bin/render-retention-fixture.rs"
+
+[[bin]]
+name = "render-retention-pty"
+path = "src/bin/render-retention-pty.rs"
 
 [workspace]

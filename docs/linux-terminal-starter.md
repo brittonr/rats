@@ -70,12 +70,17 @@ cargo build --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
 cargo run --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
   --bin render-pty-integrity -- \
   tools/host-portability-terminal-smoke/target/debug/render-integrity-fixture
+cargo build --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
+  --bin render-retention-fixture
+cargo run --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
+  --bin render-retention-pty -- \
+  tools/host-portability-terminal-smoke/target/debug/render-retention-fixture
 ```
 
 The commands above use the harness crate's own target directory. The maintained
 `terminal-integrity` profile builds the starter and fixture into the configured
 `CARGO_TARGET_DIR` (or `target/terminal-integrity`), runs the starter PTY,
-Kitty conformance, and renderer-integrity cases twice, and compares the
+Kitty conformance, renderer-integrity, and retention cases twice, and compares the
 deterministic output with `docs/generated/terminal-integrity/receipt.txt`.
 The receipt names `rats-reference-vt-oracle-v1` and `ghostty_vt=unavailable`;
 it is not a libghostty-vt-backed receipt.
@@ -85,6 +90,14 @@ supplied CJK, combining, emoji, long wrapped lines, and a clipped record list.
 The harness checks wide-cell widths, combining attachment, wrapping, and
 tail rows that appear only after a taller resize. An ignored or unavailable
 case cannot produce a passing receipt.
+
+The retention fixture drives the `rat-streaming` bounded head/tail buffer
+through the same real PTY path. It streams deterministic records in chunks and
+accepts scripted `n`, `k`, `j`, `g`, and `f` input for streaming updates,
+scroll-away, scroll-down, top, and follow resume. The harness checks the exact
+visible record window, omission notice and count, follow state, and alternate
+screen cleanup at each checkpoint, so a deleted, reordered, duplicated, or
+stale row fails.
 
 ## Drain verification
 

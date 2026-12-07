@@ -44,13 +44,15 @@ check_receipt() {
   local file="$1"
   [[ -f "$file" ]] || return 1
   [[ "$(head -n 1 "$file")" == "schema=terminal-integrity-v1" ]] || return 1
-  [[ "$(wc -l <"$file")" -eq 4 ]] || return 1
+  [[ "$(wc -l <"$file")" -eq 5 ]] || return 1
   [[ "$(grep -c '^kitty-conformance ' "$file")" -eq 1 ]] || return 1
   rg -Fqx "kitty-conformance oracle=$ORACLE cases=11 ghostty_vt=unavailable dependency=$GHOSTTY_DEPENDENCY" "$file" \
     || return 1
   rg -Fqx "starter-pty oracle=$ORACLE cases=initial,resize,input,count,cleanup,no-color,missing-tty" "$file" \
     || return 1
   rg -Fqx "render-pty oracle=$ORACLE checkpoints=80x24,100x30,60x16 cases=wide,combining,emoji,wrap,clip,order,cleanup" "$file" \
+    || return 1
+  rg -Fqx "retention-pty oracle=$ORACLE checkpoints=12,28,44,52 cases=retained-head,retained-tail,omission-notice,scroll-away,streaming,follow-resume,order,cleanup" "$file" \
     || return 1
   if rg -n 'ghostty_vt=(available|pass)|libghostty[^ ]*-backed|/home/|/tmp/|BEGIN (RSA|OPENSSH)' "$file" >/dev/null; then
     return 1
@@ -118,6 +120,8 @@ run_policy() {
     "$ROOT/tools/host-portability-terminal-smoke/src/bin/kitty-conformance.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/bin/render-integrity-fixture.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/bin/render-pty-integrity.rs" \
+    "$ROOT/tools/host-portability-terminal-smoke/src/bin/render-retention-fixture.rs" \
+    "$ROOT/tools/host-portability-terminal-smoke/src/bin/render-retention-pty.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/bin/starter-pty-smoke.rs"
   echo "terminal integrity policy: pass (oracle=$ORACLE; ghostty_vt=unavailable)"
 }
@@ -131,9 +135,11 @@ run_runtime() {
     --bin kitty-conformance \
     --bin starter-pty-smoke \
     --bin render-pty-integrity \
-    --bin render-integrity-fixture
+    --bin render-integrity-fixture \
+    --bin render-retention-pty \
+    --bin render-retention-fixture
 
-  for binary in kitty-conformance starter-pty-smoke render-pty-integrity render-integrity-fixture; do
+  for binary in kitty-conformance starter-pty-smoke render-pty-integrity render-integrity-fixture render-retention-pty render-retention-fixture; do
     [[ -x "$bin/$binary" ]] || fail "missing built harness binary: $bin/$binary"
   done
   [[ -x "$bin/rat-starter" ]] || fail "missing built starter binary: $bin/rat-starter"
@@ -148,9 +154,10 @@ run_runtime() {
     "$bin/kitty-conformance" >"$scratch/kitty.txt"
     "$bin/starter-pty-smoke" "$bin/rat-starter" >"$scratch/starter.txt"
     "$bin/render-pty-integrity" "$bin/render-integrity-fixture" >"$scratch/render.txt"
+    "$bin/render-retention-pty" "$bin/render-retention-fixture" >"$scratch/retention.txt"
     {
       printf 'schema=terminal-integrity-v1\n'
-      cat "$scratch/kitty.txt" "$scratch/starter.txt" "$scratch/render.txt"
+      cat "$scratch/kitty.txt" "$scratch/starter.txt" "$scratch/render.txt" "$scratch/retention.txt"
     } >"$output"
   }
 
