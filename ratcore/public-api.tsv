@@ -1,7 +1,7 @@
 # schema: rats.ratcore-public-api.v1
 # crate: ratcore
 # version: 0.1.0
-# changelog: 187c05a78b4533ceb493ed81d48eceb77fd9b90fdb54ffe99da37ab08e66a577
+# changelog: 10f998d74abc8795c71eb82e607931f0282fa78b20c85dc0e1b4bb75e7bdb66b
 action_registry	module
 action_registry::APPLICATION_DEFAULT_LAYER_ID	const
 action_registry::APPLICATION_DEFAULT_PRECEDENCE	const
@@ -5099,6 +5099,22 @@ render_progress::SceneGeneration::get	fn
 render_progress::event_label	fn
 render_progress::union_area	fn
 render_progress::validate_region	fn
+scrubber	module
+scrubber::Scrubber	struct
+scrubber::Scrubber::cancel	fn
+scrubber::Scrubber::display	fn
+scrubber::Scrubber::input	fn
+scrubber::Scrubber::is_dragging	fn
+scrubber::Scrubber::new	fn
+scrubber::Scrubber::preview	fn
+scrubber::ScrubberInput	enum
+scrubber::ScrubberInput::Cancel	variant
+scrubber::ScrubberInput::Preview	variant
+scrubber::ScrubberInput::Release	variant
+scrubber::ScrubberIntent	enum
+scrubber::ScrubberIntent::Commit	variant
+scrubber::ScrubberIntent::Preview	variant
+scrubber::checked_fraction	fn
 showcase_fixtures	module
 showcase_fixtures::BrowserFixtureNavigation	struct
 showcase_fixtures::BrowserFixtureNavigation::is_valid	fn
@@ -5910,6 +5926,10 @@ theme_tokens::AdaptiveTokenFamily::InteractionState	variant
 theme_tokens::AdaptiveTokenFamily::Motion	variant
 theme_tokens::AdaptiveTokenFamily::SurfaceElevation	variant
 theme_tokens::AdaptiveTokenFamily::Typography	variant
+theme_tokens::AuthoredColorToken	struct
+theme_tokens::AuthoredColorToken::hex	field
+theme_tokens::AuthoredColorToken::new	fn
+theme_tokens::AuthoredColorToken::role	field
 theme_tokens::CSS_PIXEL_SCALE	const
 theme_tokens::CSS_SCALE	const
 theme_tokens::CSS_VAR_PREFIX	const
@@ -5917,6 +5937,10 @@ theme_tokens::ColorSchemePreference	enum
 theme_tokens::ColorSchemePreference::Dark	variant
 theme_tokens::ColorSchemePreference::Light	variant
 theme_tokens::ColorSchemePreference::Preset	variant
+theme_tokens::ContrastPair	struct
+theme_tokens::ContrastPair::background	field
+theme_tokens::ContrastPair::foreground	field
+theme_tokens::ContrastPair::new	fn
 theme_tokens::ContrastPreference	enum
 theme_tokens::ContrastPreference::ForcedPlatform	variant
 theme_tokens::ContrastPreference::Increased	variant
@@ -5927,6 +5951,10 @@ theme_tokens::ContrastProfile::contrast	field
 theme_tokens::ContrastProfile::is_platform_color_deferred	field
 theme_tokens::ContrastProfile::text_emphasis	field
 theme_tokens::DIAGNOSTIC_BOUND	const
+theme_tokens::DeclaredContrastLevel	struct
+theme_tokens::DeclaredContrastLevel::floor	field
+theme_tokens::DeclaredContrastLevel::name	field
+theme_tokens::DeclaredContrastLevel::new	fn
 theme_tokens::DensityPreference	enum
 theme_tokens::DensityPreference::Comfortable	variant
 theme_tokens::DensityPreference::Compact	variant
@@ -6039,10 +6067,12 @@ theme_tokens::ThemeIssue::code	field
 theme_tokens::ThemeIssue::message	field
 theme_tokens::ThemeIssue::subject	field
 theme_tokens::ThemeIssueCode	enum
+theme_tokens::ThemeIssueCode::DuplicateToken	variant
 theme_tokens::ThemeIssueCode::DuplicateVariant	variant
 theme_tokens::ThemeIssueCode::EqualBackgroundSurface	variant
 theme_tokens::ThemeIssueCode::InsufficientContrast	variant
 theme_tokens::ThemeIssueCode::InvalidColor	variant
+theme_tokens::ThemeIssueCode::InvalidContrastFloor	variant
 theme_tokens::ThemeIssueCode::MissingGeneratedArtifact	variant
 theme_tokens::ThemeIssueCode::MissingToken	variant
 theme_tokens::ThemeIssueCode::StaleGeneratedOutput	variant
@@ -6111,6 +6141,10 @@ theme_tokens::append_mappings	fn
 theme_tokens::compare_export	fn
 theme_tokens::contradictory	fn
 theme_tokens::contrast	module
+theme_tokens::contrast::AuthoredColorToken	struct
+theme_tokens::contrast::AuthoredColorToken::hex	field
+theme_tokens::contrast::AuthoredColorToken::new	fn
+theme_tokens::contrast::AuthoredColorToken::role	field
 theme_tokens::contrast::CONTRAST_INDICATOR_ROLES	const
 theme_tokens::contrast::CONTRAST_LARGE_TEXT_ROLES	const
 theme_tokens::contrast::CONTRAST_SURFACE_ROLES	const
@@ -6125,10 +6159,18 @@ theme_tokens::contrast::ContrastColorSource::unknown_palette_label	fn
 theme_tokens::contrast::ContrastEvidence	enum
 theme_tokens::contrast::ContrastEvidence::Numeric	variant
 theme_tokens::contrast::ContrastEvidence::Unverified	variant
+theme_tokens::contrast::ContrastPair	struct
+theme_tokens::contrast::ContrastPair::background	field
+theme_tokens::contrast::ContrastPair::foreground	field
+theme_tokens::contrast::ContrastPair::new	fn
 theme_tokens::contrast::ContrastTextSize	enum
 theme_tokens::contrast::ContrastTextSize::Large	variant
 theme_tokens::contrast::ContrastTextSize::Normal	variant
 theme_tokens::contrast::ContrastTextSize::floor	fn
+theme_tokens::contrast::DeclaredContrastLevel	struct
+theme_tokens::contrast::DeclaredContrastLevel::floor	field
+theme_tokens::contrast::DeclaredContrastLevel::name	field
+theme_tokens::contrast::DeclaredContrastLevel::new	fn
 theme_tokens::contrast::LARGE_TEXT_CONTRAST_FLOOR	const
 theme_tokens::contrast::NON_TEXT_CONTRAST_FLOOR	const
 theme_tokens::contrast::RATIO_DISPLAY_DECIMALS	const
@@ -6148,6 +6190,7 @@ theme_tokens::contrast::meets_floor	fn
 theme_tokens::contrast::parse_authored_hex	fn
 theme_tokens::contrast::relative_luminance	fn
 theme_tokens::contrast::unverified_palette_reason	fn
+theme_tokens::contrast::validate_authored_contrast	fn
 theme_tokens::convert_metric	fn
 theme_tokens::density_label	fn
 theme_tokens::density_renderer_targets	fn
@@ -6203,6 +6246,7 @@ theme_tokens::valid_preview_row	fn
 theme_tokens::validate_adaptive_artifact_freshness	fn
 theme_tokens::validate_adaptive_theme	fn
 theme_tokens::validate_adaptive_theme_previews	fn
+theme_tokens::validate_authored_contrast	fn
 theme_tokens::validate_contrast	fn
 theme_tokens::validate_density	fn
 theme_tokens::validate_focus	fn
