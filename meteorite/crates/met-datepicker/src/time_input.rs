@@ -82,7 +82,7 @@ pub fn TimeInput(props: TimeInputProps) -> Element {
     let initial = props.time;
     let mut interaction = use_signal(move || Interaction::new(initial));
     let external = props.time;
-    let model = project_time_input_model(external, &interaction.read());
+    let model = rebuild_time_input_model(external, &interaction.read());
     let projection = project_time_input(&model);
     let hour = projected_label(&projection.parts, TimeFieldRole::Hour);
     let minute = projected_label(&projection.parts, TimeFieldRole::Minute);
@@ -207,7 +207,7 @@ impl Interaction {
 ///
 /// A changed caller value resets both drafts to the accepted value, matching
 /// `ReplaceExternal`; an unchanged value replays the local drafts and focus.
-fn project_time_input_model(external: ClockTime, interaction: &Interaction) -> TimeInputModel {
+fn rebuild_time_input_model(external: ClockTime, interaction: &Interaction) -> TimeInputModel {
     let external_changed = external != interaction.seen;
     let generation = if external_changed {
         interaction.generation.saturating_add(1)
@@ -256,7 +256,7 @@ fn reduce_interaction(
     interaction: &Interaction,
     message: impl FnOnce(u64) -> TimeInputMessage,
 ) -> (Interaction, TimeInputTransition) {
-    let mut model = project_time_input_model(external, interaction);
+    let mut model = rebuild_time_input_model(external, interaction);
     let generation = model.generation();
     let transition = reduce_time_input(&mut model, message(generation));
     (Interaction::from_model(&model), transition)
@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn a_changed_prop_resets_the_derived_drafts() {
         let interaction = Interaction::new(time(14, 30));
-        let model = project_time_input_model(time(9, 15), &interaction);
+        let model = rebuild_time_input_model(time(9, 15), &interaction);
 
         assert_eq!(model.accepted(), time(9, 15));
         assert_eq!(model.draft(TimeFieldRole::Hour), "09");
@@ -367,7 +367,7 @@ mod tests {
         assert_eq!(transition.kind, TimeInputTransitionKind::Accepted);
         assert_eq!(proposed_time(&transition), Some(time(7, 30)));
 
-        let model = project_time_input_model(time(14, 30), &next);
+        let model = rebuild_time_input_model(time(14, 30), &next);
         assert_eq!(model.draft(TimeFieldRole::Hour), "07");
         assert_eq!(model.draft(TimeFieldRole::Minute), "30");
         assert_eq!(model.accepted(), time(14, 30));
