@@ -982,7 +982,10 @@ impl RenderProgress {
             }
             ConnectionState::Connected => {}
         }
-        if !matches!(self.phase, RenderPhase::Cancelling | RenderPhase::CancelConfirmed | RenderPhase::Failed) {
+        if !matches!(
+            self.phase,
+            RenderPhase::Cancelling | RenderPhase::CancelConfirmed | RenderPhase::Failed | RenderPhase::Completed
+        ) {
             allowed_intents.push(RenderIntentKind::Cancel);
         }
         if covered_pixels > 0 || self.completion_observed {
@@ -1380,6 +1383,24 @@ mod tests {
             CompletionState::AuthoritativeCompleteWithMissingRegions { missing_pixels: 5_000 }
         );
         assert_eq!(projection.phase, RenderPhase::Rendering);
+    }
+
+    #[test]
+    fn a_completed_render_no_longer_offers_cancellation() {
+        let progress = RenderProgress::from_snapshot(
+            RenderSnapshot {
+                phase: RenderPhase::Completed,
+                completion_observed: true,
+                ..snapshot(vec![region("all", 0, 0, 100, 100)], 1)
+            },
+            RenderLimits::default(),
+        )
+        .expect("snapshot");
+        let projection = progress.projection();
+
+        assert_eq!(projection.completion, CompletionState::AuthoritativeComplete);
+        assert_eq!(projection.allowed_intents, vec![RenderIntentKind::Export]);
+        assert!(projection.intent(RenderIntentKind::Cancel).is_none());
     }
 
     #[test]
