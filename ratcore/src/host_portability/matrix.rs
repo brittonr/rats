@@ -2,6 +2,8 @@
 
 #[path = "matrix/aggregate.rs"]
 mod aggregate;
+#[path = "matrix/ingest.rs"]
+mod ingest;
 #[path = "matrix/model.rs"]
 mod model;
 #[path = "matrix/profiles.rs"]
@@ -12,6 +14,7 @@ mod receipts;
 mod render;
 
 pub use aggregate::*;
+pub use ingest::*;
 pub use model::*;
 pub use profiles::*;
 pub use receipts::*;

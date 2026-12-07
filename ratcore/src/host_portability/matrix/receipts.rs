@@ -313,9 +313,15 @@ fn validate_receipt_facts(
         receipt.target.clone(),
         receipt.grade,
     )) {
-        Some(requirement)
-            if receipt.command == requirement.command
-                && receipt.command_hash == requirement.command_hash => {}
+        Some(requirement) if receipt.command == requirement.command => {
+            if receipt.command_hash != requirement.command_hash {
+                issues.push(issue(
+                    super::PortabilityMatrixIssueCode::CommandHashMismatch,
+                    &receipt.id,
+                    "receipt command implementation hash is stale",
+                ));
+            }
+        }
         _ => issues.push(issue(
             super::PortabilityMatrixIssueCode::CommandMismatch,
             &receipt.id,
@@ -398,6 +404,22 @@ fn validate_runner(
             ));
         }
     } else if receipt.runner_host.as_str() != receipt.target.as_str() {
+        if receipt.state == super::super::HostEvidenceState::Blocked {
+            // A runner that cannot execute the exact target records why instead of skipping.
+            // Blocked evidence never satisfies a cell, so the mismatch is data, not a relabel.
+            // The recording host must still be a declared exact target.
+            if !targets
+                .keys()
+                .any(|target| target.as_str() == receipt.runner_host.as_str())
+            {
+                issues.push(issue(
+                    super::PortabilityMatrixIssueCode::WrongRunnerHost,
+                    &receipt.id,
+                    "blocked receipt runner host is not a declared exact target",
+                ));
+            }
+            return;
+        }
         issues.push(issue(
             super::PortabilityMatrixIssueCode::WrongRunnerHost,
             &receipt.id,

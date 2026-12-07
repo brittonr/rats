@@ -21,6 +21,114 @@ impl PortabilityMatrixBuild {
                     || cell.status == super::PortabilityMatrixStatus::Supported
             })
     }
+
+    /// Issues that make the checked policy or receipt table invalid.
+    ///
+    /// Freshness issues are excluded: a source edit legitimately stales receipts, and the
+    /// policy rail reports that as counted data instead of turning every local check red.
+    pub fn validity_issues(&self) -> impl Iterator<Item = &super::PortabilityMatrixIssue> {
+        self.issues
+            .iter()
+            .filter(|issue| !issue.code.is_freshness())
+    }
+
+    /// Counts every cell status for freshness reporting.
+    #[must_use]
+    pub fn freshness_counts(&self) -> PortabilityMatrixCounts {
+        PortabilityMatrixCounts::from_cells(&self.cells)
+    }
+
+    /// Whether every declared cell of `profile` is supported at the current source hash.
+    #[must_use]
+    pub fn profile_is_fresh(&self, profile: &str) -> bool {
+        let mut declared = 0_usize;
+        for cell in &self.cells {
+            if cell.profile.as_str() != profile || cell.required_grades.is_empty() {
+                continue;
+            }
+            declared = declared.saturating_add(1);
+            if cell.status != super::PortabilityMatrixStatus::Supported {
+                return false;
+            }
+        }
+        declared > 0
+    }
+}
+
+/// Counts of each matrix status across generated profile/target cells.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PortabilityMatrixCounts {
+    /// Cells whose required grades all pass at the current source hash.
+    pub supported: usize,
+    /// Cells that only have stale evidence.
+    pub stale: usize,
+    /// Cells with no matching receipt.
+    pub missing: usize,
+    /// Cells with a matching failed direct receipt.
+    pub failed: usize,
+    /// Cells whose required execution is blocked or skipped.
+    pub blocked: usize,
+    /// Cells explicitly unsupported.
+    pub unsupported: usize,
+    /// Cells with only cross-compiled evidence.
+    pub cross_only: usize,
+    /// Cells with incomplete evidence.
+    pub partial: usize,
+    /// Profile/target pairings without declared requirements.
+    pub irrelevant: usize,
+}
+
+impl PortabilityMatrixCounts {
+    /// Counts one matrix build without mutating it.
+    #[must_use]
+    pub fn from_cells(cells: &[super::PortabilityMatrixCell]) -> Self {
+        let mut counts = Self::default();
+        for cell in cells {
+            match cell.status {
+                super::PortabilityMatrixStatus::Supported => {
+                    counts.supported = counts.supported.saturating_add(1);
+                }
+                super::PortabilityMatrixStatus::Stale => {
+                    counts.stale = counts.stale.saturating_add(1);
+                }
+                super::PortabilityMatrixStatus::Missing => {
+                    counts.missing = counts.missing.saturating_add(1);
+                }
+                super::PortabilityMatrixStatus::Failed => {
+                    counts.failed = counts.failed.saturating_add(1);
+                }
+                super::PortabilityMatrixStatus::Blocked => {
+                    counts.blocked = counts.blocked.saturating_add(1);
+                }
+                super::PortabilityMatrixStatus::Unsupported => {
+                    counts.unsupported = counts.unsupported.saturating_add(1);
+                }
+                super::PortabilityMatrixStatus::CrossOnly => {
+                    counts.cross_only = counts.cross_only.saturating_add(1);
+                }
+                super::PortabilityMatrixStatus::Partial => {
+                    counts.partial = counts.partial.saturating_add(1);
+                }
+                super::PortabilityMatrixStatus::Irrelevant => {
+                    counts.irrelevant = counts.irrelevant.saturating_add(1);
+                }
+            }
+        }
+        counts
+    }
+
+    /// Number of maintained cells that declare at least one required grade.
+    #[must_use]
+    pub fn maintained(self) -> usize {
+        self.supported
+            .saturating_add(self.stale)
+            .saturating_add(self.missing)
+            .saturating_add(self.failed)
+            .saturating_add(self.blocked)
+            .saturating_add(self.unsupported)
+            .saturating_add(self.cross_only)
+            .saturating_add(self.partial)
+    }
 }
 
 /// Builds every profile/exact-target cell and preserves non-passing states.

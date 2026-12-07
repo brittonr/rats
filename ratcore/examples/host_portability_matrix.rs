@@ -3,7 +3,7 @@ use ratcore::host_portability::{
     PortabilityProfileId, PortabilityReceipt, PortabilityReceiptContext, PortabilityReceiptParts,
     RunnerHostScopeId, RustTargetId, build_portability_matrix,
     built_in_portability_matrix_requirements, built_in_portability_profiles, built_in_rust_targets,
-    parse_portability_receipts_tsv, render_portability_matrix_markdown,
+    check_portability_matrix, parse_portability_receipts_tsv, render_portability_matrix_markdown,
     render_portability_matrix_tsv, render_portability_profiles_markdown,
     render_portability_profiles_tsv, render_portability_receipts_tsv,
     render_portability_requirements_tsv, validate_portability_profiles,
@@ -33,6 +33,7 @@ fn main() {
         "profiles-markdown" => print!("{}", render_portability_profiles_markdown(&profiles)),
         "requirements-tsv" => print!("{}", render_portability_requirements_tsv(&requirements)),
         "receipt-row" => receipt_row(&args[1..], &profiles, &requirements),
+        "check" => check(&args[1..], &profiles, &requirements, &targets),
         "matrix-tsv" | "matrix-markdown" | "validate" | "gate" => {
             if args.len() != 4 {
                 usage();
@@ -92,6 +93,71 @@ fn main() {
             }
         }
         _ => usage(),
+    }
+}
+
+fn check(
+    args: &[String],
+    profiles: &[ratcore::host_portability::PortabilityPackageProfile],
+    requirements: &[ratcore::host_portability::PortabilityMatrixRequirement],
+    targets: &[ratcore::host_portability::RustTargetDescriptor],
+) {
+    if !(3..=4).contains(&args.len()) {
+        usage();
+    }
+    let input = std::fs::read_to_string(&args[0]).unwrap_or_else(|error| {
+        eprintln!("cannot read normalized receipts: {error}");
+        std::process::exit(1);
+    });
+    let parsed = parse_portability_receipts_tsv(&input);
+    if !parsed.issues.is_empty() {
+        for issue in parsed.issues {
+            eprintln!("receipt parse error: {:?}:{}", issue.code, issue.subject);
+        }
+        std::process::exit(1);
+    }
+    let context = PortabilityReceiptContext {
+        source_revision: &args[1],
+        source_hash: &args[2],
+        profiles,
+        requirements,
+        targets,
+    };
+    let require_fresh = args.get(3).map(String::as_str);
+    let outcome = check_portability_matrix(&parsed.receipts, context, require_fresh);
+    if !outcome.policy_valid() {
+        for issue in outcome.build.validity_issues() {
+            eprintln!("matrix policy error: {:?}:{}", issue.code, issue.subject);
+        }
+    }
+    let counts = outcome.counts;
+    println!(
+        "policy={}",
+        if outcome.policy_valid() {
+            "valid"
+        } else {
+            "invalid"
+        }
+    );
+    println!(
+        "require_fresh={}",
+        match require_fresh {
+            None => "not-requested",
+            Some(_) if outcome.require_fresh_passed => "pass",
+            Some(_) => "fail",
+        }
+    );
+    println!("supported={}", counts.supported);
+    println!("stale={}", counts.stale);
+    println!("missing={}", counts.missing);
+    println!("failed={}", counts.failed);
+    println!("blocked={}", counts.blocked);
+    println!("unsupported={}", counts.unsupported);
+    println!("cross_only={}", counts.cross_only);
+    println!("partial={}", counts.partial);
+    println!("maintained={}", counts.maintained());
+    if !outcome.passed() {
+        std::process::exit(1);
     }
 }
 
@@ -186,7 +252,7 @@ fn parse_state(value: &str) -> HostEvidenceState {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: host_portability_matrix <profiles-tsv|profiles-markdown|requirements-tsv|receipt-row|matrix-tsv|matrix-markdown|validate|gate> ..."
+        "usage: host_portability_matrix <profiles-tsv|profiles-markdown|requirements-tsv|receipt-row|check|matrix-tsv|matrix-markdown|validate|gate> ..."
     );
     std::process::exit(64);
 }

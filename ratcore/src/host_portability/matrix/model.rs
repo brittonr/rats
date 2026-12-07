@@ -296,8 +296,10 @@ pub enum PortabilityMatrixIssueCode {
     PackageSetMismatch,
     /// Receipt source revision/hash is stale.
     StaleSource,
-    /// Command identity/hash is stale or mismatched.
+    /// Command identity does not match the exact requirement (relabelled receipt).
     CommandMismatch,
+    /// Command identity matches but its implementation hash changed (stale receipt).
+    CommandHashMismatch,
     /// Runner host cannot satisfy the exact direct native target.
     WrongRunnerHost,
     /// Receipt binding hash does not match nominal fields.
@@ -308,6 +310,20 @@ pub enum PortabilityMatrixIssueCode {
     MalformedReceipt,
     /// Duplicate receipt competes for one exact grade.
     DuplicateReceipt,
+}
+
+impl PortabilityMatrixIssueCode {
+    /// Whether the issue describes stale freshness rather than an invalid or relabelled receipt.
+    ///
+    /// Policy check rails report freshness as counted data; ingest still rejects every
+    /// freshness issue for a candidate receipt.
+    #[must_use]
+    pub const fn is_freshness(self) -> bool {
+        matches!(
+            self,
+            Self::StaleSource | Self::PackageSetMismatch | Self::CommandHashMismatch
+        )
+    }
 }
 
 /// Bounded deterministic matrix diagnostic.

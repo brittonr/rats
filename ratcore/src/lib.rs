@@ -91,6 +91,8 @@ pub mod notification_activity_center {
 pub mod generated_adaptive_theme_tokens;
 #[path = "generated/theme/tokens.rs"]
 pub mod generated_theme_tokens;
+/// Checked generated-view catalog and exact-target policy for `cargo xtask bless`.
+pub mod generated_views;
 pub mod inline;
 /// Renderer-neutral animation intent, adapters, and parity evidence.
 pub mod animation_parity {
