@@ -19,6 +19,17 @@ pub const GAUSSIAN_STRIDE_FLOATS: usize = 8;
 /// Floats per [`MeshGpuVertex`] in the GPU buffer.
 pub const MESH_STRIDE_FLOATS: usize = 7;
 
+/// Highest spherical-harmonics degree the WebGL2 buffers carry.
+///
+/// The Gaussian instance buffer stores base RGB and opacity only, so higher
+/// rest terms cannot be evaluated on the GPU path. Scenes above this degree
+/// are refused with [`SplatError::Unsupported`] and the component mounts the
+/// Canvas 2D fallback, which evaluates SH through `splat-core`.
+#[must_use]
+pub const fn webgl_sh_degree_supported() -> u8 {
+    0
+}
+
 /// Which renderer the canvas should mount.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Backend {
@@ -209,6 +220,12 @@ pub fn project_draw_data_with_order(
     if width == 0 || height == 0 {
         return Err(SplatError::InvalidViewport { width, height });
     }
+    if scene.capabilities().max_sh_degree > webgl_sh_degree_supported() {
+        return Err(SplatError::Unsupported {
+            format: "met-splat-webgl2",
+            detail: "higher-order spherical harmonics; use the Canvas 2D fallback".to_string(),
+        });
+    }
     let sorted = sort_scene(scene, camera)?;
     let mut data = DrawData::default();
     for (set_index, set) in scene.sets().iter().enumerate() {
@@ -391,7 +408,33 @@ pub fn fallback_frame(
     width: u32,
     height: u32,
 ) -> Result<RgbaImage, SplatError> {
-    render_scene(scene, &orbit.camera(), Viewport::new(width, height), &RenderOptions::default())
+    fallback_frame_with_options(
+        scene,
+        orbit,
+        width,
+        height,
+        &RenderOptions::default(),
+    )
+}
+
+/// Renders the CPU fallback with explicit render options.
+///
+/// # Errors
+///
+/// Propagates camera, viewport and pixel-budget errors from `splat-core`.
+pub fn fallback_frame_with_options(
+    scene: &SplatScene,
+    orbit: &OrbitCamera,
+    width: u32,
+    height: u32,
+    options: &RenderOptions,
+) -> Result<RgbaImage, SplatError> {
+    render_scene(
+        scene,
+        &orbit.camera(),
+        Viewport::new(width, height),
+        options,
+    )
 }
 
 const fn ndc_x(x: f32, width: u32) -> f32 {

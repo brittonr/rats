@@ -11,7 +11,8 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
 use splat_core::{
-    Camera, RenderOptions, RgbaImage, SplatError, SplatScene, Viewport, render_scene,
+    Camera, LodOptions, LodTarget, RenderOptions, RgbaImage, SplatError, SplatScene, Viewport,
+    render_scene,
 };
 
 pub mod orbit;
@@ -57,12 +58,33 @@ impl SplatFrame {
         cell_width: u16,
         cell_height: u16,
     ) -> Result<Self, SplatError> {
+        Self::render_with_options(
+            scene,
+            camera,
+            cell_width,
+            cell_height,
+            &RenderOptions::default(),
+        )
+    }
+
+    /// Rasterizes with explicit render options, including the LOD budget.
+    ///
+    /// # Errors
+    ///
+    /// Propagates camera, viewport and pixel-budget errors from `splat-core`.
+    pub fn render_with_options(
+        scene: &SplatScene,
+        camera: &Camera,
+        cell_width: u16,
+        cell_height: u16,
+        options: &RenderOptions,
+    ) -> Result<Self, SplatError> {
         let pixel_height = u32::from(cell_height).saturating_mul(2);
         let image = render_scene(
             scene,
             camera,
             Viewport::new(u32::from(cell_width), pixel_height),
-            &RenderOptions::default(),
+            options,
         )?;
         Ok(Self { image })
     }
@@ -78,7 +100,56 @@ impl SplatFrame {
         cell_width: u16,
         cell_height: u16,
     ) -> Result<Self, SplatError> {
-        Self::render(scene, &orbit.camera(), cell_width, cell_height)
+        Self::render_orbit_with_options(
+            scene,
+            orbit,
+            cell_width,
+            cell_height,
+            &RenderOptions::default(),
+        )
+    }
+
+    /// Rasterizes through an orbit camera with explicit render options.
+    ///
+    /// # Errors
+    ///
+    /// Propagates camera, viewport and pixel-budget errors from `splat-core`.
+    pub fn render_orbit_with_options(
+        scene: &SplatScene,
+        orbit: &OrbitCamera,
+        cell_width: u16,
+        cell_height: u16,
+        options: &RenderOptions,
+    ) -> Result<Self, SplatError> {
+        Self::render_with_options(
+            scene,
+            &orbit.camera(),
+            cell_width,
+            cell_height,
+            options,
+        )
+    }
+
+    /// Rasterizes through an orbit camera with a target splat budget.
+    ///
+    /// The terminal target caps the feed at [`LodTarget::Terminal`] and applies
+    /// the target's opacity, size and viewport culling.
+    ///
+    /// # Errors
+    ///
+    /// Propagates camera, viewport and pixel-budget errors from `splat-core`.
+    pub fn render_orbit_for_target(
+        scene: &SplatScene,
+        orbit: &OrbitCamera,
+        cell_width: u16,
+        cell_height: u16,
+        target: LodTarget,
+    ) -> Result<Self, SplatError> {
+        let options = RenderOptions {
+            lod: Some(LodOptions::for_target(target)),
+            ..RenderOptions::default()
+        };
+        Self::render_orbit_with_options(scene, orbit, cell_width, cell_height, &options)
     }
 
     /// The completed RGBA image.

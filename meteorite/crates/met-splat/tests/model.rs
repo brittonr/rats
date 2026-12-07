@@ -2,11 +2,12 @@
 
 use met_splat::model::{
     Backend, DrawData, GAUSSIAN_STRIDE_FLOATS, MESH_STRIDE_FLOATS, SplatLifecycle, WORKER_SORT_THRESHOLD,
-    fallback_frame, gaussian_sort_keys, project_draw_data, project_draw_data_with_order, select_backend,
+    fallback_frame, fallback_frame_with_options, gaussian_sort_keys, project_draw_data,
+    project_draw_data_with_order, select_backend, webgl_sh_degree_supported,
 };
 use met_splat::sort::{SORT_REQUEST_KIND, SORT_RESPONSE_KIND, SORT_WORKER_SOURCE, stable_radix_order};
 use splat_core::orbit::OrbitCamera;
-use splat_core::{Camera, PrimitiveSet, fixture};
+use splat_core::{Camera, PrimitiveSet, RenderOptions, SplatError, fixture};
 
 const FALLBACK_DIGEST: &str = "51e26c1d77fab6472c21d4eb04e5fff629daf464a4650016495875402556ec38";
 
@@ -146,6 +147,38 @@ fn fallback_frame_is_byte_stable() {
         ratcore::hash::blake3_hex(first.as_raw()),
         FALLBACK_DIGEST,
         "Canvas 2D fallback changed; refresh only for an intentional raster change"
+    );
+}
+
+#[test]
+fn webgl_receipt_refuses_higher_sh_and_the_canvas_renders_it() {
+    assert_eq!(webgl_sh_degree_supported(), 0);
+    let scene = fixture::shaded_gaussians();
+    match project_draw_data(&scene, &camera(), 64, 48) {
+        Err(SplatError::Unsupported { format, detail }) => {
+            assert_eq!(format, "met-splat-webgl2");
+            assert!(detail.contains("spherical harmonics"), "{detail}");
+        }
+        other => panic!("WebGL2 must refuse higher SH, got {other:?}"),
+    }
+
+    let orbit = OrbitCamera::default();
+    let full = fallback_frame(&scene, &orbit, 32, 32).expect("canvas fallback renders");
+    let capped = fallback_frame_with_options(
+        &scene,
+        &orbit,
+        32,
+        32,
+        &RenderOptions {
+            max_sh_degree: 0,
+            ..RenderOptions::default()
+        },
+    )
+    .expect("canvas fallback renders");
+    assert_ne!(
+        full.as_raw(),
+        capped.as_raw(),
+        "the Canvas 2D fallback evaluates the rest SH term"
     );
 }
 

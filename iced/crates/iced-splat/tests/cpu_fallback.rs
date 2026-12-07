@@ -2,11 +2,14 @@
 
 use iced::Theme;
 use iced::widget::image::Handle;
-use iced_splat::{OrbitCamera, SplatCameraInput, SplatView, render_handle, render_orbit_handle};
+use iced_splat::{
+    OrbitCamera, SplatCameraInput, SplatView, render_handle, render_handle_with_options,
+    render_orbit_handle,
+};
 use iced_widgets::headless::HeadlessSurface;
-use splat_core::{Camera, fixture};
+use splat_core::{Camera, RenderOptions, fixture};
 
-const MESH_DIGEST: &str = "a84546d8cffadb56d9e804c436cf1884ecf675077f8d87a85697a46507707403";
+const MESH_DIGEST: &str = "0a3da58cd99481f95c435193bf1a5b5a1f2e04f16d82ba9f5a68356b250ecb38";
 const HEADLESS_DIGEST: &str = "d1103dc168ef6d59106a440027bf2ed45867b497a7d0540f7a4970a5b947cfcf";
 
 fn handle_rgba(handle: &Handle) -> (u32, u32, &[u8]) {
@@ -76,6 +79,54 @@ fn invalid_viewport_is_a_typed_error() {
         render_handle(&scene, &camera, 0, 8),
         Err(splat_core::SplatError::InvalidViewport { .. })
     ));
+}
+
+#[test]
+fn receipt_reports_the_cpu_fallback_only() {
+    assert_eq!(
+        iced_splat::gpu_path(),
+        None,
+        "no GPU shader widget is compiled into this build"
+    );
+    assert_eq!(iced_splat::sh_degree_supported(), 3);
+}
+
+#[test]
+fn cpu_fallback_evaluates_higher_sh_and_honours_the_cap() {
+    let scene = fixture::shaded_gaussians();
+    let camera = Camera::look_at([0.0, 0.0, 3.0], [0.0, 0.0, 0.0]);
+    let full = render_handle(&scene, &camera, 32, 32).expect("renders");
+    let repeated = render_handle(&scene, &camera, 32, 32).expect("renders");
+    assert_eq!(handle_rgba(&full), handle_rgba(&repeated));
+    let capped = render_handle_with_options(
+        &scene,
+        &camera,
+        32,
+        32,
+        &RenderOptions {
+            max_sh_degree: 0,
+            ..RenderOptions::default()
+        },
+    )
+    .expect("renders");
+    assert_ne!(
+        handle_rgba(&full).2,
+        handle_rgba(&capped).2,
+        "the rest SH term reaches the Iced handle"
+    );
+
+    let view = SplatView::new_with_options(
+        scene,
+        OrbitCamera::default(),
+        16,
+        16,
+        RenderOptions {
+            max_sh_degree: 1,
+            ..RenderOptions::default()
+        },
+    )
+    .expect("renders");
+    assert_eq!(view.options().max_sh_degree, 1);
 }
 
 #[test]

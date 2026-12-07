@@ -7,7 +7,9 @@ use rat_splat::{HalfBlockStyle, OrbitCamera, SplatCameraInput, SplatFrame, Splat
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::style::Color;
+use splat_core::primitive::{Gaussian, PrimitiveSet, SplatScene};
 use splat_core::fixture;
+use splat_core::LodTarget;
 
 fn camera() -> splat_core::Camera {
     splat_core::Camera::look_at([0.0, 0.0, 3.0], [0.0, 0.0, 0.0])
@@ -200,4 +202,59 @@ fn orbit_frame_renders_through_the_typed_camera() {
     });
     let second = SplatFrame::render_orbit(&scene, &orbit, 12, 6).expect("renders");
     assert_ne!(first, second);
+}
+
+#[test]
+fn shaded_gaussian_buffer_snapshot_is_stable() {
+    let snapshot = buffer_snapshot(
+        &fixture::shaded_gaussians(),
+        9,
+        5,
+        HalfBlockStyle::TrueColor,
+    );
+    check_golden("shaded-gaussians-9x5.truecolor.txt", &snapshot);
+    assert!(snapshot.contains('▀'), "SH gaussians paint half blocks");
+    assert!(snapshot.contains("rgb("), "true colour path emits RGB");
+}
+
+#[test]
+fn terminal_target_culls_subpixel_splats() {
+    let big = Gaussian {
+        position: [0.0, 0.0, 0.0],
+        scale: [0.35; 3],
+        rotation: [0.0, 0.0, 0.0, 1.0],
+        opacity: 1.0,
+        color: [0.9, 0.3, 0.2],
+        higher_sh: None,
+    };
+    let mut items = vec![big];
+    for index in 0..5_000 {
+        let offset = index as f32 * 1.0e-4;
+        items.push(Gaussian {
+            position: [offset - 0.25, 0.1, 0.0],
+            scale: [1.0e-6; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 1.0,
+            color: [0.2, 0.8, 0.9],
+            higher_sh: None,
+        });
+    }
+    let scene = SplatScene::new().with_set(PrimitiveSet::Gaussians(items));
+    let only_big = SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![big]));
+    let orbit = OrbitCamera::default();
+    let target = SplatFrame::render_orbit_for_target(
+        &scene,
+        &orbit,
+        9,
+        5,
+        LodTarget::Terminal,
+    )
+    .expect("target renders");
+    let reference = SplatFrame::render_orbit(&only_big, &orbit, 9, 5).expect("reference");
+    let uncapped = SplatFrame::render_orbit(&scene, &orbit, 9, 5).expect("uncapped");
+    assert_eq!(
+        target, reference,
+        "the terminal target drops every subpixel Gaussian"
+    );
+    assert_ne!(target, uncapped, "the uncapped path still paints them");
 }

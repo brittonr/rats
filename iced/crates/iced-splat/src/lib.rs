@@ -16,11 +16,30 @@
 //! snapshot harness.
 
 use iced::widget::image::{Handle, Image};
-use splat_core::{Camera, RenderOptions, SplatError, SplatScene, Viewport, render_scene};
+use splat_core::{
+    Camera, RenderOptions, SH_MAX_DEGREE, SplatError, SplatScene, Viewport, render_scene,
+};
 
 pub use splat_core::orbit::{
     OrbitCamera, OrbitCamera as Orbit, SplatCameraInput, SplatCameraInput as CameraInput,
 };
+
+/// The GPU shader path compiled into this build, if any.
+///
+/// The crate currently ships only the CPU tiny-skia fallback. This function is
+/// a receipt: it returns `None` so a caller cannot claim a GPU render. It
+/// becomes `Some("wgpu-27")` only when the opt-in shader widget is actually
+/// compiled and tested.
+#[must_use]
+pub const fn gpu_path() -> Option<&'static str> {
+    None
+}
+
+/// Highest spherical-harmonics degree the CPU fallback evaluates.
+#[must_use]
+pub const fn sh_degree_supported() -> u8 {
+    SH_MAX_DEGREE
+}
 
 /// Rasterizes `scene` into an Iced RGBA image handle.
 ///
@@ -33,11 +52,26 @@ pub fn render_handle(
     width: u32,
     height: u32,
 ) -> Result<Handle, SplatError> {
+    render_handle_with_options(scene, camera, width, height, &RenderOptions::default())
+}
+
+/// Rasterizes `scene` with explicit render options, including LOD and SH caps.
+///
+/// # Errors
+///
+/// Propagates camera, viewport and pixel-budget errors from `splat-core`.
+pub fn render_handle_with_options(
+    scene: &SplatScene,
+    camera: &Camera,
+    width: u32,
+    height: u32,
+    options: &RenderOptions,
+) -> Result<Handle, SplatError> {
     let image = render_scene(
         scene,
         camera,
         Viewport::new(width, height),
-        &RenderOptions::default(),
+        options,
     )?;
     Ok(Handle::from_rgba(
         image.width(),
@@ -84,6 +118,7 @@ pub struct SplatView {
     orbit: OrbitCamera,
     width: u32,
     height: u32,
+    options: RenderOptions,
     handle: Handle,
     renders: u64,
 }
@@ -101,12 +136,30 @@ impl SplatView {
         width: u32,
         height: u32,
     ) -> Result<Self, SplatError> {
-        let handle = render_handle(&scene, &orbit.camera(), width, height)?;
+        Self::new_with_options(scene, orbit, width, height, RenderOptions::default())
+    }
+
+    /// Rasterizes the initial frame with explicit render options.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed error for empty or oversized viewports and degenerate
+    /// cameras.
+    pub fn new_with_options(
+        scene: SplatScene,
+        orbit: OrbitCamera,
+        width: u32,
+        height: u32,
+        options: RenderOptions,
+    ) -> Result<Self, SplatError> {
+        let handle =
+            render_handle_with_options(&scene, &orbit.camera(), width, height, &options)?;
         Ok(Self {
             scene,
             orbit,
             width,
             height,
+            options,
             handle,
             renders: 1,
         })
@@ -134,7 +187,13 @@ impl SplatView {
         if width == self.width && height == self.height {
             return Ok(());
         }
-        let handle = render_handle(&self.scene, &self.orbit.camera(), width, height)?;
+        let handle = render_handle_with_options(
+            &self.scene,
+            &self.orbit.camera(),
+            width,
+            height,
+            &self.options,
+        )?;
         self.width = width;
         self.height = height;
         self.handle = handle;
@@ -172,8 +231,20 @@ impl SplatView {
         &self.scene
     }
 
+    /// The render options used for every frame.
+    #[must_use]
+    pub const fn options(&self) -> &RenderOptions {
+        &self.options
+    }
+
     fn rerender(&mut self) -> Result<(), SplatError> {
-        let handle = render_handle(&self.scene, &self.orbit.camera(), self.width, self.height)?;
+        let handle = render_handle_with_options(
+            &self.scene,
+            &self.orbit.camera(),
+            self.width,
+            self.height,
+            &self.options,
+        )?;
         self.handle = handle;
         self.renders += 1;
         Ok(())
