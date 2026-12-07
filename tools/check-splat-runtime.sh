@@ -43,7 +43,8 @@ rg -q '^benchmark_grade=single-local-release-observation$' "$CAPABILITY" \
 for crate in splat-core rat-splat; do
   cargo fmt --check -p "$crate" >/dev/null || fail "crate $crate is not rustfmt-clean"
 done
-cargo test -p splat-core -p rat-splat >/dev/null || fail 'splat-core or rat-splat tests failed'
+cargo test -p splat-core -p rat-image -p rat-splat >/dev/null \
+  || fail 'splat-core, rat-image or rat-splat tests failed'
 cargo test -p rat-showcase --bin rat-showcase splat >/dev/null \
   || fail 'rat-showcase splat receipt tests failed'
 
