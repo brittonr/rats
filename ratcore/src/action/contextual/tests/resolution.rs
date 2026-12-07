@@ -234,7 +234,7 @@ fn stale_invocation_rejects_focus_or_catalog_generation_change() {
 #[test]
 fn projections_and_replay_delegate_to_production_router() {
     let snapshot = accepted_snapshot();
-    let surfaces = build_command_views(&snapshot);
+    let surfaces = super::command_views(&snapshot);
     let replay = replay_action_routes(
         &snapshot,
         &[

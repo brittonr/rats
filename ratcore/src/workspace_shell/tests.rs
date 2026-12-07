@@ -17,8 +17,6 @@ const PANE_TASK_LIVE: &str = "pane:task";
 const PANE_TASK_PERSISTED: &str = "pane:task:persisted";
 const ACTION_SPLIT: &str = "workspace.split.background";
 const ACTION_DISABLED: &str = "workspace.close.disabled";
-const ACTION_SHORTCUT_KEY: &str = "\\";
-const ACTION_SHORTCUT_MODIFIER: &str = "Ctrl";
 const DISABLED_REASON: &str = "pane is locked";
 
 #[test]
@@ -246,10 +244,13 @@ fn workspace_actions_project_consistent_metadata_across_surfaces() {
             .iter()
             .any(|item| item.action_id == ACTION_SPLIT)
     );
-    assert_eq!(
-        surfaces.help.get(ACTION_SPLIT),
-        Some(&"Ctrl+\\".to_string())
-    );
+    let help_entry = surfaces
+        .help
+        .iter()
+        .flat_map(|section| section.entries.iter())
+        .find(|entry| entry.action_id == ACTION_SPLIT)
+        .expect("split help entry");
+    assert_eq!(help_entry.bindings[0].sequence_label, "Ctrl+\\");
     assert_eq!(
         workspace_projection.focus_policy,
         WorkspaceFocusPolicy::Preserve
@@ -369,23 +370,30 @@ fn task_pane() -> WorkspaceShellPane {
 }
 
 fn sample_action_surfaces() -> WorkspaceShellActionSurfaces {
-    project_workspace_shell_actions(vec![
-        WorkspaceShellActionDescriptor::new(
-            ACTION_SPLIT,
-            "Split Background Pane",
-            WorkspaceFocusPolicy::Preserve,
-        )
-        .with_shortcut(crate::action_registry::ActionShortcut::global(
-            ACTION_SHORTCUT_KEY,
-            vec![ACTION_SHORTCUT_MODIFIER.to_string()],
-        )),
-        WorkspaceShellActionDescriptor::new(
-            ACTION_DISABLED,
-            "Close Locked Pane",
-            WorkspaceFocusPolicy::Transfer,
-        )
-        .disabled(DISABLED_REASON),
-    ])
+    project_workspace_shell_actions(
+        vec![
+            WorkspaceShellActionDescriptor::new(
+                ACTION_SPLIT,
+                "Split Background Pane",
+                WorkspaceFocusPolicy::Preserve,
+            ),
+            WorkspaceShellActionDescriptor::new(
+                ACTION_DISABLED,
+                "Close Locked Pane",
+                WorkspaceFocusPolicy::Transfer,
+            )
+            .disabled(DISABLED_REASON),
+        ],
+        crate::action_registry::BindingCatalogBuilder::application_defaults(1)
+            .bind(
+                crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+                ACTION_SPLIT,
+                "Ctrl+\\",
+            )
+            .expect("split shortcut"),
+        1,
+        &crate::action_registry::RendererKeyCapabilities::subwayrat(),
+    )
 }
 
 fn contextual_invocation(

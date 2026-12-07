@@ -111,8 +111,11 @@ pub type WorkspaceTaskStatus = types::TaskStatus;
 #[must_use]
 pub fn project_workspace_shell_actions(
     actions: Vec<WorkspaceShellActionDescriptor>,
+    defaults: crate::action_registry::BindingCatalogBuilder,
+    context_generation: u64,
+    capabilities: &crate::action_registry::RendererKeyCapabilities,
 ) -> WorkspaceShellActionSurfaces {
-    views::project_actions(actions)
+    views::project_actions(actions, defaults, context_generation, capabilities)
 }
 
 /// Builds shared contextual routing and command surfaces for the workspace pilot.

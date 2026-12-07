@@ -42,7 +42,12 @@ pub struct CommandViews {
 
 /// Projects action metadata through the production contextual resolver.
 #[must_use]
-pub fn build_command_views(snapshot: &super::model::ActionRoutingSnapshot) -> CommandViews {
+pub fn build_command_views(
+    snapshot: &super::model::ActionRoutingSnapshot,
+    catalog: &crate::nexus_core::BindingCatalogSnapshot,
+    active: &crate::nexus_core::ActiveBindingLayers,
+    capabilities: &crate::nexus_core::RendererKeyCapabilities,
+) -> CommandViews {
     debug_assert!(snapshot.generation > 0);
     debug_assert!(snapshot.active_chain.len() <= snapshot.contexts.len());
     let routes = snapshot
@@ -61,14 +66,20 @@ pub fn build_command_views(snapshot: &super::model::ActionRoutingSnapshot) -> Co
         .map(|projection| (projection.action_id.clone(), projection))
         .collect::<std::collections::BTreeMap<_, _>>();
 
-    let mut keymap = snapshot.registry.keymap_bindings();
+    let bindings = crate::nexus_core::project_binding_command_views(
+        catalog,
+        &snapshot.registry,
+        active,
+        capabilities,
+    );
+    let mut keymap = crate::nexus_core::project_keymap_bindings(&bindings);
     keymap.retain(|item| {
         by_action
             .get(&item.action_id)
             .is_some_and(|projection| projection.enabled)
     });
 
-    let mut menu = snapshot.registry.menu_items();
+    let mut menu = crate::nexus_core::project_menu_items(&bindings);
     for item in &mut menu {
         apply_route_state(
             &by_action,
@@ -77,7 +88,7 @@ pub fn build_command_views(snapshot: &super::model::ActionRoutingSnapshot) -> Co
             &mut item.disabled_reason,
         );
     }
-    let mut palette = snapshot.registry.command_palette_items();
+    let mut palette = crate::nexus_core::project_command_palette_items(&bindings);
     for item in &mut palette {
         apply_route_state(
             &by_action,
@@ -95,7 +106,7 @@ pub fn build_command_views(snapshot: &super::model::ActionRoutingSnapshot) -> Co
             &mut item.disabled_reason,
         );
     }
-    let mut shortcut_help = snapshot.registry.shortcut_help_sections();
+    let mut shortcut_help = crate::nexus_core::project_shortcut_help_sections(&bindings);
     apply_shortcut_help_states(&by_action, &mut shortcut_help);
 
     CommandViews {

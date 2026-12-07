@@ -41,6 +41,9 @@ pub fn invoke_contextual_action(
 #[must_use]
 pub fn project_contextual_action_surfaces(
     snapshot: &super::ActionRoutingSnapshot,
+    catalog: &super::BindingCatalogSnapshot,
+    active: &super::ActiveBindingLayers,
+    capabilities: &super::RendererKeyCapabilities,
 ) -> ContextualActionSurfaces {
-    super::build_command_views(snapshot)
+    super::build_command_views(snapshot, catalog, active, capabilities)
 }

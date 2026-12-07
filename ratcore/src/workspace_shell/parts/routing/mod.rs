@@ -211,6 +211,10 @@ impl Options {
 pub struct ContextualActionPilot {
     /// Atomic routing build result.
     pub routing: crate::action_registry::ActionRoutingBuild,
+    /// Accepted binding catalog used by the surfaces.
+    pub catalog: Option<crate::action_registry::BindingCatalogSnapshot>,
+    /// Accepted active layers used by the surfaces.
+    pub active: Option<crate::action_registry::ActiveBindingLayers>,
     /// Surfaces derived from the accepted or preserved snapshot.
     pub surfaces: Option<crate::action_registry::ContextualActionSurfaces>,
 }

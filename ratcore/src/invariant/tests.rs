@@ -1,9 +1,6 @@
 const ACTION_SAVE: &str = "file.save";
 const ACTION_OPEN: &str = "file.open";
 const ACTION_SOURCE: &str = "builtin";
-const ACTION_SAVE_KEY: &str = "s";
-const ACTION_OPEN_KEY: &str = "o";
-const ACTION_MODIFIER: &str = "Ctrl";
 #[test]
 fn semantic_ids_preserve_text_order_hash_and_borrowed_lookup() {
     let save = crate::action_registry::ActionId::new(ACTION_SAVE);
@@ -43,12 +40,5 @@ fn source() -> crate::action_registry::ActionSource {
 }
 
 fn action(id: &str) -> crate::action_registry::ActionDescriptor {
-    let key = if id == ACTION_OPEN {
-        ACTION_OPEN_KEY
-    } else {
-        ACTION_SAVE_KEY
-    };
-    crate::action_registry::ActionDescriptor::new(id, id, source()).with_shortcut(
-        crate::action_registry::ActionShortcut::global(key, vec![ACTION_MODIFIER.to_string()]),
-    )
+    crate::action_registry::ActionDescriptor::new(id, id, source())
 }

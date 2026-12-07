@@ -3,12 +3,33 @@ use super::*;
 const ACTION_OPEN: &str = "file.open";
 const ACTION_SAVE: &str = "file.save";
 
+fn defaults(bindings: &[(&str, &str)]) -> crate::action_registry::BindingCatalogBuilder {
+    bindings.iter().fold(
+        crate::action_registry::BindingCatalogBuilder::application_defaults(1),
+        |builder, (action, label)| {
+            builder
+                .bind(
+                    crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+                    *action,
+                    label,
+                )
+                .expect("built-in IDE binding")
+        },
+    )
+}
+
+fn capabilities() -> crate::action_registry::RendererKeyCapabilities {
+    crate::action_registry::RendererKeyCapabilities::subwayrat()
+}
+
 #[test]
 fn default_shell_starts_with_stable_regions() {
     let model = build_ide_shell(
         &IdeShellConfig::default(),
         &IdeAdapterSet::all_available(),
         vec![default_action((ACTION_OPEN, "Open"))],
+        defaults(&[]),
+        &capabilities(),
     );
 
     assert!(model.is_valid());
@@ -24,16 +45,20 @@ fn one_action_projects_to_all_command_surfaces() {
         &IdeShellConfig::default(),
         &IdeAdapterSet::all_available(),
         vec![default_action((ACTION_SAVE, "Save"))],
+        defaults(&[(ACTION_SAVE, "Ctrl+s")]),
+        &capabilities(),
     );
 
     assert_eq!(model.commands.keymap[0].action_id, ACTION_SAVE);
     assert_eq!(model.commands.leader[0].action_id, ACTION_SAVE);
     assert_eq!(model.commands.palette[0].action_id, ACTION_SAVE);
     assert_eq!(model.commands.menu[0].action_id, ACTION_SAVE);
-    assert_eq!(
-        model.commands.help.get(ACTION_SAVE),
-        Some(&"Ctrl+s".to_string())
-    );
+    let entry = model.commands.help[0]
+        .entries
+        .iter()
+        .find(|entry| entry.action_id == ACTION_SAVE)
+        .expect("save help entry");
+    assert_eq!(entry.bindings[0].sequence_label, "Ctrl+s");
 }
 
 #[test]
@@ -52,7 +77,7 @@ fn missing_adapters_and_bad_layout_report_diagnostics() {
         tasks: true,
     };
 
-    let model = build_ide_shell(&config, &adapters, Vec::new());
+    let model = build_ide_shell(&config, &adapters, Vec::new(), defaults(&[]), &capabilities());
 
     assert_issue(&model, IdeIssueCode::MissingAdapter);
     assert_issue(&model, IdeIssueCode::LayoutRestoreFailed);
@@ -60,7 +85,7 @@ fn missing_adapters_and_bad_layout_report_diagnostics() {
 }
 
 #[test]
-fn shortcut_conflicts_project_as_action_issues() {
+fn conflicting_catalog_bindings_project_as_action_issues() {
     let actions = vec![
         default_action((ACTION_OPEN, "Open")),
         default_action((ACTION_SAVE, "Save")),
@@ -70,6 +95,8 @@ fn shortcut_conflicts_project_as_action_issues() {
         &IdeShellConfig::default(),
         &IdeAdapterSet::all_available(),
         actions,
+        defaults(&[(ACTION_OPEN, "Ctrl+s"), (ACTION_SAVE, "Ctrl+s")]),
+        &capabilities(),
     );
 
     assert_issue(&model, IdeIssueCode::ActionRegistryIssue);
@@ -83,10 +110,6 @@ fn default_action(action: (&str, &str)) -> crate::action_registry::ActionDescrip
         crate::action_registry::ActionSource::new("builtin"),
     )
     .with_category("file")
-    .with_shortcut(crate::action_registry::ActionShortcut::global(
-        "s",
-        vec!["Ctrl".to_string()],
-    ))
 }
 
 fn assert_issue(model: &IdeShellModel, code: IdeIssueCode) {

@@ -10,20 +10,17 @@
 //!
 //! ```
 //! use ratcore::action_registry::{
-//!     ActionDescriptor, ActionShortcut, ActionSource, build_registry,
+//!     ActionDescriptor, ActionSource, build_registry,
 //! };
 //!
 //! let registry = build_registry(vec![
 //!     ActionDescriptor::new("file.save", "Save", ActionSource::new("builtin"))
-//!         .with_category("file")
-//!         .with_shortcut(ActionShortcut::global("s", vec!["Ctrl".to_string()])),
+//!         .with_category("file"),
 //! ]);
 //!
 //! assert!(registry.is_valid());
-//! let tui_menu_items = registry.snapshot.menu_items();
-//! let meteorite_palette_items = registry.snapshot.command_palette_items();
-//! assert_eq!(tui_menu_items[0].action_id, "file.save");
-//! assert_eq!(meteorite_palette_items[0].action_id, "file.save");
+//! let toolbar_items = registry.snapshot.toolbar_items();
+//! assert_eq!(toolbar_items[0].action_id, "file.save");
 //! ```
 //!
 //! Migration path: keep existing renderer-specific command structs as thin
@@ -33,16 +30,10 @@
 //! labels, shortcuts, and enablement decisions by hand.
 
 const DEFAULT_CATEGORY: &str = "general";
-const DEFAULT_SHORTCUT_SCOPE: &str = "global";
-const DISPLAY_SEPARATOR: &str = "+";
 const FIELD_ID: &str = "id";
 const FIELD_LABEL: &str = "label";
 const FIELD_SOURCE: &str = "source";
 const FIELD_CATEGORY: &str = "category";
-const FIELD_SHORTCUT_SCOPE: &str = "shortcut.scope";
-const FIELD_SHORTCUT_KEY: &str = "shortcut.key";
-const FIELD_SHORTCUT_MODIFIER: &str = "shortcut.modifier";
-const BLOCKED_CONFLICT_REASON: &str = "shortcut conflict";
 
 semantic_string_id! {
     /// Canonical identifier for an action registered with the shared action registry.
@@ -115,43 +106,6 @@ impl ActionEnablement {
     }
 }
 
-/// A keyboard shortcut in a named command scope.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionShortcut {
-    /// Shortcut scope, such as `global`, `editor`, or `palette`.
-    pub scope: String,
-    /// Key name, such as `k`, `Enter`, or `F1`.
-    pub key: String,
-    /// Modifier names, such as `Ctrl`, `Alt`, or `Shift`.
-    pub modifiers: Vec<String>,
-}
-
-impl ActionShortcut {
-    /// Creates a shortcut in a named scope.
-    #[must_use]
-    pub fn new(scope: impl Into<String>, key: impl Into<String>, modifiers: Vec<String>) -> Self {
-        Self {
-            scope: scope.into(),
-            key: key.into(),
-            modifiers,
-        }
-    }
-
-    /// Creates a shortcut in the global command scope.
-    #[must_use]
-    pub fn global(key: impl Into<String>, modifiers: Vec<String>) -> Self {
-        Self::new(DEFAULT_SHORTCUT_SCOPE, key, modifiers)
-    }
-
-    /// Returns a deterministic user-facing shortcut label.
-    #[must_use]
-    pub fn display(&self) -> String {
-        let mut parts = self.modifiers.clone();
-        parts.push(self.key.clone());
-        parts.join(DISPLAY_SEPARATOR)
-    }
-}
-
 /// Renderer-neutral action descriptor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionDescriptor {
@@ -161,8 +115,6 @@ pub struct ActionDescriptor {
     pub label: String,
     /// Optional longer description.
     pub description: Option<String>,
-    /// Optional keyboard shortcut.
-    pub shortcut: Option<ActionShortcut>,
     /// Optional icon name or glyph identifier.
     pub icon: Option<String>,
     /// Category used for deterministic grouping.
@@ -181,7 +133,6 @@ impl ActionDescriptor {
             id: id.into(),
             label: label.into(),
             description: None,
-            shortcut: None,
             icon: None,
             category: DEFAULT_CATEGORY.to_string(),
             source,
@@ -193,13 +144,6 @@ impl ActionDescriptor {
     #[must_use]
     pub fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
-        self
-    }
-
-    /// Adds a shortcut.
-    #[must_use]
-    pub fn with_shortcut(mut self, shortcut: ActionShortcut) -> Self {
-        self.shortcut = Some(shortcut);
         self
     }
 
@@ -233,7 +177,6 @@ mod compatibility;
 mod contextual;
 mod desktop_menu;
 mod diagnostics;
-mod keybinding_editor;
 mod surfaces;
 pub use assembly::build_registry;
 pub use binding_defaults::{
@@ -255,17 +198,12 @@ pub use desktop_menu::{
     project_desktop_menu_renderer,
 };
 pub use diagnostics::{ActionRegistryIssue, ActionRegistryIssueCode};
-pub use keybinding_editor::{
-    KeybindingDefault, KeybindingEditorDiagnostic, KeybindingEditorDiagnosticCode,
-    KeybindingEditorModel, KeybindingEditorRenderer, KeybindingEditorRendererProjection,
-    KeybindingEditorRow, KeybindingOverride, ReservedShortcut, ShortcutEditCommand,
-    ShortcutEditOutcome, apply_shortcut_edit, build_keybinding_editor_model,
-    project_keybinding_editor_renderer,
-};
 pub use surfaces::{
     ActionRegistrySnapshot, CommandPaletteItemProjection, KeymapBindingProjection,
     LeaderEntryProjection, MenuItemProjection, ShortcutHelpEntryProjection,
-    ShortcutHelpSectionProjection, ToolbarItemProjection,
+    ShortcutHelpSectionProjection, ToolbarItemProjection, project_command_palette_items,
+    project_keymap_bindings, project_leader_entries, project_menu_items,
+    project_shortcut_help_sections,
 };
 
 /// Result of building an action registry.

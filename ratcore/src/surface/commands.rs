@@ -11,8 +11,8 @@ pub struct IdeCommandSurfaces {
     pub palette: Vec<crate::action_registry::CommandPaletteItemProjection>,
     /// Menu entries.
     pub menu: Vec<crate::action_registry::MenuItemProjection>,
-    /// Shortcut help labels by action ID.
-    pub help: std::collections::BTreeMap<crate::action_registry::ActionId, String>,
+    /// Shortcut help grouped by category.
+    pub help: Vec<crate::action_registry::ShortcutHelpSectionProjection>,
 }
 
 pub(super) fn registry_issues(
@@ -33,26 +33,21 @@ pub(super) fn registry_issues(
 
 pub(super) fn command_surfaces(
     registry: &crate::action_registry::ActionRegistryBuild,
+    catalog: &crate::action_registry::BindingCatalogSnapshot,
+    active: &crate::action_registry::ActiveBindingLayers,
+    capabilities: &crate::action_registry::RendererKeyCapabilities,
 ) -> IdeCommandSurfaces {
-    let keymap = registry.snapshot.keymap_bindings();
-    let help = keymap
-        .iter()
-        .map(|binding| {
-            let shortcut = shortcut_label(&binding.modifiers, &binding.key);
-            (binding.action_id.clone(), shortcut)
-        })
-        .collect();
+    let bindings = crate::action_registry::project_binding_command_views(
+        catalog,
+        &registry.snapshot,
+        active,
+        capabilities,
+    );
     IdeCommandSurfaces {
-        keymap,
-        leader: registry.snapshot.leader_entries(),
-        palette: registry.snapshot.command_palette_items(),
-        menu: registry.snapshot.menu_items(),
-        help,
+        keymap: crate::action_registry::project_keymap_bindings(&bindings),
+        leader: crate::action_registry::project_leader_entries(&bindings),
+        palette: crate::action_registry::project_command_palette_items(&bindings),
+        menu: crate::action_registry::project_menu_items(&bindings),
+        help: crate::action_registry::project_shortcut_help_sections(&bindings),
     }
-}
-
-fn shortcut_label(modifiers: &[String], key: &str) -> String {
-    let mut parts = modifiers.to_vec();
-    parts.push(key.to_string());
-    parts.join("+")
 }

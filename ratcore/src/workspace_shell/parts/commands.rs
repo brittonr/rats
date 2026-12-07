@@ -140,8 +140,6 @@ pub struct ActionDescriptor {
     pub label: String,
     /// Optional action description.
     pub description: Option<String>,
-    /// Optional shortcut.
-    pub shortcut: Option<crate::action_registry::ActionShortcut>,
     /// Focus behavior associated with the action.
     pub focus_policy: FocusPolicy,
     /// Whether the command can currently run.
@@ -162,7 +160,6 @@ impl ActionDescriptor {
             id: id.into(),
             label: label.into(),
             description: None,
-            shortcut: None,
             focus_policy,
             enabled: true,
             disabled_reason: None,
@@ -173,13 +170,6 @@ impl ActionDescriptor {
     #[must_use]
     pub fn with_description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
-        self
-    }
-
-    /// Adds a shortcut.
-    #[must_use]
-    pub fn with_shortcut(mut self, shortcut: crate::action_registry::ActionShortcut) -> Self {
-        self.shortcut = Some(shortcut);
         self
     }
 
@@ -201,8 +191,8 @@ pub struct ActionProjection {
     pub label: String,
     /// Workspace action category.
     pub category: String,
-    /// Optional user-facing shortcut label.
-    pub shortcut_label: Option<String>,
+    /// Catalog-derived bindings with winner/shadow evidence.
+    pub bindings: Vec<crate::action_registry::BindingInspection>,
     /// Whether the action can be activated.
     pub enabled: bool,
     /// Disabled reason when the action cannot be activated.
@@ -220,14 +210,18 @@ pub struct ActionSurfaces {
     pub descriptors: Vec<crate::action_registry::ActionDescriptor>,
     /// Workspace-specific projections including focus policy metadata.
     pub workspace: Vec<ActionProjection>,
+    /// Accepted binding catalog these surfaces derive from.
+    pub catalog: crate::action_registry::BindingCatalogSnapshot,
+    /// Accepted active layers these surfaces derive from.
+    pub active: crate::action_registry::ActiveBindingLayers,
     /// Keymap projection.
     pub keymap: Vec<crate::action_registry::KeymapBindingProjection>,
     /// Menu projection.
     pub menu: Vec<crate::action_registry::MenuItemProjection>,
     /// Command palette projection.
     pub palette: Vec<crate::action_registry::CommandPaletteItemProjection>,
-    /// Shortcut help labels by action ID.
-    pub help: std::collections::BTreeMap<crate::action_registry::ActionId, String>,
+    /// Shortcut help grouped by category.
+    pub help: Vec<crate::action_registry::ShortcutHelpSectionProjection>,
 }
 
 /// Typed UI intent emitted by workspace shell components.

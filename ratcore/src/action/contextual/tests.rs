@@ -27,29 +27,17 @@ fn registry() -> crate::nexus_core::ActionRegistrySnapshot {
             ACTION_FIND,
             "Find",
             crate::nexus_core::ActionSource::new("test"),
-        )
-        .with_shortcut(crate::nexus_core::ActionShortcut::global(
-            "f",
-            vec!["Ctrl".to_string()],
-        )),
+        ),
         crate::nexus_core::ActionDescriptor::new(
             ACTION_SAVE,
             "Save",
             crate::nexus_core::ActionSource::new("test"),
-        )
-        .with_shortcut(crate::nexus_core::ActionShortcut::global(
-            "s",
-            vec!["Ctrl".to_string()],
-        )),
+        ),
         crate::nexus_core::ActionDescriptor::new(
             ACTION_PALETTE,
             "Palette",
             crate::nexus_core::ActionSource::new("test"),
-        )
-        .with_shortcut(crate::nexus_core::ActionShortcut::global(
-            "p",
-            vec!["Ctrl".to_string()],
-        )),
+        ),
         crate::nexus_core::ActionDescriptor::new(
             ACTION_UNHANDLED,
             "Unhandled",
@@ -57,6 +45,49 @@ fn registry() -> crate::nexus_core::ActionRegistrySnapshot {
         ),
     ])
     .snapshot
+}
+
+fn command_views(
+    snapshot: &ActionRoutingSnapshot,
+) -> crate::nexus_core::CommandViews {
+    let candidate = crate::nexus_core::BindingCatalogBuilder::application_defaults(1)
+        .bind(
+            crate::nexus_core::APPLICATION_DEFAULT_LAYER_ID,
+            ACTION_FIND,
+            "Ctrl+f",
+        )
+        .expect("find binding")
+        .bind(
+            crate::nexus_core::APPLICATION_DEFAULT_LAYER_ID,
+            ACTION_SAVE,
+            "Ctrl+s",
+        )
+        .expect("save binding")
+        .bind(
+            crate::nexus_core::APPLICATION_DEFAULT_LAYER_ID,
+            ACTION_PALETTE,
+            "Ctrl+p",
+        )
+        .expect("palette binding")
+        .candidate();
+    let catalog = crate::nexus_core::accept_binding_catalog(candidate, &snapshot.registry, None)
+        .snapshot
+        .expect("accepted catalog");
+    let active = catalog
+        .activate(
+            1,
+            vec![crate::nexus_core::ActiveBindingLayer::new(
+                crate::nexus_core::APPLICATION_DEFAULT_LAYER_ID,
+                1,
+            )],
+        )
+        .expect("active defaults");
+    build_command_views(
+        snapshot,
+        &catalog,
+        &active,
+        &crate::nexus_core::RendererKeyCapabilities::subwayrat(),
+    )
 }
 
 fn contexts(generation: u64) -> Vec<ActionContext> {

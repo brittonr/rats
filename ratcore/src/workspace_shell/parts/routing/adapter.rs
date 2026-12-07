@@ -31,11 +31,40 @@ pub fn build_contextual_action_pilot(
         None,
         previous,
     );
-    let surfaces = routing
-        .snapshot
-        .as_ref()
-        .map(crate::action_registry::project_contextual_action_surfaces);
-    super::ContextualActionPilot { routing, surfaces }
+    let catalog = crate::action_registry::accept_binding_catalog(
+        super::catalog::binding_defaults(options.generation).candidate(),
+        &registry.snapshot,
+        None,
+    )
+    .snapshot;
+    let active = catalog.as_ref().and_then(|catalog| {
+        catalog
+            .activate(
+                options.generation,
+                vec![crate::action_registry::ActiveBindingLayer::new(
+                    crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+                    options.generation,
+                )],
+            )
+            .ok()
+    });
+    let surfaces = match (routing.snapshot.as_ref(), catalog.as_ref(), active.as_ref()) {
+        (Some(snapshot), Some(catalog), Some(active)) => {
+            Some(crate::action_registry::project_contextual_action_surfaces(
+                snapshot,
+                catalog,
+                active,
+                &crate::action_registry::RendererKeyCapabilities::subwayrat(),
+            ))
+        }
+        _ => None,
+    };
+    super::ContextualActionPilot {
+        routing,
+        catalog,
+        active,
+        surfaces,
+    }
 }
 
 /// Normalizes one accepted route into a typed workspace runtime message.

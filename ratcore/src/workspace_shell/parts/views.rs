@@ -78,18 +78,66 @@ pub struct ViewModel {
 #[must_use]
 pub fn project_actions(
     actions: Vec<super::commands::ActionDescriptor>,
+    defaults: crate::action_registry::BindingCatalogBuilder,
+    context_generation: u64,
+    capabilities: &crate::action_registry::RendererKeyCapabilities,
 ) -> super::commands::ActionSurfaces {
     let descriptors: Vec<_> = actions.iter().map(descriptor_from_action).collect();
     let registry = crate::action_registry::build_registry(descriptors.clone());
-    let snapshot = registry.snapshot;
-    let workspace = actions.iter().map(action_projection).collect();
+    let generation = defaults.generation();
+    let catalog = match crate::action_registry::accept_binding_catalog(
+        defaults.candidate(),
+        &registry.snapshot,
+        None,
+    )
+    .snapshot
+    {
+        Some(catalog) => catalog,
+        None => crate::action_registry::accept_binding_catalog(
+            crate::action_registry::BindingCatalogBuilder::application_defaults(generation)
+                .candidate(),
+            &registry.snapshot,
+            None,
+        )
+        .snapshot
+        .expect("empty binding catalog is always valid"),
+    };
+    let active = catalog
+        .activate(
+            context_generation,
+            vec![crate::action_registry::ActiveBindingLayer::new(
+                crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+                generation,
+            )],
+        )
+        .expect("application defaults layer is active");
+    let bindings = crate::action_registry::project_binding_command_views(
+        &catalog,
+        &registry.snapshot,
+        &active,
+        capabilities,
+    );
+    let workspace = actions
+        .iter()
+        .map(|action| {
+            action_projection(
+                action,
+                &catalog,
+                &registry.snapshot,
+                &active,
+                capabilities,
+            )
+        })
+        .collect();
     super::commands::ActionSurfaces {
         descriptors,
         workspace,
-        keymap: snapshot.keymap_bindings(),
-        menu: snapshot.menu_items(),
-        palette: snapshot.command_palette_items(),
-        help: shortcut_help(&snapshot),
+        catalog,
+        active,
+        keymap: crate::action_registry::project_keymap_bindings(&bindings),
+        menu: crate::action_registry::project_menu_items(&bindings),
+        palette: crate::action_registry::project_command_palette_items(&bindings),
+        help: crate::action_registry::project_shortcut_help_sections(&bindings),
     }
 }
 
@@ -134,9 +182,6 @@ fn descriptor_from_action(
     if let Some(description) = &action.description {
         descriptor = descriptor.with_description(description.clone());
     }
-    if let Some(shortcut) = &action.shortcut {
-        descriptor = descriptor.with_shortcut(shortcut.clone());
-    }
     if !action.enabled {
         descriptor =
             descriptor.with_enablement(crate::action_registry::ActionEnablement::Disabled {
@@ -151,18 +196,25 @@ fn descriptor_from_action(
 
 fn action_projection(
     action: &super::commands::ActionDescriptor,
+    catalog: &crate::action_registry::BindingCatalogSnapshot,
+    registry: &crate::action_registry::ActionRegistrySnapshot,
+    active: &crate::action_registry::ActiveBindingLayers,
+    capabilities: &crate::action_registry::RendererKeyCapabilities,
 ) -> super::commands::ActionProjection {
     let is_enabled = action.enabled;
     let diagnostic = disabled_diagnostic(action, is_enabled);
-    let shortcut_label = action
-        .shortcut
-        .as_ref()
-        .map(crate::action_registry::ActionShortcut::display);
+    let bindings = crate::action_registry::where_is_action(
+        catalog,
+        registry,
+        active,
+        &action.id,
+        capabilities,
+    );
     super::commands::ActionProjection {
         action_id: action.id.clone(),
         label: action.label.clone(),
         category: ACTION_CATEGORY_SPACE.to_string(),
-        shortcut_label,
+        bindings,
         enabled: is_enabled,
         disabled_reason: action.disabled_reason.clone(),
         focus_policy: action.focus_policy,
@@ -185,17 +237,6 @@ fn disabled_diagnostic(
             .clone()
             .unwrap_or_else(|| String::from("disabled")),
     ))
-}
-
-fn shortcut_help(
-    snapshot: &crate::action_registry::ActionRegistrySnapshot,
-) -> std::collections::BTreeMap<crate::action_registry::ActionId, String> {
-    snapshot
-        .shortcut_help_sections()
-        .into_iter()
-        .flat_map(|section| section.entries.into_iter())
-        .map(|entry| (entry.action_id, entry.shortcut_label))
-        .collect()
 }
 
 fn space_view(space: &super::state::Space, model: &super::state::Model) -> SpaceView {

@@ -46,7 +46,6 @@ pub use catalog::{
     ActiveBindingLayers, BindingCatalogBuild, BindingCatalogCandidate, BindingCatalogDiagnostic,
     BindingCatalogDiagnosticCode, BindingCatalogLimits, BindingCatalogSnapshot, BindingLayer,
     BindingLayerKind, ReservedKeySequence, accept_binding_catalog,
-    binding_catalog_from_registry_defaults,
 };
 pub use dispatch::{ResolvedBindingDispatch, dispatch_resolved_binding};
 pub use editing::{

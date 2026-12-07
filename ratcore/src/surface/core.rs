@@ -174,6 +174,10 @@ impl IdeIssue {
 pub struct IdeShellModel {
     /// Computed regions.
     pub regions: IdeShellRegions,
+    /// Accepted binding catalog used by command surfaces and dispatch.
+    pub catalog: crate::action_registry::BindingCatalogSnapshot,
+    /// Accepted active layers used by command surfaces and dispatch.
+    pub active: crate::action_registry::ActiveBindingLayers,
     /// Projected command surfaces.
     pub commands: IdeCommandSurfaces,
     /// Deterministic diagnostics.
@@ -194,14 +198,56 @@ pub fn build_ide_shell(
     config: &IdeShellConfig,
     adapters: &IdeAdapterSet,
     actions: Vec<crate::action_registry::ActionDescriptor>,
+    defaults: crate::action_registry::BindingCatalogBuilder,
+    capabilities: &crate::action_registry::RendererKeyCapabilities,
 ) -> IdeShellModel {
     let regions = compute_ide_regions(config);
     let registry = crate::action_registry::build_registry(actions);
+    let generation = defaults.generation();
+    let binding_build = crate::action_registry::accept_binding_catalog(
+        defaults.candidate(),
+        &registry.snapshot,
+        None,
+    );
+    let binding_issues = binding_build
+        .diagnostics
+        .iter()
+        .map(|diagnostic| {
+            IdeIssue::new(
+                IdeIssueCode::ActionRegistryIssue,
+                "binding",
+                diagnostic.message.clone(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let catalog = match binding_build.snapshot {
+        Some(catalog) => catalog,
+        None => crate::action_registry::accept_binding_catalog(
+            crate::action_registry::BindingCatalogBuilder::application_defaults(generation)
+                .candidate(),
+            &registry.snapshot,
+            None,
+        )
+        .snapshot
+        .expect("empty binding catalog is always valid"),
+    };
+    let active = catalog
+        .activate(
+            generation,
+            vec![crate::action_registry::ActiveBindingLayer::new(
+                crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+                generation,
+            )],
+        )
+        .expect("application defaults layer is active");
     let mut issues = validate_ide_shell(config, adapters, &regions);
     issues.extend(commands::registry_issues(&registry));
-    let commands = commands::command_surfaces(&registry);
+    issues.extend(binding_issues);
+    let commands = commands::command_surfaces(&registry, &catalog, &active, capabilities);
     IdeShellModel {
         regions,
+        catalog,
+        active,
         commands,
         issues,
     }

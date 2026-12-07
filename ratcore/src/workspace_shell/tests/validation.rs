@@ -108,10 +108,15 @@ fn empty_ids_from_application_records_are_diagnosed_not_asserted() {
         WorkspaceShellDiagnosticCode::UnknownLiveId,
     );
 
-    let blank_action = project_workspace_shell_actions(vec![WorkspaceShellActionDescriptor::new(
-        "",
-        "",
-        WorkspaceFocusPolicy::Preserve,
-    )]);
+    let blank_action = project_workspace_shell_actions(
+        vec![WorkspaceShellActionDescriptor::new(
+            "",
+            "",
+            WorkspaceFocusPolicy::Preserve,
+        )],
+        crate::action_registry::BindingCatalogBuilder::application_defaults(1),
+        1,
+        &crate::action_registry::RendererKeyCapabilities::subwayrat(),
+    );
     assert!(blank_action.palette.is_empty());
 }

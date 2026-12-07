@@ -6,9 +6,6 @@ const QUIT_ID: &str = "app.quit";
 const SOURCE_NAME: &str = "builtin";
 const FILE_CATEGORY: &str = "file";
 const APP_CATEGORY: &str = "app";
-const SAVE_KEY: &str = "s";
-const OPEN_KEY: &str = "o";
-const CTRL_MODIFIER: &str = "Ctrl";
 const DISABLED_REASON: &str = "workspace is read-only";
 
 fn source() -> ActionSource {
@@ -20,19 +17,10 @@ fn save_action() -> ActionDescriptor {
         .with_description("Save the current file")
         .with_category(FILE_CATEGORY)
         .with_icon("save")
-        .with_shortcut(ActionShortcut::global(
-            SAVE_KEY,
-            vec![CTRL_MODIFIER.to_string()],
-        ))
 }
 
 fn open_action() -> ActionDescriptor {
-    ActionDescriptor::new(OPEN_ID, "Open", source())
-        .with_category(FILE_CATEGORY)
-        .with_shortcut(ActionShortcut::global(
-            OPEN_KEY,
-            vec![CTRL_MODIFIER.to_string()],
-        ))
+    ActionDescriptor::new(OPEN_ID, "Open", source()).with_category(FILE_CATEGORY)
 }
 
 fn quit_action() -> ActionDescriptor {
@@ -41,6 +29,38 @@ fn quit_action() -> ActionDescriptor {
         .with_enablement(ActionEnablement::Disabled {
             reason: DISABLED_REASON.to_string(),
         })
+}
+
+fn bindings() -> BindingCommandViews {
+    let build = build_registry(vec![save_action(), open_action(), quit_action()]);
+    assert!(build.is_valid(), "issues: {:?}", build.issues);
+    let catalog = match accept_binding_catalog(
+        BindingCatalogBuilder::application_defaults(1)
+            .bind(APPLICATION_DEFAULT_LAYER_ID, SAVE_ID, "Ctrl+s")
+            .expect("save binding")
+            .bind(APPLICATION_DEFAULT_LAYER_ID, OPEN_ID, "Ctrl+o")
+            .expect("open binding")
+            .candidate(),
+        &build.snapshot,
+        None,
+    )
+    .snapshot
+    {
+        Some(catalog) => catalog,
+        None => panic!("built-in bindings must be valid"),
+    };
+    let active = catalog
+        .activate(
+            1,
+            vec![ActiveBindingLayer::new(APPLICATION_DEFAULT_LAYER_ID, 1)],
+        )
+        .expect("active defaults");
+    project_binding_command_views(
+        &catalog,
+        &build.snapshot,
+        &active,
+        &RendererKeyCapabilities::subwayrat(),
+    )
 }
 
 #[test]
@@ -54,10 +74,6 @@ fn snapshot_preserves_valid_metadata() {
     assert_eq!(save.category, FILE_CATEGORY);
     assert_eq!(save.source.name, SOURCE_NAME);
     assert_eq!(save.source.kind.as_deref(), Some("core"));
-    assert_eq!(
-        save.shortcut.as_ref().map(ActionShortcut::display),
-        Some("Ctrl+s".to_string())
-    );
     let quit = build.snapshot.action_by_raw_id(QUIT_ID).unwrap();
     assert_eq!(quit.enablement.disabled_reason(), Some(DISABLED_REASON));
 }
@@ -66,7 +82,8 @@ fn snapshot_preserves_valid_metadata() {
 fn projections_keep_order_and_enablement() {
     let build = build_registry(vec![save_action(), quit_action(), open_action()]);
     assert!(build.is_valid(), "issues: {:?}", build.issues);
-    let palette_items = build.snapshot.command_palette_items();
+    let views = bindings();
+    let palette_items = super::project_command_palette_items(&views);
     assert_eq!(palette_items[0].action_id, QUIT_ID);
     assert!(!palette_items[0].enabled);
     assert_eq!(
@@ -76,11 +93,11 @@ fn projections_keep_order_and_enablement() {
     assert_eq!(palette_items[1].action_id, OPEN_ID);
     assert!(palette_items[1].enabled);
     assert_eq!(palette_items[2].action_id, SAVE_ID);
-    let bindings = build.snapshot.keymap_bindings();
-    assert_eq!(bindings.len(), 2);
-    assert!(bindings.iter().any(|binding| binding.action_id == SAVE_ID));
-    assert!(bindings.iter().all(|binding| binding.action_id != QUIT_ID));
-    let help = build.snapshot.shortcut_help_sections();
+    let keymap = super::project_keymap_bindings(&views);
+    assert_eq!(keymap.len(), 2);
+    assert!(keymap.iter().any(|binding| binding.action_id == SAVE_ID));
+    assert!(keymap.iter().all(|binding| binding.action_id != QUIT_ID));
+    let help = super::project_shortcut_help_sections(&views);
     assert_eq!(help.len(), 1);
     assert_eq!(help[0].category, FILE_CATEGORY);
     assert_eq!(help[0].entries.len(), 2);
@@ -127,9 +144,7 @@ fn ids_with_surrounding_whitespace_are_not_registered() {
 
 #[test]
 fn malformed_descriptor_reports_field_diagnostics() {
-    let malformed = ActionDescriptor::new("", "", ActionSource::new(""))
-        .with_category("")
-        .with_shortcut(ActionShortcut::new("", "", vec![String::new()]));
+    let malformed = ActionDescriptor::new("", "", ActionSource::new("")).with_category("");
     let build = build_registry(vec![malformed]);
     assert!(!build.is_valid());
     let codes = build
@@ -141,63 +156,20 @@ fn malformed_descriptor_reports_field_diagnostics() {
     assert!(codes.contains(&ActionRegistryIssueCode::EmptyLabel));
     assert!(codes.contains(&ActionRegistryIssueCode::EmptyCategory));
     assert!(codes.contains(&ActionRegistryIssueCode::EmptySource));
-    assert!(codes.contains(&ActionRegistryIssueCode::EmptyShortcutScope));
-    assert!(codes.contains(&ActionRegistryIssueCode::EmptyShortcutKey));
-    assert!(codes.contains(&ActionRegistryIssueCode::EmptyShortcutModifier));
     assert!(build.snapshot.actions().is_empty());
 }
 
 #[test]
-fn conflicting_shortcuts_fail_closed() {
-    let open_conflict = ActionDescriptor::new(OPEN_ID, "Open", source())
-        .with_category(FILE_CATEGORY)
-        .with_shortcut(ActionShortcut::global(
-            SAVE_KEY,
-            vec![CTRL_MODIFIER.to_string()],
-        ));
-    let build = build_registry(vec![save_action(), open_conflict]);
-    assert!(!build.is_valid());
-    assert!(
-        build
-            .issues
-            .iter()
-            .any(|issue| issue.code == ActionRegistryIssueCode::ShortcutConflict)
-    );
-    assert!(build.snapshot.keymap_bindings().is_empty());
-    let menu_items = build.snapshot.menu_items();
-    assert!(menu_items.iter().all(|item| !item.enabled));
-    assert!(
-        menu_items
-            .iter()
-            .all(|item| item.disabled_reason.as_deref() == Some(BLOCKED_CONFLICT_REASON))
-    );
-}
-
-#[test]
-fn disabled_action_does_not_conflict_with_enabled_shortcut() {
-    let disabled_conflict = ActionDescriptor::new(OPEN_ID, "Open", source())
-        .with_category(FILE_CATEGORY)
-        .with_shortcut(ActionShortcut::global(
-            SAVE_KEY,
-            vec![CTRL_MODIFIER.to_string()],
-        ))
-        .with_enablement(ActionEnablement::Disabled {
-            reason: DISABLED_REASON.to_string(),
-        });
-    let build = build_registry(vec![save_action(), disabled_conflict]);
-    assert!(build.is_valid(), "issues: {:?}", build.issues);
-    let bindings = build.snapshot.keymap_bindings();
-    assert_eq!(bindings.len(), 1);
-    assert_eq!(bindings[0].action_id, SAVE_ID);
-    let disabled_item = build
-        .snapshot
-        .command_palette_items()
+fn disabled_actions_stay_visible_without_bindings() {
+    let views = bindings();
+    let disabled_item = super::project_command_palette_items(&views)
         .into_iter()
-        .find(|item| item.action_id == OPEN_ID)
+        .find(|item| item.action_id == QUIT_ID)
         .unwrap();
     assert!(!disabled_item.enabled);
     assert_eq!(
         disabled_item.disabled_reason.as_deref(),
         Some(DISABLED_REASON)
     );
+    assert!(disabled_item.bindings.is_empty());
 }

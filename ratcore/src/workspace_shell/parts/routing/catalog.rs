@@ -8,62 +8,80 @@ pub(super) fn action_registry() -> crate::action_registry::ActionRegistryBuild {
             "Close Pane",
             crate::action_registry::ActionSource::new(super::SOURCE_WORKSPACE_CONTEXT),
         )
-        .with_category("workspace")
-        .with_shortcut(crate::action_registry::ActionShortcut::global(
-            "w",
-            vec!["Ctrl".to_string()],
-        )),
+        .with_category("workspace"),
         crate::action_registry::ActionDescriptor::new(
             super::ACTION_FIND,
             "Find",
             crate::action_registry::ActionSource::new(super::SOURCE_WORKSPACE_CONTEXT),
         )
-        .with_category("edit")
-        .with_shortcut(crate::action_registry::ActionShortcut::global(
-            "f",
-            vec!["Ctrl".to_string()],
-        )),
+        .with_category("edit"),
         crate::action_registry::ActionDescriptor::new(
             super::ACTION_SELECT_ALL,
             "Select All",
             crate::action_registry::ActionSource::new(super::SOURCE_WORKSPACE_CONTEXT),
         )
-        .with_category("edit")
-        .with_shortcut(crate::action_registry::ActionShortcut::global(
-            "a",
-            vec!["Ctrl".to_string()],
-        )),
+        .with_category("edit"),
         crate::action_registry::ActionDescriptor::new(
             super::ACTION_REFRESH,
             "Refresh",
             crate::action_registry::ActionSource::new(super::SOURCE_WORKSPACE_CONTEXT),
         )
-        .with_category("workspace")
-        .with_shortcut(crate::action_registry::ActionShortcut::global(
-            "r",
-            vec!["Ctrl".to_string()],
-        )),
+        .with_category("workspace"),
         crate::action_registry::ActionDescriptor::new(
             super::ACTION_OPEN_PALETTE,
             "Open Command Palette",
             crate::action_registry::ActionSource::new(super::SOURCE_WORKSPACE_CONTEXT),
         )
-        .with_category("application")
-        .with_shortcut(crate::action_registry::ActionShortcut::global(
-            "p",
-            vec!["Ctrl".to_string(), "Shift".to_string()],
-        )),
+        .with_category("application"),
         crate::action_registry::ActionDescriptor::new(
             super::ACTION_DISMISS_MODAL,
             "Dismiss Modal",
             crate::action_registry::ActionSource::new(super::SOURCE_WORKSPACE_CONTEXT),
         )
-        .with_category("application")
-        .with_shortcut(crate::action_registry::ActionShortcut::global(
-            "Escape",
-            Vec::new(),
-        )),
+        .with_category("application"),
     ])
+}
+
+pub(super) fn binding_defaults(
+    generation: u64,
+) -> crate::action_registry::BindingCatalogBuilder {
+    crate::action_registry::BindingCatalogBuilder::application_defaults(generation)
+        .bind(
+            crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+            super::ACTION_CLOSE_PANE,
+            "Ctrl+w",
+        )
+        .expect("built-in close-pane binding")
+        .bind(
+            crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+            super::ACTION_FIND,
+            "Ctrl+f",
+        )
+        .expect("built-in find binding")
+        .bind(
+            crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+            super::ACTION_SELECT_ALL,
+            "Ctrl+a",
+        )
+        .expect("built-in select-all binding")
+        .bind(
+            crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+            super::ACTION_REFRESH,
+            "Ctrl+r",
+        )
+        .expect("built-in refresh binding")
+        .bind(
+            crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+            super::ACTION_OPEN_PALETTE,
+            "Ctrl+Shift+p",
+        )
+        .expect("built-in palette binding")
+        .bind(
+            crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+            super::ACTION_DISMISS_MODAL,
+            "Escape",
+        )
+        .expect("built-in modal binding")
 }
 
 pub(super) fn candidate(

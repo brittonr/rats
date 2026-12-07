@@ -241,12 +241,9 @@ impl ReservedKeySequence {
     }
 }
 
-#[path = "catalog/compatibility.rs"]
-mod compatibility;
 #[path = "catalog/state.rs"]
 mod state;
 
-pub use compatibility::binding_catalog_from_registry_defaults;
 pub use state::{
     ActiveBindingLayer, ActiveBindingLayers, BindingCatalogBuild, BindingCatalogCandidate,
     BindingCatalogDiagnostic, BindingCatalogDiagnosticCode, BindingCatalogSnapshot,

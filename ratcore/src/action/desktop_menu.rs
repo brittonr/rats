@@ -54,8 +54,6 @@ pub struct DesktopMenuEntry {
     pub order: i32,
     /// Optional mnemonic.
     pub mnemonic: Option<char>,
-    /// Optional accelerator.
-    pub accelerator: Option<ActionShortcut>,
     /// Checked or radio state.
     pub checked: DesktopMenuCheckedState,
     /// Whether the menu entry is enabled before registry validation.
@@ -76,7 +74,6 @@ impl DesktopMenuEntry {
             parent_id: None,
             order: DEFAULT_MENU_ORDER,
             mnemonic: None,
-            accelerator: None,
             checked: DesktopMenuCheckedState::None,
             enabled: true,
             disabled_reason: None,
@@ -94,7 +91,6 @@ impl DesktopMenuEntry {
             parent_id: None,
             order: DEFAULT_MENU_ORDER,
             mnemonic: None,
-            accelerator: None,
             checked: DesktopMenuCheckedState::None,
             enabled: true,
             disabled_reason: None,
@@ -112,7 +108,6 @@ impl DesktopMenuEntry {
             parent_id: None,
             order: DEFAULT_MENU_ORDER,
             mnemonic: None,
-            accelerator: None,
             checked: DesktopMenuCheckedState::None,
             enabled: false,
             disabled_reason: None,
@@ -147,13 +142,6 @@ impl DesktopMenuEntry {
         self
     }
 
-    /// Sets accelerator.
-    #[must_use]
-    pub fn with_accelerator(mut self, accelerator: ActionShortcut) -> Self {
-        self.accelerator = Some(accelerator);
-        self
-    }
-
     /// Sets checked state.
     #[must_use]
     pub fn with_checked(mut self, checked: DesktopMenuCheckedState) -> Self {
@@ -185,8 +173,6 @@ pub enum DesktopMenuDiagnosticCode {
     InvalidRadioGroup,
     /// Checked item has no action source.
     MissingCheckedStateSource,
-    /// Accelerator or shortcut conflicts with a sibling item.
-    ShortcutConflict,
     /// Action item references an absent action.
     MissingAction,
 }
@@ -237,8 +223,8 @@ pub struct DesktopMenuItemProjection {
     pub parent_id: Option<DesktopMenuItemId>,
     /// Stable order.
     pub order: i32,
-    /// Optional accelerator label.
-    pub accelerator_label: Option<String>,
+    /// Catalog-derived bindings with winner/shadow evidence.
+    pub bindings: Vec<super::binding_core::BindingInspection>,
     /// Optional mnemonic.
     pub mnemonic: Option<char>,
     /// Checked state.
@@ -280,8 +266,8 @@ pub struct DesktopMenuFocusNode {
     pub label: String,
     /// Whether the item is disabled.
     pub disabled: bool,
-    /// Optional shortcut text.
-    pub shortcut_label: Option<String>,
+    /// Catalog-derived bindings with winner/shadow evidence.
+    pub bindings: Vec<super::binding_core::BindingInspection>,
     /// Whether the item can be activated.
     pub can_activate: bool,
 }
@@ -319,17 +305,28 @@ pub struct DesktopMenuRendererProjection {
 #[must_use]
 pub fn build_desktop_menu_projection(
     snapshot: &ActionRegistrySnapshot,
+    catalog: &super::binding_core::BindingCatalogSnapshot,
+    active: &super::binding_core::ActiveBindingLayers,
+    capabilities: &super::binding_core::RendererKeyCapabilities,
     entries: Vec<DesktopMenuEntry>,
 ) -> DesktopMenuProjection {
     let mut diagnostics = Vec::new();
     diagnostics.extend(duplicate_item_diagnostics(&entries));
     diagnostics.extend(missing_parent_diagnostics(&entries));
     diagnostics.extend(duplicate_mnemonic_diagnostics(&entries));
-    diagnostics.extend(shortcut_conflict_diagnostics(&entries));
     diagnostics.extend(invalid_radio_group_diagnostics(&entries));
     let mut items: Vec<_> = entries
         .iter()
-        .map(|entry| project_entry(snapshot, entry, &mut diagnostics))
+        .map(|entry| {
+            project_entry(
+                snapshot,
+                catalog,
+                active,
+                capabilities,
+                entry,
+                &mut diagnostics,
+            )
+        })
         .collect();
     items.sort_by(|left, right| {
         parent_scope(&left.parent_id)
@@ -352,7 +349,7 @@ pub fn project_desktop_menu_focus(menu: &DesktopMenuProjection) -> DesktopMenuFo
             role: focus_role(item),
             label: item.label.clone(),
             disabled: !item.enabled,
-            shortcut_label: item.accelerator_label.clone(),
+            bindings: item.bindings.clone(),
             can_activate: item.enabled && item.kind == DesktopMenuItemKind::Action,
         })
         .collect();
@@ -371,9 +368,12 @@ pub fn project_desktop_menu_focus(menu: &DesktopMenuProjection) -> DesktopMenuFo
 pub fn project_desktop_menu_renderer(
     renderer: DesktopMenuRenderer,
     snapshot: &ActionRegistrySnapshot,
+    catalog: &super::binding_core::BindingCatalogSnapshot,
+    active: &super::binding_core::ActiveBindingLayers,
+    capabilities: &super::binding_core::RendererKeyCapabilities,
     entries: Vec<DesktopMenuEntry>,
 ) -> DesktopMenuRendererProjection {
-    let menu = build_desktop_menu_projection(snapshot, entries);
+    let menu = build_desktop_menu_projection(snapshot, catalog, active, capabilities, entries);
     let focus = project_desktop_menu_focus(&menu);
     DesktopMenuRendererProjection {
         renderer,
@@ -384,6 +384,9 @@ pub fn project_desktop_menu_renderer(
 
 fn project_entry(
     snapshot: &ActionRegistrySnapshot,
+    catalog: &super::binding_core::BindingCatalogSnapshot,
+    active: &super::binding_core::ActiveBindingLayers,
+    capabilities: &super::binding_core::RendererKeyCapabilities,
     entry: &DesktopMenuEntry,
     diagnostics: &mut Vec<DesktopMenuDiagnostic>,
 ) -> DesktopMenuItemProjection {
@@ -421,6 +424,9 @@ fn project_entry(
             "checked menu item has no action source",
         ));
     }
+    let bindings = entry.action_id.as_ref().map_or_else(Vec::new, |action_id| {
+        super::binding_core::where_is_action(catalog, snapshot, active, action_id, capabilities)
+    });
     DesktopMenuItemProjection {
         id: entry.id.clone(),
         label,
@@ -428,7 +434,7 @@ fn project_entry(
         action_id: entry.action_id.clone(),
         parent_id: entry.parent_id.clone(),
         order: entry.order,
-        accelerator_label: entry.accelerator.as_ref().map(ActionShortcut::display),
+        bindings,
         mnemonic: entry.mnemonic,
         checked: entry.checked.clone(),
         enabled: entry.enabled && registry_enabled && !missing_checked_source,
@@ -530,35 +536,6 @@ fn duplicate_mnemonic_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMe
         .collect()
 }
 
-fn shortcut_conflict_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMenuDiagnostic> {
-    let mut grouped: BTreeMap<(String, String, Vec<String>), Vec<DesktopMenuItemId>> =
-        BTreeMap::new();
-    for entry in entries {
-        let Some(accelerator) = &entry.accelerator else {
-            continue;
-        };
-        let chord = accelerator.canonical_key();
-        grouped
-            .entry((parent_scope(&entry.parent_id), chord.key, chord.modifiers))
-            .or_default()
-            .push(entry.id.clone());
-    }
-    grouped
-        .into_iter()
-        .filter_map(|(_chord, ids)| {
-            let (first, rest) = ids.split_first()?;
-            (!rest.is_empty()).then(|| {
-                DesktopMenuDiagnostic::new(
-                    DesktopMenuDiagnosticCode::ShortcutConflict,
-                    Some(first.clone()),
-                    rest.to_vec(),
-                    "duplicate accelerator in menu scope",
-                )
-            })
-        })
-        .collect()
-}
-
 fn invalid_radio_group_diagnostics(entries: &[DesktopMenuEntry]) -> Vec<DesktopMenuDiagnostic> {
     let mut grouped: BTreeMap<(String, String), Vec<&DesktopMenuEntry>> = BTreeMap::new();
     for entry in entries {
@@ -611,6 +588,10 @@ fn focus_role(item: &DesktopMenuItemProjection) -> DesktopMenuFocusRole {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::action_registry::{
+        ActiveBindingLayer, ActiveBindingLayers, BindingCatalogBuilder, BindingCatalogSnapshot,
+        BindingInspectionState, RendererKeyCapabilities, accept_binding_catalog, build_registry,
+    };
 
     const FILE_ORDER: i32 = 1;
     const SAVE_ORDER: i32 = 2;
@@ -618,11 +599,33 @@ mod tests {
 
     fn registry() -> ActionRegistrySnapshot {
         build_registry(vec![
-            ActionDescriptor::new("file.save", "Save", ActionSource::new("test"))
-                .with_shortcut(ActionShortcut::global("s", vec!["Ctrl".to_string()])),
+            ActionDescriptor::new("file.save", "Save", ActionSource::new("test")),
             ActionDescriptor::new("view.sidebar", "Sidebar", ActionSource::new("test")),
         ])
         .snapshot
+    }
+
+    fn catalog() -> BindingCatalogSnapshot {
+        let candidate = BindingCatalogBuilder::application_defaults(1)
+            .bind("application.defaults", "file.save", "Ctrl+s")
+            .expect("save binding")
+            .candidate();
+        accept_binding_catalog(candidate, &registry(), None)
+            .snapshot
+            .expect("accepted catalog")
+    }
+
+    fn active() -> ActiveBindingLayers {
+        catalog()
+            .activate(
+                1,
+                vec![ActiveBindingLayer::new("application.defaults", 1)],
+            )
+            .expect("active layers")
+    }
+
+    fn capabilities() -> RendererKeyCapabilities {
+        RendererKeyCapabilities::subwayrat()
     }
 
     #[test]
@@ -640,7 +643,13 @@ mod tests {
                 .with_order(VIEW_ORDER),
         ];
 
-        let menu = build_desktop_menu_projection(&registry(), entries);
+        let menu = build_desktop_menu_projection(
+            &registry(),
+            &catalog(),
+            &active(),
+            &capabilities(),
+            entries,
+        );
         let focus = project_desktop_menu_focus(&menu);
 
         assert!(menu.diagnostics.is_empty());
@@ -649,20 +658,21 @@ mod tests {
         }));
         assert!(focus.nodes.iter().all(|node| node.label != SEPARATOR_LABEL));
         assert_eq!(focus.active_item_id, Some(DesktopMenuItemId::new("save")));
+        let save = menu.items.iter().find(|item| item.id == "save").unwrap();
+        assert_eq!(save.bindings.len(), 1);
+        assert_eq!(save.bindings[0].sequence_label, "Ctrl+s");
+        assert_eq!(save.bindings[0].state, BindingInspectionState::Winner);
     }
 
     #[test]
-    fn malformed_menu_reports_duplicate_empty_parent_mnemonic_radio_shortcut_and_action_errors() {
-        let conflict_shortcut = ActionShortcut::global("k", vec!["Ctrl".to_string()]);
+    fn malformed_menu_reports_duplicate_empty_parent_mnemonic_radio_and_action_errors() {
         let entries = vec![
             DesktopMenuEntry::action("dup", "missing.action").with_label(""),
             DesktopMenuEntry::action("dup", "file.save").with_parent("missing-parent"),
             DesktopMenuEntry::action("mnemonic-a", "file.save")
-                .with_mnemonic('X')
-                .with_accelerator(conflict_shortcut.clone()),
+                .with_mnemonic('X'),
             DesktopMenuEntry::action("other", "file.save")
                 .with_mnemonic('x')
-                .with_accelerator(conflict_shortcut)
                 .with_checked(DesktopMenuCheckedState::Radio {
                     group: "view-mode".to_string(),
                     selected: false,
@@ -671,7 +681,13 @@ mod tests {
                 .with_checked(DesktopMenuCheckedState::Checked(true)),
         ];
 
-        let menu = build_desktop_menu_projection(&registry(), entries);
+        let menu = build_desktop_menu_projection(
+            &registry(),
+            &catalog(),
+            &active(),
+            &capabilities(),
+            entries,
+        );
 
         assert!(
             menu.diagnostics.iter().any(|diagnostic| {
@@ -693,11 +709,6 @@ mod tests {
                 diagnostic.code == DesktopMenuDiagnosticCode::InvalidRadioGroup
             })
         );
-        assert!(
-            menu.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == DesktopMenuDiagnosticCode::ShortcutConflict
-            })
-        );
         assert!(menu.diagnostics.iter().any(|diagnostic| {
             diagnostic.code == DesktopMenuDiagnosticCode::MissingCheckedStateSource
         }));
@@ -715,10 +726,19 @@ mod tests {
         let web = project_desktop_menu_renderer(
             DesktopMenuRenderer::Meteorite,
             &registry(),
+            &catalog(),
+            &active(),
+            &capabilities(),
             entries.clone(),
         );
-        let tui =
-            project_desktop_menu_renderer(DesktopMenuRenderer::Subwayrat, &registry(), entries);
+        let tui = project_desktop_menu_renderer(
+            DesktopMenuRenderer::Subwayrat,
+            &registry(),
+            &catalog(),
+            &active(),
+            &capabilities(),
+            entries,
+        );
 
         assert_eq!(web.menu, tui.menu);
         assert_eq!(web.focus, tui.focus);
@@ -731,7 +751,13 @@ mod tests {
             DesktopMenuEntry::action("save", "file.save"),
         ];
 
-        let menu = build_desktop_menu_projection(&registry(), entries);
+        let menu = build_desktop_menu_projection(
+            &registry(),
+            &catalog(),
+            &active(),
+            &capabilities(),
+            entries,
+        );
         let focus = project_desktop_menu_focus(&menu);
 
         let ghost = menu.items.iter().find(|item| item.id == "ghost").unwrap();
@@ -741,23 +767,51 @@ mod tests {
     }
 
     #[test]
-    fn accelerator_modifier_order_and_case_do_not_hide_a_conflict() {
-        let accelerator = |modifiers: &[&str], key: &str| {
-            ActionShortcut::global(key, modifiers.iter().map(ToString::to_string).collect())
-        };
+    fn shadowed_binding_is_marked_and_the_winner_is_displayed() {
+        let candidate = BindingCatalogBuilder::application_defaults(1)
+            .bind("application.defaults", "file.save", "Ctrl+s")
+            .expect("default binding")
+            .with_user_layer()
+            .bind("user.bindings", "file.save", "Ctrl+s")
+            .expect("user binding")
+            .candidate();
+        let catalog = accept_binding_catalog(candidate, &registry(), None)
+            .snapshot
+            .expect("accepted catalog");
+        let active = catalog
+            .activate(
+                1,
+                vec![
+                    ActiveBindingLayer::new("application.defaults", 1),
+                    ActiveBindingLayer::new("user.bindings", 1),
+                ],
+            )
+            .expect("active layers");
         let entries = vec![
-            DesktopMenuEntry::action("save", "file.save")
-                .with_accelerator(accelerator(&["Ctrl", "Shift"], "k")),
-            DesktopMenuEntry::action("sidebar", "view.sidebar")
-                .with_accelerator(accelerator(&["shift", "ctrl"], "K")),
+            DesktopMenuEntry::action("save", "file.save"),
         ];
 
-        let menu = build_desktop_menu_projection(&registry(), entries);
-
+        let menu =
+            build_desktop_menu_projection(&registry(), &catalog, &active, &capabilities(), entries);
+        let save = menu.items.iter().find(|item| item.id == "save").unwrap();
+        let winners = save
+            .bindings
+            .iter()
+            .filter(|binding| binding.state == BindingInspectionState::Winner)
+            .collect::<Vec<_>>();
+        let shadowed = save
+            .bindings
+            .iter()
+            .filter(|binding| binding.state == BindingInspectionState::Shadowed)
+            .collect::<Vec<_>>();
+        assert_eq!(winners.len(), 1);
+        assert_eq!(shadowed.len(), 1);
+        assert_eq!(winners[0].sequence_label, "Ctrl+s");
         assert!(
-            menu.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == DesktopMenuDiagnosticCode::ShortcutConflict
-            })
+            shadowed[0]
+                .reason
+                .as_deref()
+                .is_some_and(|reason| reason.contains("shadowed"))
         );
     }
 }

@@ -54,6 +54,12 @@ impl BindingCatalogBuilder {
         }
     }
 
+    /// Returns the candidate catalog generation.
+    #[must_use]
+    pub const fn generation(&self) -> u64 {
+        self.generation
+    }
+
     /// Creates a builder with the built-in application defaults layer.
     #[must_use]
     pub fn application_defaults(generation: u64) -> Self {

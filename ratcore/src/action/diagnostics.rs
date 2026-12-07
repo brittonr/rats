@@ -13,16 +13,8 @@ pub enum ActionRegistryIssueCode {
     EmptyCategory,
     /// An action source name is empty after trimming whitespace.
     EmptySource,
-    /// A shortcut scope is empty after trimming whitespace.
-    EmptyShortcutScope,
-    /// A shortcut key is empty after trimming whitespace.
-    EmptyShortcutKey,
-    /// A shortcut modifier is empty after trimming whitespace.
-    EmptyShortcutModifier,
     /// More than one descriptor declared the same action ID.
     DuplicateId,
-    /// More than one enabled action declared the same shortcut in the same scope.
-    ShortcutConflict,
 }
 
 /// Deterministic registry validation diagnostic.
@@ -50,21 +42,6 @@ impl ActionRegistryIssue {
             action_ids: vec![action_id],
             field: Some(field.to_string()),
             message: message.to_string(),
-        }
-    }
-
-    pub(super) fn multi_action_issue(
-        code: ActionRegistryIssueCode,
-        mut action_ids: Vec<ActionId>,
-        message: String,
-    ) -> Self {
-        action_ids.sort();
-        action_ids.dedup();
-        Self {
-            code,
-            action_ids,
-            field: None,
-            message,
         }
     }
 }
