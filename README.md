@@ -64,7 +64,7 @@ The checked [package intent inventory](docs/package-inventory.tsv) records every
 
 The root workspace is the normal validation entrypoint. When host `cargo` is unavailable, use the root-owned wrapper; it selects the working Nix devshell for each focused package check and fails explicitly for unsupported labels.
 
-Every supported profile runs through `cargo xtask check <profile>`. The wrapper below keeps every label working and delegates to `xtask` from the same devshell (host tools for mobile builds and profiles without a devshell); inside xtask, missing prerequisites produce a machine-readable `blocked` receipt with `missing-prerequisite:{command,env,file}:<name>` instead of a false success.
+Every supported profile has a `cargo xtask check <profile>` implementation. The wrapper below keeps every label working: it delegates the expansion profiles to `xtask` from the same devshell (host tools for mobile builds and profiles without a devshell), while the core `metadata`, `ratcore`, `ratcore-format`, and `hygiene` labels keep their direct devshell paths. Inside xtask, missing prerequisites produce a machine-readable `blocked` receipt with `missing-prerequisite:{command,env,file}:<name>` instead of a false success.
 
 ```bash
 ./tools/check-workspace.sh metadata

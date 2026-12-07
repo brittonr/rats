@@ -137,7 +137,7 @@ Consequences: `subwayrat_web_renderer` has no evidence-classified item and stays
 
 ## Validation profile matrix
 
-Ported profiles run through `cargo xtask check <profile>`. `tools/check-workspace.sh` keeps the same labels and delegates those names to xtask, so existing invocations remain working wrappers. Missing prerequisites fail closed before any phase runs: the receipt records `result=blocked` and a stable `blocker=missing-prerequisite:command:<name>`, `blocker=missing-prerequisite:env:<NAME>`, or `blocker=missing-prerequisite:file:<path>` code, and the process exits 65. A ported check never reports success for work it did not execute, and profiles requiring Android devices, browsers, or exact remote hosts remain outside `all`.
+Every profile is implemented by `cargo xtask check <profile>`. `tools/check-workspace.sh` keeps the same labels and delegates the expansion profiles to xtask, so existing invocations remain working wrappers; the core `metadata`, `ratcore`, `ratcore-format`, and `hygiene` labels retain their direct devshell paths. Missing prerequisites fail closed before any phase runs: the receipt records `result=blocked` and a stable `blocker=missing-prerequisite:command:<name>`, `blocker=missing-prerequisite:env:<NAME>`, or `blocker=missing-prerequisite:file:<path>` code, and the process exits 65. A ported check never reports success for work it did not execute, and profiles requiring Android devices, browsers, or exact remote hosts remain outside `all`.
 
 | Profile | Scope | Exact command expansion | Evidence | Known blocker |
 | --- | --- | --- | --- | --- |
