@@ -15,6 +15,7 @@ pub(crate) mod focus;
 pub(crate) mod media;
 pub(crate) mod seek;
 pub(crate) mod sleep;
+pub(crate) mod voice;
 
 /// Stable subject ID used by the deterministic simulation.
 pub const SUBJECT_ID: &str = "folio.narration";

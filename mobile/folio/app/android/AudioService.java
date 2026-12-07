@@ -655,10 +655,13 @@ public final class AudioService extends Service
         }
         String nextVoice = normalizeVoice(text(command, "voice", voice));
         String nextServer = text(command, "server", server);
-        float nextSpeed = requestedSpeed(command, speed);
-        boolean sameFile = !file.isEmpty() && nextFile.equals(file);
-        boolean live = sameFile && (phase == Phase.PLAYING || phase == Phase.PAUSED || phase == Phase.LOADING);
-        if (!live) {
+        JSONObject decision = requestSwitchDecision(nextFile, nextVoice, nextServer, command);
+        if (decision == null) {
+            return;
+        }
+        String action = decision.optString("action", "");
+        float nextSpeed = decision.optInt("speed", Math.round(speed * 100)) / 100f;
+        if ("begin".equals(action)) {
             int spine = Math.max(0, command.optInt("spine", requestSpine));
             int block = Math.max(0, command.optInt("block", requestBlock));
             int offset = Math.max(0, command.optInt("offset", requestOffset));
@@ -666,19 +669,20 @@ public final class AudioService extends Service
             beginPlayback(nextFile, text(command, "cover", ""), nextVoice, nextServer, spine, block, offset, 0);
             return;
         }
-        if (nextVoice.equals(voice) && nextServer.equals(server)) {
-            boolean changed = switchWanted || !switchError.isEmpty();
+        if ("reselect".equals(action)) {
             if (switchWanted) {
                 endSwitch();
             }
             switchError = "";
             setSpeed(nextSpeed);
-            if (changed) {
+            if (decision.optBoolean("changed", false)) {
                 emitState(phase.wire, null);
             }
             return;
         }
-        startSwitch(nextVoice, nextServer, nextSpeed);
+        if ("switch".equals(action)) {
+            startSwitch(nextVoice, nextServer, nextSpeed);
+        }
     }
 
     private void beginPlayback(String nextFile, String nextCover, String nextVoice, String nextServer,
@@ -908,7 +912,8 @@ public final class AudioService extends Service
         final long token = retireSwitch();
         // A seek or rollover that hasn't settled owns the destination.
         // useChapter will start the switch at the new cue, not the old one.
-        if (preparingSeek() || continuationFromSpine >= 0) {
+        JSONObject decision = requestSwitchPrepare();
+        if (decision == null || !decision.optBoolean("start", false)) {
             return;
         }
         final String targetVoice = switchTargetVoice;
@@ -990,37 +995,27 @@ public final class AudioService extends Service
     }
 
     private boolean attemptCommitSwitch(SwitchCandidate candidate, Anchor at) {
-        if (candidate == null || candidate.token != switchSerial) {
+        JSONObject decision = requestSwitchCommit(candidate, at);
+        String action = decision == null ? "hold" : decision.optString("action", "hold");
+        if ("drop".equals(action)) {
             pendingSwitch = null;
             return false;
         }
-        if (at == null) {
+        if ("hold".equals(action)) {
+            return false;
+        }
+        if ("retry".equals(action)) {
             pendingSwitch = null;
+            switchRetry++;
+            requestSwitch(switchRetryAnchor());
             return false;
         }
-        if (continuationFromSpine >= 0 || nextChapterAfterSleep >= 0) {
-            // A rollover or chapter-end pause owns the destination until it settles.
-            return false;
-        }
-        if (sleepTimer == SleepTimer.CHAPTER_END && chapter != null && at.spine != chapter.spine) {
-            // A prepared voice must not start the next chapter before the timer pauses.
-            return false;
-        }
-        if (!covers(candidate.chapter, at)) {
+        if ("fail".equals(action)) {
             pendingSwitch = null;
-            if (chapter == null) {
-                // The current voice's load will retarget the switch when it settles.
-                return false;
-            }
-            if (switchRetry < 1) {
-                switchRetry++;
-                requestSwitch(switchRetryAnchor());
-            } else {
-                emitSwitchFailure("the new voice has no audio at the current passage");
-            }
+            emitSwitchFailure("the new voice has no audio at the current passage");
             return false;
         }
-        if (SYSTEM_VOICE.equals(candidate.voice) && !ttsReady) {
+        if ("defer".equals(action)) {
             pendingSwitch = candidate;
             return false;
         }
@@ -1091,13 +1086,14 @@ public final class AudioService extends Service
     }
 
     private Anchor switchRetryAnchor() {
-        if (phase != Phase.PAUSED && isSystem()) {
-            Anchor next = nextSpeechAnchor();
-            if (next != null) {
-                return next;
-            }
+        Anchor next = nextSpeechAnchor();
+        Anchor live = liveAnchor();
+        JSONObject decision = requestSwitchRetryAnchor(next, live);
+        if (decision == null) {
+            return live;
         }
-        return liveAnchor();
+        return new Anchor(decision.optInt("spine", live.spine),
+            decision.optInt("block", live.block), decision.optInt("offset", live.offset));
     }
 
     private long retireLoad() {
@@ -2661,6 +2657,135 @@ public final class AudioService extends Service
         }
     }
 
+    private JSONObject requestSwitchDecision(String nextFile, String nextVoice,
+                                             String nextServer, JSONObject command) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "switch");
+            request.put("phase", phase.wire);
+            request.put("same_file", !file.isEmpty() && nextFile.equals(file));
+            request.put("same_voice", nextVoice.equals(voice));
+            request.put("same_server", nextServer.equals(server));
+            request.put("switch_wanted", switchWanted);
+            request.put("switch_error", !switchError.isEmpty());
+            request.put("speed", command.optDouble("speed", Double.NaN));
+            request.put("fallback", Math.round(speed * 100));
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the voice selection request", error);
+            return null;
+        }
+        return voiceDecision(request);
+    }
+
+    private JSONObject requestSpeedDecision(JSONObject command) {
+        JSONObject request = new JSONObject();
+        try {
+            String targetVoice = command.optString("voice");
+            request.put("event", "speed");
+            request.put("file_matches", file.equals(command.optString("file")));
+            request.put("voice_matches", voice.equals(targetVoice));
+            request.put("switch_wanted", switchWanted);
+            request.put("switch_target_matches", switchTargetVoice.equals(targetVoice));
+            request.put("speed", command.optDouble("speed", Double.NaN));
+            request.put("fallback", Math.round(speed * 100));
+            request.put("switch_speed", Math.round(switchTargetSpeed * 100));
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the speed request", error);
+            return null;
+        }
+        return voiceDecision(request);
+    }
+
+    private JSONObject requestClampSpeed(JSONObject command, float fallback) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "clamp");
+            request.put("speed", command.optDouble("speed", Double.NaN));
+            request.put("fallback", Math.round(fallback * 100));
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the speed clamp request", error);
+            return null;
+        }
+        return voiceDecision(request);
+    }
+
+    private JSONObject requestSwitchPrepare() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "prepare");
+            request.put("preparing_seek", preparingSeek());
+            request.put("continuation", continuationFromSpine >= 0);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the voice preparation request", error);
+            return null;
+        }
+        return voiceDecision(request);
+    }
+
+    private JSONObject requestSwitchCommit(SwitchCandidate candidate, Anchor at) {
+        JSONObject request = new JSONObject();
+        try {
+            boolean hasCandidate = candidate != null;
+            boolean hasAnchor = at != null;
+            boolean covered = hasCandidate && candidate.chapter != null && hasAnchor
+                && covers(candidate.chapter, at);
+            request.put("event", "commit");
+            request.put("candidate", hasCandidate);
+            request.put("token_matches", hasCandidate && candidate.token == switchSerial);
+            request.put("anchor", hasAnchor);
+            request.put("continuation", continuationFromSpine >= 0);
+            request.put("next_chapter_after_sleep", nextChapterAfterSleep >= 0);
+            request.put("sleep_chapter_end_elsewhere", sleepTimer == SleepTimer.CHAPTER_END
+                && chapter != null && hasAnchor && at.spine != chapter.spine);
+            request.put("covers", covered);
+            request.put("chapter", chapter != null);
+            request.put("switch_retry", switchRetry);
+            request.put("defer_tts", hasCandidate
+                && SYSTEM_VOICE.equals(candidate.voice) && !ttsReady);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the voice commit request", error);
+            return null;
+        }
+        return voiceDecision(request);
+    }
+
+    private JSONObject requestSwitchRetryAnchor(Anchor next, Anchor live) {
+        JSONObject request = new JSONObject();
+        try {
+            boolean nextSpeech = next != null;
+            if (next == null) {
+                next = live;
+            }
+            request.put("event", "retry-anchor");
+            request.put("phase", phase.wire);
+            request.put("system_voice", isSystem());
+            request.put("next_speech", nextSpeech);
+            request.put("next_spine", next.spine);
+            request.put("next_block", next.block);
+            request.put("next_offset", next.offset);
+            request.put("live_spine", live.spine);
+            request.put("live_block", live.block);
+            request.put("live_offset", live.offset);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the switch retry anchor request", error);
+            return null;
+        }
+        return voiceDecision(request);
+    }
+
+    private JSONObject voiceDecision(JSONObject request) {
+        try {
+            String raw = nativeVoiceDecision(request.toString());
+            if (raw == null || raw.isEmpty()) {
+                return null;
+            }
+            return new JSONObject(raw);
+        } catch (JSONException | RuntimeException | LinkageError error) {
+            Log.w(TAG, "cannot read the voice decision", error);
+            return null;
+        }
+    }
+
     private boolean bufferStartDecision() {
         JSONObject request = new JSONObject();
         try {
@@ -2778,23 +2903,24 @@ public final class AudioService extends Service
     }
 
     private void commandSpeed(JSONObject command) {
-        if (!file.equals(command.optString("file"))) {
+        JSONObject decision = requestSpeedDecision(command);
+        if (decision == null || !decision.optBoolean("accepted", false)) {
             return;
         }
-        String targetVoice = command.optString("voice");
-        if (switchWanted && switchTargetVoice.equals(targetVoice)) {
+        if (decision.optBoolean("update_switch", false)) {
             // Keep speed edits with the switch intent across preparation and retries.
-            switchTargetSpeed = requestedSpeed(command, switchTargetSpeed);
+            switchTargetSpeed = decision.optInt("switch_speed",
+                Math.round(switchTargetSpeed * 100)) / 100f;
         }
-        if (voice.equals(targetVoice)) {
-            setSpeed(requestedSpeed(command, speed));
+        if (decision.optBoolean("apply", false)) {
+            setSpeed(decision.optInt("speed", Math.round(speed * 100)) / 100f);
         }
     }
 
-    private static float requestedSpeed(JSONObject command, float fallback) {
-        double value = command.optDouble("speed", fallback);
-        return Double.isFinite(value) && value > 0
-            ? (float) Math.max(0.25, Math.min(4.0, value)) : fallback;
+    private float requestedSpeed(JSONObject command, float fallback) {
+        JSONObject decision = requestClampSpeed(command, fallback);
+        return decision == null
+            ? fallback : decision.optInt("speed", Math.round(fallback * 100)) / 100f;
     }
 
     private void setSpeed(float value) {
@@ -3721,6 +3847,7 @@ public final class AudioService extends Service
     static native String nativeFocusDecision(String request);
     static native String nativeSleepDecision(String request);
     static native String nativeSeekDecision(String request);
+    static native String nativeVoiceDecision(String request);
     static native String nativeMediaDecision(String request);
     static native String nativeBufferDecision(String request);
 }
