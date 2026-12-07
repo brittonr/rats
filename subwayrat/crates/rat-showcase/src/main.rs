@@ -190,17 +190,13 @@ const TERMINAL_IDE_PALETTE_ACTION: &str = "terminal.command-palette";
 const TERMINAL_IDE_TEST_ACTION: &str = "terminal.run-tests";
 const TERMINAL_IDE_PREVIEW_ACTION: &str = "terminal.toggle-preview";
 const TERMINAL_IDE_SAVE_ACTION: &str = "workspace.save";
+const TREE_RENAME_ACTION: &str = "tree.rename";
 const TERMINAL_IDE_DISABLED_ACTION: &str = "terminal.publish-docs";
 const TERMINAL_IDE_FILE_CATEGORY: &str = "file";
 const TERMINAL_IDE_COMMAND_CATEGORY: &str = "command";
 const TERMINAL_IDE_TASK_CATEGORY: &str = "task";
 const TERMINAL_IDE_VIEW_CATEGORY: &str = "view";
 const TERMINAL_IDE_DOCS_CATEGORY: &str = "docs";
-const TERMINAL_IDE_OPEN_KEY: &str = "o";
-const TERMINAL_IDE_PALETTE_KEY: &str = "p";
-const TERMINAL_IDE_TEST_KEY: &str = "Enter";
-const TERMINAL_IDE_PREVIEW_KEY: &str = "m";
-const TERMINAL_IDE_CTRL_MODIFIER: &str = "Ctrl";
 const TERMINAL_IDE_DISABLED_REASON: &str = "requires release evidence";
 const TERMINAL_IDE_READY_STATUS: &str = "ready";
 const TERMINAL_IDE_FALLBACK_STATUS: &str = "fallback";
@@ -217,8 +213,6 @@ const TERMINAL_IDE_DEFAULT_DISABLED_REASON: &str = "unavailable";
 const TERMINAL_IDE_UNKNOWN_PROJECT_LABEL: &str = "unknown";
 const TERMINAL_IDE_INITIAL_COMMAND_INDEX: usize = 0;
 const TERMINAL_IDE_PALETTE_CHAR: char = 'p';
-const TERMINAL_IDE_PREVIEW_CHAR: char = 'm';
-const TERMINAL_IDE_OPEN_CHAR: char = 'o';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct TerminalIdeShowcaseModel {
@@ -545,15 +539,7 @@ fn terminal_ide_key_interaction(
     modifiers: KeyModifiers,
 ) -> Option<TerminalIdeInteraction> {
     if modifiers.contains(KeyModifiers::CONTROL) {
-        return match code {
-            KeyCode::Char(TERMINAL_IDE_PALETTE_CHAR) => {
-                Some(TerminalIdeInteraction::OpenCommandPalette)
-            }
-            KeyCode::Char(TERMINAL_IDE_PREVIEW_CHAR) => Some(TerminalIdeInteraction::TogglePreview),
-            KeyCode::Char(TERMINAL_IDE_OPEN_CHAR) => Some(TerminalIdeInteraction::OpenSelectedFile),
-            KeyCode::Enter => Some(TerminalIdeInteraction::RunFocusedTests),
-            _ => None,
-        };
+        return None;
     }
 
     match code {
@@ -707,6 +693,29 @@ fn terminal_ide_binding_defaults() -> ratcore::action_registry::BindingCatalogBu
         .expect("built-in save binding")
 }
 
+fn app_catalog_input() -> ratcore::action_registry::CatalogInput {
+    let mut actions = terminal_ide_showcase_actions();
+    actions.push(
+        ActionDescriptor::new(TREE_RENAME_ACTION, "Rename node", terminal_ide_action_source())
+            .with_description("Rename the selected tree node through shared dispatch")
+            .with_category(TERMINAL_IDE_FILE_CATEGORY),
+    );
+    let defaults = terminal_ide_binding_defaults()
+        .bind(
+            ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID,
+            TREE_RENAME_ACTION,
+            "F2",
+        )
+        .expect("built-in tree rename binding");
+    ratcore::action_registry::CatalogInput::new(
+        actions,
+        defaults,
+        1,
+        ratcore::action_registry::ActionRendererAdapter::Subwayrat,
+    )
+    .expect("built-in showcase catalog is valid")
+}
+
 fn terminal_ide_project_entries()
 -> Vec<(TerminalIdeProjectId, Option<TerminalIdeProjectId>, String)> {
     vec![
@@ -820,6 +829,8 @@ struct App {
     /// Retained renderer-owned interaction surface from the last successful
     /// draw; the only geometry pointer input routes through.
     interaction: interaction_surface::RetainedSurfaceState,
+    /// One accepted application catalog for terminal IDE and tree actions.
+    catalog_input: ratcore::action_registry::CatalogInput,
 
     // Widgets tab
     progress: f64,
@@ -1265,6 +1276,7 @@ impl App {
             focus: 0,
             viewport: ratcore::viewport::Viewport::default(),
             interaction: interaction_surface::RetainedSurfaceState::new(),
+            catalog_input: app_catalog_input(),
             progress: 0.0,
             progress_dir: 0.004,
             slider_val: 0.35,
@@ -1416,6 +1428,10 @@ impl App {
     ) {
         self.last_key = format!("{code:?}");
 
+        if self.handle_catalog_stroke(logical_stroke) {
+            return;
+        }
+
         // Global: Ctrl+q always quits
         if code == KeyCode::Char('q') && modifiers.contains(KeyModifiers::CONTROL) {
             self.running = false;
@@ -1482,6 +1498,49 @@ impl App {
                 }
             }
             _ => self.handle_tab_key(code, modifiers, logical_stroke, observed_at),
+        }
+    }
+
+    fn handle_catalog_stroke(
+        &mut self,
+        stroke: &ratcore::action_registry::LogicalKeystroke,
+    ) -> bool {
+        match self.catalog_input.push_stroke(stroke) {
+            ratcore::action_registry::CatalogInputOutcome::Invoked { action_id, .. } => {
+                self.apply_catalog_action(action_id.as_str());
+                true
+            }
+            ratcore::action_registry::CatalogInputOutcome::Pending(_) => true,
+            _ => false,
+        }
+    }
+
+    fn apply_catalog_action(&mut self, action_id: &str) {
+        match action_id {
+            TERMINAL_IDE_SAVE_ACTION => {
+                self.terminal_ide_state.task_status = "workspace saved".to_string();
+            }
+            TREE_RENAME_ACTION => {
+                self.terminal_ide_state.task_status = "tree rename requested".to_string();
+            }
+            TERMINAL_IDE_OPEN_ACTION
+            | TERMINAL_IDE_PALETTE_ACTION
+            | TERMINAL_IDE_TEST_ACTION
+            | TERMINAL_IDE_PREVIEW_ACTION => {
+                let interaction = match action_id {
+                    TERMINAL_IDE_OPEN_ACTION => TerminalIdeInteraction::OpenSelectedFile,
+                    TERMINAL_IDE_PALETTE_ACTION => TerminalIdeInteraction::OpenCommandPalette,
+                    TERMINAL_IDE_TEST_ACTION => TerminalIdeInteraction::RunFocusedTests,
+                    _ => TerminalIdeInteraction::TogglePreview,
+                };
+                let model = build_terminal_ide_showcase_model(
+                    IdeShellConfig::default(),
+                    IdeAdapterSet::all_available(),
+                );
+                self.terminal_ide_state =
+                    apply_terminal_ide_action(&self.terminal_ide_state, &model, interaction);
+            }
+            _ => {}
         }
     }
 
@@ -4842,6 +4901,34 @@ mod tests {
     }
 
     #[test]
+    fn tree_navigation_stays_local_while_rename_uses_catalog_dispatch() {
+        let mut app = App::new();
+        app.switch_tab(7);
+        let before = app.rat_tree_state.cursor;
+        let down = ratcore::action_registry::LogicalKeystroke::try_new(
+            ratcore::action_registry::LogicalKey::ArrowDown,
+            Vec::new(),
+        )
+        .expect("down stroke");
+        app.handle_tree_key(&down);
+        assert_ne!(app.rat_tree_state.cursor, before);
+
+        app.terminal_ide_state.task_status.clear();
+        let rename = ratcore::action_registry::LogicalKeystroke::try_new(
+            ratcore::action_registry::LogicalKey::Function(2),
+            Vec::new(),
+        )
+        .expect("rename stroke");
+        app.handle_key(
+            KeyCode::F(2),
+            KeyModifiers::empty(),
+            &rename,
+            std::time::Instant::now(),
+        );
+        assert_eq!(app.terminal_ide_state.task_status, "tree rename requested");
+    }
+
+    #[test]
     fn terminal_ide_reducer_navigates_project_and_toggles_preview() {
         let model = terminal_ide_test_model();
         let state = TerminalIdeShowcaseState::default();
@@ -4890,8 +4977,16 @@ mod tests {
                 KeyCode::Char(TERMINAL_IDE_PALETTE_CHAR),
                 KeyModifiers::CONTROL,
             ),
-            Some(TerminalIdeInteraction::OpenCommandPalette),
+            None,
         );
+        let mut input = app_catalog_input();
+        let palette = ratcore::action_registry::parse_logical_stroke("Ctrl+p")
+            .expect("palette stroke");
+        assert!(matches!(
+            input.push_stroke(&palette),
+            ratcore::action_registry::CatalogInputOutcome::Invoked { ref action_id, .. }
+                if action_id.as_str() == TERMINAL_IDE_PALETTE_ACTION
+        ));
         assert_eq!(
             terminal_ide_key_interaction(
                 TerminalIdePanel::Project,
