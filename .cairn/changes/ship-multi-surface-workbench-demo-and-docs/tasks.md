@@ -24,13 +24,13 @@
 - [x] [serial] r[workbench_demo.readme] Rewrite `README.md` product-first within the onboarding limits; add `cargo xtask check readme-quickstart`.
 - [x] [parallel] r[workbench_demo.readme.scenario] A README command naming a missing package fails with command and status.
 - [ ] [serial] r[ratcore_publication.package] Set Ratcore package metadata and include/exclude lists; add `cargo xtask check ratcore-publication` around `cargo package --list` and `cargo publish --dry-run -p ratcore`.
-- [ ] [parallel] r[ratcore_publication.package.scenario] Probe restoring `ratcore/src/host_portability.rs` fails naming the file.
-- [ ] [serial] r[ratcore_publication.semver] Check in the public-API inventory, semver policy, and `ratcore/CHANGELOG.md`; wire the drift check.
-- [ ] [parallel] r[ratcore_publication.semver.scenario] Unrecorded removal from `ratcore::query` fails naming the item.
-- [ ] [serial] r[ratcore_publication.fresh_targets] Declare only targets with fresh `pure-core` cells in `ratcore/README.md`; gate readiness on `cargo xtask matrix check --require-fresh pure-core`.
-- [ ] [parallel] r[ratcore_publication.fresh_targets.scenario] Declared stale `wasm32-unknown-unknown` fails readiness naming target and cell.
-- [ ] [serial] r[ratcore_publication.owner_decision] Add the inventory rule requiring a recorded owner decision and version before `published`; keep `cargo publish` out of every automated job.
-- [ ] [parallel] r[ratcore_publication.owner_decision.scenario] A `published` row without a recorded decision fails the inventory rail.
+- [x] [parallel] r[ratcore_publication.package.scenario] Probe restoring `ratcore/src/host_portability.rs` fails naming the file.
+- [x] [serial] r[ratcore_publication.semver] Check in the public-API inventory, semver policy, and `ratcore/CHANGELOG.md`; wire the drift check.
+- [x] [parallel] r[ratcore_publication.semver.scenario] Unrecorded removal from `ratcore::query` fails naming the item.
+- [x] [serial] r[ratcore_publication.fresh_targets] Declare only targets with fresh `pure-core` cells in `ratcore/README.md`; gate readiness on `cargo xtask matrix check --require-fresh pure-core`.
+- [x] [parallel] r[ratcore_publication.fresh_targets.scenario] Declared stale `wasm32-unknown-unknown` fails readiness naming target and cell.
+- [x] [serial] r[ratcore_publication.owner_decision] Add the inventory rule requiring a recorded owner decision and version before `published`; keep `cargo publish` out of every automated job.
+- [x] [parallel] r[ratcore_publication.owner_decision.scenario] A `published` row without a recorded decision fails the inventory rail.
 
 ## Phase 5: Closeout
 

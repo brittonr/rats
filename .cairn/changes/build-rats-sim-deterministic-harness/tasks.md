@@ -3,7 +3,7 @@
 - [x] [serial] r[rats_sim.crate_boundary] Add `crates/rats-sim` (inventory: `public-library`, `preview`, `not-approved`) depending on `ratcore` and `blake3` only; add the hygiene rule.
 - [x] [parallel] r[rats_sim.crate_boundary.scenario] Negative probes adding `ratatui` and `iced` to `rats-sim` fail `cargo xtask hygiene`.
 - [x] [serial] r[rats_sim.migration] Move `ratcore/src/simulation/` and the replay runner from `ratcore/src/evidence/` into `rats-sim` with no re-export; update `iced-showcase`, `met-showcase`, `rat-performance-evidence`, `tools/chaoscontrol-bridge-harness`, and the moved example.
-- [ ] [parallel] r[rats_sim.migration.scenario] Assert the pilot probe and receipt hashes and every replay state hash in `docs/interaction-replay-fixtures.md` are unchanged; assert `ratcore` no longer exports `deterministic_simulation`.
+- [x] [parallel] r[rats_sim.migration.scenario] Assert the pilot probe and receipt hashes and every replay state hash in `docs/interaction-replay-fixtures.md` are unchanged; assert `ratcore` no longer exports `deterministic_simulation`.
 
 ## Phase 2: Scheduler, invariants, shrinker
 

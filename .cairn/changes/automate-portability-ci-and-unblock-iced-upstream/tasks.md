@@ -19,10 +19,10 @@
 
 ## Phase 4: Iced upstream
 
-- [ ] [serial] r[iced_upstream.single_pin] Extend the Iced boundary check to the root, `mobile/folio/app`, and `mobile/iced-showcase-mobile` manifests.
-- [ ] [parallel] r[iced_upstream.single_pin.scenario] Drifted `mobile/iced-showcase-mobile` revision fails naming both manifests.
+- [x] [serial] r[iced_upstream.single_pin] Extend the Iced boundary check to the root, `mobile/folio/app`, and `mobile/iced-showcase-mobile` manifests.
+- [x] [parallel] r[iced_upstream.single_pin.scenario] Drifted `mobile/iced-showcase-mobile` revision fails naming both manifests.
 - [ ] [serial] r[iced_upstream.fork_audit] Write `docs/iced-fork-delta.md` from the commit range up to `12964902550c35bd984d7628d646cd8190a92af6`; file upstream pull requests for `upstreamable` commits; teach the boundary check to compare the table with the pinned range.
-- [ ] [parallel] r[iced_upstream.fork_audit.scenario] An omitted fork commit fails the check naming it.
+- [x] [parallel] r[iced_upstream.fork_audit.scenario] An omitted fork commit fails the check naming it.
 - [ ] [serial] r[iced_upstream.tracking_decision] Record the track-upstream or isolate-glue decision in `docs/iced-native-renderer.md`, then execute it with the five-step upgrade procedure.
 - [ ] [parallel] r[iced_upstream.tracking_decision.scenario] `cargo tree -p iced-widgets` shows only upstream Iced sources; regenerate Iced artifacts and pass `cargo xtask check iced-showcase` and both Linux native smokes.
 - [x] [serial] r[iced_upstream.accesskit_boundary] Document the AccessKit boundary, evidence requirements, owner, and revisit trigger in `docs/iced-native-renderer.md`; reject semantic receipts in the native accessibility role.

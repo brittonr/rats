@@ -16,19 +16,19 @@
 
 ## Phase 3: Input authority (one surface per commit)
 
-- [ ] [serial] r[canonical_input_authority.single_catalog] Move descriptor defaults into catalog layers; switch `rat-starter`, `rat-showcase`, `met-showcase`, and `iced-showcase` to catalog dispatch.
+- [x] [serial] r[canonical_input_authority.single_catalog] Move descriptor defaults into catalog layers; switch `rat-starter`, `rat-showcase`, `met-showcase`, and `iced-showcase` to catalog dispatch.
 - [ ] [parallel] r[canonical_input_authority.single_catalog.scenario] Replay a two-stroke user rebinding of `workspace.save` in each application; the old chord is inert.
 - [x] [serial] r[canonical_input_authority.local_maps] Convert `rat-tree`, `rat-showcase`, and other local `rat-keymap::Map` modes to catalog layers or delete them; keep only non-`ActionId` navigation local.
 - [x] [parallel] r[canonical_input_authority.local_maps.scenario] Tree navigation stays local while rename arrives via catalog dispatch.
 - [x] [serial] r[canonical_input_authority.display_projection] Derive desktop-menu accelerators, palette rows, help, and Meteorite shortcut strings from projections; remove preformatted fields.
-- [ ] [parallel] r[canonical_input_authority.display_projection.scenario] Shadowed binding is not displayed as active in menu or palette.
-- [ ] [serial] r[canonical_input_authority.leader_layer] Make leader entry a transient catalog layer in Ratcore, `rat-leaderkey`, and `met-leaderkey`.
-- [ ] [parallel] r[canonical_input_authority.leader_layer.scenario] Stale-generation leader selection produces no shell message.
+- [x] [parallel] r[canonical_input_authority.display_projection.scenario] Shadowed binding is not displayed as active in menu or palette.
+- [x] [serial] r[canonical_input_authority.leader_layer] Make leader entry a transient catalog layer in Ratcore, `rat-leaderkey`, and `met-leaderkey`.
+- [x] [parallel] r[canonical_input_authority.leader_layer.scenario] Stale-generation leader selection produces no shell message.
 - [x] [serial] r[canonical_input_authority.descriptor_retirement] Remove `ActionShortcut`, `with_shortcut`, the one-shortcut editor API, and `binding_catalog_from_registry_defaults` once no caller remains; add the reintroduction rail.
-- [ ] [parallel] r[canonical_input_authority.descriptor_retirement.scenario] Probe reintroducing a descriptor `shortcut` field fails the rail.
+- [x] [parallel] r[canonical_input_authority.descriptor_retirement.scenario] Probe reintroducing a descriptor `shortcut` field fails the rail.
 
 ## Phase 4: Closeout
 
 - [x] [serial] r[canonical_input_authority.parity] Update `docs/renderer-parity-matrix.md`, `docs/layered-key-sequence-resolution.md`, and `docs/virtualized-collections.md` to evidence-backed statuses.
-- [ ] [parallel] r[canonical_input_authority.parity.scenario] Assert a stack with any remaining local dispatch stays `partial` naming it.
+- [x] [parallel] r[canonical_input_authority.parity.scenario] Assert a stack with any remaining local dispatch stays `partial` naming it.
 - [ ] [serial] r[core_ten_headless.conformance_kit] Verify: `cargo test -p ratcore -p rat-keymap -p rat-tree -p rat-widgets -p rat-leaderkey -p rat-showcase -p rat-starter -p met-widgets -p met-command-palette -p met-leaderkey -p iced-widgets -p iced-showcase`, package-scoped `cargo fmt --check`, `cargo xtask check headless-components mounted-tabs-policy backend-neutral-input iced-showcase`, and the Cairn gates.
