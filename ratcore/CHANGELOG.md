@@ -9,6 +9,7 @@ All notable changes to Ratcore are recorded here. The public-API baseline in
 - Establish the `0.1.0` public-API baseline for the crates.io readiness rail.
 - Record the package include list, MSRV, keywords, categories, license, and
   publication dossier.
+- Expose leader-key shifted-character normalization for shared catalog dispatch.
 
 ## [0.1.0] - 2026-12-07
 

@@ -1,7 +1,7 @@
 # schema: rats.ratcore-public-api.v1
 # crate: ratcore
 # version: 0.1.0
-# changelog: f5077034e2faf6d61ba786f343da72895fac98a09f8004d7cb3c14fbc595a3a0
+# changelog: 187c05a78b4533ceb493ed81d48eceb77fd9b90fdb54ffe99da37ab08e66a577
 action_registry	module
 action_registry::APPLICATION_DEFAULT_LAYER_ID	const
 action_registry::APPLICATION_DEFAULT_PRECEDENCE	const
@@ -465,6 +465,29 @@ action_registry::CatalogInputOutcome::Pending	variant
 action_registry::CatalogInputOutcome::Stale	variant
 action_registry::CatalogInputOutcome::Unbound	variant
 action_registry::CatalogInputOutcome::Unsupported	variant
+action_registry::CatalogLeader	struct
+action_registry::CatalogLeader::active_layers	fn
+action_registry::CatalogLeader::breadcrumb	fn
+action_registry::CatalogLeader::catalog_generation	fn
+action_registry::CatalogLeader::close	fn
+action_registry::CatalogLeader::conflicts	fn
+action_registry::CatalogLeader::current	fn
+action_registry::CatalogLeader::depth	fn
+action_registry::CatalogLeader::handle_input	fn
+action_registry::CatalogLeader::menu	fn
+action_registry::CatalogLeader::open	fn
+action_registry::CatalogLeader::unpresentable	fn
+action_registry::CatalogLeader::visible	fn
+action_registry::CatalogLeaderError	enum
+action_registry::CatalogLeaderError::Activation	variant
+action_registry::CatalogLeaderError::MissingLeaderLayer	variant
+action_registry::CatalogLeaderOutcome	enum
+action_registry::CatalogLeaderOutcome::Consumed	variant
+action_registry::CatalogLeaderOutcome::Invoked	variant
+action_registry::CatalogLeaderOutcome::Stale	variant
+action_registry::CatalogLeaderOutcome::Unbound	variant
+action_registry::CatalogLeaderOutcome::dispatch	fn
+action_registry::CatalogLeaderOutcome::invoked_action	fn
 action_registry::CommandPaletteItemProjection	struct
 action_registry::CommandPaletteItemProjection::action_id	field
 action_registry::CommandPaletteItemProjection::bindings	field
@@ -775,6 +798,7 @@ action_registry::RoutingDiagnosticCode::UnknownAction	variant
 action_registry::RoutingDiagnosticCode::UnknownFact	variant
 action_registry::RoutingDiagnosticCode::UnknownOwner	variant
 action_registry::RoutingDiagnosticCode::Unsupported	variant
+action_registry::STALE_LEADER_SELECTION	const
 action_registry::SequenceCapture	struct
 action_registry::SequenceCapture::finish	fn
 action_registry::SequenceCapture::new	fn
@@ -3980,6 +4004,7 @@ leaderkey::PRIORITY_PLUGIN	const
 leaderkey::PRIORITY_USER	const
 leaderkey::build	fn
 leaderkey::build_from_items	fn
+leaderkey::shifted_character	fn
 motion_twos	module
 motion_twos::MAX_POSES_PER_DIRECTION	const
 motion_twos::MotionComponent	enum
