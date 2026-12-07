@@ -1,0 +1,20 @@
+[package]
+name = "iced-workbench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Iced desktop shell for the Rats Workbench"
+build = "build.rs"
+publish = false
+
+[lib]
+name = "iced_workbench"
+path = "src/lib.rs"
+
+[[bin]]
+name = "iced-workbench"
+path = "src/main.rs"
+
+[dependencies]
+iced.workspace = true
+rats-workbench = { workspace = true }
