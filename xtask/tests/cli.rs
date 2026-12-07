@@ -290,12 +290,7 @@ fn unlisted_reexport_only_package_fails_the_inventory_rail() {
 
 #[test]
 fn ratatui_in_rats_sim_fails_with_package_and_rule() {
-    assert_hygiene_probe(
-        "rats-sim",
-        "ratatui",
-        "public-library",
-        "rats-sim-boundary",
-    );
+    assert_hygiene_probe("rats-sim", "ratatui", "public-library", "rats-sim-boundary");
 }
 
 #[test]
