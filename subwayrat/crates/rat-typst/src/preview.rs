@@ -10,9 +10,11 @@ use std::sync::Arc;
 
 use blake3::Hasher;
 use rat_image::{
-    CheckedTerminalImageRequest, ImageProtocol, PreparedTerminalImage, TerminalCellHeight,
+    CheckedTerminalImageRequest, ImageProtocol, KittyImageKey, KittyImageSource, KittyPlacement,
+    KittyTransmitRequest, PreparedKittyImage, PreparedTerminalImage, TerminalCellHeight,
     TerminalCellWidth, TerminalImageBounds, TerminalImageLimits, TerminalImageWriteError,
-    TerminalImageWriteOutcome, prepare_terminal_image, write_prepared_terminal_image,
+    TerminalImageWriteOutcome, prepare_kitty_cleanup, prepare_kitty_replace,
+    prepare_terminal_image, write_prepared_kitty_image, write_prepared_terminal_image,
 };
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -142,6 +144,29 @@ impl PreparedPage {
         writer: &mut impl std::io::Write,
     ) -> Result<TerminalImageWriteOutcome, PreviewError> {
         self.write_to(writer).map_err(PreviewError::ImageWrite)
+    }
+
+    /// Prepares a checked Kitty delete/re-place for this page.
+    ///
+    /// The caller owns the key and should reuse it across page changes so the
+    /// terminal replaces the placement instead of stacking images. The
+    /// placement rectangle comes from the preview's admitted terminal bounds
+    /// and this page's prepared rows.
+    pub fn prepare_kitty_replacement(
+        &self,
+        key: KittyImageKey,
+        options: &ImageOptions,
+        unicode_placeholder: bool,
+    ) -> Result<PreparedKittyImage, PreviewError> {
+        let placement = KittyPlacement::try_new(options.bounds.max_width.get(), self.rows())
+            .map_err(PreviewError::TerminalImage)?;
+        let request = KittyTransmitRequest {
+            key,
+            placement,
+            source: KittyImageSource::Encoded(self.rendered.png()),
+            unicode_placeholder,
+        };
+        prepare_kitty_replace(request, &options.limits).map_err(PreviewError::TerminalImage)
     }
 }
 
@@ -279,7 +304,8 @@ impl Preview {
     /// preparation failure keeps the last good prepared image and returns the
     /// typed error.
     pub fn refresh(&mut self) -> Result<PreviewReport, PreviewError> {
-        self.refresh_inner(true)?.ok_or(PreviewError::NoPreparedPage)
+        self.refresh_inner(true)?
+            .ok_or(PreviewError::NoPreparedPage)
     }
 
     /// Compiles only when the source or theme/no-colour/page appearance changed.
@@ -486,6 +512,45 @@ impl Preview {
             .as_ref()
             .ok_or(PreviewError::NoPreparedPage)?;
         prepared.write_to_checked(writer)
+    }
+
+    /// Prepares a Kitty delete/re-place for the current prepared page.
+    ///
+    /// Reuse one caller-owned key across page changes and refreshes. Outside
+    /// Kitty, call [`write_image`](Self::write_image) with the supplied
+    /// protocol facts instead.
+    pub fn prepare_kitty_replacement(
+        &self,
+        key: KittyImageKey,
+        unicode_placeholder: bool,
+    ) -> Result<PreparedKittyImage, PreviewError> {
+        let prepared = self
+            .last_prepared
+            .as_ref()
+            .ok_or(PreviewError::NoPreparedPage)?;
+        prepared.prepare_kitty_replacement(key, &self.image, unicode_placeholder)
+    }
+
+    /// Writes a checked Kitty delete/re-place for the current prepared page.
+    pub fn write_kitty_replacement(
+        &self,
+        writer: &mut impl std::io::Write,
+        key: KittyImageKey,
+        unicode_placeholder: bool,
+    ) -> Result<TerminalImageWriteOutcome, PreviewError> {
+        let prepared = self.prepare_kitty_replacement(key, unicode_placeholder)?;
+        write_prepared_kitty_image(writer, &prepared).map_err(PreviewError::ImageWrite)
+    }
+
+    /// Writes bounded Kitty image cleanup for caller-owned keys.
+    pub fn write_kitty_cleanup(
+        &self,
+        writer: &mut impl std::io::Write,
+        keys: &[KittyImageKey],
+    ) -> Result<TerminalImageWriteOutcome, PreviewError> {
+        let prepared =
+            prepare_kitty_cleanup(keys, &self.image.limits).map_err(PreviewError::TerminalImage)?;
+        write_prepared_kitty_image(writer, &prepared).map_err(PreviewError::ImageWrite)
     }
 
     /// Paints cached status and diagnostics into a ratatui buffer.

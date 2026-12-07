@@ -33,14 +33,15 @@ pub use preview::{
 };
 #[cfg(feature = "compiler")]
 pub use rat_image::{
-    ImageProtocol, TerminalCellHeight, TerminalCellWidth, TerminalImageBounds, TerminalImageLimits,
+    ImageProtocol, KittyCommandKind, KittyImageKey, PreparedKittyImage, TerminalCellHeight,
+    TerminalCellWidth, TerminalImageBounds, TerminalImageLimits,
 };
 #[cfg(feature = "compiler")]
 pub use theme::{Rgb, Theme};
 #[cfg(feature = "compiler")]
-pub use watch::{DEFAULT_MAX_WATCHED_FILES, SourceSnapshot, SourceStamp, WatchError};
-#[cfg(feature = "compiler")]
 pub use typst::foundations::Datetime;
+#[cfg(feature = "compiler")]
+pub use watch::{DEFAULT_MAX_WATCHED_FILES, SourceSnapshot, SourceStamp, WatchError};
 
 /// Public backend type for capturing ratatui frames into Typst documents.
 pub type TypstBackend = backend::Capture;

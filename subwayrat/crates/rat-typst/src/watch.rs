@@ -161,7 +161,9 @@ pub enum WatchError {
 impl std::fmt::Display for WatchError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidRoot => formatter.write_str("Typst watch root is not a readable directory"),
+            Self::InvalidRoot => {
+                formatter.write_str("Typst watch root is not a readable directory")
+            }
             Self::TooManyFiles { limit } => {
                 write!(formatter, "Typst watch exceeds {limit} files")
             }

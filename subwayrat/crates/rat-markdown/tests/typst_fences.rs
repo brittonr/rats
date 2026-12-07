@@ -134,3 +134,40 @@ fn no_color_fence_still_compiles() {
     assert!(rendered.fences[0].image.is_some());
     assert!(rendered.fences[0].diagnostics.is_empty());
 }
+
+#[test]
+fn no_color_fence_raster_differs_from_themed_fence() {
+    let _guard = test_lock();
+    let mut renderer = renderer(None);
+    renderer.set_theme(rat_typst::Theme {
+        text: Some(rat_typst::Rgb::new(255, 0, 0)),
+        page: Some(rat_typst::Rgb::new(0, 0, 255)),
+    });
+    let markdown = "```typst\nThemed fence\n```";
+    let styled = renderer.render_markdown(
+        markdown,
+        &MarkdownStyle::from_base(Style::default()),
+        &PlainHighlighter,
+    );
+    let themed_hash = styled.fences[0]
+        .image
+        .as_ref()
+        .expect("themed fence image")
+        .rendered()
+        .content_hash();
+
+    renderer.set_no_color(true);
+    let monochrome = renderer.render_markdown(
+        markdown,
+        &MarkdownStyle::from_base(Style::default()),
+        &PlainHighlighter,
+    );
+    let monochrome_hash = monochrome.fences[0]
+        .image
+        .as_ref()
+        .expect("monochrome fence image")
+        .rendered()
+        .content_hash();
+
+    assert_ne!(themed_hash, monochrome_hash);
+}

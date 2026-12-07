@@ -6,9 +6,10 @@ Use it when you want visual documentation, golden snapshots, or printable export
 
 ```rust,no_run
 use rat_typst::render_to_typst;
+use ratatui::layout::Size;
 use ratatui::widgets::Paragraph;
 
-let typst = render_to_typst(80, 24, |frame| {
+let typst = render_to_typst(Size::new(80, 24), |frame| {
     frame.render_widget(Paragraph::new("hello typst"), frame.area());
 })?;
 std::fs::write("widget.typ", typst)?;
@@ -47,7 +48,9 @@ preview.write_image(&mut std::io::stdout())?;
 - `Preview` keeps the last good document and prepared page across compile,
   raster, and terminal-image failures. Page navigation is clamped, a successful
   recompile keeps the selected page when it still exists, and the raster cache
-  is keyed on source, appearance, raster settings, and page index.
+  is keyed on the compiled document's own content hash, raster settings, and
+  page index. Editing an included `#read`/`#include` file therefore invalidates
+  the cached page even when the caller's source string is unchanged.
 - `RasterOptions` bounds pixel-per-point, dimensions, and total pixels before
   `typst-render` allocates. `ImageOptions` carries the caller-detected protocol,
   terminal bounds, and `rat-image::TerminalImageLimits`.
@@ -69,18 +72,42 @@ there is no downloader, package feature, or `$PATH` Typst CLI dependency.
 
 The compiler retains its Typst `World`, library, and embedded font book between
 compiles, updates the caller source in place, resets ancillary file slots, and
-evicts comemo after every run. It does not watch the file system; live reload
-belongs to an application shell, which can call `Preview::refresh` when its own
-watcher reports a change.
+evicts comemo after every run. There is still no ambient watcher, subprocess, or
+background I/O: the `compiler` feature exposes a named caller-driven adapter.
+
+### Incremental refresh and live reload
+
+`Preview::refresh_if_changed` hashes the source and the generated theme/page
+prelude. When both match the previous attempt it returns `None`, increments
+`PreviewStats::skipped_refreshes`, and leaves the retained document, diagnostics,
+and last good page untouched. A failed attempt is remembered too, so polling a
+document that already failed does not recompile it. `Preview::needs_refresh`
+exposes the same decision without doing any work.
+
+For file edits, call [`Preview::loaded_files`] after a compile, then capture
+`SourceSnapshot::capture(root, &files)` and poll again when the application
+chooses. The snapshot stats only the document's attempted `#include`, `#read`,
+and `#image` targets, including missing ones, so it is bounded by the include
+graph rather than by a recursive root walk. Paths are rejected when absolute or
+containing `..`, resolved symlinks must stay inside the canonical root, and at
+most `DEFAULT_MAX_WATCHED_FILES` paths are observed. The application still owns
+the timer and decides when to call `refresh`; neither `paint` nor
+`PreviewWidget::render` performs I/O.
 
 ### Terminal limits
 
 At HEAD `rat-image` admits encoded PNG/JPEG/GIF/WebP and emits a one-line text
 placeholder when no protocol is detected. Typst preview therefore encodes PNG
-and has no half-block fallback. Kitty image IDs, delete/re-place, and reply
-suppression are issues #36/#37 and are not implemented here, so this crate does
-not claim stale-image cleanup or typst-reply isolation. The application owns the
-writer and must position the image at its reserved rows.
+and has no half-block fallback.
+
+For Kitty, `PreparedPage::prepare_kitty_replacement` and
+`Preview::write_kitty_replacement` use `rat-image`'s checked lifecycle: the
+caller owns one `KittyImageKey`, each page or refresh emits a delete-image
+followed by transmit-and-place with `q=2`, and `Preview::write_kitty_cleanup`
+deletes a bounded caller-owned key set on exit or redraw. The application owns
+the writer and positions the image at its reserved rows. Oracle-backed
+libghostty-vt assertions and reply-to-stdin isolation remain #36/#37 evidence;
+this crate tests the prepared bytes, not a live terminal.
 
 ### Licensing, size, and inventory
 
@@ -100,8 +127,15 @@ writer and must position the image at its reserved rows.
   that release measurement and downstream license review. `rat-starter` does
   not enable it.
 - New host effects are inventoried in `ratcore/src/host_portability/inventory.rs`:
-  `effect.rat-typst.compiler-root-files` and
-  `effect.rat-typst.compiler-root-paths`.
+  `effect.rat-typst.compiler-root-files`, `effect.rat-typst.compiler-root-paths`,
+  `effect.rat-typst.compiler-watch-files`, and
+  `effect.rat-typst.compiler-watch-paths`. The watch rows cover only the
+  caller-driven `SourceSnapshot` adapter; there is no recursive root walk,
+  process, thread, or clock effect.
+- The feature stays verifiable off: `cargo test --offline -p rat-typst
+  --no-default-features` runs the export-only suite, including
+  `tests/export_without_compiler.rs`, and its dependency tree contains no
+  `typst*`, `rat-image`, or `blake3` crates.
 
 ### Markdown fences
 

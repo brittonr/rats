@@ -5,9 +5,9 @@ use std::sync::{Mutex, MutexGuard};
 
 use rat_typst::{
     CompileAppearance, Compiler, CompilerOptions, Datetime, DiagnosticSeverity, ImageOptions,
-    ImageProtocol, PageMode, Preview, PreviewError, PreviewOptions, PreviewWidget, RasterOptions,
-    Rgb, SourceSnapshot, TerminalCellHeight, TerminalCellWidth, TerminalImageBounds,
-    TerminalImageLimits, Theme, WatchError,
+    ImageProtocol, KittyCommandKind, KittyImageKey, PageMode, Preview, PreviewError,
+    PreviewOptions, PreviewWidget, RasterOptions, Rgb, SourceSnapshot, TerminalCellHeight,
+    TerminalCellWidth, TerminalImageBounds, TerminalImageLimits, Theme, WatchError,
 };
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -22,6 +22,8 @@ const DATE_FIXTURE: &str =
     "Fixed date: #datetime.today().display()\n\n$sum_(i=1)^n i = (n(n+1))/2$";
 const HASH_HEX_LEN: usize = 64;
 const SNAPSHOT_HASH: &str = "570beeda1478c3b7c5a9f02eeb2d5e27a2e85d15451b02df9ca8c3dff4afaad4";
+const EXPORT_ROUND_TRIP_HASH: &str =
+    "b75ab0bd034faccec1dc5d7e3b0be5eea634fb0ee13c8527c10c92e63fda60ab";
 const TEMP_ROOT_PREFIX: &str = "rat_typst_compiler_test";
 
 fn test_lock() -> MutexGuard<'static, ()> {
@@ -43,10 +45,8 @@ fn compiler(root: Option<&str>) -> Compiler {
 }
 
 fn temp_root(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "{TEMP_ROOT_PREFIX}_{}_{name}",
-        std::process::id()
-    ));
+    let root =
+        std::env::temp_dir().join(format!("{TEMP_ROOT_PREFIX}_{}_{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("temporary fixture root");
     root
@@ -157,6 +157,179 @@ fn file_access_is_rooted_and_packages_fail_closed() {
 }
 
 #[test]
+fn image_access_outside_the_root_fails_closed() {
+    let _guard = test_lock();
+    let mut compiler = compiler(Some(FIXTURE_ROOT));
+
+    let escaped = compiler.compile("#image(\"../outside.png\")");
+    assert!(!escaped.is_ok(), "parent image path must fail closed");
+    assert!(escaped.has_errors());
+
+    let absolute = compiler.compile("#image(\"/etc/passwd\")");
+    assert!(!absolute.is_ok(), "absolute image path must stay rooted");
+    assert!(absolute.has_errors());
+}
+
+#[test]
+fn root_confinement_rejects_existing_escape_targets() {
+    let _guard = test_lock();
+    let root = temp_root("root_escape");
+    let outside_text = root.with_file_name(format!(
+        "{}_outside.txt",
+        root.file_name()
+            .expect("temporary root name")
+            .to_string_lossy()
+    ));
+    let outside_png = outside_text.with_extension("png");
+    std::fs::write(&outside_text, "outside payload").expect("outside read target");
+    let mut compiler = compiler(Some(root.to_str().expect("temporary root is utf-8")));
+    let page = compiler
+        .compile("probe png")
+        .document
+        .expect("probe document")
+        .render_page(0, &RasterOptions::default())
+        .expect("probe raster");
+    std::fs::write(&outside_png, page.png()).expect("outside image target");
+
+    let outside_name = outside_text
+        .file_name()
+        .expect("outside file name")
+        .to_string_lossy();
+    let traversal = compiler.compile(&format!("#read(\"../{outside_name}\")"));
+    assert!(!traversal.is_ok(), "parent traversal must fail closed");
+    assert!(traversal.has_errors());
+    assert_eq!(
+        compiler.root(),
+        Some(root.canonicalize().expect("canonical root").as_path()),
+        "the compiler must serve the canonical root it was given"
+    );
+
+    std::os::unix::fs::symlink(&outside_text, root.join("escape.txt"))
+        .expect("escape read symlink");
+    let symlinked_read = compiler.compile("#read(\"escape.txt\")");
+    assert!(
+        !symlinked_read.is_ok(),
+        "escaping symlinks must fail closed"
+    );
+    let messages = symlinked_read
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" | ");
+    assert!(
+        messages.contains("access denied"),
+        "expected a confinement diagnostic, got: {messages}"
+    );
+
+    std::os::unix::fs::symlink(&outside_png, root.join("escape.png"))
+        .expect("escape image symlink");
+    let symlinked_image = compiler.compile("#image(\"escape.png\")");
+    assert!(
+        !symlinked_image.is_ok(),
+        "escaping image links must fail closed"
+    );
+    assert!(
+        symlinked_image
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.to_lowercase().contains("access denied"))
+    );
+
+    std::fs::write(root.join("inside.txt"), "inside payload").expect("interior read target");
+    std::os::unix::fs::symlink(root.join("inside.txt"), root.join("inside-link.txt"))
+        .expect("interior read symlink");
+    let interior = compiler.compile("#read(\"inside-link.txt\")");
+    assert!(
+        interior.is_ok(),
+        "interior symlinks stay admitted: {:?}",
+        interior.diagnostics
+    );
+
+    let _ = std::fs::remove_file(&outside_text);
+    let _ = std::fs::remove_file(&outside_png);
+    remove_temp_root(&root);
+}
+
+#[test]
+fn auto_page_mode_sizes_a_math_fixture_to_its_content() {
+    let _guard = test_lock();
+    let mut compiler = compiler(None);
+    let output = compiler.compile_with_appearance(
+        "$sum_(i=1)^n i = (n(n+1))/2$",
+        CompileAppearance {
+            page_mode: PageMode::Auto,
+            ..CompileAppearance::default()
+        },
+    );
+    let document = output.document.expect("auto page document");
+    let size = document.page_size(0).expect("auto page size");
+
+    assert_eq!(document.page_count(), 1);
+    assert!(size.width_pt > 0.0 && size.width_pt < 595.0);
+    assert!(size.height_pt > 0.0 && size.height_pt < 842.0);
+}
+
+#[test]
+fn exported_typst_document_compiles_in_process() {
+    let _guard = test_lock();
+    let document = rat_typst::render_to_typst(ratatui::layout::Size::new(40, 8), |frame| {
+        frame.render_widget(
+            ratatui::widgets::Paragraph::new("exported round trip"),
+            frame.area(),
+        );
+    })
+    .expect("export document");
+    let mut compiler = compiler(None);
+    let output = compiler.compile(&document);
+
+    assert!(output.is_ok(), "diagnostics: {:?}", output.diagnostics);
+    assert_eq!(output.page_count(), 1);
+    let rendered = output
+        .document
+        .expect("compiled export")
+        .render_page(0, &RasterOptions::default())
+        .expect("export raster");
+    assert!(rendered.png().starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert_eq!(rendered.content_hash_hex(), EXPORT_ROUND_TRIP_HASH);
+}
+
+#[test]
+fn no_color_theme_emits_only_achromatic_fills() {
+    let theme = Theme {
+        text: Some(Rgb::new(255, 0, 0)),
+        page: Some(Rgb::new(0, 0, 255)),
+    };
+    let prelude = theme.prelude(true, true);
+
+    let mut triples = Vec::new();
+    let mut rest = prelude.as_str();
+    while let Some(start) = rest.find("rgb(") {
+        let tail = &rest[start + 4..];
+        let Some(end) = tail.find(')') else {
+            break;
+        };
+        let channels = tail[..end]
+            .split(',')
+            .filter_map(|channel| channel.trim().parse::<u8>().ok())
+            .collect::<Vec<_>>();
+        if channels.len() == 3 {
+            triples.push((channels[0], channels[1], channels[2]));
+        }
+        rest = &tail[end..];
+    }
+
+    assert!(prelude.contains("#set page(width: auto"));
+    assert!(!triples.is_empty());
+    assert!(
+        triples
+            .iter()
+            .all(|(red, green, blue)| red == green && green == blue),
+        "chromatic fills in no-colour prelude: {triples:?}"
+    );
+}
+
+#[test]
 fn no_color_and_theme_fills_change_raster_hashes() {
     let _guard = test_lock();
     let mut compiler = compiler(None);
@@ -254,6 +427,99 @@ fn raster_limits_reject_oversized_pages() {
         document.render_page(0, &options),
         Err(PreviewError::RasterExceedsLimits { .. })
     ));
+}
+
+#[test]
+fn raster_failure_keeps_the_last_good_prepared_page() {
+    let _guard = test_lock();
+    let mut preview = Preview::new(PreviewOptions::default());
+    preview.set_source("good raster page");
+    preview.refresh().expect("initial refresh");
+    let good_hash = preview
+        .prepared()
+        .expect("good page")
+        .rendered()
+        .content_hash();
+
+    preview.set_raster_options(RasterOptions {
+        max_width: 10,
+        ..RasterOptions::default()
+    });
+    let error = preview.prepare().expect_err("narrow raster limits fail");
+    assert!(matches!(error, PreviewError::RasterExceedsLimits { .. }));
+    assert_eq!(
+        preview
+            .prepared()
+            .expect("last good page survives a raster failure")
+            .rendered()
+            .content_hash(),
+        good_hash
+    );
+
+    let refresh_error = preview
+        .refresh()
+        .expect_err("refresh reports the raster failure");
+    assert!(matches!(
+        refresh_error,
+        PreviewError::RasterExceedsLimits { .. }
+    ));
+    assert_eq!(
+        preview
+            .prepared()
+            .expect("refresh keeps the last good page")
+            .rendered()
+            .content_hash(),
+        good_hash
+    );
+}
+
+#[test]
+fn image_preparation_failure_keeps_the_last_good_prepared_page() {
+    let _guard = test_lock();
+    let mut preview = Preview::new(PreviewOptions::default());
+    preview.set_source("good terminal image page");
+    preview.refresh().expect("initial refresh");
+    let good_hash = preview
+        .prepared()
+        .expect("good page")
+        .rendered()
+        .content_hash();
+
+    let tight_limits = rat_image::TerminalImageLimits::try_new(
+        rat_image::TerminalImageLimitInput {
+            max_encoded_bytes: 1,
+            ..rat_image::TerminalImageLimits::conservative().values()
+        },
+        &[ImageProtocol::Kitty],
+        &[rat_image::TerminalImageFormat::Png],
+    )
+    .expect("one-byte profile is structurally valid");
+    preview.set_image_options(ImageOptions {
+        protocol: ImageProtocol::Kitty,
+        bounds: TerminalImageBounds {
+            max_width: TerminalCellWidth::new(20),
+            max_height: TerminalCellHeight::new(10),
+        },
+        limits: tight_limits,
+    });
+
+    let error = preview
+        .prepare()
+        .expect_err("the encoded page exceeds the one-byte budget");
+    assert!(matches!(error, PreviewError::TerminalImage(_)));
+    assert_eq!(
+        preview
+            .prepared()
+            .expect("last good page survives a terminal-image failure")
+            .rendered()
+            .content_hash(),
+        good_hash
+    );
+    let mut bytes = Vec::new();
+    preview
+        .write_image(&mut bytes)
+        .expect("the retained page still writes");
+    assert!(!bytes.is_empty());
 }
 
 #[test]
@@ -525,7 +791,9 @@ fn source_snapshots_observe_a_missing_include_becoming_available() {
         ..PreviewOptions::default()
     });
     preview.set_source("#read(\"later.txt\")");
-    let failed = preview.refresh().expect("missing include reports diagnostics");
+    let failed = preview
+        .refresh()
+        .expect("missing include reports diagnostics");
     assert!(!failed.compiled);
     assert_eq!(preview.loaded_files(), vec!["later.txt".to_string()]);
     let missing = preview
@@ -560,6 +828,38 @@ fn source_snapshot_rejects_paths_outside_the_root() {
         SourceSnapshot::capture(&root, &absolute),
         Err(WatchError::InvalidPath { .. })
     ));
+    remove_temp_root(&root);
+}
+
+#[test]
+fn source_snapshot_rejects_symlink_escapes_but_allows_interior_links() {
+    let root = temp_root("watch_symlink");
+    let outside = root.with_file_name(format!(
+        "{}_outside.txt",
+        root.file_name()
+            .expect("temporary root name")
+            .to_string_lossy()
+    ));
+    std::fs::write(&outside, "outside watch payload").expect("outside watch target");
+    std::os::unix::fs::symlink(&outside, root.join("escape.txt")).expect("escape watch symlink");
+    assert!(matches!(
+        SourceSnapshot::capture(&root, &["escape.txt".to_string()]),
+        Err(WatchError::InvalidPath { .. })
+    ));
+
+    std::fs::write(root.join("inside.txt"), "inside watch payload").expect("interior watch target");
+    std::os::unix::fs::symlink(root.join("inside.txt"), root.join("inside-link.txt"))
+        .expect("interior watch symlink");
+    let snapshot = SourceSnapshot::capture(&root, &["inside-link.txt".to_string()])
+        .expect("interior symlinks stay inside the root");
+    assert_eq!(snapshot.stamps().len(), 1);
+    assert_eq!(
+        snapshot.stamps()[0].len,
+        Some(20),
+        "the snapshot stats the link target"
+    );
+
+    let _ = std::fs::remove_file(&outside);
     remove_temp_root(&root);
 }
 
@@ -652,4 +952,74 @@ fn placeholder_uses_rat_image_text_for_no_protocol() {
     let mut bytes = Vec::new();
     preview.write_image(&mut bytes).expect("placeholder writes");
     assert!(String::from_utf8_lossy(&bytes).starts_with("[Image: "));
+}
+
+#[test]
+fn kitty_replacement_deletes_then_transmits_with_reply_suppression() {
+    let _guard = test_lock();
+    let mut preview = Preview::new(PreviewOptions {
+        image: image_options(ImageProtocol::Kitty),
+        ..PreviewOptions::default()
+    });
+    preview.set_source("kitty lifecycle fixture");
+    preview.refresh().expect("refresh");
+    let key = KittyImageKey::try_new(7, 3).expect("checked kitty key");
+
+    let prepared = preview
+        .prepare_kitty_replacement(key, false)
+        .expect("kitty replacement");
+    assert_eq!(prepared.kind(), KittyCommandKind::Replace);
+    let bytes = String::from_utf8_lossy(prepared.bytes());
+    assert!(bytes.starts_with("\u{1b}_Ga=d,d=I,q=2,i=7\u{1b}\\"));
+    assert!(bytes.contains("a=T,q=2,i=7,p=3,f=100"));
+    assert!(bytes.contains("c=20,r=10"));
+    assert_eq!(bytes.matches("a=T").count(), 1);
+}
+
+#[test]
+fn kitty_page_change_replaces_instead_of_stacking() {
+    let _guard = test_lock();
+    let mut preview = Preview::new(PreviewOptions::default());
+    preview.set_source("first\n#pagebreak()\nsecond");
+    preview.refresh().expect("multi-page refresh");
+    let key = KittyImageKey::try_new(11, 5).expect("checked kitty key");
+
+    let first = preview
+        .prepare_kitty_replacement(key, false)
+        .expect("first page replacement");
+    preview.next_page().expect("next page");
+    let second = preview
+        .prepare_kitty_replacement(key, false)
+        .expect("second page replacement");
+
+    assert_ne!(first.bytes(), second.bytes());
+    assert_eq!(
+        String::from_utf8_lossy(second.bytes())
+            .matches("a=T")
+            .count(),
+        1
+    );
+    let mut written = Vec::new();
+    preview
+        .write_kitty_replacement(&mut written, key, false)
+        .expect("write replacement");
+    assert!(String::from_utf8_lossy(&written).starts_with("\u{1b}_Ga=d,d=I,q=2,i=11"));
+}
+
+#[test]
+fn kitty_cleanup_deletes_each_caller_owned_image_once() {
+    let _guard = test_lock();
+    let preview = Preview::new(PreviewOptions::default());
+    let keys = [
+        KittyImageKey::try_new(21, 1).expect("first key"),
+        KittyImageKey::try_new(22, 2).expect("second key"),
+        KittyImageKey::try_new(21, 3).expect("duplicate image key"),
+    ];
+    let mut bytes = Vec::new();
+    preview
+        .write_kitty_cleanup(&mut bytes, &keys)
+        .expect("cleanup writes");
+    let text = String::from_utf8_lossy(&bytes);
+    assert_eq!(text.matches("a=d,d=I,q=2,i=21").count(), 1);
+    assert_eq!(text.matches("a=d,d=I,q=2,i=22").count(), 1);
 }

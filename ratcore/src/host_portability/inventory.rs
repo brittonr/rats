@@ -1298,7 +1298,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         FS_SCAN,
-        8
+        16
     ),
     effect!(
         "effect.rat-typst.compiler-test-paths",
