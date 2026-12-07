@@ -40,3 +40,28 @@ Renderer smoke evidence remains explicit:
 - `rat-showcase` now renders an `Edge states` section in the Parity tab, including `invalid-input` diagnostics and the Meteorite responsive-layout unsupported reason.
 - `met-showcase` now renders an `Edge States` section in the Fixture Parity area from the same Ratcore rows.
 - Invalid or malformed edge states fail closed in Ratcore before rendering, so renderer shells do not silently omit them.
+
+## Rich read-only component stories
+
+`met-showcase` mounts one synthetic story per new rich component in
+`meteorite/crates/met-showcase/src/rich_components.rs`. Every story uses
+caller-owned controlled props and emits typed intents; none requires a
+downstream checkout or service.
+
+| Story ID | Component | States shown |
+| --- | --- | --- |
+| `rich-icon` | `Icon`, `StatusBadge` | multi-shape labelled/decorative SVG, caller tone class, live status |
+| `rich-data-table` | `DataTable` | rich link/status cells, two groups, row numbers, selected row, row activation |
+| `code-viewer` | `CodeViewer` | highlighted lines, final newline, Unicode, line selection, wrap toggle |
+| `diff-view` | `DiffView` | modified and renamed files, unified/split modes, old/new gutters |
+| `log-view` | `LogView` | bounded stream, error mark, controlled search, follow toggle, appended chunk |
+| `dependency-graph` | `DependencyGraph` | branching/merging DAG, list layout, controlled selection |
+| `board-view` | `BoardView` | two selectable lanes, a display-only lane, move-request feedback |
+| `fact-grid`, `record-inspector`, `activity-list` | `FactGrid`, `RecordInspector`, `ActivityList` | empty/missing/redacted/unavailable values, controlled disclosure, unknown total |
+| `record-peek` | `RecordPeek` | loaded subject in the existing modal shell |
+| `navigation-rail`, `page-header` | `NavigationRail`, `PageHeader` | compact rail, pin request, current page, page header slots |
+| `engineering-recipes` | `EngineeringRecipes` | opt-in square action and supplied status treatments |
+| `story-comparison` | `CodeViewer` | two independent panes with per-pane reset and distinct initial selection |
+
+The gallery command remains `cargo run -p met-showcase`. Mounted browser
+interaction evidence for these stories is not yet recorded.
