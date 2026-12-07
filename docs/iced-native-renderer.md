@@ -136,7 +136,11 @@ compositor. That green run is the prerequisite for the decision, not proof that
 blocked on the external upstream authorization and on an upstream
 implementation of the upstreamable hunks; the `cargo tree -p iced-widgets`
 scenario stays unproven until then. Step 5 stays pending for the same
-source-bound receipt reason recorded above.
+source-bound receipt reason recorded above. The local run supplied
+`ICED_SMOKE_XVFB` and `ICED_SMOKE_LIBRARY_PATH` with the system Nix store's
+x86_64 X11, Wayland, and xkbcommon libraries because the workstation's Nix
+fetcher cache was unwritable; without those variables the smoke fails at
+library resolution before the renderer starts.
 
 ## Component adapters
 
