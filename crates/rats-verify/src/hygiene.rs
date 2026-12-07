@@ -12,6 +12,8 @@ pub const RULE_RATCORE_PURE_DEPENDENCIES: &str = "ratcore-pure-dependencies";
 pub const RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY: &str = "public-library-tool-dependency";
 /// Rule identifier for keeping `rats-verify` free of renderer and runtime crates.
 pub const RULE_VERIFY_RENDERER_DEPENDENCY: &str = "rats-verify-renderer-dependency";
+/// Rule identifier for keeping `rats-sim` on its pure simulation boundary.
+pub const RULE_RATS_SIM_BOUNDARY: &str = "rats-sim-boundary";
 /// Rule identifier for preventing build-tool dependencies from leaking.
 pub const RULE_XTASK_LEAK: &str = "rats-xtask-leak";
 /// Rule identifier for ambient effect use in the kernel.
@@ -28,6 +30,9 @@ pub const RATCORE_ALLOWED_DEPENDENCIES: &[&str] = &["blake3"];
 
 /// The exact normal dependencies `rats-verify` is allowed to declare.
 pub const RATS_VERIFY_ALLOWED_DEPENDENCIES: &[&str] = &["blake3", "ratcore"];
+
+/// The exact normal dependencies `rats-sim` is allowed to declare.
+pub const RATS_SIM_ALLOWED_DEPENDENCIES: &[&str] = &["blake3", "ratcore"];
 
 /// Packages that must never depend on repository tooling.
 pub const TOOL_PACKAGES: &[&str] = &["rats-verify", "rats-xtask"];
@@ -117,6 +122,17 @@ impl RuleViolation {
         }
     }
 
+    fn simulation(package: &str, path: &str, line: usize, effect: &str) -> Self {
+        Self {
+            package: package.to_string(),
+            subject: format!("{path}:{line}"),
+            rule: RULE_RATS_SIM_BOUNDARY,
+            message: format!(
+                "package '{package}' path {path}:{line} uses forbidden simulation dependency '{effect}' (rule {RULE_RATS_SIM_BOUNDARY})"
+            ),
+        }
+    }
+
     fn facade_inventory(package: &str, path: &str, role: Option<&str>) -> Self {
         let detail = role.map_or_else(
             || "is missing from docs/package-inventory.tsv".to_string(),
@@ -147,6 +163,15 @@ impl RuleViolation {
             subject: subject.to_string(),
             rule: RULE_FACADE_SURFACE,
             message: format!("facade '{package}' {detail} (rule {RULE_FACADE_SURFACE})"),
+        }
+    }
+
+    fn migration(package: &str, subject: &str, message: &str) -> Self {
+        Self {
+            package: package.to_string(),
+            subject: subject.to_string(),
+            rule: RULE_RATS_SIM_BOUNDARY,
+            message: format!("package '{package}' {message} (rule {RULE_RATS_SIM_BOUNDARY})"),
         }
     }
 }
@@ -181,6 +206,15 @@ pub fn validate_dependency_direction(
                     &package.name,
                     dependency,
                     RULE_VERIFY_RENDERER_DEPENDENCY,
+                ));
+            }
+            if package.name == "rats-sim"
+                && !RATS_SIM_ALLOWED_DEPENDENCIES.contains(&dependency.as_str())
+            {
+                violations.push(RuleViolation::dependency(
+                    &package.name,
+                    dependency,
+                    RULE_RATS_SIM_BOUNDARY,
                 ));
             }
             if role == Some("public-library") && TOOL_PACKAGES.contains(&dependency.as_str()) {
@@ -721,6 +755,183 @@ pub fn ambient_violations(findings: &[AmbientFinding]) -> Vec<RuleViolation> {
         .collect()
 }
 
+const SIMULATION_FORBIDDEN_PATTERNS: &[(&str, &str)] = &[
+    ("ratatui::", "ratatui"),
+    ("iced::", "iced"),
+    ("dioxus::", "dioxus"),
+    ("crossterm::", "crossterm"),
+    ("web_sys::", "web_sys"),
+    ("wasm_bindgen::", "wasm_bindgen"),
+    ("std::fs::", "std::fs"),
+    ("std::env::", "std::env"),
+    ("std::process::", "std::process"),
+    ("std::net::", "std::net"),
+    ("std::thread", "std::thread"),
+    ("Instant::now", "std::time::Instant::now"),
+    ("SystemTime::now", "std::time::SystemTime::now"),
+    ("rand::", "rand"),
+    ("getrandom", "getrandom"),
+    ("thread_rng", "thread_rng"),
+    ("sleep(", "sleep"),
+    ("spawn(", "spawn"),
+    ("Command::new(", "Command::new"),
+];
+
+/// Scans `rats-sim` source text for renderer, runtime, and ambient dependencies.
+///
+/// Callers exclude test-only files; the pure simulation contract has no
+/// renderer, filesystem, process, thread, or ambient clock access.
+#[must_use]
+pub fn scan_simulation_sources(sources: &[SourceFile<'_>]) -> Vec<AmbientFinding> {
+    let mut findings = Vec::new();
+    for source in sources {
+        for (index, line) in source.contents.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("//") || trimmed.starts_with('*') {
+                continue;
+            }
+            for (pattern, effect) in SIMULATION_FORBIDDEN_PATTERNS {
+                if line.contains(pattern) {
+                    findings.push(AmbientFinding {
+                        path: source.path.to_string(),
+                        line: index + 1,
+                        effect,
+                    });
+                }
+            }
+        }
+    }
+    findings.sort();
+    findings.dedup();
+    findings
+}
+
+/// Converts simulation source findings into `rats-sim` rule violations.
+#[must_use]
+pub fn simulation_violations(findings: &[AmbientFinding]) -> Vec<RuleViolation> {
+    findings
+        .iter()
+        .map(|finding| {
+            RuleViolation::simulation("rats-sim", &finding.path, finding.line, finding.effect)
+        })
+        .collect()
+}
+
+/// Validates that simulation and replay sources live only in `rats-sim`.
+///
+/// `sources` are repository-relative Rust sources from `ratcore/src` and
+/// `crates/rats-sim/src`.
+#[must_use]
+pub fn validate_rats_sim_migration(sources: &[SourceFile<'_>]) -> Vec<RuleViolation> {
+    let mut violations = Vec::new();
+    for source in sources {
+        if source.path.starts_with("ratcore/src/simulation/")
+            || source.path.starts_with("ratcore/src/evidence/")
+        {
+            violations.push(RuleViolation::migration(
+                "ratcore",
+                source.path,
+                "still owns moved simulation or replay source",
+            ));
+        }
+        if source.path.starts_with("crates/rats-sim/src/evidence/") {
+            violations.push(RuleViolation::migration(
+                "rats-sim",
+                source.path,
+                "keeps replay source outside the checked replay module",
+            ));
+        }
+        if source.path == "ratcore/src/lib.rs" {
+            for line in source.contents.lines() {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with("pub mod deterministic_simulation")
+                    || trimmed.starts_with("pub mod interaction_replay")
+                {
+                    violations.push(RuleViolation::migration(
+                        "ratcore",
+                        "ratcore/src/lib.rs",
+                        "still re-exports a moved simulation or replay module",
+                    ));
+                }
+            }
+        }
+    }
+    violations.sort();
+    violations.dedup();
+    violations
+}
+
+/// One parsed `docs/package-inventory.tsv` row needed by the boundary rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InventoryRow {
+    /// Package name.
+    pub package: String,
+    /// Inventory role.
+    pub role: String,
+    /// Inventory maturity.
+    pub maturity: String,
+    /// Publication approval.
+    pub publication: String,
+}
+
+impl InventoryRow {
+    /// Creates one inventory row.
+    #[must_use]
+    pub fn new(
+        package: impl Into<String>,
+        role: impl Into<String>,
+        maturity: impl Into<String>,
+        publication: impl Into<String>,
+    ) -> Self {
+        Self {
+            package: package.into(),
+            role: role.into(),
+            maturity: maturity.into(),
+            publication: publication.into(),
+        }
+    }
+}
+
+/// Requires exactly one `rats-sim` inventory row with its checked classification.
+#[must_use]
+pub fn validate_rats_sim_inventory(rows: &[InventoryRow]) -> Vec<RuleViolation> {
+    let matching = rows
+        .iter()
+        .filter(|row| row.package == "rats-sim")
+        .collect::<Vec<_>>();
+    if matching.len() != 1 {
+        return vec![RuleViolation::migration(
+            "rats-sim",
+            "docs/package-inventory.tsv",
+            "must have exactly one inventory row",
+        )];
+    }
+    let row = matching[0];
+    let mut violations = Vec::new();
+    if row.role != "public-library" {
+        violations.push(RuleViolation::migration(
+            "rats-sim",
+            "docs/package-inventory.tsv",
+            "inventory role must be public-library",
+        ));
+    }
+    if row.maturity != "preview" {
+        violations.push(RuleViolation::migration(
+            "rats-sim",
+            "docs/package-inventory.tsv",
+            "inventory maturity must be preview",
+        ));
+    }
+    if row.publication != "not-approved" {
+        violations.push(RuleViolation::migration(
+            "rats-sim",
+            "docs/package-inventory.tsv",
+            "inventory publication must be not-approved",
+        ));
+    }
+    violations
+}
+
 /// Categories of remaining standard-library use that block `no_std` readiness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NoStdBlocker {
@@ -831,11 +1042,13 @@ pub fn no_std_readiness(sources: &[SourceFile<'_>]) -> NoStdReadiness {
 #[cfg(test)]
 mod tests {
     use super::{
-        FacadePackageFacts, NoStdBlocker, PackageFacts, PackageSource, RULE_FACADE_CONTENT,
-        RULE_FACADE_MEMBERSHIP, RULE_FACADE_SURFACE, RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY,
-        RULE_RATCORE_AMBIENT_EFFECT, RULE_RATCORE_PURE_DEPENDENCIES,
-        RULE_VERIFY_RENDERER_DEPENDENCY, SourceFile, no_std_readiness, scan_ambient_sources,
-        scan_facade_source, validate_dependency_direction, validate_facade_crates,
+        FacadePackageFacts, InventoryRow, NoStdBlocker, PackageFacts, PackageSource,
+        RULE_FACADE_CONTENT, RULE_FACADE_MEMBERSHIP, RULE_FACADE_SURFACE,
+        RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY, RULE_RATCORE_AMBIENT_EFFECT,
+        RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY, RULE_VERIFY_RENDERER_DEPENDENCY,
+        SourceFile, no_std_readiness, scan_ambient_sources, scan_facade_source,
+        scan_simulation_sources, simulation_violations, validate_dependency_direction,
+        validate_facade_crates, validate_rats_sim_inventory, validate_rats_sim_migration,
     };
     use std::collections::BTreeMap;
 
@@ -909,6 +1122,114 @@ mod tests {
             "iced",
             RULE_VERIFY_RENDERER_DEPENDENCY,
         );
+    }
+
+    #[test]
+    fn ratatui_in_rats_sim_fails_the_boundary_rule() {
+        let packages = vec![PackageFacts::new(
+            "rats-sim",
+            &["blake3", "ratcore", "ratatui"],
+        )];
+        let violations =
+            validate_dependency_direction(&packages, &roles(&[("rats-sim", "public-library")]));
+        assert_names_package_dependency_and_rule(
+            &violations,
+            "rats-sim",
+            "ratatui",
+            RULE_RATS_SIM_BOUNDARY,
+        );
+    }
+
+    #[test]
+    fn iced_in_rats_sim_fails_the_boundary_rule() {
+        let packages = vec![PackageFacts::new("rats-sim", &["blake3", "ratcore", "iced"])];
+        let violations = validate_dependency_direction(&packages, &BTreeMap::new());
+        assert_names_package_dependency_and_rule(
+            &violations,
+            "rats-sim",
+            "iced",
+            RULE_RATS_SIM_BOUNDARY,
+        );
+    }
+
+    #[test]
+    fn rats_sim_allowed_dependencies_are_clean() {
+        let packages = vec![PackageFacts::new("rats-sim", &["blake3", "ratcore"])];
+        let violations =
+            validate_dependency_direction(&packages, &roles(&[("rats-sim", "public-library")]));
+        assert!(violations.is_empty(), "{violations:#?}");
+    }
+
+    #[test]
+    fn simulation_source_scan_names_renderer_path_and_line() {
+        let source = SourceFile {
+            path: "crates/rats-sim/src/harness/mod.rs",
+            contents: "fn draw() {\n    let _ = ratatui::Frame::new();\n}\n",
+        };
+        let findings = scan_simulation_sources(&[source]);
+        let violations = simulation_violations(&findings);
+        assert_eq!(violations.len(), 1);
+        assert_eq!(violations[0].package, "rats-sim");
+        assert_eq!(
+            violations[0].subject,
+            "crates/rats-sim/src/harness/mod.rs:2"
+        );
+        assert_eq!(violations[0].rule, RULE_RATS_SIM_BOUNDARY);
+        assert!(violations[0].message.contains("ratatui"));
+        assert!(violations[0].message.contains(RULE_RATS_SIM_BOUNDARY));
+    }
+
+    #[test]
+    fn clean_simulation_sources_have_no_findings() {
+        let source = SourceFile {
+            path: "crates/rats-sim/src/harness/mod.rs",
+            contents: "fn schedule(seed: u64) -> u64 {\n    seed.wrapping_add(1)\n}\n",
+        };
+        assert!(scan_simulation_sources(&[source]).is_empty());
+    }
+
+    #[test]
+    fn moved_simulation_source_under_ratcore_is_rejected() {
+        let source = SourceFile {
+            path: "ratcore/src/simulation/core.rs",
+            contents: "pub fn run() {}\n",
+        };
+        let violations = validate_rats_sim_migration(&[source]);
+        assert!(violations.iter().any(|violation| {
+            violation.package == "ratcore"
+                && violation.subject == "ratcore/src/simulation/core.rs"
+                && violation.rule == RULE_RATS_SIM_BOUNDARY
+        }));
+    }
+
+    #[test]
+    fn ratcore_reexporting_a_moved_module_is_rejected() {
+        let source = SourceFile {
+            path: "ratcore/src/lib.rs",
+            contents: "pub mod deterministic_simulation {\n}\npub mod interaction_replay;\n",
+        };
+        let violations = validate_rats_sim_migration(&[source]);
+        assert!(violations.iter().any(|violation| {
+            violation.package == "ratcore"
+                && violation.subject == "ratcore/src/lib.rs"
+                && violation.message.contains("re-exports")
+        }));
+    }
+
+    #[test]
+    fn rats_sim_inventory_requires_preview_not_approved() {
+        let rows = vec![
+            InventoryRow::new("ratcore", "public-library", "preview", "approved"),
+            InventoryRow::new("rats-sim", "public-library", "preview", "approved"),
+        ];
+        let violations = validate_rats_sim_inventory(&rows);
+        assert_eq!(violations.len(), 1);
+        assert!(violations[0].message.contains("not-approved"));
+        let checked = [
+            InventoryRow::new("ratcore", "public-library", "preview", "approved"),
+            InventoryRow::new("rats-sim", "public-library", "preview", "not-approved"),
+        ];
+        assert!(validate_rats_sim_inventory(&checked).is_empty());
     }
 
     #[test]

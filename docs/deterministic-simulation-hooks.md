@@ -155,7 +155,6 @@ Focused commands:
 ./subwayrat/.cargo-check.sh test -p rats-sim
 ./subwayrat/.cargo-check.sh run -p rats-sim --example deterministic_simulation_evidence -- --check
 (cd mobile/folio/app && cargo test --locked --lib narration::tests)
-bash tools/check-rats-sim-boundary.sh
 nix develop . -c bash tools/check-simulation-boundaries.sh
 CHAOSCONTROL_SOURCE=../chaoscontrol ./tools/check-workspace.sh simulation-hooks
 ./tools/check-workspace.sh metadata
@@ -168,4 +167,4 @@ cairn gate tasks prepare-deterministic-simulation-hooks --root .
 cairn validate --root . --strict
 ```
 
-The explicit simulation profile, moved `rats-sim` suite (provider-neutral hooks, interaction replay, and harness scheduler tests), evidence freshness, SDK full/no-op/local-output compatibility, metadata, and the `rats-sim` manifest/migration/ambient boundary self-test pass. Omitting `CHAOSCONTROL_SOURCE` fails closed with a supported setup path. `cargo xtask hygiene` must call `tools/check-rats-sim-boundary.sh` (or port its rule) once the xtask rail lands; until then the script is the local placeholder-free seam and rejects `ratatui`/`iced` probes. Cairn results are recorded in `docs/workspace-validation.md`.
+The explicit simulation profile, moved `rats-sim` suite (provider-neutral hooks, interaction replay, and harness scheduler tests), evidence freshness, SDK full/no-op/local-output compatibility, metadata, and `cargo xtask hygiene` pass. Omitting `CHAOSCONTROL_SOURCE` fails closed with a supported setup path. The `rats-sim` dependency, source, migration, and inventory rules live in `cargo xtask hygiene`, whose negative probes reject `ratatui` and `iced`. Cairn results are recorded in `docs/workspace-validation.md`.

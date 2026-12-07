@@ -3,8 +3,10 @@
 use crate::output::{EX_DATAERR, emit_receipt};
 use rats_verify::graduation::{GraduationFacts, InventoryEntry, validate_graduation};
 use rats_verify::hygiene::{
-    FacadePackageFacts, PackageFacts, PackageSource, SourceFile, ambient_violations,
-    no_std_readiness, scan_ambient_sources, validate_dependency_direction, validate_facade_crates,
+    FacadePackageFacts, InventoryRow, PackageFacts, PackageSource, SourceFile, ambient_violations,
+    no_std_readiness, scan_ambient_sources, scan_simulation_sources, simulation_violations,
+    validate_dependency_direction, validate_facade_crates, validate_rats_sim_inventory,
+    validate_rats_sim_migration,
     validate_transitive_tool_exclusion,
 };
 use serde_json::Value;
@@ -69,16 +71,8 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
     let graduation_facts = graduation_facts(root, &metadata, &inventory);
     let graduation = validate_graduation(&inventory.entries, &graduation_facts);
     let source_root = root.join("ratcore/src");
-    let (source_findings, readiness_output) = match read_source_tree(&source_root, root) {
-        Ok(sources) => {
-            let source_files = sources
-                .iter()
-                .map(|(path, contents)| SourceFile { path, contents })
-                .collect::<Vec<_>>();
-            let findings = scan_ambient_sources(&source_files);
-            let readiness = no_std_readiness(&source_files);
-            (findings, readiness.render())
-        }
+    let ratcore_sources = match read_source_tree(&source_root, root) {
+        Ok(sources) => sources,
         Err(reason) => {
             emit_receipt(
                 "hygiene",
@@ -92,8 +86,38 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
             return EX_DATAERR;
         }
     };
-    print!("{readiness_output}");
-    let ambient = ambient_violations(&source_findings);
+    let source_files = ratcore_sources
+        .iter()
+        .map(|(path, contents)| SourceFile { path, contents })
+        .collect::<Vec<_>>();
+    print!("{}", no_std_readiness(&source_files).render());
+    let ambient = ambient_violations(&scan_ambient_sources(&source_files));
+    let simulation_root = root.join("crates/rats-sim/src");
+    let simulation_sources = match read_source_tree(&simulation_root, root) {
+        Ok(sources) => sources,
+        Err(reason) => {
+            emit_receipt(
+                "hygiene",
+                "rats-sim-sources",
+                "crates/rats-sim/src",
+                "blocked",
+                &reason,
+                "docs/workspace-validation.md",
+            );
+            eprintln!("hygiene: blocked: {reason}");
+            return EX_DATAERR;
+        }
+    };
+    let contract_sources = simulation_sources
+        .iter()
+        .filter(|(path, _)| !path.ends_with("tests.rs"))
+        .map(|(path, contents)| SourceFile { path, contents })
+        .collect::<Vec<_>>();
+    let simulation = simulation_violations(&scan_simulation_sources(&contract_sources));
+    let mut migration_sources = source_files;
+    migration_sources.extend(contract_sources);
+    let migration = validate_rats_sim_migration(&migration_sources);
+    let inventory_rules = validate_rats_sim_inventory(&inventory.rows);
 
     let mut violations = Vec::new();
     violations.extend(direct);
@@ -101,6 +125,9 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
     violations.extend(facade);
     violations.extend(graduation);
     violations.extend(ambient);
+    violations.extend(simulation);
+    violations.extend(migration);
+    violations.extend(inventory_rules);
     if violations.is_empty() {
         emit_receipt(
             "hygiene",
@@ -301,6 +328,7 @@ fn parse_metadata(text: &str) -> Result<MetadataFacts, String> {
 struct Inventory {
     entries: Vec<InventoryEntry>,
     roles: BTreeMap<String, String>,
+    rows: Vec<InventoryRow>,
 }
 
 fn read_inventory(path: &Path) -> Result<Inventory, String> {
@@ -308,6 +336,7 @@ fn read_inventory(path: &Path) -> Result<Inventory, String> {
         .map_err(|error| format!("cannot read inventory {}: {error}", path.display()))?;
     let mut entries = Vec::new();
     let mut roles = BTreeMap::new();
+    let mut rows = Vec::new();
     let mut seen = BTreeSet::new();
     for line in text.lines().skip(1) {
         if line.trim().is_empty() {
@@ -327,6 +356,12 @@ fn read_inventory(path: &Path) -> Result<Inventory, String> {
         let target = columns.next().unwrap_or_default().trim().to_string();
         let documentation = columns.next().unwrap_or_default().trim().to_string();
         roles.insert(package.to_string(), role.clone());
+        rows.push(InventoryRow::new(
+            package,
+            role.clone(),
+            maturity.clone(),
+            publication.clone(),
+        ));
         entries.push(InventoryEntry {
             package: package.to_string(),
             role,
@@ -337,7 +372,11 @@ fn read_inventory(path: &Path) -> Result<Inventory, String> {
             owner: inventory_owner(package),
         });
     }
-    Ok(Inventory { entries, roles })
+    Ok(Inventory {
+        entries,
+        roles,
+        rows,
+    })
 }
 
 fn inventory_owner(package: &str) -> String {
@@ -554,7 +593,11 @@ fn read_source_tree(root: &Path, repo_root: &Path) -> Result<Vec<(String, String
 
 #[cfg(test)]
 mod tests {
-    use super::parse_metadata;
+    use super::{parse_inventory, parse_metadata};
+    use rats_verify::hygiene::{
+        RULE_RATS_SIM_BOUNDARY, validate_dependency_direction, validate_rats_sim_inventory,
+    };
+    use std::collections::BTreeMap;
 
     #[test]
     fn metadata_closure_includes_transitive_tool_packages() {
@@ -574,5 +617,45 @@ mod tests {
         let facts = parse_metadata(metadata).expect("fixture parses");
         let closure = facts.closures.get("rat-widgets").expect("closure");
         assert!(closure.contains(&"rats-verify".to_string()), "{closure:?}");
+    }
+
+    #[test]
+    fn metadata_with_ratatui_in_rats_sim_fails_the_boundary_rule() {
+        let metadata = r#"{
+            "packages": [
+                {"id": "pkg:rats-sim", "name": "rats-sim", "dependencies": [
+                    {"name": "blake3"}, {"name": "ratcore"}, {"name": "ratatui"}
+                ]},
+                {"id": "pkg:ratcore", "name": "ratcore", "dependencies": [{"name": "blake3"}]}
+            ],
+            "workspace_members": ["pkg:rats-sim", "pkg:ratcore"],
+            "resolve": {"nodes": [
+                {"id": "pkg:rats-sim", "deps": [{"pkg": "pkg:ratcore"}]},
+                {"id": "pkg:ratcore", "deps": []}
+            ]}
+        }"#;
+        let facts = parse_metadata(metadata).expect("fixture parses");
+        let violations = validate_dependency_direction(&facts.packages, &BTreeMap::new());
+        assert!(
+            violations.iter().any(|violation| {
+                violation.package == "rats-sim"
+                    && violation.subject == "ratatui"
+                    && violation.rule == RULE_RATS_SIM_BOUNDARY
+            }),
+            "{violations:#?}"
+        );
+    }
+
+    #[test]
+    fn inventory_parser_keeps_the_checked_rats_sim_row() {
+        let inventory = parse_inventory(
+            "package\trole\tmaturity\tpublication\ttarget\tdocumentation\n\
+             rats-sim\tpublic-library\tpreview\tnot-approved\tportable\t./docs/x.md\n",
+        );
+        assert_eq!(
+            inventory.roles.get("rats-sim").map(String::as_str),
+            Some("public-library")
+        );
+        assert!(validate_rats_sim_inventory(&inventory.rows).is_empty());
     }
 }
