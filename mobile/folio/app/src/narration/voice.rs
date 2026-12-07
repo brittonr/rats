@@ -459,9 +459,8 @@ fn error_json(message: &str) -> String {
 mod tests {
     use super::{
         CommitAction, CommitContext, EVENT_CLAMP, EVENT_COMMIT, EVENT_PREPARE, EVENT_RETRY_ANCHOR,
-        EVENT_SPEED, EVENT_SWITCH, PrepareContext, RetryAnchorContext, SpeedContext,
-        SwitchAction, SwitchContext, commit, normalize_speed, prepare, retry_anchor, select_voice,
-        speed,
+        EVENT_SPEED, EVENT_SWITCH, PrepareContext, RetryAnchorContext, SpeedContext, SwitchAction,
+        SwitchContext, commit, normalize_speed, prepare, retry_anchor, select_voice, speed,
     };
     use crate::narration::{Anchor, Phase};
 
@@ -751,8 +750,8 @@ mod tests {
             &serde_json::json!({ "event": "switch", "phase": "bogus" }).to_string(),
             &serde_json::json!({ "event": "bogus" }).to_string(),
         ] {
-            let value: serde_json::Value = serde_json::from_str(&super::decide_json(request))
-                .expect("decision is JSON");
+            let value: serde_json::Value =
+                serde_json::from_str(&super::decide_json(request)).expect("decision is JSON");
             assert!(value.get("error").is_some(), "{value}");
             assert!(value.get("action").is_none(), "{value}");
         }
@@ -779,13 +778,23 @@ mod tests {
         assert!(!requested.contains("Math.max("), "{requested}");
         let prepare = body("private void requestSwitch(Anchor anchor)");
         assert!(prepare.contains("requestSwitchPrepare("), "{prepare}");
-        assert!(!prepare.contains("preparingSeek() || continuationFromSpine"), "{prepare}");
-        let commit = body("private boolean attemptCommitSwitch(SwitchCandidate candidate, Anchor at)");
+        assert!(
+            !prepare.contains("preparingSeek() || continuationFromSpine"),
+            "{prepare}"
+        );
+        let commit =
+            body("private boolean attemptCommitSwitch(SwitchCandidate candidate, Anchor at)");
         assert!(commit.contains("requestSwitchCommit("), "{commit}");
         assert!(!commit.contains("switchRetry < 1"), "{commit}");
-        assert!(!commit.contains("covers(candidate.chapter, at)"), "{commit}");
+        assert!(
+            !commit.contains("covers(candidate.chapter, at)"),
+            "{commit}"
+        );
         let retry = body("private Anchor switchRetryAnchor()");
         assert!(retry.contains("requestSwitchRetryAnchor("), "{retry}");
-        assert!(!retry.contains("phase != Phase.PAUSED && isSystem()"), "{retry}");
+        assert!(
+            !retry.contains("phase != Phase.PAUSED && isSystem()"),
+            "{retry}"
+        );
     }
 }
