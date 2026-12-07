@@ -27,13 +27,13 @@ pub struct TimeInputProps {
 /// Constructs the browser adapter model.
 #[must_use]
 pub fn browser_time_input_model(time: ClockTime) -> TimeInputModel {
-    TimeInputModel::new(
-        time,
-        0,
-        TimeInputPolicy {
-            commit: TimeCommitPolicy::ProposeWhenValid,
-        },
-    )
+    TimeInputModel::new(time, 0, browser_time_input_policy())
+}
+
+fn browser_time_input_policy() -> TimeInputPolicy {
+    TimeInputPolicy {
+        commit: TimeCommitPolicy::ProposeWhenValid,
+    }
 }
 
 /// Normalizes one native input value into a bounded shared draft message.
@@ -71,34 +71,19 @@ pub fn proposed_time(transition: &TimeInputTransition) -> Option<ClockTime> {
 }
 
 /// Renders controlled native inputs from one shared projection.
+///
+/// The component is controlled: `time` is a prop and every accepted change is
+/// reported through `on_change`. The only local state is the pair of bounded
+/// drafts the user is typing, the focused field, and the accepted value those
+/// drafts were produced against; the reducer model is rebuilt from the prop on
+/// every render.
 #[component]
 pub fn TimeInput(props: TimeInputProps) -> Element {
     let initial = props.time;
-    let mut model = use_signal(move || browser_time_input_model(initial));
-
-    use_effect(use_reactive((&props.time,), {
-        move |(external,)| {
-            let current = model.peek().clone();
-            if current.accepted() != external {
-                let Some(generation) = current.generation().checked_add(1) else {
-                    return;
-                };
-                let mut next = current;
-                let transition = reduce_time_input(
-                    &mut next,
-                    TimeInputMessage::ReplaceExternal {
-                        value: external,
-                        generation,
-                    },
-                );
-                if transition.kind == TimeInputTransitionKind::Accepted {
-                    model.set(next);
-                }
-            }
-        }
-    }));
-
-    let projection = project_time_input(&model.read());
+    let mut interaction = use_signal(move || Interaction::new(initial));
+    let external = props.time;
+    let model = project_time_input_model(external, &interaction.read());
+    let projection = project_time_input(&model);
     let hour = projected_label(&projection.parts, TimeFieldRole::Hour);
     let minute = projected_label(&projection.parts, TimeFieldRole::Minute);
     let class = format!("met-time-input {}", props.class);
@@ -117,21 +102,26 @@ pub fn TimeInput(props: TimeInputProps) -> Element {
                 max: "23",
                 value: "{hour}",
                 onfocus: move |_| {
-                    let mut next = model.peek().clone();
-                    let transition = dispatch_browser_focus(&mut next, TimeFieldRole::Hour);
+                    let (next, transition) = reduce_interaction(external, &interaction.peek(), |generation| {
+                        TimeInputMessage::Focus {
+                            field: TimeFieldRole::Hour,
+                            expected_generation: generation,
+                        }
+                    });
                     if transition.kind == TimeInputTransitionKind::Accepted {
-                        model.set(next);
+                        interaction.set(next);
                     }
                 },
                 oninput: move |event: FormEvent| {
-                    let mut next = model.peek().clone();
-                    let transition = dispatch_browser_draft(
-                        &mut next,
-                        TimeFieldRole::Hour,
-                        event.value(),
-                    );
+                    let (next, transition) = reduce_interaction(external, &interaction.peek(), |generation| {
+                        TimeInputMessage::ReplaceDraft {
+                            field: TimeFieldRole::Hour,
+                            draft: event.value(),
+                            expected_generation: generation,
+                        }
+                    });
                     if transition.kind == TimeInputTransitionKind::Accepted {
-                        model.set(next);
+                        interaction.set(next);
                         if let Some(candidate) = proposed_time(&transition)
                             && let Some(ref handler) = on_hour_change
                         {
@@ -148,21 +138,26 @@ pub fn TimeInput(props: TimeInputProps) -> Element {
                 max: "59",
                 value: "{minute}",
                 onfocus: move |_| {
-                    let mut next = model.peek().clone();
-                    let transition = dispatch_browser_focus(&mut next, TimeFieldRole::Minute);
+                    let (next, transition) = reduce_interaction(external, &interaction.peek(), |generation| {
+                        TimeInputMessage::Focus {
+                            field: TimeFieldRole::Minute,
+                            expected_generation: generation,
+                        }
+                    });
                     if transition.kind == TimeInputTransitionKind::Accepted {
-                        model.set(next);
+                        interaction.set(next);
                     }
                 },
                 oninput: move |event: FormEvent| {
-                    let mut next = model.peek().clone();
-                    let transition = dispatch_browser_draft(
-                        &mut next,
-                        TimeFieldRole::Minute,
-                        event.value(),
-                    );
+                    let (next, transition) = reduce_interaction(external, &interaction.peek(), |generation| {
+                        TimeInputMessage::ReplaceDraft {
+                            field: TimeFieldRole::Minute,
+                            draft: event.value(),
+                            expected_generation: generation,
+                        }
+                    });
                     if transition.kind == TimeInputTransitionKind::Accepted {
-                        model.set(next);
+                        interaction.set(next);
                         if let Some(candidate) = proposed_time(&transition)
                             && let Some(ref handler) = on_minute_change
                         {
@@ -173,6 +168,98 @@ pub fn TimeInput(props: TimeInputProps) -> Element {
             }
         }
     }
+}
+
+/// Local state the caller does not own: bounded drafts, the focused field, and
+/// the accepted value/generation those drafts were produced against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Interaction {
+    hour_draft: String,
+    minute_draft: String,
+    active: TimeFieldRole,
+    seen: ClockTime,
+    generation: u64,
+}
+
+impl Interaction {
+    fn new(time: ClockTime) -> Self {
+        Self {
+            hour_draft: format!("{:02}", time.hour()),
+            minute_draft: format!("{:02}", time.minute()),
+            active: TimeFieldRole::Hour,
+            seen: time,
+            generation: 0,
+        }
+    }
+
+    fn from_model(model: &TimeInputModel) -> Self {
+        Self {
+            hour_draft: model.draft(TimeFieldRole::Hour).to_string(),
+            minute_draft: model.draft(TimeFieldRole::Minute).to_string(),
+            active: model.active(),
+            seen: model.accepted(),
+            generation: model.generation(),
+        }
+    }
+}
+
+/// Rebuilds the reducer model from the controlled prop and the local drafts.
+///
+/// A changed caller value resets both drafts to the accepted value, matching
+/// `ReplaceExternal`; an unchanged value replays the local drafts and focus.
+fn project_time_input_model(external: ClockTime, interaction: &Interaction) -> TimeInputModel {
+    let external_changed = external != interaction.seen;
+    let generation = if external_changed {
+        interaction.generation.saturating_add(1)
+    } else {
+        interaction.generation
+    };
+    let mut model = TimeInputModel::new(external, generation, browser_time_input_policy());
+    if !external_changed {
+        if interaction.hour_draft != model.draft(TimeFieldRole::Hour) {
+            let _ = reduce_time_input(
+                &mut model,
+                TimeInputMessage::ReplaceDraft {
+                    field: TimeFieldRole::Hour,
+                    draft: interaction.hour_draft.clone(),
+                    expected_generation: generation,
+                },
+            );
+        }
+        if interaction.minute_draft != model.draft(TimeFieldRole::Minute) {
+            let _ = reduce_time_input(
+                &mut model,
+                TimeInputMessage::ReplaceDraft {
+                    field: TimeFieldRole::Minute,
+                    draft: interaction.minute_draft.clone(),
+                    expected_generation: generation,
+                },
+            );
+        }
+    }
+    if interaction.active != TimeFieldRole::Hour {
+        let _ = reduce_time_input(
+            &mut model,
+            TimeInputMessage::Focus {
+                field: interaction.active,
+                expected_generation: generation,
+            },
+        );
+    }
+    model
+}
+
+/// Applies one message against the props-derived model and returns the next
+/// local interaction plus the transition.
+fn reduce_interaction(
+    external: ClockTime,
+    interaction: &Interaction,
+    message: impl FnOnce(u64) -> TimeInputMessage,
+) -> (Interaction, TimeInputTransition) {
+    let mut model = project_time_input_model(external, interaction);
+    let generation = model.generation();
+    let transition = reduce_time_input(&mut model, message(generation));
+    (Interaction::from_model(&model), transition)
 }
 
 fn projected_label(parts: &[TimeInputPart], role: TimeFieldRole) -> String {

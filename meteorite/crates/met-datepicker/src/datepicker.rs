@@ -46,85 +46,16 @@ pub struct DatePickerProps {
 
 #[component]
 pub fn DatePicker(props: DatePickerProps) -> Element {
-    let today = props.today.unwrap_or_else(|| CalDate::new(2026, 4, 1).expect("fallback date is valid"));
-    let initial_facts = DatePickerFacts {
-        today,
+    let external = ControlledDateFacts {
+        value: props.value,
         minimum: props.minimum,
         maximum: props.maximum,
-        selected: props.value,
-        generation: 1,
-    };
-    let initial_policy = DatePickerPolicy {
         week_start: props.week_start,
-        ..DatePickerPolicy::default()
+        today: props.today.unwrap_or_else(|| CalDate::new(2026, 4, 1).expect("fallback date is valid")),
     };
-    let mut state = use_signal(move || {
-        DatePickerState::new(initial_facts, initial_policy).unwrap_or_else(|_| {
-            DatePickerState::new(
-                DatePickerFacts {
-                    today,
-                    minimum: props.minimum,
-                    maximum: props.maximum,
-                    selected: None,
-                    generation: 1,
-                },
-                initial_policy,
-            )
-            .or_else(|_| {
-                DatePickerState::new(
-                    DatePickerFacts {
-                        today,
-                        minimum: None,
-                        maximum: None,
-                        selected: None,
-                        generation: 1,
-                    },
-                    initial_policy,
-                )
-            })
-            .expect("unbounded fallback facts are valid")
-        })
-    });
-
-    // The controlled facts are plain props, not signals: without `use_reactive` this effect
-    // reran only when `state` changed, so a new `value` or bound was ignored until the next
-    // user action wrote the state.
-    use_effect(use_reactive(
-        (&props.value, &props.minimum, &props.maximum, &props.week_start, &today),
-        move |(value, minimum, maximum, week_start, today)| {
-            let current = state.peek().facts();
-            if current.today != today
-                || current.minimum != minimum
-                || current.maximum != maximum
-                || current.selected != value
-            {
-                let facts = DatePickerFacts {
-                    today,
-                    minimum,
-                    maximum,
-                    selected: value,
-                    generation: current.generation.saturating_add(1),
-                };
-                let _ = reduce_date_picker(&mut state.write(), DatePickerMessage::ReplaceFacts(facts));
-            }
-            let current_policy = state.peek().policy();
-            if current_policy.week_start != week_start {
-                let generation = state.peek().generation();
-                let _ = reduce_date_picker(
-                    &mut state.write(),
-                    DatePickerMessage::ReplacePolicy {
-                        policy: DatePickerPolicy {
-                            week_start,
-                            ..current_policy
-                        },
-                        generation,
-                    },
-                );
-            }
-        },
-    ));
-
-    let projection = project_date_picker(&state.read());
+    let mut interaction = use_signal(Interaction::default);
+    let current = project_state(external, &interaction.read());
+    let projection = project_date_picker(&current);
     let class = format!("met-datepicker {}", props.class);
     let on_change_key = props.on_change;
     let on_confirm_key = props.on_confirm;
@@ -154,7 +85,8 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                     _ => None,
                 };
                 if let Some(message) = message {
-                    let transition = dispatch_browser_message(&mut state.write(), message);
+                    let (next, transition) = reduce_interaction(external, &interaction.peek(), |_| message);
+                    interaction.set(next);
                     emit_outputs(transition, on_change_key, on_confirm_key, on_cancel_key, on_close_key);
                     event.prevent_default();
                 }
@@ -162,13 +94,13 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
             div { class: "met-datepicker-header",
                 button {
                     class: "met-datepicker-nav",
-                    onclick: move |_| { let _ = reduce_date_picker(&mut state.write(), DatePickerMessage::PreviousMonth); },
+                    onclick: move |_| apply_message(external, interaction, DatePickerMessage::PreviousMonth),
                     "◂"
                 }
                 span { class: "met-datepicker-title", "{projection.calendar.month_label}" }
                 button {
                     class: "met-datepicker-nav",
-                    onclick: move |_| { let _ = reduce_date_picker(&mut state.write(), DatePickerMessage::NextMonth); },
+                    onclick: move |_| apply_message(external, interaction, DatePickerMessage::NextMonth),
                     "▸"
                 }
             }
@@ -185,7 +117,6 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                             if day.date.weekday() >= 5 { cell_class.push_str(" met-datepicker-day-weekend"); }
                             if day.is_active { cell_class.push_str(" met-datepicker-day-active"); }
                             let date = day.date;
-                            let generation = state.read().generation();
                             let on_change_pointer = props.on_change;
                             rsx! {
                                 button {
@@ -199,17 +130,14 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                                     "aria-current": if day.is_today { "date" } else { "false" },
                                     tabindex: if day.is_active { "0" } else { "-1" },
                                     onfocus: move |_| {
-                                        let _ = reduce_date_picker(
-                                            &mut state.write(),
-                                            DatePickerMessage::FocusDate { date, generation },
-                                        );
+                                        let (next, _) = reduce_interaction(external, &interaction.peek(), |generation| {
+                                            DatePickerMessage::FocusDate { date, generation }
+                                        });
+                                        interaction.set(next);
                                     },
                                     onclick: move |_| {
-                                        let transition = dispatch_browser_pointer(
-                                            &mut state.write(),
-                                            date,
-                                            generation,
-                                        );
+                                        let (next, transition) = reduce_pointer(external, &interaction.peek(), date);
+                                        interaction.set(next);
                                         emit_outputs(transition, on_change_pointer, None, None, None);
                                     },
                                     "{day.label}"
@@ -225,7 +153,8 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
                 button {
                     class: "met-datepicker-confirm",
                     onclick: move |_| {
-                        let transition = reduce_date_picker(&mut state.write(), DatePickerMessage::Confirm);
+                        let (next, transition) = reduce_interaction(external, &interaction.peek(), |_| DatePickerMessage::Confirm);
+                        interaction.set(next);
                         emit_outputs(transition, props.on_change, props.on_confirm, props.on_cancel, props.on_close);
                     },
                     "Confirm"
@@ -239,6 +168,7 @@ fn dispatch_browser_message(state: &mut DatePickerState, message: DatePickerMess
     reduce_date_picker(state, message)
 }
 
+#[cfg(test)]
 fn dispatch_browser_pointer(state: &mut DatePickerState, date: CalDate, generation: u64) -> DatePickerTransition {
     let focus = dispatch_browser_message(state, DatePickerMessage::FocusDate { date, generation });
     if focus.kind == DatePickerTransitionKind::Rejected {
@@ -373,6 +303,55 @@ mod adapter_tests {
         assert_eq!(rejected.kind, DatePickerTransitionKind::Rejected);
         assert!(browser_outputs(rejected).is_empty());
         assert_eq!(state.selected(), Some(date(2024, 3, 15)));
+    }
+
+    fn external(value: Option<CalDate>, today: CalDate) -> ControlledDateFacts {
+        ControlledDateFacts {
+            value,
+            minimum: None,
+            maximum: None,
+            week_start: WeekStart::Monday,
+            today,
+        }
+    }
+
+    #[test]
+    fn a_changed_external_value_moves_the_derived_active_date() {
+        let interaction = Interaction {
+            active: Some(date(2024, 1, 10)),
+            seen_value: Some(date(2024, 1, 10)),
+        };
+        let state = project_state(external(Some(date(2024, 3, 15)), date(2024, 1, 15)), &interaction);
+
+        assert_eq!(state.active(), date(2024, 3, 15));
+        assert_eq!(state.selected(), Some(date(2024, 3, 15)));
+    }
+
+    #[test]
+    fn an_unchanged_external_value_keeps_the_user_navigation() {
+        let facts = external(Some(date(2024, 1, 10)), date(2024, 1, 15));
+        let interaction = Interaction {
+            active: Some(date(2024, 1, 10)),
+            seen_value: Some(date(2024, 1, 10)),
+        };
+        let (next, transition) = reduce_interaction(facts, &interaction, |_| DatePickerMessage::NextMonth);
+
+        assert_eq!(transition.kind, DatePickerTransitionKind::Accepted);
+        assert_eq!(next.active, Some(date(2024, 2, 10)));
+        let state = project_state(facts, &next);
+        assert_eq!(state.active(), date(2024, 2, 10));
+    }
+
+    #[test]
+    fn clearing_the_external_value_keeps_the_user_navigation() {
+        let interaction = Interaction {
+            active: Some(date(2024, 2, 10)),
+            seen_value: Some(date(2024, 1, 10)),
+        };
+        let state = project_state(external(None, date(2024, 1, 15)), &interaction);
+
+        assert_eq!(state.active(), date(2024, 2, 10));
+        assert_eq!(state.selected(), None);
     }
 
     thread_local! {
