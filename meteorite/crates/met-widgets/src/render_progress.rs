@@ -226,6 +226,9 @@ mod tests {
     use ratcore::render_progress::OpaqueId;
     use ratcore::render_progress::RegionId;
     use ratcore::render_progress::RenderId;
+    use std::cell::Cell;
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
     use super::*;
 
@@ -265,6 +268,261 @@ mod tests {
             }),
         });
         progress.projection()
+    }
+
+    /// One typed effect the application adapter may execute after authorizing
+    /// a reducer-made intent. The fake never runs during paint or replay.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum FakeEffect {
+        RequestCancellation { render_id: String, generation: u64 },
+        Reconnect { render_id: String, generation: u64 },
+        FetchSnapshot { render_id: String, generation: u64, scene_generation: u64 },
+        Export { render_id: String, generation: u64 },
+    }
+
+    /// Test-only application adapter. It records exactly the effects it was
+    /// asked to execute; the view has no other way to reach it.
+    #[derive(Default)]
+    struct FakeRenderAdapter {
+        effects: RefCell<Vec<FakeEffect>>,
+        paint_calls: Cell<u32>,
+    }
+
+    impl FakeRenderAdapter {
+        fn execute(&self, intent: RenderIntent) {
+            let render_id = intent.render_id;
+            let effect = match intent.kind {
+                RenderIntentKind::Cancel => FakeEffect::RequestCancellation { render_id, generation: intent.generation },
+                RenderIntentKind::Reconnect => FakeEffect::Reconnect { render_id, generation: intent.generation },
+                RenderIntentKind::RequestResnapshot => FakeEffect::FetchSnapshot {
+                    render_id,
+                    generation: intent.generation,
+                    scene_generation: intent.scene_generation,
+                },
+                RenderIntentKind::Export => FakeEffect::Export { render_id, generation: intent.generation },
+            };
+            self.effects.borrow_mut().push(effect);
+        }
+
+        fn effects(&self) -> Vec<FakeEffect> {
+            self.effects.borrow().clone()
+        }
+
+        fn effect_count(&self) -> usize {
+            self.effects.borrow().len()
+        }
+
+        fn record_paint(&self) {
+            self.paint_calls.set(self.paint_calls.get() + 1);
+        }
+    }
+
+    thread_local! {
+        static TEST_ADAPTER: RefCell<Option<Rc<FakeRenderAdapter>>> = const { RefCell::new(None) };
+    }
+
+    fn install_test_adapter(adapter: Rc<FakeRenderAdapter>) {
+        TEST_ADAPTER.with(|slot| {
+            *slot.borrow_mut() = Some(adapter);
+        });
+    }
+
+    fn test_adapter() -> Rc<FakeRenderAdapter> {
+        TEST_ADAPTER.with(|slot| slot.borrow().as_ref().expect("installed test adapter").clone())
+    }
+
+    fn adapter_harness() -> Element {
+        let adapter = test_adapter();
+        adapter.record_paint();
+        rsx! {
+            RenderProgressView {
+                projection: fixture_projection(),
+                on_intent: move |intent| test_adapter().execute(intent),
+            }
+        }
+    }
+
+    fn gap_projection() -> RenderProgressProjection {
+        let geometry = ImageGeometry::new(100, 50).expect("geometry");
+        let snapshot = RenderSnapshot {
+            render_id: RenderId::try_new("render-1").expect("render"),
+            generation: RenderGeneration::from_wire(1).expect("generation"),
+            scene_generation: SceneGeneration::from_wire(2).expect("scene"),
+            geometry,
+            watermark: 0,
+            regions: Vec::new(),
+            events: Vec::new(),
+            dropped_events: 0,
+            phase: RenderPhase::Rendering,
+            completion_observed: false,
+        };
+        let mut progress = RenderProgress::from_snapshot(snapshot, RenderLimits::default()).expect("snapshot");
+        progress.apply(RenderEvent {
+            sequence: 3,
+            render_id: RenderId::try_new("render-1").expect("render"),
+            generation: RenderGeneration::from_wire(1).expect("generation"),
+            scene_generation: SceneGeneration::from_wire(2).expect("scene"),
+            at_ms: 10,
+            payload: RenderEventPayload::RegionAccepted(ratcore::render_progress::RegionUpdate {
+                region_id: RegionId::try_new("tile-c").expect("region"),
+                rect: geometry.rect(0, 0, 10, 10).expect("rect"),
+                artifact: None,
+            }),
+        });
+        progress.projection()
+    }
+
+    fn cancelled_projection() -> RenderProgressProjection {
+        let progress = RenderProgress::from_snapshot(
+            RenderSnapshot {
+                render_id: RenderId::try_new("render-1").expect("render"),
+                generation: RenderGeneration::from_wire(1).expect("generation"),
+                scene_generation: SceneGeneration::from_wire(2).expect("scene"),
+                geometry: ImageGeometry::new(100, 50).expect("geometry"),
+                watermark: 0,
+                regions: vec![ratcore::render_progress::RegionUpdate {
+                    region_id: RegionId::try_new("tile-a").expect("region"),
+                    rect: ratcore::render_progress::RegionRect { x: 0, y: 0, width: 10, height: 10 },
+                    artifact: Some(ratcore::render_progress::RegionArtifact {
+                        artifact_id: ArtifactId::try_new("artifact-a").expect("artifact"),
+                        decoded_bytes: 100,
+                        state: ArtifactState::Available,
+                    }),
+                }],
+                events: Vec::new(),
+                dropped_events: 0,
+                phase: RenderPhase::CancelConfirmed,
+                completion_observed: false,
+            },
+            RenderLimits::default(),
+        )
+        .expect("snapshot");
+        progress.projection()
+    }
+
+    #[test]
+    fn painting_and_replay_never_perform_adapter_effects() {
+        let adapter = Rc::new(FakeRenderAdapter::default());
+        install_test_adapter(Rc::clone(&adapter));
+        let projection = fixture_projection();
+        let replayed = projection.clone();
+        let mut dom = VirtualDom::new(adapter_harness);
+        let edits = format!("{:?}", dom.rebuild_to_vec().edits);
+
+        assert!(edits.contains("met-render-progress"), "{edits}");
+        assert_eq!(adapter.effect_count(), 0, "painting executed an adapter effect");
+        assert_eq!(adapter.paint_calls.get(), 1);
+
+        let mut progress =
+            RenderProgress::from_snapshot(replayed_snapshot(), RenderLimits::default()).expect("snapshot");
+        for (sequence, update) in replayed_regions().into_iter().enumerate() {
+            progress.apply(RenderEvent {
+                sequence: u64::try_from(sequence).expect("sequence") + 1,
+                render_id: RenderId::try_new("render-1").expect("render"),
+                generation: RenderGeneration::from_wire(1).expect("generation"),
+                scene_generation: SceneGeneration::from_wire(2).expect("scene"),
+                at_ms: 10,
+                payload: RenderEventPayload::RegionAccepted(update),
+            });
+        }
+        assert_eq!(progress.projection(), replayed);
+        assert_eq!(adapter.effect_count(), 0, "replay executed an adapter effect");
+    }
+
+    fn replayed_snapshot() -> RenderSnapshot {
+        RenderSnapshot {
+            render_id: RenderId::try_new("render-1").expect("render"),
+            generation: RenderGeneration::from_wire(1).expect("generation"),
+            scene_generation: SceneGeneration::from_wire(2).expect("scene"),
+            geometry: ImageGeometry::new(100, 50).expect("geometry"),
+            watermark: 0,
+            regions: Vec::new(),
+            events: Vec::new(),
+            dropped_events: 0,
+            phase: RenderPhase::Rendering,
+            completion_observed: false,
+        }
+    }
+
+    fn replayed_regions() -> Vec<ratcore::render_progress::RegionUpdate> {
+        let geometry = ImageGeometry::new(100, 50).expect("geometry");
+        vec![ratcore::render_progress::RegionUpdate {
+            region_id: RegionId::try_new("tile-a").expect("region"),
+            rect: geometry.rect(10, 5, 40, 20).expect("rect"),
+            artifact: Some(ratcore::render_progress::RegionArtifact {
+                artifact_id: ArtifactId::try_new("artifact-a").expect("artifact"),
+                decoded_bytes: 3_200,
+                state: ArtifactState::Available,
+            }),
+        }]
+    }
+
+    #[test]
+    fn the_reducer_owns_allowed_intents_and_the_adapter_only_executes_them() {
+        let adapter = FakeRenderAdapter::default();
+        let projection = fixture_projection();
+
+        assert_eq!(projection.allowed_intents, vec![RenderIntentKind::Cancel, RenderIntentKind::Export]);
+        assert!(projection.intent(RenderIntentKind::Reconnect).is_none());
+        assert_eq!(adapter.effect_count(), 0);
+
+        for kind in &projection.allowed_intents {
+            let intent = projection.intent(*kind).expect("reducer-authorized intent");
+            adapter.execute(intent);
+        }
+
+        assert_eq!(
+            adapter.effects(),
+            vec![
+                FakeEffect::RequestCancellation { render_id: "render-1".to_string(), generation: 1 },
+                FakeEffect::Export { render_id: "render-1".to_string(), generation: 1 },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_retention_gap_narrows_the_intent_set_before_the_adapter_runs() {
+        let adapter = FakeRenderAdapter::default();
+        let projection = gap_projection();
+
+        assert_eq!(
+            projection.allowed_intents,
+            vec![RenderIntentKind::RequestResnapshot, RenderIntentKind::Cancel]
+        );
+        assert!(projection.intent(RenderIntentKind::Export).is_none());
+        assert!(projection.intent(RenderIntentKind::Reconnect).is_none());
+
+        for kind in &projection.allowed_intents {
+            adapter.execute(projection.intent(*kind).expect("gap intent"));
+        }
+
+        assert_eq!(
+            adapter.effects(),
+            vec![
+                FakeEffect::FetchSnapshot {
+                    render_id: "render-1".to_string(),
+                    generation: 1,
+                    scene_generation: 2,
+                },
+                FakeEffect::RequestCancellation { render_id: "render-1".to_string(), generation: 1 },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cancellation_outcome_removes_the_cancel_intent() {
+        let adapter = FakeRenderAdapter::default();
+        let projection = cancelled_projection();
+
+        assert_eq!(projection.allowed_intents, vec![RenderIntentKind::Export]);
+        assert!(projection.intent(RenderIntentKind::Cancel).is_none());
+        for kind in &projection.allowed_intents {
+            adapter.execute(projection.intent(*kind).expect("terminal intent"));
+        }
+        assert_eq!(
+            adapter.effects(),
+            vec![FakeEffect::Export { render_id: "render-1".to_string(), generation: 1 }]
+        );
     }
 
     #[test]
