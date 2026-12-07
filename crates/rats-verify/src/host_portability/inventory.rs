@@ -2034,7 +2034,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         EVENT_SCAN,
-        5
+        18
     ),
     effect!(
         "effect.rat-starter.coalesce-backend-events",
@@ -2272,7 +2272,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         CLOCK_SCAN,
-        1
+        2
     ),
     effect!(
         "effect.rat-showcase.application-test-clock",
@@ -2905,6 +2905,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         None,
         TARGET_SCAN,
         2
+    ),
+    effect!(
+        "effect.met-leaderkey.catalog-target-branch",
+        "met-leaderkey",
+        "meteorite/crates/met-leaderkey/src/catalog.rs",
+        PRODUCTION,
+        TARGET_BRANCH,
+        READ,
+        MET_OWNER,
+        ADAPTER,
+        super::SCOPE_BROWSER_WASM,
+        INCLUDED,
+        "met-leaderkey.overlay-focus",
+        CONFORMING,
+        None,
+        TARGET_SCAN,
+        1
     ),
     effect!(
         "effect.met-leaderkey.overlay-target-branch",
