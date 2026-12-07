@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/rats-workbench",
     "ratcore",
     "crates/rats-verify",
     "xtask",
@@ -50,6 +51,7 @@ web-time = "1.1"
 
 # shared pure logic
 ratcore = { path = "ratcore" }
+rats-workbench = { path = "crates/rats-workbench" }
 
 # internal workspace validation
 rats-verify = { path = "crates/rats-verify" }
