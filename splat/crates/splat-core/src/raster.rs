@@ -7,6 +7,7 @@
 
 use crate::camera::{Camera, View};
 use crate::error::SplatError;
+use crate::lod::{LodOptions, select_lod};
 use crate::math::{self, Vec3};
 use crate::primitive::{
     Gaussian, PrimitiveSet, SH_MAX_DEGREE, ShCoefficients, SoftTriangle, SplatScene,
@@ -106,6 +107,12 @@ pub struct RenderOptions {
     /// Values above 3 are clamped to 3. Degree 0 skips the rest term entirely
     /// while keeping the stored coefficients for later frames.
     pub max_sh_degree: u8,
+    /// Optional CPU level-of-detail selection.
+    ///
+    /// `None` keeps every primitive and sorts the whole scene. `Some` applies
+    /// opacity, projected-size and viewport culling plus a global splat budget
+    /// before rasterizing; see [`crate::lod`].
+    pub lod: Option<LodOptions>,
 }
 
 impl Default for RenderOptions {
@@ -115,6 +122,7 @@ impl Default for RenderOptions {
             max_pixels: 16 * 1024 * 1024,
             min_alpha: 1.0 / 255.0,
             max_sh_degree: SH_MAX_DEGREE,
+            lod: None,
         }
     }
 }
@@ -154,7 +162,15 @@ pub fn render_scene(
         });
     }
     let view = camera.require_view(viewport.width, viewport.height)?;
-    let sorted = sort_scene(scene, camera)?;
+    let selection = match &options.lod {
+        Some(lod) => Some(select_lod(scene, camera, viewport, lod)?),
+        None => None,
+    };
+    let sorted = if selection.is_none() {
+        Some(sort_scene(scene, camera)?)
+    } else {
+        None
+    };
     let count = usize::try_from(pixel_count).map_err(|_| SplatError::PixelBudgetExceeded {
         pixels: pixel_count,
         limit: options.max_pixels,
@@ -164,8 +180,10 @@ pub fn render_scene(
     for (set_index, set) in scene.sets().iter().enumerate() {
         match set {
             PrimitiveSet::Gaussians(items) => {
-                let order: Vec<u32> = sorted
-                    .indices(set_index)
+                let order: Vec<u32> = selection
+                    .as_ref()
+                    .and_then(|selection| selection.indices(set_index))
+                    .or_else(|| sorted.as_ref().and_then(|sorted| sorted.indices(set_index)))
                     .map_or_else(|| (0..items.len() as u32).collect(), <[u32]>::to_vec);
                 for index in order {
                     if let Some(gaussian) = items.get(index as usize) {
@@ -180,8 +198,10 @@ pub fn render_scene(
                 }
             }
             PrimitiveSet::SoftTriangles(items) => {
-                let order: Vec<u32> = sorted
-                    .indices(set_index)
+                let order: Vec<u32> = selection
+                    .as_ref()
+                    .and_then(|selection| selection.indices(set_index))
+                    .or_else(|| sorted.as_ref().and_then(|sorted| sorted.indices(set_index)))
                     .map_or_else(|| (0..items.len() as u32).collect(), <[u32]>::to_vec);
                 for index in order {
                     if let Some(triangle) = items.get(index as usize) {
