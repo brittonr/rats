@@ -106,33 +106,44 @@ pub fn classify_portability_runner(
     }
 }
 
+/// Inputs for the blocked receipt a denied runner publishes instead of skipping a grade.
+pub struct BlockedRunnerReceiptParts<'a> {
+    /// Generated profile that owns the exact cell.
+    pub profile: &'a super::PortabilityPackageProfile,
+    /// Exact requirement the runner could not execute.
+    pub requirement: &'a super::PortabilityMatrixRequirement,
+    /// Actual runner host that recorded the block.
+    pub runner_host: &'a str,
+    /// Current source revision.
+    pub source_revision: &'a str,
+    /// Current bounded source hash.
+    pub source_hash: &'a str,
+    /// Bounded toolchain token.
+    pub toolchain: &'a str,
+    /// Stable blocked diagnostic code from [`PortabilityRunnerDecision::blocked_diagnostic`].
+    pub diagnostic: &'a str,
+}
+
 /// Builds the blocked receipt a denied runner must publish instead of skipping the grade.
 #[must_use]
-pub fn blocked_runner_receipt(
-    profile: &super::PortabilityPackageProfile,
-    requirement: &super::PortabilityMatrixRequirement,
-    runner_host: &str,
-    source_revision: &str,
-    source_hash: &str,
-    toolchain: &str,
-    diagnostic: &str,
-) -> super::PortabilityReceipt {
+pub fn blocked_runner_receipt(parts: BlockedRunnerReceiptParts<'_>) -> super::PortabilityReceipt {
+    let requirement = parts.requirement;
     super::PortabilityReceipt::new(super::PortabilityReceiptParts {
         id: format!("receipt.{}", requirement.id),
         profile: requirement.profile.clone(),
         target: requirement.target.clone(),
-        runner_host: super::RunnerHostScopeId::new(runner_host),
+        runner_host: super::RunnerHostScopeId::new(parts.runner_host),
         grade: requirement.grade,
         method: super::HostEvidenceMethod::Direct,
         state: super::HostEvidenceState::Blocked,
-        source_revision: source_revision.to_string(),
-        source_hash: source_hash.to_string(),
-        package_set_hash: profile.package_set_hash.clone(),
+        source_revision: parts.source_revision.to_string(),
+        source_hash: parts.source_hash.to_string(),
+        package_set_hash: parts.profile.package_set_hash.clone(),
         command: requirement.command.clone(),
         command_hash: requirement.command_hash.clone(),
-        toolchain: toolchain.to_string(),
+        toolchain: parts.toolchain.to_string(),
         freshness: super::EvidenceFreshness::Fresh,
-        diagnostic: diagnostic.to_string(),
+        diagnostic: parts.diagnostic.to_string(),
         non_claims: super::MATRIX_NON_CLAIMS.to_string(),
     })
 }
@@ -322,15 +333,15 @@ mod tests {
             super::super::TARGET_X86_64_WINDOWS_MSVC,
             super::super::HostEvidenceGrade::Compile,
         );
-        let receipt = blocked_runner_receipt(
+        let receipt = blocked_runner_receipt(BlockedRunnerReceiptParts {
             profile,
-            &requirement,
-            super::super::TARGET_X86_64_LINUX_GNU,
-            "0123456789012345678901234567890123456789",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "rustc-1.96.1",
+            requirement: &requirement,
+            runner_host: super::super::TARGET_X86_64_LINUX_GNU,
+            source_revision: "0123456789012345678901234567890123456789",
+            source_hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            toolchain: "rustc-1.96.1",
             diagnostic,
-        );
+        });
         assert_eq!(receipt.state, super::super::HostEvidenceState::Blocked);
         let build = super::super::build_portability_matrix(
             &[receipt],
