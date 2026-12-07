@@ -13,6 +13,7 @@ use std::fmt;
 
 pub(crate) mod focus;
 pub(crate) mod media;
+pub(crate) mod seek;
 pub(crate) mod sleep;
 
 /// Stable subject ID used by the deterministic simulation.

@@ -96,6 +96,15 @@ public final class AudioService extends Service
         Phase(String wire) {
             this.wire = wire;
         }
+
+        static Phase parse(String value) {
+            for (Phase candidate : values()) {
+                if (candidate.wire.equals(value)) {
+                    return candidate;
+                }
+            }
+            return LOADING;
+        }
     }
 
     private enum SleepTimer {
@@ -594,10 +603,7 @@ public final class AudioService extends Service
                 seekChapterTime(command.optLong("position_ms", 0));
             }
         } else if ("retry_seek".equals(name)) {
-            if (phase == Phase.PAUSED && failedSeekMs != NO_FAILED_SEEK
-                    && command.optLong("token", -1) == loadSerial) {
-                retryFailedSeek();
-            }
+            commandRetrySeek(command);
         } else if ("skip_chapter".equals(name)) {
             skipChapter(command.optBoolean("forward") ? 1 : -1);
         } else if ("restart_sentence".equals(name)) {
@@ -737,15 +743,18 @@ public final class AudioService extends Service
 
     private void commandSeek(JSONObject command) {
         long request = command.optLong("position_request", 0);
-        if (phase == Phase.STOPPED || phase == Phase.ERROR || file.isEmpty()
-                || !file.equals(command.optString("file"))) {
-            reportError("Narration is no longer active for this book", request);
-            return;
-        }
         int spine = Math.max(0, command.optInt("spine"));
         int block = Math.max(0, command.optInt("block"));
         int offset = Math.max(0, command.optInt("offset"));
-        seekTo(spine, block, offset, request);
+        seekTo(spine, block, offset, request, SEEK_BY_TEXT,
+            !file.isEmpty() && file.equals(command.optString("file")));
+    }
+
+    private void commandRetrySeek(JSONObject command) {
+        JSONObject decision = requestRetrySeekDecision(command.optLong("token", -1));
+        if (decision != null && decision.optBoolean("accepted", false)) {
+            retryFailedSeek();
+        }
     }
 
     private int adjacentChapter(int direction) {
@@ -769,13 +778,16 @@ public final class AudioService extends Service
     }
 
     private boolean canRestartSentence() {
-        return chapter != null && activeLine != null && (phase == Phase.PLAYING || phase == Phase.PAUSED);
+        JSONObject decision = requestRestartSeekDecision();
+        return decision != null && decision.optBoolean("accepted", false);
     }
 
     private void restartSentence() {
-        if (canRestartSentence()) {
+        JSONObject decision = requestRestartSeekDecision();
+        if (decision != null && decision.optBoolean("accepted", false)) {
             // Use the whole sentence, not the highlighted word or resumed TTS chunk.
-            seekToSentence(chapter.spine, activeLine.block, activeLine.start);
+            seekToSentence(decision.optInt("spine"), decision.optInt("block"),
+                decision.optInt("offset"));
         }
     }
 
@@ -798,21 +810,15 @@ public final class AudioService extends Service
     }
 
     private boolean canGoBackSentence() {
-        return canRestartSentence() && !chapter.lines.isEmpty()
-            && (activeLine != chapter.lines.get(0) || chapter.previousSentence != null);
+        JSONObject decision = requestPreviousSeekDecision();
+        return decision != null && decision.optBoolean("accepted", false);
     }
 
     private void previousSentence() {
-        if (!canGoBackSentence()) {
-            return;
-        }
-        int index = chapter.lines.indexOf(activeLine);
-        if (index > 0) {
-            AudioCues.Line previous = chapter.lines.get(index - 1);
-            seekToSentence(chapter.spine, previous.block, previous.start);
-        } else if (index == 0 && chapter.previousSentence != null) {
-            Anchor previous = chapter.previousSentence;
-            seekToSentence(previous.spine, previous.block, previous.offset);
+        JSONObject decision = requestPreviousSeekDecision();
+        if (decision != null && decision.optBoolean("accepted", false)) {
+            seekToSentence(decision.optInt("spine"), decision.optInt("block"),
+                decision.optInt("offset"));
         }
     }
 
@@ -821,12 +827,25 @@ public final class AudioService extends Service
     }
 
     private void seekTo(int spine, int block, int offset, long request) {
-        seekTo(spine, block, offset, request, SEEK_BY_TEXT);
+        seekTo(spine, block, offset, request, SEEK_BY_TEXT, true);
     }
 
     private void seekTo(int spine, int block, int offset, long request, long seekMs) {
-        boolean paused = phase == Phase.PAUSED;
-        Chapter ready = seekMs < 0 ? reusableChapter(spine, block, offset) : null;
+        seekTo(spine, block, offset, request, seekMs, true);
+    }
+
+    private void seekTo(int spine, int block, int offset, long request, long seekMs,
+                        boolean fileMatches) {
+        JSONObject decision = requestSeekDecision(
+            spine, block, offset, seekMs, fileMatches);
+        if (decision == null || !decision.optBoolean("accepted", false)) {
+            reportError(decision == null
+                ? "cannot ask the narration model about the seek"
+                : decision.optString("error", "Narration is no longer active for this book"),
+                request);
+            return;
+        }
+        Chapter ready = decision.optBoolean("reuse", false) ? chapter : null;
         Anchor origin = ready == null ? confirmedAnchor() : null;
         // Retire all callbacks for the old position before reporting the new
         // one. Keep the voice, speed, focus and sleep timer of this session.
@@ -835,7 +854,7 @@ public final class AudioService extends Service
         pendingSwitch = null;
         switchRetry = 0;
         emptyRetries = 0;
-        if ((origin != null || ready != null) && hasChapterTimeline()) {
+        if (decision.optBoolean("keep_timeline", false)) {
             // Keep the confirmed clock until the new cue is ready. An unknown
             // position makes Android animate the thumb back toward zero.
             timelinePositionMs = Math.min(chapterPositionMs(), timelineDurationMs);
@@ -850,13 +869,13 @@ public final class AudioService extends Service
         requestSpine = spine;
         requestBlock = block;
         requestOffset = offset;
-        requestSentenceStart = seekMs != SEEK_BY_TEXT;
+        requestSentenceStart = decision.optBoolean("request_sentence_start", false);
         positionRequest = request;
         saveSeek = true;
         haveEvent = false;
         lastError = "";
-        playRequested = !paused;
-        phase = paused ? Phase.PAUSED : Phase.LOADING;
+        playRequested = decision.optBoolean("play_requested", true);
+        phase = Phase.parse(decision.optString("phase", "loading"));
         emitState(phase.wire, null);
         updateSessionState();
         updateNotification();
@@ -866,18 +885,6 @@ public final class AudioService extends Service
             boolean cacheFirst = !isSystem() && !server.isEmpty() && chapterJobs.get() > 0;
             loadChapter(serial, spine, block, offset, seekMs, cacheFirst);
         }
-    }
-
-    private Chapter reusableChapter(int spine, int block, int offset) {
-        if (chapter == null || chapter.spine != spine || chapter.lines.isEmpty()) {
-            return null;
-        }
-        AudioCues.Line first = chapter.lines.get(0);
-        // TTS has the whole chapter. A timed pack can have just one part;
-        // never round a backward seek up to the start of a later part.
-        boolean inPart = (block > first.block || block == first.block && offset >= first.start)
-            && AudioCues.findLine(chapter.lines, block, offset) >= 0;
-        return isSystem() || inPart ? chapter : null;
     }
 
     private void startSwitch(String nextVoice, String nextServer, float nextSpeed) {
@@ -1206,21 +1213,24 @@ public final class AudioService extends Service
             fail("cannot read the prepared chapter");
             return;
         }
-        if (loaded.transportInterrupted && (seekOrigin != null || continuationFromSpine >= 0)) {
-            // Preserve the confirmed clock, not the unconfirmed target. Do not
-            // checkpoint or hold audio focus while waiting for a user action.
-            failedSeekMs = seekOrigin == null ? NO_FAILED_SEEK : seekMs;
-            continuationInterrupted = continuationFromSpine >= 0;
-            phase = Phase.PAUSED;
-            playRequested = false;
-            resumeAfterFocus = false;
-            pausedByFocus = false;
-            releaseWakeLock();
-            abandonFocus();
-            emitState("paused", null);
-            updateSessionState();
-            updateNotification();
-            return;
+        if (loaded.transportInterrupted) {
+            JSONObject decision = requestTransportSeekDecision(seekMs);
+            if (decision != null && decision.optBoolean("preserve", false)) {
+                // Preserve the confirmed clock, not the unconfirmed target. Do not
+                // checkpoint or hold audio focus while waiting for a user action.
+                failedSeekMs = decision.optLong("failed_seek_ms", NO_FAILED_SEEK);
+                continuationInterrupted = decision.optBoolean("continuation_interrupted", false);
+                phase = Phase.PAUSED;
+                playRequested = false;
+                resumeAfterFocus = false;
+                pausedByFocus = false;
+                releaseWakeLock();
+                abandonFocus();
+                emitState("paused", null);
+                updateSessionState();
+                updateNotification();
+                return;
+            }
         }
         Anchor seek = loaded.seekTarget;
         useChapter(loaded, serial, seek == null ? block : seek.block, seek == null ? offset : seek.offset);
@@ -1917,14 +1927,17 @@ public final class AudioService extends Service
     }
 
     private void readHere() {
-        if (preparingSeek()) {
+        JSONObject decision = requestReadHereSeekDecision();
+        if (decision == null) {
+            return;
+        }
+        if (decision.optBoolean("stop", false)) {
             // Retire the unconfirmed load instead of pausing at its destination.
             stopInternal();
             return;
         }
-        boolean wasPaused = phase == Phase.PAUSED;
         pauseInternal(false, true);
-        if (wasPaused) {
+        if (decision.optBoolean("emit_paused", false)) {
             // Acknowledge the handoff even if the service was already paused.
             emitState("paused", null);
         }
@@ -2037,10 +2050,13 @@ public final class AudioService extends Service
         acquireWakeLock();
         if (chapter == null) {
             phase = Phase.LOADING;
-            if (continuationInterrupted) {
+            JSONObject decision = requestResumeSeekDecision();
+            String action = decision == null ? "none" : decision.optString("action", "none");
+            if ("continuation".equals(action)) {
                 loadContinuation(continuationFromSpine);
                 return;
-            } else if (failedSeekMs != NO_FAILED_SEEK) {
+            }
+            if ("retry".equals(action)) {
                 // Play explicitly retries and resumes; Retry seek stays paused.
                 retryFailedSeek();
                 return;
@@ -2504,6 +2520,145 @@ public final class AudioService extends Service
             pauseInternal(false, true);
         }
         return true;
+    }
+
+    private JSONObject requestSeekDecision(int spine, int block, int offset,
+                                           long seekMs, boolean fileMatches) {
+        JSONObject request = new JSONObject();
+        try {
+            boolean hasLines = chapter != null && !chapter.lines.isEmpty();
+            request.put("event", "seek");
+            request.put("phase", phase.wire);
+            request.put("available", fileMatches && !file.isEmpty()
+                && phase != Phase.STOPPED && phase != Phase.ERROR);
+            request.put("spine", Math.max(0, spine));
+            request.put("block", Math.max(0, block));
+            request.put("offset", Math.max(0, offset));
+            request.put("seek_ms", seekMs);
+            request.put("chapter_spine", chapter == null ? -1 : chapter.spine);
+            request.put("chapter_has_lines", hasLines);
+            request.put("first_block", hasLines ? chapter.lines.get(0).block : 0);
+            request.put("first_start", hasLines ? chapter.lines.get(0).start : 0);
+            request.put("line_found", hasLines
+                && AudioCues.findLine(chapter.lines, block, offset) >= 0);
+            request.put("system_voice", isSystem());
+            request.put("confirmed", confirmedAnchor() != null);
+            request.put("timeline", hasChapterTimeline());
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the seek request", error);
+            return null;
+        }
+        return seekDecision(request);
+    }
+
+    private JSONObject requestRetrySeekDecision(long token) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "retry");
+            request.put("phase", phase.wire);
+            request.put("retry_available", failedSeekMs != NO_FAILED_SEEK);
+            request.put("token_matches", token == loadSerial);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the seek retry request", error);
+            return null;
+        }
+        return seekDecision(request);
+    }
+
+    private JSONObject requestResumeSeekDecision() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "resume");
+            request.put("continuation_interrupted", continuationInterrupted);
+            request.put("retry_available", failedSeekMs != NO_FAILED_SEEK);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the resume seek request", error);
+            return null;
+        }
+        return seekDecision(request);
+    }
+
+    private JSONObject requestTransportSeekDecision(long seekMs) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "transport-failed");
+            request.put("seek_origin", seekOrigin != null);
+            request.put("continuation", continuationFromSpine >= 0);
+            request.put("seek_ms", seekMs);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the interrupted transport request", error);
+            return null;
+        }
+        return seekDecision(request);
+    }
+
+    private JSONObject requestReadHereSeekDecision() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "read-here");
+            request.put("preparing_seek", preparingSeek());
+            request.put("paused", phase == Phase.PAUSED);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the Read here request", error);
+            return null;
+        }
+        return seekDecision(request);
+    }
+
+    private JSONObject requestRestartSeekDecision() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "restart");
+            request.put("phase", phase.wire);
+            request.put("chapter", chapter != null);
+            request.put("active_line", activeLine != null);
+            request.put("spine", chapter == null ? 0 : chapter.spine);
+            request.put("block", activeLine == null ? 0 : activeLine.block);
+            request.put("start", activeLine == null ? 0 : activeLine.start);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the sentence restart request", error);
+            return null;
+        }
+        return seekDecision(request);
+    }
+
+    private JSONObject requestPreviousSeekDecision() {
+        JSONObject request = new JSONObject();
+        try {
+            int index = chapter != null && activeLine != null
+                ? chapter.lines.indexOf(activeLine) : -1;
+            boolean prior = chapter != null && chapter.previousSentence != null;
+            request.put("event", "previous");
+            request.put("phase", phase.wire);
+            request.put("chapter", chapter != null);
+            request.put("active_line", activeLine != null);
+            request.put("spine", chapter == null ? 0 : chapter.spine);
+            request.put("line_count", chapter == null ? 0 : chapter.lines.size());
+            request.put("active_index", index);
+            request.put("previous_block", index > 0 ? chapter.lines.get(index - 1).block : 0);
+            request.put("previous_start", index > 0 ? chapter.lines.get(index - 1).start : 0);
+            request.put("prior_sentence", prior);
+            request.put("prior_spine", prior ? chapter.previousSentence.spine : 0);
+            request.put("prior_block", prior ? chapter.previousSentence.block : 0);
+            request.put("prior_offset", prior ? chapter.previousSentence.offset : 0);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the previous sentence request", error);
+            return null;
+        }
+        return seekDecision(request);
+    }
+
+    private JSONObject seekDecision(JSONObject request) {
+        try {
+            String raw = nativeSeekDecision(request.toString());
+            if (raw == null || raw.isEmpty()) {
+                return null;
+            }
+            return new JSONObject(raw);
+        } catch (JSONException | RuntimeException | LinkageError error) {
+            Log.w(TAG, "cannot read the seek decision", error);
+            return null;
+        }
     }
 
     private boolean bufferStartDecision() {
@@ -3565,6 +3720,7 @@ public final class AudioService extends Service
     static native void nativeListeningEvent(String json);
     static native String nativeFocusDecision(String request);
     static native String nativeSleepDecision(String request);
+    static native String nativeSeekDecision(String request);
     static native String nativeMediaDecision(String request);
     static native String nativeBufferDecision(String request);
 }
