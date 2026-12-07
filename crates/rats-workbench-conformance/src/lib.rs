@@ -16,6 +16,10 @@ use rats_workbench::{TRACE_SUBJECT, TRACE_VERSION};
 pub const FIXTURE_TEXT: &str =
     include_str!("../../../docs/generated/workbench/cross-surface.rats-sim");
 
+/// Checked Workbench runtime evidence table.
+pub const RUNTIME_STATUS_TEXT: &str =
+    include_str!("../../../docs/generated/workbench/runtime-status.tsv");
+
 /// One surface trace: initial observation plus one observation per step.
 pub type SurfaceTrace = (String, Vec<String>);
 
@@ -148,5 +152,88 @@ mod tests {
             "{diagnostic}"
         );
         assert!(diagnostic.contains("step="), "{diagnostic}");
+    }
+
+    #[test]
+    fn checked_runtime_table_never_promotes_a_model_receipt() {
+        use rats_verify::workbench_evidence::{
+            RuntimeCellRole, RuntimeCellStatus, RuntimeEvidenceKind, validate_runtime_status,
+        };
+
+        let report = validate_runtime_status(RUNTIME_STATUS_TEXT);
+        assert!(report.is_valid(), "{}", report.summary());
+
+        let model = report
+            .rows
+            .iter()
+            .find(|row| row.cell == "model-and-cross-surface")
+            .expect("checked table records the model receipt cell");
+        assert_eq!(model.role, RuntimeCellRole::ModelReceipt);
+        assert_eq!(model.status, RuntimeCellStatus::Pass);
+        assert_eq!(model.evidence_kind, RuntimeEvidenceKind::ModelReceipt);
+
+        let meteorite = report
+            .rows
+            .iter()
+            .find(|row| row.cell == "meteorite-exact-chromium")
+            .expect("checked table records the Meteorite runtime cell");
+        assert_ne!(
+            meteorite.status,
+            RuntimeCellStatus::Pass,
+            "the model receipt must not promote the Meteorite runtime cell"
+        );
+
+        for admission in &report.admissions {
+            if admission.status == RuntimeCellStatus::Pass {
+                assert_eq!(
+                    admission.evidence_kind,
+                    RuntimeEvidenceKind::RuntimeReceipt,
+                    "{} was supported by {}",
+                    admission.cell,
+                    admission.evidence_kind.as_str()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn meteorite_model_receipt_alone_leaves_the_runtime_cell_missing() {
+        use rats_verify::workbench_evidence::{
+            RuntimeCellClaim, RuntimeCellStatus, WorkbenchEvidenceIssueCode, admit_runtime_cell,
+            validate_runtime_status,
+        };
+
+        let mutated = RUNTIME_STATUS_TEXT
+            .lines()
+            .map(|line| {
+                if line.starts_with("meteorite-exact-chromium\t") {
+                    "meteorite-exact-chromium\tpass\tcargo xtask check workbench\t-"
+                } else {
+                    line
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let report = validate_runtime_status(&mutated);
+        assert!(!report.is_valid());
+        assert!(report.issues.iter().any(|issue| {
+            issue.code == WorkbenchEvidenceIssueCode::ModelReceiptClaimsRuntime
+                && issue.cell == "meteorite-exact-chromium"
+        }));
+        assert!(report.summary().contains("meteorite-exact-chromium"));
+
+        let admission = admit_runtime_cell(&RuntimeCellClaim {
+            cell: "meteorite-exact-chromium",
+            status: RuntimeCellStatus::Pass,
+            evidence: "cargo xtask check workbench",
+            reason: "-",
+        });
+        assert_eq!(admission.status, RuntimeCellStatus::Missing);
+        assert!(
+            admission
+                .next_action
+                .as_deref()
+                .is_some_and(|action| action.contains("exact-Chromium"))
+        );
     }
 }

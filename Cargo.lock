@@ -5635,6 +5635,7 @@ dependencies = [
  "met-workbench",
  "rat-workbench",
  "rats-sim",
+ "rats-verify",
  "rats-workbench",
 ]
 

@@ -1,6 +1,7 @@
 # Workbench runtime evidence, generated 2026-12-07 on Linux x86_64.
-# Model receipts are not runtime evidence. A blocked cell names the exact
-# missing capability; it is never inferred from another surface.
+# Model receipts are not runtime evidence. A runtime cell is missing until a
+# direct runtime receipt exists; a blocked cell names the exact prerequisite.
+# No cell is inferred from another surface.
 # The Iced X11 cell ran under Xvfb :99 with the host Nix libX11/libxcb/
 # libxkbcommon/libXcursor/libXrandr/libXi/libXinerama/libXext/libXrender/
 # libXfixes directories on LD_LIBRARY_PATH; see tools/run-workbench-smoke.sh.
@@ -15,7 +16,7 @@ iced-linux-x11	pass	target/workbench-evidence/iced-workbench-x11.receipt sha256=
 iced-linux-wayland	blocked	-	winit reports WaylandError(Connection(NoWaylandLib)); the X11 Xvfb cell is the recorded Linux run
 mobile-iced-android	blocked	-	no adb device; ANDROID_NDK_HOME, ANDROID_NDK_ROOT, and ANDROID_HOME unset, so cargo check fails on missing aarch64-linux-android-clang; only the shared iced-workbench update path is host-tested
 pixel-9-pro-fold-android	blocked	-	adb devices lists no device; ANDROID_HOME, ANDROID_NDK_HOME, and JAVA_HOME unset; no Android build or run performed
-meteorite-exact-chromium	blocked	-	wasm32 compile passes, but no dx-built met-workbench bundle and no exact-Chromium scenario harness
-ratzilla-exact-chromium	blocked	-	no dx-built rat-workbench bundle and no exact-Chromium scenario harness
-portal-exact-chromium-keyboard-tree	blocked	-	no portal browser bundle or harness; the host test covers host-owned projection, dispatch, and time travel
+meteorite-exact-chromium	missing	-	build a dx met-workbench bundle and run the exact-Chromium scenario harness
+ratzilla-exact-chromium	missing	-	build a dx rat-workbench bundle and run the exact-Chromium scenario harness
+portal-exact-chromium-keyboard-tree	missing	-	add a portal browser bundle and run the exact-Chromium keyboard/tree scenario harness
 windows-macos-ios	missing	-	out of scope for this change

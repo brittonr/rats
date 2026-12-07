@@ -63,9 +63,9 @@ Runtime receipts are written by `tools/run-workbench-smoke.sh`:
 | Iced Linux X11 smoke | pass | `iced-workbench-x11.receipt` under `Xvfb :99`; host Nix X11 libraries on `LD_LIBRARY_PATH` |
 | Iced Linux Wayland smoke | blocked | winit reports `WaylandError(Connection(NoWaylandLib))`; the X11 Xvfb cell is the recorded Linux run |
 | Mobile Android shell | blocked | no adb device and unset `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `ANDROID_HOME`; `cargo check --target aarch64-linux-android` fails on the missing `aarch64-linux-android-clang`; only the shared Iced update path is host-tested |
-| Meteorite exact-Chromium runtime | blocked | wasm32 compile passes, but no `dx`-built `met-workbench` bundle and no exact-Chromium scenario harness |
-| Ratzilla exact-Chromium runtime | blocked | no `dx`-built `rat-workbench` bundle and no exact-Chromium scenario harness |
-| Portal exact-Chromium keyboard/tree test | blocked | no portal browser bundle or harness; the host test covers host-owned projection, dispatch, and time travel |
+| Meteorite exact-Chromium runtime | missing | next action: build a `dx` `met-workbench` bundle and run the exact-Chromium scenario harness |
+| Ratzilla exact-Chromium runtime | missing | next action: build a `dx` `rat-workbench` bundle and run the exact-Chromium scenario harness |
+| Portal exact-Chromium keyboard/tree test | missing | next action: add a portal browser bundle and run the exact-Chromium keyboard/tree harness; the host test covers host-owned projection, dispatch, and time travel |
 | Pixel 9 Pro Fold Android run | blocked | `adb devices` lists no device and `ANDROID_HOME`, `ANDROID_NDK_HOME`, `JAVA_HOME` are unset |
 | Windows, macOS, iOS | missing | out of scope for this change |
 
@@ -76,6 +76,16 @@ host-portability grade.
 The checked summary is `docs/generated/workbench/runtime-status.tsv`. It records
 the receipt hashes for the two available runtime runs and the exact blocker for
 each blocked cell.
+
+`cargo xtask check workbench` admits that table through
+`rats_verify::workbench_evidence`. A runtime cell is `pass` only with a direct
+runtime receipt for the exact surface and its `sha256` digest. A model, replay,
+compile, or host-test receipt never supports a runtime cell: when one is the
+only receipt offered, the cell is `missing` with the exact mounted run it still
+needs, even if the model receipt itself passes. `blocked` names a runtime
+attempt or prerequisite that failed, and `missing` always names a next action.
+The conformance package fails the check by cell if a model receipt is promoted
+to surface support.
 
 ## Split-screen portal
 

@@ -4,8 +4,8 @@ mod profiles;
 
 use crate::hygiene;
 use crate::output::{
-    EX_DATAERR, EX_USAGE, emit_receipt, report, run_process, run_process_captured,
-    run_process_with_env,
+    CheckFailure, CheckResult, EX_DATAERR, EX_USAGE, emit_receipt, report, run_process,
+    run_process_captured, run_process_with_env,
 };
 use std::path::Path;
 
@@ -614,6 +614,18 @@ fn run_workbench(root: &Path) -> u8 {
         return code;
     }
 
+    let evidence_command =
+        "cargo xtask check workbench (validate docs/generated/workbench/runtime-status.tsv)";
+    let code = report(
+        "workbench",
+        "surface-evidence",
+        evidence_command,
+        run_workbench_evidence(root),
+    );
+    if code != 0 {
+        return code;
+    }
+
     let android_prerequisite = ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_HOME"]
         .iter()
         .find_map(|name| std::env::var_os(name).map(|_| *name));
@@ -657,6 +669,17 @@ fn run_workbench(root: &Path) -> u8 {
         "docs/workbench-demo.md",
     );
     0
+}
+
+fn run_workbench_evidence(root: &Path) -> CheckResult {
+    let path = rats_verify::workbench_evidence::RUNTIME_STATUS_PATH;
+    let input = std::fs::read_to_string(root.join(path))
+        .map_err(|error| CheckFailure::Failed(format!("cannot read {path}: {error}")))?;
+    let report = rats_verify::workbench_evidence::validate_runtime_status(&input);
+    if report.is_valid() {
+        return Ok(());
+    }
+    Err(CheckFailure::Failed(report.summary()))
 }
 
 /// One prerequisite a ported check needs before it may run.

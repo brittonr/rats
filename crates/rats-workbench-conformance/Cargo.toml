@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 rats-workbench = { workspace = true }
 rats-sim = { workspace = true }
+rats-verify = { path = "../rats-verify" }
 rat-workbench = { path = "../../subwayrat/crates/rat-workbench" }
 iced-workbench = { path = "../../iced/crates/iced-workbench" }
 met-workbench = { path = "../../meteorite/crates/met-workbench" }

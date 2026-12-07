@@ -24,6 +24,9 @@ pub mod host_portability;
 /// Registered evidence roles and fail-closed grade admission.
 pub mod evidence;
 
+/// Workbench per-surface runtime evidence admission.
+pub mod workbench_evidence;
+
 pub(crate) use ratcore::action_registry;
 pub(crate) use ratcore::command_palette;
 pub(crate) use ratcore::headless_components as shared_behavior;
