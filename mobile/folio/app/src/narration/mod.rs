@@ -354,6 +354,10 @@ pub enum Fact {
     FocusGain,
     /// The route became noisy, for example when headphones unplugged.
     AudioBecomingNoisy,
+    /// The application moved to the background.
+    Background,
+    /// The application returned to the foreground.
+    Foreground,
     /// The player reached the end of the confirmed chapter.
     ChapterEnded {
         /// Duration of the chapter being prepared.
@@ -421,10 +425,12 @@ pub mod invariant {
     pub const VISIBLE_MATCHES_CONFIRMED: &str = "folio.narration.visible-matches-confirmed";
     /// Sleep expiry pauses narration.
     pub const SLEEP_EXPIRY_PAUSES: &str = "folio.narration.sleep-expiry-pauses";
+    /// Backgrounding never resumes a user-paused session.
+    pub const LIFECYCLE_KEEPS_USER_PAUSE: &str = "folio.narration.lifecycle-keeps-user-pause";
 }
 
 /// All stable invariant IDs in declaration order.
-pub const INVARIANTS: [&str; 10] = [
+pub const INVARIANTS: [&str; 11] = [
     invariant::NO_UNREQUESTED_RESUME,
     invariant::PAUSED_SEEK_STAYS_PAUSED,
     invariant::READ_HERE_SETTLES,
@@ -435,6 +441,7 @@ pub const INVARIANTS: [&str; 10] = [
     invariant::LOADING_KEEPS_SKIPS,
     invariant::VISIBLE_MATCHES_CONFIRMED,
     invariant::SLEEP_EXPIRY_PAUSES,
+    invariant::LIFECYCLE_KEEPS_USER_PAUSE,
 ];
 
 /// Complete narration state.
@@ -506,6 +513,8 @@ pub struct Narration {
     pub focus_resume_seen: bool,
     /// Pulse set when a sleep timer expired.
     pub sleep_expired_seen: bool,
+    /// Whether the application is in the background.
+    pub backgrounded: bool,
     /// Injected historical bug, or `None` for the fixed model.
     pub bug: Option<Bug>,
 }
@@ -546,6 +555,7 @@ impl Default for Narration {
             read_here: false,
             focus_resume_seen: false,
             sleep_expired_seen: false,
+            backgrounded: false,
             bug: None,
         }
     }
@@ -763,6 +773,8 @@ impl Narration {
             Fact::FocusLost => self.focus_lost(),
             Fact::FocusGain => self.focus_gain(),
             Fact::AudioBecomingNoisy => self.noisy_route(),
+            Fact::Background => self.background(),
+            Fact::Foreground => self.foreground(),
             Fact::ChapterEnded { duration_ms } => self.chapter_ended(*duration_ms),
         }
     }
@@ -1161,6 +1173,20 @@ impl Narration {
             self.resume_after_focus = false;
             self.phase = Phase::Paused;
         }
+        Transition::accepted(Vec::new())
+    }
+
+    fn background(&mut self) -> Transition {
+        // Background playback continues under the platform's foreground
+        // service; losing visibility is not a transport decision.
+        self.backgrounded = true;
+        Transition::accepted(Vec::new())
+    }
+
+    fn foreground(&mut self) -> Transition {
+        // Returning to the foreground never starts playback. Only an explicit
+        // Resume or a focus regain that followed an automatic focus pause can.
+        self.backgrounded = false;
         Transition::accepted(Vec::new())
     }
 

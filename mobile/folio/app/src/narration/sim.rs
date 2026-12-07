@@ -309,7 +309,26 @@ fn invariants() -> Vec<Invariant<Narration>> {
             !model.sleep_expired_seen || model.sleep == SleepTimer::Off
         })
         .unwrap(),
+        Invariant::new(invariant::LIFECYCLE_KEEPS_USER_PAUSE, |model: &Narration, _| {
+            !(model.backgrounded && model.user_paused && model.phase == Phase::Playing)
+        })
+        .unwrap(),
     ]
+}
+
+/// Focus loss, a user pause, focus regain, and foreground/background facts
+/// while a buffer completion can still be pending.
+#[must_use]
+pub fn lifecycle_scenario() -> Scenario<Message, Fact> {
+    Scenario::new(
+        vec![at(0, play()), at(1, Message::Pause)],
+        vec![
+            at(0, Fact::Background),
+            at(0, Fact::FocusLost),
+            at(2, Fact::FocusGain),
+            at(3, Fact::Foreground),
+        ],
+    )
 }
 
 /// Builds the fixed or mutant subject.
@@ -381,6 +400,12 @@ pub fn harness(bug: Bug) -> Harness<Narration, Message, Command, Fact> {
 #[must_use]
 pub fn fixed_harness(bug: Bug) -> Harness<Narration, Message, Command, Fact> {
     Harness::new(subject(None), plan(bug).scenario)
+}
+
+/// Builds the fixed-model lifecycle harness.
+#[must_use]
+pub fn lifecycle_harness() -> Harness<Narration, Message, Command, Fact> {
+    Harness::new(subject(None), lifecycle_scenario())
 }
 
 /// Finds the first failing seed in a bounded range.
