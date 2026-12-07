@@ -92,9 +92,11 @@ mod forms;
 mod knowledge;
 mod layout_examples;
 mod mobile;
+mod motion;
 mod navigation;
 mod overlays;
 mod ratzilla_embed;
+mod render_progress;
 mod rich_components;
 mod splat;
 mod state;
@@ -326,6 +328,9 @@ fn Showcase() -> Element {
             SectionDivider { title: "Progress" }
             ProgressDemo {}
 
+            SectionDivider { title: "Tiled Render Progress" }
+            render_progress::Demo {}
+
             SectionDivider { title: "Tabs" }
             TabsDemo {}
 
@@ -389,6 +394,9 @@ fn Showcase() -> Element {
 
             SectionDivider { title: "Animation Parity" }
             AnimationParityDemo {}
+
+            SectionDivider { title: "Motion (On Twos)" }
+            motion::Demo {}
 
             SectionDivider { title: "Embedded Ratzilla Surface" }
             RatzillaEmbeddingDemo {}

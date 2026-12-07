@@ -34,6 +34,15 @@ pub const STORIES: &[StoryDescriptor] = &[
     story("page-header", "Page header", &["default"]),
     story("engineering-recipes", "Engineering recipes", &["default"]),
     story("story-comparison", "Story comparison", &["default"]),
+    story("render-progress", "Tiled render progress", crate::render_progress::STORY_STATES),
+    story("motion-dialog", "Motion on twos: dialog", crate::motion::STORY_STATES),
+    story("motion-popover", "Motion on twos: popover", crate::motion::STORY_STATES),
+    story("motion-menu", "Motion on twos: menu", crate::motion::STORY_STATES),
+    story("motion-tooltip", "Motion on twos: tooltip", crate::motion::STORY_STATES),
+    story("motion-tabs", "Motion on twos: tabs", crate::motion::STORY_STATES),
+    story("motion-accordion", "Motion on twos: accordion", crate::motion::STORY_STATES),
+    story("motion-toast", "Motion on twos: toast", crate::motion::STORY_STATES),
+    story("motion-slider", "Motion on twos: slider", crate::motion::STORY_STATES),
 ];
 
 pub fn story_by_id(id: &str) -> Option<&'static StoryDescriptor> {

@@ -64,6 +64,8 @@ Non-visual Subwayrat crates are excluded because they own no drawable surface: `
 | `Grid`, `Split`, `Sidebar`, `Container` | `met-layout` | Layout Primitives |
 | `HStack`, `VStack`, `Panel` | `met-layout` | every combined section |
 | `Select`, `SearchableSelect`, `Slider`, `Progress`, `Spinner`, `Loader`, `SkeletonLoader`, `ContentLoader`, `Checkbox`, `Switch`, `Divider`, `Icon`, `Tooltip`, `Popover`, `ContextMenu`, `Dialog`, `Tabs` | `met-widgets`, `met-overlay` | the original dedicated sections |
+| `RenderProgressView` | `met-widgets` | Tiled Render Progress |
+| On-twos motion stories (`ratcore::motion_twos`) | `ratcore`, `met-showcase` | Motion (On Twos) |
 | `ParameterInput`, `ParameterInputGroup`, `FormField`, `FormGroup`, `FormLabel`, `FormInput`, `FormCheckbox` | `met-widgets` | Parameter Input, Form Field, Form Controls |
 | seven chrome surfaces (`MeteoriteChrome*`) and the generic `MeteoriteChromeSurface` | `met-widgets` | Desktop Chrome |
 | `KnowledgeGraph` | `met-widgets` | Knowledge Workflow |
@@ -78,7 +80,7 @@ Browser fixtures (`BrowserAccessibilityFixture`, `BrowserListboxFixture`, `Brows
 
 | Route | Coverage |
 | --- | --- |
-| `?story=<id>` | 16 interactive story presets in `stories.rs`, each with a named state list and a mounted `StoryPreset` arm. |
+| `?story=<id>` | 25 interactive story presets in `stories.rs`, each with a named state list and a mounted `StoryPreset` arm. The eight `motion-*` stories expose `default`, `on-twos`, and `reduced`; `render-progress` exposes `default`, `rendering`, `retention-gap`, `completed`, `cancelled`, and `artifact-unavailable`. |
 | `?compare=<pane>,<pane>` | Exactly two independent pane instances, each with its own story/state, viewport, theme, motion and reset. Build facts are supplied per pane; a missing right manifest stays unverified. |
 | `#met-section-<slug>` | Every entry in `COMPONENT_EXAMPLES` via `GALLERY_SECTION_BY_COMPONENT` in `coverage.rs`. This covers the dedicated sections that have no standalone preset. |
 

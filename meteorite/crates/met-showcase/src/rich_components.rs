@@ -610,6 +610,15 @@ pub fn story_supported(id: &str) -> bool {
             | "page-header"
             | "engineering-recipes"
             | "story-comparison"
+            | "render-progress"
+            | "motion-dialog"
+            | "motion-popover"
+            | "motion-menu"
+            | "motion-tooltip"
+            | "motion-tabs"
+            | "motion-accordion"
+            | "motion-toast"
+            | "motion-slider"
     )
 }
 
@@ -665,6 +674,16 @@ pub fn StoryPreset(story: String, state: String) -> Element {
         ("page-header", "default") => rsx! { PageHeaderDemo {} },
         ("engineering-recipes", "default") => rsx! { EngineeringRecipesDemo {} },
         ("story-comparison", "default") => rsx! { StoryComparisonDemo {} },
+        (id, state) if id.starts_with("motion-") => {
+            crate::motion::story_element(id, state).unwrap_or_else(|| {
+                rsx! { p { role: "alert", "No mounted preset for {id}@{state}" } }
+            })
+        }
+        ("render-progress", state) => {
+            crate::render_progress::story_element("render-progress", state).unwrap_or_else(|| {
+                rsx! { p { role: "alert", "No mounted preset for render-progress@{state}" } }
+            })
+        }
         _ => rsx! {
             p { role: "alert", "No mounted preset for {story}@{state}" }
         },
