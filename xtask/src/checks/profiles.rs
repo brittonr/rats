@@ -493,6 +493,18 @@ fn run_subwayrat_web(root: &Path) -> u8 {
         Prerequisite::Command("bash"),
         Prerequisite::Command("cargo"),
         Prerequisite::Command("rustc"),
+        Prerequisite::Command("jq"),
+        Prerequisite::Command("rg"),
+        Prerequisite::Command("awk"),
+        Prerequisite::Command("cmp"),
+        Prerequisite::Command("sha256sum"),
+        Prerequisite::Command("find"),
+        Prerequisite::Command("sort"),
+        Prerequisite::Command("cut"),
+        Prerequisite::Command("head"),
+        Prerequisite::Command("tail"),
+        Prerequisite::Command("tr"),
+        Prerequisite::Command("wc"),
         Prerequisite::File("tools/check-ratzilla-knowledge-workflow.sh"),
         Prerequisite::File("tools/check-ratzilla-browser-input-evidence.sh"),
         Prerequisite::File("tools/subwayrat-web-browser-smoke.rs"),
@@ -1404,9 +1416,12 @@ fn run_prompt_completion(root: &Path) -> u8 {
         Prerequisite::Command("cargo"),
         Prerequisite::Command("awk"),
         Prerequisite::Command("cmp"),
+        Prerequisite::Command("diff"),
+        Prerequisite::Command("grep"),
         Prerequisite::Command("rg"),
         Prerequisite::Command("sha256sum"),
         Prerequisite::Command("find"),
+        Prerequisite::Command("sort"),
         Prerequisite::File("tools/check-prompt-completion.sh"),
     ];
     if let Err(code) = preflight(
@@ -1849,12 +1864,15 @@ fn run_terminal_image_boundary(root: &Path) -> u8 {
     const REQUIREMENTS: &[Prerequisite] = &[
         Prerequisite::Command("bash"),
         Prerequisite::Command("cargo"),
+        Prerequisite::Command("find"),
+        Prerequisite::Command("grep"),
         Prerequisite::Command("jq"),
         Prerequisite::Command("rg"),
         Prerequisite::Command("awk"),
         Prerequisite::Command("cmp"),
         Prerequisite::Command("base64"),
         Prerequisite::Command("sha256sum"),
+        Prerequisite::Command("sort"),
         Prerequisite::File("tools/check-terminal-image-boundary.sh"),
     ];
     if let Err(code) = preflight(
@@ -1904,7 +1922,9 @@ fn run_arlan_vault_port_catalog(root: &Path) -> u8 {
     const PROFILE: &str = "arlan-vault-port-catalog";
     const REQUIREMENTS: &[Prerequisite] = &[
         Prerequisite::Command("bash"),
+        Prerequisite::Command("awk"),
         Prerequisite::Command("jq"),
+        Prerequisite::Command("rg"),
         Prerequisite::Command("sha256sum"),
         Prerequisite::File("tools/check-arlan-vault-port-catalog.sh"),
     ];
@@ -1956,12 +1976,20 @@ fn run_arlan_vault_showcase(root: &Path) -> u8 {
     const REQUIREMENTS: &[Prerequisite] = &[
         Prerequisite::Command("bash"),
         Prerequisite::Command("cargo"),
+        Prerequisite::Command("cut"),
         Prerequisite::Command("jq"),
         Prerequisite::Command("rg"),
         Prerequisite::Command("awk"),
         Prerequisite::Command("cmp"),
         Prerequisite::Command("sha256sum"),
+        Prerequisite::Command("sort"),
+        Prerequisite::Command("tail"),
+        Prerequisite::Command("uniq"),
+        Prerequisite::Command("wc"),
         Prerequisite::File("tools/check-arlan-vault-runtime.sh"),
+        Prerequisite::File("tools/check-arlan-vault-port-catalog.sh"),
+        Prerequisite::File("tools/check-arlan-vault-batches.sh"),
+        Prerequisite::File("tools/check-arlan-vault-showcase.sh"),
     ];
     if let Err(code) = preflight(
         root,
@@ -1985,15 +2013,24 @@ fn run_arlan_vault_runtime(root: &Path) -> u8 {
     const REQUIREMENTS: &[Prerequisite] = &[
         Prerequisite::Command("bash"),
         Prerequisite::Command("cargo"),
+        Prerequisite::Command("cut"),
+        Prerequisite::Command("find"),
         Prerequisite::Command("jq"),
         Prerequisite::Command("rg"),
         Prerequisite::Command("awk"),
         Prerequisite::Command("cmp"),
         Prerequisite::Command("sha256sum"),
+        Prerequisite::Command("sort"),
+        Prerequisite::Command("tail"),
+        Prerequisite::Command("uniq"),
+        Prerequisite::Command("wc"),
         Prerequisite::Command("dx"),
         Prerequisite::Command("chromium"),
         Prerequisite::Command("script"),
         Prerequisite::File("tools/check-arlan-vault-runtime.sh"),
+        Prerequisite::File("tools/check-arlan-vault-port-catalog.sh"),
+        Prerequisite::File("tools/check-arlan-vault-batches.sh"),
+        Prerequisite::File("tools/check-arlan-vault-showcase.sh"),
     ];
     if let Err(code) = preflight(
         root,
@@ -2020,9 +2057,12 @@ fn run_component_ir_pilot(root: &Path) -> u8 {
         Prerequisite::Command("awk"),
         Prerequisite::Command("cmp"),
         Prerequisite::Command("find"),
+        Prerequisite::Command("grep"),
         Prerequisite::Command("jq"),
         Prerequisite::Command("rg"),
         Prerequisite::Command("sha256sum"),
+        Prerequisite::Command("tr"),
+        Prerequisite::Command("wc"),
         Prerequisite::File("tools/check-component-ir-pilot.sh"),
     ];
     if let Err(code) = preflight(
@@ -2050,6 +2090,8 @@ fn run_application_persistence(root: &Path) -> u8 {
         Prerequisite::Command("awk"),
         Prerequisite::Command("cmp"),
         Prerequisite::Command("find"),
+        Prerequisite::Command("grep"),
+        Prerequisite::Command("mktemp"),
         Prerequisite::Command("rg"),
         Prerequisite::Command("sha256sum"),
         Prerequisite::Command("sort"),
@@ -2267,6 +2309,9 @@ fn run_accessibility_evals(root: &Path) -> u8 {
     const REQUIREMENTS: &[Prerequisite] = &[
         Prerequisite::Command("bash"),
         Prerequisite::Command("cargo"),
+        Prerequisite::Command("awk"),
+        Prerequisite::Command("rg"),
+        Prerequisite::Command("sort"),
         Prerequisite::File("tools/check-accessibility-evals.sh"),
         Prerequisite::File("tools/check-elm-widget-default.sh"),
         Prerequisite::File("tools/check-gpucanvas-qualification.sh"),
@@ -2322,6 +2367,12 @@ fn run_quality(root: &Path) -> u8 {
     const PROFILE: &str = "quality";
     const REQUIREMENTS: &[Prerequisite] = &[
         Prerequisite::Command("bash"),
+        Prerequisite::Command("cargo"),
+        Prerequisite::Command("grep"),
+        Prerequisite::Command("sed"),
+        Prerequisite::Command("sort"),
+        Prerequisite::Command("tr"),
+        Prerequisite::Command("wc"),
         Prerequisite::File("tools/pre-commit-octet.sh"),
     ];
     if let Err(code) = preflight(
