@@ -100,6 +100,49 @@ mod rich_components;
 mod state;
 mod workspace_shell;
 
+/// Test-only section render counter used by the Elm-default render-count receipt.
+///
+/// Every component that subscribes to the showcase model is instrumented, and
+/// `tools/check-elm-widget-default.sh` checks that the instrumented set matches
+/// the source's `use_context::<Signal<state::AppModel>>()` sites. The probe is
+/// compiled only under `cfg(test)`, so it adds no production work.
+#[cfg(test)]
+mod render_probe {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    use dioxus::prelude::Signal;
+
+    use crate::state::AppModel;
+
+    thread_local! {
+        static COUNTS: RefCell<BTreeMap<&'static str, u64>> = const { RefCell::new(BTreeMap::new()) };
+        static MODEL: RefCell<Option<Signal<AppModel>>> = const { RefCell::new(None) };
+    }
+
+    pub(super) fn record(component: &'static str) {
+        COUNTS.with(|counts| {
+            *counts.borrow_mut().entry(component).or_insert(0) += 1;
+        });
+    }
+
+    pub(super) fn remember_model(model: Signal<AppModel>) {
+        MODEL.with(|slot| *slot.borrow_mut() = Some(model));
+    }
+
+    pub(super) fn take_model() -> Signal<AppModel> {
+        MODEL.with(|slot| slot.borrow().expect("the showcase model was not mounted"))
+    }
+
+    pub(super) fn reset() {
+        COUNTS.with(|counts| counts.borrow_mut().clear());
+    }
+
+    pub(super) fn snapshot() -> BTreeMap<&'static str, u64> {
+        COUNTS.with(|counts| counts.borrow().clone())
+    }
+}
+
 const SEARCHABLE_SELECT_DEFAULT_VALUE: &str = "Alpha";
 const SEARCHABLE_SELECT_OPTION_ALPHA: &str = "Alpha";
 const SEARCHABLE_SELECT_OPTION_BETA: &str = "Beta";
@@ -160,8 +203,12 @@ fn dispatch(mut model: Signal<state::AppModel>, message: state::AppMessage) {
 
 #[component]
 fn Showcase() -> Element {
+    #[cfg(test)]
+    render_probe::record("Showcase");
     let mut theme_sig = use_theme_signal();
     let model = use_signal(state::AppModel::default);
+    #[cfg(test)]
+    render_probe::remember_model(model);
     use_context_provider(|| model);
     use_prefers_reduced_motion(model);
     use_viewport_size(model);
@@ -538,6 +585,8 @@ fn use_viewport_size(_model: Signal<state::AppModel>) {}
 
 #[component]
 fn RuntimeEvidencePanel() -> Element {
+    #[cfg(test)]
+    render_probe::record("RuntimeEvidencePanel");
     let model = use_context::<Signal<state::AppModel>>();
     let pointer_count = model.read().runtime_pointer;
     let keyboard_count = model.read().runtime_keyboard;
@@ -663,6 +712,8 @@ fn SectionDivider(title: String) -> Element {
 
 #[component]
 fn ButtonDemo() -> Element {
+    #[cfg(test)]
+    render_probe::record("ButtonDemo");
     let model = use_context::<Signal<state::AppModel>>();
     let count = model.read().button_clicks;
 
@@ -738,6 +789,8 @@ fn CardDemo() -> Element {
 
 #[component]
 fn ChromeDemo() -> Element {
+    #[cfg(test)]
+    render_probe::record("ChromeDemo");
     let projection = chrome::projection();
     let model = use_context::<Signal<state::AppModel>>();
     let last_intent = model.read().chrome_intent.clone();
@@ -861,6 +914,8 @@ fn IconDemo() -> Element {
 
 #[component]
 fn FormControlsDemo() -> Element {
+    #[cfg(test)]
+    render_probe::record("FormControlsDemo");
     let model = use_context::<Signal<state::AppModel>>();
     let text = model.read().text_input.clone();
 
@@ -896,6 +951,8 @@ fn FormControlsDemo() -> Element {
 
 #[component]
 fn FormFieldDemo() -> Element {
+    #[cfg(test)]
+    render_probe::record("FormFieldDemo");
     let model = use_context::<Signal<state::AppModel>>();
     let name = model.read().name.clone();
     let email = model.read().email.clone();
@@ -1569,6 +1626,75 @@ mod tests {
         let mutations = dom.rebuild_to_vec();
 
         assert!(!mutations.edits.is_empty(), "the showcase rendered no DOM edits");
+    }
+
+    fn render_counts_after(message: state::AppMessage) -> (Vec<(&'static str, u64)>, usize) {
+        use std::task::{Context, Waker};
+
+        let mut dom = VirtualDom::new(app);
+        dom.rebuild_in_place();
+        let model = render_probe::take_model();
+        let mut cx = Context::from_waker(Waker::noop());
+        let mut edits = 0;
+
+        render_probe::reset();
+        dom.in_scope(ScopeId::APP, || dispatch(model, message));
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            edits += dom.render_immediate_to_vec().edits.len();
+        }
+
+        (render_probe::snapshot().into_iter().collect(), edits)
+    }
+
+    #[test]
+    fn one_state_message_only_reruns_model_signal_subscribers() {
+        let cases = [
+            (
+                "TabSelected",
+                state::AppMessage::TabSelected("details".to_string()),
+            ),
+            (
+                "ViewportChanged",
+                state::AppMessage::ViewportChanged {
+                    width: 800,
+                    height: 600,
+                },
+            ),
+        ];
+        let mut receipt = String::from("message\tcomponent\texecutions\toutput_changed\tdom_edits\n");
+
+        for (message, dispatch) in cases {
+            let (counts, edits) = render_counts_after(dispatch);
+            let components = [
+                ("ButtonDemo", false),
+                ("ChromeDemo", false),
+                ("FormControlsDemo", false),
+                ("FormFieldDemo", false),
+                ("RuntimeEvidencePanel", message == "TabSelected" || message == "ViewportChanged"),
+                ("Showcase", false),
+            ];
+            for (component, output_changed) in components {
+                let executions = counts
+                    .iter()
+                    .find(|(name, _)| *name == component)
+                    .map(|(_, count)| *count)
+                    .unwrap_or(0);
+                receipt.push_str(&format!(
+                    "{message}\t{component}\t{executions}\t{output_changed}\t{edits}\n"
+                ));
+            }
+        }
+
+        let checked = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/generated/elm-widget-default/render-count.tsv"
+        ))
+        .expect("the checked render-count receipt is missing");
+        assert_eq!(
+            checked, receipt,
+            "render counts changed; review the new rerender set before updating the receipt"
+        );
     }
 
     #[test]

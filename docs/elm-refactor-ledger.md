@@ -23,6 +23,16 @@ The controlled shape is the default, not a one-day migration:
 
 `Tree`, `SearchableSelect`, the command palette, and the showcase model are the reference implementations. A new component that needs a prop-sync effect is a design smell: derive the value during render or ask the caller to own it.
 
+## Mechanical rail and render-count receipt
+
+`tools/check-elm-widget-default.sh` enforces the default rather than relying on review:
+
+- every `use_effect(use_reactive((&props...)))` under `meteorite/crates` must be named in `docs/generated/elm-widget-default/legacy-prop-sync-effects.tsv` with a reason; the three remaining #10 table/date/time effects are the only state-reconciliation debts;
+- a universal `App` or `Runtime` trait is rejected;
+- every component that subscribes to the showcase `Signal<AppModel>` must have a test-only render probe, so a new subscriber cannot make the count under-report silently.
+
+`docs/generated/elm-widget-default/render-count.tsv` is an executable receipt, not a prose claim. `one_state_message_only_reruns_model_signal_subscribers` rebuilds the production showcase tree, dispatches one `TabSelected` and one `ViewportChanged` message, and compares actual component-body executions and DOM edit counts with the checked table. On the measured tree each message reruns six component bodies (the root plus five signal subscribers); only `RuntimeEvidencePanel` changes output, so four unrelated subscriber bodies rerun per message. The browser-mounted cell is not claimed: the maintained Nix shell pins Chromium 149 while this host provides Chromium 157, so no mounted receipt was produced.
+
 ## Environment
 
 - `export PATH="$HOME/.rustup/toolchains/1.96.1-x86_64-unknown-linux-gnu/bin:$PATH"`; cargo `--offline`; never invoke nix.

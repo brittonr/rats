@@ -1,0 +1,13 @@
+message	component	executions	output_changed	dom_edits
+TabSelected	ButtonDemo	1	false	8
+TabSelected	ChromeDemo	1	false	8
+TabSelected	FormControlsDemo	1	false	8
+TabSelected	FormFieldDemo	1	false	8
+TabSelected	RuntimeEvidencePanel	1	true	8
+TabSelected	Showcase	1	false	8
+ViewportChanged	ButtonDemo	1	false	7
+ViewportChanged	ChromeDemo	1	false	7
+ViewportChanged	FormControlsDemo	1	false	7
+ViewportChanged	FormFieldDemo	1	false	7
+ViewportChanged	RuntimeEvidencePanel	1	true	7
+ViewportChanged	Showcase	1	false	7
