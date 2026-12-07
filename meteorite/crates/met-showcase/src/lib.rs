@@ -98,6 +98,8 @@ mod overlays;
 mod ratzilla_embed;
 mod rich_components;
 mod state;
+pub mod stories;
+mod story_router;
 mod workspace_shell;
 
 /// Test-only section render counter used by the Elm-default render-count receipt.
@@ -213,6 +215,22 @@ fn Showcase() -> Element {
     use_prefers_reduced_motion(model);
     use_viewport_size(model);
     let is_dark = theme_sig.read().name == "dark";
+    let story_route = use_signal(stories::initial_route_from_location);
+    let story_build = use_signal(stories::supplied_build_identity);
+    let selected_route = story_route();
+
+    if !matches!(selected_route, stories::StoryRoute::Gallery) {
+        return rsx! {
+            div {
+                id: "met-showcase-top",
+                class: "met-showcase-root",
+                "data-met-showcase-ready": "true",
+                "data-met-showcase-id": "met-showcase",
+                "data-met-story-route": "true",
+                story_router::StoryRouteView { route: selected_route, identity: story_build() }
+            }
+        };
+    }
 
     rsx! {
         div {
@@ -223,6 +241,8 @@ fn Showcase() -> Element {
             "data-met-showcase-theme": if is_dark { "dark" } else { "light" },
 
             h1 { style: "margin-bottom: var(--met-space-lg);", "☄️ meteorite showcase" }
+
+            story_router::StoryIndex { identity: story_build() }
 
             nav { class: "met-mobile-nav", "aria-label": "Showcase sections",
                 MobileNavLink { target: "met-showcase-top", label: "Top" }

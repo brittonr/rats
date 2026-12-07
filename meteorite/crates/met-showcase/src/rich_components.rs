@@ -221,8 +221,8 @@ pub fn RichDataTableDemo() -> Element {
 }
 
 #[component]
-pub fn CodeViewerDemo() -> Element {
-    let mut selected = use_signal(|| Some(CodeSelection::Lines { start: 2, end: 2 }));
+pub fn CodeViewerDemo(#[props(default)] initial: Option<CodeSelection>) -> Element {
+    let mut selected = use_signal(|| initial.clone());
     let mut wrap = use_signal(|| false);
     let document = code_fixture();
 
@@ -265,8 +265,8 @@ fn diff_fixture() -> DiffModel {
 }
 
 #[component]
-pub fn DiffViewDemo() -> Element {
-    let mut mode = use_signal(|| DiffMode::Unified);
+pub fn DiffViewDemo(#[props(default)] initial_mode: Option<DiffMode>) -> Element {
+    let mut mode = use_signal(|| initial_mode.unwrap_or(DiffMode::Unified));
     let mut selected = use_signal(|| None::<DiffSelection>);
     let mut active_file = use_signal(|| Some("file-a".to_string()));
     let model = diff_fixture();
@@ -290,21 +290,41 @@ pub fn DiffViewDemo() -> Element {
 }
 
 #[component]
-pub fn LogViewDemo() -> Element {
+pub fn LogViewDemo(
+    #[props(default)] follow: Option<bool>,
+    #[props(default)] query: Option<String>,
+    #[props(default)] mark_error: Option<bool>,
+) -> Element {
+    let initial_follow = follow.unwrap_or(true);
+    let initial_query = query.unwrap_or_else(|| "error".to_string());
+    let initial_mark_error = mark_error.unwrap_or(true);
     let mut stream = use_signal(|| {
         let mut stream = LogStream::new("log-story-1", 512);
         stream.append("build started\n");
         stream.append("warning: cache miss\n");
-        stream.append("error: link failed\n");
+        if initial_mark_error {
+            stream.append("error: link failed\n");
+        } else {
+            stream.append("linked successfully\n");
+        }
         stream.set_state(LogStreamState::Connected);
         stream
     });
-    let mut follow = use_signal(|| true);
+    let mut follow = use_signal(|| initial_follow);
     let mut search = use_signal(|| LogSearch {
-        query: "error".into(),
-        matches: vec![met_widgets::LogMatch { line: 2, start: 0, end: 5 }],
-        active: Some(0),
+        query: initial_query.clone(),
+        matches: if initial_query.is_empty() {
+            Vec::new()
+        } else {
+            vec![met_widgets::LogMatch { line: 2, start: 0, end: initial_query.len().min(5) }]
+        },
+        active: (!initial_query.is_empty()).then_some(0),
     });
+    let marks = if initial_mark_error {
+        vec![LogLineMark { line: 2, kind: LogMarkKind::Error, label: Some("error".into()) }]
+    } else {
+        Vec::new()
+    };
 
     rsx! {
         div { "data-met-story": "log-view",
@@ -312,7 +332,7 @@ pub fn LogViewDemo() -> Element {
                 stream: stream(),
                 follow: follow(),
                 search: search(),
-                marks: vec![LogLineMark { line: 2, kind: LogMarkKind::Error, label: Some("error".into()) }],
+                marks,
                 on_intent: move |intent| match intent {
                     LogIntent::ToggleFollow { follow: next, .. } => follow.set(next),
                     LogIntent::SearchChanged { query, .. } => search.write().query = query,
@@ -358,14 +378,16 @@ fn dependency_fixture() -> DependencyInput {
 }
 
 #[component]
-pub fn DependencyGraphDemo() -> Element {
+pub fn DependencyGraphDemo(#[props(default)] mode: Option<met_widgets::DependencyLayoutMode>) -> Element {
     let mut selected = use_signal(|| Some("fetch".to_string()));
+    let mode = mode.unwrap_or_default();
 
     rsx! {
         div { "data-met-story": "dependency-graph",
             DependencyGraph {
                 input: dependency_fixture(),
                 generation: "dep-story-1".to_string(),
+                mode,
                 selected: selected(),
                 on_intent: move |intent| match intent {
                     DependencyIntent::Select { node_id, .. } => selected.set(Some(node_id)),
@@ -395,8 +417,8 @@ fn board_fixture() -> BoardSnapshot {
 }
 
 #[component]
-pub fn BoardViewDemo() -> Element {
-    let mut selected = use_signal(|| vec!["item-a".to_string()]);
+pub fn BoardViewDemo(#[props(default)] initial_selection: Option<Vec<String>>) -> Element {
+    let mut selected = use_signal(|| initial_selection.unwrap_or_else(|| vec!["item-a".to_string()]));
     let mut feedback = use_signal(|| None::<String>);
 
     rsx! {
@@ -524,9 +546,12 @@ pub fn RecordPeekDemo() -> Element {
 }
 
 #[component]
-pub fn NavigationRailDemo() -> Element {
-    let mut pinned = use_signal(|| false);
-    let mut drawer = use_signal(|| false);
+pub fn NavigationRailDemo(
+    #[props(default)] initial_pinned: Option<bool>,
+    #[props(default)] initial_drawer: Option<bool>,
+) -> Element {
+    let mut pinned = use_signal(|| initial_pinned.unwrap_or(false));
+    let mut drawer = use_signal(|| initial_drawer.unwrap_or(false));
     let items = vec![
         NavigationRailItem::new("runs", "Runs", "#runs").current(),
         NavigationRailItem::new("workflows", "Workflows", "#workflows"),
@@ -548,6 +573,13 @@ pub fn NavigationRailDemo() -> Element {
             }
             button { r#type: "button", onclick: move |_| drawer.set(true), "Open drawer request" }
         }
+        PageHeaderDemo {}
+    }
+}
+
+#[component]
+pub fn PageHeaderDemo() -> Element {
+    rsx! {
         div { "data-met-story": "page-header",
             PageHeader {
                 eyebrow: Some("Workflow".to_string()),
@@ -555,6 +587,87 @@ pub fn NavigationRailDemo() -> Element {
                 description: Some("Synthetic page header story".to_string()),
             }
         }
+    }
+}
+
+/// Whether the gallery has a renderer for a registered story id.
+pub fn story_supported(id: &str) -> bool {
+    matches!(
+        id,
+        "rich-icon"
+            | "rich-status"
+            | "rich-data-table"
+            | "code-viewer"
+            | "diff-view"
+            | "log-view"
+            | "dependency-graph"
+            | "board-view"
+            | "fact-grid"
+            | "record-inspector"
+            | "activity-list"
+            | "record-peek"
+            | "navigation-rail"
+            | "page-header"
+            | "engineering-recipes"
+            | "story-comparison"
+    )
+}
+
+/// Mount exactly the named story preset. Comparison and direct links use this
+/// so a route never labels one state while mounting another.
+#[component]
+pub fn StoryPreset(story: String, state: String) -> Element {
+    match (story.as_str(), state.as_str()) {
+        ("rich-icon", "default") | ("rich-status", "default") => rsx! { RichIconStatusDemo {} },
+        ("rich-data-table", "default") => rsx! { RichDataTableDemo {} },
+        ("code-viewer", "default") => rsx! { CodeViewerDemo {} },
+        ("code-viewer", "highlighted") => {
+            rsx! { CodeViewerDemo { initial: Some(CodeSelection::Lines { start: 1, end: 3 }) } }
+        }
+        ("code-viewer", "selected") => {
+            rsx! { CodeViewerDemo { initial: Some(CodeSelection::Lines { start: 2, end: 2 }) } }
+        }
+        ("diff-view", "unified") => rsx! { DiffViewDemo { initial_mode: Some(DiffMode::Unified) } },
+        ("diff-view", "split") => rsx! { DiffViewDemo { initial_mode: Some(DiffMode::Split) } },
+        ("log-view", "clean") => {
+            rsx! { LogViewDemo { follow: Some(true), query: Some(String::new()), mark_error: Some(false) } }
+        }
+        ("log-view", "error") => {
+            rsx! { LogViewDemo { follow: Some(true), query: Some(String::new()), mark_error: Some(true) } }
+        }
+        ("log-view", "search") => {
+            rsx! { LogViewDemo { follow: Some(true), query: Some("error".to_string()), mark_error: Some(true) } }
+        }
+        ("log-view", "follow-off") => {
+            rsx! { LogViewDemo { follow: Some(false), query: Some(String::new()), mark_error: Some(false) } }
+        }
+        ("dependency-graph", "graph") => {
+            rsx! { DependencyGraphDemo { mode: Some(met_widgets::DependencyLayoutMode::Graph) } }
+        }
+        ("dependency-graph", "list") => {
+            rsx! { DependencyGraphDemo { mode: Some(met_widgets::DependencyLayoutMode::List) } }
+        }
+        ("dependency-graph", "auto") => {
+            rsx! { DependencyGraphDemo { mode: Some(met_widgets::DependencyLayoutMode::Auto) } }
+        }
+        ("board-view", "default") => rsx! { BoardViewDemo {} },
+        ("board-view", "multi") => {
+            rsx! { BoardViewDemo { initial_selection: Some(vec!["item-a".to_string(), "item-b".to_string()]) } }
+        }
+        ("board-view", "empty") => rsx! { BoardViewDemo { initial_selection: Some(Vec::new()) } },
+        ("fact-grid", "default") | ("record-inspector", "default") | ("activity-list", "default") => {
+            rsx! { FactRecordDemo {} }
+        }
+        ("record-peek", "loaded") => rsx! { RecordPeekDemo {} },
+        ("navigation-rail", "compact") => rsx! { NavigationRailDemo {} },
+        ("navigation-rail", "pinned") => rsx! { NavigationRailDemo { initial_pinned: Some(true) } },
+        ("navigation-rail", "drawer") => rsx! { NavigationRailDemo { initial_drawer: Some(true) } },
+        ("page-header", "default") => rsx! { PageHeaderDemo {} },
+        ("engineering-recipes", "default") => rsx! { EngineeringRecipesDemo {} },
+        ("story-comparison", "default") => rsx! { StoryComparisonDemo {} },
+        _ => rsx! {
+            p { role: "alert", "No mounted preset for {story}@{state}" }
+        },
     }
 }
 
@@ -639,5 +752,27 @@ mod tests {
         let right = CodeSelection::Lines { start: 2, end: 2 };
         assert_ne!(left, right);
         assert_eq!(DiffSide::Old.label(), "old");
+    }
+
+    #[test]
+    fn every_registered_story_has_a_mounted_renderer() {
+        for story in crate::stories::STORIES {
+            assert!(story_supported(story.id), "{} has no renderer", story.id);
+            assert!(!story.states.is_empty(), "{} declares no state preset", story.id);
+        }
+    }
+
+    #[test]
+    fn every_supported_story_is_registered_with_its_states() {
+        for story in crate::stories::STORIES {
+            for state in story.states {
+                assert!(
+                    crate::stories::state_supported(story.id, state),
+                    "{}@{state} is not routable",
+                    story.id
+                );
+            }
+        }
+        assert!(!story_supported("unregistered-story"));
     }
 }

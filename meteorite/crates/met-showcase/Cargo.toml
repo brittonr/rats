@@ -34,6 +34,7 @@ met-markdown = { workspace = true }
 met-command-palette = { workspace = true }
 met-leaderkey = { workspace = true }
 ratcore = { workspace = true }
+serde_json = { workspace = true }
 rats-sim = { workspace = true }
 rats-verify = { workspace = true }
 rat-selection = { path = "../../../subwayrat/crates/rat-selection" }
@@ -53,6 +54,7 @@ web-sys = { version = "=0.3.98", features = [
     "EventTarget",
     "HtmlAnchorElement",
     "HtmlCanvasElement",
+    "Location",
     "MediaQueryList",
     "MediaQueryListEvent",
     "Navigator",

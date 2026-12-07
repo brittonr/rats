@@ -14,6 +14,8 @@ pub use engineering::EngineeringRecipes;
 pub use engineering::EngineeringRecipesProps;
 pub use context::ThemeProvider;
 pub use context::ThemeProviderProps;
+pub use context::ThemeScope;
+pub use context::ThemeScopeProps;
 pub use context::meteorite_stylesheet;
 pub use context::use_theme;
 pub use context::use_theme_signal;

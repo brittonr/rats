@@ -85,6 +85,35 @@ pub struct ThemeProviderProps {
     pub children: dioxus::prelude::Element,
 }
 
+#[derive(dioxus::prelude::Props, Clone, PartialEq)]
+pub struct ThemeScopeProps {
+    /// Accepted theme supplied by the application.
+    pub theme: super::Theme,
+    /// Application-owned selector for the subtree or portal root. The scope
+    /// emits no `:root` rule and no wrapper element.
+    pub selector: String,
+    /// Appearance for the emitted `color-scheme`.
+    #[props(default)]
+    pub appearance: super::Appearance,
+    pub children: dioxus::prelude::Element,
+}
+
+/// Emit the accepted theme variables scoped to an application-owned selector
+/// without inserting a layout wrapper.
+///
+/// Use this at a portal/overlay root whose DOM sits outside the provider
+/// subtree, or for two independently themed comparison panes. The selector must
+/// match the root that owns the portaled content; it is application
+/// configuration, not untrusted user CSS.
+#[dioxus::prelude::component]
+pub fn ThemeScope(props: ThemeScopeProps) -> dioxus::prelude::Element {
+    let css = props.theme.to_css_vars_with(&props.selector, props.appearance);
+    dioxus::prelude::rsx! {
+        style { "{css}" }
+        {props.children}
+    }
+}
+
 /// Provides a [`Theme`](super::Theme) to the component subtree via context.
 ///
 /// The standard path emits the theme variables at `:root` plus the bundled
