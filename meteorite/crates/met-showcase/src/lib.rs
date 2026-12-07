@@ -278,6 +278,7 @@ fn Showcase() -> Element {
 
             RuntimeEvidencePanel {}
             div { id: "met-section-vault", arlan_vault::Demo {} }
+            SectionDivider { title: "Splat Canvas" }
             splat::Demo {}
             browser_effects::BrowserEffectsPilot {}
 

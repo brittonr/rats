@@ -134,7 +134,7 @@ pub(crate) fn Demo() -> Element {
             "data-met-splat-mesh-scene": MESH_SCENE_ID,
             "data-met-splat-mesh-digest": "{mesh_digest}",
             style: "margin-top: var(--met-space-xl);",
-            h2 { "Splat canvas" }
+            h2 { "Splat Canvas" }
             p {
                 "WebGL2 instanced quads with a Web Worker depth sort; Canvas 2D is the context-loss fallback. \
                  Arrow keys orbit, +/− zoom, r resets."
