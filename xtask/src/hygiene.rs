@@ -52,10 +52,7 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
         Ok(sources) => {
             let source_files = sources
                 .iter()
-                .map(|(path, contents)| SourceFile {
-                    path,
-                    contents,
-                })
+                .map(|(path, contents)| SourceFile { path, contents })
                 .collect::<Vec<_>>();
             let findings = scan_ambient_sources(&source_files);
             let readiness = no_std_readiness(&source_files);
@@ -116,15 +113,6 @@ fn read_metadata(root: &Path, metadata_file: Option<&Path>) -> Result<MetadataFa
         std::fs::read_to_string(path)
             .map_err(|error| format!("cannot read metadata file {}: {error}", path.display()))?
     } else {
-        let output = run_process_captured(
-            "hygiene",
-            "metadata",
-            root,
-            "cargo",
-            &["metadata", "--locked", "--format-version", "1"],
-        )
-        .map_err(|failure| format!("{failure:?}"))?;
-        let _ = output;
         return read_metadata_from_cargo(root);
     };
     parse_metadata(&text)
@@ -148,8 +136,8 @@ fn read_metadata_from_cargo(root: &Path) -> Result<MetadataFacts, String> {
 }
 
 fn parse_metadata(text: &str) -> Result<MetadataFacts, String> {
-    let value: Value =
-        serde_json::from_str(text).map_err(|error| format!("invalid cargo metadata JSON: {error}"))?;
+    let value: Value = serde_json::from_str(text)
+        .map_err(|error| format!("invalid cargo metadata JSON: {error}"))?;
     let packages_value = value
         .get("packages")
         .and_then(Value::as_array)

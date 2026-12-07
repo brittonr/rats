@@ -2,7 +2,7 @@
 
 This policy is acceptance evidence for `r[ratatui_integration.feature_policy]`. It keeps reusable Subwayrat crates backend-free by default, makes app-shell backend opt-in explicit, and requires owner/reason/evidence/fallback fields before optional or unstable Ratatui features are treated as approved workspace policy.
 
-The executable contract is `ratcore::ratatui_integration::validate_ratatui_feature_policy` plus `validate_ratatui_feature_uses`.
+The executable contract is `rats_verify::ratatui_integration::validate_ratatui_feature_policy` plus `validate_ratatui_feature_uses`.
 
 Policy statuses:
 

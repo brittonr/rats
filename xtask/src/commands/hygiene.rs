@@ -36,7 +36,9 @@ fn run(context: &Context, args: &[String]) -> u8 {
             }
             flag => {
                 eprintln!("hygiene: unknown argument: {flag}");
-                eprintln!("usage: cargo xtask hygiene [--metadata-file <path>] [--inventory-file <path>]");
+                eprintln!(
+                    "usage: cargo xtask hygiene [--metadata-file <path>] [--inventory-file <path>]"
+                );
                 return EX_USAGE;
             }
         }

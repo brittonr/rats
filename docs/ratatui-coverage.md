@@ -1,6 +1,6 @@
 # Ratatui coverage inventory
 
-This inventory maps Ratatui API families to stable Rats workspace decisions. It is roadmap and validation evidence for `r[ratatui_integration.coverage_inventory]`: rows are valid only when the pure `ratcore::ratatui_integration::validate_ratatui_coverage` contract accepts them. Optional feature decisions are detailed in `docs/ratatui-feature-policy.md`, primitive authoring guidance is detailed in `docs/ratatui-primitives.md`, and terminal lifecycle/inline viewport decisions are detailed in `docs/ratatui-terminal-lifecycle.md`.
+This inventory maps Ratatui API families to stable Rats workspace decisions. It is roadmap and validation evidence for `r[ratatui_integration.coverage_inventory]`: rows are valid only when the pure `rats_verify::ratatui_integration::validate_ratatui_coverage` contract accepts them. Optional feature decisions are detailed in `docs/ratatui-feature-policy.md`, primitive authoring guidance is detailed in `docs/ratatui-primitives.md`, and terminal lifecycle/inline viewport decisions are detailed in `docs/ratatui-terminal-lifecycle.md`.
 
 Status vocabulary:
 
@@ -16,7 +16,7 @@ Evidence rules:
 - Complete rows (`pass-through`, `wrapped`, `showcase-only`, `renderer-owned`) cite at least one checked-in evidence path.
 - `unsupported` rows name the reason and may cite evidence when useful.
 - `needs-evidence` rows name the next action and are not implementation approval.
-- Duplicate feature IDs, unknown statuses, complete rows without evidence, unsupported rows without reasons, and incomplete rows without next actions fail closed in `ratcore::ratatui_integration`.
+- Duplicate feature IDs, unknown statuses, complete rows without evidence, unsupported rows without reasons, and incomplete rows without next actions fail closed in `rats_verify::ratatui_integration`.
 
 | Feature ID | Ratatui API family | Workspace owner | Status | Ratcore / Meteorite relationship | Evidence | Unsupported / divergent reason | Next action |
 | --- | --- | --- | --- | --- | --- | --- | --- |

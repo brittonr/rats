@@ -91,9 +91,9 @@ pub fn run_process(
             "command exited with status {}: {display}",
             status.code().unwrap_or(-1)
         ))),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Err(CheckFailure::Blocked(format!("missing prerequisite: {program}")))
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(CheckFailure::Blocked(
+            format!("missing prerequisite: {program}"),
+        )),
         Err(error) => Err(CheckFailure::Failed(format!(
             "cannot run {display}: {error}"
         ))),
@@ -121,7 +121,9 @@ pub fn run_process_captured(
     {
         Ok(output) => output,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(CheckFailure::Blocked(format!("missing prerequisite: {program}")));
+            return Err(CheckFailure::Blocked(format!(
+                "missing prerequisite: {program}"
+            )));
         }
         Err(error) => {
             return Err(CheckFailure::Failed(format!(
@@ -152,13 +154,27 @@ pub fn run_process_captured(
 pub fn report(profile: &str, scope: &str, command: &str, result: CheckResult) -> u8 {
     match result {
         Ok(()) => {
-            emit_receipt(profile, scope, command, "pass", "-", "docs/workspace-validation.md");
+            emit_receipt(
+                profile,
+                scope,
+                command,
+                "pass",
+                "-",
+                "docs/workspace-validation.md",
+            );
             0
         }
         Err(failure) => {
             let result_name = failure.result();
             let blocker = failure.blocker().to_string();
-            emit_receipt(profile, scope, command, result_name, &blocker, "docs/workspace-validation.md");
+            emit_receipt(
+                profile,
+                scope,
+                command,
+                result_name,
+                &blocker,
+                "docs/workspace-validation.md",
+            );
             eprintln!("{profile}: {result_name}: {blocker}");
             if matches!(failure, CheckFailure::Blocked(_)) {
                 EX_DATAERR

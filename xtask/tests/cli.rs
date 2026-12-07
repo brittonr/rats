@@ -60,7 +60,10 @@ fn unknown_check_exits_nonzero_lists_names_and_emits_no_receipt() {
     assert_eq!(output.status.code(), Some(64));
     let text = combined(&output);
     assert!(text.contains("unsupported workspace check"), "{text}");
-    assert!(text.contains("requested profile=not-a-real-check"), "{text}");
+    assert!(
+        text.contains("requested profile=not-a-real-check"),
+        "{text}"
+    );
     assert!(text.contains("supported checks:"), "{text}");
     assert!(text.contains("host-portability-matrix-policy"), "{text}");
     assert!(
@@ -112,12 +115,7 @@ fn hygiene_fixture(
     )
 }
 
-fn assert_hygiene_probe(
-    package: &str,
-    dependency: &str,
-    role: &str,
-    expected_rule: &str,
-) {
+fn assert_hygiene_probe(package: &str, dependency: &str, role: &str, expected_rule: &str) {
     let directory = std::env::temp_dir().join(format!(
         "rats-xtask-hygiene-{package}-{dependency}-{}",
         std::process::id()

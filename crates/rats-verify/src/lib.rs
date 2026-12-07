@@ -8,3 +8,5 @@
 #![deny(clippy::all)]
 
 pub mod hygiene;
+
+pub mod ratatui_integration;

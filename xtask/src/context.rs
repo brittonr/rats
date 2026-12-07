@@ -24,7 +24,9 @@ impl Context {
                 return Some(Self { root });
             }
         }
-        let manifest_root = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?.to_path_buf();
+        let manifest_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()?
+            .to_path_buf();
         if is_workspace_root(&manifest_root) {
             return Some(Self {
                 root: manifest_root,
@@ -38,7 +40,6 @@ impl Context {
     pub fn root(&self) -> &Path {
         &self.root
     }
-
 }
 
 fn find_ancestor(start: &Path) -> Option<PathBuf> {
@@ -53,6 +54,5 @@ fn find_ancestor(start: &Path) -> Option<PathBuf> {
 fn is_workspace_root(path: &Path) -> bool {
     let manifest = path.join("Cargo.toml");
     manifest.is_file()
-        && std::fs::read_to_string(manifest)
-            .is_ok_and(|contents| contents.contains("[workspace]"))
+        && std::fs::read_to_string(manifest).is_ok_and(|contents| contents.contains("[workspace]"))
 }

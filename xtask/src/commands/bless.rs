@@ -4,8 +4,8 @@
 //! host-portability receipts; those are produced only by a direct matrix run.
 
 use super::CommandSpec as RegisteredCommand;
-use crate::context::Context;
 use crate::checks;
+use crate::context::Context;
 
 /// Command registration.
 pub const SPEC: RegisteredCommand = RegisteredCommand {

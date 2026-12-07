@@ -48,13 +48,98 @@ CHAOSCONTROL_SOURCE=../chaoscontrol ./tools/check-workspace.sh simulation-hooks
 
 Supported labels are explicit. Unknown labels fail with an unsupported-label diagnostic that names the requested profile and supported alternatives. Missing prerequisites fail with a diagnostic naming the missing command or script, requested profile, requested scope, and supported alternatives.
 
+## Kernel-boundary public item classification
+
+`subwayrat_web_renderer` and `interaction_replay` are classified per public item before any module move. **Kernel contract** items stay in Ratcore because a `public-library` package uses them at runtime; **library-local** items are used by exactly one library and stay with that consumer unless a separate change moves them; **evidence** items are used only by applications, fixtures, tools, or docs and are the only candidates for eviction to `rats-verify`. Evidence classification never authorizes a move without updating every consumer in the same commit.
+
+| Public item | Module | Observed consumer | Classification |
+| --- | --- | --- | --- |
+| `RatzillaMouseInput` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `WebGridBounds` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `WebInputDiagnosticCode` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `WebInputDiagnostic` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `WebInputOutcome` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `adapt_ratzilla_mouse_input` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `RatzillaKeyInput` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `normalize_ratzilla_key_input` | `subwayrat_web_renderer` | `adapt_ratzilla_key_input` in the same contract | kernel contract |
+| `adapt_ratzilla_key_input` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `WebRendererCheckKind` | `subwayrat_web_renderer` | `rat-ratzilla::evidence` only | library-local |
+| `WebRendererCheckStatus` | `subwayrat_web_renderer` | `rat-ratzilla::evidence` only | library-local |
+| `WebRendererCheck` | `subwayrat_web_renderer` | `rat-ratzilla::evidence` only | library-local |
+| `SubwayratWebRendererEvidence` | `subwayrat_web_renderer` | `rat-ratzilla::evidence` only | library-local |
+| `build_subwayrat_web_renderer_evidence` | `subwayrat_web_renderer` | `rat-ratzilla::evidence` only | library-local |
+| `WebBackend` | `subwayrat_web_renderer` | `rat-ratzilla` shell contract | kernel contract |
+| `WebShowcaseShellDescriptor` | `subwayrat_web_renderer` | `rat-ratzilla` shell contract | kernel contract |
+| `BackendNeutralWidgetProfile` | `subwayrat_web_renderer` | `build_ratzilla_web_showcase_shell` result | kernel contract |
+| `BackendNeutralDiagnostic` | `subwayrat_web_renderer` | `build_ratzilla_web_showcase_shell` result | kernel contract |
+| `build_ratzilla_web_showcase_shell` | `subwayrat_web_renderer` | `rat-ratzilla` (public-library) | kernel contract |
+| `EmbeddedRatzillaDiagnosticCode` | `subwayrat_web_renderer` | `EmbeddedRatzillaMountPlan` diagnostics | kernel contract |
+| `EmbeddedRatzillaDiagnostic` | `subwayrat_web_renderer` | `EmbeddedRatzillaMountPlan` diagnostics | kernel contract |
+| `EmbeddedRatzillaFixtureFacts` | `subwayrat_web_renderer` | `rat-ratzilla`, `met-showcase` mount descriptors | kernel contract |
+| `EmbeddedRatzillaMountDescriptor` | `subwayrat_web_renderer` | `rat-ratzilla`, `met-showcase` | kernel contract |
+| `EmbeddedRatzillaMountPlan` | `subwayrat_web_renderer` | `rat-ratzilla` runtime mount | kernel contract |
+| `evaluate_embedded_ratzilla_mount` | `subwayrat_web_renderer` | `rat-ratzilla`, `met-showcase` | kernel contract |
+| `embedded_mount_key` | `subwayrat_web_renderer` | `rat-ratzilla` mount identity | kernel contract |
+| `classify_backend_neutral_widget` | `subwayrat_web_renderer` | `build_ratzilla_web_showcase_shell` | kernel contract |
+| `ReplayEvent` | `interaction_replay` | `iced-showcase`, replay fixtures | evidence |
+| `ReplayMetadata` | `interaction_replay` | replay fixtures | evidence |
+| `ReplayAssertion` | `interaction_replay` | replay fixtures | evidence |
+| `ReplayScript` | `interaction_replay` | `iced-showcase`, `rat-performance-evidence` | evidence |
+| `ReplaySnapshotExpectation` | `interaction_replay` | replay fixtures | evidence |
+| `ReplayWaitCondition` | `interaction_replay` | replay fixtures | evidence |
+| `ReplayWaitPredicate` | `interaction_replay` | replay fixtures | evidence |
+| `ReplayIssue` | `interaction_replay` | replay reports | evidence |
+| `ReplayIssueCode` | `interaction_replay` | `iced-showcase`, replay reports | evidence |
+| `ReplayReport` | `interaction_replay` | replay reports | evidence |
+| `ReplayTarget` | `interaction_replay` | `iced-showcase`, `rat-performance-evidence` | evidence |
+| `blake3_hex` | `interaction_replay` | `iced-widgets`, `rat-table` (public-libraries) | kernel contract |
+| `run_replay` | `interaction_replay` | `iced-showcase`, `rat-performance-evidence` | evidence |
+| `state_snapshot_hash` | `interaction_replay` | `run_replay` only | library-local |
+| `ReplayCommandAction` | `interaction_replay` | `CommandPaletteReplayTarget` fixtures | evidence |
+| `CommandPaletteReplayTarget` | `interaction_replay` | command-palette replay fixtures | evidence |
+| `command_palette_replay_script` | `interaction_replay` | command-palette replay fixtures | evidence |
+| `LeaderReplayRow` | `interaction_replay` | leader replay fixtures | evidence |
+| `LeaderReplaySummary` | `interaction_replay` | leader replay fixtures | evidence |
+| `LeaderReplayTarget` | `interaction_replay` | leader replay fixtures | evidence |
+| `leader_key_negative_replay_script` | `interaction_replay` | leader replay fixtures | evidence |
+| `leader_key_positive_replay_script` | `interaction_replay` | leader replay fixtures | evidence |
+| `leader_key_replay_summary` | `interaction_replay` | leader replay fixtures | evidence |
+| `leader_key_replay_target` | `interaction_replay` | leader replay fixtures | evidence |
+| `PointerMouseRendererArtifact` | `interaction_replay` | pointer replay evidence | evidence |
+| `PointerMouseReplayProof` | `interaction_replay` | pointer replay evidence | evidence |
+| `PointerMouseReplayProofRow` | `interaction_replay` | pointer replay evidence | evidence |
+| `PointerMouseReplayTarget` | `interaction_replay` | pointer replay fixtures | evidence |
+| `pointer_mouse_negative_replay_script` | `interaction_replay` | pointer replay fixtures | evidence |
+| `pointer_mouse_positive_replay_script` | `interaction_replay` | pointer replay fixtures | evidence |
+| `pointer_mouse_renderer_artifacts` | `interaction_replay` | checked replay artifacts | evidence |
+| `pointer_mouse_replay_proof` | `interaction_replay` | pointer replay evidence | evidence |
+| `pointer_mouse_replay_target` | `interaction_replay` | pointer replay fixtures | evidence |
+| `ReplayTreeNode` | `interaction_replay` | `rat-performance-evidence` | evidence |
+| `TreeReplayTarget` | `interaction_replay` | `rat-performance-evidence` | evidence |
+| `tree_navigation_replay_script` | `interaction_replay` | `rat-performance-evidence` | evidence |
+| `WorkspaceShellReplayEvidence` | `interaction_replay` | `iced-showcase`, `met-showcase` | evidence |
+| `WorkspaceShellReplayEvidenceRow` | `interaction_replay` | workspace-shell replay evidence | evidence |
+| `WorkspaceShellReplayTarget` | `interaction_replay` | `iced-showcase` replay | evidence |
+| `workspace_shell_negative_replay_script` | `interaction_replay` | `iced-showcase` replay | evidence |
+| `workspace_shell_positive_replay_script` | `interaction_replay` | `iced-showcase` replay | evidence |
+| `workspace_shell_replay_evidence` | `interaction_replay` | `iced-showcase`, `met-showcase` | evidence |
+| `workspace_shell_replay_target` | `interaction_replay` | `iced-showcase` replay | evidence |
+| `WorkspaceShellRendererSnapshot` | `interaction_replay` | checked replay snapshots | evidence |
+| `WorkspaceShellRendererSnapshotIssue` | `interaction_replay` | checked replay snapshot validation | evidence |
+| `WorkspaceShellRendererSnapshotIssueCode` | `interaction_replay` | checked replay snapshot validation | evidence |
+| `WorkspaceShellRendererSnapshotReport` | `interaction_replay` | checked replay snapshot validation | evidence |
+| `validate_workspace_shell_renderer_snapshots` | `interaction_replay` | `met-showcase` evidence check | evidence |
+| `workspace_shell_renderer_snapshots` | `interaction_replay` | `met-showcase` evidence check | evidence |
+
+Consequences: `subwayrat_web_renderer` has no evidence-classified item and stays wholly in Ratcore; the `rat-ratzilla::evidence` items are library-local and stay with their consumer. `interaction_replay` keeps `blake3_hex` in Ratcore and treats `state_snapshot_hash` as library-local; its evidence items are eligible for a later `rats-verify` move after the generated-view baseline remains unchanged.
+
 ## Validation profile matrix
 
 | Profile | Scope | Exact command expansion | Evidence | Known blocker |
 | --- | --- | --- | --- | --- |
 | `metadata` | root workspace | `nix develop ./ratcore -c cargo metadata --locked --no-deps --format-version 1` | Cargo metadata JSON plus a wrapper receipt. | Requires `nix`. |
 | `ratcore-format` | `ratcore` package | `nix develop ./ratcore -c cargo fmt --check -p ratcore` | Rustfmt status plus a wrapper receipt. | Requires `nix`; intentionally avoids root-wide fmt drift. |
-| `ratcore` | `ratcore` package | `ratcore-format`, then `nix develop ./ratcore -c cargo test -p ratcore` | Rustfmt/test status plus wrapper receipts; covers `docs/ratatui-coverage.md` and `docs/ratatui-feature-policy.md` row validation through `ratcore::ratatui_integration` positive and negative tests; `docs/ratatui-primitives.md` records docs-only primitive edge-case evidence; `docs/ratatui-terminal-lifecycle.md` records terminal lifecycle and inline viewport boundary evidence; `docs/browser-showcase-portal.md` records browser showcase catalog and fixture-navigation evidence. | Requires `nix`. |
+| `ratcore` | `ratcore` package | `ratcore-format`, then `nix develop ./ratcore -c cargo test -p ratcore` | Rustfmt/test status plus wrapper receipts; covers `docs/ratatui-coverage.md` and `docs/ratatui-feature-policy.md` row validation through `rats_verify::ratatui_integration` positive and negative tests; `docs/ratatui-primitives.md` records docs-only primitive edge-case evidence; `docs/ratatui-terminal-lifecycle.md` records terminal lifecycle and inline viewport boundary evidence; `docs/browser-showcase-portal.md` records browser showcase catalog and fixture-navigation evidence. | Requires `nix`. |
 | `met-showcase` | Meteorite showcase | `nix develop ./meteorite -c cargo test -p met-showcase` from `meteorite/` | Showcase test status plus a wrapper receipt. | Requires `nix`. |
 | `mobile-android` | `met-showcase-mobile` Android application | `bash tools/build-mobile-android.sh` with host `dx 0.7.10`, Android platform 35/build-tools 35.0.0/NDK 29.0.14206865, and JDK 21 | APK build plus `aapt2` package/SDK/ABI summary; `--verify --device <serial>` adds install, foreground-focus, and fatal-logcat checks. Device receipt is in `docs/mobile-applications.md`. | Requires host Dioxus CLI, Android SDK/NDK, JDK, and `ANDROID_HOME`/`ANDROID_NDK_HOME`/`JAVA_HOME`; excluded from `all`; iOS needs macOS/Xcode and is unverified. |
 | `mobile-iced-android` | `iced-showcase-mobile` Android application | `bash tools/build-mobile-iced-android.sh` with host cargo, Android platform 35/build-tools 35.0.0/NDK 29.0.14206865, JDK 21, and the pinned Iced 0.15-dev fork | Cargo NDK build, signed NativeActivity APK assembly, `aapt2` package/SDK/ABI summary; `--verify --device <serial>` adds install, foreground-focus, and fatal-logcat checks. Device receipt is in `docs/mobile-applications.md`. | Requires host cargo/Android SDK/NDK/JDK and `ANDROID_HOME`/`ANDROID_NDK_HOME`/`JAVA_HOME`; excluded from `all`; iOS unsupported. |

@@ -156,10 +156,6 @@ mod parity_core;
 mod sr_core;
 #[path = "renderer/taxonomy.rs"]
 mod targeting_core;
-#[path = "ratatui/coverage.rs"]
-mod tui_cov_core;
-#[path = "ratatui/rules/core.rs"]
-mod tui_rules_core;
 /// Subwayrat Ratzilla web-renderer evidence and input adapter contracts.
 pub mod subwayrat_web_renderer {
     pub use crate::sr_core::*;
@@ -176,11 +172,6 @@ pub mod renderer_target_policy {
 /// Host-family, exact-target, capability, effect, ownership, and evidence policy.
 pub mod host_portability {
     pub use crate::host_portability_core::*;
-}
-/// `Ratatui` API-family coverage inventory and feature-policy validation.
-pub mod ratatui_integration {
-    pub use crate::tui_cov_core::*;
-    pub use crate::tui_rules_core::*;
 }
 #[path = "chrome/meteorite.rs"]
 mod meteorite_chrome_core;

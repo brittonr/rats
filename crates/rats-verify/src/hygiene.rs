@@ -103,7 +103,8 @@ pub fn validate_dependency_direction(
     for package in packages {
         let role = roles.get(&package.name).map(String::as_str);
         for dependency in &package.dependencies {
-            if package.name == "ratcore" && !RATCORE_ALLOWED_DEPENDENCIES.contains(&dependency.as_str())
+            if package.name == "ratcore"
+                && !RATCORE_ALLOWED_DEPENDENCIES.contains(&dependency.as_str())
             {
                 violations.push(RuleViolation::dependency(
                     &package.name,
@@ -351,9 +352,10 @@ pub fn no_std_readiness(sources: &[SourceFile<'_>]) -> NoStdReadiness {
 #[cfg(test)]
 mod tests {
     use super::{
-        NoStdBlocker, PackageFacts, RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY, RULE_RATCORE_AMBIENT_EFFECT,
-        RULE_RATCORE_PURE_DEPENDENCIES, RULE_VERIFY_RENDERER_DEPENDENCY, SourceFile,
-        no_std_readiness, scan_ambient_sources, validate_dependency_direction,
+        NoStdBlocker, PackageFacts, RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY,
+        RULE_RATCORE_AMBIENT_EFFECT, RULE_RATCORE_PURE_DEPENDENCIES,
+        RULE_VERIFY_RENDERER_DEPENDENCY, SourceFile, no_std_readiness, scan_ambient_sources,
+        validate_dependency_direction,
     };
     use std::collections::BTreeMap;
 
@@ -407,10 +409,8 @@ mod tests {
     #[test]
     fn ratatui_in_ratcore_fails_the_pure_dependency_rule() {
         let packages = vec![PackageFacts::new("ratcore", &["blake3", "ratatui"])];
-        let violations = validate_dependency_direction(
-            &packages,
-            &roles(&[("ratcore", "public-library")]),
-        );
+        let violations =
+            validate_dependency_direction(&packages, &roles(&[("ratcore", "public-library")]));
         assert_names_package_dependency_and_rule(
             &violations,
             "ratcore",
@@ -460,7 +460,11 @@ mod tests {
         assert_eq!(violations[0].package, "ratcore");
         assert_eq!(violations[0].subject, "ratcore/src/action/registry.rs:2");
         assert_eq!(violations[0].rule, RULE_RATCORE_AMBIENT_EFFECT);
-        assert!(violations[0].message.contains("ratcore/src/action/registry.rs:2"));
+        assert!(
+            violations[0]
+                .message
+                .contains("ratcore/src/action/registry.rs:2")
+        );
         assert!(violations[0].message.contains("std::time::Instant::now"));
     }
 
@@ -473,7 +477,10 @@ mod tests {
         let readiness = no_std_readiness(&[source]);
         assert!(!readiness.is_ready());
         assert!(readiness.blockers.iter().any(|(blocker, _)| {
-            matches!(blocker, NoStdBlocker::Collections | NoStdBlocker::Formatting)
+            matches!(
+                blocker,
+                NoStdBlocker::Collections | NoStdBlocker::Formatting
+            )
         }));
         let rendered = readiness.render();
         assert!(rendered.contains("status=not-claimed"));
