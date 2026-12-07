@@ -34,7 +34,7 @@ for line in \
   'prerequisite_1=OnixResearch/graphics-lab#1-open' \
   'prerequisite_2=OnixResearch/graphics-lab#2-open' \
   'prerequisite_3=OnixResearch/graphics-lab#3-open' \
-  'pinned_chromium=149' \
+  'pinned_chromium=149.0.7827.53' \
   'host_chromium=157.0.8103.38' \
   'blocked_cell=mounted-consumer' \
   'adoption_gate=all-adopt-required-cells-pass' \
@@ -57,4 +57,4 @@ if rg -n 'gpucanvas' meteorite/crates/met-showcase/src; then
   fail "the default gallery imports an unqualified compositor"
 fi
 
-echo "gpucanvas qualification passed: decision=defer, 1 local-browser cell blocked by pinned Chromium 149 vs host 157, no workspace dependency"
+echo "gpucanvas qualification passed: decision=defer, 1 local-browser cell blocked by pinned Chromium 149.0.7827.53 vs host 157.0.8103.38, no workspace dependency"

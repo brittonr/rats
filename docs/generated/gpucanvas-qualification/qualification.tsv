@@ -4,7 +4,7 @@ source	candidate revision and license recorded	pass	gpucanvas@338a88d390dfa68ad1
 plain-dom-baseline	bounded runner and plain-DOM baseline	blocked-external	OnixResearch/graphics-lab#1 open; no report artifact	no baseline identity or raw samples exist
 adapter-correctness	accepted state, geometry, freshness and fallback	blocked-external	OnixResearch/graphics-lab#2 open; no report artifact	no adapter revision or correctness receipt exists
 matched-trials	matched workload, raw samples and comparative report	blocked-external	OnixResearch/graphics-lab#3 open; no report artifact	no browser/device cohort or workload envelope exists
-mounted-consumer	mounted Rats state, keyboard/Tab, focus, IME, overlays and a11y	blocked-local-browser	pinned Chromium 149 vs host Chromium 157.0.8103.38	no exact-engine mounted adapter receipt; the pinned-vs-host mismatch blocks this cell
+mounted-consumer	mounted Rats state, keyboard/Tab, focus, IME, overlays and a11y	blocked-local-browser	pinned Chromium 149.0.7827.53 vs host Chromium 157.0.8103.38	no exact-engine mounted adapter receipt; the pinned-vs-host mismatch blocks this cell
 lifecycle	unavailable API, init failure, context loss, hide/resume and teardown	blocked-external	no adapter implementation or lifecycle harness	the DOM path remains usable but the GPU path is unexercised
 dependency-isolation	normal builds and gallery require no GPU API, React or service	pass	no gpucanvas/React/GPU dependency in workspace manifests	checked by tools/check-gpucanvas-qualification.sh
 decision	workload-specific adopt/defer/reject with maintenance cost	defer	this document and decision.txt	required cells are missing or blocked; adoption is refused until they pass

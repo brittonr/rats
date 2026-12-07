@@ -31,7 +31,7 @@ The controlled shape is the default, not a one-day migration:
 - a universal `App` or `Runtime` trait is rejected;
 - every component that subscribes to the showcase `Signal<AppModel>` must have a test-only render probe, so a new subscriber cannot make the count under-report silently.
 
-`docs/generated/elm-widget-default/render-count.tsv` is an executable receipt, not a prose claim. `one_state_message_only_reruns_model_signal_subscribers` rebuilds the production showcase tree, dispatches one `TabSelected` and one `ViewportChanged` message, and compares actual component-body executions and DOM edit counts with the checked table. On the measured tree each message reruns six component bodies (the root plus five signal subscribers); only `RuntimeEvidencePanel` changes output, so four unrelated subscriber bodies rerun per message. The browser-mounted cell is not claimed: the maintained Nix shell pins Chromium 149 while this host provides Chromium 157, so no mounted receipt was produced.
+`docs/generated/elm-widget-default/render-count.tsv` is an executable receipt, not a prose claim. `one_state_message_only_reruns_model_signal_subscribers` rebuilds the production showcase tree, dispatches one `TabSelected` and one `ViewportChanged` message, and compares actual component-body executions and DOM edit counts with the checked table. On the measured tree each message reruns six component bodies (the root plus five signal subscribers); only `RuntimeEvidencePanel` changes output, so four unrelated subscriber bodies rerun per message. The browser-mounted cell is not claimed: the maintained Nix shell pins Chromium 149.0.7827.53 while this host provides 157.0.8103.38, so no mounted receipt was produced.
 
 ## Environment
 

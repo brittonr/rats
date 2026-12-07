@@ -6,7 +6,7 @@
 
 The required evidence is owned by [Graphics Lab](https://github.com/OnixResearch/graphics-lab) issues [#1](https://github.com/OnixResearch/graphics-lab/issues/1) (bounded runner and plain-DOM baseline), [#2](https://github.com/OnixResearch/graphics-lab/issues/2) (adapter correctness/freshness) and [#3](https://github.com/OnixResearch/graphics-lab/issues/3) (matched trials and report). On 2026-12-07 all three were open with no comments or linked reports at `OnixResearch/graphics-lab` commit `0e745a689d2a` (the repository contains the CPU oracle and protocol, not a browser result). That is the exact blocked cell: no report identity, adapter revision, browser cohort or workload envelope exists to qualify against.
 
-The mounted Rats cell is separately blocked. The maintained browser evidence pins exact Chromium 149 (`docs/performance-evidence.md`), while this host exposes Chromium `157.0.8103.38`. A 157 receipt cannot stand in for the pinned engine identity, so no mounted adapter measurement is recorded here.
+The mounted Rats cell is separately blocked. The maintained browser evidence pins exact Chromium `149.0.7827.53` (`docs/performance-evidence.md`), while this host exposes Chromium `157.0.8103.38`. A 157 receipt cannot stand in for the pinned engine identity, so no mounted adapter measurement is recorded here.
 
 ## Named cohort
 
