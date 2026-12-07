@@ -1,25 +1,25 @@
 # Cairn closeout audit
 
-Audited 2026-12-07 against `2412e59` (`docs(folio): record the shared
-reading-theme and scrubber adoption`) after Wave 9: the split native rails and
-script retirement (`d8fb164`..`45b96fd`), the Folio reading themes and scrubber
-(`db1a42a`..`99a0a87`, docs `2412e59`), the CoreTen save-rebinding scenarios
-(`5b8b8f1`, `dbefa7a`) with the conformance fix (`a3e6877`), and the workbench
-evidence rule (`10ba0a1`, `a90c74a`). A task is checked only when its
-acceptance is present in the tree and covered by a checked-in test, probe, or
-generated artifact.
+Audited 2026-12-07 against `ce04ef9` (`feat(folio): finish the seek and
+rollover cutovers`) after Wave 10: the Iced accessibility and ingest record
+(`39d9652`, `d2c6c7a`, `97a7d69`), the aggregate Chromium fail-closed scenario
+and check-parity manifest (`e85fe5c`), the Folio shared-model authority
+closeout (`41cda96`), and the Java seek/retry, voice/speed, and chapter
+rollover cutovers (`2edeecf`, `5d4df81`, `70f6ff1`, `4e52c7c`, `499de56`,
+`ce04ef9`). A task is checked only when its acceptance is present in the tree
+and covered by a checked-in test, probe, or generated artifact.
 Device, browser, runner-registration, CI-run, and owner-publish evidence is
 never inferred; an unchecked task below names the exact remaining gap.
 
 | Change | Tasks | Complete | Remaining |
 | --- | ---: | ---: | ---: |
-| `adopt-rats-in-folio-and-facade-crates` | 23 | 21 | 2 |
-| `automate-portability-ci-and-unblock-iced-upstream` | 19 | 12 | 7 |
+| `adopt-rats-in-folio-and-facade-crates` | 23 | 22 | 1 |
+| `automate-portability-ci-and-unblock-iced-upstream` | 19 | 13 | 6 |
 | `build-rats-sim-deterministic-harness` | 27 | 22 | 5 |
 | `complete-core-ten-headless-and-input-authority` | 23 | 21 | 2 |
 | `ship-multi-surface-workbench-demo-and-docs` | 23 | 19 | 4 |
-| `split-ratcore-governance-into-xtask` | 22 | 15 | 7 |
-| **Total** | **137** | **110** | **27** |
+| `split-ratcore-governance-into-xtask` | 22 | 16 | 6 |
+| **Total** | **137** | **113** | **24** |
 
 ## adopt-rats-in-folio-and-facade-crates
 
@@ -56,11 +56,16 @@ release, and commits nothing on cancel.
 host test that keeps `library.json` byte-identical across flat → tabletop →
 flat refits and a Contents open/close.
 
-- `folio_adoption.authority` (closeout): the Folio cutover docs describe the
-  posture, back-stack, and task-slot contracts, and all four named checks
-  (`iced-showcase`, `hygiene`, `downstream-authority`, `mobile-folio`) are now
-  ported; no recorded run of the full package test/fmt/check list exists, so the
-  closeout verification is still unrun.
+Wave 10 (`41cda96`) completed the authority closeout. The commit updates
+`mobile/folio/README.md`, `docs/mobile-applications.md`, and
+`docs/headless-component-contracts.md` with the posture, back-stack,
+task-slot, and downstream-authority contracts, and records the named command
+set passing: `cargo test -p ratcore -p iced-widgets -p rat-showcase` with zero
+failures, package formatting, Folio `cargo test --locked` with 117 passed and
+1 ignored, and `cargo xtask check iced-showcase hygiene downstream-authority
+mobile-folio`. The Wayland smoke cell stayed blocked as not requested. The
+Pixel 9 Pro Fold posture run is not claimed and remains the separate
+`behavior_parity` gap.
 
 ## automate-portability-ci-and-unblock-iced-upstream
 
@@ -88,7 +93,7 @@ records the one pinned commit, its five hunks, and their classifications.
 - `iced_upstream.tracking_decision`: `docs/iced-native-renderer.md` records the
   `promote` decision and its five-step upgrade procedure. The 2026-11-01 fork
   upgrade completed steps 1–4; step 5 is pending because the source-bound
-  host-portability receipts were not regenerated. Wave 10 (`b9c1e8c`) records
+  host-portability receipts were not regenerated. Wave 10 (`39d9652`) records
   the path decision as **track upstream** and names the blockers: no upstream
   release contains the three upstreamable hunks, no upstream pull request can
   be filed without upstream remote or owner authorization, and the mobile
@@ -103,16 +108,18 @@ records the one pinned commit, its five hunks, and their classifications.
   passes formatting, `iced-widgets`/`iced-showcase` tests, the native build,
   checked evidence validation, the boundary rail, and both Linux native smokes
   (X11 under Xvfb and Wayland against niri).
-- `iced_upstream.accesskit_boundary.scenario`: covered by `b9c1e8c`.
-  `rats_verify::renderer_parity::publish_iced_accessibility_matrix` publishes
-  `iced.accessibility.projection` as `complete` from a passing semantic
-  receipt only, and publishes `iced.accessibility.native` as `unsupported`
-  with owner `iced-maintainers` and the revisit trigger.
-  `only_a_semantic_receipt_publishes_native_accessibility_unsupported_with_owner_and_trigger`
-  proves that state, and
-  `relabeling_a_semantic_receipt_as_runtime_evidence_is_rejected_and_never_promotes_native`
-  proves a semantic receipt relabeled as native runtime evidence is rejected
-  and never promotes the native row.
+
+Wave 10 (`39d9652`) completed `iced_upstream.accesskit_boundary.scenario`.
+`rats_verify::renderer_parity::publish_iced_accessibility_matrix` publishes
+`iced.accessibility.projection` as `complete` from a passing semantic receipt
+only, and publishes `iced.accessibility.native` as `unsupported` with owner
+`iced-maintainers` and the revisit trigger.
+`only_a_semantic_receipt_publishes_native_accessibility_unsupported_with_owner_and_trigger`
+proves that state, and
+`relabeling_a_semantic_receipt_as_runtime_evidence_is_rejected_and_never_promotes_native`
+proves a semantic receipt relabeled as native runtime evidence is rejected and
+never promotes the native row.
+
 - `portability_ci.ingest` (closeout): all named checks, including
   `iced-showcase`, are now ported. Wave 10 re-ingested the checked receipt
   table with `cargo xtask matrix ingest`: accepted 0 and dropped 0 candidates,
@@ -148,21 +155,31 @@ receipt bytes, every replay state and snapshot hash, the legacy collection
 receipt, and every checked renderer artifact — and requires exact set equality.
 It also rejects a `ratcore/src/lib.rs` that declares either moved module.
 
+Wave 10 (`2edeecf`, `5d4df81`, `70f6ff1`, `4e52c7c`, `499de56`, `ce04ef9`)
+added `narration::seek`, `narration::voice`, and `narration::rollover`, the
+`nativeSeekDecision`, `nativeVoiceDecision`, and `nativeRolloverDecision`
+bridges, and checked-in static Java-forwarding tests. The JNI surface now
+exposes seven decision bridges. The extraction remains incomplete: four
+decision groups still keep Java decision branches, including the route-change
+pause, the transport and retry fallbacks, the switch-candidate validation, and
+the segment and part-end fallbacks, so the service does not yet execute only
+returned commands.
+
 - `folio_narration_sim.injected_inputs.scenario`: host and Android profile
   equality is tested through the same injected request and capability inputs;
   no on-device instrumentation test has run.
-- `folio_narration_sim.model_authority`: partial. Three groups are cut over:
-  audio focus (`narration::focus`, `nativeFocusDecision`), sleep timer
-  (`narration::sleep`, `nativeSleepDecision`, including the chapter-end hold),
-  and buffering/media buttons (`narration::media`, `nativeMediaDecision` and
-  `nativeBufferDecision`); Wave 8 (`f810c7c`, `a99b11a`, `370b050`) added the
-  sleep module and made the sleep and buffering/media decisions authoritative.
-  Seek/retry, voice switch/speed, and the continuation/rollover decision in
-  `finishSegment` still decide in Java; the JNI surface exposes only the four
-  decision bridges above.
-- `folio_narration_sim.model_authority.scenario`: focus, sleep, and
-  buffering/media pass their static Java-free assertions; seek/retry, voice
-  switch/speed, and chapter rollover still need assertions and cutovers.
+- `folio_narration_sim.model_authority`: partial. Wave 8 (`f810c7c`,
+  `a99b11a`, `370b050`) cut over audio focus (`narration::focus`,
+  `nativeFocusDecision`), the sleep timer (`narration::sleep`,
+  `nativeSleepDecision`, including the chapter-end hold), and buffering/media
+  buttons (`narration::media`, `nativeMediaDecision` and
+  `nativeBufferDecision`); Wave 10 added seek/retry, voice/speed, and rollover.
+  Four of the six groups still hold Java decision branches as described above,
+  so the full extraction is not complete.
+- `folio_narration_sim.model_authority.scenario`: every group now has a
+  checked-in Java-forwarding assertion, but the four groups above still decide
+  in Java and the tests pin only selected expressions, so the per-group "no
+  Java decision branch remains" contract is not met.
 - `folio_narration_sim.device_evidence`: no emulator or test-phone
   `LISTENING.md` run exists for any decision group.
 - `rats_sim.migration` (closeout): all named checks are ported, and
@@ -305,15 +322,6 @@ Meteorite non-pass while the model-receipt row passes.
   same commit. The parity manifest records the remaining delegated scripts as
   authoritative for their clean and negative paths; per-check planted-probe
   receipts beyond `downstream-authority` are not recorded.
-- `rats_xtask.fail_closed.scenario`: `meteorite-showcase-web` is a registered
-  aggregate member and declares a Chromium prerequisite.
-  `missing_chromium_blocks_the_showcase_web_check_with_a_typed_receipt`
-  removes only Chromium from `PATH` while keeping `bash` and asserts exit 65
-  with `blocker=missing-prerequisite:command:chromium`.
-  `aggregate_without_chromium_reports_the_showcase_web_blocked_receipt` drives
-  `cargo xtask check all` in a workspace fixture without Chromium and asserts
-  exit 1 plus the `meteorite-showcase-web` blocked receipt. A fresh run exited
-  1 with 31 blocked receipts, including the browser receipt.
 - `ratcore_kernel_boundary.governance_eviction` (closeout deltas): no MODIFIED
   deltas are authored for the seven accepted requirement files.
 - `rats_xtask.check_parity` (closeout verification): `cargo test -p
@@ -343,10 +351,17 @@ covers the rejection and the exemptions, and no non-exempt tracked file names
 a retired path. `docs/generated/downstream-authority/script-parity.txt` records
 matching clean-tree and planted-probe results and the script-deleted claim.
 
-Wave 10 added the representative browser aggregate member and its exact
-fail-closed scenario. `meteorite-showcase-web` now runs inside `check all`;
-with Chromium absent the aggregate emits its typed `blocked` receipt and exits
-nonzero. The parity manifest and the closeout receipt live under
+Wave 10 (`e85fe5c`) completed the exact fail-closed scenario and added the
+representative browser aggregate member. `meteorite-showcase-web` now runs
+inside `check all` and declares a Chromium prerequisite.
+`missing_chromium_blocks_the_showcase_web_check_with_a_typed_receipt` removes
+only Chromium from `PATH` while keeping `bash` and asserts exit 65 with
+`blocker=missing-prerequisite:command:chromium`;
+`aggregate_without_chromium_reports_the_showcase_web_blocked_receipt` drives
+`cargo xtask check all` in a workspace fixture without Chromium and asserts
+exit 1 plus the `meteorite-showcase-web` blocked receipt. A fresh run exited 1
+with 31 blocked receipts, including the browser receipt. The parity manifest
+and the closeout receipt live under
 `docs/generated/check-parity/`, and `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
 plus `closeout_receipt_names_remaining_split_tasks` pin both records. Native
 `metadata`, `ratcore`, `ratcore-format`, `workbench`, `readme-quickstart`,

@@ -24,7 +24,7 @@
 - [ ] [serial] r[rats_xtask.check_parity] Port each `SUPPORTED_CHECKS` entry to `cargo xtask check <name>` with identical receipt columns; add a parity test per check against its script on the clean tree and its named negative probes.
 - [ ] [parallel] r[rats_xtask.check_parity.scenario] Record matching receipts for `downstream-authority` and its planted violation, then delete `tools/check-downstream-authority.sh` in the recording commit; repeat per check.
 - [x] [serial] r[rats_xtask.fail_closed] Implement `blocked` receipts and nonzero exits for missing tools, targets, browsers, displays, PTYs, toolchains, and private dependencies; forbid workspace-wide test, fmt, and clippy invocations.
-- [ ] [parallel] r[rats_xtask.fail_closed.scenario] With Chromium removed from `PATH`, `cargo xtask check meteorite-showcase-web` exits nonzero with a `blocked` receipt and `check all` reports failure.
+- [x] [parallel] r[rats_xtask.fail_closed.scenario] With Chromium removed from `PATH`, `cargo xtask check meteorite-showcase-web` exits nonzero with a `blocked` receipt and `check all` reports failure.
 - [x] [serial] r[rats_xtask.bless] Implement `bless` and `bless --check` for generated views; keep receipt writing exclusive to `cargo xtask matrix run`.
 - [x] [parallel] r[rats_xtask.bless.scenario] After a Ratcore source edit, run `bless` and confirm `docs/generated/host-portability-matrix/receipts.tsv` is unchanged and the view shows `pure-core` stale.
 - [x] [serial] r[rats_xtask.script_retirement] Delete the retired scripts; port `subwayrat/check-application-runtime-boundaries.sh` and `meteorite/check-command-model-boundaries.sh`; update `AGENTS.md`, `docs/workspace-validation.md`, `docs/host-portability.md`, and `.github/workflows/host-portability.yml`.

@@ -31,4 +31,4 @@
 
 ## Phase 4: Closeout
 
-- [ ] [serial] r[folio_adoption.authority] Update `mobile/folio/README.md`, `docs/mobile-applications.md`, and `docs/headless-component-contracts.md`. Verify: `cargo test -p ratcore -p iced-widgets -p rat-showcase`, `cargo fmt --check -p ratcore -p iced-widgets -p subwayrat -p rats-iced -p meteorite`, `cd mobile/folio/app && cargo test --locked`, `cargo xtask check iced-showcase hygiene downstream-authority mobile-folio`, and the Cairn gates.
+- [x] [serial] r[folio_adoption.authority] Update `mobile/folio/README.md`, `docs/mobile-applications.md`, and `docs/headless-component-contracts.md`. Verify: `cargo test -p ratcore -p iced-widgets -p rat-showcase`, `cargo fmt --check -p ratcore -p iced-widgets -p subwayrat -p rats-iced -p meteorite`, `cd mobile/folio/app && cargo test --locked`, `cargo xtask check iced-showcase hygiene downstream-authority mobile-folio`, and the Cairn gates.
