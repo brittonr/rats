@@ -54,3 +54,5 @@ rat-tree	public-library	preview	not-approved	linux-terminal	./docs/backend-neutr
 rat-typst	public-library	preview	not-approved	linux-terminal	./subwayrat/crates/rat-typst/README.md
 rat-widgets	public-library	preview	not-approved	linux-terminal	./docs/headless-component-contracts.md
 ratcore	public-library	preview	approved	portable	./ratcore/README.md
+rats-verify	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md
+rats-xtask	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md
