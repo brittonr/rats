@@ -4933,6 +4933,39 @@ mod tests {
     }
 
     #[test]
+    fn two_stroke_workspace_save_rebinding_retires_the_old_chord() {
+        let mut app = App::new();
+        let binding = app
+            .catalog_input
+            .catalog()
+            .bindings()
+            .iter()
+            .find(|binding| binding.action_id.as_str() == TERMINAL_IDE_SAVE_ACTION)
+            .expect("save binding")
+            .id
+            .clone();
+        let outcome = app.catalog_input.rebind(
+            &binding,
+            ratcore::action_registry::parse_key_sequence("g s").expect("two-stroke sequence"),
+        );
+        assert!(outcome.accepted, "{:?}", outcome.diagnostics);
+
+        let observed_at = std::time::Instant::now();
+        let old = ratcore::action_registry::parse_logical_stroke("Ctrl+s").expect("old chord");
+        app.terminal_ide_state.task_status.clear();
+        app.handle_key(KeyCode::Char('s'), KeyModifiers::CONTROL, &old, observed_at);
+        assert_eq!(app.terminal_ide_state.task_status, "");
+
+        let g = ratcore::action_registry::parse_logical_stroke("g").expect("g stroke");
+        app.handle_key(KeyCode::Char('g'), KeyModifiers::empty(), &g, observed_at);
+        assert_eq!(app.terminal_ide_state.task_status, "");
+
+        let s = ratcore::action_registry::parse_logical_stroke("s").expect("s stroke");
+        app.handle_key(KeyCode::Char('s'), KeyModifiers::empty(), &s, observed_at);
+        assert_eq!(app.terminal_ide_state.task_status, "workspace saved");
+    }
+
+    #[test]
     fn terminal_ide_reducer_navigates_project_and_toggles_preview() {
         let model = terminal_ide_test_model();
         let state = TerminalIdeShowcaseState::default();
