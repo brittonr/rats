@@ -85,7 +85,11 @@ fi
 
 # A removed family section is the RED case: the missing adapter receipt must be
 # named, not silently compared against the remaining nine.
-grep -v -A6 '^family=headless.tree.v1$' "$TMP/subwayrat.txt" > "$TMP/missing-tree.txt" || true
+awk '
+  $0 == "family=headless.tree.v1" { skipping = 1; next }
+  skipping && /^family=/ { skipping = 0 }
+  !skipping { print }
+' "$TMP/subwayrat.txt" > "$TMP/missing-tree.txt"
 if cmp -s "$CHECKED" "$TMP/missing-tree.txt"; then
   fail 'a missing family receipt was accepted'
 fi
