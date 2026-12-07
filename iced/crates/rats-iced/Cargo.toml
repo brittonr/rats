@@ -1,0 +1,16 @@
+[package]
+name = "rats-iced"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Curated re-export facade for the Rats Iced adapter crates"
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+iced-splat = { path = "../iced-splat" }
+iced-widgets = { path = "../iced-widgets" }
+
+[features]
+default = []

@@ -187,6 +187,7 @@ fn the_iced_packages_are_maintained_native_profiles_with_a_separate_wayland_cell
                 "iced-splat",
                 "iced-widgets",
                 "iced-workbench",
+                "rats-iced",
             ],
             "{id}"
         );

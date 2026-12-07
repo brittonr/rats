@@ -1,9 +1,11 @@
 //! Cargo-metadata, inventory, and source-backed hygiene checks.
 
 use crate::output::{EX_DATAERR, emit_receipt};
+use rats_verify::graduation::{GraduationFacts, InventoryEntry, validate_graduation};
 use rats_verify::hygiene::{
-    PackageFacts, SourceFile, ambient_violations, no_std_readiness, scan_ambient_sources,
-    validate_dependency_direction, validate_transitive_tool_exclusion,
+    FacadePackageFacts, PackageFacts, PackageSource, SourceFile, ambient_violations,
+    no_std_readiness, scan_ambient_sources, validate_dependency_direction, validate_facade_crates,
+    validate_transitive_tool_exclusion,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,8 +31,8 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
     let inventory_path = inventory_file
         .map(Path::to_path_buf)
         .unwrap_or_else(|| root.join("docs/package-inventory.tsv"));
-    let roles = match read_inventory(&inventory_path) {
-        Ok(roles) => roles,
+    let inventory = match read_inventory(&inventory_path) {
+        Ok(inventory) => inventory,
         Err(reason) => {
             emit_receipt(
                 "hygiene",
@@ -45,8 +47,27 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
         }
     };
 
-    let direct = validate_dependency_direction(&metadata.packages, &roles);
-    let transitive = validate_transitive_tool_exclusion(&metadata.closures, &roles);
+    let direct = validate_dependency_direction(&metadata.packages, &inventory.roles);
+    let transitive = validate_transitive_tool_exclusion(&metadata.closures, &inventory.roles);
+    let facade_packages = metadata
+        .packages
+        .iter()
+        .map(|package| FacadePackageFacts {
+            name: package.name.clone(),
+            dependencies: metadata
+                .normal_dependencies
+                .get(&package.name)
+                .cloned()
+                .unwrap_or_default(),
+            source: metadata
+                .manifest_paths
+                .get(&package.name)
+                .and_then(|manifest| read_library_source(root, manifest)),
+        })
+        .collect::<Vec<_>>();
+    let facade = validate_facade_crates(&facade_packages, &inventory.roles);
+    let graduation_facts = graduation_facts(root, &metadata, &inventory);
+    let graduation = validate_graduation(&inventory.entries, &graduation_facts);
     let source_root = root.join("ratcore/src");
     let (source_findings, readiness_output) = match read_source_tree(&source_root, root) {
         Ok(sources) => {
@@ -77,6 +98,8 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
     let mut violations = Vec::new();
     violations.extend(direct);
     violations.extend(transitive);
+    violations.extend(facade);
+    violations.extend(graduation);
     violations.extend(ambient);
     if violations.is_empty() {
         emit_receipt(
@@ -97,7 +120,7 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
         "workspace",
         "cargo xtask hygiene",
         "fail",
-        &format!("{} dependency or ambient violations", violations.len()),
+        &format!("{} workspace violations", violations.len()),
         "docs/workspace-validation.md",
     );
     1
@@ -106,6 +129,9 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
 struct MetadataFacts {
     packages: Vec<PackageFacts>,
     closures: BTreeMap<String, Vec<String>>,
+    normal_dependencies: BTreeMap<String, Vec<String>>,
+    manifest_paths: BTreeMap<String, PathBuf>,
+    consumers: BTreeMap<String, Vec<String>>,
 }
 
 fn read_metadata(root: &Path, metadata_file: Option<&Path>) -> Result<MetadataFacts, String> {
@@ -165,6 +191,8 @@ fn parse_metadata(text: &str) -> Result<MetadataFacts, String> {
     }
     let mut packages = Vec::new();
     let mut package_names = BTreeSet::new();
+    let mut normal_dependencies = BTreeMap::new();
+    let mut manifest_paths = BTreeMap::new();
     for package in packages_value {
         let Some(id) = package.get("id").and_then(Value::as_str) else {
             continue;
@@ -187,6 +215,23 @@ fn parse_metadata(text: &str) -> Result<MetadataFacts, String> {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let normal = package
+            .get("dependencies")
+            .and_then(Value::as_array)
+            .map(|dependencies| {
+                dependencies
+                    .iter()
+                    .filter(|dependency| dependency.get("kind").and_then(Value::as_str).is_none())
+                    .filter_map(|dependency| dependency.get("name"))
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        if let Some(manifest_path) = package.get("manifest_path").and_then(Value::as_str) {
+            manifest_paths.insert(name.to_string(), PathBuf::from(manifest_path));
+        }
+        normal_dependencies.insert(name.to_string(), normal);
         package_names.insert(name.to_string());
         packages.push(PackageFacts {
             name: name.to_string(),
@@ -231,27 +276,251 @@ fn parse_metadata(text: &str) -> Result<MetadataFacts, String> {
             closures.insert(package.name.clone(), package.dependencies.clone());
         }
     }
-    Ok(MetadataFacts { packages, closures })
+    let mut consumers = BTreeMap::<String, Vec<String>>::new();
+    for (package, dependencies) in &normal_dependencies {
+        for dependency in dependencies {
+            consumers
+                .entry(dependency.clone())
+                .or_default()
+                .push(package.clone());
+        }
+    }
+    for packages in consumers.values_mut() {
+        packages.sort();
+        packages.dedup();
+    }
+    Ok(MetadataFacts {
+        packages,
+        closures,
+        normal_dependencies,
+        manifest_paths,
+        consumers,
+    })
 }
 
-fn read_inventory(path: &Path) -> Result<BTreeMap<String, String>, String> {
+struct Inventory {
+    entries: Vec<InventoryEntry>,
+    roles: BTreeMap<String, String>,
+}
+
+fn read_inventory(path: &Path) -> Result<Inventory, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("cannot read inventory {}: {error}", path.display()))?;
+    let mut entries = Vec::new();
     let mut roles = BTreeMap::new();
+    let mut seen = BTreeSet::new();
     for line in text.lines().skip(1) {
+        if line.trim().is_empty() {
+            continue;
+        }
         let mut columns = line.split('\t');
-        let Some(package) = columns.next() else {
-            continue;
-        };
-        let Some(role) = columns.next() else {
-            continue;
-        };
+        let package = columns.next().unwrap_or_default().trim();
         if package.is_empty() {
             continue;
         }
-        roles.insert(package.to_string(), role.to_string());
+        if !seen.insert(package.to_string()) {
+            return Err(format!("duplicate inventory row for '{package}'"));
+        }
+        let role = columns.next().unwrap_or_default().trim().to_string();
+        let maturity = columns.next().unwrap_or_default().trim().to_string();
+        let publication = columns.next().unwrap_or_default().trim().to_string();
+        let target = columns.next().unwrap_or_default().trim().to_string();
+        let documentation = columns.next().unwrap_or_default().trim().to_string();
+        roles.insert(package.to_string(), role.clone());
+        entries.push(InventoryEntry {
+            package: package.to_string(),
+            role,
+            maturity,
+            publication,
+            target,
+            documentation,
+            owner: inventory_owner(package),
+        });
     }
-    Ok(roles)
+    Ok(Inventory { entries, roles })
+}
+
+fn inventory_owner(package: &str) -> String {
+    let owner = if package.starts_with("met-") || package == "meteorite" {
+        "meteorite-maintainers"
+    } else if package.starts_with("iced-") || package == "rats-iced" {
+        "iced-maintainers"
+    } else if package.starts_with("rat-") || package == "subwayrat" || package == "splat-core" {
+        "subwayrat-maintainers"
+    } else {
+        "ratcore-maintainers"
+    };
+    owner.to_string()
+}
+
+fn read_library_source(root: &Path, manifest_path: &Path) -> Option<PackageSource> {
+    let manifest = if manifest_path.is_absolute() {
+        manifest_path.to_path_buf()
+    } else {
+        root.join(manifest_path)
+    };
+    let library = manifest.parent()?.join("src/lib.rs");
+    let contents = std::fs::read_to_string(&library).ok()?;
+    let path = library
+        .strip_prefix(root)
+        .unwrap_or(&library)
+        .to_string_lossy()
+        .replace('\\', "/");
+    Some(PackageSource { path, contents })
+}
+
+fn read_document(root: &Path, documentation: &str) -> Option<String> {
+    if documentation.is_empty() || documentation == "-" {
+        return None;
+    }
+    let relative = documentation.strip_prefix("./").unwrap_or(documentation);
+    std::fs::read_to_string(root.join(relative)).ok()
+}
+
+fn graduation_facts(
+    root: &Path,
+    metadata: &MetadataFacts,
+    inventory: &Inventory,
+) -> Vec<GraduationFacts> {
+    let matrix = read_host_matrix(root);
+    inventory
+        .entries
+        .iter()
+        .map(|entry| {
+            let documentation = read_document(root, &entry.documentation);
+            let manifest_text = metadata
+                .manifest_paths
+                .get(&entry.package)
+                .and_then(|path| std::fs::read_to_string(path).ok());
+            let snake = entry.package.replace('-', "_");
+            let mut facts = GraduationFacts::new(&entry.package);
+            facts.members = metadata
+                .normal_dependencies
+                .get(&entry.package)
+                .cloned()
+                .unwrap_or_default();
+            facts.consumers = metadata
+                .consumers
+                .get(&entry.package)
+                .cloned()
+                .unwrap_or_default();
+            if let Some(text) = &documentation {
+                let lower = text.to_ascii_lowercase();
+                facts.documented_public_api = lower.contains(&entry.package.to_ascii_lowercase());
+                facts.package_rails = root
+                    .join(format!("tools/check-{}.sh", entry.package))
+                    .is_file()
+                    || text.contains(&format!("r[{snake}."));
+                facts.owner_decision = text.contains(&format!("r[{snake}.owner_decision"))
+                    || lower.contains("owner decision");
+                facts.semver_policy =
+                    text.contains(&format!("r[{snake}.semver")) || lower.contains("semver policy");
+                facts.cargo_package = text.contains(&format!("r[{snake}.cargo_package"))
+                    || lower.contains("cargo package");
+            }
+            if let Some(text) = &manifest_text {
+                facts.msrv = text
+                    .lines()
+                    .any(|line| line.trim_start().starts_with("rust-version"));
+                facts.license_notice_audit = text
+                    .lines()
+                    .any(|line| line.trim_start().starts_with("license"))
+                    && (root.join("NOTICE").is_file()
+                        || documentation.as_deref().is_some_and(|text| {
+                            let lower = text.to_ascii_lowercase();
+                            lower.contains("license audit") || lower.contains("notice audit")
+                        }));
+            }
+            facts.host_cells_supported =
+                host_cells_supported(&matrix, &entry.package, &entry.target);
+            facts
+        })
+        .collect()
+}
+
+#[derive(Default)]
+struct HostMatrix {
+    profiles: BTreeMap<String, Vec<String>>,
+    supported: BTreeSet<(String, String)>,
+}
+
+fn read_host_matrix(root: &Path) -> HostMatrix {
+    let base = root.join("docs/generated/host-portability-matrix");
+    let mut matrix = HostMatrix::default();
+    if let Ok(text) = std::fs::read_to_string(base.join("profiles.tsv")) {
+        for line in text.lines().skip(1) {
+            let mut columns = line.split('\t');
+            let Some(profile) = columns.next() else {
+                continue;
+            };
+            let _role = columns.next();
+            let Some(package) = columns.next() else {
+                continue;
+            };
+            if profile == "evidence-only" || package.is_empty() {
+                continue;
+            }
+            matrix
+                .profiles
+                .entry(package.to_string())
+                .or_default()
+                .push(profile.to_string());
+        }
+    }
+    for profiles in matrix.profiles.values_mut() {
+        profiles.sort();
+        profiles.dedup();
+    }
+    if let Ok(text) = std::fs::read_to_string(base.join("matrix.tsv")) {
+        for line in text.lines().skip(1) {
+            let mut columns = line.split('\t');
+            let _schema = columns.next();
+            let Some(profile) = columns.next() else {
+                continue;
+            };
+            let Some(target) = columns.next() else {
+                continue;
+            };
+            let Some(status) = columns.next() else {
+                continue;
+            };
+            if status == "supported" {
+                matrix
+                    .supported
+                    .insert((profile.to_string(), target.to_string()));
+            }
+        }
+    }
+    matrix
+}
+
+fn declared_targets(target: &str) -> &'static [&'static str] {
+    const X86_64_LINUX: &str = "x86_64-unknown-linux-gnu";
+    const X86_64_WINDOWS: &str = "x86_64-pc-windows-msvc";
+    const AARCH64_MACOS: &str = "aarch64-apple-darwin";
+    const WASM: &str = "wasm32-unknown-unknown";
+    match target {
+        "portable" => &[X86_64_LINUX, X86_64_WINDOWS, AARCH64_MACOS, WASM],
+        "browser-wasm" => &[WASM],
+        "linux-x86_64" | "linux-terminal" => &[X86_64_LINUX],
+        _ => &[],
+    }
+}
+
+fn host_cells_supported(matrix: &HostMatrix, package: &str, target: &str) -> bool {
+    let Some(profiles) = matrix.profiles.get(package) else {
+        return false;
+    };
+    let targets = declared_targets(target);
+    !profiles.is_empty()
+        && !targets.is_empty()
+        && targets.iter().all(|target| {
+            profiles.iter().any(|profile| {
+                matrix
+                    .supported
+                    .contains(&(profile.clone(), (*target).to_string()))
+            })
+        })
 }
 
 fn read_source_tree(root: &Path, repo_root: &Path) -> Result<Vec<(String, String)>, String> {

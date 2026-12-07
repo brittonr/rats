@@ -32,6 +32,7 @@ members = [
     "crates/rat-typst",
     "crates/rat-ratzilla",
     "crates/rat-showcase",
+    "crates/subwayrat",
 ]
 
 [workspace.package]

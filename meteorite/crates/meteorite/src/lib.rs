@@ -12,6 +12,7 @@ pub use met_layout;
 pub use met_leaderkey;
 pub use met_markdown;
 pub use met_overlay;
+pub use met_splat;
 pub use met_table;
 pub use met_tree;
 pub use met_widgets;

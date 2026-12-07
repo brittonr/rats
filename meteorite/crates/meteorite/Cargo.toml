@@ -13,6 +13,7 @@ met-hooks = { workspace = true }
 met-table = { workspace = true }
 met-overlay = { workspace = true }
 met-tree = { workspace = true }
+met-splat = { workspace = true }
 met-command-palette = { workspace = true }
 met-datepicker = { workspace = true }
 met-markdown = { workspace = true }

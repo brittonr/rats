@@ -60,11 +60,13 @@ package.rat-typst.production	rat-typst	subwayrat/crates/rat-typst	subwayrat-main
 package.rat-widgets.production	rat-widgets	subwayrat/crates/rat-widgets	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 package.rat-workbench.production	rat-workbench	subwayrat/crates/rat-workbench	subwayrat-maintainers	application-shell	production	scope.native-unclaimed	included	-	conforming	-
 package.ratcore.production	ratcore	ratcore	ratcore-maintainers	pure-core	production	scope.host-independent-values	included	-	conforming	-
+package.rats-iced.production	rats-iced	iced/crates/rats-iced	iced-maintainers	reusable-library	production	scope.linux-x86_64-implementation	included	-	conforming	-
 package.rats-sim.production	rats-sim	crates/rats-sim	ratcore-maintainers	reusable-library	production	scope.host-independent-values	included	-	conforming	-
 package.rats-verify.production	rats-verify	crates/rats-verify	ratcore-maintainers	evidence-harness	production	scope.host-independent-values	included	-	evidence-only	-
 package.rats-workbench.production	rats-workbench	crates/rats-workbench	ratcore-maintainers	pure-core	production	scope.host-independent-values	included	-	conforming	-
 package.rats-xtask.production	rats-xtask	xtask	ratcore-maintainers	evidence-harness	production	scope.host-independent-values	included	-	evidence-only	-
 package.splat-core.production	splat-core	splat/crates/splat-core	subwayrat-maintainers	pure-core	production	scope.host-independent-values	included	-	conforming	-
+package.subwayrat.production	subwayrat	subwayrat/crates/subwayrat	subwayrat-maintainers	reusable-library	production	scope.renderer-managed-unclaimed	included	-	conforming	-
 slice.iced-showcase.build	iced-showcase	iced/crates/iced-showcase/build.rs	iced-maintainers	evidence-harness	build-script	scope.linux-x86_64-implementation	n/a	-	evidence-only	-
 slice.iced-showcase.evidence	iced-showcase	iced/crates/iced-showcase/src/evidence.rs	iced-maintainers	evidence-harness	evidence	scope.linux-x86_64-implementation	n/a	-	evidence-only	-
 slice.met-hooks.browser-storage	met-hooks	meteorite/crates/met-hooks/src/use/local/storage.rs	meteorite-maintainers	backend-adapter	production	scope.browser-wasm-implementation	included	-	conforming	-

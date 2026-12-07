@@ -7,9 +7,11 @@
 #![deny(missing_docs)]
 #![deny(clippy::all)]
 
-pub mod hygiene;
 /// Target-independent semantic and replay generated views.
 pub mod generated_views;
+/// Package maturity and publication graduation policy.
+pub mod graduation;
+pub mod hygiene;
 
 /// Host-family, exact-target, capability, effect, ownership, and evidence policy.
 pub mod host_portability;

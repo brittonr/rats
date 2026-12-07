@@ -4008,6 +4008,7 @@ dependencies = [
  "met-leaderkey",
  "met-markdown",
  "met-overlay",
+ "met-splat",
  "met-table",
  "met-tree",
  "met-widgets",
@@ -5593,6 +5594,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rats-iced"
+version = "0.1.0"
+dependencies = [
+ "iced-splat",
+ "iced-widgets",
+]
+
+[[package]]
 name = "rats-sim"
 version = "0.1.0"
 dependencies = [
@@ -6610,6 +6619,43 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "subwayrat"
+version = "0.1.0"
+dependencies = [
+ "rat-agenda",
+ "rat-backlinks",
+ "rat-branches",
+ "rat-canvas",
+ "rat-capture",
+ "rat-chrome",
+ "rat-datepicker",
+ "rat-diff",
+ "rat-editor",
+ "rat-fuzzy",
+ "rat-glyph",
+ "rat-image",
+ "rat-inline",
+ "rat-keymap",
+ "rat-layers",
+ "rat-leaderkey",
+ "rat-markdown",
+ "rat-nodegraph",
+ "rat-outline",
+ "rat-ratzilla",
+ "rat-scrolltile",
+ "rat-selection",
+ "rat-spinner",
+ "rat-splat",
+ "rat-spreadsheet",
+ "rat-streaming",
+ "rat-table",
+ "rat-tags",
+ "rat-tree",
+ "rat-typst",
+ "rat-widgets",
+]
 
 [[package]]
 name = "svg_fmt"

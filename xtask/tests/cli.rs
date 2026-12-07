@@ -119,7 +119,14 @@ fn hygiene_fixture(
   ]}}
 }}"#
     );
-    let inventory = format!("package\trole\n{package}\t{role}\n");
+    let (maturity, publication) = match role {
+        "application" => ("maintained", "non-publishable"),
+        "evidence-fixture" => ("evidence-only", "non-publishable"),
+        _ => ("preview", "not-approved"),
+    };
+    let inventory = format!(
+        "package\trole\tmaturity\tpublication\ttarget\tdocumentation\n{package}\t{role}\t{maturity}\t{publication}\tportable\t-\n"
+    );
     (
         write_file(directory, "metadata.json", &metadata),
         write_file(directory, "inventory.tsv", &inventory),
@@ -178,6 +185,107 @@ fn iced_in_rats_verify_fails_with_package_and_rule() {
         "evidence-fixture",
         "rats-verify-renderer-dependency",
     );
+}
+
+fn facade_fixture(
+    directory: &Path,
+    package: &str,
+    source: &str,
+    inventory_rows: &str,
+) -> (PathBuf, PathBuf) {
+    let package_root = directory.join("facade-packages").join(package);
+    std::fs::create_dir_all(package_root.join("src")).expect("facade source directory");
+    write_file(
+        &package_root,
+        "Cargo.toml",
+        "[package]\nname = \"facade\"\n",
+    );
+    write_file(&package_root.join("src"), "lib.rs", source);
+    let manifest = package_root.join("Cargo.toml");
+    let metadata = format!(
+        r#"{{
+  "packages": [
+    {{"id": "pkg:{package}", "name": "{package}", "manifest_path": "{}", "dependencies": [{{"name": "rat-widgets"}}]}},
+    {{"id": "pkg:rat-widgets", "name": "rat-widgets", "dependencies": []}}
+  ],
+  "workspace_members": ["pkg:{package}", "pkg:rat-widgets"],
+  "resolve": {{"nodes": [
+    {{"id": "pkg:{package}", "deps": [{{"pkg": "pkg:rat-widgets"}}]}},
+    {{"id": "pkg:rat-widgets", "deps": []}}
+  ]}}
+}}"#,
+        manifest.display()
+    );
+    let inventory =
+        format!("package\trole\tmaturity\tpublication\ttarget\tdocumentation\n{inventory_rows}");
+    (
+        write_file(directory, "metadata.json", &metadata),
+        write_file(directory, "inventory.tsv", &inventory),
+    )
+}
+
+#[test]
+fn facade_defined_item_fails_naming_package_and_item() {
+    let directory =
+        std::env::temp_dir().join(format!("rats-xtask-facade-item-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).expect("fixture directory");
+    let (metadata, inventory) = facade_fixture(
+        &directory,
+        "subwayrat",
+        "pub use rat_widgets;\npub struct App;\n",
+        "subwayrat\tfacade\tpreview\tnot-approved\tlinux-terminal\t./docs/package-inventory.md\n\
+         rat-widgets\tpublic-library\tpreview\tnot-approved\tlinux-terminal\t-\n\
+         meteorite\tfacade\tpreview\tnot-approved\tbrowser-wasm\t-\n\
+         rats-iced\tfacade\tpreview\tnot-approved\tlinux-x86_64\t-\n",
+    );
+    let output = run(&[
+        "hygiene",
+        "--metadata-file",
+        metadata.to_str().expect("utf-8 path"),
+        "--inventory-file",
+        inventory.to_str().expect("utf-8 path"),
+    ]);
+    let text = combined(&output);
+    assert!(!output.status.success(), "{text}");
+    assert!(text.contains("facade 'subwayrat'"), "{text}");
+    assert!(text.contains("pub struct App"), "{text}");
+    assert!(text.contains("facade-content"), "{text}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn unlisted_reexport_only_package_fails_the_inventory_rail() {
+    let directory =
+        std::env::temp_dir().join(format!("rats-xtask-facade-unlisted-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).expect("fixture directory");
+    let (metadata, inventory) = facade_fixture(
+        &directory,
+        "new-facade",
+        "pub use rat_widgets;\n",
+        "rat-widgets\tpublic-library\tpreview\tnot-approved\tlinux-terminal\t-\n\
+         subwayrat\tfacade\tpreview\tnot-approved\tlinux-terminal\t-\n\
+         meteorite\tfacade\tpreview\tnot-approved\tbrowser-wasm\t-\n\
+         rats-iced\tfacade\tpreview\tnot-approved\tlinux-x86_64\t-\n",
+    );
+    let output = run(&[
+        "hygiene",
+        "--metadata-file",
+        metadata.to_str().expect("utf-8 path"),
+        "--inventory-file",
+        inventory.to_str().expect("utf-8 path"),
+    ]);
+    let text = combined(&output);
+    assert!(!output.status.success(), "{text}");
+    assert!(
+        text.contains(
+            "package 'new-facade' is re-export only but is missing from docs/package-inventory.tsv"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("facade-membership"), "{text}");
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]

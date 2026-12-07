@@ -21,7 +21,7 @@ met-table	public-library	preview	not-approved	browser-wasm	./docs/browser-showca
 met-tree	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md
 met-widgets	public-library	preview	not-approved	browser-wasm	./docs/browser-showcase-portal.md
 met-workbench	application	maintained	non-publishable	browser-wasm	./docs/workbench-demo.md
-meteorite	public-library	preview	not-approved	browser-wasm	./meteorite/README.md
+meteorite	facade	preview	not-approved	browser-wasm	./meteorite/README.md
 rat-agenda	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
 rat-backlinks	public-library	preview	not-approved	linux-terminal	./docs/host-portability.md
 rat-branches	public-library	preview	not-approved	linux-terminal	./subwayrat/crates/rat-branches/README.md
@@ -61,7 +61,9 @@ rat-widgets	public-library	preview	not-approved	linux-terminal	./docs/headless-c
 rat-workbench	application	maintained	non-publishable	linux-terminal	./docs/workbench-demo.md
 rats-workbench	application	preview	non-publishable	portable	./docs/workbench-demo.md
 ratcore	public-library	preview	approved	portable	./ratcore/README.md
+rats-iced	facade	preview	not-approved	linux-x86_64	./docs/package-inventory.md
 rats-sim	public-library	preview	not-approved	portable	./docs/deterministic-simulation-hooks.md
 rats-verify	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md
 rats-xtask	evidence-fixture	evidence-only	non-publishable	portable	./docs/workspace-validation.md
 splat-core	public-library	preview	not-approved	portable	./docs/splat-rendering.md
+subwayrat	facade	preview	not-approved	linux-terminal	./docs/package-inventory.md

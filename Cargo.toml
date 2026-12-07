@@ -7,8 +7,10 @@ members = [
     "xtask",
     "crates/rats-sim",
     "subwayrat/crates/rat-*",
+    "subwayrat/crates/subwayrat",
     "meteorite/crates/met-*",
     "iced/crates/iced-*",
+    "iced/crates/rats-iced",
     "splat/crates/splat-*",
     "meteorite/crates/meteorite",
 ]

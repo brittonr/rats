@@ -1,0 +1,46 @@
+[package]
+name = "subwayrat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Curated re-export facade for the Subwayrat terminal widget crates"
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+rat-agenda = { path = "../rat-agenda" }
+rat-backlinks = { path = "../rat-backlinks" }
+rat-branches = { path = "../rat-branches" }
+rat-canvas = { path = "../rat-canvas" }
+rat-capture = { path = "../rat-capture" }
+rat-chrome = { path = "../rat-chrome" }
+rat-datepicker = { path = "../rat-datepicker" }
+rat-diff = { path = "../rat-diff" }
+rat-editor = { path = "../rat-editor" }
+rat-fuzzy = { path = "../rat-fuzzy" }
+rat-glyph = { path = "../rat-glyph" }
+rat-image = { path = "../rat-image" }
+rat-inline = { path = "../rat-inline" }
+rat-keymap = { path = "../rat-keymap" }
+rat-layers = { path = "../rat-layers" }
+rat-leaderkey = { path = "../rat-leaderkey" }
+rat-markdown = { path = "../rat-markdown" }
+rat-nodegraph = { path = "../rat-nodegraph" }
+rat-outline = { path = "../rat-outline" }
+rat-ratzilla = { path = "../rat-ratzilla" }
+rat-scrolltile = { path = "../rat-scrolltile" }
+rat-selection = { path = "../rat-selection" }
+rat-splat = { path = "../rat-splat" }
+rat-spinner = { path = "../rat-spinner" }
+rat-spreadsheet = { path = "../rat-spreadsheet" }
+rat-streaming = { path = "../rat-streaming" }
+rat-table = { path = "../rat-table" }
+rat-tags = { path = "../rat-tags" }
+rat-tree = { path = "../rat-tree" }
+rat-typst = { path = "../rat-typst", optional = true }
+rat-widgets = { path = "../rat-widgets" }
+
+[features]
+default = []
+typst = ["dep:rat-typst"]

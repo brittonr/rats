@@ -57,7 +57,7 @@ Inside an existing Rust development shell, the direct run command is `cargo run 
 | Iced | Native renderer | Maintained shell and preview library; native evidence is Linux x86_64 and Android arm64 on one device; pinned 0.15-dev fork; non-publishable |
 | Mobile | Meteorite (Dioxus) and Iced (native) application shells | Android arm64 verified on one physical device; iOS source path requires macOS; debug only |
 
-The checked [package intent inventory](docs/package-inventory.tsv) records every workspace member, role, maturity, publication intent, target scope, and documentation entrypoint.
+The checked [package intent inventory](docs/package-inventory.tsv) records every workspace member, role, maturity, publication intent, target scope, and documentation entrypoint; [package inventory and graduation](docs/package-inventory.md) defines the facade rules, maturity/publication ladders, promotion criteria, and facade minimum.
 
 ## Useful commands
 
