@@ -28,3 +28,6 @@ pub use toast::ToastData;
 pub use toast::ToastLevel;
 pub use toast::ToastNotification;
 pub use tooltip::Tooltip;
+pub use tooltip::TooltipContent;
+pub use tooltip::TooltipSide;
+pub use tooltip::TooltipTrigger;

@@ -26,6 +26,7 @@ use met_overlay::toast::ToastType;
 use met_overlay::toast::use_toast;
 use met_overlay::tooltip::Tooltip;
 use met_overlay::tooltip::TooltipContent;
+use met_overlay::tooltip::TooltipSide;
 use met_overlay::tooltip::TooltipTrigger;
 use met_widgets::Alert;
 use met_widgets::Badge;
@@ -1057,7 +1058,7 @@ fn TooltipDemo() -> Element {
                     Badge { variant: Variant::Primary, "Info" }
                 }
                 TooltipContent {
-                    side: dioxus_primitives::ContentSide::Bottom,
+                    side: TooltipSide::Bottom,
                     "Tooltip on the bottom"
                 }
             }
