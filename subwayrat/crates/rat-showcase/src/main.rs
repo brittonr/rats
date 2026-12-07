@@ -64,7 +64,7 @@ use rat_tree::{
 };
 use rat_typst::{TypstExportOptions, render_to_typst_with};
 use ratcore::action_registry::{ActionDescriptor, ActionEnablement, ActionShortcut, ActionSource};
-use ratcore::showcase_fixtures::{FixtureParitySummary, built_in_fixture_parity_summary};
+use rats_verify::showcase_fixtures::{FixtureParitySummary, built_in_fixture_parity_summary};
 #[cfg(test)]
 use ratcore::terminal_ide_kit::IdeIssueCode;
 use ratcore::terminal_ide_kit::{

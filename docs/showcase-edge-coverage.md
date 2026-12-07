@@ -7,7 +7,7 @@ Selected high-value showcase fixtures now have first-class edge-case catalog exp
 | Fixture | State ID | Kind | Subwayrat visibility | Meteorite visibility | Expected diagnostics / reason | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | `dialog.basic` | `default` | happy path | visible | visible | none | Existing shared fixture row in `docs/showcase-fixture-coverage.md`. |
-| `dialog.basic` | `empty` | empty | visible | visible | Empty message renders placeholder text instead of disappearing. | `ratcore::showcase_fixtures::validate` positive test. |
+| `dialog.basic` | `empty` | empty | visible | visible | Empty message renders placeholder text instead of disappearing. | `rats_verify::showcase_fixtures::validate` positive test. |
 | `dialog.basic` | `invalid-input` | invalid | visible diagnostic | visible diagnostic | `input is rejected before rendering` | Negative validation rejects missing diagnostics. |
 | `chrome.shell` | `oversized-content` | oversized | visible clipped shell | visible responsive shell | Oversized content must name clipping or responsive behavior. | Follow-up UI screenshot/snapshot slice. |
 | `knowledge.workflow` | `unsupported-web-link-target` | unsupported | visible diagnostic | visible unsupported reason | Missing graph target remains visible with reason. | Follow-up renderer smoke slice. |

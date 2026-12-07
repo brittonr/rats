@@ -201,11 +201,9 @@ pub struct FixtureIssue {
 }
 
 impl FixtureIssue {
-    pub(super) fn new(
-        code: FixtureIssueCode,
-        subject: impl ToString,
-        message: impl Into<String>,
-    ) -> Self {
+    /// Creates a deterministic fixture validation issue.
+    #[must_use]
+    pub fn new(code: FixtureIssueCode, subject: impl ToString, message: impl Into<String>) -> Self {
         Self {
             code,
             subject: subject.to_string(),

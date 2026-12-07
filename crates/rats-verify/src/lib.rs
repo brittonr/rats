@@ -21,6 +21,15 @@ pub(crate) use ratcore::leaderkey;
 pub(crate) use ratcore::showcase_renderers as targeting_core;
 pub(crate) use ratcore::terminal_ide_kit;
 
+#[path = "showcase_fixtures/core.rs"]
+mod showcase_fixture_core;
+
+/// Workspace-governance validation, parity summaries, and edge-case policy for
+/// the public showcase fixture catalog.
+pub mod showcase_fixtures {
+    pub use crate::showcase_fixture_core::*;
+}
+
 #[path = "renderer/capabilities.rs"]
 mod capability_core;
 #[path = "renderer/parity.rs"]

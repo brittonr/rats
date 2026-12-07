@@ -21,6 +21,7 @@ ratatui = { workspace = true, features = ["crossterm"] }
 tachyonfx = { workspace = true }
 crossterm = "0.29"
 ratcore = { workspace = true }
+rats-verify = { workspace = true }
 rat-chrome = { version = "0.1.0", path = "../rat-chrome" }
 rat-spinner = { version = "0.1.0", path = "../rat-spinner" }
 rat-widgets = { version = "0.1.0", path = "../rat-widgets" }

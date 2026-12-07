@@ -129,7 +129,7 @@ mod surface_core;
 mod terminalkit;
 #[path = "vault/core.rs"]
 mod vault_core;
-/// Showcase fixture validation and renderer coverage models.
+/// Shared showcase fixture schema and built-in fixture data.
 pub mod showcase_fixtures {
     pub use crate::catalog_core::*;
 }

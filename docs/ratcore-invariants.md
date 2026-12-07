@@ -6,6 +6,8 @@ Ratcore is the renderer-neutral functional core for Subwayrat and Meteorite. The
 
 `rc-inv-005` and `rc-inv-008` now live in the internal `rats-verify` crate as `rats_verify::renderer_parity` and `rats_verify::renderer_target_policy`. Ratcore keeps only the shared renderer identity, registry, scope, and validation vocabulary under `showcase_renderers` because `showcase_fixtures` exposes those values to public-library consumers.
 
+`rc-inv-002` and `rc-inv-003` policy now lives in `rats_verify::showcase_fixtures`; the fixture schema, built-in catalog, browser portal index, and renderer identity cells remain in `ratcore::showcase_fixtures` because `rat-ratzilla` and the showcases consume that data at runtime.
+
 ## Invariants
 
 | ID | Shared model / operation | Preconditions | Postconditions | Deterministic diagnostics | Renderer consumers |

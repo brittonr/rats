@@ -83,7 +83,7 @@ impl SnapshotValidationReport {
 #[must_use]
 pub fn validate_snapshot_manifest(
     entries: &[SnapshotManifestEntry],
-    fixture_ids: &std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId>,
+    fixture_ids: &std::collections::BTreeSet<crate::showcase_fixtures::FixtureId>,
     artifacts: &[SnapshotArtifact],
 ) -> SnapshotValidationReport {
     let registry = crate::renderer_target_policy::built_in_renderer_registry();
@@ -97,7 +97,7 @@ pub fn validate_snapshot_manifest(
 #[must_use]
 pub fn validate_snapshot_manifest_with_policy(
     entries: &[SnapshotManifestEntry],
-    fixture_ids: &std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId>,
+    fixture_ids: &std::collections::BTreeSet<crate::showcase_fixtures::FixtureId>,
     artifacts: &[SnapshotArtifact],
     registry: &crate::renderer_target_policy::RendererRegistry,
     scope: &crate::renderer_target_policy::RendererRequirementScope,

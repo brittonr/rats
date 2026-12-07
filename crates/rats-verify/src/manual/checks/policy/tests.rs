@@ -2,8 +2,8 @@ const FIXTURE: &str = "dialog.policy";
 const PATH: &str = "snapshots/policy.html";
 const BYTES: &[u8] = b"policy snapshot";
 
-fn fixtures() -> std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId> {
-    std::collections::BTreeSet::from([ratcore::showcase_fixtures::FixtureId::new(FIXTURE)])
+fn fixtures() -> std::collections::BTreeSet<crate::showcase_fixtures::FixtureId> {
+    std::collections::BTreeSet::from([crate::showcase_fixtures::FixtureId::new(FIXTURE)])
 }
 
 #[test]

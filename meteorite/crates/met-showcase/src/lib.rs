@@ -460,7 +460,7 @@ struct EdgeSectionRow {
 }
 
 fn fixture_parity_section_rows() -> Vec<ParitySectionRow> {
-    ratcore::showcase_fixtures::built_in_fixture_parity_summary()
+    rats_verify::showcase_fixtures::built_in_fixture_parity_summary()
         .rows
         .into_iter()
         .map(|row| ParitySectionRow {
@@ -475,7 +475,7 @@ fn fixture_parity_section_rows() -> Vec<ParitySectionRow> {
 }
 
 fn fixture_edge_section_rows() -> Vec<EdgeSectionRow> {
-    ratcore::showcase_fixtures::built_in_fixture_parity_summary()
+    rats_verify::showcase_fixtures::built_in_fixture_parity_summary()
         .edge_states
         .into_iter()
         .map(|row| EdgeSectionRow {
@@ -491,7 +491,7 @@ fn fixture_edge_section_rows() -> Vec<EdgeSectionRow> {
 }
 
 fn fixture_parity_status_text() -> &'static str {
-    if ratcore::showcase_fixtures::built_in_fixture_parity_summary().is_valid() {
+    if rats_verify::showcase_fixtures::built_in_fixture_parity_summary().is_valid() {
         "Parity baseline validates"
     } else {
         "Parity baseline has diagnostics"
