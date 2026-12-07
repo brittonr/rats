@@ -1,0 +1,15 @@
+schema=rats.splat-terminal-runtime.v1
+target=subwayrat.linux-pty
+adapter=rat-showcase.splat.v1
+fixture=gaussian-cloud-96
+cell_size=80x24
+pixel_size=80x48
+camera_steps=initial,orbit-left,zoom-in,reset
+frame_hashes=16aef28a1b12e61ae0079f4939180f83951145010d8dfc618fb245a5ddb938e6,5f643681908aabe4b8816572dbdf1386b15b6896592266ab058a06fa327f2396,3ddabcbb521851662732e4a424bcbcc2c60a87e2de535385eebde3344fceae34,16aef28a1b12e61ae0079f4939180f83951145010d8dfc618fb245a5ddb938e6
+renders=4
+protocol=half-block-truecolor
+rendering=update-path
+cleanup=pass
+evidence_grade=mounted-terminal-runtime
+visual_grade=approximate-or-static
+body_hash=d86e7d071472be9f0567ed36cc54f733c30725bbdd0b15efd8d4e0438ee634ff

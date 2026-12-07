@@ -5383,6 +5383,7 @@ dependencies = [
  "rat-outline",
  "rat-scrolltile",
  "rat-spinner",
+ "rat-splat",
  "rat-spreadsheet",
  "rat-streaming",
  "rat-table",
@@ -5393,6 +5394,7 @@ dependencies = [
  "rat-widgets",
  "ratatui",
  "ratcore",
+ "splat-core",
  "tachyonfx",
 ]
 

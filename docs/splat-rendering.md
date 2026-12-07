@@ -106,6 +106,18 @@ pixel), true colour or xterm-256 fallback. `OrbitCamera::apply` accepts typed
 `rat-image` boundary already admits for Kitty, iTerm2 and Sixel; terminals
 without a protocol keep the half-block path.
 
+`rat-showcase --splat` mounts the panel interactively: arrows or `hjkl` orbit,
+`+`/`-` zoom, `r` resets and `q` quits. Only a camera change re-rasterizes;
+the draw path paints the stored frame. `rat-showcase --splat-receipt
+docs/generated/splat/terminal-runtime-receipt.txt` draws the fixed
+`gaussian-cloud-96` fixture through a real PTY in an 80x24 cell grid and
+records four buffer digests: initial, orbit, zoom and reset. The receipt is
+written through a pending file so a failed run never publishes stale
+evidence. `tools/check-splat-runtime.sh policy` checks the receipt shape,
+crate formatting and focused tests; `... runtime` rebuilds the binary,
+reproduces the receipt twice under `script`, compares it with the checked
+file, and rejects regular-file, missing-path and extra-argument runs.
+
 ## Iced-splat
 
 `iced-splat::render_handle` rasterizes through `splat-core` and returns an
@@ -148,8 +160,9 @@ available to this worker.
 
 ## Remaining backend work
 
-- #30: rat-showcase splat panel, PTY receipt, Ratzilla half-block proof, live
-  frame-time measurements. The widget and camera messages exist.
+- #30: the showcase panel and PTY receipt ship. Ratzilla half-block proof and
+  live 1M-splat frame-time measurements remain; no timing claim is recorded
+  here.
 - #31: add the opt-in wgpu 27 shader widget. The CPU fallback and the decision
   ship; the offline lockfile has no wgpu graph, so the GPU path is not compiled
   here.

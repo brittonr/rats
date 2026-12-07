@@ -16,6 +16,7 @@ mod effects;
 mod export;
 mod extras;
 mod interaction_surface;
+mod splat;
 
 mod tab_shell;
 mod terminal;
@@ -4655,6 +4656,8 @@ fn main() -> io::Result<()> {
         std::env::args_os().skip(1),
         export_showcase_typst,
         arlan_vault::write_terminal_receipt,
+        splat::run_interactive,
+        splat::write_terminal_receipt,
     )?;
     if was_handled {
         return Ok(());

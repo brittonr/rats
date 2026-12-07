@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
+MODE="${1:-policy}"
+TARGET="${CARGO_TARGET_DIR:-$ROOT/target/splat-runtime}"
+TMP="$TARGET/check"
+RECEIPT="$ROOT/docs/generated/splat/terminal-runtime-receipt.txt"
+mkdir -p "$TMP"
+
+fail() { printf 'splat-runtime conformance error: %s\n' "$*" >&2; exit 65; }
+[[ "$MODE" == policy || "$MODE" == runtime ]] || fail 'expected policy or runtime mode'
+for command_name in cargo rg; do
+  command -v "$command_name" >/dev/null 2>&1 || fail "missing prerequisite $command_name"
+done
+[[ -f "$RECEIPT" ]] || fail "missing checked receipt $RECEIPT"
+
+for crate in splat-core rat-splat; do
+  cargo fmt --check -p "$crate" >/dev/null || fail "crate $crate is not rustfmt-clean"
+done
+cargo test -p splat-core -p rat-splat >/dev/null || fail 'splat-core or rat-splat tests failed'
+
+rg -q '^schema=rats\.splat-terminal-runtime\.v1$' "$RECEIPT" || fail 'receipt schema missing'
+rg -q '^target=subwayrat\.linux-pty$' "$RECEIPT" || fail 'receipt target mismatch'
+rg -q '^adapter=rat-showcase\.splat\.v1$' "$RECEIPT" || fail 'receipt adapter mismatch'
+rg -q '^fixture=gaussian-cloud-96$' "$RECEIPT" || fail 'receipt fixture mismatch'
+rg -q '^cell_size=[1-9][0-9]*x[1-9][0-9]*$' "$RECEIPT" || fail 'receipt cell size missing'
+rg -q '^pixel_size=[1-9][0-9]*x[1-9][0-9]*$' "$RECEIPT" || fail 'receipt pixel size missing'
+rg -q '^camera_steps=initial,orbit-left,zoom-in,reset$' "$RECEIPT" || fail 'camera steps missing'
+rg -q '^frame_hashes=[0-9a-f]{64}(,[0-9a-f]{64}){3}$' "$RECEIPT" || fail 'frame hashes missing'
+rg -q '^renders=4$' "$RECEIPT" || fail 'render count mismatch'
+rg -q '^protocol=half-block-truecolor$' "$RECEIPT" || fail 'half-block protocol missing'
+rg -q '^rendering=update-path$' "$RECEIPT" || fail 'update-path claim missing'
+rg -q '^cleanup=pass$' "$RECEIPT" || fail 'cleanup is not recorded'
+rg -q '^evidence_grade=mounted-terminal-runtime$' "$RECEIPT" || fail 'evidence grade missing'
+rg -q '^visual_grade=approximate-or-static$' "$RECEIPT" || fail 'visual grade overclaims fidelity'
+rg -q '^body_hash=[0-9a-f]{64}$' "$RECEIPT" || fail 'body hash missing'
+
+if rg -n '/home/|/tmp/|timestamp|elapsed|credential|environment' "$RECEIPT"; then
+  fail 'private, volatile, or ambient material entered the splat receipt'
+fi
+if rg -n 'SystemTime|Instant::now|thread_rng|rand::|std::env' \
+  "$ROOT/splat/crates/splat-core/src" "$ROOT/subwayrat/crates/rat-splat/src"; then
+  fail 'clock, RNG, or environment authority entered the renderer-neutral core'
+fi
+
+if [[ "$MODE" == runtime ]]; then
+  command -v script >/dev/null 2>&1 || fail 'runtime mode requires util-linux script'
+  cargo build -p rat-showcase >/dev/null || fail 'rat-showcase binary build failed'
+  binary="$TARGET/debug/rat-showcase"
+  [[ -x "$binary" ]] || fail "missing rat-showcase binary at $binary"
+  for run in one two; do
+    rm -f "$TMP/terminal-$run.txt"
+    script -qefc "stty rows 24 cols 80; $binary --splat-receipt $TMP/terminal-$run.txt" \
+      /dev/null >/dev/null
+  done
+  cmp "$TMP/terminal-one.txt" "$TMP/terminal-two.txt" || fail 'repeated PTY receipts differ'
+  cmp "$RECEIPT" "$TMP/terminal-one.txt" || fail 'checked receipt is stale'
+  [[ "$(sed -n 's/^cell_size=//p' "$TMP/terminal-one.txt")" == "80x24" ]] \
+    || fail 'PTY receipt did not observe the pinned cell grid'
+
+  regular="$TMP/terminal-regular-file.txt"
+  rm -f "$regular"
+  if "$binary" --splat-receipt "$regular" >/dev/null 2>&1; then
+    fail 'regular-file splat run unexpectedly passed'
+  fi
+  [[ ! -e "$regular" ]] || fail 'failed splat run published stale evidence'
+  if "$binary" --splat-receipt >/dev/null 2>&1; then
+    fail 'splat receipt without an output path unexpectedly passed'
+  fi
+  if "$binary" --splat extra >/dev/null 2>&1; then
+    fail 'splat with an extra argument unexpectedly passed'
+  fi
+fi
+
+printf 'splat-runtime %s conformance: pass (half-block PTY receipt and typed camera path)\n' "$MODE"

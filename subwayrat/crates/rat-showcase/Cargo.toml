@@ -38,6 +38,8 @@ rat-nodegraph = { version = "0.1.0", path = "../rat-nodegraph" }
 rat-leaderkey = { version = "0.1.0", path = "../rat-leaderkey" }
 rat-tags = { version = "0.1.0", path = "../rat-tags" }
 rat-typst = { version = "0.1.0", path = "../rat-typst" }
+rat-splat = { version = "0.1.0", path = "../rat-splat" }
+splat-core = { workspace = true }
 
 [dev-dependencies]
 rat-test-kit = { path = "../rat-test-kit" }
