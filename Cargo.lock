@@ -2850,7 +2850,6 @@ dependencies = [
  "iced",
  "iced-widgets",
  "ratcore",
- "rats-sim",
  "rats-verify",
  "serde",
  "serde_json",
@@ -3922,6 +3921,7 @@ dependencies = [
  "rat-selection",
  "ratcore",
  "rats-sim",
+ "rats-verify",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -5308,7 +5308,7 @@ dependencies = [
  "rat-tree",
  "ratatui",
  "ratcore",
- "rats-sim",
+ "rats-verify",
  "serde_json",
 ]
 

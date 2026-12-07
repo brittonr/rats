@@ -10,7 +10,7 @@ blake3 = "1.8.6"
 ratatui = { version = "0.30", default-features = false }
 serde_json = "1.0"
 ratcore = { path = "../../../ratcore" }
-rats-sim = { path = "../../../crates/rats-sim" }
+rats-verify = { path = "../../../crates/rats-verify" }
 rat-editor = { path = "../rat-editor" }
 rat-starter = { path = "../rat-starter" }
 rat-table = { path = "../rat-table" }

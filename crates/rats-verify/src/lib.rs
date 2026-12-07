@@ -8,8 +8,17 @@
 #![deny(clippy::all)]
 
 pub mod hygiene;
-/// Target-independent semantic generated views.
+/// Target-independent semantic and replay generated views.
 pub mod generated_views;
+
+pub(crate) use ratcore::action_registry;
+pub(crate) use ratcore::command_palette;
+pub(crate) use ratcore::headless_components as shared_behavior;
+pub(crate) use ratcore::leaderkey;
+pub(crate) use ratcore::terminal_ide_kit;
+
+/// Renderer-neutral interaction replay scripts, targets, and evidence bundles.
+pub mod interaction_replay;
 
 pub mod ratatui_integration;
 

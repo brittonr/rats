@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ratcore::hash::blake3_hex;
-use rats_sim::interaction_replay::{
+use rats_verify::interaction_replay::{
     ReplayIssueCode, ReplayScript, ReplayTarget, run_replay,
     workspace_shell_negative_replay_script, workspace_shell_positive_replay_script,
     workspace_shell_replay_evidence, workspace_shell_replay_target,

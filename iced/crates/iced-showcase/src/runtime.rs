@@ -1,7 +1,7 @@
 //! Iced-owned message shell delegating authoritative behavior to Ratcore replay.
 
 use crate::replay::{IcedReplayArtifact, run_iced_workspace_replay};
-use rats_sim::interaction_replay::{
+use rats_verify::interaction_replay::{
     workspace_shell_negative_replay_script, workspace_shell_positive_replay_script,
 };
 

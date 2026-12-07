@@ -35,6 +35,7 @@ met-command-palette = { workspace = true }
 met-leaderkey = { workspace = true }
 ratcore = { workspace = true }
 rats-sim = { workspace = true }
+rats-verify = { workspace = true }
 rat-selection = { path = "../../../subwayrat/crates/rat-selection" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
