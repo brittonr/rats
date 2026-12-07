@@ -15,7 +15,10 @@
 use super::LoadLimits;
 use crate::error::SplatError;
 use crate::math::{SH_C0, normalize_quaternion, sigmoid};
-use crate::primitive::{Gaussian, MeshVertex, PrimitiveSet, SplatScene, TriangleMesh};
+use crate::primitive::{
+    Gaussian, MeshVertex, PrimitiveSet, SH_REST_COEFFICIENTS, ShCoefficients, SplatScene,
+    TriangleMesh,
+};
 
 const FORMAT: &str = "ply";
 
@@ -377,6 +380,7 @@ fn read_vertices(
         let mut rotation = [0.0_f64; 4];
         let mut opacity = 0.0_f64;
         let mut dc = [None; 3];
+        let mut rest: Vec<f32> = Vec::new();
         for property in &element.properties {
             if property.list_count_type.is_some() {
                 return Err(SplatError::Unsupported {
@@ -404,7 +408,25 @@ fn read_vertices(
                 "f_dc_0" => dc[0] = Some(value),
                 "f_dc_1" => dc[1] = Some(value),
                 "f_dc_2" => dc[2] = Some(value),
-                _ => {}
+                other => {
+                    if let Some(suffix) = other.strip_prefix("f_rest_") {
+                        let property_index =
+                            suffix.parse::<usize>().map_err(|_| SplatError::Malformed {
+                                format: FORMAT,
+                                detail: format!("non-numeric SH property {other}"),
+                            })?;
+                        if property_index != rest.len() {
+                            return Err(SplatError::Malformed {
+                                format: FORMAT,
+                                detail: format!(
+                                    "SH property {other} out of order; expected f_rest_{}",
+                                    rest.len()
+                                ),
+                            });
+                        }
+                        rest.push(value as f32);
+                    }
+                }
             }
         }
         let position = [x as f32, y as f32, z as f32];
@@ -442,12 +464,14 @@ fn read_vertices(
                     rotation[3] as f32,
                     rotation[0] as f32,
                 ]);
+                let higher_sh = decode_rest_sh(&rest, index)?;
                 gaussians.push(Gaussian {
                     position,
                     scale: linear_scale,
                     rotation,
                     opacity: sigmoid(opacity as f32),
                     color: colour,
+                    higher_sh,
                 });
             }
             VertexMode::Mesh => {
@@ -459,6 +483,37 @@ fn read_vertices(
         }
     }
     Ok(())
+}
+
+/// Decodes 3DGS `f_rest_*` values, which are channel-major and may hold
+/// degrees 1 (9 values), 2 (24) or 3 (45).
+fn decode_rest_sh(
+    values: &[f32],
+    index: usize,
+) -> Result<Option<ShCoefficients>, SplatError> {
+    let (degree, per_channel) = match values.len() {
+        0 => return Ok(None),
+        9 => (1, 3),
+        24 => (2, 8),
+        45 => (3, 15),
+        other => {
+            return Err(SplatError::Unsupported {
+                format: FORMAT,
+                detail: format!("f_rest carries {other} values; expected 9, 24 or 45"),
+            });
+        }
+    };
+    let mut channel_major = [[0.0_f32; SH_REST_COEFFICIENTS]; 3];
+    for channel in 0..3 {
+        for basis in 0..per_channel {
+            channel_major[channel][basis] = values[channel * per_channel + basis];
+        }
+    }
+    ShCoefficients::from_channel_major(degree, channel_major)
+        .map(Some)
+        .ok_or(SplatError::NonFinite {
+            index: index as u32,
+        })
 }
 
 fn read_faces(

@@ -7,7 +7,8 @@
 use crate::error::SplatError;
 use crate::math::normalize_quaternion;
 use crate::primitive::{
-    Gaussian, MeshVertex, PrimitiveSet, SoftTriangle, SplatScene, TriangleMesh,
+    Gaussian, MeshVertex, PrimitiveSet, SH_REST_COEFFICIENTS, ShCoefficients, SoftTriangle,
+    SplatScene, TriangleMesh,
 };
 
 pub use crate::export::{export_off, export_ply, export_splat, export_spz};
@@ -90,6 +91,7 @@ pub fn tiny_gaussians() -> SplatScene {
             rotation: [0.0, 0.0, 0.0, 1.0],
             opacity: 1.0,
             color: [0.92, 0.22, 0.31],
+            higher_sh: None,
         },
         Gaussian {
             position: [-0.8, 0.45, 0.1],
@@ -97,6 +99,7 @@ pub fn tiny_gaussians() -> SplatScene {
             rotation: [0.0, 0.0, 0.0, 1.0],
             opacity: 0.9,
             color: [0.25, 0.8, 0.45],
+            higher_sh: None,
         },
         Gaussian {
             position: [0.75, -0.4, 0.2],
@@ -104,6 +107,7 @@ pub fn tiny_gaussians() -> SplatScene {
             rotation: [0.0, 0.0, 0.382_683_43, 0.923_879_5],
             opacity: 0.85,
             color: [0.28, 0.5, 0.96],
+            higher_sh: None,
         },
         Gaussian {
             position: [0.0, 0.7, -0.25],
@@ -111,6 +115,60 @@ pub fn tiny_gaussians() -> SplatScene {
             rotation: [0.0, 0.0, 0.0, 1.0],
             opacity: 0.95,
             color: [1.0, 0.95, 0.9],
+            higher_sh: None,
+        },
+    ];
+    SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
+}
+
+/// Three Gaussians carrying degree 1, 2 and 3 rest SH coefficients.
+///
+/// The base degree-0 colour is mid-grey so the additive rest term is visible
+/// in a golden image. Coefficients are fixed literals, not seeded, so a golden
+/// drift points at the SH basis or the raster compositing rather than the RNG.
+#[must_use]
+pub fn shaded_gaussians() -> SplatScene {
+    const CHANNELS: [[f32; SH_REST_COEFFICIENTS]; 3] = [
+        [
+            0.18, -0.12, 0.09, 0.06, -0.05, 0.04, -0.03, 0.02, 0.05, -0.04, 0.03, -0.02,
+            0.01, -0.01, 0.02,
+        ],
+        [
+            -0.10, 0.14, -0.08, 0.04, 0.03, -0.06, 0.02, -0.01, -0.03, 0.02, -0.02, 0.03,
+            -0.01, 0.02, -0.02,
+        ],
+        [
+            0.08, -0.09, 0.12, -0.05, 0.04, 0.03, -0.02, 0.05, 0.02, -0.03, 0.04, -0.01,
+            0.02, -0.02, 0.01,
+        ],
+    ];
+    let coefficients = |degree: u8| {
+        ShCoefficients::from_channel_major(degree, CHANNELS).expect("fixture coefficients")
+    };
+    let gaussians = vec![
+        Gaussian {
+            position: [-0.85, 0.15, 0.0],
+            scale: [0.42, 0.34, 0.3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 0.95,
+            color: [0.5, 0.46, 0.42],
+            higher_sh: Some(coefficients(1)),
+        },
+        Gaussian {
+            position: [0.85, 0.1, -0.1],
+            scale: [0.36, 0.42, 0.3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 0.95,
+            color: [0.44, 0.5, 0.46],
+            higher_sh: Some(coefficients(2)),
+        },
+        Gaussian {
+            position: [0.0, 0.8, 0.05],
+            scale: [0.34, 0.34, 0.34],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 0.95,
+            color: [0.46, 0.44, 0.52],
+            higher_sh: Some(coefficients(3)),
         },
     ];
     SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
@@ -125,12 +183,14 @@ pub fn tiny_triangles() -> SplatScene {
             sigma: 2.0,
             opacity: 0.9,
             color: [0.95, 0.4, 0.35],
+            higher_sh: None,
         },
         SoftTriangle {
             vertices: [[-0.6, -0.6, 0.0], [0.6, 0.6, 0.0], [-0.6, 0.6, 0.0]],
             sigma: 2.0,
             opacity: 0.9,
             color: [0.3, 0.55, 0.95],
+            higher_sh: None,
         },
     ];
     SplatScene::new().with_set(PrimitiveSet::SoftTriangles(triangles))
@@ -168,6 +228,7 @@ pub fn pixel_art_grid(seed: u64) -> SplatScene {
                     (base[1] + jitter).clamp(0.0, 1.0),
                     (base[2] + jitter).clamp(0.0, 1.0),
                 ],
+                higher_sh: None,
             });
         }
     }
@@ -195,6 +256,7 @@ pub fn gaussian_cloud(seed: u64, count: usize) -> SplatScene {
             rotation: rng.quaternion(),
             opacity: rng.range(0.35, 0.95),
             color: rng.colour(),
+            higher_sh: None,
         });
     }
     SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
@@ -227,6 +289,7 @@ pub fn soft_triangle_cloud(seed: u64, count: usize) -> SplatScene {
             sigma: rng.range(1.0, 4.0),
             opacity: rng.range(0.4, 0.95),
             color: rng.colour(),
+            higher_sh: None,
         });
     }
     SplatScene::new().with_set(PrimitiveSet::SoftTriangles(triangles))

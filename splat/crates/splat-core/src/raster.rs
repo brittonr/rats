@@ -8,7 +8,10 @@
 use crate::camera::{Camera, View};
 use crate::error::SplatError;
 use crate::math::{self, Vec3};
-use crate::primitive::{Gaussian, PrimitiveSet, SoftTriangle, SplatScene, TriangleMesh};
+use crate::primitive::{
+    Gaussian, PrimitiveSet, SH_MAX_DEGREE, ShCoefficients, SoftTriangle, SplatScene,
+    TriangleMesh,
+};
 use crate::sort::sort_scene;
 
 /// Output image dimensions.
@@ -98,6 +101,11 @@ pub struct RenderOptions {
     pub max_pixels: u64,
     /// Per-primitive alpha below this is skipped (default `1 / 255`).
     pub min_alpha: f32,
+    /// Highest spherical-harmonics degree evaluated per primitive.
+    ///
+    /// Values above 3 are clamped to 3. Degree 0 skips the rest term entirely
+    /// while keeping the stored coefficients for later frames.
+    pub max_sh_degree: u8,
 }
 
 impl Default for RenderOptions {
@@ -106,6 +114,7 @@ impl Default for RenderOptions {
             background: [0, 0, 0, 0],
             max_pixels: 16 * 1024 * 1024,
             min_alpha: 1.0 / 255.0,
+            max_sh_degree: SH_MAX_DEGREE,
         }
     }
 }
@@ -160,7 +169,13 @@ pub fn render_scene(
                     .map_or_else(|| (0..items.len() as u32).collect(), <[u32]>::to_vec);
                 for index in order {
                     if let Some(gaussian) = items.get(index as usize) {
-                        frame.draw_gaussian(&view, viewport, gaussian, options.min_alpha);
+                        frame.draw_gaussian(
+                            &view,
+                            viewport,
+                            gaussian,
+                            options.min_alpha,
+                            options.max_sh_degree,
+                        );
                     }
                 }
             }
@@ -170,7 +185,13 @@ pub fn render_scene(
                     .map_or_else(|| (0..items.len() as u32).collect(), <[u32]>::to_vec);
                 for index in order {
                     if let Some(triangle) = items.get(index as usize) {
-                        frame.draw_soft_triangle(&view, viewport, triangle, options.min_alpha);
+                        frame.draw_soft_triangle(
+                            &view,
+                            viewport,
+                            triangle,
+                            options.min_alpha,
+                            options.max_sh_degree,
+                        );
                     }
                 }
             }
@@ -258,6 +279,7 @@ impl Frame {
         viewport: Viewport,
         gaussian: &Gaussian,
         min_alpha: f32,
+        max_sh_degree: u8,
     ) {
         if !math::is_finite3(gaussian.position) || !math::is_finite3(gaussian.scale) {
             return;
@@ -266,6 +288,13 @@ impl Frame {
         if opacity < min_alpha {
             return;
         }
+        let colour = shaded_colour(
+            gaussian.color,
+            gaussian.higher_sh,
+            gaussian.position,
+            view.position,
+            max_sh_degree,
+        );
         let view_position = view.view_position(gaussian.position);
         if !(view_position[2] > view.near) {
             return;
@@ -324,7 +353,7 @@ impl Frame {
                 if alpha < min_alpha {
                     continue;
                 }
-                self.blend(index, gaussian.color, alpha);
+                self.blend(index, colour, alpha);
             }
         }
     }
@@ -335,11 +364,24 @@ impl Frame {
         viewport: Viewport,
         triangle: &SoftTriangle,
         min_alpha: f32,
+        max_sh_degree: u8,
     ) {
         let opacity = triangle.opacity.clamp(0.0, 1.0);
         if opacity < min_alpha {
             return;
         }
+        let centroid = [
+            (triangle.vertices[0][0] + triangle.vertices[1][0] + triangle.vertices[2][0]) / 3.0,
+            (triangle.vertices[0][1] + triangle.vertices[1][1] + triangle.vertices[2][1]) / 3.0,
+            (triangle.vertices[0][2] + triangle.vertices[1][2] + triangle.vertices[2][2]) / 3.0,
+        ];
+        let colour = shaded_colour(
+            triangle.color,
+            triangle.higher_sh,
+            centroid,
+            view.position,
+            max_sh_degree,
+        );
         let mut points = [[0.0_f32; 2]; 3];
         for (index, vertex) in triangle.vertices.iter().enumerate() {
             if !math::is_finite3(*vertex) {
@@ -421,7 +463,7 @@ impl Frame {
                 if alpha < min_alpha {
                     continue;
                 }
-                self.blend(index, triangle.color, alpha);
+                self.blend(index, colour, alpha);
             }
         }
     }
@@ -668,6 +710,25 @@ fn phi(points: [[f32; 2]; 3], point: [f32; 2]) -> f32 {
         maximum = maximum.max(signed);
     }
     maximum
+}
+
+/// Adds the higher-order SH term for a camera-to-primitive direction.
+fn shaded_colour(
+    base: [f32; 3],
+    higher_sh: Option<ShCoefficients>,
+    world: Vec3,
+    camera: Vec3,
+    max_degree: u8,
+) -> [f32; 3] {
+    let Some(sh) = higher_sh else {
+        return base;
+    };
+    let additive = sh.shade_capped(math::sub(world, camera), max_degree);
+    [
+        (base[0] + additive[0]).clamp(0.0, 1.0),
+        (base[1] + additive[1]).clamp(0.0, 1.0),
+        (base[2] + additive[2]).clamp(0.0, 1.0),
+    ]
 }
 
 fn to_u8(value: f32) -> u8 {

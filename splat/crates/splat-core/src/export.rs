@@ -12,7 +12,9 @@ use crate::format::SplatFormat;
 use crate::format::splat_file::encode_byte;
 use crate::format::spz;
 use crate::math::{SH_C0, logit};
-use crate::primitive::{Gaussian, PrimitiveSet, SplatScene, TriangleMesh};
+use crate::primitive::{
+    Gaussian, PrimitiveSet, ShCoefficients, SplatScene, TriangleMesh, basis_count,
+};
 
 /// Exports `scene` in `format`.
 pub fn export(scene: &SplatScene, format: SplatFormat) -> Result<Vec<u8>, SplatError> {
@@ -46,20 +48,28 @@ pub fn export_ply(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
 }
 
 fn gaussian_ply(gaussians: &[Gaussian]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(64 + gaussians.len() * 17 * 4);
-    out.extend_from_slice(
-        format!(
-            "ply\nformat binary_little_endian 1.0\ncomment splat-core fixture\nelement vertex {}\n\
-             property float x\nproperty float y\nproperty float z\n\
-             property float scale_0\nproperty float scale_1\nproperty float scale_2\n\
-             property float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\n\
-             property float opacity\n\
-             property float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\n\
-             end_header\n",
-            gaussians.len()
-        )
-        .as_bytes(),
+    let degree = gaussians
+        .iter()
+        .filter_map(|gaussian| gaussian.higher_sh.map(ShCoefficients::degree))
+        .max()
+        .unwrap_or(0);
+    let per_channel = basis_count(degree);
+    let mut header = format!(
+        "ply\nformat binary_little_endian 1.0\ncomment splat-core fixture\nelement vertex {}\n\
+         property float x\nproperty float y\nproperty float z\n\
+         property float scale_0\nproperty float scale_1\nproperty float scale_2\n\
+         property float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\n\
+         property float opacity\n\
+         property float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\n",
+        gaussians.len()
     );
+    for index in 0..per_channel * 3 {
+        header.push_str(&format!("property float f_rest_{index}\n"));
+    }
+    header.push_str("end_header\n");
+    let mut out =
+        Vec::with_capacity(header.len() + gaussians.len() * (17 + per_channel * 3) * 4);
+    out.extend_from_slice(header.as_bytes());
     for gaussian in gaussians {
         for value in gaussian.position {
             out.extend_from_slice(&value.to_le_bytes());
@@ -75,6 +85,14 @@ fn gaussian_ply(gaussians: &[Gaussian]) -> Vec<u8> {
         out.extend_from_slice(&gaussian.rotation[0].to_le_bytes());
         out.extend_from_slice(&gaussian.rotation[1].to_le_bytes());
         out.extend_from_slice(&gaussian.rotation[2].to_le_bytes());
+        for channel in 0..3 {
+            for basis in 0..per_channel {
+                let value = gaussian
+                    .higher_sh
+                    .map_or(0.0, |sh| sh.rest()[basis][channel]);
+                out.extend_from_slice(&value.to_le_bytes());
+            }
+        }
     }
     out
 }
@@ -127,6 +145,7 @@ pub fn export_splat(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
             kind: single_set(scene)?.kind(),
         });
     };
+    reject_higher_sh(gaussians, "splat")?;
     let mut out = Vec::with_capacity(gaussians.len() * 32);
     for gaussian in gaussians {
         for value in gaussian.position {
@@ -153,6 +172,7 @@ pub fn export_spz(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
             kind: single_set(scene)?.kind(),
         });
     };
+    reject_higher_sh(gaussians, "spz")?;
     let count = u32::try_from(gaussians.len()).map_err(|_| SplatError::Unsupported {
         format: "spz",
         detail: "Gaussian count does not fit u32".to_string(),
@@ -193,6 +213,19 @@ pub fn export_spz(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
         raw.push(spz::encode_rotation(rotation[2]));
     }
     spz::compress(&raw)
+}
+
+fn reject_higher_sh(gaussians: &[Gaussian], format: &'static str) -> Result<(), SplatError> {
+    if gaussians
+        .iter()
+        .any(|gaussian| gaussian.higher_sh.is_some())
+    {
+        return Err(SplatError::Unsupported {
+            format,
+            detail: "higher-order spherical harmonics".to_string(),
+        });
+    }
+    Ok(())
 }
 
 /// Exports a mesh as text OFF, or COFF when face colours are present.

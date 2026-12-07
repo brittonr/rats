@@ -127,6 +127,62 @@ pub(crate) fn normalize_quaternion(rotation: [f32; 4]) -> [f32; 4] {
 /// Standard spherical-harmonics degree-0 constant.
 pub(crate) const SH_C0: f32 = 0.282_094_79;
 
+const SH_C1: f32 = 0.488_602_5;
+const SH_C2: [f32; 5] = [
+    1.092_548_4,
+    -1.092_548_4,
+    0.315_391_57,
+    -1.092_548_4,
+    0.546_274_2,
+];
+const SH_C3: [f32; 7] = [
+    -0.590_043_6,
+    2.890_611_4,
+    -0.457_045_8,
+    0.373_176_33,
+    -0.457_045_8,
+    1.445_305_7,
+    -0.590_043_6,
+];
+
+/// Rest real-SH basis for degrees 1 to 3, in 3DGS coefficient order.
+///
+/// `direction` points from the camera toward the primitive. Entries above the
+/// requested degree stay zero, matching the stored coefficient layout.
+pub(crate) fn sh_rest_basis(direction: Vec3, degree: u8) -> [f32; 15] {
+    let mut basis = [0.0_f32; 15];
+    let Some(direction) = normalize(direction) else {
+        return basis;
+    };
+    let [x, y, z] = direction;
+    basis[0] = -SH_C1 * y;
+    basis[1] = SH_C1 * z;
+    basis[2] = -SH_C1 * x;
+    let xx = x * x;
+    let yy = y * y;
+    let zz = z * z;
+    let xy = x * y;
+    let yz = y * z;
+    let xz = x * z;
+    if degree >= 2 {
+        basis[3] = SH_C2[0] * xy;
+        basis[4] = SH_C2[1] * yz;
+        basis[5] = SH_C2[2] * (2.0 * zz - xx - yy);
+        basis[6] = SH_C2[3] * xz;
+        basis[7] = SH_C2[4] * (xx - yy);
+    }
+    if degree >= 3 {
+        basis[8] = SH_C3[0] * y * (3.0 * xx - yy);
+        basis[9] = SH_C3[1] * xy * z;
+        basis[10] = SH_C3[2] * y * (4.0 * zz - xx - yy);
+        basis[11] = SH_C3[3] * z * (2.0 * zz - 3.0 * xx - 3.0 * yy);
+        basis[12] = SH_C3[4] * x * (4.0 * zz - xx - yy);
+        basis[13] = SH_C3[5] * z * (xx - yy);
+        basis[14] = SH_C3[6] * x * (xx - 3.0 * yy);
+    }
+    basis
+}
+
 pub(crate) fn sigmoid(value: f32) -> f32 {
     1.0 / (1.0 + (-value).exp())
 }

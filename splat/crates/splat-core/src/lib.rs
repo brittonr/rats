@@ -30,8 +30,8 @@ pub use error::SplatError;
 pub use format::{LoadLimits, SplatFormat, detect_format, load_scene};
 pub use orbit::{OrbitCamera, SplatCameraInput};
 pub use primitive::{
-    Gaussian, MeshVertex, PrimitiveKind, PrimitiveSet, SceneCapabilities, SoftTriangle, SplatScene,
-    TriangleMesh,
+    Gaussian, MeshVertex, PrimitiveKind, PrimitiveSet, SH_MAX_DEGREE, SH_REST_COEFFICIENTS,
+    SceneCapabilities, ShCoefficients, SoftTriangle, SplatScene, TriangleMesh, basis_count,
 };
 pub use raster::{RenderOptions, RgbaImage, Viewport, render_scene};
 pub use sort::{SortOrder, SortedScene, quantize_depth, radix_sort, sort_scene};

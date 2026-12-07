@@ -5,6 +5,113 @@
 //! entry points for every scene; adding a new primitive variant changes the
 //! enum, not the backend-facing function signatures.
 
+/// Rest spherical-harmonics coefficients per colour channel for degree 3.
+///
+/// Degrees 1, 2 and 3 use the first 3, 8 and 15 entries respectively.
+pub const SH_REST_COEFFICIENTS: usize = 15;
+
+/// Highest spherical-harmonics degree the CPU path evaluates.
+pub const SH_MAX_DEGREE: u8 = 3;
+
+/// Higher-order spherical-harmonics colour, degrees 1 to 3.
+///
+/// Coefficients use the standard real-SH ordering (degree 1: `y, z, x`;
+/// degree 2: `xy, yz, 2z²-x²-y², xz, x²-y²`; degree 3 follows the 3DGS
+/// convention). The degree-0 term stays in [`Gaussian::color`], which stores
+/// `0.5 + C0 * dc`; [`Self::shade`] returns the additive rest term for a view
+/// direction pointing from the camera toward the primitive.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShCoefficients {
+    degree: u8,
+    rest: [[f32; 3]; SH_REST_COEFFICIENTS],
+}
+
+impl ShCoefficients {
+    /// Builds coefficients from channel-major rest values, as 3DGS stores them
+    /// in PLY `f_rest_*` properties.
+    ///
+    /// `channel_major[0]` is red, `[1]` green and `[2]` blue; each holds the
+    /// first 3, 8 or 15 basis coefficients for degree 1, 2 or 3. Entries beyond
+    /// the degree are zeroed. Returns `None` for a degree outside `1..=3` or a
+    /// non-finite coefficient.
+    #[must_use]
+    pub fn from_channel_major(
+        degree: u8,
+        channel_major: [[f32; SH_REST_COEFFICIENTS]; 3],
+    ) -> Option<Self> {
+        if !(1..=3).contains(&degree) {
+            return None;
+        }
+        let used = basis_count(degree);
+        if channel_major
+            .iter()
+            .flat_map(|channel| channel.iter().take(used))
+            .any(|value| !value.is_finite())
+        {
+            return None;
+        }
+        let mut rest = [[0.0_f32; 3]; SH_REST_COEFFICIENTS];
+        for channel in 0..3 {
+            for basis in 0..used {
+                rest[basis][channel] = channel_major[channel][basis];
+            }
+        }
+        Some(Self { degree, rest })
+    }
+
+    /// The stored degree, always `1..=3`.
+    #[must_use]
+    pub const fn degree(self) -> u8 {
+        self.degree
+    }
+
+    /// Basis-major rest coefficients; entries beyond [`Self::degree`] are zero.
+    #[must_use]
+    pub const fn rest(&self) -> &[[f32; 3]; SH_REST_COEFFICIENTS] {
+        &self.rest
+    }
+
+    /// Evaluates the additive RGB contribution for a view direction pointing
+    /// from the camera toward the primitive.
+    #[must_use]
+    pub fn shade(&self, direction: [f32; 3]) -> [f32; 3] {
+        self.shade_capped(direction, self.degree)
+    }
+
+    /// Evaluates the additive RGB contribution with a backend quality cap.
+    ///
+    /// `max_degree` caps the stored degree, so a renderer can request degree 1
+    /// or 2 while the scene retains full degree-3 coefficients. Degrees above 3
+    /// are treated as 3.
+    #[must_use]
+    pub fn shade_capped(&self, direction: [f32; 3], max_degree: u8) -> [f32; 3] {
+        let degree = self.degree.min(max_degree.min(SH_MAX_DEGREE));
+        let basis = crate::math::sh_rest_basis(direction, degree);
+        let mut colour = [0.0_f32; 3];
+        for (weight, coefficients) in basis.iter().zip(self.rest.iter()) {
+            for channel in 0..3 {
+                colour[channel] += weight * coefficients[channel];
+            }
+        }
+        colour
+    }
+}
+
+/// Number of rest coefficients used by one colour channel for `degree`.
+///
+/// Degrees 1, 2 and 3 use 3, 8 and 15 values. Degree 0 has no rest term and
+/// degrees above 3 use the full degree-3 layout, matching the widest PLY
+/// `f_rest_*` property set this crate writes.
+#[must_use]
+pub const fn basis_count(degree: u8) -> usize {
+    match degree {
+        0 => 0,
+        1 => 3,
+        2 => 8,
+        _ => 15,
+    }
+}
+
 /// Primitive families understood by the shared sort and raster code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PrimitiveKind {
@@ -36,7 +143,8 @@ impl PrimitiveKind {
 /// exponentiated from a loader's log-scale representation). `rotation` is a
 /// normalized `[x, y, z, w]` quaternion. `color` is display-referred linear
 /// RGB in `[0, 1]`; loaders convert an SH degree-0 coefficient with
-/// `0.5 + SH_C0 * dc`. `opacity` is the final alpha in `[0, 1]`.
+/// `0.5 + SH_C0 * dc`. `higher_sh` adds view-dependent degrees 1 to 3.
+/// `opacity` is the final alpha in `[0, 1]`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gaussian {
     pub position: [f32; 3],
@@ -44,6 +152,7 @@ pub struct Gaussian {
     pub rotation: [f32; 4],
     pub opacity: f32,
     pub color: [f32; 3],
+    pub higher_sh: Option<ShCoefficients>,
 }
 
 /// A soft triangle splat.
@@ -57,6 +166,7 @@ pub struct SoftTriangle {
     pub sigma: f32,
     pub opacity: f32,
     pub color: [f32; 3],
+    pub higher_sh: Option<ShCoefficients>,
 }
 
 /// One mesh vertex with straight-alpha RGBA colour in `[0, 1]`.
@@ -122,7 +232,8 @@ pub struct SceneCapabilities {
     pub needs_sort: bool,
     /// At least one set is alpha blended.
     pub needs_blending: bool,
-    /// Highest spherical-harmonics degree present (0 for the current loaders).
+    /// Highest spherical-harmonics rest degree present; custom loaders and
+    /// fixtures may carry degrees 1 to 3.
     pub max_sh_degree: u8,
     /// Whether an opaque mesh set is present.
     pub has_opaque_mesh: bool,
@@ -185,6 +296,20 @@ impl SplatScene {
             capabilities.needs_sort |= set.kind().needs_sort();
             capabilities.needs_blending |= set.kind().needs_blending();
             capabilities.has_opaque_mesh |= matches!(set, PrimitiveSet::Mesh(_));
+            let degree = match set {
+                PrimitiveSet::Gaussians(items) => items
+                    .iter()
+                    .filter_map(|item| item.higher_sh.map(ShCoefficients::degree))
+                    .max()
+                    .unwrap_or(0),
+                PrimitiveSet::SoftTriangles(items) => items
+                    .iter()
+                    .filter_map(|item| item.higher_sh.map(ShCoefficients::degree))
+                    .max()
+                    .unwrap_or(0),
+                PrimitiveSet::Mesh(_) => 0,
+            };
+            capabilities.max_sh_degree = capabilities.max_sh_degree.max(degree);
         }
         capabilities
     }

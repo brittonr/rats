@@ -93,6 +93,20 @@ fn soft_triangle_golden() {
 }
 
 #[test]
+fn shaded_gaussian_golden() {
+    let scene = fixture::shaded_gaussians();
+    let camera = Camera::look_at([0.0, 0.0, 3.0], [0.0, 0.0, 0.0])
+        .with_fov_y_degrees(50.0)
+        .with_clip(0.1, 20.0);
+    let options = RenderOptions {
+        background: [9, 11, 16, 255],
+        ..RenderOptions::default()
+    };
+    let image = render_scene(&scene, &camera, Viewport::new(32, 32), &options).expect("renders");
+    check_golden("shaded-gaussians-32x32.png", &image);
+}
+
+#[test]
 fn opaque_mesh_golden() {
     let scene = fixture::triangle_mesh(3, 4);
     let camera = Camera::look_at([0.0, 0.0, 3.0], [0.0, 0.0, 0.0])

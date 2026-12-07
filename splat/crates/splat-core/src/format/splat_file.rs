@@ -70,6 +70,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             rotation,
             opacity,
             color,
+            higher_sh: None,
         });
     }
     Ok(SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians)))
