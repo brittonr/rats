@@ -498,7 +498,7 @@ fn script_wrapper_delegates_every_ported_expansion_profile() {
 #[test]
 fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
     for (profile, blocker) in [
-        ("downstream-authority", "missing-prerequisite:command:bash"),
+        ("downstream-authority", "missing-prerequisite:command:cargo"),
         (
             "simulation-hooks",
             "missing-prerequisite:env:CHAOSCONTROL_SOURCE",
