@@ -2,8 +2,8 @@
 
 use met_splat::model::{
     Backend, DrawData, GAUSSIAN_STRIDE_FLOATS, MESH_STRIDE_FLOATS, SplatLifecycle, WORKER_SORT_THRESHOLD,
-    fallback_frame, fallback_frame_with_options, gaussian_sort_keys, project_draw_data,
-    project_draw_data_with_order, select_backend, webgl_sh_degree_supported,
+    fallback_frame, fallback_frame_with_options, gaussian_sort_keys, project_draw_data, project_draw_data_with_order,
+    select_backend, webgl_sh_degree_supported,
 };
 use met_splat::sort::{SORT_REQUEST_KIND, SORT_RESPONSE_KIND, SORT_WORKER_SOURCE, stable_radix_order};
 use splat_core::orbit::OrbitCamera;
@@ -175,11 +175,7 @@ fn webgl_receipt_refuses_higher_sh_and_the_canvas_renders_it() {
         },
     )
     .expect("canvas fallback renders");
-    assert_ne!(
-        full.as_raw(),
-        capped.as_raw(),
-        "the Canvas 2D fallback evaluates the rest SH term"
-    );
+    assert_ne!(full.as_raw(), capped.as_raw(), "the Canvas 2D fallback evaluates the rest SH term");
 }
 
 fn project_center(camera: &Camera, position: [f32; 3]) -> [f32; 2] {

@@ -408,13 +408,7 @@ pub fn fallback_frame(
     width: u32,
     height: u32,
 ) -> Result<RgbaImage, SplatError> {
-    fallback_frame_with_options(
-        scene,
-        orbit,
-        width,
-        height,
-        &RenderOptions::default(),
-    )
+    fallback_frame_with_options(scene, orbit, width, height, &RenderOptions::default())
 }
 
 /// Renders the CPU fallback with explicit render options.
@@ -429,12 +423,7 @@ pub fn fallback_frame_with_options(
     height: u32,
     options: &RenderOptions,
 ) -> Result<RgbaImage, SplatError> {
-    render_scene(
-        scene,
-        &orbit.camera(),
-        Viewport::new(width, height),
-        options,
-    )
+    render_scene(scene, &orbit.camera(), Viewport::new(width, height), options)
 }
 
 const fn ndc_x(x: f32, width: u32) -> f32 {

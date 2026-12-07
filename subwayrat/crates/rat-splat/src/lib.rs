@@ -121,13 +121,7 @@ impl SplatFrame {
         cell_height: u16,
         options: &RenderOptions,
     ) -> Result<Self, SplatError> {
-        Self::render_with_options(
-            scene,
-            &orbit.camera(),
-            cell_width,
-            cell_height,
-            options,
-        )
+        Self::render_with_options(scene, &orbit.camera(), cell_width, cell_height, options)
     }
 
     /// Rasterizes through an orbit camera with a target splat budget.

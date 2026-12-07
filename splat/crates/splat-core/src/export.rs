@@ -67,8 +67,7 @@ fn gaussian_ply(gaussians: &[Gaussian]) -> Vec<u8> {
         header.push_str(&format!("property float f_rest_{index}\n"));
     }
     header.push_str("end_header\n");
-    let mut out =
-        Vec::with_capacity(header.len() + gaussians.len() * (17 + per_channel * 3) * 4);
+    let mut out = Vec::with_capacity(header.len() + gaussians.len() * (17 + per_channel * 3) * 4);
     out.extend_from_slice(header.as_bytes());
     for gaussian in gaussians {
         for value in gaussian.position {

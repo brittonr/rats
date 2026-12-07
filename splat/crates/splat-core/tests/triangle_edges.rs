@@ -1,9 +1,9 @@
 //! Triangle window, degenerate geometry, winding and near-plane edge cases.
 
-use splat_core::primitive::{Gaussian, MeshVertex, PrimitiveSet, SoftTriangle, SplatScene, TriangleMesh};
-use splat_core::{
-    Camera, RenderOptions, RgbaImage, SoftTriangleWindow, Viewport, render_scene,
+use splat_core::primitive::{
+    Gaussian, MeshVertex, PrimitiveSet, SoftTriangle, SplatScene, TriangleMesh,
 };
+use splat_core::{Camera, RenderOptions, RgbaImage, SoftTriangleWindow, Viewport, render_scene};
 
 fn camera() -> Camera {
     Camera::look_at([0.0, 0.0, 3.0], [0.0, 0.0, 0.0])
@@ -77,10 +77,7 @@ fn window_is_one_at_the_incenter_and_zero_on_edges_and_outside() {
     assert_eq!(window.coverage_at([0.0, 0.0]), 0.0, "vertex");
     assert_eq!(window.coverage_at([11.0, 5.0]), 0.0, "outside");
     assert_eq!(window.coverage_at([5.0, -1.0]), 0.0, "outside below");
-    let midway = [
-        (incenter[0] + 5.0) * 0.5,
-        (incenter[1] + 0.0) * 0.5,
-    ];
+    let midway = [(incenter[0] + 5.0) * 0.5, (incenter[1] + 0.0) * 0.5];
     let inner = window.coverage_at(midway);
     assert!(inner > 0.0 && inner < 1.0, "interior ramp: {inner}");
 
@@ -114,9 +111,7 @@ fn window_refuses_degenerate_and_non_finite_inputs() {
     assert!(SoftTriangleWindow::new([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]], 2.0).is_none());
     assert!(SoftTriangleWindow::new([[1.0, 1.0], [1.0, 1.0], [1.0, 1.0]], 2.0).is_none());
     assert!(SoftTriangleWindow::new([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], f32::NAN).is_none());
-    assert!(
-        SoftTriangleWindow::new([[0.0, 0.0], [f32::NAN, 0.0], [0.0, 1.0]], 2.0).is_none()
-    );
+    assert!(SoftTriangleWindow::new([[0.0, 0.0], [f32::NAN, 0.0], [0.0, 1.0]], 2.0).is_none());
 }
 
 #[test]
@@ -163,10 +158,7 @@ fn reversed_soft_triangle_winding_renders_identically() {
 
 #[test]
 fn soft_triangles_crossing_the_near_plane_are_skipped_whole() {
-    let crossing = soft(
-        [[-1.0, -1.0, 0.5], [1.0, -1.0, 2.0], [0.0, 1.0, 2.0]],
-        2.0,
-    );
+    let crossing = soft([[-1.0, -1.0, 0.5], [1.0, -1.0, 2.0], [0.0, 1.0, 2.0]], 2.0);
     let image = render(&crossing, &forward_camera(), 32, 32);
     assert_eq!(covered(&image, [0, 0, 0, 255]), 0, "no partial clip");
     let visible = soft([[-1.0, -1.0, 2.0], [1.0, -1.0, 2.0], [0.0, 1.0, 2.0]], 2.0);
@@ -291,10 +283,12 @@ fn empty_mesh_renders_the_background() {
         Vec::new(),
     );
     let image = render(&scene, &camera(), 8, 8);
-    assert!(image
-        .as_raw()
-        .chunks_exact(4)
-        .all(|pixel| pixel == [0, 0, 0, 255]));
+    assert!(
+        image
+            .as_raw()
+            .chunks_exact(4)
+            .all(|pixel| pixel == [0, 0, 0, 255])
+    );
 }
 
 #[test]

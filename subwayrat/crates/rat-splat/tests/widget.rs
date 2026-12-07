@@ -7,9 +7,9 @@ use rat_splat::{HalfBlockStyle, OrbitCamera, SplatCameraInput, SplatFrame, Splat
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::style::Color;
-use splat_core::primitive::{Gaussian, PrimitiveSet, SplatScene};
-use splat_core::fixture;
 use splat_core::LodTarget;
+use splat_core::fixture;
+use splat_core::primitive::{Gaussian, PrimitiveSet, SplatScene};
 
 fn camera() -> splat_core::Camera {
     splat_core::Camera::look_at([0.0, 0.0, 3.0], [0.0, 0.0, 0.0])
@@ -242,14 +242,8 @@ fn terminal_target_culls_subpixel_splats() {
     let scene = SplatScene::new().with_set(PrimitiveSet::Gaussians(items));
     let only_big = SplatScene::new().with_set(PrimitiveSet::Gaussians(vec![big]));
     let orbit = OrbitCamera::default();
-    let target = SplatFrame::render_orbit_for_target(
-        &scene,
-        &orbit,
-        9,
-        5,
-        LodTarget::Terminal,
-    )
-    .expect("target renders");
+    let target = SplatFrame::render_orbit_for_target(&scene, &orbit, 9, 5, LodTarget::Terminal)
+        .expect("target renders");
     let reference = SplatFrame::render_orbit(&only_big, &orbit, 9, 5).expect("reference");
     let uncapped = SplatFrame::render_orbit(&scene, &orbit, 9, 5).expect("uncapped");
     assert_eq!(

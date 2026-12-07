@@ -10,8 +10,7 @@ use crate::error::SplatError;
 use crate::lod::{LodOptions, select_lod};
 use crate::math::{self, Vec3};
 use crate::primitive::{
-    Gaussian, PrimitiveSet, SH_MAX_DEGREE, ShCoefficients, SoftTriangle, SplatScene,
-    TriangleMesh,
+    Gaussian, PrimitiveSet, SH_MAX_DEGREE, ShCoefficients, SoftTriangle, SplatScene, TriangleMesh,
 };
 use crate::sort::sort_scene;
 

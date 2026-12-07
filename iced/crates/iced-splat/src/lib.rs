@@ -67,12 +67,7 @@ pub fn render_handle_with_options(
     height: u32,
     options: &RenderOptions,
 ) -> Result<Handle, SplatError> {
-    let image = render_scene(
-        scene,
-        camera,
-        Viewport::new(width, height),
-        options,
-    )?;
+    let image = render_scene(scene, camera, Viewport::new(width, height), options)?;
     Ok(Handle::from_rgba(
         image.width(),
         image.height(),
@@ -152,8 +147,7 @@ impl SplatView {
         height: u32,
         options: RenderOptions,
     ) -> Result<Self, SplatError> {
-        let handle =
-            render_handle_with_options(&scene, &orbit.camera(), width, height, &options)?;
+        let handle = render_handle_with_options(&scene, &orbit.camera(), width, height, &options)?;
         Ok(Self {
             scene,
             orbit,

@@ -487,10 +487,7 @@ fn read_vertices(
 
 /// Decodes 3DGS `f_rest_*` values, which are channel-major and may hold
 /// degrees 1 (9 values), 2 (24) or 3 (45).
-fn decode_rest_sh(
-    values: &[f32],
-    index: usize,
-) -> Result<Option<ShCoefficients>, SplatError> {
+fn decode_rest_sh(values: &[f32], index: usize) -> Result<Option<ShCoefficients>, SplatError> {
     let (degree, per_channel) = match values.len() {
         0 => return Ok(None),
         9 => (1, 3),

@@ -198,13 +198,13 @@ fn shaded_ply_round_trip_preserves_the_rest_term() {
 #[test]
 fn higher_sh_is_rejected_by_formats_without_rest_storage() {
     let scene = fixture::shaded_gaussians();
-    for (format, name) in [
-        (SplatFormat::Splat, "splat"),
-        (SplatFormat::Spz, "spz"),
-    ] {
+    for (format, name) in [(SplatFormat::Splat, "splat"), (SplatFormat::Spz, "spz")] {
         let error = splat_core::export::export(&scene, format).expect_err("must refuse");
         match error {
-            SplatError::Unsupported { format: got, detail } => {
+            SplatError::Unsupported {
+                format: got,
+                detail,
+            } => {
                 assert_eq!(got, name);
                 assert!(detail.contains("spherical harmonics"), "{detail}");
             }
@@ -255,11 +255,19 @@ fn ply_rejects_out_of_order_and_unknown_rest_counts() {
         header
     };
     assert!(matches!(
-        load_scene(ascii(1).as_bytes(), SplatFormat::Ply, &LoadLimits::default()),
+        load_scene(
+            ascii(1).as_bytes(),
+            SplatFormat::Ply,
+            &LoadLimits::default()
+        ),
         Err(SplatError::Unsupported { .. })
     ));
-    let loaded = load_scene(ascii(9).as_bytes(), SplatFormat::Ply, &LoadLimits::default())
-        .expect("nine rest values are degree 1");
+    let loaded = load_scene(
+        ascii(9).as_bytes(),
+        SplatFormat::Ply,
+        &LoadLimits::default(),
+    )
+    .expect("nine rest values are degree 1");
     let PrimitiveSet::Gaussians(items) = &loaded.sets()[0] else {
         panic!("expected Gaussians");
     };
