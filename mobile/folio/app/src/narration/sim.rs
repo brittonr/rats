@@ -325,6 +325,7 @@ pub fn lifecycle_scenario() -> Scenario<Message, Fact> {
         vec![
             at(0, Fact::Background),
             at(0, Fact::FocusLost),
+            at(1, Fact::AudioBecomingNoisy),
             at(2, Fact::FocusGain),
             at(3, Fact::Foreground),
         ],
