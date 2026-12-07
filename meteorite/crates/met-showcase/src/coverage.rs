@@ -96,6 +96,7 @@ pub(crate) fn section_slug(title: &str) -> String {
 
 /// Section titles rendered by the main gallery. Every anchor in
 /// [`GALLERY_SECTION_BY_COMPONENT`] must resolve to one of these.
+#[cfg(test)]
 pub(crate) const GALLERY_SECTION_TITLES: &[&str] = &[
     "Buttons",
     "Badges",

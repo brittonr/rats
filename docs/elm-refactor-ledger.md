@@ -27,7 +27,7 @@ The controlled shape is the default, not a one-day migration:
 
 `tools/check-elm-widget-default.sh` enforces the default rather than relying on review:
 
-- every `use_effect(use_reactive((&props...)))` under `meteorite/crates` must be named in `docs/generated/elm-widget-default/legacy-prop-sync-effects.tsv` with a reason; the three remaining #10 table/date/time effects are the only state-reconciliation debts;
+- every `use_effect(use_reactive((&props...)))` under `meteorite/crates` must be named in `docs/generated/elm-widget-default/legacy-prop-sync-effects.tsv` with a reason; after the #10 table/date/time items were derived per render, the named effects are context publication and wasm-only focus/scroll side effects, not state reconciliation;
 - a universal `App` or `Runtime` trait is rejected;
 - every component that subscribes to the showcase `Signal<AppModel>` must have a test-only render probe, so a new subscriber cannot make the count under-report silently.
 

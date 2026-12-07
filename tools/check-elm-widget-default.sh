@@ -27,8 +27,9 @@ for component in Showcase RuntimeEvidencePanel ButtonDemo ChromeDemo FormControl
 done
 
 # A controlled default forbids the old copy-props-into-a-signal-and-write-back
-# shape. The five exceptions are named with reasons; a sixth is a review
-# failure, not an implicit allowance.
+# shape. The four exceptions are named with reasons; a fifth is a review
+# failure, not an implicit allowance. No state-reconciliation effect remains:
+# the table and date/time components derive their state per render.
 actual_effects="$(rg -U -P --count-matches \
   '(?s)(?:dioxus::prelude::)?use_effect\(\s*(?:dioxus::prelude::)?use_reactive\(.{0,300}?&props\.' \
   meteorite/crates --glob '*.rs' | sort)"
@@ -40,7 +41,7 @@ expected_effects="$(
   printf 'reviewed allowlist:\n%s\n' "$expected_effects" >&2
   fail "a prop-sync effect is not named in $allowlist; derive the value per render or record a reviewed exception"
 }
-awk -F '\t' 'NR == 1 { if ($1 != "path" || $2 != "matches" || $3 != "reason") exit 10; next } NF != 3 || $1 == "" || $2 !~ /^[0-9]+$/ || $3 == "" { exit 11 } END { if (NR != 6) exit 12 }' "$allowlist" \
+awk -F '\t' 'NR == 1 { if ($1 != "path" || $2 != "matches" || $3 != "reason") exit 10; next } NF != 3 || $1 == "" || $2 !~ /^[0-9]+$/ || $3 == "" { exit 11 } END { if (NR != 5) exit 12 }' "$allowlist" \
   || fail "legacy prop-sync allowlist is malformed"
 
 if rg -n '^\s*(pub(\([^)]*\))?\s+)?trait\s+(App|Runtime)\b' \
@@ -75,4 +76,4 @@ else
   fail "cargo is not on PATH; cannot execute the render-count receipt"
 fi
 
-echo "elm widget default rail passed: 5 reviewed exceptions, 6 instrumented bodies, 2 checked message receipts"
+echo "elm widget default rail passed: 4 reviewed side-effect exceptions, 6 instrumented bodies, 2 checked message receipts"

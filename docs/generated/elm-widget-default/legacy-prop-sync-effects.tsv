@@ -1,6 +1,5 @@
 path	matches	reason
 meteorite/crates/met-core/src/style/context.rs	1	context provider republishes the Theme prop to descendants; there is no caller-owned local state to duplicate
-meteorite/crates/met-datepicker/src/datepicker.rs	1	known #10 remaining debt: accepted date facts are reconciled into the date-picker model instead of being derived per render
-meteorite/crates/met-datepicker/src/time_input.rs	1	known #10 remaining debt: accepted time facts are reconciled into the time-input model instead of being derived per render
+meteorite/crates/met-layout/src/navigation_impl.rs	1	wasm-only focus restoration keyed by the drawer_open prop; it does not copy component state or write it back
 meteorite/crates/met-overlay/src/modal.rs	1	wasm-only focus restoration side effect keyed by the open prop; it does not copy component state or write it back
-meteorite/crates/met-table/src/grid.rs	1	known #10 remaining debt: snapshot and edit policy are reconciled into the table edit model instead of being derived per render
+meteorite/crates/met-widgets/src/log_view.rs	1	wasm-only follow scroll keyed by the follow prop plus a stale follow-request reset; neither copies props into component state
