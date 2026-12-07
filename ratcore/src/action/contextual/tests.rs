@@ -47,9 +47,7 @@ fn registry() -> crate::nexus_core::ActionRegistrySnapshot {
     .snapshot
 }
 
-fn command_views(
-    snapshot: &ActionRoutingSnapshot,
-) -> crate::nexus_core::CommandViews {
+fn command_views(snapshot: &ActionRoutingSnapshot) -> crate::nexus_core::CommandViews {
     let candidate = crate::nexus_core::BindingCatalogBuilder::application_defaults(1)
         .bind(
             crate::nexus_core::APPLICATION_DEFAULT_LAYER_ID,

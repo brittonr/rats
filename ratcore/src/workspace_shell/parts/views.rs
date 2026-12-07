@@ -120,13 +120,7 @@ pub fn project_actions(
     let workspace = actions
         .iter()
         .map(|action| {
-            action_projection(
-                action,
-                &catalog,
-                &registry.snapshot,
-                &active,
-                capabilities,
-            )
+            action_projection(action, &catalog, &registry.snapshot, &active, capabilities)
         })
         .collect();
     super::commands::ActionSurfaces {

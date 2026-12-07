@@ -77,7 +77,13 @@ fn missing_adapters_and_bad_layout_report_diagnostics() {
         tasks: true,
     };
 
-    let model = build_ide_shell(&config, &adapters, Vec::new(), defaults(&[]), &capabilities());
+    let model = build_ide_shell(
+        &config,
+        &adapters,
+        Vec::new(),
+        defaults(&[]),
+        &capabilities(),
+    );
 
     assert_issue(&model, IdeIssueCode::MissingAdapter);
     assert_issue(&model, IdeIssueCode::LayoutRestoreFailed);

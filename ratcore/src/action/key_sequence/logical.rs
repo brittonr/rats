@@ -157,11 +157,7 @@ impl KeySequenceDiagnostic {
     /// Creates a deterministic diagnostic for an unparsable binding label.
     #[must_use]
     pub fn malformed_label(message: impl Into<String>) -> Self {
-        Self::new(
-            KeySequenceDiagnosticCode::UnsupportedKey,
-            None,
-            message,
-        )
+        Self::new(KeySequenceDiagnosticCode::UnsupportedKey, None, message)
     }
 }
 

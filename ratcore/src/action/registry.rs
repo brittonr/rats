@@ -170,9 +170,9 @@ impl ActionDescriptor {
 }
 
 mod assembly;
-mod binding_defaults;
 #[path = "key_sequence.rs"]
 mod binding_core;
+mod binding_defaults;
 mod compatibility;
 mod contextual;
 mod desktop_menu;

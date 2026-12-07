@@ -252,8 +252,12 @@ fn showcase_catalog_input() -> Result<ratcore::action_registry::CatalogInput, St
         BindingCatalogBuilder, CatalogInput,
     };
     let actions = vec![
-        ActionDescriptor::new(ACTION_WORKSPACE_SAVE, "Save", ActionSource::new("iced-showcase"))
-            .with_category("workspace"),
+        ActionDescriptor::new(
+            ACTION_WORKSPACE_SAVE,
+            "Save",
+            ActionSource::new("iced-showcase"),
+        )
+        .with_category("workspace"),
         ActionDescriptor::new(
             ACTION_WORKSPACE_RUN_TESTS,
             "Run positive fixture",
@@ -262,7 +266,11 @@ fn showcase_catalog_input() -> Result<ratcore::action_registry::CatalogInput, St
         .with_category("workspace"),
     ];
     let defaults = BindingCatalogBuilder::application_defaults(1)
-        .bind(APPLICATION_DEFAULT_LAYER_ID, ACTION_WORKSPACE_SAVE, "Ctrl+s")
+        .bind(
+            APPLICATION_DEFAULT_LAYER_ID,
+            ACTION_WORKSPACE_SAVE,
+            "Ctrl+s",
+        )
         .map_err(|issues| format!("save binding: {issues:?}"))?
         .bind(
             APPLICATION_DEFAULT_LAYER_ID,

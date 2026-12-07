@@ -64,12 +64,12 @@ use rat_tree::{
 };
 use rat_typst::{TypstExportOptions, render_to_typst_with};
 use ratcore::action_registry::{ActionDescriptor, ActionEnablement, ActionSource};
-use rats_verify::showcase_fixtures::{FixtureParitySummary, built_in_fixture_parity_summary};
 #[cfg(test)]
 use ratcore::terminal_ide_kit::IdeIssueCode;
 use ratcore::terminal_ide_kit::{
     IdeAdapterSet, IdeRect, IdeShellConfig, IdeShellModel, build_ide_shell,
 };
+use rats_verify::showcase_fixtures::{FixtureParitySummary, built_in_fixture_parity_summary};
 
 use rat_agenda::{
     Action as AgendaAction, Agenda, AgendaItem, AgendaItemId, AgendaState, AgendaStyle, Date,
@@ -661,11 +661,13 @@ fn terminal_ide_action_source() -> ActionSource {
 }
 
 fn terminal_ide_binding_defaults() -> ratcore::action_registry::BindingCatalogBuilder {
-    use ratcore::action_registry::{
-        APPLICATION_DEFAULT_LAYER_ID, BindingCatalogBuilder,
-    };
+    use ratcore::action_registry::{APPLICATION_DEFAULT_LAYER_ID, BindingCatalogBuilder};
     BindingCatalogBuilder::application_defaults(1)
-        .bind(APPLICATION_DEFAULT_LAYER_ID, TERMINAL_IDE_OPEN_ACTION, "Ctrl+o")
+        .bind(
+            APPLICATION_DEFAULT_LAYER_ID,
+            TERMINAL_IDE_OPEN_ACTION,
+            "Ctrl+o",
+        )
         .expect("built-in open binding")
         .bind(
             APPLICATION_DEFAULT_LAYER_ID,
@@ -696,9 +698,13 @@ fn terminal_ide_binding_defaults() -> ratcore::action_registry::BindingCatalogBu
 fn app_catalog_input() -> ratcore::action_registry::CatalogInput {
     let mut actions = terminal_ide_showcase_actions();
     actions.push(
-        ActionDescriptor::new(TREE_RENAME_ACTION, "Rename node", terminal_ide_action_source())
-            .with_description("Rename the selected tree node through shared dispatch")
-            .with_category(TERMINAL_IDE_FILE_CATEGORY),
+        ActionDescriptor::new(
+            TREE_RENAME_ACTION,
+            "Rename node",
+            terminal_ide_action_source(),
+        )
+        .with_description("Rename the selected tree node through shared dispatch")
+        .with_category(TERMINAL_IDE_FILE_CATEGORY),
     );
     let defaults = terminal_ide_binding_defaults()
         .bind(
@@ -4005,9 +4011,7 @@ fn terminal_ide_command_line(
     let labels = item
         .bindings
         .iter()
-        .filter(|binding| {
-            binding.state == ratcore::action_registry::BindingInspectionState::Winner
-        })
+        .filter(|binding| binding.state == ratcore::action_registry::BindingInspectionState::Winner)
         .map(|binding| binding.sequence_label.as_str())
         .collect::<Vec<_>>();
     let shortcut = if labels.is_empty() {
@@ -4980,8 +4984,8 @@ mod tests {
             None,
         );
         let mut input = app_catalog_input();
-        let palette = ratcore::action_registry::parse_logical_stroke("Ctrl+p")
-            .expect("palette stroke");
+        let palette =
+            ratcore::action_registry::parse_logical_stroke("Ctrl+p").expect("palette stroke");
         assert!(matches!(
             input.push_stroke(&palette),
             ratcore::action_registry::CatalogInputOutcome::Invoked { ref action_id, .. }

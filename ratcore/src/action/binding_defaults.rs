@@ -169,11 +169,7 @@ impl BindingCatalogBuilder {
         sequence: KeySequence,
     ) {
         let action_id = action_id.into();
-        let binding_id = format!(
-            "binding.{:04}.{}",
-            self.next_binding,
-            action_id.as_str()
-        );
+        let binding_id = format!("binding.{:04}.{}", self.next_binding, action_id.as_str());
         self.next_binding = self.next_binding.saturating_add(1);
         self.bindings.push(ActionBinding::new(
             binding_id,
@@ -256,7 +252,11 @@ pub fn rebind_to_user_layer(
         .binding(binding_id)
         .map(|binding| binding.action_id.clone());
     let replacement = ActionBinding::new(
-        format!("user.{}.{}", action_id.as_ref().map_or("unknown", ActionId::as_str), next_generation),
+        format!(
+            "user.{}.{}",
+            action_id.as_ref().map_or("unknown", ActionId::as_str),
+            next_generation
+        ),
         action_id.unwrap_or_else(|| ActionId::new("unknown")),
         sequence,
         USER_BINDING_LAYER_ID,
@@ -489,11 +489,8 @@ impl CatalogInput {
         }
         let registry = registry_build.snapshot;
         let generation = defaults.generation();
-        let catalog_build = super::accept_binding_catalog(
-            defaults.with_user_layer().candidate(),
-            &registry,
-            None,
-        );
+        let catalog_build =
+            super::accept_binding_catalog(defaults.with_user_layer().candidate(), &registry, None);
         let catalog = catalog_build
             .snapshot
             .ok_or(CatalogInputBuildError::Catalog(catalog_build.diagnostics))?;
@@ -592,12 +589,9 @@ impl CatalogInput {
                     self.renderer,
                 );
                 if dispatch.invocation.is_none() {
-                    return CatalogInputOutcome::Stale(
-                        dispatch
-                            .diagnostic
-                            .clone()
-                            .unwrap_or_else(|| "binding dispatch observed stale authority".to_string()),
-                    );
+                    return CatalogInputOutcome::Stale(dispatch.diagnostic.clone().unwrap_or_else(
+                        || "binding dispatch observed stale authority".to_string(),
+                    ));
                 }
                 CatalogInputOutcome::Invoked {
                     action_id: binding.action_id,
@@ -612,10 +606,10 @@ impl CatalogInput {
             super::KeySequenceReducerOutcome::Unsupported(reason) => {
                 CatalogInputOutcome::Unsupported(reason)
             }
-            super::KeySequenceReducerOutcome::Ambiguous(ids) => {
-                CatalogInputOutcome::Ambiguous(ids)
+            super::KeySequenceReducerOutcome::Ambiguous(ids) => CatalogInputOutcome::Ambiguous(ids),
+            super::KeySequenceReducerOutcome::Blocked(reason) => {
+                CatalogInputOutcome::Blocked(reason)
             }
-            super::KeySequenceReducerOutcome::Blocked(reason) => CatalogInputOutcome::Blocked(reason),
             super::KeySequenceReducerOutcome::Cancelled
             | super::KeySequenceReducerOutcome::Expired
             | super::KeySequenceReducerOutcome::Reset => CatalogInputOutcome::Unbound,
@@ -697,7 +691,7 @@ mod tests {
     use super::*;
     use crate::action_registry::{
         ActionDescriptor, ActionRendererAdapter, ActionSource, BindingResolutionOutcome,
-        KeySequenceState, KeySequenceInput, build_registry, reduce_key_sequence,
+        KeySequenceInput, KeySequenceState, build_registry, reduce_key_sequence,
         resolve_key_sequence,
     };
 
@@ -713,17 +707,9 @@ mod tests {
         let candidate = BindingCatalogBuilder::application_defaults(generation)
             .with_user_layer()
             .with_leader_layer()
-            .bind(
-                APPLICATION_DEFAULT_LAYER_ID,
-                "workspace.save",
-                "Ctrl+s",
-            )
+            .bind(APPLICATION_DEFAULT_LAYER_ID, "workspace.save", "Ctrl+s")
             .expect("default save binding")
-            .bind(
-                APPLICATION_DEFAULT_LAYER_ID,
-                "workspace.open",
-                "Ctrl+o",
-            )
+            .bind(APPLICATION_DEFAULT_LAYER_ID, "workspace.open", "Ctrl+o")
             .expect("default open binding")
             .candidate();
         let build = super::super::accept_binding_catalog(candidate, &registry(), None);
@@ -746,7 +732,11 @@ mod tests {
     #[test]
     fn defaults_live_in_the_accepted_catalog_layer() {
         let catalog = catalog(1);
-        assert!(catalog.layer(&APPLICATION_DEFAULT_LAYER_ID.into()).is_some());
+        assert!(
+            catalog
+                .layer(&APPLICATION_DEFAULT_LAYER_ID.into())
+                .is_some()
+        );
         assert_eq!(
             catalog
                 .bindings()
@@ -874,15 +864,10 @@ mod tests {
             ActionDescriptor::new("workspace.open", "Open", ActionSource::new("test")),
         ];
         let defaults = BindingCatalogBuilder::application_defaults(1)
-            .bind(
-                APPLICATION_DEFAULT_LAYER_ID,
-                "workspace.save",
-                "Ctrl+s",
-            )
+            .bind(APPLICATION_DEFAULT_LAYER_ID, "workspace.save", "Ctrl+s")
             .expect("save binding");
-        let mut input =
-            CatalogInput::new(actions, defaults, 1, ActionRendererAdapter::Subwayrat)
-                .expect("accepted application input");
+        let mut input = CatalogInput::new(actions, defaults, 1, ActionRendererAdapter::Subwayrat)
+            .expect("accepted application input");
         let save_binding = input
             .catalog()
             .bindings()
@@ -902,7 +887,11 @@ mod tests {
         let first = input.push_stroke(&super::super::parse_logical_stroke("g").expect("g"));
         assert!(matches!(first, CatalogInputOutcome::Pending(_)));
         let second = input.push_stroke(&super::super::parse_logical_stroke("s").expect("s"));
-        let CatalogInputOutcome::Invoked { action_id, dispatch } = second else {
+        let CatalogInputOutcome::Invoked {
+            action_id,
+            dispatch,
+        } = second
+        else {
             panic!("two-stroke sequence should invoke save");
         };
         assert_eq!(action_id.as_str(), "workspace.save");

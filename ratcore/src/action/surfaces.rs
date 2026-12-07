@@ -227,13 +227,21 @@ impl From<&ActionBindingsProjection> for MenuItemProjection {
 /// Projects keymap-like rows from accepted catalog views.
 #[must_use]
 pub fn project_keymap_bindings(views: &BindingCommandViews) -> Vec<KeymapBindingProjection> {
-    views.keymap.iter().map(KeymapBindingProjection::from).collect()
+    views
+        .keymap
+        .iter()
+        .map(KeymapBindingProjection::from)
+        .collect()
 }
 
 /// Projects leader-menu rows from accepted catalog views.
 #[must_use]
 pub fn project_leader_entries(views: &BindingCommandViews) -> Vec<LeaderEntryProjection> {
-    views.leader.iter().map(LeaderEntryProjection::from).collect()
+    views
+        .leader
+        .iter()
+        .map(LeaderEntryProjection::from)
+        .collect()
 }
 
 /// Projects menu rows from accepted catalog views.

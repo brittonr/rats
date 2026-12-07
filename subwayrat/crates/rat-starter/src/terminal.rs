@@ -209,8 +209,8 @@ impl StarterInput {
             .expect("action has a default binding")
             .id
             .clone();
-        let sequence = ratcore::action_registry::parse_key_sequence(label)
-            .expect("test sequence is valid");
+        let sequence =
+            ratcore::action_registry::parse_key_sequence(label).expect("test sequence is valid");
         let outcome = self.authority.rebind(&binding, sequence);
         assert!(outcome.accepted, "{:?}", outcome.diagnostics);
     }
@@ -247,13 +247,19 @@ fn key_facts(key: crossterm::event::KeyEvent) -> ratcore::action_registry::Rende
         other => format!("{other:?}"),
     };
     let mut modifiers = Vec::new();
-    if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+    if key
+        .modifiers
+        .contains(crossterm::event::KeyModifiers::CONTROL)
+    {
         modifiers.push("Ctrl".to_string());
     }
     if key.modifiers.contains(crossterm::event::KeyModifiers::ALT) {
         modifiers.push("Alt".to_string());
     }
-    if key.modifiers.contains(crossterm::event::KeyModifiers::SHIFT) {
+    if key
+        .modifiers
+        .contains(crossterm::event::KeyModifiers::SHIFT)
+    {
         modifiers.push("Shift".to_string());
     }
     ratcore::action_registry::RendererKeyInput::new(label, modifiers)

@@ -42,9 +42,7 @@ pub(super) fn action_registry() -> crate::action_registry::ActionRegistryBuild {
     ])
 }
 
-pub(super) fn binding_defaults(
-    generation: u64,
-) -> crate::action_registry::BindingCatalogBuilder {
+pub(super) fn binding_defaults(generation: u64) -> crate::action_registry::BindingCatalogBuilder {
     crate::action_registry::BindingCatalogBuilder::application_defaults(generation)
         .bind(
             crate::action_registry::APPLICATION_DEFAULT_LAYER_ID,

@@ -617,10 +617,7 @@ mod tests {
 
     fn active() -> ActiveBindingLayers {
         catalog()
-            .activate(
-                1,
-                vec![ActiveBindingLayer::new("application.defaults", 1)],
-            )
+            .activate(1, vec![ActiveBindingLayer::new("application.defaults", 1)])
             .expect("active layers")
     }
 
@@ -669,8 +666,7 @@ mod tests {
         let entries = vec![
             DesktopMenuEntry::action("dup", "missing.action").with_label(""),
             DesktopMenuEntry::action("dup", "file.save").with_parent("missing-parent"),
-            DesktopMenuEntry::action("mnemonic-a", "file.save")
-                .with_mnemonic('X'),
+            DesktopMenuEntry::action("mnemonic-a", "file.save").with_mnemonic('X'),
             DesktopMenuEntry::action("other", "file.save")
                 .with_mnemonic('x')
                 .with_checked(DesktopMenuCheckedState::Radio {
@@ -787,9 +783,7 @@ mod tests {
                 ],
             )
             .expect("active layers");
-        let entries = vec![
-            DesktopMenuEntry::action("save", "file.save"),
-        ];
+        let entries = vec![DesktopMenuEntry::action("save", "file.save")];
 
         let menu =
             build_desktop_menu_projection(&registry(), &catalog, &active, &capabilities(), entries);
