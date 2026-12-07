@@ -16,6 +16,15 @@ const COMMAND_DEADLINE: Duration = Duration::from_secs(900);
 
 /// Runs the README quickstart check.
 pub fn run(root: &Path) -> u8 {
+    if let Err(code) = crate::checks::preflight(
+        root,
+        PROFILE,
+        "quickstart",
+        "cargo xtask check readme-quickstart",
+        &[crate::checks::Prerequisite::Command("bash")],
+    ) {
+        return code;
+    }
     let markdown = match std::fs::read_to_string(root.join("README.md")) {
         Ok(markdown) => markdown,
         Err(error) => {

@@ -277,26 +277,35 @@ Meteorite non-pass while the model-receipt row passes.
   `script_wrapper_delegates_every_ported_expansion_profile`, and
   `ported_checks_emit_typed_blocked_receipts_without_prerequisites` cover
   registration, wrapper delegation, and the typed `blocked` receipt for every
-  expansion profile. The per-check clean-tree receipt parity test against each
-  script and its named negative probes is still absent.
+  expansion profile. `docs/generated/check-parity/manifest.tsv` now names every
+  registered check with clean and negative evidence, and
+  `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
+  enforces exact coverage plus resolution of every script, command, path,
+  record, and test token. Per-check clean-tree receipt recordings against the
+  remaining scripts and their named negative probes are still absent.
 - `rats_xtask.check_parity.scenario`: the downstream-authority check now runs
   natively; `docs/generated/downstream-authority/script-parity.txt` records the
   clean-tree and planted-probe results, and the shell rail is deleted in the
-  same commit. The remaining per-check receipts and negative probes are not
-  recorded.
-- `rats_xtask.fail_closed.scenario`: `meteorite-showcase-web` is now ported and
-  declares a Chromium prerequisite, and
+  same commit. The parity manifest records the remaining delegated scripts as
+  authoritative for their clean and negative paths; per-check planted-probe
+  receipts beyond `downstream-authority` are not recorded.
+- `rats_xtask.fail_closed.scenario`: `meteorite-showcase-web` is a registered
+  aggregate member and declares a Chromium prerequisite.
   `missing_chromium_blocks_the_showcase_web_check_with_a_typed_receipt`
   removes only Chromium from `PATH` while keeping `bash` and asserts exit 65
-  with `blocker=missing-prerequisite:command:chromium`. No test drives
-  `cargo xtask check all` to a failing result, and `meteorite-showcase-web` is
-  not an aggregate member.
+  with `blocker=missing-prerequisite:command:chromium`.
+  `aggregate_without_chromium_reports_the_showcase_web_blocked_receipt` drives
+  `cargo xtask check all` in a workspace fixture without Chromium and asserts
+  exit 1 plus the `meteorite-showcase-web` blocked receipt. A fresh run exited
+  1 with 31 blocked receipts, including the browser receipt.
 - `ratcore_kernel_boundary.governance_eviction` (closeout deltas): no MODIFIED
   deltas are authored for the seven accepted requirement files.
-- `rats_xtask.check_parity` (closeout verification): all named profiles are
-  ported, so the closeout commands are no longer blocked by unported checks,
-  but the full test/fmt/xtask list is not run, `pure-core` receipts are not
-  reported as stale in that run, and the per-check receipt parity remains.
+- `rats_xtask.check_parity` (closeout verification): `cargo test -p
+  rats-xtask` passed 11 unit, 23 CLI, and 8 portability tests, and `cargo xtask
+  hygiene` passed. The full `ratcore` and `rats-verify` test lists, the
+  workspace fmt check, `cargo xtask bless --check`, the remaining xtask check
+  list, the Cairn gates, the stale `pure-core` report, and the per-check
+  receipt parity remain outstanding.
 
 Wave 9 (`d8fb164`..`45b96fd`) completed five split tasks.
 `cargo xtask check runtime-contracts` resolves the full `cargo metadata`
@@ -317,3 +326,13 @@ its parity record; `retired_script_reference_is_reported_except_for_registry_and
 covers the rejection and the exemptions, and no non-exempt tracked file names
 a retired path. `docs/generated/downstream-authority/script-parity.txt` records
 matching clean-tree and planted-probe results and the script-deleted claim.
+
+Wave 10 added the representative browser aggregate member and its exact
+fail-closed scenario. `meteorite-showcase-web` now runs inside `check all`;
+with Chromium absent the aggregate emits its typed `blocked` receipt and exits
+nonzero. The parity manifest and the closeout receipt live under
+`docs/generated/check-parity/`, and `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
+plus `closeout_receipt_names_remaining_split_tasks` pin both records. Native
+`metadata`, `ratcore`, `ratcore-format`, `workbench`, `readme-quickstart`,
+`ratcore-publication`, and `hygiene` now emit typed prerequisite blockers
+instead of untyped process failures.

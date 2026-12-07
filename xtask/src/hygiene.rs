@@ -16,6 +16,15 @@ use std::path::{Path, PathBuf};
 
 /// Runs the hygiene rail.
 pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Path>) -> u8 {
+    if let Err(code) = crate::checks::preflight(
+        root,
+        "hygiene",
+        "metadata",
+        "cargo metadata --locked --format-version 1",
+        &[crate::checks::Prerequisite::Command("cargo")],
+    ) {
+        return code;
+    }
     let metadata = match read_metadata(root, metadata_file) {
         Ok(metadata) => metadata,
         Err(reason) => {

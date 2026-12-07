@@ -1,0 +1,25 @@
+schema=rats-xtask-closeout-v1
+verified_on=2026-12-07
+base_commit=d5ce60aa2be7360e31b5d11ea7ae15ebaaa0faea
+parity_manifest=docs/generated/check-parity/manifest.tsv
+parity_manifest_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence
+aggregate_member=meteorite-showcase-web
+missing_chromium_check_test=missing_chromium_blocks_the_showcase_web_check_with_a_typed_receipt
+missing_chromium_aggregate_test=aggregate_without_chromium_reports_the_showcase_web_blocked_receipt
+aggregate_failure_command=cargo xtask check all with a PATH that has no chromium
+focused_tests=cargo test -p rats-xtask
+focused_tests_result=pass
+focused_tests_counts=11 unit, 23 cli, 8 portability
+hygiene=cargo xtask hygiene
+hygiene_result=pass
+aggregate_without_chromium_exit=1
+aggregate_without_chromium_blocked_receipts=31
+aggregate_without_chromium_browser_receipt=profile=meteorite-showcase-web result=blocked blocker=missing-prerequisite:command:chromium
+completed=fail_closed.scenario
+completed=check_parity.manifest
+remaining=ratcore_kernel_boundary.governance_eviction
+remaining=ratcore_kernel_boundary.governance_eviction.scenario
+remaining=rats_xtask.check_parity
+remaining=rats_xtask.check_parity.scenario
+remaining=phase5.modified_deltas
+remaining=phase5.closeout_verification

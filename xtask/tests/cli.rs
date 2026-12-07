@@ -498,6 +498,16 @@ fn script_wrapper_delegates_every_ported_expansion_profile() {
 #[test]
 fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
     for (profile, blocker) in [
+        ("metadata", "missing-prerequisite:command:cargo"),
+        ("ratcore", "missing-prerequisite:command:cargo"),
+        ("ratcore-format", "missing-prerequisite:command:cargo"),
+        ("workbench", "missing-prerequisite:command:cargo"),
+        ("runtime-contracts", "missing-prerequisite:command:cargo"),
+        ("application-runtime", "missing-prerequisite:command:cargo"),
+        ("command-model", "missing-prerequisite:command:cargo"),
+        ("readme-quickstart", "missing-prerequisite:command:bash"),
+        ("ratcore-publication", "missing-prerequisite:command:cargo"),
+        ("hygiene", "missing-prerequisite:command:cargo"),
         ("downstream-authority", "missing-prerequisite:command:cargo"),
         (
             "simulation-hooks",
@@ -599,8 +609,14 @@ fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
         let output = run_without_environment(&["check", profile]);
         let text = combined(&output);
         assert_eq!(output.status.code(), Some(65), "{text}");
+        let receipt_profile = match profile {
+            // The publication rail has always emitted the `pure-core` receipt
+            // name; the check registry keeps the historical script label.
+            "ratcore-publication" => "pure-core",
+            other => other,
+        };
         assert!(
-            text.contains(&format!("profile={profile} ")),
+            text.contains(&format!("profile={receipt_profile} ")),
             "receipt names another profile: {text}"
         );
         assert!(text.contains("result=blocked"), "{text}");
@@ -645,6 +661,78 @@ fn missing_chromium_blocks_the_showcase_web_check_with_a_typed_receipt() {
         "missing Chromium blocker: {text}"
     );
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[cfg(unix)]
+#[test]
+fn aggregate_without_chromium_reports_the_showcase_web_blocked_receipt() {
+    use std::os::unix::fs::symlink;
+
+    let directory = std::env::temp_dir().join(format!(
+        "rats-xtask-aggregate-chromium-{}",
+        std::process::id()
+    ));
+    let root =
+        std::env::temp_dir().join(format!("rats-xtask-aggregate-root-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&directory).expect("fixture directory");
+    std::fs::create_dir_all(&root).expect("fixture root");
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = []\nresolver = \"2\"\n",
+    )
+    .expect("fixture workspace manifest");
+    let executable = std::env::current_exe().expect("test binary path");
+    for command in [
+        "bash",
+        "cargo",
+        "rustc",
+        "rustfmt",
+        "dx",
+        "git",
+        "jq",
+        "rg",
+        "awk",
+        "sort",
+        "cmp",
+        "sha256sum",
+        "find",
+        "sed",
+        "mktemp",
+        "grep",
+        "tr",
+        "wc",
+        "cut",
+        "head",
+        "tail",
+    ] {
+        symlink(&executable, directory.join(command)).expect("fixture command");
+    }
+    let output = Command::new(binary())
+        .args(["check", "all"])
+        .env("RATS_ROOT", &root)
+        .env("PATH", &directory)
+        .current_dir(&root)
+        .output()
+        .expect("xtask runs");
+    let text = combined(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("profile=meteorite-showcase-web "),
+        "aggregate did not run the browser member: {text}"
+    );
+    assert!(
+        text.contains("validation receipt: profile=meteorite-showcase-web ")
+            && text.contains("result=blocked"),
+        "browser member did not emit a blocked receipt: {text}"
+    );
+    assert!(
+        text.contains("blocker=missing-prerequisite:command:chromium"),
+        "missing Chromium blocker absent from the aggregate: {text}"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -774,4 +862,195 @@ fn downstream_authority_parity_record_matches_the_retired_script_evidence() {
             .exists(),
         "the retired downstream-authority script still exists"
     );
+}
+
+fn xtask_sources() -> String {
+    fn collect(directory: &Path, text: &mut String) {
+        for entry in std::fs::read_dir(directory).expect("xtask source directory") {
+            let path = entry.expect("source entry").path();
+            if path.is_dir() {
+                collect(&path, text);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                text.push_str(&std::fs::read_to_string(&path).expect("xtask source is readable"));
+                text.push('\n');
+            }
+        }
+    }
+    let mut text = String::new();
+    collect(&workspace_root().join("xtask/src"), &mut text);
+    collect(&workspace_root().join("xtask/tests"), &mut text);
+    text
+}
+
+fn parity_manifest_rows() -> Vec<(String, String, String, String)> {
+    let manifest =
+        std::fs::read_to_string(workspace_root().join("docs/generated/check-parity/manifest.tsv"))
+            .expect("parity manifest is readable");
+    manifest
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            assert_eq!(fields.len(), 4, "malformed manifest row: {line}");
+            (
+                fields[0].to_string(),
+                fields[1].to_string(),
+                fields[2].to_string(),
+                fields[3].to_string(),
+            )
+        })
+        .collect()
+}
+
+fn resolve_evidence(sources: &str, token: &str, check: &str, column: &str) {
+    if let Some(path) = token.strip_prefix("script:") {
+        assert!(
+            workspace_root().join(path).is_file(),
+            "manifest {check} {column} names a missing script: {path}"
+        );
+        assert!(
+            sources.contains(&format!("\"{path}\"")),
+            "manifest {check} {column} script is not invoked from xtask: {path}"
+        );
+    } else if let Some(command) = token.strip_prefix("command:") {
+        assert!(
+            !command.is_empty(),
+            "manifest {check} {column} has an empty command"
+        );
+        assert!(
+            sources.contains(command),
+            "manifest {check} {column} command is absent from xtask sources: {command}"
+        );
+    } else if let Some(path) = token.strip_prefix("path:") {
+        assert!(
+            workspace_root().join(path).is_file(),
+            "manifest {check} {column} names a missing input path: {path}"
+        );
+    } else if let Some(path) = token.strip_prefix("record:") {
+        assert!(
+            workspace_root().join(path).is_file(),
+            "manifest {check} {column} names a missing record: {path}"
+        );
+    } else if let Some(test) = token.strip_prefix("test:") {
+        assert!(
+            sources.contains(&format!("fn {test}(")),
+            "manifest {check} {column} names a missing test: {test}"
+        );
+    } else {
+        panic!("manifest {check} {column} has an unknown evidence token: {token}");
+    }
+}
+
+#[test]
+fn check_parity_manifest_names_every_check_with_clean_and_negative_evidence() {
+    let output = run(&["list"]);
+    assert!(output.status.success(), "{}", combined(&output));
+    let listing = String::from_utf8_lossy(&output.stdout).into_owned();
+    let mut checks = listing
+        .lines()
+        .skip_while(|line| *line != "checks:")
+        .skip(1)
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            line.trim_start()
+                .split('\t')
+                .next()
+                .expect("check name")
+                .to_string()
+        })
+        .collect::<Vec<_>>();
+    checks.sort();
+
+    let rows = parity_manifest_rows();
+    let mut recorded = rows.iter().map(|row| row.0.clone()).collect::<Vec<_>>();
+    recorded.sort();
+    assert_eq!(
+        recorded, checks,
+        "the parity manifest must name every check exactly once"
+    );
+
+    let sources = xtask_sources();
+    for (check, kind, clean, negative) in &rows {
+        assert!(
+            matches!(kind.as_str(), "native" | "delegated" | "aggregate"),
+            "manifest {check} has an unknown kind: {kind}"
+        );
+        for (column, evidence) in [("clean", clean), ("negative", negative)] {
+            assert!(
+                !evidence.is_empty(),
+                "manifest {check} has no {column} evidence"
+            );
+            for token in evidence.split('+') {
+                resolve_evidence(&sources, token, check, column);
+            }
+        }
+        match kind.as_str() {
+            "delegated" => {
+                assert!(
+                    clean.starts_with("script:") && negative.starts_with("script:"),
+                    "delegated check {check} must cite the authoritative script"
+                );
+            }
+            "native" => {
+                assert!(
+                    negative.split('+').all(|token| token.starts_with("test:")),
+                    "native check {check} must name a focused negative test"
+                );
+            }
+            "aggregate" => {
+                assert!(
+                    clean.starts_with("test:") && negative.starts_with("test:"),
+                    "aggregate check {check} must name both tests"
+                );
+            }
+            _ => unreachable!("kind was validated above"),
+        }
+    }
+}
+
+#[test]
+fn closeout_receipt_names_remaining_split_tasks() {
+    let record =
+        std::fs::read_to_string(workspace_root().join("docs/generated/check-parity/closeout.txt"))
+            .expect("closeout receipt is readable");
+    for expected in [
+        "schema=rats-xtask-closeout-v1",
+        "focused_tests_result=pass",
+        "hygiene_result=pass",
+        "aggregate_without_chromium_exit=1",
+        "completed=fail_closed.scenario",
+        "completed=check_parity.manifest",
+        "remaining=ratcore_kernel_boundary.governance_eviction",
+        "remaining=ratcore_kernel_boundary.governance_eviction.scenario",
+        "remaining=rats_xtask.check_parity",
+        "remaining=rats_xtask.check_parity.scenario",
+        "remaining=phase5.modified_deltas",
+        "remaining=phase5.closeout_verification",
+    ] {
+        assert!(
+            record.lines().any(|line| line == expected),
+            "closeout receipt is missing {expected}"
+        );
+    }
+    let aggregate = std::fs::read_to_string(workspace_root().join("xtask/src/checks.rs"))
+        .expect("check registry is readable");
+    let aggregate = aggregate
+        .split("const AGGREGATE: &[&str] = &[")
+        .nth(1)
+        .and_then(|tail| tail.split("];").next())
+        .expect("the aggregate constant is declared");
+    assert!(
+        aggregate.contains("\"meteorite-showcase-web\""),
+        "the closeout receipt claims a browser aggregate member that is not registered"
+    );
+    let sources = xtask_sources();
+    for test in [
+        "aggregate_without_chromium_reports_the_showcase_web_blocked_receipt",
+        "check_parity_manifest_names_every_check_with_clean_and_negative_evidence",
+    ] {
+        assert!(
+            sources.contains(&format!("fn {test}(")),
+            "closeout receipt names a missing verification test: {test}"
+        );
+    }
 }

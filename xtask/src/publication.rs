@@ -25,6 +25,15 @@ const COMMAND: &str = "cargo xtask check ratcore-publication";
 
 /// Runs the publication readiness check.
 pub fn run(root: &Path) -> u8 {
+    if let Err(code) = crate::checks::preflight(
+        root,
+        PROFILE,
+        "package",
+        COMMAND,
+        &[crate::checks::Prerequisite::Command("cargo")],
+    ) {
+        return code;
+    }
     let package_list = match cargo_package_list(root) {
         Ok(files) => files,
         Err(error) => return fail("package", &error),

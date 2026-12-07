@@ -480,6 +480,7 @@ const AGGREGATE: &[&str] = &[
     "starter",
     "consumer-test-kit",
     "performance-short",
+    "meteorite-showcase-web",
     "headless-components",
     "date-picker-model",
     "mounted-tabs-policy",
@@ -535,6 +536,15 @@ fn run_all(root: &Path) -> u8 {
 
 fn run_metadata(root: &Path) -> u8 {
     let command = "cargo metadata --locked --no-deps --format-version 1";
+    if let Err(code) = preflight(
+        root,
+        "metadata",
+        "workspace",
+        command,
+        &[Prerequisite::Command("cargo")],
+    ) {
+        return code;
+    }
     let result = run_process_captured(
         "metadata",
         "workspace",
@@ -571,6 +581,15 @@ fn run_terminal_integrity(root: &Path) -> u8 {
 
 fn run_ratcore_format(root: &Path) -> u8 {
     let command = "cargo fmt --check -p ratcore";
+    if let Err(code) = preflight(
+        root,
+        "ratcore-format",
+        "ratcore",
+        command,
+        &[Prerequisite::Command("cargo")],
+    ) {
+        return code;
+    }
     let result = run_process(
         "ratcore-format",
         "ratcore",
@@ -582,6 +601,15 @@ fn run_ratcore_format(root: &Path) -> u8 {
 }
 
 fn run_ratcore(root: &Path) -> u8 {
+    if let Err(code) = preflight(
+        root,
+        "ratcore",
+        "format",
+        "cargo fmt --check -p ratcore",
+        &[Prerequisite::Command("cargo")],
+    ) {
+        return code;
+    }
     let format = run_process(
         "ratcore",
         "format",
@@ -604,6 +632,15 @@ fn run_ratcore(root: &Path) -> u8 {
 }
 
 fn run_workbench(root: &Path) -> u8 {
+    if let Err(code) = preflight(
+        root,
+        "workbench",
+        "model",
+        "cargo test -p rats-workbench",
+        &[Prerequisite::Command("cargo")],
+    ) {
+        return code;
+    }
     const SURFACES: &[(&str, &str)] = &[
         ("model", "rats-workbench"),
         ("conformance", "rats-workbench-conformance"),
@@ -1262,7 +1299,11 @@ mod tests {
     }
 
     #[test]
-    fn device_and_browser_profiles_stay_out_of_the_aggregate() {
+    fn aggregate_keeps_device_profiles_out_and_a_browser_member_in() {
+        assert!(
+            AGGREGATE.contains(&"meteorite-showcase-web"),
+            "the aggregate needs one representative browser member so a missing Chromium blocks `check all`"
+        );
         for excluded in [
             "mobile-android",
             "mobile-iced-android",
