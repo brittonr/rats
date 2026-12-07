@@ -261,3 +261,82 @@ fn family_support_issues(
     }
     issues
 }
+
+/// One maintained stack's layered-key dispatch facts.
+///
+/// A stack publishes `complete` for `action.layered-key-sequences` only when
+/// every application key path dispatches through the accepted catalog. Any
+/// remaining local authority keeps the cell `partial` and must be named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayeredKeyStack {
+    /// Renderer family label, such as `subwayrat`.
+    pub stack: String,
+    /// Authorities that still dispatch keys outside the accepted catalog.
+    pub local_dispatch: Vec<String>,
+}
+
+impl LayeredKeyStack {
+    /// Creates one stack's layered-key facts.
+    #[must_use]
+    pub fn new(stack: impl Into<String>, local_dispatch: Vec<String>) -> Self {
+        Self {
+            stack: stack.into(),
+            local_dispatch,
+        }
+    }
+
+    /// Projects the support cell this stack must publish.
+    #[must_use]
+    pub fn support(&self, evidence: impl Into<String>) -> FamilySupport {
+        let support =
+            FamilySupport::new(&self.stack, super::STATUS_PARTIAL).with_evidence(evidence);
+        if self.local_dispatch.is_empty() {
+            return FamilySupport {
+                status: super::STATUS_COMPLETE.to_string(),
+                ..support
+            };
+        }
+        support.with_reason(format!(
+            "remaining local dispatch: {}",
+            self.local_dispatch.join(", ")
+        ))
+    }
+}
+
+/// Rejects a layered-key cell that hides or omits a remaining local authority.
+#[must_use]
+pub fn validate_layered_key_status(
+    stack: &LayeredKeyStack,
+    support: &FamilySupport,
+) -> Vec<super::Issue> {
+    let mut issues = Vec::new();
+    if stack.local_dispatch.is_empty() {
+        return issues;
+    }
+    if support.status == super::STATUS_COMPLETE {
+        issues.push(super::Issue::new(
+            super::IssueCode::InvalidStatusRelationship,
+            "action.layered-key-sequences",
+            stack.stack.clone(),
+            format!(
+                "complete layered-key parity cannot be published while local dispatch remains: {}",
+                stack.local_dispatch.join(", ")
+            ),
+        ));
+        return issues;
+    }
+    let reason = support.reason.as_deref().unwrap_or_default();
+    for authority in &stack.local_dispatch {
+        if !reason.contains(authority.as_str()) {
+            issues.push(super::Issue::new(
+                super::IssueCode::MissingReason,
+                "action.layered-key-sequences",
+                stack.stack.clone(),
+                format!(
+                    "partial layered-key parity must name the remaining authority `{authority}`"
+                ),
+            ));
+        }
+    }
+    issues
+}

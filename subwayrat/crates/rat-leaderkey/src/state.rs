@@ -86,20 +86,9 @@ pub fn menu_input_from_stroke(stroke: &LogicalKeystroke) -> MenuInput {
         (LogicalKey::Escape, []) => MenuInput::Escape,
         (LogicalKey::Character(value), []) => MenuInput::Char(*value),
         (LogicalKey::Character(value), [KeyModifier::Shift]) => {
-            MenuInput::Char(shifted_character(*value))
+            MenuInput::Char(ratcore::leaderkey::shifted_character(*value))
         }
         _ => MenuInput::Other,
-    }
-}
-
-/// The character a Shift stroke types. Logical strokes keep the base letter
-/// (`s` + Shift), but menu items are keyed by the typed character (`S`).
-/// Characters whose uppercase is not a single character stay as they are.
-fn shifted_character(value: char) -> char {
-    let mut upper = value.to_uppercase();
-    match (upper.next(), upper.next()) {
-        (Some(shifted), None) => shifted,
-        _ => value,
     }
 }
 

@@ -47,12 +47,15 @@
 //! ```
 
 mod builder;
+mod catalog;
 mod registry;
 mod render;
 mod state;
 mod types;
 
 pub use builder::{BuildResult, build, build_from_items};
+pub use catalog::{CatalogLeader, CatalogLeaderError, CatalogLeaderMenu, CatalogLeaderOutcome};
 pub use registry::*;
+pub use render::render_core_menu;
 pub use state::{LeaderMenu, menu_input_from_stroke};
 pub use types::*;

@@ -67,15 +67,36 @@ retired_authority_paths=(
   iced/crates
   crates/rats-verify
 )
-if rg -n 'ActionShortcut|binding_catalog_from_registry_defaults|with_shortcut[[:space:]]*\(' \
-  "${retired_authority_paths[@]}"; then
+retired_descriptor_authority_present() {
+  rg -n 'ActionShortcut|binding_catalog_from_registry_defaults|with_shortcut[[:space:]]*\(' \
+    "$@"
+}
+if retired_descriptor_authority_present "${retired_authority_paths[@]}"; then
   echo "retired descriptor shortcut authority was reintroduced" >&2
   exit 1
 fi
-if rg -n 'pub[[:space:]]+shortcut:[[:space:]]*Option' ratcore/src/action; then
+descriptor_shortcut_field_present() {
+  rg -n 'pub[[:space:]]+shortcut:[[:space:]]*Option' "$@"
+}
+if descriptor_shortcut_field_present ratcore/src/action; then
   echo "retired ActionDescriptor shortcut field was reintroduced" >&2
   exit 1
 fi
+
+# Checked negative probe: the same rail must reject a planted reintroduction.
+probe="$scratch/descriptor-shortcut-probe"
+mkdir -p "$probe"
+printf 'pub struct Probe {\n    pub shortcut: Option<String>,\n}\n' >"$probe/probe.rs"
+printf 'pub struct ActionShortcut;\n' >>"$probe/probe.rs"
+if ! descriptor_shortcut_field_present "$probe" >/dev/null; then
+  echo "negative probe: reintroduced descriptor shortcut field was not detected" >&2
+  exit 1
+fi
+if ! retired_descriptor_authority_present "$probe" >/dev/null; then
+  echo "negative probe: reintroduced ActionShortcut authority was not detected" >&2
+  exit 1
+fi
+echo "negative probe: descriptor shortcut field and ActionShortcut authority are rejected"
 
 reusable_paths=(
   subwayrat/crates/rat-keymap/src

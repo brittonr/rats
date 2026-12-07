@@ -28,6 +28,9 @@ pub const APPLICATION_DEFAULT_PRECEDENCE: i16 = 0;
 pub const USER_BINDING_PRECEDENCE: i16 = 1_000;
 /// Precedence of the transient leader layer.
 pub const LEADER_TRANSIENT_PRECEDENCE: i16 = 2_000;
+/// Shared diagnostic for a leader selection from a stale generation.
+pub const STALE_LEADER_SELECTION: &str =
+    "leader selection observes a stale catalog or context generation";
 const APPLICATION_CONTEXT_ID: &str = "application.input";
 const APPLICATION_HANDLER_PREFIX: &str = "application.handler.";
 
@@ -346,9 +349,7 @@ pub fn dispatch_leader_selection(
     if selection.catalog_generation != catalog.generation()
         || selection.context_generation != active.context_generation()
     {
-        return LeaderSelectionOutcome::Stale(
-            "leader selection observes a stale catalog or context generation".to_string(),
-        );
+        return LeaderSelectionOutcome::Stale(STALE_LEADER_SELECTION.to_string());
     }
     let Some(binding) = active_binding_for_action(catalog, active, &selection.action_id) else {
         return LeaderSelectionOutcome::Unbound;

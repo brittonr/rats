@@ -15,7 +15,7 @@ use ratcore::leaderkey::MenuInput;
 /// (`docs/backend-neutral-input.md`): a Control, Alt or Meta chord (Ctrl+S, Cmd+S) is
 /// `Other`, which closes the menu, instead of being guessed as its character and running
 /// the item bound to it; the terminal version makes the same choice.
-fn key_to_input(key: &Key, modifiers: Modifiers) -> Option<MenuInput> {
+pub(crate) fn key_to_input(key: &Key, modifiers: Modifiers) -> Option<MenuInput> {
     match key {
         Key::Shift
         | Key::Control

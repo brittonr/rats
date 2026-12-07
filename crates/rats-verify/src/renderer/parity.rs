@@ -72,7 +72,10 @@ impl Support {
 
 #[path = "parity/general.rs"]
 mod general;
-pub use general::{FamilySupport, Report, Row, validate, validate_with_renderer_policy};
+pub use general::{
+    FamilySupport, LayeredKeyStack, Report, Row, validate, validate_layered_key_status,
+    validate_with_renderer_policy,
+};
 #[path = "parity/embedding.rs"]
 mod embedding;
 pub use embedding::{

@@ -42,9 +42,7 @@ impl From<CommandPaletteItemProjection> for PaletteItem {
             shortcuts: projection
                 .bindings
                 .iter()
-                .filter(|binding| {
-                    binding.state == ratcore::action_registry::BindingInspectionState::Winner
-                })
+                .filter(|binding| binding.state == ratcore::action_registry::BindingInspectionState::Winner)
                 .map(|binding| binding.sequence_label.clone())
                 .collect(),
             icon: None,
@@ -478,8 +476,7 @@ mod tests {
             bindings: vec![ratcore::action_registry::BindingInspection {
                 binding_id: ratcore::action_registry::ActionBindingId::new("binding.save"),
                 action_id: ActionId::new("action.save"),
-                sequence: ratcore::action_registry::parse_key_sequence("Ctrl+S")
-                    .expect("save sequence"),
+                sequence: ratcore::action_registry::parse_key_sequence("Ctrl+S").expect("save sequence"),
                 sequence_label: "Ctrl+S".to_string(),
                 layer_id: ratcore::action_registry::BindingLayerId::new("application.defaults"),
                 source: ratcore::action_registry::ActionBindingSource::new(
@@ -499,6 +496,55 @@ mod tests {
         assert_eq!(projected.id, ActionId::new("action.save"));
         assert_eq!(projected.shortcuts, vec!["Ctrl+S".to_string()]);
         assert_eq!(projected.disabled_reason.as_deref(), Some("read only"));
+    }
+
+    #[test]
+    fn shadowed_binding_is_not_displayed_as_active_in_the_palette() {
+        use ratcore::action_registry::{
+            APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionSource, ActiveBindingLayer, BindingCatalogBuilder,
+            BindingInspectionState, RendererKeyCapabilities, USER_BINDING_LAYER_ID, accept_binding_catalog,
+            build_registry, project_binding_command_views, project_command_palette_items,
+        };
+
+        let registry =
+            build_registry(vec![ActionDescriptor::new("file.save", "Save", ActionSource::new("test"))]).snapshot;
+        let candidate = BindingCatalogBuilder::application_defaults(1)
+            .bind(APPLICATION_DEFAULT_LAYER_ID, "file.save", "Ctrl+s")
+            .expect("default binding")
+            .with_user_layer()
+            .bind(USER_BINDING_LAYER_ID, "file.save", "Ctrl+s")
+            .expect("user binding")
+            .candidate();
+        let build = accept_binding_catalog(candidate, &registry, None);
+        assert!(build.diagnostics.is_empty(), "{:?}", build.diagnostics);
+        let catalog = build.snapshot.expect("accepted catalog");
+        let active = catalog
+            .activate(
+                1,
+                vec![
+                    ActiveBindingLayer::new(APPLICATION_DEFAULT_LAYER_ID, 1),
+                    ActiveBindingLayer::new(USER_BINDING_LAYER_ID, 1),
+                ],
+            )
+            .expect("active layers");
+
+        let views = project_binding_command_views(&catalog, &registry, &active, &RendererKeyCapabilities::meteorite());
+        let items = project_command_palette_items(&views);
+        let item = PaletteItem::from(items[0].clone());
+        assert_eq!(item.shortcuts, vec!["Ctrl+s".to_string()]);
+        assert_eq!(item.shortcuts.len(), 1, "the shadowed binding is not active");
+
+        let shadowed = views.palette[0]
+            .bindings
+            .iter()
+            .filter(|binding| binding.state == BindingInspectionState::Shadowed)
+            .collect::<Vec<_>>();
+        assert_eq!(shadowed.len(), 1);
+        assert!(
+            shadowed[0].reason.as_deref().is_some_and(|reason| reason.contains("shadowed")),
+            "{:?}",
+            shadowed[0].reason
+        );
     }
 
     #[test]

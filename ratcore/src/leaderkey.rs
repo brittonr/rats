@@ -177,6 +177,20 @@ pub enum MenuInput {
     Other,
 }
 
+/// The character a Shift stroke types for menu selection.
+///
+/// Logical strokes keep the base letter (`s` + Shift), but menu items are
+/// keyed by the typed character (`S`). Characters whose uppercase is not a
+/// single character stay as they are.
+#[must_use]
+pub fn shifted_character(value: char) -> char {
+    let mut upper = value.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(shifted), None) => shifted,
+        _ => value,
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // Builder
 // ═══════════════════════════════════════════════════════════════════

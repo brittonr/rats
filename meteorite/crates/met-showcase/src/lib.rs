@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use dioxus::prelude::*;
 use dioxus::document;
+use dioxus::prelude::*;
 use met_core::Size;
 use met_core::Theme;
 use met_core::ThemeProvider;
@@ -520,10 +520,13 @@ fn parameter_demo_columns() -> Vec<String> {
 }
 
 fn threshold_parameter_definition() -> ParameterDefinition {
-    ParameterDefinition::new(PARAMETER_THRESHOLD_NAME, ParameterKind::Integer {
-        min: Some(PARAMETER_THRESHOLD_MINIMUM),
-        max: Some(PARAMETER_THRESHOLD_MAXIMUM),
-    })
+    ParameterDefinition::new(
+        PARAMETER_THRESHOLD_NAME,
+        ParameterKind::Integer {
+            min: Some(PARAMETER_THRESHOLD_MINIMUM),
+            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+        },
+    )
     .required()
     .description(PARAMETER_DESCRIPTION)
     .default_value(PARAMETER_DEFAULT_VALUE)
@@ -533,9 +536,12 @@ fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
     vec![
         threshold_parameter_definition(),
         ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
-        ParameterDefinition::new(PARAMETER_MODE_NAME, ParameterKind::Choice {
-            options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
-        }),
+        ParameterDefinition::new(
+            PARAMETER_MODE_NAME,
+            ParameterKind::Choice {
+                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+            },
+        ),
     ]
 }
 
@@ -620,11 +626,13 @@ fn RuntimeEvidencePanel() -> Element {
     #[cfg(test)]
     render_probe::record("RuntimeEvidencePanel");
     let model = use_context::<Signal<state::AppModel>>();
+    let mut catalog = use_signal(input::catalog_input);
     let pointer_count = model.read().runtime_pointer;
     let keyboard_count = model.read().runtime_keyboard;
     let selected_tab = model.read().runtime_tab.clone();
     let dialog_open = model.read().runtime_dialog_open;
     let rejected_count = model.read().runtime_rejected;
+    let runtime_command = model.read().runtime_command.clone();
     let reduced_motion = model.read().reduced_motion;
     let viewport_width = model.read().viewport_width;
     let viewport_height = model.read().viewport_height;
@@ -638,12 +646,35 @@ fn RuntimeEvidencePanel() -> Element {
                 "data-met-runtime-tab": "{selected_tab}",
                 "data-met-runtime-dialog": if dialog_open { "open" } else { "closed" },
                 "data-met-runtime-rejected": "{rejected_count}",
+                "data-met-runtime-command": "{runtime_command}",
                 "data-met-runtime-reduced-motion": if reduced_motion { "true" } else { "false" },
                 "data-met-runtime-viewport": "{viewport_width}x{viewport_height}",
                 tabindex: 0,
                 onkeydown: move |event: KeyboardEvent| {
-                    if event.key() == Key::Enter {
-                        dispatch(model, state::AppMessage::EnterPressed);
+                    let facts = input::facts_from_key(&event);
+                    let outcome = {
+                        let mut authority = catalog.write();
+                        input::route_key(&mut authority, &facts)
+                    };
+                    match outcome {
+                        input::ShowcaseKeyOutcome::Invoked(action_id) => {
+                            if action_id.as_str() == input::ACTION_RUNTIME_ENTER {
+                                dispatch(model, state::AppMessage::EnterPressed);
+                            } else {
+                                dispatch(
+                                    model,
+                                    state::AppMessage::CatalogActionInvoked(
+                                        action_id.as_str().to_string(),
+                                    ),
+                                );
+                            }
+                        }
+                        input::ShowcaseKeyOutcome::Stale(reason) => {
+                            dispatch(model, state::AppMessage::CatalogInputStale(reason));
+                        }
+                        input::ShowcaseKeyOutcome::Pending
+                        | input::ShowcaseKeyOutcome::Unbound
+                        | input::ShowcaseKeyOutcome::Unsupported(_) => {}
                     }
                 },
                 CardHeader { "Mounted runtime evidence" }
@@ -678,7 +709,7 @@ fn RuntimeEvidencePanel() -> Element {
                         }
                     }
                     output { "data-met-runtime-status": "true",
-                        "pointer={pointer_count};keyboard={keyboard_count};tab={selected_tab};dialog={dialog_open};rejected={rejected_count}"
+                        "pointer={pointer_count};keyboard={keyboard_count};tab={selected_tab};dialog={dialog_open};rejected={rejected_count};command={runtime_command}"
                     }
                 }
             }

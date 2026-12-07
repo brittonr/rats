@@ -387,6 +387,55 @@ fn blank_renderer_label_and_status_are_diagnosed_not_asserted() {
     );
 }
 
+#[test]
+fn a_stack_with_remaining_local_dispatch_stays_partial_and_names_it() {
+    let authority = "one-chord rat-keymap::Map dispatch";
+    let stack =
+        crate::renderer_parity::LayeredKeyStack::new("subwayrat", vec![authority.to_string()]);
+
+    let support = stack.support("production catalog/reducer");
+
+    assert_eq!(support.status, "partial");
+    assert!(
+        support
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains(authority)),
+        "{:?}",
+        support.reason
+    );
+    assert!(crate::renderer_parity::validate_layered_key_status(&stack, &support).is_empty());
+}
+
+#[test]
+fn a_stack_cannot_publish_complete_while_local_dispatch_remains() {
+    let authority = "iced local key match";
+    let stack = crate::renderer_parity::LayeredKeyStack::new("iced", vec![authority.to_string()]);
+    let complete = crate::renderer_parity::FamilySupport::new("iced", "complete")
+        .with_evidence("production catalog/reducer");
+
+    let issues = crate::renderer_parity::validate_layered_key_status(&stack, &complete);
+
+    assert_issue(
+        &issues,
+        crate::renderer_parity::IssueCode::InvalidStatusRelationship,
+    );
+    assert!(
+        issues.iter().any(|issue| issue.message.contains(authority)),
+        "{issues:?}"
+    );
+}
+
+#[test]
+fn a_stack_without_local_dispatch_can_publish_complete() {
+    let stack = crate::renderer_parity::LayeredKeyStack::new("meteorite", Vec::new());
+    let support = stack.support("production catalog/reducer");
+
+    assert_eq!(support.status, "complete");
+    assert!(support.reason.is_none());
+    assert!(crate::renderer_parity::validate_layered_key_status(&stack, &support).is_empty());
+}
+
 fn assert_issue(issues: &[crate::renderer_parity::Issue], code: crate::renderer_parity::IssueCode) {
     assert!(issues.iter().any(|issue| issue.code == code));
 }

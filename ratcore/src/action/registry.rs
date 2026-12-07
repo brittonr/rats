@@ -177,18 +177,20 @@ mod compatibility;
 mod contextual;
 mod desktop_menu;
 mod diagnostics;
+mod leader_input;
 mod surfaces;
 pub use assembly::build_registry;
 pub use binding_defaults::{
     APPLICATION_DEFAULT_LAYER_ID, APPLICATION_DEFAULT_PRECEDENCE, BindingCatalogBuilder,
     CatalogInput, CatalogInputBuildError, CatalogInputOutcome, LEADER_TRANSIENT_LAYER_ID,
     LEADER_TRANSIENT_PRECEDENCE, LeaderCatalogSelection, LeaderSelectionOutcome,
-    USER_BINDING_LAYER_ID, USER_BINDING_PRECEDENCE, activate_leader_layer,
+    STALE_LEADER_SELECTION, USER_BINDING_LAYER_ID, USER_BINDING_PRECEDENCE, activate_leader_layer,
     application_routing_snapshot, dispatch_leader_selection, leader_transient_layer,
     rebind_to_user_layer, sequence_label, stroke_label,
 };
 pub use compatibility::*;
 pub use contextual::*;
+pub use leader_input::{CatalogLeader, CatalogLeaderError, CatalogLeaderOutcome};
 
 pub use binding_core::*;
 pub use desktop_menu::{

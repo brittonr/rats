@@ -124,13 +124,7 @@ impl PaneSelection {
     }
 
     pub fn settings_label(&self) -> String {
-        format!(
-            "{}x{} · {} · motion {}",
-            self.width,
-            self.height,
-            self.theme.label(),
-            self.motion.label()
-        )
+        format!("{}x{} · {} · motion {}", self.width, self.height, self.theme.label(), self.motion.label())
     }
 }
 
@@ -254,9 +248,8 @@ fn parse_pane(value: &str) -> Result<PaneSelection, String> {
     }
     let mut pane = PaneSelection::default_for(story, state);
     if let Some(viewport) = parts.get(2) {
-        let (width, height) = viewport
-            .split_once('x')
-            .ok_or_else(|| format!("viewport {viewport} must be WIDTHxHEIGHT"))?;
+        let (width, height) =
+            viewport.split_once('x').ok_or_else(|| format!("viewport {viewport} must be WIDTHxHEIGHT"))?;
         pane.width = parse_bounded(width, MIN_PANE_WIDTH, MAX_PANE_WIDTH, "width")?;
         pane.height = parse_bounded(height, MIN_PANE_HEIGHT, MAX_PANE_HEIGHT, "height")?;
     }
@@ -386,8 +379,7 @@ fn required_sha(value: &serde_json::Value, field: &str) -> Result<String, String
 }
 
 fn is_sha256(value: &str) -> bool {
-    value.len() == 64
-        && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn short_hash(value: &str) -> &str {
@@ -525,7 +517,9 @@ mod tests {
     #[test]
     fn named_story_route_selects_the_registered_default_state() {
         let route = parse_route("?story=code-viewer");
-        let StoryRoute::Story(pane) = route else { panic!("expected story route: {route:?}") };
+        let StoryRoute::Story(pane) = route else {
+            panic!("expected story route: {route:?}")
+        };
         assert_eq!(pane.story, "code-viewer");
         assert_eq!(pane.state, "default");
         assert_eq!((pane.width, pane.height), (960, 720));
@@ -547,7 +541,9 @@ mod tests {
     #[test]
     fn comparison_parses_two_independent_pane_settings() {
         let route = parse_route("?compare=code-viewer@highlighted@390x844@light@reduced,log-view@error");
-        let StoryRoute::Compare { left, right } = route else { panic!("expected compare route: {route:?}") };
+        let StoryRoute::Compare { left, right } = route else {
+            panic!("expected compare route: {route:?}")
+        };
         assert_eq!((left.story.as_str(), left.state.as_str()), ("code-viewer", "highlighted"));
         assert_eq!((left.width, left.height), (390, 844));
         assert_eq!(left.theme, PaneTheme::Light);
@@ -597,12 +593,8 @@ mod tests {
         assert!(identity.source_label().contains("11ca5828a033"));
 
         assert!(StoryBuildIdentity::from_manifest_json("{}").is_err());
-        assert!(
-            StoryBuildIdentity::from_manifest_json(&MANIFEST.replace("met-showcase", "rat-ratzilla")).is_err()
-        );
-        assert!(
-            StoryBuildIdentity::from_manifest_json(&MANIFEST.replace("11ca5828a033", "11CA5828A033")).is_err()
-        );
+        assert!(StoryBuildIdentity::from_manifest_json(&MANIFEST.replace("met-showcase", "rat-ratzilla")).is_err());
+        assert!(StoryBuildIdentity::from_manifest_json(&MANIFEST.replace("11ca5828a033", "11CA5828A033")).is_err());
     }
 
     #[test]

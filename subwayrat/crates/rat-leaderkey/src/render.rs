@@ -34,27 +34,37 @@ impl<A> LeaderMenu<A> {
     /// Draws a centered popup with the current menu level's items.
     /// No-op when the menu is not visible.
     pub fn render(&self, frame: &mut Frame, area: Rect) {
-        if !self.visible() {
-            return;
-        }
-
-        let current = match self.current() {
-            Some(menu) => menu,
-            None => return,
-        };
-
-        let title = leader_title(self.breadcrumb());
-        let model = leader_overlay_model(area, &title, current);
-        let style = leader_overlay_style();
-        let layout = overlay_frame(frame, area, &model, &style);
-
-        if layout.inner.height == 0 || layout.inner.width == 0 {
-            return;
-        }
-
-        let paragraph = Paragraph::new(leader_lines(current, self.inner.depth()));
-        frame.render_widget(paragraph, layout.inner);
+        render_core_menu(&self.inner, frame, area);
     }
+}
+
+/// Render a Ratcore leader menu without a platform wrapper.
+///
+/// This is the same renderer the wrapper uses, so a catalog-backed menu can be
+/// drawn without copying it into a second state object.
+pub fn render_core_menu<A>(
+    menu: &ratcore::leaderkey::LeaderMenu<A>,
+    frame: &mut Frame,
+    area: Rect,
+) {
+    if !menu.visible {
+        return;
+    }
+
+    let Some(current) = menu.current() else {
+        return;
+    };
+    let title = leader_title(menu.breadcrumb());
+    let model = leader_overlay_model(area, &title, current);
+    let style = leader_overlay_style();
+    let layout = overlay_frame(frame, area, &model, &style);
+
+    if layout.inner.height == 0 || layout.inner.width == 0 {
+        return;
+    }
+
+    let paragraph = Paragraph::new(leader_lines(current, menu.depth()));
+    frame.render_widget(paragraph, layout.inner);
 }
 
 fn leader_overlay_model<A>(
