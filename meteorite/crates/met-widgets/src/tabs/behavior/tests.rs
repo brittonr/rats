@@ -22,10 +22,13 @@ fn adapter_keeps_focus_before_caller_controlled_selection() {
 
     assert!(adapter.projection().tabs[1].is_focused());
     assert!(adapter.projection().tabs[0].is_selected());
-    assert!(matches!(transition.events.as_slice(), [
-        ratcore::headless_components::TabsTransitionEvent::FocusChanged(_),
-        ratcore::headless_components::TabsTransitionEvent::SelectionProposed(_)
-    ]));
+    assert!(matches!(
+        transition.events.as_slice(),
+        [
+            ratcore::headless_components::TabsTransitionEvent::FocusChanged(_),
+            ratcore::headless_components::TabsTransitionEvent::SelectionProposed(_)
+        ]
+    ));
 }
 
 #[test]

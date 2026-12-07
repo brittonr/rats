@@ -220,10 +220,13 @@ fn tree_state(items: &[TreeItem], expanded: &BTreeSet<String>, active: Option<&s
         TreeInteractionState::new(catalog, expanded, TreePolicy::default()).expect("filtered tree state is valid");
     if let Some(active) = active {
         let generation = state.generation();
-        let _ = reduce_tree(&mut state, TreeMessage::FocusNode {
-            id: TreeNodeId::from(active),
-            catalog_generation: generation,
-        });
+        let _ = reduce_tree(
+            &mut state,
+            TreeMessage::FocusNode {
+                id: TreeNodeId::from(active),
+                catalog_generation: generation,
+            },
+        );
     }
     state
 }
@@ -239,10 +242,13 @@ fn reduced_state(
     let mut state = tree_state(items, expanded, active);
     if let Some(focus) = focus {
         let generation = state.generation();
-        let _ = reduce_tree(&mut state, TreeMessage::FocusNode {
-            id: TreeNodeId::from(focus),
-            catalog_generation: generation,
-        });
+        let _ = reduce_tree(
+            &mut state,
+            TreeMessage::FocusNode {
+                id: TreeNodeId::from(focus),
+                catalog_generation: generation,
+            },
+        );
     }
     let transition = reduce_tree(&mut state, message);
     (state, transition)
