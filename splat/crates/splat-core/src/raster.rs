@@ -769,7 +769,7 @@ impl SoftTriangleWindow {
     #[must_use]
     pub fn coverage_at(&self, point: [f32; 2]) -> f32 {
         let signed_distance = phi(self.points, point);
-        if !(signed_distance < 0.0) {
+        if signed_distance.is_nan() || signed_distance >= 0.0 {
             return 0.0;
         }
         if self.sigma <= 0.0 {

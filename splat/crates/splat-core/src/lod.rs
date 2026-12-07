@@ -312,7 +312,7 @@ fn collect_gaussians(
         }
         let view_position = view.view_position(gaussian.position);
         let depth = view_position[2];
-        if !(depth > view.near) || depth > camera.far {
+        if !depth.is_finite() || depth <= view.near || depth > camera.far {
             stats.frustum_culled += 1;
             continue;
         }
@@ -391,7 +391,7 @@ fn collect_soft_triangles(
             }
             let view_position = view.view_position(vertex);
             let depth = view_position[2];
-            if !(depth > view.near) || depth > camera.far {
+            if !depth.is_finite() || depth <= view.near || depth > camera.far {
                 visible = false;
                 break;
             }
