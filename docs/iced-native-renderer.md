@@ -101,6 +101,43 @@ the source-bound host-portability receipts were not regenerated, so the
 `tools/run-host-portability-profile.sh` and the normalized matrix are rerun at
 the new source hash. See `docs/host-portability.md`.
 
+### Upstream path decision
+
+r[iced_upstream.tracking_decision]
+
+**Decision: track an upstream `iced-rs/iced` release or commit.** The fork is
+not a long-lived Rats fork. `docs/iced-fork-delta.md` classifies three hunks as
+upstreamable (the core text-editor `Focus`/`Blur` actions, the graphics editor
+completion, and the widget focus/blur/touch text-editor behavior) and two as
+Android-local (system-font loading and winit key/text conversion). The
+upstreamable hunks become upstream pull requests; the Android-local hunks need
+an upstream extension point before a Rats-owned Android layer, not a fork, can
+own them. `iced-widgets` must then resolve only upstream Iced sources, and the
+exact-pin rule and five-step upgrade procedure above remain in force for all
+three Iced manifests.
+
+The current pin cannot execute that move yet, so the tracked state is recorded
+rather than claimed as complete:
+
+- no upstream `iced-rs` release or commit contains all five fork hunks;
+- no upstream pull request is filed, because this environment has no upstream
+  remote or owner authorization;
+- `mobile/folio/app` and `mobile/iced-showcase-mobile` still require the fork's
+  Android behavior, so the one-pin rule prevents moving only the root workspace;
+- moving the Android-local text and key glue into a Rats-owned crate is not
+  possible through the pinned public API.
+
+At the current fork pin, `cargo xtask check iced-showcase` passes formatting,
+the `iced-widgets` and `iced-showcase` tests, the native binary build, checked
+evidence validation, the boundary rail and its self-test, and both Linux
+native smokes: X11 under Xvfb and Wayland against the desktop session's niri
+compositor. That green run is the prerequisite for the decision, not proof that
+`iced-widgets` resolves upstream sources. Executing the decision remains
+blocked on the external upstream authorization and on an upstream
+implementation of the upstreamable hunks; the `cargo tree -p iced-widgets`
+scenario stays unproven until then. Step 5 stays pending for the same
+source-bound receipt reason recorded above.
+
 ## Component adapters
 
 r[iced_native_renderer.component_adapters]
@@ -141,6 +178,17 @@ Iced maintainers own `iced-widgets::semantics::project_iced_semantics` and the I
 Every output, valid or not, carries the explicit limitation `the pinned Iced release exposes no accessibility API, so this projection is shared semantic data for the Iced keyboard path and tests, not a native accessibility tree or screen-reader runtime receipt`. Ratcore's `IcedNative` support rows are `summary` for role, name, state, relation, and value, and `unsupported` for actions, never `direct`, each with a reason. Evidence built from Iced rows validates only as a semantic projection: no receipt turns it into browser, native, terminal, or screen-reader evidence.
 
 Native platform accessibility is **unsupported** and is not claimed. The revisit trigger is an Iced release that exposes an accessibility API, adopted by a separate Cairn that adds the platform adapter, measured bounds, and runtime evidence. Until then the Iced `Semantics` inventory cell can be direct only for shared data.
+
+`rats_verify::renderer_parity::publish_iced_accessibility_matrix` publishes the
+capability rows from offered exact-target evidence. A passing
+`project_iced_semantics` receipt makes `iced.accessibility.projection`
+`complete`. Native accessibility is published as `unsupported` with owner
+`iced-maintainers` and the revisit trigger above, and no semantic receipt can
+change that: `only_a_semantic_receipt_publishes_native_accessibility_unsupported_with_owner_and_trigger`
+proves the semantic-only publication, while
+`relabeling_a_semantic_receipt_as_runtime_evidence_is_rejected_and_never_promotes_native`
+proves a receipt relabeled as native runtime evidence is rejected by the same
+validation rules and still publishes native accessibility `unsupported`.
 
 ## Package and runtime boundary
 

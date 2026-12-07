@@ -25,9 +25,18 @@ const KNOWN_STATUSES: &[&str] = &[
 ];
 #[path = "parity/cells.rs"]
 mod cells;
+#[path = "parity/iced_accessibility.rs"]
+mod iced_accessibility;
 #[path = "parity/shared.rs"]
 mod shared;
 
+pub use iced_accessibility::{
+    ICED_ACCESSIBILITY_OWNER, ICED_NATIVE_ACCESSIBILITY_CAPABILITY,
+    ICED_NATIVE_ACCESSIBILITY_REVISIT_TRIGGER, ICED_SEMANTIC_ACCESSIBILITY_CAPABILITY,
+    IcedAccessibilityEvidence, IcedAccessibilityIssue, IcedAccessibilityIssueCode,
+    IcedAccessibilityMatrix, IcedAccessibilityRow, IcedAccessibilityStatus,
+    publish_iced_accessibility_matrix,
+};
 pub use shared::{ContractCandidate, ContractCandidateReport, validate_contract_candidates};
 
 /// One renderer's support state for a feature.

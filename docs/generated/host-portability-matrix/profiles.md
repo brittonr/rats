@@ -4,7 +4,7 @@ Derived from the accepted host-portability inventory. Membership is not support 
 
 | Profile | Role | Packages | Package-set hash |
 | --- | --- | --- | --- |
-| `evidence-only` | `evidence-only` | `iced-showcase`, `iced-widgets`, `met-accessibility-runtime-fixture`, `met-storage-runtime-fixture`, `rat-notification-paint-fixture`, `rat-performance-evidence`, `rat-test-kit`, `rats-verify`, `rats-xtask` | `8381bdd66f74327003e53380db2ef77f133ce746ed92d5bc8042402eca5537ff` |
+| `evidence-only` | `evidence-only` | `iced-showcase`, `iced-widgets`, `met-accessibility-runtime-fixture`, `met-storage-runtime-fixture`, `rat-notification-paint-fixture`, `rat-performance-evidence`, `rat-test-kit`, `rats-verify`, `rats-workbench-conformance`, `rats-xtask` | `bbeeb1fd497bb8bac60957319bd8885ae72cde67b3862f5234e02d89e217f2b1` |
 | `meteorite-components-wasm` | `meteorite-components-wasm` | `met-cache`, `met-command-palette`, `met-core`, `met-datepicker`, `met-docking`, `met-layout`, `met-leaderkey`, `met-markdown`, `met-overlay`, `met-splat`, `met-table`, `met-tree`, `met-widgets`, `meteorite` | `3b375bfd95da061414b17a10aa3c2bbde180fbf0c7006d0f8e86974cd4036c81` |
 | `meteorite-showcase-web` | `meteorite-showcase-web` | `met-showcase` | `454e45c88de017ea96397b089993194f4364a00b6fbee5d1e00e81734e824dc4` |
 | `meteorite-web` | `meteorite-web` | `met-core`, `met-widgets` | `4f38a0b443700ba35d04ecb0fa0a624674734126b5e073d5898914605ffa2c9a` |
