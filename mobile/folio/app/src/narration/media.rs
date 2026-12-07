@@ -128,9 +128,7 @@ fn error_json(message: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        BufferContext, MediaContext, buffer_json, delivery, media_json, toggle,
-    };
+    use super::{BufferContext, MediaContext, buffer_json, delivery, media_json, toggle};
     use crate::narration::Phase;
 
     #[test]
@@ -243,7 +241,10 @@ mod tests {
         ] {
             let method = body(signature);
             assert!(method.contains("bufferStartDecision()"), "{method}");
-            assert!(!method.contains("playRequested && phase != Phase.PAUSED"), "{method}");
+            assert!(
+                !method.contains("playRequested && phase != Phase.PAUSED"),
+                "{method}"
+            );
         }
     }
 }
