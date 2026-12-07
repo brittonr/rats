@@ -1,19 +1,19 @@
 # Active Cairn task counts
 
-Recomputed 2026-12-07 against `bcc798f` after Wave 8. Counts are parsed from the
+Recomputed 2026-12-07 against `2412e59` after Wave 9. Counts are parsed from the
 six active `.cairn/changes/*/tasks.md` lists. `docs/cairn-closeout.md` records
 the acceptance behind every checked task and the exact gap for every unchecked
 task.
 
 | Change | Tasks | Complete | Remaining |
 | --- | ---: | ---: | ---: |
-| `adopt-rats-in-folio-and-facade-crates` | 23 | 16 | 7 |
+| `adopt-rats-in-folio-and-facade-crates` | 23 | 21 | 2 |
 | `automate-portability-ci-and-unblock-iced-upstream` | 19 | 12 | 7 |
 | `build-rats-sim-deterministic-harness` | 27 | 22 | 5 |
-| `complete-core-ten-headless-and-input-authority` | 23 | 20 | 3 |
-| `ship-multi-surface-workbench-demo-and-docs` | 23 | 18 | 5 |
-| `split-ratcore-governance-into-xtask` | 22 | 10 | 12 |
-| **Total** | **137** | **98** | **39** |
+| `complete-core-ten-headless-and-input-authority` | 23 | 21 | 2 |
+| `ship-multi-surface-workbench-demo-and-docs` | 23 | 19 | 4 |
+| `split-ratcore-governance-into-xtask` | 22 | 15 | 7 |
+| **Total** | **137** | **110** | **27** |
 
 The previous audit at `6106705` recorded 56 complete and 81 remaining. Wave 7
 completed 25 tasks: six facade tasks (`cfdac6f`), seven simulator tasks
@@ -31,3 +31,12 @@ publication tasks (`89a3749`..`b403c94`, `7e5ae61`: package scenario, semver,
 semver scenario, fresh targets, fresh-target scenario, owner decision,
 owner-decision scenario). No blocked, device, browser, runner, CI-run, or
 owner-publish task was inferred complete.
+
+Wave 9 completed 12 tasks: five Folio tasks (`db1a42a`..`99a0a87`, `2412e59`:
+reading themes, theme scenario, scrubber, scrubber scenario, saved-locator
+parity scenario), one CoreTen task (`5b8b8f1`, `dbefa7a`: per-application save
+rebinding), one Workbench task (`10ba0a1`, `a90c74a`: model receipt leaves the
+Meteorite runtime cell missing), and five split tasks (`d8fb164`..`45b96fd`:
+runtime-contracts scenario, fail-closed implementation, bless scenario, script
+retirement, script-retirement scenario). No blocked, device, browser,
+runner-registration, CI-run, or owner-publish task was inferred complete.

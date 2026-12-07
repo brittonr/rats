@@ -10,7 +10,7 @@
 - [x] [serial] r[workbench_demo.four_surfaces] Add `subwayrat/crates/rat-workbench` (TUI and Ratzilla entry), `iced/crates/iced-workbench`, `mobile/iced-workbench-mobile`, and `meteorite/crates/met-workbench`; add the cross-surface `rats-sim` fixture and receipt comparison as `cargo xtask check workbench`.
 - [x] [parallel] r[workbench_demo.four_surfaces.scenario] RED: probe shell-local row filter in `iced-workbench` fails naming surface and step; GREEN: four identical receipts.
 - [ ] [serial] r[workbench_demo.surface_evidence] Add Workbench runtime smokes (Linux PTY, Iced X11 and Wayland, Pixel 9 Pro Fold, exact-Chromium Meteorite and Ratzilla) and publish per-surface status with Windows, macOS, and iOS missing.
-- [ ] [parallel] r[workbench_demo.surface_evidence.scenario] A model receipt without a mounted run leaves the Meteorite runtime cell missing.
+- [x] [parallel] r[workbench_demo.surface_evidence.scenario] A model receipt without a mounted run leaves the Meteorite runtime cell missing.
 
 ## Phase 3: Portal
 

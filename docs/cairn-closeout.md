@@ -1,45 +1,31 @@
 # Cairn closeout audit
 
-Audited 2026-12-07 against `bcc798f` (`fix(ratcore): keep renderer keywords
-out of the pure core`) after Wave 8: the forty validation-profile ports
-(`09dd474`..`d028940`), the Ratcore publication rails
-(`89a3749`..`b403c94`), CoreTen leader and live input
-(`857ecb2`..`494d2d9`), the simulation replay hash re-assertion and Iced fork
-audit (`6b044b2`), the Folio sleep and media cutovers
-(`f810c7c`, `a99b11a`, `370b050`), and the effect/package fixes
-(`daddb64`, `1affc4c`, `7e5ae61`). A task is checked only when its acceptance
-is present in the tree and covered by a checked-in test, probe, or generated
-artifact. Device, browser, runner-registration, CI-run, and owner-publish
-evidence is never inferred; an unchecked task below names the exact remaining
-gap.
+Audited 2026-12-07 against `2412e59` (`docs(folio): record the shared
+reading-theme and scrubber adoption`) after Wave 9: the split native rails and
+script retirement (`d8fb164`..`45b96fd`), the Folio reading themes and scrubber
+(`db1a42a`..`99a0a87`, docs `2412e59`), the CoreTen save-rebinding scenarios
+(`5b8b8f1`, `dbefa7a`) with the conformance fix (`a3e6877`), and the workbench
+evidence rule (`10ba0a1`, `a90c74a`). A task is checked only when its
+acceptance is present in the tree and covered by a checked-in test, probe, or
+generated artifact.
+Device, browser, runner-registration, CI-run, and owner-publish evidence is
+never inferred; an unchecked task below names the exact remaining gap.
 
 | Change | Tasks | Complete | Remaining |
 | --- | ---: | ---: | ---: |
-| `adopt-rats-in-folio-and-facade-crates` | 23 | 16 | 7 |
+| `adopt-rats-in-folio-and-facade-crates` | 23 | 21 | 2 |
 | `automate-portability-ci-and-unblock-iced-upstream` | 19 | 12 | 7 |
 | `build-rats-sim-deterministic-harness` | 27 | 22 | 5 |
-| `complete-core-ten-headless-and-input-authority` | 23 | 20 | 3 |
-| `ship-multi-surface-workbench-demo-and-docs` | 23 | 18 | 5 |
-| `split-ratcore-governance-into-xtask` | 22 | 10 | 12 |
-| **Total** | **137** | **98** | **39** |
+| `complete-core-ten-headless-and-input-authority` | 23 | 21 | 2 |
+| `ship-multi-surface-workbench-demo-and-docs` | 23 | 19 | 4 |
+| `split-ratcore-governance-into-xtask` | 22 | 15 | 7 |
+| **Total** | **137** | **110** | **27** |
 
 ## adopt-rats-in-folio-and-facade-crates
 
-- `folio_adoption.reading_themes`: `mobile/folio/app/src/appearance.rs` keeps
-  raw color arrays and validates contrast locally; it does not project Paper,
-  Sepia, Night, and Black through `ratcore::theme_tokens`.
-- `folio_adoption.reading_themes.scenario`: no RED lowered-Sepia contrast test
-  naming theme, level, pair, and ratio.
-- `folio_adoption.scrubber`: no shared scrubber model or Iced adapter; Folio
-  still uses its local progress-preview and release-to-seek code.
-- `folio_adoption.scrubber.scenario`: no 30% → 70% → 50% commit-once/cancel test.
 - `folio_adoption.behavior_parity`: the posture, back-stack, and task-slot host
   tests pass, but there is no Pixel 9 Pro Fold posture run through
   `tools/build-mobile-folio-reader-android.sh`.
-- `folio_adoption.behavior_parity.scenario`: `tabletop_refits_the_exact_saved_passage_and_keeps_the_deck_out_of_page_input`
-  asserts a byte-identical `library.json` across posture changes and
-  `three_backs_close_display_then_contents_and_keep_the_saved_locator` asserts
-  it across a Contents open/close; no single host test covers both.
 
 Wave 7 (`cfdac6f`) completed the facade phase. `subwayrat/crates/subwayrat`,
 `iced/crates/rats-iced`, and the curated `meteorite` facade are explicit
@@ -52,6 +38,23 @@ minimum. The named scenarios are covered by
 `unlisted_reexport_only_package_fails_the_inventory_rail`,
 `under_evidenced_promotion_lists_every_unmet_maintained_criterion`, and
 `facade_cannot_exceed_its_least_mature_member`.
+
+Wave 9 (`db1a42a`..`99a0a87`, docs `2412e59`) completed the reading-theme,
+scrubber, and saved-locator parity tasks. `appearance.rs` declares Paper,
+Sepia, Night, and Black as explicit `page`/`ink`/`text`/`muted`/`accent` role
+tokens and runs `ratcore::theme_tokens::validate_authored_contrast` at every
+Folio text-contrast level;
+`shipped_reading_themes_pass_ratcore_contrast_at_every_text_level` and
+`a_lowered_sepia_ink_fails_naming_theme_level_pair_and_ratio` cover the GREEN
+and RED paths, and `authored_tokens_match_the_palette_values` pins each hex
+token to its parsed color. `ratcore::scrubber::Scrubber` now owns page and
+chapter drag state through the `iced-widgets::scrubber` track, and
+`linked_page_scrub_previews_then_commits_once_to_page_and_narration` replays
+30% → 70% → 50%, commits one page/narration target on release, rejects a second
+release, and commits nothing on cancel.
+`folding_and_contents_leave_the_saved_locator_byte_identical` is the single
+host test that keeps `library.json` byte-identical across flat → tabletop →
+flat refits and a Contents open/close.
 
 - `folio_adoption.authority` (closeout): the Folio cutover docs describe the
   posture, back-stack, and task-slot contracts, and all four named checks
@@ -186,11 +189,15 @@ reintroduced descriptor `shortcut` field and `ActionShortcut`, and
 `LayeredKeyStack`/`validate_layered_key_status` keep a stack with remaining
 local dispatch `partial` while naming the authority.
 
-- `canonical_input_authority.single_catalog.scenario`: `met-showcase` and
-  `iced-showcase` replay the two-stroke `workspace.save` rebinding and retire
-  the old chord; `rat-showcase` has no rebinding test, and `rat-starter` rebinds
-  `increment` rather than `workspace.save`, so the per-application scenario is
-  incomplete.
+Wave 9 (`5b8b8f1`, `dbefa7a`) completed the per-application rebinding
+scenario. `two_stroke_workspace_save_rebinding_retires_the_old_chord` exists in
+both `rat-starter` and `rat-showcase`, alongside the existing `met-showcase`
+`two_stroke_save_rebinding_is_dispatched_from_the_catalog`/
+`live_gallery_rebinding_retires_the_old_chord` and `iced-showcase`
+`catalog_rebinding_retires_the_old_chord`. Each rebinds `workspace.save` to the
+two-stroke `g s`, proves the old `Ctrl+s` chord inert, and dispatches the save
+only after the complete sequence.
+
 - `core_ten_headless.conformance_kit` (closeout): `headless-components`,
   `mounted-tabs-policy`, `backend-neutral-input`, and `iced-showcase` are now
   ported checks, but the full package test/fmt/check list has not been run
@@ -209,12 +216,9 @@ replay fixture with subject, initial, step, and hash drift rejection.
 
 - `workbench_demo.surface_evidence`: `docs/generated/workbench/runtime-status.tsv`
   records Subwayrat PTY, Iced X11, wasm32 compile, portal host tests, and the
-  Iced mobile shared update path as pass. Iced Wayland, Pixel 9 Pro Fold, exact-
-  Chromium Meteorite and Ratzilla, and the portal exact-Chromium keyboard test
-  are `blocked`; Windows, macOS, and iOS are `missing`.
-- `workbench_demo.surface_evidence.scenario`: the runtime table records
-  Meteorite as `blocked`, not `missing`, and no test enforces the
-  model-receipt-without-mounted-run rule.
+  Iced mobile shared update path as pass. Iced Wayland and Pixel 9 Pro Fold are
+  `blocked`; exact-Chromium Meteorite and Ratzilla, the portal exact-Chromium
+  keyboard test, and Windows/macOS/iOS are `missing`.
 - `workbench_demo.portal.scenario`: the exact-Chromium portal test is blocked;
   only the host portal tests exist.
 
@@ -231,6 +235,16 @@ matching publish decision, and a restored `src/host_portability.rs`. The
 package scenario, semver, semver scenario, fresh targets, fresh-target
 scenario, owner decision, and owner-decision scenario are checked.
 
+Wave 9 (`10ba0a1`, `a90c74a`) completed the model-receipt rule.
+`rats-verify::workbench_evidence` classifies each evidence cell, rejects a
+model, compile, host-test, test-backend, or semantic receipt in a runtime cell,
+and admits such a claim as `missing` with the exact mounted run.
+`model_receipt_alone_leaves_meteorite_runtime_missing` asserts the
+meteorite-exact-chromium cell stays missing and names its exact-Chromium next
+action, `omitted_runtime_cells_are_rejected` requires every registered cell,
+and `checked_table_is_admitted` requires the checked runtime table to keep
+Meteorite non-pass while the model-receipt row passes.
+
 - `ratcore_publication.package`: package metadata and the include list are
   present, but `cargo xtask check ratcore-publication` runs only
   `cargo package -p ratcore --list`; it does not run the named
@@ -242,9 +256,6 @@ scenario, owner decision, and owner-decision scenario are checked.
 
 ## split-ratcore-governance-into-xtask
 
-- `ratcore_kernel_boundary.runtime_contracts.scenario`: hygiene applies the
-  public-library tool-exclusion rule generically, but there is no named test for
-  `rat-ratzilla` and `iced-widgets` plus both declared-target builds.
 - `ratcore_kernel_boundary.governance_eviction`: `host_portability`,
   `renderer_parity`, `ratatui_integration`, `snapshot_docs`, and
   `interaction_replay` now live in `rats-verify`, and `renderer_target_policy`
@@ -271,27 +282,38 @@ scenario, owner decision, and owner-decision scenario are checked.
 - `rats_xtask.check_parity.scenario`: the downstream-authority check now runs
   natively; `docs/generated/downstream-authority/script-parity.txt` records the
   clean-tree and planted-probe results, and the shell rail is deleted in the
-  same commit.
-- `rats_xtask.fail_closed`: typed `blocked` receipts and nonzero exits now
-  cover every expansion profile's command, environment, and file prerequisites
-  (`ported_checks_emit_typed_blocked_receipts_without_prerequisites`), but no
-  rule forbids workspace-wide test/fmt/clippy invocations, and the
-  missing-browser/display/PTY paths are not exercised per check.
+  same commit. The remaining per-check receipts and negative probes are not
+  recorded.
 - `rats_xtask.fail_closed.scenario`: `meteorite-showcase-web` is now ported and
-  declares a Chromium prerequisite, but no test removes only Chromium from
-  `PATH` while leaving `bash` available; the blocked-receipt test clears the
-  whole environment and stops at the earlier `bash` prerequisite.
-- `rats_xtask.bless.scenario`: no test that a source edit leaves `receipts.tsv`
-  unchanged while the view reports `pure-core` stale.
-- `rats_xtask.script_retirement`: the downstream-authority,
-  application-runtime, and command-model shell rails are deleted and ported to
-  `cargo xtask check`; docs name the xtask commands.
-- `rats_xtask.script_retirement.scenario`: `cargo xtask hygiene` rejects
-  references to retired script paths outside `.cairn/` history.
+  declares a Chromium prerequisite, and
+  `missing_chromium_blocks_the_showcase_web_check_with_a_typed_receipt`
+  removes only Chromium from `PATH` while keeping `bash` and asserts exit 65
+  with `blocker=missing-prerequisite:command:chromium`. No test drives
+  `cargo xtask check all` to a failing result, and `meteorite-showcase-web` is
+  not an aggregate member.
 - `ratcore_kernel_boundary.governance_eviction` (closeout deltas): no MODIFIED
   deltas are authored for the seven accepted requirement files.
 - `rats_xtask.check_parity` (closeout verification): all named profiles are
   ported, so the closeout commands are no longer blocked by unported checks,
   but the full test/fmt/xtask list is not run, `pure-core` receipts are not
-  reported as stale in that run, and the per-check receipt parity and script
-  retirement remain.
+  reported as stale in that run, and the per-check receipt parity remains.
+
+Wave 9 (`d8fb164`..`45b96fd`) completed five split tasks.
+`cargo xtask check runtime-contracts` resolves the full `cargo metadata`
+closures for `rat-ratzilla` and `iced-widgets`, rejects `rats-verify` or
+`rats-xtask` in either tree, and builds `rat-ratzilla` for
+`wasm32-unknown-unknown` and `iced-widgets` for the host.
+`xtask_sources_never_invoke_workspace_wide_test_fmt_or_clippy` rejects
+`--workspace` anywhere in `xtask/src` and every unscoped `fmt --check`.
+`bless_snapshot_leaves_receipts_and_stale_matrix_views_unchanged` runs
+`cargo xtask bless snapshot`, proves `receipts.tsv` and `matrix.tsv` stay
+byte-identical, and requires the checked view to report `pure-core` stale.
+The downstream-authority, application-runtime, and command-model shell rails
+are deleted and replaced by native typed checks; the workflow now runs
+`cargo xtask check application-runtime command-model runtime-contracts`, and
+`docs/workspace-validation.md` names the xtask commands. The hygiene rail
+rejects every reference to a retired shell path outside `.cairn/` history and
+its parity record; `retired_script_reference_is_reported_except_for_registry_and_parity_record`
+covers the rejection and the exemptions, and no non-exempt tracked file names
+a retired path. `docs/generated/downstream-authority/script-parity.txt` records
+matching clean-tree and planted-probe results and the script-deleted claim.

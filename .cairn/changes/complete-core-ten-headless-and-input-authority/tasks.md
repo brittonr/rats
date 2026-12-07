@@ -17,7 +17,7 @@
 ## Phase 3: Input authority (one surface per commit)
 
 - [x] [serial] r[canonical_input_authority.single_catalog] Move descriptor defaults into catalog layers; switch `rat-starter`, `rat-showcase`, `met-showcase`, and `iced-showcase` to catalog dispatch.
-- [ ] [parallel] r[canonical_input_authority.single_catalog.scenario] Replay a two-stroke user rebinding of `workspace.save` in each application; the old chord is inert.
+- [x] [parallel] r[canonical_input_authority.single_catalog.scenario] Replay a two-stroke user rebinding of `workspace.save` in each application; the old chord is inert.
 - [x] [serial] r[canonical_input_authority.local_maps] Convert `rat-tree`, `rat-showcase`, and other local `rat-keymap::Map` modes to catalog layers or delete them; keep only non-`ActionId` navigation local.
 - [x] [parallel] r[canonical_input_authority.local_maps.scenario] Tree navigation stays local while rename arrives via catalog dispatch.
 - [x] [serial] r[canonical_input_authority.display_projection] Derive desktop-menu accelerators, palette rows, help, and Meteorite shortcut strings from projections; remove preformatted fields.

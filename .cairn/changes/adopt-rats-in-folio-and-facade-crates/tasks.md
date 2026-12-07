@@ -13,12 +13,12 @@
 - [x] [parallel] r[folio_adoption.back_stack.scenario] Three-Back sequence closes Display, Contents, reader in order with the saved locator unchanged.
 - [x] [serial] r[folio_adoption.task_slots] Promote the `WorkRegistry` generation contract into Ratcore; migrate `rat-showcase` and Folio catalog/seek requests to it.
 - [x] [parallel] r[folio_adoption.task_slots.scenario] `rats-sim` run delivering a superseded completion late records a stale outcome and leaves generation 2's shelf.
-- [ ] [serial] r[folio_adoption.reading_themes] Express Paper, Sepia, Night, and Black as theme tokens in `appearance.rs` validated by `ratcore::theme_tokens`.
-- [ ] [parallel] r[folio_adoption.reading_themes.scenario] RED: lowered Sepia contrast fails naming theme, level, pair, ratio; GREEN: shipped tokens pass at every level.
-- [ ] [serial] r[folio_adoption.scrubber] Add the scrubber model and Iced adapter; cut over `reader_progress.rs` and the Listen scrubber.
-- [ ] [parallel] r[folio_adoption.scrubber.scenario] Drag 30%→70%→50% then release commits once to page and narration; cancel commits nothing.
+- [x] [serial] r[folio_adoption.reading_themes] Express Paper, Sepia, Night, and Black as theme tokens in `appearance.rs` validated by `ratcore::theme_tokens`.
+- [x] [parallel] r[folio_adoption.reading_themes.scenario] RED: lowered Sepia contrast fails naming theme, level, pair, ratio; GREEN: shipped tokens pass at every level.
+- [x] [serial] r[folio_adoption.scrubber] Add the scrubber model and Iced adapter; cut over `reader_progress.rs` and the Listen scrubber.
+- [x] [parallel] r[folio_adoption.scrubber.scenario] Drag 30%→70%→50% then release commits once to page and narration; cancel commits nothing.
 - [ ] [serial] r[folio_adoption.behavior_parity] After each cutover run `cd mobile/folio/app && cargo test --locked` and a Pixel 9 Pro Fold posture check via `tools/build-mobile-folio-reader-android.sh`.
-- [ ] [parallel] r[folio_adoption.behavior_parity.scenario] Host test asserts byte-identical saved locator across posture changes and a Contents open/close.
+- [x] [parallel] r[folio_adoption.behavior_parity.scenario] Host test asserts byte-identical saved locator across posture changes and a Contents open/close.
 
 ## Phase 3: Facades and graduation
 
