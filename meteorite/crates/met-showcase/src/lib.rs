@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use dioxus::document;
 use dioxus::prelude::*;
+use dioxus::document;
 use met_core::Size;
 use met_core::Theme;
 use met_core::ThemeProvider;
@@ -520,13 +520,10 @@ fn parameter_demo_columns() -> Vec<String> {
 }
 
 fn threshold_parameter_definition() -> ParameterDefinition {
-    ParameterDefinition::new(
-        PARAMETER_THRESHOLD_NAME,
-        ParameterKind::Integer {
-            min: Some(PARAMETER_THRESHOLD_MINIMUM),
-            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
-        },
-    )
+    ParameterDefinition::new(PARAMETER_THRESHOLD_NAME, ParameterKind::Integer {
+        min: Some(PARAMETER_THRESHOLD_MINIMUM),
+        max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+    })
     .required()
     .description(PARAMETER_DESCRIPTION)
     .default_value(PARAMETER_DEFAULT_VALUE)
@@ -536,12 +533,9 @@ fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
     vec![
         threshold_parameter_definition(),
         ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
-        ParameterDefinition::new(
-            PARAMETER_MODE_NAME,
-            ParameterKind::Choice {
-                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
-            },
-        ),
+        ParameterDefinition::new(PARAMETER_MODE_NAME, ParameterKind::Choice {
+            options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+        }),
     ]
 }
 

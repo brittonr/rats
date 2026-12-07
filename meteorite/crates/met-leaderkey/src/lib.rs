@@ -54,7 +54,9 @@
 mod catalog;
 mod overlay;
 
-pub use catalog::{CatalogLeaderOverlay, CatalogLeaderOverlayProps, apply_catalog_menu_input};
+pub use catalog::CatalogLeaderOverlay;
+pub use catalog::CatalogLeaderOverlayProps;
+pub use catalog::apply_catalog_menu_input;
 pub use overlay::LeaderKeyOverlay;
 // Re-export everything from ratcore so consumers don't need a direct dep.
 pub use ratcore::leaderkey::*;

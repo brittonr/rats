@@ -2,11 +2,15 @@
 
 use dioxus::prelude::KeyboardEvent;
 use dioxus::prelude::ModifiersInteraction;
-use met_widgets::{MeteoriteKeyFacts, MeteoriteKeyPhase};
-use ratcore::action_registry::{
-    APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionRendererAdapter, ActionSource, BindingCatalogBuilder,
-    CatalogInput, CatalogInputOutcome,
-};
+use met_widgets::MeteoriteKeyFacts;
+use met_widgets::MeteoriteKeyPhase;
+use ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID;
+use ratcore::action_registry::ActionDescriptor;
+use ratcore::action_registry::ActionRendererAdapter;
+use ratcore::action_registry::ActionSource;
+use ratcore::action_registry::BindingCatalogBuilder;
+use ratcore::action_registry::CatalogInput;
+use ratcore::action_registry::CatalogInputOutcome;
 
 pub(crate) const ACTION_WORKSPACE_SAVE: &str = "workspace.save";
 pub(crate) const ACTION_WORKSPACE_RUN_FIXTURE: &str = "workspace.run-fixture";
@@ -94,9 +98,13 @@ pub fn catalog_input() -> CatalogInput {
 
 #[cfg(test)]
 mod tests {
+    use met_widgets::MeteoriteKeyCadence;
+    use met_widgets::MeteoriteKeyPhase;
+    use ratcore::action_registry::CatalogInputOutcome;
+    use ratcore::action_registry::parse_key_sequence;
+    use ratcore::action_registry::parse_logical_stroke;
+
     use super::*;
-    use met_widgets::{MeteoriteKeyCadence, MeteoriteKeyPhase};
-    use ratcore::action_registry::{CatalogInputOutcome, parse_key_sequence, parse_logical_stroke};
 
     #[test]
     fn two_stroke_save_rebinding_is_dispatched_from_the_catalog() {

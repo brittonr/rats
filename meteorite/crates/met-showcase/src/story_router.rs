@@ -9,17 +9,17 @@ use met_core::Appearance;
 use met_core::Theme;
 use met_core::ThemeScope;
 
-use crate::coverage::COMPONENT_EXAMPLES;
 use crate::coverage::gallery_section_for;
-use crate::rich_components::StoryPreset;
+use crate::coverage::COMPONENT_EXAMPLES;
 use crate::rich_components::story_supported;
+use crate::rich_components::StoryPreset;
 use crate::stories::PaneSelection;
 use crate::stories::PaneSide;
 use crate::stories::PaneTheme;
-use crate::stories::STORIES;
-use crate::stories::StoryBuildIdentities;
 use crate::stories::StoryBuildIdentity;
+use crate::stories::StoryBuildIdentities;
 use crate::stories::StoryRoute;
+use crate::stories::STORIES;
 
 #[component]
 pub fn StoryRouteView(route: StoryRoute, identities: StoryBuildIdentities) -> Element {
@@ -132,8 +132,10 @@ fn StoryPane(pane: PaneSelection, identity: StoryBuildIdentity, side: String) ->
     };
     let reduced_motion = pane.motion == crate::stories::MotionPreference::Reduced;
     let supported = story_supported(&pane.story) && crate::stories::state_supported(&pane.story, &pane.state);
-    let container_style =
-        format!("width: {}px; max-width: 100%; min-height: {}px; overflow: auto;", pane.width, pane.height);
+    let container_style = format!(
+        "width: {}px; max-width: 100%; min-height: {}px; overflow: auto;",
+        pane.width, pane.height
+    );
 
     rsx! {
         ThemeScope {

@@ -6,7 +6,11 @@
 //! action callback.
 
 use dioxus::prelude::*;
-use ratcore::action_registry::{ActionId, ActionRendererAdapter, CatalogInput, CatalogLeader, CatalogLeaderOutcome};
+use ratcore::action_registry::ActionId;
+use ratcore::action_registry::ActionRendererAdapter;
+use ratcore::action_registry::CatalogInput;
+use ratcore::action_registry::CatalogLeader;
+use ratcore::action_registry::CatalogLeaderOutcome;
 use ratcore::leaderkey::MenuInput;
 
 use crate::overlay::key_to_input;
@@ -176,11 +180,14 @@ pub fn CatalogLeaderOverlay(props: CatalogLeaderOverlayProps) -> Element {
 
 #[cfg(test)]
 mod tests {
+    use ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID;
+    use ratcore::action_registry::ActionDescriptor;
+    use ratcore::action_registry::ActionSource;
+    use ratcore::action_registry::BindingCatalogBuilder;
+    use ratcore::action_registry::LEADER_TRANSIENT_LAYER_ID;
+    use ratcore::action_registry::parse_key_sequence;
+
     use super::*;
-    use ratcore::action_registry::{
-        APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionSource, BindingCatalogBuilder, LEADER_TRANSIENT_LAYER_ID,
-        parse_key_sequence,
-    };
 
     fn authority() -> CatalogInput {
         let actions = vec![

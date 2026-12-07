@@ -42,7 +42,9 @@ impl From<CommandPaletteItemProjection> for PaletteItem {
             shortcuts: projection
                 .bindings
                 .iter()
-                .filter(|binding| binding.state == ratcore::action_registry::BindingInspectionState::Winner)
+                .filter(|binding| {
+                    binding.state == ratcore::action_registry::BindingInspectionState::Winner
+                })
                 .map(|binding| binding.sequence_label.clone())
                 .collect(),
             icon: None,
@@ -476,7 +478,8 @@ mod tests {
             bindings: vec![ratcore::action_registry::BindingInspection {
                 binding_id: ratcore::action_registry::ActionBindingId::new("binding.save"),
                 action_id: ActionId::new("action.save"),
-                sequence: ratcore::action_registry::parse_key_sequence("Ctrl+S").expect("save sequence"),
+                sequence: ratcore::action_registry::parse_key_sequence("Ctrl+S")
+                    .expect("save sequence"),
                 sequence_label: "Ctrl+S".to_string(),
                 layer_id: ratcore::action_registry::BindingLayerId::new("application.defaults"),
                 source: ratcore::action_registry::ActionBindingSource::new(
@@ -500,11 +503,18 @@ mod tests {
 
     #[test]
     fn shadowed_binding_is_not_displayed_as_active_in_the_palette() {
-        use ratcore::action_registry::{
-            APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionSource, ActiveBindingLayer, BindingCatalogBuilder,
-            BindingInspectionState, RendererKeyCapabilities, USER_BINDING_LAYER_ID, accept_binding_catalog,
-            build_registry, project_binding_command_views, project_command_palette_items,
-        };
+        use ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID;
+        use ratcore::action_registry::ActionDescriptor;
+        use ratcore::action_registry::ActionSource;
+        use ratcore::action_registry::ActiveBindingLayer;
+        use ratcore::action_registry::BindingCatalogBuilder;
+        use ratcore::action_registry::BindingInspectionState;
+        use ratcore::action_registry::RendererKeyCapabilities;
+        use ratcore::action_registry::USER_BINDING_LAYER_ID;
+        use ratcore::action_registry::accept_binding_catalog;
+        use ratcore::action_registry::build_registry;
+        use ratcore::action_registry::project_binding_command_views;
+        use ratcore::action_registry::project_command_palette_items;
 
         let registry =
             build_registry(vec![ActionDescriptor::new("file.save", "Save", ActionSource::new("test"))]).snapshot;

@@ -63,8 +63,8 @@ use met_widgets::StatusBadge;
 use met_widgets::StatusVariant;
 use met_widgets::SvgContent;
 use met_widgets::SvgShape;
-use met_widgets::TableCell;
 use met_widgets::TableColumn;
+use met_widgets::TableCell;
 use met_widgets::TableGroup;
 use met_widgets::TableRow;
 
@@ -194,18 +194,8 @@ fn rich_table_fixture() -> (Vec<TableColumn>, Vec<TableRow>, Vec<TableGroup>) {
         },
     ];
     let groups = vec![
-        TableGroup {
-            id: "day-1".into(),
-            label: rsx! { span { "Monday" } },
-            start_row: 0,
-            class: String::new(),
-        },
-        TableGroup {
-            id: "day-2".into(),
-            label: rsx! { span { "Tuesday" } },
-            start_row: 1,
-            class: String::new(),
-        },
+        TableGroup { id: "day-1".into(), label: rsx! { span { "Monday" } }, start_row: 0, class: String::new() },
+        TableGroup { id: "day-2".into(), label: rsx! { span { "Tuesday" } }, start_row: 1, class: String::new() },
     ];
     (columns, rows, groups)
 }
@@ -326,20 +316,12 @@ pub fn LogViewDemo(
         matches: if initial_query.is_empty() {
             Vec::new()
         } else {
-            vec![met_widgets::LogMatch {
-                line: 2,
-                start: 0,
-                end: initial_query.len().min(5),
-            }]
+            vec![met_widgets::LogMatch { line: 2, start: 0, end: initial_query.len().min(5) }]
         },
         active: (!initial_query.is_empty()).then_some(0),
     });
     let marks = if initial_mark_error {
-        vec![LogLineMark {
-            line: 2,
-            kind: LogMarkKind::Error,
-            label: Some("error".into()),
-        }]
+        vec![LogLineMark { line: 2, kind: LogMarkKind::Error, label: Some("error".into()) }]
     } else {
         Vec::new()
     };
@@ -692,9 +674,11 @@ pub fn StoryPreset(story: String, state: String) -> Element {
         ("page-header", "default") => rsx! { PageHeaderDemo {} },
         ("engineering-recipes", "default") => rsx! { EngineeringRecipesDemo {} },
         ("story-comparison", "default") => rsx! { StoryComparisonDemo {} },
-        (id, state) if id.starts_with("motion-") => crate::motion::story_element(id, state).unwrap_or_else(|| {
-            rsx! { p { role: "alert", "No mounted preset for {id}@{state}" } }
-        }),
+        (id, state) if id.starts_with("motion-") => {
+            crate::motion::story_element(id, state).unwrap_or_else(|| {
+                rsx! { p { role: "alert", "No mounted preset for {id}@{state}" } }
+            })
+        }
         ("render-progress", state) => {
             crate::render_progress::story_element("render-progress", state).unwrap_or_else(|| {
                 rsx! { p { role: "alert", "No mounted preset for render-progress@{state}" } }
@@ -801,7 +785,11 @@ mod tests {
     fn every_supported_story_is_registered_with_its_states() {
         for story in crate::stories::STORIES {
             for state in story.states {
-                assert!(crate::stories::state_supported(story.id, state), "{}@{state} is not routable", story.id);
+                assert!(
+                    crate::stories::state_supported(story.id, state),
+                    "{}@{state} is not routable",
+                    story.id
+                );
             }
         }
         assert!(!story_supported("unregistered-story"));

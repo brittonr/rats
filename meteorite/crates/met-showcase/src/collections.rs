@@ -89,10 +89,10 @@ pub fn BasicDataTableDemo() -> Element {
 pub fn EditDataTableDemo() -> Element {
     let mut generation = use_signal(|| TableGeneration::new(1));
     let mut rows = use_signal(|| {
-        vec![
-            vec!["Alpha".to_string(), "3".to_string()],
-            vec!["Beta".to_string(), "5".to_string()],
-        ]
+        vec![vec!["Alpha".to_string(), "3".to_string()], vec![
+            "Beta".to_string(),
+            "5".to_string(),
+        ]]
     });
     let mut last_edit = use_signal(|| "none".to_string());
     let row_ids = vec![
