@@ -133,7 +133,7 @@ Focused commands:
 ./subwayrat/.cargo-check.sh test -p rats-sim
 ./subwayrat/.cargo-check.sh run -p rats-sim --example deterministic_simulation_evidence -- --check
 bash tools/check-rats-sim-boundary.sh
-nix develop ./crates/rats-sim -c bash tools/check-simulation-boundaries.sh
+nix develop . -c bash tools/check-simulation-boundaries.sh
 CHAOSCONTROL_SOURCE=../chaoscontrol ./tools/check-workspace.sh simulation-hooks
 ./tools/check-workspace.sh metadata
 ./tools/check-workspace.sh hygiene

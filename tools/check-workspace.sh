@@ -1012,17 +1012,17 @@ check_simulation_hooks() {
     return "$EX_DATAERR"
   fi
   echo "== simulation-hooks: rats-sim format =="
-  run_cargo simulation-hooks format "$ROOT/crates/rats-sim" "$ROOT" fmt --check -p rats-sim
+  run_cargo simulation-hooks format "$ROOT" "$ROOT" fmt --check -p rats-sim
   emit_receipt simulation-hooks format "$fmt_command_text" pass "-"
   echo "== simulation-hooks: focused provider-neutral tests =="
-  run_cargo simulation-hooks tests "$ROOT/crates/rats-sim" "$ROOT" test -p rats-sim
+  run_cargo simulation-hooks tests "$ROOT" "$ROOT" test -p rats-sim
   emit_receipt simulation-hooks tests "$test_command_text" pass "-"
   echo "== simulation-hooks: checked headless evidence =="
-  run_cargo simulation-hooks evidence "$ROOT/crates/rats-sim" "$ROOT" run -p rats-sim \
+  run_cargo simulation-hooks evidence "$ROOT" "$ROOT" run -p rats-sim \
     --example deterministic_simulation_evidence -- --check
   emit_receipt simulation-hooks evidence "$evidence_command_text" pass "-"
   echo "== simulation-hooks: dependency and ambient-source boundary =="
-  run_devshell_command simulation-hooks dependency-boundary "$ROOT/crates/rats-sim" "$ROOT" \
+  run_devshell_command simulation-hooks dependency-boundary "$ROOT" "$ROOT" \
     bash "$ROOT/tools/check-simulation-boundaries.sh"
   emit_receipt simulation-hooks dependency-boundary "$boundary_command_text" pass "-"
   echo "== simulation-hooks: explicit ChaosControl SDK compatibility =="
