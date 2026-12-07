@@ -92,7 +92,7 @@ Supported checks:
   showcase-coverage require every reusable component name in its own showcase source
   hygiene        run workspace hygiene inventory and stale-pattern checks
   quality        run the Octet/TigerStyle pre-commit quality gate
-  all            run metadata, ratcore, showcases, headless/docking/spreadsheet/prompt, host-portability, reusable-host-effects, backend-neutral-input, portability-matrix policy, authority, terminal-image, evaluation profiles, then hygiene
+  all            run metadata, ratcore, showcases, headless/docking/spreadsheet/prompt, host-portability, reusable-host-effects, backend-neutral-input, portability-matrix policy, authority, terminal-image, terminal-integrity, evaluation profiles, then hygiene
 USAGE
 }
 
