@@ -1629,7 +1629,7 @@ public final class AudioService extends Service
         if (partSeekMs > 0) {
             awaitingSeek = true;
             seekPlayer(prepared, partSeekMs);
-        } else if (playRequested && phase != Phase.PAUSED) {
+        } else if (bufferStartDecision()) {
             startPlayer();
         }
     }
@@ -1639,7 +1639,7 @@ public final class AudioService extends Service
             return;
         }
         awaitingSeek = false;
-        if (playRequested && phase != Phase.PAUSED) {
+        if (bufferStartDecision()) {
             startPlayer();
         }
     }
@@ -1806,29 +1806,22 @@ public final class AudioService extends Service
             return;
         }
         stopTicker();
-        if (loaded.complete && sleepTimer == SleepTimer.CHAPTER_END) {
-            clearSleepTimer();
-            if (loaded.spine + 1 < loaded.chapterCount) {
-                // Keep the finished passage visible and resume from a separate target.
-                nextChapterAfterSleep = loaded.spine + 1;
-                if (phase == Phase.PAUSED) {
-                    // Completion may already be queued when a manual pause arrives.
-                    resumeAfterFocus = false;
-                    updateSessionState();
-                    updateNotification();
-                    emitState("paused", null);
-                } else {
-                    pauseInternal(false, true);
-                }
-                if (switchWanted && (pendingSwitch == null || pendingSwitch.chapter.spine != nextChapterAfterSleep)) {
+        if (loaded.complete) {
+            JSONObject hold = requestSleepDecision(
+                "chapter-end", loaded.spine, loaded.chapterCount, true, null);
+            if (hold != null && hold.optBoolean("accepted", false)) {
+                boolean finishBook = hold.optBoolean("finish_book", false);
+                applySleepDecision(hold);
+                if (finishBook) {
+                    finishBook(loaded);
+                } else if (switchWanted && (pendingSwitch == null
+                        || pendingSwitch.chapter.spine != nextChapterAfterSleep)) {
                     // The just-finished chapter no longer needs a replacement.
                     switchRetry = 0;
                     requestSwitch();
                 }
-            } else {
-                finishBook(loaded);
+                return;
             }
-            return;
         }
         checkpoint(true);
         audible = false;
@@ -2472,34 +2465,161 @@ public final class AudioService extends Service
         }, milliseconds);
     }
 
+    private boolean handleMediaToggle() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("phase", phase.wire);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the media toggle request", error);
+            return false;
+        }
+        String raw;
+        try {
+            raw = nativeMediaDecision(request.toString());
+        } catch (RuntimeException error) {
+            Log.w(TAG, "cannot ask the narration model about the media toggle", error);
+            return false;
+        } catch (LinkageError error) {
+            Log.w(TAG, "media toggle bridge is unavailable", error);
+            return false;
+        }
+        if (raw == null || raw.isEmpty()) {
+            return false;
+        }
+        JSONObject decision;
+        try {
+            decision = new JSONObject(raw);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot read the media toggle decision", error);
+            return false;
+        }
+        if (decision.has("error")) {
+            Log.w(TAG, "media toggle decision failed: " + decision.optString("error"));
+            return false;
+        }
+        if (!decision.optBoolean("handled", false)) {
+            return false;
+        }
+        if (decision.optBoolean("pause", false)) {
+            pauseInternal(false, true);
+        }
+        return true;
+    }
+
+    private boolean bufferStartDecision() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("phase", phase.wire);
+            request.put("play_requested", playRequested);
+            request.put("awaiting_seek", awaitingSeek);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the buffer delivery request", error);
+            return false;
+        }
+        String raw;
+        try {
+            raw = nativeBufferDecision(request.toString());
+        } catch (RuntimeException error) {
+            Log.w(TAG, "cannot ask the narration model about buffer delivery", error);
+            return false;
+        } catch (LinkageError error) {
+            Log.w(TAG, "buffer delivery bridge is unavailable", error);
+            return false;
+        }
+        if (raw == null || raw.isEmpty()) {
+            return false;
+        }
+        JSONObject decision;
+        try {
+            decision = new JSONObject(raw);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot read the buffer delivery decision", error);
+            return false;
+        }
+        if (decision.has("error")) {
+            Log.w(TAG, "buffer delivery decision failed: " + decision.optString("error"));
+            return false;
+        }
+        return decision.optBoolean("start", false);
+    }
+
+    private JSONObject requestSleepDecision(String event, int spine, int count,
+                                            boolean complete, String timer) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", event);
+            request.put("phase", phase.wire);
+            request.put("active", hasActiveNarration());
+            request.put("timer", timer == null ? sleepTimer.wire : timer);
+            request.put("spine", Math.max(0, spine));
+            request.put("count", Math.max(0, count));
+            request.put("complete", complete);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the sleep timer request", error);
+            return null;
+        }
+        String raw;
+        try {
+            raw = nativeSleepDecision(request.toString());
+        } catch (RuntimeException error) {
+            Log.w(TAG, "cannot ask the narration model about the sleep timer", error);
+            return null;
+        } catch (LinkageError error) {
+            Log.w(TAG, "sleep timer bridge is unavailable", error);
+            return null;
+        }
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return new JSONObject(raw);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot read the sleep timer decision", error);
+            return null;
+        }
+    }
+
+    private boolean applySleepDecision(JSONObject decision) {
+        if (decision == null || decision.has("error")
+                || !decision.optBoolean("accepted", false)) {
+            return false;
+        }
+        if (decision.optBoolean("cancel_pending", false) && sleepTimer.minutes > 0) {
+            main.removeCallbacks(expireSleep);
+        }
+        sleepTimer = SleepTimer.parse(decision.optString("timer", "off"));
+        int minutes = decision.optInt("schedule_minutes", 0);
+        if (minutes > 0) {
+            main.postDelayed(expireSleep, minutes * 60_000L);
+        }
+        if (decision.has("next_chapter_after_sleep")) {
+            nextChapterAfterSleep = decision.optInt("next_chapter_after_sleep", -1);
+        }
+        if (decision.optBoolean("clear_resume_after_focus", false)) {
+            resumeAfterFocus = false;
+        }
+        if (decision.optBoolean("pause", false)) {
+            pauseInternal(false, true);
+        } else if (decision.optBoolean("emit_paused", false)) {
+            updateSessionState();
+            updateNotification();
+            emitState("paused", null);
+        } else if (decision.optBoolean("emit_state", false)) {
+            emitState(phase.wire, null);
+        }
+        return true;
+    }
+
     private void setSleepTimer(SleepTimer timer) {
-        if (!hasActiveNarration()) {
-            return;
-        }
-        clearSleepTimer();
-        sleepTimer = timer;
-        if (timer.minutes > 0) {
-            main.postDelayed(expireSleep, timer.minutes * 60_000L);
-        }
-        // A paused download still needs Resume, not a buffering Pause button.
-        emitState(phase.wire, null);
+        applySleepDecision(requestSleepDecision("set", -1, 0, false, timer.wire));
     }
 
     private void clearSleepTimer() {
-        if (sleepTimer.minutes > 0) {
-            main.removeCallbacks(expireSleep);
-        }
-        sleepTimer = SleepTimer.OFF;
+        applySleepDecision(requestSleepDecision("clear", -1, 0, false, null));
     }
 
     private void expireSleepTimer() {
-        sleepTimer = SleepTimer.OFF;
-        if (phase == Phase.PAUSED) {
-            resumeAfterFocus = false;
-            emitState("paused", null);
-        } else {
-            pauseInternal(false, true);
-        }
+        applySleepDecision(requestSleepDecision("expire", -1, 0, false, null));
     }
 
     private void commandSpeed(JSONObject command) {
@@ -2896,17 +3016,16 @@ public final class AudioService extends Service
     private final class SessionCallback extends MediaSession.Callback {
         @Override
         public boolean onMediaButtonEvent(Intent intent) {
-            if (phase == Phase.LOADING && Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) {
+            if (Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) {
                 Object extra = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
                 if (extra instanceof KeyEvent) {
                     KeyEvent key = (KeyEvent) extra;
                     int code = key.getKeyCode();
                     if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_HEADSETHOOK) {
-                        // Android toggles BUFFERING to Play, but playback is already requested.
-                        if (key.getAction() == KeyEvent.ACTION_DOWN && key.getRepeatCount() == 0) {
-                            onPause();
+                        if (key.getAction() == KeyEvent.ACTION_DOWN && key.getRepeatCount() == 0
+                                && handleMediaToggle()) {
+                            return true;
                         }
-                        return true;
                     }
                 }
             }
@@ -3445,4 +3564,7 @@ public final class AudioService extends Service
 
     static native void nativeListeningEvent(String json);
     static native String nativeFocusDecision(String request);
+    static native String nativeSleepDecision(String request);
+    static native String nativeMediaDecision(String request);
+    static native String nativeBufferDecision(String request);
 }

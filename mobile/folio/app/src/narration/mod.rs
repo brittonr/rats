@@ -12,6 +12,8 @@
 use std::fmt;
 
 pub(crate) mod focus;
+pub(crate) mod media;
+pub(crate) mod sleep;
 
 /// Stable subject ID used by the deterministic simulation.
 pub const SUBJECT_ID: &str = "folio.narration";
@@ -41,6 +43,19 @@ impl Phase {
             Self::Loading => "loading",
             Self::Playing => "playing",
             Self::Paused => "paused",
+        }
+    }
+
+    /// Parses a published phase; Android's error state publishes as stopped.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "stopped" => Some(Self::Stopped),
+            "loading" => Some(Self::Loading),
+            "playing" => Some(Self::Playing),
+            "paused" => Some(Self::Paused),
+            "error" => Some(Self::Stopped),
+            _ => None,
         }
     }
 }
@@ -78,6 +93,28 @@ impl SleepTimer {
             Self::Min15 => "15m",
             Self::Min30 => "30m",
             Self::ChapterEnd => "chapter",
+        }
+    }
+
+    /// Parses the published timer selection.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            "15m" => Some(Self::Min15),
+            "30m" => Some(Self::Min30),
+            "chapter" => Some(Self::ChapterEnd),
+            _ => None,
+        }
+    }
+
+    /// Minutes the platform schedules before expiry; chapter-end waits instead.
+    #[must_use]
+    pub const fn minutes(self) -> u32 {
+        match self {
+            Self::Off | Self::ChapterEnd => 0,
+            Self::Min15 => 15,
+            Self::Min30 => 30,
         }
     }
 }

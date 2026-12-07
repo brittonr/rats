@@ -164,7 +164,7 @@ pub fn decide_json(input: &str) -> String {
     let Some(phase) = value
         .get("phase")
         .and_then(serde_json::Value::as_str)
-        .and_then(parse_phase)
+        .and_then(Phase::parse)
     else {
         return error_json("unknown playback phase");
     };
@@ -193,17 +193,6 @@ pub fn decide_json(input: &str) -> String {
         "paused_by_focus": decision.paused_by_focus,
     })
     .to_string()
-}
-
-fn parse_phase(value: &str) -> Option<Phase> {
-    match value {
-        "stopped" => Some(Phase::Stopped),
-        "loading" => Some(Phase::Loading),
-        "playing" => Some(Phase::Playing),
-        "paused" => Some(Phase::Paused),
-        "error" => Some(Phase::Stopped),
-        _ => None,
-    }
 }
 
 fn error_json(message: &str) -> String {

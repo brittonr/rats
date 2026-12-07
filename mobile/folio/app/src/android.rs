@@ -1457,6 +1457,42 @@ pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeFocusDecis
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeSleepDecision(
+    mut env: JNIEnv, _class: JClass, request: JString,
+) -> jstring {
+    let Ok(request) = env.get_string(&request).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    let response = crate::narration::sleep::decide_json(&request);
+    env.new_string(response)
+        .map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeMediaDecision(
+    mut env: JNIEnv, _class: JClass, request: JString,
+) -> jstring {
+    let Ok(request) = env.get_string(&request).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    let response = crate::narration::media::media_json(&request);
+    env.new_string(response)
+        .map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ch_robitzs_rats_reader_AudioService_nativeBufferDecision(
+    mut env: JNIEnv, _class: JClass, request: JString,
+) -> jstring {
+    let Ok(request) = env.get_string(&request).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    let response = crate::narration::media::buffer_json(&request);
+    env.new_string(response)
+        .map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_ch_robitzs_rats_reader_AudioPackImport_nativeImport(
     mut env: JNIEnv, _class: JClass, root: JString, file: JString, staging: JString,
 ) {
