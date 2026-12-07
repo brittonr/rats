@@ -164,6 +164,11 @@ fn raster_degree_cap_changes_pixels_deterministically() {
 fn shaded_ply_round_trip_preserves_the_rest_term() {
     let scene = fixture::shaded_gaussians();
     let bytes = fixture::export_ply(&scene).expect("exports");
+    assert_eq!(
+        bytes,
+        fixture::export_ply(&scene).expect("exports"),
+        "SH PLY export is byte-stable"
+    );
     let header = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
     for index in 0..45 {
         assert!(
