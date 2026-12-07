@@ -209,9 +209,12 @@ struct Runner {
 impl Runner {
     fn new(root: PathBuf, android_app: android_activity::AndroidApp) -> Self {
         let content_rect = android_app.content_rect();
+        let mut app = FolioReader::new(root);
+        app.listening
+            .set_playback_capability(crate::listening::PlaybackCapability::Available);
         Self {
             data: None,
-            app: FolioReader::new(root),
+            app,
             events: Vec::new(),
             cache: user_interface::Cache::new(),
             cursor: mouse::Cursor::Unavailable,

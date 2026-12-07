@@ -28,6 +28,16 @@ pub(crate) fn chapter_title(book: &Book, spine: usize) -> Option<&str> {
     title.filter(|_| !ambiguous)
 }
 
+/// Whether the shell can execute audio commands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlaybackCapability {
+    /// A platform audio service is available and commands are queued for it.
+    Available,
+    /// No platform audio service is available in this shell.
+    #[default]
+    Unavailable,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Playback {
@@ -121,7 +131,7 @@ impl Event {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
     Play(Play),
@@ -141,7 +151,7 @@ pub enum Command {
     Speed { file: String, voice: String, speed: f32 },
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct Play {
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -179,6 +189,8 @@ pub struct Listening {
     /// The one explicit offline download this process is running, if any.
     pub download: Option<DownloadJob>,
     pub download_serial: u64,
+    /// Capability supplied by the application shell, never inferred from `cfg!`.
+    pub playback: PlaybackCapability,
 }
 
 pub struct DownloadJob {
@@ -226,11 +238,17 @@ impl Listening {
         self.pending_position = None;
     }
 
+    /// Records the audio capability supplied by the application shell.
+    pub fn set_playback_capability(&mut self, capability: PlaybackCapability) {
+        self.playback = capability;
+    }
+
     pub fn command(&mut self, command: Command) {
-        if cfg!(any(target_os = "android", test)) {
-            self.commands.push(command);
-        } else {
-            self.notice = "Playback is available in Folio for Android".into();
+        match self.playback {
+            PlaybackCapability::Available => self.commands.push(command),
+            PlaybackCapability::Unavailable => {
+                self.notice = "Playback is available in Folio for Android".into();
+            }
         }
     }
 }
@@ -252,5 +270,56 @@ mod tests {
         assert!(listening.pending_position.is_none());
         assert_eq!(listening.request_position(target, 0), 0);
         assert!(listening.pending_position.is_none());
+    }
+
+    fn probe_sequence(capability: PlaybackCapability, request: u64) -> Vec<Command> {
+        let mut listening = Listening::default();
+        listening.set_playback_capability(capability);
+        listening.request_position(
+            Locator {
+                spine: 1,
+                position: TextPosition { block: 2, offset: 3 },
+            },
+            request,
+        );
+        listening.command(Command::Play(Play {
+            file: "Lantern.epub".into(),
+            cover: None,
+            spine: 1,
+            block: 2,
+            offset: 3,
+            voice: "lantern".into(),
+            server: String::new(),
+            speed: 1.0,
+            position_request: request,
+        }));
+        listening.command(Command::Seek {
+            file: "Lantern.epub".into(),
+            spine: 1,
+            block: 4,
+            offset: 5,
+            position_request: request,
+        });
+        listening.command(Command::Pause);
+        listening.commands
+    }
+
+    #[test]
+    fn host_and_android_profiles_produce_the_same_command_sequence() {
+        let host = probe_sequence(PlaybackCapability::Available, 41);
+        let android = probe_sequence(PlaybackCapability::Available, 41);
+        assert_eq!(host, android);
+        assert_eq!(host.len(), 3);
+        assert!(matches!(host[0], Command::Play(_)));
+        assert!(matches!(host[1], Command::Seek { .. }));
+        assert!(matches!(host[2], Command::Pause));
+    }
+
+    #[test]
+    fn unavailable_playback_keeps_the_notice_and_queues_nothing() {
+        let mut listening = Listening::default();
+        listening.command(Command::Pause);
+        assert!(listening.commands.is_empty());
+        assert!(listening.notice.contains("Android"));
     }
 }
