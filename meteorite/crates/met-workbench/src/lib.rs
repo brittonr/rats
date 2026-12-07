@@ -10,8 +10,6 @@ pub mod portal;
 pub mod surface;
 
 use dioxus::prelude::*;
-use rats_workbench::projection::WorkbenchView;
-
 pub use portal::PortalHost;
 
 /// Root Workbench DOM application.
@@ -241,10 +239,10 @@ pub fn app() -> Element {
     }
 }
 
-/// Returns the record identities distilled from a view for cross-pane tests.
+/// Returns the record identities distilled from the embedded pane projection.
 #[must_use]
-pub fn pane_rows(view: &WorkbenchView) -> Vec<String> {
-    portal::pane_record_rows(view)
+pub fn pane_rows(host: &PortalHost) -> Vec<String> {
+    portal::pane_record_rows(host)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -258,16 +256,14 @@ mod embedded {
     use crate::portal::{EMBEDDED_HOST_ID, PortalHost};
 
     /// Mounts the display-only Ratzilla pane over the host-owned model.
-    pub fn use_mount(host: Signal<PortalHost>) {
-        let projection = use_hook(|| Rc::new(RefCell::new(host.read().view())));
+    pub fn use_mount(mut host: Signal<PortalHost>) {
+        let projection = use_hook(|| host.read().pane_projection());
         let callback: Rc<RefCell<Option<Box<dyn FnMut(SurfaceInput)>>>> =
             use_hook(|| Rc::new(RefCell::new(None)));
         let input_callback = Rc::clone(&callback);
-        let input_projection = Rc::clone(&projection);
         if callback.borrow().is_none() {
             *callback.borrow_mut() = Some(Box::new(move |input| {
                 host.write().dispatch(input);
-                *input_projection.borrow_mut() = host.read().view();
             }));
         }
         use_effect(move || {
@@ -291,14 +287,14 @@ mod tests {
         let _ = host.dispatch(SurfaceInput::Key(SurfaceKey::plain(SurfaceKeyCode::Tab)));
         let _ = host.dispatch(SurfaceInput::Key(SurfaceKey::plain(SurfaceKeyCode::Down)));
         let view = host.view();
-        assert_eq!(pane_rows(&view), portal::pane_record_rows(&view));
+        assert_eq!(pane_rows(&host), portal::pane_record_rows(&host));
         assert_eq!(
-            portal::dom_tree_rows(&view),
-            portal::embedded_tree_rows(&view)
+            portal::embedded_tree_rows(&host),
+            portal::dom_tree_rows(&host)
         );
         assert_eq!(
-            view.tree.selected.map(|node| node.to_string()),
-            view.tree.selected.map(|node| node.to_string())
+            host.pane_projection().borrow().tree.selected,
+            view.tree.selected
         );
     }
 }

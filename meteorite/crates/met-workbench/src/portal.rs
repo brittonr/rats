@@ -4,12 +4,16 @@
 //! both read projections of the same value. Time travel replays the log and
 //! never executes effects.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use dioxus::prelude::{Key, Modifiers};
 use rats_workbench::history::{HistoryError, Session, SessionMode, SessionTransition};
 use rats_workbench::message::{
     KeyModifier, SurfaceInput, SurfaceKey, SurfaceKeyCode,
 };
 use rats_workbench::projection::{WorkbenchView, project};
+use rats_workbench::receipt::SurfaceReceipt;
 
 /// Embedded pane host identity.
 pub const EMBEDDED_HOST_ID: &str = "workbench-embedded-ratzilla";
@@ -18,14 +22,18 @@ pub const EMBEDDED_HOST_ID: &str = "workbench-embedded-ratzilla";
 #[derive(Debug, Clone)]
 pub struct PortalHost {
     session: Session,
+    projection: Rc<RefCell<WorkbenchView>>,
 }
 
 impl PortalHost {
     /// Creates the host with the deterministic initial model.
     #[must_use]
     pub fn new() -> Self {
+        let session = Session::new();
+        let projection = Rc::new(RefCell::new(project(session.model())));
         Self {
-            session: Session::new(),
+            session,
+            projection,
         }
     }
 
@@ -38,27 +46,50 @@ impl PortalHost {
     /// Returns the live projection used by both panes.
     #[must_use]
     pub fn view(&self) -> WorkbenchView {
-        project(self.session.model())
+        self.projection.borrow().clone()
+    }
+
+    /// Returns the projection cell shared with the embedded pane.
+    ///
+    /// The host writes this cell after every mutation, so the display-only
+    /// pane never holds or replays a second model.
+    #[must_use]
+    pub fn pane_projection(&self) -> Rc<RefCell<WorkbenchView>> {
+        Rc::clone(&self.projection)
+    }
+
+    /// Replays the host log into the canonical cross-surface receipt.
+    #[must_use]
+    pub fn surface_receipt(&self) -> SurfaceReceipt {
+        self.session.receipt()
     }
 
     /// Dispatches one normalized input in the only model.
     pub fn dispatch(&mut self, input: SurfaceInput) -> SessionTransition {
-        self.session.dispatch(input)
+        let transition = self.session.dispatch(input);
+        self.refresh();
+        transition
     }
 
     /// Scrubs both panes to a log position.
     pub fn scrub_to(&mut self, step: usize) -> SessionTransition {
-        self.session.scrub_to(step)
+        let transition = self.session.scrub_to(step);
+        self.refresh();
+        transition
     }
 
     /// Returns to live from a scrub position.
     pub fn return_to_live(&mut self) -> SessionTransition {
-        self.session.return_to_live()
+        let transition = self.session.return_to_live();
+        self.refresh();
+        transition
     }
 
     /// Branches at the scrub position, truncating the log.
     pub fn branch_here(&mut self) -> SessionTransition {
-        self.session.branch_here()
+        let transition = self.session.branch_here();
+        self.refresh();
+        transition
     }
 
     /// Exports the append-only log as a fixture.
@@ -74,7 +105,12 @@ impl PortalHost {
     /// Returns the parser/replay error.
     pub fn import(&mut self, text: &str) -> Result<(), HistoryError> {
         self.session = Session::import(text)?;
+        self.refresh();
         Ok(())
+    }
+
+    fn refresh(&mut self) {
+        *self.projection.borrow_mut() = project(self.session.model());
     }
 
     /// Returns the log position.
@@ -166,20 +202,28 @@ pub fn normalize_key(key: &Key, modifiers: Modifiers) -> Option<SurfaceInput> {
 
 /// Returns the tree node identities painted by the DOM pane.
 #[must_use]
-pub fn dom_tree_rows(view: &WorkbenchView) -> Vec<u32> {
-    view.tree.rows.iter().map(|row| row.node).collect()
+pub fn dom_tree_rows(host: &PortalHost) -> Vec<u32> {
+    host.view().tree.rows.iter().map(|row| row.node).collect()
 }
 
 /// Returns the tree node identities painted by the embedded pane.
 #[must_use]
-pub fn embedded_tree_rows(view: &WorkbenchView) -> Vec<u32> {
-    view.tree.rows.iter().map(|row| row.node).collect()
+pub fn embedded_tree_rows(host: &PortalHost) -> Vec<u32> {
+    host.pane_projection()
+        .borrow()
+        .tree
+        .rows
+        .iter()
+        .map(|row| row.node)
+        .collect()
 }
 
-/// Returns the record identities painted by both panes.
+/// Returns the record identities painted by the embedded pane.
 #[must_use]
-pub fn pane_record_rows(view: &WorkbenchView) -> Vec<String> {
-    view.table
+pub fn pane_record_rows(host: &PortalHost) -> Vec<String> {
+    host.pane_projection()
+        .borrow()
+        .table
         .rows
         .iter()
         .map(|row| row.id.to_string())
@@ -201,10 +245,86 @@ mod tests {
         let _ = host.dispatch(press(SurfaceKeyCode::Down));
         let _ = host.dispatch(SurfaceInput::Key(SurfaceKey::character(' ')));
         let view = host.view();
-        assert_eq!(dom_tree_rows(&view), embedded_tree_rows(&view));
-        assert_eq!(pane_record_rows(&view), pane_record_rows(&view));
+        assert_eq!(dom_tree_rows(&host), embedded_tree_rows(&host));
+        assert_eq!(
+            pane_record_rows(&host),
+            view.table
+                .rows
+                .iter()
+                .map(|row| row.id.to_string())
+                .collect::<Vec<_>>()
+        );
         assert_eq!(view.revision, host.session().model().revision());
+        assert_eq!(
+            host.pane_projection().borrow().revision,
+            host.session().model().revision()
+        );
         assert_eq!(host.len(), 3);
+    }
+
+    #[test]
+    fn pane_projection_follows_every_host_mutation() {
+        let mut host = PortalHost::new();
+        for _ in 0..12 {
+            let _ = host.dispatch(press(SurfaceKeyCode::Down));
+        }
+        let live_revision = host.view().revision;
+        assert_eq!(host.pane_projection().borrow().revision, live_revision);
+
+        let _ = host.scrub_to(4);
+        assert_eq!(host.view().revision, host.pane_projection().borrow().revision);
+        assert_ne!(host.view().revision, live_revision);
+
+        let rejected = host.dispatch(press(SurfaceKeyCode::Down));
+        assert!(!rejected.accepted);
+        assert_eq!(host.view().revision, host.pane_projection().borrow().revision);
+
+        let _ = host.return_to_live();
+        assert_eq!(host.view().revision, host.pane_projection().borrow().revision);
+        assert_eq!(host.view().revision, live_revision);
+
+        let _ = host.scrub_to(6);
+        let _ = host.branch_here();
+        assert_eq!(host.view().revision, host.pane_projection().borrow().revision);
+        assert_eq!(host.view().revision, 6);
+
+        let exported = host.export();
+        let mut restored = PortalHost::new();
+        restored.import(&exported).expect("import");
+        assert_eq!(
+            restored.view().revision,
+            restored.pane_projection().borrow().revision
+        );
+        assert_eq!(restored.view(), host.view());
+    }
+
+    #[test]
+    fn embedded_input_updates_the_one_host_model() {
+        let mut host = PortalHost::new();
+        let cell = host.pane_projection();
+        let before = host.len();
+        let transition = host.dispatch(press(SurfaceKeyCode::Down));
+        assert!(transition.accepted);
+        assert_eq!(host.len(), before + 1);
+        assert_eq!(cell.borrow().revision, host.view().revision);
+        assert_eq!(cell.borrow().table.cursor, host.view().table.cursor);
+    }
+
+    #[test]
+    fn portal_receipt_matches_the_model_reference() {
+        let mut host = PortalHost::new();
+        for input in rats_workbench::fixture_inputs() {
+            let _ = host.dispatch(input);
+        }
+        let receipt = host.surface_receipt();
+        assert_eq!(receipt.steps.len(), rats_workbench::fixture_inputs().len());
+        if let Err(difference) = rats_workbench::compare_receipts(
+            "met-workbench-portal",
+            &receipt,
+            &rats_workbench::reference_receipt(),
+        ) {
+            panic!("{difference}");
+        }
     }
 
     #[test]
@@ -286,8 +406,9 @@ mod tests {
         }
         let view = host.view();
         let selected = view.tree.selected.expect("tree selection");
-        assert!(dom_tree_rows(&view).contains(&selected));
-        assert_eq!(embedded_tree_rows(&view), dom_tree_rows(&view));
+        assert!(dom_tree_rows(&host).contains(&selected));
+        assert_eq!(embedded_tree_rows(&host), dom_tree_rows(&host));
+        assert_eq!(host.pane_projection().borrow().tree.selected, Some(selected));
         assert_eq!(view.tree.cursor, 1);
     }
 

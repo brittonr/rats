@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use crate::message::{Diagnostic, DiagnosticCode, Effect, SurfaceInput};
 use crate::model::{AppModel, apply_input};
-use crate::receipt::model_state;
+use crate::receipt::{SurfaceReceipt, model_state, receipt_step};
 
 /// Session log schema.
 pub const LOG_SCHEMA: &str = "rats-workbench-log-v1";
@@ -134,6 +134,27 @@ impl Session {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.log.is_empty()
+    }
+
+    /// Replays the log into the canonical cross-surface receipt.
+    ///
+    /// The receipt contains the fixed initial state and one step per accepted
+    /// or rejected log entry, exactly as a live shell would record it.
+    #[must_use]
+    pub fn receipt(&self) -> SurfaceReceipt {
+        let mut model = self.initial.clone();
+        let initial = model_state(&model);
+        let mut steps = Vec::with_capacity(self.log.len());
+        for (index, entry) in self.log.iter().enumerate() {
+            let transition = apply_input(&mut model, entry.input.clone());
+            steps.push(receipt_step(
+                index + 1,
+                &entry.input.encode(),
+                &transition,
+                &model,
+            ));
+        }
+        SurfaceReceipt { initial, steps }
     }
 
     /// Dispatches one input in live mode and appends it to the log.
@@ -336,7 +357,7 @@ impl Default for Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixture::fixture_inputs;
+    use crate::fixture::{fixture_inputs, reference_receipt};
     use crate::message::{KeyModifier, SurfaceKey, SurfaceKeyCode};
 
     fn two_hundred_inputs() -> Vec<SurfaceInput> {
@@ -375,6 +396,25 @@ mod tests {
         assert!(transition.accepted);
         assert_eq!(session.state(), states[199]);
         assert_eq!(session.model().revision(), 200);
+    }
+
+    #[test]
+    fn session_receipt_matches_the_model_reference() {
+        let mut session = Session::new();
+        for input in fixture_inputs() {
+            let _ = session.dispatch(input);
+        }
+        let receipt = session.receipt();
+        assert_eq!(receipt.steps.len(), fixture_inputs().len());
+        assert_eq!(
+            crate::compare_receipts("session", &receipt, &reference_receipt()),
+            Ok(())
+        );
+        let mut restored = Session::new();
+        for input in fixture_inputs() {
+            let _ = restored.dispatch(input);
+        }
+        assert_eq!(restored.receipt().render(), receipt.render());
     }
 
     #[test]

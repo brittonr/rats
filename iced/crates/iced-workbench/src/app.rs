@@ -206,4 +206,34 @@ mod tests {
         };
         assert!(matches!(theme_for(&state), iced::Theme::Dark));
     }
+
+    #[test]
+    fn platform_events_reach_the_one_model() {
+        let mut state = WorkbenchIced::new();
+        assert_eq!(
+            state.model().view().focus,
+            rats_workbench::model::PanelFocus::Table
+        );
+        let tab = iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+            key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+            modified_key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+            physical_key: iced::keyboard::key::Physical::Unidentified(
+                iced::keyboard::key::NativeCode::Unidentified,
+            ),
+            location: iced::keyboard::Location::Standard,
+            modifiers: iced::keyboard::Modifiers::default(),
+            repeat: false,
+            text: None,
+        });
+        let _ = state.update(Message::Event(tab));
+        assert_eq!(
+            state.model().view().focus,
+            rats_workbench::model::PanelFocus::Tree
+        );
+
+        let resize = iced::Event::Window(iced::window::Event::Resized(iced::Size::new(80.0, 24.0)));
+        let _ = state.update(Message::Event(resize));
+        assert_eq!(state.model().viewport().columns, 80);
+        assert_eq!(state.model().viewport().rows, 24);
+    }
 }

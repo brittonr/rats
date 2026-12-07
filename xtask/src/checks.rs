@@ -487,10 +487,64 @@ fn run_workbench(root: &Path) -> u8 {
             return code;
         }
     }
+
+    let wasm_command = "cargo check -p met-workbench --target wasm32-unknown-unknown";
+    let result = run_process(
+        "workbench",
+        "met-workbench-wasm32",
+        root,
+        "cargo",
+        &[
+            "check",
+            "-p",
+            "met-workbench",
+            "--target",
+            "wasm32-unknown-unknown",
+        ],
+    );
+    let code = report("workbench", "met-workbench-wasm32", wasm_command, result);
+    if code != 0 {
+        return code;
+    }
+
+    let android_prerequisite = ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_HOME"]
+        .iter()
+        .find_map(|name| std::env::var_os(name).map(|_| *name));
+    let android_command = "cargo check --manifest-path mobile/iced-workbench-mobile/Cargo.toml --target aarch64-linux-android";
+    match android_prerequisite {
+        Some(_) => {
+            let result = run_process(
+                "workbench",
+                "mobile-iced-android",
+                root,
+                "cargo",
+                &[
+                    "check",
+                    "--manifest-path",
+                    "mobile/iced-workbench-mobile/Cargo.toml",
+                    "--target",
+                    "aarch64-linux-android",
+                ],
+            );
+            let code = report("workbench", "mobile-iced-android", android_command, result);
+            if code != 0 {
+                return code;
+            }
+        }
+        None => emit_receipt(
+            "workbench",
+            "mobile-iced-android",
+            android_command,
+            "blocked",
+            "ANDROID_NDK_HOME, ANDROID_NDK_ROOT, and ANDROID_HOME are unset; the Android shell and shared update path are covered by iced-workbench host tests only",
+            "docs/workbench-demo.md",
+        ),
+    }
+
     emit_receipt(
         "workbench",
         "receipts",
-        "cargo test -p rats-workbench -p rat-workbench -p iced-workbench -p met-workbench",
+        "cargo test -p rats-workbench -p rat-workbench -p iced-workbench -p met-workbench; cargo check -p met-workbench --target wasm32-unknown-unknown",
         "pass",
         "-",
         "docs/workbench-demo.md",
