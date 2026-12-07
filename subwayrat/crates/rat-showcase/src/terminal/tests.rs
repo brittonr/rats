@@ -38,14 +38,16 @@ fn queued_input_is_batched_and_does_not_postpone_the_frame_deadline() {
     let now = std::time::Instant::now();
     let mut timing = LoopTiming::new(true, now);
     let deadline = timing.timer_deadline;
-    let queue: Rc<RefCell<VecDeque<crossterm::event::Event>>> = Rc::new(RefCell::new((0..6)
-        .map(|_| {
-            crossterm::event::Event::Key(crossterm::event::KeyEvent::new(
-                crossterm::event::KeyCode::Char('j'),
-                crossterm::event::KeyModifiers::NONE,
-            ))
-        })
-        .collect()));
+    let queue: Rc<RefCell<VecDeque<crossterm::event::Event>>> = Rc::new(RefCell::new(
+        (0..6)
+            .map(|_| {
+                crossterm::event::Event::Key(crossterm::event::KeyEvent::new(
+                    crossterm::event::KeyCode::Char('j'),
+                    crossterm::event::KeyModifiers::NONE,
+                ))
+            })
+            .collect(),
+    ));
     let mut ticks = 0_u64;
     let events = input::drain_ready_events(
         |_| Ok(!queue.borrow().is_empty()),

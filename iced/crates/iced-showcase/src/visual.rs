@@ -623,10 +623,10 @@ mod tests {
     use std::path::PathBuf;
 
     use iced_widgets::snapshot::embedded_font_lacks;
+    use ratcore::showcase_fixtures::FixtureId;
     use rats_verify::renderer_target_policy::{
         BuiltInRendererScope, built_in_renderer_registry, built_in_renderer_scope,
     };
-    use ratcore::showcase_fixtures::FixtureId;
     use rats_verify::snapshot_docs::{
         SnapshotArtifact, SnapshotManifestEntry, SnapshotSize,
         validate_snapshot_manifest_with_policy,
@@ -1061,7 +1061,9 @@ mod tests {
             .map(|capture| {
                 SnapshotManifestEntry::for_evidence_adapter(
                     capture.fixture_id.as_str(),
-                    rats_verify::renderer_target_policy::EvidenceAdapterId::new(ADAPTER_ICED_VISUAL),
+                    rats_verify::renderer_target_policy::EvidenceAdapterId::new(
+                        ADAPTER_ICED_VISUAL,
+                    ),
                     artifact_path(&capture.fixture_id),
                     &capture.png,
                     SnapshotSize::new(

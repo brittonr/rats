@@ -1,10 +1,15 @@
 //! Browser-owned mounted-tabs animation runtime.
 
-use ratcore::animation_parity::{
-    AnimationMotionPreference, AnimationReducedMotionPolicy, AnimationRuntimeResult, AnimationRuntimeSlot,
-    AnimationSurfaceGeneration, AnimationTime, NormalizedAnimationProgress, shared_animation_state_hash,
-};
-use ratcore::headless_components::{TabsTransition, TabsTransitionEvent};
+use ratcore::animation_parity::AnimationMotionPreference;
+use ratcore::animation_parity::AnimationReducedMotionPolicy;
+use ratcore::animation_parity::AnimationRuntimeResult;
+use ratcore::animation_parity::AnimationRuntimeSlot;
+use ratcore::animation_parity::AnimationSurfaceGeneration;
+use ratcore::animation_parity::AnimationTime;
+use ratcore::animation_parity::NormalizedAnimationProgress;
+use ratcore::animation_parity::shared_animation_state_hash;
+use ratcore::headless_components::TabsTransition;
+use ratcore::headless_components::TabsTransitionEvent;
 
 /// Stable browser adapter diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,8 +139,9 @@ impl MeteoriteTabsAnimationRuntime {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use ratcore::animation_parity::AnimationRuntimeStatus;
+
+    use super::*;
 
     #[test]
     fn browser_frames_follow_shared_completion_not_dom_events() {

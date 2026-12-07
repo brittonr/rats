@@ -81,7 +81,10 @@ impl MotionComponent {
     /// Whether entry and exit must avoid opacity fades.
     #[must_use]
     pub const fn forbids_opacity_fades(self) -> bool {
-        matches!(self, Self::Dialog | Self::Popover | Self::Menu | Self::Tooltip | Self::Toast)
+        matches!(
+            self,
+            Self::Dialog | Self::Popover | Self::Menu | Self::Tooltip | Self::Toast
+        )
     }
 
     /// Declared motion budget from the reference recording.
@@ -118,7 +121,12 @@ impl PoseBudget {
     /// Builds a budget for `component`.
     #[must_use]
     pub const fn new(component: MotionComponent, enter_poses: u32, exit_poses: u32) -> Self {
-        Self { component, enter_poses, exit_poses, item_poses: 0 }
+        Self {
+            component,
+            enter_poses,
+            exit_poses,
+            item_poses: 0,
+        }
     }
 
     /// Adds a per-item stagger drawing count.
@@ -213,7 +221,11 @@ pub struct Pose {
 
 impl Pose {
     /// The settled, fully composed pose.
-    pub const SETTLED: Self = Self { scale_permille: 1_000, translate_x_px: 0, translate_y_px: 0 };
+    pub const SETTLED: Self = Self {
+        scale_permille: 1_000,
+        translate_x_px: 0,
+        translate_y_px: 0,
+    };
 }
 
 impl Default for Pose {
@@ -250,16 +262,24 @@ impl PoseTrack {
 
     /// Builds the declared track for one budget, direction and treatment.
     #[must_use]
-    pub fn for_budget(budget: PoseBudget, direction: MotionDirection, treatment: MotionTreatment) -> Self {
+    pub fn for_budget(
+        budget: PoseBudget,
+        direction: MotionDirection,
+        treatment: MotionTreatment,
+    ) -> Self {
         match treatment {
             MotionTreatment::HostDefault => Self::empty(),
-            MotionTreatment::Instant => Self { poses: vec![Pose::SETTLED] },
+            MotionTreatment::Instant => Self {
+                poses: vec![Pose::SETTLED],
+            },
             MotionTreatment::OnTwos => {
                 let count = match direction {
                     MotionDirection::Enter => budget.enter_poses,
                     MotionDirection::Exit => budget.exit_poses,
                 };
-                Self { poses: build_poses(direction, count) }
+                Self {
+                    poses: build_poses(direction, count),
+                }
             }
         }
     }
@@ -313,7 +333,9 @@ fn build_poses(direction: MotionDirection, count: u32) -> Vec<Pose> {
     match count {
         0 => Vec::new(),
         1 => vec![Pose::SETTLED],
-        _ => (0..count).map(|index| pose_for(direction, index, count)).collect(),
+        _ => (0..count)
+            .map(|index| pose_for(direction, index, count))
+            .collect(),
     }
 }
 
@@ -323,26 +345,54 @@ fn pose_for(direction: MotionDirection, index: u32, count: u32) -> Pose {
     match direction {
         MotionDirection::Enter => {
             if index == 0 {
-                Pose { scale_permille: 680, translate_x_px: 0, translate_y_px: 18 }
+                Pose {
+                    scale_permille: 680,
+                    translate_x_px: 0,
+                    translate_y_px: 18,
+                }
             } else if index == 1 {
-                Pose { scale_permille: 1_160, translate_x_px: 0, translate_y_px: -8 }
+                Pose {
+                    scale_permille: 1_160,
+                    translate_x_px: 0,
+                    translate_y_px: -8,
+                }
             } else if index == last {
                 Pose::SETTLED
             } else if index == penultimate {
-                Pose { scale_permille: 940, translate_x_px: 0, translate_y_px: 3 }
+                Pose {
+                    scale_permille: 940,
+                    translate_x_px: 0,
+                    translate_y_px: 3,
+                }
             } else {
-                Pose { scale_permille: 1_050, translate_x_px: 0, translate_y_px: -3 }
+                Pose {
+                    scale_permille: 1_050,
+                    translate_x_px: 0,
+                    translate_y_px: -3,
+                }
             }
         }
         MotionDirection::Exit => {
             if index == last {
-                Pose { scale_permille: 620, translate_x_px: 0, translate_y_px: 22 }
+                Pose {
+                    scale_permille: 620,
+                    translate_x_px: 0,
+                    translate_y_px: 22,
+                }
             } else if index == 0 {
                 Pose::SETTLED
             } else if index == 1 {
-                Pose { scale_permille: 1_080, translate_x_px: 0, translate_y_px: -5 }
+                Pose {
+                    scale_permille: 1_080,
+                    translate_x_px: 0,
+                    translate_y_px: -5,
+                }
             } else {
-                Pose { scale_permille: 860, translate_x_px: 0, translate_y_px: 9 }
+                Pose {
+                    scale_permille: 860,
+                    translate_x_px: 0,
+                    translate_y_px: 9,
+                }
             }
         }
     }
@@ -462,7 +512,10 @@ mod tests {
 
     #[test]
     fn the_default_resolution_is_not_on_twos() {
-        assert_eq!(resolve_treatment(false, false), MotionTreatment::HostDefault);
+        assert_eq!(
+            resolve_treatment(false, false),
+            MotionTreatment::HostDefault
+        );
         let plan = MotionPlan::resolve(MotionComponent::Dialog, false, false);
         assert_eq!(plan.treatment, MotionTreatment::HostDefault);
         assert!(plan.enter.is_empty());
@@ -475,8 +528,14 @@ mod tests {
         assert_eq!(resolve_treatment(true, true), MotionTreatment::Instant);
         let plan = MotionPlan::resolve(MotionComponent::Dialog, true, true);
         assert_eq!(plan.treatment, MotionTreatment::Instant);
-        assert_eq!(plan.enter.sample(0).map(|sample| sample.pose), Some(Pose::SETTLED));
-        assert_eq!(plan.exit.sample(0).map(|sample| sample.pose), Some(Pose::SETTLED));
+        assert_eq!(
+            plan.enter.sample(0).map(|sample| sample.pose),
+            Some(Pose::SETTLED)
+        );
+        assert_eq!(
+            plan.exit.sample(0).map(|sample| sample.pose),
+            Some(Pose::SETTLED)
+        );
     }
 
     #[test]
@@ -487,8 +546,17 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(samples.len(), 5);
-        assert_eq!(samples.iter().map(|sample| sample.index).collect::<Vec<_>>(), vec![0, 1, 2, 3, 4]);
-        assert_eq!(samples.last().map(|sample| sample.pose), Some(Pose::SETTLED));
+        assert_eq!(
+            samples
+                .iter()
+                .map(|sample| sample.index)
+                .collect::<Vec<_>>(),
+            vec![0, 1, 2, 3, 4]
+        );
+        assert_eq!(
+            samples.last().map(|sample| sample.pose),
+            Some(Pose::SETTLED)
+        );
         assert_eq!(plan.budget.enter_duration_ms(), 416);
         assert!(plan.sample(MotionDirection::Enter, 416).is_none());
     }
@@ -497,7 +565,9 @@ mod tests {
     fn exaggerated_poses_overshoot_before_settling() {
         let plan = MotionPlan::resolve(MotionComponent::Popover, true, false);
         let first = plan.sample(MotionDirection::Enter, 0).expect("first pose");
-        let second = plan.sample(MotionDirection::Enter, 84).expect("second pose");
+        let second = plan
+            .sample(MotionDirection::Enter, 84)
+            .expect("second pose");
         let last = plan
             .sample(MotionDirection::Enter, 332)
             .expect("last pose of a four-pose entry");

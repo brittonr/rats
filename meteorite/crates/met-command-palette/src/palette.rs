@@ -42,9 +42,7 @@ impl From<CommandPaletteItemProjection> for PaletteItem {
             shortcuts: projection
                 .bindings
                 .iter()
-                .filter(|binding| {
-                    binding.state == ratcore::action_registry::BindingInspectionState::Winner
-                })
+                .filter(|binding| binding.state == ratcore::action_registry::BindingInspectionState::Winner)
                 .map(|binding| binding.sequence_label.clone())
                 .collect(),
             icon: None,
@@ -478,8 +476,7 @@ mod tests {
             bindings: vec![ratcore::action_registry::BindingInspection {
                 binding_id: ratcore::action_registry::ActionBindingId::new("binding.save"),
                 action_id: ActionId::new("action.save"),
-                sequence: ratcore::action_registry::parse_key_sequence("Ctrl+S")
-                    .expect("save sequence"),
+                sequence: ratcore::action_registry::parse_key_sequence("Ctrl+S").expect("save sequence"),
                 sequence_label: "Ctrl+S".to_string(),
                 layer_id: ratcore::action_registry::BindingLayerId::new("application.defaults"),
                 source: ratcore::action_registry::ActionBindingSource::new(
@@ -529,13 +526,10 @@ mod tests {
         assert!(build.diagnostics.is_empty(), "{:?}", build.diagnostics);
         let catalog = build.snapshot.expect("accepted catalog");
         let active = catalog
-            .activate(
-                1,
-                vec![
-                    ActiveBindingLayer::new(APPLICATION_DEFAULT_LAYER_ID, 1),
-                    ActiveBindingLayer::new(USER_BINDING_LAYER_ID, 1),
-                ],
-            )
+            .activate(1, vec![
+                ActiveBindingLayer::new(APPLICATION_DEFAULT_LAYER_ID, 1),
+                ActiveBindingLayer::new(USER_BINDING_LAYER_ID, 1),
+            ])
             .expect("active layers");
 
         let views = project_binding_command_views(&catalog, &registry, &active, &RendererKeyCapabilities::meteorite());
@@ -584,10 +578,10 @@ mod tests {
 
         dom.rebuild_in_place();
 
-        assert_eq!(
-            CALLBACK_EVENTS.with(|events| events.borrow().clone()),
-            vec!["select:action.open".to_string(), "close".to_string()]
-        );
+        assert_eq!(CALLBACK_EVENTS.with(|events| events.borrow().clone()), vec![
+            "select:action.open".to_string(),
+            "close".to_string()
+        ]);
     }
 
     #[test]
@@ -675,13 +669,10 @@ mod tests {
             .into_next_model()
             .expect("move accepted");
 
-        let derived = project_model(
-            &items,
-            &Interaction {
-                query: reduced.query().to_string(),
-                active: reduced.active_action_id().cloned(),
-            },
-        );
+        let derived = project_model(&items, &Interaction {
+            query: reduced.query().to_string(),
+            active: reduced.active_action_id().cloned(),
+        });
 
         assert_eq!(derived, reduced, "the props-derived projection must rebuild the reduced model");
     }

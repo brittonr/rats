@@ -7,7 +7,9 @@
 use dioxus::prelude::*;
 mod animation_runtime;
 mod behavior;
-pub use animation_runtime::{BrowserAnimationDiagnostic, BrowserAnimationFrame, MeteoriteTabsAnimationRuntime};
+pub use animation_runtime::BrowserAnimationDiagnostic;
+pub use animation_runtime::BrowserAnimationFrame;
+pub use animation_runtime::MeteoriteTabsAnimationRuntime;
 pub use behavior::MeteoriteTabKey;
 pub use behavior::MeteoriteTabsAdapter;
 pub use behavior::meteorite_tabs_adapter_receipt;
@@ -209,7 +211,8 @@ fn active_tab_content(tabs: &[SimpleTabItem], active_tab: &str) -> Option<Elemen
     tabs.iter().find(|tab| tab.id == active_tab).map(|tab| tab.content.clone())
 }
 
-/// Tab id a movement message selects from `active` among `ids`; arrows wrap like the shared contract.
+/// Tab id a movement message selects from `active` among `ids`; arrows wrap like the shared
+/// contract.
 fn tab_move_target(ids: &[&str], active: &str, message: ratcore::headless_components::TabsMessage) -> Option<String> {
     use ratcore::headless_components::TabsMessage;
 
@@ -271,8 +274,9 @@ fn join_classes(classes: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use ratcore::headless_components::TabsMessage;
+
+    use super::*;
 
     const EXTRA_CLASS: &str = "consumer-tabs";
     const ACTIVE_TAB: &str = "active";

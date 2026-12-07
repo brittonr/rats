@@ -405,8 +405,12 @@ fn validate_native_record(root: &Path, issues: &mut Vec<IcedEvidenceIssue>) {
 
 fn adapter_for_role(role: IcedEvidenceRole) -> Option<&'static str> {
     match role {
-        IcedEvidenceRole::Compile => Some(rats_verify::renderer_target_policy::ADAPTER_ICED_COMPILE),
-        IcedEvidenceRole::PureReplay => Some(rats_verify::renderer_target_policy::ADAPTER_ICED_REPLAY),
+        IcedEvidenceRole::Compile => {
+            Some(rats_verify::renderer_target_policy::ADAPTER_ICED_COMPILE)
+        }
+        IcedEvidenceRole::PureReplay => {
+            Some(rats_verify::renderer_target_policy::ADAPTER_ICED_REPLAY)
+        }
         IcedEvidenceRole::SemanticProjection => {
             Some(rats_verify::renderer_target_policy::ADAPTER_ICED_SEMANTIC)
         }

@@ -155,16 +155,31 @@ impl ImageGeometry {
     ///
     /// Returns [`ProjectionError::ZeroRegion`] for a zero extent and
     /// [`ProjectionError::RegionOutOfBounds`] when the rectangle exceeds it.
-    pub fn rect(self, x: u32, y: u32, width: u32, height: u32) -> Result<RegionRect, ProjectionError> {
+    pub fn rect(
+        self,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<RegionRect, ProjectionError> {
         if width == 0 || height == 0 {
             return Err(ProjectionError::ZeroRegion);
         }
-        let right = x.checked_add(width).ok_or(ProjectionError::RegionOutOfBounds)?;
-        let bottom = y.checked_add(height).ok_or(ProjectionError::RegionOutOfBounds)?;
+        let right = x
+            .checked_add(width)
+            .ok_or(ProjectionError::RegionOutOfBounds)?;
+        let bottom = y
+            .checked_add(height)
+            .ok_or(ProjectionError::RegionOutOfBounds)?;
         if right > self.width || bottom > self.height {
             return Err(ProjectionError::RegionOutOfBounds);
         }
-        Ok(RegionRect { x, y, width, height })
+        Ok(RegionRect {
+            x,
+            y,
+            width,
+            height,
+        })
     }
 }
 
@@ -250,11 +265,15 @@ impl RegionUpdate {
     /// Whether the region currently has presentable content.
     #[must_use]
     pub fn painted(&self) -> bool {
-        self.artifact.as_ref().is_none_or(|artifact| artifact.state == ArtifactState::Available)
+        self.artifact
+            .as_ref()
+            .is_none_or(|artifact| artifact.state == ArtifactState::Available)
     }
 
     fn decoded_bytes(&self) -> u64 {
-        self.artifact.as_ref().map_or(0, |artifact| artifact.decoded_bytes)
+        self.artifact
+            .as_ref()
+            .map_or(0, |artifact| artifact.decoded_bytes)
     }
 }
 
@@ -352,7 +371,9 @@ impl CompletionState {
             Self::AwaitingCompletion => "awaiting-completion",
             Self::CoverageFullAwaitingCompletion => "coverage-full-awaiting-completion",
             Self::AuthoritativeComplete => "authoritative-complete",
-            Self::AuthoritativeCompleteWithMissingRegions { .. } => "authoritative-complete-with-missing-regions",
+            Self::AuthoritativeCompleteWithMissingRegions { .. } => {
+                "authoritative-complete-with-missing-regions"
+            }
         }
     }
 }
@@ -462,13 +483,19 @@ impl fmt::Display for ProjectionError {
             Self::IdentityTooLong => formatter.write_str("identity is too long"),
             Self::IdentityWhitespace => formatter.write_str("identity contains whitespace"),
             Self::ZeroGeometry => formatter.write_str("image geometry has a zero axis"),
-            Self::GeometryTooLarge => formatter.write_str("image geometry exceeds the accepted bound"),
+            Self::GeometryTooLarge => {
+                formatter.write_str("image geometry exceeds the accepted bound")
+            }
             Self::ZeroRegion => formatter.write_str("region has a zero extent"),
             Self::RegionOutOfBounds => formatter.write_str("region exceeds the image geometry"),
             Self::InvalidLimits => formatter.write_str("render limits exceed their hard bound"),
             Self::TooManyRegions => formatter.write_str("too many accepted regions"),
-            Self::DecodedBytesExceeded => formatter.write_str("decoded artifact bytes exceed the accepted bound"),
-            Self::DuplicateRegion { region_id } => write!(formatter, "duplicate region identity {region_id}"),
+            Self::DecodedBytesExceeded => {
+                formatter.write_str("decoded artifact bytes exceed the accepted bound")
+            }
+            Self::DuplicateRegion { region_id } => {
+                write!(formatter, "duplicate region identity {region_id}")
+            }
             Self::ConflictingRegion { region_id } => {
                 write!(formatter, "conflicting region identity {region_id}")
             }
@@ -527,7 +554,11 @@ impl RenderLimits {
             && self.max_decoded_bytes <= MAX_DECODED_BYTES
             && self.max_updates_per_second > 0
             && self.max_updates_per_second <= MAX_UPDATES_PER_SECOND;
-        if valid { Ok(()) } else { Err(ProjectionError::InvalidLimits) }
+        if valid {
+            Ok(())
+        } else {
+            Err(ProjectionError::InvalidLimits)
+        }
     }
 
     fn allows_geometry(self, geometry: ImageGeometry) -> Result<(), ProjectionError> {
@@ -802,7 +833,10 @@ impl RenderProgress {
     ///
     /// Refuses invalid limits, oversized geometry, out-of-bounds regions,
     /// duplicate conflicting identities and exceeded aggregate bounds.
-    pub fn from_snapshot(snapshot: RenderSnapshot, limits: RenderLimits) -> Result<Self, ProjectionError> {
+    pub fn from_snapshot(
+        snapshot: RenderSnapshot,
+        limits: RenderLimits,
+    ) -> Result<Self, ProjectionError> {
         limits.validate()?;
         limits.allows_geometry(snapshot.geometry)?;
         let mut regions = BTreeMap::new();
@@ -847,7 +881,9 @@ impl RenderProgress {
         for summary in snapshot.events {
             progress.retain_event(summary);
         }
-        progress.dropped_events = progress.dropped_events.saturating_add(snapshot.dropped_events);
+        progress.dropped_events = progress
+            .dropped_events
+            .saturating_add(snapshot.dropped_events);
         Ok(progress)
     }
 
@@ -869,14 +905,22 @@ impl RenderProgress {
             return ApplyOutcome::ResnapshotRequired;
         }
         if event.sequence <= self.watermark {
-            return ApplyOutcome::DuplicateEvent { sequence: event.sequence };
+            return ApplyOutcome::DuplicateEvent {
+                sequence: event.sequence,
+            };
         }
         let expected = self.watermark + 1;
         if event.sequence != expected {
             self.resnapshot_required = true;
             self.connection = ConnectionState::ResnapshotRequired;
-            self.push_notice(ProjectionNotice::RetentionGap { expected, received: event.sequence });
-            return ApplyOutcome::RetentionGap { expected, received: event.sequence };
+            self.push_notice(ProjectionNotice::RetentionGap {
+                expected,
+                received: event.sequence,
+            });
+            return ApplyOutcome::RetentionGap {
+                expected,
+                received: event.sequence,
+            };
         }
         if event.at_ms < self.last_update_ms {
             self.push_notice(ProjectionNotice::TimestampRegression);
@@ -889,7 +933,9 @@ impl RenderProgress {
         {
             self.recent_updates.pop_front();
         }
-        if self.recent_updates.len() >= usize::try_from(self.limits.max_updates_per_second).unwrap_or(usize::MAX) {
+        if self.recent_updates.len()
+            >= usize::try_from(self.limits.max_updates_per_second).unwrap_or(usize::MAX)
+        {
             self.push_notice(ProjectionNotice::RateLimited);
             return ApplyOutcome::RateLimited;
         }
@@ -906,9 +952,10 @@ impl RenderProgress {
 
         match event.payload {
             RenderEventPayload::RegionAccepted(update) => self.accept_region(update),
-            RenderEventPayload::ArtifactRefreshed { region_id, artifact } => {
-                self.refresh_artifact(region_id, artifact)
-            }
+            RenderEventPayload::ArtifactRefreshed {
+                region_id,
+                artifact,
+            } => self.refresh_artifact(region_id, artifact),
             RenderEventPayload::Phase(phase) => {
                 self.phase = phase;
                 ApplyOutcome::Applied
@@ -941,11 +988,14 @@ impl RenderProgress {
             regions.push(RegionProjection {
                 id: id.as_str().to_string(),
                 rect: update.rect,
-                artifact: update.artifact.as_ref().map(|artifact| RegionArtifactProjection {
-                    artifact_id: artifact.artifact_id.as_str().to_string(),
-                    decoded_bytes: artifact.decoded_bytes,
-                    state: artifact.state,
-                }),
+                artifact: update
+                    .artifact
+                    .as_ref()
+                    .map(|artifact| RegionArtifactProjection {
+                        artifact_id: artifact.artifact_id.as_str().to_string(),
+                        decoded_bytes: artifact.decoded_bytes,
+                        state: artifact.state,
+                    }),
                 painted,
             });
         }
@@ -959,7 +1009,9 @@ impl RenderProgress {
         let missing_pixels = total_pixels.saturating_sub(covered_pixels);
         let completion = match (self.completion_observed, covered_pixels == total_pixels) {
             (true, true) => CompletionState::AuthoritativeComplete,
-            (true, false) => CompletionState::AuthoritativeCompleteWithMissingRegions { missing_pixels },
+            (true, false) => {
+                CompletionState::AuthoritativeCompleteWithMissingRegions { missing_pixels }
+            }
             (false, true) => CompletionState::CoverageFullAwaitingCompletion,
             (false, false) => CompletionState::AwaitingCompletion,
         };
@@ -975,7 +1027,9 @@ impl RenderProgress {
         };
         let mut allowed_intents = Vec::new();
         match connection {
-            ConnectionState::ResnapshotRequired => allowed_intents.push(RenderIntentKind::RequestResnapshot),
+            ConnectionState::ResnapshotRequired => {
+                allowed_intents.push(RenderIntentKind::RequestResnapshot)
+            }
             ConnectionState::Disconnected => {
                 allowed_intents.push(RenderIntentKind::Reconnect);
                 allowed_intents.push(RenderIntentKind::RequestResnapshot);
@@ -984,7 +1038,10 @@ impl RenderProgress {
         }
         if !matches!(
             self.phase,
-            RenderPhase::Cancelling | RenderPhase::CancelConfirmed | RenderPhase::Failed | RenderPhase::Completed
+            RenderPhase::Cancelling
+                | RenderPhase::CancelConfirmed
+                | RenderPhase::Failed
+                | RenderPhase::Completed
         ) {
             allowed_intents.push(RenderIntentKind::Cancel);
         }
@@ -1085,13 +1142,23 @@ impl RenderProgress {
     }
 
     fn refresh_artifact(&mut self, region_id: RegionId, artifact: RegionArtifact) -> ApplyOutcome {
-        let Some(previous_bytes) = self.regions.get(&region_id).map(RegionUpdate::decoded_bytes) else {
+        let Some(previous_bytes) = self
+            .regions
+            .get(&region_id)
+            .map(RegionUpdate::decoded_bytes)
+        else {
             return ApplyOutcome::UnknownRegion {
                 region_id: region_id.as_str().to_string(),
             };
         };
-        let other_bytes = self.regions.values().map(RegionUpdate::decoded_bytes).sum::<u64>();
-        let total = other_bytes.saturating_sub(previous_bytes).saturating_add(artifact.decoded_bytes);
+        let other_bytes = self
+            .regions
+            .values()
+            .map(RegionUpdate::decoded_bytes)
+            .sum::<u64>();
+        let total = other_bytes
+            .saturating_sub(previous_bytes)
+            .saturating_add(artifact.decoded_bytes);
         if total > self.limits.max_decoded_bytes {
             return ApplyOutcome::LimitExceeded(ProjectionError::DecodedBytesExceeded);
         }
@@ -1118,7 +1185,12 @@ impl RenderProgress {
 }
 
 fn validate_region(geometry: &ImageGeometry, update: &RegionUpdate) -> Result<(), ProjectionError> {
-    let allowed = geometry.rect(update.rect.x, update.rect.y, update.rect.width, update.rect.height)?;
+    let allowed = geometry.rect(
+        update.rect.x,
+        update.rect.y,
+        update.rect.width,
+        update.rect.height,
+    )?;
     if allowed == update.rect {
         Ok(())
     } else {
@@ -1128,8 +1200,13 @@ fn validate_region(geometry: &ImageGeometry, update: &RegionUpdate) -> Result<()
 
 fn event_label(payload: &RenderEventPayload) -> String {
     match payload {
-        RenderEventPayload::RegionAccepted(update) => format!("region-accepted:{}", update.region_id.as_str()),
-        RenderEventPayload::ArtifactRefreshed { region_id, artifact } => {
+        RenderEventPayload::RegionAccepted(update) => {
+            format!("region-accepted:{}", update.region_id.as_str())
+        }
+        RenderEventPayload::ArtifactRefreshed {
+            region_id,
+            artifact,
+        } => {
             format!("artifact-{}:{}", artifact.state.label(), region_id.as_str())
         }
         RenderEventPayload::Phase(phase) => format!("phase:{}", phase.label()),
@@ -1234,8 +1311,9 @@ mod tests {
 
     #[test]
     fn duplicate_delivery_does_not_change_coverage_or_allocate_a_region() {
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
         let update = region("r1", 0, 0, 10, 10);
 
         assert_eq!(
@@ -1245,7 +1323,9 @@ mod tests {
         let before = progress.projection();
         assert_eq!(
             progress.apply(event(2, RenderEventPayload::RegionAccepted(update))),
-            ApplyOutcome::DuplicateRegion { region_id: "r1".to_string() }
+            ApplyOutcome::DuplicateRegion {
+                region_id: "r1".to_string()
+            }
         );
         let after = progress.projection();
 
@@ -1254,36 +1334,52 @@ mod tests {
         assert_eq!(after.watermark, 2);
         assert_eq!(
             after.notices,
-            vec![ProjectionNotice::DuplicateRegion { region_id: "r1".to_string() }]
+            vec![ProjectionNotice::DuplicateRegion {
+                region_id: "r1".to_string()
+            }]
         );
     }
 
     #[test]
     fn out_of_order_region_arrivals_paint_the_expected_union() {
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
         // Right half arrives first, then top-left, then bottom-left.
         for (sequence, update) in [
             (1, region("right", 50, 0, 50, 100)),
             (2, region("top-left", 0, 0, 50, 50)),
             (3, region("bottom-left", 0, 50, 50, 50)),
         ] {
-            assert_eq!(progress.apply(event(sequence, RenderEventPayload::RegionAccepted(update))), ApplyOutcome::Applied);
+            assert_eq!(
+                progress.apply(event(sequence, RenderEventPayload::RegionAccepted(update))),
+                ApplyOutcome::Applied
+            );
         }
         let projection = progress.projection();
 
         assert_eq!(projection.covered_pixels, 10_000);
         assert_eq!(projection.coverage_permille, 1_000);
-        assert_eq!(projection.completion, CompletionState::CoverageFullAwaitingCompletion);
+        assert_eq!(
+            projection.completion,
+            CompletionState::CoverageFullAwaitingCompletion
+        );
         assert_eq!(projection.regions.len(), 3);
     }
 
     #[test]
     fn overlapping_regions_do_not_double_count_coverage() {
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
-        progress.apply(event(1, RenderEventPayload::RegionAccepted(region("a", 0, 0, 60, 60))));
-        progress.apply(event(2, RenderEventPayload::RegionAccepted(region("b", 40, 40, 60, 60))));
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
+        progress.apply(event(
+            1,
+            RenderEventPayload::RegionAccepted(region("a", 0, 0, 60, 60)),
+        ));
+        progress.apply(event(
+            2,
+            RenderEventPayload::RegionAccepted(region("b", 40, 40, 60, 60)),
+        ));
         let projection = progress.projection();
 
         assert_eq!(projection.covered_pixels, 3_600 + 3_600 - 400);
@@ -1291,9 +1387,13 @@ mod tests {
 
     #[test]
     fn stale_render_and_scene_generations_are_refused() {
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
-        let mut stale = event(1, RenderEventPayload::RegionAccepted(region("late", 0, 0, 10, 10)));
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
+        let mut stale = event(
+            1,
+            RenderEventPayload::RegionAccepted(region("late", 0, 0, 10, 10)),
+        );
         stale.scene_generation = SceneGeneration::from_wire(2).expect("generation");
         assert_eq!(progress.apply(stale), ApplyOutcome::StaleGeneration);
         assert!(progress.projection().regions.is_empty());
@@ -1303,7 +1403,11 @@ mod tests {
         assert_eq!(progress.apply(old), ApplyOutcome::StaleGeneration);
         let projection = progress.projection();
         assert_eq!(projection.completion, CompletionState::AwaitingCompletion);
-        assert!(projection.notices.contains(&ProjectionNotice::StaleGeneration));
+        assert!(
+            projection
+                .notices
+                .contains(&ProjectionNotice::StaleGeneration)
+        );
     }
 
     #[test]
@@ -1313,8 +1417,9 @@ mod tests {
             region("b", 40, 0, 60, 30),
             region("c", 0, 40, 30, 60),
         ];
-        let mut uninterrupted = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
+        let mut uninterrupted =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
         for (sequence, update) in updates.iter().enumerate() {
             uninterrupted.apply(event(
                 u64::try_from(sequence).expect("sequence") + 1,
@@ -1323,7 +1428,10 @@ mod tests {
         }
         let events = uninterrupted.projection().events;
         let hydrated = RenderProgress::from_snapshot(
-            RenderSnapshot { events, ..snapshot(updates, 3) },
+            RenderSnapshot {
+                events,
+                ..snapshot(updates, 3)
+            },
             RenderLimits::default(),
         )
         .expect("snapshot");
@@ -1333,18 +1441,34 @@ mod tests {
 
     #[test]
     fn a_retention_gap_requires_a_snapshot_and_blocks_contiguous_events() {
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
         assert_eq!(
-            progress.apply(event(3, RenderEventPayload::RegionAccepted(region("c", 0, 0, 10, 10)))),
-            ApplyOutcome::RetentionGap { expected: 1, received: 3 }
+            progress.apply(event(
+                3,
+                RenderEventPayload::RegionAccepted(region("c", 0, 0, 10, 10))
+            )),
+            ApplyOutcome::RetentionGap {
+                expected: 1,
+                received: 3
+            }
         );
         let projection = progress.projection();
         assert_eq!(projection.connection, ConnectionState::ResnapshotRequired);
-        assert_eq!(projection.allowed_intents, vec![RenderIntentKind::RequestResnapshot, RenderIntentKind::Cancel]);
+        assert_eq!(
+            projection.allowed_intents,
+            vec![
+                RenderIntentKind::RequestResnapshot,
+                RenderIntentKind::Cancel
+            ]
+        );
 
         assert_eq!(
-            progress.apply(event(4, RenderEventPayload::RegionAccepted(region("d", 10, 10, 10, 10)))),
+            progress.apply(event(
+                4,
+                RenderEventPayload::RegionAccepted(region("d", 10, 10, 10, 10))
+            )),
             ApplyOutcome::ResnapshotRequired
         );
     }
@@ -1356,14 +1480,23 @@ mod tests {
             RenderLimits::default(),
         )
         .expect("snapshot");
-        assert_eq!(progress.projection().completion, CompletionState::CoverageFullAwaitingCompletion);
+        assert_eq!(
+            progress.projection().completion,
+            CompletionState::CoverageFullAwaitingCompletion
+        );
 
         let completed = RenderProgress::from_snapshot(
-            RenderSnapshot { completion_observed: true, ..snapshot(vec![region("all", 0, 0, 100, 100)], 1) },
+            RenderSnapshot {
+                completion_observed: true,
+                ..snapshot(vec![region("all", 0, 0, 100, 100)], 1)
+            },
             RenderLimits::default(),
         )
         .expect("snapshot");
-        assert_eq!(completed.projection().completion, CompletionState::AuthoritativeComplete);
+        assert_eq!(
+            completed.projection().completion,
+            CompletionState::AuthoritativeComplete
+        );
     }
 
     #[test]
@@ -1380,7 +1513,9 @@ mod tests {
 
         assert_eq!(
             projection.completion,
-            CompletionState::AuthoritativeCompleteWithMissingRegions { missing_pixels: 5_000 }
+            CompletionState::AuthoritativeCompleteWithMissingRegions {
+                missing_pixels: 5_000
+            }
         );
         assert_eq!(projection.phase, RenderPhase::Rendering);
     }
@@ -1398,15 +1533,19 @@ mod tests {
         .expect("snapshot");
         let projection = progress.projection();
 
-        assert_eq!(projection.completion, CompletionState::AuthoritativeComplete);
+        assert_eq!(
+            projection.completion,
+            CompletionState::AuthoritativeComplete
+        );
         assert_eq!(projection.allowed_intents, vec![RenderIntentKind::Export]);
         assert!(projection.intent(RenderIntentKind::Cancel).is_none());
     }
 
     #[test]
     fn cancellation_states_remain_distinct() {
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
         let phases = [
             RenderPhase::Cancelling,
             RenderPhase::CancelAcknowledged,
@@ -1434,11 +1573,15 @@ mod tests {
             decoded_bytes: 1_000,
             state: ArtifactState::Expired,
         });
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![update], 1), RenderLimits::default())
-            .expect("snapshot");
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![update], 1), RenderLimits::default())
+                .expect("snapshot");
         let projection = progress.projection();
         assert_eq!(projection.covered_pixels, 0);
-        assert_eq!(projection.artifact, ArtifactAvailability::SomeUnavailable { count: 1 });
+        assert_eq!(
+            projection.artifact,
+            ArtifactAvailability::SomeUnavailable { count: 1 }
+        );
 
         assert_eq!(
             progress.apply(event(
@@ -1461,15 +1604,33 @@ mod tests {
 
     #[test]
     fn oversized_geometry_and_invalid_regions_are_refused() {
-        assert_eq!(ImageGeometry::new(0, 10), Err(ProjectionError::ZeroGeometry));
-        assert_eq!(ImageGeometry::new(MAX_IMAGE_DIMENSION + 1, 10), Err(ProjectionError::GeometryTooLarge));
-        assert_eq!(geometry().rect(90, 0, 20, 10), Err(ProjectionError::RegionOutOfBounds));
-        assert_eq!(geometry().rect(0, 0, 0, 10), Err(ProjectionError::ZeroRegion));
+        assert_eq!(
+            ImageGeometry::new(0, 10),
+            Err(ProjectionError::ZeroGeometry)
+        );
+        assert_eq!(
+            ImageGeometry::new(MAX_IMAGE_DIMENSION + 1, 10),
+            Err(ProjectionError::GeometryTooLarge)
+        );
+        assert_eq!(
+            geometry().rect(90, 0, 20, 10),
+            Err(ProjectionError::RegionOutOfBounds)
+        );
+        assert_eq!(
+            geometry().rect(0, 0, 0, 10),
+            Err(ProjectionError::ZeroRegion)
+        );
 
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
         let mut bad = region("bad", 0, 0, 10, 10);
-        bad.rect = RegionRect { x: 95, y: 0, width: 10, height: 10 };
+        bad.rect = RegionRect {
+            x: 95,
+            y: 0,
+            width: 10,
+            height: 10,
+        };
         assert!(matches!(
             progress.apply(event(1, RenderEventPayload::RegionAccepted(bad))),
             ApplyOutcome::InvalidRegion(ProjectionError::RegionOutOfBounds)
@@ -1478,27 +1639,44 @@ mod tests {
 
     #[test]
     fn conflicting_duplicate_regions_are_refused() {
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
-        progress.apply(event(1, RenderEventPayload::RegionAccepted(region("a", 0, 0, 10, 10))));
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
+        progress.apply(event(
+            1,
+            RenderEventPayload::RegionAccepted(region("a", 0, 0, 10, 10)),
+        ));
         assert_eq!(
-            progress.apply(event(2, RenderEventPayload::RegionAccepted(region("a", 20, 20, 10, 10)))),
-            ApplyOutcome::ConflictingRegion { region_id: "a".to_string() }
+            progress.apply(event(
+                2,
+                RenderEventPayload::RegionAccepted(region("a", 20, 20, 10, 10))
+            )),
+            ApplyOutcome::ConflictingRegion {
+                region_id: "a".to_string()
+            }
         );
         assert_eq!(progress.projection().covered_pixels, 100);
     }
 
     #[test]
     fn excessive_update_rates_and_regressing_timestamps_are_refused() {
-        let limits = RenderLimits { max_updates_per_second: 2, ..RenderLimits::default() };
-        let mut progress = RenderProgress::from_snapshot(snapshot(vec![], 0), limits).expect("snapshot");
+        let limits = RenderLimits {
+            max_updates_per_second: 2,
+            ..RenderLimits::default()
+        };
+        let mut progress =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), limits).expect("snapshot");
         progress.apply(event(1, RenderEventPayload::Phase(RenderPhase::Rendering)));
         progress.apply(event(2, RenderEventPayload::Phase(RenderPhase::Retrying)));
-        assert_eq!(progress.apply(event(3, RenderEventPayload::Phase(RenderPhase::Waiting))), ApplyOutcome::RateLimited);
+        assert_eq!(
+            progress.apply(event(3, RenderEventPayload::Phase(RenderPhase::Waiting))),
+            ApplyOutcome::RateLimited
+        );
         assert_eq!(progress.projection().watermark, 2);
 
-        let mut regressing = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
-            .expect("snapshot");
+        let mut regressing =
+            RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
+                .expect("snapshot");
         let mut first = event(1, RenderEventPayload::Phase(RenderPhase::Rendering));
         first.at_ms = 100;
         regressing.apply(first);
@@ -1512,7 +1690,8 @@ mod tests {
         assert!(ImageGeometry::new(MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION).is_ok());
         let duplicate = vec![region("a", 0, 0, 10, 10), region("a", 0, 0, 10, 10)];
         let collapsed =
-            RenderProgress::from_snapshot(snapshot(duplicate, 0), RenderLimits::default()).expect("collapsed");
+            RenderProgress::from_snapshot(snapshot(duplicate, 0), RenderLimits::default())
+                .expect("collapsed");
         assert_eq!(collapsed.projection().regions.len(), 1);
         let conflict = vec![region("a", 0, 0, 10, 10), region("a", 10, 10, 10, 10)];
         assert!(matches!(
@@ -1526,7 +1705,11 @@ mod tests {
         let progress = RenderProgress::from_snapshot(snapshot(vec![], 0), RenderLimits::default())
             .expect("snapshot");
         let projection = progress.projection();
-        assert!(!projection.allowed_intents.contains(&RenderIntentKind::Export));
+        assert!(
+            !projection
+                .allowed_intents
+                .contains(&RenderIntentKind::Export)
+        );
         assert!(projection.intent(RenderIntentKind::Cancel).is_some());
         assert!(projection.intent(RenderIntentKind::Reconnect).is_none());
     }

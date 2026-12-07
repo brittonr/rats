@@ -32,8 +32,7 @@ fn acquire_terminal<O: guard::LifecycleOps>(
 }
 
 fn run_with_terminal() -> std::io::Result<()> {
-    let output =
-        std::io::BufWriter::with_capacity(OUTPUT_BUFFER_BYTES, std::io::stdout());
+    let output = std::io::BufWriter::with_capacity(OUTPUT_BUFFER_BYTES, std::io::stdout());
     let backend = ratatui::backend::CrosstermBackend::new(output);
     let mut tui = ratatui::Terminal::new(backend)?;
     let mut app = crate::App::new();

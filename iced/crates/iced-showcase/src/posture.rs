@@ -9,9 +9,7 @@ use iced::widget::{Column, Row, container, space, text};
 use iced::{Background, Color, Element, Length, Theme};
 use iced_widgets::posture::{IcedPostureLayout, project_iced_posture};
 use iced_widgets::theme::IcedThemeProjection;
-use ratcore::posture_layout::{
-    FoldFacts, Posture, PostureFacts, PosturePolicy, WindowSize,
-};
+use ratcore::posture_layout::{FoldFacts, Posture, PostureFacts, PosturePolicy, WindowSize};
 
 /// Title of the posture fixture.
 pub const POSTURE_FIXTURE_TITLE: &str = "posture.tabletop";

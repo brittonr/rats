@@ -190,9 +190,7 @@ impl ThemeRole {
             Self::Error | Self::Warning | Self::Success | Self::Primary => Modifier::BOLD,
             Self::Selection => Modifier::REVERSED.union(Modifier::BOLD),
             Self::TextDisabled | Self::TextMuted | Self::Secondary => Modifier::DIM,
-            Self::Background | Self::Surface | Self::Text | Self::BorderNormal => {
-                Modifier::empty()
-            }
+            Self::Background | Self::Surface | Self::Text | Self::BorderNormal => Modifier::empty(),
         }
     }
 
@@ -486,7 +484,8 @@ const fn xterm_rgb(index: u8) -> (u8, u8, u8) {
         let blue = ANSI_LEVELS[(offset % 6) as usize];
         (red, green, blue)
     } else {
-        let level = GRAYSCALE_BASE + GRAYSCALE_STEP * (index - CUBE_BASE - CUBE_LEVELS * CUBE_LEVELS * CUBE_LEVELS);
+        let level = GRAYSCALE_BASE
+            + GRAYSCALE_STEP * (index - CUBE_BASE - CUBE_LEVELS * CUBE_LEVELS * CUBE_LEVELS);
         (level, level, level)
     }
 }
@@ -611,7 +610,10 @@ mod tests {
     #[test]
     fn truecolor_preserves_rgb_and_degrades_through_known_palettes() {
         let red = Color::Rgb(255, 0, 0);
-        assert_eq!(degrade_color(red, snapshot(ColorCapability::TrueColor)), red);
+        assert_eq!(
+            degrade_color(red, snapshot(ColorCapability::TrueColor)),
+            red
+        );
         assert_eq!(
             degrade_color(red, snapshot(ColorCapability::Ansi256)),
             Color::Indexed(196)
