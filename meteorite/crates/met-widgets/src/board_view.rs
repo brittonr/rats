@@ -165,6 +165,45 @@ pub struct BoardMoveRequest {
     pub to_lane: String,
 }
 
+impl BoardMoveRequest {
+    /// Whether this request still names the same snapshot generation and the
+    /// same item/lane identities. The application must still re-check policy.
+    pub fn applies_to(&self, snapshot: &BoardSnapshot) -> bool {
+        if self.generation != snapshot.generation {
+            return false;
+        }
+        let Some(source) = snapshot.lanes.iter().find(|lane| lane.id == self.from_lane) else {
+            return false;
+        };
+        let Some(destination) = snapshot.lanes.iter().find(|lane| lane.id == self.to_lane) else {
+            return false;
+        };
+        if destination.display_only {
+            return false;
+        }
+        self.item_ids.iter().all(|item_id| source.items.iter().any(|item| item.id == *item_id))
+    }
+}
+
+/// A drag started against one snapshot generation cannot finish against a
+/// replacement snapshot that reuses the same display positions.
+pub fn drag_matches_snapshot(drag_generation: &str, snapshot: &BoardSnapshot) -> bool {
+    drag_generation == snapshot.generation
+}
+
+/// Escape cancels transient board state unless an IME composition owns the
+/// key. Composition keystrokes must not clear drag feedback or selection.
+pub fn board_escape_cancels(is_composing: bool, key: &Key) -> bool {
+    !is_composing && matches!(key, Key::Escape)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BoardDragState {
+    generation: String,
+    from_lane: String,
+    item_id: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoardSelectionMode {
     Replace,
@@ -324,9 +363,10 @@ pub fn BoardView(props: BoardViewProps) -> Element {
     let selected_ids = props.selected_ids.clone();
     let range_anchor = props.range_anchor.clone();
     let on_intent = props.on_intent;
-    let mut dragging = use_signal(|| None::<(String, String)>);
+    let mut dragging = use_signal(|| None::<BoardDragState>);
     let mut chooser = use_signal(|| None::<String>);
     let mut feedback = use_signal(|| None::<String>);
+    let mut composing = use_signal(|| false);
 
     rsx! {
         section {
@@ -334,8 +374,11 @@ pub fn BoardView(props: BoardViewProps) -> Element {
             role: "region",
             "aria-label": "{props.label}",
             "data-generation": "{snapshot.generation}",
+            "data-composing": if composing() { "true" } else { "false" },
+            oncompositionstart: move |_| composing.set(true),
+            oncompositionend: move |_| composing.set(false),
             onkeydown: move |event: KeyboardEvent| {
-                if matches!(event.key(), Key::Escape) {
+                if board_escape_cancels(event.is_composing(), &event.key()) {
                     chooser.set(None);
                     dragging.set(None);
                     feedback.set(None);
@@ -389,9 +432,14 @@ pub fn BoardView(props: BoardViewProps) -> Element {
                                     let drop_selected = selected_ids.clone();
                                     move |event: DragEvent| {
                                         event.prevent_default();
-                                        let Some((from_lane, item_id)) = dragging() else { return };
-                                        let ids = if drop_selected.contains(&item_id) { drop_selected.clone() } else { vec![item_id.clone()] };
-                                        match resolve_move_request(&drop_snapshot, &ids, &from_lane, &drop_lane_id) {
+                                        let Some(drag) = dragging() else { return };
+                                        if !drag_matches_snapshot(&drag.generation, &drop_snapshot) {
+                                            feedback.set(Some("Snapshot changed while dragging; the move request was discarded".to_string()));
+                                            dragging.set(None);
+                                            return;
+                                        }
+                                        let ids = if drop_selected.contains(&drag.item_id) { drop_selected.clone() } else { vec![drag.item_id.clone()] };
+                                        match resolve_move_request(&drop_snapshot, &ids, &drag.from_lane, &drop_lane_id) {
                                             Ok(request) => {
                                                 feedback.set(None);
                                                 emit(on_intent, BoardIntent::RequestMove { generation: drop_generation.clone(), request });
@@ -416,7 +464,9 @@ pub fn BoardView(props: BoardViewProps) -> Element {
                                             Some(BoardObservation::Unknown(_)) => "met-board-card--unknown",
                                             None => "",
                                         };
-                                        let is_dragging = dragging().as_ref().is_some_and(|(drag_lane, drag_item)| *drag_lane == lane.id && *drag_item == item.id);
+                                        let is_dragging = dragging().as_ref().is_some_and(|drag| {
+                                            drag.from_lane == lane.id && drag.item_id == item.id
+                                        });
                                         let card_class = join_classes(&[
                                             CARD_CLASS,
                                             if item_selected { CARD_SELECTED_CLASS } else { "" },
@@ -442,13 +492,19 @@ pub fn BoardView(props: BoardViewProps) -> Element {
                                                 ondragstart: {
                                                     let lane_id = lane.id.clone();
                                                     let item_id = item_id.clone();
-                                                    move |_| dragging.set(Some((lane_id.clone(), item_id.clone())))
+                                                    let drag_generation = generation.clone();
+                                                    move |_| dragging.set(Some(BoardDragState {
+                                                        generation: drag_generation.clone(),
+                                                        from_lane: lane_id.clone(),
+                                                        item_id: item_id.clone(),
+                                                    }))
                                                 },
                                                 ondragend: move |_| dragging.set(None),
                                                 header { class: "met-board-card-header",
                                                     input {
                                                         r#type: "checkbox",
                                                         checked: item_selected,
+                                                        draggable: "false",
                                                         "aria-label": "Select {item.title}",
                                                         onchange: {
                                                             let generation = generation.clone();
@@ -466,6 +522,7 @@ pub fn BoardView(props: BoardViewProps) -> Element {
                                                     button {
                                                         r#type: "button",
                                                         class: "met-board-card-title",
+                                                        draggable: "false",
                                                         onclick: {
                                                             let generation = generation.clone();
                                                             let item_id = item_id.clone();
@@ -512,6 +569,7 @@ pub fn BoardView(props: BoardViewProps) -> Element {
                                                 if !lane_display_only && !targets.is_empty() {
                                                     button {
                                                         r#type: "button",
+                                                        draggable: "false",
                                                         "aria-expanded": if chooser_open { "true" } else { "false" },
                                                         onclick: {
                                                             let item_id = item_id.clone();
@@ -694,5 +752,29 @@ mod tests {
         let item = BoardItem::new("a", "A").with_observation(BoardObservation::Rejected("stale head".into()));
 
         assert!(matches!(item.observation, Some(BoardObservation::Rejected(reason)) if reason == "stale head"));
+    }
+
+    #[test]
+    fn move_requests_only_apply_to_the_same_generation_and_identities() {
+        let snapshot = snapshot();
+        let request = resolve_move_request(&snapshot, &["a".to_string()], "todo", "doing").expect("allowed");
+        assert!(request.applies_to(&snapshot));
+
+        let mut replacement = snapshot.clone();
+        replacement.generation = "gen-2".to_string();
+        assert!(!request.applies_to(&replacement), "old generation must not apply");
+        assert!(!drag_matches_snapshot("gen-1", &replacement));
+        assert!(drag_matches_snapshot("gen-1", &snapshot));
+
+        let mut removed = snapshot.clone();
+        removed.lanes[0].items.retain(|item| item.id != "a");
+        assert!(!request.applies_to(&removed), "a replaced item must not be targeted");
+    }
+
+    #[test]
+    fn ime_composition_does_not_cancel_board_state_on_escape() {
+        assert!(!board_escape_cancels(true, &Key::Escape));
+        assert!(board_escape_cancels(false, &Key::Escape));
+        assert!(!board_escape_cancels(false, &Key::Enter));
     }
 }

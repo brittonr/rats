@@ -6,6 +6,9 @@
 //! happens. Follow, search, selection and read-more are typed intents.
 
 use dioxus::prelude::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static NEXT_LOG_INSTANCE: AtomicUsize = AtomicUsize::new(0);
 
 const LOG_VIEW_CLASS: &str = "met-log-view";
 const LOG_LINE_CLASS: &str = "met-log-line";
@@ -204,6 +207,51 @@ pub enum LogIntent {
     ReadMore { generation: String },
 }
 
+/// Resolve a scroll observation into the single follow transition the caller
+/// should accept. At-tail while not following resumes; leaving the tail while
+/// following stops following. No other transition is requested.
+pub fn log_follow_on_scroll(at_tail: bool, follow: bool) -> Option<bool> {
+    match (at_tail, follow) {
+        (false, true) => Some(false),
+        (true, false) => Some(true),
+        _ => None,
+    }
+}
+
+/// Upward wheel input means the reader is inspecting earlier text; downward
+/// wheel input never silently re-enables follow (the reader uses Follow/End).
+pub fn log_follow_on_wheel(delta_y: f64, follow: bool) -> Option<bool> {
+    (delta_y < 0.0 && follow).then_some(false)
+}
+
+pub fn log_follow_on_key(key: &Key, follow: bool) -> Option<bool> {
+    match key {
+        Key::ArrowUp | Key::PageUp | Key::Home if follow => Some(false),
+        Key::End if !follow => Some(true),
+        _ => None,
+    }
+}
+
+/// Whether the supplied scroll metrics sit within the tail tolerance.
+pub fn log_is_at_tail(scroll_top: f64, client_height: f64, scroll_height: f64, tolerance: f64) -> bool {
+    if !(scroll_top.is_finite() && client_height.is_finite() && scroll_height.is_finite()) {
+        return false;
+    }
+    let remaining = (scroll_height - client_height - scroll_top).max(0.0);
+    remaining <= tolerance.max(0.0)
+}
+
+fn log_instance_id(raw: usize) -> String {
+    format!("met-log-instance-{raw}")
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn log_scroll_to_bottom_eval(instance: &str) -> String {
+    format!(
+        "(()=>{{const root=document.querySelector('[data-log-instance=\"{instance}\"]');if(!root)return;root.scrollTop=root.scrollHeight;}})()"
+    )
+}
+
 /// Pure search helper shared by callers and fixtures. Results are bounded by
 /// the caller's supplied lines; an empty query returns no matches.
 pub fn find_matches(lines: &[&str], query: &str, case_sensitive: bool) -> Vec<LogMatch> {
@@ -251,6 +299,7 @@ pub struct LogViewProps {
 
 #[component]
 pub fn LogView(props: LogViewProps) -> Element {
+    let instance = use_hook(|| log_instance_id(NEXT_LOG_INSTANCE.fetch_add(1, Ordering::Relaxed)));
     let class = join_classes(&[LOG_VIEW_CLASS, &props.class]);
     let stream = props.stream.clone();
     let generation = stream.generation.clone();
@@ -258,6 +307,24 @@ pub fn LogView(props: LogViewProps) -> Element {
     let lines = stream.lines();
     let lines = lines.iter().map(|line| line.to_string()).collect::<Vec<_>>();
     let search = props.search.clone();
+    let mut last_follow_request = use_signal(|| None::<bool>);
+    let line_count = lines.len();
+
+    // A caller that rejects a stale generation must see a fresh gesture after
+    // the next snapshot instead of the suppressed request sticking forever.
+    use_effect(use_reactive((&generation,), move |(_generation,)| {
+        last_follow_request.set(None);
+    }));
+
+    #[cfg(target_arch = "wasm32")]
+    {
+        let instance = instance.clone();
+        use_effect(use_reactive((&props.follow, &line_count), move |(follow, _line_count)| {
+            if follow {
+                let _ = dioxus::document::eval(&log_scroll_to_bottom_eval(&instance));
+            }
+        }));
+    }
 
     rsx! {
         section {
@@ -333,7 +400,49 @@ pub fn LogView(props: LogViewProps) -> Element {
             if lines.is_empty() {
                 p { class: "met-log-empty", role: "status", "No log text" }
             }
-            div { class: "met-log-lines",
+            div {
+                class: "met-log-lines",
+                role: "log",
+                tabindex: "0",
+                "aria-label": "{props.label} text",
+                "aria-live": "polite",
+                "aria-relevant": "additions",
+                "data-log-instance": "{instance}",
+                "data-follow": if props.follow { "true" } else { "false" },
+                "data-line-count": "{line_count}",
+                style: "max-height: 24rem; overflow: auto;",
+                onwheel: {
+                    let generation = generation.clone();
+                    move |event: WheelEvent| {
+                        if let Some(next) = log_follow_on_wheel(event.delta().strip_units().y, props.follow)
+                            && last_follow_request() != Some(next)
+                        {
+                            last_follow_request.set(Some(next));
+                            emit(
+                                on_intent,
+                                LogIntent::ToggleFollow { generation: generation.clone(), follow: next },
+                            );
+                        }
+                    }
+                },
+                onkeydown: {
+                    let generation = generation.clone();
+                    move |event: KeyboardEvent| {
+                        if event.is_composing() {
+                            return;
+                        }
+                        if let Some(next) = log_follow_on_key(&event.key(), props.follow)
+                            && last_follow_request() != Some(next)
+                        {
+                            event.prevent_default();
+                            last_follow_request.set(Some(next));
+                            emit(
+                                on_intent,
+                                LogIntent::ToggleFollow { generation: generation.clone(), follow: next },
+                            );
+                        }
+                    }
+                },
                 for (line_index, line) in lines.iter().enumerate() {
                     {
                         let active_match = search
@@ -480,5 +589,50 @@ mod tests {
         stream.append("<b>bold</b>\u{1b}[31mred\u{1b}[0m");
 
         assert_eq!(stream.text(), "<b>bold</b>\u{1b}[31mred\u{1b}[0m");
+    }
+
+    #[test]
+    fn leaving_the_tail_requests_follow_off_and_returning_requests_follow_on() {
+        assert_eq!(log_follow_on_scroll(false, true), Some(false));
+        assert_eq!(log_follow_on_scroll(true, false), Some(true));
+        assert_eq!(log_follow_on_scroll(true, true), None);
+        assert_eq!(log_follow_on_scroll(false, false), None);
+    }
+
+    #[test]
+    fn upward_wheel_stops_follow_but_downward_wheel_never_silently_resumes() {
+        assert_eq!(log_follow_on_wheel(-1.0, true), Some(false));
+        assert_eq!(log_follow_on_wheel(-0.1, true), Some(false));
+        assert_eq!(log_follow_on_wheel(0.0, true), None);
+        assert_eq!(log_follow_on_wheel(2.0, true), None);
+        assert_eq!(log_follow_on_wheel(2.0, false), None);
+    }
+
+    #[test]
+    fn keyboard_inspection_holds_or_resumes_follow_explicitly() {
+        assert_eq!(log_follow_on_key(&Key::ArrowUp, true), Some(false));
+        assert_eq!(log_follow_on_key(&Key::PageUp, true), Some(false));
+        assert_eq!(log_follow_on_key(&Key::Home, true), Some(false));
+        assert_eq!(log_follow_on_key(&Key::End, false), Some(true));
+        assert_eq!(log_follow_on_key(&Key::End, true), None);
+        assert_eq!(log_follow_on_key(&Key::ArrowDown, true), None);
+    }
+
+    #[test]
+    fn tail_detection_uses_the_declared_tolerance_and_rejects_non_finite_metrics() {
+        assert!(log_is_at_tail(900.0, 100.0, 1000.0, 0.0));
+        assert!(!log_is_at_tail(800.0, 100.0, 1000.0, 0.0));
+        assert!(log_is_at_tail(896.0, 100.0, 1000.0, 8.0));
+        assert!(!log_is_at_tail(f64::NAN, 100.0, 1000.0, 8.0));
+        assert!(!log_is_at_tail(0.0, f64::INFINITY, 1000.0, 8.0));
+    }
+
+    #[test]
+    fn auto_scroll_script_targets_the_mounted_instance_and_does_not_run_effects() {
+        let script = log_scroll_to_bottom_eval("met-log-instance-3");
+        assert!(script.contains("[data-log-instance=\"met-log-instance-3\"]"));
+        assert!(script.contains("root.scrollTop=root.scrollHeight"));
+        assert!(!script.contains("fetch"));
+        assert!(!script.contains("localStorage"));
     }
 }

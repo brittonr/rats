@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use dioxus::prelude::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static NEXT_DEPENDENCY_INSTANCE: AtomicUsize = AtomicUsize::new(0);
 
 const GRAPH_CLASS: &str = "met-dependency-graph";
 const CANVAS_CLASS: &str = "met-dependency-graph-canvas";
@@ -488,6 +491,59 @@ pub enum DependencyIntent {
     Activate { generation: String, node_id: String },
 }
 
+/// Bounded navigation over the retained node order shared by graph and list
+/// presentations. Home/End and arrows clamp instead of wrapping so focus never
+/// jumps across the graph unexpectedly.
+pub fn dependency_navigation_target(index: usize, len: usize, key: &Key) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let last = len - 1;
+    match key {
+        Key::ArrowDown => Some(index.saturating_add(1).min(last)),
+        Key::ArrowUp => Some(index.saturating_sub(1)),
+        Key::Home => Some(0),
+        Key::End => Some(last),
+        _ => None,
+    }
+}
+
+fn dependency_instance_id(raw: usize) -> String {
+    format!("met-dependency-instance-{raw}")
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn dependency_focus_eval(instance: &str, node_id: &str) -> String {
+    format!(
+        "(()=>{{const root=document.querySelector('[data-dependency-instance=\"{instance}\"]');if(!root)return;const node=root.querySelector(`[data-node-id=\"${{CSS.escape({node_id})}}\"]`);node?.focus();}})()",
+        node_id = js_string_literal(node_id),
+    )
+}
+
+/// Escape a value for a JavaScript double-quoted string literal. Untrusted node
+/// identities must not break out of the literal or smuggle new source.
+#[cfg(any(target_arch = "wasm32", test))]
+fn js_string_literal(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len() + 2);
+    escaped.push('"');
+    for ch in value.chars() {
+        match ch {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            ch if u32::from(ch) < 0x20 => {
+                use std::fmt::Write;
+                let _ = write!(escaped, "\\u{:04x}", u32::from(ch));
+            }
+            ch => escaped.push(ch),
+        }
+    }
+    escaped.push('"');
+    escaped
+}
+
 #[derive(Props, Clone, PartialEq)]
 pub struct DependencyGraphProps {
     pub input: DependencyInput,
@@ -511,6 +567,8 @@ pub struct DependencyGraphProps {
 
 #[component]
 pub fn DependencyGraph(props: DependencyGraphProps) -> Element {
+    let instance = use_hook(|| dependency_instance_id(NEXT_DEPENDENCY_INSTANCE.fetch_add(1, Ordering::Relaxed)));
+    let mut keyboard_navigation = use_signal(|| false);
     let class = join_classes(&[GRAPH_CLASS, &props.class]);
     let projection = project_dependency_graph(&props.input, &props.availability, props.mode, props.limits);
     let generation = if props.generation.is_empty() {
@@ -526,6 +584,8 @@ pub fn DependencyGraph(props: DependencyGraphProps) -> Element {
     rsx! {
         section {
             class: "{class}",
+            "data-dependency-instance": "{instance}",
+            "data-keyboard-navigation": if keyboard_navigation() { "true" } else { "false" },
             role: "region",
             "aria-label": "{props.label}",
             "data-layout": match projection.layout {
@@ -571,6 +631,8 @@ pub fn DependencyGraph(props: DependencyGraphProps) -> Element {
                             let activate_generation = generation.clone();
                             let keyboard_generation = generation.clone();
                             let keyboard_targets = node_ids.clone();
+                            #[cfg(target_arch = "wasm32")]
+                            let keyboard_instance = instance.clone();
                             let selected = selected.clone();
                             let is_selected = selected.as_deref() == Some(node.id.as_str());
                             let x = CANVAS_PADDING
@@ -595,16 +657,16 @@ pub fn DependencyGraph(props: DependencyGraphProps) -> Element {
                                         DependencyIntent::Activate { generation: activate_generation.clone(), node_id: activate_id.clone() },
                                     ),
                                     onkeydown: move |event: KeyboardEvent| {
+                                        if event.is_composing() {
+                                            return;
+                                        }
                                         let key = event.key();
-                                        let target = match &key {
-                                            Key::ArrowUp => index.checked_sub(1),
-                                            Key::ArrowDown => (index + 1 < node_count).then_some(index + 1),
-                                            _ => None,
-                                        };
+                                        let target = dependency_navigation_target(index, node_count, &key);
                                         if let Some(target) = target
                                             && let Some(target_id) = keyboard_targets.get(target)
                                         {
                                             event.prevent_default();
+                                            keyboard_navigation.set(true);
                                             emit(
                                                 on_intent,
                                                 DependencyIntent::Select {
@@ -612,6 +674,10 @@ pub fn DependencyGraph(props: DependencyGraphProps) -> Element {
                                                     node_id: target_id.clone(),
                                                 },
                                             );
+                                            #[cfg(target_arch = "wasm32")]
+                                            {
+                                                let _ = dioxus::document::eval(&dependency_focus_eval(&keyboard_instance, target_id));
+                                            }
                                         } else if matches!(&key, Key::Enter) {
                                             event.prevent_default();
                                             emit(
@@ -637,12 +703,17 @@ pub fn DependencyGraph(props: DependencyGraphProps) -> Element {
                         th { scope: "col", "Successors" }
                     } }
                     tbody {
-                        for node in projection.nodes.iter() {
+                        for (list_index, node) in projection.nodes.iter().enumerate() {
                             {
                                 let node_id = node.id.clone();
+                                let button_id = node.id.clone();
                                 let is_selected = selected.as_deref() == Some(node.id.as_str());
                                 let predecessors = if node.incoming.is_empty() { "—".to_string() } else { node.incoming.join(", ") };
                                 let successors = if node.outgoing.is_empty() { "—".to_string() } else { node.outgoing.join(", ") };
+                                let list_node_ids = node_ids.clone();
+                                #[cfg(target_arch = "wasm32")]
+                                let list_instance = instance.clone();
+                                let list_generation = generation.clone();
                                 rsx! {
                                     tr {
                                         key: "{node.id}",
@@ -650,6 +721,7 @@ pub fn DependencyGraph(props: DependencyGraphProps) -> Element {
                                         td {
                                             button {
                                                 r#type: "button",
+                                                "data-node-id": "{button_id}",
                                                 "aria-pressed": if is_selected { "true" } else { "false" },
                                                 onclick: {
                                                     let generation = generation.clone();
@@ -658,6 +730,38 @@ pub fn DependencyGraph(props: DependencyGraphProps) -> Element {
                                                         on_intent,
                                                         DependencyIntent::Select { generation: generation.clone(), node_id: node_id.clone() },
                                                     )
+                                                },
+                                                onkeydown: move |event: KeyboardEvent| {
+                                                    if event.is_composing() {
+                                                        return;
+                                                    }
+                                                    let key = event.key();
+                                                    if let Some(target) = dependency_navigation_target(list_index, list_node_ids.len(), &key)
+                                                        && let Some(target_id) = list_node_ids.get(target)
+                                                    {
+                                                        event.prevent_default();
+                                                        keyboard_navigation.set(true);
+                                                        emit(
+                                                            on_intent,
+                                                            DependencyIntent::Select {
+                                                                generation: list_generation.clone(),
+                                                                node_id: target_id.clone(),
+                                                            },
+                                                        );
+                                                        #[cfg(target_arch = "wasm32")]
+                                                        {
+                                                            let _ = dioxus::document::eval(&dependency_focus_eval(&list_instance, target_id));
+                                                        }
+                                                    } else if matches!(&key, Key::Enter) {
+                                                        event.prevent_default();
+                                                        emit(
+                                                            on_intent,
+                                                            DependencyIntent::Activate {
+                                                                generation: list_generation.clone(),
+                                                                node_id: button_id.clone(),
+                                                            },
+                                                        );
+                                                    }
                                                 },
                                                 "{node.label}"
                                                 if let Some(detail) = &node.detail {
@@ -868,5 +972,37 @@ mod tests {
         assert_eq!(projection.edges.len(), 1);
         assert!(projection.edges[0].path.starts_with('M'));
         assert!(projection.width > 0);
+    }
+
+    #[test]
+    fn arrow_home_and_end_navigation_clamps_without_wrapping() {
+        assert_eq!(dependency_navigation_target(1, 4, &Key::ArrowDown), Some(2));
+        assert_eq!(dependency_navigation_target(1, 4, &Key::ArrowUp), Some(0));
+        assert_eq!(dependency_navigation_target(3, 4, &Key::ArrowDown), Some(3));
+        assert_eq!(dependency_navigation_target(0, 4, &Key::ArrowUp), Some(0));
+        assert_eq!(dependency_navigation_target(2, 4, &Key::Home), Some(0));
+        assert_eq!(dependency_navigation_target(0, 4, &Key::End), Some(3));
+        assert_eq!(dependency_navigation_target(0, 0, &Key::ArrowDown), None);
+        assert_eq!(dependency_navigation_target(0, 4, &Key::Enter), None);
+    }
+
+    #[test]
+    fn focus_script_targets_the_instance_and_node_without_effects() {
+        let script = dependency_focus_eval("met-dependency-instance-2", "build\"a");
+        assert!(script.contains("[data-dependency-instance=\"met-dependency-instance-2\"]"));
+        assert!(script.contains("CSS.escape"));
+        assert!(script.contains("node?.focus()"));
+        assert!(!script.contains("fetch"));
+    }
+
+    #[test]
+    fn focus_script_literal_cannot_break_out_of_the_javascript_string() {
+        assert_eq!(js_string_literal("a\"b\nc\\d"), "\"a\\\"b\\nc\\\\d\"");
+        assert_eq!(js_string_literal("\u{1}"), "\"\\u0001\"");
+
+        let script = dependency_focus_eval("met-dependency-instance-4", "x\";alert(1);//\n");
+        assert!(!script.contains('\n'), "a raw newline must not terminate the script: {script}");
+        assert!(script.contains("\\\""));
+        assert!(script.contains("//\\n"));
     }
 }
