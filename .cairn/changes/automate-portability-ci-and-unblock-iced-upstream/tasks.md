@@ -2,7 +2,7 @@
 
 - [x] [serial] r[portability_ci.freshness] Split `cargo xtask matrix check` into policy validity (fails) and freshness reporting (counts), and add `--require-fresh <profile>`.
 - [x] [parallel] r[portability_ci.freshness.scenario] After a local Ratcore edit, `matrix check` passes reporting `pure-core` stale; `--require-fresh pure-core` fails.
-- [ ] [serial] r[portability_ci.ingest] Implement `cargo xtask matrix ingest` with full `rats-verify` re-validation and receipt-only commit output.
+- [x] [serial] r[portability_ci.ingest] Implement `cargo xtask matrix ingest` with full `rats-verify` re-validation and receipt-only commit output.
 - [x] [parallel] r[portability_ci.ingest.scenario] RED: the ingest test with a relabeled WASM receipt fails before re-validation is wired; GREEN: ingest drops it with a binding-mismatch diagnostic and keeps the Linux cell.
 
 ## Phase 2: Runners

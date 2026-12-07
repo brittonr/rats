@@ -122,3 +122,39 @@ item that remains can only be satisfied with the named external artifact.
 - No issue in this audit was closed or commented on. The parent decides which
   close-ready rows to close and whether the keep-open/blocked rows should
   receive status comments.
+
+## Addendum: 2026-12-07 re-audit at `f485d85`
+
+Re-audited the still-open set against `f485d85` after the Wave 4/5 commits. The
+nine close-ready rows above (#6, #11, #15, #38, #39, #42, #44, #46, #49) are now
+closed. The 34 open issues are the prior 19 keep-open and 15 blocked rows.
+
+**No issue is newly close-ready at `f485d85`.** The post-audit commits narrowed
+some gaps without satisfying an issue's full acceptance list:
+
+- #27 (terminal output integrity): `terminal-integrity` is now a ported xtask
+  check (`30eb540`, `fa11301`) and the checked receipt is deterministic with
+  three renderer checkpoints. The harness still covers only
+  wide/combining/emoji/wrap/clip/order/cleanup; retained head/tail omissions,
+  omission notices, scroll-away/follow-resume, and `rat-streaming` retention
+  cases are absent.
+- #33 (advanced splats): CPU SH degrees 1–3 (`c98ac61`), CPU LOD/culling/target
+  budgets (`7bd7737`), wiring through the three CPU backends (`c5221b8`), and a
+  byte-stable SH PLY export test (`23f8abe`) landed. Acceptance still requires
+  GPU radix sort, CPU/GPU SH tolerance goldens, a SOG loader, and the 5M-splat
+  frame-budget receipt.
+- #34 (triangle primitives): triangle/mesh edge-case hardening (`a2ab4ca`) and
+  the SH/LOD CPU wiring (`c5221b8`) landed. The GPU soft-triangle pipelines,
+  per-backend opaque-mesh showcase receipts, and 2M-triangle frame-time receipts
+  remain.
+- #29, #30, #31, #32, and #28 retain their recorded gaps: M1 benchmark
+  receipts, Ratzilla/1M-splat terminal proof, the wgpu 27 shader widget, a
+  mounted `met-splat` showcase, and the epic remain open.
+
+All other keep-open and blocked rows are unchanged by the post-audit commits.
+The pinned Chromium identity still governs #5 and #17–#26, `libghostty-vt` still
+governs #36, #37, #47, and #48, and the unprovisioned Relax binary still governs
+#40.
+
+This addendum is another static source/test/doc audit; no test suite was run and
+no GitHub issue was closed, commented on, labelled, or edited.
