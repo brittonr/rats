@@ -1,0 +1,5 @@
+family=headless.command-palette.v1
+state=open=false;cancelled=true;query=save;active=workspace.save;selected=workspace.save;matches=workspace.save
+events=["Select(ActionId(\"workspace.save\"))", "Select(ActionId(\"workspace.save\"))", "Close"]
+diagnostics=["CommandPaletteDiagnostic { code: NavigationBoundary, action_id: Some(ActionId(\"workspace.save\")), message: \"command palette movement crossed a configured navigation boundary\" }", "CommandPaletteDiagnostic { code: DisabledAction, action_id: Some(ActionId(\"workspace.publish\")), message: \"command palette action is disabled: offline\" }", "CommandPaletteDiagnostic { code: UnknownAction, action_id: Some(ActionId(\"workspace.missing\")), message: \"command palette activation referenced an unknown action\" }", "CommandPaletteDiagnostic { code: FilteredAction, action_id: Some(ActionId(\"workspace.close\")), message: \"command palette hover referenced an action outside current results\" }"]
+semantic_identity=9d5ed8d90f3a147072fa82c74bd59c4951fd1d46ad2793c1dcb10a038e4135fb

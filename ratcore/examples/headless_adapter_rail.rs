@@ -6,7 +6,9 @@ use ratcore::headless_components::{
 };
 
 fn main() -> ExitCode {
-    let root = std::env::args().nth(1).map_or_else(repository_root, std::path::PathBuf::from);
+    let root = std::env::args()
+        .nth(1)
+        .map_or_else(repository_root, std::path::PathBuf::from);
     let expectations = built_in_adapter_expectations();
     let mut issue_count = 0_usize;
     for expectation in expectations {

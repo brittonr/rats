@@ -96,6 +96,10 @@ Ratcore uses independently named Rust domain types and repository-native semanti
 
 ## Checked evidence
 
+- `docs/core-ten-conformance.md` describes the canonical Core 10 family
+  receipts, the thin-adapter source rail, and the mounted coverage rail: two
+  exact tabs cells are complete and the other twenty-eight cells are published
+  partial with next actions.
 - `docs/generated/headless/tabs-fixtures.txt` covers normal, disabled, hidden, empty, replacement, narrow, manual, automatic, and invalid scenarios. It explicitly labels itself semantic behavior evidence, not visual evidence.
 - `docs/generated/headless/tabs-adapter-receipt.txt` is the byte-identical semantic receipt produced by the Meteorite and Subwayrat adapter examples.
 - `docs/generated/accessibility/browser-runtime-receipt.json` contains the exact pinned-Chromium mounted tabs DOM-focus receipt.

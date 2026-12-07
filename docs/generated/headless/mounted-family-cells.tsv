@@ -1,0 +1,31 @@
+family	target	status	receipt	next_action
+headless.tabs.v1	subwayrat.linux-pty	complete	mounted-tabs.subwayrat-pty.v1	-
+headless.tabs.v1	meteorite.chromium-linux	complete	mounted-tabs.meteorite-chromium.v1	-
+headless.tabs.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Tabs family
+headless.dialog.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Dialog/Sheet family
+headless.dialog.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Dialog/Sheet family
+headless.dialog.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Dialog/Sheet family
+headless.menu.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Menu/ContextMenu/Popover family
+headless.menu.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Menu/ContextMenu/Popover family
+headless.menu.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Menu/ContextMenu/Popover family
+headless.listbox.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Listbox/Select/Combobox family
+headless.listbox.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Listbox/Select/Combobox family
+headless.listbox.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Listbox/Select/Combobox family
+headless.command-palette.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the CommandPalette family
+headless.command-palette.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the CommandPalette family
+headless.command-palette.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the CommandPalette family
+headless.tree.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Tree family
+headless.tree.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Tree family
+headless.tree.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Tree family
+headless.virtualized-table.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Virtualized Table/DataGrid family
+headless.virtualized-table.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Virtualized Table/DataGrid family
+headless.virtualized-table.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Virtualized Table/DataGrid family
+headless.docking-split-pane.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Docking/SplitPane family
+headless.docking-split-pane.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Docking/SplitPane family
+headless.docking-split-pane.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Docking/SplitPane family
+headless.notifications-activity.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Notifications/ActivityCenter family
+headless.notifications-activity.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Notifications/ActivityCenter family
+headless.notifications-activity.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Notifications/ActivityCenter family
+headless.date-time-validated.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Date/Time/Validated Inputs family
+headless.date-time-validated.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Date/Time/Validated Inputs family
+headless.date-time-validated.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Date/Time/Validated Inputs family

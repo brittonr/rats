@@ -109,8 +109,7 @@ pub fn embedded_font_identity() -> Option<FontIdentity> {
     faces.sort();
     let mut listing = String::new();
     for (name, id) in faces {
-        let digest =
-            database.with_face_data(id, |data, _| ratcore::hash::blake3_hex(data))?;
+        let digest = database.with_face_data(id, |data, _| ratcore::hash::blake3_hex(data))?;
         listing.push_str(&name);
         listing.push(':');
         listing.push_str(&digest);

@@ -1,0 +1,5 @@
+family=headless.dialog.v1
+state=open=false;focused=-;title=Delete note?;controls=dialog.cancel:-:enabled,dialog.delete:-:enabled,dialog.help:-:disabled
+events=["FocusRequest(FocusTargetId(\"dialog:dialog.cancel\"))", "FocusRequest(FocusTargetId(\"dialog:dialog.delete\"))", "DialogActivation { generation: OverlayGeneration(1), control: DialogControlId(\"dialog.delete\"), action: DialogActionId(\"action.delete\") }", "Dismissed(Accept)", "RequestClose(Accept)", "FocusReturn(FocusTargetId(\"trigger.dialog\"))"]
+diagnostics=["Closed", "Closed", "Closed"]
+semantic_identity=643ba2fa475ae258d1241957c7eec294d3ed9dcbce03efc818ba2385a61c12ea

@@ -1,7 +1,7 @@
 //! Executable headless-component checklist, inventory, and Core 10 registry.
 
-mod adoption;
 mod adapter_rail;
+mod adoption;
 mod checklist;
 mod conformance;
 mod date_picker;
@@ -15,8 +15,8 @@ mod selection;
 mod time_input;
 mod tree_interaction;
 
-pub use adoption::*;
 pub use adapter_rail::*;
+pub use adoption::*;
 pub use checklist::*;
 pub use conformance::*;
 pub use date_picker::*;

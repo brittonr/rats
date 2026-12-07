@@ -1,0 +1,5 @@
+family=headless.tree.v1
+state=active=node.root;expanded=node.root;rows=node.root:0:active,node.src:1:-
+events=["ActiveChanged(TreeNodeId(\"node.src\"))", "ExpansionChanged", "ActiveChanged(TreeNodeId(\"node.main\"))", "SelectionProposed(TreeNodeId(\"node.main\"))", "\"SelectionProposed(TreeNodeId(\\\"node.main\\\"))\"", "ActiveChanged(TreeNodeId(\"node.docs\"))", "CatalogReplaced", "ExpansionChanged", "ActiveChanged(TreeNodeId(\"node.root\"))", "Cancelled", "\"Cancelled\""]
+diagnostics=["TreeDiagnostic { code: StaleGeneration, subject: \"node.docs\" }", "TreeDiagnostic { code: IneligibleTarget, subject: \"node.tests\" }"]
+semantic_identity=6626e5cc19d17f3db475588c918185da596a9790baf6e6bcd1e6c7a6d879c7de

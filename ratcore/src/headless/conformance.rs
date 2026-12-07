@@ -15,12 +15,11 @@ use crate::headless_components::{
     DatePickerFacts, DatePickerMessage, DatePickerPolicy, DatePickerState, DatePickerTransition,
     DialogCatalog, DialogControlDescriptor, DialogControlId, DialogControlKind,
     DialogInteractionModel, DialogMessage, DialogPolicy, DialogTransition, ListboxCatalog,
-    ListboxMessage, ListboxOption, ListboxOptionId, ListboxPolicy, ListboxState,
-    ListboxTransitionKind, ListboxTransition, MenuCatalog, MenuItemDescriptor, MenuItemId,
-    MenuItemKind, MenuMessage, MenuModel, MenuPolicy, MenuTransition, OverlayGeneration,
-    TimeInputMessage, TimeInputModel, TimeInputPolicy, TimeInputTransition, TimeInputTransitionKind,
-    TreeCatalog, TreeInteractionState, TreeMessage, TreePolicy, TreeNode, TreeNodeId,
-    TreeTransitionKind,
+    ListboxMessage, ListboxOption, ListboxOptionId, ListboxPolicy, ListboxState, ListboxTransition,
+    ListboxTransitionKind, MenuCatalog, MenuItemDescriptor, MenuItemId, MenuItemKind, MenuMessage,
+    MenuModel, MenuPolicy, MenuTransition, OverlayGeneration, TimeInputMessage, TimeInputModel,
+    TimeInputPolicy, TimeInputTransition, TimeInputTransitionKind, TreeCatalog,
+    TreeInteractionState, TreeMessage, TreeNode, TreeNodeId, TreePolicy, TreeTransitionKind,
 };
 use crate::notification_activity_center::{
     ActivityRecord, ActivityStatus, NotificationAction, NotificationActivityState,
@@ -366,11 +365,7 @@ pub fn validate_stack_receipts(receipts: &[StackFamilyReceipt]) -> Vec<StackRece
                 code: StackReceiptIssueCode::DuplicateReceipt,
                 family: entry.family,
                 stack: Some(entry.stack),
-                subject: format!(
-                    "{}:{}",
-                    entry.family.artifact_slug(),
-                    entry.stack.as_str()
-                ),
+                subject: format!("{}:{}", entry.family.artifact_slug(), entry.stack.as_str()),
             });
         }
     }
@@ -437,7 +432,11 @@ pub fn tabs_family_receipt() -> FamilyAdapterReceipt {
             receipt.selected.as_str(),
             receipt.focused.as_str()
         ),
-        receipt.events.iter().map(|event| format!("{event:?}")).collect(),
+        receipt
+            .events
+            .iter()
+            .map(|event| format!("{event:?}"))
+            .collect(),
         receipt
             .diagnostics
             .iter()
@@ -500,9 +499,7 @@ pub fn listbox_family_receipt() -> FamilyAdapterReceipt {
         state.is_open(),
         state.query(),
         state.active().map_or("-", ListboxOptionId::as_str),
-        state
-            .selected()
-            .map_or("-", ListboxOptionId::as_str),
+        state.selected().map_or("-", ListboxOptionId::as_str),
         projection
             .options
             .iter()
@@ -653,9 +650,7 @@ pub fn tree_family_receipt() -> FamilyAdapterReceipt {
     let projection = super::project_tree(&state);
     let state_text = format!(
         "active={};expanded={};rows={}",
-        state
-            .active()
-            .map_or("-", TreeNodeId::as_str),
+        state.active().map_or("-", TreeNodeId::as_str),
         state
             .expanded()
             .iter()
@@ -749,10 +744,7 @@ pub fn menu_family_receipt() -> FamilyAdapterReceipt {
     let state_text = format!(
         "open={};focused={};path={};items={}",
         projection.open,
-        projection
-            .focused
-            .as_ref()
-            .map_or("-", MenuItemId::as_str),
+        projection.focused.as_ref().map_or("-", MenuItemId::as_str),
         projection
             .open_path
             .iter()
@@ -850,7 +842,11 @@ pub fn dialog_family_receipt() -> FamilyAdapterReceipt {
                 "{}:{}:{}",
                 control.id.as_str(),
                 if control.focused { "focused" } else { "-" },
-                if control.enabled { "enabled" } else { "disabled" }
+                if control.enabled {
+                    "enabled"
+                } else {
+                    "disabled"
+                }
             ))
             .collect::<Vec<_>>()
             .join(","),
@@ -913,7 +909,9 @@ pub fn command_palette_family_receipt() -> FamilyAdapterReceipt {
         model
             .matches()
             .iter()
-            .map(|row| model.candidates()[row.candidate_index()].action_id().as_str())
+            .map(|row| model.candidates()[row.candidate_index()]
+                .action_id()
+                .as_str())
             .collect::<Vec<_>>()
             .join(","),
     );
@@ -1207,8 +1205,7 @@ pub fn docking_split_pane_family_receipt() -> FamilyAdapterReceipt {
     )
     .with_active(true)
     .with_visible(false);
-    let hidden_model =
-        crate::docking::WindowPanelShellModel::new(vec![hidden], Some(terminal));
+    let hidden_model = crate::docking::WindowPanelShellModel::new(vec![hidden], Some(terminal));
     let hidden_projection = crate::docking::validate_window_panel_shell_model(&hidden_model);
     for diagnostic in &hidden_projection.diagnostics {
         builder.diagnostic(diagnostic);
@@ -1432,15 +1429,17 @@ mod tests {
             assert_eq!(left, right, "{}", family.label());
             assert_eq!(left.render(), right.render(), "{}", family.label());
             assert!(
-                left.diagnostics.iter().any(|diagnostic| diagnostic.contains("Diagnostic")
-                    || diagnostic.contains("Rejected")
-                    || diagnostic.contains("Invalid")
-                    || diagnostic.contains("Stale")
-                    || diagnostic.contains("Ineligible")
-                    || diagnostic.contains("Unknown")
-                    || diagnostic.contains("Duplicate")
-                    || diagnostic.contains("Disabled")
-                    || diagnostic.contains("Closed")),
+                left.diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.contains("Diagnostic")
+                        || diagnostic.contains("Rejected")
+                        || diagnostic.contains("Invalid")
+                        || diagnostic.contains("Stale")
+                        || diagnostic.contains("Ineligible")
+                        || diagnostic.contains("Unknown")
+                        || diagnostic.contains("Duplicate")
+                        || diagnostic.contains("Disabled")
+                        || diagnostic.contains("Closed")),
                 "{} must exercise a structured refusal: {:?}",
                 family.label(),
                 left.diagnostics
@@ -1454,24 +1453,34 @@ mod tests {
     fn disabled_and_stale_inputs_are_shared_diagnostics() {
         let listbox = diagnostics_for(CoreTenFamily::ListboxSelectCombobox);
         assert!(
-            listbox.iter().any(|diagnostic| diagnostic.contains("IneligibleTarget")),
+            listbox
+                .iter()
+                .any(|diagnostic| diagnostic.contains("IneligibleTarget")),
             "{listbox:?}"
         );
         let tree = diagnostics_for(CoreTenFamily::Tree);
         assert!(
-            tree.iter().any(|diagnostic| diagnostic.contains("StaleGeneration")),
+            tree.iter()
+                .any(|diagnostic| diagnostic.contains("StaleGeneration")),
             "{tree:?}"
         );
         let palette = diagnostics_for(CoreTenFamily::CommandPalette);
         assert!(
-            palette.iter().any(|diagnostic| diagnostic.contains("DisabledAction")),
+            palette
+                .iter()
+                .any(|diagnostic| diagnostic.contains("DisabledAction")),
             "{palette:?}"
         );
         let menu = diagnostics_for(CoreTenFamily::MenuContextMenuPopover);
-        assert!(menu.iter().any(|diagnostic| diagnostic.contains("Closed")), "{menu:?}");
+        assert!(
+            menu.iter().any(|diagnostic| diagnostic.contains("Closed")),
+            "{menu:?}"
+        );
         let date_time = diagnostics_for(CoreTenFamily::DateTimeValidatedInputs);
         assert!(
-            date_time.iter().any(|diagnostic| diagnostic.contains("Stale")),
+            date_time
+                .iter()
+                .any(|diagnostic| diagnostic.contains("Stale")),
             "{date_time:?}"
         );
     }
@@ -1482,17 +1491,22 @@ mod tests {
             let receipt = family_receipt(family);
             assert_eq!(receipt.family, family);
             assert!(!receipt.events.is_empty(), "{}", family.label());
-            assert!(receipt.render().starts_with(&format!(
-                "family={}\n",
-                family.contract_id()
-            )));
+            assert!(
+                receipt
+                    .render()
+                    .starts_with(&format!("family={}\n", family.contract_id()))
+            );
         }
     }
 
     fn complete_stack_receipts() -> Vec<StackFamilyReceipt> {
         let mut receipts = Vec::new();
         for family in CoreTenFamily::all() {
-            for stack in [ConformanceStack::Subwayrat, ConformanceStack::Meteorite, ConformanceStack::Iced] {
+            for stack in [
+                ConformanceStack::Subwayrat,
+                ConformanceStack::Meteorite,
+                ConformanceStack::Iced,
+            ] {
                 receipts.push(StackFamilyReceipt {
                     stack,
                     family,
@@ -1521,12 +1535,15 @@ mod tests {
             .expect("tree meteorite row");
         receipts.remove(position);
         let issues = validate_stack_receipts(&receipts);
-        assert!(issues.iter().any(|issue| {
-            issue.code == StackReceiptIssueCode::MissingReceipt
-                && issue.family == CoreTenFamily::Tree
-                && issue.stack == Some(ConformanceStack::Meteorite)
-                && issue.subject == "tree:meteorite"
-        }), "{issues:?}");
+        assert!(
+            issues.iter().any(|issue| {
+                issue.code == StackReceiptIssueCode::MissingReceipt
+                    && issue.family == CoreTenFamily::Tree
+                    && issue.stack == Some(ConformanceStack::Meteorite)
+                    && issue.subject == "tree:meteorite"
+            }),
+            "{issues:?}"
+        );
     }
 
     #[test]
@@ -1540,10 +1557,13 @@ mod tests {
             .expect("tree iced row");
         receipts[position].receipt = Some("family=headless.tree.v1\nstate=divergent\n".to_string());
         let issues = validate_stack_receipts(&receipts);
-        assert!(issues.iter().any(|issue| {
-            issue.code == StackReceiptIssueCode::ReceiptMismatch
-                && issue.family == CoreTenFamily::Tree
-                && issue.subject.contains("tree:")
-        }), "{issues:?}");
+        assert!(
+            issues.iter().any(|issue| {
+                issue.code == StackReceiptIssueCode::ReceiptMismatch
+                    && issue.family == CoreTenFamily::Tree
+                    && issue.subject.contains("tree:")
+            }),
+            "{issues:?}"
+        );
     }
 }

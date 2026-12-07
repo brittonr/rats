@@ -1,0 +1,5 @@
+family=headless.menu.v1
+state=open=false;focused=-;path=;items=menu.file:Submenu:-:enabled,menu.quit:MenuItem:-:enabled
+events=["FocusRequest(FocusTargetId(\"menu:menu.file\"))", "FocusRequest(FocusTargetId(\"menu:menu.open\"))", "Dismissed(Escape)", "RequestClose(Escape)", "FocusReturn(FocusTargetId(\"trigger.menu\"))"]
+diagnostics=["Closed", "InvalidTarget", "Closed"]
+semantic_identity=e54712c5fd687cb637e145e18eb5ddd0c58ae501d30b71763ae1c2481b770ca7

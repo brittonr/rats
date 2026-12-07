@@ -7,6 +7,8 @@ TARGET="${CARGO_TARGET_DIR:-$ROOT/target/headless-conformance}"
 TMP="$TARGET/check"
 CHECKED="$ROOT/docs/generated/headless/core-ten-adapter-receipts.txt"
 CHECKED_FAMILIES="$ROOT/docs/generated/headless/families"
+CHECKED_MOUNTED="$ROOT/docs/generated/headless/mounted-family-cells.tsv"
+CHECKED_ICED_TABLE="$ROOT/docs/generated/headless/iced-virtualized-table-scroll-receipt.txt"
 mkdir -p "$TMP/families"
 
 fail() { printf 'headless conformance error: %s\n' "$*" >&2; exit 65; }
@@ -19,6 +21,10 @@ fail() { printf 'headless conformance error: %s\n' "$*" >&2; exit 65; }
     > "$TMP/meteorite.txt"
   cargo run -q -p iced-widgets --example iced_headless_family_receipts \
     > "$TMP/iced.txt"
+  cargo run -q -p ratcore --example headless_mounted_family_receipts -- "$ROOT" \
+    > "$TMP/mounted-family-cells.tsv"
+  cargo run -q -p iced-widgets --example iced_virtualized_table_receipt \
+    > "$TMP/iced-virtualized-table-scroll-receipt.txt"
 )
 
 cmp "$TMP/meteorite.txt" "$TMP/subwayrat.txt" \
@@ -49,7 +55,31 @@ generated="$(find "$TMP/families" -maxdepth 1 -name '*.txt' | wc -l | tr -d ' ')
 checked_count="$(find "$CHECKED_FAMILIES" -maxdepth 1 -name '*.txt' | wc -l | tr -d ' ')"
 [[ "$generated" -eq 10 ]] || fail "expected 10 family receipts, found $generated"
 [[ "$checked_count" -eq 10 ]] || fail "expected 10 checked family receipts, found $checked_count"
-if rg -n '/home/|/tmp/|timestamp|process_output|screenshot' "$CHECKED"; then
+
+cmp "$CHECKED_MOUNTED" "$TMP/mounted-family-cells.tsv" \
+  || fail 'checked mounted family coverage differs from the rail'
+cmp "$CHECKED_ICED_TABLE" "$TMP/iced-virtualized-table-scroll-receipt.txt" \
+  || fail 'checked Iced virtualized-table receipt differs from the adapter'
+
+complete_cells="$(awk -F '\t' 'NR > 1 && $3 == "complete"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
+partial_cells="$(awk -F '\t' 'NR > 1 && $3 == "partial"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
+[[ "$complete_cells" -eq 2 ]] \
+  || fail "expected 2 mounted cells with checked receipts, found $complete_cells"
+[[ "$partial_cells" -eq 28 ]] \
+  || fail "expected 28 partial mounted cells, found $partial_cells"
+awk -F '\t' 'NR > 1 && $3 == "complete" && $4 == "-" { exit 1 }' "$CHECKED_MOUNTED" \
+  || fail 'a complete mounted cell has no checked receipt'
+awk -F '\t' 'NR > 1 && $3 == "partial" && $4 != "-" { exit 1 }' "$CHECKED_MOUNTED" \
+  || fail 'a partial mounted cell cites a receipt'
+awk -F '\t' 'NR > 1 && $3 == "partial" && $5 == "-" { exit 1 }' "$CHECKED_MOUNTED" \
+  || fail 'a partial mounted cell has no next action'
+grep -q $'headless.tree.v1\tmeteorite.chromium-linux\tpartial\t-' "$CHECKED_MOUNTED" \
+  || fail 'the missing Tree Chromium mounted cell is not published partial'
+grep -q $'headless.virtualized-table.v1\ticed.tiny-skia-offscreen\tpartial\t-' "$CHECKED_MOUNTED" \
+  || fail 'the unmounted Iced table is not published partial'
+
+if rg -n '/home/|/tmp/|timestamp|process_output|screenshot' \
+  "$CHECKED" "$CHECKED_MOUNTED" "$CHECKED_ICED_TABLE"; then
   fail 'private, volatile, or raw runtime material entered a checked receipt'
 fi
 

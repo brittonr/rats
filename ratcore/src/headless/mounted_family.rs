@@ -3,7 +3,11 @@
 //! Adapter receipts prove shared semantics. They do not prove that a real
 //! renderer delivered input and painted the result. This module keeps the exact
 //! three maintained mounted targets per family and publishes every cell without
-//! a mounted receipt as `partial` with a next action.
+//! a checked mounted receipt as `partial` with a next action. A complete cell
+//! must cite one of the receipt artifacts listed by
+//! [`known_mounted_family_receipt_artifacts`]; measurement-only adapter
+//! receipts, such as the Iced virtualized-table scroll receipt, do not promote
+//! a cell.
 
 use super::families::CoreTenFamily;
 
@@ -96,12 +100,44 @@ impl MountedFamilyCell {
             status: MountedFamilyStatus::Partial,
             receipt: None,
             next_action: Some(format!(
-                "add a {} mounted receipt for the {} family",
+                "add a mounted {} receipt for the {} family",
                 target.as_str(),
                 family.label()
             )),
         }
     }
+}
+
+/// One checked mounted receipt artifact that can promote a cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MountedFamilyReceiptArtifact {
+    /// Stable receipt identity cited by a complete cell.
+    pub receipt: &'static str,
+    /// Repository-relative path of the checked artifact.
+    pub path: &'static str,
+    /// Exact line or JSON fragment the checked artifact must contain.
+    pub marker: &'static str,
+}
+
+/// Returns the checked mounted receipt artifacts that back complete cells.
+///
+/// Only the exact maintained tabs targets have checked mounted receipts. Every
+/// other cell, including the Iced virtualized table, stays `partial` until its
+/// own mounted receipt is captured and checked in.
+#[must_use]
+pub const fn known_mounted_family_receipt_artifacts() -> &'static [MountedFamilyReceiptArtifact] {
+    &[
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-tabs.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-tabs-subwayrat-pty-receipt.txt",
+            marker: "target=subwayrat.linux-pty",
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-tabs.meteorite-chromium.v1",
+            path: "docs/generated/accessibility/browser-runtime-receipt.json",
+            marker: "\"schema\": \"rats.mounted-tabs.browser.v1\"",
+        },
+    ]
 }
 
 /// Returns the reviewed mounted coverage for all Core 10 families.
@@ -117,10 +153,6 @@ pub fn built_in_mounted_family_cells() -> Vec<MountedFamilyCell> {
                 (CoreTenFamily::Tabs, MountedFamilyTarget::MeteoriteChromium) => {
                     Some("mounted-tabs.meteorite-chromium.v1")
                 }
-                (
-                    CoreTenFamily::VirtualizedTableDataGrid,
-                    MountedFamilyTarget::IcedOffscreen,
-                ) => Some("mounted-virtualized-table.iced-offscreen.v1"),
                 _ => None,
             };
             cells.push(match complete {
@@ -166,8 +198,48 @@ pub fn known_mounted_family_receipts() -> &'static [&'static str] {
     &[
         "mounted-tabs.subwayrat-pty.v1",
         "mounted-tabs.meteorite-chromium.v1",
-        "mounted-virtualized-table.iced-offscreen.v1",
     ]
+}
+
+/// Stable mounted receipt artifact issue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MountedFamilyArtifactIssueCode {
+    /// The checked artifact is empty or whitespace only.
+    EmptyArtifact,
+    /// The checked artifact does not contain its required marker.
+    MissingMarker,
+}
+
+/// Validates the contents of one checked mounted receipt artifact.
+#[must_use]
+pub fn validate_mounted_receipt_artifact(
+    artifact: &MountedFamilyReceiptArtifact,
+    contents: &str,
+) -> Option<MountedFamilyArtifactIssueCode> {
+    if contents.trim().is_empty() {
+        return Some(MountedFamilyArtifactIssueCode::EmptyArtifact);
+    }
+    if !contents.contains(artifact.marker) {
+        return Some(MountedFamilyArtifactIssueCode::MissingMarker);
+    }
+    None
+}
+
+/// Renders stable tab-separated mounted coverage for the checked artifact.
+#[must_use]
+pub fn render_mounted_family_cells(cells: &[MountedFamilyCell]) -> String {
+    let mut rendered = String::from("family\ttarget\tstatus\treceipt\tnext_action\n");
+    for cell in cells {
+        rendered.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\n",
+            cell.family.contract_id(),
+            cell.target.as_str(),
+            cell.status.as_str(),
+            cell.receipt.as_deref().unwrap_or("-"),
+            cell.next_action.as_deref().unwrap_or("-"),
+        ));
+    }
+    rendered
 }
 
 /// Validates mounted coverage cells.
@@ -273,13 +345,88 @@ mod tests {
             .iter()
             .filter(|cell| cell.status == MountedFamilyStatus::Complete)
             .count();
-        assert_eq!(complete, 3);
+        assert_eq!(complete, 2);
         assert_eq!(
             cells
                 .iter()
                 .filter(|cell| cell.status == MountedFamilyStatus::Partial)
                 .count(),
-            27
+            28
+        );
+    }
+
+    #[test]
+    fn an_unmounted_iced_virtualized_table_stays_partial() {
+        let cells = built_in_mounted_family_cells();
+        let table = cells
+            .iter()
+            .find(|cell| {
+                cell.family == CoreTenFamily::VirtualizedTableDataGrid
+                    && cell.target == MountedFamilyTarget::IcedOffscreen
+            })
+            .expect("iced table cell");
+        assert_eq!(table.status, MountedFamilyStatus::Partial);
+        assert!(table.receipt.is_none());
+        assert!(table.next_action.as_deref().is_some_and(|action| {
+            action.contains("iced.tiny-skia-offscreen")
+                && action.contains("Virtualized Table/DataGrid")
+        }));
+    }
+
+    #[test]
+    fn every_complete_cell_cites_a_checked_receipt_artifact() {
+        let artifacts = known_mounted_family_receipt_artifacts();
+        assert!(!artifacts.is_empty());
+        for cell in built_in_mounted_family_cells() {
+            if cell.status != MountedFamilyStatus::Complete {
+                continue;
+            }
+            let receipt = cell.receipt.as_deref().expect("complete receipt");
+            assert!(
+                artifacts.iter().any(|artifact| artifact.receipt == receipt),
+                "{} cites unchecked receipt {receipt}",
+                cell.family.label()
+            );
+        }
+        for artifact in artifacts {
+            assert!(!artifact.path.trim().is_empty());
+            assert!(!artifact.marker.trim().is_empty());
+        }
+    }
+
+    #[test]
+    fn an_empty_or_markerless_artifact_fails_closed() {
+        let artifact = known_mounted_family_receipt_artifacts()[0];
+        assert_eq!(
+            validate_mounted_receipt_artifact(&artifact, " \n"),
+            Some(MountedFamilyArtifactIssueCode::EmptyArtifact)
+        );
+        assert_eq!(
+            validate_mounted_receipt_artifact(&artifact, "schema=other\n"),
+            Some(MountedFamilyArtifactIssueCode::MissingMarker)
+        );
+        assert_eq!(
+            validate_mounted_receipt_artifact(&artifact, artifact.marker),
+            None
+        );
+    }
+
+    #[test]
+    fn rendered_coverage_is_stable_and_marks_missing_cells_partial() {
+        let rendered = render_mounted_family_cells(&built_in_mounted_family_cells());
+        assert!(rendered.starts_with("family\ttarget\tstatus\treceipt\tnext_action\n"));
+        assert_eq!(rendered.lines().count(), 1 + 30);
+        assert!(rendered.contains(
+            "headless.tabs.v1\tsubwayrat.linux-pty\tcomplete\tmounted-tabs.subwayrat-pty.v1\t-"
+        ));
+        assert!(
+            rendered
+                .contains("headless.virtualized-table.v1\ticed.tiny-skia-offscreen\tpartial\t-\t")
+        );
+        assert!(!rendered.contains("/home/"));
+        assert_eq!(
+            rendered,
+            render_mounted_family_cells(&built_in_mounted_family_cells())
         );
     }
 
@@ -315,11 +462,14 @@ mod tests {
         tree.receipt = None;
         tree.next_action = None;
         let issues = validate_mounted_family_cells(&cells);
-        assert!(issues.iter().any(|issue| {
-            issue.code == MountedFamilyIssueCode::CompleteWithoutReceipt
-                && issue.family == CoreTenFamily::Tree
-                && issue.target == MountedFamilyTarget::MeteoriteChromium
-        }), "{issues:?}");
+        assert!(
+            issues.iter().any(|issue| {
+                issue.code == MountedFamilyIssueCode::CompleteWithoutReceipt
+                    && issue.family == CoreTenFamily::Tree
+                    && issue.target == MountedFamilyTarget::MeteoriteChromium
+            }),
+            "{issues:?}"
+        );
     }
 
     #[test]
@@ -330,10 +480,13 @@ mod tests {
                 && cell.target == MountedFamilyTarget::IcedOffscreen)
         });
         let issues = validate_mounted_family_cells(&cells);
-        assert!(issues.iter().any(|issue| {
-            issue.code == MountedFamilyIssueCode::MissingCell
-                && issue.family == CoreTenFamily::DockingSplitPane
-        }), "{issues:?}");
+        assert!(
+            issues.iter().any(|issue| {
+                issue.code == MountedFamilyIssueCode::MissingCell
+                    && issue.family == CoreTenFamily::DockingSplitPane
+            }),
+            "{issues:?}"
+        );
 
         let mut cells = built_in_mounted_family_cells();
         let tabs = cells
@@ -345,9 +498,12 @@ mod tests {
             .expect("tabs pty cell");
         tabs.receipt = Some("mounted-tabs.invented.v1".to_string());
         let issues = validate_mounted_family_cells(&cells);
-        assert!(issues.iter().any(|issue| {
-            issue.code == MountedFamilyIssueCode::UnknownReceipt
-                && issue.subject == "mounted-tabs.invented.v1"
-        }), "{issues:?}");
+        assert!(
+            issues.iter().any(|issue| {
+                issue.code == MountedFamilyIssueCode::UnknownReceipt
+                    && issue.subject == "mounted-tabs.invented.v1"
+            }),
+            "{issues:?}"
+        );
     }
 }

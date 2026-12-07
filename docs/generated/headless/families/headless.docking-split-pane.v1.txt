@@ -1,0 +1,5 @@
+family=headless.docking-split-pane.v1
+state=focused=panel.editor;panels=panel.editor:active:visible:1,panel.terminal:-:visible:0;control_regions=1,0
+events=["\"renderer=Subwayrat\""]
+diagnostics=["ShellDiagnostic { code: DuplicatePanelId, panel_id: Some(PanelId(\"panel.editor\")), control_id: None, message: \"duplicate panel id\" }", "ShellDiagnostic { code: StaleFocus, panel_id: Some(PanelId(\"panel.missing\")), control_id: None, message: \"focused panel is absent\" }", "ShellDiagnostic { code: StaleFocus, panel_id: Some(PanelId(\"panel.terminal\")), control_id: None, message: \"focused panel is absent\" }", "ShellDiagnostic { code: HiddenActivePanel, panel_id: Some(PanelId(\"panel.hidden\")), control_id: None, message: \"hidden panel cannot be active\" }"]
+semantic_identity=4cf90dd11ccb365829a47403ad07695b58abca7b0dbcd2086c53a759cdb40651

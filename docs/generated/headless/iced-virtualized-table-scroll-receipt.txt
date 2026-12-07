@@ -1,0 +1,8 @@
+schema=rats.iced-virtualized-table.v1
+collection_generation=5
+measurement_generation=7
+row_count=100000
+row_height_milli=18000
+viewport_extent_milli=180000
+checkpoints=start:0:0:9:10:10,quarter:450000000:25000:25009:10:10,half:900000000:50000:50009:10:10,three-quarters:1350000000:75000:75009:10:10,end:1799820000:99990:99999:10:10,back:0:0:9:10:10
+body_hash=d3f03ae1956773f2038082cf54852deeb5ac7738dfa362a9ca735af0047d7889

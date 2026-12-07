@@ -192,8 +192,7 @@ impl IcedVirtualizedTable {
                 "page-delta",
             ));
         }
-        self.viewport_start =
-            clamp_offset(self.viewport_start + delta, plan.total_extent, page);
+        self.viewport_start = clamp_offset(self.viewport_start + delta, plan.total_extent, page);
         Ok(())
     }
 
@@ -235,9 +234,7 @@ impl IcedVirtualizedTable {
     /// # Errors
     ///
     /// Returns the shared collection diagnostic for an invalid request.
-    pub fn window_rows(
-        &self,
-    ) -> Result<Vec<IcedTableWindowRow>, CollectionDiagnostic> {
+    pub fn window_rows(&self) -> Result<Vec<IcedTableWindowRow>, CollectionDiagnostic> {
         let plan = self.materialize()?;
         Ok(plan
             .materialized
@@ -384,8 +381,7 @@ pub fn iced_virtualized_table_receipt() -> Result<IcedTableScrollReceipt, Collec
         checkpoints,
         body_hash: String::new(),
     };
-    receipt.body_hash =
-        ratcore::hash::blake3_hex(receipt.canonical_body().as_bytes());
+    receipt.body_hash = ratcore::hash::blake3_hex(receipt.canonical_body().as_bytes());
     Ok(receipt)
 }
 
@@ -408,7 +404,10 @@ pub fn iced_virtualized_fixture_table() -> Result<IcedVirtualizedTable, Collecti
     )
 }
 
-fn checkpoint(label: &'static str, plan: &MaterializationPlan<IcedTableRowId>) -> IcedTableCheckpoint {
+fn checkpoint(
+    label: &'static str,
+    plan: &MaterializationPlan<IcedTableRowId>,
+) -> IcedTableCheckpoint {
     let first = plan
         .visible
         .first()
@@ -459,7 +458,11 @@ mod tests {
             );
         }
         assert_eq!(receipt.checkpoints[0].first_visible, "0");
-        assert!(receipt.render().contains("schema=rats.iced-virtualized-table.v1"));
+        assert!(
+            receipt
+                .render()
+                .contains("schema=rats.iced-virtualized-table.v1")
+        );
         assert!(receipt.render().contains("collection_generation=5"));
         assert!(receipt.render().contains("measurement_generation=7"));
         assert!(receipt.body_hash.len() == 64);

@@ -1,0 +1,5 @@
+family=headless.listbox.v1
+state=open=false;query=;active=option.alpha;selected=option.alpha;options=option.alpha:active:selected,option.beta:-:-
+events=["Opened", "SelectionProposed(ListboxOptionId(\"option.alpha\"))", "Closed", "Opened", "QueryChanged", "QueryChanged", "ActiveChanged(ListboxOptionId(\"option.alpha\"))", "Closed"]
+diagnostics=["ListboxDiagnostic { code: IneligibleTarget, subject: \"option.beta\" }", "ListboxDiagnostic { code: IneligibleTarget, subject: \"option.missing\" }", "ListboxDiagnostic { code: NoActiveOption, subject: \"active\" }"]
+semantic_identity=c2779ce7cecb04adfa10ecd85da3f53147b76e825bd53dbb790a8ecd84e32351

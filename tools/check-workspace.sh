@@ -6,7 +6,7 @@ TARGET_ROOT="$ROOT/target/workspace-validation/no-rustc-wrapper"
 TMP_ROOT="$TARGET_ROOT/tmp"
 EX_USAGE=64
 EX_DATAERR=65
-SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase mobile-android mobile-iced-android mobile-folio rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components date-picker-model mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation accessibility-evals simulation-hooks showcase-coverage hygiene quality all)
+SUPPORTED_CHECKS=(metadata ratcore ratcore-format met-showcase mobile-android mobile-iced-android mobile-folio rat-showcase starter consumer-test-kit performance-short performance-extended subwayrat-web meteorite-showcase-web meteorite-ratzilla-embedding browser-delivery iced-showcase headless-components headless-conformance date-picker-model mounted-tabs-policy mounted-tabs-runtime docking-identities spreadsheet-addresses text-selection prompt-completion host-portability reusable-host-effects backend-neutral-input wasm-library-coverage host-portability-matrix-policy host-portability-matrix browser-accessibility-runtime downstream-authority downstream-authority-compat terminal-image-boundary terminal-glyph-boundary arlan-vault-port-catalog arlan-vault-batches arlan-vault-showcase arlan-vault-runtime component-ir-pilot application-persistence browser-persistence-runtime browser-application-effects editor-document-view-evaluation component-inspection-evaluation accessibility-evals simulation-hooks showcase-coverage hygiene quality all)
 DOCS_PATH="docs/workspace-validation.md"
 WASM_TARGET="wasm32-unknown-unknown"
 RATZILLA_PACKAGE="rat-ratzilla"
@@ -57,6 +57,7 @@ Supported checks:
   browser-delivery build repeated self-contained release bundles and verify budgets, paths, headers, and exact engines
   iced-showcase  format/test the Iced packages, verify evidence/boundaries, and run the bounded X11 (Xvfb) native smoke; ICED_WAYLAND_SMOKE=1 adds the Wayland smoke
   headless-components test the shared checklist, tabs pilot, thin adapters, boundaries, and parity evidence
+  headless-conformance verify Core 10 canonical scripts, checked family/mounted receipts, the adapter rail, and the Iced table receipt
   date-picker-model test the shared date-picker reducer, projection, adapters, authority boundary, and strict adapter lint
   mounted-tabs-policy validate closed mounted-tabs scenarios, checked receipt roles, privacy, and boundaries
   mounted-tabs-runtime rebuild and repeat exact Chromium DOM-focus and Linux PTY tabs receipts
@@ -546,6 +547,14 @@ check_headless_components() {
   run_devshell_command headless-components boundaries "$ROOT/ratcore" "$ROOT" \
     bash "$ROOT/tools/check-headless-components.sh"
   emit_receipt headless-components boundaries "$boundary_command_text" pass "-"
+}
+
+check_headless_conformance() {
+  local command_text="bash tools/check-headless-conformance.sh"
+  echo "== headless-conformance: Core 10 canonical scripts, adapter rail, and mounted coverage =="
+  run_devshell_command headless-conformance verify "$ROOT/ratcore" "$ROOT" \
+    bash "$ROOT/tools/check-headless-conformance.sh"
+  emit_receipt headless-conformance verify "$command_text" pass "-"
 }
 
 check_date_picker_model() {
@@ -1122,6 +1131,9 @@ run_check() {
       ;;
     headless-components)
       check_headless_components
+      ;;
+    headless-conformance)
+      check_headless_conformance
       ;;
     date-picker-model)
       check_date_picker_model

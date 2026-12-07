@@ -22,7 +22,11 @@ fn reviewed_adapters_delegate_and_define_no_second_family_behavior() {
         let source = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
         let issues = validate_adapter_source(expectation, expectation.source_path, &source);
-        failures.extend(issues.iter().map(ratcore::headless_components::AdapterRailIssue::render));
+        failures.extend(
+            issues
+                .iter()
+                .map(ratcore::headless_components::AdapterRailIssue::render),
+        );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -32,7 +36,9 @@ fn every_reviewed_family_has_at_least_one_adapter_expectation() {
     let expectations = built_in_adapter_expectations();
     for family in ratcore::headless_components::CoreTenFamily::all() {
         assert!(
-            expectations.iter().any(|expectation| expectation.family == family),
+            expectations
+                .iter()
+                .any(|expectation| expectation.family == family),
             "{} has no reviewed adapter",
             family.label()
         );

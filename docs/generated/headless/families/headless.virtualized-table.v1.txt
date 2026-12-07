@@ -1,0 +1,5 @@
+family=headless.virtualized-table.v1
+state=collection=1;measurement=3;visible=10,20;materialized=10:0,20:1,30:2;total=120;anchor=false;scroll=true;repaired_active=20
+events=["\"materialized=3;collection=1;measurement=3\""]
+diagnostics=["CollectionDiagnostic { code: InvalidGeneration, subject: \"materialization-request\" }", "CollectionDiagnostic { code: DuplicateMeasurement, subject: \"measurement\" }", "CollectionDiagnostic { code: MissingScrollTarget, subject: \"scroll-to\" }"]
+semantic_identity=f1043b7e11a36858f876349851242f0b4e9ac4dd1e9a269236f5746f92f9deb3

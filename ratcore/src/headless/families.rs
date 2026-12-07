@@ -114,7 +114,9 @@ impl CoreTenFamily {
         match self {
             Self::Tabs => &["headless.tabs.v1"],
             Self::DialogSheet => &["headless.dialog.v1"],
-            Self::MenuContextMenuPopover => &["headless.menu.v1", "headless.overlay-positioning.v1"],
+            Self::MenuContextMenuPopover => {
+                &["headless.menu.v1", "headless.overlay-positioning.v1"]
+            }
             Self::ListboxSelectCombobox => &["headless.listbox.v1"],
             Self::CommandPalette => &["headless.command-palette.v1"],
             Self::Tree => &["headless.tree.v1"],
@@ -407,7 +409,7 @@ fn evidence(family: CoreTenFamily) -> Vec<String> {
             evidence.push("mounted-tabs.meteorite-chromium.v1".to_string());
         }
         CoreTenFamily::VirtualizedTableDataGrid => {
-            evidence.push("mounted-virtualized-table.iced-offscreen.v1".to_string());
+            evidence.push("virtualized-table.iced-scroll.v1".to_string());
         }
         _ => {}
     }

@@ -1,9 +1,9 @@
 //! Pure host-portability taxonomy, ownership inventory, and evidence policy.
 
-#[path = "host_portability/claims.rs"]
-mod claims;
 #[path = "host_portability/ci.rs"]
 mod ci;
+#[path = "host_portability/claims.rs"]
+mod claims;
 #[path = "host_portability/inventory.rs"]
 mod inventory;
 #[path = "host_portability/matrix.rs"]
@@ -15,8 +15,8 @@ mod render;
 #[path = "host_portability/validation.rs"]
 mod validation;
 
-pub use claims::*;
 pub use ci::*;
+pub use claims::*;
 pub use inventory::*;
 pub use matrix::*;
 pub use model::*;

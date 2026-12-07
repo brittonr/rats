@@ -1,0 +1,5 @@
+family=headless.notifications-activity.v1
+state=toasts=notification.build,notification.publish;inbox=notification.build:Active:unread,notification.publish:Active:unread,notification.old:Dismissed:read;activity=activity.sync:Running;badge=2;group_expanded=build
+events=["\"acknowledged=notification.build\"", "\"dismissed=notification.publish\"", "\"group.expanded=build\""]
+diagnostics=["NotificationDiagnostic { code: StaleId, notification_id: Some(NotificationId(\"notification.missing\")), activity_id: None, action_id: None, message: \"notification command target is stale\" }", "NotificationDiagnostic { code: StaleId, notification_id: Some(NotificationId(\"notification.build\")), activity_id: None, action_id: Some(NotificationActionId(\"action.missing\")), message: \"notification action is absent\" }"]
+semantic_identity=9b53b41fb6bbf3b8086ea3c001b470bef3363fa3606c2fec8bc358e7de571e63

@@ -1,0 +1,50 @@
+family=headless.tabs.v1
+state=selected=tab.history;focused=tab.history
+events=["FocusChanged(TabId(\"tab.details\"))", "SelectionProposed(TabId(\"tab.details\"))", "SelectionCommitted(TabId(\"tab.details\"))", "FocusChanged(TabId(\"tab.history\"))", "SelectionProposed(TabId(\"tab.history\"))", "SelectionCommitted(TabId(\"tab.history\"))", "FocusChanged(TabId(\"tab.overview\"))", "SelectionProposed(TabId(\"tab.overview\"))", "SelectionCommitted(TabId(\"tab.overview\"))", "FocusChanged(TabId(\"tab.history\"))", "SelectionProposed(TabId(\"tab.history\"))", "SelectionCommitted(TabId(\"tab.history\"))"]
+diagnostics=["TabsDiagnostic { code: UnknownTarget, subject: \"tab.missing\" }"]
+semantic_identity=f850abb888c0c9e9f3e8616264ea5f6a17d6251ed19f58e3625499fb6de7a204
+family=headless.dialog.v1
+state=open=false;focused=-;title=Delete note?;controls=dialog.cancel:-:enabled,dialog.delete:-:enabled,dialog.help:-:disabled
+events=["FocusRequest(FocusTargetId(\"dialog:dialog.cancel\"))", "FocusRequest(FocusTargetId(\"dialog:dialog.delete\"))", "DialogActivation { generation: OverlayGeneration(1), control: DialogControlId(\"dialog.delete\"), action: DialogActionId(\"action.delete\") }", "Dismissed(Accept)", "RequestClose(Accept)", "FocusReturn(FocusTargetId(\"trigger.dialog\"))"]
+diagnostics=["Closed", "Closed", "Closed"]
+semantic_identity=643ba2fa475ae258d1241957c7eec294d3ed9dcbce03efc818ba2385a61c12ea
+family=headless.menu.v1
+state=open=false;focused=-;path=;items=menu.file:Submenu:-:enabled,menu.quit:MenuItem:-:enabled
+events=["FocusRequest(FocusTargetId(\"menu:menu.file\"))", "FocusRequest(FocusTargetId(\"menu:menu.open\"))", "Dismissed(Escape)", "RequestClose(Escape)", "FocusReturn(FocusTargetId(\"trigger.menu\"))"]
+diagnostics=["Closed", "InvalidTarget", "Closed"]
+semantic_identity=e54712c5fd687cb637e145e18eb5ddd0c58ae501d30b71763ae1c2481b770ca7
+family=headless.listbox.v1
+state=open=false;query=;active=option.alpha;selected=option.alpha;options=option.alpha:active:selected,option.beta:-:-
+events=["Opened", "SelectionProposed(ListboxOptionId(\"option.alpha\"))", "Closed", "Opened", "QueryChanged", "QueryChanged", "ActiveChanged(ListboxOptionId(\"option.alpha\"))", "Closed"]
+diagnostics=["ListboxDiagnostic { code: IneligibleTarget, subject: \"option.beta\" }", "ListboxDiagnostic { code: IneligibleTarget, subject: \"option.missing\" }", "ListboxDiagnostic { code: NoActiveOption, subject: \"active\" }"]
+semantic_identity=c2779ce7cecb04adfa10ecd85da3f53147b76e825bd53dbb790a8ecd84e32351
+family=headless.command-palette.v1
+state=open=false;cancelled=true;query=save;active=workspace.save;selected=workspace.save;matches=workspace.save
+events=["Select(ActionId(\"workspace.save\"))", "Select(ActionId(\"workspace.save\"))", "Close"]
+diagnostics=["CommandPaletteDiagnostic { code: NavigationBoundary, action_id: Some(ActionId(\"workspace.save\")), message: \"command palette movement crossed a configured navigation boundary\" }", "CommandPaletteDiagnostic { code: DisabledAction, action_id: Some(ActionId(\"workspace.publish\")), message: \"command palette action is disabled: offline\" }", "CommandPaletteDiagnostic { code: UnknownAction, action_id: Some(ActionId(\"workspace.missing\")), message: \"command palette activation referenced an unknown action\" }", "CommandPaletteDiagnostic { code: FilteredAction, action_id: Some(ActionId(\"workspace.close\")), message: \"command palette hover referenced an action outside current results\" }"]
+semantic_identity=9d5ed8d90f3a147072fa82c74bd59c4951fd1d46ad2793c1dcb10a038e4135fb
+family=headless.tree.v1
+state=active=node.root;expanded=node.root;rows=node.root:0:active,node.src:1:-
+events=["ActiveChanged(TreeNodeId(\"node.src\"))", "ExpansionChanged", "ActiveChanged(TreeNodeId(\"node.main\"))", "SelectionProposed(TreeNodeId(\"node.main\"))", "\"SelectionProposed(TreeNodeId(\\\"node.main\\\"))\"", "ActiveChanged(TreeNodeId(\"node.docs\"))", "CatalogReplaced", "ExpansionChanged", "ActiveChanged(TreeNodeId(\"node.root\"))", "Cancelled", "\"Cancelled\""]
+diagnostics=["TreeDiagnostic { code: StaleGeneration, subject: \"node.docs\" }", "TreeDiagnostic { code: IneligibleTarget, subject: \"node.tests\" }"]
+semantic_identity=6626e5cc19d17f3db475588c918185da596a9790baf6e6bcd1e6c7a6d879c7de
+family=headless.virtualized-table.v1
+state=collection=1;measurement=3;visible=10,20;materialized=10:0,20:1,30:2;total=120;anchor=false;scroll=true;repaired_active=20
+events=["\"materialized=3;collection=1;measurement=3\""]
+diagnostics=["CollectionDiagnostic { code: InvalidGeneration, subject: \"materialization-request\" }", "CollectionDiagnostic { code: DuplicateMeasurement, subject: \"measurement\" }", "CollectionDiagnostic { code: MissingScrollTarget, subject: \"scroll-to\" }"]
+semantic_identity=f1043b7e11a36858f876349851242f0b4e9ac4dd1e9a269236f5746f92f9deb3
+family=headless.docking-split-pane.v1
+state=focused=panel.editor;panels=panel.editor:active:visible:1,panel.terminal:-:visible:0;control_regions=1,0
+events=["\"renderer=Subwayrat\""]
+diagnostics=["ShellDiagnostic { code: DuplicatePanelId, panel_id: Some(PanelId(\"panel.editor\")), control_id: None, message: \"duplicate panel id\" }", "ShellDiagnostic { code: StaleFocus, panel_id: Some(PanelId(\"panel.missing\")), control_id: None, message: \"focused panel is absent\" }", "ShellDiagnostic { code: StaleFocus, panel_id: Some(PanelId(\"panel.terminal\")), control_id: None, message: \"focused panel is absent\" }", "ShellDiagnostic { code: HiddenActivePanel, panel_id: Some(PanelId(\"panel.hidden\")), control_id: None, message: \"hidden panel cannot be active\" }"]
+semantic_identity=4cf90dd11ccb365829a47403ad07695b58abca7b0dbcd2086c53a759cdb40651
+family=headless.notifications-activity.v1
+state=toasts=notification.build,notification.publish;inbox=notification.build:Active:unread,notification.publish:Active:unread,notification.old:Dismissed:read;activity=activity.sync:Running;badge=2;group_expanded=build
+events=["\"acknowledged=notification.build\"", "\"dismissed=notification.publish\"", "\"group.expanded=build\""]
+diagnostics=["NotificationDiagnostic { code: StaleId, notification_id: Some(NotificationId(\"notification.missing\")), activity_id: None, action_id: None, message: \"notification command target is stale\" }", "NotificationDiagnostic { code: StaleId, notification_id: Some(NotificationId(\"notification.build\")), activity_id: None, action_id: Some(NotificationActionId(\"action.missing\")), message: \"notification action is absent\" }"]
+semantic_identity=9b53b41fb6bbf3b8086ea3c001b470bef3363fa3606c2fec8bc358e7de571e63
+family=headless.date-time-validated.v1
+state=active=2026-02-28;displayed=2026-02-01;selected=2026-02-11;generation=1;time=23:59;hour_draft=99;minute_draft=59;time_generation=8;percent=75;unit=0.5;rejected=[true,true,true]
+events=["SelectionProposed(CalDate { year: 2026, month: 2, day: 11 })", "SelectionCommitted(CalDate { year: 2026, month: 2, day: 11 })", "Confirmed(CalDate { year: 2026, month: 2, day: 11 })", "CloseRequested", "DraftChanged(Hour, \"2\")", "FocusChanged(Minute)", "FocusRequested(Minute)", "DraftChanged(Minute, \"4\")", "DraftChanged(Minute, \"45\")", "CandidateProposed(ClockTime { hour: 2, minute: 45 })", "TimeChangeProposed(ClockTime { hour: 2, minute: 45 })", "ValueCommitted(ClockTime { hour: 2, minute: 45 })", "TimeCommitted(ClockTime { hour: 2, minute: 45 })", "ExternalValueReplaced(ClockTime { hour: 23, minute: 59 })", "FocusChanged(Hour)", "DraftChanged(Hour, \"99\")"]
+diagnostics=["DatePickerDiagnostic { code: StaleGeneration, subject: \"2026-03-15\" }", "DatePickerDiagnostic { code: DateOutOfRange, subject: \"2026-01-01\" }", "TimeInputDiagnostic { code: DraftOutOfRange, subject: \"hour\" }", "TimeInputDiagnostic { code: StaleGeneration, subject: \"generation\" }"]
+semantic_identity=5a04a924cfc240f5298d86a0c2509a84b9bc20c4bccdd113dcf0e6b9ea21e72b
