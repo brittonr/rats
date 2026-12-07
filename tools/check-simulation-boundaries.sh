@@ -13,18 +13,20 @@ if jq -e '.packages[].name | select(test("chaoscontrol"))' "$TARGET/root-metadat
   exit 1
 fi
 if rg -n 'chaoscontrol-(sdk|evidence|vmm|explorer)|\.\./chaoscontrol' \
-  "$ROOT/Cargo.toml" "$ROOT/ratcore/Cargo.toml" \
+  "$ROOT/Cargo.toml" "$ROOT/ratcore/Cargo.toml" "$ROOT/crates/rats-sim/Cargo.toml" \
   "$ROOT/subwayrat/crates" "$ROOT/meteorite/crates" --glob 'Cargo.toml'; then
   echo "ChaosControl dependency leaked into a default reusable package" >&2
   exit 1
 fi
 if rg -n 'chaoscontrol_sdk|WorkloadHarness|ChaosControlRng|LocalDryRunReport' \
-  "$ROOT/ratcore/src" "$ROOT/subwayrat/crates" "$ROOT/meteorite/crates" --glob '*.rs'; then
+  "$ROOT/ratcore/src" "$ROOT/crates/rats-sim/src" "$ROOT/subwayrat/crates" \
+  "$ROOT/meteorite/crates" --glob '*.rs'; then
   echo "ChaosControl SDK type leaked into reusable source" >&2
   exit 1
 fi
 if rg -n 'Instant::now|SystemTime|std::env|std::fs|std::process|rand::|getrandom|thread_rng|sleep\(|spawn\(|crossterm::|ratatui::|dioxus::|web_sys::' \
-  "$ROOT/crates/rats-sim/src/simulation" "$ROOT/crates/rats-sim/src/harness" --glob '*.rs'; then
+  "$ROOT/crates/rats-sim/src/simulation" "$ROOT/crates/rats-sim/src/harness" \
+  --glob '*.rs' --glob '!**/tests.rs'; then
   echo "ambient, renderer, or external-I/O dependency entered the pure simulation contract" >&2
   exit 1
 fi

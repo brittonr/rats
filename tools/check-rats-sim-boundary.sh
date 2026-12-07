@@ -91,6 +91,10 @@ check_moved_modules() {
     echo "rats-sim boundary violation: simulation or replay source remains under ratcore/src" >&2
     status="$CONSTRUCTION_FAILED"
   fi
+  if [[ -d "$ROOT/crates/rats-sim/src/evidence" ]]; then
+    echo "rats-sim boundary violation: replay source must live in crates/rats-sim/src/interaction_replay" >&2
+    status="$CONSTRUCTION_FAILED"
+  fi
   if grep -Eq '^pub mod (deterministic_simulation|interaction_replay)' "$ROOT/ratcore/src/lib.rs"; then
     echo "rats-sim boundary violation: ratcore still re-exports moved simulation or replay modules" >&2
     status="$CONSTRUCTION_FAILED"

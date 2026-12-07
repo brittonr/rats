@@ -34,7 +34,6 @@ pub mod deterministic_simulation {
     pub use crate::simcore::*;
 }
 
-#[path = "evidence/core.rs"]
 pub mod interaction_replay;
 /// Target-independent replay generated views.
 pub mod generated_views;
