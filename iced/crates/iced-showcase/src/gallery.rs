@@ -27,11 +27,11 @@ use ratcore::headless_components::{
     TabPanelId, TabSlotId, TabsActivationPolicy, TabsCatalog, TabsOrientation, TimeCommitPolicy,
     TimeInputPolicy, TreeCatalog, TreeNode, TreeNodeId, TreePolicy,
 };
-use ratcore::validated_values::ClockTime;
 use ratcore::scrubber::{Scrubber, ScrubberInput};
 use ratcore::theme_tokens::contrast::{
     AuthoredColorToken, ContrastPair, DeclaredContrastLevel, validate_authored_contrast,
 };
+use ratcore::validated_values::ClockTime;
 
 use crate::views::section;
 
@@ -99,7 +99,9 @@ fn scrubber_example<'a, Message: Clone + 'a>(noop: &'a Message) -> Element<'a, M
     );
     Column::new()
         .push(text("drag previews; release commits once").size(12))
-        .push(scrubber_track(&scrubber, 0.64, style, move |_| noop.clone()))
+        .push(scrubber_track(&scrubber, 0.64, style, move |_| {
+            noop.clone()
+        }))
         .into()
 }
 
@@ -142,12 +144,12 @@ fn reading_theme_example<'a, Message: 'a>() -> Element<'a, Message> {
                 .size(12),
             ),
     )
-        .padding(8)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(page)),
-            ..container::Style::default()
-        })
-        .into()
+    .padding(8)
+    .style(move |_: &Theme| container::Style {
+        background: Some(Background::Color(page)),
+        ..container::Style::default()
+    })
+    .into()
 }
 
 fn pair<'a, Message: 'a>(

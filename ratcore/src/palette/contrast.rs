@@ -760,7 +760,10 @@ mod tests {
             .iter()
             .find(|issue| issue.subject == "sample/normal/text-on-background")
             .expect("the lowered pair must be reported by theme, level, and pair");
-        assert_eq!(issue.code, super::super::ThemeIssueCode::InsufficientContrast);
+        assert_eq!(
+            issue.code,
+            super::super::ThemeIssueCode::InsufficientContrast
+        );
         assert!(
             issue.message.contains("2.85") && issue.message.contains("4.50"),
             "the diagnostic must carry the measured and required ratios: {}",

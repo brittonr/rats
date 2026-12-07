@@ -61,10 +61,10 @@ pub mod focus {
 }
 /// Back-stack projection over the focus graph's modal frames.
 pub mod back_stack;
-/// Shared scrubber drag state and typed commit intents.
-pub mod scrubber;
 /// Renderer-neutral fold and posture layout projection.
 pub mod posture_layout;
+/// Shared scrubber drag state and typed commit intents.
+pub mod scrubber;
 #[path = "search/core.rs"]
 mod search_core;
 /// Generation-guarded asynchronous task slots.

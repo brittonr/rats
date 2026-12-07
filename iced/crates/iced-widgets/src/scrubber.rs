@@ -144,13 +144,13 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Track<'_, Message> {
             Event::Mouse(mouse::Event::CursorMoved { position }) if state.dragging => {
                 IcedScrubberEvent::Preview(track_fraction(bounds, position.x))
             }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                if state.dragging =>
-            {
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if state.dragging => {
                 state.dragging = false;
-                cursor.position().map_or(IcedScrubberEvent::Cancel, |point| {
-                    IcedScrubberEvent::Release(track_fraction(bounds, point.x))
-                })
+                cursor
+                    .position()
+                    .map_or(IcedScrubberEvent::Cancel, |point| {
+                        IcedScrubberEvent::Release(track_fraction(bounds, point.x))
+                    })
             }
             Event::Window(window::Event::Unfocused) | Event::Mouse(mouse::Event::CursorLeft)
                 if state.dragging =>

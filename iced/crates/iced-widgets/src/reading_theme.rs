@@ -94,8 +94,14 @@ mod tests {
         ];
         let palette = IcedReadingPalette::try_from_tokens("Paper", &tokens).expect("palette");
         assert_eq!(palette.name(), "Paper");
-        assert_eq!(palette.color("page"), Some(Color::from_rgb8(0xfb, 0xfa, 0xf7)));
-        assert_eq!(palette.color("ink"), Some(Color::from_rgb8(0x1f, 0x1f, 0x1f)));
+        assert_eq!(
+            palette.color("page"),
+            Some(Color::from_rgb8(0xfb, 0xfa, 0xf7))
+        );
+        assert_eq!(
+            palette.color("ink"),
+            Some(Color::from_rgb8(0x1f, 0x1f, 0x1f))
+        );
         assert_eq!(palette.color("missing"), None);
     }
 
