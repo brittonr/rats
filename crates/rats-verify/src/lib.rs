@@ -12,6 +12,8 @@ pub mod generated_views;
 /// Package maturity and publication graduation policy.
 pub mod graduation;
 pub mod hygiene;
+/// README quickstart extraction and command-shape checks.
+pub mod readme;
 
 /// Host-family, exact-target, capability, effect, ownership, and evidence policy.
 pub mod host_portability;

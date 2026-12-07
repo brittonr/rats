@@ -42,6 +42,7 @@ Press `i` to increment, `r` to reset, `a` to acknowledge the declarative effect,
 
 ```bash
 ./tools/check-workspace.sh starter
+cargo xtask check workbench
 ```
 
 Inside an existing Rust development shell, the direct run command is `cargo run -p rat-starter`.
