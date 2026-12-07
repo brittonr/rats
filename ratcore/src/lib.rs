@@ -135,12 +135,6 @@ pub mod showcase_fixtures {
 pub mod arlan_vault {
     pub use crate::vault_core::*;
 }
-#[path = "manual/core.rs"]
-mod manual_core;
-/// Snapshot manifest validation and generated component documentation helpers.
-pub mod snapshot_docs {
-    pub use crate::manual_core::*;
-}
 /// Renderer-neutral terminal IDE and workspace shell models.
 pub mod terminal_ide_kit {
     pub use crate::surface_core::*;

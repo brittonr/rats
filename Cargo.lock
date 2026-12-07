@@ -2800,6 +2800,7 @@ dependencies = [
  "iced",
  "iced-widgets",
  "ratcore",
+ "rats-verify",
  "serde",
  "serde_json",
 ]

@@ -10,3 +10,6 @@
 pub mod hygiene;
 
 pub mod ratatui_integration;
+
+/// Snapshot manifest validation and generated component documentation helpers.
+pub mod snapshot_docs;

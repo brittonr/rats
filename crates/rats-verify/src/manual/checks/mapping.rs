@@ -1,17 +1,17 @@
 /// Registry and visual-adapter scope used by parity evidence validation.
 pub struct SnapshotPolicy<'a> {
     /// Validated renderer registry.
-    pub registry: &'a crate::targeting_core::RendererRegistry,
+    pub registry: &'a ratcore::renderer_target_policy::RendererRegistry,
     /// Ordered visual evidence-adapter scope.
-    pub scope: &'a crate::targeting_core::RendererRequirementScope,
+    pub scope: &'a ratcore::renderer_target_policy::RendererRequirementScope,
 }
 
 impl<'a> SnapshotPolicy<'a> {
     /// Creates snapshot evidence policy inputs.
     #[must_use]
     pub const fn new(
-        registry: &'a crate::targeting_core::RendererRegistry,
-        scope: &'a crate::targeting_core::RendererRequirementScope,
+        registry: &'a ratcore::renderer_target_policy::RendererRegistry,
+        scope: &'a ratcore::renderer_target_policy::RendererRequirementScope,
     ) -> Self {
         Self { registry, scope }
     }
@@ -20,14 +20,14 @@ impl<'a> SnapshotPolicy<'a> {
 /// Validates parity evidence against the built-in visual adapter mapping.
 #[must_use]
 pub fn validate_parity_manifest_gate(
-    rows: &[crate::showcase_fixtures::FixtureParityRow],
+    rows: &[ratcore::showcase_fixtures::FixtureParityRow],
     entries: &[super::SnapshotManifestEntry],
     pages: &[super::GeneratedComponentPage],
     artifacts: &[super::SnapshotArtifact],
 ) -> super::SnapshotValidationReport {
-    let registry = crate::targeting_core::built_in_renderer_registry();
-    let scope = crate::targeting_core::built_in_renderer_scope(
-        crate::targeting_core::BuiltInRendererScope::SnapshotVisualAdapters,
+    let registry = ratcore::renderer_target_policy::built_in_renderer_registry();
+    let scope = ratcore::renderer_target_policy::built_in_renderer_scope(
+        ratcore::renderer_target_policy::BuiltInRendererScope::SnapshotVisualAdapters,
     );
     validate_parity_manifest_gate_with_policy(
         rows,
@@ -41,7 +41,7 @@ pub fn validate_parity_manifest_gate(
 /// Validates parity evidence through an explicit registry and visual adapter scope.
 #[must_use]
 pub fn validate_parity_manifest_gate_with_policy(
-    rows: &[crate::showcase_fixtures::FixtureParityRow],
+    rows: &[ratcore::showcase_fixtures::FixtureParityRow],
     entries: &[super::SnapshotManifestEntry],
     pages: &[super::GeneratedComponentPage],
     artifacts: &[super::SnapshotArtifact],
@@ -66,14 +66,14 @@ pub fn validate_parity_manifest_gate_with_policy(
 }
 
 fn parity_fixture_ids(
-    rows: &[crate::showcase_fixtures::FixtureParityRow],
-) -> std::collections::BTreeSet<crate::showcase_fixtures::FixtureId> {
+    rows: &[ratcore::showcase_fixtures::FixtureParityRow],
+) -> std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId> {
     rows.iter().map(|row| row.fixture_id.clone()).collect()
 }
 
 struct EvidenceIndexes<'a> {
     pages: std::collections::BTreeSet<(&'a str, &'a str)>,
-    entries: std::collections::BTreeSet<(&'a str, &'a crate::targeting_core::EvidenceAdapterId)>,
+    entries: std::collections::BTreeSet<(&'a str, &'a ratcore::renderer_target_policy::EvidenceAdapterId)>,
 }
 
 impl<'a> EvidenceIndexes<'a> {
@@ -95,10 +95,10 @@ impl<'a> EvidenceIndexes<'a> {
 }
 
 fn parity_cell_issues(
-    row: &crate::showcase_fixtures::FixtureParityRow,
-    cell: &crate::showcase_fixtures::FixtureParityCell,
+    row: &ratcore::showcase_fixtures::FixtureParityRow,
+    cell: &ratcore::showcase_fixtures::FixtureParityCell,
     indexes: &EvidenceIndexes<'_>,
-    registry: &crate::targeting_core::RendererRegistry,
+    registry: &ratcore::renderer_target_policy::RendererRegistry,
 ) -> Vec<super::SnapshotIssue> {
     let adapter = super::policy::visual_adapter_for_family(registry, &cell.family);
     [
@@ -111,8 +111,8 @@ fn parity_cell_issues(
 }
 
 fn missing_page_issue(
-    row: &crate::showcase_fixtures::FixtureParityRow,
-    cell: &crate::showcase_fixtures::FixtureParityCell,
+    row: &ratcore::showcase_fixtures::FixtureParityRow,
+    cell: &ratcore::showcase_fixtures::FixtureParityCell,
     indexes: &EvidenceIndexes<'_>,
 ) -> Option<super::SnapshotIssue> {
     (!indexes
@@ -131,10 +131,10 @@ fn missing_page_issue(
 }
 
 fn missing_manifest_issue(
-    row: &crate::showcase_fixtures::FixtureParityRow,
-    cell: &crate::showcase_fixtures::FixtureParityCell,
+    row: &ratcore::showcase_fixtures::FixtureParityRow,
+    cell: &ratcore::showcase_fixtures::FixtureParityCell,
     indexes: &EvidenceIndexes<'_>,
-    adapter: Option<&crate::targeting_core::EvidenceAdapterDescriptor>,
+    adapter: Option<&ratcore::renderer_target_policy::EvidenceAdapterDescriptor>,
 ) -> Option<super::SnapshotIssue> {
     let Some(adapter) = adapter else {
         return Some(super::SnapshotIssue::new(

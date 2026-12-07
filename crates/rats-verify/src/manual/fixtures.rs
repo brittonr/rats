@@ -1,8 +1,8 @@
 use super::*;
 
-pub(super) const RENDERER_SUBWAYRAT_TYPST: &str = crate::targeting_core::ADAPTER_SUBWAYRAT_TYPST;
-pub(super) const RENDERER_METEORITE_DOM: &str = crate::targeting_core::ADAPTER_METEORITE_DOM;
-pub(super) const RENDERER_ICED_VISUAL: &str = crate::targeting_core::ADAPTER_ICED_VISUAL;
+pub(super) const RENDERER_SUBWAYRAT_TYPST: &str = ratcore::renderer_target_policy::ADAPTER_SUBWAYRAT_TYPST;
+pub(super) const RENDERER_METEORITE_DOM: &str = ratcore::renderer_target_policy::ADAPTER_METEORITE_DOM;
+pub(super) const RENDERER_ICED_VISUAL: &str = ratcore::renderer_target_policy::ADAPTER_ICED_VISUAL;
 pub(super) const GENERATOR_VERSION: &str = "snapshot-docs-v1";
 /// Generator label for Iced captures, which `iced-showcase --generate-evidence` writes.
 const ICED_GENERATOR_VERSION: &str = "iced-visual-v1";
@@ -29,11 +29,11 @@ const ARTIFACT_THEME_ICED: &str = "docs/generated/iced/visual/theme-tokens.iced-
 /// Checked-in Iced captures. Only the Iced packages render them; Ratcore embeds the bytes so the
 /// shared validators can check each size and BLAKE3, and holds no Iced type.
 const ICED_DIALOG_PNG: &[u8] =
-    include_bytes!("../../../docs/generated/iced/visual/dialog-basic.iced-visual.png");
+    include_bytes!("../../../../docs/generated/iced/visual/dialog-basic.iced-visual.png");
 const ICED_CHROME_PNG: &[u8] =
-    include_bytes!("../../../docs/generated/iced/visual/chrome-shell.iced-visual.png");
+    include_bytes!("../../../../docs/generated/iced/visual/chrome-shell.iced-visual.png");
 const ICED_THEME_PNG: &[u8] =
-    include_bytes!("../../../docs/generated/iced/visual/theme-tokens.iced-visual.png");
+    include_bytes!("../../../../docs/generated/iced/visual/theme-tokens.iced-visual.png");
 const TUI_SNAPSHOT_WIDTH: u16 = 80;
 const TUI_SNAPSHOT_HEIGHT: u16 = 24;
 const DOM_SNAPSHOT_WIDTH: u16 = 640;
@@ -208,7 +208,7 @@ pub fn built_in_snapshot_manifest_entries() -> Vec<SnapshotManifestEntry> {
 /// Builds the fixture IDs included in the shared snapshot baseline.
 #[must_use]
 pub fn built_in_snapshot_fixture_ids()
--> std::collections::BTreeSet<crate::showcase_fixtures::FixtureId> {
+-> std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId> {
     built_in_component_doc_sources()
         .into_iter()
         .map(|source| source.component_id)
@@ -250,9 +250,9 @@ pub fn built_in_generated_component_documents() -> Vec<GeneratedComponentDocumen
 
 /// Builds parity rows covered by the shared snapshot baseline.
 #[must_use]
-pub fn built_in_snapshot_parity_rows() -> Vec<crate::showcase_fixtures::FixtureParityRow> {
+pub fn built_in_snapshot_parity_rows() -> Vec<ratcore::showcase_fixtures::FixtureParityRow> {
     let fixture_ids = built_in_snapshot_fixture_ids();
-    crate::showcase_fixtures::built_in_fixture_parity_rows()
+    ratcore::showcase_fixtures::built_in_fixture_parity_rows()
         .into_iter()
         .filter(|row| fixture_ids.contains(&row.fixture_id))
         .collect()

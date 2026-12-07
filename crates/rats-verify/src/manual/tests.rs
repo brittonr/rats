@@ -44,23 +44,23 @@ const DIALOG_DOC: &str = "docs/generated/components/dialog-basic.md";
 const CHROME_DOC: &str = "docs/generated/components/chrome-shell.md";
 const KNOWLEDGE_DOC: &str = "docs/generated/components/knowledge-workflow.md";
 const THEME_DOC: &str = "docs/generated/components/theme-tokens.md";
-const CHECKED_IN_MANIFEST: &str = include_str!("../../../docs/generated/snapshot-manifest.md");
+const CHECKED_IN_MANIFEST: &str = include_str!("../../../../docs/generated/snapshot-manifest.md");
 const CHECKED_IN_DIALOG_DOC: &str =
-    include_str!("../../../docs/generated/components/dialog-basic.md");
+    include_str!("../../../../docs/generated/components/dialog-basic.md");
 const CHECKED_IN_CHROME_DOC: &str =
-    include_str!("../../../docs/generated/components/chrome-shell.md");
+    include_str!("../../../../docs/generated/components/chrome-shell.md");
 const CHECKED_IN_KNOWLEDGE_DOC: &str =
-    include_str!("../../../docs/generated/components/knowledge-workflow.md");
+    include_str!("../../../../docs/generated/components/knowledge-workflow.md");
 const CHECKED_IN_THEME_DOC: &str =
-    include_str!("../../../docs/generated/components/theme-tokens.md");
+    include_str!("../../../../docs/generated/components/theme-tokens.md");
 const CHECKED_IN_ICED_VISUAL_MANIFEST: &str =
-    include_str!("../../../docs/generated/iced/visual-manifest.json");
+    include_str!("../../../../docs/generated/iced/visual-manifest.json");
 
 #[test]
 fn manifest_validates_with_matching_artifact_hash() {
     let entry = sample_entry();
     let fixtures =
-        std::collections::BTreeSet::from([crate::showcase_fixtures::FixtureId::new(FIXTURE)]);
+        std::collections::BTreeSet::from([ratcore::showcase_fixtures::FixtureId::new(FIXTURE)]);
     let artifacts = vec![SnapshotArtifact::new(ARTIFACT_PATH, ARTIFACT)];
 
     let outcome = validate_snapshot_manifest(&[entry], &fixtures, &artifacts);
@@ -74,13 +74,13 @@ fn manifest_rejects_missing_stale_duplicate_and_unsupported() {
     stale.blake3 = "stale".to_string();
     let duplicate = stale.clone();
     let invalid_renderer_entry = SnapshotManifestEntry {
-        fixture_id: crate::showcase_fixtures::FixtureId::new("missing"),
+        fixture_id: ratcore::showcase_fixtures::FixtureId::new("missing"),
         renderer: "browser".to_string(),
         artifact_path: "missing.png".to_string(),
         ..sample_entry()
     };
     let fixtures =
-        std::collections::BTreeSet::from([crate::showcase_fixtures::FixtureId::new(FIXTURE)]);
+        std::collections::BTreeSet::from([ratcore::showcase_fixtures::FixtureId::new(FIXTURE)]);
     let artifacts = vec![SnapshotArtifact::new(ARTIFACT_PATH, ARTIFACT)];
 
     let outcome = validate_snapshot_manifest(
@@ -310,7 +310,7 @@ fn subwayrat_and_meteorite_generated_output_is_byte_identical_to_the_pre_promoti
     );
 
     assert_eq!(
-        crate::interaction_replay::blake3_hex(
+        ratcore::interaction_replay::blake3_hex(
             generate_snapshot_manifest_page(&existing).as_bytes()
         ),
         PRE_PROMOTION_MANIFEST_BLAKE3
@@ -326,7 +326,7 @@ fn subwayrat_and_meteorite_generated_output_is_byte_identical_to_the_pre_promoti
             .find(|document| document.page.path == path)
             .unwrap_or_else(|| panic!("{path} is generated"));
         assert_eq!(
-            crate::interaction_replay::blake3_hex(document.content.as_bytes()),
+            ratcore::interaction_replay::blake3_hex(document.content.as_bytes()),
             expected,
             "{path}"
         );
@@ -409,7 +409,7 @@ fn an_iced_capture_relabeled_as_another_iced_adapter_is_rejected() {
         .find(|entry| entry.renderer == ICED_VISUAL)
         .expect("an Iced entry");
     entry.renderer = "iced-semantic".to_string();
-    entry.evidence_adapter = crate::targeting_core::EvidenceAdapterId::new("iced-semantic");
+    entry.evidence_adapter = ratcore::renderer_target_policy::EvidenceAdapterId::new("iced-semantic");
 
     let outcome = validate_snapshot_manifest(&entries, &fixtures, &artifacts);
 
@@ -437,15 +437,15 @@ fn meteorite_entry() -> SnapshotManifestEntry {
     )
 }
 
-fn parity_row() -> crate::showcase_fixtures::FixtureParityRow {
-    crate::showcase_fixtures::FixtureParityRow::new(FIXTURE, "dialog", DOC_PATH)
-        .with_renderer(crate::showcase_fixtures::FixtureParityRenderer::supported(
-            crate::showcase_fixtures::ShowcaseRenderer::Subwayrat,
-            crate::showcase_fixtures::FixtureParityEvidenceStatus::Complete,
+fn parity_row() -> ratcore::showcase_fixtures::FixtureParityRow {
+    ratcore::showcase_fixtures::FixtureParityRow::new(FIXTURE, "dialog", DOC_PATH)
+        .with_renderer(ratcore::showcase_fixtures::FixtureParityRenderer::supported(
+            ratcore::showcase_fixtures::ShowcaseRenderer::Subwayrat,
+            ratcore::showcase_fixtures::FixtureParityEvidenceStatus::Complete,
         ))
-        .with_renderer(crate::showcase_fixtures::FixtureParityRenderer::supported(
-            crate::showcase_fixtures::ShowcaseRenderer::Meteorite,
-            crate::showcase_fixtures::FixtureParityEvidenceStatus::Complete,
+        .with_renderer(ratcore::showcase_fixtures::FixtureParityRenderer::supported(
+            ratcore::showcase_fixtures::ShowcaseRenderer::Meteorite,
+            ratcore::showcase_fixtures::FixtureParityEvidenceStatus::Complete,
         ))
 }
 

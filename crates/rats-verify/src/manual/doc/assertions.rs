@@ -11,39 +11,39 @@ pub(crate) struct ExpectedArtifact<'a> {
 pub(crate) const EXPECTED_ARTIFACTS: &[ExpectedArtifact<'static>] = &[
     ExpectedArtifact {
         path: "docs/generated/snapshots/dialog-basic.subwayrat.typ",
-        bytes: include_bytes!("../../../../docs/generated/snapshots/dialog-basic.subwayrat.typ"),
+        bytes: include_bytes!("../../../../../docs/generated/snapshots/dialog-basic.subwayrat.typ"),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/dialog-basic.meteorite.html",
-        bytes: include_bytes!("../../../../docs/generated/snapshots/dialog-basic.meteorite.html"),
+        bytes: include_bytes!("../../../../../docs/generated/snapshots/dialog-basic.meteorite.html"),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/chrome-shell.subwayrat.typ",
-        bytes: include_bytes!("../../../../docs/generated/snapshots/chrome-shell.subwayrat.typ"),
+        bytes: include_bytes!("../../../../../docs/generated/snapshots/chrome-shell.subwayrat.typ"),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/chrome-shell.meteorite.html",
-        bytes: include_bytes!("../../../../docs/generated/snapshots/chrome-shell.meteorite.html"),
+        bytes: include_bytes!("../../../../../docs/generated/snapshots/chrome-shell.meteorite.html"),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/knowledge-workflow.subwayrat.typ",
         bytes: include_bytes!(
-            "../../../../docs/generated/snapshots/knowledge-workflow.subwayrat.typ"
+            "../../../../../docs/generated/snapshots/knowledge-workflow.subwayrat.typ"
         ),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/knowledge-workflow.meteorite.html",
         bytes: include_bytes!(
-            "../../../../docs/generated/snapshots/knowledge-workflow.meteorite.html"
+            "../../../../../docs/generated/snapshots/knowledge-workflow.meteorite.html"
         ),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/theme-tokens.subwayrat.typ",
-        bytes: include_bytes!("../../../../docs/generated/snapshots/theme-tokens.subwayrat.typ"),
+        bytes: include_bytes!("../../../../../docs/generated/snapshots/theme-tokens.subwayrat.typ"),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/theme-tokens.meteorite.html",
-        bytes: include_bytes!("../../../../docs/generated/snapshots/theme-tokens.meteorite.html"),
+        bytes: include_bytes!("../../../../../docs/generated/snapshots/theme-tokens.meteorite.html"),
     },
 ];
 

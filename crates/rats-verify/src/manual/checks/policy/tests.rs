@@ -2,15 +2,15 @@ const FIXTURE: &str = "dialog.policy";
 const PATH: &str = "snapshots/policy.html";
 const BYTES: &[u8] = b"policy snapshot";
 
-fn fixtures() -> std::collections::BTreeSet<crate::showcase_fixtures::FixtureId> {
-    std::collections::BTreeSet::from([crate::showcase_fixtures::FixtureId::new(FIXTURE)])
+fn fixtures() -> std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId> {
+    std::collections::BTreeSet::from([ratcore::showcase_fixtures::FixtureId::new(FIXTURE)])
 }
 
 #[test]
 fn unknown_evidence_adapter_is_rejected() {
     let entry = super::super::super::SnapshotManifestEntry::for_evidence_adapter(
         FIXTURE,
-        crate::targeting_core::EvidenceAdapterId::new("unknown-adapter"),
+        ratcore::renderer_target_policy::EvidenceAdapterId::new("unknown-adapter"),
         PATH,
         BYTES,
         super::super::super::SnapshotSize::new(1, 1),
@@ -28,17 +28,17 @@ fn unknown_evidence_adapter_is_rejected() {
 
 #[test]
 fn wrong_target_adapter_cannot_satisfy_family_evidence() {
-    let mut registry = crate::targeting_core::built_in_renderer_registry();
+    let mut registry = ratcore::renderer_target_policy::built_in_renderer_registry();
     registry.evidence_adapters.retain(|adapter| {
-        adapter.id == crate::targeting_core::EvidenceAdapterId::new("meteorite-dom")
+        adapter.id == ratcore::renderer_target_policy::EvidenceAdapterId::new("meteorite-dom")
     });
-    registry.evidence_adapters[0].target = crate::targeting_core::RendererTargetId::new(
-        crate::targeting_core::TARGET_SUBWAYRAT_TERMINAL,
+    registry.evidence_adapters[0].target = ratcore::renderer_target_policy::RendererTargetId::new(
+        ratcore::renderer_target_policy::TARGET_SUBWAYRAT_TERMINAL,
     );
     let meteorite =
-        crate::targeting_core::RendererFamilyId::new(crate::targeting_core::FAMILY_METEORITE);
+        ratcore::renderer_target_policy::RendererFamilyId::new(ratcore::renderer_target_policy::FAMILY_METEORITE);
     let subwayrat =
-        crate::targeting_core::RendererFamilyId::new(crate::targeting_core::FAMILY_SUBWAYRAT);
+        ratcore::renderer_target_policy::RendererFamilyId::new(ratcore::renderer_target_policy::FAMILY_SUBWAYRAT);
     assert!(super::visual_adapter_for_family(&registry, &meteorite).is_none());
     let mapped = super::visual_adapter_for_family(&registry, &subwayrat);
     assert!(mapped.is_some());
@@ -50,26 +50,26 @@ fn wrong_target_adapter_cannot_satisfy_family_evidence() {
 
 #[test]
 fn semantic_projection_adapter_cannot_satisfy_visual_snapshot_scope() {
-    let registry = crate::targeting_core::built_in_renderer_registry().with_evidence_adapter(
-        crate::targeting_core::EvidenceAdapterDescriptor::new(
+    let registry = ratcore::renderer_target_policy::built_in_renderer_registry().with_evidence_adapter(
+        ratcore::renderer_target_policy::EvidenceAdapterDescriptor::new(
             "meteorite-semantic",
-            crate::targeting_core::TARGET_METEORITE_DOM,
-            crate::targeting_core::EvidenceRole::SemanticProjection,
+            ratcore::renderer_target_policy::TARGET_METEORITE_DOM,
+            ratcore::renderer_target_policy::EvidenceRole::SemanticProjection,
             "Meteorite semantic summary",
-            crate::targeting_core::RendererLifecycle::Maintained,
+            ratcore::renderer_target_policy::RendererLifecycle::Maintained,
         ),
     );
-    let scope = crate::targeting_core::RendererRequirementScope::new(
+    let scope = ratcore::renderer_target_policy::RendererRequirementScope::new(
         "snapshot.semantic.invalid",
-        crate::targeting_core::RendererSubjectKind::EvidenceAdapter,
-        crate::targeting_core::RendererScopeCompletion::Maintained,
+        ratcore::renderer_target_policy::RendererSubjectKind::EvidenceAdapter,
+        ratcore::renderer_target_policy::RendererScopeCompletion::Maintained,
     )
-    .with_member(crate::targeting_core::RendererSubject::EvidenceAdapter(
-        crate::targeting_core::EvidenceAdapterId::new("meteorite-semantic"),
+    .with_member(ratcore::renderer_target_policy::RendererSubject::EvidenceAdapter(
+        ratcore::renderer_target_policy::EvidenceAdapterId::new("meteorite-semantic"),
     ));
     let entry = super::super::super::SnapshotManifestEntry::for_evidence_adapter(
         FIXTURE,
-        crate::targeting_core::EvidenceAdapterId::new("meteorite-semantic"),
+        ratcore::renderer_target_policy::EvidenceAdapterId::new("meteorite-semantic"),
         PATH,
         BYTES,
         super::super::super::SnapshotSize::new(1, 1),

@@ -83,12 +83,12 @@ impl SnapshotValidationReport {
 #[must_use]
 pub fn validate_snapshot_manifest(
     entries: &[SnapshotManifestEntry],
-    fixture_ids: &std::collections::BTreeSet<crate::showcase_fixtures::FixtureId>,
+    fixture_ids: &std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId>,
     artifacts: &[SnapshotArtifact],
 ) -> SnapshotValidationReport {
-    let registry = crate::targeting_core::built_in_renderer_registry();
-    let scope = crate::targeting_core::built_in_renderer_scope(
-        crate::targeting_core::BuiltInRendererScope::SnapshotVisualAdapters,
+    let registry = ratcore::renderer_target_policy::built_in_renderer_registry();
+    let scope = ratcore::renderer_target_policy::built_in_renderer_scope(
+        ratcore::renderer_target_policy::BuiltInRendererScope::SnapshotVisualAdapters,
     );
     validate_snapshot_manifest_with_policy(entries, fixture_ids, artifacts, &registry, &scope)
 }
@@ -97,10 +97,10 @@ pub fn validate_snapshot_manifest(
 #[must_use]
 pub fn validate_snapshot_manifest_with_policy(
     entries: &[SnapshotManifestEntry],
-    fixture_ids: &std::collections::BTreeSet<crate::showcase_fixtures::FixtureId>,
+    fixture_ids: &std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId>,
     artifacts: &[SnapshotArtifact],
-    registry: &crate::targeting_core::RendererRegistry,
-    scope: &crate::targeting_core::RendererRequirementScope,
+    registry: &ratcore::renderer_target_policy::RendererRegistry,
+    scope: &ratcore::renderer_target_policy::RendererRequirementScope,
 ) -> SnapshotValidationReport {
     let artifact_map = artifacts
         .iter()
@@ -129,7 +129,7 @@ pub fn validate_snapshot_manifest_with_policy(
         }
         issues.extend(policy::manifest_adapter_issues(entry, registry, scope));
         match artifact_map.get(&entry.artifact_path) {
-            Some(bytes) if crate::interaction_replay::blake3_hex(bytes) != entry.blake3 => issues
+            Some(bytes) if ratcore::interaction_replay::blake3_hex(bytes) != entry.blake3 => issues
                 .push(SnapshotIssue::new(
                     SnapshotIssueCode::StaleHash,
                     entry.artifact_path.clone(),

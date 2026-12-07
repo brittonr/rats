@@ -627,7 +627,7 @@ mod tests {
         BuiltInRendererScope, built_in_renderer_registry, built_in_renderer_scope,
     };
     use ratcore::showcase_fixtures::FixtureId;
-    use ratcore::snapshot_docs::{
+    use rats_verify::snapshot_docs::{
         SnapshotArtifact, SnapshotManifestEntry, SnapshotSize,
         validate_snapshot_manifest_with_policy,
     };
@@ -1116,7 +1116,7 @@ mod tests {
             );
             assert!(
                 report.issues.iter().any(|found| found.code
-                    == ratcore::snapshot_docs::SnapshotIssueCode::WrongEvidenceRole),
+                    == rats_verify::snapshot_docs::SnapshotIssueCode::WrongEvidenceRole),
                 "{}: {:?}",
                 scope.id,
                 report.issues
@@ -1131,7 +1131,7 @@ mod tests {
         );
         assert!(
             outside.issues.iter().any(|found| found.code
-                == ratcore::snapshot_docs::SnapshotIssueCode::UnknownEvidenceAdapter),
+                == rats_verify::snapshot_docs::SnapshotIssueCode::UnknownEvidenceAdapter),
             "{:?}",
             outside.issues
         );
@@ -1145,7 +1145,7 @@ mod tests {
             return;
         }
         let captures = capture_supported().expect("captures");
-        let baseline = ratcore::snapshot_docs::built_in_snapshot_artifacts();
+        let baseline = rats_verify::snapshot_docs::built_in_snapshot_artifacts();
         for fixture in ["chrome.shell", "dialog.basic", "theme.tokens"] {
             let capture = captures
                 .iter()

@@ -579,7 +579,7 @@ mod tests {
         }));
         let block = expected.join("\n");
 
-        let artifact = ratcore::snapshot_docs::built_in_snapshot_artifacts()
+        let artifact = rats_verify::snapshot_docs::built_in_snapshot_artifacts()
             .into_iter()
             .find(|artifact| {
                 artifact.path == "docs/generated/snapshots/dialog-basic.meteorite.html"

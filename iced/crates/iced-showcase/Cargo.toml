@@ -11,6 +11,7 @@ publish = false
 iced.workspace = true
 iced-widgets.workspace = true
 ratcore.workspace = true
+rats-verify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
