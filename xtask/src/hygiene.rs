@@ -342,6 +342,10 @@ struct Inventory {
 fn read_inventory(path: &Path) -> Result<Inventory, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("cannot read inventory {}: {error}", path.display()))?;
+    parse_inventory(&text)
+}
+
+fn parse_inventory(text: &str) -> Result<Inventory, String> {
     let mut entries = Vec::new();
     let mut roles = BTreeMap::new();
     let mut rows = Vec::new();
@@ -659,7 +663,8 @@ mod tests {
         let inventory = parse_inventory(
             "package\trole\tmaturity\tpublication\ttarget\tdocumentation\n\
              rats-sim\tpublic-library\tpreview\tnot-approved\tportable\t./docs/x.md\n",
-        );
+        )
+        .expect("fixture parses");
         assert_eq!(
             inventory.roles.get("rats-sim").map(String::as_str),
             Some("public-library")
