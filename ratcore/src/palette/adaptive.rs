@@ -16,6 +16,8 @@ mod preference;
 mod preview;
 #[path = "adaptive/resolution.rs"]
 mod resolution;
+#[path = "adaptive/targets.rs"]
+mod targets;
 #[path = "adaptive/validation.rs"]
 mod validation;
 
@@ -26,6 +28,7 @@ pub use model::*;
 pub use preference::*;
 pub use preview::*;
 pub use resolution::*;
+pub use targets::*;
 pub use validation::*;
 
 #[cfg(test)]

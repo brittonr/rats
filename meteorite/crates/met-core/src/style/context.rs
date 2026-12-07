@@ -44,6 +44,22 @@ pub fn use_theme_signal() -> dioxus::prelude::Signal<super::Theme> {
     dioxus::prelude::use_context::<dioxus::prelude::Signal<super::Theme>>()
 }
 
+#[cfg(test)]
+mod target_size_tests {
+    use super::METEORITE_CSS;
+
+    #[test]
+    fn button_targets_use_the_checked_density_floor() {
+        let rule = METEORITE_CSS
+            .split(".met-btn {")
+            .nth(1)
+            .and_then(|rest| rest.split('}').next())
+            .expect("met-btn rule");
+        assert!(rule.contains("min-block-size: var(--rats-density-comfortable-target, 24px)"), "{rule}");
+        assert!(rule.contains("min-inline-size: var(--rats-density-comfortable-target, 24px)"), "{rule}");
+    }
+}
+
 #[derive(dioxus::prelude::Props, Clone, PartialEq)]
 pub struct ThemeProviderProps {
     /// Accepted theme supplied by the application.

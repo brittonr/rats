@@ -411,6 +411,11 @@ mod tests {
             );
             assert!(projected.focus_width > projected.border.width);
             assert!(projected.minimum_target > projected.padding);
+            assert!(
+                projected.minimum_target >= 24.0,
+                "comfortable target {} is below the WCAG 2.5.8 floor",
+                projected.minimum_target
+            );
         }
     }
 

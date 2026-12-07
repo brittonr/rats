@@ -837,3 +837,15 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod target_size_tests {
+    use super::*;
+
+    #[test]
+    fn listbox_controls_meet_the_wcag_minimum_target() {
+        assert!(CONTROL_HEIGHT >= 24.0, "control height {CONTROL_HEIGHT}");
+        assert!(TOGGLE_WIDTH >= 24.0, "toggle width {TOGGLE_WIDTH}");
+        assert!(OPTION_HEIGHT >= 24.0, "option height {OPTION_HEIGHT}");
+    }
+}

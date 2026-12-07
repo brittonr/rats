@@ -749,3 +749,15 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod target_size_tests {
+    use super::*;
+
+    #[test]
+    fn date_picker_cells_meet_the_wcag_minimum_target() {
+        assert!(CELL_WIDTH >= 24.0, "cell width {CELL_WIDTH}");
+        assert!(CELL_HEIGHT >= 24.0, "cell height {CELL_HEIGHT}");
+        assert!(WEEKDAY_HEIGHT >= 24.0, "weekday height {WEEKDAY_HEIGHT}");
+    }
+}

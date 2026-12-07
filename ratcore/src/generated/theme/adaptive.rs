@@ -11,7 +11,7 @@ pub use data::GENERATED_ADAPTIVE_THEME;
 
 /// BLAKE3 identity of the typed Nickel source used for adaptive generation.
 pub const ADAPTIVE_THEME_SOURCE_BLAKE3: &str =
-    "f1eb068f6f593ed8f1657fe3324775a44c5203098e1c3a1581e36da06b06c2a6";
+    "6a1e3801b2b4dff8597dbff6374d5030b1ec03ed5303ee5d7dfbfab5b295a55a";
 pub(crate) const ADAPTIVE_THEME_SOURCE_BYTES: &[u8] =
     include_bytes!("../../../../themes/rats-theme-tokens.ncl");
 

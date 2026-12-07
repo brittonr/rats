@@ -1105,3 +1105,14 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod target_size_tests {
+    use super::*;
+
+    #[test]
+    fn dialog_controls_meet_the_wcag_minimum_target() {
+        assert!(CONTROL_HEIGHT >= 24.0, "control height {CONTROL_HEIGHT}");
+        assert!(CONTROL_WIDTH >= 24.0, "control width {CONTROL_WIDTH}");
+    }
+}

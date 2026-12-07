@@ -855,3 +855,15 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod target_size_tests {
+    use super::*;
+
+    #[test]
+    fn time_input_controls_meet_the_wcag_minimum_target() {
+        assert!(FIELD_WIDTH >= 24.0, "field width {FIELD_WIDTH}");
+        assert!(STEP_HEIGHT >= 24.0, "step height {STEP_HEIGHT}");
+        assert!(CONTROL_HEIGHT >= 24.0, "control height {CONTROL_HEIGHT}");
+    }
+}

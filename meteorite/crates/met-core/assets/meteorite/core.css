@@ -33,6 +33,8 @@
 .met-btn {
     display: inline-flex;
     align-items: center;
+    min-block-size: var(--rats-density-comfortable-target, 24px);
+    min-inline-size: var(--rats-density-comfortable-target, 24px);
     gap: var(--met-space-xs);
     padding: var(--_pad, var(--met-space-sm) var(--met-space-md));
     font-size: var(--_font, var(--met-font-md));

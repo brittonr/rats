@@ -47,6 +47,11 @@ let AdaptiveTokens = {
     comfortable | ControlMetrics,
     touch | ControlMetrics,
   },
+  density_renderer_targets | {
+    compact | { meteorite_css | Metric, iced | Metric, ratatui | Metric },
+    comfortable | { meteorite_css | Metric, iced | Metric, ratatui | Metric },
+    touch | { meteorite_css | Metric, iced | Metric, ratatui | Metric },
+  },
   contrast_profiles | {
     standard | ContrastProfile,
     increased | ContrastProfile,
@@ -99,6 +104,23 @@ let adaptive_defaults = {
       minimum_target = { amount = 4, unit = "logical-step" },
       gap = { amount = 2, unit = "logical-step" },
       padding = { amount = 3, unit = "logical-step" },
+    },
+  },
+  density_renderer_targets = {
+    compact = {
+      meteorite_css = { amount = 16, unit = "css-pixel" },
+      iced = { amount = 16, unit = "native-logical-pixel" },
+      ratatui = { amount = 2, unit = "cell" },
+    },
+    comfortable = {
+      meteorite_css = { amount = 24, unit = "css-pixel" },
+      iced = { amount = 24, unit = "native-logical-pixel" },
+      ratatui = { amount = 3, unit = "cell" },
+    },
+    touch = {
+      meteorite_css = { amount = 32, unit = "css-pixel" },
+      iced = { amount = 32, unit = "native-logical-pixel" },
+      ratatui = { amount = 4, unit = "cell" },
     },
   },
   contrast_profiles = {

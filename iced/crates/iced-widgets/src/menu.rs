@@ -945,3 +945,17 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod target_size_tests {
+    use super::*;
+
+    #[test]
+    fn menu_items_meet_the_wcag_minimum_target() {
+        assert!(ITEM_HEIGHT >= 24.0, "item height {ITEM_HEIGHT}");
+        assert!(
+            SUBMENU_MARK_WIDTH >= 24.0,
+            "submenu mark width {SUBMENU_MARK_WIDTH}"
+        );
+    }
+}

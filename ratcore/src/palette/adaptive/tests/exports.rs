@@ -5,11 +5,11 @@ const BASELINE_CSS_BLAKE3: &str =
 const BASELINE_RUST_BLAKE3: &str =
     "4807ff2a516e637750d2476480cbbfec739b76726066c0d63e8b8d0d23de8a83";
 const ADAPTIVE_RATATUI_BLAKE3: &str =
-    "6af4b79432cb7061c76f2e9eef41ea8c26eb19526b5890972dd69d67639526cb";
+    "98a8b5de2d357b66ac81466013346baed33148971ea696c6b4563b6f849f9fac";
 const ADAPTIVE_CSS_BLAKE3: &str =
-    "b4f606cb999389298e472e1b6807a7034f5d385d2aa8326de8ca6daa5f78c2e6";
+    "695552a53c258bfb1b05ce94272a493304fc2cea9c3e177e3eaee5e2f105fab8";
 const ADAPTIVE_ICED_BLAKE3: &str =
-    "81b64bd957891f323343959ab15e0aa566160a9bdcb3b0a67aa8b621063c51b0";
+    "998dd95265b158e0b348e58f7bb67b40bfee3eac01ef9e1b8c6834a98c7459ef";
 
 fn generated() -> AdaptiveThemeDefinition<'static> {
     crate::generated_adaptive_theme_tokens::GENERATED_ADAPTIVE_THEME

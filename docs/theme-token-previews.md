@@ -17,7 +17,7 @@ This record satisfies `r[theme_tokens.adaptive_source_adoption]`: there are no c
 
 | Artifact | Baseline BLAKE3 | Compatibility result |
 | --- | --- | --- |
-| `themes/rats-theme-tokens.ncl` | `a65495702897ca4de3f240a66fe6e5c8dbd0e2e523e38e5031e916d6ea462d02` | Intentionally changed to schema v2. The adaptive baseline hash was `152f78e6716eb69789fd5225f8ca35bbb3f65fd75571503dc0bd89d7878371c1`; mounting the bounded Iced mapping changed the source hash to `463e69cf119ca95615d1080aca2096cf4d87dfcd8425bbaf088cb9b00d23dfe8`, and renaming that mapping to the maintained `iced` field with a reworded contrast reason changes the current source hash to `f1eb068f6f593ed8f1657fe3324775a44c5203098e1c3a1581e36da06b06c2a6`. Existing light/dark Rust/CSS output remains byte-identical. |
+| `themes/rats-theme-tokens.ncl` | `a65495702897ca4de3f240a66fe6e5c8dbd0e2e523e38e5031e916d6ea462d02` | Intentionally changed to schema v2. The adaptive baseline hash was `152f78e6716eb69789fd5225f8ca35bbb3f65fd75571503dc0bd89d7878371c1`; mounting the bounded Iced mapping changed the source hash to `463e69cf119ca95615d1080aca2096cf4d87dfcd8425bbaf088cb9b00d23dfe8`, renaming that mapping to the maintained `iced` field changed it to `f1eb068f6f593ed8f1657fe3324775a44c5203098e1c3a1581e36da06b06c2a6`, and adding explicit per-renderer density targets changes the current source hash to `6a1e3801b2b4dff8597dbff6374d5030b1ec03ed5303ee5d7dfbfab5b295a55a`. Existing light/dark Rust/CSS output remains byte-identical. |
 | `ratcore/src/generated/theme/tokens.rs` | `4807ff2a516e637750d2476480cbbfec739b76726066c0d63e8b8d0d23de8a83` | Byte-identical. Existing light/dark generated colors and CSS constants did not change. |
 | `meteorite/crates/met-core/generated/theme-tokens.css` | `f09964062c16eda2587f9e3b147a4988822511f7897d6de622fc09ff302e4c92` | Byte-identical. Adaptive CSS is additive in a separate generated file. |
 | `docs/generated/snapshots/theme-tokens.subwayrat.typ` (80x24) | `9760650a06e8244f7dd4cf1bbee0018fca56d68e306f1f0c3652d38eb1d15b19` | Byte-identical; no default terminal restyle. |
@@ -84,9 +84,9 @@ Checked-in adaptive artifacts are:
 
 | Artifact | BLAKE3 | Evidence meaning |
 | --- | --- | --- |
-| `ratcore/src/generated/theme/adaptive/ratatui.txt` | `6af4b79432cb7061c76f2e9eef41ea8c26eb19526b5890972dd69d67639526cb` | Unchanged Ratatui mapping metadata with refreshed source identity. |
-| `meteorite/crates/met-core/generated/adaptive-theme-tokens.css` | `b4f606cb999389298e472e1b6807a7034f5d385d2aa8326de8ca6daa5f78c2e6` | Unchanged additive mappings/media rules with refreshed source identity. |
-| `ratcore/src/generated/theme/adaptive/iced.txt` | `81b64bd957891f323343959ab15e0aa566160a9bdcb3b0a67aa8b621063c51b0` | Mounted capability record for the maintained `iced` target; actual checked Iced values and runtime evidence remain package-owned. |
+| `ratcore/src/generated/theme/adaptive/ratatui.txt` | `98a8b5de2d357b66ac81466013346baed33148971ea696c6b4563b6f849f9fac` | Unchanged Ratatui mapping metadata with refreshed source identity. |
+| `meteorite/crates/met-core/generated/adaptive-theme-tokens.css` | `695552a53c258bfb1b05ce94272a493304fc2cea9c3e177e3eaee5e2f105fab8` | Unchanged additive mappings/media rules with refreshed source identity. |
+| `ratcore/src/generated/theme/adaptive/iced.txt` | `998dd95265b158e0b348e58f7bb67b40bfee3eac01ef9e1b8c6834a98c7459ef` | Mounted capability record for the maintained `iced` target; actual checked Iced values and runtime evidence remain package-owned. |
 
 Fresh bytes prove deterministic semantic generation only. They do not prove terminal, browser, native, pixel, font, shadow, or platform accessibility behavior.
 
@@ -101,6 +101,15 @@ The authored density profiles keep logical-step amounts. `DensityProfile::minimu
 | touch | 4 | 32 | 4 | meets |
 
 Apple's 44 pt phone target is a touch-density goal for pointer renderers, not a terminal claim: a terminal cell has no fixed physical size, so every terminal row uses the spacing exception and is not measured in pixels here.
+
+`themes/rats-theme-tokens.ncl` now carries a `density_renderer_targets` block with the same
+per-renderer amounts (`css-pixel`, `native-logical-pixel`, and `cell`). Ratcore's checked
+`density_renderer_targets()` table is tested against the generated profiles and against
+the Nickel source lines, so a bare logical-step amount cannot drift silently. Meteorite's
+`.met-btn` rule enforces `min-block-size`/`min-inline-size` from
+`--rats-density-comfortable-target` (24 px), and the Iced dialog, listbox, menu, date
+picker, and time-input control constants are tested against the 24 px floor. Compact
+pointer profiles remain a recorded spacing-exception case.
 
 ## Motion bridge
 
