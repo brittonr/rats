@@ -1,5 +1,5 @@
-//! Ratatui splat view: half-block cells by default, optional PNG handoff to
-//! `rat-image` for Kitty, iTerm2 or Sixel terminals.
+//! Ratatui splat view: half-block cells by default, plus a checked
+//! `rat-image` presentation for Kitty, iTerm2 or Sixel terminals.
 //!
 //! The widget paints an already completed [`splat_core::RgbaImage`]; camera
 //! motion, re-sorting and re-rasterizing happen in the caller's update path,
@@ -18,6 +18,20 @@ use splat_core::{
 pub mod orbit;
 
 pub use orbit::{OrbitCamera, SplatCameraInput};
+
+#[cfg(feature = "png-export")]
+pub mod present;
+
+#[cfg(feature = "png-export")]
+pub use present::{SplatImageFallback, SplatImageOptions, SplatPresentation};
+
+#[cfg(feature = "png-export")]
+pub use rat_image::{
+    ImageProtocol, PreparedTerminalImage, TerminalCellHeight, TerminalCellWidth,
+    TerminalImageBounds, TerminalImageError, TerminalImageErrorCode, TerminalImageFormat,
+    TerminalImageLimitClass, TerminalImageLimitInput, TerminalImageLimits, TerminalImageRows,
+    TerminalImageWriteError, TerminalImageWriteOutcome, write_prepared_terminal_image,
+};
 
 /// Colour depth for the half-block path.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -204,7 +218,11 @@ impl SplatFrame {
         &self.image
     }
 
-    /// Encodes the frame as a PNG for the encoded-image path in `rat-image`.
+    /// Encodes the frame as a PNG for the checked presentation in `rat-image`.
+    ///
+    /// [`SplatFrame::present`] calls this and then admits the bytes through
+    /// `rat-image`; callers that already own a `rat-image` request may use the
+    /// bytes directly.
     ///
     /// # Errors
     ///
