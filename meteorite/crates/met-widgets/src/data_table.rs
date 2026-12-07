@@ -12,11 +12,65 @@ const ROW_NUMBER_CLASS: &str = "met-row-number";
 const COLUMN_LABEL_CLASS: &str = "met-column-label";
 const SORT_INDICATOR_CLASS: &str = "met-sort-indicator";
 const TABLE_EMPTY_CLASS: &str = "met-table-empty";
+const TABLE_GROUP_CLASS: &str = "met-table-group";
+const TABLE_DIAGNOSTICS_CLASS: &str = "met-table-diagnostics";
+const TABLE_CELL_CLASS: &str = "met-table-cell";
 const EMPTY_MESSAGE: &str = "No data available";
 const WIDTH_STYLE_PREFIX: &str = "width: ";
 const ROW_NUMBER_OFFSET: usize = 1;
 const ASCENDING_INDICATOR: &str = "▲";
 const DESCENDING_INDICATOR: &str = "▼";
+
+/// Cell content supplied by the caller.
+///
+/// `Rich` content is rendered as-is; the renderer never parses HTML strings.
+/// Nested links and buttons keep their own behavior. A row-level click handler
+/// also fires for bubbled child clicks, so interactive cell content should call
+/// `event.stop_propagation()` when it must not activate the row.
+#[derive(Clone, PartialEq)]
+pub enum TableCellContent {
+    Text(String),
+    Rich(Element),
+}
+
+#[derive(Clone, PartialEq)]
+pub struct TableCell {
+    pub content: TableCellContent,
+    pub class: String,
+}
+
+impl TableCell {
+    pub fn text(value: impl Into<String>) -> Self {
+        Self { content: TableCellContent::Text(value.into()), class: String::new() }
+    }
+
+    pub fn rich(content: Element) -> Self {
+        Self { content: TableCellContent::Rich(content), class: String::new() }
+    }
+
+    pub fn with_class(mut self, class: impl Into<String>) -> Self {
+        self.class = class.into();
+        self
+    }
+}
+
+impl From<&str> for TableCell {
+    fn from(value: &str) -> Self {
+        Self::text(value)
+    }
+}
+
+impl From<String> for TableCell {
+    fn from(value: String) -> Self {
+        Self::text(value)
+    }
+}
+
+impl From<Element> for TableCell {
+    fn from(value: Element) -> Self {
+        Self::rich(value)
+    }
+}
 
 #[derive(Clone, PartialEq)]
 pub struct TableColumn {
@@ -24,13 +78,58 @@ pub struct TableColumn {
     pub label: String,
     pub sortable: bool,
     pub width: Option<String>,
+    /// Optional rich header content. When present it replaces `label`, which
+    /// remains the accessible fallback and sort identity.
+    pub header: Option<Element>,
+    /// Extra class on this column's header and body cells.
+    pub class: String,
 }
 
 #[derive(Clone, PartialEq)]
 pub struct TableRow {
     pub id: String,
-    pub cells: Vec<String>,
+    pub cells: Vec<TableCell>,
     pub selected: bool,
+    /// Extra class on the row.
+    pub class: String,
+}
+
+/// A caller-supplied group header inserted before `start_row`.
+///
+/// Row ordering and membership remain caller-owned; the group only supplies a
+/// valid spanning header row at an explicit position.
+#[derive(Clone, PartialEq)]
+pub struct TableGroup {
+    pub id: String,
+    pub label: Element,
+    pub start_row: usize,
+    pub class: String,
+}
+
+/// Explicit structural diagnostics. The table still renders a usable fallback.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DataTableDiagnostic {
+    DuplicateRowId(String),
+    DuplicateGroupId(String),
+    DuplicateGroupStart(String),
+    GroupOutOfBounds { group: String, start_row: usize },
+    CellCountMismatch { row: String, expected: usize, actual: usize },
+}
+
+impl DataTableDiagnostic {
+    pub fn message(&self) -> String {
+        match self {
+            Self::DuplicateRowId(id) => format!("Duplicate row id: {id}"),
+            Self::DuplicateGroupId(id) => format!("Duplicate group id: {id}"),
+            Self::DuplicateGroupStart(group) => format!("Group {group} shares a start row with another group"),
+            Self::GroupOutOfBounds { group, start_row } => {
+                format!("Group {group} starts outside the supplied rows: {start_row}")
+            }
+            Self::CellCountMismatch { row, expected, actual } => {
+                format!("Row {row} has {actual} cells; the table declares {expected} columns")
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -56,6 +155,9 @@ pub struct DataTableClasses {
     pub column_label: String,
     pub sort_indicator: String,
     pub empty: String,
+    pub group: String,
+    pub diagnostics: String,
+    pub cell: String,
 }
 
 impl Default for DataTableClasses {
@@ -73,6 +175,9 @@ impl Default for DataTableClasses {
             column_label: COLUMN_LABEL_CLASS.to_string(),
             sort_indicator: SORT_INDICATOR_CLASS.to_string(),
             empty: TABLE_EMPTY_CLASS.to_string(),
+            group: TABLE_GROUP_CLASS.to_string(),
+            diagnostics: TABLE_DIAGNOSTICS_CLASS.to_string(),
+            cell: TABLE_CELL_CLASS.to_string(),
         }
     }
 }
@@ -81,6 +186,9 @@ impl Default for DataTableClasses {
 pub struct DataTableProps {
     pub columns: Vec<TableColumn>,
     pub rows: Vec<TableRow>,
+    /// Ordered group headers inserted before their `start_row`.
+    #[props(default)]
+    pub groups: Vec<TableGroup>,
     #[props(default)]
     pub sort_by: String,
     #[props(default = true)]
@@ -89,6 +197,10 @@ pub struct DataTableProps {
     pub on_sort: Option<EventHandler<String>>,
     #[props(default)]
     pub on_row_click: Option<EventHandler<String>>,
+    /// Explicit row activation (Enter/Space or double click). Pointer
+    /// activation continues through `on_row_click`.
+    #[props(default)]
+    pub on_row_activate: Option<EventHandler<String>>,
     #[props(default)]
     pub variant: TableVariant,
     #[props(default = false)]
@@ -99,6 +211,9 @@ pub struct DataTableProps {
     pub testid: Option<&'static str>,
     #[props(default)]
     pub classes: DataTableClasses,
+    /// Replaces the default empty message when `rows` is empty.
+    #[props(default)]
+    pub empty_state: Option<Element>,
 }
 
 #[component]
@@ -106,11 +221,19 @@ pub fn DataTable(props: DataTableProps) -> Element {
     let container_class = table_container_classes(&props.classes, &props.class);
     let table_class = table_classes(&props.classes, props.variant);
     let empty_colspan = empty_colspan(props.columns.len(), props.row_numbers);
+    let diagnostics = validate_data_table(&props.columns, &props.rows, &props.groups);
 
     rsx! {
         div {
             class: "{container_class}",
             "data-testid": props.testid.unwrap_or_default(),
+            if !diagnostics.is_empty() {
+                div { class: "{props.classes.diagnostics}", role: "alert",
+                    for diagnostic in diagnostics.iter() {
+                        p { key: "{diagnostic.message()}", {diagnostic.message()} }
+                    }
+                }
+            }
             table { class: "{table_class}",
                 thead { tr {
                     if props.row_numbers {
@@ -133,7 +256,14 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                             }
                                         }
                                     },
-                                    span { class: "{props.classes.column_label}", {column.label.clone()} }
+                                    if let Some(header) = column.header.clone() {
+                                        {header}
+                                    } else {
+                                        span { class: "{props.classes.column_label}",
+                                            "aria-label": "{column.label}",
+                                            {column.label.clone()}
+                                        }
+                                    }
                                     if column.sortable && props.sort_by == column.key {
                                         span {
                                             class: "{props.classes.sort_indicator}",
@@ -146,31 +276,92 @@ pub fn DataTable(props: DataTableProps) -> Element {
                     }
                 } }
                 tbody {
+                    for group in props.groups.iter().filter(|group| group.start_row == 0) {
+                        tr { key: "group-{group.id}", class: join_classes(&[&props.classes.group, &group.class]),
+                            th {
+                                colspan: empty_colspan,
+                                scope: "colgroup",
+                                {group.label.clone()}
+                            }
+                        }
+                    }
                     for (index, row) in props.rows.iter().enumerate() {
                         {
                             let row_id = row.id.clone();
                             let on_row_click = props.on_row_click;
+                            let on_row_activate = props.on_row_activate;
+                            let double_click_id = row_id.clone();
+                            let keyboard_id = row_id.clone();
+                            let row_activation = props.on_row_activate.is_some();
+                            let row_class = join_classes(&[
+                                &row_class(row.selected, &props.classes),
+                                &row.class,
+                            ]);
                             rsx! {
                                 tr {
                                     key: "{row.id}",
-                                    class: row_class(row.selected, &props.classes),
+                                    class: "{row_class}",
+                                    tabindex: if row_activation { "0" } else { "-1" },
+                                    "aria-selected": if row_activation { if row.selected { "true" } else { "false" } } else { "" },
                                     onclick: move |_| {
                                         if let Some(handler) = &on_row_click {
                                             handler.call(row_id.clone());
+                                        }
+                                    },
+                                    ondoubleclick: move |_| {
+                                        if let Some(handler) = &on_row_activate {
+                                            handler.call(double_click_id.clone());
+                                        }
+                                    },
+                                    onkeydown: move |event: KeyboardEvent| {
+                                        let key = event.key();
+                                        let activate = matches!(&key, Key::Enter)
+                                            || matches!(&key, Key::Character(value) if value == " ");
+                                        if activate
+                                            && let Some(handler) = &on_row_activate
+                                        {
+                                            event.prevent_default();
+                                            handler.call(keyboard_id.clone());
                                         }
                                     },
                                     if props.row_numbers {
                                         td { class: "{props.classes.row_number}", "{index.saturating_add(ROW_NUMBER_OFFSET)}" }
                                     }
                                     for (col_index, cell) in row.cells.iter().enumerate() {
-                                        td { key: "{row.id}-{col_index}", {cell.clone()} }
+                                        {
+                                            let column_class = props.columns.get(col_index).map(|column| column.class.as_str()).unwrap_or("");
+                                            let cell_class = join_classes(&[&props.classes.cell, column_class, &cell.class]);
+                                            rsx! {
+                                                td { key: "{row.id}-{col_index}", class: "{cell_class}",
+                                                    match &cell.content {
+                                                        TableCellContent::Text(value) => rsx! { "{value}" },
+                                                        TableCellContent::Rich(content) => rsx! { {content.clone()} },
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                for group in props.groups.iter().filter(|group| group.start_row == index.saturating_add(1)) {
+                                    tr { key: "group-{group.id}", class: join_classes(&[&props.classes.group, &group.class]),
+                                        th {
+                                            colspan: empty_colspan,
+                                            scope: "colgroup",
+                                            {group.label.clone()}
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                     if props.rows.is_empty() {
-                        tr { td { colspan: empty_colspan, class: "{props.classes.empty}", {EMPTY_MESSAGE} } }
+                        tr { td { colspan: empty_colspan, class: "{props.classes.empty}",
+                            if let Some(empty_state) = props.empty_state.clone() {
+                                {empty_state}
+                            } else {
+                                {EMPTY_MESSAGE}
+                            }
+                        } }
                     }
                 }
             }
@@ -180,6 +371,54 @@ pub fn DataTable(props: DataTableProps) -> Element {
 
 fn table_container_classes(classes: &DataTableClasses, extra_class: &str) -> String {
     join_classes(&[&classes.container, extra_class])
+}
+
+/// Validate stable identities and group spans before rendering.
+///
+/// Duplicate rows or groups, out-of-bounds or duplicate group starts, and cell
+/// count mismatches are reported explicitly. Rendering still proceeds with a
+/// usable fallback so a diagnostic never hides the supplied data.
+pub fn validate_data_table(
+    columns: &[TableColumn],
+    rows: &[TableRow],
+    groups: &[TableGroup],
+) -> Vec<DataTableDiagnostic> {
+    use std::collections::BTreeSet;
+
+    let mut diagnostics = Vec::new();
+    let mut row_ids = BTreeSet::new();
+    let mut group_ids = BTreeSet::new();
+    let mut group_starts = BTreeSet::new();
+
+    for row in rows {
+        if !row_ids.insert(row.id.as_str()) {
+            diagnostics.push(DataTableDiagnostic::DuplicateRowId(row.id.clone()));
+        }
+        if row.cells.len() != columns.len() {
+            diagnostics.push(DataTableDiagnostic::CellCountMismatch {
+                row: row.id.clone(),
+                expected: columns.len(),
+                actual: row.cells.len(),
+            });
+        }
+    }
+
+    for group in groups {
+        if !group_ids.insert(group.id.as_str()) {
+            diagnostics.push(DataTableDiagnostic::DuplicateGroupId(group.id.clone()));
+        }
+        if group.start_row >= rows.len() {
+            diagnostics.push(DataTableDiagnostic::GroupOutOfBounds {
+                group: group.id.clone(),
+                start_row: group.start_row,
+            });
+        }
+        if !group_starts.insert(group.start_row) {
+            diagnostics.push(DataTableDiagnostic::DuplicateGroupStart(group.id.clone()));
+        }
+    }
+
+    diagnostics
 }
 
 fn table_classes(classes: &DataTableClasses, variant: TableVariant) -> String {
@@ -273,5 +512,90 @@ mod tests {
     fn sort_indicator_matches_direction() {
         assert_eq!(sort_indicator(true), ASCENDING_INDICATOR);
         assert_eq!(sort_indicator(false), DESCENDING_INDICATOR);
+    }
+
+    fn column(key: &str) -> TableColumn {
+        TableColumn {
+            key: key.to_string(),
+            label: key.to_string(),
+            sortable: false,
+            width: None,
+            header: None,
+            class: String::new(),
+        }
+    }
+
+    fn row(id: &str, cells: &[&str]) -> TableRow {
+        TableRow {
+            id: id.to_string(),
+            cells: cells.iter().map(|cell| TableCell::text(*cell)).collect(),
+            selected: false,
+            class: String::new(),
+        }
+    }
+
+    fn group(id: &str, start_row: usize) -> TableGroup {
+        TableGroup {
+            id: id.to_string(),
+            label: rsx! { span { "group" } },
+            start_row,
+            class: String::new(),
+        }
+    }
+
+    #[test]
+    fn valid_groups_and_rows_have_no_diagnostics() {
+        let columns = vec![column("name")];
+        let rows = vec![row("a", &["A"]), row("b", &["B"])];
+        let groups = vec![group("day-one", 0), group("day-two", 1)];
+
+        assert!(validate_data_table(&columns, &rows, &groups).is_empty());
+    }
+
+    #[test]
+    fn duplicate_rows_and_cell_mismatches_are_reported() {
+        let columns = vec![column("name"), column("status")];
+        let rows = vec![row("a", &["A"]), row("a", &["B"])];
+        let diagnostics = validate_data_table(&columns, &rows, &[]);
+
+        assert_eq!(
+            diagnostics,
+            vec![
+                DataTableDiagnostic::CellCountMismatch {
+                    row: "a".to_string(),
+                    expected: 2,
+                    actual: 1,
+                },
+                DataTableDiagnostic::DuplicateRowId("a".to_string()),
+                DataTableDiagnostic::CellCountMismatch {
+                    row: "a".to_string(),
+                    expected: 2,
+                    actual: 1,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn duplicate_and_out_of_bounds_group_starts_are_reported() {
+        let columns = vec![column("name")];
+        let rows = vec![row("a", &["A"])];
+        let groups = vec![group("g1", 0), group("g2", 0), group("g3", 9)];
+        let diagnostics = validate_data_table(&columns, &rows, &groups);
+
+        assert!(diagnostics.contains(&DataTableDiagnostic::DuplicateGroupStart("g2".to_string())));
+        assert!(diagnostics.contains(&DataTableDiagnostic::GroupOutOfBounds {
+            group: "g3".to_string(),
+            start_row: 9,
+        }));
+    }
+
+    #[test]
+    fn rich_cells_preserve_supplied_content_and_class() {
+        let cell = TableCell::rich(rsx! { a { href: "/run/1", "run" } }).with_class("run-cell");
+
+        assert!(matches!(cell.content, TableCellContent::Rich(_)));
+        assert_eq!(cell.class, "run-cell");
+        assert!(matches!(TableCell::from("plain").content, TableCellContent::Text(_)));
     }
 }

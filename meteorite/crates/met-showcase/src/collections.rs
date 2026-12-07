@@ -25,35 +25,44 @@ pub fn BasicDataTableDemo() -> Element {
             label: "Name".to_string(),
             sortable: true,
             width: None,
+            header: None,
+            class: String::new(),
         },
         TableColumn {
             key: "language".to_string(),
             label: "Language".to_string(),
             sortable: true,
             width: None,
+            header: None,
+            class: String::new(),
         },
         TableColumn {
             key: "stars".to_string(),
             label: "Stars".to_string(),
             sortable: true,
             width: Some("80px".to_string()),
+            header: None,
+            class: String::new(),
         },
     ];
     let rows = vec![
         TableRow {
             id: "ratatui".to_string(),
-            cells: vec!["ratatui".to_string(), "Rust".to_string(), "12.4k".to_string()],
+            cells: vec!["ratatui".into(), "Rust".into(), "12.4k".into()],
             selected: false,
+            class: String::new(),
         },
         TableRow {
             id: "textual".to_string(),
-            cells: vec!["textual".to_string(), "Python".to_string(), "26.1k".to_string()],
+            cells: vec!["textual".into(), "Python".into(), "26.1k".into()],
             selected: true,
+            class: String::new(),
         },
         TableRow {
             id: "bubbletea".to_string(),
-            cells: vec!["bubbletea".to_string(), "Go".to_string(), "28.9k".to_string()],
+            cells: vec!["bubbletea".into(), "Go".into(), "28.9k".into()],
             selected: false,
+            class: String::new(),
         },
     ];
 
