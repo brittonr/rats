@@ -1,5 +1,7 @@
 //! Check registry and package-scoped check execution.
 
+mod profiles;
+
 use crate::hygiene;
 use crate::output::{
     EX_DATAERR, EX_USAGE, emit_receipt, report, run_process, run_process_captured,
@@ -70,7 +72,7 @@ pub const CHECKS: &[CheckSpec] = &[
         "met-showcase",
         "met-showcase",
         "test the Meteorite showcase",
-        false,
+        true,
     ),
     spec(
         "mobile-android",
@@ -94,139 +96,139 @@ pub const CHECKS: &[CheckSpec] = &[
         "rat-showcase",
         "rat-showcase",
         "check the Subwayrat showcase",
-        false,
+        true,
     ),
     spec(
         "starter",
         "starter",
         "test the Linux starter and PTY lifecycle",
-        false,
+        true,
     ),
     spec(
         "consumer-test-kit",
         "consumer-test-kit",
         "test the consumer test kit",
-        false,
+        true,
     ),
     spec(
         "performance-short",
         "evidence",
         "run release Linux performance samples",
-        false,
+        true,
     ),
     spec(
         "performance-extended",
         "evidence",
         "run exact-Chromium release samples",
-        false,
+        true,
     ),
     spec(
         "subwayrat-web",
         "subwayrat-web",
         "run wasm checks and browser smoke",
-        false,
+        true,
     ),
     spec(
         "meteorite-showcase-web",
         "runtime",
         "run production Meteorite browser interactions",
-        false,
+        true,
     ),
     spec(
         "meteorite-ratzilla-embedding",
         "runtime",
         "run the embedded Ratzilla host scenarios",
-        false,
+        true,
     ),
     spec(
         "browser-delivery",
         "browser-delivery",
         "verify release bundles and engine receipts",
-        false,
+        true,
     ),
     spec(
         "iced-showcase",
         "iced-showcase",
         "test Iced packages and run the native smoke",
-        false,
+        true,
     ),
     spec(
         "headless-components",
         "headless-components",
         "test shared components and adapters",
-        false,
+        true,
     ),
     spec(
         "headless-conformance",
         "headless-conformance",
         "verify canonical Core 10 scripts and checked family receipts",
-        false,
+        true,
     ),
     spec(
         "date-picker-model",
         "date-picker-model",
         "test shared date-picker behavior",
-        false,
+        true,
     ),
     spec(
         "mounted-tabs-policy",
         "mounted-tabs-policy",
         "validate mounted-tabs policy and receipts",
-        false,
+        true,
     ),
     spec(
         "mounted-tabs-runtime",
         "mounted-tabs-runtime",
         "rebuild mounted tabs runtime receipts",
-        false,
+        true,
     ),
     spec(
         "docking-identities",
         "docking-identities",
         "test docking identities and persistence",
-        false,
+        true,
     ),
     spec(
         "spreadsheet-addresses",
         "spreadsheet-addresses",
         "test typed spreadsheet coordinates",
-        false,
+        true,
     ),
     spec(
         "text-selection",
         "text-selection",
         "test text selection and adapters",
-        false,
+        true,
     ),
     spec(
         "prompt-completion",
         "prompt-completion",
         "test prompt sessions and adapters",
-        false,
+        true,
     ),
     spec(
         "host-portability",
         "host-portability",
         "validate host-portability policy and inventories",
-        false,
+        true,
     ),
     spec(
         "reusable-host-effects",
         "reusable-host-effects",
         "test reusable host-effect boundaries",
-        false,
+        true,
     ),
     spec(
         "backend-neutral-input",
         "backend-neutral-input",
         "test logical input and adapters",
-        false,
+        true,
     ),
     spec(
         "wasm-library-coverage",
         "wasm-library-coverage",
         "compile reusable component libraries for WASM",
-        false,
+        true,
     ),
     spec(
         "host-portability-matrix-policy",
@@ -256,19 +258,19 @@ pub const CHECKS: &[CheckSpec] = &[
         "downstream-authority-compat",
         "downstream-authority-compat",
         "compile pinned Tile source evidence",
-        false,
+        true,
     ),
     spec(
         "terminal-image-boundary",
         "terminal-image-boundary",
         "validate terminal image admission and writers",
-        false,
+        true,
     ),
     spec(
         "terminal-glyph-boundary",
         "terminal-glyph-boundary",
         "validate Glyph Protocol frames and writers",
-        false,
+        true,
     ),
     spec(
         "terminal-integrity",
@@ -280,67 +282,67 @@ pub const CHECKS: &[CheckSpec] = &[
         "arlan-vault-port-catalog",
         "arlan-vault-port-catalog",
         "validate the immutable Vault catalog",
-        false,
+        true,
     ),
     spec(
         "arlan-vault-batches",
         "arlan-vault-batches",
         "validate Vault semantic batches",
-        false,
+        true,
     ),
     spec(
         "arlan-vault-showcase",
         "arlan-vault-showcase",
         "validate all Vault fixtures and receipts",
-        false,
+        true,
     ),
     spec(
         "arlan-vault-runtime",
         "arlan-vault-runtime",
         "rebuild Vault runtime receipts",
-        false,
+        true,
     ),
     spec(
         "component-ir-pilot",
         "component-ir-pilot",
         "validate the component IR defer decision",
-        false,
+        true,
     ),
     spec(
         "application-persistence",
         "application-persistence",
         "validate native and browser storage boundaries",
-        false,
+        true,
     ),
     spec(
         "browser-persistence-runtime",
         "browser-persistence-runtime",
         "run browser persistence scenarios",
-        false,
+        true,
     ),
     spec(
         "browser-application-effects",
         "browser-application-effects",
         "run clipboard and file import/export scenarios",
-        false,
+        true,
     ),
     spec(
         "editor-document-view-evaluation",
         "editor-document-view-evaluation",
         "validate the editor/view defer decision",
-        false,
+        true,
     ),
     spec(
         "component-inspection-evaluation",
         "component-inspection-evaluation",
         "validate the inspector defer decision",
-        false,
+        true,
     ),
     spec(
         "accessibility-evals",
         "accessibility-evals",
         "execute the controlled-widget and decision rails",
-        false,
+        true,
     ),
     spec(
         "simulation-hooks",
@@ -352,7 +354,7 @@ pub const CHECKS: &[CheckSpec] = &[
         "showcase-coverage",
         "showcase-coverage",
         "require component showcase coverage",
-        false,
+        true,
     ),
     spec(
         "hygiene",
@@ -364,7 +366,7 @@ pub const CHECKS: &[CheckSpec] = &[
         "quality",
         "workspace",
         "run the Octet pre-commit quality gate",
-        false,
+        true,
     ),
     spec("all", "workspace", "run every included check", true),
 ];
@@ -431,7 +433,8 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "host-portability-matrix-policy" => run_host_portability_matrix_policy(root),
         "host-portability-matrix" => run_host_portability_matrix(root),
         "hygiene" => hygiene::run(root, None, None),
-        _ => unreachable!("ported check without a handler: {name}"),
+        _ => profiles::run(root, name)
+            .unwrap_or_else(|| unreachable!("ported check without a handler: {name}")),
     }
 }
 
@@ -651,7 +654,7 @@ fn run_workbench(root: &Path) -> u8 {
 
 /// One prerequisite a ported check needs before it may run.
 #[derive(Debug, Clone, Copy)]
-enum Prerequisite {
+pub(crate) enum Prerequisite {
     /// A command that must be executable on `PATH`.
     Command(&'static str),
     /// An environment variable that must be set and non-empty.
@@ -661,7 +664,7 @@ enum Prerequisite {
 }
 
 /// Verifies every prerequisite, emitting one typed blocked receipt on the first miss.
-fn preflight(
+pub(crate) fn preflight(
     root: &Path,
     profile: &str,
     scope: &str,
@@ -708,7 +711,13 @@ fn preflight(
     Ok(())
 }
 
-fn blocked_requirement(profile: &str, scope: &str, command: &str, code: &str, detail: &str) -> u8 {
+pub(crate) fn blocked_requirement(
+    profile: &str,
+    scope: &str,
+    command: &str,
+    code: &str,
+    detail: &str,
+) -> u8 {
     emit_receipt(
         profile,
         scope,
@@ -721,7 +730,7 @@ fn blocked_requirement(profile: &str, scope: &str, command: &str, code: &str, de
     EX_DATAERR
 }
 
-fn command_on_path(program: &str) -> bool {
+pub(crate) fn command_on_path(program: &str) -> bool {
     if program.contains('/') || (cfg!(windows) && program.contains('\\')) {
         return is_executable_file(Path::new(program));
     }

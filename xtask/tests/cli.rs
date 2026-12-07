@@ -321,10 +321,7 @@ fn renderer_in_the_workbench_model_fails_with_package_and_rule() {
 
 #[test]
 fn readme_quickstart_missing_package_fails_with_command_and_status() {
-    let root = std::env::temp_dir().join(format!(
-        "rats-readme-quickstart-{}",
-        std::process::id()
-    ));
+    let root = std::env::temp_dir().join(format!("rats-readme-quickstart-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("temp root");
     std::fs::write(
@@ -365,6 +362,46 @@ fn list_marks_every_newly_ported_check() {
         "terminal-integrity",
         "readme-quickstart",
         "workbench",
+        "met-showcase",
+        "rat-showcase",
+        "starter",
+        "consumer-test-kit",
+        "performance-short",
+        "performance-extended",
+        "subwayrat-web",
+        "meteorite-showcase-web",
+        "meteorite-ratzilla-embedding",
+        "browser-delivery",
+        "iced-showcase",
+        "headless-components",
+        "headless-conformance",
+        "date-picker-model",
+        "mounted-tabs-policy",
+        "mounted-tabs-runtime",
+        "docking-identities",
+        "spreadsheet-addresses",
+        "text-selection",
+        "prompt-completion",
+        "host-portability",
+        "reusable-host-effects",
+        "backend-neutral-input",
+        "wasm-library-coverage",
+        "downstream-authority-compat",
+        "terminal-image-boundary",
+        "terminal-glyph-boundary",
+        "arlan-vault-port-catalog",
+        "arlan-vault-batches",
+        "arlan-vault-showcase",
+        "arlan-vault-runtime",
+        "component-ir-pilot",
+        "application-persistence",
+        "browser-persistence-runtime",
+        "browser-application-effects",
+        "editor-document-view-evaluation",
+        "component-inspection-evaluation",
+        "accessibility-evals",
+        "showcase-coverage",
+        "quality",
     ] {
         let row = text
             .lines()
@@ -406,6 +443,59 @@ fn list_covers_every_script_supported_check() {
 }
 
 #[test]
+fn script_wrapper_delegates_every_ported_expansion_profile() {
+    let script = std::fs::read_to_string(workspace_root().join("tools/check-workspace.sh"))
+        .expect("check-workspace script is readable");
+    for name in [
+        "met-showcase",
+        "rat-showcase",
+        "starter",
+        "consumer-test-kit",
+        "performance-short",
+        "performance-extended",
+        "subwayrat-web",
+        "meteorite-showcase-web",
+        "meteorite-ratzilla-embedding",
+        "browser-delivery",
+        "iced-showcase",
+        "headless-components",
+        "headless-conformance",
+        "date-picker-model",
+        "mounted-tabs-policy",
+        "mounted-tabs-runtime",
+        "docking-identities",
+        "spreadsheet-addresses",
+        "text-selection",
+        "prompt-completion",
+        "host-portability",
+        "reusable-host-effects",
+        "backend-neutral-input",
+        "wasm-library-coverage",
+        "downstream-authority-compat",
+        "terminal-image-boundary",
+        "terminal-glyph-boundary",
+        "arlan-vault-port-catalog",
+        "arlan-vault-batches",
+        "arlan-vault-showcase",
+        "arlan-vault-runtime",
+        "component-ir-pilot",
+        "application-persistence",
+        "browser-persistence-runtime",
+        "browser-application-effects",
+        "editor-document-view-evaluation",
+        "component-inspection-evaluation",
+        "accessibility-evals",
+        "showcase-coverage",
+        "quality",
+    ] {
+        assert!(
+            script.contains(&format!("run_xtask_profile {name}")),
+            "script wrapper does not delegate a ported profile: {name}"
+        );
+    }
+}
+
+#[test]
 fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
     for (profile, blocker) in [
         ("downstream-authority", "missing-prerequisite:command:bash"),
@@ -432,6 +522,79 @@ fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
             "missing-prerequisite:command:bash",
         ),
         ("terminal-integrity", "missing-prerequisite:command:bash"),
+        ("met-showcase", "missing-prerequisite:command:cargo"),
+        ("rat-showcase", "missing-prerequisite:command:cargo"),
+        ("starter", "missing-prerequisite:command:bash"),
+        ("consumer-test-kit", "missing-prerequisite:command:bash"),
+        ("performance-short", "missing-prerequisite:command:bash"),
+        ("performance-extended", "missing-prerequisite:command:bash"),
+        ("subwayrat-web", "missing-prerequisite:command:bash"),
+        (
+            "meteorite-showcase-web",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "meteorite-ratzilla-embedding",
+            "missing-prerequisite:command:bash",
+        ),
+        ("browser-delivery", "missing-prerequisite:command:bash"),
+        ("iced-showcase", "missing-prerequisite:command:bash"),
+        ("headless-components", "missing-prerequisite:command:bash"),
+        ("headless-conformance", "missing-prerequisite:command:bash"),
+        ("date-picker-model", "missing-prerequisite:command:bash"),
+        ("mounted-tabs-policy", "missing-prerequisite:command:bash"),
+        ("mounted-tabs-runtime", "missing-prerequisite:command:bash"),
+        ("docking-identities", "missing-prerequisite:command:bash"),
+        ("spreadsheet-addresses", "missing-prerequisite:command:bash"),
+        ("text-selection", "missing-prerequisite:command:bash"),
+        ("prompt-completion", "missing-prerequisite:command:bash"),
+        ("host-portability", "missing-prerequisite:command:bash"),
+        ("reusable-host-effects", "missing-prerequisite:command:bash"),
+        ("backend-neutral-input", "missing-prerequisite:command:bash"),
+        ("wasm-library-coverage", "missing-prerequisite:command:bash"),
+        (
+            "downstream-authority-compat",
+            "missing-prerequisite:env:TILE_SOURCE",
+        ),
+        (
+            "terminal-image-boundary",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "terminal-glyph-boundary",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "arlan-vault-port-catalog",
+            "missing-prerequisite:command:bash",
+        ),
+        ("arlan-vault-batches", "missing-prerequisite:command:bash"),
+        ("arlan-vault-showcase", "missing-prerequisite:command:bash"),
+        ("arlan-vault-runtime", "missing-prerequisite:command:bash"),
+        ("component-ir-pilot", "missing-prerequisite:command:bash"),
+        (
+            "application-persistence",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "browser-persistence-runtime",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "browser-application-effects",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "editor-document-view-evaluation",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "component-inspection-evaluation",
+            "missing-prerequisite:command:bash",
+        ),
+        ("accessibility-evals", "missing-prerequisite:command:bash"),
+        ("showcase-coverage", "missing-prerequisite:command:bash"),
+        ("quality", "missing-prerequisite:command:bash"),
     ] {
         let output = run_without_environment(&["check", profile]);
         let text = combined(&output);
