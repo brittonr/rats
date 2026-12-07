@@ -9,7 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 documentation = "https://docs.rs/ratcore"
 readme = "README.md"
-keywords = ["tui", "ratatui", "ui", "widgets"]
+keywords = ["tui", "terminal", "ui", "widgets"]
 categories = ["gui", "development-tools"]
 include = [
     "Cargo.toml",
