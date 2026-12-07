@@ -1005,7 +1005,7 @@ check_component_inspection_evaluation() {
 check_accessibility_evals() {
   local command_text="bash tools/check-accessibility-evals.sh"
   echo "== accessibility-evals: #10 rail/receipt, #15 defer, #40 no-go, #49 local-A1 decision =="
-  run_devshell_command accessibility-evals evidence "$ROOT/ratcore" "$ROOT" \
+  run_devshell_command accessibility-evals evidence "$ROOT/meteorite" "$ROOT" \
     bash "$ROOT/tools/check-accessibility-evals.sh"
   emit_receipt accessibility-evals evidence "$command_text" pass "-"
 }
