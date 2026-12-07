@@ -1,0 +1,12 @@
+rats-sim-fixture 1
+subject folio.narration
+subject-version v1-mutant-f82f753
+invariant folio.narration.switch-defers-to-seek
+trace 38fe14f561026c5c295c0f8e30f2bc5689c1244e9a43c52cb2dabfeb733b4b99
+choices 6
+message 0
+resolve 1 1 complete
+clock 2
+message 2
+clock 3
+message 3

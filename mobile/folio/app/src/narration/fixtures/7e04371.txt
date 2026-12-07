@@ -1,0 +1,10 @@
+rats-sim-fixture 1
+subject folio.narration
+subject-version v1-mutant-7e04371
+invariant folio.narration.loading-pause-holds
+trace b0b8a4f85cc915eaf14d1fa63a064710a4a2b682fc462fd67f119102711da697
+choices 4
+message 0
+clock 1
+message 1
+resolve 1 1 complete

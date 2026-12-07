@@ -1,0 +1,10 @@
+rats-sim-fixture 1
+subject folio.narration
+subject-version v1-mutant-63607e1
+invariant folio.narration.paused-seek-stays-paused
+trace 4fd8bac1e381a59e1eb5bee154c17b5e734abda88bde4fd13017294101a99d07
+choices 4
+message 0
+clock 2
+resolve 1 1 cancel
+message 2

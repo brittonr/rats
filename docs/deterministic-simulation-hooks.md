@@ -106,15 +106,37 @@ The local SDK receipt shows setup, three explicit-ID oracle calls, zero failures
 - The generation-tagged effect ledger keeps superseded entries. Issuing a newer effect for the same slot marks older unresolved generations as superseded, and a late completion of a superseded generation is still delivered with `stale = true` so the subject's rejection is observable in the trace.
 - Invariants are evaluated after every accepted and rejected transition. The first violation stops the run and records the one-based step, stable invariant ID, and choices executed up to that step; no later transition runs.
 - The shrinker performs delta-debugging chunk removal, single-choice removal, and resolution/index minimization while requiring the same invariant ID, under an explicit replay budget. It emits a versioned text fixture containing the schema version, subject identity and version, expected invariant, choice sequence, and BLAKE3 of the observation trace. An exhausted budget is reported and the best fixture found is still emitted.
-- Fixture replay fails closed with a stable diagnostic on schema, subject, invariant, choice, or trace-hash drift and never rewrites the fixture. Checked fixtures are written only by an explicit bless path (`cargo xtask bless` once the xtask rail lands); the replay API has no file writer.
+- Fixture replay fails closed with a stable diagnostic on schema, subject, invariant, choice, or trace-hash drift and never rewrites the fixture. The replay API has no file writer. Checked fixtures are written only by an explicit bless path; `cargo xtask bless` currently fails closed with `bless-policy-module-not-linked`, so until that rail links a consumer's ignored generator is the only writer.
 
 The harness tests cover seed-free byte-identical replay, single-choice perturbation reporting, a late superseded-generation completion, a step-7 invariant violation that stops at step 7, virtual clock and lifecycle facts, shrinker 1-minimality, fixture drift, and budget exhaustion. This is local model evidence; it is not device audio evidence and does not satisfy a native, visual, browser, or host-portability grade.
+
+### Folio narration regression corpus
+
+Folio's pure narration decision model is the first application subject. `mobile/folio/app/src/narration/` owns the decisions and `sim.rs` adapts it as a `SimSubject` with subject ID `folio.narration` and version `v1`; the module is test-only and `rats-sim` remains a path dev-dependency of the reader.
+
+Eight historical `fix(folio)` bugs are encoded as mutant subjects. For each, the implementation mutates the model, finds the first failing seed in `0..4096`, shrinks it under a `4096`-replay budget, and checks in the shrinker's fixture under `mobile/folio/app/src/narration/fixtures/<commit>.txt`:
+
+| Commit | Invariant | Fixture BLAKE3 | Choices |
+| --- | --- | --- | --- |
+| `af783d1` | `folio.narration.no-unrequested-resume` | `b711a49fac59bffba61a450a0c5ab872fec97cfcd3fdf6378cff7fb31f42c791` | 6 |
+| `7e04371` | `folio.narration.loading-pause-holds` | `d9df4619921453bd206f7399e91f9ce8ede7c5646853f0e46c4a619907253a4a` | 4 |
+| `63607e1` | `folio.narration.paused-seek-stays-paused` | `8d74c9c7226422f76caf955b3677bb550d75f0444c755cda51985bd5c0718491` | 4 |
+| `f82f753` | `folio.narration.switch-defers-to-seek` | `1323322e8b1de8ead392f3509e905ebdc97b7557ae5d273da1a9f32fe9ac35dd` | 6 |
+| `a1c295a` | `folio.narration.reselect-cancels-switch` | `dc2fbc9fb2c76f21ea58d4ddcae520604251bdb59d94a4f442bf7fceb59ab1c8` | 4 |
+| `554cf20` | `folio.narration.read-here-settles` | `8f0a3fb3c37bce669f939e8775618846d4725d1547d9415ea639fce9af3a2d3e` | 5 |
+| `fc4994d` | `folio.narration.rollover-keeps-timeline` | `4cbc417301de94de0d0f000055b9ebc357ebe8708f1170f77b5118cfe6443217` | 4 |
+| `3909763` | `folio.narration.loading-keeps-skips` | `1c30860ece0c7d9965e7074140c118d991e542a62300475d74e9f2a8a7d25b35` | 1 |
+
+`fixtures/receipts.tsv` records one row per commit with the same invariant, fixture BLAKE3, observation-trace hash, and choice count. The checked test parses every fixture, requires its canonical rendering to equal the checked-in text, requires the receipt row to match, replays it against the mutant and observes the named invariant, replays it against the fixed model without failure or choice rejection, and re-runs the shrinker to require the same bytes. The ignored `generate_regression_fixtures` test is the only writer; running it twice leaves every fixture and the receipt file byte-identical.
+
+This corpus is model evidence for ordering decisions only. It does not execute Android audio focus, `MediaSession`, or player code, and the `LISTENING.md` device runs remain required for the Folio cutover.
 
 ## Readiness matrix
 
 | Scenario | Bound controls/probes | Unbound entropy | State/oracles | SDK status | Evidence class | Status / next action |
 | --- | --- | --- | --- | --- | --- | --- |
 | provider-neutral headless workspace/effect pilot | logical tick, finite choice, event order, typed effect result; semantic transition/effect/diagnostic/invalidation probes | none inside bounded scenario | v1 canonical projection; always/sometimes/reachable rows | full/no-op compile and local-output parse | local controlled hook evidence | **hook-ready**; still not an in-process simulator or VM workload |
+| Folio narration model (`folio.narration` v1) | injected request IDs and capability, seed-free choice replay, virtual clock, typed player completions, focus/route/chapter lifecycle facts, ten named invariants | `AudioService.java`, `AudioManager` focus and route requests, `MediaSession`, and real player execution remain outside the model | full observation projection; eight shrunk mutant fixtures plus fixed-model pass | not mounted | local controlled model evidence | **model-complete**; `LISTENING.md` device runs remain required before the JNI cutover |
 | Subwayrat `rat-showcase` runtime | normalized messages, explicit elapsed/observation instant, typed work outcomes | Crossterm readiness/order, wall waiting, draw/backend failures, direct export/filesystem/process paths | no adopted app-state projection/catalog yet | not mounted | ordinary unit/runtime evidence | **partial**; map stable work IDs and bind event/timer ordering in a separate change |
 | Meteorite application | pure Ratcore models and command-model transition shape | Dioxus scheduler/signals, Gloo timeout order, local storage and browser completion | no adopted app projection/catalog | not mounted | ordinary component evidence | **blocked**; add typed timer/storage results before campaign work |
 | Ratzilla/browser shell | normalized Ratcore input/replay and browser smoke | browser event arbitration, timers/storage, DOM/runtime scheduling | renderer-neutral replay only | not mounted | browser smoke, not simulation | **blocked**; control semantic source order and effect completions |
@@ -132,6 +154,7 @@ Focused commands:
 ./subwayrat/.cargo-check.sh fmt --check -p rats-sim
 ./subwayrat/.cargo-check.sh test -p rats-sim
 ./subwayrat/.cargo-check.sh run -p rats-sim --example deterministic_simulation_evidence -- --check
+(cd mobile/folio/app && cargo test --locked --lib narration::tests)
 bash tools/check-rats-sim-boundary.sh
 nix develop . -c bash tools/check-simulation-boundaries.sh
 CHAOSCONTROL_SOURCE=../chaoscontrol ./tools/check-workspace.sh simulation-hooks

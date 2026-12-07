@@ -1,0 +1,11 @@
+rats-sim-fixture 1
+subject folio.narration
+subject-version v1-mutant-554cf20
+invariant folio.narration.read-here-settles
+trace 34b112fa7461317ef0ea44e6a50ddab31450a661d0336ee90996624cc6afcd12
+choices 5
+message 0
+clock 1
+message 1
+clock 2
+message 2

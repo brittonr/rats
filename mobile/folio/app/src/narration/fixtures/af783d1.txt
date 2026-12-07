@@ -1,0 +1,12 @@
+rats-sim-fixture 1
+subject folio.narration
+subject-version v1-mutant-af783d1
+invariant folio.narration.no-unrequested-resume
+trace c683b99c986feb614403e67ccbcc711229465c92eb650fc72303304fb807073c
+choices 6
+fact 0
+message 0
+clock 2
+resolve 1 2 complete
+message 1
+fact 1

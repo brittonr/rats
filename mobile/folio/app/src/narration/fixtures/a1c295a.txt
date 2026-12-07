@@ -1,0 +1,10 @@
+rats-sim-fixture 1
+subject folio.narration
+subject-version v1-mutant-a1c295a
+invariant folio.narration.reselect-cancels-switch
+trace 16e289d39b93e114681c738b201f073f79809aa8b120b6303f1cba08961148c4
+choices 4
+clock 1
+message 1
+clock 2
+message 2

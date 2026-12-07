@@ -1,0 +1,10 @@
+rats-sim-fixture 1
+subject folio.narration
+subject-version v1-mutant-fc4994d
+invariant folio.narration.rollover-keeps-timeline
+trace 1637bd41ae5829bf393aad0bbfd4f441807548b3cebbc48adc9765778f0d1bce
+choices 4
+message 0
+resolve 1 1 complete
+clock 1
+fact 0

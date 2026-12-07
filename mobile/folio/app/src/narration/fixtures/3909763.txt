@@ -1,0 +1,7 @@
+rats-sim-fixture 1
+subject folio.narration
+subject-version v1-mutant-3909763
+invariant folio.narration.loading-keeps-skips
+trace 129d26786bf7c085a1fb09e04c0f68d87c8b2368f922af536bb9d5a213975e5a
+choices 1
+message 0
