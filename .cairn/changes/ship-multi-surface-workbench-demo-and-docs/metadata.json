@@ -1,0 +1,13 @@
+{
+  "depends_on": [
+    "adopt-rats-in-folio-and-facade-crates",
+    "complete-core-ten-headless-and-input-authority",
+    "build-rats-sim-deterministic-harness",
+    "automate-portability-ci-and-unblock-iced-upstream"
+  ],
+  "workflow_profile": {
+    "id": "spec-driven",
+    "source": "change_create",
+    "version": 1
+  }
+}

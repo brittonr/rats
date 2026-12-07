@@ -1,0 +1,10 @@
+{
+  "depends_on": [
+    "split-ratcore-governance-into-xtask"
+  ],
+  "workflow_profile": {
+    "id": "spec-driven",
+    "source": "change_create",
+    "version": 1
+  }
+}

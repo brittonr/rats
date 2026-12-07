@@ -1,0 +1,11 @@
+{
+  "depends_on": [
+    "split-ratcore-governance-into-xtask",
+    "build-rats-sim-deterministic-harness"
+  ],
+  "workflow_profile": {
+    "id": "spec-driven",
+    "source": "change_create",
+    "version": 1
+  }
+}
