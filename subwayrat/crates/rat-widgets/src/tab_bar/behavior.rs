@@ -106,7 +106,7 @@ pub const fn normalize_terminal_tab_key(
 ///
 /// # Errors
 ///
-/// Returns shared fixture diagnostics if the canonical pilot drifts.
+/// Returns shared fixture diagnostics if the canonical tabs contract drifts.
 pub fn subway_tabs_adapter_receipt() -> Result<TabsAdapterReceipt, Vec<TabsDiagnostic>> {
     let mut state = canonical_tabs_state(TabsActivationPolicy::Automatic)?;
     let orientation = state.orientation();

@@ -60,6 +60,23 @@ if ! jq -e '
   exit 1
 fi
 
+retired_authority_paths=(
+  ratcore/src
+  subwayrat/crates
+  meteorite/crates
+  iced/crates
+  crates/rats-verify
+)
+if rg -n 'ActionShortcut|binding_catalog_from_registry_defaults|with_shortcut[[:space:]]*\(' \
+  "${retired_authority_paths[@]}"; then
+  echo "retired descriptor shortcut authority was reintroduced" >&2
+  exit 1
+fi
+if rg -n 'pub[[:space:]]+shortcut:[[:space:]]*Option' ratcore/src/action; then
+  echo "retired ActionDescriptor shortcut field was reintroduced" >&2
+  exit 1
+fi
+
 reusable_paths=(
   subwayrat/crates/rat-keymap/src
   subwayrat/crates/rat-tree/src

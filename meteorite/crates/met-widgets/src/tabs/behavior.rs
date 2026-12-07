@@ -111,7 +111,7 @@ pub const fn normalize_meteorite_tab_key(orientation: TabsOrientation, key: Mete
 ///
 /// # Errors
 ///
-/// Returns shared fixture diagnostics if the canonical pilot drifts.
+/// Returns shared fixture diagnostics if the canonical tabs contract drifts.
 pub fn meteorite_tabs_adapter_receipt() -> Result<TabsAdapterReceipt, Vec<TabsDiagnostic>> {
     let mut state = canonical_tabs_state(TabsActivationPolicy::Automatic)?;
     let orientation = state.orientation();

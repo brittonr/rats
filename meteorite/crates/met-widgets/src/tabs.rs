@@ -155,7 +155,7 @@ pub fn SimpleTabs(props: SimpleTabsProps) -> Element {
                             let visible_ids = visible_ids.clone();
                             let tab_id = tab.id.as_str().to_string();
                             move |evt: KeyboardEvent| {
-                                // Arrow keys move the selection, wrapping like the shared pilot.
+                                // Arrow keys move the selection, wrapping like the shared contract.
                                 let Some(key) = crate::mounted_tabs::browser_key(&evt.key()) else {
                                     return;
                                 };
@@ -209,7 +209,7 @@ fn active_tab_content(tabs: &[SimpleTabItem], active_tab: &str) -> Option<Elemen
     tabs.iter().find(|tab| tab.id == active_tab).map(|tab| tab.content.clone())
 }
 
-/// Tab id a movement message selects from `active` among `ids`; arrows wrap like the shared pilot.
+/// Tab id a movement message selects from `active` among `ids`; arrows wrap like the shared contract.
 fn tab_move_target(ids: &[&str], active: &str, message: ratcore::headless_components::TabsMessage) -> Option<String> {
     use ratcore::headless_components::TabsMessage;
 
@@ -344,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn arrow_keys_move_between_tabs_and_wrap_like_the_shared_pilot() {
+    fn arrow_keys_move_between_tabs_and_wrap_like_the_shared_contract() {
         let ids = ["overview", "changes", "history"];
 
         assert_eq!(tab_move_target(&ids, "overview", TabsMessage::MoveNext), Some("changes".to_string()));

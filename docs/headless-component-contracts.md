@@ -1,6 +1,6 @@
 # Headless component contracts
 
-Ratcore now provides an executable checklist for deciding which behavior belongs in shared headless code and a tabs pilot that exercises that checklist. The contract is deliberately a checklist and a set of family-specific types, not a universal widget, component, view, or reducer trait.
+Ratcore now provides an executable checklist for deciding which behavior belongs in shared headless code and the tabs family contract that exercises it. The contract is deliberately a checklist and a set of family-specific types, not a universal widget, component, view, or reducer trait.
 
 ## Boundary
 
@@ -27,11 +27,11 @@ A shared family must declare and validate all of the following before adoption:
 
 Declarations fail closed for missing ownership, hidden diagnostics, adapter recomputation of accepted behavior, framework leakage, undeclared capabilities, and missing evidence. This keeps the checklist useful without forcing unrelated component families through one mandatory abstraction.
 
-## Tabs pilot
+## Tabs family contract
 
-`ratcore::headless_components` contains the pilot. `TabsState` owns a validated catalog, selected identity, focused identity, orientation, and activation policy. Selection remains caller-controlled: automatic focus movement or pointer activation emits a typed `SelectionProposed` intent, and accepted selection changes only after `CommitSelection`. Focus is therefore never inferred from selection.
+`ratcore::headless_components` contains the tabs contract. `TabsState` owns a validated catalog, selected identity, focused identity, orientation, and activation policy. Selection remains caller-controlled: automatic focus movement or pointer activation emits a typed `SelectionProposed` intent, and accepted selection changes only after `CommitSelection`. Focus is therefore never inferred from selection.
 
-The pilot has stable `TabId`, `TabPanelId`, and `TabSlotId` values. Catalogs reject empty, duplicate, missing, empty-label, disabled-selected, hidden-selected, and no-eligible-focus states. Traversal wraps, supports first/last movement, and skips disabled and hidden triggers. The navigation scan borrows eligible triggers in one pass and materializes only the destination ID before the focus transition instead of cloning every eligible ID on each keypress. An identical catalog snapshot is ignored without changing generation or emitting events; a changed catalog preserves valid selected/focused identities and otherwise repairs them deterministically to the first eligible trigger while emitting explicit repair events.
+The contract has stable `TabId`, `TabPanelId`, and `TabSlotId` values. Catalogs reject empty, duplicate, missing, empty-label, disabled-selected, hidden-selected, and no-eligible-focus states. Traversal wraps, supports first/last movement, and skips disabled and hidden triggers. The navigation scan borrows eligible triggers in one pass and materializes only the destination ID before the focus transition instead of cloning every eligible ID on each keypress. An identical catalog snapshot is ignored without changing generation or emitting events; a changed catalog preserves valid selected/focused identities and otherwise repairs them deterministically to the first eligible trigger while emitting explicit repair events.
 
 The immutable projection exposes:
 
@@ -55,7 +55,7 @@ Meteorite's `MeteoriteTabsAdapter` and Subwayrat's `SubwayTabsAdapter` keep fram
 - returns typed transition events/intents so the caller can accept controlled selection;
 - leaves panel content in Dioxus `Element` values or terminal/application-owned rendering.
 
-The existing Meteorite `SimpleTabs` wrapper derives its trigger list and active content slot from the shared projection. Existing renderer primitives remain available for compatibility; the capability inventory marks their migration status rather than pretending that every existing widget already uses the pilot.
+The existing Meteorite `SimpleTabs` wrapper derives its trigger list and active content slot from the shared projection. Existing renderer primitives remain available for compatibility; the capability inventory marks their migration status rather than pretending that every existing widget already uses the shared contract.
 
 ## Capability inventory
 
@@ -63,7 +63,7 @@ The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
 
 | Stack | Component family | Shared status | Notes |
 | --- | --- | --- | --- |
-| Ratcore | tabs | shared | Full pilot contract, reducer, projection, semantics, diagnostics, fixtures |
+| Ratcore | tabs | shared | Full shared contract, reducer, projection, semantics, diagnostics, fixtures |
 | Meteorite | tabs | adapter | Physical browser/Dioxus translation and caller-owned `Element` content |
 | Subwayrat | tabs | adapter | Physical terminal translation and caller/application-owned panel rendering |
 | Iced | tabs, date picker, time input, tree, listbox, menu, dialog | adapter (candidate) | Native Iced translation through `iced-widgets`; focus is partial until a mounted native-window receipt exists, and semantics is direct only for the four families whose shared projection carries a semantic snapshot for the Iced projection to map |
@@ -80,7 +80,7 @@ The Iced rows are `candidate`, not `conforming`. Keyboard, pointer, dynamic repl
 
 ## Promotion decision
 
-The pilot is retained as a bounded shared tabs contract. It removes duplicated navigation, identity repair, caller-controlled selection, diagnostic, and semantic decisions from the two new adapters while preserving Dioxus composition and Ratatui styling/content ownership. It improves semantic parity by making both adapters consume the same named parts and emit byte-identical transition/semantic receipts.
+The tabs contract is retained as bounded shared behavior. It removes duplicated navigation, identity repair, caller-controlled selection, diagnostic, and semantic decisions from the two new adapters while preserving Dioxus composition and Ratatui styling/content ownership. It improves semantic parity by making both adapters consume the same named parts and emit byte-identical transition/semantic receipts.
 
 It does **not** authorize a universal component framework or a wholesale rewrite of existing primitives. Existing renderer-native tabs remain available where they provide stronger lifecycle or focus behavior. Mounted focus is direct only for the exact pinned Chromium and Linux PTY tabs paths, and no visual, hardware-input, screen-reader, terminal-native-accessibility, or cross-platform parity is claimed. Listbox/select authority reconciliation is the most plausible follow-up, but it requires a focused Cairn; overlays, menus, editors/completion, trees/tables, and date pickers keep their current explicit candidate, renderer-owned, divergent, or blocked classifications.
 
