@@ -122,7 +122,7 @@ fn provider_styles(
 mod tests {
     use dioxus::prelude::*;
 
-    use super::ThemeProvider;
+    use super::{METEORITE_CSS, ThemeProvider, provider_styles};
     use crate::style::Theme;
 
     thread_local! {
