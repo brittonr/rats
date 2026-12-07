@@ -46,6 +46,7 @@ fn list_names_every_supported_check_and_command() {
         "ratcore",
         "host-portability-matrix-policy",
         "downstream-authority",
+        "terminal-integrity",
         "hygiene",
         "all",
     ] {

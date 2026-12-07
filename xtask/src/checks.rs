@@ -258,6 +258,12 @@ pub const CHECKS: &[CheckSpec] = &[
         false,
     ),
     spec(
+        "terminal-integrity",
+        "terminal-integrity",
+        "run reference-oracle, Kitty, starter, and renderer PTY cases",
+        true,
+    ),
+    spec(
         "arlan-vault-port-catalog",
         "arlan-vault-port-catalog",
         "validate the immutable Vault catalog",
@@ -392,6 +398,7 @@ pub fn run(root: &Path, name: &str) -> u8 {
     }
     match name {
         "metadata" => run_metadata(root),
+        "terminal-integrity" => run_terminal_integrity(root),
         "ratcore-format" => run_ratcore_format(root),
         "ratcore" => run_ratcore(root),
         "workbench" => run_workbench(root),
@@ -436,6 +443,18 @@ fn run_metadata(root: &Path) -> u8 {
         &["metadata", "--locked", "--no-deps", "--format-version", "1"],
     );
     report("metadata", "workspace", command, result)
+}
+
+fn run_terminal_integrity(root: &Path) -> u8 {
+    let command = "bash tools/check-terminal-integrity.sh runtime";
+    let result = run_process(
+        "terminal-integrity",
+        "runtime",
+        root,
+        "bash",
+        &["tools/check-terminal-integrity.sh", "runtime"],
+    );
+    report("terminal-integrity", "runtime", command, result)
 }
 
 fn run_ratcore_format(root: &Path) -> u8 {
