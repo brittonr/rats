@@ -205,15 +205,23 @@ run_cargo() {
 }
 
 # Ported profiles execute through the typed CLI; this script keeps the same
-# labels so existing invocations continue to work as wrappers.
+# labels and devshell selection so existing invocations continue to work as
+# wrappers. Pass a flake path to run from that devshell; omit it for host tools.
 run_xtask_profile() {
   local profile="$1"
+  local shell_path="${2:-}"
   require_command "$profile" xtask cargo
-  printf '== %s: cargo xtask check %s ==\n' "$profile" "$profile"
-  (
-    cd "$ROOT"
-    cargo run --quiet --package rats-xtask -- check "$profile"
-  )
+  if [[ -n "$shell_path" ]]; then
+    printf '== %s: cargo xtask check %s (%s) ==\n' "$profile" "$profile" "$shell_path"
+    run_devshell_command "$profile" xtask "$shell_path" "$ROOT" \
+      cargo run --quiet --package rats-xtask -- check "$profile"
+  else
+    printf '== %s: cargo xtask check %s ==\n' "$profile" "$profile"
+    (
+      cd "$ROOT"
+      cargo run --quiet --package rats-xtask -- check "$profile"
+    )
+  fi
 }
 
 check_metadata() {
@@ -597,7 +605,7 @@ check_docking_identities() {
 }
 
 check_browser_accessibility_runtime() {
-  run_xtask_profile browser-accessibility-runtime
+  run_xtask_profile browser-accessibility-runtime "$ROOT/meteorite"
 }
 
 check_backend_neutral_input() {
@@ -626,15 +634,15 @@ check_wasm_library_coverage() {
 }
 
 check_host_portability_matrix_policy() {
-  run_xtask_profile host-portability-matrix-policy
+  run_xtask_profile host-portability-matrix-policy "$ROOT/ratcore"
 }
 
 check_host_portability_matrix() {
-  run_xtask_profile host-portability-matrix
+  run_xtask_profile host-portability-matrix "$ROOT/ratcore"
 }
 
 check_downstream_authority() {
-  run_xtask_profile downstream-authority
+  run_xtask_profile downstream-authority "$ROOT/ratcore"
 }
 
 check_downstream_authority_compat() {
@@ -823,7 +831,7 @@ check_terminal_glyph_boundary() {
 }
 
 check_terminal_integrity() {
-  run_xtask_profile terminal-integrity
+  run_xtask_profile terminal-integrity "$ROOT/ratcore"
 }
 
 check_arlan_vault_port_catalog() {
@@ -957,7 +965,7 @@ check_accessibility_evals() {
 }
 
 check_simulation_hooks() {
-  run_xtask_profile simulation-hooks
+  run_xtask_profile simulation-hooks "$ROOT"
 }
 
 check_hygiene() {
