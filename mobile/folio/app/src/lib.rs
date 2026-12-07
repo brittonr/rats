@@ -28,6 +28,7 @@ use ratcore::posture_layout::{
     FoldFacts, LayoutMode, PaneRect, Posture, PostureFacts, PostureLayout, PosturePolicy,
     WindowSize, project,
 };
+use ratcore::scrubber::{Scrubber, ScrubberInput, ScrubberIntent};
 use ratcore::task_slots::{GenerationSlot, SlotCompletion, TaskGeneration};
 use std::sync::OnceLock;
 
@@ -274,7 +275,7 @@ pub struct FolioReader {
     library: Library,
     open: Option<OpenBook>,
     reader_controls: bool,
-    progress_preview: Option<f32>,
+    progress: Scrubber,
     show_toc: bool,
     show_settings: bool,
     theme: Theme,
@@ -325,7 +326,7 @@ impl FolioReader {
             library,
             open: None,
             reader_controls: false,
-            progress_preview: None,
+            progress: Scrubber::new(),
             show_toc: false,
             show_settings: false,
             theme,
@@ -359,8 +360,8 @@ impl FolioReader {
             | Message::ToggleToc | Message::ToggleAudio | Message::FollowNarration
         )
         {
-            self.progress_preview = None;
-            self.listening.time_preview = None;
+            self.progress.cancel();
+            self.listening.scrubber.cancel();
         }
         match message {
             Message::Open(file) => self.open_book(&file),
@@ -402,18 +403,21 @@ impl FolioReader {
                 }
             }
             Message::PreviewProgress(fraction) => {
-                if self.can_scrub_progress() && fraction.is_finite() {
-                    self.progress_preview = Some(fraction.clamp(0.0, 1.0));
+                if self.can_scrub_progress() {
+                    let _ = self.progress.input(ScrubberInput::Preview(fraction));
                 }
             }
             Message::FinishProgress(fraction) => {
-                if self.progress_preview.take().is_some() && self.can_scrub_progress() && fraction.is_finite() {
-                    self.seek_progress(fraction.clamp(0.0, 1.0));
+                if let Some(ScrubberIntent::Commit { fraction }) =
+                    self.progress.input(ScrubberInput::Release(fraction))
+                    && self.can_scrub_progress()
+                {
+                    self.seek_progress(fraction);
                 }
             }
             Message::CancelProgress => {
-                self.progress_preview = None;
-                self.listening.time_preview = None;
+                self.progress.cancel();
+                self.listening.scrubber.cancel();
             }
             Message::Next => self.turn(true),
             Message::Previous => self.turn(false),
@@ -694,7 +698,7 @@ impl FolioReader {
             Message::ListenSentence(locator) => self.listen_at(Some(locator), false),
             Message::PickSentence => {
                 self.listening.panel = false;
-                self.listening.time_preview = None;
+                self.listening.scrubber.cancel();
                 self.listening.pick = true;
                 self.reader_controls = false;
             }
@@ -858,8 +862,8 @@ impl FolioReader {
     }
 
     fn refit_page(&mut self, anchor: Option<Locator>) {
-        self.progress_preview = None;
-        self.listening.time_preview = None;
+        self.progress.cancel();
+        self.listening.scrubber.cancel();
         if let Some(anchor) = anchor { self.place_locator(anchor); }
         self.follow_audio();
     }
@@ -1171,7 +1175,7 @@ impl FolioReader {
 
     fn commit_turn(&mut self, spread: Spread) {
         let locator = spread.first.locator();
-        self.progress_preview = None;
+        self.progress.cancel();
         self.open.as_mut().expect("turn from an open book").spread = spread;
         self.finish_navigation(locator);
     }
@@ -2247,10 +2251,49 @@ mod tests {
         let _ = reader.update(Message::PreviewProgress(0.95));
         // A resized window with too little space beneath the hinge falls back.
         assert!(reader.set_viewport(882.0, 610.0, Some(fold)));
-        assert!(!reader.is_tabletop() && reader.progress_preview.is_none());
+        assert!(!reader.is_tabletop() && reader.progress.preview().is_none());
         let _ = reader.update(Message::FinishProgress(0.95));
         reader.set_viewport(441.0, 990.0, None);
         assert_eq!(reader.display_anchor(), Some(saved));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn folding_and_contents_leave_the_saved_locator_byte_identical() {
+        let root = root("behavior-parity");
+        let mut reader = FolioReader::new(root.clone());
+        reader.set_viewport(882.0, 850.0, None);
+        reader.open("sample.epub");
+        reader.seek_progress(0.44);
+        let saved = reader.library.entry("sample.epub").unwrap().locator.unwrap();
+        let before = std::fs::read(root.join("library.json")).unwrap();
+        let fold = FoldFacts::tabletop(421.0, 429.0).expect("tabletop fold");
+
+        // Flat -> half-opened: repagination keeps the exact saved passage.
+        assert!(reader.set_viewport(882.0, 850.0, Some(fold)));
+        assert!(reader.is_tabletop());
+        assert_eq!(reader.display_anchor(), Some(saved));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
+
+        // Half-opened -> flat.
+        assert!(reader.set_viewport(882.0, 850.0, None));
+        assert!(!reader.is_tabletop());
+        assert_eq!(reader.display_anchor(), Some(saved));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
+
+        // Contents opens and closes without persisting a different passage.
+        let _ = reader.update(Message::ToggleToc);
+        assert!(reader.show_toc);
+        assert_eq!(reader.display_anchor(), Some(saved));
+        assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
+        let _ = reader.update(Message::Back);
+        assert!(!reader.show_toc);
+        assert_eq!(reader.display_anchor(), Some(saved));
+        assert_eq!(
+            reader.library.entry("sample.epub").unwrap().locator,
+            Some(saved)
+        );
         assert_eq!(std::fs::read(root.join("library.json")).unwrap(), before);
         std::fs::remove_dir_all(root).unwrap();
     }

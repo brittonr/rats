@@ -246,7 +246,7 @@ impl FolioReader {
         let anchor = self.display_anchor().expect("book is open");
         let current = self.current_section(open, anchor);
         let progress = open.progress_at(anchor);
-        let percentage = if let Some(preview) = self.progress_preview {
+        let percentage = if let Some(preview) = self.progress.preview() {
             format!("Jump to {:.0}%", preview * 100.0)
         } else {
             format!("{:.0}%", progress * 100.0)
@@ -271,7 +271,7 @@ impl FolioReader {
                 caption(open.spread.page_label(), colors),
                 caption(percentage, colors).color(colors.accent),
             ].height(19).align_y(Vertical::Center).spacing(12),
-            reader_progress::track(reader_progress::TrackKind::Book, progress, self.progress_preview, colors),
+            reader_progress::track(reader_progress::TrackKind::Book, progress, &self.progress, colors),
             actions,
         ].spacing(2)).padding([4, 12]).width(Length::Fill).max_width(720);
         if deck {

@@ -180,7 +180,8 @@ pub struct Listening {
     pub pending_position: Option<(TaskGeneration, Locator)>,
     pub mode: Mode,
     pub panel: bool,
-    pub time_preview: Option<f32>,
+    /// Chapter-time drag state; only release seeks.
+    pub scrubber: ratcore::scrubber::Scrubber,
     pub pick: bool,
     pub notice: String,
     pub commands: Vec<Command>,

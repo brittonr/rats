@@ -1,14 +1,18 @@
 //! Reading and listening tracks preview a fraction; only release seeks.
+//!
+//! The drag state machine is `ratcore::scrubber::Scrubber`; the track itself
+//! is `iced_widgets::scrubber`. Folio maps the adapter's typed events to its
+//! own preview, finish, and cancel messages and routes a commit to the page
+//! and, when linked, the narration position.
 
 use folio_engine::book::Book;
 use folio_engine::doc::Locator;
-use iced::advanced::{Layout, Renderer as _, Widget, layout, renderer, widget::Tree};
-use iced::{Element, Length, Rectangle, Size, Theme, mouse};
+use iced::Element;
+use iced_widgets::scrubber::{IcedScrubberEvent, IcedScrubberStyle};
+use ratcore::scrubber::Scrubber;
 
-use crate::appearance::{Palette, TOUCH};
+use crate::appearance::Palette;
 use crate::{Message, OpenBook, Spread};
-
-const THUMB_INSET: f32 = 8.0;
 
 /// Cumulative reading weights, independent of pagination and publisher styling.
 pub(super) struct BookProgress(Vec<usize>);
@@ -86,109 +90,27 @@ impl TrackKind {
             Self::Chapter => Message::FinishAudioTime(fraction),
         }
     }
+
+    fn message(self, event: IcedScrubberEvent) -> Message {
+        match event {
+            IcedScrubberEvent::Preview(fraction) => self.preview(fraction),
+            IcedScrubberEvent::Release(fraction) => self.finish(fraction),
+            IcedScrubberEvent::Cancel => Message::CancelProgress,
+        }
+    }
 }
 
-pub(super) fn track(kind: TrackKind, value: f32, preview: Option<f32>, colors: Palette) -> Element<'static, Message> {
-    let element = Element::new(Track {
-        value, preview, colors,
-        #[cfg(not(target_os = "android"))]
-        kind,
-    });
+pub(super) fn track(kind: TrackKind, value: f32, scrubber: &Scrubber, colors: Palette)
+    -> Element<'static, Message> {
+    let element = iced_widgets::scrubber::track(
+        scrubber,
+        value,
+        IcedScrubberStyle::new(colors.line, colors.accent),
+        move |event| kind.message(event),
+    );
     #[cfg(target_os = "android")]
     let element = iced::widget::container(element).id(kind.id()).into();
     element
-}
-
-fn span(bounds: Rectangle) -> (f32, f32) {
-    let inset = THUMB_INSET.min(bounds.width / 2.0);
-    (bounds.x + inset, bounds.width - 2.0 * inset)
-}
-
-pub(super) fn track_fraction(bounds: Rectangle, x: f32) -> f32 {
-    let (left, width) = span(bounds);
-    ((x - left) / width.max(1.0)).clamp(0.0, 1.0)
-}
-
-struct Track {
-    value: f32,
-    preview: Option<f32>,
-    colors: Palette,
-    #[cfg(not(target_os = "android"))]
-    kind: TrackKind,
-}
-
-impl Widget<Message, Theme, iced::Renderer> for Track {
-    fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, Length::Fixed(TOUCH))
-    }
-
-    fn layout(&mut self, _: &mut Tree, _: &iced::Renderer, limits: &layout::Limits) -> layout::Node {
-        let size = self.size();
-        layout::Node::new(limits.resolve(size.width, size.height, Size::ZERO))
-    }
-
-    #[cfg(not(target_os = "android"))]
-    fn update(
-        &mut self, _: &mut Tree, event: &iced::Event, layout: Layout<'_>, cursor: mouse::Cursor,
-        _: &iced::Renderer, _: &mut dyn iced::advanced::Clipboard, shell: &mut iced::advanced::Shell<'_, Message>,
-        _: &Rectangle,
-    ) {
-        use iced::{Event, window};
-        let bounds = layout.bounds();
-        let fraction = |x| track_fraction(bounds, x);
-        let (message, preview) = match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                let Some(point) = cursor.position_over(bounds) else { return };
-                let value = fraction(point.x);
-                (self.kind.preview(value), Some(value))
-            }
-            Event::Mouse(mouse::Event::CursorMoved { position }) if self.preview.is_some() => {
-                let value = fraction(position.x);
-                (self.kind.preview(value), Some(value))
-            }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if self.preview.is_some() => {
-                let message = cursor.position().map_or(Message::CancelProgress, |point| {
-                    self.kind.finish(fraction(point.x))
-                });
-                (message, None)
-            }
-            Event::Window(window::Event::Unfocused) | Event::Mouse(mouse::Event::CursorLeft)
-                if self.preview.is_some() => (Message::CancelProgress, None),
-            _ => return,
-        };
-        self.preview = preview;
-        shell.publish(message);
-        shell.capture_event();
-    }
-
-    fn draw(
-        &self, _: &Tree, renderer: &mut iced::Renderer, _: &Theme, _: &renderer::Style,
-        layout: Layout<'_>, _: mouse::Cursor, _: &Rectangle,
-    ) {
-        let bounds = layout.bounds();
-        let (left, width) = span(bounds);
-        let center = bounds.y + bounds.height / 2.0;
-        let filled = width * self.preview.unwrap_or(self.value);
-        let radius = if self.preview.is_some() { 8.0 } else { 6.0 };
-        let mut paint = |x, y, width, height, radius: f32, color| renderer.fill_quad(renderer::Quad {
-            bounds: Rectangle { x, y, width, height },
-            border: iced::Border { radius: radius.into(), ..iced::Border::default() },
-            ..renderer::Quad::default()
-        }, color);
-        paint(left, center - 2.0, width, 4.0, 2.0, self.colors.line);
-        paint(left, center - 2.0, filled, 4.0, 2.0, self.colors.accent);
-        paint(left + filled - radius, center - radius, 2.0 * radius, 2.0 * radius, radius, self.colors.accent);
-    }
-
-    fn mouse_interaction(
-        &self, _: &Tree, layout: Layout<'_>, cursor: mouse::Cursor, _: &Rectangle, _: &iced::Renderer,
-    ) -> mouse::Interaction {
-        if self.preview.is_some() || cursor.is_over(layout.bounds()) {
-            mouse::Interaction::Pointer
-        } else {
-            mouse::Interaction::None
-        }
-    }
 }
 
 #[cfg(test)]

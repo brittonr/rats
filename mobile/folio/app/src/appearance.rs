@@ -15,6 +15,74 @@ pub(super) const SANS: Font = Font::with_name("Fira Sans");
 pub(super) const SERIF: Font = Font { weight: Weight::Bold, ..Font::with_name("Literata") };
 pub(super) const TOUCH: f32 = 48.0;
 
+/// One authored reading-theme token. `hex` is the canonical
+/// `ratcore::theme_tokens` form; `value` is the same color parsed once for
+/// the palette constructor. A host test pins the two together.
+#[derive(Clone, Copy)]
+struct Token {
+    role: &'static str,
+    hex: &'static str,
+    value: u32,
+}
+
+/// One reading theme's role set.
+struct ReadingTheme {
+    theme: Theme,
+    name: &'static str,
+    tokens: &'static [Token],
+}
+
+const PAPER_TOKENS: &[Token] = &[
+    Token { role: "page", hex: "#fbfaf7", value: 0xfbfaf7 },
+    Token { role: "ink", hex: "#1f1f1f", value: 0x1f1f1f },
+    Token { role: "chrome", hex: "#ffffff", value: 0xffffff },
+    Token { role: "text", hex: "#1f1f1f", value: 0x1f1f1f },
+    Token { role: "muted", hex: "#656463", value: 0x656463 },
+    Token { role: "accent", hex: "#2f5f9e", value: 0x2f5f9e },
+    Token { role: "line", hex: "#e2e0da", value: 0xe2e0da },
+    Token { role: "selected", hex: "#e3ebf6", value: 0xe3ebf6 },
+];
+
+const SEPIA_TOKENS: &[Token] = &[
+    Token { role: "page", hex: "#f4ecd8", value: 0xf4ecd8 },
+    Token { role: "ink", hex: "#3b2f24", value: 0x3b2f24 },
+    Token { role: "chrome", hex: "#faf3e3", value: 0xfaf3e3 },
+    Token { role: "text", hex: "#3b2f24", value: 0x3b2f24 },
+    Token { role: "muted", hex: "#6c5a47", value: 0x6c5a47 },
+    Token { role: "accent", hex: "#8a4b2a", value: 0x8a4b2a },
+    Token { role: "line", hex: "#dccfb2", value: 0xdccfb2 },
+    Token { role: "selected", hex: "#eadcbc", value: 0xeadcbc },
+];
+
+const NIGHT_TOKENS: &[Token] = &[
+    Token { role: "page", hex: "#1c1d20", value: 0x1c1d20 },
+    Token { role: "ink", hex: "#d4d4d0", value: 0xd4d4d0 },
+    Token { role: "chrome", hex: "#26272b", value: 0x26272b },
+    Token { role: "text", hex: "#e2e2de", value: 0xe2e2de },
+    Token { role: "muted", hex: "#b3b3af", value: 0xb3b3af },
+    Token { role: "accent", hex: "#8fb4e8", value: 0x8fb4e8 },
+    Token { role: "line", hex: "#3a3b40", value: 0x3a3b40 },
+    Token { role: "selected", hex: "#34445c", value: 0x34445c },
+];
+
+const BLACK_TOKENS: &[Token] = &[
+    Token { role: "page", hex: "#000000", value: 0x000000 },
+    Token { role: "ink", hex: "#bdbdbd", value: 0xbdbdbd },
+    Token { role: "chrome", hex: "#121212", value: 0x121212 },
+    Token { role: "text", hex: "#d0d0d0", value: 0xd0d0d0 },
+    Token { role: "muted", hex: "#9d9d9d", value: 0x9d9d9d },
+    Token { role: "accent", hex: "#8fb4e8", value: 0x8fb4e8 },
+    Token { role: "line", hex: "#2a2a2a", value: 0x2a2a2a },
+    Token { role: "selected", hex: "#1f2d40", value: 0x1f2d40 },
+];
+
+const READING_THEMES: &[ReadingTheme] = &[
+    ReadingTheme { theme: Theme::Paper, name: "Paper", tokens: PAPER_TOKENS },
+    ReadingTheme { theme: Theme::Sepia, name: "Sepia", tokens: SEPIA_TOKENS },
+    ReadingTheme { theme: Theme::Night, name: "Night", tokens: NIGHT_TOKENS },
+    ReadingTheme { theme: Theme::Black, name: "Black", tokens: BLACK_TOKENS },
+];
+
 #[derive(Clone, Copy)]
 pub(super) struct Palette {
     pub page: Color,
@@ -29,13 +97,18 @@ pub(super) struct Palette {
 
 impl Palette {
     pub fn for_theme(theme: Theme) -> Self {
-        let [page, ink, chrome, text, muted, accent, line, selected] = match theme {
-            Theme::Paper => [0xfbfaf7, 0x1f1f1f, 0xffffff, 0x1f1f1f, 0x656463, 0x2f5f9e, 0xe2e0da, 0xe3ebf6],
-            Theme::Sepia => [0xf4ecd8, 0x3b2f24, 0xfaf3e3, 0x3b2f24, 0x6c5a47, 0x8a4b2a, 0xdccfb2, 0xeadcbc],
-            Theme::Night => [0x1c1d20, 0xd4d4d0, 0x26272b, 0xe2e2de, 0xb3b3af, 0x8fb4e8, 0x3a3b40, 0x34445c],
-            Theme::Black => [0x000000, 0xbdbdbd, 0x121212, 0xd0d0d0, 0x9d9d9d, 0x8fb4e8, 0x2a2a2a, 0x1f2d40],
-        }.map(rgb);
-        Self { page, ink, chrome, text, muted, accent, line, selected }
+        let row = reading_theme(theme);
+        debug_assert_eq!(row.name, theme.label());
+        Self {
+            page: token_color(row.tokens, "page"),
+            ink: token_color(row.tokens, "ink"),
+            chrome: token_color(row.tokens, "chrome"),
+            text: token_color(row.tokens, "text"),
+            muted: token_color(row.tokens, "muted"),
+            accent: token_color(row.tokens, "accent"),
+            line: token_color(row.tokens, "line"),
+            selected: token_color(row.tokens, "selected"),
+        }
     }
 
     pub fn background(self) -> container::Style {
@@ -86,6 +159,31 @@ impl Palette {
     pub fn divider(self) -> rule::Style {
         rule::Style { color: self.line, radius: 0.0.into(), fill_mode: rule::FillMode::Full, snap: true }
     }
+}
+
+fn reading_theme(theme: Theme) -> &'static ReadingTheme {
+    READING_THEMES
+        .iter()
+        .find(|row| row.theme == theme)
+        .expect("every reading theme has an authored token row")
+}
+
+fn token_color(tokens: &[Token], role: &str) -> Color {
+    let token = tokens
+        .iter()
+        .find(|token| token.role == role)
+        .expect("every reading theme declares every palette role");
+    debug_assert_eq!(
+        ratcore::theme_tokens::contrast::parse_authored_hex(token.hex)
+            .map(|rgb| (rgb.red, rgb.green, rgb.blue)),
+        Some((
+            (token.value >> 16) as u8,
+            (token.value >> 8) as u8,
+            token.value as u8
+        )),
+        "authored token hex must match its parsed palette value"
+    );
+    rgb(token.value)
 }
 
 fn rgb(value: u32) -> Color {
@@ -187,26 +285,147 @@ pub(super) fn input_style(colors: Palette, status: iced::widget::text_input::Sta
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contrast_color;
+    use folio_engine::library::TextContrast;
+    use ratcore::theme_tokens::ThemeIssue;
+    use ratcore::theme_tokens::contrast::{
+        AuthoredColorToken, ContrastPair, DeclaredContrastLevel, parse_authored_hex,
+        validate_authored_contrast,
+    };
 
-    fn ratio(a: Color, b: Color) -> f32 {
-        let luminance = |color: Color| {
-            let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-            0.2126 * lin(color.r) + 0.7152 * lin(color.g) + 0.0722 * lin(color.b)
-        };
-        let (a, b) = (luminance(a), luminance(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    /// Declared floor for each Folio text-contrast level. `Low` is the
+    /// deliberate subdued-body level at the non-text minimum; `Normal` keeps
+    /// body text at the WCAG AA normal-text floor; `High` and `Highest` meet
+    /// AAA.
+    const LEVELS: [(TextContrast, &str, f64); 4] = [
+        (TextContrast::Low, "low", 3.0),
+        (TextContrast::Normal, "normal", 4.5),
+        (TextContrast::High, "high", 7.0),
+        (TextContrast::Highest, "highest", 7.0),
+    ];
+
+    /// Shelf, chrome, and control pairs checked once at the normal level.
+    const UI_PAIRS: &[(&str, &str)] = &[
+        ("text", "page"),
+        ("text", "chrome"),
+        ("muted", "page"),
+        ("muted", "chrome"),
+        ("text", "selected"),
+        ("muted", "selected"),
+        ("page", "accent"),
+    ];
+
+    fn token_value(tokens: &[Token], role: &str) -> u32 {
+        tokens
+            .iter()
+            .find(|token| token.role == role)
+            .map(|token| token.value)
+            .expect("the palette declares every role")
+    }
+
+    fn channel(value: f32) -> u8 {
+        (value.clamp(0.0, 1.0) * 255.0).round() as u8
+    }
+
+    fn effective_ink(tokens: &[Token], contrast: TextContrast) -> String {
+        let ink = rgb(token_value(tokens, "ink"));
+        let page = rgb(token_value(tokens, "page"));
+        let color = contrast_color(ink, page, contrast);
+        format!("#{:02x}{:02x}{:02x}", channel(color.r), channel(color.g), channel(color.b))
+    }
+
+    /// Runs the shared validator for every Folio text-contrast level.
+    fn validate(name: &str, tokens: &[Token]) -> Vec<ThemeIssue> {
+        let mut issues = Vec::new();
+        for (contrast, level, floor) in LEVELS {
+            let resolved_ink = effective_ink(tokens, contrast);
+            let resolved = tokens
+                .iter()
+                .map(|token| {
+                    let hex = if token.role == "ink" { resolved_ink.as_str() } else { token.hex };
+                    AuthoredColorToken::new(token.role, hex)
+                })
+                .collect::<Vec<_>>();
+            let mut pairs = vec![ContrastPair::new("ink", "page")];
+            if contrast == TextContrast::Normal {
+                pairs.extend(UI_PAIRS.iter().map(|(foreground, background)| {
+                    ContrastPair::new(foreground, background)
+                }));
+            }
+            let report = validate_authored_contrast(
+                name,
+                DeclaredContrastLevel::new(level, floor),
+                &resolved,
+                &pairs,
+            );
+            issues.extend(report.issues);
+        }
+        issues
     }
 
     #[test]
-    fn shelf_and_chrome_text_meet_normal_text_contrast_in_every_theme() {
-        for theme in Theme::ALL {
-            let colors = Palette::for_theme(theme);
-            for surface in [colors.page, colors.chrome, colors.selected] {
-                for text in [colors.text, colors.muted] {
-                    assert!(ratio(text, surface) >= 4.5, "{theme:?}: {text:?} on {surface:?}");
-                }
+    fn shipped_reading_themes_pass_ratcore_contrast_at_every_text_level() {
+        for row in READING_THEMES {
+            let issues = validate(row.name, row.tokens);
+            assert!(
+                issues.is_empty(),
+                "{} must pass every declared level: {issues:?}",
+                row.name
+            );
+        }
+    }
+
+    #[test]
+    fn authored_tokens_match_the_palette_values() {
+        for row in READING_THEMES {
+            for token in row.tokens {
+                let parsed = parse_authored_hex(token.hex).expect("authored token parses");
+                let value = token.value;
+                assert_eq!(
+                    (parsed.red, parsed.green, parsed.blue),
+                    ((value >> 16) as u8, (value >> 8) as u8, value as u8),
+                    "{} `{}` hex {} diverged from value {value:#06x}",
+                    row.name,
+                    token.role,
+                    token.hex
+                );
             }
-            assert!(ratio(colors.page, colors.accent) >= 4.5, "{theme:?} primary button");
+        }
+    }
+
+    #[test]
+    fn a_lowered_sepia_ink_fails_naming_theme_level_pair_and_ratio() {
+        let mut tokens = SEPIA_TOKENS.to_vec();
+        let ink = tokens
+            .iter_mut()
+            .find(|token| token.role == "ink")
+            .expect("Sepia declares ink");
+        *ink = Token { role: "ink", hex: "#7a6a55", value: 0x7a6a55 };
+        let issues = validate("Sepia", &tokens);
+        let issue = issues
+            .iter()
+            .find(|issue| issue.subject == "Sepia/normal/ink-on-page")
+            .expect("the lowered body ink must be reported by theme, level, and pair");
+        assert_eq!(issue.code, ratcore::theme_tokens::ThemeIssueCode::InsufficientContrast);
+        assert!(
+            issue.message.contains("4.44") && issue.message.contains("4.50"),
+            "the diagnostic must carry the measured and required ratios: {}",
+            issue.message
+        );
+        assert!(
+            issue.message.contains("normal"),
+            "the diagnostic must name the level: {}",
+            issue.message
+        );
+    }
+
+    #[test]
+    fn the_palette_constructor_reads_the_authored_rows() {
+        for row in READING_THEMES {
+            let colors = Palette::for_theme(row.theme);
+            assert_eq!(colors.page, rgb(token_value(row.tokens, "page")));
+            assert_eq!(colors.ink, rgb(token_value(row.tokens, "ink")));
+            assert_eq!(colors.selected, rgb(token_value(row.tokens, "selected")));
         }
     }
 }

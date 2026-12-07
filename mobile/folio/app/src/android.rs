@@ -5,7 +5,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::reader_motion::{Motion, Slide, TOUCH_SLOP, Velocity};
-use crate::reader_progress::{TrackKind, track_fraction};
+use crate::reader_progress::TrackKind;
+use iced_widgets::scrubber::track_fraction;
 use crate::{FolioReader, Message, Spread};
 use folio_engine::library::TurnAnimation;
 use folio_engine::sync::SourceKind;
@@ -962,8 +963,8 @@ impl ApplicationHandler for Runner {
                         if let Some((kind, bounds)) = gesture.progress {
                             let fraction = track_fraction(bounds, position.x);
                             let preview = match kind {
-                                TrackKind::Book => self.app.progress_preview,
-                                TrackKind::Chapter => self.app.listening.time_preview,
+                                TrackKind::Book => self.app.progress.preview(),
+                                TrackKind::Chapter => self.app.listening.scrubber.preview(),
                             };
                             if preview.is_some_and(|preview| preview != fraction) {
                                 let _ = self.app.update(kind.preview(fraction));
