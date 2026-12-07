@@ -17,6 +17,11 @@ path = "src/main.rs"
 
 [dependencies]
 iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "wayland", "x11"] }
+# Shared renderer-neutral contracts and their Iced adapters. Folio keeps every
+# content, library, and playback decision; these crates supply values,
+# projections, and typed intents only.
+ratcore = { path = "../../../ratcore" }
+iced-widgets = { path = "../../../iced/crates/iced-widgets" }
 # Uses the image codecs already enabled by Iced; Folio cover filenames do not encode the format.
 image = { version = "0.25", default-features = false }
 folio-engine = { path = "../engine" }

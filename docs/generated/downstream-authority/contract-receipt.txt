@@ -6,5 +6,6 @@ examples_sha256=19b2bdd810d7e46f3c82a98a72595fb8c7e9911d2d3bf712e7c05dae24ab54f4
 identity_namespace_negative=pass
 ambiguous_owner_negative=pass
 forbidden_dependency_seeds=pass
+folio_authority_negative=pass
 normal_metadata_without_downstream=pass
 claim=owner-relative-contract-only

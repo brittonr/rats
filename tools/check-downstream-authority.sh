@@ -12,6 +12,31 @@ COMPATIBILITY_BLOCKER="$ROOT/docs/generated/downstream-authority/tile-compatibil
 PINNED_TILE_REVISION="62df72ca1ebbb33d96ca3c2714efed15054afe99"
 mkdir -p "$TARGET"
 
+# Folio owns EPUB parsing, text layout, narration, library persistence, and
+# Android lifecycle. Ratcore and iced-widgets receive values and return
+# projections; neither may name or depend on a Folio crate.
+scan_folio_authority() {
+  local path="$1"
+  rg -n --glob 'Cargo.toml' --glob '*.rs' \
+    '(^|[^[:alnum:]_])(folio_engine|folio_reader|folio-engine|folio-reader)([^[:alnum:]_]|$)' \
+    "$path"
+}
+
+# report_folio_authority PATH: prints one diagnostic per offending file and
+# downstream type. Returns 1 when any match exists.
+report_folio_authority() {
+  local path="$1" matches status=0 line file type
+  matches="$(scan_folio_authority "$path" || true)"
+  [[ -z "$matches" ]] && return 0
+  while IFS= read -r line; do
+    file="${line%%:*}"
+    type="$(sed -nE 's/.*((folio_engine|folio_reader)::[A-Za-z0-9_:]+|folio-(engine|reader)).*/\1/p' <<<"$line" | head -1)"
+    echo "downstream Folio authority violation: $file: downstream type ${type:-folio}" >&2
+    status=1
+  done <<<"$matches"
+  return "$status"
+}
+
 validate_inventory() {
   local file="$1"
   awk -F '\t' '
@@ -110,6 +135,19 @@ for manifest in \
   }
 done
 
+for reusable_path in "$ROOT/ratcore" "$ROOT/iced/crates/iced-widgets"; do
+  if ! report_folio_authority "$reusable_path"; then
+    echo "downstream Folio authority source entered reusable Rats path: $reusable_path" >&2
+    exit 1
+  fi
+done
+for manifest in "$ROOT/ratcore/Cargo.toml" "$ROOT/iced/crates/iced-widgets/Cargo.toml"; do
+  if ! report_folio_authority "$manifest"; then
+    echo "downstream Folio dependency entered reusable Rats manifest: $manifest" >&2
+    exit 1
+  fi
+done
+
 for seed in forbidden-import forbidden-path hidden-source generated-dto direct-callback shadow-persistence; do
   seed_dir="$TARGET/$seed"
   mkdir -p "$seed_dir"
@@ -125,6 +163,30 @@ for seed in forbidden-import forbidden-path hidden-source generated-dto direct-c
     echo "forbidden downstream seed escaped source scan: $seed" >&2
     exit 1
   fi
+done
+
+for seed in folio-import folio-reader-import folio-manifest folio-generated-source; do
+  seed_dir="$TARGET/$seed"
+  mkdir -p "$seed_dir"
+  case "$seed" in
+    folio-import) printf 'use folio_engine::doc::Locator;\n' > "$seed_dir/lib.rs" ;;
+    folio-reader-import) printf 'fn open(_: folio_reader::FolioReader) {}\n' > "$seed_dir/lib.rs" ;;
+    folio-manifest) printf '[dependencies]\nfolio-engine = { path = "../../mobile/folio/engine" }\n' > "$seed_dir/Cargo.toml" ;;
+    folio-generated-source) printf 'fn locator() { let _ = folio_engine::doc::Locator::default(); }\n' > "$seed_dir/generated.rs" ;;
+  esac
+  if report_folio_authority "$seed_dir" >"$seed_dir.log" 2>&1; then
+    echo "Folio authority seed escaped the source scan: $seed" >&2
+    exit 1
+  fi
+  grep -Fq "$seed_dir/" "$seed_dir.log" || {
+    echo "Folio authority seed diagnostic omitted the file: $seed" >&2
+    exit 1
+  }
+  grep -Eq 'downstream type (folio_engine::doc::Locator|folio_reader::FolioReader|folio-engine)' "$seed_dir.log" || {
+    echo "Folio authority seed diagnostic omitted the type: $seed" >&2
+    cat "$seed_dir.log" >&2
+    exit 1
+  }
 done
 
 cp "$MATRIX" "$TARGET/invalid-authority-matrix.tsv"
@@ -146,6 +208,7 @@ examples_sha256=$example_hash
 identity_namespace_negative=pass
 ambiguous_owner_negative=pass
 forbidden_dependency_seeds=pass
+folio_authority_negative=pass
 normal_metadata_without_downstream=pass
 claim=owner-relative-contract-only
 EOF

@@ -84,6 +84,14 @@ Rats may produce component-local diagnostics and display caller-supplied bounded
 
 ## Dependency boundary
 
+`ratcore` and `iced-widgets` are also checked against the in-repository Folio
+application. Folio owns EPUB parsing, text layout, narration, audio, library
+persistence, SAF/folder I/O, and the Android lifecycle; reusable Rats code may
+not name `folio_engine`/`folio_reader` or declare a `folio-engine`/`folio-reader`
+dependency. `tools/check-downstream-authority.sh` scans both reusable trees and
+fails with the offending file and downstream type. Folio consumes shared
+projections by path and commits its own state and effects.
+
 Ratcore and reusable default packages must remain free of Tile/downstream crates, protocol/storage/effect DTOs, sibling paths, generated downstream targets, environment discovery and build-time downstream requirements. Adaptation belongs in the downstream repository's frontend edge. Normal metadata and workspace profiles pass with no Tile checkout, network, process, or downstream tool.
 
 An optional compile check is permitted only when `TILE_SOURCE` explicitly names a clean checkout at the exact pinned revision and its sibling Rats path resolves to this checkout. `tools/check-tile-compatibility.sh` uses an external target directory, records pre/post Git state, runs `cargo check --locked -p tile-tui`, and publishes only the bounded compile-class receipt.

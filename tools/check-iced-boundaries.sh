@@ -20,6 +20,10 @@ EXPECTED_ICED_VERSION="0.15.0-dev"
 EXPECTED_ICED_GIT="https://github.com/ibaryshnikov/iced"
 EXPECTED_ICED_REV="1296490"
 EXPECTED_ICED_FEATURES="advanced fira-sans thread-pool tiny-skia wayland x11"
+# Folio is a standalone workspace that consumes the same audited pin. It may
+# enable the image codecs its covers need; no other feature is audited.
+FOLIO_MANIFEST="mobile/folio/app/Cargo.toml"
+FOLIO_EXTRA_ICED_FEATURES="image"
 # cargo tree marks an already-printed node with a trailing " (*)".
 ICED_MEMBER_PATTERN='\(.*/iced/crates/(iced-widgets|iced-showcase)\)( \(\*\))?$'
 
@@ -31,6 +35,77 @@ validate_iced_requirement() {
   [[ "$line" == *"rev = \"$EXPECTED_ICED_REV\""* ]] || return 1
   features="$(sed -nE 's/.*features = \[([^]]*)\].*/\1/p' <<<"$line" | tr -d ' "' | tr ',' '\n' | sort | tr '\n' ' ' | sed -E 's/ $//')"
   [[ "$features" == "$EXPECTED_ICED_FEATURES" ]]
+}
+
+# manifest_iced_line MANIFEST: prints the `iced = ...` requirement line.
+manifest_iced_line() {
+  rg -n '^[[:space:]]*iced = ' "$1" | head -1 | cut -d: -f2-
+}
+
+# manifest_field LINE NAME: prints the first quoted value for NAME.
+manifest_field() {
+  sed -nE "s/.*[[:space:]]$2 = \"([^\"]*)\".*/\1/p" <<<"$1" | head -1
+}
+
+# validate_folio_iced_requirement LINE: Folio must keep the audited pin and
+# feature set, plus only the image codec feature it uses for covers.
+validate_folio_iced_requirement() {
+  local line="$1" feature extra allowed=0 features
+  [[ "$line" == *'default-features = false'* ]] || return 1
+  [[ "$line" == *"git = \"$EXPECTED_ICED_GIT\""* ]] || return 1
+  [[ "$line" == *"rev = \"$EXPECTED_ICED_REV\""* ]] || return 1
+  features="$(sed -nE 's/.*features = \[([^]]*)\].*/\1/p' <<<"$line" | tr -d ' "' | tr ',' '\n' | sort -u)"
+  while IFS= read -r feature; do
+    [[ -z "$feature" ]] && continue
+    allowed=0
+    for extra in $EXPECTED_ICED_FEATURES $FOLIO_EXTRA_ICED_FEATURES; do
+      [[ "$feature" == "$extra" ]] && allowed=1
+    done
+    [[ "$allowed" == 1 ]] || return 1
+  done <<<"$features"
+  for extra in $EXPECTED_ICED_FEATURES; do
+    grep -Fxq "$extra" <<<"$features" || return 1
+  done
+}
+
+# compare_folio_iced_pin ROOT_MANIFEST FOLIO_MANIFEST: fails naming both
+# manifests and both revisions when the standalone Folio workspace drifts.
+compare_folio_iced_pin() {
+  local root_manifest="$1" folio_manifest="$2" root_line folio_line
+  local root_git root_rev folio_git folio_rev status=0
+  if [[ ! -f "$root_manifest" ]]; then
+    echo "Iced boundary: missing root manifest $root_manifest" >&2
+    return 1
+  fi
+  if [[ ! -f "$folio_manifest" ]]; then
+    echo "Iced boundary: missing Folio manifest $folio_manifest" >&2
+    return 1
+  fi
+  root_line="$(manifest_iced_line "$root_manifest")"
+  folio_line="$(manifest_iced_line "$folio_manifest")"
+  root_git="$(manifest_field "$root_line" git)"
+  root_rev="$(manifest_field "$root_line" rev)"
+  folio_git="$(manifest_field "$folio_line" git)"
+  folio_rev="$(manifest_field "$folio_line" rev)"
+  if [[ -z "$folio_line" ]]; then
+    echo "Iced boundary: $folio_manifest declares no iced requirement; expected $root_git rev $root_rev" >&2
+    return 1
+  fi
+  if ! validate_iced_requirement "$root_line"; then
+    echo "Iced boundary: $root_manifest is not the audited requirement" >&2
+    return 1
+  fi
+  if [[ "$folio_git" != "$root_git" || "$folio_rev" != "$root_rev" ]]; then
+    echo "Iced boundary: Folio Iced pin does not match the root workspace pin" >&2
+    echo "  root:  $root_manifest: $root_git rev $root_rev" >&2
+    echo "  folio: $folio_manifest: ${folio_git:-<missing>} rev ${folio_rev:-<missing>}" >&2
+    status=1
+  fi
+  if ! validate_folio_iced_requirement "$folio_line"; then
+    echo "Iced boundary: $folio_manifest does not use the audited feature set plus only $FOLIO_EXTRA_ICED_FEATURES" >&2
+    status=1
+  fi
+  return "$status"
 }
 
 # scan_manifest_leaks PATH...: prints matches and succeeds when an Iced
@@ -46,6 +121,18 @@ if [[ "${1:-}" == "--self-test" ]]; then
   validate_iced_requirement "$good" || fail "the audited requirement was rejected"
   reordered='iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["x11", "wayland", "thread-pool", "tiny-skia", "fira-sans", "advanced"] }'
   validate_iced_requirement "$reordered" || fail "feature order must not matter"
+  folio_good='iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "wayland", "x11"] }'
+  validate_folio_iced_requirement "$folio_good" || fail "the audited Folio requirement was rejected"
+  while IFS='|' read -r label bad; do
+    if validate_folio_iced_requirement "$bad"; then
+      fail "accepted an unaudited Folio requirement: $label"
+    fi
+  done <<'FOLIO_FIXTURES'
+wrong revision|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "deadbeef", default-features = false, features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "wayland", "x11"] }
+unaudited feature|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "wayland", "wgpu", "x11"] }
+missing audited feature|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", default-features = false, features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "x11"] }
+default features|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1296490", features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "wayland", "x11"] }
+FOLIO_FIXTURES
   while IFS='|' read -r label bad; do
     if validate_iced_requirement "$bad"; then
       fail "accepted a $label requirement"
@@ -61,13 +148,31 @@ default features|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1
 FIXTURES
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' EXIT
-  mkdir -p "$scratch/member"
-  printf '[package]\nname = "member"\n\n[dependencies]\niced = "0.14"\n' >"$scratch/member/Cargo.toml"
-  scan_manifest_leaks "$scratch" >/dev/null || fail "an Iced manifest outside the Iced packages was not detected"
-  mkdir -p "$scratch/clean"
-  printf '[package]\nname = "clean"\n\n[dependencies]\nserde = "1"\n' >"$scratch/clean/Cargo.toml"
-  rm "$scratch/member/Cargo.toml"
-  if scan_manifest_leaks "$scratch" >/dev/null; then fail "flagged a manifest with no Iced entry"; fi
+  mkdir -p "$scratch/pin/root" "$scratch/pin/folio" "$scratch/leaks"
+  pin_root="$scratch/pin/root/Cargo.toml"
+  pin_folio="$scratch/pin/folio/Cargo.toml"
+  printf '[package]\nname = "root"\n\n[dependencies]\n%s\n' "$good" >"$pin_root"
+  printf '[package]\nname = "folio"\n\n[dependencies]\n%s\n' "$folio_good" >"$pin_folio"
+  if ! compare_folio_iced_pin "$pin_root" "$pin_folio"; then
+    fail "matching Folio and root pins were rejected"
+  fi
+  printf '[package]\nname = "folio"\n\n[dependencies]\n%s\n' \
+    'iced = { git = "https://github.com/ibaryshnikov/iced", rev = "deadbeef", default-features = false, features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "wayland", "x11"] }' \
+    >"$pin_folio"
+  if compare_folio_iced_pin "$pin_root" "$pin_folio" >"$scratch/pin.log" 2>&1; then
+    fail "a divergent Folio Iced pin was accepted"
+  fi
+  grep -Fq "$pin_root" "$scratch/pin.log" || fail "divergent pin diagnostic omitted the root manifest"
+  grep -Fq "$pin_folio" "$scratch/pin.log" || fail "divergent pin diagnostic omitted the Folio manifest"
+  grep -Fq "rev $EXPECTED_ICED_REV" "$scratch/pin.log" || fail "divergent pin diagnostic omitted the root revision"
+  grep -Fq "rev deadbeef" "$scratch/pin.log" || fail "divergent pin diagnostic omitted the Folio revision"
+  mkdir -p "$scratch/leaks/member"
+  printf '[package]\nname = "member"\n\n[dependencies]\niced = "0.14"\n' >"$scratch/leaks/member/Cargo.toml"
+  scan_manifest_leaks "$scratch/leaks" >/dev/null || fail "an Iced manifest outside the Iced packages was not detected"
+  mkdir -p "$scratch/leaks/clean"
+  printf '[package]\nname = "clean"\n\n[dependencies]\nserde = "1"\n' >"$scratch/leaks/clean/Cargo.toml"
+  rm "$scratch/leaks/member/Cargo.toml"
+  if scan_manifest_leaks "$scratch/leaks" >/dev/null; then fail "flagged a manifest with no Iced entry"; fi
   echo "Iced boundary self-test passed: pin, feature, and manifest drift are rejected"
   exit 0
 fi
@@ -86,6 +191,17 @@ if ! validate_iced_requirement "$iced_line"; then
 fi
 if ! rg -Fxq "iced_runtime = { git = \"$EXPECTED_ICED_GIT\", rev = \"$EXPECTED_ICED_REV\" }" Cargo.toml; then
   echo "workspace iced_runtime requirement must be the audited git revision $EXPECTED_ICED_REV from $EXPECTED_ICED_GIT" >&2
+  exit 1
+fi
+
+# The standalone Folio workspace must consume the exact same pin, and its
+# Android runner may not select another revision.
+if ! compare_folio_iced_pin Cargo.toml "$FOLIO_MANIFEST"; then
+  exit 1
+fi
+folio_iced_winit="$(rg -n '^iced_winit = ' "$FOLIO_MANIFEST" | head -1 | cut -d: -f2-)"
+if [[ "$(manifest_field "$folio_iced_winit" git)" != "$EXPECTED_ICED_GIT" || "$(manifest_field "$folio_iced_winit" rev)" != "$EXPECTED_ICED_REV" ]]; then
+  echo "Folio iced_winit requirement must use $EXPECTED_ICED_GIT rev $EXPECTED_ICED_REV" >&2
   exit 1
 fi
 
@@ -115,7 +231,7 @@ for member in iced-widgets iced-showcase; do
   fi
 done
 
-if scan_manifest_leaks ratcore/Cargo.toml subwayrat meteorite >/tmp/rats-iced-manifest-leaks.txt; then
+if scan_manifest_leaks ratcore/Cargo.toml subwayrat meteorite mobile/folio/engine >/tmp/rats-iced-manifest-leaks.txt; then
   echo "Iced dependency declaration leaked outside the Iced packages:" >&2
   cat /tmp/rats-iced-manifest-leaks.txt >&2
   exit 1
@@ -126,6 +242,14 @@ if rg -n '^[[:space:]]*(pub[[:space:]]+)?use[[:space:]]+iced(_runtime|_widgets)?
   -g '*.rs' -g '!target' >/tmp/rats-iced-source-leaks.txt; then
   echo "Iced framework type leaked into an existing source tree:" >&2
   cat /tmp/rats-iced-source-leaks.txt >&2
+  exit 1
+fi
+
+if rg -n '^[[:space:]]*(pub[[:space:]]+)?use[[:space:]]+iced(_runtime|_widgets)?(::|;)|iced(_runtime|_widgets)?::(Element|Task|Subscription|Event|Theme|window|Renderer|user_interface)' \
+  mobile/folio/engine \
+  -g '*.rs' -g '!target' >/tmp/rats-folio-engine-iced-leaks.txt; then
+  echo "Iced framework type leaked into the Folio engine:" >&2
+  cat /tmp/rats-folio-engine-iced-leaks.txt >&2
   exit 1
 fi
 
