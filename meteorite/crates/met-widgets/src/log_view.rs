@@ -232,6 +232,22 @@ pub fn log_follow_on_key(key: &Key, follow: bool) -> Option<bool> {
     }
 }
 
+/// Follow intent already reported for one caller snapshot.
+///
+/// A caller that rejects a stale generation must see a fresh gesture after the
+/// next snapshot instead of a suppressed request sticking forever, so the
+/// recorded generation is part of the request identity rather than a signal
+/// reset on a prop change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FollowRequest {
+    generation: String,
+    follow: bool,
+}
+
+fn follow_request_is_outstanding(request: Option<FollowRequest>, generation: &str, follow: bool) -> bool {
+    request.is_some_and(|request| request.generation == generation && request.follow == follow)
+}
+
 /// Whether the supplied scroll metrics sit within the tail tolerance.
 pub fn log_is_at_tail(scroll_top: f64, client_height: f64, scroll_height: f64, tolerance: f64) -> bool {
     if !(scroll_top.is_finite() && client_height.is_finite() && scroll_height.is_finite()) {
@@ -307,14 +323,8 @@ pub fn LogView(props: LogViewProps) -> Element {
     let lines = stream.lines();
     let lines = lines.iter().map(|line| line.to_string()).collect::<Vec<_>>();
     let search = props.search.clone();
-    let mut last_follow_request = use_signal(|| None::<bool>);
+    let mut last_follow_request = use_signal(|| None::<FollowRequest>);
     let line_count = lines.len();
-
-    // A caller that rejects a stale generation must see a fresh gesture after
-    // the next snapshot instead of the suppressed request sticking forever.
-    use_effect(use_reactive((&generation,), move |(_generation,)| {
-        last_follow_request.set(None);
-    }));
 
     #[cfg(target_arch = "wasm32")]
     {
@@ -415,9 +425,12 @@ pub fn LogView(props: LogViewProps) -> Element {
                     let generation = generation.clone();
                     move |event: WheelEvent| {
                         if let Some(next) = log_follow_on_wheel(event.delta().strip_units().y, props.follow)
-                            && last_follow_request() != Some(next)
+                            && !follow_request_is_outstanding(last_follow_request(), &generation, next)
                         {
-                            last_follow_request.set(Some(next));
+                            last_follow_request.set(Some(FollowRequest {
+                                generation: generation.clone(),
+                                follow: next,
+                            }));
                             emit(
                                 on_intent,
                                 LogIntent::ToggleFollow { generation: generation.clone(), follow: next },
@@ -432,10 +445,13 @@ pub fn LogView(props: LogViewProps) -> Element {
                             return;
                         }
                         if let Some(next) = log_follow_on_key(&event.key(), props.follow)
-                            && last_follow_request() != Some(next)
+                            && !follow_request_is_outstanding(last_follow_request(), &generation, next)
                         {
                             event.prevent_default();
-                            last_follow_request.set(Some(next));
+                            last_follow_request.set(Some(FollowRequest {
+                                generation: generation.clone(),
+                                follow: next,
+                            }));
                             emit(
                                 on_intent,
                                 LogIntent::ToggleFollow { generation: generation.clone(), follow: next },
@@ -634,5 +650,34 @@ mod tests {
         assert!(script.contains("root.scrollTop=root.scrollHeight"));
         assert!(!script.contains("fetch"));
         assert!(!script.contains("localStorage"));
+    }
+
+    #[test]
+    fn a_follow_request_is_suppressed_only_for_the_same_snapshot() {
+        let request = FollowRequest {
+            generation: "gen-1".to_string(),
+            follow: false,
+        };
+
+        assert!(follow_request_is_outstanding(Some(request.clone()), "gen-1", false));
+        assert!(!follow_request_is_outstanding(Some(request.clone()), "gen-2", false));
+        assert!(!follow_request_is_outstanding(Some(request), "gen-1", true));
+        assert!(!follow_request_is_outstanding(None, "gen-1", false));
+    }
+
+    #[component]
+    fn log_view_mount_harness() -> Element {
+        rsx! { LogView { stream: LogStream::new("gen", 100), follow: false } }
+    }
+
+    #[test]
+    fn the_log_view_mounts_without_queued_prop_sync_work() {
+        let mut dom = VirtualDom::new(log_view_mount_harness);
+        let edits = format!("{:?}", dom.rebuild_to_vec().edits);
+        assert!(edits.contains("met-log-view"), "the log view did not render: {edits}");
+
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let idle = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+        assert!(idle.is_pending(), "the log view still has prop-sync effect work queued after mounting");
     }
 }

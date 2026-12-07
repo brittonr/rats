@@ -2,4 +2,4 @@ path	matches	reason
 meteorite/crates/met-core/src/style/context.rs	1	context provider republishes the Theme prop to descendants; there is no caller-owned local state to duplicate
 meteorite/crates/met-layout/src/navigation_impl.rs	1	wasm-only focus restoration keyed by the drawer_open prop; it does not copy component state or write it back
 meteorite/crates/met-overlay/src/modal.rs	1	wasm-only focus restoration side effect keyed by the open prop; it does not copy component state or write it back
-meteorite/crates/met-widgets/src/log_view.rs	1	wasm-only follow scroll keyed by the follow prop plus a stale follow-request reset; neither copies props into component state
+meteorite/crates/met-widgets/src/log_view.rs	1	wasm-only follow scroll side effect keyed by the follow and line-count props; it does not copy props into component state
