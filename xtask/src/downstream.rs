@@ -18,7 +18,8 @@ const INVENTORY: &str = "docs/generated/downstream-authority/tile-inventory.tsv"
 const MATRIX: &str = "docs/generated/downstream-authority/authority-matrix.tsv";
 const EXAMPLES: &str = "tools/downstream-authority-examples.rs";
 const RECEIPT: &str = "docs/generated/downstream-authority/contract-receipt.txt";
-const COMPATIBILITY_BLOCKER: &str = "docs/generated/downstream-authority/tile-compatibility-blocker.txt";
+const COMPATIBILITY_BLOCKER: &str =
+    "docs/generated/downstream-authority/tile-compatibility-blocker.txt";
 const AUTHORITY_DOC: &str = "docs/downstream-application-authority.md";
 
 const REUSABLE_DIRS: &[&str] = &[
@@ -91,7 +92,13 @@ pub(crate) fn run(root: &Path) -> u8 {
             root,
             "cargo",
             &[
-                "check", "-p", "ratcore", "-p", "rat-widgets", "-p", "met-widgets",
+                "check",
+                "-p",
+                "ratcore",
+                "-p",
+                "rat-widgets",
+                "-p",
+                "met-widgets",
             ],
         ),
     )
@@ -129,7 +136,12 @@ fn run_contract(root: &Path) -> Result<(), CheckFailure> {
     compile_fail_identity(root, &target)?;
     metadata_boundary(root)?;
 
-    scan_tree_roots(root, REUSABLE_DIRS, REUSABLE_MANIFESTS, scan_forbidden_source)?;
+    scan_tree_roots(
+        root,
+        REUSABLE_DIRS,
+        REUSABLE_MANIFESTS,
+        scan_forbidden_source,
+    )?;
     scan_tree_roots(root, FOLIO_DIRS, FOLIO_MANIFESTS, scan_folio_authority)?;
     forbidden_seeds(root, &target)?;
     folio_seeds(root, &target)?;
@@ -140,9 +152,8 @@ fn run_contract(root: &Path) -> Result<(), CheckFailure> {
         &sha256(root, MATRIX)?,
         &sha256(root, EXAMPLES)?,
     );
-    let checked_in = std::fs::read_to_string(root.join(RECEIPT)).map_err(|error| {
-        CheckFailure::Failed(format!("cannot read {RECEIPT}: {error}"))
-    })?;
+    let checked_in = std::fs::read_to_string(root.join(RECEIPT))
+        .map_err(|error| CheckFailure::Failed(format!("cannot read {RECEIPT}: {error}")))?;
     if receipt != checked_in {
         return Err(CheckFailure::Failed(format!(
             "generated downstream contract receipt differs from {RECEIPT}"
@@ -261,16 +272,14 @@ fn scan_tree_roots(
         let files = source_files(&root.join(dir))?;
         for path in files {
             let display = display_path(root, &path);
-            let contents = std::fs::read_to_string(&path).map_err(|error| {
-                CheckFailure::Failed(format!("cannot read {display}: {error}"))
-            })?;
+            let contents = std::fs::read_to_string(&path)
+                .map_err(|error| CheckFailure::Failed(format!("cannot read {display}: {error}")))?;
             findings.extend(scan(&display, &contents));
         }
     }
     for manifest in manifests {
-        let contents = std::fs::read_to_string(root.join(manifest)).map_err(|error| {
-            CheckFailure::Failed(format!("cannot read {manifest}: {error}"))
-        })?;
+        let contents = std::fs::read_to_string(root.join(manifest))
+            .map_err(|error| CheckFailure::Failed(format!("cannot read {manifest}: {error}")))?;
         findings.extend(scan(manifest, &contents));
     }
     if findings.is_empty() {
@@ -398,9 +407,7 @@ fn folio_seeds(root: &Path, target: &Path) -> Result<(), CheckFailure> {
 
 fn invalid_matrix(matrix: &str) -> Result<(), CheckFailure> {
     let mut invalid = matrix.to_string();
-    invalid.push_str(
-        "ambiguous\tinvalid\tunresolved\tunresolved\tnone\tnone\tnone\ttwo writers\n",
-    );
+    invalid.push_str("ambiguous\tinvalid\tunresolved\tunresolved\tnone\tnone\tnone\ttwo writers\n");
     match validate_matrix(&invalid) {
         Ok(_) => Err(CheckFailure::Failed(
             "ambiguous authority row unexpectedly passed".to_string(),
@@ -454,9 +461,7 @@ fn sha256(root: &Path, path: &str) -> Result<String, CheckFailure> {
         .output()
         .map_err(|error| CheckFailure::Failed(format!("cannot run sha256sum: {error}")))?;
     if !output.status.success() {
-        return Err(CheckFailure::Failed(format!(
-            "sha256sum failed for {path}"
-        )));
+        return Err(CheckFailure::Failed(format!("sha256sum failed for {path}")));
     }
     let text = String::from_utf8_lossy(&output.stdout);
     text.split_whitespace()

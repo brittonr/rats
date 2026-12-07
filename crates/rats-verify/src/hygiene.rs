@@ -1109,12 +1109,11 @@ mod tests {
         FacadePackageFacts, InventoryRow, NoStdBlocker, PackageFacts, PackageSource,
         RULE_FACADE_CONTENT, RULE_FACADE_MEMBERSHIP, RULE_FACADE_SURFACE,
         RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY, RULE_RATCORE_AMBIENT_EFFECT,
-        RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY,
-        RULE_RETIRED_SCRIPT_REFERENCE, RULE_VERIFY_RENDERER_DEPENDENCY,
-        RULE_WORKBENCH_MODEL_DEPENDENCY, SourceFile, no_std_readiness, retired_script_violations,
-        scan_ambient_sources, scan_facade_source, scan_simulation_sources, simulation_violations,
-        validate_dependency_direction, validate_facade_crates, validate_rats_sim_inventory,
-        validate_rats_sim_migration,
+        RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY, RULE_RETIRED_SCRIPT_REFERENCE,
+        RULE_VERIFY_RENDERER_DEPENDENCY, RULE_WORKBENCH_MODEL_DEPENDENCY, SourceFile,
+        no_std_readiness, retired_script_violations, scan_ambient_sources, scan_facade_source,
+        scan_simulation_sources, simulation_violations, validate_dependency_direction,
+        validate_facade_crates, validate_rats_sim_inventory, validate_rats_sim_migration,
     };
     use std::collections::BTreeMap;
 
@@ -1232,10 +1231,7 @@ mod tests {
     #[test]
     fn renderer_dependencies_in_the_workbench_model_fail_hygiene() {
         for renderer in ["ratatui", "dioxus"] {
-            let packages = vec![PackageFacts::new(
-                "rats-workbench",
-                &["ratcore", renderer],
-            )];
+            let packages = vec![PackageFacts::new("rats-workbench", &["ratcore", renderer])];
             let violations = validate_dependency_direction(
                 &packages,
                 &roles(&[("rats-workbench", "application")]),
@@ -1252,10 +1248,8 @@ mod tests {
     #[test]
     fn workbench_model_with_only_ratcore_passes_hygiene() {
         let packages = vec![PackageFacts::new("rats-workbench", &["ratcore"])];
-        let violations = validate_dependency_direction(
-            &packages,
-            &roles(&[("rats-workbench", "application")]),
-        );
+        let violations =
+            validate_dependency_direction(&packages, &roles(&[("rats-workbench", "application")]));
         assert!(violations.is_empty(), "{violations:#?}");
     }
 
@@ -1554,7 +1548,11 @@ mod tests {
         }]);
         assert_eq!(findings.len(), 1, "{findings:#?}");
         assert_eq!(findings[0].rule, RULE_RETIRED_SCRIPT_REFERENCE);
-        assert!(findings[0].message.contains("tools/check-downstream-authority.sh"));
+        assert!(
+            findings[0]
+                .message
+                .contains("tools/check-downstream-authority.sh")
+        );
 
         let exempt = retired_script_violations(&[SourceFile {
             path: "crates/rats-verify/src/hygiene.rs",

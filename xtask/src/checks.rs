@@ -1,7 +1,7 @@
 //! Check registry and package-scoped check execution.
 
-mod profiles;
 mod native;
+mod profiles;
 
 use crate::hygiene;
 use crate::output::{

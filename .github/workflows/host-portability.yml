@@ -14,6 +14,7 @@ on:
       - ".cargo/**"
       - "crates/rats-verify/**"
       - "xtask/**"
+      - "docs/generated/downstream-authority/**"
       - "dylint.toml"
       - "ratcore/**"
       - "crates/rats-verify/**"
@@ -58,8 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Check matrix policy and report freshness
         run: cargo xtask matrix check
+      - name: Check retired rails and runtime boundaries
+        run: cargo xtask check application-runtime command-model runtime-contracts
 
   goldens:
     runs-on: ubuntu-24.04

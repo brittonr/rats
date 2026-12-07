@@ -34,7 +34,6 @@ impl RuntimePackage {
             .iter()
             .any(|candidate| candidate == dependency)
     }
-
 }
 
 /// One repository-relative source file used by a boundary scan.
@@ -101,10 +100,8 @@ pub fn validate_application_runtime_metadata(packages: &[RuntimePackage]) -> Vec
     }
     if let Some(ratcore) = find("ratcore") {
         for dependency in &ratcore.dependencies {
-            if matches!(
-                dependency.as_str(),
-                "crossterm" | "ratatui" | "dioxus"
-            ) || dependency.starts_with("met-")
+            if matches!(dependency.as_str(), "crossterm" | "ratatui" | "dioxus")
+                || dependency.starts_with("met-")
                 || dependency.starts_with("rat-showcase")
             {
                 violations.push(format!(
@@ -221,10 +218,7 @@ pub fn scan_command_model_binding(sources: &[SourceText]) -> Vec<BoundaryFinding
 /// Scans the Ratcore command palette for renderer or Meteorite coupling.
 #[must_use]
 pub fn scan_command_palette_core(sources: &[SourceText]) -> Vec<BoundaryFinding> {
-    token_findings(
-        sources,
-        &["dioxus", "met_hooks", "met-hooks", "meteorite"],
-    )
+    token_findings(sources, &["dioxus", "met_hooks", "met-hooks", "meteorite"])
 }
 
 fn token_findings(sources: &[SourceText], tokens: &[&str]) -> Vec<BoundaryFinding> {
@@ -352,9 +346,7 @@ fn write_in_view(line: &str) -> bool {
             let rest = &line[start..];
             let ident_end = rest
                 .find(|character: char| {
-                    !(character.is_ascii_alphanumeric()
-                        || character == '_'
-                        || character == '.')
+                    !(character.is_ascii_alphanumeric() || character == '_' || character == '.')
                 })
                 .unwrap_or(rest.len());
             let rest = rest[ident_end..].trim_start();
@@ -419,7 +411,9 @@ mod tests {
         ];
         let violations = validate_application_runtime_metadata(&packages);
         assert!(
-            violations.iter().any(|violation| violation.contains("ratcore")),
+            violations
+                .iter()
+                .any(|violation| violation.contains("ratcore")),
             "{violations:?}"
         );
         assert!(
@@ -454,7 +448,11 @@ mod tests {
             "use std::time::Instant;\nlet now = Instant::now();\n",
         )]);
         assert_eq!(findings.len(), 1, "{findings:?}");
-        assert!(findings.iter().any(|finding| finding.detail == "Instant::now"));
+        assert!(
+            findings
+                .iter()
+                .any(|finding| finding.detail == "Instant::now")
+        );
     }
 
     #[test]

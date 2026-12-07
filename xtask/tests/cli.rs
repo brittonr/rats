@@ -649,7 +649,8 @@ fn missing_chromium_blocks_the_showcase_web_check_with_a_typed_receipt() {
 
 #[test]
 fn bless_snapshot_leaves_receipts_and_stale_matrix_views_unchanged() {
-    let root = std::env::temp_dir().join(format!("rats-xtask-bless-receipts-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("rats-xtask-bless-receipts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let matrix_dir = root.join("docs/generated/host-portability-matrix");
     std::fs::create_dir_all(&matrix_dir).expect("matrix directory");
@@ -693,4 +694,84 @@ fn bless_snapshot_leaves_receipts_and_stale_matrix_views_unchanged() {
         "the checked matrix view does not show a stale pure-core cell"
     );
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn xtask_sources_never_invoke_workspace_wide_test_fmt_or_clippy() {
+    fn sources(directory: &Path, files: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(directory).expect("xtask source directory") {
+            let path = entry.expect("source entry").path();
+            if path.is_dir() {
+                sources(&path, files);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                files.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    sources(&workspace_root().join("xtask/src"), &mut files);
+    assert!(!files.is_empty(), "no xtask sources found");
+    for file in files {
+        let text = std::fs::read_to_string(&file).expect("xtask source is readable");
+        assert!(
+            !text.contains("--workspace"),
+            "{} invokes a workspace-wide command",
+            file.display()
+        );
+        for line in text.lines() {
+            if line.contains("fmt --check") || line.contains("\"fmt\", \"--check\"") {
+                assert!(
+                    line.contains("-p ")
+                        || line.contains("\"-p\"")
+                        || line.contains("--manifest-path"),
+                    "{} formats the whole workspace: {line}",
+                    file.display()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn downstream_authority_parity_record_matches_the_retired_script_evidence() {
+    let record = std::fs::read_to_string(
+        workspace_root().join("docs/generated/downstream-authority/script-parity.txt"),
+    )
+    .expect("parity record is readable");
+    for expected in [
+        "clean_script=pass",
+        "clean_xtask=pass",
+        "planted_probe_script=fail:",
+        "planted_probe_xtask=fail:",
+        "claim=script-deleted-in-the-recording-commit",
+    ] {
+        assert!(
+            record
+                .lines()
+                .any(|line| line == expected || line.starts_with(expected)),
+            "parity record is missing {expected}"
+        );
+    }
+    let recorded = record
+        .lines()
+        .find_map(|line| line.strip_prefix("clean_contract_receipt_sha256="))
+        .expect("parity record names the contract receipt digest");
+    let output = Command::new("sha256sum")
+        .arg("docs/generated/downstream-authority/contract-receipt.txt")
+        .current_dir(workspace_root())
+        .output()
+        .expect("sha256sum runs");
+    assert!(output.status.success());
+    let digest = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        digest.split_whitespace().next(),
+        Some(recorded),
+        "parity record digest drift"
+    );
+    assert!(
+        !workspace_root()
+            .join("tools/check-downstream-authority.sh")
+            .exists(),
+        "the retired downstream-authority script still exists"
+    );
 }

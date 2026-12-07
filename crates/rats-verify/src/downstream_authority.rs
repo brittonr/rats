@@ -66,7 +66,9 @@ pub fn validate_inventory(text: &str) -> Result<usize, String> {
         *facts.entry(columns[0]).or_default() += 1;
     }
     if rows < 20 {
-        return Err(format!("inventory has {rows} rows; at least 20 are required"));
+        return Err(format!(
+            "inventory has {rows} rows; at least 20 are required"
+        ));
     }
     for fact in [
         "source-revision",
@@ -202,7 +204,12 @@ pub fn scan_forbidden_source(path: &str, contents: &str) -> Vec<AuthorityFinding
 /// Scans one source or manifest for downstream Folio authority.
 #[must_use]
 pub fn scan_folio_authority(path: &str, contents: &str) -> Vec<AuthorityFinding> {
-    const TOKENS: &[&str] = &["folio_engine", "folio_reader", "folio-engine", "folio-reader"];
+    const TOKENS: &[&str] = &[
+        "folio_engine",
+        "folio_reader",
+        "folio-engine",
+        "folio-reader",
+    ];
     let mut findings = Vec::new();
     for (index, line) in contents.lines().enumerate() {
         let Some(token) = TOKENS.iter().find(|token| contains_bounded(line, token)) else {

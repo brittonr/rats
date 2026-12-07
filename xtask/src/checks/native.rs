@@ -219,7 +219,11 @@ pub(crate) fn run_application_runtime(root: &Path) -> u8 {
 
     let coupling_sources = match read_source_trees(
         root,
-        &["subwayrat/crates/rat-showcase/src", "ratcore/src", "meteorite/crates"],
+        &[
+            "subwayrat/crates/rat-showcase/src",
+            "ratcore/src",
+            "meteorite/crates",
+        ],
     ) {
         Ok(sources) => sources,
         Err(error) => {
@@ -263,10 +267,7 @@ pub(crate) fn run_application_runtime(root: &Path) -> u8 {
     );
 
     let package_dirs = collect_package_sources(root, "subwayrat");
-    let package_refs = package_dirs
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>();
+    let package_refs = package_dirs.iter().map(String::as_str).collect::<Vec<_>>();
     let view_sources = match read_source_trees(root, &package_refs) {
         Ok(sources) => sources,
         Err(error) => {
@@ -446,13 +447,7 @@ fn metadata_packages(root: &Path, profile: &str) -> Result<Vec<RuntimePackage>, 
         return Err(code);
     }
     let output = Command::new("cargo")
-        .args([
-            "metadata",
-            "--locked",
-            "--no-deps",
-            "--format-version",
-            "1",
-        ])
+        .args(["metadata", "--locked", "--no-deps", "--format-version", "1"])
         .current_dir(root)
         .output()
         .map_err(|error| {
@@ -705,8 +700,7 @@ mod tests {
 
     #[test]
     fn ratzilla_and_iced_widget_trees_report_governance_dependencies() {
-        let metadata: serde_json::Value =
-            serde_json::from_str(METADATA).expect("fixture parses");
+        let metadata: serde_json::Value = serde_json::from_str(METADATA).expect("fixture parses");
         let closures = resolve_closures(&metadata).expect("closures resolve");
         let roles = BTreeMap::from([
             ("rat-ratzilla".to_string(), "public-library".to_string()),
