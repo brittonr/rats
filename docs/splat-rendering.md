@@ -10,7 +10,7 @@ open on the tracking issues (#30–#34).
 | Crate | Role | Status |
 | --- | --- | --- |
 | `splat-core` | Scene types, loaders, exporters, per-primitive sort, CPU rasterizers | implemented, preview |
-| `rat-splat` | Half-block Ratatui view, typed orbit camera, PNG handoff for `rat-image` | implemented, preview |
+| `rat-splat` | Half-block Ratatui view, typed orbit camera, checked `rat-image` presentation for Kitty, iTerm2 and Sixel | implemented, preview |
 | `iced-splat` | Iced image view over the CPU raster; tiny-skia and headless goldens | implemented, preview |
 | `met-splat` | Dioxus canvas: WebGL2 instanced quads, worker sort, Canvas 2D fallback | implemented, preview |
 
@@ -204,9 +204,21 @@ backend shares the same clamped camera state and typed intents.
 the stored frame with `▀` cells (foreground top pixel, background bottom
 pixel), true colour or xterm-256 fallback. `OrbitCamera::apply` accepts typed
 `Orbit`, `Zoom` and `Reset` messages and clamps pitch and distance.
-`SplatFrame::encode_png` produces the encoded image that the existing
-`rat-image` boundary already admits for Kitty, iTerm2 and Sixel; terminals
-without a protocol keep the half-block path.
+`SplatFrame::present(options)` is the checked image path. The caller supplies
+the detected `ImageProtocol` (from `rat_image::detect_protocol` over a
+caller-owned snapshot), the terminal cell bounds and a `TerminalImageLimits`
+profile. The frame is PNG-encoded once and admitted by
+`rat_image::prepare_terminal_image`, so Kitty, iTerm2 and Sixel output obeys
+the same encoded/source/decoded/prepared/chunk/palette/work limits as every
+other terminal image; `SplatPresentation::Image` carries the prepared bytes
+and row count. `ImageProtocol::None`, an encoding failure, or a request the
+limits refuse returns `SplatPresentation::HalfBlock` with the half-block style
+and a `SplatImageFallback` reason, so terminals without a protocol keep the
+default path. `rat-splat/tests/presentation.rs` asserts the Kitty, iTerm2 and
+Sixel headers, row counts, prepared-byte lengths and deterministic output, and
+proves that both the no-protocol and refused-request fallbacks produce no
+protocol bytes. `SplatFrame::encode_png` remains available for callers that
+already own a `rat-image` request.
 
 `rat-showcase --splat` mounts the panel interactively: `1`, `2` and `3`
 select the Gaussian, soft-triangle and opaque-mesh fixtures, arrows or `hjkl`
@@ -215,8 +227,14 @@ camera; only a camera or fixture change re-rasterizes, and the draw path
 paints the stored frame. `rat-showcase --splat-receipt
 docs/generated/splat/terminal-runtime-receipt.txt` draws all three fixtures
 through a real PTY in an 80x24 cell grid and records four buffer digests per
-fixture: initial, orbit, zoom and reset. The receipt is written through a
-pending file so a failed run never publishes stale evidence.
+fixture: initial, orbit, zoom and reset. For each fixture's final frame it also
+prepares the same PNG for Kitty, iTerm2 and Sixel through `rat-image` and
+records the blake3 digest of every admitted byte stream
+(`fixture_prepared=`), alongside the image path, bounds, protocol roster,
+limit profile and fallback rule. Preparation runs in the receipt path, not the
+draw path; a refused request fails the run instead of recording an image hash.
+The receipt is written through a pending file so a failed run never publishes
+stale evidence.
 `tools/check-splat-runtime.sh policy` checks the receipt shape, crate
 formatting and focused tests; `... runtime` rebuilds the binary, reproduces
 the receipt twice under `script`, compares it with the checked file, and
@@ -296,9 +314,12 @@ checked capability receipt is
 
 ## Remaining backend work
 
-- #30: the showcase panel and PTY receipt ship, and the 1M-Gaussian
-  half-block frame time is recorded at 80x24 and 200x60 cells in the CPU
-  benchmark receipt. Ratzilla half-block proof remains.
+- #30: the showcase panel and PTY receipt ship, the 1M-Gaussian half-block
+  frame time is recorded at 80x24 and 200x60 cells in the CPU benchmark
+  receipt, and the Kitty/iTerm2/Sixel path is prepared and checked through
+  `rat-image` with prepared-byte hashes in the terminal receipt. The Ratzilla
+  half-block proof and a live protocol-writer mount in the interactive panel
+  remain.
 - #31: add the opt-in wgpu 27 shader widget. The CPU fallback and the decision
   ship; the offline lockfile has no wgpu graph, so the GPU path is not compiled
   here.

@@ -13,7 +13,11 @@ use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
-use rat_splat::{HalfBlockStyle, SplatFrame, SplatWidget};
+use rat_splat::{
+    HalfBlockStyle, ImageProtocol, SplatFrame, SplatImageOptions, SplatPresentation, SplatWidget,
+    TerminalCellHeight, TerminalCellWidth, TerminalImageBounds, TerminalImageLimits,
+    write_prepared_terminal_image,
+};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -27,6 +31,12 @@ const GAUSSIAN_COUNT: usize = 96;
 const SOFT_TRIANGLE_COUNT: usize = 24;
 const MESH_GRID: u32 = 12;
 const HELP_LINE: &str = "1/2/3 fixture   arrows/hjkl orbit   +/- zoom   r reset   q quit";
+/// Protocols whose prepared bytes are hashed into the runtime receipt.
+const RECEIPT_IMAGE_PROTOCOLS: [ImageProtocol; 3] = [
+    ImageProtocol::Kitty,
+    ImageProtocol::Iterm2,
+    ImageProtocol::Sixel,
+];
 
 /// One selectable CPU fixture, covering every shared primitive family.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +147,10 @@ impl SplatPanel {
 
     pub(crate) fn image(&self) -> &splat_core::RgbaImage {
         self.frame.image()
+    }
+
+    pub(crate) const fn frame(&self) -> &SplatFrame {
+        &self.frame
     }
 
     pub(crate) const fn renders(&self) -> u64 {
@@ -275,7 +289,7 @@ pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> io::Result<(
     let size = terminal.size()?;
     let cell_width = size.width.max(1);
     let cell_height = size.height.max(1);
-    let mut records: Vec<(SplatFixture, Vec<String>)> = Vec::with_capacity(SplatFixture::ALL.len());
+    let mut records: Vec<FixtureEvidence> = Vec::with_capacity(SplatFixture::ALL.len());
     let mut renders = 0;
     for fixture in SplatFixture::ALL {
         let mut panel =
@@ -304,7 +318,11 @@ pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> io::Result<(
             hashes.push(buffer_digest(completed.buffer));
         }
         renders += panel.renders();
-        records.push((fixture, hashes));
+        records.push(FixtureEvidence {
+            fixture,
+            frame_hashes: hashes,
+            image_hashes: prepared_image_hashes(panel.frame(), cell_width, cell_height)?,
+        });
     }
     let cleanup = execute!(terminal.backend_mut(), LeaveAlternateScreen);
     let cursor = terminal.show_cursor();
@@ -322,27 +340,86 @@ pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> io::Result<(
     std::fs::rename(pending, output)
 }
 
+/// Runtime evidence for one fixture: half-block digests and prepared images.
+pub(crate) struct FixtureEvidence {
+    fixture: SplatFixture,
+    frame_hashes: Vec<String>,
+    image_hashes: Vec<(ImageProtocol, String)>,
+}
+
+/// Prepares the completed frame for every receipt protocol and hashes the
+/// admitted bytes. A refusal is an error: the receipt never records evidence
+/// for an image path that did not produce bytes.
+fn prepared_image_hashes(
+    frame: &SplatFrame,
+    cell_width: u16,
+    cell_height: u16,
+) -> io::Result<Vec<(ImageProtocol, String)>> {
+    let bounds = TerminalImageBounds::new(
+        TerminalCellWidth::new(cell_width),
+        TerminalCellHeight::new(cell_height),
+    );
+    let limits = TerminalImageLimits::conservative();
+    let mut hashes = Vec::with_capacity(RECEIPT_IMAGE_PROTOCOLS.len());
+    for protocol in RECEIPT_IMAGE_PROTOCOLS {
+        let options = SplatImageOptions::new(protocol, bounds, limits.clone());
+        let SplatPresentation::Image(prepared) = frame.present(&options) else {
+            return Err(io::Error::other(
+                "checked splat image presentation fell back",
+            ));
+        };
+        let mut bytes = Vec::new();
+        write_prepared_terminal_image(&mut bytes, &prepared)
+            .map_err(|error| io::Error::other(format!("prepared splat write: {error:?}")))?;
+        hashes.push((protocol, blake3::hash(&bytes).to_hex().to_string()));
+    }
+    Ok(hashes)
+}
+
+/// Stable receipt label for one image protocol.
+pub(crate) const fn protocol_label(protocol: ImageProtocol) -> &'static str {
+    match protocol {
+        ImageProtocol::Kitty => "kitty",
+        ImageProtocol::Iterm2 => "iterm2",
+        ImageProtocol::Sixel => "sixel",
+        ImageProtocol::None => "none",
+    }
+}
+
 pub(crate) fn receipt_body(
     width: u16,
     height: u16,
-    records: &[(SplatFixture, Vec<String>)],
+    records: &[FixtureEvidence],
     renders: u64,
 ) -> String {
     let fixtures = records
         .iter()
-        .map(|(fixture, _)| fixture.label())
+        .map(|record| record.fixture.label())
         .collect::<Vec<_>>()
         .join(",");
     let mut hashes = String::new();
-    for (fixture, digest) in records {
+    for record in records {
         hashes.push_str(&format!(
             "fixture_hashes={}:{}\n",
-            fixture.label(),
-            digest.join(",")
+            record.fixture.label(),
+            record.frame_hashes.join(",")
+        ));
+    }
+    let mut prepared = String::new();
+    for record in records {
+        let images = record
+            .image_hashes
+            .iter()
+            .map(|(protocol, hash)| format!("{}:{hash}", protocol_label(*protocol)))
+            .collect::<Vec<_>>()
+            .join(",");
+        prepared.push_str(&format!(
+            "fixture_prepared={}:{images}\n",
+            record.fixture.label()
         ));
     }
     format!(
-        "schema=rats.splat-terminal-runtime.v2\ntarget=subwayrat.linux-pty\nadapter=rat-showcase.splat.v2\nfixtures={fixtures}\ncell_size={width}x{height}\npixel_size={width}x{}\ncamera_steps=initial,orbit-left,zoom-in,reset\n{hashes}renders={renders}\nprotocol=half-block-truecolor\nrendering=update-path\nblended=front-to-back-alpha\nopaque=z-buffer-unsorted\ncleanup=pass\nevidence_grade=mounted-terminal-runtime\nvisual_grade=approximate-or-static\n",
+        "schema=rats.splat-terminal-runtime.v2\ntarget=subwayrat.linux-pty\nadapter=rat-showcase.splat.v2\nfixtures={fixtures}\ncell_size={width}x{height}\npixel_size={width}x{}\ncamera_steps=initial,orbit-left,zoom-in,reset\n{hashes}renders={renders}\nprotocol=half-block-truecolor\nimage_path=rat-image-checked\nimage_bounds={width}x{height}c\nimage_protocols=kitty,iterm2,sixel\nimage_limits=conservative\nimage_fallback=none-protocol-or-refused\n{prepared}rendering=update-path\nblended=front-to-back-alpha\nopaque=z-buffer-unsorted\ncleanup=pass\nevidence_grade=mounted-terminal-runtime\nvisual_grade=approximate-or-static\n",
         u32::from(height).saturating_mul(2),
     )
 }
@@ -473,16 +550,18 @@ mod tests {
     fn receipt_body_records_the_frames() {
         let records = SplatFixture::ALL
             .into_iter()
-            .map(|fixture| {
-                (
-                    fixture,
-                    vec![
-                        "a".to_owned(),
-                        "b".to_owned(),
-                        "c".to_owned(),
-                        "d".to_owned(),
-                    ],
-                )
+            .map(|fixture| FixtureEvidence {
+                fixture,
+                frame_hashes: vec![
+                    "a".to_owned(),
+                    "b".to_owned(),
+                    "c".to_owned(),
+                    "d".to_owned(),
+                ],
+                image_hashes: RECEIPT_IMAGE_PROTOCOLS
+                    .into_iter()
+                    .map(|protocol| (protocol, "e".repeat(64)))
+                    .collect(),
             })
             .collect::<Vec<_>>();
         let body = receipt_body(80, 24, &records, 12);
@@ -497,6 +576,32 @@ mod tests {
         assert!(body.contains("fixture_hashes=triangle-mesh-12:a,b,c,d"));
         assert!(body.contains("renders=12"));
         assert!(body.contains("protocol=half-block-truecolor"));
+        assert!(body.contains("image_path=rat-image-checked"));
+        assert!(body.contains("image_bounds=80x24c"));
+        assert!(body.contains("image_protocols=kitty,iterm2,sixel"));
+        assert!(body.contains("image_limits=conservative"));
+        assert!(body.contains("image_fallback=none-protocol-or-refused"));
+        assert!(body.contains(&format!(
+            "fixture_prepared=gaussian-cloud-96:kitty:{},iterm2:{},sixel:{}",
+            "e".repeat(64),
+            "e".repeat(64),
+            "e".repeat(64)
+        )));
         assert!(body.contains("opaque=z-buffer-unsorted"));
+    }
+
+    #[test]
+    fn receipt_protocol_labels_are_stable() {
+        assert_eq!(protocol_label(ImageProtocol::Kitty), "kitty");
+        assert_eq!(protocol_label(ImageProtocol::Iterm2), "iterm2");
+        assert_eq!(protocol_label(ImageProtocol::Sixel), "sixel");
+        assert_eq!(protocol_label(ImageProtocol::None), "none");
+        assert_eq!(
+            RECEIPT_IMAGE_PROTOCOLS
+                .map(protocol_label)
+                .as_slice()
+                .join(","),
+            "kitty,iterm2,sixel"
+        );
     }
 }
