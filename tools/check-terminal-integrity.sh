@@ -3,6 +3,7 @@ set -euo pipefail
 export LC_ALL=C
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null && pwd -P)"
+cd "$ROOT"
 MANIFEST="$ROOT/tools/host-portability-terminal-smoke/Cargo.toml"
 CHECKED="$ROOT/docs/generated/terminal-integrity/receipt.txt"
 ORACLE="rats-reference-vt-oracle-v1"
