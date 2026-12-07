@@ -69,7 +69,10 @@ impl ReplayFixture {
             });
         }
         let initial_hash = observation_hash(initial);
-        let step_hashes = steps.iter().map(|step| observation_hash(step)).collect::<Vec<_>>();
+        let step_hashes = steps
+            .iter()
+            .map(|step| observation_hash(step))
+            .collect::<Vec<_>>();
         let trace = trace_hash(&initial_hash, &step_hashes);
         Ok(Self {
             schema: REPLAY_SCHEMA_VERSION,
@@ -167,10 +170,11 @@ impl ReplayFixture {
         let initial = parse_hash_field(&mut lines, "initial", 4)?;
         let inputs_line = parse_field(&mut lines, "inputs")?;
         let input_count = parse_u32(Some(&inputs_line), 5, "input count")?;
-        let input_count = usize::try_from(input_count).map_err(|_| ReplayFixtureError::Malformed {
-            line: 5,
-            reason: "input count does not fit in memory",
-        })?;
+        let input_count =
+            usize::try_from(input_count).map_err(|_| ReplayFixtureError::Malformed {
+                line: 5,
+                reason: "input count does not fit in memory",
+            })?;
         if input_count > MAX_REPLAY_INPUTS {
             return Err(ReplayFixtureError::Malformed {
                 line: 5,
@@ -400,9 +404,14 @@ impl std::fmt::Display for ReplayFixtureError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Schema { expected, actual } => {
-                write!(formatter, "unsupported replay schema {actual}; expected {expected}")
+                write!(
+                    formatter,
+                    "unsupported replay schema {actual}; expected {expected}"
+                )
             }
-            Self::Malformed { line, reason } => write!(formatter, "replay fixture line {line}: {reason}"),
+            Self::Malformed { line, reason } => {
+                write!(formatter, "replay fixture line {line}: {reason}")
+            }
             Self::SubjectMismatch { expected, actual } => write!(
                 formatter,
                 "replay subject {expected} does not match {actual}"
@@ -515,9 +524,15 @@ fn validate_hash(hash: &str, line: u32) -> Result<(), ReplayFixtureError> {
     Ok(())
 }
 
-fn parse_u32(value: Option<&str>, line: u32, reason: &'static str) -> Result<u32, ReplayFixtureError> {
+fn parse_u32(
+    value: Option<&str>,
+    line: u32,
+    reason: &'static str,
+) -> Result<u32, ReplayFixtureError> {
     let value = value.ok_or(ReplayFixtureError::Malformed { line, reason })?;
-    value.parse().map_err(|_| ReplayFixtureError::Malformed { line, reason })
+    value
+        .parse()
+        .map_err(|_| ReplayFixtureError::Malformed { line, reason })
 }
 
 #[cfg(test)]
@@ -598,7 +613,9 @@ mod tests {
             fixture.verify(&other, "state=initial rendered=1,2", &[]),
             Err(ReplayFixtureError::SubjectMismatch { .. })
         ));
-        let rendered = fixture.render().replacen("rats-sim-replay 1", "rats-sim-replay 9", 1);
+        let rendered = fixture
+            .render()
+            .replacen("rats-sim-replay 1", "rats-sim-replay 9", 1);
         assert!(matches!(
             ReplayFixture::parse(&rendered),
             Err(ReplayFixtureError::Schema { actual: 9, .. })
