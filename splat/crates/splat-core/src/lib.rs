@@ -1,0 +1,35 @@
+//! Renderer-neutral Gaussian and triangle splat primitives.
+//!
+//! `splat-core` owns the scene representation, format loaders and exporters,
+//! deterministic per-primitive sorting, and CPU rasterizers shared by the
+//! Ratatui, Iced and Dioxus splat renderers. It has no renderer, runtime,
+//! clock, environment or filesystem coupling: callers supply bytes, a camera,
+//! a viewport and output options.
+//!
+//! - [`primitive`]: `SplatScene`, `PrimitiveSet`, Gaussians, soft triangles
+//!   and opaque meshes.
+//! - [`format`]: bounded PLY, SPLAT, SPZ and OFF/COFF loaders.
+//! - [`sort`]: stable 16-bit radix depth sort; opaque meshes never sort.
+//! - [`raster`]: blended EWA/window-function raster and an opaque z-buffer.
+//! - [`fixture`]: deterministic seeded scenes plus exporter wrappers.
+
+mod camera;
+
+pub mod error;
+pub mod export;
+pub mod fixture;
+pub mod format;
+mod math;
+pub mod primitive;
+pub mod raster;
+pub mod sort;
+
+pub use camera::{Camera, ProjectedPoint};
+pub use error::SplatError;
+pub use format::{LoadLimits, SplatFormat, detect_format, load_scene};
+pub use primitive::{
+    Gaussian, MeshVertex, PrimitiveKind, PrimitiveSet, SceneCapabilities, SoftTriangle, SplatScene,
+    TriangleMesh,
+};
+pub use raster::{RenderOptions, RgbaImage, Viewport, render_scene};
+pub use sort::{SortOrder, SortedScene, quantize_depth, radix_sort, sort_scene};

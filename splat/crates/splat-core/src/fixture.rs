@@ -1,0 +1,305 @@
+//! Deterministic seeded fixture scenes and format round trips.
+//!
+//! These functions are pure: the same `(seed, parameters)` always produces
+//! the same scene bytes, with no clock, ambient RNG, environment or file I/O.
+//! Large clouds are generated at test time instead of checked in.
+
+use crate::error::SplatError;
+use crate::math::normalize_quaternion;
+use crate::primitive::{
+    Gaussian, MeshVertex, PrimitiveSet, SoftTriangle, SplatScene, TriangleMesh,
+};
+
+pub use crate::export::{export_off, export_ply, export_splat, export_spz};
+
+/// A splitmix64 generator; tiny, deterministic, and dependency free.
+#[derive(Clone, Debug)]
+struct SplitMix64 {
+    state: u64,
+}
+
+impl SplitMix64 {
+    fn new(seed: u64) -> Self {
+        Self { state: seed }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn unit(&mut self) -> f32 {
+        let bits = (self.next_u64() >> 40) as u32;
+        bits as f32 / 16_777_216.0
+    }
+
+    fn range(&mut self, low: f32, high: f32) -> f32 {
+        low + (high - low) * self.unit()
+    }
+
+    fn sign(&mut self) -> f32 {
+        if self.next_u64() & 1 == 0 { -1.0 } else { 1.0 }
+    }
+
+    fn quaternion(&mut self) -> [f32; 4] {
+        for _ in 0..16 {
+            let candidate = [
+                self.range(-1.0, 1.0),
+                self.range(-1.0, 1.0),
+                self.range(-1.0, 1.0),
+                self.range(-1.0, 1.0),
+            ];
+            let length_squared = candidate.iter().map(|value| value * value).sum::<f32>();
+            if length_squared > 1.0e-4 {
+                return normalize_quaternion(candidate);
+            }
+        }
+        [0.0, 0.0, 0.0, 1.0]
+    }
+
+    fn colour(&mut self) -> [f32; 3] {
+        let palette = [
+            [0.95, 0.32, 0.45],
+            [0.32, 0.78, 0.62],
+            [0.35, 0.55, 0.98],
+            [0.98, 0.82, 0.34],
+            [0.72, 0.46, 0.95],
+            [0.98, 0.55, 0.28],
+        ];
+        let index = (self.next_u64() % palette.len() as u64) as usize;
+        let jitter = self.range(-0.06, 0.06);
+        let base = palette[index];
+        [
+            (base[0] + jitter).clamp(0.0, 1.0),
+            (base[1] + jitter).clamp(0.0, 1.0),
+            (base[2] + jitter).clamp(0.0, 1.0),
+        ]
+    }
+}
+
+/// Four hand-checkable Gaussians arranged around the origin.
+#[must_use]
+pub fn tiny_gaussians() -> SplatScene {
+    let gaussians = vec![
+        Gaussian {
+            position: [0.0, 0.0, 0.0],
+            scale: [0.35, 0.35, 0.35],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 1.0,
+            color: [0.92, 0.22, 0.31],
+        },
+        Gaussian {
+            position: [-0.8, 0.45, 0.1],
+            scale: [0.24, 0.24, 0.24],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 0.9,
+            color: [0.25, 0.8, 0.45],
+        },
+        Gaussian {
+            position: [0.75, -0.4, 0.2],
+            scale: [0.28, 0.18, 0.22],
+            rotation: [0.0, 0.0, 0.382_683_43, 0.923_879_5],
+            opacity: 0.85,
+            color: [0.28, 0.5, 0.96],
+        },
+        Gaussian {
+            position: [0.0, 0.7, -0.25],
+            scale: [0.16, 0.16, 0.16],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            opacity: 0.95,
+            color: [1.0, 0.95, 0.9],
+        },
+    ];
+    SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
+}
+
+/// Two soft triangles forming a coloured square.
+#[must_use]
+pub fn tiny_triangles() -> SplatScene {
+    let triangles = vec![
+        SoftTriangle {
+            vertices: [[-0.6, -0.6, 0.0], [0.6, -0.6, 0.0], [0.6, 0.6, 0.0]],
+            sigma: 2.0,
+            opacity: 0.9,
+            color: [0.95, 0.4, 0.35],
+        },
+        SoftTriangle {
+            vertices: [[-0.6, -0.6, 0.0], [0.6, 0.6, 0.0], [-0.6, 0.6, 0.0]],
+            sigma: 2.0,
+            opacity: 0.9,
+            color: [0.3, 0.55, 0.95],
+        },
+    ];
+    SplatScene::new().with_set(PrimitiveSet::SoftTriangles(triangles))
+}
+
+/// A stylised pixel-art panel built from an 8x8 grid of Gaussians.
+#[must_use]
+pub fn pixel_art_grid(seed: u64) -> SplatScene {
+    const ROWS: [&str; 8] = [
+        ".#....#.",
+        "########",
+        "##o##o##",
+        "########",
+        ".######.",
+        "..####..",
+        "...##...",
+        "........",
+    ];
+    let mut rng = SplitMix64::new(seed);
+    let mut gaussians = Vec::with_capacity(64);
+    for (row, line) in ROWS.iter().enumerate() {
+        for (column, glyph) in line.chars().enumerate() {
+            let base = match glyph {
+                '#' => [0.94, 0.32, 0.52],
+                'o' => [1.0, 0.9, 0.94],
+                _ => [0.06, 0.07, 0.12],
+            };
+            let jitter = rng.range(-0.02, 0.02);
+            let position = [
+                (column as f32 - 3.5) * 0.5,
+                (3.5 - row as f32) * 0.5,
+                rng.range(-0.01, 0.01),
+            ];
+            gaussians.push(Gaussian {
+                position,
+                scale: [0.24, 0.24, 0.24],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                opacity: 1.0,
+                color: [
+                    (base[0] + jitter).clamp(0.0, 1.0),
+                    (base[1] + jitter).clamp(0.0, 1.0),
+                    (base[2] + jitter).clamp(0.0, 1.0),
+                ],
+            });
+        }
+    }
+    SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
+}
+
+/// A scalable seeded Gaussian cloud.
+#[must_use]
+pub fn gaussian_cloud(seed: u64, count: usize) -> SplatScene {
+    let mut rng = SplitMix64::new(seed);
+    let mut gaussians = Vec::with_capacity(count);
+    for _ in 0..count {
+        let size = rng.range(0.02, 0.15);
+        gaussians.push(Gaussian {
+            position: [
+                rng.range(-2.0, 2.0),
+                rng.range(-1.5, 1.5),
+                rng.range(-1.0, 1.0),
+            ],
+            scale: [
+                size * rng.range(0.6, 1.4),
+                size * rng.range(0.6, 1.4),
+                size * rng.range(0.6, 1.4),
+            ],
+            rotation: rng.quaternion(),
+            opacity: rng.range(0.35, 0.95),
+            color: rng.colour(),
+        });
+    }
+    SplatScene::new().with_set(PrimitiveSet::Gaussians(gaussians))
+}
+
+/// A scalable seeded soft-triangle cloud.
+#[must_use]
+pub fn soft_triangle_cloud(seed: u64, count: usize) -> SplatScene {
+    let mut rng = SplitMix64::new(seed);
+    let mut triangles = Vec::with_capacity(count);
+    for _ in 0..count {
+        let centre = [
+            rng.range(-2.0, 2.0),
+            rng.range(-1.5, 1.5),
+            rng.range(-1.0, 1.0),
+        ];
+        let radius = rng.range(0.1, 0.5);
+        let angle = rng.range(0.0, core::f32::consts::TAU);
+        let mut vertices = [[0.0_f32; 3]; 3];
+        for (index, vertex) in vertices.iter_mut().enumerate() {
+            let corner = angle + index as f32 * core::f32::consts::TAU / 3.0;
+            *vertex = [
+                centre[0] + radius * corner.cos(),
+                centre[1] + radius * corner.sin(),
+                centre[2] + rng.range(-0.04, 0.04),
+            ];
+        }
+        triangles.push(SoftTriangle {
+            vertices,
+            sigma: rng.range(1.0, 4.0),
+            opacity: rng.range(0.4, 0.95),
+            color: rng.colour(),
+        });
+    }
+    SplatScene::new().with_set(PrimitiveSet::SoftTriangles(triangles))
+}
+
+/// A seeded `grid x grid` vertex coloured mesh with a shallow wave.
+///
+/// `grid` is clamped to `2..=128` so accidental huge fixtures stay bounded.
+#[must_use]
+pub fn triangle_mesh(seed: u64, grid: u32) -> SplatScene {
+    let grid = grid.clamp(2, 128);
+    let mut rng = SplitMix64::new(seed);
+    let mut vertices = Vec::with_capacity((grid * grid) as usize);
+    for row in 0..grid {
+        for column in 0..grid {
+            let x = column as f32 / (grid - 1) as f32 * 2.0 - 1.0;
+            let y = row as f32 / (grid - 1) as f32 * 2.0 - 1.0;
+            let z = 0.12 * (x * 2.4 + seed as f32 * 0.01).sin() * (y * 1.8).cos();
+            let rgb = rng.colour();
+            let color = [rgb[0], rgb[1], rgb[2], 1.0];
+            vertices.push(MeshVertex {
+                position: [x, y, z],
+                color,
+            });
+        }
+    }
+    let mut faces = Vec::with_capacity(((grid - 1) * (grid - 1) * 2) as usize);
+    for row in 0..grid - 1 {
+        for column in 0..grid - 1 {
+            let top_left = row * grid + column;
+            let top_right = top_left + 1;
+            let bottom_left = top_left + grid;
+            let bottom_right = bottom_left + 1;
+            faces.push([top_left, bottom_left, top_right]);
+            faces.push([top_right, bottom_left, bottom_right]);
+        }
+    }
+    SplatScene::new().with_set(PrimitiveSet::Mesh(TriangleMesh {
+        vertices,
+        faces,
+        face_colors: Vec::new(),
+    }))
+}
+
+/// Loads exported bytes back into a scene.
+pub fn round_trip(
+    scene: &SplatScene,
+    format: crate::format::SplatFormat,
+) -> Result<SplatScene, SplatError> {
+    let bytes = crate::export::export(scene, format)?;
+    crate::format::load_scene(&bytes, format, &crate::format::LoadLimits::default())
+}
+
+/// Rotation quaternion used by the seeded triangle fixtures.
+#[must_use]
+pub fn seeded_rotation(seed: u64) -> [f32; 4] {
+    SplitMix64::new(seed).quaternion()
+}
+
+/// Random-but-deterministic linear colour for a seed.
+#[must_use]
+pub fn seeded_colour(seed: u64) -> [f32; 3] {
+    SplitMix64::new(seed).colour()
+}
+
+/// Random sign for a seed, used by fixture geometry helpers.
+#[must_use]
+pub fn seeded_sign(seed: u64) -> f32 {
+    SplitMix64::new(seed).sign()
+}
