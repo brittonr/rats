@@ -127,7 +127,11 @@ mod tests {
     fn iced_receipt_is_byte_identical_to_the_model_reference() {
         let receipt = surface_receipt();
         assert_eq!(receipt.steps.len(), rats_workbench::fixture_inputs().len());
-        assert_eq!(receipt.render(), model_reference().render());
+        if let Err(difference) =
+            rats_workbench::compare_receipts("iced-workbench", &receipt, &model_reference())
+        {
+            panic!("{difference}");
+        }
     }
 
     #[test]

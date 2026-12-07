@@ -40,7 +40,7 @@ pub use model::{
     subscriptions, update,
 };
 pub use projection::{WorkbenchView, project};
-pub use receipt::SurfaceReceipt;
+pub use receipt::{SurfaceReceipt, compare_receipts};
 
 /// Crate identity used by receipts and docs.
 pub const WORKBENCH_CRATE: &str = "rats-workbench";

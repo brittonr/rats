@@ -270,12 +270,23 @@ mod tests {
     #[test]
     fn keyboard_tree_selection_appears_in_both_panes() {
         let mut host = PortalHost::new();
-        let _ = host.dispatch(press(SurfaceKeyCode::Tab));
-        let _ = host.dispatch(press(SurfaceKeyCode::Down));
-        let _ = host.dispatch(SurfaceInput::Key(SurfaceKey::character(' ')));
+        let start = host.len();
+        for (step, (key, modifiers)) in [
+            (Key::Tab, Modifiers::default()),
+            (Key::ArrowDown, Modifiers::default()),
+            (Key::Character(" ".to_string()), Modifiers::default()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let input = normalize_key(&key, modifiers).expect("DOM key normalizes");
+            let transition = host.dispatch(input);
+            assert!(transition.accepted, "step {step}");
+            assert_eq!(host.len(), start + step + 1, "one log entry per dispatch");
+        }
         let view = host.view();
         let selected = view.tree.selected.expect("tree selection");
-        assert_eq!(dom_tree_rows(&view).contains(&selected), true);
+        assert!(dom_tree_rows(&view).contains(&selected));
         assert_eq!(embedded_tree_rows(&view), dom_tree_rows(&view));
         assert_eq!(view.tree.cursor, 1);
     }

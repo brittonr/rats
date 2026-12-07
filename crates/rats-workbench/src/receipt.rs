@@ -234,6 +234,78 @@ pub fn diagnostics_text(diagnostics: &[Diagnostic]) -> String {
     encode_diagnostics(diagnostics)
 }
 
+/// Compares a surface receipt with the canonical model receipt.
+///
+/// The error names the surface and the first differing step and field so a
+/// shell-local rule cannot fail anonymously.
+///
+/// # Errors
+///
+/// Returns a stable diagnostic when the initial state, step count, or any step
+/// field differs.
+pub fn compare_receipts(
+    surface: &str,
+    actual: &SurfaceReceipt,
+    expected: &SurfaceReceipt,
+) -> Result<(), String> {
+    if actual.initial != expected.initial {
+        return Err(format!(
+            "surface={surface} step=initial field=initial expected={} actual={}",
+            expected.initial, actual.initial
+        ));
+    }
+    if actual.steps.len() != expected.steps.len() {
+        return Err(format!(
+            "surface={surface} step=count field=steps expected={} actual={}",
+            expected.steps.len(),
+            actual.steps.len()
+        ));
+    }
+    for (actual_step, expected_step) in actual.steps.iter().zip(&expected.steps) {
+        let index = expected_step.index;
+        let fields = [
+            (
+                "index",
+                actual_step.index.to_string(),
+                expected_step.index.to_string(),
+            ),
+            (
+                "input",
+                actual_step.input.clone(),
+                expected_step.input.clone(),
+            ),
+            (
+                "accepted",
+                actual_step.accepted.to_string(),
+                expected_step.accepted.to_string(),
+            ),
+            (
+                "diagnostics",
+                actual_step.diagnostics.clone(),
+                expected_step.diagnostics.clone(),
+            ),
+            (
+                "effects",
+                actual_step.effects.clone(),
+                expected_step.effects.clone(),
+            ),
+            (
+                "state",
+                actual_step.state.clone(),
+                expected_step.state.clone(),
+            ),
+        ];
+        for (field, actual_value, expected_value) in fields {
+            if actual_value != expected_value {
+                return Err(format!(
+                    "surface={surface} step={index:03} field={field} expected={expected_value} actual={actual_value}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Focus label helper for shell headers.
 #[must_use]
 pub fn focus_label(focus: PanelFocus) -> &'static str {
@@ -242,6 +314,7 @@ pub fn focus_label(focus: PanelFocus) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use super::compare_receipts;
     use crate::fixture::reference_receipt;
 
     #[test]
@@ -258,5 +331,18 @@ mod tests {
         let receipt = reference_receipt();
         assert!(receipt.initial.contains("rev=0"));
         assert!(receipt.render().contains("table=cursor:0"));
+    }
+
+    #[test]
+    fn comparison_names_the_surface_and_first_differing_step() {
+        let receipt = reference_receipt();
+        assert_eq!(compare_receipts("reference", &receipt, &receipt), Ok(()));
+        let mut mutated = receipt.clone();
+        mutated.steps[2].state.push_str("-drift");
+        let error = compare_receipts("iced-workbench", &mutated, &receipt)
+            .expect_err("mutated step must differ");
+        assert!(error.contains("surface=iced-workbench"), "{error}");
+        assert!(error.contains("step=003"), "{error}");
+        assert!(error.contains("field=state"), "{error}");
     }
 }

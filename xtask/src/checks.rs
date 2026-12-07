@@ -48,6 +48,12 @@ pub const CHECKS: &[CheckSpec] = &[
         true,
     ),
     spec(
+        "workbench",
+        "workbench",
+        "compare Workbench model receipts across every surface",
+        true,
+    ),
+    spec(
         "ratcore-format",
         "ratcore",
         "format-check only the shared pure-logic crate",
@@ -388,6 +394,7 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "metadata" => run_metadata(root),
         "ratcore-format" => run_ratcore_format(root),
         "ratcore" => run_ratcore(root),
+        "workbench" => run_workbench(root),
         "hygiene" => hygiene::run(root, None, None),
         _ => unreachable!("ported check without a handler: {name}"),
     }
@@ -463,6 +470,32 @@ fn run_ratcore(root: &Path) -> u8 {
         &["test", "-p", "ratcore"],
     );
     report("ratcore", "tests", "cargo test -p ratcore", test)
+}
+
+fn run_workbench(root: &Path) -> u8 {
+    const SURFACES: &[(&str, &str)] = &[
+        ("model", "rats-workbench"),
+        ("subwayrat", "rat-workbench"),
+        ("iced", "iced-workbench"),
+        ("meteorite", "met-workbench"),
+    ];
+    for (scope, package) in SURFACES {
+        let command = format!("cargo test -p {package}");
+        let result = run_process("workbench", scope, root, "cargo", &["test", "-p", package]);
+        let code = report("workbench", scope, &command, result);
+        if code != 0 {
+            return code;
+        }
+    }
+    emit_receipt(
+        "workbench",
+        "receipts",
+        "cargo test -p rats-workbench -p rat-workbench -p iced-workbench -p met-workbench",
+        "pass",
+        "-",
+        "docs/workbench-demo.md",
+    );
+    0
 }
 
 /// Emits a blocked receipt without running anything.
