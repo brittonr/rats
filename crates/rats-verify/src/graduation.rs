@@ -12,6 +12,13 @@ pub const RULE_GRADUATION_LADDER: &str = "graduation-ladder";
 pub const RULE_GRADUATION_CRITERIA: &str = "graduation-criteria";
 /// Rule identifier for a facade exceeding its least mature member.
 pub const RULE_FACADE_MINIMUM: &str = "facade-minimum";
+/// Rule identifier for a `published` row without an owner publish decision.
+pub const RULE_PUBLICATION_DECISION: &str = "publication-decision";
+
+/// Decision value that authorizes publication.
+pub const DECISION_PUBLISH: &str = "publish";
+/// Decision value that records publication intent without authorization.
+pub const DECISION_HOLD: &str = "hold";
 
 /// Inventory role for reusable public libraries.
 pub const ROLE_PUBLIC_LIBRARY: &str = "public-library";
@@ -105,6 +112,12 @@ pub struct GraduationFacts {
     pub host_cells_supported: bool,
     /// A recorded owner decision exists.
     pub owner_decision: bool,
+    /// Decision recorded for this package (`hold` or `publish`).
+    pub recorded_decision: Option<String>,
+    /// Version recorded with the owner decision.
+    pub recorded_version: Option<String>,
+    /// Cargo manifest version.
+    pub manifest_version: Option<String>,
     /// A written semver policy exists.
     pub semver_policy: bool,
     /// The package declares its MSRV.
@@ -113,6 +126,85 @@ pub struct GraduationFacts {
     pub license_notice_audit: bool,
     /// A passing `cargo package` receipt exists.
     pub cargo_package: bool,
+}
+
+/// One row of the checked publication decision record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicationDecision {
+    /// Cargo package name.
+    pub package: String,
+    /// Owner decision: `hold` or `publish`.
+    pub decision: String,
+    /// Version the decision covers.
+    pub version: String,
+    /// Named owner record.
+    pub owner: String,
+    /// ISO-8601 decision date.
+    pub decided_on: String,
+}
+
+/// Parses `docs/publication-decisions.tsv`.
+///
+/// # Errors
+///
+/// Returns a diagnostic naming the line when the header, a column count, a
+/// decision value, or a field is invalid.
+pub fn parse_publication_decisions(text: &str) -> Result<Vec<PublicationDecision>, String> {
+    const HEADER: &str =
+        "package\tdecision\tversion\towner\tdecided_on";
+    let mut decisions = Vec::new();
+    let mut saw_header = false;
+    for (index, line) in text.lines().enumerate() {
+        let line_number = index + 1;
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+        if !saw_header {
+            if line != HEADER {
+                return Err(format!(
+                    "docs/publication-decisions.tsv:{line_number}: expected header '{HEADER}'"
+                ));
+            }
+            saw_header = true;
+            continue;
+        }
+        let columns = line.split('\t').collect::<Vec<_>>();
+        if columns.len() != 5 {
+            return Err(format!(
+                "docs/publication-decisions.tsv:{line_number}: expected 5 columns, found {}",
+                columns.len()
+            ));
+        }
+        if columns[1] != DECISION_HOLD && columns[1] != DECISION_PUBLISH {
+            return Err(format!(
+                "docs/publication-decisions.tsv:{line_number}: decision '{}' must be '{DECISION_HOLD}' or '{DECISION_PUBLISH}'",
+                columns[1]
+            ));
+        }
+        for (name, value) in [
+            ("package", columns[0]),
+            ("version", columns[2]),
+            ("owner", columns[3]),
+            ("decided_on", columns[4]),
+        ] {
+            if value.trim().is_empty() {
+                return Err(format!(
+                    "docs/publication-decisions.tsv:{line_number}: field '{name}' is empty"
+                ));
+            }
+        }
+        decisions.push(PublicationDecision {
+            package: columns[0].to_string(),
+            decision: columns[1].to_string(),
+            version: columns[2].to_string(),
+            owner: columns[3].to_string(),
+            decided_on: columns[4].to_string(),
+        });
+    }
+    if !saw_header {
+        return Err("docs/publication-decisions.tsv: missing column header".to_string());
+    }
+    Ok(decisions)
 }
 
 impl GraduationFacts {
@@ -287,6 +379,9 @@ pub fn validate_graduation(
                 }
             }
         }
+        if entry.publication == "published" {
+            violations.extend(publication_decision_violations(entry, facts));
+        }
     }
 
     for entry in entries {
@@ -399,11 +494,72 @@ pub fn validate_graduation(
     violations
 }
 
+fn publication_decision_violations(
+    entry: &InventoryEntry,
+    facts: Option<&GraduationFacts>,
+) -> Vec<RuleViolation> {
+    let Some(facts) = facts else {
+        return vec![publication_decision_violation(
+            entry,
+            "no recorded owner decision",
+        )];
+    };
+    let Some(decision) = facts.recorded_decision.as_deref() else {
+        return vec![publication_decision_violation(
+            entry,
+            "no recorded owner decision",
+        )];
+    };
+    if decision == DECISION_HOLD {
+        return vec![publication_decision_violation(
+            entry,
+            "the recorded owner decision is 'hold', not 'publish'",
+        )];
+    }
+    if decision != DECISION_PUBLISH {
+        return vec![publication_decision_violation(
+            entry,
+            &format!("the recorded owner decision '{decision}' is unknown"),
+        )];
+    }
+    let recorded = facts.recorded_version.as_deref().unwrap_or("");
+    if recorded.is_empty() {
+        return vec![publication_decision_violation(
+            entry,
+            "the recorded owner decision has no version",
+        )];
+    }
+    let manifest = facts.manifest_version.as_deref().unwrap_or("");
+    if recorded != manifest {
+        return vec![publication_decision_violation(
+            entry,
+            &format!(
+                "the recorded owner decision covers version '{recorded}' but the Cargo manifest version is '{manifest}'"
+            ),
+        )];
+    }
+    Vec::new()
+}
+
+fn publication_decision_violation(entry: &InventoryEntry, detail: &str) -> RuleViolation {
+    RuleViolation {
+        package: entry.package.clone(),
+        subject: "publication-decision".to_string(),
+        rule: RULE_PUBLICATION_DECISION,
+        message: format!(
+            "package '{}' claims publication 'published' but {detail}; record the owner decision and version in docs/publication-decisions.tsv (rule {RULE_PUBLICATION_DECISION})",
+            entry.package
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        APPROVED_CRITERIA, GraduationFacts, InventoryEntry, MAINTAINED_CRITERIA,
-        RULE_FACADE_MINIMUM, RULE_GRADUATION_CRITERIA, RULE_GRADUATION_LADDER, validate_graduation,
+        APPROVED_CRITERIA, DECISION_HOLD, DECISION_PUBLISH, GraduationFacts, InventoryEntry,
+        MAINTAINED_CRITERIA, RULE_FACADE_MINIMUM, RULE_GRADUATION_CRITERIA,
+        RULE_GRADUATION_LADDER, RULE_PUBLICATION_DECISION, parse_publication_decisions,
+        validate_graduation,
     };
 
     fn entry(package: &str, role: &str, maturity: &str, publication: &str) -> InventoryEntry {
@@ -595,5 +751,103 @@ mod tests {
             }),
             "{violations:#?}"
         );
+    }
+
+    fn published_ratcore(decision: Option<&str>, version: Option<&str>) -> GraduationFacts {
+        GraduationFacts {
+            package: "ratcore".to_string(),
+            consumers: vec!["rat-showcase".to_string(), "rat-workbench".to_string()],
+            documented_public_api: true,
+            package_rails: true,
+            host_cells_supported: true,
+            owner_decision: decision.is_some(),
+            recorded_decision: decision.map(str::to_string),
+            recorded_version: version.map(str::to_string),
+            manifest_version: Some("0.1.0".to_string()),
+            semver_policy: true,
+            msrv: true,
+            license_notice_audit: true,
+            cargo_package: true,
+            ..GraduationFacts::default()
+        }
+    }
+
+    fn published_entries() -> Vec<InventoryEntry> {
+        vec![entry("ratcore", "public-library", "maintained", "published")]
+    }
+
+    #[test]
+    fn published_row_without_owner_decision_fails_naming_the_package() {
+        let violations =
+            validate_graduation(&published_entries(), &[published_ratcore(None, None)]);
+        assert!(
+            violations.iter().any(|violation| {
+                violation.package == "ratcore"
+                    && violation.rule == RULE_PUBLICATION_DECISION
+                    && violation.message.contains("no recorded owner decision")
+            }),
+            "{violations:#?}"
+        );
+    }
+
+    #[test]
+    fn published_row_with_hold_decision_fails_readiness_alone_does_not_publish() {
+        let violations = validate_graduation(
+            &published_entries(),
+            &[published_ratcore(Some(DECISION_HOLD), Some("0.1.0"))],
+        );
+        assert!(
+            violations.iter().any(|violation| {
+                violation.package == "ratcore"
+                    && violation.rule == RULE_PUBLICATION_DECISION
+                    && violation.message.contains("'hold'")
+            }),
+            "{violations:#?}"
+        );
+    }
+
+    #[test]
+    fn published_row_accepts_publish_decision_at_the_manifest_version() {
+        let violations = validate_graduation(
+            &published_entries(),
+            &[published_ratcore(Some(DECISION_PUBLISH), Some("0.1.0"))],
+        );
+        assert!(
+            violations
+                .iter()
+                .all(|violation| violation.rule != RULE_PUBLICATION_DECISION),
+            "{violations:#?}"
+        );
+    }
+
+    #[test]
+    fn published_row_rejects_a_decision_for_another_version() {
+        let violations = validate_graduation(
+            &published_entries(),
+            &[published_ratcore(Some(DECISION_PUBLISH), Some("0.2.0"))],
+        );
+        assert!(
+            violations.iter().any(|violation| {
+                violation.rule == RULE_PUBLICATION_DECISION
+                    && violation.message.contains("'0.2.0'")
+                    && violation.message.contains("'0.1.0'")
+            }),
+            "{violations:#?}"
+        );
+    }
+
+    #[test]
+    fn publication_decision_record_parses_hold_and_rejects_unknown_values() {
+        let text = "package\tdecision\tversion\towner\tdecided_on\n\
+                    ratcore\thold\t0.1.0\tratcore-maintainers\t2026-12-07\n";
+        let decisions = parse_publication_decisions(text).expect("valid record");
+        assert_eq!(decisions.len(), 1);
+        assert_eq!(decisions[0].decision, DECISION_HOLD);
+        assert_eq!(decisions[0].version, "0.1.0");
+
+        let unknown = "package\tdecision\tversion\towner\tdecided_on\n\
+                       ratcore\tmaybe\t0.1.0\tratcore-maintainers\t2026-12-07\n";
+        let error = parse_publication_decisions(unknown).expect_err("unknown decision");
+        assert!(error.contains("must be 'hold' or 'publish'"), "{error}");
     }
 }
