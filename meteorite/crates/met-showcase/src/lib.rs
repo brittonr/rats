@@ -89,6 +89,7 @@ mod chrome;
 mod collections;
 mod coverage;
 mod forms;
+mod input;
 mod knowledge;
 mod layout_examples;
 mod mobile;
