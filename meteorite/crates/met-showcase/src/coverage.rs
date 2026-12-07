@@ -54,6 +54,7 @@ pub const COMPONENT_EXAMPLES: &[&str] = &[
     "slider",
     "spinner-loader",
     "split",
+    "splat-canvas",
     "status-badge",
     "story-comparison",
     "switch",

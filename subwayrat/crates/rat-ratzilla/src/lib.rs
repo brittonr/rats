@@ -3,6 +3,7 @@
 pub mod browser_runtime;
 pub mod embedded_runtime;
 pub mod knowledge;
+pub mod splat;
 #[cfg(target_arch = "wasm32")]
 pub mod web_mount;
 
@@ -97,6 +98,10 @@ pub struct WebShowcaseState {
     pub last_action_id: Option<String>,
     pub last_diagnostic: Option<String>,
     pub last_pointer_modifiers: Option<PointerModifiers>,
+    /// Whether the standalone entry point requested the splat view.
+    pub splat_visible: bool,
+    /// Half-block splat panel, painted only when `splat_visible` is set.
+    pub splat: splat::SplatPanel,
 }
 
 impl Default for WebShowcaseState {
@@ -117,6 +122,8 @@ impl Default for WebShowcaseState {
             last_action_id: None,
             last_diagnostic: None,
             last_pointer_modifiers: None,
+            splat_visible: false,
+            splat: splat::SplatPanel::default(),
         }
     }
 }
@@ -597,6 +604,10 @@ pub fn selected_fixture_row<'a>(
 }
 
 pub fn render(frame: &mut Frame<'_>, model: &WebShowcaseModel, state: &WebShowcaseState) {
+    if state.splat_visible {
+        splat::render_view(frame, &state.splat);
+        return;
+    }
     let area = frame.area();
     if area.width == 0 || area.height == 0 {
         return;

@@ -41,6 +41,8 @@ pub enum SplatError {
     PixelBudgetExceeded { pixels: u64, limit: u64 },
     #[error("invalid camera: {detail}")]
     InvalidCamera { detail: &'static str },
+    #[error("invalid chunking: {detail}")]
+    InvalidChunking { detail: &'static str },
     #[error("decompression failed: {detail}")]
     Decompression { detail: String },
     #[error("scene export does not support a {kind:?} set")]

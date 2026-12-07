@@ -6,6 +6,7 @@
 //! where tiny-skia-style 2D drawing has no depth test.
 
 use crate::camera::{Camera, View};
+use crate::chunks::ChunkLayout;
 use crate::error::SplatError;
 use crate::lod::{LodOptions, select_lod};
 use crate::math::{self, Vec3};
@@ -143,6 +144,46 @@ pub fn render_scene(
     viewport: Viewport,
     options: &RenderOptions,
 ) -> Result<RgbaImage, SplatError> {
+    validate_render_target(viewport, options)?;
+    let selection = match &options.lod {
+        Some(lod) => Some(select_lod(scene, camera, viewport, lod)?),
+        None => None,
+    };
+    render_with_selection(scene, camera, viewport, options, selection)
+}
+
+/// Renders with a prebuilt spatial chunk layout.
+///
+/// `options.lod` must be set; the layout replaces the full per-primitive scan
+/// with only the chunks that can touch the viewport. Requires
+/// [`crate::chunks::ChunkLayout::build`] from the same scene. Without LOD
+/// options the chunk layout cannot change the submission, so the call is
+/// refused instead of silently ignoring it.
+///
+/// # Errors
+///
+/// Returns [`SplatError::InvalidChunking`] for a missing LOD option or a
+/// layout built for a different scene, plus every error from [`render_scene`].
+pub fn render_scene_with_chunks(
+    scene: &SplatScene,
+    camera: &Camera,
+    viewport: Viewport,
+    options: &RenderOptions,
+    chunks: &ChunkLayout,
+) -> Result<RgbaImage, SplatError> {
+    validate_render_target(viewport, options)?;
+    let Some(lod) = &options.lod else {
+        return Err(SplatError::InvalidChunking {
+            detail: "chunked rendering requires lod options",
+        });
+    };
+    let selection = Some(crate::lod::select_lod_with_chunks(
+        scene, chunks, camera, viewport, lod,
+    )?);
+    render_with_selection(scene, camera, viewport, options, selection)
+}
+
+fn validate_render_target(viewport: Viewport, options: &RenderOptions) -> Result<(), SplatError> {
     if viewport.width == 0
         || viewport.height == 0
         || viewport.width > u32::from(u16::MAX)
@@ -160,16 +201,23 @@ pub fn render_scene(
             limit: options.max_pixels,
         });
     }
+    Ok(())
+}
+
+fn render_with_selection(
+    scene: &SplatScene,
+    camera: &Camera,
+    viewport: Viewport,
+    options: &RenderOptions,
+    selection: Option<crate::lod::LodSelection>,
+) -> Result<RgbaImage, SplatError> {
     let view = camera.require_view(viewport.width, viewport.height)?;
-    let selection = match &options.lod {
-        Some(lod) => Some(select_lod(scene, camera, viewport, lod)?),
-        None => None,
-    };
     let sorted = if selection.is_none() {
         Some(sort_scene(scene, camera)?)
     } else {
         None
     };
+    let pixel_count = viewport.pixel_count();
     let count = usize::try_from(pixel_count).map_err(|_| SplatError::PixelBudgetExceeded {
         pixels: pixel_count,
         limit: options.max_pixels,

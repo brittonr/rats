@@ -11,8 +11,8 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
 use splat_core::{
-    Camera, LodOptions, LodTarget, RenderOptions, RgbaImage, SplatError, SplatScene, Viewport,
-    render_scene,
+    Camera, ChunkLayout, LodOptions, LodTarget, RenderOptions, RgbaImage, SplatError, SplatScene,
+    Viewport, render_scene, render_scene_with_chunks,
 };
 
 pub mod orbit;
@@ -144,6 +144,58 @@ impl SplatFrame {
             ..RenderOptions::default()
         };
         Self::render_orbit_with_options(scene, orbit, cell_width, cell_height, &options)
+    }
+
+    /// Rasterizes through an orbit camera with a prebuilt chunk layout.
+    ///
+    /// The layout must be built from the same scene and `options.lod` must be
+    /// set; [`splat_core::render_scene_with_chunks`] enforces both.
+    ///
+    /// # Errors
+    ///
+    /// Propagates chunk, camera, viewport and pixel-budget errors from
+    /// `splat-core`.
+    pub fn render_orbit_with_chunks(
+        scene: &SplatScene,
+        orbit: &OrbitCamera,
+        cell_width: u16,
+        cell_height: u16,
+        options: &RenderOptions,
+        chunks: &ChunkLayout,
+    ) -> Result<Self, SplatError> {
+        Self::render_with_chunks(
+            scene,
+            &orbit.camera(),
+            cell_width,
+            cell_height,
+            options,
+            chunks,
+        )
+    }
+
+    /// Rasterizes with an explicit camera and chunk layout.
+    ///
+    /// # Errors
+    ///
+    /// Propagates chunk, camera, viewport and pixel-budget errors from
+    /// `splat-core`.
+    pub fn render_with_chunks(
+        scene: &SplatScene,
+        camera: &Camera,
+        cell_width: u16,
+        cell_height: u16,
+        options: &RenderOptions,
+        chunks: &ChunkLayout,
+    ) -> Result<Self, SplatError> {
+        let pixel_height = u32::from(cell_height).saturating_mul(2);
+        let image = render_scene_with_chunks(
+            scene,
+            camera,
+            Viewport::new(u32::from(cell_width), pixel_height),
+            options,
+            chunks,
+        )?;
+        Ok(Self { image })
     }
 
     /// The completed RGBA image.

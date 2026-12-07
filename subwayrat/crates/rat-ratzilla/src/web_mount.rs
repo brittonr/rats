@@ -39,6 +39,12 @@ type WebTerminal = Terminal<MountedBackend>;
 pub fn run_standalone() -> std::io::Result<()> {
     let backend = DomBackend::new().map_err(std::io::Error::other)?;
     let mount = WasmMount::create(backend, None, "grid".to_string(), None)?;
+    let splat_requested = web_sys::window()
+        .and_then(|window| window.location().search().ok())
+        .is_some_and(|search| crate::splat::requested_in_search(&search));
+    if splat_requested {
+        mount.state.borrow_mut().splat_visible = true;
+    }
     ACTIVE_MOUNT.with(|active| {
         if let Some(previous) = active.borrow_mut().replace(mount.clone()) {
             previous.request_cleanup("replaced");
@@ -855,6 +861,13 @@ impl WasmMount {
     fn handle_ratzilla_key(&self, event: KeyEvent) {
         if !self.is_active() {
             return;
+        }
+        if self.state.borrow().splat_visible {
+            if let Some(input) = crate::splat::map_key_label(&key_label(&event.code)) {
+                let mut state = self.state.borrow_mut();
+                let _ = state.splat.apply(input);
+                return;
+            }
         }
         let outcome = adapt_ratzilla_key_input(&RatzillaKeyInput::new(
             key_label(&event.code),

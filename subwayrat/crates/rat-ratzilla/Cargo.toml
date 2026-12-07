@@ -20,9 +20,11 @@ rat-backlinks = { version = "0.1.0", path = "../rat-backlinks" }
 rat-chrome = { version = "0.1.0", path = "../rat-chrome" }
 rat-fuzzy = { version = "0.1.0", path = "../rat-fuzzy" }
 rat-outline = { version = "0.1.0", path = "../rat-outline" }
+rat-splat = { version = "0.1.0", path = "../rat-splat", default-features = false }
 rat-spinner = { version = "0.1.0", path = "../rat-spinner" }
 rat-tags = { version = "0.1.0", path = "../rat-tags" }
 rat-widgets = { version = "0.1.0", path = "../rat-widgets" }
+splat-core = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 critical-section = { version = "1.2", features = ["std"] }

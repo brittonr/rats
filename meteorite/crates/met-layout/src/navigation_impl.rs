@@ -161,13 +161,13 @@ pub fn NavigationRail(props: NavigationRailProps) -> Element {
 
     #[cfg(target_arch = "wasm32")]
     {
-        let instance = instance.clone();
+        let effect_instance = instance.clone();
         use_effect(use_reactive((&props.drawer_open,), move |(open,)| {
-            let _ = dioxus::document::eval(&navigation_drawer_focus_eval(&instance, open));
+            let _ = dioxus::document::eval(&navigation_drawer_focus_eval(&effect_instance, open));
         }));
-        let instance = instance.clone();
+        let drop_instance = instance.clone();
         use_drop(move || {
-            let _ = dioxus::document::eval(&navigation_drawer_focus_eval(&instance, false));
+            let _ = dioxus::document::eval(&navigation_drawer_focus_eval(&drop_instance, false));
         });
     }
 

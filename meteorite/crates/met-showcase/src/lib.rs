@@ -97,6 +97,7 @@ mod navigation;
 mod overlays;
 mod ratzilla_embed;
 mod rich_components;
+mod splat;
 mod state;
 pub mod stories;
 mod story_router;
@@ -247,6 +248,7 @@ fn Showcase() -> Element {
             nav { class: "met-mobile-nav", "aria-label": "Showcase sections",
                 MobileNavLink { target: "met-showcase-top", label: "Top" }
                 MobileNavLink { target: "met-section-vault", label: "Vault" }
+                MobileNavLink { target: "met-section-splat", label: "Splat" }
                 MobileNavLink { target: "met-section-mobile-ui-primitives", label: "Mobile" }
                 MobileNavLink { target: "met-section-buttons", label: "Buttons" }
                 MobileNavLink { target: "met-section-form-controls", label: "Forms" }
@@ -276,6 +278,7 @@ fn Showcase() -> Element {
 
             RuntimeEvidencePanel {}
             div { id: "met-section-vault", arlan_vault::Demo {} }
+            splat::Demo {}
             browser_effects::BrowserEffectsPilot {}
 
             SectionDivider { title: "Buttons" }

@@ -10,6 +10,7 @@
 //! measured frame-time claims; see `docs/splat-rendering.md`.
 
 use crate::camera::{Camera, View};
+use crate::chunks::{ChunkLayout, ChunkSelectionStats, chunk_may_be_visible};
 use crate::error::SplatError;
 use crate::math::{self, Vec3};
 use crate::primitive::{Gaussian, PrimitiveSet, SoftTriangle, SplatScene};
@@ -131,6 +132,7 @@ impl LodStats {
 pub struct LodSelection {
     orders: Vec<SortOrder>,
     stats: Vec<LodStats>,
+    chunk_stats: Option<ChunkSelectionStats>,
 }
 
 impl LodSelection {
@@ -158,6 +160,13 @@ impl LodSelection {
     #[must_use]
     pub fn total_submitted(&self) -> usize {
         self.stats.iter().map(|stats| stats.submitted).sum()
+    }
+
+    /// Chunk traversal counts when the selection came from
+    /// [`select_lod_with_chunks`]; `None` for a full per-primitive scan.
+    #[must_use]
+    pub const fn chunk_stats(&self) -> Option<ChunkSelectionStats> {
+        self.chunk_stats
     }
 
     /// Number of sets in the scene.
@@ -197,6 +206,44 @@ pub fn select_lod(
     viewport: Viewport,
     options: &LodOptions,
 ) -> Result<LodSelection, SplatError> {
+    select_lod_impl(scene, camera, viewport, options, None)
+}
+
+/// Selects with a prebuilt spatial chunk layout.
+///
+/// Chunks whose conservative projected bounds miss the viewport are skipped
+/// without visiting their primitives. Visible chunks keep the exact
+/// per-primitive culling, importance ordering and budget policy of
+/// [`select_lod`], so the selected indices are identical whenever chunk
+/// culling does not drop a primitive that could contribute.
+///
+/// # Errors
+///
+/// Returns [`SplatError::InvalidChunking`] when the layout was built for a
+/// scene with different per-set primitive counts, plus the viewport and camera
+/// errors from [`select_lod`].
+pub fn select_lod_with_chunks(
+    scene: &SplatScene,
+    chunks: &ChunkLayout,
+    camera: &Camera,
+    viewport: Viewport,
+    options: &LodOptions,
+) -> Result<LodSelection, SplatError> {
+    if !chunks.matches(scene) {
+        return Err(SplatError::InvalidChunking {
+            detail: "chunk layout does not match the scene primitive counts",
+        });
+    }
+    select_lod_impl(scene, camera, viewport, options, Some(chunks))
+}
+
+fn select_lod_impl(
+    scene: &SplatScene,
+    camera: &Camera,
+    viewport: Viewport,
+    options: &LodOptions,
+    layout: Option<&ChunkLayout>,
+) -> Result<LodSelection, SplatError> {
     if viewport.width == 0 || viewport.height == 0 {
         return Err(SplatError::InvalidViewport {
             width: viewport.width,
@@ -214,31 +261,37 @@ pub fn select_lod(
     } else {
         0.0
     };
+    let context = CullContext {
+        view: &view,
+        camera,
+        viewport,
+        options,
+        min_opacity,
+        min_radius,
+    };
+    let mut chunk_stats = layout.map(|_| ChunkSelectionStats::default());
     let mut stats = vec![LodStats::default(); scene.sets().len()];
     let mut candidates: Vec<Candidate> = Vec::new();
     for (set_index, set) in scene.sets().iter().enumerate() {
+        let set_layout = layout.and_then(|layout| layout.set(set_index));
         match set {
-            PrimitiveSet::Gaussians(items) => collect_gaussians(
-                set_index,
-                items,
-                &view,
-                camera,
-                viewport,
-                options,
-                min_opacity,
-                min_radius,
+            PrimitiveSet::Gaussians(items) => visit_chunks(
+                set_layout,
+                &context,
+                &mut chunk_stats,
+                |indices, stats, candidates| {
+                    collect_gaussians(set_index, items, indices, &context, stats, candidates);
+                },
                 &mut stats[set_index],
                 &mut candidates,
             ),
-            PrimitiveSet::SoftTriangles(items) => collect_soft_triangles(
-                set_index,
-                items,
-                &view,
-                camera,
-                viewport,
-                options,
-                min_opacity,
-                min_radius,
+            PrimitiveSet::SoftTriangles(items) => visit_chunks(
+                set_layout,
+                &context,
+                &mut chunk_stats,
+                |indices, stats, candidates| {
+                    collect_soft_triangles(set_index, items, indices, &context, stats, candidates);
+                },
                 &mut stats[set_index],
                 &mut candidates,
             ),
@@ -280,167 +333,245 @@ pub fn select_lod(
             }
         }
     }
-    Ok(LodSelection { orders, stats })
+    Ok(LodSelection {
+        orders,
+        stats,
+        chunk_stats,
+    })
 }
 
-#[allow(clippy::too_many_arguments)]
+struct CullContext<'a> {
+    view: &'a View,
+    camera: &'a Camera,
+    viewport: Viewport,
+    options: &'a LodOptions,
+    min_opacity: f32,
+    min_radius: f32,
+}
+
+fn visit_chunks(
+    set_layout: Option<&crate::chunks::SetChunks>,
+    context: &CullContext<'_>,
+    chunk_stats: &mut Option<ChunkSelectionStats>,
+    collect: impl Fn(Option<&[u32]>, &mut LodStats, &mut Vec<Candidate>),
+    stats: &mut LodStats,
+    candidates: &mut Vec<Candidate>,
+) {
+    if let Some(set_chunks) = set_layout.filter(|set| !set.chunks.is_empty()) {
+        for chunk in &set_chunks.chunks {
+            let counts = chunk_stats
+                .as_mut()
+                .expect("a layout always carries chunk stats");
+            counts.chunks_total += 1;
+            if !chunk_may_be_visible(context.view, context.camera, context.viewport, chunk) {
+                counts.chunks_culled += 1;
+                counts.primitives_skipped += chunk.indices.len();
+                continue;
+            }
+            counts.chunks_tested += 1;
+            collect(Some(&chunk.indices), stats, candidates);
+        }
+    } else {
+        collect(None, stats, candidates);
+    }
+}
+
 fn collect_gaussians(
     set: usize,
     items: &[Gaussian],
-    view: &View,
-    camera: &Camera,
-    viewport: Viewport,
-    options: &LodOptions,
-    min_opacity: f32,
-    min_radius: f32,
+    indices: Option<&[u32]>,
+    context: &CullContext<'_>,
     stats: &mut LodStats,
     candidates: &mut Vec<Candidate>,
 ) {
-    for (index, gaussian) in items.iter().enumerate() {
-        if !math::is_finite3(gaussian.position)
-            || !math::is_finite3(gaussian.scale)
-            || !gaussian.opacity.is_finite()
-            || !math::is_finite3(gaussian.color)
-        {
-            stats.invalid_culled += 1;
-            continue;
+    match indices {
+        Some(indices) => {
+            for &index in indices {
+                if let Some(gaussian) = items.get(index as usize) {
+                    collect_gaussian(set, index, gaussian, context, stats, candidates);
+                }
+            }
         }
-        let opacity = gaussian.opacity.clamp(0.0, 1.0);
-        if opacity < min_opacity {
-            stats.opacity_culled += 1;
-            continue;
+        None => {
+            for (index, gaussian) in items.iter().enumerate() {
+                collect_gaussian(set, index as u32, gaussian, context, stats, candidates);
+            }
         }
-        let view_position = view.view_position(gaussian.position);
-        let depth = view_position[2];
-        if !depth.is_finite() || depth <= view.near || depth > camera.far {
-            stats.frustum_culled += 1;
-            continue;
-        }
-        let Some(projected) = project_center(view, view_position) else {
-            stats.invalid_culled += 1;
-            continue;
-        };
-        let covariance = math::gaussian_covariance(
-            gaussian.scale,
-            math::normalize_quaternion(gaussian.rotation),
-        );
-        let Some(projected_covariance) = view.project_covariance(covariance, view_position) else {
-            stats.size_culled += 1;
-            continue;
-        };
-        let Some(radius) = footprint_radius(projected_covariance) else {
-            stats.size_culled += 1;
-            continue;
-        };
-        if radius < min_radius {
-            stats.size_culled += 1;
-            continue;
-        }
-        if options.cull_outside_viewport && !touches_viewport(projected, radius, viewport) {
-            stats.frustum_culled += 1;
-            continue;
-        }
-        let importance = opacity * radius * radius;
-        if !importance.is_finite() {
-            stats.invalid_culled += 1;
-            continue;
-        }
-        candidates.push(Candidate {
-            set,
-            index: index as u32,
-            key: quantize_depth(depth, camera.near, camera.far),
-            importance,
-        });
-        stats.submitted += 1;
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn collect_soft_triangles(
+fn collect_gaussian(
     set: usize,
-    items: &[SoftTriangle],
-    view: &View,
-    camera: &Camera,
-    viewport: Viewport,
-    options: &LodOptions,
-    min_opacity: f32,
-    min_radius: f32,
+    index: u32,
+    gaussian: &Gaussian,
+    context: &CullContext<'_>,
     stats: &mut LodStats,
     candidates: &mut Vec<Candidate>,
 ) {
-    for (index, triangle) in items.iter().enumerate() {
-        if !triangle.opacity.is_finite()
-            || !triangle.sigma.is_finite()
-            || !math::is_finite3(triangle.color)
-        {
-            stats.invalid_culled += 1;
-            continue;
-        }
-        let opacity = triangle.opacity.clamp(0.0, 1.0);
-        if opacity < min_opacity {
-            stats.opacity_culled += 1;
-            continue;
-        }
-        let mut points = [[0.0_f32; 2]; 3];
-        let mut depth_sum = 0.0_f32;
-        let mut visible = true;
-        for (slot, vertex) in points.iter_mut().zip(triangle.vertices) {
-            if !math::is_finite3(vertex) {
-                visible = false;
-                break;
-            }
-            let view_position = view.view_position(vertex);
-            let depth = view_position[2];
-            if !depth.is_finite() || depth <= view.near || depth > camera.far {
-                visible = false;
-                break;
-            }
-            depth_sum += depth;
-            let Some(projected) = project_center(view, view_position) else {
-                visible = false;
-                break;
-            };
-            *slot = projected;
-        }
-        if !visible {
-            stats.frustum_culled += 1;
-            continue;
-        }
-        let (min_x, max_x, min_y, max_y) = bounds(&points);
-        let area = edge(points[0], points[1], points[2]);
-        if !area.is_finite() || area.abs() < 1.0e-6 {
-            stats.size_culled += 1;
-            continue;
-        }
-        let half_extent = 0.5 * (max_x - min_x).max(max_y - min_y);
-        if half_extent < min_radius {
-            stats.size_culled += 1;
-            continue;
-        }
-        if options.cull_outside_viewport
-            && (max_x < 0.0
-                || max_y < 0.0
-                || min_x > viewport.width as f32
-                || min_y > viewport.height as f32)
-        {
-            stats.frustum_culled += 1;
-            continue;
-        }
-        let area = ((max_x - min_x) * (max_y - min_y)).max(0.0);
-        let importance = opacity * area;
-        if !importance.is_finite() {
-            stats.invalid_culled += 1;
-            continue;
-        }
-        let depth = depth_sum / 3.0;
-        candidates.push(Candidate {
-            set,
-            index: index as u32,
-            key: quantize_depth(depth, camera.near, camera.far),
-            importance,
-        });
-        stats.submitted += 1;
+    if !math::is_finite3(gaussian.position)
+        || !math::is_finite3(gaussian.scale)
+        || !gaussian.opacity.is_finite()
+        || !math::is_finite3(gaussian.color)
+    {
+        stats.invalid_culled += 1;
+        return;
     }
+    let opacity = gaussian.opacity.clamp(0.0, 1.0);
+    if opacity < context.min_opacity {
+        stats.opacity_culled += 1;
+        return;
+    }
+    let view_position = context.view.view_position(gaussian.position);
+    let depth = view_position[2];
+    if !depth.is_finite() || depth <= context.view.near || depth > context.camera.far {
+        stats.frustum_culled += 1;
+        return;
+    }
+    let Some(projected) = project_center(context.view, view_position) else {
+        stats.invalid_culled += 1;
+        return;
+    };
+    let covariance = math::gaussian_covariance(
+        gaussian.scale,
+        math::normalize_quaternion(gaussian.rotation),
+    );
+    let Some(projected_covariance) =
+        context.view.project_covariance(covariance, view_position)
+    else {
+        stats.size_culled += 1;
+        return;
+    };
+    let Some(radius) = footprint_radius(projected_covariance) else {
+        stats.size_culled += 1;
+        return;
+    };
+    if radius < context.min_radius {
+        stats.size_culled += 1;
+        return;
+    }
+    if context.options.cull_outside_viewport
+        && !touches_viewport(projected, radius, context.viewport)
+    {
+        stats.frustum_culled += 1;
+        return;
+    }
+    let importance = opacity * radius * radius;
+    if !importance.is_finite() {
+        stats.invalid_culled += 1;
+        return;
+    }
+    candidates.push(Candidate {
+        set,
+        index,
+        key: quantize_depth(depth, context.camera.near, context.camera.far),
+        importance,
+    });
+    stats.submitted += 1;
+}
+
+fn collect_soft_triangles(
+    set: usize,
+    items: &[SoftTriangle],
+    indices: Option<&[u32]>,
+    context: &CullContext<'_>,
+    stats: &mut LodStats,
+    candidates: &mut Vec<Candidate>,
+) {
+    match indices {
+        Some(indices) => {
+            for &index in indices {
+                if let Some(triangle) = items.get(index as usize) {
+                    collect_soft_triangle(set, index, triangle, context, stats, candidates);
+                }
+            }
+        }
+        None => {
+            for (index, triangle) in items.iter().enumerate() {
+                collect_soft_triangle(set, index as u32, triangle, context, stats, candidates);
+            }
+        }
+    }
+}
+
+fn collect_soft_triangle(
+    set: usize,
+    index: u32,
+    triangle: &SoftTriangle,
+    context: &CullContext<'_>,
+    stats: &mut LodStats,
+    candidates: &mut Vec<Candidate>,
+) {
+    if !triangle.opacity.is_finite()
+        || !triangle.sigma.is_finite()
+        || !math::is_finite3(triangle.color)
+    {
+        stats.invalid_culled += 1;
+        return;
+    }
+    let opacity = triangle.opacity.clamp(0.0, 1.0);
+    if opacity < context.min_opacity {
+        stats.opacity_culled += 1;
+        return;
+    }
+    let mut points = [[0.0_f32; 2]; 3];
+    let mut depth_sum = 0.0_f32;
+    let mut visible = true;
+    for (slot, vertex) in points.iter_mut().zip(triangle.vertices) {
+        if !math::is_finite3(vertex) {
+            visible = false;
+            break;
+        }
+        let view_position = context.view.view_position(vertex);
+        let depth = view_position[2];
+        if !depth.is_finite() || depth <= context.view.near || depth > context.camera.far {
+            visible = false;
+            break;
+        }
+        depth_sum += depth;
+        let Some(projected) = project_center(context.view, view_position) else {
+            visible = false;
+            break;
+        };
+        *slot = projected;
+    }
+    if !visible {
+        stats.frustum_culled += 1;
+        return;
+    }
+    let (min_x, max_x, min_y, max_y) = bounds(&points);
+    let area = edge(points[0], points[1], points[2]);
+    if !area.is_finite() || area.abs() < 1.0e-6 {
+        stats.size_culled += 1;
+        return;
+    }
+    let half_extent = 0.5 * (max_x - min_x).max(max_y - min_y);
+    if half_extent < context.min_radius {
+        stats.size_culled += 1;
+        return;
+    }
+    if context.options.cull_outside_viewport
+        && (max_x < 0.0
+            || max_y < 0.0
+            || min_x > context.viewport.width as f32
+            || min_y > context.viewport.height as f32)
+    {
+        stats.frustum_culled += 1;
+        return;
+    }
+    let area = ((max_x - min_x) * (max_y - min_y)).max(0.0);
+    let importance = opacity * area;
+    if !importance.is_finite() {
+        stats.invalid_culled += 1;
+        return;
+    }
+    let depth = depth_sum / 3.0;
+    candidates.push(Candidate {
+        set,
+        index,
+        key: quantize_depth(depth, context.camera.near, context.camera.far),
+        importance,
+    });
+    stats.submitted += 1;
 }
 
 fn project_center(view: &View, view_position: Vec3) -> Option<[f32; 2]> {
