@@ -515,6 +515,34 @@ mod tests {
     }
 
     #[test]
+    fn two_stroke_workspace_save_rebinding_retires_the_old_chord() {
+        let mut input = StarterInput::new();
+        input.rebind(ACTION_SAVE, "g s");
+
+        let old = input.message_for(crossterm::event::KeyEvent::new(
+            KeyCode::Char('s'),
+            crossterm::event::KeyModifiers::CONTROL,
+        ));
+        assert_eq!(old, Message::Action(Action::Unsupported));
+        let after_old = update(&Model::default(), old);
+        assert!(!after_old.model.saved);
+
+        assert_eq!(
+            input.message_for(crossterm::event::KeyEvent::new(
+                KeyCode::Char('g'),
+                crossterm::event::KeyModifiers::NONE,
+            )),
+            Message::Action(Action::Unsupported)
+        );
+        let invoked = input.message_for(crossterm::event::KeyEvent::new(
+            KeyCode::Char('s'),
+            crossterm::event::KeyModifiers::NONE,
+        ));
+        assert_eq!(invoked, Message::Action(Action::SaveWorkspace));
+        assert!(update(&Model::default(), invoked).model.saved);
+    }
+
+    #[test]
     fn effect_adapter_returns_a_typed_message() {
         let mut model = Model {
             count: 4,
