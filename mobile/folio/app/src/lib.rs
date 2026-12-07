@@ -30,6 +30,7 @@ mod android;
 mod appearance;
 mod hyphenate;
 mod listening;
+mod narration;
 mod pack_client;
 mod reader_art;
 mod reader_audio;
