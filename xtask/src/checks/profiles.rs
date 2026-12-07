@@ -1243,6 +1243,7 @@ fn run_mounted_tabs_runtime(root: &Path) -> u8 {
         Prerequisite::Command("bash"),
         Prerequisite::Command("cargo"),
         Prerequisite::Command("jq"),
+        Prerequisite::Command("perl"),
         Prerequisite::Command("rg"),
         Prerequisite::Command("awk"),
         Prerequisite::Command("cmp"),
@@ -2383,6 +2384,15 @@ fn run_quality(root: &Path) -> u8 {
         REQUIREMENTS,
     ) {
         return code;
+    }
+    if !command_on_path("cargo-octet") && !command_on_path("nix") {
+        return blocked_requirement(
+            PROFILE,
+            "workspace",
+            "bash tools/pre-commit-octet.sh",
+            "missing-prerequisite:command:cargo-octet",
+            "cargo-octet is not on PATH and nix is unavailable for the ratcore devshell",
+        );
     }
     bash(root, PROFILE, "workspace", &["tools/pre-commit-octet.sh"])
 }
