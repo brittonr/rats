@@ -44,7 +44,17 @@ mod native {
                     Err(std::io::Error::other("smoke receipt mismatch"))
                 }
             }
-            [flag, path] if flag == "--pty-smoke" => {
+            [flag, receipt, path]
+                if receipt == "--receipt" && (flag == "--smoke" || flag == "--pty-smoke") =>
+            {
+                if flag == "--smoke" {
+                    let receipt = run_test_backend_smoke()?;
+                    std::fs::write(PathBuf::from(path), receipt.render())?;
+                    if receipt.receipt_match {
+                        return Ok(());
+                    }
+                    return Err(std::io::Error::other("smoke receipt mismatch"));
+                }
                 let receipt = run_pty_smoke(&PathBuf::from(path))?;
                 if receipt.receipt_match {
                     Ok(())

@@ -1,0 +1,11 @@
+[application]
+name = "met-workbench"
+
+[web.app]
+title = "Rats Workbench Portal"
+
+[web.wasm_opt]
+level = "0"
+
+[web.watcher]
+watch_path = ["src", "../../crates"]
