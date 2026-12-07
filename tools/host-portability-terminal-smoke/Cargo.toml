@@ -11,8 +11,10 @@ path = "src/lib.rs"
 
 [dependencies]
 base64 = "0.23"
+crossterm = "0.29"
 image = { version = "0.25", default-features = false, features = ["png"] }
 rat-image = { path = "../../subwayrat/crates/rat-image" }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 portable-pty = { version = "0.9.0", default-features = false }
 unicode-width = "0.2"
 

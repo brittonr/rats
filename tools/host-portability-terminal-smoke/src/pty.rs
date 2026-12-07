@@ -57,10 +57,19 @@ pub struct PtySession {
 
 impl PtySession {
     /// Spawns `binary` with `args` in a new PTY.
-    pub fn spawn(
+    pub fn spawn(binary: &Path, args: &[&str], options: PtyOptions) -> Result<Self, String> {
+        Self::spawn_with_env(binary, args, options, &[])
+    }
+
+    /// Spawns `binary` with explicit environment additions in a new PTY.
+    ///
+    /// The caller supplies every value; this driver never reads the ambient
+    /// environment to decide what a shell should observe.
+    pub fn spawn_with_env(
         binary: &Path,
         args: &[&str],
         options: PtyOptions,
+        env: &[(&str, &str)],
     ) -> Result<Self, String> {
         let pair = native_pty_system()
             .openpty(PtySize {
@@ -73,6 +82,9 @@ impl PtySession {
         let mut command = CommandBuilder::new(binary);
         for arg in args {
             command.arg(arg);
+        }
+        for (key, value) in env {
+            command.env(key, value);
         }
         let child = pair
             .slave

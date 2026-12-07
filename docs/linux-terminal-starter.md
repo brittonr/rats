@@ -40,14 +40,53 @@ cargo test -p rat-starter
 
 The `starter` workspace profile checks package tests, strict Clippy, package inventory freshness and malformed seeds, documentation commands, metadata, license agreement, a direct Linux PTY interaction, the missing-TTY failure, and terminal restoration.
 
-The PTY scenario renders, sends accepted and rejected input, changes terminal geometry before launch, observes the effect path, quits, and checks restoration markers. Unit tests cover partial setup and cleanup behavior through the same lifecycle state machine.
+The PTY scenario starts at 80x24, observes the initial viewport and counter,
+resizes the live terminal to 100x30, sends accepted input, requires exactly one
+`Count: 3` record while rejecting stale counts, quits, and checks restoration
+markers. A second session sets `NO_COLOR=1` and requires the
+`colour: none (NO_COLOR)` label plus the focus, error, and selection cues.
+Unit tests cover one-draw-per-input-batch, idle redraw, partial setup, and
+cleanup behavior through the same lifecycle state machine.
 
-This evidence does not claim Windows, macOS, browser, native Iced, downstream application, or universal runtime support. Browser applications remain separate entrypoints in `docs/browser-showcase-portal.md`.
+This evidence does not claim Windows, macOS, browser, native Iced, native shell
+scrollback, OSC 8, an embedded terminal, downstream application, or universal
+runtime support. Browser applications remain separate entrypoints in
+`docs/browser-showcase-portal.md`.
+
+## Terminal-state oracle
+
+`tools/host-portability-terminal-smoke` carries a deterministic reference VT
+interpreter (`rats-reference-vt-oracle-v1`). It interprets the PTY byte stream
+into cells, scrollback, alternate-screen state, Kitty image records,
+placements, and responses, so scenarios assert interpreted records instead of
+wire substrings.
+
+```bash
+cargo run --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
+  --bin starter-pty-smoke -- target/debug/rat-starter
+cargo build --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
+  --bin render-integrity-fixture
+cargo run --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
+  --bin render-pty-integrity -- \
+  tools/host-portability-terminal-smoke/target/debug/render-integrity-fixture
+```
+
+The fixture path is the harness crate's own target directory; substitute your
+configured `CARGO_TARGET_DIR` when one is set.
+
+The renderer fixture drives the maintained Ratatui/Crossterm output path with
+supplied CJK, combining, emoji, long wrapped lines, and a clipped record list.
+The harness checks wide-cell widths, combining attachment, wrapping, and
+tail rows that appear only after a taller resize. An ignored or unavailable
+case cannot produce a passing receipt.
 
 ## Drain verification
 
 Pre-change `metadata` and `rat-showcase` profiles passed. The requested but nonexistent pre-change `application-runtime` wrapper label failed with the expected unsupported-profile diagnostic.
 
-Post-change `starter`, `metadata`, and `hygiene` profiles pass. The starter profile includes 12 unit tests, strict no-dependency Clippy, inventory/document/license policy, malformed seeds, a build, the missing-TTY negative, and direct Linux PTY render/input/resize/effect/cleanup evidence.
+Post-change `starter`, `metadata`, and `hygiene` profiles pass. The starter
+profile includes 10 binary unit tests, strict no-dependency Clippy,
+inventory/document/license policy, malformed seeds, a build, the missing-TTY
+negative, and direct Linux PTY render/input/resize/effect/cleanup evidence.
 
 The root `quality` profile was run and failed before lint findings with Octet status `integration-failure`, Cargo exit 101, and no `results.jsonl`. Focused starter Clippy reports no warning. The broader `host-portability` profile passes its 21 focused policy tests, then fails on pre-existing source-coordinate drift in untouched Arlan Vault, mounted-tabs, and showcase CLI files. No lint baseline, evidence grade, or support claim was weakened.

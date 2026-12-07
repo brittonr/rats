@@ -1,10 +1,17 @@
 use rats_terminal_oracle::oracle::{
     GHOSTTY_VT_DEPENDENCY, ReferenceTerminal, TerminalStateOracle, ghostty_vt_oracle,
 };
+use rats_terminal_oracle::pty::{PtyOptions, PtySession};
+use std::io::Write as _;
+use std::time::Duration;
 
 const QUIET: u8 = 2;
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--emit-kitty") {
+        emit_kitty();
+        return;
+    }
     if let Err(error) = run() {
         eprintln!("kitty-conformance: {error}");
         std::process::exit(1);
@@ -14,6 +21,7 @@ fn main() {
 fn run() -> Result<(), String> {
     let mut cases = 0_usize;
     tiny_png_case(&mut cases)?;
+    pty_transmit_case(&mut cases)?;
     chunked_case(&mut cases)?;
     rgba_case(&mut cases)?;
     place_and_resize_case(&mut cases)?;
@@ -28,6 +36,61 @@ fn run() -> Result<(), String> {
         "kitty-conformance oracle={} cases={cases} ghostty_vt=unavailable dependency={GHOSTTY_VT_DEPENDENCY}",
         ReferenceTerminal::new(1, 1).profile()
     );
+    Ok(())
+}
+
+/// Child mode: emits one prepared transmit through the real terminal-output
+/// path. The parent captures it from a PTY and interprets it with the oracle.
+fn emit_kitty() {
+    let profile = rat_image::TerminalImageLimits::conservative();
+    let data = tiny_png();
+    let prepared = rat_image::prepare_kitty_transmit(
+        encoded_request(&data, key(42, 7), placement(4, 2)),
+        &profile,
+    )
+    .expect("prepared PTY transmit");
+    let mut stdout = std::io::stdout();
+    stdout
+        .write_all(prepared.bytes())
+        .and_then(|()| stdout.flush())
+        .expect("write PTY transmit");
+}
+
+fn pty_transmit_case(cases: &mut usize) -> Result<(), String> {
+    let executable = std::env::current_exe().map_err(|error| format!("current exe: {error}"))?;
+    let session = PtySession::spawn(
+        &executable,
+        &["--emit-kitty"],
+        PtyOptions {
+            columns: 40,
+            rows: 10,
+            output_limit: 64 * 1024,
+            timeout: Duration::from_secs(8),
+        },
+    )?;
+    let outcome = session.finish(Duration::from_secs(8))?;
+    if !outcome.success {
+        return Err("PTY Kitty emitter exited unsuccessfully".to_string());
+    }
+    if !outcome.snapshot.errors.is_empty() {
+        return Err(format!(
+            "PTY Kitty oracle errors: {:?}",
+            outcome.snapshot.errors
+        ));
+    }
+    expect_eq(outcome.snapshot.images.len(), 1, "PTY image count")?;
+    expect_eq(outcome.snapshot.images[0].id, 42, "PTY image id")?;
+    expect_eq(outcome.snapshot.placements.len(), 1, "PTY placement count")?;
+    expect_eq(
+        outcome.snapshot.placements[0].columns,
+        4,
+        "PTY placement columns",
+    )?;
+    expect_eq(outcome.snapshot.placements[0].rows, 2, "PTY placement rows")?;
+    if !outcome.snapshot.responses.is_empty() {
+        return Err("PTY q=2 transmit emitted a response".to_string());
+    }
+    *cases += 1;
     Ok(())
 }
 
@@ -50,7 +113,10 @@ fn noisy_png(width: u32, height: u32) -> Vec<u8> {
     }
     let mut bytes = Vec::new();
     image
-        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
         .expect("encode PNG");
     bytes
 }
@@ -193,18 +259,25 @@ fn delete_lifecycle_case(cases: &mut usize) -> Result<(), String> {
     )
     .map_err(|error| format!("delete transmit failed: {error:?}"))?;
     feed(&mut oracle, &transmit);
-    let placement_delete =
-        rat_image::prepare_kitty_delete_placement(key(42, 7), &profile)
-            .map_err(|error| format!("delete placement failed: {error:?}"))?;
+    let placement_delete = rat_image::prepare_kitty_delete_placement(key(42, 7), &profile)
+        .map_err(|error| format!("delete placement failed: {error:?}"))?;
     feed(&mut oracle, &placement_delete);
     let snapshot = oracle.snapshot();
     expect_eq(snapshot.placements.len(), 0, "placement removed")?;
-    expect_eq(snapshot.images.len(), 1, "image retained after placement delete")?;
+    expect_eq(
+        snapshot.images.len(),
+        1,
+        "image retained after placement delete",
+    )?;
     let image_delete = rat_image::prepare_kitty_delete_image(key(42, 7), &profile)
         .map_err(|error| format!("delete image failed: {error:?}"))?;
     feed(&mut oracle, &image_delete);
     let snapshot = oracle.snapshot();
-    expect_eq(snapshot.placements.len(), 0, "placements after image delete")?;
+    expect_eq(
+        snapshot.placements.len(),
+        0,
+        "placements after image delete",
+    )?;
     expect_eq(snapshot.images.len(), 0, "image data removed")?;
     *cases += 1;
     Ok(())
@@ -246,7 +319,11 @@ fn cleanup_case(cases: &mut usize) -> Result<(), String> {
         .map_err(|error| format!("cleanup transmit failed: {error:?}"))?;
         feed(&mut oracle, &transmit);
     }
-    expect_eq(oracle.snapshot().images.len(), 2, "two images before cleanup")?;
+    expect_eq(
+        oracle.snapshot().images.len(),
+        2,
+        "two images before cleanup",
+    )?;
     let keys = [key(1, 2), key(3, 4), key(1, 9)];
     let cleanup = rat_image::prepare_kitty_cleanup(&keys, &profile)
         .map_err(|error| format!("cleanup failed: {error:?}"))?;
@@ -303,7 +380,11 @@ fn malformed_case(cases: &mut usize) -> Result<(), String> {
     oracle.feed(b"\x1b_Ga=T,q=2,i=1,p=1,f=100,c=1,r=1;%%%not-base64%%%\x1b\\");
     oracle.feed(b"\x1b_Gm=0;QUJD\x1b\\");
     let snapshot = oracle.snapshot();
-    expect_eq(snapshot.images.len(), 0, "malformed input creates no images")?;
+    expect_eq(
+        snapshot.images.len(),
+        0,
+        "malformed input creates no images",
+    )?;
     if snapshot.errors.len() < 2 {
         return Err(format!(
             "expected malformed-input diagnostics, saw {:?}",

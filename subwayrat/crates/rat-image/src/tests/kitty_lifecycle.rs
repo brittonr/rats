@@ -181,7 +181,7 @@ fn delete_place_and_replace_emit_checked_quiet_lifecycle_commands() {
     assert_eq!(replace.kind(), crate::KittyCommandKind::Replace);
     let text = std::str::from_utf8(replace.bytes()).expect("ASCII replace");
     assert!(text.starts_with("\x1b_Ga=d,d=I,q=2,i=42\x1b\\\x1b_Ga=T,q=2,i=42,p=7"));
-    assert!(text.contains(",U=1") == false);
+    assert!(!text.contains(",U=1"));
 }
 
 #[test]
@@ -223,7 +223,10 @@ fn unicode_placeholder_emits_diacritics_and_requires_bounded_cells() {
     assert!(text.contains("\r\n"));
     assert!(text.ends_with("\x1b[39m"));
     // A virtual placement does not occupy rows: the first placeholder cell
-    // must follow the APC directly instead of a cursor-advancing newline.
+    // must follow the APC directly instead of an escape or newline.
+    let foreground = text.find("\x1b[38;2;42;0;0m").expect("foreground prefix");
+    let transmit = text.find("\x1b_Ga=T").expect("transmit APC");
+    assert!(foreground < transmit);
     assert!(text.contains("\x1b\\\u{10EEEE}"));
     assert!(!text.contains("\x1b\\\n\u{10EEEE}"));
 

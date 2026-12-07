@@ -435,12 +435,15 @@ pub fn prepare_kitty_unicode_placeholder(
     validate_request(request, profile)?;
     validate_placeholder_cells(request.placement)?;
     let mut staging = Staging::new();
-    let placeholder = placeholder_text(request.key, request.placement)?;
-    let cells_at = placeholder.find('\u{10EEEE}').unwrap_or(placeholder.len());
-    let (color, cells) = placeholder.split_at(cells_at);
-    staging.append(color.as_bytes(), profile)?;
+    // The foreground colour carries the image id and must be in effect
+    // before the placeholder cells. Setting it before the transmit keeps
+    // the first U+10EEEE cell adjacent to the APC.
+    staging.append(placeholder_foreground(request.key)?.as_bytes(), profile)?;
     transmit(&mut staging, request, true, profile)?;
-    staging.append(cells.as_bytes(), profile)?;
+    staging.append(
+        placeholder_cells(request.key, request.placement)?.as_bytes(),
+        profile,
+    )?;
     staging.finish(
         crate::TerminalImageRows::new(request.placement.rows().get()),
         KittyCommandKind::UnicodePlaceholder,
@@ -681,13 +684,9 @@ fn transmit(
     Ok(())
 }
 
-fn placeholder_text(
-    key: KittyImageKey,
-    placement: KittyPlacement,
-) -> Result<String, crate::TerminalImageError> {
+fn placeholder_foreground(key: KittyImageKey) -> Result<String, crate::TerminalImageError> {
     let id = key.image.get();
     let low = id & RGB_CHANNEL_MASK;
-    let high = (id >> RGB_SHIFT_HIGH_BYTE) & RGB_HIGH_BYTE_MASK;
     let mut text = String::new();
     write!(
         text,
@@ -697,6 +696,16 @@ fn placeholder_text(
         (low >> RGB_SHIFT_BLUE) & BYTE_MASK
     )
     .map_err(|_| preparation_failed())?;
+    Ok(text)
+}
+
+fn placeholder_cells(
+    key: KittyImageKey,
+    placement: KittyPlacement,
+) -> Result<String, crate::TerminalImageError> {
+    let id = key.image.get();
+    let high = (id >> RGB_SHIFT_HIGH_BYTE) & RGB_HIGH_BYTE_MASK;
+    let mut text = String::new();
     for row in 0..placement.rows.get() {
         for column in 0..placement.columns.get() {
             text.push('\u{10EEEE}');

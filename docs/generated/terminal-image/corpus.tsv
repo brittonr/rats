@@ -21,3 +21,4 @@ writer-flush-fail	accepted prepared bytes; flush BrokenPipe	WriterFailed bytes=p
 kitty-lifecycle	accepted PNG with caller key 42/7	transmit,place,delete-placement,delete-image,cleanup,replace	0 before writer	checked sequence lifecycle only
 kitty-placeholder	accepted 2x2 PNG virtual placement	U+10EEEE cells with image-id foreground and diacritics	0 before writer	oracle cell read-back only
 kitty-malformed	control fragment without key/value and invalid base64	rejected with diagnostics; no image state	0	reference oracle sensitivity only
+kitty-pty-transmit	accepted PNG transmit emitted by a child across a real PTY	one image i=42 and one 4x2 placement; q=2 emits no response	0 before writer	PTY output path; reference oracle interpretation only

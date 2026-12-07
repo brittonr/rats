@@ -52,7 +52,7 @@ The dependency graph and licenses are not process-containment evidence. Safe Rus
 
 `docs/generated/terminal-image/allocation-inventory.tsv` separates encoded input, metadata, decode, resize/RGBA, palette/index work, base64, framing/chunks, Sixel staging, fallback, rows, supplied protocol facts, writer capability and writes. In particular, resize occurs after decode and is never presented as source admission.
 
-`docs/generated/terminal-image/compatibility.tsv` records the valid Kitty/iTerm2/Sixel/placeholder/row/detection behavior and intentional changes. `docs/generated/terminal-image/corpus.tsv` lists deterministic in-memory generated malformed/limit/writer fixtures. No large or third-party corpus bytes are checked in.
+`docs/generated/terminal-image/compatibility.tsv` records the valid Kitty/iTerm2/Sixel/placeholder/row/detection behavior and intentional changes. `docs/generated/terminal-image/corpus.tsv` lists deterministic in-memory generated malformed/limit/writer fixtures plus the checked lifecycle and PTY transmit cases. No large or third-party corpus bytes are checked in.
 
 Tests are preparation/protocol-byte compatibility evidence, not visual correctness. There is no live emulator, screenshot, browser/native accessibility, screen reader, speech/braille or cross-platform terminal receipt.
 
@@ -90,7 +90,18 @@ scrollback, alternate-screen state, Kitty image records, placements, and
 terminal responses, and the same oracle is shared by the PTY integrity and
 Kitty conformance harnesses. The conformance corpus covers chunked transmit,
 `c`/`r` sizing, RGBA8, place/resize, delete/replace/cleanup, Unicode
-placeholders, malformed control data, and `q=2` reply suppression.
+placeholders, malformed control data, and `q=2` reply suppression. One
+transmit case runs through a real PTY before the oracle interprets it, so the
+claim covers the terminal-output path rather than only in-process bytes.
+
+```bash
+cargo run --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
+  --bin kitty-conformance
+```
+
+The receipt names the interpretation profile (`rats-reference-vt-oracle-v1`)
+and reports `ghostty_vt=unavailable` with the exact dependency. It does not
+produce a libghostty-backed passing receipt.
 
 The libghostty-vt backend is a fail-closed seam, not a passing receipt. The
 exact intended dependency is `libghostty-vt = "0.2.2"` (crates.io; MSRV 1.90;

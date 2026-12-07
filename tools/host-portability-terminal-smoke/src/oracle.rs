@@ -339,7 +339,8 @@ impl ReferenceTerminal {
         for row in &mut self.grid {
             row.resize(usize::from(columns), Cell::blank());
         }
-        self.grid.resize(usize::from(rows), vec![Cell::blank(); usize::from(columns)]);
+        self.grid
+            .resize(usize::from(rows), vec![Cell::blank(); usize::from(columns)]);
         self.columns = columns;
         self.rows = rows;
         self.cursor_column = self.cursor_column.min(columns.saturating_sub(1));
@@ -402,7 +403,8 @@ impl ReferenceTerminal {
         debug_assert!(count > 0);
         for _ in 0..count {
             let removed = self.grid.remove(usize::from(self.scroll_top));
-            if self.scroll_top == 0 && self.scroll_bottom + 1 == self.rows && !self.alternate_screen {
+            if self.scroll_top == 0 && self.scroll_bottom + 1 == self.rows && !self.alternate_screen
+            {
                 self.scrollback.push(internal_row_text(&removed));
                 if self.scrollback.len() > MAX_SCROLLBACK_ROWS {
                     self.scrollback.remove(0);
@@ -580,7 +582,9 @@ impl ReferenceTerminal {
                 39 => self.style.fg = ColorSpec::Default,
                 40..=47 => self.style.bg = ColorSpec::Ansi(u8::try_from(value - 40).unwrap_or(0)),
                 49 => self.style.bg = ColorSpec::Default,
-                90..=97 => self.style.fg = ColorSpec::Ansi(u8::try_from(value - 90 + 8).unwrap_or(8)),
+                90..=97 => {
+                    self.style.fg = ColorSpec::Ansi(u8::try_from(value - 90 + 8).unwrap_or(8))
+                }
                 100..=107 => {
                     self.style.bg = ColorSpec::Ansi(u8::try_from(value - 100 + 8).unwrap_or(8));
                 }
@@ -590,16 +594,20 @@ impl ReferenceTerminal {
                     let color = match mode {
                         5 => {
                             let color = ColorSpec::Indexed(
-                                u8::try_from(values.get(index + 2).copied().unwrap_or(0)).unwrap_or(0),
+                                u8::try_from(values.get(index + 2).copied().unwrap_or(0))
+                                    .unwrap_or(0),
                             );
                             index = index.saturating_add(2);
                             color
                         }
                         2 => {
                             let color = ColorSpec::Rgb(
-                                u8::try_from(values.get(index + 2).copied().unwrap_or(0)).unwrap_or(0),
-                                u8::try_from(values.get(index + 3).copied().unwrap_or(0)).unwrap_or(0),
-                                u8::try_from(values.get(index + 4).copied().unwrap_or(0)).unwrap_or(0),
+                                u8::try_from(values.get(index + 2).copied().unwrap_or(0))
+                                    .unwrap_or(0),
+                                u8::try_from(values.get(index + 3).copied().unwrap_or(0))
+                                    .unwrap_or(0),
+                                u8::try_from(values.get(index + 4).copied().unwrap_or(0))
+                                    .unwrap_or(0),
                             );
                             index = index.saturating_add(4);
                             color
@@ -695,14 +703,16 @@ impl ReferenceTerminal {
             b'T' => self.scroll_down(first.max(1)),
             b'L' => {
                 for _ in 0..first.max(1) {
-                    self.grid.insert(usize::from(self.cursor_row), self.blank_row());
+                    self.grid
+                        .insert(usize::from(self.cursor_row), self.blank_row());
                     self.grid.remove(usize::from(self.scroll_bottom + 1));
                 }
             }
             b'M' => {
                 for _ in 0..first.max(1) {
                     self.grid.remove(usize::from(self.cursor_row));
-                    self.grid.insert(usize::from(self.scroll_bottom), self.blank_row());
+                    self.grid
+                        .insert(usize::from(self.scroll_bottom), self.blank_row());
                 }
             }
             b'P' => {
@@ -726,7 +736,9 @@ impl ReferenceTerminal {
             }
             b'X' => {
                 let count = usize::from(first.max(1));
-                let end = self.cursor_column.saturating_add(u16::try_from(count).unwrap_or(0));
+                let end = self
+                    .cursor_column
+                    .saturating_add(u16::try_from(count).unwrap_or(0));
                 self.erase_row(self.cursor_row, self.cursor_column, end);
             }
             b's' => self.saved_cursor = Some((self.cursor_column, self.cursor_row)),
@@ -808,7 +820,11 @@ impl ReferenceTerminal {
         }
         let image = Self::control_u32(control, "i").unwrap_or(0);
         let placement = Self::control_u32(control, "p").unwrap_or(0);
-        let body = if ok { "OK".to_string() } else { error.to_string() };
+        let body = if ok {
+            "OK".to_string()
+        } else {
+            error.to_string()
+        };
         self.push_response(format!("\x1b_Gi={image},p={placement};{body}\x1b\\"));
     }
 
@@ -948,7 +964,8 @@ impl ReferenceTerminal {
                 if let Some(placement) = placement {
                     self.placements.remove(&(image, placement));
                 } else {
-                    self.placements.retain(|(candidate, _), _| *candidate != image);
+                    self.placements
+                        .retain(|(candidate, _), _| *candidate != image);
                 }
                 if target == "I" && placement.is_none() {
                     self.images.remove(&image);
@@ -1282,7 +1299,10 @@ mod tests {
         assert_eq!(snapshot.cell(0, 0).expect("wide cell").text, "你");
         assert_eq!(snapshot.cell(2, 0).expect("wide cell").width, 2);
         assert_eq!(snapshot.cell(2, 0).expect("wide cell").text, "好");
-        assert_eq!(snapshot.cell(4, 0).expect("combining cell").text, "e\u{0301}");
+        assert_eq!(
+            snapshot.cell(4, 0).expect("combining cell").text,
+            "e\u{0301}"
+        );
     }
 
     #[test]
@@ -1342,12 +1362,20 @@ mod tests {
     fn unicode_placeholder_cells_keep_the_image_id_in_the_foreground() {
         let mut terminal = terminal();
         terminal.feed(b"\x1b_Ga=T,q=2,i=42,p=7,f=100,c=2,r=1,U=1;QUJD\x1b\\");
-        terminal.feed("\x1b[38;2;42;0;0m\u{10EEEE}\u{0305}\u{0305}\u{10EEEE}\u{0305}\u{030D}".as_bytes());
+        terminal.feed(
+            "\x1b[38;2;42;0;0m\u{10EEEE}\u{0305}\u{0305}\u{10EEEE}\u{0305}\u{030D}".as_bytes(),
+        );
         let snapshot = terminal.snapshot();
         assert_eq!(snapshot.placements.len(), 1);
         assert!(snapshot.placements[0].unicode_placeholder);
-        assert_eq!(snapshot.cell(0, 0).expect("placeholder").text, "\u{10EEEE}\u{0305}\u{0305}");
-        assert_eq!(snapshot.cell(0, 0).expect("placeholder").fg, ColorSpec::Rgb(42, 0, 0));
+        assert_eq!(
+            snapshot.cell(0, 0).expect("placeholder").text,
+            "\u{10EEEE}\u{0305}\u{0305}"
+        );
+        assert_eq!(
+            snapshot.cell(0, 0).expect("placeholder").fg,
+            ColorSpec::Rgb(42, 0, 0)
+        );
     }
 
     #[test]

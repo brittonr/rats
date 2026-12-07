@@ -4,9 +4,9 @@ use std::io::{BufWriter, IsTerminal, Stdout};
 
 use crossterm::event::{Event, KeyCode, KeyEventKind};
 use rat_starter::{Action, Effect, EffectOutcome, Message, Model, update};
+use rat_widgets::theme::{ColorCapabilitySnapshot, ProjectedTheme, ThemeRole};
 use ratatui::layout::{Constraint, Layout};
 use ratatui::widgets::{Block, Borders, Paragraph};
-use rat_widgets::theme::{ColorCapabilitySnapshot, ProjectedTheme, ThemeRole};
 
 mod coalesce;
 
@@ -119,7 +119,7 @@ fn view(frame: &mut ratatui::Frame<'_>, model: &Model, colors: ColorCapabilitySn
     let [title, body, status] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(3),
-        Constraint::Length(1),
+        Constraint::Length(2),
     ])
     .areas(frame.area());
     let title_model = rat_chrome::TitleBarModel::new("Rats Linux starter")
@@ -130,12 +130,7 @@ fn view(frame: &mut ratatui::Frame<'_>, model: &Model, colors: ColorCapabilitySn
         indicator: theme.style(ThemeRole::TextMuted),
         focused_indicator: theme.style(ThemeRole::BorderFocused),
     };
-    rat_chrome::render_title_bar(
-        frame,
-        title,
-        &title_model,
-        &title_style,
-    );
+    rat_chrome::render_title_bar(frame, title, &title_model, &title_style);
 
     let acknowledged = model
         .last_acknowledged
@@ -163,8 +158,8 @@ fn view(frame: &mut ratatui::Frame<'_>, model: &Model, colors: ColorCapabilitySn
 
 fn status_text(colors: ColorCapabilitySnapshot) -> String {
     format!(
-        "Linux terminal path • colour: {} • cues: focus [*] error [!] selection [>]",
-        colors.label()
+        "Linux terminal path • colour: {}\ncues: focus [*] error [!] selection [>]",
+        colors.label(),
     )
 }
 
@@ -453,13 +448,11 @@ mod tests {
             queue: (0..10).map(|_| press('i')).collect(),
             pending_polls: 10,
         };
-        let events = coalesce::drain_pending(
-            &mut source,
-            std::time::Duration::from_millis(16),
-            4,
-            || std::time::Instant::now(),
-        )
-        .expect("drain");
+        let events =
+            coalesce::drain_pending(&mut source, std::time::Duration::from_millis(16), 4, || {
+                std::time::Instant::now()
+            })
+            .expect("drain");
         assert_eq!(events.len(), 4);
 
         let mut source = ScriptedSource {
@@ -527,8 +520,7 @@ mod tests {
         assert!(status.contains("focus [*]"));
         assert!(status.contains("error [!]"));
         assert!(status.contains("selection [>]"));
-        let theme =
-            ProjectedTheme::project(&rat_widgets::WidgetTheme::default(), colors);
+        let theme = ProjectedTheme::project(&rat_widgets::WidgetTheme::default(), colors);
         assert_eq!(
             theme.role(ThemeRole::BorderFocused).color,
             ratatui::style::Color::Reset

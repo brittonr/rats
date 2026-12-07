@@ -19,6 +19,7 @@ fn main() {
 
 fn run(binary: &PathBuf) -> Result<(), String> {
     redirected_input_fails(binary)?;
+    no_color_cues(binary)?;
     let mut session = PtySession::spawn(
         binary,
         &[],
@@ -78,10 +79,7 @@ fn run(binary: &PathBuf) -> Result<(), String> {
             outcome.bytes.len()
         ));
     }
-    for marker in [
-        b"\x1b[?25h".as_slice(),
-        b"\x1b[?1049l".as_slice(),
-    ] {
+    for marker in [b"\x1b[?25h".as_slice(), b"\x1b[?1049l".as_slice()] {
         if !outcome
             .bytes
             .windows(marker.len())
@@ -98,6 +96,35 @@ fn run(binary: &PathBuf) -> Result<(), String> {
         outcome.bytes.len(),
         rats_terminal_oracle::oracle::ReferenceTerminal::new(1, 1).profile()
     );
+    Ok(())
+}
+
+fn no_color_cues(binary: &Path) -> Result<(), String> {
+    let mut session = PtySession::spawn_with_env(
+        binary,
+        &[],
+        PtyOptions {
+            columns: 80,
+            rows: 24,
+            output_limit: OUTPUT_LIMIT,
+            timeout: CHECKPOINT_TIMEOUT,
+        },
+        &[("NO_COLOR", "1")],
+    )?;
+    let snapshot = session.wait_for_text("colour: none (NO_COLOR)", CHECKPOINT_TIMEOUT)?;
+    assert_screen(&snapshot, "no-color")?;
+    expect(&snapshot, "Count: 0")?;
+    for cue in ["focus [*]", "error [!]", "selection [>]"] {
+        expect(&snapshot, cue)?;
+    }
+    session.send(b"q")?;
+    let outcome = session.finish(Duration::from_secs(8))?;
+    if !outcome.success {
+        return Err("NO_COLOR starter exited unsuccessfully".to_string());
+    }
+    if outcome.snapshot.alternate_screen {
+        return Err("NO_COLOR session left the alternate screen active".to_string());
+    }
     Ok(())
 }
 
