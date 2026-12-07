@@ -82,8 +82,7 @@ pub struct SeekDecision {
 #[must_use]
 pub fn decide(context: SeekContext) -> SeekDecision {
     let paused = context.phase == Phase::Paused;
-    let same_chapter =
-        context.chapter_spine == i64::try_from(context.target.spine).unwrap_or(-1);
+    let same_chapter = context.chapter_spine == i64::try_from(context.target.spine).unwrap_or(-1);
     let in_part = context.chapter_has_lines
         && same_chapter
         && (context.target.block > context.first_block
@@ -100,7 +99,11 @@ pub fn decide(context: SeekContext) -> SeekDecision {
         paused,
         play_requested: !paused,
         request_sentence_start: context.seek_ms != SEEK_BY_TEXT,
-        phase: if paused { Phase::Paused } else { Phase::Loading },
+        phase: if paused {
+            Phase::Paused
+        } else {
+            Phase::Loading
+        },
         keep_timeline: (context.confirmed || reuse) && context.timeline,
     }
 }
@@ -539,9 +542,9 @@ fn error_json(message: &str) -> String {
 mod tests {
     use super::{
         EVENT_PREVIOUS, EVENT_READ_HERE, EVENT_RESTART, EVENT_RESUME, EVENT_RETRY, EVENT_SEEK,
-        EVENT_TRANSPORT_FAILED, NO_FAILED_SEEK, PreviousContext, ReadHereContext, RetryContext,
-        SentenceContext, SeekContext, decide, read_here, resume, ResumeAction, retry,
-        transport_failed, TransportContext,
+        EVENT_TRANSPORT_FAILED, NO_FAILED_SEEK, PreviousContext, ReadHereContext, ResumeAction,
+        RetryContext, SeekContext, SentenceContext, TransportContext, decide, read_here, resume,
+        retry, transport_failed,
     };
     use crate::narration::{Anchor, Phase};
 
@@ -729,7 +732,10 @@ mod tests {
         };
         let restarted = super::restart(sentence, 3, 4, 5);
         assert!(restarted.accepted);
-        assert_eq!((restarted.spine, restarted.block, restarted.offset), (3, 4, 5));
+        assert_eq!(
+            (restarted.spine, restarted.block, restarted.offset),
+            (3, 4, 5)
+        );
         let prior = super::previous(PreviousContext {
             sentence,
             spine: 3,
@@ -777,15 +783,14 @@ mod tests {
     fn malformed_requests_never_seek() {
         let bogus_phase = serde_json::json!({ "event": "seek", "phase": "bogus" }).to_string();
         let bogus_event = serde_json::json!({ "event": "bogus", "phase": "playing" }).to_string();
-        for request in [
-            "{",
-            bogus_phase.as_str(),
-            bogus_event.as_str(),
-        ] {
-            let value: serde_json::Value = serde_json::from_str(&super::decide_json(request))
-                .expect("decision is JSON");
+        for request in ["{", bogus_phase.as_str(), bogus_event.as_str()] {
+            let value: serde_json::Value =
+                serde_json::from_str(&super::decide_json(request)).expect("decision is JSON");
             assert!(value.get("error").is_some(), "{value}");
-            assert!(value.get("accepted").is_none() || value["accepted"] == false, "{value}");
+            assert!(
+                value.get("accepted").is_none() || value["accepted"] == false,
+                "{value}"
+            );
         }
     }
 
@@ -868,28 +873,50 @@ mod tests {
             let end = body.find("\n    }\n").expect("method body ends");
             &body[..end]
         };
-        let seek = body("private void seekTo(int spine, int block, int offset, long request, long seekMs,");
+        let seek = body(
+            "private void seekTo(int spine, int block, int offset, long request, long seekMs,",
+        );
         assert!(seek.contains("requestSeekDecision("), "{seek}");
         assert!(!seek.contains("seekMs < 0"), "{seek}");
         assert!(!seek.contains("paused ? Phase.PAUSED"), "{seek}");
         let retry = body("private void commandRetrySeek(JSONObject command)");
         assert!(retry.contains("requestRetrySeekDecision("), "{retry}");
         assert!(!retry.contains("phase == Phase.PAUSED"), "{retry}");
-        let transport = body("private void onChapter(long serial, int spine, int block, int offset, long seekMs,");
-        assert!(transport.contains("requestTransportSeekDecision("), "{transport}");
-        assert!(!transport.contains("seekOrigin == null ? NO_FAILED_SEEK"), "{transport}");
+        let transport = body(
+            "private void onChapter(long serial, int spine, int block, int offset, long seekMs,",
+        );
+        assert!(
+            transport.contains("requestTransportSeekDecision("),
+            "{transport}"
+        );
+        assert!(
+            !transport.contains("seekOrigin == null ? NO_FAILED_SEEK"),
+            "{transport}"
+        );
         let read_here = body("private void readHere()");
-        assert!(read_here.contains("requestReadHereSeekDecision()"), "{read_here}");
+        assert!(
+            read_here.contains("requestReadHereSeekDecision()"),
+            "{read_here}"
+        );
         assert!(!read_here.contains("preparingSeek()"), "{read_here}");
         let resume = body("private void resumeInternal(boolean user)");
         assert!(resume.contains("requestResumeSeekDecision()"), "{resume}");
         assert!(!resume.contains("continuationInterrupted)"), "{resume}");
-        assert!(!resume.contains("failedSeekMs != NO_FAILED_SEEK"), "{resume}");
+        assert!(
+            !resume.contains("failedSeekMs != NO_FAILED_SEEK"),
+            "{resume}"
+        );
         let restart = body("private void restartSentence()");
-        assert!(restart.contains("requestRestartSeekDecision()"), "{restart}");
+        assert!(
+            restart.contains("requestRestartSeekDecision()"),
+            "{restart}"
+        );
         assert!(!restart.contains("canRestartSentence()"), "{restart}");
         let previous = body("private void previousSentence()");
-        assert!(previous.contains("requestPreviousSeekDecision()"), "{previous}");
+        assert!(
+            previous.contains("requestPreviousSeekDecision()"),
+            "{previous}"
+        );
         assert!(!previous.contains("chapter.lines.indexOf"), "{previous}");
     }
 }
