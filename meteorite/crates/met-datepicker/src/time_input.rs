@@ -343,4 +343,64 @@ mod tests {
         assert_eq!(stale.kind, TimeInputTransitionKind::Rejected);
         assert_eq!(model, before);
     }
+
+    #[test]
+    fn a_changed_prop_resets_the_derived_drafts() {
+        let interaction = Interaction::new(time(14, 30));
+        let model = project_time_input_model(time(9, 15), &interaction);
+
+        assert_eq!(model.accepted(), time(9, 15));
+        assert_eq!(model.draft(TimeFieldRole::Hour), "09");
+        assert_eq!(model.draft(TimeFieldRole::Minute), "15");
+        assert_eq!(model.generation(), 1);
+    }
+
+    #[test]
+    fn local_drafts_survive_an_unchanged_prop() {
+        let interaction = Interaction::new(time(14, 30));
+        let (next, transition) =
+            reduce_interaction(time(14, 30), &interaction, |generation| TimeInputMessage::ReplaceDraft {
+                field: TimeFieldRole::Hour,
+                draft: "07".to_string(),
+                expected_generation: generation,
+            });
+        assert_eq!(transition.kind, TimeInputTransitionKind::Accepted);
+        assert_eq!(proposed_time(&transition), Some(time(7, 30)));
+
+        let model = project_time_input_model(time(14, 30), &next);
+        assert_eq!(model.draft(TimeFieldRole::Hour), "07");
+        assert_eq!(model.draft(TimeFieldRole::Minute), "30");
+        assert_eq!(model.accepted(), time(14, 30));
+    }
+
+    thread_local! {
+        static TIME: std::cell::RefCell<Option<Signal<ClockTime>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    fn time_harness() -> Element {
+        let time_value = use_signal(|| time(14, 30));
+        TIME.with(|slot| *slot.borrow_mut() = Some(time_value));
+        rsx! { TimeInput { time: time_value(), on_change: move |_| {} } }
+    }
+
+    #[test]
+    fn a_changed_time_prop_is_applied_without_further_user_input() {
+        let mut dom = VirtualDom::new(time_harness);
+        dom.rebuild_in_place();
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            let _ = dom.render_immediate_to_vec();
+        }
+        let mut time_value = TIME.with(|slot| slot.borrow().expect("harness rendered"));
+
+        dom.in_scope(ScopeId::APP, || time_value.set(time(9, 15)));
+        let mut edits = String::new();
+        for _ in 0..3 {
+            let _ = std::pin::pin!(dom.wait_for_work()).as_mut().poll(&mut cx);
+            edits.push_str(&format!("{:?}", dom.render_immediate_to_vec().edits));
+        }
+
+        assert!(edits.contains("09") && edits.contains("15"), "the time input kept projecting the old prop: {edits}");
+    }
 }
