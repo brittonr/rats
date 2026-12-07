@@ -70,6 +70,42 @@ fn opaque_mesh_never_sorts() {
 }
 
 #[test]
+fn opaque_mesh_respects_the_camera_transform() {
+    let scene = fixture::triangle_mesh(7, 12);
+    let viewport = Viewport::new(48, 32);
+    let options = RenderOptions::default();
+    let front = Camera::look_at([0.0, 0.0, 4.0], [0.0, 0.0, 0.0])
+        .with_fov_y_degrees(55.0)
+        .with_clip(0.1, 20.0);
+    let orbited = Camera::look_at([2.6, 0.9, 3.0], [0.0, 0.0, 0.0])
+        .with_fov_y_degrees(55.0)
+        .with_clip(0.1, 20.0);
+    let first = render_scene(&scene, &front, viewport, &options).expect("renders");
+    let second = render_scene(&scene, &orbited, viewport, &options).expect("renders");
+    assert_ne!(
+        first.as_raw(),
+        second.as_raw(),
+        "mesh vertices are world space and must follow the camera"
+    );
+    let covered = |image: &splat_core::RgbaImage| {
+        image
+            .as_raw()
+            .chunks_exact(4)
+            .filter(|pixel| pixel[3] == 255)
+            .count()
+    };
+    assert!(covered(&first) > 0, "front view covers the mesh");
+    let close = Camera::look_at([0.0, 0.0, 2.2], [0.0, 0.0, 0.0])
+        .with_fov_y_degrees(55.0)
+        .with_clip(0.1, 20.0);
+    let near = render_scene(&scene, &close, viewport, &options).expect("renders");
+    assert!(
+        covered(&near) > covered(&first),
+        "moving closer enlarges the projected mesh"
+    );
+}
+
+#[test]
 fn sorting_is_deterministic() {
     let scene = gaussian_scene();
     let first = sort_scene(&scene, &camera()).expect("sorts");

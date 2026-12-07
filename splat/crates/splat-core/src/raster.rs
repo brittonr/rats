@@ -434,10 +434,13 @@ impl Frame {
         depth: &mut [DepthSlot],
     ) {
         for (face_index, face) in mesh.faces.iter().enumerate() {
-            let Some(vertices) = mesh_vertices(mesh, *face) else {
+            let Some(mut vertices) = mesh_vertices(mesh, *face) else {
                 continue;
             };
             let face_color = mesh.face_colors.get(face_index).copied();
+            for vertex in &mut vertices {
+                vertex.position = view.view_position(vertex.position);
+            }
             let clipped = clip_near(&vertices, view.near);
             if clipped.len() < 3 {
                 continue;
