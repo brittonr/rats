@@ -281,6 +281,8 @@ pub enum WorkbenchEvidenceIssueCode {
     DuplicateCell,
     /// A cell identity is not registered in the Workbench evidence policy.
     UnknownCell,
+    /// A registered runtime cell is missing from the table.
+    MissingCell,
     /// A status is not `pass`, `blocked`, or `missing`.
     UnknownStatus,
     /// A passing cell records no evidence.
@@ -312,6 +314,7 @@ impl WorkbenchEvidenceIssueCode {
             Self::MalformedRow => "malformed-row",
             Self::DuplicateCell => "duplicate-cell",
             Self::UnknownCell => "unknown-cell",
+            Self::MissingCell => "missing-cell",
             Self::UnknownStatus => "unknown-status",
             Self::MissingEvidence => "missing-evidence",
             Self::MissingReason => "missing-reason",
@@ -542,6 +545,17 @@ pub fn validate_runtime_status(input: &str) -> RuntimeStatusReport {
             "header",
             format!("missing required header '{RUNTIME_STATUS_HEADER}'"),
         ));
+        return report;
+    }
+    for cell in RUNTIME_CELLS {
+        if !seen.contains(*cell) {
+            report.issues.push(WorkbenchEvidenceIssue::new(
+                WorkbenchEvidenceIssueCode::MissingCell,
+                *cell,
+                "cell",
+                "a registered runtime cell must be published as pass, blocked, or missing",
+            ));
+        }
     }
     report
 }
@@ -765,7 +779,14 @@ mod tests {
         let report = validate_runtime_status(&table(&format!(
             "meteorite-exact-chromium\tpass\t{CHROMIUM_RECEIPT}\t-\n"
         )));
-        assert!(report.is_valid(), "{}", report.summary());
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|issue| issue.cell == "meteorite-exact-chromium"),
+            "{}",
+            report.summary()
+        );
     }
 
     #[test]
@@ -854,6 +875,17 @@ mod tests {
         let row = validate_runtime_status(&format!("{RUNTIME_STATUS_HEADER}\nbroken\n"));
         assert!(row.issues.iter().any(|issue| {
             issue.code == WorkbenchEvidenceIssueCode::MalformedRow
+        }));
+    }
+
+    #[test]
+    fn omitted_runtime_cells_are_rejected() {
+        let report = validate_runtime_status(&table(
+            "model-and-cross-surface\tpass\tcargo xtask check workbench\t-\n",
+        ));
+        assert!(report.issues.iter().any(|issue| {
+            issue.code == WorkbenchEvidenceIssueCode::MissingCell
+                && issue.cell == "meteorite-exact-chromium"
         }));
     }
 

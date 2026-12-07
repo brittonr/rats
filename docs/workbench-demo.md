@@ -74,8 +74,8 @@ prove identical behavior; they never satisfy a runtime, device, browser, or
 host-portability grade.
 
 The checked summary is `docs/generated/workbench/runtime-status.tsv`. It records
-the receipt hashes for the two available runtime runs and the exact blocker for
-each blocked cell.
+the receipt hashes for the two available runtime runs, the exact blocker for
+each blocked cell, and the next action for each missing cell.
 
 `cargo xtask check workbench` admits that table through
 `rats_verify::workbench_evidence`. A runtime cell is `pass` only with a direct
