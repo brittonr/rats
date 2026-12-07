@@ -9,10 +9,11 @@ homepage.workspace = true
 
 [features]
 default = ["png-export"]
-png-export = ["dep:png"]
+png-export = ["dep:png", "dep:rat-image"]
 
 [dependencies]
 png = { workspace = true, optional = true }
+rat-image = { version = "0.1.0", path = "../rat-image", optional = true }
 ratatui = { workspace = true }
 splat-core = { workspace = true }
 

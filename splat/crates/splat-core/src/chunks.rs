@@ -50,8 +50,16 @@ impl Chunk {
     }
 
     fn include(&mut self, min: Vec3, max: Vec3) {
-        self.min = [self.min[0].min(min[0]), self.min[1].min(min[1]), self.min[2].min(min[2])];
-        self.max = [self.max[0].max(max[0]), self.max[1].max(max[1]), self.max[2].max(max[2])];
+        self.min = [
+            self.min[0].min(min[0]),
+            self.min[1].min(min[1]),
+            self.min[2].min(min[2]),
+        ];
+        self.max = [
+            self.max[0].max(max[0]),
+            self.max[1].max(max[1]),
+            self.max[2].max(max[2]),
+        ];
     }
 }
 
@@ -170,7 +178,9 @@ fn build_gaussians(
     items: &[crate::primitive::Gaussian],
     chunk_size: f32,
 ) -> Result<SetChunks, SplatError> {
-    build_set(items.len(), chunk_size, |index| gaussian_bounds(&items[index]))
+    build_set(items.len(), chunk_size, |index| {
+        gaussian_bounds(&items[index])
+    })
 }
 
 fn build_triangles(
@@ -215,8 +225,16 @@ fn triangle_bounds(triangle: &crate::primitive::SoftTriangle) -> Option<(Vec3, V
         if !math::is_finite3(vertex) {
             return None;
         }
-        min = [min[0].min(vertex[0]), min[1].min(vertex[1]), min[2].min(vertex[2])];
-        max = [max[0].max(vertex[0]), max[1].max(vertex[1]), max[2].max(vertex[2])];
+        min = [
+            min[0].min(vertex[0]),
+            min[1].min(vertex[1]),
+            min[2].min(vertex[2]),
+        ];
+        max = [
+            max[0].max(vertex[0]),
+            max[1].max(vertex[1]),
+            max[2].max(vertex[2]),
+        ];
     }
     Some((min, max))
 }

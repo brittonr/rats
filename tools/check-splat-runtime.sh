@@ -43,7 +43,10 @@ rg -q '^benchmark_grade=single-local-release-observation$' "$CAPABILITY" \
 for crate in splat-core rat-splat; do
   cargo fmt --check -p "$crate" >/dev/null || fail "crate $crate is not rustfmt-clean"
 done
-cargo test -p splat-core -p rat-splat >/dev/null || fail 'splat-core or rat-splat tests failed'
+cargo test -p splat-core -p rat-image -p rat-splat >/dev/null \
+  || fail 'splat-core, rat-image or rat-splat tests failed'
+cargo test -p rat-showcase --bin rat-showcase splat >/dev/null \
+  || fail 'rat-showcase splat receipt tests failed'
 
 rg -q '^schema=rats\.splat-terminal-runtime\.v2$' "$RECEIPT" || fail 'receipt schema missing'
 rg -q '^target=subwayrat\.linux-pty$' "$RECEIPT" || fail 'receipt target mismatch'
@@ -60,6 +63,18 @@ done
 [[ "$(rg -c '^fixture_hashes=' "$RECEIPT")" -eq 3 ]] || fail 'unexpected fixture hash rows'
 rg -q '^renders=12$' "$RECEIPT" || fail 'render count mismatch'
 rg -q '^protocol=half-block-truecolor$' "$RECEIPT" || fail 'half-block protocol missing'
+rg -q '^image_path=rat-image-checked$' "$RECEIPT" \
+  || fail 'splat image path is not the checked rat-image boundary'
+rg -q '^image_bounds=[1-9][0-9]*x[1-9][0-9]*c$' "$RECEIPT" || fail 'image bounds missing'
+rg -q '^image_protocols=kitty,iterm2,sixel$' "$RECEIPT" || fail 'image protocol roster mismatch'
+rg -q '^image_limits=conservative$' "$RECEIPT" || fail 'image limit profile missing'
+rg -q '^image_fallback=none-protocol-or-refused$' "$RECEIPT" \
+  || fail 'image fallback policy missing'
+for fixture in gaussian-cloud-96 soft-triangle-cloud-24 triangle-mesh-12; do
+  rg -q "^fixture_prepared=${fixture}:kitty:[0-9a-f]{64},iterm2:[0-9a-f]{64},sixel:[0-9a-f]{64}$" \
+    "$RECEIPT" || fail "missing prepared image hashes for $fixture"
+done
+[[ "$(rg -c '^fixture_prepared=' "$RECEIPT")" -eq 3 ]] || fail 'unexpected prepared image rows'
 rg -q '^rendering=update-path$' "$RECEIPT" || fail 'update-path claim missing'
 rg -q '^blended=front-to-back-alpha$' "$RECEIPT" || fail 'blended path claim missing'
 rg -q '^opaque=z-buffer-unsorted$' "$RECEIPT" || fail 'opaque mesh path claim missing'
@@ -105,4 +120,4 @@ if [[ "$MODE" == runtime ]]; then
   fi
 fi
 
-printf 'splat-runtime %s conformance: pass (half-block PTY receipt and typed camera path)\n' "$MODE"
+printf 'splat-runtime %s conformance: pass (half-block PTY receipt and checked rat-image presentation)\n' "$MODE"

@@ -435,8 +435,7 @@ fn collect_gaussian(
         gaussian.scale,
         math::normalize_quaternion(gaussian.rotation),
     );
-    let Some(projected_covariance) =
-        context.view.project_covariance(covariance, view_position)
+    let Some(projected_covariance) = context.view.project_covariance(covariance, view_position)
     else {
         stats.size_culled += 1;
         return;

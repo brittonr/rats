@@ -2,7 +2,7 @@
 
 - [x] [serial] r[folio_adoption.dependency] Add `ratcore` and `iced-widgets` path dependencies to `mobile/folio/app/Cargo.toml`, refresh Folio's `Cargo.lock`, and extend the Iced boundary check to compare Folio's pin with the root pin.
 - [x] [parallel] r[folio_adoption.dependency.scenario] Negative probe with a different Folio Iced revision fails naming both manifests.
-- [ ] [serial] r[folio_adoption.authority] Extend `cargo xtask check downstream-authority` to scan Ratcore and `iced-widgets` for `folio_engine`/`folio_reader` names and dependencies.
+- [x] [serial] r[folio_adoption.authority] Extend `cargo xtask check downstream-authority` to scan Ratcore and `iced-widgets` for `folio_engine`/`folio_reader` names and dependencies.
 - [x] [parallel] r[folio_adoption.authority.scenario] Probe importing `folio_engine::doc::Locator` into Ratcore fails with file and type.
 
 ## Phase 2: Extract primitives (one per commit, Ratcore + iced-widgets adapter + iced-showcase fixture + Folio cutover)
