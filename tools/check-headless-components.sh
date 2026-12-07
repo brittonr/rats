@@ -51,7 +51,7 @@ cmp "$ROOT/docs/generated/headless/tabs-adapter-receipt.txt" "$TMP/meteorite-tab
 for adapter in \
   "$ROOT/subwayrat/crates/rat-tree/src/state.rs" \
   "$ROOT/meteorite/crates/met-tree/src/tree.rs" \
-  "$ROOT/crates/rats-sim/src/interaction_replay/widgets/hierarchy.rs"; do
+  "$ROOT/crates/rats-verify/src/interaction_replay/widgets/hierarchy.rs"; do
   if ! rg -q 'reduce_tree' "$adapter" || ! rg -q 'project_tree|TreeInteractionState' "$adapter"; then
     echo "tree adapter does not delegate to shared production behavior: $adapter" >&2
     exit 1

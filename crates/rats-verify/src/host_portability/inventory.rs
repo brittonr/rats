@@ -2034,7 +2034,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         EVENT_SCAN,
-        18
+        24
     ),
     effect!(
         "effect.rat-starter.coalesce-backend-events",
@@ -2272,7 +2272,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         CLOCK_SCAN,
-        2
+        3
     ),
     effect!(
         "effect.rat-showcase.application-test-clock",
