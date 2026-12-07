@@ -112,12 +112,7 @@ pub fn sort_scene(scene: &SplatScene, camera: &Camera) -> Result<SortedScene, Sp
     Ok(SortedScene { orders })
 }
 
-fn sort_set(
-    set: &PrimitiveSet,
-    view: &crate::camera::View,
-    near: f32,
-    far: f32,
-) -> SortOrder {
+fn sort_set(set: &PrimitiveSet, view: &crate::camera::View, near: f32, far: f32) -> SortOrder {
     let depths: Vec<f32> = match set {
         PrimitiveSet::Gaussians(items) => items
             .iter()

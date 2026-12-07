@@ -29,7 +29,10 @@ fn buffer_snapshot(width: u16, height: u16, style: HalfBlockStyle) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("terminal");
     terminal
         .draw(|frame_area| {
-            frame_area.render_widget(SplatWidget::new(frame.image()).with_style(style), frame_area.area());
+            frame_area.render_widget(
+                SplatWidget::new(frame.image()).with_style(style),
+                frame_area.area(),
+            );
         })
         .expect("draws");
     let buffer = terminal.backend().buffer().clone();
@@ -90,13 +93,8 @@ fn ansi256_fallback_quantizes_to_indexed_colours() {
 
 #[test]
 fn empty_frames_paint_spaces() {
-    let frame = SplatFrame::render(
-        &splat_core::SplatScene::new(),
-        &camera(),
-        4,
-        3,
-    )
-    .expect("empty scene renders");
+    let frame = SplatFrame::render(&splat_core::SplatScene::new(), &camera(), 4, 3)
+        .expect("empty scene renders");
     let mut terminal = Terminal::new(TestBackend::new(4, 3)).expect("terminal");
     terminal
         .draw(|area| {

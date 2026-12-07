@@ -10,7 +10,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
-use splat_core::{Camera, RenderOptions, RgbaImage, SplatError, SplatScene, Viewport, render_scene};
+use splat_core::{
+    Camera, RenderOptions, RgbaImage, SplatError, SplatScene, Viewport, render_scene,
+};
 
 pub mod orbit;
 
@@ -169,10 +171,10 @@ impl SplatWidget<'_> {
         let source_height = u64::from(self.frame.height());
         let target_width = u64::from(area.width.max(1));
         let target_height = u64::from(area.height.max(1)).saturating_mul(2);
-        let source_x = (u64::from(column) * source_width / target_width)
-            .min(source_width.saturating_sub(1));
-        let source_y = (u64::from(row) * source_height / target_height)
-            .min(source_height.saturating_sub(1));
+        let source_x =
+            (u64::from(column) * source_width / target_width).min(source_width.saturating_sub(1));
+        let source_y =
+            (u64::from(row) * source_height / target_height).min(source_height.saturating_sub(1));
         let Ok(x) = u32::try_from(source_x) else {
             return [0; 4];
         };

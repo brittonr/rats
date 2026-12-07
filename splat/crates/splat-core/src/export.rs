@@ -95,7 +95,8 @@ fn mesh_ply(mesh: &TriangleMesh) -> Vec<u8> {
         );
     }
     header.push_str("end_header\n");
-    let mut out = Vec::with_capacity(header.len() + mesh.vertices.len() * 16 + mesh.faces.len() * 16);
+    let mut out =
+        Vec::with_capacity(header.len() + mesh.vertices.len() * 16 + mesh.faces.len() * 16);
     out.extend_from_slice(header.as_bytes());
     for vertex in &mesh.vertices {
         for value in vertex.position {
@@ -163,9 +164,7 @@ pub fn export_spz(scene: &SplatScene) -> Result<Vec<u8>, SplatError> {
     raw.extend_from_slice(&[0, 12, 0, 0]);
     for gaussian in gaussians {
         for axis in gaussian.position {
-            let fixed = (axis * 4096.0)
-                .round()
-                .clamp(-8_388_608.0, 8_388_607.0) as i32;
+            let fixed = (axis * 4096.0).round().clamp(-8_388_608.0, 8_388_607.0) as i32;
             raw.extend_from_slice(&fixed.to_le_bytes()[..3]);
         }
     }

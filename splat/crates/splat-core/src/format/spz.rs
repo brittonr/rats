@@ -203,9 +203,7 @@ pub(crate) fn encode_scale(scale: f32) -> u8 {
 
 pub(crate) fn encode_color(color: f32) -> u8 {
     let dc = (color.clamp(0.0, 1.0) - 0.5) / SH_C0;
-    ((dc * COLOR_SCALE + 0.5) * 255.0)
-        .round()
-        .clamp(0.0, 255.0) as u8
+    ((dc * COLOR_SCALE + 0.5) * 255.0).round().clamp(0.0, 255.0) as u8
 }
 
 pub(crate) fn encode_rotation(component: f32) -> u8 {

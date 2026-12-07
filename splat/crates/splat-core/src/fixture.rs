@@ -140,13 +140,7 @@ pub fn tiny_triangles() -> SplatScene {
 #[must_use]
 pub fn pixel_art_grid(seed: u64) -> SplatScene {
     const ROWS: [&str; 8] = [
-        ".#....#.",
-        "########",
-        "##o##o##",
-        "########",
-        ".######.",
-        "..####..",
-        "...##...",
+        ".#....#.", "########", "##o##o##", "########", ".######.", "..####..", "...##...",
         "........",
     ];
     let mut rng = SplitMix64::new(seed);

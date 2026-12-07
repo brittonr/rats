@@ -162,10 +162,12 @@ fn parse_header<'a>(
             Some("element") => {
                 let name = parts.next().unwrap_or_default().to_string();
                 let count_text = parts.next().unwrap_or_default();
-                let count = count_text.parse::<u64>().map_err(|_| SplatError::Malformed {
-                    format: FORMAT,
-                    detail: format!("element {name} has a non-numeric count"),
-                })?;
+                let count = count_text
+                    .parse::<u64>()
+                    .map_err(|_| SplatError::Malformed {
+                        format: FORMAT,
+                        detail: format!("element {name} has a non-numeric count"),
+                    })?;
                 elements.push(Element {
                     name,
                     count,
@@ -179,12 +181,13 @@ fn parse_header<'a>(
                 })?;
                 let first = parts.next().unwrap_or_default();
                 if first == "list" {
-                    let count_type = PlyType::parse(parts.next().unwrap_or_default()).ok_or_else(
-                        || SplatError::Malformed {
-                            format: FORMAT,
-                            detail: "unknown list count type".to_string(),
-                        },
-                    )?;
+                    let count_type =
+                        PlyType::parse(parts.next().unwrap_or_default()).ok_or_else(|| {
+                            SplatError::Malformed {
+                                format: FORMAT,
+                                detail: "unknown list count type".to_string(),
+                            }
+                        })?;
                     let data_type =
                         PlyType::parse(parts.next().unwrap_or_default()).ok_or_else(|| {
                             SplatError::Malformed {
@@ -230,7 +233,9 @@ fn parse_header<'a>(
                 limit: limits.max_faces,
             });
         }
-        if element.name != "vertex" && element.name != "face" && element.count > limits.max_primitives
+        if element.name != "vertex"
+            && element.name != "face"
+            && element.count > limits.max_primitives
         {
             return Err(SplatError::PrimitiveBudgetExceeded {
                 count: element.count,
@@ -256,12 +261,21 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
         .map(|element| &element.properties[..])
         .unwrap_or(&[]);
     let has_faces = header.elements.iter().any(|element| element.name == "face");
-    let is_gaussian = ["x", "y", "z", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3", "opacity"]
-        .iter()
-        .all(|name| vertex_properties.iter().any(|property| property.name == *name));
-    let has_colours = ["red", "green", "blue"]
-        .iter()
-        .all(|name| vertex_properties.iter().any(|property| property.name == *name));
+    let is_gaussian = [
+        "x", "y", "z", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3",
+        "opacity",
+    ]
+    .iter()
+    .all(|name| {
+        vertex_properties
+            .iter()
+            .any(|property| property.name == *name)
+    });
+    let has_colours = ["red", "green", "blue"].iter().all(|name| {
+        vertex_properties
+            .iter()
+            .any(|property| property.name == *name)
+    });
     let mode = if is_gaussian {
         VertexMode::Gaussian
     } else if has_faces && has_colours {
@@ -290,8 +304,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
                 &mut vertices,
             )?,
             "face" => {
-                let mut pending: (Vec<[f32; 4]>, Vec<[u32; 3]>) =
-                    (Vec::new(), Vec::new());
+                let mut pending: (Vec<[f32; 4]>, Vec<[u32; 3]>) = (Vec::new(), Vec::new());
                 read_faces(
                     &mut reader,
                     element,
@@ -402,7 +415,11 @@ fn read_vertices(
         }
         match mode {
             VertexMode::Gaussian => {
-                let linear_scale = [scale[0].exp() as f32, scale[1].exp() as f32, scale[2].exp() as f32];
+                let linear_scale = [
+                    scale[0].exp() as f32,
+                    scale[1].exp() as f32,
+                    scale[2].exp() as f32,
+                ];
                 if !linear_scale
                     .iter()
                     .all(|value| value.is_finite() && *value > 0.0)
@@ -434,7 +451,10 @@ fn read_vertices(
                 });
             }
             VertexMode::Mesh => {
-                vertices.push(MeshVertex { position, color: colour });
+                vertices.push(MeshVertex {
+                    position,
+                    color: colour,
+                });
             }
         }
     }
@@ -584,7 +604,10 @@ enum Reader<'a> {
 impl<'a> Reader<'a> {
     fn new(body: &'a [u8], format: PlyFormat) -> Self {
         match format {
-            PlyFormat::BinaryLittleEndian => Self::Binary { data: body, offset: 0 },
+            PlyFormat::BinaryLittleEndian => Self::Binary {
+                data: body,
+                offset: 0,
+            },
             PlyFormat::Ascii => {
                 let text = std::str::from_utf8(body).unwrap_or_default();
                 Self::Ascii {
@@ -628,15 +651,15 @@ impl<'a> Reader<'a> {
                     PlyType::U8 => f64::from(bytes[0]),
                     PlyType::I16 => f64::from(i16::from_le_bytes([bytes[0], bytes[1]])),
                     PlyType::U16 => f64::from(u16::from_le_bytes([bytes[0], bytes[1]])),
-                    PlyType::I32 => f64::from(i32::from_le_bytes([
-                        bytes[0], bytes[1], bytes[2], bytes[3],
-                    ])),
-                    PlyType::U32 => f64::from(u32::from_le_bytes([
-                        bytes[0], bytes[1], bytes[2], bytes[3],
-                    ])),
-                    PlyType::F32 => f64::from(f32::from_le_bytes([
-                        bytes[0], bytes[1], bytes[2], bytes[3],
-                    ])),
+                    PlyType::I32 => {
+                        f64::from(i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                    }
+                    PlyType::U32 => {
+                        f64::from(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                    }
+                    PlyType::F32 => {
+                        f64::from(f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                    }
                     PlyType::F64 => f64::from_le_bytes([
                         bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6],
                         bytes[7],
@@ -663,7 +686,8 @@ impl<'a> Reader<'a> {
 
     fn read_index(&mut self, data_type: PlyType, format: &'static str) -> Result<u32, SplatError> {
         let value = self.read_scalar(data_type, format)?;
-        if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > f64::from(u32::MAX) {
+        if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > f64::from(u32::MAX)
+        {
             return Err(SplatError::Malformed {
                 format,
                 detail: "invalid vertex index".to_string(),

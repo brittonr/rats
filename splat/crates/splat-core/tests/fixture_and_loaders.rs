@@ -40,13 +40,19 @@ fn seeded_fixtures_are_deterministic() {
     assert_eq!(fixture::tiny_gaussians(), fixture::tiny_gaussians());
     assert_eq!(fixture::tiny_triangles(), fixture::tiny_triangles());
     assert_eq!(fixture::pixel_art_grid(7), fixture::pixel_art_grid(7));
-    assert_eq!(fixture::gaussian_cloud(3, 128), fixture::gaussian_cloud(3, 128));
+    assert_eq!(
+        fixture::gaussian_cloud(3, 128),
+        fixture::gaussian_cloud(3, 128)
+    );
     assert_eq!(
         fixture::soft_triangle_cloud(4, 64),
         fixture::soft_triangle_cloud(4, 64)
     );
     assert_eq!(fixture::triangle_mesh(5, 5), fixture::triangle_mesh(5, 5));
-    assert_ne!(fixture::gaussian_cloud(3, 128), fixture::gaussian_cloud(4, 128));
+    assert_ne!(
+        fixture::gaussian_cloud(3, 128),
+        fixture::gaussian_cloud(4, 128)
+    );
     assert_eq!(fixture::pixel_art_grid(7).primitive_count(), 64);
     assert_eq!(fixture::gaussian_cloud(1, 0).primitive_count(), 0);
 }
@@ -87,7 +93,12 @@ fn gaussian_ply_round_trip_preserves_fields() {
     assert_eq!(original.len(), round_tripped.len());
     for (index, (left, right)) in original.iter().zip(round_tripped).enumerate() {
         for axis in 0..3 {
-            assert_f32(right.position[axis], left.position[axis], 1.0e-6, "position");
+            assert_f32(
+                right.position[axis],
+                left.position[axis],
+                1.0e-6,
+                "position",
+            );
             assert_f32(right.scale[axis], left.scale[axis], 1.0e-5, "scale");
         }
         assert_colour(right.color, left.color, 1.0e-6);
@@ -107,7 +118,12 @@ fn splat_round_trip_preserves_fields_within_quantization() {
     assert_eq!(original.len(), round_tripped.len());
     for (left, right) in original.iter().zip(round_tripped) {
         for axis in 0..3 {
-            assert_f32(right.position[axis], left.position[axis], 1.0e-6, "position");
+            assert_f32(
+                right.position[axis],
+                left.position[axis],
+                1.0e-6,
+                "position",
+            );
             assert_f32(
                 right.scale[axis] / left.scale[axis],
                 1.0,
@@ -126,7 +142,10 @@ fn splat_round_trip_preserves_fields_within_quantization() {
 fn spz_round_trip_preserves_fields_within_quantization() {
     let scene = fixture::gaussian_cloud(17, 16);
     let bytes = fixture::export_spz(&scene).expect("exports");
-    assert!(bytes.starts_with(&[0x1f, 0x8b]), "SPZ export is gzip wrapped");
+    assert!(
+        bytes.starts_with(&[0x1f, 0x8b]),
+        "SPZ export is gzip wrapped"
+    );
     let loaded = load_scene(&bytes, SplatFormat::Spz, &LoadLimits::default()).expect("loads");
     let original = gaussians(&scene);
     let round_tripped = gaussians(&loaded);
@@ -164,10 +183,20 @@ fn mesh_ply_round_trip_preserves_geometry_and_colours() {
     assert_eq!(original.faces, round_tripped.faces);
     for (left, right) in original.vertices.iter().zip(&round_tripped.vertices) {
         for axis in 0..3 {
-            assert_f32(right.position[axis], left.position[axis], 1.0e-6, "position");
+            assert_f32(
+                right.position[axis],
+                left.position[axis],
+                1.0e-6,
+                "position",
+            );
         }
         for channel in 0..4 {
-            assert_f32(right.color[channel], left.color[channel], 1.0 / 255.0, "colour");
+            assert_f32(
+                right.color[channel],
+                left.color[channel],
+                1.0 / 255.0,
+                "colour",
+            );
         }
     }
 }
@@ -182,7 +211,12 @@ fn off_round_trip_preserves_geometry_and_vertex_colours() {
     assert_eq!(original.faces, round_tripped.faces);
     for (left, right) in original.vertices.iter().zip(&round_tripped.vertices) {
         for axis in 0..3 {
-            assert_f32(right.position[axis], left.position[axis], 1.0e-6, "position");
+            assert_f32(
+                right.position[axis],
+                left.position[axis],
+                1.0e-6,
+                "position",
+            );
         }
         for channel in 0..3 {
             assert_f32(right.color[channel], left.color[channel], 1.0e-6, "colour");

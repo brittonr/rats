@@ -243,12 +243,7 @@ impl Frame {
             let green = premultiplied[1] + background_rgb[1] * transmittance;
             let blue = premultiplied[2] + background_rgb[2] * transmittance;
             let output_alpha = alpha + background_alpha * transmittance;
-            pixels.extend_from_slice(&[
-                to_u8(red),
-                to_u8(green),
-                to_u8(blue),
-                to_u8(output_alpha),
-            ]);
+            pixels.extend_from_slice(&[to_u8(red), to_u8(green), to_u8(blue), to_u8(output_alpha)]);
         }
         RgbaImage {
             width: viewport.width,
@@ -257,7 +252,13 @@ impl Frame {
         }
     }
 
-    fn draw_gaussian(&mut self, view: &View, viewport: Viewport, gaussian: &Gaussian, min_alpha: f32) {
+    fn draw_gaussian(
+        &mut self,
+        view: &View,
+        viewport: Viewport,
+        gaussian: &Gaussian,
+        min_alpha: f32,
+    ) {
         if !math::is_finite3(gaussian.position) || !math::is_finite3(gaussian.scale) {
             return;
         }
@@ -273,8 +274,10 @@ impl Frame {
         if !projected.x.is_finite() || !projected.y.is_finite() {
             return;
         }
-        let covariance =
-            math::gaussian_covariance(gaussian.scale, math::normalize_quaternion(gaussian.rotation));
+        let covariance = math::gaussian_covariance(
+            gaussian.scale,
+            math::normalize_quaternion(gaussian.rotation),
+        );
         let Some(projected_covariance) = view.project_covariance(covariance, view_position) else {
             return;
         };
@@ -369,13 +372,9 @@ impl Frame {
             return;
         }
         let incenter = [
-            (points[0][0] * lengths[0]
-                + points[1][0] * lengths[1]
-                + points[2][0] * lengths[2])
+            (points[0][0] * lengths[0] + points[1][0] * lengths[1] + points[2][0] * lengths[2])
                 / perimeter,
-            (points[0][1] * lengths[0]
-                + points[1][1] * lengths[1]
-                + points[2][1] * lengths[2])
+            (points[0][1] * lengths[0] + points[1][1] * lengths[1] + points[2][1] * lengths[2])
                 / perimeter,
         ];
         let phi_incenter = phi(points, incenter);
@@ -383,10 +382,26 @@ impl Frame {
             return;
         }
         let sigma = triangle.sigma.clamp(0.0, 64.0);
-        let min_x = points.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min).floor() as i64;
-        let max_x = points.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max).ceil() as i64;
-        let min_y = points.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min).floor() as i64;
-        let max_y = points.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max).ceil() as i64;
+        let min_x = points
+            .iter()
+            .map(|point| point[0])
+            .fold(f32::INFINITY, f32::min)
+            .floor() as i64;
+        let max_x = points
+            .iter()
+            .map(|point| point[0])
+            .fold(f32::NEG_INFINITY, f32::max)
+            .ceil() as i64;
+        let min_y = points
+            .iter()
+            .map(|point| point[1])
+            .fold(f32::INFINITY, f32::min)
+            .floor() as i64;
+        let max_y = points
+            .iter()
+            .map(|point| point[1])
+            .fold(f32::NEG_INFINITY, f32::max)
+            .ceil() as i64;
         for y in min_y..=max_y {
             for x in min_x..=max_x {
                 let Some(index) = self.pixel_index(x, y, viewport) else {
@@ -447,7 +462,11 @@ impl Frame {
             project_clip_vertex(view, triangle[1]),
             project_clip_vertex(view, triangle[2]),
         ];
-        let mut area = edge(projected[0].screen, projected[1].screen, projected[2].screen);
+        let mut area = edge(
+            projected[0].screen,
+            projected[1].screen,
+            projected[2].screen,
+        );
         if !area.is_finite() || area.abs() < 1.0e-6 {
             return;
         }

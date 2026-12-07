@@ -66,9 +66,7 @@ impl Mat3 {
         let mut out = [[0.0_f32; 3]; 3];
         for row in 0..3 {
             for column in 0..3 {
-                out[row][column] = (0..3)
-                    .map(|k| self.0[row][k] * other.0[k][column])
-                    .sum();
+                out[row][column] = (0..3).map(|k| self.0[row][k] * other.0[k][column]).sum();
             }
         }
         Mat3(out)

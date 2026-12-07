@@ -116,11 +116,7 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
             available: 0,
         })?;
         let tokens: Vec<&str> = line.split_ascii_whitespace().collect();
-        let corner_count = parse_count(
-            tokens.first().copied().unwrap_or_default(),
-            limits,
-            false,
-        )?;
+        let corner_count = parse_count(tokens.first().copied().unwrap_or_default(), limits, false)?;
         if corner_count != 3 {
             return Err(SplatError::Unsupported {
                 format: FORMAT,
@@ -129,10 +125,12 @@ pub(crate) fn load(bytes: &[u8], limits: &LoadLimits) -> Result<SplatScene, Spla
         }
         let mut face = [0_u32; 3];
         for (corner, target) in face.iter_mut().enumerate() {
-            let text = tokens.get(corner + 1).ok_or_else(|| SplatError::Malformed {
-                format: FORMAT,
-                detail: "face line has fewer than three indices".to_string(),
-            })?;
+            let text = tokens
+                .get(corner + 1)
+                .ok_or_else(|| SplatError::Malformed {
+                    format: FORMAT,
+                    detail: "face line has fewer than three indices".to_string(),
+                })?;
             let value = text.parse::<u32>().map_err(|_| SplatError::Malformed {
                 format: FORMAT,
                 detail: format!("invalid face index {text:?}"),
@@ -210,7 +208,10 @@ fn parse_count(text: &str, limits: &LoadLimits, vertices: bool) -> Result<usize,
                 limit,
             }
         } else {
-            SplatError::FaceBudgetExceeded { count: value, limit }
+            SplatError::FaceBudgetExceeded {
+                count: value,
+                limit,
+            }
         });
     }
     usize::try_from(value).map_err(|_| SplatError::Malformed {

@@ -99,15 +99,10 @@ impl Camera {
         })
     }
 
-    pub(crate) fn require_view(
-        &self,
-        width: u32,
-        height: u32,
-    ) -> Result<View, SplatError> {
-        self.view(width, height)
-            .ok_or(SplatError::InvalidCamera {
-                detail: "camera basis, field of view, or clip range is degenerate",
-            })
+    pub(crate) fn require_view(&self, width: u32, height: u32) -> Result<View, SplatError> {
+        self.view(width, height).ok_or(SplatError::InvalidCamera {
+            detail: "camera basis, field of view, or clip range is degenerate",
+        })
     }
 }
 
@@ -169,18 +164,32 @@ impl View {
     /// This is the standard EWA Jacobian: rotate the covariance into view
     /// space, apply the perspective Jacobian at the projected centre, and add
     /// the low-pass filter term.
-    pub(crate) fn project_covariance(&self, covariance: Mat3, view_position: Vec3) -> Option<[[f32; 2]; 2]> {
+    pub(crate) fn project_covariance(
+        &self,
+        covariance: Mat3,
+        view_position: Vec3,
+    ) -> Option<[[f32; 2]; 2]> {
         let depth = view_position[2];
         if !(depth > self.near) {
             return None;
         }
         let rotation_rows = Mat3([self.right, self.up, self.forward]);
-        let covariance_view = rotation_rows.mul(&covariance).mul(&rotation_rows.transpose());
+        let covariance_view = rotation_rows
+            .mul(&covariance)
+            .mul(&rotation_rows.transpose());
         let inverse_depth = 1.0 / depth;
         let focal_depth = self.focal * inverse_depth;
         let jacobian = [
-            [focal_depth, 0.0, -focal_depth * view_position[0] * inverse_depth],
-            [0.0, focal_depth, -focal_depth * view_position[1] * inverse_depth],
+            [
+                focal_depth,
+                0.0,
+                -focal_depth * view_position[0] * inverse_depth,
+            ],
+            [
+                0.0,
+                focal_depth,
+                -focal_depth * view_position[1] * inverse_depth,
+            ],
         ];
         let mut projected = [[0.0_f32; 2]; 2];
         for row in 0..2 {

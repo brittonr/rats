@@ -30,10 +30,7 @@ fn gaussian_sort_matches_naive_comparison_sort() {
         let depth = camera
             .view_depth(items[index as usize].position)
             .expect("valid camera");
-        (
-            quantize_depth(depth, camera.near, camera.far),
-            index,
-        )
+        (quantize_depth(depth, camera.near, camera.far), index)
     });
     assert_eq!(sorted.indices(0).expect("sorted"), expected.as_slice());
     assert!(sorted.is_sorted(0));
@@ -124,7 +121,10 @@ fn gaussian_center_composites_its_colour() {
     .expect("renders");
     let center = image.pixel(16, 16).expect("inside");
     assert!(center[3] > 200, "center is nearly opaque: {center:?}");
-    assert!(center[0] > center[1] + 40, "center is red-dominant: {center:?}");
+    assert!(
+        center[0] > center[1] + 40,
+        "center is red-dominant: {center:?}"
+    );
 }
 
 #[test]
@@ -210,8 +210,10 @@ fn opaque_z_buffer_is_submission_order_independent() {
         background: [0, 0, 0, 255],
         ..RenderOptions::default()
     };
-    let forward = render_scene(&crossing_scene(false), &camera, viewport, &options).expect("renders");
-    let reversed = render_scene(&crossing_scene(true), &camera, viewport, &options).expect("renders");
+    let forward =
+        render_scene(&crossing_scene(false), &camera, viewport, &options).expect("renders");
+    let reversed =
+        render_scene(&crossing_scene(true), &camera, viewport, &options).expect("renders");
     assert_eq!(
         forward.as_raw(),
         reversed.as_raw(),
