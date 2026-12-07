@@ -23,8 +23,9 @@ pub use fixture::{
 mod outcome;
 pub use outcome::{ReplayIssue, ReplayIssueCode, ReplayReport, ReplayTarget};
 
+pub use ratcore::hash::blake3_hex;
 mod runner;
-pub use runner::{blake3_hex, run_replay, state_snapshot_hash};
+pub use runner::{run_replay, state_snapshot_hash};
 mod widgets;
 pub use widgets::{
     CommandPaletteReplayTarget, LeaderReplayRow, LeaderReplaySummary, LeaderReplayTarget,

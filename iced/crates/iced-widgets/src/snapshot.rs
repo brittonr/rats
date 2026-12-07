@@ -110,7 +110,7 @@ pub fn embedded_font_identity() -> Option<FontIdentity> {
     let mut listing = String::new();
     for (name, id) in faces {
         let digest =
-            database.with_face_data(id, |data, _| ratcore::interaction_replay::blake3_hex(data))?;
+            database.with_face_data(id, |data, _| ratcore::hash::blake3_hex(data))?;
         listing.push_str(&name);
         listing.push(':');
         listing.push_str(&digest);
@@ -118,7 +118,7 @@ pub fn embedded_font_identity() -> Option<FontIdentity> {
     }
     Some(FontIdentity {
         family: EMBEDDED_FONT_FAMILY.to_string(),
-        blake3: ratcore::interaction_replay::blake3_hex(listing.as_bytes()),
+        blake3: ratcore::hash::blake3_hex(listing.as_bytes()),
     })
 }
 
@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(Some(identity.clone()), embedded_font_identity());
         assert_ne!(
             identity.blake3,
-            ratcore::interaction_replay::blake3_hex(b""),
+            ratcore::hash::blake3_hex(b""),
             "the digest covers real font bytes"
         );
     }

@@ -292,7 +292,7 @@ fn uniform_viewport_compatibility_receipt_is_stable() {
     );
     assert_eq!(canonical.lines().count(), 4);
     assert_eq!(
-        crate::interaction_replay::blake3_hex(canonical.as_bytes()),
+        crate::hash::blake3_hex(canonical.as_bytes()),
         "10af8f9a08e0a4edbb0e02594f60fd1974ff488091cace4a6b06439ff854a28f"
     );
 }

@@ -81,7 +81,7 @@ impl SnapshotManifestEntry {
             evidence_adapter: ratcore::renderer_target_policy::EvidenceAdapterId::new(&renderer),
             renderer,
             artifact_path: artifact_path.into(),
-            blake3: ratcore::interaction_replay::blake3_hex(artifact_bytes),
+            blake3: ratcore::hash::blake3_hex(artifact_bytes),
             size,
             generator: fixtures::GENERATOR_VERSION.to_string(),
         }

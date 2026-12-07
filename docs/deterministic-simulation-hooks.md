@@ -1,6 +1,6 @@
 # Deterministic simulation hook readiness
 
-This document records `r[deterministic_simulation_hooks.*]` evidence. The accepted result is **hook-ready for the bounded provider-neutral headless pilot; defer every in-process or VM campaign**. It does not claim a simulator, VM execution, fault application, snapshot restore, minimization, or replay reproduction.
+This document records `r[deterministic_simulation_hooks.*]` and `r[rats_sim.*]` evidence. The accepted result is **hook-ready for the bounded provider-neutral headless pilot, with a local seeded scheduler and shrinker; defer every VM campaign**. It does not claim VM execution, fault application, snapshot restore, device audio behavior, or that simulation proves the absence of bugs.
 
 ## Reviewed source and dependency boundary
 
@@ -43,7 +43,7 @@ No number of probes upgrades an unbound row. A scenario remains partial or block
 
 ## Provider-neutral contract
 
-`ratcore::deterministic_simulation` owns no SDK, clock, RNG, executor, terminal, DOM, filesystem, process, environment, network, or renderer type.
+`rats_sim::deterministic_simulation` (moved out of Ratcore by `build-rats-sim-deterministic-harness`) owns no SDK, clock, RNG, executor, terminal, DOM, filesystem, process, environment, network, or renderer type. Ratcore retains only the kernel `hash::blake3_hex` contract used by evidence tooling; it no longer exports `deterministic_simulation` or `interaction_replay`.
 
 ### Identities
 
@@ -98,6 +98,18 @@ Checked artifacts:
 
 The local SDK receipt shows setup, three explicit-ID oracle calls, zero failures, zero random-choice calls, and two named compatibility blockers. It is labeled `instrumentation-dry-run`; ambient `elapsed_ms` and local random are excluded. No-op and full configurations compile. Local-output parsing proves public API wiring only.
 
+## Seeded scheduler, invariants, and shrinking
+
+`rats_sim::harness` adds the simulator around the provider-neutral hooks. A consumer builds a `SimSubject` value carrying its own model, `update`, effect-to-message adapter, lifecycle-fact-to-message adapter, observation function, and named invariants. `rats-sim` defines no universal `App` or `Runtime` trait.
+
+- Every scheduler decision is a recorded `Choice`: deliver an external message or lifecycle fact by stable index, advance the virtual clock to an exact tick, or resolve a pending effect by complete, fail, cancel, or supersede. A seeded `SplitMix64` generator draws choices; replay uses only the recorded sequence and never the seed.
+- The generation-tagged effect ledger keeps superseded entries. Issuing a newer effect for the same slot marks older unresolved generations as superseded, and a late completion of a superseded generation is still delivered with `stale = true` so the subject's rejection is observable in the trace.
+- Invariants are evaluated after every accepted and rejected transition. The first violation stops the run and records the one-based step, stable invariant ID, and choices executed up to that step; no later transition runs.
+- The shrinker performs delta-debugging chunk removal, single-choice removal, and resolution/index minimization while requiring the same invariant ID, under an explicit replay budget. It emits a versioned text fixture containing the schema version, subject identity and version, expected invariant, choice sequence, and BLAKE3 of the observation trace. An exhausted budget is reported and the best fixture found is still emitted.
+- Fixture replay fails closed with a stable diagnostic on schema, subject, invariant, choice, or trace-hash drift and never rewrites the fixture. Checked fixtures are written only by an explicit bless path (`cargo xtask bless` once the xtask rail lands); the replay API has no file writer.
+
+The harness tests cover seed-free byte-identical replay, single-choice perturbation reporting, a late superseded-generation completion, a step-7 invariant violation that stops at step 7, virtual clock and lifecycle facts, shrinker 1-minimality, fixture drift, and budget exhaustion. This is local model evidence; it is not device audio evidence and does not satisfy a native, visual, browser, or host-portability grade.
+
 ## Readiness matrix
 
 | Scenario | Bound controls/probes | Unbound entropy | State/oracles | SDK status | Evidence class | Status / next action |
@@ -110,17 +122,18 @@ The local SDK receipt shows setup, three explicit-ID oracle calls, zero failures
 
 ## Promotion decision
 
-**Defer campaign promotion.** The hook contract and bounded headless pilot are ready for future adapter work, but no in-process simulator or ChaosControl VM campaign is enabled. A follow-up Cairn must bind workload/adapter/scenario identity, immutable SDK/package source, initrd/runtime, seed or schedule, execution/resource bounds, fault profile, artifact digests, snapshot lineage, minimization, and replay acceptance verdict. Public/default SDK adoption requires an independent license/dependency/MSRV/update-owner decision and resolution of dynamic catalog and deterministic local-choice gaps.
+**Defer campaign promotion.** The hook contract, bounded headless pilot, and local seeded scheduler are ready for future adapter work, but no ChaosControl VM campaign is enabled. A follow-up Cairn must bind workload/adapter/scenario identity, immutable SDK/package source, initrd/runtime, seed or schedule, execution/resource bounds, fault profile, artifact digests, snapshot lineage, and replay acceptance verdict. Public/default SDK adoption requires an independent license/dependency/MSRV/update-owner decision and resolution of dynamic catalog and deterministic local-choice gaps.
 
 ## Verification
 
 Focused commands:
 
 ```text
-./subwayrat/.cargo-check.sh fmt --check -p ratcore
-./subwayrat/.cargo-check.sh test -p ratcore
-./subwayrat/.cargo-check.sh run -p ratcore --example deterministic_simulation_evidence -- --check
-nix develop ./ratcore -c bash tools/check-simulation-boundaries.sh
+./subwayrat/.cargo-check.sh fmt --check -p rats-sim
+./subwayrat/.cargo-check.sh test -p rats-sim
+./subwayrat/.cargo-check.sh run -p rats-sim --example deterministic_simulation_evidence -- --check
+bash tools/check-rats-sim-boundary.sh
+nix develop ./crates/rats-sim -c bash tools/check-simulation-boundaries.sh
 CHAOSCONTROL_SOURCE=../chaoscontrol ./tools/check-workspace.sh simulation-hooks
 ./tools/check-workspace.sh metadata
 ./tools/check-workspace.sh hygiene
@@ -132,4 +145,4 @@ cairn gate tasks prepare-deterministic-simulation-hooks --root .
 cairn validate --root . --strict
 ```
 
-The explicit simulation profile, 28 focused tests, 419-test Ratcore suite, evidence freshness, SDK full/no-op/local-output compatibility, metadata, hygiene, and safe aggregate pass. Omitting `CHAOSCONTROL_SOURCE` fails closed with a supported setup path. The quality gate remains failed on 1,635 unbaselined existing workspace IDs but reports no finding in the touched simulation, evidence-example, or private-bridge slice; strict Ratcore library Clippy likewise reports no simulation path among 166 pre-existing errors. Cairn results are recorded in `docs/workspace-validation.md`. No Octet baseline ID, lint, or evidence role is weakened for closeout.
+The explicit simulation profile, moved `rats-sim` suite (provider-neutral hooks, interaction replay, and harness scheduler tests), evidence freshness, SDK full/no-op/local-output compatibility, metadata, and the `rats-sim` manifest/migration/ambient boundary self-test pass. Omitting `CHAOSCONTROL_SOURCE` fails closed with a supported setup path. `cargo xtask hygiene` must call `tools/check-rats-sim-boundary.sh` (or port its rule) once the xtask rail lands; until then the script is the local placeholder-free seam and rejects `ratatui`/`iced` probes. Cairn results are recorded in `docs/workspace-validation.md`.

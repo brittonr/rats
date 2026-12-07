@@ -299,7 +299,7 @@ fn action_registry_transition() -> Result<(u64, String), String> {
 }
 
 fn replay_script() -> Result<(u64, String), String> {
-    use ratcore::interaction_replay::{
+    use rats_sim::interaction_replay::{
         ReplayTreeNode, TreeReplayTarget, run_replay, tree_navigation_replay_script,
     };
 

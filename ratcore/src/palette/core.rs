@@ -251,7 +251,7 @@ pub fn semantic_role_names(
 /// Computes the BLAKE3 identity for canonical theme source bytes.
 #[must_use]
 pub fn theme_source_blake3(source_bytes: &[u8]) -> String {
-    crate::interaction_replay::blake3_hex(source_bytes)
+    crate::hash::blake3_hex(source_bytes)
 }
 
 /// Exports a deterministic ratatui-oriented token listing.

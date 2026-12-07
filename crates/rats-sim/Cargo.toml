@@ -1,0 +1,16 @@
+[package]
+name = "rats-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Deterministic simulation, replay, and shrinking harness for pure TEA reducers"
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+blake3.workspace = true
+ratcore.workspace = true
+
+[[example]]
+name = "deterministic_simulation_evidence"
+path = "examples/deterministic_simulation_evidence.rs"

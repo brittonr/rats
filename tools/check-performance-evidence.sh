@@ -99,9 +99,9 @@ native_source_hash() {
     subwayrat/crates/rat-starter/src/lib.rs \
     ratcore/src/action/registry.rs \
     ratcore/src/action/surfaces.rs \
-    ratcore/src/evidence/core.rs \
-    ratcore/src/evidence/runner.rs \
-    ratcore/src/evidence/widgets/hierarchy.rs \
+    crates/rats-sim/src/evidence/core.rs \
+    crates/rats-sim/src/evidence/runner.rs \
+    crates/rats-sim/src/evidence/widgets/hierarchy.rs \
     subwayrat/crates/rat-table/src/lib.rs \
     subwayrat/crates/rat-table/src/render.rs \
     subwayrat/crates/rat-tree/src/model.rs \

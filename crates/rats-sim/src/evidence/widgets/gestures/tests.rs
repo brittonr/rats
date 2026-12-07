@@ -18,16 +18,16 @@ const POSITIVE_STATE_HASH: &str =
 const NEGATIVE_STATE_HASH: &str =
     "18e427eb6485e0b2fc5c5c6f4e30d47db539abda6f0175e2a5c6e61f4343b934";
 const POSITIVE_TUI_ARTIFACT: &str = include_str!(
-    "../../../../../docs/generated/replay-snapshots/full-mouse-positive.subwayrat.txt"
+    "../../../../../../docs/generated/replay-snapshots/full-mouse-positive.subwayrat.txt"
 );
 const POSITIVE_DOM_ARTIFACT: &str = include_str!(
-    "../../../../../docs/generated/replay-snapshots/full-mouse-positive.meteorite.html"
+    "../../../../../../docs/generated/replay-snapshots/full-mouse-positive.meteorite.html"
 );
 const NEGATIVE_TUI_ARTIFACT: &str = include_str!(
-    "../../../../../docs/generated/replay-snapshots/full-mouse-negative.subwayrat.txt"
+    "../../../../../../docs/generated/replay-snapshots/full-mouse-negative.subwayrat.txt"
 );
 const NEGATIVE_DOM_ARTIFACT: &str = include_str!(
-    "../../../../../docs/generated/replay-snapshots/full-mouse-negative.meteorite.html"
+    "../../../../../../docs/generated/replay-snapshots/full-mouse-negative.meteorite.html"
 );
 
 #[test]

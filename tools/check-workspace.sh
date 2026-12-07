@@ -1002,27 +1002,27 @@ check_component_inspection_evaluation() {
 }
 
 check_simulation_hooks() {
-  local fmt_command_text="cargo fmt --check -p ratcore"
-  local test_command_text="cargo test -p ratcore simcore::tests"
-  local evidence_command_text="cargo run -p ratcore --example deterministic_simulation_evidence -- --check"
+  local fmt_command_text="cargo fmt --check -p rats-sim"
+  local test_command_text="cargo test -p rats-sim"
+  local evidence_command_text="cargo run -p rats-sim --example deterministic_simulation_evidence -- --check"
   local boundary_command_text="bash tools/check-simulation-boundaries.sh"
   local bridge_command_text="CHAOSCONTROL_SOURCE=<reviewed-checkout> bash tools/check-chaoscontrol-bridge.sh --check"
   if [[ -z "${CHAOSCONTROL_SOURCE:-}" ]]; then
     echo "missing prerequisite: CHAOSCONTROL_SOURCE; requested profile=simulation-hooks scope=chaoscontrol-bridge; supported setup path=CHAOSCONTROL_SOURCE=../chaoscontrol" >&2
     return "$EX_DATAERR"
   fi
-  echo "== simulation-hooks: Ratcore format =="
-  run_cargo simulation-hooks format "$ROOT/ratcore" "$ROOT" fmt --check -p ratcore
+  echo "== simulation-hooks: rats-sim format =="
+  run_cargo simulation-hooks format "$ROOT/crates/rats-sim" "$ROOT" fmt --check -p rats-sim
   emit_receipt simulation-hooks format "$fmt_command_text" pass "-"
   echo "== simulation-hooks: focused provider-neutral tests =="
-  run_cargo simulation-hooks tests "$ROOT/ratcore" "$ROOT" test -p ratcore simcore::tests
+  run_cargo simulation-hooks tests "$ROOT/crates/rats-sim" "$ROOT" test -p rats-sim
   emit_receipt simulation-hooks tests "$test_command_text" pass "-"
   echo "== simulation-hooks: checked headless evidence =="
-  run_cargo simulation-hooks evidence "$ROOT/ratcore" "$ROOT" run -p ratcore \
+  run_cargo simulation-hooks evidence "$ROOT/crates/rats-sim" "$ROOT" run -p rats-sim \
     --example deterministic_simulation_evidence -- --check
   emit_receipt simulation-hooks evidence "$evidence_command_text" pass "-"
   echo "== simulation-hooks: dependency and ambient-source boundary =="
-  run_devshell_command simulation-hooks dependency-boundary "$ROOT/ratcore" "$ROOT" \
+  run_devshell_command simulation-hooks dependency-boundary "$ROOT/crates/rats-sim" "$ROOT" \
     bash "$ROOT/tools/check-simulation-boundaries.sh"
   emit_receipt simulation-hooks dependency-boundary "$boundary_command_text" pass "-"
   echo "== simulation-hooks: explicit ChaosControl SDK compatibility =="

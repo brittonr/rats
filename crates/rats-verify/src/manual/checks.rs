@@ -129,12 +129,13 @@ pub fn validate_snapshot_manifest_with_policy(
         }
         issues.extend(policy::manifest_adapter_issues(entry, registry, scope));
         match artifact_map.get(&entry.artifact_path) {
-            Some(bytes) if ratcore::interaction_replay::blake3_hex(bytes) != entry.blake3 => issues
-                .push(SnapshotIssue::new(
+            Some(bytes) if ratcore::hash::blake3_hex(bytes) != entry.blake3 => {
+                issues.push(SnapshotIssue::new(
                     SnapshotIssueCode::StaleHash,
                     entry.artifact_path.clone(),
                     "snapshot artifact hash is stale",
-                )),
+                ))
+            }
             Some(_) => {}
             None => issues.push(SnapshotIssue::new(
                 SnapshotIssueCode::MissingArtifact,

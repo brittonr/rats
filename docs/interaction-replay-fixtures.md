@@ -42,7 +42,7 @@ Command-palette filtering, movement, active repair, disabled activation, selecti
 | `workspace-shell.negative` | `subwayrat-tui` | `docs/generated/replay-snapshots/workspace-shell-negative.subwayrat.txt` | `a8c4cf1f2d8a41bbd0d0090adb80e40954fa621a3f88f2d894cdda4d9af53d42` |
 | `workspace-shell.negative` | `meteorite-dom` | `docs/generated/replay-snapshots/workspace-shell-negative.meteorite.html` | `e5556db15b6f7429a6a4021ac152e9078795b486d8bd3f96a3e3b15e41e2d5ea` |
 
-`ratcore::interaction_replay::workspace_shell_renderer_snapshots()` generates these bytes from replay evidence rows, and `validate_workspace_shell_renderer_snapshots()` rejects missing fixture evidence, duplicate artifact identities, unsupported renderers/generators, empty artifacts, and stale hashes.
+`rats_sim::interaction_replay::workspace_shell_renderer_snapshots()` generates these bytes from replay evidence rows, and `validate_workspace_shell_renderer_snapshots()` rejects missing fixture evidence, duplicate artifact identities, unsupported renderers/generators, empty artifacts, and stale hashes. The replay runner moved from Ratcore to `rats-sim` (clean cutover, no re-export); Ratcore keeps only `hash::blake3_hex`.
 
 The Iced adapter runs the same scripts and adds semantic-only artifacts without changing the Subwayrat and Meteorite renderer artifact requirement:
 
@@ -62,7 +62,7 @@ The Iced adapter runs the same scripts and adds semantic-only artifacts without 
 | `full-mouse.negative` | `subwayrat-tui` | `docs/generated/replay-snapshots/full-mouse-negative.subwayrat.txt` | `7a92a9ffbcc90c3bf781fb611b88b3c774879d4e068953b6a159af45b5fe985e` |
 | `full-mouse.negative` | `meteorite-dom` | `docs/generated/replay-snapshots/full-mouse-negative.meteorite.html` | `634ab846428de7b7515088efb26b841d99de0548b9d07133a290db8c856aab22` |
 
-`ratcore::interaction_replay::pointer_mouse_renderer_artifacts()` generates these route-summary bytes from replay evidence rows. The positive artifact records accepted route outcomes; the negative artifact records `DisabledAction`, `MissingDragStart`, `StaleCapture`, `UnsupportedEvent`, `OutOfBoundsMouse`, and `ImpossibleGeometry` while preserving the empty accepted route state.
+`rats_sim::interaction_replay::pointer_mouse_renderer_artifacts()` generates these route-summary bytes from replay evidence rows. The positive artifact records accepted route outcomes; the negative artifact records `DisabledAction`, `MissingDragStart`, `StaleCapture`, `UnsupportedEvent`, `OutOfBoundsMouse`, and `ImpossibleGeometry` while preserving the empty accepted route state.
 
 ## Validation evidence
 

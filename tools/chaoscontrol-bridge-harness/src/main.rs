@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use ratcore::deterministic_simulation::{
+use rats_sim::deterministic_simulation::{
     run_headless_pilot, HeadlessPilotControls, SimulationEffectResult,
 };
 use rats_chaoscontrol_bridge_harness::{

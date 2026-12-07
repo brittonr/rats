@@ -24,7 +24,7 @@ if rg -n 'chaoscontrol_sdk|WorkloadHarness|ChaosControlRng|LocalDryRunReport' \
   exit 1
 fi
 if rg -n 'Instant::now|SystemTime|std::env|std::fs|std::process|rand::|getrandom|thread_rng|sleep\(|spawn\(|crossterm::|ratatui::|dioxus::|web_sys::' \
-  "$ROOT/ratcore/src/simulation" --glob '*.rs'; then
+  "$ROOT/crates/rats-sim/src/simulation" "$ROOT/crates/rats-sim/src/harness" --glob '*.rs'; then
   echo "ambient, renderer, or external-I/O dependency entered the pure simulation contract" >&2
   exit 1
 fi

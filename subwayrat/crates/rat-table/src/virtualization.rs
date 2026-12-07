@@ -99,7 +99,7 @@ mod tests {
         );
         assert_eq!(canonical.lines().count(), 3);
         assert_eq!(
-            ratcore::interaction_replay::blake3_hex(canonical.as_bytes()),
+            ratcore::hash::blake3_hex(canonical.as_bytes()),
             "dfce57ccd95ab6e0c4be4a0266a774e07c380791f2f6ab954d8c2288efe8cea3"
         );
     }

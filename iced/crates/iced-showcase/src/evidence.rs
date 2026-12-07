@@ -505,7 +505,7 @@ fn evidence_issue(
 }
 
 fn replay_hash(bytes: &[u8]) -> String {
-    ratcore::interaction_replay::blake3_hex(bytes)
+    ratcore::hash::blake3_hex(bytes)
 }
 
 #[cfg(test)]

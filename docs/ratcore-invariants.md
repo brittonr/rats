@@ -2,6 +2,8 @@
 
 Ratcore is the renderer-neutral functional core for Subwayrat and Meteorite. These invariants name the shared assumptions that can be tested without terminal, browser, filesystem, process, clock, or renderer setup.
 
+`rc-inv-014` moved to `rats_sim::deterministic_simulation` by `build-rats-sim-deterministic-harness`; Ratcore retains only `hash::blake3_hex` as a kernel hashing contract.
+
 ## Invariants
 
 | ID | Shared model / operation | Preconditions | Postconditions | Deterministic diagnostics | Renderer consumers |

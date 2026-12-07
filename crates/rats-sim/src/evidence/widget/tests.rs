@@ -5,16 +5,16 @@ mod leader;
 
 const EXPECTED_WORKSPACE_SHELL_RENDERER_ARTIFACTS: usize = 4;
 const WORKSPACE_SHELL_POSITIVE_TUI: &str = include_str!(
-    "../../../../docs/generated/replay-snapshots/workspace-shell-positive.subwayrat.txt"
+    "../../../../../docs/generated/replay-snapshots/workspace-shell-positive.subwayrat.txt"
 );
 const WORKSPACE_SHELL_POSITIVE_DOM: &str = include_str!(
-    "../../../../docs/generated/replay-snapshots/workspace-shell-positive.meteorite.html"
+    "../../../../../docs/generated/replay-snapshots/workspace-shell-positive.meteorite.html"
 );
 const WORKSPACE_SHELL_NEGATIVE_TUI: &str = include_str!(
-    "../../../../docs/generated/replay-snapshots/workspace-shell-negative.subwayrat.txt"
+    "../../../../../docs/generated/replay-snapshots/workspace-shell-negative.subwayrat.txt"
 );
 const WORKSPACE_SHELL_NEGATIVE_DOM: &str = include_str!(
-    "../../../../docs/generated/replay-snapshots/workspace-shell-negative.meteorite.html"
+    "../../../../../docs/generated/replay-snapshots/workspace-shell-negative.meteorite.html"
 );
 
 #[test]

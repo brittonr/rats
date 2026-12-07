@@ -17,7 +17,7 @@ use iced::widget::container;
 use iced::{Color, Element};
 use iced_widgets::headless::{HeadlessSurface, RENDERER_NAME};
 use iced_widgets::snapshot::{embedded_font_identity, encode_png, png_dimensions};
-use ratcore::interaction_replay::blake3_hex;
+use ratcore::hash::blake3_hex;
 use ratcore::renderer_target_policy::{ADAPTER_ICED_SEMANTIC, ADAPTER_ICED_VISUAL};
 use serde::{Deserialize, Serialize};
 

@@ -34,12 +34,6 @@ pub fn run_replay<T: ReplayTarget>(script: &ReplayScript, target: &mut T) -> Rep
     }
 }
 
-/// Computes the BLAKE3 hash of snapshot bytes.
-#[must_use]
-pub fn blake3_hex(bytes: &[u8]) -> String {
-    blake3::hash(bytes).to_hex().to_string()
-}
-
 fn validate_script(script: &ReplayScript) -> Vec<ReplayIssue> {
     let issue_bound = script.events.len().saturating_add(1);
     let mut issues = Vec::with_capacity(issue_bound);

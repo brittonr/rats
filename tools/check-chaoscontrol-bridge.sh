@@ -55,6 +55,7 @@ sdk-full = ["chaoscontrol-sdk/full"]
 [dependencies]
 chaoscontrol-sdk = { path = "$SDK", default-features = false }
 ratcore = { path = "$ROOT/ratcore" }
+rats-sim = { path = "$ROOT/crates/rats-sim" }
 
 [lib]
 path = "$ROOT/tools/chaoscontrol-bridge-harness/src/lib.rs"
@@ -92,9 +93,9 @@ elif ! cmp -s "$ACTUAL_RECEIPT" "$CHECKED_RECEIPT"; then
   exit 1
 fi
 
-if rg -n 'chaoscontrol|WorkloadHarness|ChaosControlRng' "$ROOT/ratcore" \
+if rg -n 'chaoscontrol|WorkloadHarness|ChaosControlRng' "$ROOT/ratcore" "$ROOT/crates/rats-sim" \
   --glob 'Cargo.toml' --glob '*.rs' | grep -v '/simulation/' >/dev/null; then
-  echo "ChaosControl type or dependency leaked outside Ratcore provider-neutral simulation source" >&2
+  echo "ChaosControl type or dependency leaked outside provider-neutral simulation source" >&2
   exit 1
 fi
 

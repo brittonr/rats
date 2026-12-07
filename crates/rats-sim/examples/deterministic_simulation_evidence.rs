@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use ratcore::deterministic_simulation::{
+use rats_sim::deterministic_simulation::{
     HeadlessPilotControls, RecordingSimulationProbeObserver, SimulationEffectResult,
     run_headless_pilot,
 };
 
-const RECEIPT_PATH: &str = "../docs/generated/simulation/headless-receipts.txt";
-const PROBE_PATH: &str = "../docs/generated/simulation/headless-probes.txt";
+const RECEIPT_PATH: &str = "../../docs/generated/simulation/headless-receipts.txt";
+const PROBE_PATH: &str = "../../docs/generated/simulation/headless-probes.txt";
 
 fn main() -> ExitCode {
     match run() {

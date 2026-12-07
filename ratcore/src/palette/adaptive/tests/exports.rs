@@ -86,14 +86,8 @@ fn existing_default_color_artifacts_remain_byte_identical() {
         include_bytes!("../../../../../meteorite/crates/met-core/generated/theme-tokens.css");
     let existing_rust = include_bytes!("../../../generated/theme/tokens.rs");
 
-    assert_eq!(
-        crate::interaction_replay::blake3_hex(existing_css),
-        BASELINE_CSS_BLAKE3
-    );
-    assert_eq!(
-        crate::interaction_replay::blake3_hex(existing_rust),
-        BASELINE_RUST_BLAKE3
-    );
+    assert_eq!(crate::hash::blake3_hex(existing_css), BASELINE_CSS_BLAKE3);
+    assert_eq!(crate::hash::blake3_hex(existing_rust), BASELINE_RUST_BLAKE3);
 }
 
 #[test]

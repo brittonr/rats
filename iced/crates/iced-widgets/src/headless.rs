@@ -106,7 +106,7 @@ impl Capture {
     /// Returns the BLAKE3 digest of the pixel bytes as lowercase hexadecimal.
     #[must_use]
     pub fn blake3(&self) -> String {
-        ratcore::interaction_replay::blake3_hex(&self.rgba)
+        ratcore::hash::blake3_hex(&self.rgba)
     }
 }
 

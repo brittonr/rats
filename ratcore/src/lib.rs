@@ -75,19 +75,11 @@ mod interaction_core;
 pub mod prompt_completion {
     pub use crate::interaction_core::*;
 }
-#[path = "evidence/core.rs"]
-mod evidence_core;
 #[path = "headless/core.rs"]
 mod shared_behavior;
 /// Executable renderer-neutral component contracts and tabs behavior.
 pub mod headless_components {
     pub use crate::shared_behavior::*;
-}
-#[path = "simulation/core.rs"]
-mod simcore;
-/// Provider-neutral deterministic-simulation controls, probes, state, and oracles.
-pub mod deterministic_simulation {
-    pub use crate::simcore::*;
 }
 #[path = "notification/activity.rs"]
 mod notification_activity_core;
@@ -104,10 +96,8 @@ pub mod inline;
 pub mod animation_parity {
     pub use crate::animation_core::*;
 }
-/// Renderer-neutral interaction replay scripts and deterministic runner.
-pub mod interaction_replay {
-    pub use crate::evidence_core::*;
-}
+/// Canonical content hashing shared by evidence and documentation tooling.
+pub mod hash;
 /// Renderer-neutral knowledge workflow adapter core.
 pub mod knowledge_kit {
     pub use crate::adapter_core::*;

@@ -1,3 +1,5 @@
+use ratcore::semantic_string_id;
+
 const MAX_IDENTITIES: usize = 128;
 const MAX_ALIASES_PER_IDENTITY: usize = 8;
 const MAX_ID_BYTES: usize = 96;

@@ -128,7 +128,7 @@ fn workspace_actions() -> ratcore::terminal_ide_kit::WorkspaceShellActionSurface
 }
 
 fn replay_evidence_rows() -> Vec<EvidenceRow> {
-    ratcore::interaction_replay::workspace_shell_replay_evidence()
+    rats_sim::interaction_replay::workspace_shell_replay_evidence()
         .rows
         .into_iter()
         .map(|row| EvidenceRow {
@@ -142,7 +142,7 @@ fn replay_evidence_rows() -> Vec<EvidenceRow> {
 }
 
 fn renderer_snapshot_rows() -> Vec<RendererSnapshotRow> {
-    ratcore::interaction_replay::workspace_shell_renderer_snapshots()
+    rats_sim::interaction_replay::workspace_shell_renderer_snapshots()
         .into_iter()
         .map(|artifact| RendererSnapshotRow {
             fixture_id: artifact.fixture_id,

@@ -5,6 +5,7 @@
 /// Role-only identifiers intentionally accept empty and otherwise malformed text so
 /// raw application records remain diagnosable by their owning domain validators.
 /// The wrapper provides no implicit conversion to another identity namespace.
+#[macro_export]
 macro_rules! semantic_string_id {
     ($(#[$meta:meta])* $visibility:vis struct $name:ident;) => {
         $(#[$meta])*

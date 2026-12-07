@@ -76,7 +76,7 @@ pub fn collection_projection_evidence<Id: Clone + Ord + ToString>(
         has_anchor_correction: plan.anchor.is_some(),
         has_scroll_request: plan.scroll_request.is_some(),
         coordinate_family,
-        semantic_blake3: crate::interaction_replay::blake3_hex(canonical.as_bytes()),
+        semantic_blake3: crate::hash::blake3_hex(canonical.as_bytes()),
     }
 }
 

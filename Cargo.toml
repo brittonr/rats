@@ -5,6 +5,7 @@ members = [
     "ratcore",
     "crates/rats-verify",
     "xtask",
+    "crates/rats-sim",
     "subwayrat/crates/rat-*",
     "meteorite/crates/met-*",
     "iced/crates/iced-*",
@@ -52,6 +53,7 @@ web-time = "1.1"
 # shared pure logic
 ratcore = { path = "ratcore" }
 rats-workbench = { path = "crates/rats-workbench" }
+rats-sim = { path = "crates/rats-sim" }
 
 # internal workspace validation
 rats-verify = { path = "crates/rats-verify" }

@@ -4,7 +4,7 @@
 
 //! Private compatibility bridge from Rats provider-neutral facts to the reviewed SDK.
 
-use ratcore::deterministic_simulation::{
+use rats_sim::deterministic_simulation::{
     project_simulation_id, SimulationOracleCategory, SimulationOracleStatus,
     SimulationOracleSummary, SimulationStateProjection,
 };
@@ -148,7 +148,7 @@ fn setup_complete_sdk() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ratcore::deterministic_simulation::{
+    use rats_sim::deterministic_simulation::{
         run_headless_pilot, HeadlessPilotControls, NoopSimulationProbeObserver,
     };
 

@@ -310,9 +310,7 @@ fn subwayrat_and_meteorite_generated_output_is_byte_identical_to_the_pre_promoti
     );
 
     assert_eq!(
-        ratcore::interaction_replay::blake3_hex(
-            generate_snapshot_manifest_page(&existing).as_bytes()
-        ),
+        ratcore::hash::blake3_hex(generate_snapshot_manifest_page(&existing).as_bytes()),
         PRE_PROMOTION_MANIFEST_BLAKE3
     );
     let documents = build_generated_component_documents(
@@ -326,7 +324,7 @@ fn subwayrat_and_meteorite_generated_output_is_byte_identical_to_the_pre_promoti
             .find(|document| document.page.path == path)
             .unwrap_or_else(|| panic!("{path} is generated"));
         assert_eq!(
-            ratcore::interaction_replay::blake3_hex(document.content.as_bytes()),
+            ratcore::hash::blake3_hex(document.content.as_bytes()),
             expected,
             "{path}"
         );
