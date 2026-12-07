@@ -25,6 +25,8 @@ rg -q '^target_caps=terminal=16384,web=1048576,desktop=5000000$' "$CAPABILITY" \
   || fail 'target cap roster mismatch'
 rg -q '^gpu_sort=unavailable-cpu-radix-only$' "$CAPABILITY" \
   || fail 'GPU sort availability claim mismatch'
+rg -q '^chunked_partitioning=unavailable-per-primitive-culling-only$' "$CAPABILITY" \
+  || fail 'chunked partitioning decision missing'
 rg -q '^iced_gpu_path=none$' "$CAPABILITY" || fail 'iced GPU receipt mismatch'
 rg -q '^met_webgl2_sh_degree=0$' "$CAPABILITY" || fail 'met WebGL2 SH receipt mismatch'
 rg -q '^sog=unavailable-no-webp-decoder$' "$CAPABILITY" || fail 'SOG decision missing'
