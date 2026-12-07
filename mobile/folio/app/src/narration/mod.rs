@@ -13,6 +13,7 @@ use std::fmt;
 
 pub(crate) mod focus;
 pub(crate) mod media;
+pub(crate) mod rollover;
 pub(crate) mod seek;
 pub(crate) mod sleep;
 pub(crate) mod voice;

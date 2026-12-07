@@ -80,7 +80,6 @@ public final class AudioService extends Service
     private static final long WAKE_RENEW_MS = 5 * 60_000L;
     private static final long TICK_MS = 100L;
     private static final long RETRY_DELAY_MS = 3_000L;
-    private static final int MAX_EMPTY_RETRIES = 20;
     private static final int ARTWORK_EDGE = 384;
     private static final long MAX_COVER_BYTES = 16L * 1024 * 1024;
     // Negative seek times resolve by locator; only SEEK_BY_TEXT refines to a word.
@@ -762,16 +761,9 @@ public final class AudioService extends Service
     }
 
     private int adjacentChapter(int direction) {
-        if (phase == Phase.STOPPED || phase == Phase.ERROR || chapterCount <= 0) {
-            return -1;
-        }
-        Anchor confirmed = confirmedAnchor();
-        int base = confirmed != null ? confirmed.spine : continuationFromSpine;
-        if (base < 0) {
-            return -1;
-        }
-        int spine = base + direction;
-        return spine >= 0 && spine < chapterCount ? spine : -1;
+        JSONObject decision = requestSkipDecision(direction);
+        return decision != null && decision.optBoolean("accepted", false)
+            ? decision.optInt("spine", -1) : -1;
     }
 
     private void skipChapter(int direction) {
@@ -796,21 +788,19 @@ public final class AudioService extends Service
     }
 
     private boolean canAdvanceSentence() {
-        return canRestartSentence() && (activeLine != chapter.lastLine() || !chapter.complete
-            || chapter.spine + 1 < chapter.chapterCount);
+        JSONObject decision = requestAdvanceDecision();
+        return decision != null && decision.optBoolean("accepted", false);
     }
 
     private void nextSentence() {
-        if (!canAdvanceSentence()) {
+        JSONObject decision = requestAdvanceDecision();
+        if (decision == null || !decision.optBoolean("accepted", false)) {
             return;
         }
-        if (chapter.complete && activeLine == chapter.lastLine()) {
-            seekToSentence(chapter.spine + 1, 0, 0);
-        } else {
-            // The end is exclusive. The seek can reuse a loaded sentence or
-            // prepare the next Opus part if this is the last cue in the part.
-            seekToSentence(chapter.spine, activeLine.block, activeLine.end);
-        }
+        // The end is exclusive. The seek can reuse a loaded sentence or
+        // prepare the next Opus part if this is the last cue in the part.
+        seekToSentence(decision.optInt("spine"), decision.optInt("block"),
+            decision.optInt("offset"));
     }
 
     private boolean canGoBackSentence() {
@@ -1288,28 +1278,34 @@ public final class AudioService extends Service
     }
 
     private void handleEmpty(Chapter loaded, long serial, int block, int offset) {
-        if (!loaded.error.isEmpty()) {
+        JSONObject decision = requestEmptyDecision(loaded);
+        String action = decision == null ? "fail" : decision.optString("action", "fail");
+        if ("error".equals(action)) {
             fail(loaded.error);
             return;
         }
-        if (phase == Phase.PAUSED) {
+        if ("pause".equals(action)) {
             pauseAtTarget(block, offset);
             return;
         }
-        if (loaded.complete) {
-            int next = loaded.spine + 1;
-            if (next < loaded.chapterCount) {
-                long delay = loaded.afterMs;
-                postAfter(delay, () -> requestContinuation(next, 0, 0, loaded, serial));
-            } else {
-                finishBook(loaded);
-            }
+        if ("continue".equals(action)) {
+            int next = decision.optInt("spine");
+            int nextBlock = decision.optInt("block");
+            int nextOffset = decision.optInt("offset");
+            long delay = loaded.afterMs;
+            postAfter(delay, () -> requestContinuation(
+                next, nextBlock, nextOffset, loaded, serial));
             return;
         }
-        if (emptyRetries++ >= MAX_EMPTY_RETRIES) {
+        if ("finish".equals(action)) {
+            finishBook(loaded);
+            return;
+        }
+        if (!"retry".equals(action)) {
             fail("the prepared audio is not available yet");
             return;
         }
+        emptyRetries++;
         phase = Phase.LOADING;
         acquireWakeLock();
         emitState("loading", null);
@@ -1519,15 +1515,12 @@ public final class AudioService extends Service
     }
 
     private Anchor continuationAnchor(Chapter loaded) {
-        if (loaded == null) {
+        JSONObject decision = requestContinuationAnchor(loaded);
+        if (decision == null || !decision.optBoolean("present", false)) {
             return null;
         }
-        if (loaded.complete) {
-            int next = loaded.spine + 1;
-            return next < loaded.chapterCount ? new Anchor(next, 0, 0) : null;
-        }
-        AudioCues.Line last = loaded.lastLine();
-        return last == null ? null : new Anchor(loaded.spine, last.block, last.end);
+        return new Anchor(decision.optInt("spine"), decision.optInt("block"),
+            decision.optInt("offset"));
     }
 
     private void startPackAt(int block, int offset) {
@@ -1837,30 +1830,35 @@ public final class AudioService extends Service
                 return;
             }
         }
-        int[] next = AudioCues.continuation(
-            loaded.complete, loaded.spine, loaded.chapterCount, loaded.lines);
-        if (next == null) {
-            if (loaded.complete) {
-                finishBook(loaded);
-            } else {
-                retryEmpty(loaded);
-            }
+        JSONObject decision = requestSegmentEndDecision(loaded);
+        int next = decision == null ? -1 : decision.optInt("spine", -1);
+        if (next >= 0) {
+            long serial = loadSerial;
+            int nextBlock = decision.optInt("block");
+            int nextOffset = decision.optInt("offset");
+            postAfter(loaded.afterMs,
+                () -> requestContinuation(next, nextBlock, nextOffset, loaded, serial));
             return;
         }
-        long serial = loadSerial;
-        postAfter(loaded.afterMs,
-            () -> requestContinuation(next[0], next[1], next[2], loaded, serial));
+        if (decision != null && decision.optBoolean("finish_book", false)) {
+            finishBook(loaded);
+        } else {
+            retryEmpty(loaded);
+        }
     }
 
     private void retryEmpty(Chapter loaded) {
-        if (!loaded.error.isEmpty()) {
+        JSONObject decision = requestRetryEmptyDecision(loaded);
+        String action = decision == null ? "fail" : decision.optString("action", "fail");
+        if ("error".equals(action)) {
             fail(loaded.error);
             return;
         }
-        if (emptyRetries++ >= MAX_EMPTY_RETRIES) {
+        if (!"retry".equals(action)) {
             fail("the prepared audio is not available yet");
             return;
         }
+        emptyRetries++;
         phase = Phase.LOADING;
         acquireWakeLock();
         emitState("loading", null);
@@ -1894,7 +1892,8 @@ public final class AudioService extends Service
         requestBlock = block;
         requestOffset = offset;
         requestSentenceStart = false;
-        if (phase != Phase.PAUSED) {
+        JSONObject decision = requestContinuationDecision();
+        if (decision != null && decision.optBoolean("loading", false)) {
             phase = Phase.LOADING;
             acquireWakeLock();
         }
@@ -2782,6 +2781,141 @@ public final class AudioService extends Service
             return new JSONObject(raw);
         } catch (JSONException | RuntimeException | LinkageError error) {
             Log.w(TAG, "cannot read the voice decision", error);
+            return null;
+        }
+    }
+
+    private JSONObject requestSegmentEndDecision(Chapter loaded) {
+        JSONObject request = new JSONObject();
+        try {
+            boolean hasLines = !loaded.lines.isEmpty();
+            AudioCues.Line last = hasLines ? loaded.lines.get(loaded.lines.size() - 1) : null;
+            request.put("event", "segment-end");
+            request.put("complete", loaded.complete);
+            request.put("spine", loaded.spine);
+            request.put("count", loaded.chapterCount);
+            request.put("has_lines", hasLines);
+            request.put("last_block", last == null ? 0 : last.block);
+            request.put("last_end", last == null ? 0 : last.end);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the segment end request", error);
+            return null;
+        }
+        return rolloverDecision(request);
+    }
+
+    private JSONObject requestEmptyDecision(Chapter loaded) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "empty");
+            request.put("phase", phase.wire);
+            request.put("complete", loaded.complete);
+            request.put("spine", loaded.spine);
+            request.put("count", loaded.chapterCount);
+            request.put("paused", phase == Phase.PAUSED);
+            request.put("error", !loaded.error.isEmpty());
+            request.put("retries", emptyRetries);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the empty chapter request", error);
+            return null;
+        }
+        return rolloverDecision(request);
+    }
+
+    private JSONObject requestRetryEmptyDecision(Chapter loaded) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "retry-empty");
+            request.put("error", !loaded.error.isEmpty());
+            request.put("retries", emptyRetries);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the empty retry request", error);
+            return null;
+        }
+        return rolloverDecision(request);
+    }
+
+    private JSONObject requestContinuationDecision() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "continuation");
+            request.put("paused", phase == Phase.PAUSED);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the continuation request", error);
+            return null;
+        }
+        return rolloverDecision(request);
+    }
+
+    private JSONObject requestAdvanceDecision() {
+        JSONObject request = new JSONObject();
+        try {
+            boolean hasChapter = chapter != null && activeLine != null;
+            request.put("event", "advance");
+            request.put("phase", phase.wire);
+            request.put("chapter", chapter != null);
+            request.put("active_line", activeLine != null);
+            request.put("at_last_line", hasChapter && activeLine == chapter.lastLine());
+            request.put("complete", chapter != null && chapter.complete);
+            request.put("spine", chapter == null ? 0 : chapter.spine);
+            request.put("count", chapter == null ? chapterCount : chapter.chapterCount);
+            request.put("block", activeLine == null ? 0 : activeLine.block);
+            request.put("end", activeLine == null ? 0 : activeLine.end);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the sentence advance request", error);
+            return null;
+        }
+        return rolloverDecision(request);
+    }
+
+    private JSONObject requestSkipDecision(int direction) {
+        JSONObject request = new JSONObject();
+        try {
+            Anchor confirmed = confirmedAnchor();
+            request.put("event", "skip");
+            request.put("phase", phase.wire);
+            request.put("count", chapterCount);
+            request.put("confirmed_spine", confirmed == null ? -1 : confirmed.spine);
+            request.put("continuation_spine", continuationFromSpine);
+            request.put("forward", direction > 0);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the chapter skip request", error);
+            return null;
+        }
+        return rolloverDecision(request);
+    }
+
+    private JSONObject requestContinuationAnchor(Chapter loaded) {
+        if (loaded == null) {
+            return null;
+        }
+        JSONObject request = new JSONObject();
+        try {
+            boolean hasLines = !loaded.lines.isEmpty();
+            AudioCues.Line last = hasLines ? loaded.lines.get(loaded.lines.size() - 1) : null;
+            request.put("event", "anchor");
+            request.put("complete", loaded.complete);
+            request.put("spine", loaded.spine);
+            request.put("count", loaded.chapterCount);
+            request.put("has_lines", hasLines);
+            request.put("last_block", last == null ? 0 : last.block);
+            request.put("last_end", last == null ? 0 : last.end);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the continuation anchor request", error);
+            return null;
+        }
+        return rolloverDecision(request);
+    }
+
+    private JSONObject rolloverDecision(JSONObject request) {
+        try {
+            String raw = nativeRolloverDecision(request.toString());
+            if (raw == null || raw.isEmpty()) {
+                return null;
+            }
+            return new JSONObject(raw);
+        } catch (JSONException | RuntimeException | LinkageError error) {
+            Log.w(TAG, "cannot read the rollover decision", error);
             return null;
         }
     }
@@ -3848,6 +3982,7 @@ public final class AudioService extends Service
     static native String nativeSleepDecision(String request);
     static native String nativeSeekDecision(String request);
     static native String nativeVoiceDecision(String request);
+    static native String nativeRolloverDecision(String request);
     static native String nativeMediaDecision(String request);
     static native String nativeBufferDecision(String request);
 }
