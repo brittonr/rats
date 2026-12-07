@@ -2608,27 +2608,69 @@ public final class AudioService extends Service
     }
 
     private void handleFocusChange(int change) {
-        if (phase == Phase.STOPPED || phase == Phase.ERROR) {
+        String name;
+        switch (change) {
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                name = "transient-loss";
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS:
+                name = "permanent-loss";
+                break;
+            case AudioManager.AUDIOFOCUS_GAIN:
+                name = "gain";
+                break;
+            default:
+                return;
+        }
+        JSONObject request = new JSONObject();
+        try {
+            request.put("change", name);
+            request.put("phase", phase.wire);
+            request.put("user_paused", phase == Phase.PAUSED && !pausedByFocus);
+            request.put("paused_during_loading", false);
+            request.put("media_pause_during_loading", false);
+            request.put("focus_lost", !focusHeld);
+            request.put("resume_after_focus", resumeAfterFocus);
+            request.put("paused_by_focus", pausedByFocus);
+            request.put("focus_held", focusHeld);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the audio focus request", error);
             return;
         }
-        boolean transientLoss = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
-            || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK;
-        if (change == AudioManager.AUDIOFOCUS_LOSS || transientLoss) {
-            focusHeld = false;
-            if (phase == Phase.PLAYING || phase == Phase.LOADING) {
-                // Never advance through speech under a navigation prompt.
-                resumeAfterFocus = transientLoss;
-                pauseInternal(true, false);
-            } else if (!transientLoss) {
-                resumeAfterFocus = false;
-            }
-        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
-            focusHeld = true;
-            if (resumeAfterFocus && phase == Phase.PAUSED) {
-                resumeAfterFocus = false;
-                pausedByFocus = false;
-                resumeInternal(false);
-            }
+        String raw;
+        try {
+            raw = nativeFocusDecision(request.toString());
+        } catch (RuntimeException error) {
+            Log.w(TAG, "cannot ask the narration model about audio focus", error);
+            return;
+        } catch (LinkageError error) {
+            Log.w(TAG, "audio focus bridge is unavailable", error);
+            return;
+        }
+        if (raw == null || raw.isEmpty()) {
+            return;
+        }
+        JSONObject decision;
+        try {
+            decision = new JSONObject(raw);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot read the audio focus decision", error);
+            return;
+        }
+        if (decision.has("error")) {
+            Log.w(TAG, "audio focus decision failed: " + decision.optString("error"));
+            return;
+        }
+        focusHeld = decision.optBoolean("focus_held", focusHeld);
+        resumeAfterFocus = decision.optBoolean("resume_after_focus", resumeAfterFocus);
+        if (decision.optBoolean("pause", false)) {
+            pauseInternal(true, false);
+        } else if (decision.optBoolean("resume", false)) {
+            pausedByFocus = decision.optBoolean("paused_by_focus", false);
+            resumeInternal(false);
+        } else {
+            pausedByFocus = decision.optBoolean("paused_by_focus", pausedByFocus);
         }
     }
 
@@ -3402,4 +3444,5 @@ public final class AudioService extends Service
                                         float progress, long updated);
 
     static native void nativeListeningEvent(String json);
+    static native String nativeFocusDecision(String request);
 }

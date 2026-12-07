@@ -11,6 +11,8 @@
 
 use std::fmt;
 
+pub(crate) mod focus;
+
 /// Stable subject ID used by the deterministic simulation.
 pub const SUBJECT_ID: &str = "folio.narration";
 /// Stable subject version for the fixed model.
@@ -1124,48 +1126,6 @@ impl Narration {
         }])
     }
 
-    fn focus_lost(&mut self) -> Transition {
-        self.focus = Focus::Lost;
-        if self.active
-            && self.phase == Phase::Playing
-            && !self.user_paused
-            && !self.media_pause_during_loading
-        {
-            self.paused_by_focus = true;
-            self.resume_after_focus = true;
-            self.phase = Phase::Paused;
-        } else if self.active && self.phase == Phase::Loading && !self.user_paused {
-            self.resume_after_focus = true;
-            self.phase = Phase::Paused;
-        }
-        Transition::accepted(Vec::new())
-    }
-
-    fn focus_gain(&mut self) -> Transition {
-        let was_lost = self.focus == Focus::Lost;
-        self.focus = Focus::Held;
-        let resumed = if self.bugged(Bug::FocusResumesAfterUserPause) {
-            was_lost && self.chapter.is_some()
-        } else {
-            was_lost
-                && self.resume_after_focus
-                && !self.user_paused
-                && !self.paused_during_loading
-                && !self.media_pause_during_loading
-        };
-        if resumed {
-            self.phase = if self.pending_load.is_some() {
-                Phase::Loading
-            } else {
-                Phase::Playing
-            };
-            self.focus_resume_seen = true;
-        }
-        self.paused_by_focus = false;
-        self.resume_after_focus = false;
-        Transition::accepted(Vec::new())
-    }
-
     fn noisy_route(&mut self) -> Transition {
         if self.active && self.phase == Phase::Playing {
             self.user_paused = true;
@@ -1187,6 +1147,60 @@ impl Narration {
         // Returning to the foreground never starts playback. Only an explicit
         // Resume or a focus regain that followed an automatic focus pause can.
         self.backgrounded = false;
+        Transition::accepted(Vec::new())
+    }
+
+    fn focus_context(&self) -> focus::FocusContext {
+        focus::FocusContext {
+            phase: self.phase,
+            user_paused: self.user_paused,
+            paused_during_loading: self.paused_during_loading,
+            media_pause_during_loading: self.media_pause_during_loading,
+            focus_lost: self.focus == Focus::Lost,
+            resume_after_focus: self.resume_after_focus,
+            paused_by_focus: self.paused_by_focus,
+            focus_held: self.focus == Focus::Held,
+        }
+    }
+
+    fn focus_lost(&mut self) -> Transition {
+        let decision = focus::decide(self.focus_context(), focus::FocusChange::TransientLoss);
+        self.focus = if decision.focus_held {
+            Focus::Held
+        } else {
+            Focus::Lost
+        };
+        self.resume_after_focus = decision.resume_after_focus;
+        if decision.pause {
+            self.paused_by_focus = decision.paused_by_focus;
+            self.phase = Phase::Paused;
+        }
+        Transition::accepted(Vec::new())
+    }
+
+    fn focus_gain(&mut self) -> Transition {
+        let decision = focus::decide(self.focus_context(), focus::FocusChange::Gain);
+        let was_lost = self.focus == Focus::Lost;
+        let resumed = if self.bugged(Bug::FocusResumesAfterUserPause) {
+            was_lost && self.chapter.is_some()
+        } else {
+            decision.resume
+        };
+        self.focus = if decision.focus_held {
+            Focus::Held
+        } else {
+            Focus::Lost
+        };
+        if resumed {
+            self.phase = if self.pending_load.is_some() {
+                Phase::Loading
+            } else {
+                Phase::Playing
+            };
+            self.focus_resume_seen = true;
+        }
+        self.paused_by_focus = false;
+        self.resume_after_focus = false;
         Transition::accepted(Vec::new())
     }
 

@@ -92,38 +92,42 @@ gap.
 - `rats_sim.migration` is complete and was later reorganized: `be0b400` moved
   the replay evidence from `rats-sim` to `rats-verify`; `ratcore` exports
   neither module.
-- `rats_sim.crate_boundary`: the crate exists and
-  `tools/check-rats-sim-boundary.sh` enforces its dependencies, but no
-  `cargo xtask hygiene` rule exists; hygiene would accept `ratatui` or `iced`
-  in `rats-sim`.
-- `rats_sim.crate_boundary.scenario`: those negative probes run in the shell
-  script, not in `cargo xtask hygiene`.
-- `rats_sim.migration.scenario`: `tools/check-rats-sim-boundary.sh` asserts
-  `ratcore` no longer exports the moved modules, but the pilot, receipt, and
+- `rats_sim.crate_boundary`: complete. `cargo xtask hygiene` now enforces the
+  `rats-sim` dependency allowlist, renderer/ambient source ban, moved-module
+  layout, and the `public-library`/`preview`/`not-approved` inventory row.
+- `rats_sim.crate_boundary.scenario`: complete. `ratatui` and `iced` negative
+  probes fail the `rats-sim-boundary` rule in `rats-verify` and through the
+  `rats-xtask` metadata path; the duplicate shell script is deleted.
+- `rats_sim.migration.scenario`: `cargo xtask hygiene` asserts
+  `ratcore` no longer owns or exports the moved modules, but the pilot, receipt, and
   replay hashes in `docs/interaction-replay-fixtures.md` are only documented,
   not re-asserted by a check.
-- `rats_sim.evidence_role`: `rats-verify` has no deterministic-simulation
-  evidence role and no rejection for native, device, visual, browser, or
-  host-portability grades.
-- `rats_sim.evidence_role.scenario`: no simulation-receipt-as-
-  `native-runtime-smoke` rejection test.
-- `folio_narration_sim.injected_inputs`: `Listening::request_position` now takes
-  an explicit request id and is tested with id 41, but `Listening::command`
-  still branches on `cfg!(any(target_os = "android", test))`; capability is not
-  injected.
-- `folio_narration_sim.injected_inputs.scenario`: no host/Android instrumentation
-  equality test.
-- `folio_narration_sim.model_authority`: `mobile/folio/app/src/narration/`
-  models every decision group with tests, but `AudioService.java` still owns the
-  decision branches and the JNI bridge exposes only `nativeOpenNarration`; there
-  is no per-group proof that no Java decision branch remains.
-- `folio_narration_sim.model_authority.scenario`: no per-group Java-free and
-  command-only-execution assertion.
-- `folio_narration_sim.properties`: the subject and invariants exist, but the
-  facts cover focus, route, and chapter only; there are no foreground/background
-  lifecycle facts.
-- `folio_narration_sim.properties.scenario`: no focus-loss/user-pause/regain run
-  with a pending buffer completion.
+- `rats_sim.evidence_role`: complete. `rats-verify::evidence` registers the
+  `deterministic-simulation` role and rejects every native, device, visual,
+  browser, compile, and host-portability grade, including the
+  `HostEvidenceGrade` bridge.
+- `rats_sim.evidence_role.scenario`: complete. A simulation receipt offered as
+  `native-runtime-smoke` is rejected with the role and grade named.
+- `folio_narration_sim.injected_inputs`: complete. `Listening::command` uses a
+  shell-supplied `PlaybackCapability`; no `cfg!` or process-global counter
+  remains in the listening transition.
+- `folio_narration_sim.injected_inputs.scenario`: host and Android profile
+  equality is tested through the same injected request and capability inputs;
+  no on-device instrumentation test has run.
+- `folio_narration_sim.model_authority`: partial. The audio-focus group is cut
+  over: `narration::focus::decide` is shared by the model, the
+  `nativeFocusDecision` JNI bridge, and `AudioService.handleFocusChange`, with a
+  static assertion that no Java resume branch remains. Seek/retry, voice
+  switch/speed, sleep timer, buffering/media buttons, and chapter rollover still
+  decide in Java.
+- `folio_narration_sim.model_authority.scenario`: focus group passes; the other
+  five groups still need their Java-free assertions.
+- `folio_narration_sim.properties`: complete. Focus, route,
+  foreground/background, and late player-completion facts feed the subject; the
+  lifecycle invariant is checked after every transition.
+- `folio_narration_sim.properties.scenario`: complete. The harness explores
+  focus loss, user pause, focus regain, background/foreground, and a pending
+  buffer completion, and asserts no unrequested resume across 2048 seeds.
 - `folio_narration_sim.device_evidence`: no emulator or test-phone
   `LISTENING.md` run exists for any decision group.
 - `rats_sim.migration` (closeout): `8078bcd` ported `simulation-hooks` and

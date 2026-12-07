@@ -314,6 +314,12 @@ impl FolioReader {
             status = format!("sample book unavailable: {error}");
         }
         let theme = library.settings.theme;
+        let mut listening = listening::Listening::default();
+        // Host tests model the Android shell so command sequences can be
+        // asserted without an emulator. Shipped shells inject their own
+        // capability explicitly.
+        #[cfg(test)]
+        listening.set_playback_capability(listening::PlaybackCapability::Available);
         Self {
             root,
             library,
@@ -342,7 +348,7 @@ impl FolioReader {
             last_auto_sync: None,
             status,
             cover_handles: Default::default(),
-            listening: listening::Listening::default(),
+            listening,
         }
     }
 
