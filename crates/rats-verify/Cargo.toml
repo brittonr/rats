@@ -11,3 +11,4 @@ publish = false
 [dependencies]
 blake3 = { workspace = true }
 ratcore = { workspace = true }
+syn = { version = "2", features = ["full"] }

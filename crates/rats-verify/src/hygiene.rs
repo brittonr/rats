@@ -31,7 +31,10 @@ pub const RULE_FACADE_SURFACE: &str = "facade-surface";
 pub const RATCORE_ALLOWED_DEPENDENCIES: &[&str] = &["blake3"];
 
 /// The exact normal dependencies `rats-verify` is allowed to declare.
-pub const RATS_VERIFY_ALLOWED_DEPENDENCIES: &[&str] = &["blake3", "ratcore"];
+///
+/// `syn` parses crate sources for the checked public-API baseline. It is a
+/// pure syntax library, not a renderer, runtime, or host-effect crate.
+pub const RATS_VERIFY_ALLOWED_DEPENDENCIES: &[&str] = &["blake3", "ratcore", "syn"];
 
 /// The exact normal dependencies `rats-sim` is allowed to declare.
 pub const RATS_SIM_ALLOWED_DEPENDENCIES: &[&str] = &["blake3", "ratcore"];

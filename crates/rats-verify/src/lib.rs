@@ -12,6 +12,9 @@ pub mod generated_views;
 /// Package maturity and publication graduation policy.
 pub mod graduation;
 pub mod hygiene;
+/// Ratcore crates.io readiness: package contents, semver baseline, targets,
+/// and the owner publication decision.
+pub mod publication;
 /// README quickstart extraction and command-shape checks.
 pub mod readme;
 
