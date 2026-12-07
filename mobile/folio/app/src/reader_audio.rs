@@ -6,13 +6,21 @@ use folio_engine::sync::{SourceKind, SyncFolder};
 use iced::widget::{column, container, row, rule};
 use iced::{Element, Length, Task};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::{FolioReader, Message};
 use crate::appearance::{self as ui, Control, Palette, TOUCH, caption, chip, control, heading};
 use crate::listening::{Command, DownloadJob, Event, Mode, Play, Playback, SleepTimer, Timeline, chapter_title};
 use crate::pack_client::{self, DownloadProgress};
 use crate::reader_progress::{self, TrackKind};
+
+/// The shell owns process-wide request identity so a recreated activity keeps
+/// distinct IDs even while the service still holds queued events.
+static NEXT_POSITION_REQUEST: AtomicU64 = AtomicU64::new(1);
+
+fn next_position_request() -> u64 {
+    NEXT_POSITION_REQUEST.fetch_add(1, Ordering::Relaxed)
+}
 
 fn megabytes(bytes: u64) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
@@ -187,7 +195,8 @@ impl FolioReader {
         if !switch || !active {
             self.listening.mode = Mode::Follow;
             if cfg!(any(target_os = "android", test)) {
-                command.position_request = self.listening.request_position(anchor);
+                command.position_request =
+                    self.listening.request_position(anchor, next_position_request());
                 self.listening.current = Event {
                     state: Playback::Loading,
                     file: command.file.clone(),
@@ -535,7 +544,8 @@ impl FolioReader {
             self.listening.mode = Mode::Follow;
         }
         if self.listening.target() != Some(anchor) {
-            let position_request = self.listening.request_position(anchor);
+            let position_request =
+                self.listening.request_position(anchor, next_position_request());
             let open = self.open.as_ref().expect("this book is playing");
             self.listening.command(Command::Seek {
                 file: open.file.clone(), spine: anchor.spine,

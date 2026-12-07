@@ -959,6 +959,7 @@ dependencies = [
  "pollster",
  "quick-xml 0.42.0",
  "ratcore",
+ "rats-sim",
  "serde",
  "serde_json",
  "tiny-skia",
@@ -2803,6 +2804,14 @@ name = "ratcore"
 version = "0.1.0"
 dependencies = [
  "blake3",
+]
+
+[[package]]
+name = "rats-sim"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "ratcore",
 ]
 
 [[package]]

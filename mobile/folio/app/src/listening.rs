@@ -4,7 +4,7 @@ use folio_engine::book::Book;
 use folio_engine::doc::{Locator, TextPosition};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::AtomicBool;
 
 #[cfg(any(test, target_os = "android"))]
 mod bridge;
@@ -163,7 +163,6 @@ pub enum Mode {
     Handoff,
 }
 
-#[derive(Default)]
 pub struct Listening {
     pub current: Event,
     pub pending_position: Option<(u64, Locator)>,
@@ -178,6 +177,8 @@ pub struct Listening {
     /// The one explicit offline download this process is running, if any.
     pub download: Option<DownloadJob>,
     pub download_serial: u64,
+    /// Whether this build can hand narration commands to a platform service.
+    pub platform_playback: bool,
 }
 
 pub struct DownloadJob {
@@ -189,10 +190,56 @@ pub struct DownloadJob {
 }
 
 impl Listening {
-    pub fn request_position(&mut self, target: Locator) -> u64 {
-        // The Activity can be recreated while the service still has queued events.
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let request = NEXT.fetch_add(1, Ordering::Relaxed);
+    /// Creates a listening model with injected platform capability.
+    ///
+    /// Request identities are supplied by the application shell so host tests
+    /// and Android instrumentation can feed identical inputs.
+    #[must_use]
+    pub const fn new(platform_playback: bool) -> Self {
+        Self {
+            current: Event {
+                state: Playback::Stopped,
+                position_request: 0,
+                file: String::new(),
+                voice: String::new(),
+                preparing_voice: None,
+                switch_error: String::new(),
+                spine: None,
+                block: None,
+                start: None,
+                end: None,
+                word_start: None,
+                word_end: None,
+                timeline: None,
+                sleep_timer: SleepTimer::Off,
+                paused_at_chapter_end: false,
+                can_skip_previous: false,
+                can_skip_next: false,
+                can_restart_sentence: false,
+                can_advance_sentence: false,
+                can_go_back_sentence: false,
+                seeking: false,
+                retry_seek_token: None,
+                continuation_interrupted: false,
+                error: String::new(),
+            },
+            pending_position: None,
+            mode: Mode::Reading,
+            panel: false,
+            time_preview: None,
+            pick: false,
+            notice: String::new(),
+            commands: Vec::new(),
+            voices: Vec::new(),
+            discovery: 0,
+            download: None,
+            download_serial: 0,
+            platform_playback,
+        }
+    }
+
+    /// Records a caller-supplied position request identity.
+    pub fn request_position(&mut self, target: Locator, request: u64) -> u64 {
         self.pending_position = Some((request, target));
         request
     }
@@ -219,10 +266,37 @@ impl Listening {
     }
 
     pub fn command(&mut self, command: Command) {
-        if cfg!(any(target_os = "android", test)) {
+        if self.platform_playback {
             self.commands.push(command);
         } else {
             self.notice = "Playback is available in Folio for Android".into();
         }
+    }
+}
+
+impl Default for Listening {
+    fn default() -> Self {
+        Self::new(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn injected_request_ids_and_capability_are_the_model_inputs() {
+        let target = Locator { spine: 2, position: TextPosition { block: 3, offset: 4 } };
+        let mut listening = Listening::new(true);
+        assert_eq!(listening.request_position(target, 41), 41);
+        assert_eq!(listening.pending_position, Some((41, target)));
+        listening.command(Command::Pause);
+        assert_eq!(listening.commands.len(), 1);
+        assert!(listening.notice.is_empty());
+
+        let mut host = Listening::new(false);
+        host.command(Command::Pause);
+        assert!(host.commands.is_empty());
+        assert_eq!(host.notice, "Playback is available in Folio for Android");
     }
 }
