@@ -304,6 +304,9 @@ impl Frame {
         if !math::is_finite3(gaussian.position) || !math::is_finite3(gaussian.scale) {
             return;
         }
+        if !gaussian.opacity.is_finite() || !math::is_finite3(gaussian.color) {
+            return;
+        }
         let opacity = gaussian.opacity.clamp(0.0, 1.0);
         if opacity < min_alpha {
             return;
@@ -386,6 +389,12 @@ impl Frame {
         min_alpha: f32,
         max_sh_degree: u8,
     ) {
+        if !triangle.opacity.is_finite()
+            || !triangle.sigma.is_finite()
+            || !math::is_finite3(triangle.color)
+        {
+            return;
+        }
         let opacity = triangle.opacity.clamp(0.0, 1.0);
         if opacity < min_alpha {
             return;
@@ -417,33 +426,9 @@ impl Frame {
             }
             points[index] = [projected.x, projected.y];
         }
-        let area = edge(points[0], points[1], points[2]);
-        if !area.is_finite() || area.abs() < 1.0e-6 {
+        let Some(window) = SoftTriangleWindow::new(points, triangle.sigma) else {
             return;
-        }
-        if area < 0.0 {
-            points.swap(1, 2);
-        }
-        let lengths = [
-            distance(points[1], points[2]),
-            distance(points[2], points[0]),
-            distance(points[0], points[1]),
-        ];
-        let perimeter = lengths[0] + lengths[1] + lengths[2];
-        if !perimeter.is_finite() || perimeter <= 1.0e-6 {
-            return;
-        }
-        let incenter = [
-            (points[0][0] * lengths[0] + points[1][0] * lengths[1] + points[2][0] * lengths[2])
-                / perimeter,
-            (points[0][1] * lengths[0] + points[1][1] * lengths[1] + points[2][1] * lengths[2])
-                / perimeter,
-        ];
-        let phi_incenter = phi(points, incenter);
-        if !phi_incenter.is_finite() || phi_incenter >= -1.0e-6 {
-            return;
-        }
-        let sigma = triangle.sigma.clamp(0.0, 64.0);
+        };
         let min_x = points
             .iter()
             .map(|point| point[0])
@@ -473,12 +458,10 @@ impl Frame {
                     continue;
                 }
                 let point = [x as f32 + 0.5, y as f32 + 0.5];
-                let signed_distance = phi(points, point);
-                if !(signed_distance < 0.0) {
+                let coverage = window.coverage_at(point);
+                if coverage <= 0.0 {
                     continue;
                 }
-                let ratio = (signed_distance / phi_incenter).clamp(0.0, 1.0);
-                let coverage = if sigma <= 0.0 { 1.0 } else { ratio.powf(sigma) };
                 let alpha = opacity * coverage;
                 if alpha < min_alpha {
                     continue;
@@ -499,7 +482,11 @@ impl Frame {
             let Some(mut vertices) = mesh_vertices(mesh, *face) else {
                 continue;
             };
-            let face_color = mesh.face_colors.get(face_index).copied();
+            let face_color = mesh
+                .face_colors
+                .get(face_index)
+                .copied()
+                .filter(|color| color.iter().all(|value| value.is_finite()));
             for vertex in &mut vertices {
                 vertex.position = view.view_position(vertex.position);
             }
@@ -607,6 +594,9 @@ impl Frame {
                         color
                     }
                 };
+                if !color.iter().all(|value| value.is_finite()) {
+                    continue;
+                }
                 *slot = (z, key);
                 self.write_opaque(index, color);
             }
@@ -713,6 +703,83 @@ fn edge(a: [f32; 2], b: [f32; 2], point: [f32; 2]) -> f32 {
 
 fn distance(a: [f32; 2], b: [f32; 2]) -> f32 {
     ((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])).sqrt()
+}
+
+/// The Triangle Splatting coverage window for one projected triangle.
+///
+/// `coverage_at` is 1 at the incenter, 0 on the edges and outside, and follows
+/// `(phi / phi_incenter)^sigma` inside. The ratio is scale invariant, so one
+/// sigma works at every depth once the vertices are projected.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SoftTriangleWindow {
+    points: [[f32; 2]; 3],
+    phi_incenter: f32,
+    sigma: f32,
+}
+
+impl SoftTriangleWindow {
+    /// Builds the window for projected counter-clockwise or clockwise points.
+    ///
+    /// Returns `None` for a non-finite sigma, a zero-area triangle, or a
+    /// triangle whose incenter cannot be resolved.
+    #[must_use]
+    pub fn new(mut points: [[f32; 2]; 3], sigma: f32) -> Option<Self> {
+        if !sigma.is_finite() {
+            return None;
+        }
+        let area = edge(points[0], points[1], points[2]);
+        if !area.is_finite() || area.abs() < 1.0e-6 {
+            return None;
+        }
+        if area < 0.0 {
+            points.swap(1, 2);
+        }
+        let lengths = [
+            distance(points[1], points[2]),
+            distance(points[2], points[0]),
+            distance(points[0], points[1]),
+        ];
+        let perimeter = lengths[0] + lengths[1] + lengths[2];
+        if !perimeter.is_finite() || perimeter <= 1.0e-6 {
+            return None;
+        }
+        let incenter = [
+            (points[0][0] * lengths[0] + points[1][0] * lengths[1] + points[2][0] * lengths[2])
+                / perimeter,
+            (points[0][1] * lengths[0] + points[1][1] * lengths[1] + points[2][1] * lengths[2])
+                / perimeter,
+        ];
+        let phi_incenter = phi(points, incenter);
+        if !phi_incenter.is_finite() || phi_incenter >= -1.0e-6 {
+            return None;
+        }
+        Some(Self {
+            points,
+            phi_incenter,
+            sigma: sigma.clamp(0.0, 64.0),
+        })
+    }
+
+    /// The projected points in the window's canonical winding.
+    #[must_use]
+    pub const fn points(&self) -> [[f32; 2]; 3] {
+        self.points
+    }
+
+    /// Coverage in `[0, 1]`; zero on the edges and outside the triangle.
+    #[must_use]
+    pub fn coverage_at(&self, point: [f32; 2]) -> f32 {
+        let signed_distance = phi(self.points, point);
+        if !(signed_distance < 0.0) {
+            return 0.0;
+        }
+        if self.sigma <= 0.0 {
+            return 1.0;
+        }
+        (signed_distance / self.phi_incenter)
+            .clamp(0.0, 1.0)
+            .powf(self.sigma)
+    }
 }
 
 /// Triangle Splatting signed distance: negative inside, maximum over the
