@@ -46,6 +46,7 @@ fn run(fixture: &PathBuf) -> Result<(), String> {
     assert_cell(&initial, 13, 2, "a\u{0308}", 1)?;
     assert_cell(&initial, 7, 3, "🚀", 2)?;
     assert_cell(&initial, 9, 3, "🧪", 2)?;
+    expect(&initial, "wrap-tail")?;
 
     session.resize(100, 30)?;
     let resized = session.wait_for_text("viewport: 100x30", CHECKPOINT_TIMEOUT)?;
@@ -55,6 +56,7 @@ fn run(fixture: &PathBuf) -> Result<(), String> {
     expect(&resized, "record-20")?;
     assert_record_order(&resized, "resized")?;
     expect(&resized, "wide: 你好世界")?;
+    expect(&resized, "wrap-tail")?;
     expect(&resized, "combining: e\u{0301} a\u{0308}")?;
     if resized.count("wide:") != 1 {
         return Err("a legitimate redraw duplicated the wide record".to_string());
@@ -68,6 +70,7 @@ fn run(fixture: &PathBuf) -> Result<(), String> {
     reject(&narrow, "record-20")?;
     assert_record_order(&narrow, "narrow")?;
     expect(&narrow, "wide: 你好世界")?;
+    expect(&narrow, "wrap-tail")?;
 
     session.send(b"q")?;
     let outcome = session.finish(Duration::from_secs(8))?;

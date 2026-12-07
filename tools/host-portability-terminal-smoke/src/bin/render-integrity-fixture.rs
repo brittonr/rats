@@ -81,7 +81,7 @@ fn view(frame: &mut ratatui::Frame<'_>) {
     frame.render_widget(Paragraph::new("combining: e\u{0301} a\u{0308}"), combining);
     frame.render_widget(Paragraph::new("emoji: 🚀🧪"), emoji);
     frame.render_widget(
-        Paragraph::new(format!("long: {}", "0123456789".repeat(20)))
+        Paragraph::new(format!("long: {}wrap-tail", "0123456789 ".repeat(8)))
             .wrap(Wrap { trim: false })
             .block(Block::new().borders(Borders::ALL).title(" Wrapped ")),
         long,
