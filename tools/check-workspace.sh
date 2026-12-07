@@ -38,6 +38,9 @@ usage() {
   cat <<'USAGE'
 Usage: tools/check-workspace.sh <check> [<check> ...]
 
+Ported profiles run through `cargo xtask check <profile>`; this script keeps
+the same labels and delegates them, including machine-readable blocked receipts.
+
 Supported checks:
   metadata       run root cargo metadata through the ratcore devshell
   ratcore        format and test the shared pure-logic crate
@@ -201,6 +204,18 @@ run_cargo() {
   fi
 }
 
+# Ported profiles execute through the typed CLI; this script keeps the same
+# labels so existing invocations continue to work as wrappers.
+run_xtask_profile() {
+  local profile="$1"
+  require_command "$profile" xtask cargo
+  printf '== %s: cargo xtask check %s ==\n' "$profile" "$profile"
+  (
+    cd "$ROOT"
+    cargo run --quiet --package rats-xtask -- check "$profile"
+  )
+}
+
 check_metadata() {
   local command_text="cargo metadata --locked --no-deps --format-version 1"
   echo "== metadata: root cargo metadata =="
@@ -238,27 +253,15 @@ check_met_showcase() {
 }
 
 check_mobile_android() {
-  local command_text="bash tools/build-mobile-android.sh"
-  require_command mobile-android build dx
-  echo "== mobile-android: build the Meteorite Android APK =="
-  bash "$ROOT/tools/build-mobile-android.sh"
-  emit_receipt mobile-android build "$command_text" pass "-"
+  run_xtask_profile mobile-android
 }
 
 check_mobile_iced_android() {
-  local command_text="bash tools/build-mobile-iced-android.sh"
-  require_command mobile-iced-android build cargo
-  echo "== mobile-iced-android: build the Iced Android APK =="
-  bash "$ROOT/tools/build-mobile-iced-android.sh"
-  emit_receipt mobile-iced-android build "$command_text" pass "-"
+  run_xtask_profile mobile-iced-android
 }
 
 check_mobile_folio() {
-  local command_text="bash tools/build-mobile-folio-android.sh --apk"
-  require_command mobile-folio build cargo
-  echo "== mobile-folio: build the Iced shell under Folio's Play identity =="
-  bash "$ROOT/tools/build-mobile-folio-android.sh" --apk
-  emit_receipt mobile-folio build "$command_text" pass "-"
+  run_xtask_profile mobile-folio
 }
 
 check_rat_showcase() {
@@ -594,55 +597,7 @@ check_docking_identities() {
 }
 
 check_browser_accessibility_runtime() {
-  local fmt_command_text="rustfmt --edition 2024 --check <browser accessibility touched Rust files and harness modules>"
-  local ordinary_command_text="cargo check -p ratcore -p met-widgets -p met-accessibility-runtime-fixture -p rat-widgets"
-  local focused_test_command_text="cargo test -p ratcore attention_core::accessibility::tests; cargo test -p met-widgets chrome::accessibility::tests; cargo test -p met-widgets mounted_knowledge_graph; cargo clippy --manifest-path tools/browser-accessibility-harness/Cargo.toml --all-targets -- -D warnings"
-  local runtime_command_text="bash tools/check-browser-accessibility-runtime.sh"
-  local boundary_command_text="bash tools/check-browser-accessibility-boundaries.sh"
-  require_devshell_command browser-accessibility-runtime fixture-build "$ROOT/meteorite" dx "nix develop ./meteorite"
-  require_devshell_command browser-accessibility-runtime browser-runtime "$ROOT/meteorite" "${METEORITE_ACCESSIBILITY_BROWSER:-chromium}" "nix develop ./meteorite or METEORITE_ACCESSIBILITY_BROWSER=<browser>"
-  echo "== browser-accessibility-runtime: focused format =="
-  run_devshell_command browser-accessibility-runtime package-format "$ROOT/meteorite" "$ROOT" \
-    rustfmt --edition 2024 --check --config-path "$ROOT/meteorite/rustfmt.toml" \
-    "$ROOT/meteorite/crates/met-widgets/src/browser_accessibility.rs" \
-    "$ROOT/meteorite/crates/met-widgets/src/mounted_knowledge_graph.rs" \
-    "$ROOT/meteorite/crates/met-widgets/examples/browser_accessibility_manifest.rs" \
-    "$ROOT/meteorite/crates/met-accessibility-runtime-fixture/src/main.rs"
-  run_devshell_command browser-accessibility-runtime harness-format "$ROOT/ratcore" "$ROOT" \
-    rustfmt --edition 2024 --check \
-    "$ROOT/tools/browser-accessibility-harness/src/main.rs" \
-    "$ROOT/tools/browser-accessibility-harness/src/harness/core.rs" \
-    "$ROOT/tools/browser-accessibility-harness/src/harness/input.rs" \
-    "$ROOT/tools/browser-accessibility-harness/src/harness/validation.rs" \
-    "$ROOT/tools/browser-accessibility-harness/src/harness/capture.rs" \
-    "$ROOT/tools/browser-accessibility-harness/src/harness/normalization.rs" \
-    "$ROOT/tools/browser-accessibility-harness/src/harness/runtime.rs" \
-    "$ROOT/tools/browser-accessibility-harness/src/harness/self_test.rs"
-  emit_receipt browser-accessibility-runtime format "$fmt_command_text" pass "-"
-  echo "== browser-accessibility-runtime: ordinary package independence =="
-  run_cargo browser-accessibility-runtime ordinary-build "$ROOT/meteorite" "$ROOT" \
-    check -p ratcore -p met-widgets -p met-accessibility-runtime-fixture -p rat-widgets
-  emit_receipt browser-accessibility-runtime ordinary-build "$ordinary_command_text" pass "-"
-  echo "== browser-accessibility-runtime: semantic/action, production projection, and strict harness checks =="
-  run_cargo browser-accessibility-runtime semantic-tests "$ROOT/ratcore" "$ROOT" \
-    test -p ratcore attention_core::accessibility::tests
-  run_cargo browser-accessibility-runtime projection-tests "$ROOT/meteorite" "$ROOT" \
-    test -p met-widgets chrome::accessibility::tests
-  run_cargo browser-accessibility-runtime mounted-knowledge-graph-tests "$ROOT/meteorite" "$ROOT" \
-    test -p met-widgets mounted_knowledge_graph
-  run_devshell_command browser-accessibility-runtime harness-clippy "$ROOT/ratcore" "$ROOT" \
-    cargo clippy --manifest-path "$ROOT/tools/browser-accessibility-harness/Cargo.toml" \
-    --all-targets -- -D warnings
-  emit_receipt browser-accessibility-runtime focused-tests "$focused_test_command_text" pass "-"
-  echo "== browser-accessibility-runtime: mounted fixture, pinned browser, negatives, and freshness =="
-  run_devshell_command browser-accessibility-runtime runtime "$ROOT/meteorite" "$ROOT" \
-    env METEORITE_ACCESSIBILITY_BROWSER="${METEORITE_ACCESSIBILITY_BROWSER:-chromium}" \
-    bash "$ROOT/tools/check-browser-accessibility-runtime.sh"
-  emit_receipt browser-accessibility-runtime runtime "$runtime_command_text" pass "-"
-  echo "== browser-accessibility-runtime: dependency and authority boundaries =="
-  run_devshell_command browser-accessibility-runtime boundaries "$ROOT/meteorite" "$ROOT" \
-    bash "$ROOT/tools/check-browser-accessibility-boundaries.sh"
-  emit_receipt browser-accessibility-runtime boundaries "$boundary_command_text" pass "-"
+  run_xtask_profile browser-accessibility-runtime
 }
 
 check_backend_neutral_input() {
@@ -671,38 +626,15 @@ check_wasm_library_coverage() {
 }
 
 check_host_portability_matrix_policy() {
-  local command_text="bash tools/check-host-portability-matrix.sh policy"
-  echo "== host-portability-matrix-policy: profiles, receipts, malformed seeds, workflow, and generated freshness =="
-  run_devshell_command host-portability-matrix-policy policy "$ROOT/ratcore" "$ROOT" \
-    bash "$ROOT/tools/check-host-portability-matrix.sh" policy
-  emit_receipt host-portability-matrix-policy policy "$command_text" pass "-"
+  run_xtask_profile host-portability-matrix-policy
 }
 
 check_host_portability_matrix() {
-  local command_text="bash tools/check-host-portability-matrix.sh gate"
-  check_host_portability_matrix_policy
-  echo "== host-portability-matrix: all exact maintained cells =="
-  run_devshell_command host-portability-matrix aggregate "$ROOT/ratcore" "$ROOT" \
-    bash "$ROOT/tools/check-host-portability-matrix.sh" gate
-  emit_receipt host-portability-matrix aggregate "$command_text" pass "-"
+  run_xtask_profile host-portability-matrix
 }
 
 check_downstream_authority() {
-  local fmt_command_text="rustfmt --edition 2024 --check tools/downstream-authority-examples.rs"
-  local test_command_text="bash tools/check-downstream-authority.sh"
-  local build_command_text="cargo check -p ratcore -p rat-widgets -p met-widgets"
-  echo "== downstream-authority: example format =="
-  run_devshell_command downstream-authority format "$ROOT/ratcore" "$ROOT" \
-    rustfmt --edition 2024 --check "$ROOT/tools/downstream-authority-examples.rs"
-  emit_receipt downstream-authority format "$fmt_command_text" pass "-"
-  echo "== downstream-authority: inventory, matrix, examples, negatives, and metadata boundary =="
-  run_devshell_command downstream-authority contract "$ROOT/ratcore" "$ROOT" \
-    bash "$ROOT/tools/check-downstream-authority.sh"
-  emit_receipt downstream-authority contract "$test_command_text" pass "-"
-  echo "== downstream-authority: ordinary reusable package builds =="
-  run_cargo downstream-authority packages "$ROOT/meteorite" "$ROOT" \
-    check -p ratcore -p rat-widgets -p met-widgets
-  emit_receipt downstream-authority packages "$build_command_text" pass "-"
+  run_xtask_profile downstream-authority
 }
 
 check_downstream_authority_compat() {
@@ -891,11 +823,7 @@ check_terminal_glyph_boundary() {
 }
 
 check_terminal_integrity() {
-  local command_text="bash tools/check-terminal-integrity.sh runtime"
-  echo "== terminal-integrity: reference oracle, Kitty, starter PTY, and renderer PTY cases =="
-  run_devshell_command terminal-integrity runtime "$ROOT/ratcore" "$ROOT" \
-    bash "$ROOT/tools/check-terminal-integrity.sh" runtime
-  emit_receipt terminal-integrity runtime "$command_text" pass "-"
+  run_xtask_profile terminal-integrity
 }
 
 check_arlan_vault_port_catalog() {
@@ -1029,33 +957,7 @@ check_accessibility_evals() {
 }
 
 check_simulation_hooks() {
-  local fmt_command_text="cargo fmt --check -p rats-sim"
-  local test_command_text="cargo test -p rats-sim"
-  local evidence_command_text="cargo run -p rats-sim --example deterministic_simulation_evidence -- --check"
-  local boundary_command_text="bash tools/check-simulation-boundaries.sh"
-  local bridge_command_text="CHAOSCONTROL_SOURCE=<reviewed-checkout> bash tools/check-chaoscontrol-bridge.sh --check"
-  if [[ -z "${CHAOSCONTROL_SOURCE:-}" ]]; then
-    echo "missing prerequisite: CHAOSCONTROL_SOURCE; requested profile=simulation-hooks scope=chaoscontrol-bridge; supported setup path=CHAOSCONTROL_SOURCE=../chaoscontrol" >&2
-    return "$EX_DATAERR"
-  fi
-  echo "== simulation-hooks: rats-sim format =="
-  run_cargo simulation-hooks format "$ROOT" "$ROOT" fmt --check -p rats-sim
-  emit_receipt simulation-hooks format "$fmt_command_text" pass "-"
-  echo "== simulation-hooks: focused provider-neutral tests =="
-  run_cargo simulation-hooks tests "$ROOT" "$ROOT" test -p rats-sim
-  emit_receipt simulation-hooks tests "$test_command_text" pass "-"
-  echo "== simulation-hooks: checked headless evidence =="
-  run_cargo simulation-hooks evidence "$ROOT" "$ROOT" run -p rats-sim \
-    --example deterministic_simulation_evidence -- --check
-  emit_receipt simulation-hooks evidence "$evidence_command_text" pass "-"
-  echo "== simulation-hooks: dependency and ambient-source boundary =="
-  run_devshell_command simulation-hooks dependency-boundary "$ROOT" "$ROOT" \
-    bash "$ROOT/tools/check-simulation-boundaries.sh"
-  emit_receipt simulation-hooks dependency-boundary "$boundary_command_text" pass "-"
-  echo "== simulation-hooks: explicit ChaosControl SDK compatibility =="
-  run_devshell_command simulation-hooks chaoscontrol-bridge "$ROOT/ratcore" "$ROOT" \
-    env CHAOSCONTROL_SOURCE="$CHAOSCONTROL_SOURCE" bash "$ROOT/tools/check-chaoscontrol-bridge.sh" --check
-  emit_receipt simulation-hooks chaoscontrol-bridge "$bridge_command_text" pass "-"
+  run_xtask_profile simulation-hooks
 }
 
 check_hygiene() {

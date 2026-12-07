@@ -73,18 +73,34 @@ pub fn run_process(
     program: &str,
     args: &[&str],
 ) -> CheckResult {
+    run_process_with_env(profile, scope, cwd, program, args, &[])
+}
+
+/// Runs a command in `cwd` with extra environment variables, inheriting stdio.
+pub fn run_process_with_env(
+    profile: &str,
+    scope: &str,
+    cwd: &std::path::Path,
+    program: &str,
+    args: &[&str],
+    envs: &[(&str, &str)],
+) -> CheckResult {
     let display = std::iter::once(program)
         .chain(args.iter().copied())
         .collect::<Vec<_>>()
         .join(" ");
     println!("== {profile}: {scope}: {display} ==");
-    let status = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .current_dir(cwd)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .status();
+        .stderr(Stdio::inherit());
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    let status = command.status();
     match status {
         Ok(status) if status.success() => Ok(()),
         Ok(status) => Err(CheckFailure::Failed(format!(

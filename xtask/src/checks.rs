@@ -3,6 +3,7 @@
 use crate::hygiene;
 use crate::output::{
     EX_DATAERR, EX_USAGE, emit_receipt, report, run_process, run_process_captured,
+    run_process_with_env,
 };
 use std::path::Path;
 
@@ -69,19 +70,19 @@ pub const CHECKS: &[CheckSpec] = &[
         "mobile-android",
         "build",
         "build the Meteorite Android APK",
-        false,
+        true,
     ),
     spec(
         "mobile-iced-android",
         "build",
         "build the Iced Android APK",
-        false,
+        true,
     ),
     spec(
         "mobile-folio",
         "build",
         "build the Folio-identity Iced shell APK",
-        false,
+        true,
     ),
     spec(
         "rat-showcase",
@@ -147,6 +148,12 @@ pub const CHECKS: &[CheckSpec] = &[
         "headless-components",
         "headless-components",
         "test shared components and adapters",
+        false,
+    ),
+    spec(
+        "headless-conformance",
+        "headless-conformance",
+        "verify canonical Core 10 scripts and checked family receipts",
         false,
     ),
     spec(
@@ -219,25 +226,25 @@ pub const CHECKS: &[CheckSpec] = &[
         "host-portability-matrix-policy",
         "host-portability-matrix-policy",
         "validate exact matrix policy and freshness",
-        false,
+        true,
     ),
     spec(
         "host-portability-matrix",
         "host-portability-matrix",
         "require every maintained cell to pass",
-        false,
+        true,
     ),
     spec(
         "browser-accessibility-runtime",
         "browser-accessibility-runtime",
         "capture mounted accessibility evidence",
-        false,
+        true,
     ),
     spec(
         "downstream-authority",
         "downstream-authority",
         "validate owner and authority boundaries",
-        false,
+        true,
     ),
     spec(
         "downstream-authority-compat",
@@ -324,10 +331,16 @@ pub const CHECKS: &[CheckSpec] = &[
         false,
     ),
     spec(
+        "accessibility-evals",
+        "accessibility-evals",
+        "execute the controlled-widget and decision rails",
+        false,
+    ),
+    spec(
         "simulation-hooks",
         "simulation-hooks",
         "test deterministic hooks and compatibility",
-        false,
+        true,
     ),
     spec(
         "showcase-coverage",
@@ -402,17 +415,62 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "ratcore-format" => run_ratcore_format(root),
         "ratcore" => run_ratcore(root),
         "workbench" => run_workbench(root),
+        "downstream-authority" => run_downstream_authority(root),
+        "simulation-hooks" => run_simulation_hooks(root),
+        "mobile-android" => run_mobile_android(root),
+        "mobile-iced-android" => run_mobile_iced_android(root),
+        "mobile-folio" => run_mobile_folio(root),
+        "browser-accessibility-runtime" => run_browser_accessibility_runtime(root),
+        "host-portability-matrix-policy" => run_host_portability_matrix_policy(root),
+        "host-portability-matrix" => run_host_portability_matrix(root),
         "hygiene" => hygiene::run(root, None, None),
         _ => unreachable!("ported check without a handler: {name}"),
     }
 }
 
+/// Profiles the documented `all` aggregate runs, in execution order.
+const AGGREGATE: &[&str] = &[
+    "metadata",
+    "ratcore",
+    "met-showcase",
+    "rat-showcase",
+    "iced-showcase",
+    "starter",
+    "consumer-test-kit",
+    "performance-short",
+    "headless-components",
+    "date-picker-model",
+    "mounted-tabs-policy",
+    "docking-identities",
+    "spreadsheet-addresses",
+    "text-selection",
+    "prompt-completion",
+    "host-portability",
+    "reusable-host-effects",
+    "backend-neutral-input",
+    "wasm-library-coverage",
+    "host-portability-matrix-policy",
+    "downstream-authority",
+    "terminal-image-boundary",
+    "terminal-glyph-boundary",
+    "terminal-integrity",
+    "arlan-vault-port-catalog",
+    "arlan-vault-batches",
+    "arlan-vault-showcase",
+    "component-ir-pilot",
+    "editor-document-view-evaluation",
+    "component-inspection-evaluation",
+    "accessibility-evals",
+    "showcase-coverage",
+    "hygiene",
+];
+
 fn run_all(root: &Path) -> u8 {
     let mut failed = false;
-    for check in CHECKS {
-        if check.name == "all" {
-            continue;
-        }
+    for name in AGGREGATE {
+        let Some(check) = find(name) else {
+            panic!("aggregate check is not registered: {name}");
+        };
         if !check.ported {
             emit_receipt(
                 check.name,
@@ -447,6 +505,18 @@ fn run_metadata(root: &Path) -> u8 {
 
 fn run_terminal_integrity(root: &Path) -> u8 {
     let command = "bash tools/check-terminal-integrity.sh runtime";
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::File("tools/check-terminal-integrity.sh"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("cargo"),
+        Prerequisite::Command("cmp"),
+        Prerequisite::Command("awk"),
+        Prerequisite::Command("rg"),
+        Prerequisite::Command("rustfmt"),
+    ];
+    if let Err(code) = preflight(root, "terminal-integrity", "runtime", command, REQUIREMENTS) {
+        return code;
+    }
     let result = run_process(
         "terminal-integrity",
         "runtime",
@@ -571,15 +641,632 @@ fn run_workbench(root: &Path) -> u8 {
     0
 }
 
-/// Emits a blocked receipt without running anything.
-pub fn blocked(profile: &str, scope: &str, command: &str, reason: &str) -> u8 {
+/// One prerequisite a ported check needs before it may run.
+#[derive(Debug, Clone, Copy)]
+enum Prerequisite {
+    /// A command that must be executable on `PATH`.
+    Command(&'static str),
+    /// An environment variable that must be set and non-empty.
+    Env(&'static str),
+    /// A repository-relative file that must exist.
+    File(&'static str),
+}
+
+/// Verifies every prerequisite, emitting one typed blocked receipt on the first miss.
+fn preflight(
+    root: &Path,
+    profile: &str,
+    scope: &str,
+    command: &str,
+    requirements: &[Prerequisite],
+) -> Result<(), u8> {
+    for requirement in requirements {
+        match requirement {
+            Prerequisite::Command(name) => {
+                if !command_on_path(name) {
+                    return Err(blocked_requirement(
+                        profile,
+                        scope,
+                        command,
+                        &format!("missing-prerequisite:command:{name}"),
+                        &format!("required command is not executable on PATH: {name}"),
+                    ));
+                }
+            }
+            Prerequisite::Env(name) => {
+                if std::env::var_os(name).is_none_or(|value| value.is_empty()) {
+                    return Err(blocked_requirement(
+                        profile,
+                        scope,
+                        command,
+                        &format!("missing-prerequisite:env:{name}"),
+                        &format!("required environment variable is unset or empty: {name}"),
+                    ));
+                }
+            }
+            Prerequisite::File(path) => {
+                if !root.join(path).is_file() {
+                    return Err(blocked_requirement(
+                        profile,
+                        scope,
+                        command,
+                        &format!("missing-prerequisite:file:{path}"),
+                        &format!("required repository file is missing: {path}"),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn blocked_requirement(profile: &str, scope: &str, command: &str, code: &str, detail: &str) -> u8 {
     emit_receipt(
         profile,
         scope,
         command,
         "blocked",
-        reason,
+        code,
         "docs/workspace-validation.md",
     );
+    eprintln!("{profile}: blocked: {code}: {detail}");
     EX_DATAERR
+}
+
+fn command_on_path(program: &str) -> bool {
+    if program.contains('/') || (cfg!(windows) && program.contains('\\')) {
+        return is_executable_file(Path::new(program));
+    }
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&path).any(|directory| {
+        let candidate = directory.join(program);
+        if is_executable_file(&candidate) {
+            return true;
+        }
+        #[cfg(windows)]
+        let found = candidate.with_extension("exe").is_file();
+        #[cfg(not(windows))]
+        let found = false;
+        found
+    })
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn run_downstream_authority(root: &Path) -> u8 {
+    const PROFILE: &str = "downstream-authority";
+    const FORMAT_COMMAND: &str =
+        "rustfmt --edition 2024 --check tools/downstream-authority-examples.rs";
+    const CONTRACT_COMMAND: &str = "bash tools/check-downstream-authority.sh";
+    const PACKAGES_COMMAND: &str = "cargo check -p ratcore -p rat-widgets -p met-widgets";
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::File("tools/check-downstream-authority.sh"),
+        Prerequisite::File("tools/downstream-authority-examples.rs"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("rustfmt"),
+        Prerequisite::Command("cargo"),
+        Prerequisite::Command("rustc"),
+        Prerequisite::Command("rg"),
+        Prerequisite::Command("awk"),
+        Prerequisite::Command("grep"),
+        Prerequisite::Command("sed"),
+        Prerequisite::Command("sha256sum"),
+        Prerequisite::Command("cmp"),
+    ];
+    if let Err(code) = preflight(root, PROFILE, PROFILE, CONTRACT_COMMAND, REQUIREMENTS) {
+        return code;
+    }
+    let format = run_process(
+        PROFILE,
+        "format",
+        root,
+        "rustfmt",
+        &[
+            "--edition",
+            "2024",
+            "--check",
+            "tools/downstream-authority-examples.rs",
+        ],
+    );
+    let code = report(PROFILE, "format", FORMAT_COMMAND, format);
+    if code != 0 {
+        return code;
+    }
+    let contract = run_process(
+        PROFILE,
+        "contract",
+        root,
+        "bash",
+        &["tools/check-downstream-authority.sh"],
+    );
+    let code = report(PROFILE, "contract", CONTRACT_COMMAND, contract);
+    if code != 0 {
+        return code;
+    }
+    let packages = run_process(
+        PROFILE,
+        "packages",
+        root,
+        "cargo",
+        &[
+            "check",
+            "-p",
+            "ratcore",
+            "-p",
+            "rat-widgets",
+            "-p",
+            "met-widgets",
+        ],
+    );
+    report(PROFILE, "packages", PACKAGES_COMMAND, packages)
+}
+
+fn run_simulation_hooks(root: &Path) -> u8 {
+    const PROFILE: &str = "simulation-hooks";
+    const BRIDGE_COMMAND: &str =
+        "CHAOSCONTROL_SOURCE=<reviewed-checkout> bash tools/check-chaoscontrol-bridge.sh --check";
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::Env("CHAOSCONTROL_SOURCE"),
+        Prerequisite::File("tools/check-simulation-boundaries.sh"),
+        Prerequisite::File("tools/check-chaoscontrol-bridge.sh"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("cargo"),
+        Prerequisite::Command("rustfmt"),
+        Prerequisite::Command("jq"),
+        Prerequisite::Command("rg"),
+        Prerequisite::Command("git"),
+        Prerequisite::Command("grep"),
+        Prerequisite::Command("cmp"),
+    ];
+    if let Err(code) = preflight(
+        root,
+        PROFILE,
+        "chaoscontrol-bridge",
+        BRIDGE_COMMAND,
+        REQUIREMENTS,
+    ) {
+        return code;
+    }
+    let format = run_process(
+        PROFILE,
+        "format",
+        root,
+        "cargo",
+        &["fmt", "--check", "-p", "rats-sim"],
+    );
+    let code = report(PROFILE, "format", "cargo fmt --check -p rats-sim", format);
+    if code != 0 {
+        return code;
+    }
+    let tests = run_process(PROFILE, "tests", root, "cargo", &["test", "-p", "rats-sim"]);
+    let code = report(PROFILE, "tests", "cargo test -p rats-sim", tests);
+    if code != 0 {
+        return code;
+    }
+    let evidence = run_process(
+        PROFILE,
+        "evidence",
+        root,
+        "cargo",
+        &[
+            "run",
+            "-p",
+            "rats-sim",
+            "--example",
+            "deterministic_simulation_evidence",
+            "--",
+            "--check",
+        ],
+    );
+    let code = report(
+        PROFILE,
+        "evidence",
+        "cargo run -p rats-sim --example deterministic_simulation_evidence -- --check",
+        evidence,
+    );
+    if code != 0 {
+        return code;
+    }
+    let boundary = run_process(
+        PROFILE,
+        "dependency-boundary",
+        root,
+        "bash",
+        &["tools/check-simulation-boundaries.sh"],
+    );
+    let code = report(
+        PROFILE,
+        "dependency-boundary",
+        "bash tools/check-simulation-boundaries.sh",
+        boundary,
+    );
+    if code != 0 {
+        return code;
+    }
+    let source = std::env::var("CHAOSCONTROL_SOURCE").unwrap_or_default();
+    let bridge = run_process_with_env(
+        PROFILE,
+        "chaoscontrol-bridge",
+        root,
+        "bash",
+        &["tools/check-chaoscontrol-bridge.sh", "--check"],
+        &[("CHAOSCONTROL_SOURCE", source.as_str())],
+    );
+    report(PROFILE, "chaoscontrol-bridge", BRIDGE_COMMAND, bridge)
+}
+
+fn run_mobile_android(root: &Path) -> u8 {
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::Env("ANDROID_HOME"),
+        Prerequisite::Env("ANDROID_NDK_HOME"),
+        Prerequisite::Env("JAVA_HOME"),
+        Prerequisite::File("tools/build-mobile-android.sh"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("dx"),
+    ];
+    run_mobile(
+        root,
+        "mobile-android",
+        "tools/build-mobile-android.sh",
+        &[],
+        REQUIREMENTS,
+    )
+}
+
+fn run_mobile_iced_android(root: &Path) -> u8 {
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::Env("ANDROID_HOME"),
+        Prerequisite::Env("ANDROID_NDK_HOME"),
+        Prerequisite::Env("JAVA_HOME"),
+        Prerequisite::File("tools/build-mobile-iced-android.sh"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("cargo"),
+    ];
+    run_mobile(
+        root,
+        "mobile-iced-android",
+        "tools/build-mobile-iced-android.sh",
+        &[],
+        REQUIREMENTS,
+    )
+}
+
+fn run_mobile_folio(root: &Path) -> u8 {
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::Env("ANDROID_HOME"),
+        Prerequisite::Env("ANDROID_NDK_HOME"),
+        Prerequisite::Env("JAVA_HOME"),
+        Prerequisite::File("tools/build-mobile-folio-android.sh"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("cargo"),
+    ];
+    run_mobile(
+        root,
+        "mobile-folio",
+        "tools/build-mobile-folio-android.sh",
+        &["--apk"],
+        REQUIREMENTS,
+    )
+}
+
+fn run_mobile(
+    root: &Path,
+    profile: &str,
+    script: &str,
+    extra_args: &[&str],
+    requirements: &[Prerequisite],
+) -> u8 {
+    let mut args = vec![script];
+    args.extend_from_slice(extra_args);
+    let command = format!("bash {}", args.join(" "));
+    if let Err(code) = preflight(root, profile, "build", &command, requirements) {
+        return code;
+    }
+    report(
+        profile,
+        "build",
+        &command,
+        run_process(profile, "build", root, "bash", &args),
+    )
+}
+
+fn run_browser_accessibility_runtime(root: &Path) -> u8 {
+    const PROFILE: &str = "browser-accessibility-runtime";
+    const RUNTIME_COMMAND: &str = "bash tools/check-browser-accessibility-runtime.sh";
+    const PACKAGE_FILES: &[&str] = &[
+        "meteorite/crates/met-widgets/src/browser_accessibility.rs",
+        "meteorite/crates/met-widgets/src/mounted_knowledge_graph.rs",
+        "meteorite/crates/met-widgets/examples/browser_accessibility_manifest.rs",
+        "meteorite/crates/met-accessibility-runtime-fixture/src/main.rs",
+    ];
+    const HARNESS_FILES: &[&str] = &[
+        "tools/browser-accessibility-harness/src/main.rs",
+        "tools/browser-accessibility-harness/src/harness/core.rs",
+        "tools/browser-accessibility-harness/src/harness/input.rs",
+        "tools/browser-accessibility-harness/src/harness/validation.rs",
+        "tools/browser-accessibility-harness/src/harness/capture.rs",
+        "tools/browser-accessibility-harness/src/harness/normalization.rs",
+        "tools/browser-accessibility-harness/src/harness/runtime.rs",
+        "tools/browser-accessibility-harness/src/harness/self_test.rs",
+    ];
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::File("tools/check-browser-accessibility-runtime.sh"),
+        Prerequisite::File("tools/check-browser-accessibility-boundaries.sh"),
+        Prerequisite::File("tools/browser-accessibility-harness/Cargo.toml"),
+        Prerequisite::File("meteorite/crates/met-accessibility-runtime-fixture/Cargo.toml"),
+        Prerequisite::File("meteorite/crates/met-widgets/src/browser_accessibility.rs"),
+        Prerequisite::File("meteorite/crates/met-widgets/src/mounted_knowledge_graph.rs"),
+        Prerequisite::File(
+            "meteorite/crates/met-widgets/examples/browser_accessibility_manifest.rs",
+        ),
+        Prerequisite::File("meteorite/crates/met-accessibility-runtime-fixture/src/main.rs"),
+        Prerequisite::File("tools/browser-accessibility-harness/src/main.rs"),
+        Prerequisite::File("tools/browser-accessibility-harness/src/harness/core.rs"),
+        Prerequisite::File("tools/browser-accessibility-harness/src/harness/input.rs"),
+        Prerequisite::File("tools/browser-accessibility-harness/src/harness/validation.rs"),
+        Prerequisite::File("tools/browser-accessibility-harness/src/harness/capture.rs"),
+        Prerequisite::File("tools/browser-accessibility-harness/src/harness/normalization.rs"),
+        Prerequisite::File("tools/browser-accessibility-harness/src/harness/runtime.rs"),
+        Prerequisite::File("tools/browser-accessibility-harness/src/harness/self_test.rs"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("cargo"),
+        Prerequisite::Command("rustfmt"),
+        Prerequisite::Command("jq"),
+        Prerequisite::Command("perl"),
+        Prerequisite::Command("rg"),
+        Prerequisite::Command("cmp"),
+        Prerequisite::Command("dx"),
+    ];
+    if let Err(code) = preflight(root, PROFILE, PROFILE, RUNTIME_COMMAND, REQUIREMENTS) {
+        return code;
+    }
+    let browser =
+        std::env::var("METEORITE_ACCESSIBILITY_BROWSER").unwrap_or_else(|_| "chromium".to_string());
+    if !command_on_path(&browser) {
+        return blocked_requirement(
+            PROFILE,
+            "browser-runtime",
+            RUNTIME_COMMAND,
+            &format!("missing-prerequisite:command:{browser}"),
+            &format!("pinned browser is not executable on PATH: {browser}"),
+        );
+    }
+    let mut package_args = vec![
+        "--edition",
+        "2024",
+        "--check",
+        "--config-path",
+        "meteorite/rustfmt.toml",
+    ];
+    package_args.extend_from_slice(PACKAGE_FILES);
+    let package_format = run_process(PROFILE, "package-format", root, "rustfmt", &package_args);
+    let code = report(
+        PROFILE,
+        "package-format",
+        "rustfmt --edition 2024 --check <package files>",
+        package_format,
+    );
+    if code != 0 {
+        return code;
+    }
+    let mut harness_args = vec!["--edition", "2024", "--check"];
+    harness_args.extend_from_slice(HARNESS_FILES);
+    let harness_format = run_process(PROFILE, "harness-format", root, "rustfmt", &harness_args);
+    let code = report(
+        PROFILE,
+        "harness-format",
+        "rustfmt --edition 2024 --check <harness files>",
+        harness_format,
+    );
+    if code != 0 {
+        return code;
+    }
+    let ordinary = run_process(
+        PROFILE,
+        "ordinary-build",
+        root,
+        "cargo",
+        &[
+            "check",
+            "-p",
+            "ratcore",
+            "-p",
+            "met-widgets",
+            "-p",
+            "met-accessibility-runtime-fixture",
+            "-p",
+            "rat-widgets",
+        ],
+    );
+    let code = report(
+        PROFILE,
+        "ordinary-build",
+        "cargo check -p ratcore -p met-widgets -p met-accessibility-runtime-fixture -p rat-widgets",
+        ordinary,
+    );
+    if code != 0 {
+        return code;
+    }
+    for (scope, args) in [
+        (
+            "semantic-tests",
+            &[
+                "test",
+                "-p",
+                "ratcore",
+                "attention_core::accessibility::tests",
+            ][..],
+        ),
+        (
+            "projection-tests",
+            &["test", "-p", "met-widgets", "chrome::accessibility::tests"][..],
+        ),
+        (
+            "mounted-knowledge-graph-tests",
+            &["test", "-p", "met-widgets", "mounted_knowledge_graph"][..],
+        ),
+    ] {
+        let result = run_process(PROFILE, scope, root, "cargo", args);
+        let command = format!("cargo {}", args.join(" "));
+        let code = report(PROFILE, scope, &command, result);
+        if code != 0 {
+            return code;
+        }
+    }
+    let harness_clippy = run_process(
+        PROFILE,
+        "harness-clippy",
+        root,
+        "cargo",
+        &[
+            "clippy",
+            "--manifest-path",
+            "tools/browser-accessibility-harness/Cargo.toml",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    );
+    let code = report(
+        PROFILE,
+        "harness-clippy",
+        "cargo clippy --manifest-path tools/browser-accessibility-harness/Cargo.toml --all-targets -- -D warnings",
+        harness_clippy,
+    );
+    if code != 0 {
+        return code;
+    }
+    let runtime = run_process_with_env(
+        PROFILE,
+        "runtime",
+        root,
+        "bash",
+        &["tools/check-browser-accessibility-runtime.sh"],
+        &[("METEORITE_ACCESSIBILITY_BROWSER", browser.as_str())],
+    );
+    let code = report(PROFILE, "runtime", RUNTIME_COMMAND, runtime);
+    if code != 0 {
+        return code;
+    }
+    let boundaries = run_process(
+        PROFILE,
+        "boundaries",
+        root,
+        "bash",
+        &["tools/check-browser-accessibility-boundaries.sh"],
+    );
+    report(
+        PROFILE,
+        "boundaries",
+        "bash tools/check-browser-accessibility-boundaries.sh",
+        boundaries,
+    )
+}
+
+fn run_host_portability_matrix_policy(root: &Path) -> u8 {
+    const PROFILE: &str = "host-portability-matrix-policy";
+    const COMMAND: &str = "bash tools/check-host-portability-matrix.sh policy";
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::File("tools/check-host-portability-matrix.sh"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("cargo"),
+        Prerequisite::Command("git"),
+        Prerequisite::Command("awk"),
+        Prerequisite::Command("sort"),
+        Prerequisite::Command("cmp"),
+        Prerequisite::Command("rg"),
+    ];
+    if let Err(code) = preflight(root, PROFILE, "policy", COMMAND, REQUIREMENTS) {
+        return code;
+    }
+    let policy = run_process(
+        PROFILE,
+        "policy",
+        root,
+        "bash",
+        &["tools/check-host-portability-matrix.sh", "policy"],
+    );
+    report(PROFILE, "policy", COMMAND, policy)
+}
+
+fn run_host_portability_matrix(root: &Path) -> u8 {
+    const PROFILE: &str = "host-portability-matrix";
+    const COMMAND: &str = "bash tools/check-host-portability-matrix.sh gate";
+    const REQUIREMENTS: &[Prerequisite] = &[
+        Prerequisite::File("tools/check-host-portability-matrix.sh"),
+        Prerequisite::Command("bash"),
+        Prerequisite::Command("cargo"),
+        Prerequisite::Command("git"),
+        Prerequisite::Command("awk"),
+        Prerequisite::Command("sort"),
+        Prerequisite::Command("cmp"),
+        Prerequisite::Command("rg"),
+    ];
+    if let Err(code) = preflight(root, PROFILE, "policy", COMMAND, REQUIREMENTS) {
+        return code;
+    }
+    let code = run_host_portability_matrix_policy(root);
+    if code != 0 {
+        return code;
+    }
+    let gate = run_process(
+        PROFILE,
+        "aggregate",
+        root,
+        "bash",
+        &["tools/check-host-portability-matrix.sh", "gate"],
+    );
+    report(PROFILE, "aggregate", COMMAND, gate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AGGREGATE, CHECKS};
+
+    #[test]
+    fn aggregate_names_are_registered_exactly_once() {
+        for name in AGGREGATE {
+            assert_eq!(
+                CHECKS.iter().filter(|check| check.name == *name).count(),
+                1,
+                "aggregate check is missing or duplicated: {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn device_and_browser_profiles_stay_out_of_the_aggregate() {
+        for excluded in [
+            "mobile-android",
+            "mobile-iced-android",
+            "mobile-folio",
+            "browser-accessibility-runtime",
+            "host-portability-matrix",
+            "simulation-hooks",
+        ] {
+            assert!(
+                !AGGREGATE.contains(&excluded),
+                "aggregate must not run a device, browser, or private-source profile: {excluded}"
+            );
+        }
+    }
 }

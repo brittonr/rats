@@ -22,6 +22,16 @@ fn run(args: &[&str]) -> Output {
         .expect("xtask runs")
 }
 
+fn run_without_environment(args: &[&str]) -> Output {
+    Command::new(binary())
+        .args(args)
+        .env_clear()
+        .env("RATS_ROOT", workspace_root())
+        .current_dir(workspace_root())
+        .output()
+        .expect("xtask runs")
+}
+
 fn combined(output: &Output) -> String {
     format!(
         "{}{}",
@@ -168,4 +178,76 @@ fn iced_in_rats_verify_fails_with_package_and_rule() {
         "evidence-fixture",
         "rats-verify-renderer-dependency",
     );
+}
+
+#[test]
+fn list_marks_every_newly_ported_check() {
+    let output = run(&["list"]);
+    assert!(output.status.success(), "{}", combined(&output));
+    let text = String::from_utf8_lossy(&output.stdout);
+    for name in [
+        "downstream-authority",
+        "simulation-hooks",
+        "mobile-android",
+        "mobile-iced-android",
+        "mobile-folio",
+        "browser-accessibility-runtime",
+        "host-portability-matrix-policy",
+        "host-portability-matrix",
+        "terminal-integrity",
+    ] {
+        let row = text
+            .lines()
+            .find(|line| {
+                line.trim_start()
+                    .split('\t')
+                    .next()
+                    .is_some_and(|value| value == name)
+            })
+            .unwrap_or_else(|| panic!("missing check row: {name}\n{text}"));
+        assert!(row.contains("\tported\t"), "check is not ported: {row}");
+    }
+}
+
+#[test]
+fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
+    for (profile, blocker) in [
+        ("downstream-authority", "missing-prerequisite:command:bash"),
+        (
+            "simulation-hooks",
+            "missing-prerequisite:env:CHAOSCONTROL_SOURCE",
+        ),
+        ("mobile-android", "missing-prerequisite:env:ANDROID_HOME"),
+        (
+            "mobile-iced-android",
+            "missing-prerequisite:env:ANDROID_HOME",
+        ),
+        ("mobile-folio", "missing-prerequisite:env:ANDROID_HOME"),
+        (
+            "browser-accessibility-runtime",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "host-portability-matrix-policy",
+            "missing-prerequisite:command:bash",
+        ),
+        (
+            "host-portability-matrix",
+            "missing-prerequisite:command:bash",
+        ),
+        ("terminal-integrity", "missing-prerequisite:command:bash"),
+    ] {
+        let output = run_without_environment(&["check", profile]);
+        let text = combined(&output);
+        assert_eq!(output.status.code(), Some(65), "{text}");
+        assert!(
+            text.contains(&format!("profile={profile} ")),
+            "receipt names another profile: {text}"
+        );
+        assert!(text.contains("result=blocked"), "{text}");
+        assert!(
+            text.contains(&format!("blocker={blocker}")),
+            "missing typed blocker for {profile}: {text}"
+        );
+    }
 }

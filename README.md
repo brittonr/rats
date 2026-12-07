@@ -63,6 +63,8 @@ The checked [package intent inventory](docs/package-inventory.tsv) records every
 
 The root workspace is the normal validation entrypoint. When host `cargo` is unavailable, use the root-owned wrapper; it selects the working Nix devshell for each focused package check and fails explicitly for unsupported labels.
 
+Ported profiles (`downstream-authority`, `simulation-hooks`, the mobile builds, `browser-accessibility-runtime`, `host-portability-matrix-policy`, `host-portability-matrix`, and `terminal-integrity`) run through `cargo xtask check <profile>`. The wrapper below keeps every label working and delegates those names to `xtask`; missing prerequisites produce a machine-readable `blocked` receipt with `missing-prerequisite:{command,env,file}:<name>` instead of a false success.
+
 ```bash
 ./tools/check-workspace.sh metadata
 ./tools/check-workspace.sh ratcore
