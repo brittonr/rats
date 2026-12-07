@@ -83,7 +83,7 @@ pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> std::io::Res
     if output.exists() {
         std::fs::remove_file(&output)?;
     }
-    let mut stdout = std::io::stdout();
+    let mut stdout = std::io::BufWriter::with_capacity(64 * 1024, std::io::stdout());
     execute!(stdout, EnterAlternateScreen)?;
     let mut terminal = Terminal::new(CrosstermBackend::new(stdout))?;
     let lines = preview_lines();
@@ -103,9 +103,11 @@ pub(crate) fn write_terminal_receipt(output: std::path::PathBuf) -> std::io::Res
         .map(|_| ());
     let leave_result = execute!(terminal.backend_mut(), LeaveAlternateScreen);
     let cursor_result = terminal.show_cursor();
+    let flush_result = terminal.flush();
     draw_result?;
     leave_result?;
     cursor_result?;
+    flush_result?;
 
     let projection_hash = blake3::hash(lines.join("\n").as_bytes())
         .to_hex()

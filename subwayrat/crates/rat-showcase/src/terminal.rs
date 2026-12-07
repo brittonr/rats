@@ -6,8 +6,10 @@ mod guard;
 mod input;
 
 const DELIVERY_CAPACITY: usize = 16;
+const OUTPUT_BUFFER_BYTES: usize = 64 * 1024;
 
-type Tui = ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stdout>>;
+type Tui =
+    ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::BufWriter<std::io::Stdout>>>;
 
 pub(crate) fn run_interactive() -> std::io::Result<()> {
     let mut lifecycle = guard::LifecycleGuard::new(guard::CrosstermOps);
@@ -30,12 +32,16 @@ fn acquire_terminal<O: guard::LifecycleOps>(
 }
 
 fn run_with_terminal() -> std::io::Result<()> {
-    let backend = ratatui::backend::CrosstermBackend::new(std::io::stdout());
+    let output =
+        std::io::BufWriter::with_capacity(OUTPUT_BUFFER_BYTES, std::io::stdout());
+    let backend = ratatui::backend::CrosstermBackend::new(output);
     let mut tui = ratatui::Terminal::new(backend)?;
     let mut app = crate::App::new();
     crate::init_tiler(&mut app);
     observe_initial_viewport(&tui, &mut app)?;
-    run_loop(&mut tui, &mut app)
+    let primary = run_loop(&mut tui, &mut app);
+    let flush = tui.flush();
+    primary.and(flush)
 }
 
 /// Reports the terminal extent as the first resize message so the model owns a
@@ -144,8 +150,8 @@ fn drive_loop(
         }
         drain_deliveries(app, timing, registry, deliveries)?;
         timing.schedule_timer(registry.is_active(timer_id), std::time::Instant::now());
-        let message = match next_message(timing) {
-            Ok(message) => message,
+        let messages = match next_messages(timing) {
+            Ok(messages) => messages,
             Err(error) => {
                 if let Ok(outcome) = registry.source_closed(timer_id) {
                     let _ = observe_outcome(app, timing, registry, deliveries, outcome);
@@ -153,19 +159,25 @@ fn drive_loop(
                 return Err(error);
             }
         };
-        if matches!(message, crate::application::Message::TimerElapsed { .. }) {
-            timer_sequence = timer_sequence.saturating_add(1);
-            let subscription = crate::application::update(
-                app,
-                crate::application::Message::SubscriptionItem {
-                    id: timer_id.clone(),
-                    sequence: timer_sequence,
-                },
-            );
-            apply_transition(subscription, timing, registry, deliveries)?;
+        for message in messages {
+            if matches!(message, crate::application::Message::TimerElapsed { .. }) {
+                timer_sequence = timer_sequence.saturating_add(1);
+                let subscription = crate::application::update(
+                    app,
+                    crate::application::Message::SubscriptionItem {
+                        id: timer_id.clone(),
+                        sequence: timer_sequence,
+                    },
+                );
+                apply_transition(subscription, timing, registry, deliveries)?;
+                let transition = crate::application::update(app, message);
+                apply_transition(transition, timing, registry, deliveries)?;
+                timing.timer_fired(std::time::Instant::now());
+            } else {
+                let transition = crate::application::update(app, message);
+                apply_transition(transition, timing, registry, deliveries)?;
+            }
         }
-        let transition = crate::application::update(app, message);
-        apply_transition(transition, timing, registry, deliveries)?;
     }
 
     Ok(())
@@ -305,6 +317,28 @@ fn next_message(timing: &LoopTiming) -> std::io::Result<crate::application::Mess
     })
 }
 
+/// Returns the first message plus any already-queued physical input, bounded
+/// by one frame interval. A timer message is never mixed with input.
+fn next_messages(timing: &LoopTiming) -> std::io::Result<Vec<crate::application::Message>> {
+    let first = next_message(timing)?;
+    if matches!(first, crate::application::Message::TimerElapsed { .. }) {
+        return Ok(vec![first]);
+    }
+    let events = input::drain_ready_events(
+        crossterm::event::poll,
+        crossterm::event::read,
+        std::time::Instant::now,
+        crate::application::FRAME_INTERVAL,
+        input::MAX_COALESCED_EVENTS,
+    )?;
+    let mut messages = Vec::with_capacity(events.len().saturating_add(1));
+    messages.push(first);
+    for event in events {
+        messages.push(input::normalize_event(event, std::time::Instant::now()));
+    }
+    Ok(messages)
+}
+
 struct LoopTiming {
     should_redraw: bool,
     timer_deadline: Option<std::time::Instant>,
@@ -342,11 +376,19 @@ impl LoopTiming {
     /// exactly while the model keeps the animation-timer subscription.
     fn schedule_timer(&mut self, subscribed: bool, now: std::time::Instant) {
         if subscribed {
-            self.timer_started = now;
-            self.timer_deadline = now.checked_add(crate::application::FRAME_INTERVAL);
+            if self.timer_deadline.is_none() {
+                self.timer_started = now;
+                self.timer_deadline = now.checked_add(crate::application::FRAME_INTERVAL);
+            }
         } else {
             self.timer_deadline = None;
         }
+    }
+
+    /// Starts the next frame interval after a timer message fired.
+    fn timer_fired(&mut self, now: std::time::Instant) {
+        self.timer_started = now;
+        self.timer_deadline = now.checked_add(crate::application::FRAME_INTERVAL);
     }
 }
 

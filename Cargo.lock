@@ -5289,6 +5289,7 @@ dependencies = [
  "crossterm",
  "rat-chrome",
  "rat-test-kit",
+ "rat-widgets",
  "ratatui",
 ]
 

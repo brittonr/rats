@@ -8,6 +8,39 @@ use ratcore::action_registry::{
     normalize_renderer_key_input,
 };
 
+/// Maximum physical events handled in one coalesced batch.
+pub(super) const MAX_COALESCED_EVENTS: usize = 64;
+
+/// Drains physical events that are already queued, bounded by a wall-clock
+/// budget and an event count. The first event of the logical batch is read by
+/// the caller.
+pub(super) fn drain_ready_events<P, R, N>(
+    mut poll: P,
+    mut read: R,
+    mut now: N,
+    budget: std::time::Duration,
+    max_events: usize,
+) -> std::io::Result<Vec<crossterm::event::Event>>
+where
+    P: FnMut(std::time::Duration) -> std::io::Result<bool>,
+    R: FnMut() -> std::io::Result<crossterm::event::Event>,
+    N: FnMut() -> std::time::Instant,
+{
+    debug_assert!(max_events > 0);
+    let started = now();
+    let mut events = Vec::new();
+    while events.len() < max_events {
+        if now().saturating_duration_since(started) >= budget {
+            break;
+        }
+        if !poll(std::time::Duration::ZERO)? {
+            break;
+        }
+        events.push(read()?);
+    }
+    Ok(events)
+}
+
 pub(super) fn normalize_event(
     event: crossterm::event::Event,
     observed_at: std::time::Instant,

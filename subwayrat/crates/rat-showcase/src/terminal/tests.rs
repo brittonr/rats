@@ -30,6 +30,55 @@ fn redraw_and_the_frame_deadline_follow_the_model() {
 }
 
 #[test]
+fn queued_input_is_batched_and_does_not_postpone_the_frame_deadline() {
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+    use std::rc::Rc;
+
+    let now = std::time::Instant::now();
+    let mut timing = LoopTiming::new(true, now);
+    let deadline = timing.timer_deadline;
+    let queue: Rc<RefCell<VecDeque<crossterm::event::Event>>> = Rc::new(RefCell::new((0..6)
+        .map(|_| {
+            crossterm::event::Event::Key(crossterm::event::KeyEvent::new(
+                crossterm::event::KeyCode::Char('j'),
+                crossterm::event::KeyModifiers::NONE,
+            ))
+        })
+        .collect()));
+    let mut ticks = 0_u64;
+    let events = input::drain_ready_events(
+        |_| Ok(!queue.borrow().is_empty()),
+        || Ok(queue.borrow_mut().pop_front().expect("queued event")),
+        || {
+            ticks = ticks.saturating_add(5);
+            now + std::time::Duration::from_millis(ticks)
+        },
+        crate::application::FRAME_INTERVAL,
+        input::MAX_COALESCED_EVENTS,
+    )
+    .expect("drain");
+    assert_eq!(events.len(), 6);
+    assert!(events.len() > 1, "queued events share one logical batch");
+
+    // Continuous input keeps the same absolute deadline instead of resetting it.
+    timing.schedule_timer(true, now + std::time::Duration::from_millis(5));
+    assert_eq!(timing.timer_deadline, deadline);
+    timing.timer_fired(now + crate::application::FRAME_INTERVAL);
+    assert_eq!(
+        timing.timer_deadline,
+        Some(now + crate::application::FRAME_INTERVAL * 2)
+    );
+
+    // One invalidation is observed once after a batch, not once per event.
+    timing.apply(crate::application::Invalidation {
+        should_redraw: true,
+    });
+    assert!(timing.take_redraw());
+    assert!(!timing.take_redraw());
+}
+
+#[test]
 fn effect_outcome_diagnostic_remains_observable_in_the_shell() {
     let now = std::time::Instant::now();
     let mut timing = LoopTiming::new(false, now);
