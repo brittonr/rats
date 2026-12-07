@@ -14,9 +14,9 @@ checked rails that exist at `aba5212`.
 At the original audit (`aba5212`), GitHub reported **43 open issues**: #5, #6,
 #7, #10 through #49. Issues #8 and #9 were already closed.
 
-**Current snapshot (Wave 6 closeout, main `6106705`).** GitHub reports **27
-open issues**: #5, #13, #14, #16–#26, #28, #30–#37, #40, #41, #47, #48. Status:
-**0 close-ready**, **11 keep-open**, **16 blocked**. The tables below record the
+**Current snapshot (Wave 6 closeout, main `699ad3a`).** GitHub reports **26
+open issues**: #5, #13, #14, #16–#26, #28, #31–#37, #40, #41, #47, #48. Status:
+**0 close-ready**, **10 keep-open**, **16 blocked**. The tables below record the
 original `aba5212` audit and the `f485d85` addendum; the Wave 6 addendum at the
 end supersedes their status counts and gap statements.
 
@@ -188,6 +188,7 @@ were closed after `6106705`:
 | #12 per-component gallery | Closed from the table above; 66-entry inventory, full anchors, 16 story presets, README route docs and `showcase-coverage`. |
 | #27 PTY output integrity | Closed from the table above; four-checkpoint real-PTY retention receipt, negative window test, `terminal-integrity` profile. |
 | #29 splat-core M1 | `c8ee5ca`: checked CPU benchmark receipts for 100k/1M Gaussians and the ~2M-triangle mesh; `tools/check-splat-bench.sh policy`; GPU/WebP/SOG explicitly blocked. |
+| #30 rat-splat M2 | `0b57657`: `SplatFrame::present` through `rat_image::prepare_terminal_image`, Kitty/iTerm2/Sixel admitted bytes and fallback tests, checked PTY receipt; `c8ee5ca` records the 1M frame at 80x24 and 200x60. |
 | #43 typst preview through rat-image | Closed from the table above; default-off panel, protocol tests, last-good page and purity. |
 | #45 typst multi-page/cache/timing | Closed from the table above; checked 80x24 timing receipt, cache/navigation tests and Kitty replacement seam. |
 
@@ -200,15 +201,14 @@ were closed after `6106705`:
 | #43 typst preview through rat-image | `984e630` (with `b82d96c`, `a0b595b`). `rat-showcase` gains a default-off `typst` feature (`typst = ["rat-typst/compiler"]`) and `typst_panel.rs`; the tab compiles only on the update path, paints prepared status/diagnostics without work, keeps the last good page on failure, and writes prepared bytes after the draw. Tests `panel_compiles_the_two_page_fixture_and_paints_without_work`, `every_supplied_protocol_prepares_admitted_bytes` (Kitty/iTerm2/Sixel/None), `compile_failure_keeps_the_last_good_page` and `resize_updates_the_bounds_without_changing_the_raster`; earlier rat-typst tests cover protocol bytes, the placeholder, raster limits and replacement cleanup. `rat-typst/README.md` documents the panel and explicitly withholds the #36/#48 live-terminal claims. | The default-off showcase panel was the only Wave 5 gap; compile/raster are off the draw path, all four protocol facts and the text placeholder are exercised, and the documentation does not overclaim. |
 | #45 typst multi-page/cache/timing | `95cdd59`, `984e630`. `docs/generated/typst/timing-receipt.txt` records small (1 page) and large (3 pages) fixtures at `viewport=80x24` with compile microseconds, raster microseconds, raster dimensions and content hashes; `tests/timing_receipt.rs` checks both rows, positive times, bounds and hashes, and `tools/check-typst-timing-receipt.sh` regenerates/compares the deterministic fields. `tests/compiler.rs` keeps `multi_page_navigation_preserves_index_and_caches_rasters`, `unchanged_source_recompile_reuses_the_raster_cache`, `included_file_change_invalidates_the_cached_page`, and the last-good-page/failure tests; page replacement uses `write_kitty_replacement`. | The only Wave 5 gap was the timing receipt; it now exists at the required viewport with a checked rail, and the earlier navigation/cache/last-good/lifecycle evidence still holds. |
 
-### Keep-open (11; #7, #10 and #29 closed)
+### Keep-open (10; #7, #10, #29 and #30 closed)
 
 The #7, #10 and #29 rows below are retained from the `a2fa254` audit for
 history; they were closed at `6106705` with the evidence in the closed table
 above. #13 and #35 also closed their code-side gaps at `6106705`; only mounted
-browser evidence remains for them. #30 now has a checked 1M half-block frame
-receipt at 80x24 and 200x60 (`c8ee5ca`); its remaining gap is the rat-image
-limits/preparation path. #43 and #45 are closed, so #41's only remaining
-dependencies are #47 and #48.
+browser evidence remains for them. #30 is closed: its rat-image limits and 1M
+frame receipt landed in `0b57657`/`c8ee5ca`. #43 and #45 are closed, so #41's
+only remaining dependencies are #47 and #48.
 
 | Issue | Evidence at `a2fa254` | Exact remaining gap |
 | --- | --- | --- |
