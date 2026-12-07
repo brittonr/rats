@@ -173,3 +173,5 @@ impl ThemeBuilder {
         }
     }
 }
+
+    use crate::Palette;

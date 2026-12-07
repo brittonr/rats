@@ -15,6 +15,181 @@ const ICON_SM_PX: u32 = 16;
 const ICON_MD_PX: u32 = 24;
 const ICON_LG_PX: u32 = 32;
 const ICON_XL_PX: u32 = 48;
+
+/// One reviewed SVG shape supplied by the caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SvgShapeKind {
+    Path,
+    Circle,
+    Line,
+    Polyline,
+    Polygon,
+    Rect,
+}
+
+/// A reviewed SVG shape. Only declared attributes are emitted; the component
+/// does not parse markup or substitute another icon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SvgShape {
+    pub kind: SvgShapeKind,
+    pub d: Option<String>,
+    pub cx: Option<String>,
+    pub cy: Option<String>,
+    pub r: Option<String>,
+    pub x: Option<String>,
+    pub y: Option<String>,
+    pub x2: Option<String>,
+    pub y2: Option<String>,
+    pub width: Option<String>,
+    pub height: Option<String>,
+    pub points: Option<String>,
+    pub fill: Option<String>,
+    pub stroke: Option<String>,
+    pub stroke_width: Option<String>,
+}
+
+impl SvgShape {
+    pub fn path(d: impl Into<String>) -> Self {
+        Self::new(SvgShapeKind::Path).with_d(d)
+    }
+
+    pub fn circle(cx: impl Into<String>, cy: impl Into<String>, r: impl Into<String>) -> Self {
+        Self::new(SvgShapeKind::Circle)
+            .with_cx(cx)
+            .with_cy(cy)
+            .with_r(r)
+    }
+
+    pub fn line(x1: impl Into<String>, y1: impl Into<String>, x2: impl Into<String>, y2: impl Into<String>) -> Self {
+        Self::new(SvgShapeKind::Line)
+            .with_x(x1)
+            .with_y(y1)
+            .with_x2(x2)
+            .with_y2(y2)
+    }
+
+    pub fn polygon(points: impl Into<String>) -> Self {
+        Self::new(SvgShapeKind::Polygon).with_points(points)
+    }
+
+    pub fn polyline(points: impl Into<String>) -> Self {
+        Self::new(SvgShapeKind::Polyline).with_points(points)
+    }
+
+    pub fn rect(x: impl Into<String>, y: impl Into<String>, width: impl Into<String>, height: impl Into<String>) -> Self {
+        Self::new(SvgShapeKind::Rect)
+            .with_x(x)
+            .with_y(y)
+            .with_width(width)
+            .with_height(height)
+    }
+
+    fn new(kind: SvgShapeKind) -> Self {
+        Self {
+            kind,
+            d: None,
+            cx: None,
+            cy: None,
+            r: None,
+            x: None,
+            y: None,
+            x2: None,
+            y2: None,
+            width: None,
+            height: None,
+            points: None,
+            fill: None,
+            stroke: None,
+            stroke_width: None,
+        }
+    }
+
+    fn with_d(mut self, d: impl Into<String>) -> Self { self.d = Some(d.into()); self }
+    fn with_cx(mut self, value: impl Into<String>) -> Self { self.cx = Some(value.into()); self }
+    fn with_cy(mut self, value: impl Into<String>) -> Self { self.cy = Some(value.into()); self }
+    fn with_r(mut self, value: impl Into<String>) -> Self { self.r = Some(value.into()); self }
+    fn with_x(mut self, value: impl Into<String>) -> Self { self.x = Some(value.into()); self }
+    fn with_y(mut self, value: impl Into<String>) -> Self { self.y = Some(value.into()); self }
+    fn with_x2(mut self, value: impl Into<String>) -> Self { self.x2 = Some(value.into()); self }
+    fn with_y2(mut self, value: impl Into<String>) -> Self { self.y2 = Some(value.into()); self }
+    fn with_width(mut self, value: impl Into<String>) -> Self { self.width = Some(value.into()); self }
+    fn with_height(mut self, value: impl Into<String>) -> Self { self.height = Some(value.into()); self }
+    fn with_points(mut self, value: impl Into<String>) -> Self { self.points = Some(value.into()); self }
+
+    pub fn with_fill(mut self, value: impl Into<String>) -> Self { self.fill = Some(value.into()); self }
+    pub fn with_stroke(mut self, value: impl Into<String>) -> Self { self.stroke = Some(value.into()); self }
+    pub fn with_stroke_width(mut self, value: impl Into<String>) -> Self {
+        self.stroke_width = Some(value.into());
+        self
+    }
+}
+
+/// Reviewed multi-shape SVG content. `content` wins over `svg_path` and the
+/// named icon; incomplete content (empty viewBox or no shapes) is diagnosed
+/// and falls back to the named icon rather than rendering a partial mark.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SvgContent {
+    pub view_box: String,
+    pub shapes: Vec<SvgShape>,
+    pub fill: Option<String>,
+    pub stroke: Option<String>,
+    pub stroke_width: Option<String>,
+}
+
+impl SvgContent {
+    pub fn new(view_box: impl Into<String>, shapes: Vec<SvgShape>) -> Self {
+        Self {
+            view_box: view_box.into(),
+            shapes,
+            fill: None,
+            stroke: None,
+            stroke_width: None,
+        }
+    }
+
+    pub fn with_fill(mut self, value: impl Into<String>) -> Self {
+        self.fill = Some(value.into());
+        self
+    }
+
+    pub fn with_stroke(mut self, value: impl Into<String>) -> Self {
+        self.stroke = Some(value.into());
+        self
+    }
+
+    pub fn with_stroke_width(mut self, value: impl Into<String>) -> Self {
+        self.stroke_width = Some(value.into());
+        self
+    }
+
+    /// Whether all required reviewed content is present.
+    pub fn is_complete(&self) -> bool {
+        !self.view_box.trim().is_empty() && !self.shapes.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IconSource {
+    Content,
+    Emoji,
+    CustomPath,
+    Named,
+}
+
+fn icon_source(
+    content: Option<&SvgContent>,
+    emoji_fallback: bool,
+    svg_path: Option<&str>,
+) -> IconSource {
+    match content {
+        Some(content) if content.is_complete() => IconSource::Content,
+        Some(_) | None if emoji_fallback => IconSource::Emoji,
+        Some(_) if svg_path.is_some() => IconSource::CustomPath,
+        Some(_) => IconSource::Named,
+        None if svg_path.is_some() => IconSource::CustomPath,
+        None => IconSource::Named,
+    }
+}
 /// Icon names with SVG paths (Feather-style 24×24 viewBox).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IconName {
@@ -175,13 +350,29 @@ pub struct IconProps {
     pub svg_path: Option<&'static str>,
     #[props(default)]
     pub emoji: Option<&'static str>,
+    /// Reviewed multi-shape content. When complete it takes precedence over
+    /// `svg_path`, the named icon and `emoji_fallback`.
+    #[props(default)]
+    pub content: Option<SvgContent>,
+    /// Accessible name. Supplying a label makes the icon a labelled image.
+    #[props(default)]
+    pub label: Option<String>,
+    /// Exclude the icon from accessible naming when it is decorative. A
+    /// supplied `label` wins over this flag.
+    #[props(default)]
+    pub decorative: bool,
 }
 
 #[component]
 pub fn Icon(props: IconProps) -> Element {
     let px = icon_px(props.size);
+    let source = icon_source(props.content.as_ref(), props.emoji_fallback, props.svg_path);
+    let incomplete_content = props
+        .content
+        .as_ref()
+        .is_some_and(|content| !content.is_complete());
 
-    if props.emoji_fallback {
+    if source == IconSource::Emoji {
         let emoji = resolved_emoji(props.icon, props.emoji);
         let class = icon_classes(true, &props.class);
 
@@ -193,14 +384,47 @@ pub fn Icon(props: IconProps) -> Element {
                 {emoji}
             }
         }
-    } else {
-        let path = resolved_svg_path(props.icon, props.svg_path);
+    } else if source == IconSource::Content {
+        let content = props.content.expect("content source requires content");
         let class = icon_classes(false, &props.class);
+        let (aria_hidden, role, aria_label) = icon_accessibility(&props.label, props.decorative);
+        let fill = content.fill.clone().unwrap_or_else(|| ICON_FILL_NONE.to_string());
+        let stroke = content.stroke.clone().unwrap_or_else(|| props.color.clone());
+        let stroke_width = content.stroke_width.clone().unwrap_or_else(|| ICON_STROKE_WIDTH.to_string());
 
         rsx! {
             svg {
                 class: "{class}",
                 "data-testid": props.testid.unwrap_or_default(),
+                "data-icon-source": "content",
+                width: "{px}",
+                height: "{px}",
+                view_box: "{content.view_box}",
+                fill: "{fill}",
+                stroke: "{stroke}",
+                stroke_width: "{stroke_width}",
+                stroke_linecap: ICON_STROKE_CAP,
+                stroke_linejoin: ICON_STROKE_JOIN,
+                "aria-hidden": aria_hidden,
+                role: role,
+                "aria-label": aria_label,
+                for shape in content.shapes.iter() {
+                    {render_shape(shape)}
+                }
+            }
+        }
+    } else {
+        let path = resolved_svg_path(props.icon, props.svg_path);
+        let class = icon_classes(false, &props.class);
+        let (aria_hidden, role, aria_label) = icon_accessibility(&props.label, props.decorative);
+        let diagnostic = if incomplete_content { "incomplete-svg-content" } else { "" };
+
+        rsx! {
+            svg {
+                class: "{class}",
+                "data-testid": props.testid.unwrap_or_default(),
+                "data-icon-source": if source == IconSource::CustomPath { "custom-path" } else { "named" },
+                "data-icon-diagnostic": diagnostic,
                 width: "{px}",
                 height: "{px}",
                 view_box: ICON_VIEW_BOX,
@@ -209,9 +433,81 @@ pub fn Icon(props: IconProps) -> Element {
                 stroke_width: ICON_STROKE_WIDTH,
                 stroke_linecap: ICON_STROKE_CAP,
                 stroke_linejoin: ICON_STROKE_JOIN,
+                "aria-hidden": aria_hidden,
+                role: role,
+                "aria-label": aria_label,
                 path { d: "{path}" }
             }
         }
+    }
+}
+
+fn render_shape(shape: &SvgShape) -> Element {
+    match shape.kind {
+        SvgShapeKind::Path => rsx! {
+            path {
+                d: shape.d.clone().unwrap_or_default(),
+                fill: shape.fill.clone(),
+                stroke: shape.stroke.clone(),
+                stroke_width: shape.stroke_width.clone(),
+            }
+        },
+        SvgShapeKind::Circle => rsx! {
+            circle {
+                cx: shape.cx.clone().unwrap_or_default(),
+                cy: shape.cy.clone().unwrap_or_default(),
+                r: shape.r.clone().unwrap_or_default(),
+                fill: shape.fill.clone(),
+                stroke: shape.stroke.clone(),
+                stroke_width: shape.stroke_width.clone(),
+            }
+        },
+        SvgShapeKind::Line => rsx! {
+            line {
+                x1: shape.x.clone().unwrap_or_default(),
+                y1: shape.y.clone().unwrap_or_default(),
+                x2: shape.x2.clone().unwrap_or_default(),
+                y2: shape.y2.clone().unwrap_or_default(),
+                stroke: shape.stroke.clone(),
+                stroke_width: shape.stroke_width.clone(),
+            }
+        },
+        SvgShapeKind::Polyline => rsx! {
+            polyline {
+                points: shape.points.clone().unwrap_or_default(),
+                fill: shape.fill.clone().unwrap_or_else(|| ICON_FILL_NONE.to_string()),
+                stroke: shape.stroke.clone(),
+                stroke_width: shape.stroke_width.clone(),
+            }
+        },
+        SvgShapeKind::Polygon => rsx! {
+            polygon {
+                points: shape.points.clone().unwrap_or_default(),
+                fill: shape.fill.clone(),
+                stroke: shape.stroke.clone(),
+                stroke_width: shape.stroke_width.clone(),
+            }
+        },
+        SvgShapeKind::Rect => rsx! {
+            rect {
+                x: shape.x.clone().unwrap_or_default(),
+                y: shape.y.clone().unwrap_or_default(),
+                width: shape.width.clone().unwrap_or_default(),
+                height: shape.height.clone().unwrap_or_default(),
+                fill: shape.fill.clone(),
+                stroke: shape.stroke.clone(),
+                stroke_width: shape.stroke_width.clone(),
+            }
+        },
+    }
+}
+
+fn icon_accessibility(label: &Option<String>, decorative: bool) -> (Option<&'static str>, Option<&'static str>, Option<String>) {
+    match label {
+        Some(label) if !label.trim().is_empty() => (None, Some("img"), Some(label.clone())),
+        Some(_) => (Some("true"), None, None),
+        None if decorative => (Some("true"), None, None),
+        None => (None, None, None),
     }
 }
 
@@ -292,5 +588,66 @@ mod tests {
     #[test]
     fn named_icon_emoji_used_without_custom_emoji() {
         assert_eq!(resolved_emoji(IconName::Info, None), IconName::Info.emoji());
+    }
+
+    fn reviewed_content() -> SvgContent {
+        SvgContent::new(
+            "0 0 24 24",
+            vec![
+                SvgShape::path("M4 4h16v16H4z"),
+                SvgShape::circle("12", "12", "3"),
+            ],
+        )
+        .with_stroke("currentColor")
+    }
+
+    #[test]
+    fn complete_content_wins_over_emoji_and_paths() {
+        let content = reviewed_content();
+
+        assert_eq!(
+            icon_source(Some(&content), true, Some(CUSTOM_PATH)),
+            IconSource::Content
+        );
+        assert_eq!(content.shapes.len(), 2);
+    }
+
+    #[test]
+    fn incomplete_content_falls_back_to_the_named_icon() {
+        let incomplete = SvgContent::new("", vec![]);
+
+        assert_eq!(icon_source(Some(&incomplete), false, None), IconSource::Named);
+        assert_eq!(
+            icon_source(Some(&incomplete), false, Some(CUSTOM_PATH)),
+            IconSource::CustomPath
+        );
+        assert!(!incomplete.is_complete());
+    }
+
+    #[test]
+    fn explicit_label_becomes_an_accessible_image() {
+        let (hidden, role, label) = icon_accessibility(&Some("Run status".into()), true);
+
+        assert_eq!(hidden, None);
+        assert_eq!(role, Some("img"));
+        assert_eq!(label.as_deref(), Some("Run status"));
+    }
+
+    #[test]
+    fn decorative_icon_is_hidden_from_accessible_naming() {
+        let (hidden, role, label) = icon_accessibility(&None, true);
+
+        assert_eq!(hidden, Some("true"));
+        assert_eq!(role, None);
+        assert_eq!(label, None);
+    }
+
+    #[test]
+    fn unlabelled_legacy_icon_keeps_no_aria_attributes() {
+        let (hidden, role, label) = icon_accessibility(&None, false);
+
+        assert_eq!(hidden, None);
+        assert_eq!(role, None);
+        assert_eq!(label, None);
     }
 }

@@ -63,6 +63,19 @@ pub fn ThemeProvider(props: ThemeProviderProps) -> dioxus::prelude::Element {
     }
 }
 
+fn provider_styles(
+    theme: &super::Theme,
+    emit_variables: bool,
+    variable_scope: Option<&str>,
+    emit_stylesheet: bool,
+    appearance: super::Appearance,
+) -> (Option<String>, bool) {
+    let vars = emit_variables.then(|| {
+        theme.to_css_vars_with(variable_scope.unwrap_or(":root"), appearance)
+    });
+    (vars, emit_stylesheet)
+}
+
 #[cfg(test)]
 mod tests {
     use dioxus::prelude::*;

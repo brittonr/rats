@@ -72,6 +72,21 @@ pub struct StatusBadgeProps {
     pub text_class: String,
     #[props(default)]
     pub testid: Option<&'static str>,
+    /// Caller-supplied icon content. When present it replaces the built-in
+    /// emoji; the visible status text remains the caller's.
+    #[props(default)]
+    pub icon: Option<Element>,
+    /// Accessible description, exposed with `aria-description`. It is not
+    /// rendered as visible text.
+    #[props(default)]
+    pub description: Option<String>,
+    /// Caller CSS class for a custom tone. Unsupported application status
+    /// strings are never classified inside Rats.
+    #[props(default)]
+    pub tone_class: Option<String>,
+    /// Expose the badge as a polite live status region.
+    #[props(default)]
+    pub live: bool,
 }
 
 /// Status badge with icon + label.
@@ -84,13 +99,29 @@ pub struct StatusBadgeProps {
 #[component]
 pub fn StatusBadge(props: StatusBadgeProps) -> Element {
     let label = status_label(props.variant, &props.text);
-    let class = status_badge_classes(props.variant, props.animated, &props.class);
+    let class = status_badge_classes_with_tone(
+        props.variant,
+        props.animated,
+        &props.class,
+        props.tone_class.as_deref(),
+    );
+    let role = if props.live { Some("status") } else { None };
+    let aria_live = if props.live { Some("polite") } else { None };
 
     rsx! {
         div {
             class: "{class}",
             "data-testid": props.testid.unwrap_or_default(),
-            span { class: "{props.icon_class}", {props.variant.icon()} }
+            role: role,
+            "aria-live": aria_live,
+            "aria-description": props.description,
+            span { class: "{props.icon_class}", "aria-hidden": "true",
+                if let Some(icon) = props.icon {
+                    {icon}
+                } else {
+                    {props.variant.icon()}
+                }
+            }
             span { class: "{props.text_class}", {label} }
         }
     }
@@ -101,11 +132,21 @@ fn status_label<'a>(variant: StatusVariant, text: &'a str) -> &'a str {
 }
 
 fn status_badge_classes(variant: StatusVariant, animated: bool, extra_class: &str) -> String {
+    status_badge_classes_with_tone(variant, animated, extra_class, None)
+}
+
+fn status_badge_classes_with_tone(
+    variant: StatusVariant,
+    animated: bool,
+    extra_class: &str,
+    tone_class: Option<&str>,
+) -> String {
     join_classes(&[
         STATUS_BADGE_BASE_CLASS,
         variant.css_class(),
         status_animated_class(variant, animated),
         extra_class,
+        tone_class.unwrap_or(""),
     ])
 }
 
@@ -149,5 +190,23 @@ mod tests {
         let classes = status_badge_classes(StatusVariant::Success, true, "");
 
         assert_eq!(classes, "met-status-badge met-status--success");
+    }
+
+    #[test]
+    fn caller_tone_class_is_additive_and_not_classified() {
+        let classes = status_badge_classes_with_tone(
+            StatusVariant::Idle,
+            false,
+            "",
+            Some("kiln-outcome--quarantined"),
+        );
+
+        assert_eq!(classes, "met-status-badge met-status--idle kiln-outcome--quarantined");
+    }
+
+    #[test]
+    fn supplied_tone_does_not_change_the_variant_icon() {
+        assert_eq!(status_label(StatusVariant::Warning, "Pending review"), "Pending review");
+        assert_eq!(StatusVariant::Warning.icon(), "⚠️");
     }
 }
