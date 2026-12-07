@@ -104,6 +104,10 @@ pub mod inline;
 pub mod animation_parity {
     pub use crate::animation_core::*;
 }
+/// Default-off on-twos motion treatment and pose clock.
+pub mod motion_twos;
+/// Controlled tiled-render progress projection and typed intents.
+pub mod render_progress;
 /// Canonical content hashing shared by evidence and documentation tooling.
 pub mod hash;
 /// Renderer-neutral knowledge workflow adapter core.
