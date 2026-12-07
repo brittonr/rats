@@ -41,6 +41,7 @@ pub const RETIRED_SCRIPT_PATHS: &[&str] = &[
 pub const RETIRED_SCRIPT_REFERENCE_EXEMPTIONS: &[&str] = &[
     "crates/rats-verify/src/hygiene.rs",
     "docs/generated/downstream-authority/script-parity.txt",
+    "xtask/tests/cli.rs",
 ];
 
 /// The exact normal dependencies Ratcore is allowed to declare.
