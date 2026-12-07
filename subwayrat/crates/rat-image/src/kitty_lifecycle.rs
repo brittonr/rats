@@ -435,11 +435,12 @@ pub fn prepare_kitty_unicode_placeholder(
     validate_request(request, profile)?;
     validate_placeholder_cells(request.placement)?;
     let mut staging = Staging::new();
+    let placeholder = placeholder_text(request.key, request.placement)?;
+    let cells_at = placeholder.find('\u{10EEEE}').unwrap_or(placeholder.len());
+    let (color, cells) = placeholder.split_at(cells_at);
+    staging.append(color.as_bytes(), profile)?;
     transmit(&mut staging, request, true, profile)?;
-    staging.append(
-        placeholder_text(request.key, request.placement)?.as_bytes(),
-        profile,
-    )?;
+    staging.append(cells.as_bytes(), profile)?;
     staging.finish(
         crate::TerminalImageRows::new(request.placement.rows().get()),
         KittyCommandKind::UnicodePlaceholder,
