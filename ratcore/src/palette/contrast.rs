@@ -245,6 +245,153 @@ pub fn contrast_evidence(
     }
 }
 
+/// One caller-authored color token with a stable role name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuthoredColorToken<'a> {
+    /// Caller-owned semantic role, such as `background`.
+    pub role: &'a str,
+    /// Explicit six-digit sRGB token.
+    pub hex: &'a str,
+}
+
+impl<'a> AuthoredColorToken<'a> {
+    /// Creates one caller-authored token.
+    #[must_use]
+    pub const fn new(role: &'a str, hex: &'a str) -> Self {
+        Self { role, hex }
+    }
+}
+
+/// One foreground/background role pair measured at a declared level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContrastPair<'a> {
+    /// Foreground role.
+    pub foreground: &'a str,
+    /// Background role.
+    pub background: &'a str,
+}
+
+impl<'a> ContrastPair<'a> {
+    /// Creates one checked role pair.
+    #[must_use]
+    pub const fn new(foreground: &'a str, background: &'a str) -> Self {
+        Self {
+            foreground,
+            background,
+        }
+    }
+}
+
+/// A caller-declared contrast level and the floor it requires.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DeclaredContrastLevel<'a> {
+    /// Stable level name used in diagnostics, such as `normal`.
+    pub name: &'a str,
+    /// Unrounded minimum ratio for this level.
+    pub floor: f64,
+}
+
+impl<'a> DeclaredContrastLevel<'a> {
+    /// Creates one declared contrast level.
+    #[must_use]
+    pub const fn new(name: &'a str, floor: f64) -> Self {
+        Self { name, floor }
+    }
+}
+
+/// Validates caller-authored role pairs at one declared contrast level.
+///
+/// Every token must be an explicit `#rrggbb` value and every role must appear
+/// once. Each pair is measured with the same unrounded sRGB model used for
+/// generated presets. Issues name the theme, the level, the role pair, and the
+/// measured ratio so a lowered token identifies itself in the failure.
+#[must_use]
+pub fn validate_authored_contrast(
+    theme: &str,
+    level: DeclaredContrastLevel<'_>,
+    tokens: &[AuthoredColorToken<'_>],
+    pairs: &[ContrastPair<'_>],
+) -> super::ThemeValidationReport {
+    let mut issues = Vec::new();
+    if !level.floor.is_finite() || level.floor < 0.0 {
+        issues.push(super::ThemeIssue::new(
+            super::ThemeIssueCode::InvalidContrastFloor,
+            format!("{theme}/{}", level.name),
+            format!(
+                "declared contrast floor {:?} for level `{}` must be finite and non-negative",
+                level.floor, level.name
+            ),
+        ));
+        return super::ThemeValidationReport { issues };
+    }
+    let mut colors = std::collections::BTreeMap::new();
+    for token in tokens {
+        if colors.insert(token.role, token.hex).is_some() {
+            issues.push(super::ThemeIssue::new(
+                super::ThemeIssueCode::DuplicateToken,
+                format!("{theme}/{}/{}", level.name, token.role),
+                format!(
+                    "token role `{}` is declared more than once in theme `{theme}`",
+                    token.role
+                ),
+            ));
+        }
+        if parse_authored_hex(token.hex).is_none() {
+            issues.push(super::ThemeIssue::new(
+                super::ThemeIssueCode::InvalidColor,
+                format!("{theme}/{}/{}", level.name, token.role),
+                format!(
+                    "color `{}` for role `{}` is not an explicit six-digit sRGB token",
+                    token.hex, token.role
+                ),
+            ));
+        }
+    }
+    let mut missing = std::collections::BTreeSet::new();
+    for pair in pairs {
+        for role in [pair.foreground, pair.background] {
+            if !colors.contains_key(role) && missing.insert(role) {
+                issues.push(super::ThemeIssue::new(
+                    super::ThemeIssueCode::MissingToken,
+                    format!("{theme}/{}/{}", level.name, role),
+                    format!(
+                        "missing token `{role}` required by pair `{}-on-{}`",
+                        pair.foreground, pair.background
+                    ),
+                ));
+            }
+        }
+    }
+    for pair in pairs {
+        let (Some(foreground_hex), Some(background_hex)) =
+            (colors.get(pair.foreground), colors.get(pair.background))
+        else {
+            continue;
+        };
+        let (Some(foreground_color), Some(background_color)) = (
+            parse_authored_hex(foreground_hex),
+            parse_authored_hex(background_hex),
+        ) else {
+            continue;
+        };
+        let ratio = contrast_ratio(foreground_color, background_color);
+        if !meets_floor(ratio, level.floor) {
+            issues.push(super::ThemeIssue::new(
+                super::ThemeIssueCode::InsufficientContrast,
+                format!(
+                    "{theme}/{}/{}-on-{}",
+                    level.name, pair.foreground, pair.background
+                ),
+                format!(
+                    "contrast ratio {ratio:.RATIO_DISPLAY_DECIMALS$} between `{}` and `{}` is below the required {:.RATIO_DISPLAY_DECIMALS$} at level `{}`",
+                    pair.foreground, pair.background, level.floor, level.name
+                ),
+            ));
+        }
+    }
+    super::ThemeValidationReport { issues }
+}
+
 fn unverified_palette_reason(
     foreground: ContrastColorSource<'_>,
     background: ContrastColorSource<'_>,
@@ -573,5 +720,98 @@ mod tests {
             panic!("malformed token must stay unverified");
         };
         assert!(reason.contains("malformed"));
+    }
+
+    #[test]
+    fn authored_tokens_pass_at_their_declared_level() {
+        let tokens = [
+            AuthoredColorToken::new("background", "#ffffff"),
+            AuthoredColorToken::new("text", "#111827"),
+        ];
+        let pairs = [ContrastPair::new("text", "background")];
+        let report = validate_authored_contrast(
+            "sample",
+            DeclaredContrastLevel::new("normal", TEXT_CONTRAST_FLOOR),
+            &tokens,
+            &pairs,
+        );
+        assert!(
+            report.is_valid(),
+            "shipped sample pair must pass: {:?}",
+            report.issues
+        );
+    }
+
+    #[test]
+    fn lowered_token_fails_naming_theme_level_pair_and_ratio() {
+        let tokens = [
+            AuthoredColorToken::new("background", "#ffffff"),
+            AuthoredColorToken::new("text", "#999999"),
+        ];
+        let pairs = [ContrastPair::new("text", "background")];
+        let report = validate_authored_contrast(
+            "sample",
+            DeclaredContrastLevel::new("normal", TEXT_CONTRAST_FLOOR),
+            &tokens,
+            &pairs,
+        );
+        let issue = report
+            .issues
+            .iter()
+            .find(|issue| issue.subject == "sample/normal/text-on-background")
+            .expect("the lowered pair must be reported by theme, level, and pair");
+        assert_eq!(issue.code, super::super::ThemeIssueCode::InsufficientContrast);
+        assert!(
+            issue.message.contains("2.85") && issue.message.contains("4.50"),
+            "the diagnostic must carry the measured and required ratios: {}",
+            issue.message
+        );
+        assert!(
+            issue.message.contains("normal"),
+            "the diagnostic must name the level: {}",
+            issue.message
+        );
+    }
+
+    #[test]
+    fn malformed_missing_and_duplicate_tokens_are_reported() {
+        let tokens = [
+            AuthoredColorToken::new("background", "white"),
+            AuthoredColorToken::new("text", "#111827"),
+            AuthoredColorToken::new("text", "#111827"),
+        ];
+        let pairs = [
+            ContrastPair::new("text", "background"),
+            ContrastPair::new("muted", "background"),
+        ];
+        let report = validate_authored_contrast(
+            "sample",
+            DeclaredContrastLevel::new("normal", TEXT_CONTRAST_FLOOR),
+            &tokens,
+            &pairs,
+        );
+        let codes = report
+            .issues
+            .iter()
+            .map(|issue| issue.code)
+            .collect::<Vec<_>>();
+        assert!(codes.contains(&super::super::ThemeIssueCode::InvalidColor));
+        assert!(codes.contains(&super::super::ThemeIssueCode::DuplicateToken));
+        assert!(codes.contains(&super::super::ThemeIssueCode::MissingToken));
+    }
+
+    #[test]
+    fn a_non_finite_floor_is_rejected_without_measuring_pairs() {
+        let tokens = [AuthoredColorToken::new("text", "#111827")];
+        let report = validate_authored_contrast(
+            "sample",
+            DeclaredContrastLevel::new("normal", f64::NAN),
+            &tokens,
+            &[],
+        );
+        assert_eq!(
+            report.issues.first().map(|issue| issue.code),
+            Some(super::super::ThemeIssueCode::InvalidContrastFloor)
+        );
     }
 }

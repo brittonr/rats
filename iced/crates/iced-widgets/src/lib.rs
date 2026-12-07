@@ -14,6 +14,8 @@ pub mod listbox;
 mod look;
 pub mod menu;
 pub mod posture;
+pub mod reading_theme;
+pub mod scrubber;
 pub mod semantics;
 pub mod snapshot;
 pub mod tabs;

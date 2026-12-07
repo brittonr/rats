@@ -10,6 +10,8 @@ All notable changes to Ratcore are recorded here. The public-API baseline in
 - Record the package include list, MSRV, keywords, categories, license, and
   publication dossier.
 - Expose leader-key shifted-character normalization for shared catalog dispatch.
+- Add the shared scrubber drag model and caller-authored token contrast
+  validation used by Folio's reading themes.
 
 ## [0.1.0] - 2026-12-07
 

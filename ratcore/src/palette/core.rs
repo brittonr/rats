@@ -40,6 +40,9 @@ mod generated;
 mod validation;
 
 pub use adaptive::*;
+pub use contrast::{
+    AuthoredColorToken, ContrastPair, DeclaredContrastLevel, validate_authored_contrast,
+};
 pub use generated::{
     expected_theme_artifacts, theme_preview_matrix, validate_theme_artifact_freshness,
     validate_theme_preview_matrix,
@@ -63,6 +66,10 @@ pub enum ThemeIssueCode {
     UnsupportedGenerator,
     /// A checked role pair measures below its declared contrast floor.
     InsufficientContrast,
+    /// A caller-authored token role is declared more than once.
+    DuplicateToken,
+    /// A declared contrast floor is not a finite non-negative ratio.
+    InvalidContrastFloor,
     /// Background and surface use equal RGB values.
     EqualBackgroundSurface,
 }
