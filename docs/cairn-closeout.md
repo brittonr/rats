@@ -88,23 +88,39 @@ records the one pinned commit, its five hunks, and their classifications.
 - `iced_upstream.tracking_decision`: `docs/iced-native-renderer.md` records the
   `promote` decision and its five-step upgrade procedure. The 2026-11-01 fork
   upgrade completed steps 1–4; step 5 is pending because the source-bound
-  host-portability receipts were not regenerated. The checked
-  `docs/generated/host-portability-matrix/receipt.txt` reports source hash
-  `3be2b3b8768e4ce536c284cf143659f3cc0f17bb`, zero supported cells, and
+  host-portability receipts were not regenerated. Wave 10 (`b9c1e8c`) records
+  the path decision as **track upstream** and names the blockers: no upstream
+  release contains the three upstreamable hunks, no upstream pull request can
+  be filed without upstream remote or owner authorization, and the mobile
+  manifests still need the fork's Android behavior, so the one-pin rule
+  prevents moving only the root workspace. The checked
+  `docs/generated/host-portability-matrix/receipt.txt` now reports source hash
+  `3a747bedf6389039a74c4394c8777163a017bb33`, zero supported cells, and
   `verdict=BLOCKED`.
 - `iced_upstream.tracking_decision.scenario`: no checked artifact runs
-  `cargo tree -p iced-widgets` to show only upstream Iced sources, and the
-  Linux X11 and Wayland native receipts have not been refreshed at the new
-  source hash, so `cargo xtask check iced-showcase` cannot record the specified
-  passing run.
-- `iced_upstream.accesskit_boundary.scenario`: `docs/iced-native-renderer.md`
-  records native accessibility `unsupported` with the `iced-maintainers` owner
-  and the revisit trigger, but no test or generated matrix derives that state
-  from a semantic receipt.
+  `cargo tree -p iced-widgets` to show only upstream Iced sources, so the
+  scenario stays unproven even though `cargo xtask check iced-showcase` now
+  passes formatting, `iced-widgets`/`iced-showcase` tests, the native build,
+  checked evidence validation, the boundary rail, and both Linux native smokes
+  (X11 under Xvfb and Wayland against niri).
+- `iced_upstream.accesskit_boundary.scenario`: covered by `b9c1e8c`.
+  `rats_verify::renderer_parity::publish_iced_accessibility_matrix` publishes
+  `iced.accessibility.projection` as `complete` from a passing semantic
+  receipt only, and publishes `iced.accessibility.native` as `unsupported`
+  with owner `iced-maintainers` and the revisit trigger.
+  `only_a_semantic_receipt_publishes_native_accessibility_unsupported_with_owner_and_trigger`
+  proves that state, and
+  `relabeling_a_semantic_receipt_as_runtime_evidence_is_rejected_and_never_promotes_native`
+  proves a semantic receipt relabeled as native runtime evidence is rejected
+  and never promotes the native row.
 - `portability_ci.ingest` (closeout): all named checks, including
-  `iced-showcase`, are now ported, but no dispatched workflow run with ingest
-  exists and `docs/host-portability.md` has not been refreshed from ingested
-  receipts.
+  `iced-showcase`, are now ported. Wave 10 re-ingested the checked receipt
+  table with `cargo xtask matrix ingest`: accepted 0 and dropped 0 candidates,
+  because no downloaded receipts exist and no dispatched workflow run with
+  ingest has happened. The refresh wrote only the matrix views at the current
+  source hash; `docs/host-portability.md` records 11 stale and 8 missing cells,
+  0 supported, and `verdict=BLOCKED`. A real dispatched run with downloaded
+  receipts remains the external gap.
 
 ## build-rats-sim-deterministic-harness
 
