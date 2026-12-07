@@ -388,6 +388,7 @@ fn Showcase() -> Element {
             overlays::ModalDemo {}
             overlays::ShortcutsDemo {}
             overlays::LeaderKeyDemo {}
+            overlays::CatalogLeaderDemo {}
             overlays::ToastContainerDemo {}
 
             SectionDivider { title: "Layout Primitives" }
@@ -1771,6 +1772,7 @@ mod tests {
         assert_mounts("modal", overlays::ModalDemo);
         assert_mounts("shortcuts-overlay", overlays::ShortcutsDemo);
         assert_mounts("leader-key", overlays::LeaderKeyDemo);
+        assert_mounts("catalog-leader", overlays::CatalogLeaderDemo);
         assert_mounts("toast-container", overlays::ToastContainerDemo);
         assert_mounts("layout", layout_examples::LayoutPrimitivesDemo);
     }

@@ -3,6 +3,7 @@
 use dioxus::prelude::*;
 use met_layout::HStack;
 use met_layout::VStack;
+use met_leaderkey::CatalogLeaderOverlay;
 use met_leaderkey::HiddenSet;
 use met_leaderkey::LeaderAction;
 use met_leaderkey::LeaderKeyOverlay;
@@ -20,6 +21,10 @@ use met_overlay::toast::ToastContainer;
 use met_overlay::toast::ToastData;
 use met_overlay::toast::ToastLevel;
 use met_widgets::Button;
+use ratcore::action_registry::{
+    APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionRendererAdapter, ActionSource,
+    BindingCatalogBuilder, CatalogInput, CatalogLeader, LEADER_TRANSIENT_LAYER_ID,
+};
 
 /// Action identity carried by the leader-menu demo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,5 +194,92 @@ pub fn LeaderKeyDemo() -> Element {
                 }
             }
         }
+    }
+}
+
+fn catalog_leader_demo_input() -> CatalogInput {
+    let actions = vec![
+        ActionDescriptor::new("workspace.save", "Save", ActionSource::new("met-showcase")),
+        ActionDescriptor::new("workspace.open", "Open", ActionSource::new("met-showcase")),
+    ];
+    let defaults = BindingCatalogBuilder::application_defaults(1)
+        .with_leader_layer()
+        .bind(APPLICATION_DEFAULT_LAYER_ID, "workspace.save", "Ctrl+s")
+        .expect("demo default save binding")
+        .bind(LEADER_TRANSIENT_LAYER_ID, "workspace.save", "s")
+        .expect("demo leader save binding")
+        .bind(LEADER_TRANSIENT_LAYER_ID, "workspace.open", "o")
+        .expect("demo leader open binding");
+    CatalogInput::new(actions, defaults, 1, ActionRendererAdapter::Meteorite)
+        .expect("demo catalog leader authority is valid")
+}
+
+fn open_catalog_leader(authority: &CatalogInput) -> CatalogLeader {
+    CatalogLeader::open(authority.catalog(), authority.registry(), authority.active())
+        .expect("demo authority declares the transient leader layer")
+}
+
+/// Leader menu projected from the accepted transient catalog layer.
+#[component]
+pub fn CatalogLeaderDemo() -> Element {
+    let authority = use_signal(catalog_leader_demo_input);
+    let mut leader = use_signal(|| {
+        let authority = catalog_leader_demo_input();
+        let mut leader = open_catalog_leader(&authority);
+        leader.close();
+        leader
+    });
+    let mut last_action = use_signal(|| "none".to_string());
+
+    rsx! {
+        div {
+            "data-met-showcase-component": "catalog-leader",
+            VStack {
+                HStack {
+                    Button {
+                        onclick: move |_| {
+                            let next = {
+                                let authority = authority.read();
+                                open_catalog_leader(&authority)
+                            };
+                            leader.set(next);
+                        },
+                        "Open CatalogLeaderOverlay"
+                    }
+                    span { "last action: {last_action()}" }
+                }
+                CatalogLeaderOverlay {
+                    leader,
+                    authority,
+                    on_action: move |action_id: ratcore::action_registry::ActionId| {
+                        last_action.set(action_id.as_str().to_string());
+                    },
+                    on_stale: move |reason: String| {
+                        last_action.set(format!("stale: {reason}"));
+                    },
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{catalog_leader_demo_input, open_catalog_leader};
+
+    #[test]
+    fn catalog_leader_demo_opens_on_the_transient_layer() {
+        let authority = catalog_leader_demo_input();
+        let leader = open_catalog_leader(&authority);
+
+        let keys = leader
+            .current()
+            .expect("open root")
+            .items
+            .iter()
+            .map(|item| item.key)
+            .collect::<Vec<_>>();
+        assert_eq!(keys, vec!['o', 's']);
+        assert!(leader.unpresentable().is_empty());
     }
 }

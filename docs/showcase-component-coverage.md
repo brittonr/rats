@@ -60,6 +60,7 @@ Non-visual Subwayrat crates are excluded because they own no drawable surface: `
 | `Modal`, `ModalShell`, `ModalFooter` | `met-overlay` | Modal, Shortcuts & Leader Key |
 | `ShortcutsOverlay` | `met-overlay` | Modal, Shortcuts & Leader Key |
 | `LeaderKeyOverlay` | `met-leaderkey` | Modal, Shortcuts & Leader Key |
+| `CatalogLeaderOverlay` | `met-leaderkey` | Modal, Shortcuts & Leader Key |
 | `ToastContainer` (and its `ToastNotification` rows) | `met-overlay` | Modal, Shortcuts & Leader Key |
 | `Grid`, `Split`, `Sidebar`, `Container` | `met-layout` | Layout Primitives |
 | `HStack`, `VStack`, `Panel` | `met-layout` | every combined section |
