@@ -268,8 +268,10 @@ scenario, owner decision, and owner-decision scenario are checked.
   registration, wrapper delegation, and the typed `blocked` receipt for every
   expansion profile. The per-check clean-tree receipt parity test against each
   script and its named negative probes is still absent.
-- `rats_xtask.check_parity.scenario`: `tools/check-downstream-authority.sh`
-  still exists; no per-check receipt and negative-probe recording or deletion.
+- `rats_xtask.check_parity.scenario`: the downstream-authority check now runs
+  natively; `docs/generated/downstream-authority/script-parity.txt` records the
+  clean-tree and planted-probe results, and the shell rail is deleted in the
+  same commit.
 - `rats_xtask.fail_closed`: typed `blocked` receipts and nonzero exits now
   cover every expansion profile's command, environment, and file prerequisites
   (`ported_checks_emit_typed_blocked_receipts_without_prerequisites`), but no
@@ -281,13 +283,11 @@ scenario, owner decision, and owner-decision scenario are checked.
   whole environment and stops at the earlier `bash` prerequisite.
 - `rats_xtask.bless.scenario`: no test that a source edit leaves `receipts.tsv`
   unchanged while the view reports `pure-core` stale.
-- `rats_xtask.script_retirement`: the retired scripts still exist, including
-  `tools/check-downstream-authority.sh`,
-  `subwayrat/check-application-runtime-boundaries.sh`, and
-  `meteorite/check-command-model-boundaries.sh`; docs and the workflow still
-  describe them as live.
-- `rats_xtask.script_retirement.scenario`: no hygiene rule finds retired script
-  paths outside `.cairn/archive/`.
+- `rats_xtask.script_retirement`: the downstream-authority,
+  application-runtime, and command-model shell rails are deleted and ported to
+  `cargo xtask check`; docs name the xtask commands.
+- `rats_xtask.script_retirement.scenario`: `cargo xtask hygiene` rejects
+  references to retired script paths outside `.cairn/` history.
 - `ratcore_kernel_boundary.governance_eviction` (closeout deltas): no MODIFIED
   deltas are authored for the seven accepted requirement files.
 - `rats_xtask.check_parity` (closeout verification): all named profiles are

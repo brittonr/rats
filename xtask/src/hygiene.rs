@@ -6,10 +6,9 @@ use rats_verify::graduation::{
 };
 use rats_verify::hygiene::{
     FacadePackageFacts, InventoryRow, PackageFacts, PackageSource, SourceFile, ambient_violations,
-    no_std_readiness, scan_ambient_sources, scan_simulation_sources, simulation_violations,
-    validate_dependency_direction, validate_facade_crates, validate_rats_sim_inventory,
-    validate_rats_sim_migration,
-    validate_transitive_tool_exclusion,
+    no_std_readiness, retired_script_violations, scan_ambient_sources, scan_simulation_sources,
+    simulation_violations, validate_dependency_direction, validate_facade_crates,
+    validate_rats_sim_inventory, validate_rats_sim_migration, validate_transitive_tool_exclusion,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -128,6 +127,26 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
     } else {
         Vec::new()
     };
+    let repository_files = match read_repository_text_files(root) {
+        Ok(files) => files,
+        Err(reason) => {
+            emit_receipt(
+                "hygiene",
+                "repository-sources",
+                "scan tracked text files for retired script paths",
+                "blocked",
+                &reason,
+                "docs/workspace-validation.md",
+            );
+            eprintln!("hygiene: blocked: {reason}");
+            return EX_DATAERR;
+        }
+    };
+    let repository_sources = repository_files
+        .iter()
+        .map(|(path, contents)| SourceFile { path, contents })
+        .collect::<Vec<_>>();
+    let retired = retired_script_violations(&repository_sources);
 
     let mut violations = Vec::new();
     violations.extend(direct);
@@ -138,6 +157,7 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
     violations.extend(simulation);
     violations.extend(migration);
     violations.extend(inventory_rules);
+    violations.extend(retired);
     if violations.is_empty() {
         emit_receipt(
             "hygiene",
@@ -626,6 +646,73 @@ fn read_source_tree(root: &Path, repo_root: &Path) -> Result<Vec<(String, String
                     .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
                 sources.push((display, contents));
             }
+        }
+    }
+    Ok(sources)
+}
+
+/// Reads repository text files for retired-script references.
+///
+/// Cairn history and the active change package intentionally retain retired
+/// paths, so `.cairn/` is excluded. Build outputs, VCS data, and dependency
+/// directories are not repository text.
+fn read_repository_text_files(root: &Path) -> Result<Vec<(String, String)>, String> {
+    const SKIPPED_DIRS: &[&str] = &[
+        ".git",
+        ".cairn",
+        "target",
+        "result",
+        "node_modules",
+        ".direnv",
+        ".venv",
+        "dist",
+    ];
+    const TEXT_EXTENSIONS: &[&str] = &[
+        "md", "rs", "sh", "toml", "yml", "yaml", "json", "tsv", "txt", "ncl", "lock",
+    ];
+    let mut sources = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(directory) = stack.pop() {
+        let mut paths = std::fs::read_dir(&directory)
+            .map_err(|error| format!("cannot read {}: {error}", directory.display()))?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>();
+        paths.sort();
+        for path in paths {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if SKIPPED_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if metadata.file_type().is_symlink() {
+                continue;
+            }
+            if metadata.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let extension = path
+                .extension()
+                .map(|extension| extension.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if !TEXT_EXTENSIONS.contains(&extension.as_str()) || metadata.len() > 1_048_576 {
+                continue;
+            }
+            let Ok(contents) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let display = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            sources.push((display, contents));
         }
     }
     Ok(sources)

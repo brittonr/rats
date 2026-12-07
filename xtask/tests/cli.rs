@@ -610,3 +610,87 @@ fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn missing_chromium_blocks_the_showcase_web_check_with_a_typed_receipt() {
+    use std::os::unix::fs::symlink;
+
+    let directory =
+        std::env::temp_dir().join(format!("rats-xtask-chromium-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).expect("fixture directory");
+    let executable = std::env::current_exe().expect("test binary path");
+    for command in [
+        "bash", "cargo", "rustc", "rustfmt", "dx", "git", "jq", "rg", "awk", "sort", "cmp",
+    ] {
+        symlink(&executable, directory.join(command)).expect("fixture command");
+    }
+    let output = Command::new(binary())
+        .args(["check", "meteorite-showcase-web"])
+        .env("RATS_ROOT", workspace_root())
+        .env("PATH", &directory)
+        .current_dir(workspace_root())
+        .output()
+        .expect("xtask runs");
+    let text = combined(&output);
+    assert_eq!(output.status.code(), Some(65), "{text}");
+    assert!(
+        text.contains("profile=meteorite-showcase-web"),
+        "receipt names another profile: {text}"
+    );
+    assert!(text.contains("result=blocked"), "{text}");
+    assert!(
+        text.contains("blocker=missing-prerequisite:command:chromium"),
+        "missing Chromium blocker: {text}"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn bless_snapshot_leaves_receipts_and_stale_matrix_views_unchanged() {
+    let root = std::env::temp_dir().join(format!("rats-xtask-bless-receipts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let matrix_dir = root.join("docs/generated/host-portability-matrix");
+    std::fs::create_dir_all(&matrix_dir).expect("matrix directory");
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = []\nresolver = \"2\"\n",
+    )
+    .expect("workspace manifest");
+    let source = workspace_root().join("docs/generated/host-portability-matrix");
+    for name in ["receipts.tsv", "matrix.tsv"] {
+        std::fs::copy(source.join(name), matrix_dir.join(name)).expect("checked view copies");
+    }
+    let receipts_before =
+        std::fs::read(matrix_dir.join("receipts.tsv")).expect("receipts are readable");
+    let matrix_before = std::fs::read(matrix_dir.join("matrix.tsv")).expect("matrix is readable");
+
+    let output = Command::new(binary())
+        .args(["bless", "snapshot"])
+        .env("RATS_ROOT", &root)
+        .env("RATS_HOST_TARGET", "x86_64-unknown-linux-gnu")
+        .current_dir(&root)
+        .output()
+        .expect("xtask runs");
+    let text = combined(&output);
+    assert!(output.status.success(), "{text}");
+    assert_eq!(
+        std::fs::read(matrix_dir.join("receipts.tsv")).expect("receipts are readable"),
+        receipts_before,
+        "bless wrote host-portability receipts"
+    );
+    assert_eq!(
+        std::fs::read(matrix_dir.join("matrix.tsv")).expect("matrix is readable"),
+        matrix_before,
+        "bless wrote the matrix view"
+    );
+    let matrix = String::from_utf8_lossy(&matrix_before);
+    assert!(
+        matrix
+            .lines()
+            .any(|line| line.contains("pure-core") && line.contains("stale")),
+        "the checked matrix view does not show a stale pure-core cell"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

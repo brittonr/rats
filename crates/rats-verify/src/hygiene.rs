@@ -26,6 +26,22 @@ pub const RULE_FACADE_CONTENT: &str = "facade-content";
 pub const RULE_FACADE_MEMBERSHIP: &str = "facade-membership";
 /// Rule identifier for facade re-export and dependency agreement.
 pub const RULE_FACADE_SURFACE: &str = "facade-surface";
+/// Rule identifier for references to retired shell rails.
+pub const RULE_RETIRED_SCRIPT_REFERENCE: &str = "retired-script-reference";
+
+/// Shell rails retired in favour of `cargo xtask` checks.
+pub const RETIRED_SCRIPT_PATHS: &[&str] = &[
+    "tools/check-downstream-authority.sh",
+    "subwayrat/check-application-runtime-boundaries.sh",
+    "meteorite/check-command-model-boundaries.sh",
+];
+
+/// Files allowed to name retired paths: the registry itself and the recorded
+/// parity evidence proving the retirement.
+pub const RETIRED_SCRIPT_REFERENCE_EXEMPTIONS: &[&str] = &[
+    "crates/rats-verify/src/hygiene.rs",
+    "docs/generated/downstream-authority/script-parity.txt",
+];
 
 /// The exact normal dependencies Ratcore is allowed to declare.
 pub const RATCORE_ALLOWED_DEPENDENCIES: &[&str] = &["blake3"];
@@ -284,6 +300,38 @@ pub fn validate_transitive_tool_exclusion(
     }
     violations.sort();
     violations.dedup();
+    violations
+}
+
+/// Finds repository files that still name a retired shell rail.
+///
+/// Cairn history and the active change package are excluded by the caller;
+/// they intentionally retain retired paths.
+#[must_use]
+pub fn retired_script_violations(sources: &[SourceFile<'_>]) -> Vec<RuleViolation> {
+    let mut violations = Vec::new();
+    for source in sources {
+        if RETIRED_SCRIPT_REFERENCE_EXEMPTIONS.contains(&source.path) {
+            continue;
+        }
+        for (index, line) in source.contents.lines().enumerate() {
+            if let Some(retired) = RETIRED_SCRIPT_PATHS
+                .iter()
+                .find(|path| line.contains(**path))
+            {
+                violations.push(RuleViolation {
+                    package: "repository".to_string(),
+                    subject: format!("{}:{}", source.path, index + 1),
+                    rule: RULE_RETIRED_SCRIPT_REFERENCE,
+                    message: format!(
+                        "path {}:{} references retired script '{retired}' (rule {RULE_RETIRED_SCRIPT_REFERENCE})",
+                        source.path,
+                        index + 1
+                    ),
+                });
+            }
+        }
+    }
     violations
 }
 
@@ -1061,9 +1109,10 @@ mod tests {
         FacadePackageFacts, InventoryRow, NoStdBlocker, PackageFacts, PackageSource,
         RULE_FACADE_CONTENT, RULE_FACADE_MEMBERSHIP, RULE_FACADE_SURFACE,
         RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY, RULE_RATCORE_AMBIENT_EFFECT,
-        RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY, RULE_VERIFY_RENDERER_DEPENDENCY,
-        RULE_WORKBENCH_MODEL_DEPENDENCY, SourceFile, no_std_readiness, scan_ambient_sources,
-        scan_facade_source, scan_simulation_sources, simulation_violations,
+        RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY,
+        RULE_RETIRED_SCRIPT_REFERENCE, RULE_VERIFY_RENDERER_DEPENDENCY,
+        RULE_WORKBENCH_MODEL_DEPENDENCY, SourceFile, no_std_readiness, retired_script_violations,
+        scan_ambient_sources, scan_facade_source, scan_simulation_sources, simulation_violations,
         validate_dependency_direction, validate_facade_crates, validate_rats_sim_inventory,
         validate_rats_sim_migration,
     };
@@ -1495,5 +1544,22 @@ mod tests {
             }),
             "{violations:#?}"
         );
+    }
+
+    #[test]
+    fn retired_script_reference_is_reported_except_for_registry_and_parity_record() {
+        let findings = retired_script_violations(&[SourceFile {
+            path: "docs/application-runtime.md",
+            contents: "run tools/check-downstream-authority.sh\n",
+        }]);
+        assert_eq!(findings.len(), 1, "{findings:#?}");
+        assert_eq!(findings[0].rule, RULE_RETIRED_SCRIPT_REFERENCE);
+        assert!(findings[0].message.contains("tools/check-downstream-authority.sh"));
+
+        let exempt = retired_script_violations(&[SourceFile {
+            path: "crates/rats-verify/src/hygiene.rs",
+            contents: "\"tools/check-downstream-authority.sh\"\n",
+        }]);
+        assert!(exempt.is_empty(), "{exempt:#?}");
     }
 }

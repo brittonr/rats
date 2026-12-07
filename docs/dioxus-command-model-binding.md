@@ -63,7 +63,7 @@ cargo test -p ratcore
 cargo test -p met-hooks
 cargo test -p met-command-palette
 cargo check -p met-showcase --all-targets
-./meteorite/check-command-model-boundaries.sh
+cargo xtask check command-model
 ```
 
 The boundary script checks workspace metadata rather than transitive source text: Ratcore has no Dioxus/Meteorite dependency, neither Ratcore nor Meteorite declares `dioxus-tea`, and the binding does not directly add `futures-util` or channel/coroutine ownership.
@@ -74,5 +74,5 @@ Closeout results on 2026-08-01:
 - `cargo test -p met-hooks`: 11 tests passed, including one-shot initialization, update-call count, sequential synchronous commits, rejected-state non-invalidation, explicit unsupported reentrancy, no convenience model bounds, and optional explicit context.
 - `cargo test -p met-command-palette`: 6 tests passed, including key/pointer mapping, action projection, callback routing, disabled/stale behavior, cancellation, candidate changes, query, and selection.
 - `cargo check --workspace --all-targets` and focused `met-showcase` checks passed with only unrelated existing warnings.
-- Focused formatting, strict no-dependency Clippy for `met-hooks` and `met-command-palette`, capped workspace Clippy inspection for the new Ratcore files, and `check-command-model-boundaries.sh` passed. Workspace-wide strict Ratcore Clippy remains blocked by broad pre-existing denied lints outside this pilot.
+- Focused formatting, strict no-dependency Clippy for `met-hooks` and `met-command-palette`, capped workspace Clippy inspection for the new Ratcore files, and `cargo xtask check command-model` passed. Workspace-wide strict Ratcore Clippy remains blocked by broad pre-existing denied lints outside this pilot.
 - Cairn validation remains infrastructure-blocked because `cairn-policy/generated/cairn-policy.json` is absent; the change content, requirement references, and task closure were reviewed without weakening that gate.

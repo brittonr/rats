@@ -5,6 +5,7 @@
 mod checks;
 mod commands;
 mod context;
+mod downstream;
 mod hygiene;
 mod output;
 mod portability;

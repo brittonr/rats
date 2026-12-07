@@ -67,7 +67,7 @@ cargo test -p rat-showcase
 ./tools/check-workspace.sh rat-showcase
 ./tools/check-workspace.sh ratcore
 nix develop ./ratcore -c cargo test -p rat-inline
-bash subwayrat/check-application-runtime-boundaries.sh
+cargo xtask check application-runtime
 ```
 
 The inline-viewport checks preserve the original specialized-renderer decision. The runtime checks cover the later lifecycle-guard acceptance; detailed source, transition, effect, invalidation, and failure evidence lives in `docs/application-runtime.md`.

@@ -91,9 +91,9 @@ Recorder tests cover complete setup, partial setup, duplicate cleanup, cleanup f
 
 Meteorite continues to use Dioxus signal/runtime ownership through `met-hooks`; it does not depend on the Subwayrat shell. Shared workspace-shell and command-palette evidence compares accepted Ratcore state, typed effects, and diagnostics. Contextual workspace action evidence additionally compares accepted registration/context targets and typed runtime-message identities after generation revalidation; UI applicability is not effect authorization. Checked-in Subwayrat and Meteorite workspace replay artifacts are projections of the same pure replay result, not evidence of one executor.
 
-`subwayrat/check-application-runtime-boundaries.sh` checks workspace metadata and source ownership: no Iced or `ratatui-elm` dependency in this application-runtime slice, while the Iced packages `iced-widgets` and `iced-showcase` are the only workspace members allowed to depend on Iced, and each must; no executor/channel addition to `rat-showcase`, no renderer dependency in Ratcore, no Meteorite dependency on `rat-showcase`, and no Crossterm/Ratatui/Dioxus or ambient clock/event read in the application update files.
+`cargo xtask check application-runtime` checks workspace metadata and source ownership: no Iced or `ratatui-elm` dependency in this application-runtime slice, while Iced-family packages are the only workspace members allowed to depend on Iced, and `iced-widgets`/`iced-showcase` must; no executor/channel addition to `rat-showcase`, no renderer dependency in Ratcore, no Meteorite dependency on `rat-showcase`, and no Crossterm/Ratatui/Dioxus or ambient clock/event read in the application update files.
 
-The same script enforces the view contract. A `fn render|draw|view` that draws a `Frame`, `Buffer`, or `Rect` may not take `&mut self` — the sole exception is the `ScrollableList` compatibility method that the Elm ledger retracts — and no such function body may assign a field of `self` or of the supplied state or call `set`/`write`/`borrow_mut`/`resize` on them. Renderer-owned facts (a pane's area, a viewport extent) reach the widget from the host as reported values, and every state-taking widget carries a render-does-not-mutate test that paints twice at two heights and compares the state afterwards.
+The same check enforces the view contract. A `fn render|draw|view` that draws a `Frame`, `Buffer`, or `Rect` may not take `&mut self` — the sole exception is the `ScrollableList` compatibility method that the Elm ledger retracts — and no such function body may assign a field of `self` or of the supplied state or call `set`/`write`/`borrow_mut`/`resize` on them. Renderer-owned facts (a pane's area, a viewport extent) reach the widget from the host as reported values, and every state-taking widget carries a render-does-not-mutate test that paints twice at two heights and compares the state afterwards.
 
 ## Verification
 
@@ -104,7 +104,7 @@ cargo fmt --check -p rat-showcase -p rat-widgets
 cargo test -p rat-showcase -p rat-widgets
 cargo check -p rat-showcase
 cargo test -p ratcore
-bash subwayrat/check-application-runtime-boundaries.sh
+cargo xtask check application-runtime
 ./tools/check-workspace.sh metadata rat-showcase ratcore hygiene quality
 ```
 

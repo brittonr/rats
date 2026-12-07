@@ -1,6 +1,7 @@
 //! Check registry and package-scoped check execution.
 
 mod profiles;
+mod native;
 
 use crate::hygiene;
 use crate::output::{
@@ -72,6 +73,24 @@ pub const CHECKS: &[CheckSpec] = &[
         "ratcore-format",
         "ratcore",
         "format-check only the shared pure-logic crate",
+        true,
+    ),
+    spec(
+        "runtime-contracts",
+        "runtime-contracts",
+        "require governance-free Ratzilla and Iced trees to build their declared targets",
+        true,
+    ),
+    spec(
+        "application-runtime",
+        "application-runtime",
+        "validate the typed application runtime boundaries",
+        true,
+    ),
+    spec(
+        "command-model",
+        "command-model",
+        "validate the Dioxus command-model boundaries",
         true,
     ),
     spec(
@@ -425,6 +444,9 @@ pub fn run(root: &Path, name: &str) -> u8 {
     }
     match name {
         "metadata" => run_metadata(root),
+        "runtime-contracts" => native::run_runtime_contracts(root),
+        "application-runtime" => native::run_application_runtime(root),
+        "command-model" => native::run_command_model(root),
         "terminal-integrity" => run_terminal_integrity(root),
         "ratcore-format" => run_ratcore_format(root),
         "ratcore" => run_ratcore(root),
@@ -449,6 +471,9 @@ pub fn run(root: &Path, name: &str) -> u8 {
 const AGGREGATE: &[&str] = &[
     "metadata",
     "ratcore",
+    "runtime-contracts",
+    "application-runtime",
+    "command-model",
     "met-showcase",
     "rat-showcase",
     "iced-showcase",
@@ -799,71 +824,7 @@ fn is_executable_file(path: &Path) -> bool {
 }
 
 fn run_downstream_authority(root: &Path) -> u8 {
-    const PROFILE: &str = "downstream-authority";
-    const FORMAT_COMMAND: &str =
-        "rustfmt --edition 2024 --check tools/downstream-authority-examples.rs";
-    const CONTRACT_COMMAND: &str = "bash tools/check-downstream-authority.sh";
-    const PACKAGES_COMMAND: &str = "cargo check -p ratcore -p rat-widgets -p met-widgets";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::File("tools/check-downstream-authority.sh"),
-        Prerequisite::File("tools/downstream-authority-examples.rs"),
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("rustfmt"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("rustc"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("awk"),
-        Prerequisite::Command("grep"),
-        Prerequisite::Command("sed"),
-        Prerequisite::Command("sha256sum"),
-        Prerequisite::Command("cmp"),
-    ];
-    if let Err(code) = preflight(root, PROFILE, PROFILE, CONTRACT_COMMAND, REQUIREMENTS) {
-        return code;
-    }
-    let format = run_process(
-        PROFILE,
-        "format",
-        root,
-        "rustfmt",
-        &[
-            "--edition",
-            "2024",
-            "--check",
-            "tools/downstream-authority-examples.rs",
-        ],
-    );
-    let code = report(PROFILE, "format", FORMAT_COMMAND, format);
-    if code != 0 {
-        return code;
-    }
-    let contract = run_process(
-        PROFILE,
-        "contract",
-        root,
-        "bash",
-        &["tools/check-downstream-authority.sh"],
-    );
-    let code = report(PROFILE, "contract", CONTRACT_COMMAND, contract);
-    if code != 0 {
-        return code;
-    }
-    let packages = run_process(
-        PROFILE,
-        "packages",
-        root,
-        "cargo",
-        &[
-            "check",
-            "-p",
-            "ratcore",
-            "-p",
-            "rat-widgets",
-            "-p",
-            "met-widgets",
-        ],
-    );
-    report(PROFILE, "packages", PACKAGES_COMMAND, packages)
+    crate::downstream::run(root)
 }
 
 fn run_simulation_hooks(root: &Path) -> u8 {

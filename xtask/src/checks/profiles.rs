@@ -1541,7 +1541,6 @@ fn run_reusable_host_effects(root: &Path) -> u8 {
         Prerequisite::File("tools/check-reusable-host-effects.sh"),
         Prerequisite::File("tools/check-host-portability.sh"),
         Prerequisite::File("tools/check-terminal-image-boundary.sh"),
-        Prerequisite::File("tools/check-downstream-authority.sh"),
     ];
     if let Err(code) = preflight(
         root,
@@ -1748,12 +1747,7 @@ fn run_reusable_host_effects(root: &Path) -> u8 {
         "terminal-image",
         &["tools/check-terminal-image-boundary.sh"]
     ));
-    bash(
-        root,
-        PROFILE,
-        "authority",
-        &["tools/check-downstream-authority.sh"],
-    )
+    crate::downstream::run(root)
 }
 
 fn run_backend_neutral_input(root: &Path) -> u8 {

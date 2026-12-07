@@ -9,6 +9,10 @@
 
 /// Target-independent semantic and replay generated views.
 pub mod generated_views;
+/// Typed application-runtime and command-model dependency boundaries.
+pub mod application_runtime;
+/// Owner-relative downstream application-authority contract.
+pub mod downstream_authority;
 /// Package maturity and publication graduation policy.
 pub mod graduation;
 pub mod hygiene;

@@ -43,7 +43,7 @@ The controlled shape is the default, not a one-day migration:
 1. Read the item's files and current code first.
 2. RED: smallest test that fails for the stated reason; record the exact failure.
 3. GREEN: minimal implementation. No neighbor refactors, renames, or reformatting.
-4. Verify: focused test, affected package suite, `cargo fmt --check -p <crate>`, and `bash subwayrat/check-application-runtime-boundaries.sh` when the item touches the shell/application boundary.
+4. Verify: focused test, affected package suite, `cargo fmt --check -p <crate>`, and `cargo xtask check application-runtime` when the item touches the shell/application boundary.
 5. Tick the box; commit body states red failure, green result and test count, files, risks; push `main` (no force, never amend a pushed commit); print `NEXT: <item>` or `REFACTOR COMPLETE`.
 
 Blocked on a human decision (public API removal, design fork, `.cairn` change): revert edits, append `BLOCKED: <item> — <reason>`, commit only that line, stop.
@@ -77,6 +77,6 @@ Blocked on a human decision (public API removal, design fork, `.cairn` change): 
 - [x] 17. met-table: `snapshot_generation` becomes required; delete `ContentGenerations` and the `Rc<RefCell<_>>` mutated in the component body (`src/grid.rs:135-139,508-521`).
 - [x] 18. met-hooks `checked_signal`: replace the write-through `use_effect` with a typed request whose result re-enters as state (`src/use/local/storage.rs:80-97`). Test: decode failure still never overwrites.
 - [x] 19. rat-showcase: `subscriptions(&App) -> Vec<Subscription>` diffed by `WorkRegistry` (mirror iced's `Subscription<Message>`); the animation timer becomes a projection, not `TimerSchedule` steps.
-- [x] 20. Enforcement: extend `subwayrat/check-application-runtime-boundaries.sh` to reject `&mut` receivers on `fn render|draw|view` under `subwayrat/crates/*/src` and state writes inside render bodies; add a render-does-not-mutate test to every state-taking widget; update `docs/application-runtime.md` and clear the `ScrollableList` debt in `docs/ratatui-reference-widget-impls.md:22`.
+- [x] 20. Enforcement: extend the application-runtime check (`cargo xtask check application-runtime`) to reject `&mut` receivers on `fn render|draw|view` under `subwayrat/crates/*/src` and state writes inside render bodies; add a render-does-not-mutate test to every state-taking widget; update `docs/application-runtime.md` and clear the `ScrollableList` debt in `docs/ratatui-reference-widget-impls.md:22`.
 - [x] 21. Retract the `render(&mut self, ...)` compatibility shells from items 6-7. Done under the Cairn change `.cairn/changes/retract-scrollable-list-render`: `ScrollableList::render`/`render_themed` are replaced by `render_ref`/`render_themed_ref`, and the boundary gate's exemption is deleted.
 - [x] 22. rat-ratzilla: pure `update(&WebShowcaseModel, &WebShowcaseState, Message) -> Transition` with typed `Message` and `TransitionKind`, testable without a DOM. Test: a fixture selection, a stale-generation refusal that returns the previous state, a pointer selection, and an input outcome with its diagnostic.

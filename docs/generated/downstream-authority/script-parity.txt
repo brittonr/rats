@@ -1,0 +1,10 @@
+schema=downstream-authority-script-parity-v1
+script=tools/check-downstream-authority.sh
+clean_script=pass
+clean_xtask=pass
+clean_contract_receipt_sha256=575e2c20fcfcbe5babd39e88304f55938ac4a03a40b1aab06db534976e7bd5df
+planted_probe=ratcore/src/downstream_authority_probe.rs: use tile_core::ViewId;
+planted_probe_script=fail: downstream authority source entered reusable Rats path: ratcore
+planted_probe_xtask=fail: forbidden tile source import at ratcore/src/downstream_authority_probe.rs:1
+columns=profile,scope,command,result,blocker,docs
+claim=script-deleted-in-the-recording-commit
