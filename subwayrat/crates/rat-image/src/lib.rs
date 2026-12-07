@@ -10,6 +10,7 @@
 mod boundary;
 mod color;
 mod kitty;
+mod kitty_lifecycle;
 mod placeholder;
 mod sixel;
 #[cfg(test)]
@@ -21,6 +22,13 @@ pub use boundary::{
     TerminalImageWriteError, TerminalImageWriteOutcome, TerminalImageWriteReadiness,
     TerminalImageWriterCapability, evaluate_terminal_image_writer, prepare_terminal_image,
     write_prepared_terminal_image,
+};
+pub use kitty_lifecycle::{
+    KITTY_PLACEHOLDER_MAX_CELLS, KITTY_QUIET_ALL, KittyCommandKind, KittyIdAllocator, KittyImageId,
+    KittyImageKey, KittyImageSource, KittyPlacement, KittyPlacementId, KittyTransmitRequest,
+    PreparedKittyImage, prepare_kitty_cleanup, prepare_kitty_delete_image,
+    prepare_kitty_delete_placement, prepare_kitty_place, prepare_kitty_replace,
+    prepare_kitty_transmit, prepare_kitty_unicode_placeholder, write_prepared_kitty_image,
 };
 
 const TERM_PROGRAM_I_TERM_APP: &str = "iTerm.app";
@@ -60,6 +68,7 @@ pub(crate) const BYTES_PER_KIB: usize = 1_024;
 pub(crate) const BYTES_PER_MIB: usize = 1_048_576;
 pub(crate) const DISPLAY_UNIT_TENTHS: usize = 10;
 pub(crate) const RGB_CHANNEL_COUNT: usize = 3;
+pub(crate) const RGBA_BYTES_PER_PIXEL: u64 = 4;
 
 /// Detected terminal image protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

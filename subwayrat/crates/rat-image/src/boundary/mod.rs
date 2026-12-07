@@ -1,6 +1,6 @@
-mod inspect;
+pub(crate) mod inspect;
 pub(crate) mod limits;
-mod preparation;
+pub(crate) mod preparation;
 
 pub use preparation::{prepare_terminal_image, write_prepared_terminal_image};
 

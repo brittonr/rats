@@ -5,6 +5,7 @@ const OPAQUE: u8 = 255;
 
 mod admission;
 mod effects;
+mod kitty_lifecycle;
 
 fn prepare(
     data: &[u8],

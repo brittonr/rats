@@ -1,6 +1,6 @@
 use image::{AnimationDecoder as _, ImageDecoder as _};
 
-pub(super) fn source(
+pub(crate) fn source(
     data: &[u8],
     profile: &super::TerminalImageLimits,
 ) -> Result<super::InspectedSource, super::TerminalImageError> {

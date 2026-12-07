@@ -43,10 +43,18 @@ pub fn write_prepared_terminal_image(
         Some(prepared.byte_count)
     );
     debug_assert!(prepared.byte_count <= 134_217_728);
+    write_prepared_bytes(writer, &prepared.bytes, prepared.rows)
+}
+
+pub(crate) fn write_prepared_bytes(
+    writer: &mut impl std::io::Write,
+    bytes: &[u8],
+    rows: crate::TerminalImageRows,
+) -> Result<super::TerminalImageWriteOutcome, super::TerminalImageWriteError> {
     let mut written = 0usize;
     let mut written_bytes = 0u64;
-    while written < prepared.bytes.len() {
-        match writer.write(&prepared.bytes[written..]) {
+    while written < bytes.len() {
+        match writer.write(&bytes[written..]) {
             Ok(0) => return Err(write_error(written_bytes)),
             Ok(count) => {
                 written = written.saturating_add(count);
@@ -63,7 +71,7 @@ pub fn write_prepared_terminal_image(
         return Err(write_error(written_bytes));
     }
     Ok(super::TerminalImageWriteOutcome {
-        rows: prepared.rows,
+        rows,
         bytes_written: written_bytes,
     })
 }
