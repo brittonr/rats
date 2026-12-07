@@ -5,8 +5,7 @@
 //! visible set without diverging from the shared receipt.
 
 use ratcore::docking::{
-    PanelId, PanelShell, ShellRect, ShellRenderer, WindowPanelShellModel,
-    project_window_panel_shell_renderer,
+    PanelId, PanelShell, ShellRenderer, WindowPanelShellModel, project_window_panel_shell_renderer,
 };
 use ratcore::tree::{TreeData, VisibleRow};
 
@@ -14,6 +13,8 @@ use crate::bindings::{COMMANDS, WorkbenchAction, binding_hint};
 use crate::dataset::{RecordId, RecordStatus};
 use crate::model::{AppModel, DockOrientation, PanelFocus, ThemeId};
 use crate::model::subscriptions;
+
+pub use ratcore::docking::ShellRect;
 
 /// Stable column labels for the record table.
 pub const TABLE_COLUMNS: [&str; 5] = ["ID", "Title", "Area", "Status", "Pri"];

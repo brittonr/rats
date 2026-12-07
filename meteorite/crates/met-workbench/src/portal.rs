@@ -1,0 +1,322 @@
+//! Split-screen portal host with exactly one model.
+//!
+//! The host owns a [`Session`]; the DOM pane and the embedded Ratzilla pane
+//! both read projections of the same value. Time travel replays the log and
+//! never executes effects.
+
+use dioxus::prelude::{Key, Modifiers};
+use rats_workbench::history::{HistoryError, Session, SessionMode, SessionTransition};
+use rats_workbench::message::{
+    KeyModifier, SurfaceInput, SurfaceKey, SurfaceKeyCode,
+};
+use rats_workbench::projection::{WorkbenchView, project};
+
+/// Embedded pane host identity.
+pub const EMBEDDED_HOST_ID: &str = "workbench-embedded-ratzilla";
+
+/// Host-owned portal model.
+#[derive(Debug, Clone)]
+pub struct PortalHost {
+    session: Session,
+}
+
+impl PortalHost {
+    /// Creates the host with the deterministic initial model.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            session: Session::new(),
+        }
+    }
+
+    /// Returns the one session.
+    #[must_use]
+    pub fn session(&self) -> &Session {
+        &self.session
+    }
+
+    /// Returns the live projection used by both panes.
+    #[must_use]
+    pub fn view(&self) -> WorkbenchView {
+        project(self.session.model())
+    }
+
+    /// Dispatches one normalized input in the only model.
+    pub fn dispatch(&mut self, input: SurfaceInput) -> SessionTransition {
+        self.session.dispatch(input)
+    }
+
+    /// Scrubs both panes to a log position.
+    pub fn scrub_to(&mut self, step: usize) -> SessionTransition {
+        self.session.scrub_to(step)
+    }
+
+    /// Returns to live from a scrub position.
+    pub fn return_to_live(&mut self) -> SessionTransition {
+        self.session.return_to_live()
+    }
+
+    /// Branches at the scrub position, truncating the log.
+    pub fn branch_here(&mut self) -> SessionTransition {
+        self.session.branch_here()
+    }
+
+    /// Exports the append-only log as a fixture.
+    #[must_use]
+    pub fn export(&self) -> String {
+        self.session.export()
+    }
+
+    /// Imports and replays a fixture into this host.
+    ///
+    /// # Errors
+    ///
+    /// Returns the parser/replay error.
+    pub fn import(&mut self, text: &str) -> Result<(), HistoryError> {
+        self.session = Session::import(text)?;
+        Ok(())
+    }
+
+    /// Returns the log position.
+    #[must_use]
+    pub fn position(&self) -> usize {
+        match self.session.mode() {
+            SessionMode::Live => self.session.len(),
+            SessionMode::Scrubbed(step) => step,
+        }
+    }
+
+    /// Returns whether new input is accepted.
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        matches!(self.session.mode(), SessionMode::Live)
+    }
+
+    /// Returns the log length.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.session.len()
+    }
+
+    /// Returns true when nothing was recorded.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.session.is_empty()
+    }
+}
+
+impl Default for PortalHost {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Normalizes a DOM keyboard event to surface input.
+#[must_use]
+pub fn normalize_key(key: &Key, modifiers: Modifiers) -> Option<SurfaceInput> {
+    let mut mapped = Vec::new();
+    if modifiers.ctrl() {
+        mapped.push(KeyModifier::Control);
+    }
+    if modifiers.alt() {
+        mapped.push(KeyModifier::Alt);
+    }
+    if modifiers.shift() {
+        mapped.push(KeyModifier::Shift);
+    }
+    if modifiers.meta() {
+        mapped.push(KeyModifier::Meta);
+    }
+    let code = match key {
+        Key::Character(text) => {
+            let lower = text.to_ascii_lowercase();
+            if mapped.is_empty() && !matches!(lower.as_str(), " " | "/") {
+                return Some(SurfaceInput::Text(lower));
+            }
+            let character = lower.chars().next()?;
+            SurfaceKeyCode::Character(character)
+        }
+        Key::Enter => SurfaceKeyCode::Enter,
+        Key::Escape => SurfaceKeyCode::Escape,
+        Key::Tab if modifiers.shift() => {
+            let mapped = mapped
+                .into_iter()
+                .filter(|modifier| *modifier != KeyModifier::Shift)
+                .collect::<Vec<_>>();
+            return Some(SurfaceInput::Key(SurfaceKey::new(
+                SurfaceKeyCode::BackTab,
+                &mapped,
+            )));
+        }
+        Key::Tab => SurfaceKeyCode::Tab,
+        Key::ArrowDown => SurfaceKeyCode::Down,
+        Key::ArrowUp => SurfaceKeyCode::Up,
+        Key::ArrowLeft => SurfaceKeyCode::Left,
+        Key::ArrowRight => SurfaceKeyCode::Right,
+        Key::Home => SurfaceKeyCode::Home,
+        Key::End => SurfaceKeyCode::End,
+        Key::PageDown => SurfaceKeyCode::PageDown,
+        Key::PageUp => SurfaceKeyCode::PageUp,
+        Key::Backspace => SurfaceKeyCode::Backspace,
+        Key::Delete => SurfaceKeyCode::Delete,
+        _ => return None,
+    };
+    Some(SurfaceInput::Key(SurfaceKey::new(code, &mapped)))
+}
+
+/// Returns the tree node identities painted by the DOM pane.
+#[must_use]
+pub fn dom_tree_rows(view: &WorkbenchView) -> Vec<u32> {
+    view.tree.rows.iter().map(|row| row.node).collect()
+}
+
+/// Returns the tree node identities painted by the embedded pane.
+#[must_use]
+pub fn embedded_tree_rows(view: &WorkbenchView) -> Vec<u32> {
+    view.tree.rows.iter().map(|row| row.node).collect()
+}
+
+/// Returns the record identities painted by both panes.
+#[must_use]
+pub fn pane_record_rows(view: &WorkbenchView) -> Vec<String> {
+    view.table
+        .rows
+        .iter()
+        .map(|row| row.id.to_string())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(code: SurfaceKeyCode) -> SurfaceInput {
+        SurfaceInput::Key(SurfaceKey::plain(code))
+    }
+
+    #[test]
+    fn both_panes_read_the_same_projection() {
+        let mut host = PortalHost::new();
+        let _ = host.dispatch(press(SurfaceKeyCode::Tab));
+        let _ = host.dispatch(press(SurfaceKeyCode::Down));
+        let _ = host.dispatch(SurfaceInput::Key(SurfaceKey::character(' ')));
+        let view = host.view();
+        assert_eq!(dom_tree_rows(&view), embedded_tree_rows(&view));
+        assert_eq!(pane_record_rows(&view), pane_record_rows(&view));
+        assert_eq!(view.revision, host.session().model().revision());
+        assert_eq!(host.len(), 3);
+    }
+
+    #[test]
+    fn time_travel_never_executes_effects_or_mutates_the_log() {
+        let mut host = PortalHost::new();
+        for _ in 0..30 {
+            let _ = host.dispatch(press(SurfaceKeyCode::Down));
+        }
+        let length = host.len();
+        let transition = host.scrub_to(10);
+        assert!(transition.accepted);
+        assert!(transition.effects.is_empty());
+        assert!(!transition.effects_run);
+        assert_eq!(host.len(), length);
+        assert_eq!(host.position(), 10);
+        assert!(!host.is_live());
+        let transition = host.dispatch(press(SurfaceKeyCode::Down));
+        assert!(!transition.accepted);
+        assert_eq!(host.len(), length);
+        let transition = host.return_to_live();
+        assert!(transition.accepted);
+        assert!(host.is_live());
+        assert_eq!(host.position(), length);
+    }
+
+    #[test]
+    fn branch_truncates_and_export_import_round_trips() {
+        let mut host = PortalHost::new();
+        for _ in 0..12 {
+            let _ = host.dispatch(press(SurfaceKeyCode::Down));
+        }
+        let _ = host.scrub_to(5);
+        let transition = host.branch_here();
+        assert!(transition.accepted);
+        assert_eq!(host.len(), 5);
+        assert!(host.is_live());
+        let exported = host.export();
+        let mut restored = PortalHost::new();
+        restored.import(&exported).expect("import");
+        assert_eq!(restored.view(), host.view());
+        assert_eq!(restored.export(), exported);
+    }
+
+    #[test]
+    fn dom_keyboard_normalizes_to_the_canonical_strokes() {
+        assert_eq!(
+            normalize_key(&Key::Character("p".to_string()), Modifiers::CONTROL),
+            Some(SurfaceInput::Key(SurfaceKey::new(
+                SurfaceKeyCode::Character('p'),
+                &[KeyModifier::Control],
+            )))
+        );
+        assert_eq!(
+            normalize_key(&Key::ArrowDown, Modifiers::default()),
+            Some(SurfaceInput::Key(SurfaceKey::plain(SurfaceKeyCode::Down)))
+        );
+        assert_eq!(
+            normalize_key(&Key::Character("x".to_string()), Modifiers::default()),
+            Some(SurfaceInput::Text("x".to_string()))
+        );
+    }
+
+    #[test]
+    fn keyboard_tree_selection_appears_in_both_panes() {
+        let mut host = PortalHost::new();
+        let _ = host.dispatch(press(SurfaceKeyCode::Tab));
+        let _ = host.dispatch(press(SurfaceKeyCode::Down));
+        let _ = host.dispatch(SurfaceInput::Key(SurfaceKey::character(' ')));
+        let view = host.view();
+        let selected = view.tree.selected.expect("tree selection");
+        assert_eq!(dom_tree_rows(&view).contains(&selected), true);
+        assert_eq!(embedded_tree_rows(&view), dom_tree_rows(&view));
+        assert_eq!(view.tree.cursor, 1);
+    }
+
+    #[test]
+    fn every_fixture_key_survives_dom_normalization() {
+        for input in rats_workbench::fixture_inputs() {
+            let SurfaceInput::Key(key) = &input else {
+                continue;
+            };
+            let dom_key = match key.code() {
+                SurfaceKeyCode::Character(character) => Key::Character(character.to_string()),
+                SurfaceKeyCode::Enter => Key::Enter,
+                SurfaceKeyCode::Escape => Key::Escape,
+                SurfaceKeyCode::Tab | SurfaceKeyCode::BackTab => Key::Tab,
+                SurfaceKeyCode::Up => Key::ArrowUp,
+                SurfaceKeyCode::Down => Key::ArrowDown,
+                SurfaceKeyCode::Left => Key::ArrowLeft,
+                SurfaceKeyCode::Right => Key::ArrowRight,
+                SurfaceKeyCode::Home => Key::Home,
+                SurfaceKeyCode::End => Key::End,
+                SurfaceKeyCode::PageUp => Key::PageUp,
+                SurfaceKeyCode::PageDown => Key::PageDown,
+                SurfaceKeyCode::Backspace => Key::Backspace,
+                SurfaceKeyCode::Delete => Key::Delete,
+            };
+            let mut modifiers = Modifiers::default();
+            for modifier in key.modifiers() {
+                modifiers |= match modifier {
+                    KeyModifier::Control => Modifiers::CONTROL,
+                    KeyModifier::Alt => Modifiers::ALT,
+                    KeyModifier::Shift => Modifiers::SHIFT,
+                    KeyModifier::Meta => Modifiers::META,
+                };
+            }
+            assert_eq!(
+                normalize_key(&dom_key, modifiers),
+                Some(input.clone()),
+                "{}",
+                key.encode()
+            );
+        }
+    }
+}

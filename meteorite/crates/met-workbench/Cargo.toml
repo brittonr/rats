@@ -1,0 +1,28 @@
+[package]
+name = "met-workbench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Meteorite DOM shell and split-screen portal for the Rats Workbench"
+publish = false
+
+[lib]
+name = "met_workbench"
+path = "src/lib.rs"
+
+[[bin]]
+name = "met-workbench"
+path = "src/main.rs"
+
+[features]
+default = ["web"]
+web = ["dioxus/web"]
+
+[dependencies]
+dioxus = { workspace = true }
+rats-workbench = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+rat-workbench = { path = "../../../subwayrat/crates/rat-workbench" }
+wasm-bindgen = "=0.2.121"
+web-sys = { version = "=0.3.98", features = ["Document", "Element", "Window"] }

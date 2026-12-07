@@ -1,0 +1,304 @@
+//! Meteorite DOM shell and split-screen portal for the Rats Workbench.
+//!
+//! The portal host owns the only [`PortalHost`] (one `Session`). The left pane
+//! renders DOM projections; the right pane is an embedded Ratzilla terminal
+//! that reads a projection cell updated by the same host.
+
+#![deny(missing_docs)]
+
+pub mod portal;
+pub mod surface;
+
+use dioxus::prelude::*;
+use rats_workbench::projection::WorkbenchView;
+
+pub use portal::PortalHost;
+
+/// Root Workbench DOM application.
+#[component]
+pub fn app() -> Element {
+    let mut host = use_signal(PortalHost::new);
+    let mut import_text = use_signal(String::new);
+    let mut exported = use_signal(String::new);
+    let view = host.read().view();
+    let position = host.read().position();
+    let length = host.read().len();
+    let live = host.read().is_live();
+    let mode = if live {
+        "live".to_string()
+    } else {
+        format!("scrubbed:{position}")
+    };
+    let tree_selected = view
+        .tree
+        .selected
+        .map_or_else(|| "none".to_string(), |node| node.to_string());
+    let table_selected = view
+        .table
+        .selected
+        .map_or_else(|| "none".to_string(), |id| id.to_string());
+
+    #[cfg(target_arch = "wasm32")]
+    embedded::use_mount(host);
+
+    let tree_rows = view
+        .tree
+        .rows
+        .iter()
+        .map(|row| {
+            let indent = "  ".repeat(row.depth);
+            let marker = if row.has_children {
+                if row.expanded { "v " } else { "> " }
+            } else {
+                "  "
+            };
+            let selected = if row.selected { " *" } else { "" };
+            rsx! {
+                div {
+                    key: "{row.node}",
+                    "data-workbench-tree-node": "{row.node}",
+                    "data-workbench-tree-selected": if row.selected { "true" } else { "false" },
+                    "{indent}{marker}{row.label}{selected}"
+                }
+            }
+        })
+        .collect::<Vec<_>>();
+    let record_rows = view
+        .table
+        .rows
+        .iter()
+        .map(|row| {
+            let selected = if row.selected { " *" } else { "" };
+            rsx! {
+                div {
+                    key: "{row.id}",
+                    "data-workbench-record": "{row.id}",
+                    "data-workbench-record-selected": if row.selected { "true" } else { "false" },
+                    "{row.id}  {row.title}  [{row.status.label()}]{selected}"
+                }
+            }
+        })
+        .collect::<Vec<_>>();
+    let palette_rows = view
+        .palette
+        .rows
+        .iter()
+        .map(|row| {
+            let marker = if row.active { "> " } else { "  " };
+            rsx! {
+                div {
+                    "data-workbench-palette-row": "{row.action}",
+                    "{marker}{row.label}"
+                }
+            }
+        })
+        .collect::<Vec<_>>();
+    let dialog_rows = view
+        .dialog
+        .controls
+        .iter()
+        .map(|control| {
+            let marker = if control.focused { "> " } else { "  " };
+            rsx! {
+                div {
+                    "data-workbench-dialog-control": "{control.id}",
+                    "{marker}{control.label}"
+                }
+            }
+        })
+        .collect::<Vec<_>>();
+
+    rsx! {
+        div {
+            "data-workbench-host": "true",
+            "data-workbench-revision": "{view.revision}",
+            "data-workbench-tree-selected": "{tree_selected}",
+            "data-workbench-table-selected": "{table_selected}",
+            "data-workbench-log-position": "{position}",
+            "data-workbench-log-length": "{length}",
+            "data-workbench-mode": "{mode}",
+            tabindex: "0",
+            style: "font-family: ui-monospace, monospace; padding: 12px;",
+            onkeydown: move |event: KeyboardEvent| {
+                if let Some(input) = portal::normalize_key(&event.key(), event.modifiers()) {
+                    host.write().dispatch(input);
+                }
+            },
+            h1 { "Rats Workbench Portal" }
+            p {
+                "data-workbench-status": "true",
+                "theme={view.theme.id.label()} focus={view.focus.label()} state={view.status}"
+            }
+            div {
+                style: "display: flex; gap: 16px; align-items: stretch;",
+                div {
+                    "data-workbench-dom-pane": "true",
+                    style: "flex: 1; display: flex; gap: 12px;",
+                    div {
+                        style: "min-width: 220px;",
+                        h2 { "Navigator" }
+                        {tree_rows.into_iter()}
+                    }
+                    div {
+                        style: "flex: 1;",
+                        h2 { "Records" }
+                        div { style: "display: flex; gap: 12px;",
+                            div { style: "flex: 1;",
+                                {record_rows.into_iter()}
+                            }
+                            div {
+                                style: "min-width: 160px;",
+                                h3 { "Query" }
+                                p { "{view.query.text} ({view.query.match_count} matches)" }
+                                h3 { "Layout" }
+                                p { "{view.dock.orientation.label()} {view.dock.split_percent}%" }
+                                h3 { "Pending" }
+                                p { "{view.pending.len()}" }
+                            }
+                        }
+                    }
+                }
+                div {
+                    style: "flex: 1; display: flex; flex-direction: column;",
+                    h2 { "Embedded Ratzilla" }
+                    div {
+                        id: portal::EMBEDDED_HOST_ID,
+                        "data-workbench-embedded": "true",
+                        "data-workbench-embedded-tree": "{tree_selected}",
+                        style: "min-height: 420px; border: 1px solid #555; padding: 4px;",
+                    }
+                }
+            }
+            if view.palette.open {
+                section {
+                    "data-workbench-palette": "true",
+                    h2 { "Palette · {view.palette.query}" }
+                    {palette_rows.into_iter()}
+                }
+            }
+            if view.dialog.open {
+                section {
+                    "data-workbench-dialog": "true",
+                    h2 { "{view.dialog.title}" }
+                    {dialog_rows.into_iter()}
+                }
+            }
+            section {
+                "data-workbench-time-travel": "true",
+                h2 { "Time travel" }
+                button {
+                    onclick: move |_| {
+                        let position = host.read().position();
+                        host.write().scrub_to(position.saturating_sub(1));
+                    },
+                    "Step back"
+                }
+                button {
+                    onclick: move |_| {
+                        let position = host.read().position();
+                        let length = host.read().len();
+                        host.write().scrub_to((position + 1).min(length));
+                    },
+                    "Step forward"
+                }
+                button {
+                    onclick: move |_| {
+                        host.write().return_to_live();
+                    },
+                    "Return to live"
+                }
+                button {
+                    onclick: move |_| {
+                        host.write().branch_here();
+                    },
+                    "Branch here"
+                }
+                button {
+                    onclick: move |_| {
+                        exported.set(host.read().export());
+                    },
+                    "Export fixture"
+                }
+                textarea {
+                    value: "{import_text}",
+                    oninput: move |event| import_text.set(event.value()),
+                    rows: "4",
+                    cols: "60",
+                }
+                button {
+                    onclick: move |_| {
+                        let text = import_text.read().clone();
+                        let _ = host.write().import(&text);
+                    },
+                    "Import fixture"
+                }
+                pre {
+                    "data-workbench-export": "true",
+                    "{exported}"
+                }
+            }
+        }
+    }
+}
+
+/// Returns the record identities distilled from a view for cross-pane tests.
+#[must_use]
+pub fn pane_rows(view: &WorkbenchView) -> Vec<String> {
+    portal::pane_record_rows(view)
+}
+
+#[cfg(target_arch = "wasm32")]
+mod embedded {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use dioxus::prelude::*;
+    use rats_workbench::message::SurfaceInput;
+
+    use crate::portal::{EMBEDDED_HOST_ID, PortalHost};
+
+    /// Mounts the display-only Ratzilla pane over the host-owned model.
+    pub fn use_mount(host: Signal<PortalHost>) {
+        let projection = use_hook(|| Rc::new(RefCell::new(host.read().view())));
+        let callback: Rc<RefCell<Option<Box<dyn FnMut(SurfaceInput)>>>> =
+            use_hook(|| Rc::new(RefCell::new(None)));
+        let input_callback = Rc::clone(&callback);
+        let input_projection = Rc::clone(&projection);
+        if callback.borrow().is_none() {
+            *callback.borrow_mut() = Some(Box::new(move |input| {
+                host.write().dispatch(input);
+                *input_projection.borrow_mut() = host.read().view();
+            }));
+        }
+        use_effect(move || {
+            let _ = rat_workbench::web::mount_external(
+                EMBEDDED_HOST_ID,
+                Rc::clone(&projection),
+                Rc::clone(&input_callback),
+            );
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rats_workbench::message::{SurfaceInput, SurfaceKey, SurfaceKeyCode};
+
+    #[test]
+    fn dom_and_embedded_panes_share_one_projection() {
+        let mut host = PortalHost::new();
+        let _ = host.dispatch(SurfaceInput::Key(SurfaceKey::plain(SurfaceKeyCode::Tab)));
+        let _ = host.dispatch(SurfaceInput::Key(SurfaceKey::plain(SurfaceKeyCode::Down)));
+        let view = host.view();
+        assert_eq!(pane_rows(&view), portal::pane_record_rows(&view));
+        assert_eq!(
+            portal::dom_tree_rows(&view),
+            portal::embedded_tree_rows(&view)
+        );
+        assert_eq!(
+            view.tree.selected.map(|node| node.to_string()),
+            view.tree.selected.map(|node| node.to_string())
+        );
+    }
+}

@@ -1,0 +1,28 @@
+[package]
+name = "rat-workbench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Subwayrat terminal shell for the Rats Workbench"
+publish = false
+
+[lib]
+name = "rat_workbench"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rat-workbench"
+path = "src/main.rs"
+
+[dependencies]
+rats-workbench = { workspace = true }
+ratatui = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+crossterm = "0.29"
+ratatui = { workspace = true, features = ["crossterm"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ratzilla = { workspace = true }
+wasm-bindgen = "=0.2.121"
+web-sys = { version = "=0.3.98", features = ["Document", "Element", "Window"] }
