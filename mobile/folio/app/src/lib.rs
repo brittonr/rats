@@ -327,7 +327,7 @@ impl FolioReader {
             last_auto_sync: None,
             status,
             cover_handles: Default::default(),
-            listening: listening::Listening::default(),
+            listening: listening::Listening::new(cfg!(any(target_os = "android", test))),
         }
     }
 
