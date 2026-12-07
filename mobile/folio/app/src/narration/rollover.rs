@@ -22,6 +22,8 @@ pub const EVENT_ADVANCE: &str = "advance";
 pub const EVENT_SKIP: &str = "skip";
 /// Wire event for the continuation anchor of a confirmed chapter.
 pub const EVENT_ANCHOR: &str = "anchor";
+/// Wire event for the end of one prepared audio part.
+pub const EVENT_PART_END: &str = "part-end";
 
 /// Number of empty-part retries before the service reports failure.
 pub const MAX_EMPTY_RETRIES: u32 = 20;
@@ -372,6 +374,42 @@ pub fn continuation_anchor(context: SegmentContext) -> Option<Anchor> {
         .then(|| Anchor::new(context.spine, context.last_block, context.last_end))
 }
 
+/// Facts for the end of one prepared audio part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartEndContext {
+    /// Index of the completed part, or `-1`.
+    pub part_index: i64,
+    /// Number of parts in the confirmed chapter.
+    pub part_count: usize,
+}
+
+/// Result of one completed audio part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartEndDecision {
+    /// Whether another part follows.
+    pub play_next: bool,
+    /// Index of the next part.
+    pub next: usize,
+}
+
+/// Decides whether the next prepared part plays or the segment finishes.
+#[must_use]
+pub fn part_end(context: PartEndContext) -> PartEndDecision {
+    let next = usize::try_from(context.part_index)
+        .ok()
+        .and_then(|index| index.checked_add(1));
+    match next {
+        Some(next) if next < context.part_count => PartEndDecision {
+            play_next: true,
+            next,
+        },
+        _ => PartEndDecision {
+            play_next: false,
+            next: 0,
+        },
+    }
+}
+
 /// Decides one chapter-navigation request from the Android service's JSON request.
 #[must_use]
 pub fn decide_json(input: &str) -> String {
@@ -391,6 +429,7 @@ pub fn decide_json(input: &str) -> String {
         EVENT_ADVANCE => advance_json(&value),
         EVENT_SKIP => skip_json(&value),
         EVENT_ANCHOR => anchor_json(&value),
+        EVENT_PART_END => part_end_json(&value),
         _ => error_json("unknown rollover event"),
     }
 }
@@ -488,6 +527,18 @@ fn anchor_json(value: &serde_json::Value) -> String {
     response.to_string()
 }
 
+fn part_end_json(value: &serde_json::Value) -> String {
+    let decision = part_end(PartEndContext {
+        part_index: i64_field(value, "part_index"),
+        part_count: usize_field(value, "part_count"),
+    });
+    serde_json::json!({
+        "play_next": decision.play_next,
+        "next": decision.next,
+    })
+    .to_string()
+}
+
 fn segment_context(value: &serde_json::Value) -> SegmentContext {
     SegmentContext {
         complete: flag_field(value, "complete"),
@@ -536,9 +587,10 @@ fn error_json(message: &str) -> String {
 mod tests {
     use super::{
         AdvanceContext, EVENT_ADVANCE, EVENT_ANCHOR, EVENT_CONTINUATION, EVENT_EMPTY,
-        EVENT_RETRY_EMPTY, EVENT_SEGMENT_END, EVENT_SKIP, EmptyAction, EmptyContext,
-        MAX_EMPTY_RETRIES, RetryEmptyAction, RetryEmptyContext, SegmentContext, SkipContext,
-        advance, continuation, continuation_anchor, empty, retry_empty, segment_end, skip,
+        EVENT_PART_END, EVENT_RETRY_EMPTY, EVENT_SEGMENT_END, EVENT_SKIP, EmptyAction,
+        EmptyContext, MAX_EMPTY_RETRIES, PartEndContext, RetryEmptyAction, RetryEmptyContext,
+        SegmentContext, SkipContext, advance, continuation, continuation_anchor, empty, part_end,
+        retry_empty, segment_end, skip,
     };
     use crate::narration::{Anchor, Phase};
 
@@ -778,6 +830,30 @@ mod tests {
     }
 
     #[test]
+    fn a_completed_part_plays_the_next_one_or_finishes_the_segment() {
+        let next = part_end(PartEndContext {
+            part_index: 0,
+            part_count: 2,
+        });
+        assert!(next.play_next);
+        assert_eq!(next.next, 1);
+        assert!(
+            !part_end(PartEndContext {
+                part_index: 1,
+                part_count: 2,
+            })
+            .play_next
+        );
+        assert!(
+            !part_end(PartEndContext {
+                part_index: -1,
+                part_count: 2,
+            })
+            .play_next
+        );
+    }
+
+    #[test]
     fn every_event_round_trips_through_the_bridge() {
         let requests = [
             serde_json::json!({
@@ -827,6 +903,11 @@ mod tests {
                 "has_lines": true,
                 "last_block": 7,
                 "last_end": 90,
+            }),
+            serde_json::json!({
+                "event": EVENT_PART_END,
+                "part_index": 0,
+                "part_count": 2,
             }),
         ];
         for request in requests {
@@ -897,5 +978,11 @@ mod tests {
         let anchor = body("private Anchor continuationAnchor(Chapter loaded)");
         assert!(anchor.contains("requestContinuationAnchor("), "{anchor}");
         assert!(!anchor.contains("loaded.complete"), "{anchor}");
+        let part = body("private void onPartComplete(int serial, MediaPlayer completed)");
+        assert!(part.contains("requestPartEndDecision("), "{part}");
+        assert!(
+            !part.contains("finished + 1 < loaded.parts.size()"),
+            "{part}"
+        );
     }
 }

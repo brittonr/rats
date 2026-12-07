@@ -598,9 +598,8 @@ public final class AudioService extends Service
             commandSeek(command);
         } else if ("seek_chapter_time".equals(name)) {
             // The chapter or voice may have changed since the reader drew the track.
-            if (command.optLong("token", -1) == timelineToken) {
-                seekChapterTime(command.optLong("position_ms", 0));
-            }
+            commandSeekChapterTime(command.optLong("position_ms", 0),
+                command.optLong("token", -1) == timelineToken);
         } else if ("retry_seek".equals(name)) {
             commandRetrySeek(command);
         } else if ("skip_chapter".equals(name)) {
@@ -1693,8 +1692,9 @@ public final class AudioService extends Service
             }
         }
         releasePlayer();
-        if (finished >= 0 && finished + 1 < loaded.parts.size()) {
-            playPart(finished + 1, 0);
+        JSONObject decision = requestPartEndDecision(finished, loaded.parts.size());
+        if (decision != null && decision.optBoolean("play_next", false)) {
+            playPart(decision.optInt("next"), 0);
             return;
         }
         finishSegment(loaded);
@@ -2643,6 +2643,54 @@ public final class AudioService extends Service
         return seekDecision(request);
     }
 
+    private JSONObject requestScrubSeekDecision(long positionMs, boolean tokenMatches) {
+        JSONObject request = new JSONObject();
+        try {
+            long target = Math.max(0, Math.min(positionMs, timelineDurationMs));
+            boolean hasChapter = chapter != null;
+            boolean partCovers = false;
+            boolean lineFound = false;
+            int lineBlock = 0;
+            int lineStart = 0;
+            if (hasChapter) {
+                int partIndex = AudioCues.partAt(chapter.parts, target);
+                if (partIndex >= 0) {
+                    AudioCues.Part part = chapter.parts.get(partIndex);
+                    partCovers = part.t0 <= target && target < part.t0 + part.durationMs;
+                    if (partCovers) {
+                        int lineIndex = AudioCues.seekLine(chapter.lines, target);
+                        if (lineIndex >= 0) {
+                            AudioCues.Line line = chapter.lines.get(lineIndex);
+                            lineBlock = line.block;
+                            lineStart = line.start;
+                            lineFound = true;
+                        }
+                    }
+                }
+            }
+            Anchor live = liveAnchor();
+            request.put("event", "scrub");
+            request.put("token_matches", tokenMatches);
+            request.put("timeline", hasChapterTimeline());
+            request.put("duration_ms", timelineDurationMs);
+            request.put("position_ms", positionMs);
+            request.put("timeline_spine", timelineSpine);
+            request.put("chapter_spine", chapter == null ? 0 : chapter.spine);
+            request.put("chapter", hasChapter);
+            request.put("part_covers", partCovers);
+            request.put("line_found", lineFound);
+            request.put("line_block", lineBlock);
+            request.put("line_start", lineStart);
+            request.put("live_spine", live.spine);
+            request.put("live_block", live.block);
+            request.put("live_offset", live.offset);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the timeline scrub request", error);
+            return null;
+        }
+        return seekDecision(request);
+    }
+
     private JSONObject seekDecision(JSONObject request) {
         try {
             String raw = nativeSeekDecision(request.toString());
@@ -2902,6 +2950,19 @@ public final class AudioService extends Service
             request.put("last_end", last == null ? 0 : last.end);
         } catch (JSONException error) {
             Log.w(TAG, "cannot build the continuation anchor request", error);
+            return null;
+        }
+        return rolloverDecision(request);
+    }
+
+    private JSONObject requestPartEndDecision(int partIndex, int partCount) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "part-end");
+            request.put("part_index", partIndex);
+            request.put("part_count", partCount);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the part end request", error);
             return null;
         }
         return rolloverDecision(request);
@@ -3474,7 +3535,7 @@ public final class AudioService extends Service
 
         @Override
         public void onSeekTo(long positionMs) {
-            seekChapterTime(positionMs);
+            commandSeekChapterTime(positionMs, true);
         }
     }
 
@@ -3654,28 +3715,21 @@ public final class AudioService extends Service
         return timelineDurationMs > 0 && (phase == Phase.LOADING || phase == Phase.PLAYING || phase == Phase.PAUSED);
     }
 
-    private void seekChapterTime(long positionMs) {
-        if (!hasChapterTimeline()) {
+    private void commandSeekChapterTime(long positionMs, boolean tokenMatches) {
+        JSONObject decision = requestScrubSeekDecision(positionMs, tokenMatches);
+        if (decision == null) {
             return;
         }
-        long target = Math.max(0, Math.min(positionMs, timelineDurationMs));
-        if (chapter != null) {
-            int partIndex = AudioCues.partAt(chapter.parts, target);
-            if (partIndex >= 0) {
-                AudioCues.Part part = chapter.parts.get(partIndex);
-                if (part.t0 <= target && target < part.t0 + part.durationMs) {
-                    int lineIndex = AudioCues.seekLine(chapter.lines, target);
-                    if (lineIndex >= 0) {
-                        AudioCues.Line line = chapter.lines.get(lineIndex);
-                        seekToSentence(chapter.spine, line.block, line.start);
-                        return;
-                    }
-                }
-            }
+        String action = decision.optString("action", "none");
+        if ("sentence".equals(action)) {
+            seekToSentence(decision.optInt("spine"), decision.optInt("block"),
+                decision.optInt("offset"));
+            return;
         }
-        Anchor at = liveAnchor();
-        boolean sameChapter = at.spine == timelineSpine;
-        seekTo(timelineSpine, sameChapter ? at.block : 0, sameChapter ? at.offset : 0, positionRequest, target);
+        if ("text".equals(action)) {
+            seekTo(decision.optInt("spine"), decision.optInt("block"),
+                decision.optInt("offset"), positionRequest, decision.optLong("seek_ms"));
+        }
     }
 
     private void updateSessionState() {
