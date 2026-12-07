@@ -27,3 +27,4 @@ pub mod deterministic_simulation {
 }
 
 pub mod harness;
+pub mod replay;

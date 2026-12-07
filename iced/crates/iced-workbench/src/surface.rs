@@ -3,7 +3,7 @@
 use iced::keyboard::{self, key::Named};
 use rats_workbench::message::{KeyModifier, SurfaceInput, SurfaceKey, SurfaceKeyCode, Transition};
 use rats_workbench::model::AppModel;
-use rats_workbench::{apply_input, reference_receipt, run_fixture};
+use rats_workbench::{apply_input, reference_receipt, run_fixture, run_trace};
 
 /// Dispatches one normalized input through the one Workbench model.
 #[must_use]
@@ -95,6 +95,12 @@ pub fn model_reference() -> rats_workbench::SurfaceReceipt {
     reference_receipt()
 }
 
+/// Returns the cross-surface trace through the Iced projection.
+#[must_use]
+pub fn surface_trace() -> (String, Vec<String>) {
+    run_trace(dispatch, |model| visible_row_labels(&model.view()).join(","))
+}
+
 /// Returns the semantic row labels painted by the Iced view.
 #[must_use]
 pub fn visible_row_labels(view: &rats_workbench::projection::WorkbenchView) -> Vec<String> {
@@ -132,6 +138,11 @@ mod tests {
         {
             panic!("{difference}");
         }
+    }
+
+    #[test]
+    fn iced_trace_observes_the_shared_projection() {
+        assert_eq!(surface_trace(), rats_workbench::reference_trace());
     }
 
     #[test]

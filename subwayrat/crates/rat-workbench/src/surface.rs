@@ -4,7 +4,7 @@ use rats_workbench::message::{
     KeyModifier, SurfaceInput, SurfaceKey, SurfaceKeyCode, Transition,
 };
 use rats_workbench::model::AppModel;
-use rats_workbench::{apply_input, reference_receipt, run_fixture};
+use rats_workbench::{apply_input, reference_receipt, run_fixture, run_trace};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -77,6 +77,14 @@ pub fn model_reference() -> rats_workbench::SurfaceReceipt {
     reference_receipt()
 }
 
+/// Returns the cross-surface trace through the terminal projection.
+#[must_use]
+pub fn surface_trace() -> (String, Vec<String>) {
+    run_trace(dispatch, |model| {
+        crate::view::painted_record_ids(&model.view()).join(",")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,6 +98,14 @@ mod tests {
         {
             panic!("{difference}");
         }
+    }
+
+    #[test]
+    fn terminal_trace_observes_the_shared_projection() {
+        let (initial, steps) = surface_trace();
+        let (reference_initial, reference_steps) = rats_workbench::reference_trace();
+        assert_eq!(initial, reference_initial);
+        assert_eq!(steps, reference_steps);
     }
 
     #[test]

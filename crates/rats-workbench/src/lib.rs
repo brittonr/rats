@@ -29,7 +29,11 @@ pub mod projection;
 pub mod receipt;
 
 pub use dataset::{Record, RecordId, RecordStatus, WorkbenchDataset};
-pub use fixture::{fixture_inputs, reference_receipt, run_fixture};
+pub use fixture::{
+    encoded_fixture_inputs, fixture_inputs, observation, reference_observation, reference_receipt,
+    reference_trace, rendered_row_ids, run_fixture, run_trace, step_observation, TRACE_SUBJECT,
+    TRACE_VERSION,
+};
 pub use history::{HistoryError, Session, SessionMode};
 pub use message::{
     Diagnostic, DiagnosticCode, Effect, EffectOutcome, SurfaceInput, SurfaceKey, SurfaceKeyCode,

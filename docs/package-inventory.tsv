@@ -60,6 +60,7 @@ rat-typst	public-library	preview	not-approved	linux-terminal	./subwayrat/crates/
 rat-widgets	public-library	preview	not-approved	linux-terminal	./docs/headless-component-contracts.md
 rat-workbench	application	maintained	non-publishable	linux-terminal	./docs/workbench-demo.md
 rats-workbench	application	preview	non-publishable	portable	./docs/workbench-demo.md
+rats-workbench-conformance	evidence-fixture	evidence-only	non-publishable	linux-x86_64	./docs/workbench-demo.md
 ratcore	public-library	preview	approved	portable	./ratcore/README.md
 rats-iced	facade	preview	not-approved	linux-x86_64	./docs/package-inventory.md
 rats-sim	public-library	preview	not-approved	portable	./docs/deterministic-simulation-hooks.md

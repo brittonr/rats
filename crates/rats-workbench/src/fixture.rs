@@ -7,12 +7,20 @@
 use crate::dataset::RecordId;
 use crate::message::{
     Effect, EffectOutcome, KeyModifier, SurfaceInput, SurfaceKey, SurfaceKeyCode, Transition,
+    encode_diagnostics,
 };
 use crate::model::{AppModel, DockOrientation, PanelFocus, ThemeId, apply_input};
-use crate::receipt::{SurfaceReceipt, model_state, receipt_step};
+use crate::projection::project;
+use crate::receipt::{SurfaceReceipt, encode_effects, model_state, receipt_step};
 
 /// Fixture schema identity.
 pub const FIXTURE_SCHEMA: &str = "rats-workbench-fixture-v1";
+
+/// Replay fixture subject identity.
+pub const TRACE_SUBJECT: &str = "workbench";
+
+/// Replay fixture subject version.
+pub const TRACE_VERSION: &str = "v1";
 
 fn plain(code: SurfaceKeyCode) -> SurfaceKey {
     SurfaceKey::plain(code)
@@ -124,6 +132,85 @@ pub fn reference_receipt() -> SurfaceReceipt {
     run_fixture(apply_input)
 }
 
+/// Returns the record identities painted by the model projection.
+#[must_use]
+pub fn rendered_row_ids(model: &AppModel) -> String {
+    project(model)
+        .table
+        .rows
+        .iter()
+        .map(|row| row.id.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Canonical observation for the initial model and one surface projection.
+#[must_use]
+pub fn observation(model: &AppModel, rendered: &str) -> String {
+    format!("state={} rendered={rendered}", model_state(model))
+}
+
+/// Canonical reference observation without a shell-local projection.
+#[must_use]
+pub fn reference_observation(model: &AppModel) -> String {
+    observation(model, &rendered_row_ids(model))
+}
+
+/// Canonical observation for one dispatched input.
+#[must_use]
+pub fn step_observation(
+    input: &SurfaceInput,
+    transition: &Transition,
+    model: &AppModel,
+    rendered: &str,
+) -> String {
+    format!(
+        "input={} accepted={} diagnostics={} effects={} state={} rendered={}",
+        input.encode(),
+        transition.accepted,
+        encode_diagnostics(&transition.diagnostics),
+        encode_effects(&transition.effects),
+        model_state(model),
+        rendered
+    )
+}
+
+/// Runs the canonical fixture through one shell dispatch and observation path.
+pub fn run_trace<F, G>(mut dispatch: F, observe: G) -> (String, Vec<String>)
+where
+    F: FnMut(&mut AppModel, SurfaceInput) -> Transition,
+    G: Fn(&AppModel) -> String,
+{
+    let mut model = AppModel::new();
+    let initial = observation(&model, &observe(&model));
+    let mut steps = Vec::with_capacity(fixture_inputs().len());
+    for input in fixture_inputs() {
+        let transition = dispatch(&mut model, input.clone());
+        steps.push(step_observation(
+            &input,
+            &transition,
+            &model,
+            &observe(&model),
+        ));
+    }
+    (initial, steps)
+}
+
+/// Returns the canonical model trace without a shell-local projection.
+#[must_use]
+pub fn reference_trace() -> (String, Vec<String>) {
+    run_trace(apply_input, rendered_row_ids)
+}
+
+/// Returns the encoded canonical inputs, one per replay step.
+#[must_use]
+pub fn encoded_fixture_inputs() -> Vec<String> {
+    fixture_inputs()
+        .iter()
+        .map(SurfaceInput::encode)
+        .collect()
+}
+
 /// Verifies the fixture's expected terminal model values.
 #[must_use]
 pub fn expected_terminal_state() -> (ThemeId, DockOrientation, usize) {
@@ -220,5 +307,31 @@ mod tests {
         assert_eq!(model.theme(), theme);
         assert_eq!(model.docking().orientation, dock);
         assert!(model.pending_effects().is_empty());
+    }
+
+    #[test]
+    fn canonical_trace_is_deterministic_and_covers_every_input() {
+        let (initial, steps) = reference_trace();
+        assert_eq!(initial, reference_observation(&AppModel::new()));
+        assert_eq!(rendered_row_ids(&AppModel::new()), "r01,r02,r03,r04,r05,r06,r07,r08");
+        assert_eq!(
+            (initial.clone(), steps.clone()),
+            reference_trace()
+        );
+        assert_eq!(steps.len(), fixture_inputs().len());
+        assert!(initial.starts_with("state=rev=0"));
+        assert!(initial.contains("rendered=r01,r02,r03"));
+        assert!(steps[0].starts_with("input=resize:100x30 accepted=true"));
+        assert!(steps[0].contains("rendered="));
+    }
+
+    #[test]
+    fn encoded_inputs_match_the_receipt_inputs() {
+        let receipt = reference_receipt();
+        let encoded = encoded_fixture_inputs();
+        assert_eq!(encoded.len(), receipt.steps.len());
+        for (index, step) in receipt.steps.iter().enumerate() {
+            assert_eq!(step.input, encoded[index], "step={}", index + 1);
+        }
     }
 }

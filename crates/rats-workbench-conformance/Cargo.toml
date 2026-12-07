@@ -1,0 +1,18 @@
+[package]
+name = "rats-workbench-conformance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Cross-surface Workbench replay fixture conformance"
+publish = false
+
+[dependencies]
+rats-workbench = { workspace = true }
+rats-sim = { workspace = true }
+rat-workbench = { path = "../../subwayrat/crates/rat-workbench" }
+iced-workbench = { path = "../../iced/crates/iced-workbench" }
+met-workbench = { path = "../../meteorite/crates/met-workbench" }
+
+[lib]
+name = "rats_workbench_conformance"
+path = "src/lib.rs"

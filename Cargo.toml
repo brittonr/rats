@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/rats-workbench",
+    "crates/rats-workbench-conformance",
     "ratcore",
     "crates/rats-verify",
     "xtask",

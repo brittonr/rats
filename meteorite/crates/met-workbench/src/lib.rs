@@ -213,7 +213,10 @@ pub fn app() -> Element {
                 }
                 button {
                     onclick: move |_| {
-                        exported.set(host.read().export());
+                        exported.set(match host.read().export() {
+                            Ok(fixture) => fixture,
+                            Err(error) => format!("export failed: {error}"),
+                        });
                     },
                     "Export fixture"
                 }

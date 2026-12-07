@@ -12,6 +12,16 @@ use ratatui::widgets::{
 };
 use rats_workbench::projection::WorkbenchView;
 
+/// Returns the record identities painted by the terminal table.
+#[must_use]
+pub fn painted_record_ids(view: &WorkbenchView) -> Vec<String> {
+    view.table
+        .rows
+        .iter()
+        .map(|row| row.id.to_string())
+        .collect()
+}
+
 /// Paints one frame from the immutable projection.
 pub fn draw(frame: &mut Frame<'_>, view: &WorkbenchView) {
     let background = color(view, "background", Color::Reset);

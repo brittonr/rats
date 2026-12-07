@@ -14,6 +14,8 @@ pub const RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY: &str = "public-library-tool-depen
 pub const RULE_VERIFY_RENDERER_DEPENDENCY: &str = "rats-verify-renderer-dependency";
 /// Rule identifier for keeping `rats-sim` on its pure simulation boundary.
 pub const RULE_RATS_SIM_BOUNDARY: &str = "rats-sim-boundary";
+/// Rule identifier for keeping the Workbench model renderer-free.
+pub const RULE_WORKBENCH_MODEL_DEPENDENCY: &str = "workbench-model-dependency";
 /// Rule identifier for preventing build-tool dependencies from leaking.
 pub const RULE_XTASK_LEAK: &str = "rats-xtask-leak";
 /// Rule identifier for ambient effect use in the kernel.
@@ -33,6 +35,8 @@ pub const RATS_VERIFY_ALLOWED_DEPENDENCIES: &[&str] = &["blake3", "ratcore"];
 
 /// The exact normal dependencies `rats-sim` is allowed to declare.
 pub const RATS_SIM_ALLOWED_DEPENDENCIES: &[&str] = &["blake3", "ratcore"];
+/// The exact normal dependencies the Workbench model is allowed to declare.
+pub const WORKBENCH_ALLOWED_DEPENDENCIES: &[&str] = &["ratcore"];
 
 /// Packages that must never depend on repository tooling.
 pub const TOOL_PACKAGES: &[&str] = &["rats-verify", "rats-xtask"];
@@ -215,6 +219,15 @@ pub fn validate_dependency_direction(
                     &package.name,
                     dependency,
                     RULE_RATS_SIM_BOUNDARY,
+                ));
+            }
+            if package.name == "rats-workbench"
+                && !WORKBENCH_ALLOWED_DEPENDENCIES.contains(&dependency.as_str())
+            {
+                violations.push(RuleViolation::dependency(
+                    &package.name,
+                    dependency,
+                    RULE_WORKBENCH_MODEL_DEPENDENCY,
                 ));
             }
             if role == Some("public-library") && TOOL_PACKAGES.contains(&dependency.as_str()) {
@@ -1046,9 +1059,10 @@ mod tests {
         RULE_FACADE_CONTENT, RULE_FACADE_MEMBERSHIP, RULE_FACADE_SURFACE,
         RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY, RULE_RATCORE_AMBIENT_EFFECT,
         RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY, RULE_VERIFY_RENDERER_DEPENDENCY,
-        SourceFile, no_std_readiness, scan_ambient_sources, scan_facade_source,
-        scan_simulation_sources, simulation_violations, validate_dependency_direction,
-        validate_facade_crates, validate_rats_sim_inventory, validate_rats_sim_migration,
+        RULE_WORKBENCH_MODEL_DEPENDENCY, SourceFile, no_std_readiness, scan_ambient_sources,
+        scan_facade_source, scan_simulation_sources, simulation_violations,
+        validate_dependency_direction, validate_facade_crates, validate_rats_sim_inventory,
+        validate_rats_sim_migration,
     };
     use std::collections::BTreeMap;
 
@@ -1160,6 +1174,36 @@ mod tests {
         let packages = vec![PackageFacts::new("rats-sim", &["blake3", "ratcore"])];
         let violations =
             validate_dependency_direction(&packages, &roles(&[("rats-sim", "public-library")]));
+        assert!(violations.is_empty(), "{violations:#?}");
+    }
+
+    #[test]
+    fn renderer_dependencies_in_the_workbench_model_fail_hygiene() {
+        for renderer in ["ratatui", "dioxus"] {
+            let packages = vec![PackageFacts::new(
+                "rats-workbench",
+                &["ratcore", renderer],
+            )];
+            let violations = validate_dependency_direction(
+                &packages,
+                &roles(&[("rats-workbench", "application")]),
+            );
+            assert_names_package_dependency_and_rule(
+                &violations,
+                "rats-workbench",
+                renderer,
+                RULE_WORKBENCH_MODEL_DEPENDENCY,
+            );
+        }
+    }
+
+    #[test]
+    fn workbench_model_with_only_ratcore_passes_hygiene() {
+        let packages = vec![PackageFacts::new("rats-workbench", &["ratcore"])];
+        let violations = validate_dependency_direction(
+            &packages,
+            &roles(&[("rats-workbench", "application")]),
+        );
         assert!(violations.is_empty(), "{violations:#?}");
     }
 

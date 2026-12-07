@@ -4,14 +4,9 @@
 //! the initial model with the same pure `update`. No effect executes during
 //! replay, and the log is never mutated by scrubbing.
 
-use std::fmt::Write as _;
-
-use crate::message::{Diagnostic, DiagnosticCode, Effect, SurfaceInput};
+use crate::message::{Diagnostic, DiagnosticCode, Effect, SurfaceInput, Transition};
 use crate::model::{AppModel, apply_input};
 use crate::receipt::{SurfaceReceipt, model_state, receipt_step};
-
-/// Session log schema.
-pub const LOG_SCHEMA: &str = "rats-workbench-log-v1";
 
 /// One recorded input and its outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +45,18 @@ pub struct SessionTransition {
     pub mode: SessionMode,
 }
 
+impl SessionTransition {
+    /// Returns the model transition carried by a live dispatch.
+    #[must_use]
+    pub fn transition(&self) -> Transition {
+        Transition {
+            accepted: self.accepted,
+            effects: self.effects.clone(),
+            diagnostics: self.diagnostics.clone(),
+        }
+    }
+}
+
 /// Parse or replay failure for exported sessions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryError {
@@ -57,7 +64,9 @@ pub struct HistoryError {
 }
 
 impl HistoryError {
-    fn new(detail: impl Into<String>) -> Self {
+    /// Creates a history failure from a stable detail string.
+    #[must_use]
+    pub fn from_detail(detail: impl Into<String>) -> Self {
         Self {
             detail: detail.into(),
         }
@@ -302,45 +311,6 @@ impl Session {
         }
     }
 
-    /// Exports the log as a canonical fixture.
-    #[must_use]
-    pub fn export(&self) -> String {
-        let mut text = String::new();
-        let _ = writeln!(text, "schema={LOG_SCHEMA}");
-        for entry in &self.log {
-            let _ = writeln!(text, "input={}", entry.input.encode());
-        }
-        text
-    }
-
-    /// Imports a canonical fixture and replays it without executing effects.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`HistoryError`] when the schema or an input line is malformed.
-    pub fn import(text: &str) -> Result<Self, HistoryError> {
-        let mut session = Self::new();
-        let mut lines = text.lines();
-        let Some(schema) = lines.next() else {
-            return Err(HistoryError::new("empty session log"));
-        };
-        if schema != format!("schema={LOG_SCHEMA}") {
-            return Err(HistoryError::new(format!("unsupported schema: {schema}")));
-        }
-        for (index, line) in lines.enumerate() {
-            let Some(encoded) = line.strip_prefix("input=") else {
-                return Err(HistoryError::new(format!(
-                    "line {} is not an input",
-                    index + 2
-                )));
-            };
-            let input = SurfaceInput::decode(encoded)
-                .map_err(|error| HistoryError::new(format!("line {}: {error}", index + 2)))?;
-            let _ = session.dispatch(input);
-        }
-        Ok(session)
-    }
-
     /// Returns the canonical model state.
     #[must_use]
     pub fn state(&self) -> String {
@@ -432,19 +402,6 @@ mod tests {
     }
 
     #[test]
-    fn export_import_reproduces_the_live_state() {
-        let mut session = Session::new();
-        for input in fixture_inputs() {
-            let _ = session.dispatch(input);
-        }
-        let exported = session.export();
-        let imported = Session::import(&exported).expect("import");
-        assert_eq!(imported.state(), session.state());
-        assert_eq!(imported.export(), exported);
-        assert!(imported.log().iter().all(|entry| entry.effects.len() <= 1));
-    }
-
-    #[test]
     fn branch_truncates_the_log_and_returns_to_live() {
         let mut session = Session::new();
         for input in two_hundred_inputs().into_iter().take(40) {
@@ -460,11 +417,4 @@ mod tests {
         assert_eq!(session.len(), 13);
     }
 
-    #[test]
-    fn malformed_import_is_rejected() {
-        assert!(Session::import("").is_err());
-        assert!(Session::import("schema=nope\n").is_err());
-        assert!(Session::import("schema=rats-workbench-log-v1\nwat=1\n").is_err());
-        assert!(Session::import("schema=rats-workbench-log-v1\ninput=key:nope\n").is_err());
-    }
 }
