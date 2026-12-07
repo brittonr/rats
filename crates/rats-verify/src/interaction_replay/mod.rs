@@ -50,3 +50,7 @@ pub use outputs::{
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "doc_hashes.rs"]
+mod doc_hashes;

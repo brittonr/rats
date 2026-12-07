@@ -5,6 +5,7 @@
 #   * the audited exact Iced release and feature set (docs/iced-native-renderer.md);
 #   * Iced, Winit, Softbuffer, and the Wayland client reachable only from the two Iced packages;
 #   * no Iced manifest entry or framework type in Ratcore, Subwayrat, or Meteorite.
+#   * every fork commit classified in docs/iced-fork-delta.md.
 #
 # Usage:
 #   tools/check-iced-boundaries.sh               check the workspace
@@ -24,6 +25,15 @@ EXPECTED_ICED_FEATURES="advanced fira-sans thread-pool tiny-skia wayland x11"
 # enable the image codecs its covers need; no other feature is audited.
 FOLIO_MANIFEST="mobile/folio/app/Cargo.toml"
 FOLIO_EXTRA_ICED_FEATURES="image"
+# The Android Iced showcase is a standalone mobile workspace that must keep
+# the single audited pin as well.
+SHOWCASE_MOBILE_MANIFEST="mobile/iced-showcase-mobile/Cargo.toml"
+# The fork delta is audited against this pinned range. Every commit in the
+# range must appear as a row in docs/iced-fork-delta.md.
+FORK_BASE_REV="74ac7fc6b9772dbf75d9c312b94daa25989db13a"
+FORK_HEAD_REV="12964902550c35bd984d7628d646cd8190a92af6"
+FORK_COMMITS="$FORK_HEAD_REV"
+FORK_DELTA_DOC="docs/iced-fork-delta.md"
 # cargo tree marks an already-printed node with a trailing " (*)".
 ICED_MEMBER_PATTERN='\(.*/iced/crates/(iced-widgets|iced-showcase)\)( \(\*\))?$'
 
@@ -108,11 +118,84 @@ compare_folio_iced_pin() {
   return "$status"
 }
 
+# compare_showcase_mobile_iced_pin ROOT_MANIFEST PACKAGE_MANIFEST: fails naming
+# both manifests and both revisions when the standalone mobile Iced showcase
+# workspace drifts from the single audited pin.
+compare_showcase_mobile_iced_pin() {
+  local root_manifest="$1" package_manifest="$2" root_line package_line
+  local root_git root_rev package_git package_rev status=0
+  if [[ ! -f "$root_manifest" ]]; then
+    echo "Iced boundary: missing root manifest $root_manifest" >&2
+    return 1
+  fi
+  if [[ ! -f "$package_manifest" ]]; then
+    echo "Iced boundary: missing Iced showcase manifest $package_manifest" >&2
+    return 1
+  fi
+  root_line="$(manifest_iced_line "$root_manifest")"
+  package_line="$(manifest_iced_line "$package_manifest")"
+  root_git="$(manifest_field "$root_line" git)"
+  root_rev="$(manifest_field "$root_line" rev)"
+  package_git="$(manifest_field "$package_line" git)"
+  package_rev="$(manifest_field "$package_line" rev)"
+  if [[ -z "$package_line" ]]; then
+    echo "Iced boundary: $package_manifest declares no iced requirement; expected $root_git rev $root_rev" >&2
+    return 1
+  fi
+  if ! validate_iced_requirement "$root_line"; then
+    echo "Iced boundary: $root_manifest is not the audited requirement" >&2
+    return 1
+  fi
+  if [[ "$package_git" != "$root_git" || "$package_rev" != "$root_rev" ]]; then
+    echo "Iced boundary: Iced showcase Iced pin does not match the root workspace pin" >&2
+    echo "  root:      $root_manifest: $root_git rev $root_rev" >&2
+    echo "  showcase:  $package_manifest: ${package_git:-<missing>} rev ${package_rev:-<missing>}" >&2
+    status=1
+  fi
+  if ! validate_iced_requirement "$package_line"; then
+    echo "Iced boundary: $package_manifest is not the audited requirement" >&2
+    status=1
+  fi
+  return "$status"
+}
+
 # scan_manifest_leaks PATH...: prints matches and succeeds when an Iced
 # requirement is declared in any scanned manifest.
 scan_manifest_leaks() {
   rg -n '^[[:space:]]*iced([_-][a-z_]+)?([[:space:]]*=|\.)' "$@" \
     -g 'Cargo.toml' -g '!target' -g '!.cairn/archive'
+}
+
+# validate_fork_delta_table DOC: requires the fork audit page to name the
+# pinned range and to list every pinned fork commit exactly once.
+validate_fork_delta_table() {
+  local doc="$1" expected actual missing unknown
+  if [[ ! -f "$doc" ]]; then
+    echo "Iced boundary: missing fork audit page $doc" >&2
+    return 1
+  fi
+  if ! grep -Fq "$FORK_BASE_REV" "$doc"; then
+    echo "Iced boundary: $doc omits the pinned upstream base $FORK_BASE_REV" >&2
+    return 1
+  fi
+  if ! grep -Fq "$FORK_HEAD_REV" "$doc"; then
+    echo "Iced boundary: $doc omits the pinned fork head $FORK_HEAD_REV" >&2
+    return 1
+  fi
+  actual="$(sed -nE 's/^\|[[:space:]]*`([0-9a-f]{40})`.*/\1/p' "$doc" | sort -u)"
+  expected="$(printf '%s\n' $FORK_COMMITS | sort -u)"
+  missing="$(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"))"
+  if [[ -n "$missing" ]]; then
+    echo "Iced boundary: $doc omits fork commit(s):" >&2
+    printf '%s\n' "$missing" >&2
+    return 1
+  fi
+  unknown="$(comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"))"
+  if [[ -n "$unknown" ]]; then
+    echo "Iced boundary: $doc lists commit(s) outside the pinned range:" >&2
+    printf '%s\n' "$unknown" >&2
+    return 1
+  fi
 }
 
 if [[ "${1:-}" == "--self-test" ]]; then
@@ -148,13 +231,18 @@ default features|iced = { git = "https://github.com/ibaryshnikov/iced", rev = "1
 FIXTURES
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' EXIT
-  mkdir -p "$scratch/pin/root" "$scratch/pin/folio" "$scratch/leaks"
+  mkdir -p "$scratch/pin/root" "$scratch/pin/folio" "$scratch/pin/showcase" "$scratch/leaks"
   pin_root="$scratch/pin/root/Cargo.toml"
   pin_folio="$scratch/pin/folio/Cargo.toml"
+  pin_showcase="$scratch/pin/showcase/Cargo.toml"
   printf '[package]\nname = "root"\n\n[dependencies]\n%s\n' "$good" >"$pin_root"
   printf '[package]\nname = "folio"\n\n[dependencies]\n%s\n' "$folio_good" >"$pin_folio"
+  printf '[package]\nname = "showcase"\n\n[dependencies]\n%s\n' "$good" >"$pin_showcase"
   if ! compare_folio_iced_pin "$pin_root" "$pin_folio"; then
     fail "matching Folio and root pins were rejected"
+  fi
+  if ! compare_showcase_mobile_iced_pin "$pin_root" "$pin_showcase"; then
+    fail "matching Iced showcase and root pins were rejected"
   fi
   printf '[package]\nname = "folio"\n\n[dependencies]\n%s\n' \
     'iced = { git = "https://github.com/ibaryshnikov/iced", rev = "deadbeef", default-features = false, features = ["advanced", "fira-sans", "image", "tiny-skia", "thread-pool", "wayland", "x11"] }' \
@@ -166,6 +254,24 @@ FIXTURES
   grep -Fq "$pin_folio" "$scratch/pin.log" || fail "divergent pin diagnostic omitted the Folio manifest"
   grep -Fq "rev $EXPECTED_ICED_REV" "$scratch/pin.log" || fail "divergent pin diagnostic omitted the root revision"
   grep -Fq "rev deadbeef" "$scratch/pin.log" || fail "divergent pin diagnostic omitted the Folio revision"
+  printf '[package]\nname = "showcase"\n\n[dependencies]\n%s\n' \
+    'iced = { git = "https://github.com/ibaryshnikov/iced", rev = "deadbeef", default-features = false, features = ["advanced", "fira-sans", "tiny-skia", "thread-pool", "wayland", "x11"] }' \
+    >"$pin_showcase"
+  if compare_showcase_mobile_iced_pin "$pin_root" "$pin_showcase" >"$scratch/showcase-pin.log" 2>&1; then
+    fail "a divergent Iced showcase pin was accepted"
+  fi
+  grep -Fq "$pin_root" "$scratch/showcase-pin.log" || fail "divergent showcase pin diagnostic omitted the root manifest"
+  grep -Fq "$pin_showcase" "$scratch/showcase-pin.log" || fail "divergent showcase pin diagnostic omitted the showcase manifest"
+  grep -Fq "rev $EXPECTED_ICED_REV" "$scratch/showcase-pin.log" || fail "divergent showcase pin diagnostic omitted the root revision"
+  grep -Fq "rev deadbeef" "$scratch/showcase-pin.log" || fail "divergent showcase pin diagnostic omitted the showcase revision"
+  fork_doc="$scratch/iced-fork-delta.md"
+  printf 'base %s head %s\n' "$FORK_BASE_REV" "$FORK_HEAD_REV" >"$fork_doc"
+  if validate_fork_delta_table "$fork_doc" >"$scratch/fork.log" 2>&1; then
+    fail "a fork audit page missing the pinned commit was accepted"
+  fi
+  grep -Fq "$FORK_HEAD_REV" "$scratch/fork.log" || fail "omitted-commit diagnostic omitted the commit"
+  printf '| `%s` | fork | mixed |\n' "$FORK_HEAD_REV" >>"$fork_doc"
+  validate_fork_delta_table "$fork_doc" || fail "the complete fork audit page was rejected"
   mkdir -p "$scratch/leaks/member"
   printf '[package]\nname = "member"\n\n[dependencies]\niced = "0.14"\n' >"$scratch/leaks/member/Cargo.toml"
   scan_manifest_leaks "$scratch/leaks" >/dev/null || fail "an Iced manifest outside the Iced packages was not detected"
@@ -197,6 +303,14 @@ fi
 # The standalone Folio workspace must consume the exact same pin, and its
 # Android runner may not select another revision.
 if ! compare_folio_iced_pin Cargo.toml "$FOLIO_MANIFEST"; then
+  exit 1
+fi
+# The standalone mobile Iced showcase must keep the same single pin.
+if ! compare_showcase_mobile_iced_pin Cargo.toml "$SHOWCASE_MOBILE_MANIFEST"; then
+  exit 1
+fi
+# Every commit in the pinned fork range must stay classified in the audit page.
+if ! validate_fork_delta_table "$FORK_DELTA_DOC"; then
   exit 1
 fi
 folio_iced_winit="$(rg -n '^iced_winit = ' "$FOLIO_MANIFEST" | head -1 | cut -d: -f2-)"
