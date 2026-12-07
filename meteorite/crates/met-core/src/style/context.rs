@@ -238,4 +238,28 @@ mod tests {
         assert!(stylesheet);
         assert!(METEORITE_CSS.contains("box-sizing"));
     }
+
+    #[test]
+    fn theme_scope_renders_scoped_variables_without_a_root_rule() {
+        fn harness() -> Element {
+            use crate::ThemeScope;
+            let child = "portaled child";
+            rsx! {
+                ThemeScope {
+                    theme: Theme::dark(),
+                    selector: ".overlay-portal".to_string(),
+                    appearance: crate::Appearance::Inherit,
+                    span { "{child}" }
+                }
+            }
+        }
+
+        let mut dom = VirtualDom::new(harness);
+        let edits = format!("{:?}", dom.rebuild_to_vec().edits);
+
+        assert!(edits.contains(".overlay-portal"), "scoped selector missing: {edits}");
+        assert!(!edits.contains(":root"), "scope wrote the document root: {edits}");
+        assert!(!edits.contains("color-scheme"), "inherited appearance emitted a scheme: {edits}");
+        assert!(edits.contains("portaled child"), "children were not rendered in place: {edits}");
+    }
 }
