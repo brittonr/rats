@@ -17,6 +17,8 @@ pub struct Model {
     pub columns: u16,
     /// Last accepted terminal height.
     pub rows: u16,
+    /// Whether the workspace-save action has run.
+    pub saved: bool,
     /// Whether the application loop should continue.
     pub running: bool,
 }
@@ -28,6 +30,7 @@ impl Default for Model {
             last_acknowledged: None,
             columns: 80,
             rows: 24,
+            saved: false,
             running: true,
         }
     }
@@ -39,6 +42,7 @@ pub enum Action {
     Increment,
     Reset,
     Acknowledge,
+    SaveWorkspace,
     Quit,
     Unsupported,
 }
@@ -143,6 +147,11 @@ fn update_action(model: &Model, action: Action) -> Transition {
             diagnostics: Vec::new(),
             should_redraw: false,
         },
+        Action::SaveWorkspace => {
+            let mut next = model.clone();
+            next.saved = true;
+            Transition::accepted(next)
+        }
         Action::Quit => {
             let mut next = model.clone();
             next.running = false;

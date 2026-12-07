@@ -11,6 +11,11 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 mod coalesce;
 
 const OUTPUT_BUFFER_BYTES: usize = 64 * 1024;
+const ACTION_INCREMENT: &str = "starter.increment";
+const ACTION_RESET: &str = "starter.reset";
+const ACTION_ACKNOWLEDGE: &str = "starter.acknowledge";
+const ACTION_SAVE: &str = "workspace.save";
+const ACTION_QUIT: &str = "starter.quit";
 
 pub(super) fn run() -> std::io::Result<()> {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
@@ -54,6 +59,7 @@ where
         ..Model::default()
     };
     let mut should_redraw = true;
+    let mut input = StarterInput::new();
 
     while model.running {
         if should_redraw {
@@ -70,7 +76,7 @@ where
         )?;
         let mut redraw = false;
         for event in std::iter::once(first).chain(pending) {
-            let transition = update(&model, normalize(event));
+            let transition = update(&model, message_for(&mut input, event));
             redraw |= transition.should_redraw;
             model = transition.model;
             redraw |= apply_effects(&mut model, transition.effects);
@@ -100,18 +106,157 @@ fn apply_effects(model: &mut Model, effects: Vec<Effect>) -> bool {
     should_redraw
 }
 
-fn normalize(event: Event) -> Message {
+fn message_for(input: &mut StarterInput, event: Event) -> Message {
     match event {
-        Event::Key(key) if key.kind == KeyEventKind::Press => Message::Action(match key.code {
-            KeyCode::Char('i' | '+') | KeyCode::Up => Action::Increment,
-            KeyCode::Char('r') => Action::Reset,
-            KeyCode::Char('a') => Action::Acknowledge,
-            KeyCode::Char('q') | KeyCode::Esc => Action::Quit,
-            _ => Action::Unsupported,
-        }),
+        Event::Key(key) if key.kind == KeyEventKind::Press => input.message_for(key),
+        Event::Key(_) => Message::Action(Action::Unsupported),
         Event::Resize(columns, rows) => Message::Resize { columns, rows },
         _ => Message::Action(Action::Unsupported),
     }
+}
+
+struct StarterInput {
+    authority: ratcore::action_registry::CatalogInput,
+}
+
+impl StarterInput {
+    fn new() -> Self {
+        let actions = vec![
+            ratcore::action_registry::ActionDescriptor::new(
+                ACTION_INCREMENT,
+                "Increment",
+                ratcore::action_registry::ActionSource::new("starter"),
+            )
+            .with_category("starter"),
+            ratcore::action_registry::ActionDescriptor::new(
+                ACTION_RESET,
+                "Reset",
+                ratcore::action_registry::ActionSource::new("starter"),
+            )
+            .with_category("starter"),
+            ratcore::action_registry::ActionDescriptor::new(
+                ACTION_ACKNOWLEDGE,
+                "Acknowledge",
+                ratcore::action_registry::ActionSource::new("starter"),
+            )
+            .with_category("starter"),
+            ratcore::action_registry::ActionDescriptor::new(
+                ACTION_SAVE,
+                "Save workspace",
+                ratcore::action_registry::ActionSource::new("starter"),
+            )
+            .with_category("workspace"),
+            ratcore::action_registry::ActionDescriptor::new(
+                ACTION_QUIT,
+                "Quit",
+                ratcore::action_registry::ActionSource::new("starter"),
+            )
+            .with_category("starter"),
+        ];
+        let layer = ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID;
+        let defaults = ratcore::action_registry::BindingCatalogBuilder::application_defaults(1)
+            .bind(layer, ACTION_INCREMENT, "i")
+            .expect("increment binding")
+            .bind(layer, ACTION_INCREMENT, "+")
+            .expect("increment plus binding")
+            .bind(layer, ACTION_INCREMENT, "Up")
+            .expect("increment up binding")
+            .bind(layer, ACTION_RESET, "r")
+            .expect("reset binding")
+            .bind(layer, ACTION_ACKNOWLEDGE, "a")
+            .expect("acknowledge binding")
+            .bind(layer, ACTION_SAVE, "Ctrl+s")
+            .expect("save binding")
+            .bind(layer, ACTION_QUIT, "q")
+            .expect("quit binding")
+            .bind(layer, ACTION_QUIT, "Escape")
+            .expect("escape binding");
+        let authority = ratcore::action_registry::CatalogInput::new(
+            actions,
+            defaults,
+            1,
+            ratcore::action_registry::ActionRendererAdapter::Subwayrat,
+        )
+        .expect("built-in starter input catalog is valid");
+        Self { authority }
+    }
+
+    fn message_for(&mut self, key: crossterm::event::KeyEvent) -> Message {
+        let facts = key_facts(key);
+        let stroke = match ratcore::action_registry::normalize_renderer_key_input(
+            &facts,
+            &ratcore::action_registry::RendererKeyCapabilities::subwayrat(),
+        ) {
+            Ok(stroke) => stroke,
+            Err(_) => return Message::Action(Action::Unsupported),
+        };
+        match self.authority.push_stroke(&stroke) {
+            ratcore::action_registry::CatalogInputOutcome::Invoked { action_id, .. } => {
+                Message::Action(action_for(&action_id))
+            }
+            _ => Message::Action(Action::Unsupported),
+        }
+    }
+
+    #[cfg(test)]
+    fn rebind(&mut self, action_id: &str, label: &str) {
+        let binding = self
+            .authority
+            .catalog()
+            .bindings()
+            .iter()
+            .find(|binding| binding.action_id.as_str() == action_id)
+            .expect("action has a default binding")
+            .id
+            .clone();
+        let sequence = ratcore::action_registry::parse_key_sequence(label)
+            .expect("test sequence is valid");
+        let outcome = self.authority.rebind(&binding, sequence);
+        assert!(outcome.accepted, "{:?}", outcome.diagnostics);
+    }
+}
+
+fn action_for(action_id: &ratcore::action_registry::ActionId) -> Action {
+    match action_id.as_str() {
+        ACTION_INCREMENT => Action::Increment,
+        ACTION_RESET => Action::Reset,
+        ACTION_ACKNOWLEDGE => Action::Acknowledge,
+        ACTION_SAVE => Action::SaveWorkspace,
+        ACTION_QUIT => Action::Quit,
+        _ => Action::Unsupported,
+    }
+}
+
+fn key_facts(key: crossterm::event::KeyEvent) -> ratcore::action_registry::RendererKeyInput {
+    let label = match key.code {
+        KeyCode::Char(character) => character.to_string(),
+        KeyCode::Enter => "Enter".to_string(),
+        KeyCode::Esc => "Escape".to_string(),
+        KeyCode::Tab => "Tab".to_string(),
+        KeyCode::Backspace => "Backspace".to_string(),
+        KeyCode::Delete => "Delete".to_string(),
+        KeyCode::Up => "Up".to_string(),
+        KeyCode::Down => "Down".to_string(),
+        KeyCode::Left => "Left".to_string(),
+        KeyCode::Right => "Right".to_string(),
+        KeyCode::Home => "Home".to_string(),
+        KeyCode::End => "End".to_string(),
+        KeyCode::PageUp => "PageUp".to_string(),
+        KeyCode::PageDown => "PageDown".to_string(),
+        KeyCode::F(number) => format!("F{number}"),
+        other => format!("{other:?}"),
+    };
+    let mut modifiers = Vec::new();
+    if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) {
+        modifiers.push("Ctrl".to_string());
+    }
+    if key.modifiers.contains(crossterm::event::KeyModifiers::ALT) {
+        modifiers.push("Alt".to_string());
+    }
+    if key.modifiers.contains(crossterm::event::KeyModifiers::SHIFT) {
+        modifiers.push("Shift".to_string());
+    }
+    ratcore::action_registry::RendererKeyInput::new(label, modifiers)
 }
 
 fn view(frame: &mut ratatui::Frame<'_>, model: &Model, colors: ColorCapabilitySnapshot) {
@@ -305,18 +450,61 @@ mod tests {
 
     #[test]
     fn physical_input_normalizes_before_update() {
-        let message = normalize(Event::Key(crossterm::event::KeyEvent::new(
-            KeyCode::Char('i'),
-            crossterm::event::KeyModifiers::NONE,
-        )));
+        let message = message_for(
+            &mut StarterInput::new(),
+            Event::Key(crossterm::event::KeyEvent::new(
+                KeyCode::Char('i'),
+                crossterm::event::KeyModifiers::NONE,
+            )),
+        );
         assert_eq!(message, Message::Action(Action::Increment));
     }
 
     #[test]
     fn unsupported_input_is_explicit() {
         assert_eq!(
-            normalize(Event::FocusLost),
+            message_for(&mut StarterInput::new(), Event::FocusLost),
             Message::Action(Action::Unsupported)
+        );
+    }
+
+    #[test]
+    fn two_stroke_rebinding_runs_through_the_catalog_and_retires_the_old_key() {
+        let mut input = StarterInput::new();
+        input.rebind(ACTION_INCREMENT, "g i");
+
+        assert_eq!(
+            input.message_for(crossterm::event::KeyEvent::new(
+                KeyCode::Char('i'),
+                crossterm::event::KeyModifiers::NONE,
+            )),
+            Message::Action(Action::Unsupported)
+        );
+        assert_eq!(
+            input.message_for(crossterm::event::KeyEvent::new(
+                KeyCode::Char('g'),
+                crossterm::event::KeyModifiers::NONE,
+            )),
+            Message::Action(Action::Unsupported)
+        );
+        assert_eq!(
+            input.message_for(crossterm::event::KeyEvent::new(
+                KeyCode::Char('i'),
+                crossterm::event::KeyModifiers::NONE,
+            )),
+            Message::Action(Action::Increment)
+        );
+    }
+
+    #[test]
+    fn workspace_save_is_dispatched_from_the_shared_catalog() {
+        let mut input = StarterInput::new();
+        assert_eq!(
+            input.message_for(crossterm::event::KeyEvent::new(
+                KeyCode::Char('s'),
+                crossterm::event::KeyModifiers::CONTROL,
+            )),
+            Message::Action(Action::SaveWorkspace)
         );
     }
 
