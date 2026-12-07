@@ -9,6 +9,7 @@ members = [
     "subwayrat/crates/rat-*",
     "meteorite/crates/met-*",
     "iced/crates/iced-*",
+    "splat/crates/splat-*",
     "meteorite/crates/meteorite",
 ]
 
@@ -57,6 +58,9 @@ rats-sim = { path = "crates/rats-sim" }
 
 # internal workspace validation
 rats-verify = { path = "crates/rats-verify" }
+
+# renderer-neutral splat primitives
+splat-core = { path = "splat/crates/splat-core" }
 
 # iced crates
 iced-widgets = { path = "iced/crates/iced-widgets" }
