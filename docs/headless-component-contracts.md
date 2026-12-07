@@ -27,6 +27,16 @@ A shared family must declare and validate all of the following before adoption:
 
 Declarations fail closed for missing ownership, hidden diagnostics, adapter recomputation of accepted behavior, framework leakage, undeclared capabilities, and missing evidence. This keeps the checklist useful without forcing unrelated component families through one mandatory abstraction.
 
+## Scrubber contract
+
+`ratcore::scrubber::Scrubber` owns only the drag state machine. It stores no committed value and applies no target: `ScrubberInput::Preview` opens or continues a drag and returns a preview intent, `ScrubberInput::Release` closes the drag and returns exactly one typed commit intent when a drag was open, and `ScrubberInput::Cancel` closes the drag and returns none. Non-finite previews are ignored and non-finite releases commit nothing. The caller keeps the committed fraction and applies a commit intent to every target it declares.
+
+`iced-widgets::scrubber` is the thin adapter. It normalizes Iced pointer press, move, release, cursor-leave, and window-unfocused events into `IcedScrubberEvent`, draws the caller-owned fraction plus the shared preview, and publishes typed events. It defines no reducer, stores no target, and decides no commit. Folio's page scrubber forwards one release commit to the page and, when text/audio sync is on, the linked narration position; its chapter-time scrubber forwards one release commit to the audio service. Both cancel without committing.
+
+## Caller-authored reading themes
+
+`ratcore::theme_tokens::validate_authored_contrast` validates a caller-owned role set, such as `page`, `ink`, `text`, `muted`, and `accent`, at a caller-declared contrast level. The caller chooses the roles and the floor; Ratcore parses only explicit `#rrggbb` tokens, applies the same unrounded sRGB model used for generated presets, and reports missing, malformed, or duplicate roles. A failing pair's diagnostic names the theme, the level, the foreground/background roles, and the measured and required ratios. `iced-widgets::reading_theme` parses the same tokens into Iced colors by role and chooses no color or level of its own. Folio declares its four reading themes and their level floors; the shared validator supplies the evidence.
+
 ## Tabs family contract
 
 `ratcore::headless_components` contains the tabs contract. `TabsState` owns a validated catalog, selected identity, focused identity, orientation, and activation policy. Selection remains caller-controlled: automatic focus movement or pointer activation emits a typed `SelectionProposed` intent, and accepted selection changes only after `CommitSelection`. Focus is therefore never inferred from selection.
@@ -67,6 +77,8 @@ The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
 | Meteorite | tabs | adapter | Physical browser/Dioxus translation and caller-owned `Element` content |
 | Subwayrat | tabs | adapter | Physical terminal translation and caller/application-owned panel rendering |
 | Iced | tabs, date picker, time input, tree, listbox, menu, dialog | adapter (candidate) | Native Iced translation through `iced-widgets`; focus is partial until a mounted native-window receipt exists, and semantics is direct only for the four families whose shared projection carries a semantic snapshot for the Iced projection to map |
+| Ratcore | scrubber | shared | Drag/preview/commit/cancel state machine and typed commit intent; no committed value or target routing |
+| Iced | scrubber | adapter (candidate) | Pointer normalization and track rendering through `iced-widgets`; the caller applies the single release commit to its declared targets |
 | Meteorite | accordion | candidate | Selection-like behavior; not adopted without family-specific evidence |
 | Subwayrat | selectable lists/tree | candidate | Roving selection/focus overlap; no forced universal trait |
 | Meteorite/Subwayrat | input/completion | excluded for this change | Depends on editor/session contracts and is reviewed by later Cairns |

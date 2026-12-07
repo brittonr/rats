@@ -33,6 +33,17 @@ the existing GPUI Folio app. The first slice runs on Android and on the host:
 - reading positions persisted as Folio locators;
 - a host test suite for the shelf, paging, chapter boundaries, and themes.
 
+The four reading themes are authored as explicit `#rrggbb` role tokens in
+`app/src/appearance.rs` and validated by `ratcore::theme_tokens` at every Folio
+text-contrast level. A token that drops body or shelf contrast below its
+declared level fails the host test naming the theme, level, role pair, and
+measured ratio.
+
+The page and chapter progress tracks use the shared `ratcore::scrubber` drag
+model through the `iced_widgets::scrubber` track. Dragging only previews the
+fraction; release commits exactly once to the page and, when text/audio sync is
+on, the linked narration position; cancellation commits nothing.
+
 The bundled Literata fonts are OFL-licensed; see
 `app/assets/fonts/Literata-OFL.txt`.
 

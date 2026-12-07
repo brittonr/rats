@@ -261,6 +261,26 @@ or extract Folio's pure engine from `~/git/epub-gpui/rust`. See
 [mobile/folio-cutover/README.md](../mobile/folio-cutover/README.md) for the
 Play sequence and non-claims.
 
+## Folio reader shared-model cutover
+
+The experimental Iced reader at `mobile/folio/app` consumes the shared Ratcore
+models for fold posture, the back stack, generated task slots, reading-theme
+contrast, and scrubbers. The reading themes Paper, Sepia, Night, and Black are
+declared as explicit role tokens in `app/src/appearance.rs`; the host tests run
+`ratcore::theme_tokens` at the Low, Normal, High, and Highest text-contrast
+levels and fail with the theme, level, pair, and ratio when a token drops below
+its declared floor. Page and chapter progress tracks use
+`ratcore::scrubber::Scrubber` through `iced_widgets::scrubber`: dragging only
+previews, release commits once to the page and, when text/audio sync is on, the
+linked narration position, and cancel commits nothing.
+
+`cd mobile/folio/app && cargo test --locked` covers the saved-locator parity
+test (flat to half-opened to flat, plus a Contents open/close, with
+byte-identical `library.json`), the linked 30%→70%→50% release/cancel scrub
+scenario, and the theme contrast failures. Those are host tests. No Pixel 9 Pro
+Fold run of the shared-model slice exists yet; the device posture check remains
+the remaining evidence gap.
+
 ## iOS
 
 The Meteorite crate is the iOS application definition. Building it requires
