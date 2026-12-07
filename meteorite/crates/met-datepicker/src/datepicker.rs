@@ -164,6 +164,118 @@ pub fn DatePicker(props: DatePickerProps) -> Element {
     }
 }
 
+/// The caller-controlled calendar facts, copied out of the props so the same
+/// values can be used during render and in event closures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ControlledDateFacts {
+    value: Option<CalDate>,
+    minimum: Option<CalDate>,
+    maximum: Option<CalDate>,
+    week_start: WeekStart,
+    today: CalDate,
+}
+
+/// Local state the caller does not own: the active date and the caller value it
+/// was derived against.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Interaction {
+    active: Option<CalDate>,
+    seen_value: Option<CalDate>,
+}
+
+impl Interaction {
+    fn from_state(state: &DatePickerState) -> Self {
+        Self {
+            active: Some(state.active()),
+            seen_value: state.selected(),
+        }
+    }
+}
+
+fn controlled_policy(week_start: WeekStart) -> DatePickerPolicy {
+    DatePickerPolicy {
+        week_start,
+        ..DatePickerPolicy::default()
+    }
+}
+
+fn controlled_facts(
+    today: CalDate,
+    minimum: Option<CalDate>,
+    maximum: Option<CalDate>,
+    selected: Option<CalDate>,
+) -> DatePickerFacts {
+    DatePickerFacts {
+        today,
+        minimum,
+        maximum,
+        selected,
+        generation: 1,
+    }
+}
+
+/// Rebuilds the reducer state from the controlled facts and the local active
+/// date. A changed caller value moves the active date to that value; an
+/// unchanged value keeps the date the user navigated to.
+fn project_state(external: ControlledDateFacts, interaction: &Interaction) -> DatePickerState {
+    let policy = controlled_policy(external.week_start);
+    let mut state = DatePickerState::new(
+        controlled_facts(external.today, external.minimum, external.maximum, external.value),
+        policy,
+    )
+    .or_else(|_| {
+        DatePickerState::new(controlled_facts(external.today, external.minimum, external.maximum, None), policy)
+    })
+    .or_else(|_| DatePickerState::new(controlled_facts(external.today, None, None, None), policy))
+    .expect("unbounded fallback facts are valid");
+
+    let target_active = if external.value != interaction.seen_value {
+        external.value.or(interaction.active)
+    } else {
+        interaction.active
+    };
+    if let Some(date) = target_active {
+        let generation = state.generation();
+        let _ = reduce_date_picker(&mut state, DatePickerMessage::FocusDate { date, generation });
+    }
+    state
+}
+
+/// Applies one message against the props-derived state of this render.
+fn reduce_interaction(
+    external: ControlledDateFacts,
+    interaction: &Interaction,
+    message: impl FnOnce(u64) -> DatePickerMessage,
+) -> (Interaction, DatePickerTransition) {
+    let mut state = project_state(external, interaction);
+    let generation = state.generation();
+    let transition = reduce_date_picker(&mut state, message(generation));
+    (Interaction::from_state(&state), transition)
+}
+
+/// Focuses one day and activates it against the props-derived state.
+fn reduce_pointer(
+    external: ControlledDateFacts,
+    interaction: &Interaction,
+    date: CalDate,
+) -> (Interaction, DatePickerTransition) {
+    let mut state = project_state(external, interaction);
+    let generation = state.generation();
+    let focus = reduce_date_picker(&mut state, DatePickerMessage::FocusDate { date, generation });
+    let transition = if focus.kind == DatePickerTransitionKind::Rejected {
+        focus
+    } else {
+        reduce_date_picker(&mut state, DatePickerMessage::Activate)
+    };
+    (Interaction::from_state(&state), transition)
+}
+
+fn apply_message(external: ControlledDateFacts, mut interaction: Signal<Interaction>, message: DatePickerMessage) {
+    let (next, _) = reduce_interaction(external, &interaction.peek(), |_| message);
+    interaction.set(next);
+}
+
+#[cfg(test)]
 fn dispatch_browser_message(state: &mut DatePickerState, message: DatePickerMessage) -> DatePickerTransition {
     reduce_date_picker(state, message)
 }
