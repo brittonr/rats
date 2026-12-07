@@ -1,5 +1,12 @@
 //! Shared theme for rat-widgets styling.
 
+mod capability;
+
+pub use capability::{
+    ColorCapability, ColorCapabilitySnapshot, ContrastEvidence, ProjectedRole, ProjectedTheme,
+    ThemeRole, degrade_color, nearest_256, rgb_of,
+};
+
 use ratatui::style::{Color, Modifier, Style};
 
 /// Shared style configuration for rat-widgets.

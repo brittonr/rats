@@ -90,6 +90,13 @@ Checked hash tests fail on fixture drift. Evidence validation rejects stale gene
 | Iced native | complete shared-data projection for tabs, date picker, tree, and listbox | unsupported: the pinned Iced release exposes no accessibility API | Evidence built from Iced rows is semantic-projection evidence only. The revisit trigger is an Iced release that exposes an accessibility API, adopted by a separate Cairn. |
 | Native accessibility | join key and support boundary only | unverified; no adapter or runtime | A future AccessKit dependency and measured bounds belong to a renderer package and focused Cairn. |
 
+Subwayrat colour degradation adds a text-cue rail for the terminal renderer:
+focus uses bold plus underline and `[*]`, error/warning use bold and `[!]`,
+success uses `[+]`, selection uses reverse video and `[>]`, and disabled text
+uses `[-]`. The starter prints those cues in its status line and keeps them
+when `NO_COLOR` removes every role colour. This is non-colour meaning
+preservation, not a native accessibility-tree claim.
+
 ## Verification
 
 For `r[accessibility_semantics.verification]`, focused evidence covers complete snapshots, malformed trees, atomic replacement/update rollback, full/delta convergence, action eligibility, deterministic hashes, evidence misclassification, Meteorite DOM mapping, Subwayrat terminal summaries, and native limitations. The Cairn delta uses the required explicit `ADDED Requirements` operation; proposal/design/tasks gates, strict validation, semantic sync, and archive pass with the checked-in generated policy. Validation commands and remaining quality/platform blockers are recorded in `docs/workspace-validation.md`. Pure projection completion does not promote browser, screen-reader, terminal-native, or native platform runtime status. The separate rail in `docs/browser-accessibility-runtime.md` now advances only the exact pinned Chromium bounded accessibility-tree scope. Screen-reader, assistive-action, native, physical-focus, cross-browser/platform, and certification statuses remain unsupported or untested. In daemon/service-backed applications, semantic navigation and action outputs also remain controlled requests under the downstream reading-context and authorization owner described in `docs/downstream-application-authority.md`.

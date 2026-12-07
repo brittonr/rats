@@ -66,3 +66,35 @@ nix shell nixpkgs#nickel -c nickel export themes/rats-theme-tokens.ncl
 ## Claim boundary
 
 Numeric contrast is authored-token evidence only. It does not prove terminal-palette rendering, font rendering or weight, forced-color behavior, screen-reader usability, screen calibration, or accessibility certification. Host-controlled colors stay unverified.
+
+## Capability degradation and NO_COLOR
+
+`rat-widgets::theme` now exposes a pure capability projection. The application
+shell supplies `ColorCapabilitySnapshot::from_terminal_facts(no_color,
+colorterm, term)`; reusable code never reads `NO_COLOR`, `COLORTERM`, or
+`TERM`.
+
+| Tier | Authored RGB handling | Contrast evidence |
+| --- | --- | --- |
+| `truecolor` | unchanged | measured for authored RGB pairs; ANSI names are `Unverified` |
+| `256` | nearest xterm-256 cube/grayscale index | measured against the published xterm palette |
+| `16` | nearest ANSI name (dark and bright) | `Unverified`: the host owns the 16-colour palette |
+| `none` / `NO_COLOR` | every role becomes `Color::Reset` | not applicable |
+
+A measured pair below its declared floor is reported as failing, never
+silently substituted. Projected roles retain non-colour cues:
+
+| Role | Cue | Marker |
+| --- | --- | --- |
+| focus / focused border | bold + underlined | `[*]` |
+| error / warning | bold | `[!]` |
+| success | bold | `[+]` |
+| selection | reverse video + bold | `[>]` |
+| disabled | dim | `[-]` |
+
+`rat-starter` observes the environment once, projects the default theme, and
+always prints the cue legend plus the effective colour tier. With `NO_COLOR`
+set to a non-empty value the status line reads `colour: none (NO_COLOR)` and
+the focus, error, and selection cues remain visible. These are text-cue
+guarantees only; they do not establish screen-reader or terminal-native
+accessibility support.
