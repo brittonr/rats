@@ -65,3 +65,32 @@ downstream checkout or service.
 
 The gallery command remains `cargo run -p met-showcase`. Mounted browser
 interaction evidence for these stories is not yet recorded.
+
+## Rich component interaction ownership
+
+The rich read-only widgets keep interaction policy in pure helpers so the
+storybook and applications share one deterministic contract:
+
+- `LogView` owns no follow truth. `log_follow_on_scroll`, `log_follow_on_wheel`,
+  `log_follow_on_key`, and `log_is_at_tail` decide the single `ToggleFollow`
+  transition; upward wheel or keyboard inspection stops follow, downward wheel
+  never silently resumes it, and `End` resumes explicitly. The component still
+  emits typed `LogIntent` values and never scrolls a caller-owned stream.
+- `DependencyGraph` clamps list and graph navigation at the retained node order.
+  Arrow keys, Home, and End select without wrapping; Enter activates; IME
+  composition keydowns are ignored. Focus routing uses a per-instance
+  `data-dependency-instance` scope so two graphs on one page cannot steal each
+  other's focus.
+- `BoardView` binds drag state to the snapshot generation. A drop against a
+  replacement snapshot is discarded with visible feedback instead of applying
+  stale identities, and `BoardMoveRequest::applies_to` re-checks generation,
+  lane membership, and item identity. Escape clears transient board state only
+  when no IME composition is active, and nested card controls opt out of drag.
+
+Focused `met-widgets` and `met-core` tests cover the pure transitions, the
+generated focus/scroll scripts, and the wasm32 build of the browser-only
+branches. Mounted Chromium evidence remains blocked: the documented browser
+harness pins `Chrome/149.0.7827.53`, while the available hosts expose
+`Chromium 155.0.8059.84` and `157.0.8103.38`, and the current accessibility
+fixture does not mount these three widgets. No browser-mounted status is
+claimed until the pinned browser identity and a matching fixture exist.
