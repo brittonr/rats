@@ -8,6 +8,8 @@
 #![deny(clippy::all)]
 
 pub mod hygiene;
+/// Target-independent semantic generated views.
+pub mod generated_views;
 
 pub mod ratatui_integration;
 

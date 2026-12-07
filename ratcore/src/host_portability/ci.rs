@@ -171,10 +171,9 @@ impl GoldenBlessPlan {
 #[must_use]
 pub fn plan_golden_bless(
     host_target: &str,
+    mut views: Vec<crate::generated_views::GeneratedView>,
     visual_bindings: &[crate::generated_views::VisualGoldenBinding],
 ) -> GoldenBlessPlan {
-    let mut views = crate::generated_views::built_in_semantic_views();
-    views.extend(crate::generated_views::built_in_replay_views());
     views.sort_by(|left, right| left.path.cmp(&right.path));
     let visual_refusals =
         crate::generated_views::visual_bless_refusals(host_target, visual_bindings);
@@ -434,13 +433,17 @@ mod tests {
             path: "docs/generated/iced/visual/chrome-shell.iced-visual.png".to_string(),
             target_triple: "x86_64-unknown-linux-gnu".to_string(),
         }];
-        let plan = plan_golden_bless("aarch64-apple-darwin", &bindings);
+        let views = vec![crate::generated_views::GeneratedView::new(
+            "docs/generated/example.md",
+            b"example".to_vec(),
+        )];
+        let plan = plan_golden_bless("aarch64-apple-darwin", views.clone(), &bindings);
         assert!(!plan.visual_target_matches());
         assert_eq!(plan.visual_refusals.len(), 1);
         assert!(plan.visual_allowed.is_empty());
         assert!(!plan.views.is_empty());
 
-        let linux = plan_golden_bless("x86_64-unknown-linux-gnu", &bindings);
+        let linux = plan_golden_bless("x86_64-unknown-linux-gnu", views, &bindings);
         assert!(linux.visual_target_matches());
         assert_eq!(linux.visual_allowed, bindings);
     }

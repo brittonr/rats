@@ -36,5 +36,7 @@ pub mod deterministic_simulation {
 
 #[path = "evidence/core.rs"]
 pub mod interaction_replay;
+/// Target-independent replay generated views.
+pub mod generated_views;
 
 pub mod harness;
