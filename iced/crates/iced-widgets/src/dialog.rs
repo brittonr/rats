@@ -827,8 +827,8 @@ mod tests {
     #[test]
     fn focus_intents_are_published_but_never_executed_by_the_adapter() {
         let trigger = FocusTargetId::new("dialog.trigger");
-        let mut adapter = adapter();
-        let opened = adapter.sync_open(true, Some(trigger.clone()));
+        let mut dialog = adapter();
+        let opened = dialog.sync_open(true, Some(trigger.clone()));
         assert!(
             opened
                 .intents
@@ -837,9 +837,9 @@ mod tests {
                 ))),
             "opening must request focus as an intent: {opened:?}"
         );
-        assert_eq!(adapter.model().focused(), Some(&id("cancel")));
+        assert_eq!(dialog.model().focused(), Some(&id("cancel")));
 
-        let escaped = adapter
+        let escaped = dialog
             .handle_keystroke(&stroke(LogicalKey::Escape))
             .expect("escape is a dialog key");
         assert!(
@@ -848,7 +848,7 @@ mod tests {
                 .contains(&OverlayIntent::FocusReturn(trigger.clone())),
             "the adapter must publish the recorded trigger, not execute focus: {escaped:?}"
         );
-        assert!(!adapter.projection().open);
+        assert!(!dialog.projection().open);
 
         // The intent is data only. A replay that never touches a renderer
         // produces the same intent, so nothing here claims executed focus.

@@ -1,5 +1,3 @@
-// r[verify modal-focus.browser.modal_focus]
-// r[verify modal-focus.browser.modal_focus.scenario]
 fn validate_mounted_modal(cdp: &mut Cdp) -> Result<Value, String> {
     wait_mounted_modal(
         cdp,
