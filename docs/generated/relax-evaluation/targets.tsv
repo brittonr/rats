@@ -1,5 +1,5 @@
 target	workspace_package	shape	status	blocker
-rat-starter	rat-starter	crossterm-0.29-raw-mode-terminal-loop	ran-no-frame	exit 0 after q; 29 E0539 ratatui-core items; no UI cells in 100x30 capture
-rat-showcase	rat-showcase	ratatui-crossterm-binary	ran-partial-frame	150s capture rendered UI fragments under 29 E0539 diagnostics; q did not exit
-iced-showcase	iced-showcase	pinned-ibaryshnikov-iced-git-fork-1296490	started-event-loop	winit needs host Wayland/X11 libraries; after the 64-bit X11 path the event loop starts, E0491 roxmltree is reported, and the process is alive at checkpoint
+rat-starter	rat-starter	crossterm-0.29-raw-mode-terminal-loop	live-edit-state-preserved	function body patched live in 92.2 ms; Model count 3 -> 4 kept; struct field and added macro required restart; 29 E0539 diagnostics still emitted
+rat-showcase	rat-showcase	ratatui-crossterm-binary	ran-aborted-host-disk	baseline started and emitted 29 E0539 diagnostics at 27 s; /tmp ENOSPC aborted capture before a frame or live edit; no state claim
+iced-showcase	iced-showcase	pinned-ibaryshnikov-iced-git-fork-1296490	started-event-loop	winit needs host Wayland/X11 libraries; after the 64-bit X11 path the event loop starts, E0491 roxmltree is reported, and the process is alive at checkpoint; no live-edit test
 met-showcase	met-showcase	dioxus-wasm32-browser	not-applicable	relax targets host x86-64/aarch64 and supplies no wasm32 path

@@ -1,0 +1,56 @@
+schema=relax-live-edit-receipt-v1
+date_utc=2026-12-08T00:45:00Z
+source.repository=https://github.com/makepad/relax
+source.revision=dec2c5b01e9ff22d2a34e34bd08b5202b5997109
+binary.path=/tmp/wave11-ghostty-relax/relax-bin/relax
+binary.sha256=aa57593b6ac968c31d5813a83f0e6265c8677fe1a8d07ecaeb8dda79dfb2bbe2
+binary.version=relax 0.1.0 (experimental) build 654faefa8da5fddc638b8122329236820401fb5b compiler aa16fa43e0494871aed3399d6ea0faf2
+host.os=linux-x86_64
+cache.dir=/tmp/wave11-ghostty-relax/relax-run-cache
+run.env=RELAX_OFFLINE=1 MAKEPAD_REMOTE=1 TERM=xterm-256color PATH rustc-1.96.1
+pty.size=100x30
+harness=tools/relax-live-edit-harness.py
+target=rat-starter
+target.package=rat-starter
+target.command=relax run --quiet --allow-c rat-starter
+target.worktree.copy=/tmp/wave12-relax-live/rats (source copied from the evaluated revision)
+target.pre_edit=Count: 3
+target.pre_edit.evidence=three i key presses at t=25.0,26.0,27.0 s produced ESC[3;9H1, ESC[3;9H2, ESC[3;9H3
+target.edit.class=function-body
+target.edit.file=subwayrat/crates/rat-starter/src/terminal.rs
+target.edit.change=view: "Count: {}\nAcknowledged:" -> "Tally: {}\nAcknowledged:"
+target.patch.report=relax live: terminal.rs: patched (1 item(s) changed, 2 fn(s) installed) in 92.2 ms
+target.patch.verified=relax live: terminal.rs: verified: the borrow checker passed its 2 fn(s), 0.0 s after the install
+target.post_edit=Tally: 4
+target.post_edit.evidence=i at t=45.0 s produced ESC[3;2HTally and ESC[3;9H4; no alt-screen re-entry; same process
+target.state_preserved=yes
+target.restart_observed=no
+target.exit=0
+target.raw.sha256=f813a3fb5201491155df4e3872910f64504e00f7d63a15af76d17cadf1fda179
+correction.rat-starter-rendering=a full 100x30 frame (title, border, "Count: 0") rendered at t=6.456 s in the wave-11 baseline and at t=0.24 s warm in wave 12; the earlier "no UI cells" observation came from a run that quit immediately, not from a render failure
+class.function_body=patched-live;state-kept
+class.import_unused_added=patched-live;state-kept;0 fn(s) installed
+class.import_split_used=patched-live;state-kept;1 fn(s) installed
+class.trait_default_method_added=patched-live;state-kept;0 fn(s) installed
+class.fn_signature_param_added=patched-live;state-kept;callers patched;1 fn(s) installed
+class.struct_field_added=restart-required;old-code-kept;state-reset-on-relaunch
+class.macro_rules_added=restart-required;old-code-kept
+restart.struct_layout.message=struct `Model` changed its layout ... restart the app ... the app keeps running meanwhile
+restart.struct_layout.before=Count: 2
+restart.struct_layout.old_code_after=Count: 3 after one i press; the old code kept running
+restart.struct_layout.relaunch_command=relax inspect <pid> session relaunch
+restart.struct_layout.relaunch_screen=Count: 0 after alt-screen re-entry; fresh application state
+restart.struct_layout.relaunch.note=the inspect client returned exit 2 "link lost: connection closed by the peer" while the relaunch itself completed in the same pid
+restart.struct_layout.raw.sha256=8c708e2b91a4e14b6e58f62020216332ec95d601ff0a4b6fbbb75339f2623330
+restart.macro.message=macro_rules! `status_lead` added here -- adding this kind of item is not applied live yet: restart the app: a restart applies it; offered (Update ready on the JIT ring, the WM's toast, or `relax inspect <app> session relaunch`); the app keeps running meanwhile
+restart.macro.raw.sha256=29ce1e0591f8b8dd8f551c2a024a57d06ff894d4d1083fc186da5799c0137624
+class.import_unused.raw.sha256=42c5c10b389944d9e3f2caee71bf70b7a139ddcd897b39dc6f43193e6fa1f68e
+class.import_split.raw.sha256=031185937d9ee00b3782783a6c276ffdcb6dafc870aacfafce046ad7f200b177
+class.trait_default.raw.sha256=909e888072fcdf5e84d456405f4881faf07d49b9121bb6c08358c3fa394c406d
+class.fn_signature.raw.sha256=41e6554f7ddbe0143fa7612398cb2674575bf8a85956d86d450a1a4d0d2ea39a
+class.struct_layout.raw.sha256=1767b090c5b86a1d397539455d861350bfba6e3d36d762cdbbaad6ff31f127d1
+gap.rat-showcase=baseline started (relax-remote pid 446578) and emitted the 29 E0539 ratatui-core diagnostics at t=27.0 s; the capture aborted on /tmp ENOSPC before a frame or a live edit; state not measured
+gap.iced-showcase=wave 11 reached the X11 event loop and stayed alive; no live-edit or state-preservation test was run in wave 12
+gap.live_edit_classes_unmeasured=enum-layout,static-const,derive-attribute-change,proc-macro-definition,iced-and-rat-showcase-state
+diagnostics=29 E0539 malformed must_use attribute inputs in ratatui-core 0.1.2 are still reported during rat-starter; the rendered view and the live edit both worked
+decision=no-go unchanged; live editing works for function bodies and several item edits in rat-starter, but layout and added-macro edits force a state-losing restart and two targets remain unmeasured

@@ -23,7 +23,10 @@ for line in \
   'blocker=none' \
   'execution=measured' \
   'execution_receipt=docs/generated/relax-evaluation/execution.txt' \
-  'live_patch=function-bodies-only' \
+  'live_edit_receipt=docs/generated/relax-evaluation/live-edit.txt' \
+  'live_patch=measured-function-body,used-import,trait-default-method,fn-signature' \
+  'restart_required=struct-layout,added-macro_rules' \
+  'state_preservation=rat-starter-measured;rat-showcase-unmeasured;iced-showcase-unmeasured' \
   'release_ci_impact=none' \
   'claim=no-adoption'; do
   rg -Fxq "$line" "$decision" || fail "decision record is missing or changed: $line"
@@ -32,14 +35,37 @@ done
 awk -F '\t' '
   NR == 1 { if ($1 != "target" || $2 != "workspace_package" || $3 != "shape" || $4 != "status" || $5 != "blocker") exit 10; next }
   NF != 5 || $1 == "" || $2 == "" || $3 == "" || $4 == "" || $5 == "" { exit 11 }
-  $4 != "ran-no-frame" && $4 != "ran-partial-frame" && $4 != "started-event-loop" && $4 != "not-applicable" { exit 12 }
-  { seen[$1]++; status[$4]++ }
+  $4 != "live-edit-state-preserved" && $4 != "ran-aborted-host-disk" && $4 != "started-event-loop" && $4 != "not-applicable" { exit 12 }
+  { seen[$1]++; status[$4]++; row[$1] = $4 }
   END {
     if (NR != 5) exit 13
     if (seen["rat-starter"] != 1 || seen["rat-showcase"] != 1 || seen["iced-showcase"] != 1 || seen["met-showcase"] != 1) exit 14
-    if (status["ran-no-frame"] != 1 || status["ran-partial-frame"] != 1 || status["started-event-loop"] != 1 || status["not-applicable"] != 1) exit 15
+    if (status["live-edit-state-preserved"] != 1 || status["ran-aborted-host-disk"] != 1 || status["started-event-loop"] != 1 || status["not-applicable"] != 1) exit 15
+    if (row["rat-starter"] != "live-edit-state-preserved") exit 16
+    if (row["rat-showcase"] != "ran-aborted-host-disk") exit 17
   }
 ' "$targets" || fail "target matrix is malformed"
+
+# The live-edit receipt is the measured state-preservation record. It is
+# separate from the execution receipt so a failed or partial live-edit run
+# cannot be mistaken for the run matrix.
+live="docs/generated/relax-evaluation/live-edit.txt"
+[[ -f "$live" ]] || fail "missing live-edit receipt"
+[[ -f tools/relax-live-edit-harness.py ]] || fail "missing live-edit harness"
+for line in \
+  'schema=relax-live-edit-receipt-v1' \
+  'source.revision=dec2c5b01e9ff22d2a34e34bd08b5202b5997109' \
+  'binary.sha256=aa57593b6ac968c31d5813a83f0e6265c8677fe1a8d07ecaeb8dda79dfb2bbe2' \
+  'target=rat-starter' \
+  'target.pre_edit=Count: 3' \
+  'target.post_edit=Tally: 4' \
+  'target.state_preserved=yes' \
+  'target.restart_observed=no' \
+  'class.struct_field_added=restart-required;old-code-kept;state-reset-on-relaunch' \
+  'class.macro_rules_added=restart-required;old-code-kept' \
+  'gap.rat-showcase=baseline started'; do
+  rg -Fq "$line" "$live" || fail "live-edit receipt is missing or changed: $line"
+done
 
 # The receipt records an out-of-tree binary. A different relax on PATH means
 # the measured matrix may be stale; rerun the targets before changing it.
