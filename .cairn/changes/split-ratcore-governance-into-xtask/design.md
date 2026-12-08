@@ -31,6 +31,12 @@
 
 **Rationale:** `rat-ratzilla` must not depend on `rats-verify`, and a blanket module move would force that dependency.
 
+### 3a. Fixture schema, renderer vocabulary, and Vault catalog are runtime contracts
+
+**Choice:** `showcase_fixtures` keeps only its renderer-neutral fixture schema and built-in catalog in Ratcore; fixture validation, parity summaries, and edge-case catalog policy move to `rats-verify`. `showcase_renderers` stays in Ratcore as the shared renderer identity and scope vocabulary. `arlan_vault` keeps the port catalog in Ratcore because the public built-in fixture catalog derives its 39 Vault fixtures from it. `showcase_fixtures`, `showcase_renderers`, and `arlan_vault` are absent from the governance-eviction probe's forbidden list, and the hygiene rail proves a re-added forbidden module fails while the retained contracts pass.
+
+**Rationale:** `rat-ratzilla` is a `public-library` that imports `ratcore::showcase_fixtures` navigation rows and built-in fixture data at runtime, and every showcase reads the same fixture and Vault data. Moving those items to `rats-verify` would force the forbidden `rat-ratzilla -> rats-verify` edge or create a new public fixture crate outside this change. The split therefore keeps the data and vocabulary with the kernel and evicts the governance policy that validates and summarizes them. `cc4c07c` records the initial split; `68984aa` removed the public `rats_verify::renderer_target_policy` alias.
+
 ### 4. Dependency direction is enforced, not documented
 
 **Choice:** `cargo xtask hygiene` reads `cargo metadata` and fails if `ratcore` depends on anything but its declared pure dependencies, if any package with inventory role `public-library` depends on `rats-verify` or `rats-xtask`, or if `rats-verify` depends on a renderer, terminal, browser, or Iced crate.

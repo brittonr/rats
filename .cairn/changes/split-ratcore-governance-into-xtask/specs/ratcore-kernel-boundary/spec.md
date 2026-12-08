@@ -8,14 +8,14 @@ Defines Ratcore as a lean renderer-neutral headless UI logic kernel with no work
 
 ### Requirement: Governance modules live outside Ratcore
 
-r[ratcore_kernel_boundary.governance_eviction] Ratcore MUST NOT export `host_portability`, `renderer_parity`, `renderer_target_policy`, `ratatui_integration`, `showcase_fixtures`, `arlan_vault`, or `snapshot_docs`, nor the evidence-bundle builders of `interaction_replay` and `subwayrat_web_renderer`; these MUST live in the unpublished `rats-verify` crate and MUST NOT be re-exported or aliased from Ratcore.
+r[ratcore_kernel_boundary.governance_eviction] Ratcore MUST NOT export `host_portability`, `renderer_parity`, `renderer_target_policy`, `ratatui_integration`, or `snapshot_docs`, nor the evidence-classified items of `interaction_replay`; that governance policy MUST live in the unpublished `rats-verify` crate and MUST NOT be re-exported or aliased from Ratcore under an old module name. Ratcore MAY retain the renderer-neutral `showcase_fixtures` fixture schema and built-in catalog, the `showcase_renderers` identity and scope vocabulary, and the `arlan_vault` port catalog only as classified runtime contracts consumed by `public-library` packages, and MUST NOT gain a dependency on `rats-verify`. `subwayrat_web_renderer` stays wholly in Ratcore because it has no evidence-classified item.
 
 #### Scenario: The kernel API has no governance path
 
 r[ratcore_kernel_boundary.governance_eviction.scenario]
 - GIVEN the workspace after the move
-- WHEN `cargo doc -p ratcore --no-deps` output and `ratcore/src/lib.rs` are scanned for the moved module names
-- THEN none MUST appear, and a probe that re-adds `pub mod host_portability` to Ratcore MUST fail the hygiene rail.
+- WHEN `cargo doc -p ratcore --no-deps` output and `ratcore/src/lib.rs` are scanned for the evicted module names
+- THEN none MUST appear, a probe that re-adds any evicted `pub mod` to Ratcore MUST fail the hygiene rail, and the retained fixture, vocabulary, and Vault modules MUST pass the same rail.
 
 ### Requirement: Moved policy is behavior-preserving
 
