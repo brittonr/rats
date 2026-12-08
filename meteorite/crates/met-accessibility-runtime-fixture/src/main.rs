@@ -3,8 +3,10 @@ use met_overlay::BrowserMountedRecordViewsFixture;
 use met_table::BrowserTableEditFixture;
 use met_widgets::BrowserAccessibilityFixture;
 use met_widgets::BrowserListboxFixture;
+use met_widgets::BrowserMountedBoardFixture;
 use met_widgets::BrowserMountedCodeViewFixture;
 use met_widgets::BrowserMountedDataTableFixture;
+use met_widgets::BrowserMountedDependencyGraphFixture;
 use met_widgets::BrowserMountedDiffViewFixture;
 use met_widgets::BrowserMountedKnowledgeGraphFixture;
 use met_widgets::BrowserMountedLogViewFixture;
@@ -35,6 +37,8 @@ fn app() -> Element {
         BrowserMountedTabsFixture {}
         BrowserMountedKnowledgeGraphFixture {}
         BrowserMountedNavigationRailFixture {}
+        BrowserMountedDependencyGraphFixture {}
+        BrowserMountedBoardFixture {}
         BrowserMountedRichIconFixture {}
         BrowserMountedDataTableFixture {}
         BrowserMountedRecordViewsFixture {}

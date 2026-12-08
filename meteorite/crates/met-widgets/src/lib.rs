@@ -3,6 +3,8 @@
 //! accordion, searchable select, status badge, chrome, knowledge graph,
 //! workspace shell, mobile.
 
+extern crate self as met_widgets;
+
 pub mod accordion;
 pub mod alert;
 pub mod badge;
@@ -27,8 +29,10 @@ pub mod knowledge_graph;
 pub mod loader;
 pub mod log_view;
 pub mod mobile;
+pub mod mounted_board;
 pub mod mounted_code_view;
 pub mod mounted_diff_view;
+pub mod mounted_dependency_graph;
 pub mod mounted_knowledge_graph;
 pub mod mounted_log_view;
 pub mod mounted_motion;
@@ -252,7 +256,9 @@ pub use mobile::project_search as project_mobile_search;
 pub use mobile::project_segmented as project_mobile_segmented;
 pub use mobile::project_swipe as project_mobile_swipe;
 pub use mobile::projection_classes as mobile_projection_classes;
+pub use mounted_board::BrowserMountedBoardFixture;
 pub use mounted_code_view::BrowserMountedCodeViewFixture;
+pub use mounted_dependency_graph::BrowserMountedDependencyGraphFixture;
 pub use mounted_diff_view::BrowserMountedDiffViewFixture;
 pub use mounted_knowledge_graph::BrowserMountedKnowledgeGraphFixture;
 pub use mounted_log_view::BrowserMountedLogViewFixture;
