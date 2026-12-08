@@ -110,6 +110,24 @@ fn main() {
     }
 }
 
+fn browser_package_source(command: &str) -> &'static str {
+    let Ok(output) = Command::new(command).arg("--version").output() else {
+        return "unknown";
+    };
+    if !output.status.success() {
+        return "unknown";
+    }
+    let mut identity = String::from_utf8_lossy(&output.stdout).into_owned();
+    identity.push_str(&String::from_utf8_lossy(&output.stderr));
+    if identity.contains("Chrome for Testing") {
+        "chrome-for-testing"
+    } else if identity.contains("Chromium") {
+        "nixpkgs"
+    } else {
+        "unknown"
+    }
+}
+
 fn run() -> Result<(), String> {
     let args = env::args().collect::<Vec<_>>();
     if args.get(1).map(String::as_str) == Some("--self-test") {
@@ -156,6 +174,7 @@ fn run() -> Result<(), String> {
     browser_cleanup?;
     server_cleanup?;
     let capture = capture_result?;
+    let package_source = browser_package_source(browser_command);
     let body = json!({
         "schema": "meteorite-browser-accessibility-runtime-v1",
         "evidence_class": "browser-accessibility-tree-runtime",
@@ -164,7 +183,7 @@ fn run() -> Result<(), String> {
         "browser": {
             "product": capture.browser_identity["product"],
             "protocol_version": capture.browser_identity["protocolVersion"],
-            "package_source": "nixpkgs",
+            "package_source": package_source,
             "headless_mode": "new",
         },
         "fixtures": capture.fixtures,
