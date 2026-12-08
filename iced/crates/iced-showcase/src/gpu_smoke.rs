@@ -67,8 +67,12 @@ impl FrameIntervals {
         }
         samples.sort_unstable();
         let index = |percent: usize| {
-            let last = samples.len().saturating_sub(1);
-            (last.saturating_mul(percent) / 100).min(last)
+            samples
+                .len()
+                .saturating_mul(percent)
+                .div_ceil(100)
+                .saturating_sub(1)
+                .min(samples.len().saturating_sub(1))
         };
         Some(Self {
             samples: u32::try_from(samples.len()).unwrap_or(u32::MAX),
@@ -580,6 +584,20 @@ pub fn validate_gpu_smoke_receipt(receipt: &GpuSmokeReceipt) -> Vec<String> {
             if !receipt.resize_applied || receipt.observed_sizes.len() < 2 {
                 issues.push("passing receipt did not observe both resizes".to_string());
             }
+            if !receipt
+                .observed_sizes
+                .iter()
+                .any(|&(width, height)| close_to((width, height), RESIZE_SMALL))
+                || !receipt
+                    .observed_sizes
+                    .iter()
+                    .any(|&(width, height)| close_to((width, height), RESIZE_RESTORED))
+            {
+                issues.push(
+                    "passing receipt did not observe the requested small and restored sizes"
+                        .to_string(),
+                );
+            }
             if receipt.draws == 0 {
                 issues.push("passing receipt has no GPU draw".to_string());
             }
@@ -876,7 +894,67 @@ mod tests {
         let receipt = run.receipt(&fake_demo(), "wayland", "immediate");
         assert_eq!(receipt.status, "fail");
         assert_eq!(receipt.stage, "graphics-adapter");
-        assert!(!validate_gpu_smoke_receipt(&receipt).is_empty());
+        assert!(
+            receipt
+                .diagnostic
+                .as_deref()
+                .unwrap_or_default()
+                .contains("tiny-skia")
+        );
+    }
+
+    #[test]
+    fn passing_receipt_binds_both_requested_sizes() {
+        let mut receipt = passing_receipt();
+        assert!(validate_gpu_smoke_receipt(&receipt).is_empty());
+
+        receipt
+            .observed_sizes
+            .retain(|&(width, height)| !close_to((width, height), RESIZE_SMALL));
+        assert!(
+            validate_gpu_smoke_receipt(&receipt)
+                .iter()
+                .any(|issue| issue.contains("requested small and restored sizes"))
+        );
+    }
+
+    fn passing_receipt() -> GpuSmokeReceipt {
+        GpuSmokeReceipt {
+            schema: GPU_SMOKE_SCHEMA.to_string(),
+            status: "pass".to_string(),
+            stage: "complete".to_string(),
+            target: crate::TARGET_TRIPLE.to_string(),
+            iced_version: crate::ICED_VERSION.to_string(),
+            gpu_path: "wgpu-27".to_string(),
+            window_backend: "wayland".to_string(),
+            present_mode: "mailbox".to_string(),
+            graphics: Some(AdapterIdentity {
+                backend: "Vulkan".to_string(),
+                adapter: "RADV test device".to_string(),
+            }),
+            initial_size: INITIAL_SIZE,
+            observed_sizes: vec![RESIZE_SMALL, RESIZE_RESTORED],
+            splats: u32::try_from(GPU_SMOKE_SPLATS).unwrap_or(u32::MAX),
+            packed_gaussians: 1_000_000,
+            packs: 1,
+            worker_sorts: 1,
+            camera_changes: 2,
+            orbit_applied: true,
+            zoom_applied: true,
+            resize_applied: true,
+            draws: 1,
+            device_loss: Some(DeviceLossEvidence {
+                result: "pass".to_string(),
+                scope: "fresh-device-rebuild-same-adapter".to_string(),
+                adapter: "RADV test device".to_string(),
+                backend: "Vulkan".to_string(),
+                first_coverage: 1,
+                recovered_coverage: 1,
+            }),
+            frame_intervals: FrameIntervals::from_samples(vec![1_000; 60]),
+            exit_reason: "gpu-smoke-complete".to_string(),
+            diagnostic: None,
+        }
     }
 
     fn fake_demo() -> SplatDemo {
