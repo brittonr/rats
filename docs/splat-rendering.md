@@ -407,12 +407,20 @@ checked capability receipt is
   half-block proof and a live protocol-writer mount in the interactive panel
   remain.
 - #31: the opt-in wgpu 27 shader widget and pipelines ship and are exercised by
-  `cargo test -p iced-splat --features gpu` on RADV. What remains is the
-  windowed `iced-showcase` mount and a 1M frame-time receipt; the CPU fallback
-  remains the default.
-- #32: mount `met-splat` in met-showcase and record the browser runtime
-  receipt and wasm bundle-size growth. The renderer, worker sort, fallback and
-  host tests are in place.
+  `cargo test -p iced-splat --features gpu` on RADV. A windowed Wayland run
+  selected RADV STRIX_HALO, packed 1M Gaussians, accepted orbit and zoom, and
+  executed 17–165 real GPU draws through the shader widget. It is not a checked
+  pass: the resize stage stalls because a Wayland client cannot resize its own
+  surface and the harness waits on `Resized`; Xvfb/lavapipe presents but stalls
+  at the same resize action, so the 1M frame-time cell is unmeasured. Device
+  loss is proven only headless. What remains is a compositor-driven resize
+  receipt and the windowed frame-time sample; the CPU fallback remains the
+  default.
+- #32: `met-splat` is mounted and the browser receipt records WebGL2, the
+  Canvas 2D fallback, worker-order parity, listener cleanup, and the wasm
+  bundle-size delta. The one-frame main-thread criterion is not met: the 1M
+  fixture reports p95 200 ms and max 500 ms frame gaps, recorded in the
+  checked receipt.
 - #33: the CPU slices and the GPU sort ship: degrees 0–3 SH with a quality cap,
   PLY `f_rest_*` round trips, CPU LOD/culling with target budgets,
   deterministic goldens, and a stable GPU radix sort with CPU/bitonic
