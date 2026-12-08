@@ -109,7 +109,11 @@ pub struct TableGroup {
 /// Explicit structural diagnostics. The table still renders a usable fallback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DataTableDiagnostic {
+    EmptyColumnKey(usize),
+    DuplicateColumnKey(String),
+    EmptyRowId(usize),
     DuplicateRowId(String),
+    EmptyGroupId(usize),
     DuplicateGroupId(String),
     DuplicateGroupStart(String),
     GroupOutOfBounds { group: String, start_row: usize },
@@ -119,7 +123,11 @@ pub enum DataTableDiagnostic {
 impl DataTableDiagnostic {
     pub fn message(&self) -> String {
         match self {
+            Self::EmptyColumnKey(index) => format!("Column at index {index} has no key"),
+            Self::DuplicateColumnKey(key) => format!("Duplicate column key: {key}"),
+            Self::EmptyRowId(index) => format!("Row at index {index} has no id"),
             Self::DuplicateRowId(id) => format!("Duplicate row id: {id}"),
+            Self::EmptyGroupId(index) => format!("Group at index {index} has no id"),
             Self::DuplicateGroupId(id) => format!("Duplicate group id: {id}"),
             Self::DuplicateGroupStart(group) => format!("Group {group} shares a start row with another group"),
             Self::GroupOutOfBounds { group, start_row } => {
@@ -244,11 +252,15 @@ pub fn DataTable(props: DataTableProps) -> Element {
                             let column_key = column.key.clone();
                             let sortable = column.sortable;
                             let on_sort = props.on_sort;
+                            let header_accessible_label =
+                                column.header.is_some().then(|| column.label.clone());
                             rsx! {
                                 th {
                                     key: "{column.key}",
                                     class: header_class(sortable, &props.classes),
                                     style: column_width_style(column.width.as_deref()),
+                                    scope: "col",
+                                    "aria-label": header_accessible_label,
                                     onclick: move |_| {
                                         if sortable {
                                             if let Some(handler) = &on_sort {
@@ -315,9 +327,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
                                     },
                                     onkeydown: move |event: KeyboardEvent| {
                                         let key = event.key();
-                                        let activate = matches!(&key, Key::Enter)
-                                            || matches!(&key, Key::Character(value) if value == " ");
-                                        if activate
+                                        if is_row_activation_key(&key)
                                             && let Some(handler) = &on_row_activate
                                         {
                                             event.prevent_default();
@@ -386,12 +396,23 @@ pub fn validate_data_table(
     use std::collections::BTreeSet;
 
     let mut diagnostics = Vec::new();
+    let mut column_keys = BTreeSet::new();
     let mut row_ids = BTreeSet::new();
     let mut group_ids = BTreeSet::new();
     let mut group_starts = BTreeSet::new();
 
-    for row in rows {
-        if !row_ids.insert(row.id.as_str()) {
+    for (index, column) in columns.iter().enumerate() {
+        if column.key.trim().is_empty() {
+            diagnostics.push(DataTableDiagnostic::EmptyColumnKey(index));
+        } else if !column_keys.insert(column.key.as_str()) {
+            diagnostics.push(DataTableDiagnostic::DuplicateColumnKey(column.key.clone()));
+        }
+    }
+
+    for (index, row) in rows.iter().enumerate() {
+        if row.id.trim().is_empty() {
+            diagnostics.push(DataTableDiagnostic::EmptyRowId(index));
+        } else if !row_ids.insert(row.id.as_str()) {
             diagnostics.push(DataTableDiagnostic::DuplicateRowId(row.id.clone()));
         }
         if row.cells.len() != columns.len() {
@@ -403,8 +424,10 @@ pub fn validate_data_table(
         }
     }
 
-    for group in groups {
-        if !group_ids.insert(group.id.as_str()) {
+    for (index, group) in groups.iter().enumerate() {
+        if group.id.trim().is_empty() {
+            diagnostics.push(DataTableDiagnostic::EmptyGroupId(index));
+        } else if !group_ids.insert(group.id.as_str()) {
             diagnostics.push(DataTableDiagnostic::DuplicateGroupId(group.id.clone()));
         }
         if group.start_row >= rows.len() {
@@ -460,6 +483,10 @@ fn sort_indicator(sort_ascending: bool) -> &'static str {
     } else {
         DESCENDING_INDICATOR
     }
+}
+
+fn is_row_activation_key(key: &Key) -> bool {
+    matches!(key, Key::Enter) || matches!(key, Key::Character(value) if value == " ")
 }
 
 fn empty_colspan(column_count: usize, row_numbers: bool) -> usize {
@@ -577,6 +604,33 @@ mod tests {
     }
 
     #[test]
+    fn missing_and_duplicate_identities_are_reported() {
+        let columns = vec![column("name"), column("")];
+        let rows = vec![row("", &["A", "B"]), row("", &["C", "D"])];
+        let groups = vec![group("", 0), group("", 1)];
+        let diagnostics = validate_data_table(&columns, &rows, &groups);
+
+        assert!(diagnostics.contains(&DataTableDiagnostic::EmptyColumnKey(1)));
+        assert!(diagnostics.contains(&DataTableDiagnostic::EmptyRowId(0)));
+        assert!(diagnostics.contains(&DataTableDiagnostic::EmptyRowId(1)));
+        assert!(!diagnostics.contains(&DataTableDiagnostic::DuplicateRowId(String::new())));
+        assert!(diagnostics.contains(&DataTableDiagnostic::EmptyGroupId(0)));
+        assert!(diagnostics.contains(&DataTableDiagnostic::EmptyGroupId(1)));
+        assert!(diagnostics.iter().all(|diagnostic| !diagnostic.message().is_empty()));
+    }
+
+    #[test]
+    fn duplicate_column_keys_are_reported() {
+        let columns = vec![column("name"), column("name")];
+        let diagnostics = validate_data_table(&columns, &[], &[]);
+
+        assert_eq!(
+            diagnostics,
+            vec![DataTableDiagnostic::DuplicateColumnKey("name".to_string())]
+        );
+    }
+
+    #[test]
     fn duplicate_and_out_of_bounds_group_starts_are_reported() {
         let columns = vec![column("name")];
         let rows = vec![row("a", &["A"])];
@@ -597,5 +651,34 @@ mod tests {
         assert!(matches!(cell.content, TableCellContent::Rich(_)));
         assert_eq!(cell.class, "run-cell");
         assert!(matches!(TableCell::from("plain").content, TableCellContent::Text(_)));
+    }
+
+    #[test]
+    fn row_replacement_and_reordering_keep_caller_identity() {
+        let columns = vec![column("name"), column("status")];
+        let mut rows = vec![row("run-1", &["run 1", "queued"]), row("run-2", &["run 2", "queued"])];
+        let selected_id = "run-1";
+
+        rows.reverse();
+        rows[1].cells[1] = TableCell::text("synced v2");
+
+        assert_eq!(rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(), vec!["run-2", "run-1"]);
+        assert_eq!(
+            rows.iter().find(|row| row.id == selected_id).map(|row| match &row.cells[1].content {
+                TableCellContent::Text(value) => value.as_str(),
+                TableCellContent::Rich(_) => "",
+            }),
+            Some("synced v2")
+        );
+        assert!(validate_data_table(&columns, &rows, &[]).is_empty());
+    }
+
+    #[test]
+    fn keyboard_activation_is_enter_or_space_only() {
+        assert!(is_row_activation_key(&Key::Enter));
+        assert!(is_row_activation_key(&Key::Character(" ".into())));
+        assert!(!is_row_activation_key(&Key::Character("x".into())));
+        assert!(!is_row_activation_key(&Key::Escape));
+        assert!(!is_row_activation_key(&Key::Tab));
     }
 }

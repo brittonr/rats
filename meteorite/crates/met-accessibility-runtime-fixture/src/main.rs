@@ -1,8 +1,11 @@
 use dioxus::prelude::*;
+use met_overlay::BrowserMountedRecordViewsFixture;
 use met_table::BrowserTableEditFixture;
 use met_widgets::BrowserAccessibilityFixture;
 use met_widgets::BrowserListboxFixture;
+use met_widgets::BrowserMountedDataTableFixture;
 use met_widgets::BrowserMountedKnowledgeGraphFixture;
+use met_widgets::BrowserMountedRichIconFixture;
 use met_widgets::BrowserMountedTabsFixture;
 
 fn main() {
@@ -23,5 +26,8 @@ fn app() -> Element {
         BrowserTableEditFixture {}
         BrowserMountedTabsFixture {}
         BrowserMountedKnowledgeGraphFixture {}
+        BrowserMountedRichIconFixture {}
+        BrowserMountedDataTableFixture {}
+        BrowserMountedRecordViewsFixture {}
     }
 }

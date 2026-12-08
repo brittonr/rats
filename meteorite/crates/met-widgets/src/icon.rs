@@ -10,6 +10,7 @@ const ICON_FILL_NONE: &str = "none";
 const ICON_STROKE_WIDTH: &str = "2";
 const ICON_STROKE_CAP: &str = "round";
 const ICON_STROKE_JOIN: &str = "round";
+const INCOMPLETE_SVG_DIAGNOSTIC: &str = "incomplete-svg-content";
 const ICON_XS_PX: u32 = 12;
 const ICON_SM_PX: u32 = 16;
 const ICON_MD_PX: u32 = 24;
@@ -367,20 +368,23 @@ pub struct IconProps {
 pub fn Icon(props: IconProps) -> Element {
     let px = icon_px(props.size);
     let source = icon_source(props.content.as_ref(), props.emoji_fallback, props.svg_path);
-    let incomplete_content = props
-        .content
-        .as_ref()
-        .is_some_and(|content| !content.is_complete());
 
     if source == IconSource::Emoji {
         let emoji = resolved_emoji(props.icon, props.emoji);
         let class = icon_classes(true, &props.class);
+        let (aria_hidden, role, aria_label) = icon_accessibility(&props.label, props.decorative);
+        let diagnostic = incomplete_content_diagnostic(props.content.as_ref());
 
         rsx! {
             span {
                 class: "{class}",
                 "data-testid": props.testid.unwrap_or_default(),
+                "data-icon-source": "emoji",
+                "data-icon-diagnostic": diagnostic,
                 style: "font-size: {px}px;",
+                "aria-hidden": aria_hidden,
+                role: role,
+                "aria-label": aria_label,
                 {emoji}
             }
         }
@@ -417,7 +421,7 @@ pub fn Icon(props: IconProps) -> Element {
         let path = resolved_svg_path(props.icon, props.svg_path);
         let class = icon_classes(false, &props.class);
         let (aria_hidden, role, aria_label) = icon_accessibility(&props.label, props.decorative);
-        let diagnostic = if incomplete_content { "incomplete-svg-content" } else { "" };
+        let diagnostic = incomplete_content_diagnostic(props.content.as_ref());
 
         rsx! {
             svg {
@@ -508,6 +512,13 @@ fn icon_accessibility(label: &Option<String>, decorative: bool) -> (Option<&'sta
         Some(_) => (Some("true"), None, None),
         None if decorative => (Some("true"), None, None),
         None => (None, None, None),
+    }
+}
+
+fn incomplete_content_diagnostic(content: Option<&SvgContent>) -> &'static str {
+    match content {
+        Some(content) if !content.is_complete() => INCOMPLETE_SVG_DIAGNOSTIC,
+        Some(_) | None => "",
     }
 }
 
@@ -622,6 +633,23 @@ mod tests {
             IconSource::CustomPath
         );
         assert!(!incomplete.is_complete());
+    }
+
+    #[test]
+    fn incomplete_content_is_diagnosed_in_every_fallback_source() {
+        let incomplete = SvgContent::new("", vec![]);
+        let complete = reviewed_content();
+
+        assert_eq!(
+            incomplete_content_diagnostic(Some(&incomplete)),
+            INCOMPLETE_SVG_DIAGNOSTIC
+        );
+        assert_eq!(incomplete_content_diagnostic(Some(&complete)), "");
+        assert_eq!(incomplete_content_diagnostic(None), "");
+        assert_eq!(
+            icon_source(Some(&incomplete), true, None),
+            IconSource::Emoji
+        );
     }
 
     #[test]

@@ -199,6 +199,7 @@ pub fn truncate_text(text: &str, max_chars: usize) -> (String, bool) {
 
 fn visible_value(value: &FactValue) -> String {
     match value {
+        FactValue::Text(text) if text.is_empty() => "(empty string)".to_string(),
         FactValue::Text(text) => text.clone(),
         FactValue::Empty => "(empty)".to_string(),
         FactValue::Missing => "Not supplied".to_string(),
@@ -318,22 +319,29 @@ fn record_field_view(
     let omitted = children.map(|children| children.len().saturating_sub(bounds.max_items)).unwrap_or(0);
     let field_id_for_toggle = field.id.clone();
     let value_state = field.value.state();
-    let value_text = match &field.value {
+    let label_id = format!("record-{}-label", field.id);
+    let value_id = format!("record-{}-value", field.id);
+    let (value_text, text_truncated) = match &field.value {
         RecordValue::Text(text) => {
-            let (text, _) = truncate_text(text, bounds.max_text_chars);
-            text
+            if text.is_empty() {
+                ("(empty string)".to_string(), false)
+            } else {
+                let (text, truncated) = truncate_text(text, bounds.max_text_chars);
+                (text, truncated)
+            }
         }
-        RecordValue::Empty => "(empty)".to_string(),
-        RecordValue::Missing => "Not supplied".to_string(),
-        RecordValue::Redacted => "Redacted".to_string(),
-        RecordValue::Unavailable(reason) => format!("Unavailable: {reason}"),
-        RecordValue::Children(_) => String::new(),
+        RecordValue::Empty => ("(empty)".to_string(), false),
+        RecordValue::Missing => ("Not supplied".to_string(), false),
+        RecordValue::Redacted => ("Redacted".to_string(), false),
+        RecordValue::Unavailable(reason) => (format!("Unavailable: {reason}"), false),
+        RecordValue::Children(_) => (String::new(), false),
     };
     rsx! {
         div { key: "{field.id}", class: "met-record-field", "data-field-id": "{field.id}", "data-state": "{value_state}",
             div { class: "met-record-field-label",
                 if field.collapsible && children.is_some() {
                     button {
+                        id: "{label_id}",
                         r#type: "button",
                         "aria-expanded": if is_expanded { "true" } else { "false" },
                         onclick: move |_| emit(
@@ -343,11 +351,26 @@ fn record_field_view(
                         "{field.label}"
                     }
                 } else {
-                    span { "{field.label}" }
+                    span { id: "{label_id}", "{field.label}" }
                 }
             }
             if !value_text.is_empty() {
-                p { class: "met-record-field-value", "{value_text}" }
+                p {
+                    id: "{value_id}",
+                    class: "met-record-field-value",
+                    "aria-labelledby": "{label_id}",
+                    "data-truncated": if text_truncated { "true" } else { "false" },
+                    if text_truncated {
+                        "{value_text}…"
+                    } else {
+                        "{value_text}"
+                    }
+                }
+                if text_truncated {
+                    p { class: "{TRUNCATED_CLASS}", role: "status",
+                        "Text truncated to {bounds.max_text_chars} characters"
+                    }
+                }
             }
             if is_expanded {
                 div { class: "met-record-field-children",
@@ -468,6 +491,17 @@ mod tests {
         assert!(FactValue::Empty.is_copyable());
         assert!(!FactValue::Redacted.is_copyable());
         assert!(!FactValue::Missing.is_copyable());
+    }
+
+    #[test]
+    fn empty_string_text_is_visibly_distinct_from_empty_state() {
+        assert_eq!(visible_value(&FactValue::Text(String::new())), "(empty string)");
+        assert_eq!(visible_value(&FactValue::Empty), "(empty)");
+        assert_eq!(
+            FactValue::Text(String::new()).state(),
+            "present"
+        );
+        assert_eq!(FactValue::Empty.state(), "empty");
     }
 
     #[test]

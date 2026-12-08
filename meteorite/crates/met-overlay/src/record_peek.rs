@@ -37,6 +37,72 @@ impl RecordPeekState {
     }
 }
 
+/// A result request correlated with the selection that issued it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordPeekRequest {
+    pub subject_id: String,
+    pub generation: u64,
+}
+
+/// Caller-owned selection correlation for a record peek.
+///
+/// Every selection increments the generation, so a late result for a prior
+/// selected subject (or an earlier load of the same subject) is rejected
+/// instead of replacing the current record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordPeekSelection {
+    subject_id: String,
+    generation: u64,
+    rejected: usize,
+}
+
+impl RecordPeekSelection {
+    pub fn new(subject_id: impl Into<String>) -> Self {
+        Self { subject_id: subject_id.into(), generation: 1, rejected: 0 }
+    }
+
+    /// Selects a subject and returns the request identity a result must carry.
+    pub fn select(&mut self, subject_id: impl Into<String>) -> RecordPeekRequest {
+        self.generation = self.generation.saturating_add(1);
+        self.subject_id = subject_id.into();
+        self.request()
+    }
+
+    pub fn request(&self) -> RecordPeekRequest {
+        RecordPeekRequest {
+            subject_id: self.subject_id.clone(),
+            generation: self.generation,
+        }
+    }
+
+    pub fn subject_id(&self) -> &str {
+        &self.subject_id
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn rejected_count(&self) -> usize {
+        self.rejected
+    }
+
+    pub fn is_current(&self, request: &RecordPeekRequest) -> bool {
+        request.generation == self.generation && request.subject_id == self.subject_id
+    }
+
+    /// Accepts a result only for the current subject and generation. Rejected
+    /// results are counted and never applied by the caller.
+    pub fn accept_result(&mut self, request: &RecordPeekRequest) -> bool {
+        if self.is_current(request) {
+            true
+        } else {
+            self.rejected = self.rejected.saturating_add(1);
+            false
+        }
+    }
+}
+
 #[derive(Props, Clone, PartialEq)]
 pub struct RecordPeekProps {
     pub open: bool,
@@ -137,5 +203,52 @@ mod tests {
             RecordPeekState::Loaded { records: vec![], facts: vec![] }.label(),
             "loaded"
         );
+    }
+
+    #[test]
+    fn late_results_for_a_prior_subject_are_rejected() {
+        let mut selection = RecordPeekSelection::new("run-a");
+        let late = selection.request();
+        let current = selection.select("run-b");
+
+        assert!(!selection.accept_result(&late));
+        assert_eq!(selection.rejected_count(), 1);
+        assert!(selection.accept_result(&current));
+        assert_eq!(selection.rejected_count(), 1);
+    }
+
+    #[test]
+    fn reloading_the_same_subject_rejects_an_earlier_generation() {
+        let mut selection = RecordPeekSelection::new("run-a");
+        let first = selection.request();
+        let second = selection.select("run-a");
+
+        assert_ne!(first.generation, second.generation);
+        assert!(!selection.accept_result(&first));
+        assert!(selection.accept_result(&second));
+        assert_eq!(selection.subject_id(), "run-a");
+    }
+
+    #[test]
+    fn loaded_peek_preserves_the_supplied_list_content() {
+        use met_widgets::FactValue;
+        use met_widgets::RecordValue;
+
+        let records = vec![
+            RecordField::new("id", "Id", RecordValue::Text("run-1".into())),
+            RecordField::new("secret", "Secret", RecordValue::Redacted),
+            RecordField::new("nested", "Nested", RecordValue::Empty),
+        ];
+        let facts = vec![
+            Fact::new("zero", "Zero", FactValue::Text("0".into())),
+            Fact::new("missing", "Missing", FactValue::Missing),
+        ];
+        let state = RecordPeekState::Loaded { records: records.clone(), facts: facts.clone() };
+
+        let RecordPeekState::Loaded { records: peek_records, facts: peek_facts } = &state else {
+            panic!("loaded state expected");
+        };
+        assert_eq!(peek_records, &records);
+        assert_eq!(peek_facts, &facts);
     }
 }
