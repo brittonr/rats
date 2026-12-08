@@ -291,61 +291,50 @@ Meteorite non-pass while the model-receipt row passes.
 
 - `ratcore_kernel_boundary.governance_eviction`: `host_portability`,
   `renderer_parity`, `ratatui_integration`, `snapshot_docs`, and
-  `interaction_replay` now live in `rats-verify`. Wave 6 (`cc4c07c`) moved
-  showcase fixture validation, parity summaries, and edge-case policy to
-  `rats_verify::showcase_fixtures`, but deliberately retained the
+  `interaction_replay` now live in `rats-verify`, and `renderer_target_policy`
+  is a `rats-verify` re-export of `ratcore::showcase_renderers`. Wave 6
+  (`cc4c07c`) moved showcase fixture validation, parity summaries, and edge-case
+  policy to `rats_verify::showcase_fixtures`, but deliberately retained the
   renderer-neutral fixture schema and built-in catalog in
-  `ratcore::showcase_fixtures`; `ratcore::arlan_vault` and the
-  `ratcore::showcase_renderers` vocabulary are also still exported because the
-  public fixture catalog and `rat-ratzilla` consume them at runtime, and
-  `rats-verify` publishes no `renderer_target_policy` alias. The accepted
-  splits are recorded by MODIFIED deltas for `renderer-target-policy`,
-  `renderer-parity-matrix`, `ratatui-integration`, `arlan-vault-port-catalog`,
-  `subwayrat-web-renderer`, and `host-portability-evidence`.
-- `ratcore_kernel_boundary.governance_eviction.scenario`: `cargo xtask hygiene`
-  rejects a re-added `pub mod host_portability`, a leftover moved source tree,
-  and any Ratcore source naming `rats_verify`; the fixture probe re-adds the
-  module and a clean-kernel control proves the rule is the cause. Moved-test
-  names are unchanged and confirmed with `cargo test -p rats-verify -- --list`;
-  no automated name check is added.
-- `rats_xtask.check_parity`: all 53 named profiles declared in
-  `tools/check-workspace.sh` (omitting the `all` aggregate) are ported to
-  `cargo xtask check <name>`;
-  `list_marks_every_newly_ported_check`,
-  `list_covers_every_script_supported_check`,
-  `script_wrapper_delegates_every_ported_expansion_profile`, and
-  `ported_checks_emit_typed_blocked_receipts_without_prerequisites` cover
-  registration, wrapper delegation, and the typed `blocked` receipt for every
-  expansion profile. `docs/generated/check-parity/manifest.tsv` now names every
-  registered check with clean and negative evidence, and
-  `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
-  enforces exact coverage plus resolution of every script, command, path,
-  record, and test token. Per-check clean-tree receipt recordings against the
-  remaining scripts and their named negative probes are still absent.
-- `rats_xtask.check_parity.scenario`: the downstream-authority check now runs
-  natively; `docs/generated/downstream-authority/script-parity.txt` records the
-  clean-tree and planted-probe results, and the shell rail is deleted in the
-  same commit. The parity manifest records the remaining delegated scripts as
-  authoritative for their clean and negative paths; per-check planted-probe
-  receipts beyond `downstream-authority` are not recorded.
-- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): MODIFIED
-  deltas are authored for the six capability files whose ownership changed;
-  `deterministic-simulation-hooks` remains out of scope because this change
-  does not move the simulation or replay runner.
+  `ratcore::showcase_fixtures`; `ratcore::arlan_vault` is also still exported.
+  The signed requirement forbids both module names in Ratcore, so the eviction
+  is incomplete until either the exports move or a MODIFIED delta records the
+  accepted split.
+- `ratcore_kernel_boundary.governance_eviction.scenario`: no hygiene probe for a
+  re-added `pub mod host_portability`, and the moved-test name check is absent.
+- `rats_xtask.check_parity`: every registered check now resolves through
+  `docs/generated/check-parity/manifest.tsv` to one row of
+  `docs/generated/check-parity/receipts.tsv`. The ledger records the exact
+  clean and negative receipt lines from a direct run, the authority owner, the
+  typed missing prerequisite for external checks, and the script that remains
+  authoritative for delegated checks. Of 60 records, 19 are passing, 2 pass
+  with a typed blocked scope, 3 fail on the clean tree, 17 are typed
+  `blocked`, and 19 are explicitly `unverified` with the exact reason. Native
+  checks carry native negative probes; delegated checks name their
+  script-owned negative path. `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
+  validates coverage, receipt shape, exit codes, authority, negative evidence,
+  and retirement claims.
+- `rats_xtask.check_parity.scenario`: the terminal-glyph boundary check now
+  runs natively in `xtask/src/checks/glyph.rs`. Its ledger row records the
+  retired shell rail's passing clean receipt and the `std::env` planted-probe
+  failure before the terminal-glyph shell rail was deleted in the
+  same recording commit; the native clean run passes and the same planted
+  probe fails with `1 writer-boundary findings`. The prior downstream-authority
+  retirement remains recorded in
+  `docs/generated/downstream-authority/script-parity.txt`.
+- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): no MODIFIED
+  deltas are authored for the seven accepted requirement files.
 - `rats_xtask.check_parity` (closeout verification): `cargo test -p
-  rats-xtask` passed 11 unit, 23 CLI, and 8 portability tests, and `cargo xtask
-  hygiene` passed. The full `ratcore` and `rats-verify` test lists, the
-  workspace fmt check, `cargo xtask bless --check`, the remaining xtask check
-  list, the Cairn gates, the stale `pure-core` report, and the per-check
-  receipt parity remain outstanding.
-
-**Wave 11 parity update.** `docs/generated/check-parity/receipts.tsv` now
-records one ledger row per registered check: 19 passing, 2 passing with a typed
-blocked scope, 3 failing on the clean tree, 17 typed `blocked`, and 19
-explicitly `unverified`. The terminal-glyph boundary check was ported natively
-and its shell rail retired in the same recording commit. The "still absent"
-wording above is superseded; the 19 unverified checks and full closeout command
-list remain.
+  rats-xtask`, `cargo xtask hygiene`, and the directly runnable native checks
+  without a network prerequisite passed in this lane. The ledger records the
+  exact failures
+  (`readme-quickstart` needs network access to the README clone remote,
+  `host-portability-matrix` lacks fresh direct cells, and `component-ir-pilot`
+  finds decision-evidence drift), the external blockers, and the 19 checks
+  whose clean runs were not executed under the shared `/tmp` build budget. The
+  full `ratcore` and `rats-verify` test lists, the workspace fmt check,
+  `cargo xtask bless --check`, the full `check all` execution, the Cairn gates,
+  and the stale `pure-core` report remain outstanding.
 
 Wave 9 (`d8fb164`..`45b96fd`) completed five split tasks.
 `cargo xtask check runtime-contracts` resolves the full `cargo metadata`
@@ -383,3 +372,18 @@ plus `closeout_receipt_names_remaining_split_tasks` pin both records. Native
 `metadata`, `ratcore`, `ratcore-format`, `workbench`, `readme-quickstart`,
 `ratcore-publication`, and `hygiene` now emit typed prerequisite blockers
 instead of untyped process failures.
+
+Wave 11 completed the check-parity recording lane. The manifest now resolves
+every registered check to one row of the checked-in receipt ledger, and the
+ledger distinguishes native receipts, script-owned negatives, typed external
+blockers, clean-tree failures, and explicitly unverified runs instead of
+promoting any of them to a pass. The terminal-glyph boundary rail was ported
+natively with matching script/native clean and planted-probe receipts, and its
+shell script was deleted in the recording commit. `cargo test -p rats-xtask`,
+`cargo xtask hygiene`, `cargo xtask check host-portability`, and the native
+metadata/ratcore/runtime-contracts/application-runtime/command-model/showcase/
+downstream-authority checks passed on `d0ae78b`. The directly recorded failures
+and all 19 unverified checks are named in
+`docs/generated/check-parity/closeout.txt`. The `.cairn` task boxes for this
+lane were intentionally left for the integrating owner; this worker was scoped
+out of editing `.cairn` task files.
