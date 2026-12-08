@@ -484,6 +484,11 @@ the software rasterizer. That bound is a readback completion observation, not
 a display frame budget and not a hardware-GPU claim. The wasm adapter is also
 checked with `cargo check -p met-splat --target wasm32-unknown-unknown`.
 
+The checked browser mesh canvas is the 242-triangle `triangle_mesh(7, 12)`
+fixture, not the 2M scene: a 2M-triangle wasm fixture plus SwiftShader cannot
+be bounded inside the harness. The 2M opaque frame times are the CPU receipt
+and the offscreen RADV receipt; no WebGL 2M frame time is claimed.
+
 The web path opens a WebGL2 context; it does not open a WebGL1-only context.
 The opaque indexed draw needs only WebGL1-level features, but a browser without
 WebGL2 takes the Canvas 2D whole-canvas fallback, so no WebGL1-only path is

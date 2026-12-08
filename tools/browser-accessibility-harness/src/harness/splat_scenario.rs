@@ -302,6 +302,12 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
         "target": "meteorite.chromium-linux",
         "browser_product": product,
         "protocol_version": protocol,
+        "nonclaims": [
+            "software-readback-bound-not-a-display-frame-budget",
+            "webgl2-not-webgl1-only",
+            "242-triangle-mesh-not-2m-scene",
+            "mixed-primitive-set-order-not-claimed"
+        ],
         "facts": facts
     }))
 }

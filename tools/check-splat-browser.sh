@@ -44,12 +44,17 @@ cargo check --offline -p met-splat --target wasm32-unknown-unknown
 CARGO_TARGET_DIR="$TARGET/harness" cargo build --quiet --manifest-path "$HARNESS_MANIFEST" --bin browser-effects-harness
 
 jq -e '
-  (.body | keys | sort) == ["browser_product", "facts", "protocol_version", "scenario", "schema", "target"]
+  (.body | keys | sort) == ["browser_product", "facts", "nonclaims", "protocol_version", "scenario", "schema", "target"]
   and .body.schema == "rats.splat-browser-runtime.v1"
   and .body.scenario == "splat"
   and .body.target == "meteorite.chromium-linux"
   and .body.browser_product == "Chrome/149.0.7827.53"
   and .body.protocol_version == "1.3"
+  and (.body.nonclaims | type) == "array" and (.body.nonclaims | length) == 4
+  and (.body.nonclaims | index("software-readback-bound-not-a-display-frame-budget")) != null
+  and (.body.nonclaims | index("webgl2-not-webgl1-only")) != null
+  and (.body.nonclaims | index("242-triangle-mesh-not-2m-scene")) != null
+  and (.body.nonclaims | index("mixed-primitive-set-order-not-claimed")) != null
   and (.body.facts | keys | sort) == [
     "canvas2d_fallback", "context_loss", "context_restore", "cpu_orders",
     "distinct_colors", "frame_gap_frames", "frame_gap_max_ms", "frame_gap_p95_ms",

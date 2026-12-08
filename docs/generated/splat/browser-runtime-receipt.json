@@ -35,10 +35,16 @@
       "webgl_adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "worker_orders": 25
     },
+    "nonclaims": [
+      "software-readback-bound-not-a-display-frame-budget",
+      "webgl2-not-webgl1-only",
+      "242-triangle-mesh-not-2m-scene",
+      "mixed-primitive-set-order-not-claimed"
+    ],
     "protocol_version": "1.3",
     "scenario": "splat",
     "schema": "rats.splat-browser-runtime.v1",
     "target": "meteorite.chromium-linux"
   },
-  "artifact_hash": "b7e6f9457563911941bc9cc1468a0ada9629be70fc05f22ac1e8ba451b59a840"
+  "artifact_hash": "fcd6c366e173d2d06eab1f674d75e517ced35e187babcd620ebea0f2bc025f89"
 }
