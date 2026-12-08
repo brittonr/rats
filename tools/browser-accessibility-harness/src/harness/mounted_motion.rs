@@ -230,7 +230,7 @@ fn motion_default_settles(
     let count = facts["count"]
         .as_u64()
         .ok_or_else(|| "mounted-motion.default-count-missing".to_string())?;
-    let initial_hash = motion_frame_hash(cdp, motion_clip(&facts)?)?;
+    let initial_hash = settled_frame_hash(cdp, motion_clip(&facts)?)?;
     if story == "popover" && direction == "enter" {
         *popover_reference = Some(initial_hash.clone());
     }
@@ -271,7 +271,7 @@ fn motion_reduced_settles(cdp: &mut Cdp, story: &str, direction: &str) -> Result
             "mounted-motion.reduced-state-mismatch:{story}:{direction}"
         ));
     }
-    let initial_hash = motion_frame_hash(cdp, motion_clip(&facts)?)?;
+    let initial_hash = settled_frame_hash(cdp, motion_clip(&facts)?)?;
     let samples = motion_samples(cdp, &selector)?;
     let first = samples
         .iter()
@@ -423,6 +423,32 @@ fn motion_coordinate(clip: &Value, key: &str) -> Result<i32, String> {
 
 fn motion_frame_hash(cdp: &mut Cdp, clip: FrameClip) -> Result<String, String> {
     browser_motion_frames::frame_hash(clip, |method, params| cdp.call(method, params))
+}
+
+/// Captures until three consecutive frames are identical, so a mount-time
+/// transition or late paint cannot become the reference frame on a busier
+/// combined fixture page.
+fn settled_frame_hash(cdp: &mut Cdp, clip: FrameClip) -> Result<String, String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut previous = String::new();
+    let mut stable = 0_u8;
+    loop {
+        settle_mounted_motion(cdp)?;
+        thread::sleep(Duration::from_millis(50));
+        let current = motion_frame_hash(cdp, clip)?;
+        if current == previous {
+            stable = stable.saturating_add(1);
+            if stable >= 2 {
+                return Ok(current);
+            }
+        } else {
+            stable = 0;
+            previous = current;
+        }
+        if Instant::now() >= deadline {
+            return Err("mounted-motion.frame-did-not-settle".to_string());
+        }
+    }
 }
 
 fn evaluate_mounted_motion(cdp: &mut Cdp, expression: &str) -> Result<Value, String> {

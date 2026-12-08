@@ -2247,6 +2247,7 @@ dependencies = [
  "dioxus",
  "js-sys",
  "met-overlay",
+ "met-showcase",
  "met-table",
  "met-widgets",
  "wasm-bindgen",

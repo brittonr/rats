@@ -40,6 +40,7 @@ fn capture_browser_runtime(
     let mounted_log_view = validate_mounted_log_view(cdp)?;
     let mounted_listbox = validate_mounted_listbox(cdp)?;
     let mounted_table_edit = validate_mounted_table_edit(cdp)?;
+    let mounted_motion = validate_mounted_motion(cdp)?;
     let mounted_rich_icon = validate_mounted_rich_icon(cdp)?;
     let mounted_data_table = validate_mounted_data_table(cdp)?;
     let mounted_record_views = validate_mounted_record_views(cdp)?;
@@ -53,7 +54,6 @@ fn capture_browser_runtime(
         .ok_or_else(|| "dom.root-missing".to_string())?;
     let allowlist = fixture_text_allowlist(manifest)?;
     let fixtures = capture_fixtures(cdp, root_node_id, manifest, &allowlist, &focused_key)?;
-    let mounted_motion = validate_mounted_motion(cdp)?;
     Ok(BrowserRuntimeCapture {
         browser_identity,
         fixtures,

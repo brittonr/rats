@@ -27,6 +27,7 @@ fn app() -> Element {
             "Activate portability fixture"
         }
         output { "data-portability-status": "true", if activated() { "activated" } else { "idle" } }
+        BrowserMountedMotionFixture {}
         BrowserAccessibilityFixture {}
         BrowserListboxFixture {}
         BrowserTableEditFixture {}
@@ -38,7 +39,6 @@ fn app() -> Element {
         BrowserMountedRenderProgressFixture {}
         BrowserMountedThemeScopeFixture {}
         met_showcase::mounted_story_comparison::BrowserMountedStoryComparisonFixture {}
-        BrowserMountedMotionFixture {}
         BrowserMountedCodeViewFixture {}
         BrowserMountedDiffViewFixture {}
         BrowserMountedLogViewFixture {}
