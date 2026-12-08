@@ -189,6 +189,9 @@ fn run() -> Result<(), String> {
         "fixtures": capture.fixtures,
         "mounted_tabs": capture.mounted_tabs,
         "mounted_knowledge_graph": capture.mounted_knowledge_graph,
+        "mounted_code_view": capture.mounted_code_view,
+        "mounted_diff_view": capture.mounted_diff_view,
+        "mounted_log_view": capture.mounted_log_view,
         "mounted_listbox": capture.mounted_listbox,
         "mounted_table_edit": capture.mounted_table_edit,
         "mounted_rich_icon": capture.mounted_rich_icon,
@@ -222,7 +225,10 @@ fn run() -> Result<(), String> {
             "mounted render progress input is browser-automation delivery, not render-backend authorization or backend pixels",
             "story comparison timing is observed browser-automation frame timing, not GPU cost or physical input latency",
             "theme scope evidence is Chromium computed-style observation, not cross-browser or portal-stacking proof",
-            "mounted motion frame hashes are a pinned Chromium encoded-frame class, not display timing, cross-browser, or visual-fidelity evidence"
+            "mounted motion frame hashes are a pinned Chromium encoded-frame class, not display timing, cross-browser, or visual-fidelity evidence",
+            "mounted code view input is browser-automation delivery, not clipboard writing, file download, syntax-grammar correctness, or screen-reader behavior",
+            "mounted diff view input is browser-automation delivery, not comparison recomputation, revision admission, comment posting, or review approval",
+            "mounted log view input is browser-automation delivery, not transport acquisition, cursor admission, stream-source validation, or completion inference"
         ]
     });
     let canonical = serde_json::to_vec(&body).map_err(|_| "receipt.encode-failed".to_string())?;

@@ -21,7 +21,7 @@ use crate::find_matches;
 const FIXTURE_ID: &str = "mounted-log-view.meteorite.v1";
 const GENERATION_ONE: &str = "log-gen-1";
 const GENERATION_TWO: &str = "log-gen-2";
-const RETENTION_CHARS: usize = 96;
+const RETENTION_CHARS: usize = 512;
 
 /// Mounts caller-owned log streams over the production component.
 #[component]
@@ -159,10 +159,18 @@ pub fn BrowserMountedLogViewFixture() -> Element {
                 "Append markup-looking text"
             }
             button {
+                id: "log-append-long",
+                r#type: "button",
+                onclick: move |_| {
+                    stream.write().append(&format!("\nlong {}\n", "x".repeat(160)));
+                },
+                "Append long line"
+            }
+            button {
                 id: "log-overflow",
                 r#type: "button",
                 onclick: move |_| {
-                    stream.write().append(&"0123456789".repeat(20));
+                    stream.write().append(&"0123456789".repeat(60));
                 },
                 "Overflow retention bound"
             }
@@ -275,7 +283,7 @@ mod tests {
     #[test]
     fn fixture_retention_overflow_is_visible_and_counted() {
         let mut stream = log_stream(GENERATION_ONE);
-        stream.append(&"0123456789".repeat(20));
+        stream.append(&"0123456789".repeat(60));
         assert_eq!(stream.text().chars().count(), RETENTION_CHARS);
         assert!(stream.dropped_chars() > 0);
     }

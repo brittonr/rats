@@ -5,6 +5,9 @@ struct BrowserRuntimeCapture {
     fixtures: Vec<Value>,
     mounted_tabs: Value,
     mounted_knowledge_graph: Value,
+    mounted_code_view: Value,
+    mounted_diff_view: Value,
+    mounted_log_view: Value,
     mounted_listbox: Value,
     mounted_table_edit: Value,
     mounted_rich_icon: Value,
@@ -32,6 +35,9 @@ fn capture_browser_runtime(
     validate_fixture_metadata(cdp, manifest)?;
     let mounted_tabs = validate_mounted_tabs(cdp)?;
     let mounted_knowledge_graph = validate_mounted_knowledge_graph(cdp)?;
+    let mounted_code_view = validate_mounted_code_view(cdp)?;
+    let mounted_diff_view = validate_mounted_diff_view(cdp)?;
+    let mounted_log_view = validate_mounted_log_view(cdp)?;
     let mounted_listbox = validate_mounted_listbox(cdp)?;
     let mounted_table_edit = validate_mounted_table_edit(cdp)?;
     let mounted_rich_icon = validate_mounted_rich_icon(cdp)?;
@@ -53,6 +59,9 @@ fn capture_browser_runtime(
         fixtures,
         mounted_tabs,
         mounted_knowledge_graph,
+        mounted_code_view,
+        mounted_diff_view,
+        mounted_log_view,
         mounted_listbox,
         mounted_table_edit,
         mounted_rich_icon,

@@ -22,12 +22,14 @@ use met_widgets::BoardSelectionMode;
 use met_widgets::BoardSnapshot;
 use met_widgets::BoardTarget;
 use met_widgets::BoardView;
+use met_widgets::CodeContentState;
 use met_widgets::CodeDocument;
 use met_widgets::CodeIntent;
 use met_widgets::CodeLine;
 use met_widgets::CodeSelection;
 use met_widgets::CodeViewer;
 use met_widgets::DataTable;
+use met_widgets::DiffAnnotation;
 use met_widgets::DependencyEdge;
 use met_widgets::DependencyGraph;
 use met_widgets::DependencyInput;
@@ -41,6 +43,7 @@ use met_widgets::DiffLine;
 use met_widgets::DiffMode;
 use met_widgets::DiffModel;
 use met_widgets::DiffSelection;
+use met_widgets::DiffSide;
 use met_widgets::DiffView;
 use met_widgets::Fact;
 use met_widgets::FactGrid;
@@ -51,6 +54,7 @@ use met_widgets::LogIntent;
 use met_widgets::LogLineMark;
 use met_widgets::LogMarkKind;
 use met_widgets::LogSearch;
+use met_widgets::LogSourceGap;
 use met_widgets::LogStream;
 use met_widgets::LogStreamState;
 use met_widgets::LogView;
@@ -63,6 +67,7 @@ use met_widgets::StatusBadge;
 use met_widgets::StatusVariant;
 use met_widgets::SvgContent;
 use met_widgets::SvgShape;
+use met_widgets::SyntaxSpan;
 use met_widgets::TableColumn;
 use met_widgets::TableCell;
 use met_widgets::TableGroup;
@@ -220,11 +225,55 @@ pub fn RichDataTableDemo() -> Element {
     }
 }
 
+fn code_story_document(variant: Option<&str>) -> CodeDocument {
+    match variant {
+        Some("malformed") => CodeDocument::new(
+            "code-story-malformed",
+            vec![
+                CodeLine::new(1, "fn main() {").with_spans(vec![
+                    SyntaxSpan::new(0, 2, "keyword"),
+                    SyntaxSpan::new(1, 4, "overlap"),
+                ]),
+                CodeLine::new(2, "    return 0;"),
+            ],
+        )
+        .with_language("rust"),
+        Some("long-line") => CodeDocument::new(
+            "code-story-long",
+            vec![
+                CodeLine::new(1, "fn main() {"),
+                CodeLine::new(2, format!("    let value = \"{}\";", "x".repeat(240))),
+                CodeLine::new(3, "}"),
+            ],
+        )
+        .with_language("rust"),
+        Some("empty") => CodeDocument::new("code-story-empty", Vec::new())
+            .with_state(CodeContentState::Empty),
+        Some("binary") => CodeDocument::new("code-story-binary", Vec::new())
+            .with_state(CodeContentState::Binary),
+        Some("truncated") => code_fixture().with_truncated_lines(3),
+        Some("changed-generation") => CodeDocument::new(
+            "code-story-2",
+            vec![
+                CodeLine::new(1, "fn replacement() {"),
+                CodeLine::new(2, "    changed_generation();"),
+                CodeLine::new(3, "}"),
+            ],
+        )
+        .with_language("rust")
+        .with_final_newline(true),
+        _ => code_fixture(),
+    }
+}
+
 #[component]
-pub fn CodeViewerDemo(#[props(default)] initial: Option<CodeSelection>) -> Element {
+pub fn CodeViewerDemo(
+    #[props(default)] initial: Option<CodeSelection>,
+    #[props(default)] variant: Option<String>,
+) -> Element {
     let mut selected = use_signal(|| initial.clone());
     let mut wrap = use_signal(|| false);
-    let document = code_fixture();
+    let document = code_story_document(variant.as_deref());
 
     rsx! {
         div { "data-met-story": "code-viewer",
@@ -264,12 +313,131 @@ fn diff_fixture() -> DiffModel {
     )
 }
 
+fn diff_story_model(variant: Option<&str>) -> DiffModel {
+    match variant {
+        Some("added") => single_diff_file(
+            "diff-story-added",
+            DiffFile::new("added", DiffFileStatus::Added)
+                .with_paths(None, Some("src/added.rs"))
+                .with_hunks(vec![DiffHunk::new(
+                    "hunk-added",
+                    "@@ -0,0 +1,2 @@",
+                    0,
+                    1,
+                    vec![DiffLine::added(1, "first added line"), DiffLine::added(2, "second added line")],
+                )]),
+        ),
+        Some("deleted") => single_diff_file(
+            "diff-story-deleted",
+            DiffFile::new("deleted", DiffFileStatus::Deleted)
+                .with_paths(Some("src/deleted.rs"), None)
+                .with_hunks(vec![DiffHunk::new(
+                    "hunk-deleted",
+                    "@@ -1,2 +0,0 @@",
+                    1,
+                    0,
+                    vec![DiffLine::removed(1, "removed line"), DiffLine::removed(2, "removed tail")],
+                )]),
+        ),
+        Some("renamed") => single_diff_file(
+            "diff-story-renamed",
+            DiffFile::new("renamed", DiffFileStatus::Renamed)
+                .with_paths(Some("src/old_name.rs"), Some("src/new_name.rs")),
+        ),
+        Some("empty") => DiffModel::new("diff-story-empty", Vec::new()),
+        Some("no-final-newline") => single_diff_file(
+            "diff-story-no-newline",
+            DiffFile::new("no-newline", DiffFileStatus::Modified)
+                .with_paths(Some("notes.txt"), Some("notes.txt"))
+                .with_hunks(vec![DiffHunk::new(
+                    "hunk-no-newline",
+                    "@@ -1,1 +1,1 @@",
+                    1,
+                    1,
+                    vec![DiffLine::context(1, 1, "last line"), DiffLine::no_newline(Some(1))],
+                )]),
+        ),
+        Some("long") => single_diff_file(
+            "diff-story-long",
+            DiffFile::new("long", DiffFileStatus::Modified)
+                .with_paths(Some("src/long.rs"), Some("src/long.rs"))
+                .with_hunks(vec![DiffHunk::new(
+                    "hunk-long",
+                    "@@ -1,1 +1,1 @@",
+                    1,
+                    1,
+                    vec![DiffLine::context(1, 1, format!("let value = \"{}\";", "x".repeat(240)))],
+                )]),
+        ),
+        Some("unicode") => single_diff_file(
+            "diff-story-unicode",
+            DiffFile::new("unicode", DiffFileStatus::Modified)
+                .with_paths(Some("src/unicode.rs"), Some("src/unicode.rs"))
+                .with_hunks(vec![DiffHunk::new(
+                    "hunk-unicode",
+                    "@@ -1,1 +1,1 @@",
+                    1,
+                    1,
+                    vec![DiffLine::context(1, 1, "emoji \u{1f980} and combining e\u{0301}")],
+                )]),
+        ),
+        Some("binary") => {
+            let mut file = DiffFile::new("binary", DiffFileStatus::Modified)
+                .with_paths(Some("logo.png"), Some("logo.png"));
+            file.binary = true;
+            single_diff_file("diff-story-binary", file)
+        }
+        Some("truncated") => {
+            let mut file = DiffFile::new("truncated", DiffFileStatus::Modified)
+                .with_paths(Some("src/large.rs"), Some("src/large.rs"))
+                .with_hunks(vec![DiffHunk::new(
+                    "hunk-truncated",
+                    "@@ -1,1 +1,1 @@",
+                    1,
+                    1,
+                    vec![DiffLine::context(1, 1, "visible prefix")],
+                )]);
+            file.truncated = true;
+            let mut model = single_diff_file("diff-story-truncated", file);
+            model.completeness.truncated = true;
+            model.completeness.omitted_files = 2;
+            model.completeness.note = Some(String::from("bounded supplied diff"));
+            model
+        }
+        Some("unavailable") => {
+            let mut file = DiffFile::new("unavailable", DiffFileStatus::Modified)
+                .with_paths(Some("src/secret.rs"), Some("src/secret.rs"));
+            file.unavailable = Some(String::from("provider denied content"));
+            single_diff_file("diff-story-unavailable", file)
+        }
+        _ => diff_fixture(),
+    }
+}
+
+fn single_diff_file(generation: &str, file: DiffFile) -> DiffModel {
+    DiffModel::new(generation, vec![file])
+}
+
 #[component]
-pub fn DiffViewDemo(#[props(default)] initial_mode: Option<DiffMode>) -> Element {
+pub fn DiffViewDemo(
+    #[props(default)] initial_mode: Option<DiffMode>,
+    #[props(default)] variant: Option<String>,
+) -> Element {
     let mut mode = use_signal(|| initial_mode.unwrap_or(DiffMode::Unified));
     let mut selected = use_signal(|| None::<DiffSelection>);
     let mut active_file = use_signal(|| Some("file-a".to_string()));
-    let model = diff_fixture();
+    let model = diff_story_model(variant.as_deref());
+    let annotations = if variant.as_deref() == Some("annotations") {
+        vec![DiffAnnotation {
+            file_id: String::from("file-a"),
+            side: DiffSide::New,
+            line: 2,
+            label: String::from("note"),
+            details: String::from("caller supplied annotation"),
+        }]
+    } else {
+        Vec::new()
+    };
 
     rsx! {
         div { "data-met-story": "diff-view",
@@ -278,6 +446,7 @@ pub fn DiffViewDemo(#[props(default)] initial_mode: Option<DiffMode>) -> Element
                 mode: mode(),
                 selected: selected(),
                 active_file: active_file(),
+                annotations,
                 on_intent: move |intent| match intent {
                     DiffIntent::SetMode { mode: next, .. } => mode.set(next),
                     DiffIntent::SelectLine { selection, .. } => selected.set(Some(selection)),
@@ -289,16 +458,77 @@ pub fn DiffViewDemo(#[props(default)] initial_mode: Option<DiffMode>) -> Element
     }
 }
 
+fn log_story_stream(variant: &str) -> Option<LogStream> {
+    let mut stream = match variant {
+        "partial-chunks" => LogStream::new("log-story-partial", 512),
+        "unicode" => LogStream::new("log-story-unicode", 512),
+        "long-line" => LogStream::new("log-story-long", 512),
+        "retention" => LogStream::new("log-story-retention", 32),
+        "gaps" => LogStream::new("log-story-gaps", 512),
+        "malformed" => LogStream::new("log-story-malformed", 512),
+        "replacement" => LogStream::new("log-story-2", 512),
+        _ => return None,
+    };
+    match variant {
+        "partial-chunks" => {
+            stream.append("partial ");
+            stream.append("chunk\n");
+            stream.append("tail without newline");
+        }
+        "unicode" => {
+            stream.append("emoji ");
+            stream.append("\u{1f980}");
+            stream.append("e");
+            stream.append("\u{0301}");
+            stream.append(" complete\n");
+        }
+        "long-line" => {
+            stream.append(&format!("long {}\n", "x".repeat(240)));
+        }
+        "retention" => {
+            stream.append(&"0123456789".repeat(20));
+        }
+        "gaps" => {
+            stream.append("visible before gap\n");
+            stream.set_source_gaps(vec![LogSourceGap {
+                after_line: 0,
+                omitted_chars: 48,
+                reason: String::from("transport read bound"),
+            }]);
+        }
+        "malformed" => {
+            stream.append("<b>bold</b>\u{1b}[31mred\u{1b}[0m\n");
+        }
+        "replacement" => {
+            stream.append("replacement generation\n");
+            stream.set_state(LogStreamState::Complete);
+        }
+        _ => return None,
+    }
+    Some(stream)
+}
+
 #[component]
 pub fn LogViewDemo(
     #[props(default)] follow: Option<bool>,
     #[props(default)] query: Option<String>,
     #[props(default)] mark_error: Option<bool>,
+    #[props(default)] variant: Option<String>,
 ) -> Element {
     let initial_follow = follow.unwrap_or(true);
-    let initial_query = query.unwrap_or_else(|| "error".to_string());
-    let initial_mark_error = mark_error.unwrap_or(true);
+    let variant_active = variant.is_some();
+    let initial_query = query.unwrap_or_else(|| {
+        if variant_active {
+            String::new()
+        } else {
+            "error".to_string()
+        }
+    });
+    let initial_mark_error = mark_error.unwrap_or(!variant_active);
     let mut stream = use_signal(|| {
+        if let Some(stream) = variant.as_deref().and_then(log_story_stream) {
+            return stream;
+        }
         let mut stream = LogStream::new("log-story-1", 512);
         stream.append("build started\n");
         stream.append("warning: cache miss\n");
@@ -636,8 +866,59 @@ pub fn StoryPreset(story: String, state: String) -> Element {
         ("code-viewer", "selected") => {
             rsx! { CodeViewerDemo { initial: Some(CodeSelection::Lines { start: 2, end: 2 }) } }
         }
+        ("code-viewer", "malformed") => {
+            rsx! { CodeViewerDemo { variant: Some(String::from("malformed")) } }
+        }
+        ("code-viewer", "long-line") => {
+            rsx! { CodeViewerDemo { variant: Some(String::from("long-line")) } }
+        }
+        ("code-viewer", "empty") => {
+            rsx! { CodeViewerDemo { variant: Some(String::from("empty")) } }
+        }
+        ("code-viewer", "binary") => {
+            rsx! { CodeViewerDemo { variant: Some(String::from("binary")) } }
+        }
+        ("code-viewer", "truncated") => {
+            rsx! { CodeViewerDemo { variant: Some(String::from("truncated")) } }
+        }
+        ("code-viewer", "changed-generation") => {
+            rsx! { CodeViewerDemo { variant: Some(String::from("changed-generation")) } }
+        }
         ("diff-view", "unified") => rsx! { DiffViewDemo { initial_mode: Some(DiffMode::Unified) } },
         ("diff-view", "split") => rsx! { DiffViewDemo { initial_mode: Some(DiffMode::Split) } },
+        ("diff-view", "added") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("added")) } }
+        }
+        ("diff-view", "deleted") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("deleted")) } }
+        }
+        ("diff-view", "renamed") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("renamed")) } }
+        }
+        ("diff-view", "empty") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("empty")) } }
+        }
+        ("diff-view", "no-final-newline") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("no-final-newline")) } }
+        }
+        ("diff-view", "long") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("long")) } }
+        }
+        ("diff-view", "unicode") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("unicode")) } }
+        }
+        ("diff-view", "binary") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("binary")) } }
+        }
+        ("diff-view", "truncated") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("truncated")) } }
+        }
+        ("diff-view", "annotations") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("annotations")) } }
+        }
+        ("diff-view", "unavailable") => {
+            rsx! { DiffViewDemo { variant: Some(String::from("unavailable")) } }
+        }
         ("log-view", "clean") => {
             rsx! { LogViewDemo { follow: Some(true), query: Some(String::new()), mark_error: Some(false) } }
         }
@@ -649,6 +930,27 @@ pub fn StoryPreset(story: String, state: String) -> Element {
         }
         ("log-view", "follow-off") => {
             rsx! { LogViewDemo { follow: Some(false), query: Some(String::new()), mark_error: Some(false) } }
+        }
+        ("log-view", "partial-chunks") => {
+            rsx! { LogViewDemo { variant: Some(String::from("partial-chunks")) } }
+        }
+        ("log-view", "unicode") => {
+            rsx! { LogViewDemo { variant: Some(String::from("unicode")) } }
+        }
+        ("log-view", "long-line") => {
+            rsx! { LogViewDemo { variant: Some(String::from("long-line")) } }
+        }
+        ("log-view", "retention") => {
+            rsx! { LogViewDemo { variant: Some(String::from("retention")) } }
+        }
+        ("log-view", "gaps") => {
+            rsx! { LogViewDemo { variant: Some(String::from("gaps")) } }
+        }
+        ("log-view", "malformed") => {
+            rsx! { LogViewDemo { variant: Some(String::from("malformed")) } }
+        }
+        ("log-view", "replacement") => {
+            rsx! { LogViewDemo { variant: Some(String::from("replacement")) } }
         }
         ("dependency-graph", "graph") => {
             rsx! { DependencyGraphDemo { mode: Some(met_widgets::DependencyLayoutMode::Graph) } }

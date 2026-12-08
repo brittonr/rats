@@ -209,6 +209,49 @@ jq -e '
   and (.body.mounted_motion.stories | to_entries | map(.value) | all(.default_settled == "pass" and .reduced_settled == "pass" and .hold_stable == "pass" and .settles == "pass"))
   and (.body.mounted_motion.stories | to_entries | all(.value as $story | ($story.enter_frame_hashes | length) == $story.enter_poses and ($story.exit_frame_hashes | length) == $story.exit_poses))
   and (.body.mounted_motion.stories | to_entries | all(.value.enter_frame_hashes + .value.exit_frame_hashes | all(test("^[0-9a-f]{64}$"))))
+  and .body.mounted_code_view.schema == "rats.code-view.browser.v1"
+  and .body.mounted_code_view.scenario == "code-view.supplied-spans-selection-generation.v1"
+  and .body.mounted_code_view.target == "meteorite.chromium-linux"
+  and .body.mounted_code_view.text_rejoin == "pass"
+  and .body.mounted_code_view.malformed_fallback == "pass"
+  and .body.mounted_code_view.final_newline == "pass"
+  and .body.mounted_code_view.wrap_isolation == "pass"
+  and .body.mounted_code_view.pointer_range_selection == "pass"
+  and .body.mounted_code_view.keyboard_range_selection == "pass"
+  and .body.mounted_code_view.generation_focus_scroll == "pass"
+  and .body.mounted_code_view.stale_generation_rejected == "pass"
+  and .body.mounted_code_view.accepted_selection_caller_owned == "pass"
+  and .body.mounted_code_view.select_intents == 2
+  and .body.mounted_code_view.rejected_intents == 1
+  and .body.mounted_code_view.authorized_effects == 0
+  and .body.mounted_diff_view.schema == "rats.diff-view.browser.v1"
+  and .body.mounted_diff_view.scenario == "diff-view.supplied-coordinates-unified-split.v1"
+  and .body.mounted_diff_view.target == "meteorite.chromium-linux"
+  and .body.mounted_diff_view.supplied_identity == "pass"
+  and .body.mounted_diff_view.added_deleted_renamed == "pass"
+  and .body.mounted_diff_view.exact_coordinates == "pass"
+  and .body.mounted_diff_view.unified_split_coordinate_equivalence == "pass"
+  and .body.mounted_diff_view.annotation_request == "pass"
+  and .body.mounted_diff_view.stale_generation_rejected == "pass"
+  and .body.mounted_diff_view.select_intents == 2
+  and .body.mounted_diff_view.rejected_intents == 1
+  and .body.mounted_diff_view.caller_authority_effects == 0
+  and .body.mounted_log_view.schema == "rats.log-view.browser.v1"
+  and .body.mounted_log_view.scenario == "log-view.chunks-follow-search-retention-lifecycle.v1"
+  and .body.mounted_log_view.target == "meteorite.chromium-linux"
+  and .body.mounted_log_view.chunk_boundaries == "pass"
+  and .body.mounted_log_view.unicode_boundary == "pass"
+  and .body.mounted_log_view.inert_markup == "pass"
+  and .body.mounted_log_view.follow_at_tail == "pass"
+  and .body.mounted_log_view.scroll_away == "pass"
+  and .body.mounted_log_view.resume_follow == "pass"
+  and .body.mounted_log_view.retention_gap == "pass"
+  and .body.mounted_log_view.lifecycle_replacement == "pass"
+  and .body.mounted_log_view.late_update_rejected == "pass"
+  and .body.mounted_log_view.follow_intents == 2
+  and .body.mounted_log_view.selection_intents == 1
+  and .body.mounted_log_view.rejected_late_updates == 1
+  and .body.mounted_log_view.authorized_effects == 0
 ' "$RECEIPT" >/dev/null
 
 if rg -n 'backendDOMNodeId|nodeId|process|timestamp|screenshot|user-data-dir|/home/|/tmp/|raw protocol|credential|ambient secret' "$RECEIPT"; then

@@ -8,6 +8,7 @@
 
 use dioxus::prelude::*;
 
+use crate::CodeContentState;
 use crate::CodeDocument;
 use crate::CodeIntent;
 use crate::CodeLine;
@@ -42,7 +43,12 @@ pub fn BrowserMountedCodeViewFixture() -> Element {
 
     let generation = code_generation(generation_index());
     let primary_document = code_document(generation, true);
-    let secondary_document = code_document("code-doc-secondary", false);
+    let mut secondary_document = code_document("code-doc-secondary", false);
+    secondary_document.lines.push(CodeLine::new(8, format!("long {}", "x".repeat(180))));
+    let empty_document = CodeDocument::new("code-doc-empty", Vec::new()).with_state(CodeContentState::Empty);
+    let binary_document = CodeDocument::new("code-doc-binary", Vec::new()).with_state(CodeContentState::Binary);
+    let mut truncated_document = code_document("code-doc-truncated", false);
+    truncated_document.truncated_lines = 2;
     let selected_value = selected();
 
     rsx! {
@@ -131,6 +137,25 @@ pub fn BrowserMountedCodeViewFixture() -> Element {
                             secondary_wrap.set(wrap);
                         }
                     },
+                }
+            }
+
+            div { id: "mounted-code-view-empty",
+                CodeViewer {
+                    document: empty_document,
+                    label: "Mounted empty code view",
+                }
+            }
+            div { id: "mounted-code-view-binary",
+                CodeViewer {
+                    document: binary_document,
+                    label: "Mounted binary code view",
+                }
+            }
+            div { id: "mounted-code-view-truncated",
+                CodeViewer {
+                    document: truncated_document,
+                    label: "Mounted truncated code view",
                 }
             }
 

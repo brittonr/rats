@@ -169,12 +169,14 @@ fn current_model() -> DiffModel {
                 .with_paths(Some("src/old.rs"), Some("src/new.rs"))
                 .with_hunks(vec![DiffHunk::new(
                     "hunk-renamed",
-                    "@@ -1,2 +1,2 @@",
+                    "@@ -1,4 +1,4 @@",
                     1,
                     1,
                     vec![
                         DiffLine::context(1, 1, "same"),
                         DiffLine::context(2, 2, "same two"),
+                        DiffLine::context(3, 3, "unicode \u{1f980} e\u{0301}"),
+                        DiffLine::context(4, 4, format!("long {}", "x".repeat(180))),
                         DiffLine::no_newline(Some(2)),
                     ],
                 )]),
@@ -297,7 +299,9 @@ mod tests {
         assert_eq!(model.files[2].status, DiffFileStatus::Renamed);
         assert_eq!(model.files[2].old_path.as_deref(), Some("src/old.rs"));
         assert_eq!(model.files[2].new_path.as_deref(), Some("src/new.rs"));
-        assert_eq!(model.files[2].hunks[0].lines[2].kind, crate::DiffLineKind::NoNewline);
+        assert_eq!(model.files[2].hunks[0].lines[4].kind, crate::DiffLineKind::NoNewline);
+        assert!(model.files[2].hunks[0].lines[2].text.contains('\u{1f980}'));
+        assert!(model.files[2].hunks[0].lines[3].text.len() > 180);
     }
 
     #[test]
