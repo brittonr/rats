@@ -281,6 +281,15 @@ r[iced_native_renderer.replay_evidence] r[interaction_replay.iced_renderer_artif
 
 The positive and negative state/snapshot hashes equal the existing Ratcore workspace replay evidence. Iced semantic bytes separately bind fixture, adapter, generator, state, focus, task rollup, effect markers, diagnostics, and BLAKE3. Validation rejects missing/duplicate/unknown fixtures, mismatched shared outcomes, stale bytes/hash, wrong adapters, and semantic output reclassified as visual evidence.
 
+Six mounted Core 10 family receipts are produced by the production
+`iced-widgets` adapters through `HeadlessSurface`:
+`mounted-{dialog,menu,listbox,command-palette,tree,date-time-validated}.iced-tiny-skia.v1`
+in `docs/generated/headless/`. Each binds the mounted frame, accepted frame,
+both frames around one refused input, and the embedded font identity; they are
+input-and-paint evidence for bounded fixtures, not native-window or
+screen-reader evidence. `docs/core-ten-conformance.md` defines the scenarios and
+their non-claims.
+
 ## Visual capture
 
 r[iced_native_renderer.visual_capture]

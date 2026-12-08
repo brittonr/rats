@@ -27,15 +27,19 @@
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, row, space, text};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length, Point, Theme};
 use ratcore::action_registry::{KeyModifier, LogicalKey, LogicalKeystroke};
 use ratcore::headless_components::{
-    DialogCatalog, DialogControlId, DialogInteractionModel, DialogMessage, DialogPolicy,
-    DialogProjection, DialogTransition, FocusTargetId, OverlayDiagnostic, OverlayDisposition,
-    project_dialog, update_dialog,
+    CoreTenFamily, DialogActionId, DialogCatalog, DialogControlDescriptor, DialogControlId,
+    DialogControlKind, DialogInteractionModel, DialogMessage, DialogPolicy, DialogProjection,
+    DialogTransition, FocusTargetId, OverlayDiagnostic, OverlayDisposition, OverlayGeneration,
+    OverlayIntent, project_dialog, update_dialog,
 };
 
 use crate::look::{ControlLook, ControlState};
+use crate::mounted_family::{
+    MountedFamilyIcedResult, MountedIcedRun, closed_facts, finish_receipt,
+};
 use crate::theme::IcedThemeProjection;
 
 const PANEL_WIDTH: f32 = 320.0;
@@ -268,6 +272,158 @@ fn control_row_lengths(control_count: usize) -> Vec<usize> {
         remaining -= take;
     }
     lengths
+}
+
+/// Runs the mounted Dialog/Sheet scenario on the offscreen tiny-skia surface.
+///
+/// The scenario opens the production panel, presses a control through the
+/// rendered view, dismisses with Escape, and then retries activation after
+/// dismissal. The retried activation must be refused and must leave the
+/// accepted frame byte-identical.
+///
+/// # Errors
+///
+/// Returns a bounded failure code when the fixture, paint, input, refusal, or
+/// receipt admission does not hold.
+pub fn iced_mounted_dialog_receipt() -> MountedFamilyIcedResult {
+    const FAMILY: CoreTenFamily = CoreTenFamily::DialogSheet;
+    let facts = closed_facts(FAMILY)?;
+    let mut adapter = IcedDialogAdapter::new(catalog_for_receipt(), DialogPolicy::default())
+        .map_err(|_| "catalog-rejected")?;
+    let _ = adapter.sync_open(true, Some(FocusTargetId::new("trigger")));
+    if !adapter.model().is_open() {
+        return Err("open-refused");
+    }
+    let mut run = MountedIcedRun::new(
+        (PANEL_WIDTH + 80.0) as u32,
+        (TITLE_HEIGHT + CONTROL_HEIGHT) as u32,
+    )?;
+    let theme = run.theme().clone();
+    let capture = run.render(adapter.view(&theme, |event| event));
+    if capture
+        .rgba()
+        .chunks_exact(4)
+        .all(|pixel| pixel == [u8::MAX; 4])
+    {
+        return Err("blank-mount");
+    }
+    let paint_hash = capture.blake3();
+
+    let pressed = run.press(
+        adapter.view(&theme, |event| event),
+        Point::new(
+            CONTROL_WIDTH + CONTROL_WIDTH / 2.0,
+            TITLE_HEIGHT + CONTROL_HEIGHT / 2.0,
+        ),
+    );
+    let [IcedDialogEvent::ControlPressed(control)] = pressed.as_slice() else {
+        return Err("pointer-not-published");
+    };
+    if control.as_str() != "later" {
+        return Err("pointer-wrong-target");
+    }
+    let activation = adapter.handle_event(IcedDialogEvent::ControlPressed(control.clone()));
+    if activation.disposition != OverlayDisposition::Accepted {
+        return Err("pointer-refused");
+    }
+    if adapter.model().focused().map(DialogControlId::as_str) != Some("later") {
+        return Err("focus-moved");
+    }
+    if !activation
+        .intents
+        .iter()
+        .any(|intent| matches!(intent, OverlayIntent::DialogActivation { .. }))
+    {
+        return Err("activation-committed");
+    }
+
+    let dismissed = adapter
+        .handle_keystroke(&unmodified(LogicalKey::Escape))
+        .ok_or("escape-not-consumed")?;
+    if dismissed.disposition != OverlayDisposition::Accepted || adapter.model().is_open() {
+        return Err("dismissed");
+    }
+    if !dismissed
+        .intents
+        .iter()
+        .any(|intent| matches!(intent, OverlayIntent::RequestClose(_)))
+    {
+        return Err("close-request");
+    }
+    let accepted_hash = run.hash(adapter.view(&theme, |event| event));
+
+    let refusal_before_hash = run.hash(adapter.view(&theme, |event| event));
+    let refused = adapter
+        .handle_keystroke(&unmodified(LogicalKey::Enter))
+        .ok_or("enter-not-consumed")?;
+    if refused.disposition != OverlayDisposition::Rejected {
+        return Err("post-dismiss-refused");
+    }
+    let refusal_after_hash = run.hash(adapter.view(&theme, |event| event));
+    if refusal_before_hash != refusal_after_hash {
+        return Err("refusal-changed-state");
+    }
+
+    finish_receipt(
+        FAMILY,
+        facts,
+        &paint_hash,
+        &accepted_hash,
+        &refusal_before_hash,
+        &refusal_after_hash,
+    )
+}
+
+fn unmodified(key: LogicalKey) -> LogicalKeystroke {
+    LogicalKeystroke::try_new(key, Vec::new()).expect("unmodified keystroke")
+}
+
+/// Dialog fixture used by the mounted receipt; it mirrors the closed test catalog.
+fn catalog_for_receipt() -> DialogCatalog {
+    let control =
+        |value: &str, order: u16, kind: DialogControlKind, enabled: bool| DialogControlDescriptor {
+            id: DialogControlId::new(value),
+            order,
+            label: value.to_string(),
+            kind,
+            enabled,
+        };
+    DialogCatalog {
+        generation: OverlayGeneration::new(1),
+        title: "Delete file".to_string(),
+        controls: vec![
+            control(
+                "cancel",
+                1,
+                DialogControlKind::Cancel(Some(DialogActionId::new("dialog.cancel"))),
+                true,
+            ),
+            control(
+                "later",
+                2,
+                DialogControlKind::Action {
+                    action: DialogActionId::new("dialog.later"),
+                    closes: false,
+                },
+                true,
+            ),
+            control(
+                "delete",
+                3,
+                DialogControlKind::Accept(DialogActionId::new("dialog.delete")),
+                true,
+            ),
+            control(
+                "blocked",
+                4,
+                DialogControlKind::Action {
+                    action: DialogActionId::new("dialog.blocked"),
+                    closes: true,
+                },
+                false,
+            ),
+        ],
+    }
 }
 
 /// Maps a shared keystroke to a dialog message.

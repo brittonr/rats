@@ -6,6 +6,7 @@
 //! theme source data, and pointer routes. Iced elements, tasks, subscriptions,
 //! windows, and executors stay in the application that embeds this library.
 
+pub mod command_palette;
 pub mod date_picker;
 pub mod dialog;
 pub mod headless;
@@ -13,6 +14,7 @@ pub mod input;
 pub mod listbox;
 mod look;
 pub mod menu;
+pub mod mounted_family;
 pub mod posture;
 pub mod reading_theme;
 pub mod scrubber;

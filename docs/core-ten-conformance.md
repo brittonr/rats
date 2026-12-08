@@ -107,10 +107,36 @@ The checked coverage is `docs/generated/headless/mounted-family-cells.tsv`:
   `mounted-tree.meteorite-chromium.v1`, the
   `tree.pointer-keyboard-expand-collapse-select.v1` facts produced by the
   production `met-tree` surface.
-- The remaining 16 cells are `partial` and name the exact target and family
-  that still needs a mounted receipt. This includes the Iced virtualized table:
-  its checked scroll receipt is measurement and materialization evidence, not
-  mounted input or paint evidence.
+- `headless.dialog.v1` / `iced.tiny-skia-offscreen` is complete behind
+  `mounted-dialog.iced-tiny-skia.v1`, the
+  `iced.dialog.pointer-focus-activation-dismissal-refusal.v1` facts produced by
+  the production `iced-widgets` dialog adapter through `HeadlessSurface`.
+- `headless.menu.v1` / `iced.tiny-skia-offscreen` is complete behind
+  `mounted-menu.iced-tiny-skia.v1`, the
+  `iced.menu.disabled-submenu-activation-refusal.v1` facts produced by the
+  production Iced menu adapter.
+- `headless.listbox.v1` / `iced.tiny-skia-offscreen` is complete behind
+  `mounted-listbox.iced-tiny-skia.v1`, the
+  `iced.listbox.pointer-keyboard-selection-hidden-refusal.v1` facts produced by
+  the production Iced listbox adapter.
+- `headless.command-palette.v1` / `iced.tiny-skia-offscreen` is complete behind
+  `mounted-command-palette.iced-tiny-skia.v1`, the
+  `iced.command-palette.filter-disabled-activation.v1` facts produced by the
+  production Iced command-palette adapter.
+- `headless.tree.v1` / `iced.tiny-skia-offscreen` is complete behind
+  `mounted-tree.iced-tiny-skia.v1`, the
+  `iced.tree.expand-select-leaf-refusal.v1` facts produced by the production
+  Iced tree adapter.
+- `headless.date-time-validated.v1` / `iced.tiny-skia-offscreen` is complete
+  behind `mounted-date-time-validated.iced-tiny-skia.v1`, the
+  `iced.date-time.calendar-time-disabled-day-refusal.v1` facts produced by the
+  production Iced date-picker and time-input adapters in one mounted column.
+- The remaining 10 cells are `partial` and name the exact target and family
+  that still needs a mounted receipt. Four Iced cells name their blocker
+  instead of an unmeasured pass: the Iced tabs adapter has no checked mounted
+  scenario yet; the production Iced virtualized table only measures and
+  materializes rows and has no mounted view or paint path; and no production
+  Iced docking/split-pane or notification/activity surface exists.
 
 The eight Subwayrat PTY receipts are produced by
 `tools/mounted-family-pty-harness`, which drives each named production adapter
@@ -195,12 +221,34 @@ checkpoints with stable first and last row ids. It proves the scroll builds only
 the measured window and preserves identities; it does not prove a mounted
 surface received input or painted rows.
 
+## Iced offscreen mounted receipts
+
+`iced-widgets::mounted_family` drives the six production Iced adapters through
+`HeadlessSurface`, the same offscreen tiny-skia renderer used by the checked
+visual snapshots. Each scenario renders the real view, delivers primary pointer
+presses and shared logical keystrokes, applies the events the view publishes,
+and reads the RGBA frame back. A receipt records the mounted frame, the accepted
+frame, both frames around one refused input, and the embedded font identity.
+Admission requires the painted frame to change, the refused frame to remain
+byte-identical, bounded facts, `cleanup=pass`, and `diagnostics=none`.
+
+The six checked artifacts are
+`docs/generated/headless/mounted-{dialog,menu,listbox,command-palette,tree,date-time-validated}-iced-tiny-skia-receipt.txt`.
+`bash tools/check-iced-mounted-family-receipts.sh check` rebuilds every
+scenario and compares the bytes; its `write` mode is the explicit reviewed
+re-baseline. The scenarios do not claim a native window, a GPU
+adapter, screen-reader behavior, backdrop dismissal, match highlighting, or a
+validated percentage/text input. The Dialog scenario does not claim sheet
+placement, the Menu scenario does not claim trigger focus restoration, and the
+Date/Time scenario covers the production calendar and time input only.
+
 ## Regenerate and verify
 
 ```sh
 cargo run -q -p rat-widgets --example subwayrat_headless_family_receipts
 cargo run -q -p ratcore --example headless_mounted_family_receipts -- "$PWD"
 cargo run -q -p iced-widgets --example iced_virtualized_table_receipt
+bash tools/check-iced-mounted-family-receipts.sh check
 ./tools/check-workspace.sh headless-conformance
 ```
 
@@ -208,8 +256,9 @@ The check runs the three family-receipt examples, compares them with each other
 and with the checked artifacts, splits the subwayrat receipt into the ten family
 files, runs the mounted rail, and compares the Iced table receipt. It also
 rejects private, volatile, or raw runtime material in the checked artifacts and
-asserts that exactly fourteen mounted cells are complete and sixteen are
-partial with next actions.
+asserts that exactly twenty mounted cells are complete and ten are partial with
+next actions. It also rebuilds the six Iced offscreen receipts and requires
+byte-identical output.
 
 ```sh
 tools/check-mounted-family-pty-conformance.sh policy

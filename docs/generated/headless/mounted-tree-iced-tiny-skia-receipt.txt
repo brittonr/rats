@@ -1,0 +1,17 @@
+schema=rats.mounted-family-iced.v1
+family=headless.tree.v1
+scenario=iced.tree.expand-select-leaf-refusal.v1
+target=iced.tiny-skia-offscreen
+adapter=iced-widgets.tree-adapter.v1
+delivery=tiny-skia-rgba
+facts=mounted:pass,root-expanded:pass,child-expanded:pass,traversal:pass,selection-proposed:pass,leaf-expand-refused:pass
+refusal=leaf-expand
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+paint_hash=4e03d9e06efee566793aa5802ddab37e6bc6e0478866166869810f2ec1ceb702
+accepted_hash=b33bd9da3bb0efb642d6fd87161a81ad9375ac762064da8ae653027e52cfa754
+refusal_before_hash=b33bd9da3bb0efb642d6fd87161a81ad9375ac762064da8ae653027e52cfa754
+refusal_after_hash=b33bd9da3bb0efb642d6fd87161a81ad9375ac762064da8ae653027e52cfa754
+font_hash=f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02
+body_hash=8a0393cecfd140246f0e8aeb4532f9b0510f8e36e47775b2a15987cd3cf62114

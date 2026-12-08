@@ -1,0 +1,17 @@
+schema=rats.mounted-family-iced.v1
+family=headless.command-palette.v1
+scenario=iced.command-palette.filter-disabled-activation.v1
+target=iced.tiny-skia-offscreen
+adapter=iced-widgets.command-palette-adapter.v1
+delivery=tiny-skia-rgba
+facts=mounted:pass,query-filtered:pass,disabled-activation-refused:pass,selection-moved:pass,activation-committed:pass,closed:pass
+refusal=disabled-activation
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+paint_hash=4572b258cfb73a9570f4c65ea6d293bfc9430c2b12f8d4035db2e8c2a061d647
+accepted_hash=22958d6e2747e7ed757ebb13a649fcf811691e3cf1b186286798e949c0fa3890
+refusal_before_hash=4572b258cfb73a9570f4c65ea6d293bfc9430c2b12f8d4035db2e8c2a061d647
+refusal_after_hash=4572b258cfb73a9570f4c65ea6d293bfc9430c2b12f8d4035db2e8c2a061d647
+font_hash=f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02
+body_hash=cf71f8258d6c09d8afa0d8b8aca8657b8c5016b0e8c418b1d1433096d7a51ba4

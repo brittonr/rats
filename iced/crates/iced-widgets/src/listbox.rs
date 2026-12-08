@@ -19,15 +19,18 @@
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, row, space, text, text_input};
-use iced::{Background, Border, Color, Element, Length, Theme};
+use iced::{Background, Border, Color, Element, Length, Point, Theme};
 use ratcore::action_registry::{LogicalKey, LogicalKeystroke};
 use ratcore::headless_components::{
-    ListboxCatalog, ListboxDiagnostic, ListboxMessage, ListboxOptionId, ListboxPolicy,
-    ListboxProjection, ListboxState, ListboxTransition, ListboxTransitionKind, project_listbox,
-    reduce_listbox,
+    CoreTenFamily, ListboxCatalog, ListboxDiagnostic, ListboxMessage, ListboxOption,
+    ListboxOptionId, ListboxPolicy, ListboxProjection, ListboxState, ListboxTransition,
+    ListboxTransitionKind, project_listbox, reduce_listbox,
 };
 
 use crate::look::{ControlLook, ControlState};
+use crate::mounted_family::{
+    MountedFamilyIcedResult, MountedIcedRun, closed_facts, finish_receipt,
+};
 use crate::semantics::{IcedSemanticProjection, project_iced_semantics};
 use crate::theme::IcedThemeProjection;
 
@@ -301,6 +304,136 @@ pub fn normalize_listbox_keystroke(stroke: &LogicalKeystroke) -> Option<ListboxM
         LogicalKey::Escape => Some(ListboxMessage::Cancel),
         _ => None,
     }
+}
+
+/// Runs the mounted Listbox/Select/Combobox scenario on the offscreen tiny-skia surface.
+///
+/// The scenario opens the production popup through its rendered toggle, traverses
+/// with a keyboard key, presses a rendered option and commits the proposal, then
+/// asks the adapter to select a hidden option. The hidden selection must be
+/// refused and the accepted frame must remain identical.
+///
+/// # Errors
+///
+/// Returns a bounded failure code when the fixture, paint, input, refusal, or
+/// receipt admission does not hold.
+pub fn iced_mounted_listbox_receipt() -> MountedFamilyIcedResult {
+    const FAMILY: CoreTenFamily = CoreTenFamily::ListboxSelectCombobox;
+    const RECEIPT_HEIGHT: u32 = 276;
+    let facts = closed_facts(FAMILY)?;
+    let mut adapter =
+        IcedListboxAdapter::new(catalog_for_receipt(), None, ListboxPolicy::default())
+            .map_err(|_| "catalog-rejected")?;
+    let mut run = MountedIcedRun::new(VIEW_WIDTH as u32, RECEIPT_HEIGHT)?;
+    let theme = run.theme().clone();
+
+    let toggle = Point::new(VIEW_WIDTH - TOGGLE_WIDTH / 2.0, CONTROL_HEIGHT / 2.0);
+    let toggled = run.press(adapter.view(&theme, |event| event), toggle);
+    if toggled != vec![IcedListboxEvent::Open] {
+        return Err("open-not-published");
+    }
+    let opened = adapter.handle_event(IcedListboxEvent::Open);
+    if opened.kind != ListboxTransitionKind::Accepted || !adapter.state().is_open() {
+        return Err("open-refused");
+    }
+    let capture = run.render(adapter.view(&theme, |event| event));
+    if capture
+        .rgba()
+        .chunks_exact(4)
+        .all(|pixel| pixel == [u8::MAX; 4])
+    {
+        return Err("blank-mount");
+    }
+    let paint_hash = capture.blake3();
+
+    let before_traversal = adapter.state().active().cloned();
+    let moved = adapter
+        .handle_keystroke(&listbox_key(LogicalKey::ArrowDown))
+        .ok_or("next-not-consumed")?;
+    if moved.kind != ListboxTransitionKind::Accepted
+        || adapter.state().active() == before_traversal.as_ref()
+        || adapter.state().active().map(ListboxOptionId::as_str) != Some("bravo")
+    {
+        return Err("traversal");
+    }
+
+    let projection = adapter.projection();
+    let bravo_index = projection
+        .options
+        .iter()
+        .position(|option| option.id.as_str() == "bravo")
+        .ok_or("bravo-row")?;
+    let bravo = Point::new(
+        VIEW_WIDTH / 2.0,
+        CONTROL_HEIGHT + bravo_index as f32 * OPTION_HEIGHT + OPTION_HEIGHT / 2.0,
+    );
+    let pressed = run.press(adapter.view(&theme, |event| event), bravo);
+    let [IcedListboxEvent::OptionPressed(option)] = pressed.as_slice() else {
+        return Err("pointer-not-published");
+    };
+    if option.as_str() != "bravo" {
+        return Err("pointer-wrong-target");
+    }
+    let proposed = adapter.handle_event(IcedListboxEvent::OptionPressed(option.clone()));
+    if proposed.kind != ListboxTransitionKind::Accepted {
+        return Err("selection-proposed");
+    }
+    let committed = adapter.commit_selection(option.clone());
+    if committed.kind != ListboxTransitionKind::Accepted
+        || adapter.state().selected().map(ListboxOptionId::as_str) != Some("bravo")
+    {
+        return Err("selection-committed");
+    }
+    let accepted_hash = run.hash(adapter.view(&theme, |event| event));
+
+    let refusal_before_hash = run.hash(adapter.view(&theme, |event| event));
+    let refused = adapter.handle_event(IcedListboxEvent::OptionPressed(ListboxOptionId::new(
+        "secret",
+    )));
+    if refused.kind != ListboxTransitionKind::Rejected {
+        return Err("hidden-selection-refused");
+    }
+    let refusal_after_hash = run.hash(adapter.view(&theme, |event| event));
+    if refusal_before_hash != refusal_after_hash {
+        return Err("refusal-changed-state");
+    }
+    if adapter.state().selected().map(ListboxOptionId::as_str) != Some("bravo") {
+        return Err("selection-preserved");
+    }
+
+    finish_receipt(
+        FAMILY,
+        facts,
+        &paint_hash,
+        &accepted_hash,
+        &refusal_before_hash,
+        &refusal_after_hash,
+    )
+}
+
+fn listbox_key(key: LogicalKey) -> LogicalKeystroke {
+    LogicalKeystroke::try_new(key, Vec::new()).expect("unmodified keystroke")
+}
+
+/// Listbox fixture used by the mounted receipt; it mirrors the closed test catalog.
+fn catalog_for_receipt() -> ListboxCatalog {
+    let option = |value: &str, label: &str, is_disabled: bool, is_hidden: bool| ListboxOption {
+        id: ListboxOptionId::new(value),
+        label: label.to_string(),
+        is_disabled,
+        is_hidden,
+    };
+    ListboxCatalog::new(
+        1,
+        vec![
+            option("alpha", "Alpha", false, false),
+            option("beta", "Beta", true, false),
+            option("bravo", "Bravo", false, false),
+            option("secret", "Secret", false, true),
+            option("gamma", "Gamma", false, false),
+        ],
+    )
+    .expect("fixture catalog")
 }
 
 #[cfg(test)]

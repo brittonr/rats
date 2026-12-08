@@ -5,7 +5,8 @@
 //! three maintained mounted targets per family and publishes every cell without
 //! a checked mounted receipt as `partial` with a next action. A complete cell
 //! must cite one of the receipt artifacts listed by
-//! [`known_mounted_family_receipt_artifacts`]; measurement-only adapter
+//! [`known_mounted_family_receipt_artifacts`] or
+//! [`known_mounted_family_iced_receipt_artifacts`]; measurement-only adapter
 //! receipts, such as the Iced virtualized-table scroll receipt, do not promote
 //! a cell.
 
@@ -104,6 +105,20 @@ impl MountedFamilyCell {
                 target.as_str(),
                 family.label()
             )),
+        }
+    }
+
+    fn partial_with_action(
+        family: CoreTenFamily,
+        target: MountedFamilyTarget,
+        next_action: &str,
+    ) -> Self {
+        Self {
+            family,
+            target,
+            status: MountedFamilyStatus::Partial,
+            receipt: None,
+            next_action: Some(next_action.to_string()),
         }
     }
 }
@@ -492,12 +507,427 @@ fn mounted_family_hash(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// Schema identity of one bounded mounted-family Iced offscreen receipt.
+pub const MOUNTED_FAMILY_ICED_SCHEMA: &str = "rats.mounted-family-iced.v1";
+/// Longest accepted Iced scenario, adapter, fact, refusal, or diagnostic identity.
+pub const MOUNTED_FAMILY_ICED_TEXT_BYTES: usize = 128;
+/// Most facts one closed Iced scenario may require.
+pub const MOUNTED_FAMILY_ICED_MAX_FACTS: usize = 12;
+/// Delivery identity recorded by an Iced offscreen receipt.
+pub const MOUNTED_FAMILY_ICED_DELIVERY: &str = "tiny-skia-rgba";
+
+/// One closed mounted-family scenario a production Iced offscreen surface must run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MountedFamilyIcedScenario {
+    /// Family the scenario mounts.
+    pub family: CoreTenFamily,
+    /// Stable repository-owned scenario identity.
+    pub scenario: &'static str,
+    /// Production adapter identity that produced the receipt.
+    pub adapter: &'static str,
+    /// Ordered pass facts the receipt must record.
+    pub facts: &'static [&'static str],
+    /// Refusal case the receipt must prove preserved accepted state.
+    pub refusal: &'static str,
+}
+
+/// Returns the closed Iced offscreen scenarios with checked receipts.
+///
+/// Every scenario runs against the production `iced-widgets` adapter and the
+/// existing `HeadlessSurface` tiny-skia renderer. The Tabs, Virtualized
+/// Table/DataGrid, Docking/SplitPane, and Notifications/ActivityCenter Iced
+/// cells have no production mounted surface and stay partial.
+#[must_use]
+pub const fn known_mounted_family_iced_scenarios() -> &'static [MountedFamilyIcedScenario] {
+    &[
+        MountedFamilyIcedScenario {
+            family: CoreTenFamily::DialogSheet,
+            scenario: "iced.dialog.pointer-focus-activation-dismissal-refusal.v1",
+            adapter: "iced-widgets.dialog-adapter.v1",
+            facts: &[
+                "mounted",
+                "focus-moved",
+                "activation-committed",
+                "dismissed",
+                "post-dismiss-refused",
+            ],
+            refusal: "activation-after-dismiss",
+        },
+        MountedFamilyIcedScenario {
+            family: CoreTenFamily::MenuContextMenuPopover,
+            scenario: "iced.menu.disabled-submenu-activation-refusal.v1",
+            adapter: "iced-widgets.menu-adapter.v1",
+            facts: &[
+                "mounted",
+                "disabled-focus-refused",
+                "disabled-skipped",
+                "submenu-entered",
+                "activation-committed",
+            ],
+            refusal: "disabled-focus",
+        },
+        MountedFamilyIcedScenario {
+            family: CoreTenFamily::ListboxSelectCombobox,
+            scenario: "iced.listbox.pointer-keyboard-selection-hidden-refusal.v1",
+            adapter: "iced-widgets.listbox-adapter.v1",
+            facts: &[
+                "mounted",
+                "traversal",
+                "selection-committed",
+                "hidden-selection-refused",
+                "selection-preserved",
+            ],
+            refusal: "hidden-selection",
+        },
+        MountedFamilyIcedScenario {
+            family: CoreTenFamily::CommandPalette,
+            scenario: "iced.command-palette.filter-disabled-activation.v1",
+            adapter: "iced-widgets.command-palette-adapter.v1",
+            facts: &[
+                "mounted",
+                "query-filtered",
+                "disabled-activation-refused",
+                "selection-moved",
+                "activation-committed",
+                "closed",
+            ],
+            refusal: "disabled-activation",
+        },
+        MountedFamilyIcedScenario {
+            family: CoreTenFamily::Tree,
+            scenario: "iced.tree.expand-select-leaf-refusal.v1",
+            adapter: "iced-widgets.tree-adapter.v1",
+            facts: &[
+                "mounted",
+                "root-expanded",
+                "child-expanded",
+                "traversal",
+                "selection-proposed",
+                "leaf-expand-refused",
+            ],
+            refusal: "leaf-expand",
+        },
+        MountedFamilyIcedScenario {
+            family: CoreTenFamily::DateTimeValidatedInputs,
+            scenario: "iced.date-time.calendar-time-disabled-day-refusal.v1",
+            adapter: "iced-widgets.date-picker-time-input-adapter.v1",
+            facts: &[
+                "mounted",
+                "date-moved",
+                "date-confirmed",
+                "time-committed",
+                "disabled-day-refused",
+                "state-preserved",
+            ],
+            refusal: "disabled-day",
+        },
+    ]
+}
+
+/// Returns the closed Iced scenario for one family, when one is checked.
+#[must_use]
+pub fn mounted_family_iced_scenario(
+    family: CoreTenFamily,
+) -> Option<&'static MountedFamilyIcedScenario> {
+    known_mounted_family_iced_scenarios()
+        .iter()
+        .find(|scenario| scenario.family == family)
+}
+
+/// Stable mounted Iced offscreen receipt issue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MountedFamilyIcedReceiptIssue {
+    /// The family has no closed Iced scenario.
+    UnknownFamily,
+    /// The schema line is absent or wrong.
+    UnknownScenario,
+    /// A field is missing, duplicated, or outside its bound.
+    InvalidField,
+    /// The adapter identity differs from the scenario.
+    WrongAdapter,
+    /// A required pass fact is absent.
+    MissingFact,
+    /// A fact did not record `pass`.
+    FailedFact,
+    /// The refusal case is absent or not cleared.
+    RefusalMissing,
+    /// Cleanup evidence is absent.
+    CleanupMissing,
+    /// The receipt reports diagnostics instead of a clean pass.
+    DiagnosticsPresent,
+    /// The canonical body hash does not match the body.
+    BodyHashMismatch,
+    /// The accepted frame equals the mounted frame, so no interaction painted.
+    PaintUnchanged,
+    /// The refused input changed the accepted frame instead of preserving it.
+    RefusalStateChanged,
+}
+
+/// Frame hashes one Iced offscreen scenario read back from the renderer.
+///
+/// `paint_hash` is the mounted frame, `accepted_hash` is the frame after the
+/// last accepted interaction, `refusal_before_hash` is the frame just before
+/// the refused input, and `refusal_after_hash` is the frame just after it.
+/// `font_hash` binds the embedded font bytes the renderer held.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountedFamilyIcedFrames {
+    /// BLAKE3 of the mounted RGBA frame.
+    pub paint_hash: String,
+    /// BLAKE3 of the accepted RGBA frame.
+    pub accepted_hash: String,
+    /// BLAKE3 of the frame before the refused input.
+    pub refusal_before_hash: String,
+    /// BLAKE3 of the frame after the refused input.
+    pub refusal_after_hash: String,
+    /// BLAKE3 identity of the embedded font bytes the renderer held.
+    pub font_hash: String,
+}
+
+/// One bounded offscreen receipt produced by a production Iced adapter.
+///
+/// The frame hashes are BLAKE3 digests of the RGBA bytes the `HeadlessSurface`
+/// tiny-skia renderer read back. A valid receipt requires the painted frame to
+/// change and the refused frame to remain identical.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountedFamilyIcedReceipt {
+    /// Family the receipt mounts.
+    pub family: CoreTenFamily,
+    /// Closed scenario identity.
+    pub scenario: &'static str,
+    /// Production adapter identity.
+    pub adapter: &'static str,
+    /// Bounded pass facts.
+    pub facts: Vec<String>,
+    /// Refusal case.
+    pub refusal: &'static str,
+    /// BLAKE3 of the mounted RGBA frame.
+    pub paint_hash: String,
+    /// BLAKE3 of the accepted RGBA frame.
+    pub accepted_hash: String,
+    /// BLAKE3 of the frame before the refused input.
+    pub refusal_before_hash: String,
+    /// BLAKE3 of the frame after the refused input.
+    pub refusal_after_hash: String,
+    /// BLAKE3 identity of the embedded font bytes the renderer held.
+    pub font_hash: String,
+    /// Whether explicit cleanup completed.
+    pub cleanup_complete: bool,
+    /// BLAKE3 hash of the canonical body.
+    pub body_hash: String,
+}
+
+impl MountedFamilyIcedReceipt {
+    /// Admits and hashes one normalized Iced offscreen receipt.
+    ///
+    /// # Errors
+    /// Returns the first closed-format issue; failing receipts are never written.
+    pub fn new(
+        family: CoreTenFamily,
+        facts: &[&str],
+        frames: MountedFamilyIcedFrames,
+        diagnostics: &[&str],
+        cleanup_complete: bool,
+    ) -> Result<Self, MountedFamilyIcedReceiptIssue> {
+        let scenario = mounted_family_iced_scenario(family)
+            .ok_or(MountedFamilyIcedReceiptIssue::UnknownFamily)?;
+        if facts.len() > MOUNTED_FAMILY_ICED_MAX_FACTS
+            || !diagnostics.is_empty()
+            || !cleanup_complete
+        {
+            return Err(MountedFamilyIcedReceiptIssue::InvalidField);
+        }
+        let MountedFamilyIcedFrames {
+            paint_hash,
+            accepted_hash,
+            refusal_before_hash,
+            refusal_after_hash,
+            font_hash,
+        } = frames;
+        if ![
+            &paint_hash,
+            &accepted_hash,
+            &refusal_before_hash,
+            &refusal_after_hash,
+            &font_hash,
+        ]
+        .iter()
+        .all(|hash| mounted_family_hash(hash))
+        {
+            return Err(MountedFamilyIcedReceiptIssue::InvalidField);
+        }
+        if paint_hash == accepted_hash {
+            return Err(MountedFamilyIcedReceiptIssue::PaintUnchanged);
+        }
+        if refusal_before_hash != refusal_after_hash {
+            return Err(MountedFamilyIcedReceiptIssue::RefusalStateChanged);
+        }
+        let facts = facts
+            .iter()
+            .map(|fact| (*fact).to_string())
+            .collect::<Vec<_>>();
+        let mut receipt = Self {
+            family,
+            scenario: scenario.scenario,
+            adapter: scenario.adapter,
+            facts,
+            refusal: scenario.refusal,
+            paint_hash,
+            accepted_hash,
+            refusal_before_hash,
+            refusal_after_hash,
+            font_hash,
+            cleanup_complete,
+            body_hash: String::new(),
+        };
+        receipt.body_hash = blake3::hash(receipt.canonical_body().as_bytes())
+            .to_hex()
+            .to_string();
+        let rendered = receipt.render();
+        if validate_mounted_family_iced_receipt(family, &rendered).is_some() {
+            return Err(MountedFamilyIcedReceiptIssue::InvalidField);
+        }
+        Ok(receipt)
+    }
+
+    /// Renders bounded deterministic evidence without paths, timestamps, or raw pixels.
+    #[must_use]
+    pub fn render(&self) -> String {
+        format!("{}body_hash={}\n", self.canonical_body(), self.body_hash)
+    }
+
+    fn canonical_body(&self) -> String {
+        format!(
+            "schema={}\nfamily={}\nscenario={}\ntarget={}\nadapter={}\ndelivery={}\nfacts={}\nrefusal={}\nrefusal_result=pass\ncleanup={}\ndiagnostics=none\npaint_hash={}\naccepted_hash={}\nrefusal_before_hash={}\nrefusal_after_hash={}\nfont_hash={}\n",
+            MOUNTED_FAMILY_ICED_SCHEMA,
+            self.family.contract_id(),
+            self.scenario,
+            MountedFamilyTarget::IcedOffscreen.as_str(),
+            self.adapter,
+            MOUNTED_FAMILY_ICED_DELIVERY,
+            self.facts
+                .iter()
+                .map(|fact| format!("{fact}:pass"))
+                .collect::<Vec<_>>()
+                .join(","),
+            self.refusal,
+            if self.cleanup_complete {
+                "pass"
+            } else {
+                "fail"
+            },
+            self.paint_hash,
+            self.accepted_hash,
+            self.refusal_before_hash,
+            self.refusal_after_hash,
+            self.font_hash,
+        )
+    }
+}
+
+/// Validates one checked mounted-family Iced offscreen receipt for an exact family.
+#[must_use]
+pub fn validate_mounted_family_iced_receipt(
+    family: CoreTenFamily,
+    contents: &str,
+) -> Option<MountedFamilyIcedReceiptIssue> {
+    let Some(trimmed) = contents.strip_suffix('\n') else {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    };
+    let Some((body, hash_line)) = trimmed.rsplit_once('\n') else {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    };
+    let Some(body_hash) = hash_line.strip_prefix("body_hash=") else {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    };
+    if !mounted_family_hash(body_hash) {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    }
+    let canonical = format!("{body}\n");
+    if blake3::hash(canonical.as_bytes()).to_hex().to_string() != body_hash {
+        return Some(MountedFamilyIcedReceiptIssue::BodyHashMismatch);
+    }
+    let Some(scenario) = mounted_family_iced_scenario(family) else {
+        return Some(MountedFamilyIcedReceiptIssue::UnknownFamily);
+    };
+    let field = |key: &str| mounted_family_pty_field(body, key);
+    if field("schema") != Some(MOUNTED_FAMILY_ICED_SCHEMA)
+        || field("family") != Some(family.contract_id())
+        || field("scenario") != Some(scenario.scenario)
+        || field("target") != Some(MountedFamilyTarget::IcedOffscreen.as_str())
+        || field("delivery") != Some(MOUNTED_FAMILY_ICED_DELIVERY)
+        || field("refusal") != Some(scenario.refusal)
+        || field("refusal_result") != Some("pass")
+        || field("cleanup") != Some("pass")
+        || field("diagnostics") != Some("none")
+    {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    }
+    if field("adapter") != Some(scenario.adapter) {
+        return Some(MountedFamilyIcedReceiptIssue::WrongAdapter);
+    }
+    let Some(facts) = field("facts") else {
+        return Some(MountedFamilyIcedReceiptIssue::MissingFact);
+    };
+    if !mounted_family_pty_facts_match(facts, scenario.facts) {
+        return Some(if facts.split(',').any(|fact| !fact.ends_with(":pass")) {
+            MountedFamilyIcedReceiptIssue::FailedFact
+        } else {
+            MountedFamilyIcedReceiptIssue::MissingFact
+        });
+    }
+    let Some(paint_hash) = field("paint_hash") else {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    };
+    let Some(accepted_hash) = field("accepted_hash") else {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    };
+    let Some(refusal_before_hash) = field("refusal_before_hash") else {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    };
+    let Some(refusal_after_hash) = field("refusal_after_hash") else {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    };
+    let Some(font_hash) = field("font_hash") else {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    };
+    if ![
+        paint_hash,
+        accepted_hash,
+        refusal_before_hash,
+        refusal_after_hash,
+        font_hash,
+    ]
+    .iter()
+    .all(|hash| mounted_family_hash(hash))
+    {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    }
+    if paint_hash == accepted_hash {
+        return Some(MountedFamilyIcedReceiptIssue::PaintUnchanged);
+    }
+    if refusal_before_hash != refusal_after_hash {
+        return Some(MountedFamilyIcedReceiptIssue::RefusalStateChanged);
+    }
+    if [scenario.scenario, scenario.adapter, scenario.refusal]
+        .iter()
+        .any(|value| value.is_empty() || value.len() > MOUNTED_FAMILY_ICED_TEXT_BYTES)
+        || scenario
+            .facts
+            .iter()
+            .any(|fact| fact.is_empty() || fact.len() > MOUNTED_FAMILY_ICED_TEXT_BYTES)
+    {
+        return Some(MountedFamilyIcedReceiptIssue::InvalidField);
+    }
+    None
+}
+
 /// Returns the checked mounted receipt artifacts that back complete cells.
 ///
 /// The exact maintained tabs targets and the Dialog/Sheet, Menu, CommandPalette,
-/// and Tree Chromium targets have checked mounted receipts. Every other cell,
-/// including the Iced virtualized table, stays `partial` until its own mounted
-/// receipt is captured and checked in.
+/// and Tree Chromium targets, plus every Subwayrat PTY family, have checked
+/// mounted receipts. Iced offscreen artifacts are listed separately by
+/// [`known_mounted_family_iced_receipt_artifacts`]. Every other cell stays
+/// `partial` until its own mounted receipt is captured and checked in.
 #[must_use]
 pub const fn known_mounted_family_receipt_artifacts() -> &'static [MountedFamilyReceiptArtifact] {
     &[
@@ -588,60 +1018,165 @@ pub const fn known_mounted_family_receipt_artifacts() -> &'static [MountedFamily
     ]
 }
 
+/// One checked Iced offscreen receipt artifact that can promote a cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MountedFamilyIcedReceiptArtifact {
+    /// Stable receipt identity cited by a complete cell.
+    pub receipt: &'static str,
+    /// Family whose closed Iced scenario the artifact must satisfy.
+    pub family: CoreTenFamily,
+    /// Repository-relative path of the checked artifact.
+    pub path: &'static str,
+    /// Exact scenario line the checked artifact must contain.
+    pub marker: &'static str,
+}
+
+/// Returns the checked Iced offscreen receipt artifacts that back complete cells.
+#[must_use]
+pub const fn known_mounted_family_iced_receipt_artifacts()
+-> &'static [MountedFamilyIcedReceiptArtifact] {
+    &[
+        MountedFamilyIcedReceiptArtifact {
+            receipt: "mounted-dialog.iced-tiny-skia.v1",
+            family: CoreTenFamily::DialogSheet,
+            path: "docs/generated/headless/mounted-dialog-iced-tiny-skia-receipt.txt",
+            marker: "scenario=iced.dialog.pointer-focus-activation-dismissal-refusal.v1",
+        },
+        MountedFamilyIcedReceiptArtifact {
+            receipt: "mounted-menu.iced-tiny-skia.v1",
+            family: CoreTenFamily::MenuContextMenuPopover,
+            path: "docs/generated/headless/mounted-menu-iced-tiny-skia-receipt.txt",
+            marker: "scenario=iced.menu.disabled-submenu-activation-refusal.v1",
+        },
+        MountedFamilyIcedReceiptArtifact {
+            receipt: "mounted-listbox.iced-tiny-skia.v1",
+            family: CoreTenFamily::ListboxSelectCombobox,
+            path: "docs/generated/headless/mounted-listbox-iced-tiny-skia-receipt.txt",
+            marker: "scenario=iced.listbox.pointer-keyboard-selection-hidden-refusal.v1",
+        },
+        MountedFamilyIcedReceiptArtifact {
+            receipt: "mounted-command-palette.iced-tiny-skia.v1",
+            family: CoreTenFamily::CommandPalette,
+            path: "docs/generated/headless/mounted-command-palette-iced-tiny-skia-receipt.txt",
+            marker: "scenario=iced.command-palette.filter-disabled-activation.v1",
+        },
+        MountedFamilyIcedReceiptArtifact {
+            receipt: "mounted-tree.iced-tiny-skia.v1",
+            family: CoreTenFamily::Tree,
+            path: "docs/generated/headless/mounted-tree-iced-tiny-skia-receipt.txt",
+            marker: "scenario=iced.tree.expand-select-leaf-refusal.v1",
+        },
+        MountedFamilyIcedReceiptArtifact {
+            receipt: "mounted-date-time-validated.iced-tiny-skia.v1",
+            family: CoreTenFamily::DateTimeValidatedInputs,
+            path: "docs/generated/headless/mounted-date-time-validated-iced-tiny-skia-receipt.txt",
+            marker: "scenario=iced.date-time.calendar-time-disabled-day-refusal.v1",
+        },
+    ]
+}
+
 /// Returns the reviewed mounted coverage for all Core 10 families.
 #[must_use]
 pub fn built_in_mounted_family_cells() -> Vec<MountedFamilyCell> {
     let mut cells = Vec::with_capacity(CoreTenFamily::all().len() * MOUNTED_FAMILY_TARGET_COUNT);
     for family in CoreTenFamily::all() {
         for target in MountedFamilyTarget::all() {
-            let complete = match (family, target) {
+            let (complete, blocked) = match (family, target) {
                 (CoreTenFamily::Tabs, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-tabs.subwayrat-pty.v1")
+                    (Some("mounted-tabs.subwayrat-pty.v1"), None)
                 }
                 (CoreTenFamily::Tabs, MountedFamilyTarget::MeteoriteChromium) => {
-                    Some("mounted-tabs.meteorite-chromium.v1")
+                    (Some("mounted-tabs.meteorite-chromium.v1"), None)
                 }
                 (CoreTenFamily::DialogSheet, MountedFamilyTarget::MeteoriteChromium) => {
-                    Some("mounted-dialog.meteorite-chromium.v1")
+                    (Some("mounted-dialog.meteorite-chromium.v1"), None)
                 }
                 (CoreTenFamily::MenuContextMenuPopover, MountedFamilyTarget::MeteoriteChromium) => {
-                    Some("mounted-menu.meteorite-chromium.v1")
+                    (Some("mounted-menu.meteorite-chromium.v1"), None)
                 }
                 (CoreTenFamily::CommandPalette, MountedFamilyTarget::MeteoriteChromium) => {
-                    Some("mounted-command-palette.meteorite-chromium.v1")
+                    (Some("mounted-command-palette.meteorite-chromium.v1"), None)
                 }
                 (CoreTenFamily::Tree, MountedFamilyTarget::MeteoriteChromium) => {
-                    Some("mounted-tree.meteorite-chromium.v1")
+                    (Some("mounted-tree.meteorite-chromium.v1"), None)
                 }
                 (CoreTenFamily::DialogSheet, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-dialog.subwayrat-pty.v1")
+                    (Some("mounted-dialog.subwayrat-pty.v1"), None)
                 }
                 (CoreTenFamily::MenuContextMenuPopover, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-menu.subwayrat-pty.v1")
+                    (Some("mounted-menu.subwayrat-pty.v1"), None)
                 }
                 (CoreTenFamily::ListboxSelectCombobox, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-listbox.subwayrat-pty.v1")
+                    (Some("mounted-listbox.subwayrat-pty.v1"), None)
                 }
                 (CoreTenFamily::CommandPalette, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-command-palette.subwayrat-pty.v1")
+                    (Some("mounted-command-palette.subwayrat-pty.v1"), None)
                 }
                 (CoreTenFamily::Tree, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-tree.subwayrat-pty.v1")
+                    (Some("mounted-tree.subwayrat-pty.v1"), None)
                 }
                 (CoreTenFamily::NotificationsActivityCenter, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-notifications.subwayrat-pty.v1")
+                    (Some("mounted-notifications.subwayrat-pty.v1"), None)
                 }
                 (CoreTenFamily::DockingSplitPane, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-docking.subwayrat-pty.v1")
+                    (Some("mounted-docking.subwayrat-pty.v1"), None)
                 }
                 (CoreTenFamily::DateTimeValidatedInputs, MountedFamilyTarget::SubwayratPty) => {
-                    Some("mounted-date-time-validated.subwayrat-pty.v1")
+                    (Some("mounted-date-time-validated.subwayrat-pty.v1"), None)
                 }
-                _ => None,
+                (CoreTenFamily::DialogSheet, MountedFamilyTarget::IcedOffscreen) => {
+                    (Some("mounted-dialog.iced-tiny-skia.v1"), None)
+                }
+                (CoreTenFamily::MenuContextMenuPopover, MountedFamilyTarget::IcedOffscreen) => {
+                    (Some("mounted-menu.iced-tiny-skia.v1"), None)
+                }
+                (CoreTenFamily::ListboxSelectCombobox, MountedFamilyTarget::IcedOffscreen) => {
+                    (Some("mounted-listbox.iced-tiny-skia.v1"), None)
+                }
+                (CoreTenFamily::CommandPalette, MountedFamilyTarget::IcedOffscreen) => {
+                    (Some("mounted-command-palette.iced-tiny-skia.v1"), None)
+                }
+                (CoreTenFamily::Tree, MountedFamilyTarget::IcedOffscreen) => {
+                    (Some("mounted-tree.iced-tiny-skia.v1"), None)
+                }
+                (CoreTenFamily::DateTimeValidatedInputs, MountedFamilyTarget::IcedOffscreen) => {
+                    (Some("mounted-date-time-validated.iced-tiny-skia.v1"), None)
+                }
+                (CoreTenFamily::Tabs, MountedFamilyTarget::IcedOffscreen) => (
+                    None,
+                    Some(
+                        "no mounted iced.tiny-skia-offscreen receipt for the Tabs family: the Iced tabs adapter has no checked mounted scenario yet",
+                    ),
+                ),
+                (CoreTenFamily::VirtualizedTableDataGrid, MountedFamilyTarget::IcedOffscreen) => (
+                    None,
+                    Some(
+                        "no mounted iced.tiny-skia-offscreen receipt for the Virtualized Table/DataGrid family: the production Iced virtualized table only measures and materializes rows and has no mounted view or paint path",
+                    ),
+                ),
+                (CoreTenFamily::DockingSplitPane, MountedFamilyTarget::IcedOffscreen) => (
+                    None,
+                    Some(
+                        "no mounted iced.tiny-skia-offscreen receipt for the Docking/SplitPane family: no production Iced docking or split-pane surface exists",
+                    ),
+                ),
+                (
+                    CoreTenFamily::NotificationsActivityCenter,
+                    MountedFamilyTarget::IcedOffscreen,
+                ) => (
+                    None,
+                    Some(
+                        "no mounted iced.tiny-skia-offscreen receipt for the Notifications/ActivityCenter family: no production Iced notification or activity surface exists",
+                    ),
+                ),
+                _ => (None, None),
             };
             cells.push(match complete {
                 Some(receipt) => MountedFamilyCell::complete(family, target, receipt),
-                None => MountedFamilyCell::partial(family, target),
+                None => match blocked {
+                    Some(action) => MountedFamilyCell::partial_with_action(family, target, action),
+                    None => MountedFamilyCell::partial(family, target),
+                },
             });
         }
     }
@@ -694,6 +1229,12 @@ pub fn known_mounted_family_receipts() -> &'static [&'static str] {
         "mounted-notifications.subwayrat-pty.v1",
         "mounted-docking.subwayrat-pty.v1",
         "mounted-date-time-validated.subwayrat-pty.v1",
+        "mounted-dialog.iced-tiny-skia.v1",
+        "mounted-menu.iced-tiny-skia.v1",
+        "mounted-listbox.iced-tiny-skia.v1",
+        "mounted-command-palette.iced-tiny-skia.v1",
+        "mounted-tree.iced-tiny-skia.v1",
+        "mounted-date-time-validated.iced-tiny-skia.v1",
     ]
 }
 
@@ -841,13 +1382,13 @@ mod tests {
             .iter()
             .filter(|cell| cell.status == MountedFamilyStatus::Complete)
             .count();
-        assert_eq!(complete, 14);
+        assert_eq!(complete, 20);
         assert_eq!(
             cells
                 .iter()
                 .filter(|cell| cell.status == MountedFamilyStatus::Partial)
                 .count(),
-            16
+            10
         );
     }
 
@@ -872,19 +1413,28 @@ mod tests {
     #[test]
     fn every_complete_cell_cites_a_checked_receipt_artifact() {
         let artifacts = known_mounted_family_receipt_artifacts();
+        let iced_artifacts = known_mounted_family_iced_receipt_artifacts();
         assert!(!artifacts.is_empty());
+        assert!(!iced_artifacts.is_empty());
         for cell in built_in_mounted_family_cells() {
             if cell.status != MountedFamilyStatus::Complete {
                 continue;
             }
             let receipt = cell.receipt.as_deref().expect("complete receipt");
             assert!(
-                artifacts.iter().any(|artifact| artifact.receipt == receipt),
+                artifacts.iter().any(|artifact| artifact.receipt == receipt)
+                    || iced_artifacts
+                        .iter()
+                        .any(|artifact| artifact.receipt == receipt),
                 "{} cites unchecked receipt {receipt}",
                 cell.family.label()
             );
         }
         for artifact in artifacts {
+            assert!(!artifact.path.trim().is_empty());
+            assert!(!artifact.marker.trim().is_empty());
+        }
+        for artifact in iced_artifacts {
             assert!(!artifact.path.trim().is_empty());
             assert!(!artifact.marker.trim().is_empty());
         }
@@ -1124,6 +1674,174 @@ mod tests {
                 "{} has no complete PTY cell",
                 scenario.family.label()
             );
+        }
+    }
+
+    #[test]
+    fn every_closed_iced_scenario_renders_a_valid_receipt() {
+        for scenario in known_mounted_family_iced_scenarios() {
+            let receipt = MountedFamilyIcedReceipt::new(
+                scenario.family,
+                scenario.facts,
+                MountedFamilyIcedFrames {
+                    paint_hash: "1".repeat(64),
+                    accepted_hash: "2".repeat(64),
+                    refusal_before_hash: "3".repeat(64),
+                    refusal_after_hash: "3".repeat(64),
+                    font_hash: "4".repeat(64),
+                },
+                &[],
+                true,
+            )
+            .expect("closed scenario admits a receipt");
+            let rendered = receipt.render();
+            assert_eq!(
+                validate_mounted_family_iced_receipt(scenario.family, &rendered),
+                None,
+                "{}",
+                scenario.scenario
+            );
+            assert!(rendered.contains(&format!("family={}\n", scenario.family.contract_id())));
+            assert!(rendered.contains("target=iced.tiny-skia-offscreen\n"));
+            assert!(rendered.contains("delivery=tiny-skia-rgba\n"));
+            assert!(!rendered.contains("/home/"));
+            assert!(!rendered.contains("/tmp/"));
+            assert_eq!(receipt.render(), rendered);
+        }
+        let mut families = known_mounted_family_iced_scenarios()
+            .iter()
+            .map(|scenario| scenario.family)
+            .collect::<Vec<_>>();
+        families.sort_unstable();
+        families.dedup();
+        assert_eq!(
+            families.len(),
+            known_mounted_family_iced_scenarios().len(),
+            "a family has duplicate Iced scenarios"
+        );
+    }
+
+    #[test]
+    fn a_tampered_iced_receipt_fails_closed() {
+        let Some(scenario) = known_mounted_family_iced_scenarios().first() else {
+            return;
+        };
+        let receipt = MountedFamilyIcedReceipt::new(
+            scenario.family,
+            scenario.facts,
+            MountedFamilyIcedFrames {
+                paint_hash: "5".repeat(64),
+                accepted_hash: "6".repeat(64),
+                refusal_before_hash: "7".repeat(64),
+                refusal_after_hash: "7".repeat(64),
+                font_hash: "8".repeat(64),
+            },
+            &[],
+            true,
+        )
+        .expect("receipt");
+        let rendered = receipt.render();
+
+        let missing_fact = rendered.replace(&format!("{}:pass,", scenario.facts[0]), "");
+        assert!(validate_mounted_family_iced_receipt(scenario.family, &missing_fact).is_some());
+
+        let failed_fact = rendered.replace(&format!("{}:pass", scenario.facts[0]), "");
+        assert!(validate_mounted_family_iced_receipt(scenario.family, &failed_fact).is_some());
+
+        let mut wrong_adapter = receipt.clone();
+        wrong_adapter.adapter = "fixture.driver.v1";
+        wrong_adapter.body_hash = blake3::hash(wrong_adapter.canonical_body().as_bytes())
+            .to_hex()
+            .to_string();
+        assert_eq!(
+            validate_mounted_family_iced_receipt(scenario.family, &wrong_adapter.render()),
+            Some(MountedFamilyIcedReceiptIssue::WrongAdapter)
+        );
+
+        let mut unchanged_paint = receipt.clone();
+        unchanged_paint.accepted_hash = unchanged_paint.paint_hash.clone();
+        unchanged_paint.body_hash = blake3::hash(unchanged_paint.canonical_body().as_bytes())
+            .to_hex()
+            .to_string();
+        assert_eq!(
+            validate_mounted_family_iced_receipt(scenario.family, &unchanged_paint.render()),
+            Some(MountedFamilyIcedReceiptIssue::PaintUnchanged)
+        );
+
+        let mut changed_refusal = receipt.clone();
+        changed_refusal.refusal_after_hash = "9".repeat(64);
+        changed_refusal.body_hash = blake3::hash(changed_refusal.canonical_body().as_bytes())
+            .to_hex()
+            .to_string();
+        assert_eq!(
+            validate_mounted_family_iced_receipt(scenario.family, &changed_refusal.render()),
+            Some(MountedFamilyIcedReceiptIssue::RefusalStateChanged)
+        );
+
+        let wrong_family = rendered.replace(
+            scenario.family.contract_id(),
+            CoreTenFamily::Tabs.contract_id(),
+        );
+        assert!(validate_mounted_family_iced_receipt(scenario.family, &wrong_family).is_some());
+
+        let body_hash_tamper = rendered.replace("schema=", "schemb=");
+        assert_eq!(
+            validate_mounted_family_iced_receipt(scenario.family, &body_hash_tamper),
+            Some(MountedFamilyIcedReceiptIssue::BodyHashMismatch)
+        );
+
+        assert_eq!(
+            validate_mounted_family_iced_receipt(scenario.family, "schema=other\n"),
+            Some(MountedFamilyIcedReceiptIssue::InvalidField)
+        );
+    }
+
+    #[test]
+    fn every_closed_iced_scenario_has_a_checked_artifact_and_complete_cell() {
+        let artifacts = known_mounted_family_iced_receipt_artifacts();
+        let cells = built_in_mounted_family_cells();
+        for scenario in known_mounted_family_iced_scenarios() {
+            assert!(
+                artifacts.iter().any(|artifact| {
+                    artifact.family == scenario.family
+                        && artifact.path.contains(scenario.family.artifact_slug())
+                        && artifact.marker.contains(scenario.scenario)
+                }),
+                "{} has no checked Iced artifact",
+                scenario.family.label()
+            );
+            assert!(
+                cells.iter().any(|cell| {
+                    cell.family == scenario.family
+                        && cell.target == MountedFamilyTarget::IcedOffscreen
+                        && cell.status == MountedFamilyStatus::Complete
+                }),
+                "{} has no complete Iced cell",
+                scenario.family.label()
+            );
+        }
+    }
+
+    #[test]
+    fn unmounted_iced_families_name_their_exact_blocker() {
+        let cells = built_in_mounted_family_cells();
+        for family in [
+            CoreTenFamily::Tabs,
+            CoreTenFamily::VirtualizedTableDataGrid,
+            CoreTenFamily::DockingSplitPane,
+            CoreTenFamily::NotificationsActivityCenter,
+        ] {
+            let cell = cells
+                .iter()
+                .find(|cell| {
+                    cell.family == family && cell.target == MountedFamilyTarget::IcedOffscreen
+                })
+                .expect("iced cell");
+            assert_eq!(cell.status, MountedFamilyStatus::Partial);
+            let action = cell.next_action.as_deref().expect("blocker");
+            assert!(action.contains("iced.tiny-skia-offscreen"), "{action}");
+            assert!(action.contains(family.label()), "{action}");
+            assert!(action.contains("no "), "{action}");
         }
     }
 }

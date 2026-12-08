@@ -21,14 +21,18 @@ use std::collections::BTreeSet;
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, row, space, text};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length, Point, Theme};
 use ratcore::action_registry::{LogicalKey, LogicalKeystroke};
 use ratcore::headless_components::{
-    TreeCatalog, TreeDiagnostic, TreeInteractionState, TreeMessage, TreeNodeId, TreePolicy,
-    TreeProjection, TreeTransition, TreeTransitionKind, project_tree, reduce_tree,
+    CoreTenFamily, TreeCatalog, TreeDiagnostic, TreeIntent, TreeInteractionState, TreeMessage,
+    TreeNode, TreeNodeId, TreePolicy, TreeProjection, TreeTransition, TreeTransitionKind,
+    project_tree, reduce_tree,
 };
 
 use crate::look::{ControlLook, ControlState};
+use crate::mounted_family::{
+    MountedFamilyIcedResult, MountedIcedRun, closed_facts, finish_receipt,
+};
 use crate::semantics::{IcedSemanticProjection, project_iced_semantics};
 use crate::theme::IcedThemeProjection;
 
@@ -317,6 +321,198 @@ pub fn normalize_tree_keystroke(
         (LogicalKey::Character(value), _) => Some(TreeMessage::Typeahead(*value)),
         _ => None,
     }
+}
+
+/// Runs the mounted Tree scenario on the offscreen tiny-skia surface.
+///
+/// The scenario expands a root and a child through drawn disclosure controls,
+/// moves with a keyboard key, presses a leaf row to propose selection, and then
+/// asks a leaf to expand. The leaf expansion is not consumed and must leave the
+/// accepted frame byte-identical.
+///
+/// # Errors
+///
+/// Returns a bounded failure code when the fixture, paint, input, refusal, or
+/// receipt admission does not hold.
+pub fn iced_mounted_tree_receipt() -> MountedFamilyIcedResult {
+    const FAMILY: CoreTenFamily = CoreTenFamily::Tree;
+    const RECEIPT_HEIGHT: u32 = 224;
+    let facts = closed_facts(FAMILY)?;
+    let mut adapter = IcedTreeAdapter::new(
+        catalog_for_receipt(),
+        BTreeSet::new(),
+        TreePolicy::default(),
+    )
+    .map_err(|_| "catalog-rejected")?;
+    let mut run = MountedIcedRun::new(VIEW_WIDTH as u32, RECEIPT_HEIGHT)?;
+    let theme = run.theme().clone();
+    let capture = run.render(adapter.view(&theme, |event| event));
+    if capture
+        .rgba()
+        .chunks_exact(4)
+        .all(|pixel| pixel == [u8::MAX; 4])
+    {
+        return Err("blank-mount");
+    }
+    let paint_hash = capture.blake3();
+
+    let docs_point = tree_point(&adapter, "docs", true).ok_or("docs-disclosure")?;
+    let opened_root = run.press(adapter.view(&theme, |event| event), docs_point);
+    let [
+        IcedTreeEvent::DisclosurePressed {
+            id,
+            catalog_generation,
+        },
+    ] = opened_root.as_slice()
+    else {
+        return Err("disclosure-not-published");
+    };
+    if id.as_str() != "docs" {
+        return Err("disclosure-wrong-target");
+    }
+    let root = adapter.handle_event(IcedTreeEvent::DisclosurePressed {
+        id: id.clone(),
+        catalog_generation: *catalog_generation,
+    });
+    if root.kind != TreeTransitionKind::Accepted
+        || !adapter
+            .state()
+            .expanded()
+            .contains(&TreeNodeId::new("docs"))
+        || !has_row(&adapter.projection(), "guide")
+    {
+        return Err("root-expanded");
+    }
+
+    let api_point = tree_point(&adapter, "api", true).ok_or("api-disclosure")?;
+    let opened_child = run.press(adapter.view(&theme, |event| event), api_point);
+    let [
+        IcedTreeEvent::DisclosurePressed {
+            id,
+            catalog_generation,
+        },
+    ] = opened_child.as_slice()
+    else {
+        return Err("disclosure-not-published");
+    };
+    if id.as_str() != "api" {
+        return Err("disclosure-wrong-target");
+    }
+    let child = adapter.handle_event(IcedTreeEvent::DisclosurePressed {
+        id: id.clone(),
+        catalog_generation: *catalog_generation,
+    });
+    if child.kind != TreeTransitionKind::Accepted
+        || !adapter.state().expanded().contains(&TreeNodeId::new("api"))
+        || !has_row(&adapter.projection(), "core")
+    {
+        return Err("child-expanded");
+    }
+
+    let before_traversal = adapter.state().active().cloned();
+    let moved = adapter
+        .handle_keystroke(&tree_key(LogicalKey::ArrowDown))
+        .ok_or("next-not-consumed")?;
+    if moved.kind != TreeTransitionKind::Accepted
+        || adapter.state().active() == before_traversal.as_ref()
+    {
+        return Err("traversal");
+    }
+
+    let core_point = tree_point(&adapter, "core", false).ok_or("core-row")?;
+    let pressed = run.press(adapter.view(&theme, |event| event), core_point);
+    let [
+        IcedTreeEvent::RowPressed {
+            id,
+            catalog_generation,
+        },
+    ] = pressed.as_slice()
+    else {
+        return Err("row-not-published");
+    };
+    if id.as_str() != "core" {
+        return Err("row-wrong-target");
+    }
+    let proposed = adapter.handle_event(IcedTreeEvent::RowPressed {
+        id: id.clone(),
+        catalog_generation: *catalog_generation,
+    });
+    if proposed.kind != TreeTransitionKind::Accepted
+        || !proposed
+            .intents
+            .iter()
+            .any(|intent| matches!(intent, TreeIntent::SelectionProposed(node) if node.as_str() == "core"))
+    {
+        return Err("selection-proposed");
+    }
+
+    let refusal_before_hash = run.hash(adapter.view(&theme, |event| event));
+    if adapter
+        .handle_keystroke(&tree_key(LogicalKey::ArrowRight))
+        .is_some()
+    {
+        return Err("leaf-expand-refused");
+    }
+    let refusal_after_hash = run.hash(adapter.view(&theme, |event| event));
+    if refusal_before_hash != refusal_after_hash {
+        return Err("refusal-changed-state");
+    }
+    let accepted_hash = refusal_after_hash.clone();
+
+    finish_receipt(
+        FAMILY,
+        facts,
+        &paint_hash,
+        &accepted_hash,
+        &refusal_before_hash,
+        &refusal_after_hash,
+    )
+}
+
+/// Point inside one drawn row: its disclosure control or its label.
+fn tree_point(adapter: &IcedTreeAdapter, id: &str, disclosure: bool) -> Option<Point> {
+    let projection = adapter.projection();
+    let index = projection
+        .rows
+        .iter()
+        .position(|row| row.id.as_str() == id)?;
+    let depth = projection.rows[index].depth;
+    let x = if disclosure {
+        row_indent(depth) + DISCLOSURE_WIDTH / 2.0
+    } else {
+        row_indent(depth) + DISCLOSURE_WIDTH + LABEL_PADDING * 2.0
+    };
+    Some(Point::new(x, index as f32 * ROW_HEIGHT + ROW_HEIGHT / 2.0))
+}
+
+fn has_row(projection: &TreeProjection, id: &str) -> bool {
+    projection.rows.iter().any(|row| row.id.as_str() == id)
+}
+
+fn tree_key(key: LogicalKey) -> LogicalKeystroke {
+    LogicalKeystroke::try_new(key, Vec::new()).expect("unmodified keystroke")
+}
+
+/// Tree fixture used by the mounted receipt; it mirrors the closed test catalog.
+fn catalog_for_receipt() -> TreeCatalog {
+    let node = |value: &str, parent: Option<&str>, disabled: bool| TreeNode {
+        id: TreeNodeId::new(value),
+        parent: parent.map(TreeNodeId::new),
+        label: value.to_string(),
+        is_disabled: disabled,
+    };
+    TreeCatalog::new(
+        1,
+        vec![
+            node("docs", None, false),
+            node("guide", Some("docs"), false),
+            node("api", Some("docs"), false),
+            node("core", Some("api"), false),
+            node("draft", Some("docs"), true),
+            node("notes", None, false),
+        ],
+    )
+    .expect("fixture catalog")
 }
 
 #[cfg(test)]

@@ -1,0 +1,17 @@
+schema=rats.mounted-family-iced.v1
+family=headless.menu.v1
+scenario=iced.menu.disabled-submenu-activation-refusal.v1
+target=iced.tiny-skia-offscreen
+adapter=iced-widgets.menu-adapter.v1
+delivery=tiny-skia-rgba
+facts=mounted:pass,disabled-focus-refused:pass,disabled-skipped:pass,submenu-entered:pass,activation-committed:pass
+refusal=disabled-focus
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+paint_hash=0d9ab1c9963e63a1ca175a53d6b40f6c70bf7d32e7ecebae1828a870b94acf76
+accepted_hash=2ac3353499aad89365c574781b76d6424c93538b25446109de21c2f12d7d2988
+refusal_before_hash=023359c12f089f02312fdd0b4d29f262b096fd836cef5c75f4ac800da91dc216
+refusal_after_hash=023359c12f089f02312fdd0b4d29f262b096fd836cef5c75f4ac800da91dc216
+font_hash=f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02
+body_hash=d42c21ef201d35407df17e7efa7518fc163ca0d02c41ae1aa1688784ec4e75ff

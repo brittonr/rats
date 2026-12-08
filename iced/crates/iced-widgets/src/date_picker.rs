@@ -15,18 +15,25 @@
 //! diagnostics all come from Ratcore.
 
 use iced::widget::{button, column, row, space, text};
-use iced::{Color, Element, Length, Theme};
+use iced::{Color, Element, Length, Point, Theme};
 use ratcore::action_registry::{LogicalKey, LogicalKeystroke};
 use ratcore::caldate::CalDate;
 use ratcore::headless_components::{
-    DatePickerAction, DatePickerDiagnostic, DatePickerFacts, DatePickerMessage, DatePickerPolicy,
-    DatePickerProjection, DatePickerState, DatePickerTransition, DatePickerTransitionKind,
+    CoreTenFamily, DatePickerAction, DatePickerDiagnostic, DatePickerFacts, DatePickerIntent,
+    DatePickerMessage, DatePickerPolicy, DatePickerProjection, DatePickerState,
+    DatePickerTransition, DatePickerTransitionKind, TimeCommitPolicy, TimeFieldRole,
+    TimeInputIntent, TimeInputPolicy, TimeInputProjection, TimeInputTransitionKind,
     project_date_picker, reduce_date_picker,
 };
+use ratcore::validated_values::ClockTime;
 
 use crate::look::{ControlLook, ControlState};
+use crate::mounted_family::{
+    MountedFamilyIcedResult, MountedIcedRun, closed_facts, finish_receipt,
+};
 use crate::semantics::{IcedSemanticProjection, project_iced_semantics};
 use crate::theme::IcedThemeProjection;
+use crate::time_input::{IcedTimeInputAdapter, IcedTimeInputEvent};
 
 const COLUMN_COUNT: usize = 7;
 const CELL_WIDTH: f32 = 40.0;
@@ -312,6 +319,223 @@ pub fn normalize_date_keystroke(stroke: &LogicalKeystroke) -> Option<DatePickerM
         LogicalKey::Enter | LogicalKey::Space => Some(DatePickerMessage::Activate),
         LogicalKey::Escape => Some(DatePickerMessage::Cancel),
         _ => None,
+    }
+}
+
+/// Message produced by the combined mounted date-picker and time-input view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MountedDateTimeMessage {
+    /// Date-picker element event.
+    Date(IcedDatePickerEvent),
+    /// Time-input element event.
+    Time(IcedTimeInputEvent),
+}
+
+/// Runs the mounted Date/Time scenario on the offscreen tiny-skia surface.
+///
+/// The scenario paints the production calendar above the production time input,
+/// moves and confirms a date, focuses the minute field and commits a time, then
+/// presses an out-of-range day. The day is not pressable and must leave the
+/// accepted frame byte-identical. It does not claim a validated percentage or
+/// text input, which has no Iced surface.
+///
+/// # Errors
+///
+/// Returns a bounded failure code when the fixture, paint, input, refusal, or
+/// receipt admission does not hold.
+pub fn iced_mounted_date_time_receipt() -> MountedFamilyIcedResult {
+    const FAMILY: CoreTenFamily = CoreTenFamily::DateTimeValidatedInputs;
+    const RECEIPT_HEIGHT: u32 = 416;
+    const TIME_TOP: f32 = HEADER_HEIGHT + WEEKDAY_HEIGHT + CELL_HEIGHT * 6.0 + FOOTER_HEIGHT;
+    const TIME_FIELD_WIDTH: f32 = 48.0;
+    const TIME_FIELD_HEIGHT: f32 = 40.0;
+    const TIME_STEP_HEIGHT: f32 = 28.0;
+    const TIME_SEPARATOR_WIDTH: f32 = 16.0;
+    const TIME_CONTROL_HEIGHT: f32 = 32.0;
+    let facts = closed_facts(FAMILY)?;
+    let mut date = IcedDatePickerAdapter::new(receipt_facts(), DatePickerPolicy::default())
+        .map_err(|_| "catalog-rejected")?;
+    let clock = ClockTime::new(9, 5).expect("valid fixture time");
+    let mut time = IcedTimeInputAdapter::new(
+        clock,
+        1,
+        TimeInputPolicy {
+            commit: TimeCommitPolicy::Explicit,
+        },
+    );
+    let mut run = MountedIcedRun::new(VIEW_WIDTH as u32, RECEIPT_HEIGHT)?;
+    let theme = run.theme().clone();
+
+    let capture = run.render(combined_view(&date, &time, &theme));
+    if capture
+        .rgba()
+        .chunks_exact(4)
+        .all(|pixel| pixel == [u8::MAX; 4])
+    {
+        return Err("blank-mount");
+    }
+    let paint_hash = capture.blake3();
+
+    let before_date = date.state().active();
+    let moved = date
+        .handle_keystroke(&date_key(LogicalKey::ArrowRight))
+        .ok_or("next-day-not-consumed")?;
+    if moved.kind != DatePickerTransitionKind::Accepted || date.state().active() == before_date {
+        return Err("date-moved");
+    }
+    let chosen = date.state().active();
+    let generation = date.state().generation();
+
+    let confirm = Point::new(
+        VIEW_WIDTH / 2.0,
+        HEADER_HEIGHT + WEEKDAY_HEIGHT + CELL_HEIGHT * 6.0 + FOOTER_HEIGHT / 2.0,
+    );
+    let confirmed_messages = run.press(combined_view(&date, &time, &theme), confirm);
+    let [MountedDateTimeMessage::Date(IcedDatePickerEvent::Confirm)] =
+        confirmed_messages.as_slice()
+    else {
+        return Err("confirm-not-published");
+    };
+    let proposed = date.handle_event(IcedDatePickerEvent::Confirm);
+    if proposed.kind != DatePickerTransitionKind::Accepted
+        || !proposed
+            .intents
+            .iter()
+            .any(|intent| matches!(intent, DatePickerIntent::Confirmed(value) if *value == chosen))
+    {
+        return Err("date-confirmed");
+    }
+    let committed_date = date.commit_selection(chosen, generation);
+    if committed_date.kind != DatePickerTransitionKind::Accepted
+        || date.state().selected() != Some(chosen)
+    {
+        return Err("date-committed");
+    }
+
+    let minute = Point::new(
+        TIME_FIELD_WIDTH + TIME_SEPARATOR_WIDTH + TIME_FIELD_WIDTH / 2.0,
+        TIME_TOP + TIME_STEP_HEIGHT + TIME_FIELD_HEIGHT / 2.0,
+    );
+    let focused = run.press(combined_view(&date, &time, &theme), minute);
+    let [MountedDateTimeMessage::Time(IcedTimeInputEvent::Focus { field, generation })] =
+        focused.as_slice()
+    else {
+        return Err("minute-focus-not-published");
+    };
+    if *field != TimeFieldRole::Minute {
+        return Err("minute-wrong-target");
+    }
+    let _ = time.handle_event(IcedTimeInputEvent::Focus {
+        field: *field,
+        generation: *generation,
+    });
+    if time.model().active() != TimeFieldRole::Minute {
+        return Err("minute-focus-refused");
+    }
+    let _ = time.handle_keystroke(&time_key(LogicalKey::Character('3')));
+    let _ = time.handle_keystroke(&time_key(LogicalKey::Character('0')));
+    let TimeInputProjection {
+        candidate: Some(candidate),
+        ..
+    } = time.projection()
+    else {
+        return Err("time-candidate");
+    };
+    let commit_point = Point::new(
+        (TIME_FIELD_WIDTH * 2.0 + TIME_SEPARATOR_WIDTH) * 3.0 / 4.0,
+        TIME_TOP + TIME_STEP_HEIGHT * 2.0 + TIME_FIELD_HEIGHT + TIME_CONTROL_HEIGHT / 2.0,
+    );
+    let requested = run.press(combined_view(&date, &time, &theme), commit_point);
+    let [MountedDateTimeMessage::Time(IcedTimeInputEvent::RequestCommit { generation })] =
+        requested.as_slice()
+    else {
+        return Err("commit-not-published");
+    };
+    let proposed_time = time.handle_event(IcedTimeInputEvent::RequestCommit {
+        generation: *generation,
+    });
+    if proposed_time.kind != TimeInputTransitionKind::Accepted
+        || !proposed_time
+            .intents
+            .iter()
+            .any(|intent| matches!(intent, TimeInputIntent::TimeChangeProposed(value) if *value == candidate))
+    {
+        return Err("time-proposed");
+    }
+    let committed_time = time.commit_value(candidate, *generation);
+    if committed_time.kind != TimeInputTransitionKind::Accepted
+        || time.model().accepted() != candidate
+    {
+        return Err("time-committed");
+    }
+
+    let disabled_day = CalDate::new(2024, 3, 25).expect("valid fixture date");
+    let projection = date.projection();
+    let slot = projection
+        .slots
+        .iter()
+        .position(|slot| {
+            slot.day
+                .as_ref()
+                .is_some_and(|day| day.date == disabled_day)
+        })
+        .ok_or("disabled-day-slot")?;
+    let day_point = Point::new(
+        (slot % 7) as f32 * CELL_WIDTH + CELL_WIDTH / 2.0,
+        HEADER_HEIGHT + WEEKDAY_HEIGHT + (slot / 7) as f32 * CELL_HEIGHT + CELL_HEIGHT / 2.0,
+    );
+    let refusal_before_hash = run.hash(combined_view(&date, &time, &theme));
+    let refused = run.press(combined_view(&date, &time, &theme), day_point);
+    if !refused.is_empty() {
+        return Err("disabled-day-refused");
+    }
+    let refusal_after_hash = run.hash(combined_view(&date, &time, &theme));
+    if refusal_before_hash != refusal_after_hash
+        || date.state().selected() != Some(chosen)
+        || time.model().accepted() != candidate
+    {
+        return Err("state-preserved");
+    }
+    let accepted_hash = refusal_after_hash.clone();
+
+    finish_receipt(
+        FAMILY,
+        facts,
+        &paint_hash,
+        &accepted_hash,
+        &refusal_before_hash,
+        &refusal_after_hash,
+    )
+}
+
+fn combined_view<'a>(
+    date: &IcedDatePickerAdapter,
+    time: &IcedTimeInputAdapter,
+    theme: &IcedThemeProjection,
+) -> iced::Element<'a, MountedDateTimeMessage> {
+    iced::widget::column![
+        date.view(theme, MountedDateTimeMessage::Date),
+        time.view(theme, MountedDateTimeMessage::Time),
+    ]
+    .into()
+}
+
+fn date_key(key: LogicalKey) -> LogicalKeystroke {
+    LogicalKeystroke::try_new(key, Vec::new()).expect("unmodified keystroke")
+}
+
+fn time_key(key: LogicalKey) -> LogicalKeystroke {
+    LogicalKeystroke::try_new(key, Vec::new()).expect("unmodified keystroke")
+}
+
+/// Date facts used by the mounted receipt; some March days are out of range.
+fn receipt_facts() -> DatePickerFacts {
+    DatePickerFacts {
+        today: CalDate::new(2024, 3, 15).expect("valid fixture date"),
+        minimum: Some(CalDate::new(2024, 3, 10).expect("valid fixture date")),
+        maximum: Some(CalDate::new(2024, 3, 20).expect("valid fixture date")),
+        selected: None,
+        generation: 1,
     }
 }
 

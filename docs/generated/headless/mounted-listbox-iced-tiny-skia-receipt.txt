@@ -1,0 +1,17 @@
+schema=rats.mounted-family-iced.v1
+family=headless.listbox.v1
+scenario=iced.listbox.pointer-keyboard-selection-hidden-refusal.v1
+target=iced.tiny-skia-offscreen
+adapter=iced-widgets.listbox-adapter.v1
+delivery=tiny-skia-rgba
+facts=mounted:pass,traversal:pass,selection-committed:pass,hidden-selection-refused:pass,selection-preserved:pass
+refusal=hidden-selection
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+paint_hash=0370b72410c5f0b6df281a7d39e0055f8b3b716b95410b8595739631d1bc04fe
+accepted_hash=aca1c3a476e01274ccf5f6e98a4b7e9ee7322c388230ed6855095a0cf423227b
+refusal_before_hash=aca1c3a476e01274ccf5f6e98a4b7e9ee7322c388230ed6855095a0cf423227b
+refusal_after_hash=aca1c3a476e01274ccf5f6e98a4b7e9ee7322c388230ed6855095a0cf423227b
+font_hash=f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02
+body_hash=0a89b343fe6fe67dc52ad76b1d692d2d49d7f9aaf1c93d2a67e105c405c28db6

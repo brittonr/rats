@@ -1,0 +1,17 @@
+schema=rats.mounted-family-iced.v1
+family=headless.date-time-validated.v1
+scenario=iced.date-time.calendar-time-disabled-day-refusal.v1
+target=iced.tiny-skia-offscreen
+adapter=iced-widgets.date-picker-time-input-adapter.v1
+delivery=tiny-skia-rgba
+facts=mounted:pass,date-moved:pass,date-confirmed:pass,time-committed:pass,disabled-day-refused:pass,state-preserved:pass
+refusal=disabled-day
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+paint_hash=4e0648d8650e1ec2ebbb4f6cefab4f121ca2418488dd206284b17c39ecb10110
+accepted_hash=0e58c266e12496657ff4ab88cbc14546c0e2e35f079e4e8db102dbc63c36d6da
+refusal_before_hash=0e58c266e12496657ff4ab88cbc14546c0e2e35f079e4e8db102dbc63c36d6da
+refusal_after_hash=0e58c266e12496657ff4ab88cbc14546c0e2e35f079e4e8db102dbc63c36d6da
+font_hash=f98c1c74bb1bdd6b1eca5418d0ee3a5a32890c554b7a626aa6063389325b6d02
+body_hash=e20677b2f23202d7635fb3448d771900207b425655ce6e182270020f3f25dfe6

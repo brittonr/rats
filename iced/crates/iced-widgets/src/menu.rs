@@ -24,15 +24,19 @@
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space, text};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length, Point, Theme};
 use ratcore::action_registry::{LogicalKey, LogicalKeystroke};
 use ratcore::headless_components::{
-    DismissalReason, FocusTargetId, MenuCatalog, MenuItemId, MenuMessage, MenuModel, MenuPolicy,
-    MenuProjection, MenuSemanticRole, MenuTransition, OverlayDiagnostic, OverlayDisposition,
+    CoreTenFamily, DismissalReason, FocusTargetId, MenuActionId, MenuCatalog, MenuItemDescriptor,
+    MenuItemId, MenuItemKind, MenuMessage, MenuModel, MenuPolicy, MenuProjection, MenuSemanticRole,
+    MenuTransition, OverlayDiagnostic, OverlayDisposition, OverlayGeneration, OverlayIntent,
     project_menu, update_menu,
 };
 
 use crate::look::{ControlLook, ControlState};
+use crate::mounted_family::{
+    MountedFamilyIcedResult, MountedIcedRun, closed_facts, finish_receipt,
+};
 use crate::theme::IcedThemeProjection;
 
 const ITEM_HEIGHT: f32 = 28.0;
@@ -249,6 +253,202 @@ pub fn normalize_menu_keystroke(stroke: &LogicalKeystroke) -> Option<MenuMessage
         LogicalKey::Enter | LogicalKey::Space => Some(MenuMessage::Activate),
         LogicalKey::Escape => Some(MenuMessage::Escape),
         _ => None,
+    }
+}
+
+/// Runs the mounted Menu/ContextMenu/Popover scenario on the offscreen tiny-skia surface.
+///
+/// The scenario opens the production menu, enters a submenu through its rendered
+/// row, proves a disabled row publishes nothing and preserves the frame, returns
+/// with the drawn back row, skips the disabled root item with keyboard traversal,
+/// and activates an enabled action.
+///
+/// # Errors
+///
+/// Returns a bounded failure code when the fixture, paint, input, refusal, or
+/// receipt admission does not hold.
+pub fn iced_mounted_menu_receipt() -> MountedFamilyIcedResult {
+    const FAMILY: CoreTenFamily = CoreTenFamily::MenuContextMenuPopover;
+    let facts = closed_facts(FAMILY)?;
+    let mut adapter = IcedMenuAdapter::new(catalog_for_receipt(), MenuPolicy::default())
+        .map_err(|_| "catalog-rejected")?;
+    let _ = adapter.open(Some(FocusTargetId::new("trigger")));
+    if !adapter.projection().open {
+        return Err("open-refused");
+    }
+    let mut run = MountedIcedRun::new(MENU_WIDTH as u32, 200)?;
+    let theme = run.theme().clone();
+    let capture = run.render(adapter.view(&theme, |event| event));
+    if capture
+        .rgba()
+        .chunks_exact(4)
+        .all(|pixel| pixel == [u8::MAX; 4])
+    {
+        return Err("blank-mount");
+    }
+    let paint_hash = capture.blake3();
+
+    let share_point = Point::new(
+        MENU_WIDTH / 2.0,
+        row_center(&adapter.projection(), 2, false).ok_or("share-row")?,
+    );
+    let pressed = run.press(adapter.view(&theme, |event| event), share_point);
+    let [IcedMenuEvent::ItemPressed(share)] = pressed.as_slice() else {
+        return Err("pointer-not-published");
+    };
+    if share.as_str() != "share" {
+        return Err("pointer-wrong-target");
+    }
+    let entered = adapter.handle_event(IcedMenuEvent::ItemPressed(share.clone()));
+    let projection = adapter.projection();
+    let open_path = projection
+        .open_path
+        .iter()
+        .map(MenuItemId::as_str)
+        .collect::<Vec<_>>();
+    if entered.disposition != OverlayDisposition::Accepted || open_path != ["share"] {
+        return Err("submenu-entered");
+    }
+
+    let refusal_before_hash = run.hash(adapter.view(&theme, |event| event));
+    let disabled_point = Point::new(
+        MENU_WIDTH / 2.0,
+        row_center(&adapter.projection(), 1, true).ok_or("disabled-row")?,
+    );
+    let refused = run.press(adapter.view(&theme, |event| event), disabled_point);
+    if !refused.is_empty() {
+        return Err("disabled-focus-refused");
+    }
+    let refusal_after_hash = run.hash(adapter.view(&theme, |event| event));
+    if refusal_before_hash != refusal_after_hash {
+        return Err("refusal-changed-state");
+    }
+
+    let back_point = Point::new(MENU_WIDTH / 2.0, ITEM_HEIGHT / 2.0);
+    let backed = run.press(adapter.view(&theme, |event| event), back_point);
+    if backed != vec![IcedMenuEvent::BackPressed] {
+        return Err("back-not-published");
+    }
+    let _ = adapter.handle_event(IcedMenuEvent::BackPressed);
+    if !adapter.projection().open_path.is_empty() {
+        return Err("submenu-not-left");
+    }
+    let moved = adapter
+        .handle_keystroke(&menu_key(LogicalKey::ArrowDown))
+        .ok_or("next-not-consumed")?;
+    if moved.disposition != OverlayDisposition::Accepted {
+        return Err("disabled-skipped");
+    }
+    if adapter
+        .projection()
+        .focused
+        .as_ref()
+        .map(MenuItemId::as_str)
+        != Some("quit")
+    {
+        return Err("disabled-skipped");
+    }
+    let activated = adapter
+        .handle_keystroke(&menu_key(LogicalKey::Enter))
+        .ok_or("enter-not-consumed")?;
+    if activated.disposition != OverlayDisposition::Accepted
+        || !activated.intents.iter().any(|intent| {
+            matches!(
+                intent,
+                OverlayIntent::MenuActivation { action, .. }
+                    if action.as_str() == "file.quit"
+            )
+        })
+    {
+        return Err("activation-committed");
+    }
+    let accepted_hash = run.hash(adapter.view(&theme, |event| event));
+
+    finish_receipt(
+        FAMILY,
+        facts,
+        &paint_hash,
+        &accepted_hash,
+        &refusal_before_hash,
+        &refusal_after_hash,
+    )
+}
+
+/// Vertical center of one drawn row, including the back row of an open submenu.
+fn row_center(projection: &MenuProjection, item_index: usize, submenu: bool) -> Option<f32> {
+    let mut top = if submenu { ITEM_HEIGHT } else { 0.0 };
+    for (index, item) in projection.items.iter().enumerate() {
+        let height = if item.role == MenuSemanticRole::Separator {
+            SEPARATOR_HEIGHT
+        } else {
+            ITEM_HEIGHT
+        };
+        if index == item_index {
+            return Some(top + height / 2.0);
+        }
+        top += height;
+    }
+    None
+}
+
+fn menu_key(key: LogicalKey) -> LogicalKeystroke {
+    LogicalKeystroke::try_new(key, Vec::new()).expect("unmodified keystroke")
+}
+
+/// Menu fixture used by the mounted receipt; it mirrors the closed test catalog.
+fn catalog_for_receipt() -> MenuCatalog {
+    let item =
+        |value: &str, parent: Option<&str>, order: u16, kind: MenuItemKind, enabled: bool| {
+            MenuItemDescriptor {
+                id: MenuItemId::new(value),
+                parent: parent.map(MenuItemId::new),
+                order,
+                label: value.to_string(),
+                kind,
+                enabled,
+            }
+        };
+    MenuCatalog {
+        generation: OverlayGeneration::new(1),
+        items: vec![
+            item(
+                "open",
+                None,
+                1,
+                MenuItemKind::Action(MenuActionId::new("file.open")),
+                true,
+            ),
+            item("rule", None, 2, MenuItemKind::Separator, false),
+            item("share", None, 3, MenuItemKind::Submenu, true),
+            item(
+                "mail",
+                Some("share"),
+                1,
+                MenuItemKind::Action(MenuActionId::new("share.mail")),
+                true,
+            ),
+            item(
+                "copy",
+                Some("share"),
+                2,
+                MenuItemKind::Action(MenuActionId::new("share.copy")),
+                false,
+            ),
+            item(
+                "disabled",
+                None,
+                4,
+                MenuItemKind::Action(MenuActionId::new("file.disabled")),
+                false,
+            ),
+            item(
+                "quit",
+                None,
+                5,
+                MenuItemKind::Action(MenuActionId::new("file.quit")),
+                true,
+            ),
+        ],
     }
 }
 

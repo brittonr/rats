@@ -394,6 +394,13 @@ static ADAPTER_EXPECTATIONS: &[AdapterExpectation] = &[
     ),
     expectation(
         CoreTenFamily::CommandPalette,
+        AdapterStack::Iced,
+        "iced/crates/iced-widgets/src/command_palette.rs",
+        COMMAND_PALETTE_DELEGATIONS,
+        COMMAND_PALETTE_FORBIDDEN,
+    ),
+    expectation(
+        CoreTenFamily::CommandPalette,
         AdapterStack::Meteorite,
         "meteorite/crates/met-command-palette/src/palette.rs",
         COMMAND_PALETTE_DELEGATIONS,

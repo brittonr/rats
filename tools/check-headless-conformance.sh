@@ -26,6 +26,7 @@ fail() { printf 'headless conformance error: %s\n' "$*" >&2; exit 65; }
   cargo run -q -p iced-widgets --example iced_virtualized_table_receipt \
     > "$TMP/iced-virtualized-table-scroll-receipt.txt"
 )
+bash "$ROOT/tools/check-iced-mounted-family-receipts.sh" check
 
 cmp "$TMP/meteorite.txt" "$TMP/subwayrat.txt" \
   || fail 'Meteorite receipt differs from Subwayrat'
@@ -63,10 +64,10 @@ cmp "$CHECKED_ICED_TABLE" "$TMP/iced-virtualized-table-scroll-receipt.txt" \
 
 complete_cells="$(awk -F '\t' 'NR > 1 && $3 == "complete"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
 partial_cells="$(awk -F '\t' 'NR > 1 && $3 == "partial"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
-[[ "$complete_cells" -eq 14 ]] \
-  || fail "expected 14 mounted cells with checked receipts, found $complete_cells"
-[[ "$partial_cells" -eq 16 ]] \
-  || fail "expected 16 partial mounted cells, found $partial_cells"
+[[ "$complete_cells" -eq 20 ]] \
+  || fail "expected 20 mounted cells with checked receipts, found $complete_cells"
+[[ "$partial_cells" -eq 10 ]] \
+  || fail "expected 10 partial mounted cells, found $partial_cells"
 awk -F '\t' 'NR > 1 && $3 == "complete" && $4 == "-" { exit 1 }' "$CHECKED_MOUNTED" \
   || fail 'a complete mounted cell has no checked receipt'
 awk -F '\t' 'NR > 1 && $3 == "partial" && $4 != "-" { exit 1 }' "$CHECKED_MOUNTED" \
@@ -85,7 +86,13 @@ for cell in \
   $'headless.tree.v1\tsubwayrat.linux-pty\tcomplete\tmounted-tree.subwayrat-pty.v1\t-' \
   $'headless.docking-split-pane.v1\tsubwayrat.linux-pty\tcomplete\tmounted-docking.subwayrat-pty.v1\t-' \
   $'headless.notifications-activity.v1\tsubwayrat.linux-pty\tcomplete\tmounted-notifications.subwayrat-pty.v1\t-' \
-  $'headless.date-time-validated.v1\tsubwayrat.linux-pty\tcomplete\tmounted-date-time-validated.subwayrat-pty.v1\t-'; do
+  $'headless.date-time-validated.v1\tsubwayrat.linux-pty\tcomplete\tmounted-date-time-validated.subwayrat-pty.v1\t-' \
+  $'headless.dialog.v1\ticed.tiny-skia-offscreen\tcomplete\tmounted-dialog.iced-tiny-skia.v1\t-' \
+  $'headless.menu.v1\ticed.tiny-skia-offscreen\tcomplete\tmounted-menu.iced-tiny-skia.v1\t-' \
+  $'headless.listbox.v1\ticed.tiny-skia-offscreen\tcomplete\tmounted-listbox.iced-tiny-skia.v1\t-' \
+  $'headless.command-palette.v1\ticed.tiny-skia-offscreen\tcomplete\tmounted-command-palette.iced-tiny-skia.v1\t-' \
+  $'headless.tree.v1\ticed.tiny-skia-offscreen\tcomplete\tmounted-tree.iced-tiny-skia.v1\t-' \
+  $'headless.date-time-validated.v1\ticed.tiny-skia-offscreen\tcomplete\tmounted-date-time-validated.iced-tiny-skia.v1\t-'; do
   grep -qF "$cell" "$CHECKED_MOUNTED" \
     || fail "the checked mounted cell is not published: $cell"
 done
@@ -94,7 +101,8 @@ grep -q $'headless.virtualized-table.v1\ticed.tiny-skia-offscreen\tpartial\t-' "
 
 if rg -n '/home/|/tmp/|timestamp|process_output|screenshot' \
   "$CHECKED" "$CHECKED_MOUNTED" "$CHECKED_ICED_TABLE" \
-  "$ROOT"/docs/generated/headless/mounted-*-subwayrat-pty-receipt.txt; then
+  "$ROOT"/docs/generated/headless/mounted-*-subwayrat-pty-receipt.txt \
+  "$ROOT"/docs/generated/headless/mounted-*-iced-tiny-skia-receipt.txt; then
   fail 'private, volatile, or raw runtime material entered a checked receipt'
 fi
 
@@ -112,4 +120,4 @@ if cmp -s "$TMP/families/headless.tree.v1.txt" "$TMP/missing-tree.txt"; then
   fail 'a missing Tree adapter receipt compared equal'
 fi
 
-echo "headless Core 10 conformance passed: 3 stacks, 10 families, checked receipts"
+echo "headless Core 10 conformance passed: 3 stacks, 10 families, checked receipts, 6 Iced mounted receipts"

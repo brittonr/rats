@@ -1,31 +1,31 @@
 family	target	status	receipt	next_action
 headless.tabs.v1	subwayrat.linux-pty	complete	mounted-tabs.subwayrat-pty.v1	-
 headless.tabs.v1	meteorite.chromium-linux	complete	mounted-tabs.meteorite-chromium.v1	-
-headless.tabs.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Tabs family
+headless.tabs.v1	iced.tiny-skia-offscreen	partial	-	no mounted iced.tiny-skia-offscreen receipt for the Tabs family: the Iced tabs adapter has no checked mounted scenario yet
 headless.dialog.v1	subwayrat.linux-pty	complete	mounted-dialog.subwayrat-pty.v1	-
 headless.dialog.v1	meteorite.chromium-linux	complete	mounted-dialog.meteorite-chromium.v1	-
-headless.dialog.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Dialog/Sheet family
+headless.dialog.v1	iced.tiny-skia-offscreen	complete	mounted-dialog.iced-tiny-skia.v1	-
 headless.menu.v1	subwayrat.linux-pty	complete	mounted-menu.subwayrat-pty.v1	-
 headless.menu.v1	meteorite.chromium-linux	complete	mounted-menu.meteorite-chromium.v1	-
-headless.menu.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Menu/ContextMenu/Popover family
+headless.menu.v1	iced.tiny-skia-offscreen	complete	mounted-menu.iced-tiny-skia.v1	-
 headless.listbox.v1	subwayrat.linux-pty	complete	mounted-listbox.subwayrat-pty.v1	-
 headless.listbox.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Listbox/Select/Combobox family
-headless.listbox.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Listbox/Select/Combobox family
+headless.listbox.v1	iced.tiny-skia-offscreen	complete	mounted-listbox.iced-tiny-skia.v1	-
 headless.command-palette.v1	subwayrat.linux-pty	complete	mounted-command-palette.subwayrat-pty.v1	-
 headless.command-palette.v1	meteorite.chromium-linux	complete	mounted-command-palette.meteorite-chromium.v1	-
-headless.command-palette.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the CommandPalette family
+headless.command-palette.v1	iced.tiny-skia-offscreen	complete	mounted-command-palette.iced-tiny-skia.v1	-
 headless.tree.v1	subwayrat.linux-pty	complete	mounted-tree.subwayrat-pty.v1	-
 headless.tree.v1	meteorite.chromium-linux	complete	mounted-tree.meteorite-chromium.v1	-
-headless.tree.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Tree family
+headless.tree.v1	iced.tiny-skia-offscreen	complete	mounted-tree.iced-tiny-skia.v1	-
 headless.virtualized-table.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Virtualized Table/DataGrid family
 headless.virtualized-table.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Virtualized Table/DataGrid family
-headless.virtualized-table.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Virtualized Table/DataGrid family
+headless.virtualized-table.v1	iced.tiny-skia-offscreen	partial	-	no mounted iced.tiny-skia-offscreen receipt for the Virtualized Table/DataGrid family: the production Iced virtualized table only measures and materializes rows and has no mounted view or paint path
 headless.docking-split-pane.v1	subwayrat.linux-pty	complete	mounted-docking.subwayrat-pty.v1	-
 headless.docking-split-pane.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Docking/SplitPane family
-headless.docking-split-pane.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Docking/SplitPane family
+headless.docking-split-pane.v1	iced.tiny-skia-offscreen	partial	-	no mounted iced.tiny-skia-offscreen receipt for the Docking/SplitPane family: no production Iced docking or split-pane surface exists
 headless.notifications-activity.v1	subwayrat.linux-pty	complete	mounted-notifications.subwayrat-pty.v1	-
 headless.notifications-activity.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Notifications/ActivityCenter family
-headless.notifications-activity.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Notifications/ActivityCenter family
+headless.notifications-activity.v1	iced.tiny-skia-offscreen	partial	-	no mounted iced.tiny-skia-offscreen receipt for the Notifications/ActivityCenter family: no production Iced notification or activity surface exists
 headless.date-time-validated.v1	subwayrat.linux-pty	complete	mounted-date-time-validated.subwayrat-pty.v1	-
 headless.date-time-validated.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Date/Time/Validated Inputs family
-headless.date-time-validated.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Date/Time/Validated Inputs family
+headless.date-time-validated.v1	iced.tiny-skia-offscreen	complete	mounted-date-time-validated.iced-tiny-skia.v1	-
