@@ -24,6 +24,11 @@ pub use splat_core::orbit::{
     OrbitCamera, OrbitCamera as Orbit, SplatCameraInput, SplatCameraInput as CameraInput,
 };
 
+/// Opt-in wgpu 27 shader pipelines, packed from the same camera projection as
+/// the CPU raster.
+#[cfg(feature = "gpu")]
+pub mod gpu;
+
 /// The GPU shader path compiled into this build, if any.
 ///
 /// The crate currently ships only the CPU tiny-skia fallback. This function is
@@ -32,7 +37,14 @@ pub use splat_core::orbit::{
 /// compiled and tested.
 #[must_use]
 pub const fn gpu_path() -> Option<&'static str> {
-    None
+    #[cfg(feature = "gpu")]
+    {
+        Some(gpu::gpu_path())
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        None
+    }
 }
 
 /// Highest spherical-harmonics degree the CPU fallback evaluates.
