@@ -3,6 +3,7 @@
 mod glyph;
 mod native;
 mod profiles;
+mod showcase_coverage;
 
 use crate::hygiene;
 use crate::output::{
@@ -463,6 +464,7 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "host-portability-matrix-policy" => run_host_portability_matrix_policy(root),
         "host-portability-matrix" => run_host_portability_matrix(root),
         "terminal-glyph-boundary" => glyph::run(root),
+        "showcase-coverage" => showcase_coverage::run(root),
         "hygiene" => hygiene::run(root, None, None),
         _ => profiles::run(root, name)
             .unwrap_or_else(|| unreachable!("ported check without a handler: {name}")),
@@ -754,6 +756,8 @@ pub(crate) enum Prerequisite {
     Command(&'static str),
     /// An environment variable that must be set and non-empty.
     Env(&'static str),
+    /// A repository-relative directory that must exist.
+    Dir(&'static str),
     /// A repository-relative file that must exist.
     File(&'static str),
 }
@@ -798,6 +802,17 @@ pub(crate) fn preflight(
                         command,
                         &format!("missing-prerequisite:file:{path}"),
                         &format!("required repository file is missing: {path}"),
+                    ));
+                }
+            }
+            Prerequisite::Dir(path) => {
+                if !root.join(path).is_dir() {
+                    return Err(blocked_requirement(
+                        profile,
+                        scope,
+                        command,
+                        &format!("missing-prerequisite:directory:{path}"),
+                        &format!("required repository directory is missing: {path}"),
                     ));
                 }
             }

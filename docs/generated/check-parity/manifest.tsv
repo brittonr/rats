@@ -58,7 +58,7 @@ editor-document-view-evaluation	delegated	record:docs/generated/check-parity/rec
 component-inspection-evaluation	delegated	record:docs/generated/check-parity/receipts.tsv#component-inspection-evaluation	record:docs/generated/check-parity/receipts.tsv#component-inspection-evaluation
 accessibility-evals	delegated	record:docs/generated/check-parity/receipts.tsv#accessibility-evals	record:docs/generated/check-parity/receipts.tsv#accessibility-evals
 simulation-hooks	external	record:docs/generated/check-parity/receipts.tsv#simulation-hooks	record:docs/generated/check-parity/receipts.tsv#simulation-hooks
-showcase-coverage	delegated	record:docs/generated/check-parity/receipts.tsv#showcase-coverage	record:docs/generated/check-parity/receipts.tsv#showcase-coverage
+showcase-coverage	native	record:docs/generated/check-parity/receipts.tsv#showcase-coverage	record:docs/generated/check-parity/receipts.tsv#showcase-coverage
 hygiene	native	record:docs/generated/check-parity/receipts.tsv#hygiene	record:docs/generated/check-parity/receipts.tsv#hygiene
 quality	external	record:docs/generated/check-parity/receipts.tsv#quality	record:docs/generated/check-parity/receipts.tsv#quality
 all	aggregate	record:docs/generated/check-parity/receipts.tsv#all	record:docs/generated/check-parity/receipts.tsv#all

@@ -51,7 +51,6 @@ pub(crate) fn run(root: &Path, name: &str) -> Option<u8> {
         "editor-document-view-evaluation" => run_editor_document_view_evaluation(root),
         "component-inspection-evaluation" => run_component_inspection_evaluation(root),
         "accessibility-evals" => run_accessibility_evals(root),
-        "showcase-coverage" => run_showcase_coverage(root),
         "quality" => run_quality(root),
         _ => return None,
     };
@@ -2300,34 +2299,6 @@ fn run_accessibility_evals(root: &Path) -> u8 {
         PROFILE,
         "evidence",
         &["tools/check-accessibility-evals.sh"],
-    )
-}
-
-fn run_showcase_coverage(root: &Path) -> u8 {
-    const PROFILE: &str = "showcase-coverage";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("awk"),
-        Prerequisite::Command("find"),
-        Prerequisite::Command("grep"),
-        Prerequisite::Command("mktemp"),
-        Prerequisite::Command("sort"),
-        Prerequisite::File("tools/check-showcase-components.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "workspace",
-        "bash tools/check-showcase-components.sh",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    bash(
-        root,
-        PROFILE,
-        "workspace",
-        &["tools/check-showcase-components.sh"],
     )
 }
 

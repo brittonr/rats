@@ -1,7 +1,7 @@
 //! Maintained component inventory for the showcase.
 //!
 //! Every entry names one component this crate renders in the `Showcase` tree.
-//! `tools/check-showcase-components.sh` compares this list with the component
+//! `cargo xtask check showcase-coverage` compares this list with the component
 //! exports of the Meteorite crates and fails when a component has no example.
 
 /// Component ids demonstrated by this showcase.
@@ -154,7 +154,7 @@ pub(crate) const GALLERY_SECTION_TITLES: &[&str] = &[
 ];
 
 /// Component example id to the section anchor that demonstrates it in the
-/// full gallery. `tools/check-showcase-components.sh` proves the example
+/// full gallery. `cargo xtask check showcase-coverage` proves the example
 /// exists; this table routes the reader to it.
 pub(crate) const GALLERY_SECTION_BY_COMPONENT: &[(&str, &str)] = &[
     ("accordion", "accordion-date-time-markdown-palette"),

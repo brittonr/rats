@@ -1,11 +1,11 @@
 # Showcase component coverage
 
-Every maintained, renderer-drawable component has a live example in its own front end's showcase. `tools/check-showcase-components.sh` enforces this from source: it extracts the `#[component]` functions of the Meteorite crates, the renderable Subwayrat component names, and the Iced adapter modules, then fails when a name is absent from the matching showcase source.
+Every maintained, renderer-drawable component has a live example in its own front end's showcase. `cargo xtask check showcase-coverage` enforces this from source: it extracts the `#[component]` functions of the Meteorite crates, the renderable Subwayrat component names, and the Iced adapter modules, then fails when a name is absent from the matching showcase source.
 
 The rail is textual and intentionally cheap. It catches a new component without an example and a deleted example; it does not judge rendering quality, layout, or interaction depth.
 
 ```bash
-./tools/check-showcase-components.sh
+cargo xtask check showcase-coverage
 ```
 
 ## Subwayrat (`rat-showcase`)

@@ -203,7 +203,7 @@ rail live in `docs/showcase-component-coverage.md` and
 3. If the widget has a controllable state worth comparing, add a story entry
    in `meteorite/crates/met-showcase/src/stories.rs`, a `StoryPreset` arm in
    `rich_components.rs`, and a state list.
-4. Run `./tools/check-showcase-components.sh`.
+4. Run `cargo xtask check showcase-coverage`.
 
 Theme and stylesheet ownership (standard, context-only, scoped, and
 overlay/portal roots) is documented in `docs/meteorite-theme-ownership.md`.

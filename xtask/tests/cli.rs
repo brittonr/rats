@@ -659,7 +659,6 @@ fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
             "missing-prerequisite:command:bash",
         ),
         ("accessibility-evals", "missing-prerequisite:command:bash"),
-        ("showcase-coverage", "missing-prerequisite:command:bash"),
         ("quality", "missing-prerequisite:command:bash"),
     ] {
         let output = run_without_environment(&["check", profile]);
@@ -681,6 +680,174 @@ fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
             "missing typed blocker for {profile}: {text}"
         );
     }
+}
+
+const SHOWCASE_METEORITE_ROOTS: &[&str] = &[
+    "meteorite/crates/met-widgets/src",
+    "meteorite/crates/met-overlay/src",
+    "meteorite/crates/met-table/src",
+    "meteorite/crates/met-tree/src",
+    "meteorite/crates/met-datepicker/src",
+    "meteorite/crates/met-markdown/src",
+    "meteorite/crates/met-command-palette/src",
+    "meteorite/crates/met-leaderkey/src",
+    "meteorite/crates/met-layout/src",
+];
+
+const SHOWCASE_RAT_COMPONENTS: &[&str] = &[
+    "ConfirmDialog",
+    "InputDialog",
+    "Loader",
+    "Notification",
+    "NotificationStackWidget",
+    "ProgressBar",
+    "ScrollableList",
+    "SelectList",
+    "Slider",
+    "TabBar",
+    "TextInput",
+    "TreeView",
+    "GridSelect",
+    "DataTable",
+    "Strip",
+    "Tree",
+    "Editor",
+    "Outline",
+    "Agenda",
+    "CalendarGrid",
+    "TimeInput",
+    "RepeaterInput",
+    "DiffView",
+    "FuzzyFinder",
+    "BacklinksPanel",
+    "NodeGraphWidget",
+    "LeaderMenu",
+    "CaptureOverlay",
+    "StreamingOutput",
+];
+
+const SHOWCASE_ICED_MODULES: &[&str] = &[
+    "date_picker",
+    "dialog",
+    "listbox",
+    "menu",
+    "tabs",
+    "time_input",
+    "tree",
+];
+
+fn showcase_fixture(directory: &Path) {
+    std::fs::create_dir_all(directory).expect("fixture root");
+    write_file(directory, "Cargo.toml", "[workspace]\nmembers = []\n");
+    for root in SHOWCASE_METEORITE_ROOTS {
+        std::fs::create_dir_all(directory.join(root)).expect("meteorite fixture root");
+    }
+    let showcase = directory.join("meteorite/crates/met-showcase/src");
+    std::fs::create_dir_all(&showcase).expect("meteorite showcase fixture");
+    let subwayrat = directory.join("subwayrat/crates/rat-showcase/src");
+    std::fs::create_dir_all(&subwayrat).expect("subwayrat showcase fixture");
+    let gallery = directory.join("iced/crates/iced-showcase/src");
+    std::fs::create_dir_all(&gallery).expect("iced showcase fixture");
+
+    write_file(
+        &directory.join("meteorite/crates/met-widgets/src"),
+        "covered.rs",
+        "#[component]\npub fn Covered() {}\n",
+    );
+    write_file(
+        &showcase,
+        "lib.rs",
+        "pub fn demo() { Covered(); }\n",
+    );
+    write_file(
+        &subwayrat,
+        "lib.rs",
+        &format!("pub fn demo() {{ {} }}\n", SHOWCASE_RAT_COMPONENTS.join(" ")),
+    );
+    let iced = SHOWCASE_ICED_MODULES
+        .iter()
+        .map(|module| format!("\"{module}\","))
+        .collect::<Vec<_>>()
+        .join("\n");
+    write_file(&gallery, "gallery.rs", &iced);
+}
+
+#[test]
+fn showcase_coverage_runs_without_any_external_command() {
+    let output = run_without_environment(&["check", "showcase-coverage"]);
+    let text = combined(&output);
+    assert!(output.status.success(), "{text}");
+    assert!(
+        text.contains("profile=showcase-coverage scope=workspace"),
+        "{text}"
+    );
+    assert!(text.contains("result=pass"), "{text}");
+}
+
+#[test]
+fn showcase_coverage_reports_a_planted_component_on_each_front_end() {
+    let directory = std::env::temp_dir().join(format!(
+        "rats-xtask-showcase-coverage-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+    showcase_fixture(&directory);
+
+    let output = run_in(&directory, &["check", "showcase-coverage"]);
+    assert!(output.status.success(), "{}", combined(&output));
+
+    write_file(
+        &directory.join("meteorite/crates/met-widgets/src"),
+        "uncovered.rs",
+        "#[component]\npub fn UncoveredShowcaseProbe() {}\n",
+    );
+    let output = run_in(&directory, &["check", "showcase-coverage"]);
+    let text = combined(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("missing meteorite example: UncoveredShowcaseProbe"),
+        "{text}"
+    );
+    assert!(text.contains("blocker='1 missing showcase examples'"), "{text}");
+    std::fs::remove_file(directory.join("meteorite/crates/met-widgets/src/uncovered.rs"))
+        .expect("probe removal");
+
+    let subwayrat = directory.join("subwayrat/crates/rat-showcase/src");
+    let without_slider = SHOWCASE_RAT_COMPONENTS
+        .iter()
+        .filter(|name| **name != "Slider")
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+    write_file(
+        &subwayrat,
+        "lib.rs",
+        &format!("pub fn demo() {{ {without_slider} }}\n"),
+    );
+    let output = run_in(&directory, &["check", "showcase-coverage"]);
+    let text = combined(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(text.contains("missing subwayrat example: Slider"), "{text}");
+
+    write_file(
+        &subwayrat,
+        "lib.rs",
+        &format!("pub fn demo() {{ {} }}\n", SHOWCASE_RAT_COMPONENTS.join(" ")),
+    );
+    let gallery = directory.join("iced/crates/iced-showcase/src");
+    let without_tabs = SHOWCASE_ICED_MODULES
+        .iter()
+        .filter(|module| **module != "tabs")
+        .map(|module| format!("\"{module}\","))
+        .collect::<Vec<_>>()
+        .join("\n");
+    write_file(&gallery, "gallery.rs", &without_tabs);
+    let output = run_in(&directory, &["check", "showcase-coverage"]);
+    let text = combined(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(text.contains("missing iced example: tabs"), "{text}");
+
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[cfg(unix)]
