@@ -1,9 +1,9 @@
 # Active Cairn task counts
 
-Recomputed 2026-12-07 against `ce04ef9` after Wave 10. Counts are parsed from the
-six active `.cairn/changes/*/tasks.md` lists. `docs/cairn-closeout.md` records
-the acceptance behind every checked task and the exact gap for every unchecked
-task.
+Recomputed 2026-12-07 against `4001799` after Wave 11. Counts are parsed from
+the six active `.cairn/changes/*/tasks.md` lists. `docs/cairn-closeout.md`
+records the acceptance behind every checked task and the exact gap for every
+unchecked task.
 
 | Change | Tasks | Complete | Remaining |
 | --- | ---: | ---: | ---: |
@@ -55,13 +55,18 @@ scenario, and the `CHAOSCONTROL_SOURCE`-gated simulation closeout remain
 unchecked; no blocked, device, browser, runner-registration, CI-run, or
 owner-publish task was inferred complete.
 
-Wave 11 completed the check-parity recording work at the evidence level. The
-manifest now points every registered check at one row of
-`docs/generated/check-parity/receipts.tsv`; native checks carry native negative
-probes, delegated checks name script-owned negatives, external checks carry
-typed blockers, and unrun checks are explicitly `unverified`. The
-terminal-glyph boundary rail is native and its retired shell script was deleted
-with matching script/native receipts. The `.cairn` checkboxes for this lane are
-left for the integrating owner because this worker was scoped out of editing
-task files; the recorded failures and 19 unverified checks are listed in
-`docs/generated/check-parity/closeout.txt`.
+Wave 11 added the governance-eviction hygiene rail and six MODIFIED deltas
+(`5672ba6`, `68984aa`), the 60-record check-parity ledger and native
+terminal-glyph rail (`4da3cc0`, `3293b9d`, `f097751`), libghostty-vt/Relax
+execution receipts (`8836860`), the Folio About notice (`e26e061`), the
+Meteorite legacy workspace repair (`451d41e`), and the pinned Chrome for
+Testing provisioner (`4001799`). The audit flipped no boxes. The governance
+scenario is close but still lacks the full `cargo test -p rats-verify` run and
+a moved-test-name assertion; the parity serial task still has 19 explicit
+`unverified` records, 3 clean-tree failures, and 29 delegated scripts, and its
+scenario still lacks matching script-side receipts for the retired
+`application-runtime` and `command-model` rails. Six of the seven named
+MODIFIED deltas exist. The device, browser, mounted, runner-registration,
+dispatched-ingest, and owner-publish gaps are unchanged. No blocked, device,
+browser, runner-registration, CI-run, or owner-publish task was inferred
+complete.

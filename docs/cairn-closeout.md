@@ -1,15 +1,17 @@
 # Cairn closeout audit
 
-Audited 2026-12-07 against `ce04ef9` (`feat(folio): finish the seek and
-rollover cutovers`) after Wave 10: the Iced accessibility and ingest record
-(`39d9652`, `d2c6c7a`, `97a7d69`), the aggregate Chromium fail-closed scenario
-and check-parity manifest (`e85fe5c`), the Folio shared-model authority
-closeout (`41cda96`), and the Java seek/retry, voice/speed, and chapter
-rollover cutovers (`2edeecf`, `5d4df81`, `70f6ff1`, `4e52c7c`, `499de56`,
-`ce04ef9`). A task is checked only when its acceptance is present in the tree
-and covered by a checked-in test, probe, or generated artifact.
-Device, browser, runner-registration, CI-run, and owner-publish evidence is
-never inferred; an unchecked task below names the exact remaining gap.
+Audited 2026-12-07 against `4001799` (`tools: provision the pinned Chrome for
+Testing build`) after Wave 11: the governance-eviction rail and six MODIFIED
+deltas (`5672ba6`, `68984aa`), the per-check parity ledger and native
+terminal-glyph rail (`4da3cc0`, `3293b9d`, `f097751`), the libghostty-vt oracle
+and Relax execution receipts (`8836860`), the Folio About notice (`e26e061`),
+the parity-closeout qualification (`24632ce`), the Meteorite legacy workspace
+repair (`451d41e`), and the pinned Chrome for Testing provisioner (`4001799`).
+A task is checked only when its acceptance is present in the tree and covered
+by a checked-in test, probe, or generated artifact. Device, browser,
+runner-registration, CI-run, and owner-publish evidence is never inferred; an
+unchecked task below names the exact remaining gap. Wave 11 flipped no task
+boxes: each candidate below still misses a named acceptance clause.
 
 | Change | Tasks | Complete | Remaining |
 | --- | ---: | ---: | ---: |
@@ -66,6 +68,11 @@ failures, package formatting, Folio `cargo test --locked` with 117 passed and
 mobile-folio`. The Wayland smoke cell stayed blocked as not requested. The
 Pixel 9 Pro Fold posture run is not claimed and remains the separate
 `behavior_parity` gap.
+
+Wave 11 (`e26e061`) extends Folio's About notice to the linked Rats crates.
+It is an attribution fix, not a Pixel 9 Pro Fold posture run through
+`tools/build-mobile-folio-reader-android.sh`, so `behavior_parity` remains
+unchecked and the rest of this section stands.
 
 ## automate-portability-ci-and-unblock-iced-upstream
 
@@ -129,6 +136,14 @@ never promotes the native row.
   0 supported, and `verdict=BLOCKED`. A real dispatched run with downloaded
   receipts remains the external gap.
 
+Wave 11 (`4001799`) adds `tools/provision-chrome-for-testing.sh`, which
+provisions the pinned browser for exact-Chromium cells. It does not register
+`kiln-fleet` runners, dispatch a workflow run with ingest, or refresh the six
+`wasm32-unknown-unknown` cells or the Linux `native-iced`/`native-iced-wayland`
+cells. `fleet_runners`, `fleet_runners.scenario`, `fork_audit`,
+`tracking_decision`, `tracking_decision.scenario`, and the
+`portability_ci.ingest` closeout remain unchecked.
+
 ## build-rats-sim-deterministic-harness
 
 - `rats_sim.migration` is complete and was later reorganized: `be0b400` moved
@@ -190,6 +205,13 @@ returned commands.
   self-test. `cargo xtask check simulation-hooks hygiene` remains unrun because
   `simulation-hooks` fails closed without `CHAOSCONTROL_SOURCE`.
 
+Wave 11 (`8836860`) records the libghostty-vt oracle provisioning and Relax
+execution receipts. The Relax receipt ends `state_preservation=not tested` and
+records no live edit, so it is execution evidence only. `e26e061` is the Folio
+About-notice fix, not a `LISTENING.md` emulator or test-phone run. The
+`injected_inputs.scenario`, `model_authority`, `model_authority.scenario`,
+`device_evidence`, and `rats_sim.migration` closeout tasks remain unchecked.
+
 ## complete-core-ten-headless-and-input-authority
 
 Wave 7 completed the family registry and most of the catalog input authority.
@@ -235,6 +257,11 @@ only after the complete sequence.
   `mounted-tabs-policy`, `backend-neutral-input`, and `iced-showcase` are now
   ported checks, but the full package test/fmt/check list has not been run
   through xtask, so the closeout verification is still unrecorded.
+
+Wave 11 (`451d41e`) restores Meteorite's legacy workspace files so `dx` builds
+resolve again, but it adds no mounted receipts and no full conformance
+test/fmt/check run. `core_ten_headless.mounted` remains at 28 partial cells and
+the `core_ten_headless.conformance_kit` closeout remains unchecked.
 
 ## ship-multi-surface-workbench-demo-and-docs
 
@@ -287,54 +314,73 @@ Meteorite non-pass while the model-receipt row passes.
   full verification command and the test/fmt list have not been run, and the
   runtime cells remain blocked.
 
+Wave 11 (`4001799`, `451d41e`) adds the pinned Chrome for Testing provisioner
+and restores the Meteorite `dx` workspace, but
+`docs/generated/workbench/runtime-status.tsv` still marks
+`meteorite-exact-chromium`, `ratzilla-exact-chromium`, and
+`portal-exact-chromium-keyboard-tree` as `missing`, with Iced Wayland and
+Pixel 9 Pro Fold `blocked`. No browser receipt was refreshed, no portal
+exact-Chromium scenario ran, and `ratcore_publication.package` still lacks the
+named `cargo publish --dry-run -p ratcore` verification build.
+
 ## split-ratcore-governance-into-xtask
 
 - `ratcore_kernel_boundary.governance_eviction`: `host_portability`,
   `renderer_parity`, `ratatui_integration`, `snapshot_docs`, and
-  `interaction_replay` now live in `rats-verify`, and `renderer_target_policy`
-  is a `rats-verify` re-export of `ratcore::showcase_renderers`. Wave 6
-  (`cc4c07c`) moved showcase fixture validation, parity summaries, and edge-case
-  policy to `rats_verify::showcase_fixtures`, but deliberately retained the
-  renderer-neutral fixture schema and built-in catalog in
-  `ratcore::showcase_fixtures`; `ratcore::arlan_vault` is also still exported.
-  The signed requirement forbids both module names in Ratcore, so the eviction
-  is incomplete until either the exports move or a MODIFIED delta records the
-  accepted split.
-- `ratcore_kernel_boundary.governance_eviction.scenario`: no hygiene probe for a
-  re-added `pub mod host_portability`, and the moved-test name check is absent.
+  `interaction_replay` now live in `rats-verify`. Ratcore still exports
+  `showcase_fixtures` and `arlan_vault`, and `crates/rats-verify/src/lib.rs`
+  still keeps a private `renderer_target_policy` alias for
+  `ratcore::showcase_renderers`, so the signed requirement that forbids those
+  exports and the alias is not met. Wave 11 (`68984aa`) removed the public
+  `rats_verify::renderer_target_policy` alias and authored six MODIFIED deltas
+  for the accepted splits, but the eviction itself remains incomplete.
+- `ratcore_kernel_boundary.governance_eviction.scenario`: Wave 11 (`5672ba6`)
+  adds the `cargo xtask hygiene` governance rule and the checked fixture probe
+  `readding_a_moved_governance_module_fails_the_hygiene_rail`, which re-adds
+  `pub mod host_portability`, proves a clean kernel passes, and asserts
+  `ratcore-governance-eviction` with the file and line; unit tests cover
+  leftover source trees and `rats_verify` references. The parity ledger records
+  `cargo test -p ratcore` passing, and `docs/workspace-validation.md` records
+  `cargo test -p rats-verify --lib` passing 200 tests. The task's full
+  `cargo test -p rats-verify` command and a checked moved-test-name assertion
+  are still absent, so the scenario remains unchecked.
 - `rats_xtask.check_parity`: every registered check now resolves through
   `docs/generated/check-parity/manifest.tsv` to one row of
-  `docs/generated/check-parity/receipts.tsv`. The ledger records the exact
-  clean and negative receipt lines from a direct run, the authority owner, the
-  typed missing prerequisite for external checks, and the script that remains
-  authoritative for delegated checks. Of 60 records, 19 are passing, 2 pass
-  with a typed blocked scope, 3 fail on the clean tree, 17 are typed
-  `blocked`, and 19 are explicitly `unverified` with the exact reason. Native
-  checks carry native negative probes; delegated checks name their
-  script-owned negative path. `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
-  validates coverage, receipt shape, exit codes, authority, negative evidence,
-  and retirement claims.
-- `rats_xtask.check_parity.scenario`: the terminal-glyph boundary check now
-  runs natively in `xtask/src/checks/glyph.rs`. Its ledger row records the
-  retired shell rail's passing clean receipt and the `std::env` planted-probe
-  failure before the terminal-glyph shell rail was deleted in the
-  same recording commit; the native clean run passes and the same planted
-  probe fails with `1 writer-boundary findings`. The prior downstream-authority
-  retirement remains recorded in
-  `docs/generated/downstream-authority/script-parity.txt`.
-- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): no MODIFIED
-  deltas are authored for the seven accepted requirement files.
-- `rats_xtask.check_parity` (closeout verification): `cargo test -p
-  rats-xtask`, `cargo xtask hygiene`, and the directly runnable native checks
-  without a network prerequisite passed in this lane. The ledger records the
-  exact failures
-  (`readme-quickstart` needs network access to the README clone remote,
-  `host-portability-matrix` lacks fresh direct cells, and `component-ir-pilot`
-  finds decision-evidence drift), the external blockers, and the 19 checks
-  whose clean runs were not executed under the shared `/tmp` build budget. The
-  full `ratcore` and `rats-verify` test lists, the workspace fmt check,
-  `cargo xtask bless --check`, the full `check all` execution, the Cairn gates,
-  and the stale `pure-core` report remain outstanding.
+  `docs/generated/check-parity/receipts.tsv` (`4da3cc0`, `3293b9d`). Of 60
+  records, 19 pass, 2 pass with a typed blocked scope, 3 fail on the clean
+  tree, 17 are typed `blocked`, and 19 are explicitly `unverified`; 29 checks
+  remain delegated to scripts. `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
+  validates coverage and receipt shape, but it does not turn an `unverified`
+  row into a clean-tree parity run. The per-check parity tests are therefore
+  incomplete and the task remains unchecked.
+- `rats_xtask.check_parity.scenario`: Wave 11 (`4da3cc0`, `f097751`) ports the
+  terminal-glyph boundary check natively in `xtask/src/checks/glyph.rs`,
+  records the retired shell rail's passing clean receipt and the `std::env`
+  planted-probe failure, deletes `tools/check-terminal-glyph-boundary.sh` in
+  the recording commit, and binds the ledger row to the native clean receipt.
+  The prior downstream-authority record remains in
+  `docs/generated/downstream-authority/script-parity.txt`. However,
+  `application-runtime` and `command-model` scripts were deleted in `d8fb164`
+  without matching script-side parity records, and 29 delegated checks still
+  own scripts, so `repeat per check` is not met and the scenario remains
+  unchecked.
+- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): Wave 11
+  (`68984aa`) authors six MODIFIED deltas for `renderer-target-policy`,
+  `renderer-parity-matrix`, `ratatui-integration`, `arlan-vault-port-catalog`,
+  `subwayrat-web-renderer`, and `host-portability-evidence`. The task also
+  names `deterministic-simulation-hooks`, which has no delta, so it remains
+  unchecked.
+- `rats_xtask.check_parity` (closeout verification): the receipt lane ran
+  `cargo test -p rats-xtask`, `cargo xtask hygiene`, and the directly runnable
+  native checks without a network prerequisite; main at `4001799` adds the
+  governance rail and workspace/tool fixes but no new full-run receipt. The
+  ledger records the exact clean-tree failures (`readme-quickstart` needs the
+  README clone remote, `host-portability-matrix` lacks fresh direct cells, and
+  `component-ir-pilot` finds decision-evidence drift), the external blockers,
+  and the 19 checks whose clean runs were not executed under the shared `/tmp`
+  build budget. The full `ratcore` and `rats-verify` test lists, the workspace
+  fmt check, `cargo xtask bless --check`, the full `check all` execution, the
+  Cairn gates, and the stale `pure-core` report remain outstanding.
 
 Wave 9 (`d8fb164`..`45b96fd`) completed five split tasks.
 `cargo xtask check runtime-contracts` resolves the full `cargo metadata`
@@ -373,17 +419,19 @@ plus `closeout_receipt_names_remaining_split_tasks` pin both records. Native
 `ratcore-publication`, and `hygiene` now emit typed prerequisite blockers
 instead of untyped process failures.
 
-Wave 11 completed the check-parity recording lane. The manifest now resolves
-every registered check to one row of the checked-in receipt ledger, and the
-ledger distinguishes native receipts, script-owned negatives, typed external
-blockers, clean-tree failures, and explicitly unverified runs instead of
-promoting any of them to a pass. The terminal-glyph boundary rail was ported
-natively with matching script/native clean and planted-probe receipts, and its
-shell script was deleted in the recording commit. `cargo test -p rats-xtask`,
-`cargo xtask hygiene`, `cargo xtask check host-portability`, and the native
-metadata/ratcore/runtime-contracts/application-runtime/command-model/showcase/
-downstream-authority checks passed on `d0ae78b`. The directly recorded failures
-and all 19 unverified checks are named in
-`docs/generated/check-parity/closeout.txt`. The `.cairn` task boxes for this
-lane were intentionally left for the integrating owner; this worker was scoped
-out of editing `.cairn` task files.
+Wave 11 audit at `4001799` flipped no task boxes. The
+`docs/generated/check-parity/closeout.txt` receipt marks
+`rats_xtask.check_parity` and `rats_xtask.check_parity.scenario` complete; this
+audit does not accept those lines because 19 records are explicitly
+`unverified`, 3 fail on the clean tree, 29 checks remain delegated to scripts,
+and `application-runtime`/`command-model` have no matching script-side parity
+record. The governance rule and its probe are checked in (`5672ba6`), but
+Ratcore still exports `showcase_fixtures` and `arlan_vault`, `rats-verify`
+still keeps a private `renderer_target_policy` alias, only six of the seven
+MODIFIED deltas exist, and the full `cargo test -p rats-verify` plus a
+moved-test-name assertion are absent. The libghostty/Relax receipts (`8836860`)
+are execution evidence only, the Folio About notice (`e26e061`) is not a Pixel
+posture or `LISTENING.md` run, the Meteorite workspace repair (`451d41e`) adds
+no mounted or browser receipts, and the pinned Chrome provisioner (`4001799`)
+does not refresh a browser receipt or register a CI runner. The 24 remaining
+tasks and their exact gaps are listed above.
