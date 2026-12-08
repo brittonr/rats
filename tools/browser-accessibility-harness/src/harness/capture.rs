@@ -81,7 +81,7 @@ fn validate_mounted_listbox(cdp: &mut Cdp) -> Result<Value, String> {
     )?;
     let entered = mounted_listbox_facts(cdp)?;
     if entered["callback_count"].as_u64() != Some(1) || entered["expanded"] != "false" {
-        return Err("mounted-listbox.enter-commit-mismatch".to_string());
+        return Err(format!("mounted-listbox.enter-commit-mismatch:{entered}"));
     }
 
     dispatch_listbox_key(cdp, "ArrowDown", "ArrowDown", 40)?;
@@ -496,7 +496,7 @@ fn validate_mounted_knowledge_graph(cdp: &mut Cdp) -> Result<Value, String> {
     dispatch_mounted_key(cdp, "Enter", "Enter", 13)?;
     wait_mounted_knowledge_graph(
         cdp,
-        "document.querySelector('#mounted-knowledge-graph-runtime-fixture')?.dataset.mountedKnowledgeGraphLastIntent === 'activate:other'",
+        "document.querySelector('#mounted-knowledge-graph-runtime-fixture')?.dataset.mountedKnowledgeGraphLastIntent === 'activate:doc'",
     )?;
     let keyboard_activation = mounted_knowledge_graph_facts(cdp)?;
     if keyboard_activation["selected"] != "other"
