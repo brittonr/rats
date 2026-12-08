@@ -1,6 +1,7 @@
 //! Small reusable TUI widgets for ratatui.
 
 pub mod command_history;
+pub mod command_palette;
 pub mod confirm;
 pub mod grid_select;
 pub mod input;
@@ -23,6 +24,9 @@ pub use command_history::{
     COMMAND_HISTORY_CODEC_VERSION, CommandHistory, CommandHistoryApplyResult,
     CommandHistoryDiagnostic, CommandHistoryLoadOutcome, CommandHistorySaveOutcome,
     CommandHistorySnapshot,
+};
+pub use command_palette::{
+    TerminalCommandPalette, TerminalPaletteKey, TerminalPaletteOutcome,
 };
 pub use confirm::ConfirmDialog;
 pub use grid_select::{GridItem, GridSelect, GridSelectModel};
