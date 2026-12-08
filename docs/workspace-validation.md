@@ -182,7 +182,7 @@ Every profile is implemented by `cargo xtask check <profile>`. `tools/check-work
 | `downstream-authority` | owner-relative application boundary without a downstream checkout | `cargo xtask check downstream-authority`; plain example format/tests, compile-fail nominal identity check, Tile inventory and generic owner matrix validation, seeded import/path/DTO/callback/persistence negatives, metadata/source scans, reusable package checks, artifact freshness | Proves one canonical writer/final validator, one-way snapshot/intent flow, downstream-free reusable packages, and compile-evidence limits. `docs/generated/downstream-authority/script-parity.txt` records matching clean and planted-probe results before the retired shell rail was deleted. | Included in `all`; uses the pinned Tile inventory only as checked text and does not imply Tile compatibility or support. |
 | `downstream-authority-compat` | optional clean pinned Tile `tile-tui` source compile | explicit `TILE_SOURCE`; exact revision/cleanliness/sibling-path checks; external target dir; `cargo check --locked -p tile-tui`; pre/post mutation check; bounded compile-only receipt | Source compatibility only for the selected revision. | Excluded from `all`; absence, dirty/wrong source, stale lock, compile failure, skip, or mutation is non-passing and cannot promote runtime/semantic/authority/accessibility/security/release/product support. |
 | `terminal-image-boundary` | `rat-image` finite content admission, staged protocols, explicit writer and downstream-free authority | pinned dependency/source audit; allocation/limit/corpus/compatibility artifacts; package format/tests/strict Clippy; malformed/resource/privacy/no-partial-rejection/writer tests; source/metadata/freshness boundaries | Tested finite library preparation/effect contract for Kitty, iTerm2, Sixel and explicit placeholder. | Included in `all`; does not prove arbitrary image safety, codec correctness, process isolation, terminal-emulator safety, visual/accessibility behavior, or downstream support. |
-| `terminal-glyph-boundary` | `rat-glyph` checked Rio Glyph Protocol emitter | generated Rio audit/allocation/vector tables; boundary/source dependency scan; `cargo test -p rat-glyph`; short/interrupted/partial writer fixtures | Complete APC preparation for `s`, `q`, `r`, and `c`, PUA/fallback admission, supplied capability classification, and exact writer prefix outcomes in `docs/terminal-glyph-protocol.md`. | Included in `all`; proves frame emission only, not terminal parsing, registry, rasterization, rendering, or Tile support. |
+| `terminal-glyph-boundary` | `rat-glyph` checked Rio Glyph Protocol emitter | `cargo xtask check terminal-glyph-boundary`; generated Rio audit/allocation/vector tables; native boundary/source dependency scan; `cargo test -p rat-glyph`; short/interrupted/partial writer fixtures | Complete APC preparation for `s`, `q`, `r`, and `c`, PUA/fallback admission, supplied capability classification, and exact writer prefix outcomes in `docs/terminal-glyph-protocol.md`. | Included in `all`; proves frame emission only, not terminal parsing, registry, rasterization, rendering, or Tile support. |
 | `terminal-integrity` | PTY-backed starter, Kitty conformance, and Ratatui/Crossterm renderer-integrity harnesses | `bash tools/check-terminal-integrity.sh runtime` or `cargo xtask check terminal-integrity`; reference-oracle unit tests and the fail-closed libghostty-vt seam; checked receipt shape and malformed seeds; repeated starter PTY plus NO_COLOR sessions; eleven Kitty cases including one child-over-PTY transmit; three renderer checkpoints with wide, combining, emoji, wrapping, clipping, and record-order assertions; byte-identical checked receipt | `docs/generated/terminal-integrity/receipt.txt`, the `rats-reference-vt-oracle-v1` profile, and explicit `ghostty_vt=unavailable` with the exact intended dependency. | Included in `all`; requires Linux and a PTY. The reference interpreter is not Ghostty, libghostty, another emulator, tmux, visual/accessibility, or universal platform evidence. |
 | `arlan-vault-port-catalog` | immutable Arlan Vault reference and typed 39-row contract | checksum/manifest/source roster; generated source adoption/evidence tables; exact 18/12/9 partition; authority/scene boundary scan | `tools/check-arlan-vault-port-catalog.sh` and `docs/arlan-vault-port-plan.md` preserve source/asset rights and renderer-honest grades. | Included in `all`; catalog acceptance is not visual port or runtime evidence. |
 | `arlan-vault-batches` | effect-specific Ratcore projections for 18 raster, 12 material, and 9 interactive ports | catalog check; all 39 defining deterministic projections; malformed bounds/time/revision/capability cases; Subwayrat grade adapter and Meteorite lifecycle shell; batch docs and authority/dependency scans | Bounded source-derived effect math, controlled snapshots/intents, reduced-motion policies, visible resource denial, and explicit semantic/approximate/static/unsupported grades. | Included in `all`; no browser/GPU/terminal visual parity claim without an exact per-path receipt. |
@@ -222,6 +222,24 @@ Validation receipt lines use this shape:
 ```text
 validation receipt: profile=<profile> scope=<scope> command=<shell-quoted command> result=<pass|fail|blocked> blocker=<reason> docs=docs/workspace-validation.md
 ```
+
+## Check parity receipts
+
+`docs/generated/check-parity/manifest.tsv` names every registered check and
+resolves each clean and negative column to one row of
+`docs/generated/check-parity/receipts.tsv`. A row records the authoritative
+owner (`native`, `script`, `external`, or `aggregate`), the exact clean and
+negative receipt lines captured from a direct run, the typed missing
+prerequisite when a capability is absent, and the script that remains
+authoritative when a check is delegated. Native checks carry a native negative
+probe; delegated checks name their script-owned negative path; external checks
+carry a typed `blocked` receipt naming the missing prerequisite. A check whose
+clean run was not executed in the recording lane is recorded as `unverified`
+with the exact reason instead of a passing claim. The terminal-glyph row also
+records the retired shell rail's clean and planted-probe results before the
+script was deleted. `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
+validates every row, receipt shape, exit code, authority, negative evidence,
+and retirement claim.
 
 ## Current showcase validation status
 

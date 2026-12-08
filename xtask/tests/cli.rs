@@ -1,5 +1,6 @@
 //! CLI contract tests for the xtask scaffold and hygiene rails.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -619,7 +620,7 @@ fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
         ),
         (
             "terminal-glyph-boundary",
-            "missing-prerequisite:command:bash",
+            "missing-prerequisite:command:cargo",
         ),
         (
             "arlan-vault-port-catalog",
@@ -949,42 +950,267 @@ fn parity_manifest_rows() -> Vec<(String, String, String, String)> {
         .collect()
 }
 
-fn resolve_evidence(sources: &str, token: &str, check: &str, column: &str) {
-    if let Some(path) = token.strip_prefix("script:") {
-        assert!(
-            workspace_root().join(path).is_file(),
-            "manifest {check} {column} names a missing script: {path}"
+const PARITY_RECORD: &str = "docs/generated/check-parity/receipts.tsv";
+const PARITY_COLUMNS: &[&str] = &[
+    "check",
+    "authority",
+    "script",
+    "clean_command",
+    "clean_exit",
+    "clean_result",
+    "clean_receipts",
+    "clean_reason",
+    "negative_probe",
+    "negative_exit",
+    "negative_result",
+    "negative_receipts",
+    "negative_missing_prerequisite",
+    "retired_script_clean_receipts",
+    "retired_script_negative_receipts",
+    "claim",
+];
+
+#[derive(Debug, Clone)]
+struct ParityRecord {
+    check: String,
+    authority: String,
+    script: String,
+    clean_command: String,
+    clean_exit: String,
+    clean_result: String,
+    clean_receipts: String,
+    clean_reason: String,
+    negative_probe: String,
+    negative_exit: String,
+    negative_result: String,
+    negative_receipts: String,
+    negative_missing_prerequisite: String,
+    retired_script_clean_receipts: String,
+    retired_script_negative_receipts: String,
+    claim: String,
+}
+
+fn parity_record_token(check: &str) -> String {
+    format!("record:{PARITY_RECORD}#{check}")
+}
+
+fn parity_records() -> BTreeMap<String, ParityRecord> {
+    let text = std::fs::read_to_string(workspace_root().join(PARITY_RECORD))
+        .expect("parity receipts are readable");
+    let mut lines = text
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
+    let header = lines.next().expect("parity receipts have a header");
+    assert_eq!(
+        header.split('\t').collect::<Vec<_>>(),
+        PARITY_COLUMNS,
+        "parity receipt columns drifted"
+    );
+    let mut records = BTreeMap::new();
+    for line in lines {
+        let fields = line.split('\t').collect::<Vec<_>>();
+        assert_eq!(
+            fields.len(),
+            PARITY_COLUMNS.len(),
+            "malformed parity receipt row: {line}"
         );
+        let record = ParityRecord {
+            check: fields[0].to_string(),
+            authority: fields[1].to_string(),
+            script: fields[2].to_string(),
+            clean_command: fields[3].to_string(),
+            clean_exit: fields[4].to_string(),
+            clean_result: fields[5].to_string(),
+            clean_receipts: fields[6].to_string(),
+            clean_reason: fields[7].to_string(),
+            negative_probe: fields[8].to_string(),
+            negative_exit: fields[9].to_string(),
+            negative_result: fields[10].to_string(),
+            negative_receipts: fields[11].to_string(),
+            negative_missing_prerequisite: fields[12].to_string(),
+            retired_script_clean_receipts: fields[13].to_string(),
+            retired_script_negative_receipts: fields[14].to_string(),
+            claim: fields[15].to_string(),
+        };
         assert!(
-            sources.contains(&format!("\"{path}\"")),
-            "manifest {check} {column} script is not invoked from xtask: {path}"
+            records.insert(record.check.clone(), record).is_none(),
+            "duplicate parity record"
         );
-    } else if let Some(command) = token.strip_prefix("command:") {
-        assert!(
-            !command.is_empty(),
-            "manifest {check} {column} has an empty command"
-        );
-        assert!(
-            sources.contains(command),
-            "manifest {check} {column} command is absent from xtask sources: {command}"
-        );
-    } else if let Some(path) = token.strip_prefix("path:") {
-        assert!(
-            workspace_root().join(path).is_file(),
-            "manifest {check} {column} names a missing input path: {path}"
-        );
-    } else if let Some(path) = token.strip_prefix("record:") {
-        assert!(
-            workspace_root().join(path).is_file(),
-            "manifest {check} {column} names a missing record: {path}"
-        );
-    } else if let Some(test) = token.strip_prefix("test:") {
-        assert!(
-            sources.contains(&format!("fn {test}(")),
-            "manifest {check} {column} names a missing test: {test}"
-        );
+    }
+    records
+}
+
+fn receipt_lines(text: &str) -> Vec<&str> {
+    if text == "-" {
+        Vec::new()
     } else {
-        panic!("manifest {check} {column} has an unknown evidence token: {token}");
+        text.split("||").collect()
+    }
+}
+
+fn assert_validation_receipts(check: &str, column: &str, receipts: &str) {
+    for line in receipt_lines(receipts) {
+        assert!(
+            line.starts_with("validation receipt: "),
+            "parity {check} {column} is not a validation receipt: {line}"
+        );
+        assert!(
+            line.contains("profile=") && line.contains("docs="),
+            "parity {check} {column} omits profile or docs: {line}"
+        );
+    }
+}
+
+fn assert_parity_result(
+    check: &str,
+    column: &str,
+    result: &str,
+    exit: &str,
+    receipts: &str,
+    missing: &str,
+) {
+    let lines = receipt_lines(receipts);
+    match result {
+        "pass" => {
+            assert_eq!(exit, "0", "parity {check} {column} pass exit drift");
+            assert!(
+                !lines.is_empty(),
+                "parity {check} {column} pass has no receipt"
+            );
+            assert_validation_receipts(check, column, receipts);
+            for line in &lines {
+                assert!(
+                    line.contains("result=pass"),
+                    "parity {check} {column} pass names another result: {line}"
+                );
+            }
+        }
+        "pass_with_blocked_scope" => {
+            assert_eq!(exit, "0", "parity {check} {column} exit drift");
+            assert_validation_receipts(check, column, receipts);
+            assert!(
+                lines.iter().any(|line| line.contains("result=pass")),
+                "parity {check} {column} has no passing scope"
+            );
+            for line in &lines {
+                assert!(
+                    line.contains("result=pass") || line.contains("result=blocked"),
+                    "parity {check} {column} pass_with_blocked_scope has another result: {line}"
+                );
+            }
+        }
+        "fail" => {
+            assert_ne!(exit, "0", "parity {check} {column} fail exit drift");
+            assert_ne!(exit, "-", "parity {check} {column} fail has no exit");
+            assert_validation_receipts(check, column, receipts);
+            assert!(
+                lines.iter().any(|line| line.contains("result=fail")),
+                "parity {check} {column} fail has no failing receipt"
+            );
+            assert_ne!(missing, "-", "parity {check} {column} fail has no reason");
+        }
+        "blocked" => {
+            assert_eq!(exit, "65", "parity {check} {column} blocked exit drift");
+            assert_validation_receipts(check, column, receipts);
+            assert!(
+                missing.starts_with("missing-prerequisite:"),
+                "parity {check} {column} blocked has no typed prerequisite: {missing}"
+            );
+            assert!(
+                lines.iter().any(|line| line.contains("result=blocked")
+                    && line
+                        .contains(&format!("blocker={missing}").replace("blocker='", "blocker="))),
+                "parity {check} {column} blocked receipt does not name {missing}"
+            );
+        }
+        "script-owned" => {
+            assert_eq!(exit, "-", "parity {check} {column} script-owned exit drift");
+            assert_eq!(
+                receipts, "-",
+                "parity {check} {column} script-owned has receipts"
+            );
+            assert!(
+                matches!(column, "negative"),
+                "only the negative column may be script-owned"
+            );
+        }
+        "unverified" => {
+            assert_eq!(exit, "-", "parity {check} {column} unverified exit drift");
+            assert_eq!(
+                receipts, "-",
+                "parity {check} {column} unverified has receipts"
+            );
+            assert_ne!(
+                missing, "-",
+                "parity {check} {column} unverified has no reason"
+            );
+        }
+        other => panic!("parity {check} {column} has an unknown result: {other}"),
+    }
+}
+
+fn validate_parity_record(check: &str, record: &ParityRecord) {
+    assert_eq!(record.check, check, "parity record names another check");
+    assert_eq!(
+        record.clean_command,
+        format!("cargo xtask check {check}"),
+        "parity {check} clean command drift"
+    );
+    assert!(!record.claim.is_empty(), "parity {check} has no claim");
+    assert_parity_result(
+        check,
+        "clean",
+        &record.clean_result,
+        &record.clean_exit,
+        &record.clean_receipts,
+        &record.clean_reason,
+    );
+    assert_parity_result(
+        check,
+        "negative",
+        &record.negative_result,
+        &record.negative_exit,
+        &record.negative_receipts,
+        &record.negative_missing_prerequisite,
+    );
+    if record.authority == "native" {
+        assert!(
+            !matches!(
+                record.negative_result.as_str(),
+                "script-owned" | "unverified"
+            ),
+            "native check {check} needs a native negative receipt"
+        );
+    }
+    if record.negative_result == "script-owned" {
+        assert!(
+            matches!(record.authority.as_str(), "script" | "external"),
+            "parity {check} script-owned negative is not script-authoritative"
+        );
+        for path in record.script.split('+') {
+            assert!(
+                workspace_root().join(path).is_file(),
+                "parity {check} names a missing script: {path}"
+            );
+        }
+    }
+    if record.authority == "script" || record.authority == "external" {
+        for path in record.script.split('+') {
+            assert!(
+                workspace_root().join(path).is_file(),
+                "parity {check} names a missing script: {path}"
+            );
+        }
+    }
+    if record.retired_script_clean_receipts != "-" {
+        assert!(
+            record.claim.contains("retired"),
+            "parity {check} has retired-script evidence without a retirement claim"
+        );
+        assert!(
+            !workspace_root().join(&record.script).exists(),
+            "retired script still exists for {check}"
+        );
     }
 }
 
@@ -1016,38 +1242,57 @@ fn check_parity_manifest_names_every_check_with_clean_and_negative_evidence() {
         "the parity manifest must name every check exactly once"
     );
 
-    let sources = xtask_sources();
+    let records = parity_records();
+    let mut recorded_checks = records.keys().cloned().collect::<Vec<_>>();
+    recorded_checks.sort();
+    assert_eq!(
+        recorded_checks, checks,
+        "the parity ledger must name every check exactly once"
+    );
     for (check, kind, clean, negative) in &rows {
         assert!(
-            matches!(kind.as_str(), "native" | "delegated" | "aggregate"),
+            matches!(
+                kind.as_str(),
+                "native" | "delegated" | "external" | "aggregate"
+            ),
             "manifest {check} has an unknown kind: {kind}"
         );
+        let expected = parity_record_token(check);
+        assert_eq!(clean, &expected, "manifest {check} clean evidence");
+        assert_eq!(negative, &expected, "manifest {check} negative evidence");
+        let record = records
+            .get(check)
+            .unwrap_or_else(|| panic!("manifest {check} has no parity record"));
+        validate_parity_record(check, record);
         for (column, evidence) in [("clean", clean), ("negative", negative)] {
             assert!(
                 !evidence.is_empty(),
                 "manifest {check} has no {column} evidence"
             );
-            for token in evidence.split('+') {
-                resolve_evidence(&sources, token, check, column);
-            }
         }
         match kind.as_str() {
             "delegated" => {
                 assert!(
-                    clean.starts_with("script:") && negative.starts_with("script:"),
-                    "delegated check {check} must cite the authoritative script"
+                    record.authority == "script",
+                    "delegated check {check} must be script-authoritative"
                 );
             }
             "native" => {
                 assert!(
-                    negative.split('+').all(|token| token.starts_with("test:")),
-                    "native check {check} must name a focused negative test"
+                    record.authority == "native",
+                    "native check {check} must be natively owned"
+                );
+            }
+            "external" => {
+                assert!(
+                    record.authority == "external",
+                    "external check {check} must name an external authority"
                 );
             }
             "aggregate" => {
                 assert!(
-                    clean.starts_with("test:") && negative.starts_with("test:"),
-                    "aggregate check {check} must name both tests"
+                    record.authority == "aggregate",
+                    "aggregate check {check} must be aggregate"
                 );
             }
             _ => unreachable!("kind was validated above"),
@@ -1061,16 +1306,27 @@ fn closeout_receipt_names_remaining_split_tasks() {
         std::fs::read_to_string(workspace_root().join("docs/generated/check-parity/closeout.txt"))
             .expect("closeout receipt is readable");
     for expected in [
-        "schema=rats-xtask-closeout-v1",
+        "schema=rats-xtask-check-parity-v2",
+        "parity_records=60",
+        "parity_result_pass=19",
+        "parity_result_pass_with_blocked_scope=2",
+        "parity_result_fail=3",
+        "parity_result_blocked=17",
+        "parity_result_unverified=19",
+        "parity_manifest_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence",
+        "parity_receipt_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence",
         "focused_tests_result=pass",
         "hygiene_result=pass",
         "aggregate_without_chromium_exit=1",
-        "completed=fail_closed.scenario",
+        "aggregate_without_chromium_browser_receipt=profile=meteorite-showcase-web result=blocked blocker=missing-prerequisite:command:chromium",
+        "retired_script=tools/check-terminal-glyph-boundary.sh",
+        "native_replacement=cargo xtask check terminal-glyph-boundary",
         "completed=check_parity.manifest",
+        "completed=rats_xtask.check_parity",
+        "completed=rats_xtask.check_parity.scenario",
+        "unverified=all",
         "remaining=ratcore_kernel_boundary.governance_eviction",
         "remaining=ratcore_kernel_boundary.governance_eviction.scenario",
-        "remaining=rats_xtask.check_parity",
-        "remaining=rats_xtask.check_parity.scenario",
         "remaining=phase5.modified_deltas",
         "remaining=phase5.closeout_verification",
     ] {

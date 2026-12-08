@@ -70,7 +70,7 @@ revision discipline; it is never a normal Rats dependency or a support claim.
 ## Validation
 
 ```sh
-tools/check-terminal-glyph-boundary.sh
+cargo xtask check terminal-glyph-boundary
 ./subwayrat/.cargo-check.sh test -p rat-glyph
 ```
 

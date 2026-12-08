@@ -339,6 +339,14 @@ Meteorite non-pass while the model-receipt row passes.
   list, the Cairn gates, the stale `pure-core` report, and the per-check
   receipt parity remain outstanding.
 
+**Wave 11 parity update.** `docs/generated/check-parity/receipts.tsv` now
+records one ledger row per registered check: 19 passing, 2 passing with a typed
+blocked scope, 3 failing on the clean tree, 17 typed `blocked`, and 19
+explicitly `unverified`. The terminal-glyph boundary check was ported natively
+and its shell rail retired in the same recording commit. The "still absent"
+wording above is superseded; the 19 unverified checks and full closeout command
+list remain.
+
 Wave 9 (`d8fb164`..`45b96fd`) completed five split tasks.
 `cargo xtask check runtime-contracts` resolves the full `cargo metadata`
 closures for `rat-ratzilla` and `iced-widgets`, rejects `rats-verify` or

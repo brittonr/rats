@@ -1,5 +1,6 @@
 //! Check registry and package-scoped check execution.
 
+mod glyph;
 mod native;
 mod profiles;
 
@@ -461,6 +462,7 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "browser-accessibility-runtime" => run_browser_accessibility_runtime(root),
         "host-portability-matrix-policy" => run_host_portability_matrix_policy(root),
         "host-portability-matrix" => run_host_portability_matrix(root),
+        "terminal-glyph-boundary" => glyph::run(root),
         "hygiene" => hygiene::run(root, None, None),
         _ => profiles::run(root, name)
             .unwrap_or_else(|| unreachable!("ported check without a handler: {name}")),

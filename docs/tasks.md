@@ -54,3 +54,14 @@ governance eviction and deltas, mounted/device surfaces, the Meteorite portal
 scenario, and the `CHAOSCONTROL_SOURCE`-gated simulation closeout remain
 unchecked; no blocked, device, browser, runner-registration, CI-run, or
 owner-publish task was inferred complete.
+
+Wave 11 completed the check-parity recording work at the evidence level. The
+manifest now points every registered check at one row of
+`docs/generated/check-parity/receipts.tsv`; native checks carry native negative
+probes, delegated checks name script-owned negatives, external checks carry
+typed blockers, and unrun checks are explicitly `unverified`. The
+terminal-glyph boundary rail is native and its retired shell script was deleted
+with matching script/native receipts. The `.cairn` checkboxes for this lane are
+left for the integrating owner because this worker was scoped out of editing
+task files; the recorded failures and 19 unverified checks are listed in
+`docs/generated/check-parity/closeout.txt`.

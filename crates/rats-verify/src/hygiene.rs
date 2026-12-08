@@ -52,6 +52,7 @@ pub const FORBIDDEN_RATCORE_GOVERNANCE_MODULES: &[&str] = &[
 /// Shell rails retired in favour of `cargo xtask` checks.
 pub const RETIRED_SCRIPT_PATHS: &[&str] = &[
     "tools/check-downstream-authority.sh",
+    "tools/check-terminal-glyph-boundary.sh",
     "subwayrat/check-application-runtime-boundaries.sh",
     "meteorite/check-command-model-boundaries.sh",
 ];
@@ -61,6 +62,8 @@ pub const RETIRED_SCRIPT_PATHS: &[&str] = &[
 pub const RETIRED_SCRIPT_REFERENCE_EXEMPTIONS: &[&str] = &[
     "crates/rats-verify/src/hygiene.rs",
     "docs/generated/downstream-authority/script-parity.txt",
+    "docs/generated/check-parity/closeout.txt",
+    "docs/generated/check-parity/receipts.tsv",
     "xtask/tests/cli.rs",
 ];
 

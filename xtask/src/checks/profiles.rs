@@ -40,7 +40,6 @@ pub(crate) fn run(root: &Path, name: &str) -> Option<u8> {
         "wasm-library-coverage" => run_wasm_library_coverage(root),
         "downstream-authority-compat" => run_downstream_authority_compat(root),
         "terminal-image-boundary" => run_terminal_image_boundary(root),
-        "terminal-glyph-boundary" => run_terminal_glyph_boundary(root),
         "arlan-vault-port-catalog" => run_arlan_vault_port_catalog(root),
         "arlan-vault-batches" => run_arlan_vault_batches(root),
         "arlan-vault-showcase" => run_arlan_vault_showcase(root),
@@ -1885,32 +1884,6 @@ fn run_terminal_image_boundary(root: &Path) -> u8 {
         "contract",
         &["tools/check-terminal-image-boundary.sh"],
     )
-}
-
-fn run_terminal_glyph_boundary(root: &Path) -> u8 {
-    const PROFILE: &str = "terminal-glyph-boundary";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("rg"),
-        Prerequisite::File("tools/check-terminal-glyph-boundary.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "contract",
-        "bash tools/check-terminal-glyph-boundary.sh",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    next!(bash(
-        root,
-        PROFILE,
-        "contract",
-        &["tools/check-terminal-glyph-boundary.sh"]
-    ));
-    cargo(root, PROFILE, "rat-glyph", &["test", "-p", "rat-glyph"])
 }
 
 fn run_arlan_vault_port_catalog(root: &Path) -> u8 {
