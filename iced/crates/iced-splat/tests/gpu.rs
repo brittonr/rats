@@ -623,6 +623,7 @@ fn gpu_sort_matches_cpu_on_small_and_power_of_two_boundaries() {
     let device = device();
     let gpu = GpuSort::new(&device.device);
     for keys in [
+        Vec::new(),
         vec![0_u16; 1],
         vec![0_u16; 100],
         vec![0_u16; 200],
