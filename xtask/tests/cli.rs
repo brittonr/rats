@@ -1006,8 +1006,8 @@ fn bless_snapshot_leaves_receipts_and_stale_matrix_views_unchanged() {
     assert!(
         matrix
             .lines()
-            .any(|line| line.contains("pure-core") && line.contains("stale")),
-        "the checked matrix view does not show a stale pure-core cell"
+            .any(|line| line.contains("native-terminal") && line.contains("stale")),
+        "the checked matrix view does not show a stale native-terminal cell"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
