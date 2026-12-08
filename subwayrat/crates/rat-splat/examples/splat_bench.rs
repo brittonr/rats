@@ -32,6 +32,8 @@ const GAUSSIAN_SEED: u64 = 7;
 const GAUSSIAN_100K: usize = 100_000;
 const GAUSSIAN_1M: usize = 1_000_000;
 const GAUSSIAN_5M: usize = 5_000_000;
+const SOFT_TRIANGLE_SEED: u64 = 11;
+const SOFT_TRIANGLES: usize = 65_536;
 const MESH_SEED: u64 = 3;
 const MESH_GRID: u32 = 1001;
 const CORE_SMALL: (u32, u32) = (80, 48);
@@ -68,16 +70,23 @@ fn run() -> Result<(), String> {
     let gaussians_100k = fixture::gaussian_cloud(GAUSSIAN_SEED, GAUSSIAN_100K);
     let gaussians_1m = fixture::gaussian_cloud(GAUSSIAN_SEED, GAUSSIAN_1M);
     let gaussians_5m = fixture::gaussian_cloud(GAUSSIAN_SEED, GAUSSIAN_5M);
+    let soft_triangles = fixture::soft_triangle_cloud(SOFT_TRIANGLE_SEED, SOFT_TRIANGLES);
     let mesh = fixture::triangle_mesh(MESH_SEED, MESH_GRID);
     let gaussian_100k_count = gaussian_count(&gaussians_100k)?;
     let gaussian_1m_count = gaussian_count(&gaussians_1m)?;
     let gaussian_5m_count = gaussian_count(&gaussians_5m)?;
+    let soft_triangle_count = soft_triangle_count(&soft_triangles)?;
     let (mesh_vertices, mesh_triangles) = mesh_counts(&mesh)?;
     if gaussian_100k_count != GAUSSIAN_100K
         || gaussian_1m_count != GAUSSIAN_1M
         || gaussian_5m_count != GAUSSIAN_5M
     {
         return Err("gaussian fixture count mismatch".into());
+    }
+    if soft_triangle_count != SOFT_TRIANGLES {
+        return Err(format!(
+            "soft-triangle fixture has {soft_triangle_count} triangles, expected {SOFT_TRIANGLES}"
+        ));
     }
     if mesh_triangles != 2_000_000 {
         return Err(format!(
@@ -152,6 +161,58 @@ fn run() -> Result<(), String> {
             )?);
         }
     }
+
+    measurements.push(measure(
+        spec(
+            "sort-soft-triangles-64k",
+            "sort-only",
+            "sort_scene",
+            "soft-triangle-cloud-64k",
+            soft_triangle_count,
+            "none",
+        ),
+        samples,
+        || sort_scene(&soft_triangles, &camera).map_err(|error| error.to_string()),
+        digest_order,
+    )?);
+    for (viewport, viewport_label) in [(small, "core-80x48"), (large, "core-400x120")] {
+        measurements.push(measure(
+            spec(
+                if viewport.width == CORE_SMALL.0 {
+                    "raster-soft-triangles-64k-80x48"
+                } else {
+                    "raster-soft-triangles-64k-400x120"
+                },
+                "render-sort-and-raster",
+                "render_scene",
+                "soft-triangle-cloud-64k",
+                soft_triangle_count,
+                viewport_label,
+            ),
+            samples,
+            || {
+                render_scene(&soft_triangles, &camera, viewport, &options)
+                    .map_err(|error| error.to_string())
+            },
+            digest_image,
+        )?);
+    }
+    measurements.push(measure(
+        spec(
+            "frame-soft-triangles-64k-80x24",
+            "half-block-render",
+            "SplatFrame::render_orbit",
+            "soft-triangle-cloud-64k",
+            soft_triangle_count,
+            "half-block-80x24",
+        ),
+        samples,
+        || {
+            SplatFrame::render_orbit(&soft_triangles, &orbit, CELL_SMALL.0, CELL_SMALL.1)
+                .map_err(|error| error.to_string())
+        },
+        |frame: &SplatFrame| digest_image(frame.image()),
+    )?);
 
     measurements.push(measure(
         spec(
@@ -282,6 +343,9 @@ fn run() -> Result<(), String> {
     ));
     receipt.push_str(&format!(
         "fixture=gaussian-cloud-5m seed={GAUSSIAN_SEED} primitives={GAUSSIAN_5M}\n"
+    ));
+    receipt.push_str(&format!(
+        "fixture=soft-triangle-cloud-64k seed={SOFT_TRIANGLE_SEED} primitives={SOFT_TRIANGLES}\n"
     ));
     receipt.push_str(&format!(
         "fixture=triangle-mesh-1001 seed={MESH_SEED} vertices={mesh_vertices} triangles={mesh_triangles}\n"
@@ -434,6 +498,13 @@ fn gaussian_count(scene: &SplatScene) -> Result<usize, String> {
     match scene.sets() {
         [PrimitiveSet::Gaussians(items)] => Ok(items.len()),
         _ => Err("fixture must contain exactly one Gaussian set".into()),
+    }
+}
+
+fn soft_triangle_count(scene: &SplatScene) -> Result<usize, String> {
+    match scene.sets() {
+        [PrimitiveSet::SoftTriangles(items)] => Ok(items.len()),
+        _ => Err("fixture must contain exactly one soft-triangle set".into()),
     }
 }
 

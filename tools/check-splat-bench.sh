@@ -29,6 +29,7 @@ for line in \
   'fixture=gaussian-cloud-100k seed=7 primitives=100000' \
   'fixture=gaussian-cloud-1m seed=7 primitives=1000000' \
   'fixture=gaussian-cloud-5m seed=7 primitives=5000000' \
+  'fixture=soft-triangle-cloud-64k seed=11 primitives=65536' \
   'fixture=triangle-mesh-1001 seed=3 vertices=1002001 triangles=2000000' \
   'gpu_sort=stable-radix-parity-measured-in-iced-splat-gpu-tests' \
   'gpu_raster=parity-only-no-frame-timing' \
@@ -47,6 +48,10 @@ for id in \
   sort-gaussians-1m \
   raster-gaussians-1m-80x48 \
   raster-gaussians-1m-400x120 \
+  sort-soft-triangles-64k \
+  raster-soft-triangles-64k-80x48 \
+  raster-soft-triangles-64k-400x120 \
+  frame-soft-triangles-64k-80x24 \
   order-opaque-mesh-2m \
   raster-opaque-mesh-2m-80x48 \
   raster-opaque-mesh-2m-400x120 \
@@ -56,7 +61,7 @@ for id in \
   lod-gaussians-5m-400x120; do
   rg -q "^measurement=${id} " "$RECEIPT" || fail "missing measurement $id"
 done
-[[ "$(rg -c '^measurement=' "$RECEIPT")" -eq 13 ]] || fail 'unexpected measurement count'
+[[ "$(rg -c '^measurement=' "$RECEIPT")" -eq 17 ]] || fail 'unexpected measurement count'
 
 awk '
   /^measurement=/ {
@@ -75,7 +80,7 @@ awk '
     if (field["coverage"] == "") exit 1
     rows++
   }
-  END { if (rows != 13) exit 1 }
+  END { if (rows != 17) exit 1 }
 ' "$RECEIPT" || fail 'measurement rows violate the bounded timing protocol'
 
 if rg -n '/home/|/tmp/|timestamp|elapsed|hostname|rustc' "$RECEIPT"; then

@@ -43,6 +43,25 @@ const MEASUREMENTS: &[(&str, &str, &str, &str)] = &[
         "core-400x120",
         "render-sort-and-raster",
     ),
+    ("sort-soft-triangles-64k", "65536", "none", "sort-only"),
+    (
+        "raster-soft-triangles-64k-80x48",
+        "65536",
+        "core-80x48",
+        "render-sort-and-raster",
+    ),
+    (
+        "raster-soft-triangles-64k-400x120",
+        "65536",
+        "core-400x120",
+        "render-sort-and-raster",
+    ),
+    (
+        "frame-soft-triangles-64k-80x24",
+        "65536",
+        "half-block-80x24",
+        "half-block-render",
+    ),
     (
         "order-opaque-mesh-2m",
         "2000000",
@@ -115,6 +134,7 @@ fn receipt_records_every_required_cpu_measurement() {
         "fixture=gaussian-cloud-100k seed=7 primitives=100000",
         "fixture=gaussian-cloud-1m seed=7 primitives=1000000",
         "fixture=gaussian-cloud-5m seed=7 primitives=5000000",
+        "fixture=soft-triangle-cloud-64k seed=11 primitives=65536",
         "fixture=triangle-mesh-1001 seed=3 vertices=1002001 triangles=2000000",
         "gpu_sort=stable-radix-parity-measured-in-iced-splat-gpu-tests",
         "gpu_raster=parity-only-no-frame-timing",
