@@ -15,6 +15,7 @@ members = [
     "crates/met-docking",
     "crates/met-cache",
     "crates/met-leaderkey",
+    "crates/met-splat",
     "crates/met-showcase",
     "crates/met-accessibility-runtime-fixture",
     "crates/met-storage-runtime-fixture",
@@ -24,6 +25,8 @@ members = [
 edition = "2024"
 license = "MIT"
 version = "0.1.0"
+repository = "https://github.com/brittonr/rats"
+homepage = "https://github.com/brittonr/rats"
 
 [workspace.metadata.crane]
 name = "meteorite"
@@ -52,5 +55,9 @@ met-markdown = { path = "crates/met-markdown" }
 met-docking = { path = "crates/met-docking" }
 met-cache = { path = "crates/met-cache" }
 met-leaderkey = { path = "crates/met-leaderkey" }
+met-splat = { path = "crates/met-splat" }
+splat-core = { path = "../splat/crates/splat-core" }
 met-storage-runtime-fixture = { path = "crates/met-storage-runtime-fixture" }
 ratcore = { path = "../ratcore" }
+rats-sim = { path = "../crates/rats-sim" }
+rats-verify = { path = "../crates/rats-verify" }

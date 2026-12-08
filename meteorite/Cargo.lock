@@ -590,6 +590,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crc32fast"
+version = "1.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "critical-section"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1327,6 +1336,16 @@ name = "find-msvc-tools"
 version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "26b73573e6edcd2af0cdf47bd6cb58f0b3839491263c314eaad1ccf24430e1de"
+
+[[package]]
+name = "flate2"
+version = "1.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide",
+]
 
 [[package]]
 name = "fnv"
@@ -2342,14 +2361,31 @@ dependencies = [
  "met-leaderkey",
  "met-markdown",
  "met-overlay",
+ "met-splat",
  "met-table",
  "met-tree",
  "met-widgets",
  "rat-ratzilla",
  "rat-selection",
  "ratcore",
+ "rats-sim",
+ "rats-verify",
+ "serde_json",
+ "splat-core",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "met-splat"
+version = "0.1.0"
+dependencies = [
+ "dioxus",
+ "js-sys",
+ "ratcore",
+ "splat-core",
+ "wasm-bindgen",
  "web-sys",
 ]
 
@@ -2408,6 +2444,7 @@ dependencies = [
  "met-leaderkey",
  "met-markdown",
  "met-overlay",
+ "met-splat",
  "met-table",
  "met-tree",
  "met-widgets",
@@ -2436,6 +2473,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
 dependencies = [
  "adler2",
+ "simd-adler32",
 ]
 
 [[package]]
@@ -2888,11 +2926,13 @@ dependencies = [
  "rat-fuzzy",
  "rat-outline",
  "rat-spinner",
+ "rat-splat",
  "rat-tags",
  "rat-widgets",
  "ratatui",
  "ratcore",
  "ratzilla",
+ "splat-core",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -2910,6 +2950,14 @@ dependencies = [
 [[package]]
 name = "rat-spinner"
 version = "0.1.0"
+
+[[package]]
+name = "rat-splat"
+version = "0.1.0"
+dependencies = [
+ "ratatui",
+ "splat-core",
+]
 
 [[package]]
 name = "rat-tags"
@@ -2993,6 +3041,23 @@ name = "ratcore"
 version = "0.1.0"
 dependencies = [
  "blake3",
+]
+
+[[package]]
+name = "rats-sim"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "ratcore",
+]
+
+[[package]]
+name = "rats-verify"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "ratcore",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3344,6 +3409,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "simd-adler32"
+version = "0.3.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+
+[[package]]
 name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3409,6 +3480,14 @@ name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
+
+[[package]]
+name = "splat-core"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "thiserror 2.0.20",
+]
 
 [[package]]
 name = "stable_deref_trait"
