@@ -293,12 +293,12 @@ fn project_state(options: &[String], value: &str, interaction: &Interaction) -> 
     let mut state = listbox_state(options, value);
     if interaction.is_open {
         let _ = reduce_listbox(&mut state, ListboxMessage::Open);
-    }
-    if !interaction.query.is_empty() {
-        let _ = reduce_listbox(&mut state, ListboxMessage::ReplaceQuery(interaction.query.clone()));
-    }
-    if let Some(active) = &interaction.active {
-        let _ = reduce_listbox(&mut state, ListboxMessage::FocusOption(active.clone()));
+        if !interaction.query.is_empty() {
+            let _ = reduce_listbox(&mut state, ListboxMessage::ReplaceQuery(interaction.query.clone()));
+        }
+        if let Some(active) = &interaction.active {
+            let _ = reduce_listbox(&mut state, ListboxMessage::FocusOption(active.clone()));
+        }
     }
     state
 }
@@ -429,6 +429,10 @@ mod tests {
             project_state(&options, "Alpha", &closed).selected(),
             Some(&ListboxOptionId::new("option-0")),
             "the caller's value still owns the selection"
+        );
+        assert!(
+            !project_state(&options, "Beta", &closed).is_open(),
+            "a closed interaction must stay closed when rebuilt from the committed props"
         );
     }
 
