@@ -540,10 +540,25 @@ fn transport_json(value: &serde_json::Value) -> String {
         continuation: flag_field(value, "continuation"),
         seek_ms: i64_field(value, "seek_ms"),
     });
+    let commands: &[&str] = if decision.preserve {
+        &[
+            "pause-transport",
+            "clear-focus-resume",
+            "release-wake-lock",
+            "abandon-focus",
+            "emit-paused",
+            "update-session",
+            "update-notification",
+        ]
+    } else {
+        &[]
+    };
     serde_json::json!({
+        "action": if decision.preserve { "preserve" } else { "continue" },
         "preserve": decision.preserve,
         "failed_seek_ms": decision.failed_seek_ms,
         "continuation_interrupted": decision.continuation_interrupted,
+        "commands": commands,
     })
     .to_string()
 }
@@ -837,6 +852,47 @@ mod tests {
         assert!(continuation.preserve);
         assert_eq!(continuation.failed_seek_ms, NO_FAILED_SEEK);
         assert!(continuation.continuation_interrupted);
+        let stopped = transport_failed(TransportContext {
+            seek_origin: false,
+            continuation: false,
+            seek_ms: 1234,
+        });
+        assert!(!stopped.preserve);
+        let bridge: serde_json::Value = serde_json::from_str(&super::decide_json(
+            &serde_json::json!({
+                "event": EVENT_TRANSPORT_FAILED,
+                "seek_origin": false,
+                "continuation": false,
+                "seek_ms": 1234,
+            })
+            .to_string(),
+        ))
+        .expect("decision is JSON");
+        assert_eq!(bridge["action"], "continue");
+        assert_eq!(bridge["preserve"], false);
+        let preserved: serde_json::Value = serde_json::from_str(&super::decide_json(
+            &serde_json::json!({
+                "event": EVENT_TRANSPORT_FAILED,
+                "seek_origin": true,
+                "continuation": false,
+                "seek_ms": 1234,
+            })
+            .to_string(),
+        ))
+        .expect("decision is JSON");
+        assert_eq!(preserved["action"], "preserve");
+        assert_eq!(
+            preserved["commands"],
+            serde_json::json!([
+                "pause-transport",
+                "clear-focus-resume",
+                "release-wake-lock",
+                "abandon-focus",
+                "emit-paused",
+                "update-session",
+                "update-notification",
+            ])
+        );
     }
 
     #[test]
@@ -1090,10 +1146,50 @@ mod tests {
             transport.contains("requestTransportSeekDecision("),
             "{transport}"
         );
+        assert!(transport.contains("optString(\"action\""), "{transport}");
+        assert!(
+            !transport.contains("decision != null && decision.optBoolean(\"preserve\""),
+            "{transport}"
+        );
         assert!(
             !transport.contains("seekOrigin == null ? NO_FAILED_SEEK"),
             "{transport}"
         );
+        assert!(
+            !transport.contains("optLong(\"failed_seek_ms\", NO_FAILED_SEEK)"),
+            "{transport}"
+        );
+        for mutation in [
+            "phase = Phase.PAUSED",
+            "playRequested = false",
+            "resumeAfterFocus = false",
+            "pausedByFocus = false",
+            "releaseWakeLock()",
+            "abandonFocus()",
+            "emitState(",
+            "updateSessionState()",
+            "updateNotification()",
+        ] {
+            assert!(
+                !transport.contains(mutation),
+                "onChapter mutates {mutation}: {transport}"
+            );
+        }
+        let commands = body("private boolean executeTransportCommands(JSONArray commands)");
+        for command in [
+            "pause-transport",
+            "clear-focus-resume",
+            "release-wake-lock",
+            "abandon-focus",
+            "emit-paused",
+            "update-session",
+            "update-notification",
+        ] {
+            assert!(
+                commands.contains(command),
+                "missing transport command {command}: {commands}"
+            );
+        }
         let read_here = body("private void readHere()");
         assert!(
             read_here.contains("requestReadHereSeekDecision()"),
@@ -1105,6 +1201,10 @@ mod tests {
         assert!(!resume.contains("continuationInterrupted)"), "{resume}");
         assert!(
             !resume.contains("failedSeekMs != NO_FAILED_SEEK"),
+            "{resume}"
+        );
+        assert!(
+            !resume.contains("decision == null ? \"none\""),
             "{resume}"
         );
         let restart = body("private void restartSentence()");

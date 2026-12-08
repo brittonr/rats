@@ -1194,25 +1194,53 @@ public final class AudioService extends Service
         }
         if (loaded.transportInterrupted) {
             JSONObject decision = requestTransportSeekDecision(seekMs);
-            if (decision != null && decision.optBoolean("preserve", false)) {
+            String action = decision == null ? "" : decision.optString("action", "");
+            if ("preserve".equals(action)) {
                 // Preserve the confirmed clock, not the unconfirmed target. Do not
                 // checkpoint or hold audio focus while waiting for a user action.
-                failedSeekMs = decision.optLong("failed_seek_ms", NO_FAILED_SEEK);
-                continuationInterrupted = decision.optBoolean("continuation_interrupted", false);
-                phase = Phase.PAUSED;
-                playRequested = false;
-                resumeAfterFocus = false;
-                pausedByFocus = false;
-                releaseWakeLock();
-                abandonFocus();
-                emitState("paused", null);
-                updateSessionState();
-                updateNotification();
+                failedSeekMs = decision.optLong("failed_seek_ms");
+                continuationInterrupted = decision.optBoolean("continuation_interrupted");
+                if (!executeTransportCommands(decision.optJSONArray("commands"))) {
+                    fail("the narration model returned an unknown transport command");
+                }
+                return;
+            }
+            if (!"continue".equals(action)) {
+                fail("the narration model did not resolve the interrupted transport");
                 return;
             }
         }
         Anchor seek = loaded.seekTarget;
         useChapter(loaded, serial, seek == null ? block : seek.block, seek == null ? offset : seek.offset);
+    }
+
+    private boolean executeTransportCommands(JSONArray commands) {
+        if (commands == null) {
+            return false;
+        }
+        for (int index = 0; index < commands.length(); index++) {
+            String command = commands.optString(index);
+            if ("pause-transport".equals(command)) {
+                phase = Phase.PAUSED;
+                playRequested = false;
+            } else if ("clear-focus-resume".equals(command)) {
+                resumeAfterFocus = false;
+                pausedByFocus = false;
+            } else if ("release-wake-lock".equals(command)) {
+                releaseWakeLock();
+            } else if ("abandon-focus".equals(command)) {
+                abandonFocus();
+            } else if ("emit-paused".equals(command)) {
+                emitState("paused", null);
+            } else if ("update-session".equals(command)) {
+                updateSessionState();
+            } else if ("update-notification".equals(command)) {
+                updateNotification();
+            } else {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void retryFailedSeek() {
@@ -2040,7 +2068,7 @@ public final class AudioService extends Service
         if (chapter == null) {
             phase = Phase.LOADING;
             JSONObject decision = requestResumeSeekDecision();
-            String action = decision == null ? "none" : decision.optString("action", "none");
+            String action = decision == null ? "" : decision.optString("action", "");
             if ("continuation".equals(action)) {
                 loadContinuation(continuationFromSpine);
                 return;
@@ -2048,6 +2076,10 @@ public final class AudioService extends Service
             if ("retry".equals(action)) {
                 // Play explicitly retries and resumes; Retry seek stays paused.
                 retryFailedSeek();
+                return;
+            }
+            if (!"none".equals(action)) {
+                fail("the narration model did not resolve the resume");
                 return;
             }
             emitState("loading", null);
