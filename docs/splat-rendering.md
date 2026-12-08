@@ -164,22 +164,28 @@ and `80x24` and `200x60` cells (`80x48` and `400x120` pixels) for the
 
 | Measurement | Median | p95 |
 | --- | ---: | ---: |
-| 100k Gaussian sort | 457 us | 507 us |
-| 100k Gaussian raster, 80x48 | 39,491 us | 40,630 us |
-| 100k Gaussian raster, 400x120 | 87,330 us | 96,495 us |
-| 1M Gaussian sort | 9,766 us | 11,210 us |
-| 1M Gaussian raster, 80x48 | 376,603 us | 403,536 us |
-| 1M Gaussian raster, 400x120 | 728,988 us | 795,135 us |
+| 100k Gaussian sort | 1,499 us | 1,557 us |
+| 100k Gaussian raster, 80x48 | 74,134 us | 81,863 us |
+| 100k Gaussian raster, 400x120 | 109,813 us | 119,602 us |
+| 1M Gaussian sort | 18,730 us | 29,529 us |
+| 1M Gaussian raster, 80x48 | 811,761 us | 986,413 us |
+| 1M Gaussian raster, 400x120 | 1,048,885 us | 1,244,449 us |
 | 2M opaque triangle order (submission) | 1 us | 1 us |
-| 2M opaque triangle raster, 80x48 | 117,861 us | 122,637 us |
-| 2M opaque triangle raster, 400x120 | 110,335 us | 123,384 us |
-| 1M Gaussian half-block frame, 80x24 cells | 425,937 us | 465,215 us |
-| 1M Gaussian half-block frame, 200x60 cells | 835,812 us | 1,100,053 us |
+| 2M opaque triangle raster, 80x48 | 234,439 us | 305,885 us |
+| 2M opaque triangle raster, 400x120 | 144,412 us | 166,577 us |
+| 1M Gaussian half-block frame, 80x24 cells | 487,560 us | 621,671 us |
+| 1M Gaussian half-block frame, 200x60 cells | 909,486 us | 1,018,408 us |
 | 5M Gaussian sort | 65,415 us | 76,328 us |
 | 5M Gaussian LOD selection (Desktop profile) | 1,134,080 us | 1,575,725 us |
 
 The opaque-mesh rows confirm that the mesh path performs no per-primitive
 sort; the 1 us row is the `Submission` decision, not a measured raster.
+
+This receipt was regenerated while the reference host was shared with parallel
+workspace lanes (one-minute load average 34--40), so its absolute times are
+higher than the earlier idle observation; the two-warm-up/nine-sample
+protocol, semantic hashes, coverage counts and the 5M over-budget verdict are
+the checked facts.
 
 The 5M LOD selection keeps 4,999,671 of 5,000,000 primitives (329 dropped by
 the 2 px size floor, none by opacity, frustum or budget), so the Desktop feed
@@ -389,7 +395,7 @@ checked capability receipt is
 | Chunked spatial partitioning | Not implemented. LOD is per-primitive: opacity, projected size, viewport bounds and the global budget. There is no chunk grid, so a scene still visits every primitive once per selection. | A chunk grid should land with a query-level test (a chunk outside the frustum is skipped without visiting its primitives) and a measured large-scene selection cost, neither of which exists yet. Per-primitive culling stays the honest baseline until then. |
 | SOG loader | Not implemented. No SOG bytes are detected, loaded or claimed. | SOG compresses means/SH into WebP textures inside a container; this workspace has no WebP decoder dependency and the offline lockfile cannot add one. Unlock by writing the loader from the published spec with a bounded WebP decoder or a pure-Rust decode path, then a fixture that matches the PLY scene. |
 | WebP export | Not implemented and not needed for the shipping handoff. `rat-splat` encodes PNG with the existing workspace `png` dependency. | `rat-image` accepts WebP input, but adding a WebP encoder would grow the dependency graph without a demonstrated need. Revisit only if a protocol needs smaller frames than PNG. |
-| Measured 5M LOD budget | Recorded in the CPU benchmark receipt: the 5M Gaussian sort, `select_lod` with the Desktop profile, and LOD-rendered frames at `80x48` and `400x120` each have two warm-ups and nine samples. The frame cells miss an interactive budget on this CPU; the receipt records the overage rather than claiming a 60 Hz frame. | A 5M GPU-raster frame path is still needed to claim a hardware-accelerated budget; see the receipt for the measured CPU numbers and the docs below for the verdict. |
+| Measured 5M LOD budget | Recorded in the CPU benchmark receipt: 5M Gaussian sort median 65,415 us and Desktop `select_lod` median 1,134,080 us with two warm-ups and nine samples. Both LOD frames exceeded the five-second per-sample bound (5.286 s at 80x48, 5.755 s at 400x120) and are recorded as blocked, so no 5M frame is inside an interactive budget. | A 5M GPU-raster frame path is still needed to claim a hardware-accelerated budget; the CPU numbers are measured and over budget rather than missing. |
 | GPU measurement | GPU sort order parity and single-run timings are measured by `iced-splat/tests/gpu.rs` on the RADV device; the CPU benchmark receipt points at them. GPU raster parity is measured (MAE), but no GPU frame-time receipt exists. | A GPU frame-time receipt needs a 5M-scene raster measurement on a real swapchain or offscreen target; MAE parity alone is not a timing claim. |
 
 ## Remaining backend work

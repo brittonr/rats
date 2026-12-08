@@ -49,6 +49,14 @@ measured separately by `cargo test -p iced-splat --features gpu` on the RADV
 device; GPU raster has parity (MAE) evidence but no frame-time receipt, and
 WebP export and SOG loading stay blocked.
 
+The 5M cells record a 65,415 us median Gaussian sort and a 1,134,080 us median
+`select_lod` (Desktop profile, 4,999,671 of 5,000,000 primitives kept). Both
+full LOD frames exceeded the five-second per-sample bound (5.286 s at `80x48`,
+5.755 s at `400x120`) and are recorded as blocked, so no 5M frame is claimed
+inside an interactive budget. The receipt was regenerated on a host shared
+with parallel workspace lanes; its absolute times are inflated, while the
+protocol, semantic hashes and the over-budget verdict are the checked facts.
+
 `bash tools/check-splat-bench.sh policy` validates the receipt shape, fixture
 bound and focused tests. `bash tools/check-splat-bench.sh bench` rebuilds the
 release example, takes a fresh run, normalizes only the elapsed fields, and
