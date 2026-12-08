@@ -103,9 +103,10 @@ cargo run --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
 The receipt names the interpretation profile (`rats-reference-vt-oracle-v1`)
 and reports `ghostty_vt=unavailable` with the exact dependency. It does not
 produce a libghostty-backed passing receipt. The maintained gate rebuilds the
-harness into the configured `CARGO_TARGET_DIR`, runs the eleven Kitty cases,
-the starter PTY scenarios, and the renderer-integrity checkpoints twice, and
-compares `docs/generated/terminal-integrity/receipt.txt` byte for byte.
+harness into the configured `CARGO_TARGET_DIR`, runs the eleven Kitty
+conformance cases, the starter PTY scenarios, and the renderer-integrity
+checkpoints twice, and compares
+`docs/generated/terminal-integrity/receipt.txt` byte for byte.
 
 The libghostty-vt backend is an opt-in, dev-only checked path. The tools
 manifest pins `libghostty-vt = "=0.2.2"` and its sys crate behind the
@@ -113,14 +114,24 @@ manifest pins `libghostty-vt = "=0.2.2"` and its sys crate behind the
 out of every default workspace build. `tools/check-ghostty-oracle.sh policy`
 verifies the dependency, lock checksums, feature gating, root-workspace
 exclusion, and receipt shape; `runtime` builds the vendored libghostty with
-Zig 0.15.2 and runs the 11 Kitty cases plus the typst page-change oracle.
+Zig 0.15.2, builds the real `rat-starter` terminal shell, and runs the 13
+Kitty cases plus the typst page-change oracle. `PtySession` is generic over
+`TerminalStateOracle`; the `pty-transmit` case selects `GhosttyTerminal` and
+asserts image count, the placement cell rectangle, and zero response bytes
+through the captured PTY bytes, and the `pty-subwayrat-shell` case interprets
+the real shell's PTY output and resizes it from 40x12 to 60x20. `CellReadback`
+exposes the visible cells, scrollback and a staleness fingerprint that is
+invalidated by resize, redraw, stream updates and image lifecycle changes, so
+#27's scenarios reuse the same read-back instead of adding a second oracle.
 `ghostty_vt_oracle()` returns the real backend only under the feature; without
 it the seam remains fail-closed with `GhosttyVtUnavailable`, and the
 `terminal-integrity` receipt still labels its evidence
 `rats-reference-vt-oracle-v1` with `ghostty_vt=unavailable`. See
 `docs/libghostty-vt-oracle-provisioning.md` and
 `docs/generated/libghostty-oracle/checked.txt`. These tests do not claim
-Ghostty parity, other emulators, tmux support, or visual correctness.
+Ghostty parity, other emulators, tmux support, or visual correctness. The
+`rat-starter` case is cell/read-back evidence for one Subwayrat terminal
+shell, not image-output, screenshot, pixel or accessibility evidence.
 
 ## Downstream authority
 

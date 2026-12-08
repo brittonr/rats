@@ -1,4 +1,4 @@
-//! Checked 11-case Kitty oracle backed by `libghostty-vt 0.2.2`.
+//! Checked 13-case Kitty oracle backed by `libghostty-vt 0.2.2`.
 //!
 //! This binary exists only when the `ghostty-vt` feature is enabled. The
 //! default tools/workspace build never compiles Zig or libghostty. Run it with
@@ -8,10 +8,12 @@ use libghostty_vt::kitty::graphics::ImageFormat;
 use libghostty_vt::log::{Level, Logger};
 use rats_terminal_oracle::ghostty::{
     GHOSTTY_COMMIT, GHOSTTY_VT_HEADER_SHA256, GhosttyTerminal, LIBGHOSTTY_VT_SHA256,
-    LIBGHOSTTY_VT_SYS_SHA256, LIBGHOSTTY_VT_SYS_VERSION, LIBGHOSTTY_VT_VERSION, ZIG_VERSION,
-    verify_build_info, verify_lock_pins,
+    LIBGHOSTTY_VT_SYS_SHA256, LIBGHOSTTY_VT_SYS_VERSION, LIBGHOSTTY_VT_VERSION, PROFILE,
+    ZIG_VERSION, verify_build_info, verify_lock_pins,
 };
-use rats_terminal_oracle::oracle::{ColorSpec, SnapshotCell, TerminalSnapshot};
+use rats_terminal_oracle::oracle::{
+    ColorSpec, SnapshotCell, TerminalSnapshot, TerminalStateOracle as _,
+};
 use rats_terminal_oracle::pty::{PtyOptions, PtySession};
 use std::io::Write as _;
 use std::path::Path;
@@ -164,7 +166,7 @@ fn pty_transmit_case() -> Result<(), String> {
     }
     println!(
         "  pty-transmit: oracle={} images={} placement={},{};{}x{} responses={}",
-        outcome.snapshot.profile(),
+        PROFILE,
         outcome.snapshot.images.len(),
         placement.x,
         placement.y,
@@ -235,14 +237,11 @@ fn pty_subwayrat_shell_case() -> Result<(), String> {
             after.columns, after.rows
         ));
     }
-    if resized.errors.is_empty() {
-        // Keep the interpreted screen live so the assertions above cannot
-        // silently pass on a snapshot the library refused to build.
-        if resized.cells.len() != usize::from(20) {
-            return Err("starter resize lost visible rows".to_string());
-        }
-    } else {
+    if !resized.errors.is_empty() {
         return Err(format!("starter oracle errors: {:?}", resized.errors));
+    }
+    if resized.cells.len() != usize::from(resized.rows) {
+        return Err("starter resize lost visible rows".to_string());
     }
     session.send(b"q")?;
     let outcome = session.finish(Duration::from_secs(8))?;
@@ -254,7 +253,7 @@ fn pty_subwayrat_shell_case() -> Result<(), String> {
     }
     println!(
         "  pty-shell: target=rat-starter initial=40x12 resized=60x20 stale=yes cells=yes oracle={}",
-        outcome.snapshot.profile()
+        PROFILE
     );
     Ok(())
 }

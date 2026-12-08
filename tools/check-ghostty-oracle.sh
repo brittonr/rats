@@ -98,7 +98,7 @@ validate_receipt() {
   local file="$1"
   [[ -f "$file" ]] || return 1
   [[ "$(head -n 1 "$file")" == "schema=libghostty-oracle-checked-v1" ]] || return 1
-  [[ "$(wc -l <"$file")" -eq 24 ]] || return 1
+  [[ "$(wc -l <"$file")" -eq 34 ]] || return 1
   local expected
   while IFS= read -r expected; do
     rg -Fqx "$expected" "$file" || return 1
@@ -117,10 +117,20 @@ build.kitty_graphics=true
 artifact.vt.h_sha256=$HEADER_SHA256
 artifact.symbols_sha256=$SYMBOLS_SHA256
 artifact.symbols_count=$SYMBOLS_COUNT
-kitty.cases=11
-kitty.pass=11
+kitty.cases=13
+kitty.pass=13
 kitty.fail=0
 kitty.pty_capture=pass
+kitty.pty_oracle=libghostty-vt-0.2.2
+kitty.pty_images=1
+kitty.pty_placement=0,0;4x2
+kitty.pty_responses=0
+kitty.shell_pty=rat-starter
+kitty.shell_initial=40x12
+kitty.shell_resized=60x20
+kitty.shell_stale=yes
+kitty.resize_readback=20x4,40x8
+kitty.resize_stale=yes
 kitty.placeholder_cells=2
 kitty.placeholder_fg=42,0,0
 typst.pages=2
@@ -139,15 +149,16 @@ EOF
 run_negative_seeds() {
   local seeds="$ROOT/target/ghostty-oracle-seeds"
   mkdir -p "$seeds"
-  sed "s/kitty.pass=11/kitty.pass=10/" "$CHECKED" >"$seeds/pass.txt"
+  sed "s/kitty.pass=13/kitty.pass=10/" "$CHECKED" >"$seeds/pass.txt"
   sed '/^typst.result=pass$/d' "$CHECKED" >"$seeds/typst.txt"
+  sed '/^kitty.shell_stale=yes$/d' "$CHECKED" >"$seeds/stale.txt"
   {
     cat "$CHECKED"
     printf '/tmp/leak\n'
   } >"$seeds/path.txt"
   sed "s/$CRATE_SHA256/00/" "$CHECKED" >"$seeds/crate.txt"
   local seed
-  for seed in pass typst path crate; do
+  for seed in pass typst stale path crate; do
     if validate_receipt "$seeds/$seed.txt" >/dev/null 2>&1; then
       fail "malformed receipt seed passed: $seed"
     fi
@@ -184,6 +195,11 @@ run_runtime() {
   export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$target/zig-global-cache}"
   mkdir -p "$CARGO_TARGET_DIR" "$ZIG_GLOBAL_CACHE_DIR"
 
+  echo "== ghostty oracle: build the Subwayrat rat-starter terminal shell =="
+  cargo build --locked --offline -p rat-starter
+  export RAT_STARTER_BIN="$CARGO_TARGET_DIR/debug/rat-starter"
+  [[ -x "$RAT_STARTER_BIN" ]] || fail "rat-starter binary not found at $RAT_STARTER_BIN"
+
   echo "== ghostty oracle: build pinned libghostty-vt and both oracle bins =="
   cargo build --locked --manifest-path "$MANIFEST" \
     --features ghostty-typst-oracle \
@@ -209,17 +225,26 @@ run_runtime() {
   local scratch="$CARGO_TARGET_DIR/ghostty-oracle"
   rm -rf "$scratch"
   mkdir -p "$scratch"
-  echo "== ghostty oracle: 11 Kitty cases =="
+  echo "== ghostty oracle: 13 Kitty cases =="
   "$CARGO_TARGET_DIR/debug/kitty-ghostty-oracle" | tee "$scratch/kitty.txt"
   echo "== ghostty oracle: typst page-change oracle =="
   "$CARGO_TARGET_DIR/debug/typst-ghostty-oracle" | tee "$scratch/typst.txt"
 
-  [[ "$(rg -c '^case .*: PASS$' "$scratch/kitty.txt" || true)" -eq 11 ]] \
-    || fail "Kitty case pass count is not 11"
-  rg -Fqx 'ghostty-oracle pass=11 fail=0' "$scratch/kitty.txt" \
-    || fail "Kitty oracle did not report pass=11 fail=0"
+  [[ "$(rg -c '^case .*: PASS$' "$scratch/kitty.txt" || true)" -eq 13 ]] \
+    || fail "Kitty case pass count is not 13"
+  rg -Fqx 'ghostty-oracle pass=13 fail=0' "$scratch/kitty.txt" \
+    || fail "Kitty oracle did not report pass=13 fail=0"
   rg -q '^ghostty-pins .* lock=verified$' "$scratch/kitty.txt" \
     || fail "Kitty oracle did not verify the dependency pins"
+  rg -Fqx '  pty-transmit: oracle=libghostty-vt-0.2.2 images=1 placement=0,0;4x2 responses=0' \
+    "$scratch/kitty.txt" \
+    || fail "real-PTY Kitty state did not come from libghostty"
+  rg -Fqx '  pty-shell: target=rat-starter initial=40x12 resized=60x20 stale=yes cells=yes oracle=libghostty-vt-0.2.2' \
+    "$scratch/kitty.txt" \
+    || fail "rat-starter PTY resize/read-back fact drifted"
+  rg -q '^  resize-readback: oracle=libghostty-vt-0\.2\.2 from=20x4 to=40x8 scrollback=[0-9]+ stale=yes$' \
+    "$scratch/kitty.txt" \
+    || fail "resize read-back fact drifted"
   rg -q '^  chunked: png=4914 prepared=6601 m1=2$' "$scratch/kitty.txt" \
     || fail "chunked Kitty transmit geometry drifted"
   rg -q '^  malformed: captured_logs=[1-9][0-9]* responses=0$' "$scratch/kitty.txt" \
@@ -247,10 +272,20 @@ run_runtime() {
     printf 'artifact.vt.h_sha256=%s\n' "$HEADER_SHA256"
     printf 'artifact.symbols_sha256=%s\n' "$SYMBOLS_SHA256"
     printf 'artifact.symbols_count=%s\n' "$SYMBOLS_COUNT"
-    printf 'kitty.cases=11\n'
-    printf 'kitty.pass=11\n'
+    printf 'kitty.cases=13\n'
+    printf 'kitty.pass=13\n'
     printf 'kitty.fail=0\n'
     printf 'kitty.pty_capture=pass\n'
+    printf 'kitty.pty_oracle=libghostty-vt-0.2.2\n'
+    printf 'kitty.pty_images=1\n'
+    printf 'kitty.pty_placement=0,0;4x2\n'
+    printf 'kitty.pty_responses=0\n'
+    printf 'kitty.shell_pty=rat-starter\n'
+    printf 'kitty.shell_initial=40x12\n'
+    printf 'kitty.shell_resized=60x20\n'
+    printf 'kitty.shell_stale=yes\n'
+    printf 'kitty.resize_readback=20x4,40x8\n'
+    printf 'kitty.resize_stale=yes\n'
     printf 'kitty.placeholder_cells=2\n'
     printf 'kitty.placeholder_fg=42,0,0\n'
     printf 'typst.pages=2\n'
@@ -261,7 +296,7 @@ run_runtime() {
   validate_receipt "$receipt" || fail "generated receipt is malformed"
   cmp "$CHECKED" "$receipt" \
     || fail "checked receipt is stale: regenerate docs/generated/libghostty-oracle/checked.txt"
-  echo "ghostty oracle runtime: pass (kitty=11/11 typst=pass)"
+  echo "ghostty oracle runtime: pass (kitty=13/13 pty=libghostty resize=pass typst=pass)"
 }
 
 if [[ "$MODE" == "policy" ]]; then

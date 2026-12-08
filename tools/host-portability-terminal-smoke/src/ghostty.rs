@@ -563,6 +563,10 @@ impl TerminalStateOracle for GhosttyTerminalOracle {
         self.terminal.vt_write(bytes);
     }
 
+    fn resize(&mut self, columns: u16, rows: u16) -> Result<(), String> {
+        self.terminal.resize(columns, rows)
+    }
+
     fn snapshot(&self) -> TerminalSnapshot {
         self.terminal.snapshot()
     }

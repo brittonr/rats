@@ -350,7 +350,8 @@ Wave 12 change adds the oracle to the repository as an opt-in dev rail
 - `src/ghostty.rs` adapts the real `Terminal`, `RenderState`, `KittyGraphics`,
   and `build_info` APIs; `ghostty_vt_oracle()` returns that backend only under
   the feature and remains fail-closed otherwise.
-- `src/bin/kitty-ghostty-oracle.rs` runs the 11 Kitty cases and
+- `src/bin/kitty-ghostty-oracle.rs` runs the Kitty cases (11 in Wave 12, 13
+  after Wave 13's real-PTY, shell and resize additions) and
   `src/bin/typst-ghostty-oracle.rs` runs the two-page typst page-change case.
 - `tools/check-ghostty-oracle.sh policy` checks the dependency, lock checksums,
   feature gating, root-workspace exclusion, receipt, and malformed seeds;
@@ -359,13 +360,14 @@ Wave 12 change adds the oracle to the repository as an opt-in dev rail
 - `nix develop .#ghostty-oracle` supplies the pinned Zig without enabling the
   oracle in any default build.
 
-The checked run reports `kitty.cases=11`, `kitty.pass=11`, `kitty.fail=0`,
-`kitty.pty_capture=pass`, and `typst.result=pass`; the receipt pins the crate
-and sys checksums, Ghostty `a887df42`, Zig `0.15.2`, the generated
-`ghostty/vt.h`, and the normalized exported-symbol surface. The public crate
-does not expose the reference oracle's source-format/chunk counters, so the
-adapter documents decoded-format and zero-counter limitations rather than
-claiming parity.
+The Wave 12 checked run reported `kitty.cases=11`, `kitty.pass=11`,
+`kitty.fail=0`, `kitty.pty_capture=pass`, and `typst.result=pass`; Wave 13
+regenerated the receipt with 13 cases and the real-PTY, shell and resize
+facts recorded in the section below. The receipt pins the crate and sys
+checksums, Ghostty `a887df42`, Zig `0.15.2`, the generated `ghostty/vt.h`, and
+the normalized exported-symbol surface. The public crate does not expose the
+reference oracle's source-format/chunk counters, so the adapter documents
+decoded-format and zero-counter limitations rather than claiming parity.
 
 This closes the Wave 11 "not added to the repository" gap for #36 and provides
 the real-library hook requested by #37, #47, and #48. It does not change the
@@ -414,40 +416,53 @@ work.
 
 None.
 
-### #36 is not close-ready: the checked PTY case is reference-interpreted
+### Wave 13 update: #36 is close-ready with libghostty-backed PTY and resize read-back
+
+Wave 13 status: **1 close-ready (#36)**, **20 keep-open with reachable
+evidence work**, **1 keep-open with a downstream Kiln gate**, **0 blocked on
+an external artifact**.
 
 The Wave 12 oracle is real, checked, and pinned. The tools manifest
 (`tools/host-portability-terminal-smoke/Cargo.toml`) pins `libghostty-vt`
 exactly at `=0.2.2` behind `default = []`, `ghostty-vt` and
 `ghostty-typst-oracle`; `src/ghostty.rs` adapts `Terminal`, `RenderState`,
-`KittyGraphics` and `build_info`; `kitty-ghostty-oracle.rs` defines 11 named
+`KittyGraphics` and `build_info`; `kitty-ghostty-oracle.rs` defines 13 named
 cases and `typst-ghostty-oracle.rs` runs the two-page typst page-change case.
-`docs/generated/libghostty-oracle/checked.txt` records `kitty.cases=11`,
-`kitty.pass=11`, `kitty.fail=0`, `kitty.pty_capture=pass`, and
+Wave 13 (`cce31cf` plus the gate update) makes `PtySession` generic over
+`TerminalStateOracle`, selects `GhosttyTerminal` for the real-PTY cases, adds
+`CellReadback` with stale-viewport detection, and adds the resize and
+Subwayrat terminal-shell cases.
+`docs/generated/libghostty-oracle/checked.txt` now records
+`kitty.cases=13`, `kitty.pass=13`, `kitty.fail=0`,
+`kitty.pty_oracle=libghostty-vt-0.2.2`, `kitty.pty_images=1`,
+`kitty.pty_placement=0,0;4x2`, `kitty.pty_responses=0`,
+`kitty.shell_pty=rat-starter`, `kitty.shell_initial=40x12`,
+`kitty.shell_resized=60x20`, `kitty.shell_stale=yes`,
+`kitty.resize_readback=20x4,40x8`, `kitty.resize_stale=yes`, and
 `typst.result=pass`, with the crate/sys checksums, Ghostty `a887df42`, Zig
 `0.15.2`, header hash and 965-symbol surface. `tools/check-ghostty-oracle.sh
 policy|runtime`, `nix develop .#ghostty-oracle`, and
 `docs/libghostty-vt-oracle-provisioning.md` record the dependency audit,
 devshell and default-build exclusion.
 
-The issue's acceptance sketch is not fully met:
+The issue's acceptance sketch is met:
 
-| Acceptance item | State at `23e2217` |
+| Acceptance item | State after Wave 13 |
 | --- | --- |
-| Checked fixture corpus with expected terminal state | Present. The 11 cases and their image/placement/response expectations are in `tools/host-portability-terminal-smoke/src/bin/kitty-ghostty-oracle.rs`; `checked.txt` records the aggregate 11/11/0 result. |
-| Oracle-backed assertions on image count, placement rectangle and response bytes through the real PTY | **Missing for libghostty.** Ten cases call `GhosttyTerminal::vt_write`. The `pty-transmit` case (`kitty-ghostty-oracle.rs:113-158`) spawns a real PTY but asserts on `PtyOutcome.snapshot`; `PtySession` stores `terminal: ReferenceTerminal` (`src/pty.rs:52`), constructs `ReferenceTerminal::new(...)` (`:124`), and returns `self.terminal.snapshot()` (`:260`). `outcome.bytes` are never fed to `GhosttyTerminal`. `tools/check-ghostty-oracle.sh:253` then writes `kitty.pty_capture=pass` after the 11-case exit check. |
-| Cell read-back reusable by #27 scenarios | Partial. `GhosttyTerminal::snapshot` reads cells and scrollback through `RenderState`, `RowIterator` and `CellIterator` into `TerminalSnapshot` (`src/ghostty.rs:240-358`), but `PtySession` is not oracle-generic, so #27's resize/redraw/streaming PTY scenarios cannot select the libghostty backend without changing `pty.rs`. |
+| Checked fixture corpus with expected terminal state | Present. The 13 cases and their image/placement/response/resize expectations are in `tools/host-portability-terminal-smoke/src/bin/kitty-ghostty-oracle.rs`; `checked.txt` records the aggregate 13/13/0 result. |
+| Oracle-backed assertions on image count, placement rectangle and response bytes through the real PTY | Present. `pty-transmit` spawns a PTY child through `PtySession::spawn_with_oracle` with `GhosttyTerminal` and asserts one image id 42, placement cell rectangle `0,0;4x2`, and zero response bytes from the library snapshot. `pty-subwayrat-shell` spawns the real `rat-starter` terminal shell at 40x12, reads back its alternate-screen cells through `GhosttyTerminal`, resizes it to 60x20, and proves the pre-resize read-back stale. |
+| Cell read-back reusable by #27 scenarios | Present. `CellReadback` captures visible lines, scrollback, dimensions, cursor, alternate-screen flag, image/placement counts and a stable fingerprint; `TerminalStateOracle::resize` plus `read_back_is_stale` cover resize, redraw, stream updates, and image lifecycle changes. The `resize-readback` case exercises 20x4 to 40x8 with scrollback and a later streamed line. |
 | Dependency audit recorded | Present. `docs/libghostty-vt-oracle-provisioning.md` records crate/sys digests, Ghostty commit, Zig `0.15.2`, MSRV 1.90, the `ReleaseFast`/`baseline` build, the devshell and the root-workspace exclusion; the policy gate asserts each pin. |
-| Evidence states coverage and non-claims | Present. `docs/terminal-image-content-boundary.md` and the provisioning doc state the decoded-format/zero-counter limitations and disclaim visual correctness, non-oracle terminals, tmux and cross-platform support. |
+| Evidence states coverage and non-claims | Present. `docs/terminal-image-content-boundary.md` and the provisioning doc state the decoded-format/zero-counter limitations, the fact that `rat-starter` emits no Kitty images, and disclaim visual correctness, non-oracle terminals, tmux and cross-platform support. |
 
-The repository-presence gap named in the Wave 11 addendum is closed; the
-real-PTY acceptance item is not. The PTY child is the oracle's own
-`--emit-kitty` emitter, not a Subwayrat terminal shell, so the issue body's
-"Subwayrat terminal shells' PTY output" clause is also unexercised. The
-smallest completion is to feed `outcome.bytes` into a `GhosttyTerminal` inside
-`pty_transmit_case` and assert that snapshot (or make `PtySession` generic over
-`TerminalStateOracle`), add a resize path usable by #27, rerun
-`tools/check-ghostty-oracle.sh runtime`, and regenerate `checked.txt`.
+The checked runtime was rerun with Zig `0.15.2` and passed
+`kitty=13/13`, `pty=libghostty`, `resize=pass` and `typst=pass`; the policy
+gate validates the regenerated receipt and rejects malformed pass, typst,
+shell-stale, path and checksum seeds. The default tools build still compiles
+the reference oracle only, `ghostty_vt_oracle()` still fails closed without
+the feature, and the maintained `terminal-integrity` receipt is unchanged.
+This closes #36's remaining acceptance without a visual-correctness,
+accessibility, or non-Ghostty-emulator claim.
 
 ### #40 narrowed but not close-ready
 

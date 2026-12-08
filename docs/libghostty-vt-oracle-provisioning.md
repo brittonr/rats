@@ -7,7 +7,8 @@ repository. `tools/host-portability-terminal-smoke` pins the crate and sys
 crate exactly behind the opt-in `ghostty-vt` feature and ships two
 feature-gated binaries:
 
-- `kitty-ghostty-oracle`: the 11 Kitty cases through the real library.
+- `kitty-ghostty-oracle`: the 13 Kitty cases through the real library,
+  including a real-PTY transmit and a `rat-starter` terminal-shell PTY case.
 - `typst-ghostty-oracle`: the two-page typst replacement/cleanup oracle.
 
 The checked receipt is `docs/generated/libghostty-oracle/checked.txt`. The
@@ -49,11 +50,17 @@ If Zig is already on `PATH`, the equivalent direct command is:
 ```bash
 export LIBGHOSTTY_VT_SYS_OPTIMIZE=ReleaseFast
 export LIBGHOSTTY_VT_SYS_CPU=baseline
+cargo build --locked --offline -p rat-starter
+export RAT_STARTER_BIN="$CARGO_TARGET_DIR/debug/rat-starter"
 cargo build --locked \
   --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
   --features ghostty-typst-oracle \
   --bin kitty-ghostty-oracle --bin typst-ghostty-oracle
 ```
+
+`kitty-ghostty-oracle` fails its shell case when `RAT_STARTER_BIN` is unset
+rather than skipping the clause; `runtime` builds the real `rat-starter`
+binary and exports the path itself.
 
 ## Pinned source and build identity
 
@@ -88,9 +95,10 @@ The in-tree harness is:
   `RenderState`, `KittyGraphics`, and `build_info` APIs to
   `TerminalSnapshot`; the pinned constants; lock/crate pin verification; and
   the feature-gated `GhosttyTerminalOracle`.
-- `src/bin/kitty-ghostty-oracle.rs`: the 11 cases — tiny PNG, real-PTY
-  transmit, chunked PNG, RGBA8, place/resize, delete lifecycle, replace,
-  cleanup, Unicode placeholder, malformed input, and response suppression.
+- `src/bin/kitty-ghostty-oracle.rs`: the 13 cases — tiny PNG, libghostty-backed
+  real-PTY transmit, `rat-starter` terminal-shell PTY, resize read-back,
+  chunked PNG, RGBA8, place/resize, delete lifecycle, replace, cleanup,
+  Unicode placeholder, malformed input, and response suppression.
 - `src/bin/typst-ghostty-oracle.rs`: compiles a two-page typst document with
   `rat-typst`'s pinned `typst 0.15.1` compiler feature, prepares Kitty
   replacements, changes pages and source, and checks image count, placement
@@ -104,16 +112,36 @@ crate because the crate's own `RustPngDecoder` has no public constructor in
 enabled. Without the feature it fails closed with the existing
 `GhosttyVtUnavailable` diagnostic; the checked `terminal-integrity` receipt
 still names `rats-reference-vt-oracle-v1` and `ghostty_vt=unavailable`.
+`PtySession` is generic over `TerminalStateOracle` and keeps the reference
+interpreter as its default, so existing scenarios are unchanged. The
+`pty-transmit` case now selects `GhosttyTerminal` directly, and
+`GhosttyTerminal` implements the oracle trait (feed, resize, snapshot).
+
+`CellReadback` captures the visible lines, scrollback, dimensions, cursor,
+alternate-screen flag, image/placement counts and a stable fingerprint. A
+read-back captured before a resize, redraw, stream update or image lifecycle
+change is stale against the current oracle; #27's resize/redraw/streaming
+scenarios use this instead of rebuilding a second read-back layer.
 
 ## Measured results
 
 The checked receipt records:
 
 ```
-kitty.cases=11
-kitty.pass=11
+kitty.cases=13
+kitty.pass=13
 kitty.fail=0
 kitty.pty_capture=pass
+kitty.pty_oracle=libghostty-vt-0.2.2
+kitty.pty_images=1
+kitty.pty_placement=0,0;4x2
+kitty.pty_responses=0
+kitty.shell_pty=rat-starter
+kitty.shell_initial=40x12
+kitty.shell_resized=60x20
+kitty.shell_stale=yes
+kitty.resize_readback=20x4,40x8
+kitty.resize_stale=yes
 kitty.placeholder_cells=2
 kitty.placeholder_fg=42,0,0
 typst.pages=2
@@ -125,10 +153,13 @@ Runtime output observed:
 
 ```
 ghostty-pins crate=0.2.2 ... zig=0.15.2 ... version=0.1.0-dev optimize=ReleaseFast kitty_graphics=true lock=verified
+pty-transmit: oracle=libghostty-vt-0.2.2 images=1 placement=0,0;4x2 responses=0
+pty-shell: target=rat-starter initial=40x12 resized=60x20 stale=yes cells=yes oracle=libghostty-vt-0.2.2
+resize-readback: oracle=libghostty-vt-0.2.2 from=20x4 to=40x8 scrollback=1 stale=yes
 chunked: png=4914 prepared=6601 m1=2
 placeholder first_fg=Some(Rgb(42, 0, 0))
 malformed: captured_logs=4 responses=0
-ghostty-oracle pass=11 fail=0
+ghostty-oracle pass=13 fail=0
 typst-oracle: PASS pages=2 placement=80x24 changed=1 cleanup=empty responses=0
 ```
 
@@ -141,6 +172,22 @@ Semantics observed through the real library:
   `ImageRecord`.
 - Placement columns/rows, image presence, delete/replace, virtual placement,
   and cleanup match the reference expectations.
+- The real-PTY `pty-transmit` case spawns the emitter under a PTY and feeds
+  the captured bytes into `GhosttyTerminal`. It asserts one image id 42, the
+  placement cell rectangle `0,0;4x2`, and zero response chunks; the assertion
+  uses the library snapshot stored in `PtyOutcome`, not a post-hoc reparse.
+- The `pty-subwayrat-shell` case spawns the real `rat-starter` terminal shell
+  under a 40x12 PTY, interprets its alternate-screen UI through
+  `GhosttyTerminal`, reads back the visible `Count: 0` cell, resizes the PTY
+  and terminal to 60x20, waits for the shell's `60x20` indicator, and proves
+  the pre-resize `CellReadback` is stale while the post-resize read-back still
+  holds the rendered count. `rat-starter` does not emit Kitty images; the
+  image clause stays with the `rat-image`-prepared transmit case.
+- The `resize-readback` case feeds eight lines into a 20x4 terminal, captures
+  cells and scrollback, resizes to 40x8, proves the old read-back is stale,
+  and confirms the visible tail and scrollback survive. A later streamed line
+  makes the post-resize read-back stale, covering the redraw/streaming hook
+  #27 needs.
 - Malformed APC input produces no image and no APC response; libghostty logs
   four internal records and accepts a valid transmit afterwards.
 - The Unicode placeholder cells render as `U+10EEEE U+0305 U+0305` twice with
@@ -149,5 +196,7 @@ Semantics observed through the real library:
   80x24 bounds, suppresses replies, and deletes the image data on cleanup.
 
 No visual-correctness, non-oracle-terminal, tmux, or cross-platform claim is
-made. The receipt proves the pinned library executed the checked cases; it
+made. The shell case proves cell read-back and resize staleness for one real
+Subwayrat terminal shell; it is not screenshot, pixel or accessibility
+evidence. The receipt proves the pinned library executed the checked cases; it
 does not claim parity with every Ghostty release or every emulator.

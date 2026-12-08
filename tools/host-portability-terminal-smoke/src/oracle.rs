@@ -26,7 +26,7 @@ pub trait TerminalStateOracle {
     fn snapshot(&self) -> TerminalSnapshot;
     /// Captures the visible cells and scrollback with a staleness fingerprint.
     fn read_back(&self) -> CellReadback {
-        CellReadback::capture(self.profile(), &self.snapshot())
+        CellReadback::capture(self.profile(), self.snapshot())
     }
     /// Whether `read_back` no longer matches the current visible state.
     fn read_back_is_stale(&self, read_back: &CellReadback) -> bool {
@@ -248,7 +248,9 @@ pub struct CellReadback {
 impl CellReadback {
     /// Captures a snapshot under `profile`.
     #[must_use]
-    pub fn capture(profile: &'static str, snapshot: &TerminalSnapshot) -> Self {
+    pub fn capture(profile: &'static str, snapshot: TerminalSnapshot) -> Self {
+        let lines = snapshot.cells.iter().map(|row| cells_text(row)).collect();
+        let fingerprint = viewport_fingerprint(&snapshot);
         Self {
             profile,
             columns: snapshot.columns,
@@ -256,11 +258,11 @@ impl CellReadback {
             cursor_column: snapshot.cursor_column,
             cursor_row: snapshot.cursor_row,
             alternate_screen: snapshot.alternate_screen,
-            lines: snapshot.text_lines(),
-            scrollback: snapshot.scrollback.clone(),
+            lines,
+            scrollback: snapshot.scrollback,
             image_count: snapshot.images.len(),
             placement_count: snapshot.placements.len(),
-            fingerprint: viewport_fingerprint(snapshot),
+            fingerprint,
         }
     }
 
@@ -309,7 +311,11 @@ fn viewport_fingerprint(snapshot: &TerminalSnapshot) -> u64 {
             fingerprint_bytes(&mut hash, &color_bytes(cell.bg));
             fingerprint_bytes(
                 &mut hash,
-                &[u8::from(cell.bold), u8::from(cell.underline), u8::from(cell.reverse)],
+                &[
+                    u8::from(cell.bold),
+                    u8::from(cell.underline),
+                    u8::from(cell.reverse),
+                ],
             );
             if let Some(link) = &cell.link {
                 fingerprint_bytes(&mut hash, link.as_bytes());
