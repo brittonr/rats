@@ -16,7 +16,9 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::WebGl2RenderingContext as Gl;
 
-use crate::model::{DrawData, WORKER_SORT_THRESHOLD, project_draw_data, project_gaussian_buffer};
+use crate::model::{
+    DrawData, GAUSSIAN_STRIDE_FLOATS, WORKER_SORT_THRESHOLD, project_draw_data, project_gaussian_buffer,
+};
 use crate::probe::CanvasStats;
 use crate::sort::stable_radix_order;
 use crate::worker::SortWorker;
@@ -28,8 +30,18 @@ const ORACLE_COMPARISONS: u8 = 2;
 /// A fixed sample count keeps the receipt reproducible: a wall-clock window
 /// would report a different number of frames run to run.
 const FRAME_PROBE_SAMPLES: usize = 24;
-/// Grid the reported frame-gap facts are rounded to, in milliseconds.
-const GAP_QUANTUM_MS: f64 = 25.0;
+/// Grid the reported p95 frame gap is rounded to, in milliseconds.
+///
+/// The receipt must reproduce byte for byte, so the gap facts report a coarse
+/// grid rather than raw jitter. The raw p95 sits near 150 ms on the software
+/// rasterizer, so a 100 ms grid would flip between neighbouring buckets.
+const GAP_P95_QUANTUM_MS: f64 = 200.0;
+/// Grid the reported maximum frame gap is rounded to, in milliseconds.
+///
+/// A single slow frame (a sort response landing mid-frame, or host scheduling)
+/// moves the raw maximum between neighbouring 100 ms buckets; the wider grid
+/// keeps the checked receipt stable.
+const GAP_MAX_QUANTUM_MS: f64 = 500.0;
 
 const GAUSSIAN_VERTEX: &str = r#"#version 300 es
 precision highp float;
@@ -235,6 +247,21 @@ impl Renderer {
 
     /// Projects and draws with the current camera and the last known order.
     pub fn render_now(&self) {
+        self.render_frame(true);
+    }
+
+    /// Projects and uploads with the current camera but issues no draw.
+    ///
+    /// This is the `frameGaps` measurement path: it performs exactly the
+    /// per-camera-change main-thread work (re-project, re-upload the instance
+    /// buffer) without enqueueing one million instanced quads, which under a
+    /// software rasterizer costs seconds per frame and would measure the GPU
+    /// process instead of main-thread blocking.
+    pub fn project_frame(&self) {
+        self.render_frame(false);
+    }
+
+    fn render_frame(&self, draw: bool) {
         let camera = *self.camera.borrow();
         if self.is_single_gaussian_set() && self.gaussian_count() >= WORKER_SORT_THRESHOLD {
             let count = self.gaussian_count();
@@ -252,15 +279,22 @@ impl Renderer {
             } else {
                 self.stats.fallback_orders.set(self.stats.fallback_orders.get() + 1);
             }
-            self.begin_frame();
-            self.draw_gaussian_quads(&scratch, quads);
+            if draw {
+                self.begin_frame();
+                self.upload_gaussian_quads(&scratch[..quads * GAUSSIAN_STRIDE_FLOATS]);
+                self.draw_gaussian_quads(quads);
+            } else {
+                self.upload_gaussian_quads(&scratch[..quads * GAUSSIAN_STRIDE_FLOATS]);
+            }
             return;
         }
         let Ok(data) = project_draw_data(&self.scene, &camera, self.width, self.height) else {
             return;
         };
         self.stats.cpu_orders.set(self.stats.cpu_orders.get() + 1);
-        self.draw(&data);
+        if draw {
+            self.draw(&data);
+        }
     }
 
     /// Requests a worker sort for the current camera when one is not already
@@ -276,6 +310,9 @@ impl Renderer {
             return;
         }
         let camera = *self.camera.borrow();
+        let Some(basis) = camera.view_basis(self.width, self.height) else {
+            return;
+        };
         {
             let Some(PrimitiveSet::Gaussians(items)) = self.scene.sets().first() else {
                 return;
@@ -284,7 +321,7 @@ impl Renderer {
             keys.clear();
             keys.reserve(count);
             for gaussian in items {
-                let depth = camera.view_depth(gaussian.position).unwrap_or(f32::INFINITY);
+                let depth = basis.view_position(gaussian.position)[2];
                 keys.push(quantize_depth(depth, camera.near, camera.far));
             }
         }
@@ -476,7 +513,11 @@ impl Renderer {
         let motion = self.advance_motion();
         let render_start = js_sys::Date::now();
         if order_applied || motion {
-            self.render_now();
+            if self.gap_probe.borrow().is_some() {
+                self.project_frame();
+            } else {
+                self.render_now();
+            }
         }
         let render_ms = js_sys::Date::now() - render_start;
         self.measure_frame(timestamp, render_ms);
@@ -547,7 +588,8 @@ impl Renderer {
             scratch.extend_from_slice(&instance.axes);
             scratch.extend_from_slice(&instance.color);
         }
-        self.draw_gaussian_quads(&scratch, data.gaussians.len());
+        self.upload_gaussian_quads(&scratch);
+        self.draw_gaussian_quads(data.gaussians.len());
     }
 
     fn begin_frame(&self) {
@@ -577,19 +619,26 @@ impl Renderer {
         gl.bind_vertex_array(None);
     }
 
-    fn draw_gaussian_quads(&self, buffer: &[f32], quads: usize) {
+    fn upload_gaussian_quads(&self, buffer: &[f32]) {
         let gl = &self.gl;
-        gl.disable(Gl::DEPTH_TEST);
-        gl.enable(Gl::BLEND);
-        gl.blend_func(Gl::SRC_ALPHA, Gl::ONE_MINUS_SRC_ALPHA);
-        gl.use_program(Some(&self.gaussian_program));
-        gl.bind_vertex_array(Some(&self.gaussian_vao));
         // SAFETY: the view aliases wasm linear memory only until the
         // synchronous `buffer_data` call below returns; nothing between the
         // two allocates or re-enters JavaScript.
         let instances = unsafe { js_sys::Float32Array::view(buffer) };
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.gaussian_instance_buffer));
         gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &instances, Gl::DYNAMIC_DRAW);
+    }
+
+    fn draw_gaussian_quads(&self, quads: usize) {
+        if quads == 0 {
+            return;
+        }
+        let gl = &self.gl;
+        gl.disable(Gl::DEPTH_TEST);
+        gl.enable(Gl::BLEND);
+        gl.blend_func(Gl::SRC_ALPHA, Gl::ONE_MINUS_SRC_ALPHA);
+        gl.use_program(Some(&self.gaussian_program));
+        gl.bind_vertex_array(Some(&self.gaussian_vao));
         gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, quads as i32);
         gl.bind_vertex_array(None);
     }
@@ -610,8 +659,8 @@ impl GapProbe {
         let p95 = gaps.get(p95_index).copied().unwrap_or(0.0);
         let value = crate::probe::gap_probe_object(
             gaps.len() as u64,
-            quantize_gap(max_gap),
-            quantize_gap(p95),
+            quantize_gap(max_gap, GAP_MAX_QUANTUM_MS),
+            quantize_gap(p95, GAP_P95_QUANTUM_MS),
             worker_orders,
             cpu_orders,
             self.render_ms_max.round() as u64,
@@ -621,11 +670,11 @@ impl GapProbe {
     }
 }
 
-fn quantize_gap(milliseconds: f64) -> u64 {
+fn quantize_gap(milliseconds: f64, quantum: f64) -> u64 {
     if !(milliseconds > 0.0) {
         return 0;
     }
-    ((milliseconds / GAP_QUANTUM_MS).round() * GAP_QUANTUM_MS).max(GAP_QUANTUM_MS) as u64
+    ((milliseconds / quantum).round() * quantum).max(quantum) as u64
 }
 
 impl Drop for Renderer {

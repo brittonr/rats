@@ -118,12 +118,14 @@ if [[ "$MODE" == runtime ]]; then
   [[ "$("$HASH_BIN" --hash "$TMP/splat-one.json")" == "$("$HASH_BIN" --hash "$TMP/splat-two.json")" ]] \
     || fail 'two fresh harness runs disagree'
 
-  rm -rf "$TARGET/browser-baseline/dx/met-showcase/release"
+  # The baseline reuses the same target directory: only the feature set of
+  # met-showcase changes, so cargo rebuilds that crate and relinks.
+  rm -rf "$TARGET/browser/dx/met-showcase/release"
   (
     cd "$SHOWCASE"
-    CARGO_TARGET_DIR="$TARGET/browser-baseline" dx build --release --platform web --no-default-features --features web
+    CARGO_TARGET_DIR="$TARGET/browser" dx build --release --platform web --no-default-features --features web
   )
-  baseline_dist="$TARGET/browser-baseline/dx/met-showcase/release/web/public"
+  baseline_dist="$TARGET/browser/dx/met-showcase/release/web/public"
   [[ -f "$baseline_dist/index.html" ]] || fail 'baseline dist missing after build'
   wasm_baseline_bytes="$(find "$baseline_dist" -type f -name '*.wasm' -printf '%s\n' | awk '{ total += $1 } END { print total + 0 }')"
   [[ "$wasm_baseline_bytes" -gt 0 ]] || fail 'baseline dist has no wasm module'

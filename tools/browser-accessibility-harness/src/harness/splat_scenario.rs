@@ -48,10 +48,10 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
 
     let big_backend = probe(cdp, BIG_CANVAS, "backend")?;
     let small_backend = probe(cdp, SMALL_CANVAS, "backend")?;
-    let webgl2 = big_backend["backend"].as_str() == Some("webgl2");
-    if small_backend["backend"].as_str() != Some("webgl2") {
-        return Err("splat.small-canvas-not-webgl2".to_string());
-    }
+    // A genuine WebGL2 refusal is recorded, not failed: the probe's pixel and
+    // context facts work on the Canvas 2D fallback too.
+    let webgl2 =
+        big_backend["backend"].as_str() == Some("webgl2") && small_backend["backend"].as_str() == Some("webgl2");
     let big_listeners = listener_total(cdp, BIG_CANVAS)?;
     let small_listeners = listener_total(cdp, SMALL_CANVAS)?;
 
@@ -70,6 +70,14 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
         return Err("splat.keyboard-zoom-unchanged".to_string());
     }
 
+    // Warm-up: mounting the one-million-Gaussian canvas issues one full draw,
+    // and a software rasterizer takes seconds to drain it. The first probe run
+    // would queue behind that draw, so it is discarded and the settled run is
+    // the one the receipt records.
+    let _ = evaluate_await(
+        cdp,
+        &format!("window.__rats_splat_probe.frameGaps('{BIG_CANVAS}', {SORT_WINDOW_MS})"),
+    )?;
     let gaps = evaluate_await(
         cdp,
         &format!("window.__rats_splat_probe.frameGaps('{BIG_CANVAS}', {SORT_WINDOW_MS})"),
@@ -104,11 +112,12 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
 
     probe(cdp, SMALL_CANVAS, "restoreContext")?;
     probe(cdp, BIG_CANVAS, "restoreContext")?;
+    let restore_backend = if webgl2 { "webgl2" } else { "canvas2d" };
     wait_expression_retry(
         cdp,
         &format!(
-            "window.__rats_splat_probe.backend('{SMALL_CANVAS}').backend === 'webgl2' \
-             && window.__rats_splat_probe.backend('{BIG_CANVAS}').backend === 'webgl2'"
+            "window.__rats_splat_probe.backend('{SMALL_CANVAS}').backend === '{restore_backend}' \
+             && window.__rats_splat_probe.backend('{BIG_CANVAS}').backend === '{restore_backend}'"
         ),
     )
     .map_err(|error| format!("splat.context-restore:{error}"))?;

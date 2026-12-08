@@ -33,10 +33,12 @@ pub const CANVAS_SIZE: (u32, u32) = (640, 360);
 /// Backing size of the one-million-Gaussian canvas.
 ///
 /// The 1M fixture is fill-bound under software WebGL2: one million overlapping
-/// three-sigma quads cover hundreds of millions of fragments per frame at
-/// 640x360. Half that canvas keeps the software raster and `readPixels` inside
-/// the runtime probe's budget while still rasterizing all one million quads.
-pub const GAUSSIAN_CLOUD_1M_SIZE: (u32, u32) = (320, 180);
+/// three-sigma quads cover hundreds of millions of fragments per frame at any
+/// display resolution. The backing store is deliberately small so the software
+/// rasterizer stays inside the runtime probe's budget while still submitting
+/// and rasterizing all one million quads. The display-size scenes keep their
+/// 640x360 backing store.
+pub const GAUSSIAN_CLOUD_1M_SIZE: (u32, u32) = (64, 36);
 
 /// Whether the page query asks for the one-million-Gaussian canvas.
 ///

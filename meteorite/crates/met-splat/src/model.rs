@@ -43,10 +43,24 @@ impl Projector {
     }
 
     fn project(&self, gaussian: &splat_core::Gaussian) -> Option<GaussianInstance> {
+        let mut values = [0.0_f32; GAUSSIAN_STRIDE_FLOATS];
+        if !self.project_into(gaussian, &mut values) {
+            return None;
+        }
+        Some(GaussianInstance {
+            center: [values[0], values[1]],
+            axes: [values[2], values[3]],
+            color: [values[4], values[5], values[6], values[7]],
+        })
+    }
+
+    /// Writes one interleaved instance (`center`, `axes`, `color`) and reports
+    /// whether the Gaussian is inside the view volume.
+    fn project_into(&self, gaussian: &splat_core::Gaussian, out: &mut [f32; GAUSSIAN_STRIDE_FLOATS]) -> bool {
         let local = self.basis.view_position(gaussian.position);
         let depth = local[2];
         if depth < self.basis.near || depth > self.basis.far {
-            return None;
+            return false;
         }
         let inverse = 1.0 / depth;
         let x = self.basis.center[0] + local[0] * self.basis.focal * inverse;
@@ -56,18 +70,17 @@ impl Projector {
         let radius_ndc_x = radius_pixels * 2.0 / self.width;
         let radius_ndc_y = radius_pixels * 2.0 / self.height;
         if !radius_ndc_x.is_finite() || !radius_ndc_y.is_finite() {
-            return None;
+            return false;
         }
-        Some(GaussianInstance {
-            center: [2.0 * x / self.width - 1.0, 1.0 - 2.0 * y / self.height],
-            axes: [radius_ndc_x.max(1.0e-6), radius_ndc_y.max(1.0e-6)],
-            color: [
-                gaussian.color[0],
-                gaussian.color[1],
-                gaussian.color[2],
-                gaussian.opacity.clamp(0.0, 1.0),
-            ],
-        })
+        out[0] = 2.0 * x / self.width - 1.0;
+        out[1] = 1.0 - 2.0 * y / self.height;
+        out[2] = radius_ndc_x.max(1.0e-6);
+        out[3] = radius_ndc_y.max(1.0e-6);
+        out[4] = gaussian.color[0];
+        out[5] = gaussian.color[1];
+        out[6] = gaussian.color[2];
+        out[7] = gaussian.opacity.clamp(0.0, 1.0);
+        true
     }
 }
 
@@ -421,16 +434,27 @@ pub fn project_gaussian_buffer(
     let projector = Projector::new(camera, width, height).ok_or(SplatError::InvalidCamera {
         detail: "camera projection basis unavailable",
     })?;
-    out.reserve(items.len() * GAUSSIAN_STRIDE_FLOATS);
+    let capacity = items.len() * GAUSSIAN_STRIDE_FLOATS;
+    // Keep the buffer at full capacity between frames: resizing only zeroes it
+    // once, and the caller uploads `written * GAUSSIAN_STRIDE_FLOATS`.
+    if out.len() != capacity {
+        out.clear();
+        out.resize(capacity, 0.0);
+    }
     let mut written = 0;
     for index in order.iter().rev() {
-        if let Some(gaussian) = items.get(*index as usize) {
-            if let Some(instance) = projector.project(gaussian) {
-                out.extend_from_slice(&instance.center);
-                out.extend_from_slice(&instance.axes);
-                out.extend_from_slice(&instance.color);
-                written += 1;
-            }
+        let Some(gaussian) = items.get(*index as usize) else {
+            continue;
+        };
+        let base = written * GAUSSIAN_STRIDE_FLOATS;
+        let Some(slot) = out
+            .get_mut(base..base + GAUSSIAN_STRIDE_FLOATS)
+            .and_then(|slot| <&mut [f32; GAUSSIAN_STRIDE_FLOATS]>::try_from(slot).ok())
+        else {
+            break;
+        };
+        if projector.project_into(gaussian, slot) {
+            written += 1;
         }
     }
     Ok(written)
