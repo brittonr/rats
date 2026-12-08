@@ -937,48 +937,43 @@ public final class AudioService extends Service
 
     private void onSwitchChapter(long token, Anchor anchor, String targetVoice,
                                  String targetServer, String raw, String failure) {
-        if (token != switchSerial || phase == Phase.STOPPED || phase == Phase.ERROR) {
-            return;
-        }
         switchPreparing = false;
-        if (continuationFromSpine >= 0) {
-            return; // Retarget after the current narrator's next part settles.
+        Chapter candidate = null;
+        boolean parsed = false;
+        if (failure == null && raw != null) {
+            try {
+                candidate = parseChapter(raw, anchor.spine);
+                parsed = true;
+            } catch (JSONException error) {
+                parsed = false;
+            }
         }
-        if (failure != null) {
-            emitSwitchFailure(failure);
+        JSONObject decision = requestCandidateDecision(token, targetVoice, failure, parsed, candidate);
+        String action = decision == null ? "" : decision.optString("action", "");
+        if ("drop".equals(action)) {
             return;
         }
-        Chapter candidate;
-        try {
-            candidate = parseChapter(raw, anchor.spine);
-        } catch (JSONException error) {
-            emitSwitchFailure("cannot read the new voice");
+        if ("fail".equals(action)) {
+            emitSwitchFailure(decision.optString("message", "the new voice is unavailable"));
             return;
         }
-        if (SYSTEM_VOICE.equals(targetVoice) && !ttsReady && !ttsInitializing) {
-            emitSwitchFailure("no downloaded English voice is installed");
-            return;
-        }
-        if (!hasCues(candidate, targetVoice)) {
-            emitSwitchFailure(candidate.error.isEmpty() ? "the new voice has no prepared audio" : candidate.error);
+        if (!"accept".equals(action) || candidate == null) {
+            emitSwitchFailure("the narration model did not accept the new voice");
             return;
         }
         SwitchCandidate ready = new SwitchCandidate(candidate, targetVoice, targetServer, token);
         pendingSwitch = ready;
-        if (phase == Phase.PAUSED || phase == Phase.LOADING) {
+        String commit = decision.optString("commit", "");
+        if ("now-live".equals(commit)) {
             attemptCommitSwitch(ready, liveAnchor());
-        } else if (SYSTEM_VOICE.equals(targetVoice) && ttsReady
-                || !SYSTEM_VOICE.equals(targetVoice)) {
-            // Keep the old generation audible until the next sentence or word
-            // boundary; onDone and the pack ticker call commitSwitch.
-            if (phase == Phase.PLAYING && isSystem()) {
-                if (!ttsSpeaking && activeLine != null) {
-                    attemptCommitSwitch(ready,
-                        new Anchor(chapter.spine, activeLine.block, activeLine.end));
-                } else {
-                    maybeCommitTtsSwitch();
-                }
-            }
+        } else if ("now-line".equals(commit)) {
+            attemptCommitSwitch(ready, new Anchor(decision.optInt("anchor_spine"),
+                decision.optInt("anchor_block"), decision.optInt("anchor_offset")));
+        } else if ("defer-tts".equals(commit)) {
+            // Keep the old generation audible; onDone commits when TTS is ready.
+            maybeCommitTtsSwitch();
+        } else if (!"wait".equals(commit)) {
+            emitSwitchFailure("the narration model did not schedule the new voice");
         }
     }
 
@@ -2790,6 +2785,40 @@ public final class AudioService extends Service
                 && SYSTEM_VOICE.equals(candidate.voice) && !ttsReady);
         } catch (JSONException error) {
             Log.w(TAG, "cannot build the voice commit request", error);
+            return null;
+        }
+        return voiceDecision(request);
+    }
+
+    private JSONObject requestCandidateDecision(long token, String targetVoice,
+                                                String failure, boolean parsed,
+                                                Chapter candidate) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("event", "candidate");
+            request.put("phase", phase.wire);
+            request.put("token_matches", token == switchSerial);
+            request.put("continuation", continuationFromSpine >= 0);
+            if (failure != null) {
+                request.put("failure", failure);
+            }
+            request.put("parsed", parsed);
+            request.put("system_voice", SYSTEM_VOICE.equals(targetVoice));
+            request.put("tts_ready", ttsReady);
+            request.put("tts_initializing", ttsInitializing);
+            request.put("has_cues", parsed && hasCues(candidate, targetVoice));
+            request.put("empty_error", candidate == null ? "" : candidate.error);
+            request.put("tts_speaking", ttsSpeaking);
+            request.put("active_line", activeLine != null);
+            request.put("chapter_spine", chapter == null ? 0 : chapter.spine);
+            request.put("active_block", activeLine == null ? 0 : activeLine.block);
+            request.put("active_end", activeLine == null ? 0 : activeLine.end);
+            Anchor live = liveAnchor();
+            request.put("live_spine", live.spine);
+            request.put("live_block", live.block);
+            request.put("live_offset", live.offset);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the voice candidate request", error);
             return null;
         }
         return voiceDecision(request);

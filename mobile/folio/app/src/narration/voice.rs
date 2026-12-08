@@ -20,6 +20,8 @@ pub const EVENT_PREPARE: &str = "prepare";
 pub const EVENT_COMMIT: &str = "commit";
 /// Wire event for choosing the anchor a switch retry addresses.
 pub const EVENT_RETRY_ANCHOR: &str = "retry-anchor";
+/// Wire event for validating a prepared voice candidate.
+pub const EVENT_CANDIDATE: &str = "candidate";
 
 /// Lowest selectable speed in hundredths.
 pub const MIN_SPEED: u32 = 25;
@@ -277,6 +279,174 @@ pub fn commit(context: CommitContext) -> CommitAction {
     CommitAction::Commit
 }
 
+/// What a prepared voice candidate does after the platform fetch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CandidateAction {
+    /// Drop a stale candidate or one owned by a continuation.
+    Drop,
+    /// Report that the candidate cannot be used.
+    Fail,
+    /// Keep the candidate for the current anchor.
+    Accept,
+}
+
+impl CandidateAction {
+    /// Stable wire spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Drop => "drop",
+            Self::Fail => "fail",
+            Self::Accept => "accept",
+        }
+    }
+}
+
+/// Facts about a prepared voice candidate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CandidateContext {
+    /// Published phase.
+    pub phase: Phase,
+    /// The candidate token matches the live switch.
+    pub token_matches: bool,
+    /// A continuation owns the destination.
+    pub continuation: bool,
+    /// Raw preparation failure, if any.
+    pub failure: Option<String>,
+    /// The chapter payload parsed.
+    pub parsed: bool,
+    /// The target is the platform speech engine.
+    pub system_voice: bool,
+    /// Text-to-speech is ready.
+    pub tts_ready: bool,
+    /// Text-to-speech is initializing.
+    pub tts_initializing: bool,
+    /// The candidate has prepared cues.
+    pub has_cues: bool,
+    /// Error reported by the parsed chapter.
+    pub empty_error: String,
+    /// Text-to-speech is currently speaking.
+    pub tts_speaking: bool,
+    /// A confirmed active line exists.
+    pub active_line: bool,
+    /// Confirmed chapter spine.
+    pub chapter_spine: usize,
+    /// Block of the active line.
+    pub active_block: usize,
+    /// Byte offset of the end of the active line.
+    pub active_end: usize,
+    /// Confirmed live anchor spine.
+    pub live_spine: usize,
+    /// Confirmed live anchor block.
+    pub live_block: usize,
+    /// Confirmed live anchor byte offset.
+    pub live_offset: usize,
+}
+
+/// When an accepted candidate attempts its first commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CandidateCommit {
+    /// Commit at the confirmed live anchor.
+    NowLive,
+    /// Commit at the active line's end.
+    NowLine,
+    /// Wait for text-to-speech readiness.
+    DeferTts,
+    /// Keep the candidate for a later playback boundary.
+    Wait,
+}
+
+impl CandidateCommit {
+    /// Stable wire spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NowLive => "now-live",
+            Self::NowLine => "now-line",
+            Self::DeferTts => "defer-tts",
+            Self::Wait => "wait",
+        }
+    }
+}
+
+/// Result of one prepared voice candidate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CandidateDecision {
+    /// Action the service executes.
+    pub action: CandidateAction,
+    /// Failure text for [`CandidateAction::Fail`].
+    pub message: Option<String>,
+    /// When an accepted candidate attempts its first commit.
+    pub commit: CandidateCommit,
+    /// Anchor for [`CandidateCommit::NowLine`].
+    pub anchor: super::Anchor,
+}
+
+/// Decides whether a prepared candidate may be committed.
+#[must_use]
+pub fn candidate(context: &CandidateContext) -> CandidateDecision {
+    let wait = |action, message| CandidateDecision {
+        action,
+        message,
+        commit: CandidateCommit::Wait,
+        anchor: super::Anchor::new(0, 0, 0),
+    };
+    if !context.token_matches || context.phase == Phase::Stopped {
+        return wait(CandidateAction::Drop, None);
+    }
+    if context.continuation {
+        return wait(CandidateAction::Drop, None);
+    }
+    if let Some(failure) = &context.failure {
+        return wait(CandidateAction::Fail, Some(failure.clone()));
+    }
+    if !context.parsed {
+        return wait(
+            CandidateAction::Fail,
+            Some("cannot read the new voice".to_owned()),
+        );
+    }
+    if context.system_voice && !context.tts_ready && !context.tts_initializing {
+        return wait(
+            CandidateAction::Fail,
+            Some("no downloaded English voice is installed".to_owned()),
+        );
+    }
+    if !context.has_cues {
+        let message = if context.empty_error.is_empty() {
+            "the new voice has no prepared audio".to_owned()
+        } else {
+            context.empty_error.clone()
+        };
+        return wait(CandidateAction::Fail, Some(message));
+    }
+    let live = super::Anchor::new(context.live_spine, context.live_block, context.live_offset);
+    let (commit, anchor) = if matches!(context.phase, Phase::Paused | Phase::Loading) {
+        (CandidateCommit::NowLive, live)
+    } else if context.system_voice && context.tts_ready {
+        if !context.tts_speaking && context.active_line {
+            (
+                CandidateCommit::NowLine,
+                super::Anchor::new(
+                    context.chapter_spine,
+                    context.active_block,
+                    context.active_end,
+                ),
+            )
+        } else {
+            (CandidateCommit::DeferTts, live)
+        }
+    } else {
+        (CandidateCommit::Wait, live)
+    };
+    CandidateDecision {
+        action: CandidateAction::Accept,
+        message: None,
+        commit,
+        anchor,
+    }
+}
+
 /// Facts for the anchor a switch retry addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RetryAnchorContext {
@@ -321,6 +491,7 @@ pub fn decide_json(input: &str) -> String {
         EVENT_PREPARE => prepare_json(&value),
         EVENT_COMMIT => commit_json(&value),
         EVENT_RETRY_ANCHOR => retry_anchor_json(&value),
+        EVENT_CANDIDATE => candidate_json(&value),
         _ => error_json("unknown voice event"),
     }
 }
@@ -418,6 +589,49 @@ fn retry_anchor_json(value: &serde_json::Value) -> String {
     .to_string()
 }
 
+fn candidate_json(value: &serde_json::Value) -> String {
+    let Some(phase) = phase_field(value) else {
+        return error_json("unknown playback phase");
+    };
+    let string_field = |name: &str| {
+        value
+            .get(name)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    let decision = candidate(&CandidateContext {
+        phase,
+        token_matches: flag_field(value, "token_matches"),
+        continuation: flag_field(value, "continuation"),
+        failure: string_field("failure"),
+        parsed: flag_field(value, "parsed"),
+        system_voice: flag_field(value, "system_voice"),
+        tts_ready: flag_field(value, "tts_ready"),
+        tts_initializing: flag_field(value, "tts_initializing"),
+        has_cues: flag_field(value, "has_cues"),
+        empty_error: string_field("empty_error").unwrap_or_default(),
+        tts_speaking: flag_field(value, "tts_speaking"),
+        active_line: flag_field(value, "active_line"),
+        chapter_spine: usize_field(value, "chapter_spine"),
+        active_block: usize_field(value, "active_block"),
+        active_end: usize_field(value, "active_end"),
+        live_spine: usize_field(value, "live_spine"),
+        live_block: usize_field(value, "live_block"),
+        live_offset: usize_field(value, "live_offset"),
+    });
+    let mut response = serde_json::json!({
+        "action": decision.action.as_str(),
+        "commit": decision.commit.as_str(),
+        "anchor_spine": decision.anchor.spine,
+        "anchor_block": decision.anchor.block,
+        "anchor_offset": decision.anchor.offset,
+    });
+    if let Some(message) = decision.message {
+        response["message"] = serde_json::json!(message);
+    }
+    response.to_string()
+}
+
 fn phase_field(value: &serde_json::Value) -> Option<Phase> {
     value
         .get("phase")
@@ -458,9 +672,10 @@ fn error_json(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CommitAction, CommitContext, EVENT_CLAMP, EVENT_COMMIT, EVENT_PREPARE, EVENT_RETRY_ANCHOR,
-        EVENT_SPEED, EVENT_SWITCH, PrepareContext, RetryAnchorContext, SpeedContext, SwitchAction,
-        SwitchContext, commit, normalize_speed, prepare, retry_anchor, select_voice, speed,
+        CandidateAction, CandidateCommit, CandidateContext, CommitAction, CommitContext,
+        EVENT_CANDIDATE, EVENT_CLAMP, EVENT_COMMIT, EVENT_PREPARE, EVENT_RETRY_ANCHOR, EVENT_SPEED,
+        EVENT_SWITCH, PrepareContext, RetryAnchorContext, SpeedContext, SwitchAction, SwitchContext,
+        candidate, commit, normalize_speed, prepare, retry_anchor, select_voice, speed,
     };
     use crate::narration::{Anchor, Phase};
 
@@ -735,12 +950,169 @@ mod tests {
                 "live_block": 0,
                 "live_offset": 0,
             }),
+            serde_json::json!({
+                "event": EVENT_CANDIDATE,
+                "phase": "playing",
+                "token_matches": true,
+                "parsed": true,
+                "has_cues": true,
+            }),
         ];
         for request in requests {
             let raw = super::decide_json(&request.to_string());
             let value: serde_json::Value = serde_json::from_str(&raw).expect("decision is JSON");
             assert!(value.get("error").is_none(), "{raw}");
         }
+    }
+
+    fn candidate_context() -> CandidateContext {
+        CandidateContext {
+            phase: Phase::Playing,
+            token_matches: true,
+            continuation: false,
+            failure: None,
+            parsed: true,
+            system_voice: false,
+            tts_ready: false,
+            tts_initializing: false,
+            has_cues: true,
+            empty_error: String::new(),
+            tts_speaking: false,
+            active_line: false,
+            chapter_spine: 0,
+            active_block: 0,
+            active_end: 0,
+            live_spine: 1,
+            live_block: 2,
+            live_offset: 3,
+        }
+    }
+
+    #[test]
+    fn a_stale_or_continuation_candidate_is_dropped() {
+        assert_eq!(
+            candidate(&CandidateContext {
+                token_matches: false,
+                ..candidate_context()
+            })
+            .action,
+            CandidateAction::Drop
+        );
+        assert_eq!(
+            candidate(&CandidateContext {
+                phase: Phase::Stopped,
+                ..candidate_context()
+            })
+            .action,
+            CandidateAction::Drop
+        );
+        assert_eq!(
+            candidate(&CandidateContext {
+                continuation: true,
+                ..candidate_context()
+            })
+            .action,
+            CandidateAction::Drop
+        );
+    }
+
+    #[test]
+    fn a_failed_unparsed_or_empty_candidate_reports_the_model_message() {
+        let failed = candidate(&CandidateContext {
+            failure: Some("network down".to_owned()),
+            ..candidate_context()
+        });
+        assert_eq!(failed.action, CandidateAction::Fail);
+        assert_eq!(failed.message.as_deref(), Some("network down"));
+        let unparsed = candidate(&CandidateContext {
+            parsed: false,
+            has_cues: false,
+            ..candidate_context()
+        });
+        assert_eq!(
+            unparsed.message.as_deref(),
+            Some("cannot read the new voice")
+        );
+        let empty = candidate(&CandidateContext {
+            has_cues: false,
+            empty_error: "the pack is stale".to_owned(),
+            ..candidate_context()
+        });
+        assert_eq!(empty.message.as_deref(), Some("the pack is stale"));
+        let no_error = candidate(&CandidateContext {
+            has_cues: false,
+            ..candidate_context()
+        });
+        assert_eq!(
+            no_error.message.as_deref(),
+            Some("the new voice has no prepared audio")
+        );
+    }
+
+    #[test]
+    fn a_system_candidate_waits_only_for_tts_initialization() {
+        assert_eq!(
+            candidate(&CandidateContext {
+                system_voice: true,
+                ..candidate_context()
+            })
+            .message
+            .as_deref(),
+            Some("no downloaded English voice is installed")
+        );
+        assert_eq!(
+            candidate(&CandidateContext {
+                system_voice: true,
+                tts_initializing: true,
+                ..candidate_context()
+            })
+            .action,
+            CandidateAction::Accept
+        );
+    }
+
+    #[test]
+    fn a_ready_candidate_is_accepted() {
+        let decision = candidate(&candidate_context());
+        assert_eq!(decision.action, CandidateAction::Accept);
+        assert_eq!(decision.commit, CandidateCommit::Wait);
+        assert_eq!(decision.anchor, Anchor::new(1, 2, 3));
+    }
+
+    #[test]
+    fn an_accepted_candidate_schedules_its_first_commit() {
+        let paused = candidate(&CandidateContext {
+            phase: Phase::Paused,
+            ..candidate_context()
+        });
+        assert_eq!(paused.commit, CandidateCommit::NowLive);
+        assert_eq!(paused.anchor, Anchor::new(1, 2, 3));
+        let system = candidate(&CandidateContext {
+            system_voice: true,
+            tts_ready: true,
+            active_line: true,
+            chapter_spine: 4,
+            active_block: 5,
+            active_end: 6,
+            ..candidate_context()
+        });
+        assert_eq!(system.commit, CandidateCommit::NowLine);
+        assert_eq!(system.anchor, Anchor::new(4, 5, 6));
+        let speaking = candidate(&CandidateContext {
+            system_voice: true,
+            tts_ready: true,
+            tts_speaking: true,
+            active_line: true,
+            ..candidate_context()
+        });
+        assert_eq!(speaking.commit, CandidateCommit::DeferTts);
+        let waiting = candidate(&CandidateContext {
+            system_voice: true,
+            tts_ready: false,
+            tts_initializing: true,
+            ..candidate_context()
+        });
+        assert_eq!(waiting.commit, CandidateCommit::Wait);
     }
 
     #[test]
@@ -796,5 +1168,25 @@ mod tests {
             !retry.contains("phase != Phase.PAUSED && isSystem()"),
             "{retry}"
         );
+        let candidate =
+            body("private void onSwitchChapter(long token, Anchor anchor, String targetVoice,");
+        assert!(
+            candidate.contains("requestCandidateDecision("),
+            "{candidate}"
+        );
+        assert!(!candidate.contains("ttsReady"), "{candidate}");
+        assert!(!candidate.contains("ttsSpeaking"), "{candidate}");
+        assert!(!candidate.contains("activeLine"), "{candidate}");
+        assert!(!candidate.contains("SYSTEM_VOICE"), "{candidate}");
+        assert!(!candidate.contains("phase =="), "{candidate}");
+        assert!(!candidate.contains("hasCues("), "{candidate}");
+        assert!(
+            !candidate.contains("continuationFromSpine >= 0"),
+            "{candidate}"
+        );
+        assert!(candidate.contains("optString(\"commit\""), "{candidate}");
+        assert!(candidate.contains("now-live"), "{candidate}");
+        assert!(candidate.contains("now-line"), "{candidate}");
+        assert!(candidate.contains("defer-tts"), "{candidate}");
     }
 }
