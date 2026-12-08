@@ -1,14 +1,16 @@
 //! Dioxus canvas component for splat scenes.
-
-use std::rc::Rc;
+//!
+//! The renderer is mounted once per canvas lifecycle and lives in the canvas
+//! registry. A camera change re-projects and re-uploads the instance buffer on
+//! the existing WebGL2 context; it never creates a new context, pipeline or
+//! listener. Native listeners are attached by the registry, so their number is
+//! independent of camera and context churn.
 
 use dioxus::prelude::*;
 use splat_core::SplatScene;
-use splat_core::orbit::{OrbitCamera, SplatCameraInput};
 
-use crate::fallback;
 use crate::model::SplatLifecycle;
-use crate::webgl;
+use crate::probe;
 
 /// Props for [`SplatCanvas`].
 #[derive(Props, Clone, PartialEq)]
@@ -25,12 +27,15 @@ pub struct SplatCanvasProps {
     /// recorded on the lifecycle and exposed as a data attribute.
     #[props(default)]
     pub reduced_motion: bool,
+    /// Fixture label copied to `data-met-splat-fixture` for runtime probes.
+    #[props(default)]
+    pub fixture_id: String,
 }
 
 /// A canvas that renders a splat scene through WebGL2 or Canvas 2D.
 ///
-/// Arrow keys orbit, `+`/`-` zoom, and `r` resets the camera. The effect
-/// remounts the renderer whenever the camera or lifecycle changes.
+/// Arrow keys orbit, `+`/`-` zoom, and `r` resets the camera. Space and Enter
+/// are consumed so they cannot scroll the page while the canvas is focused.
 #[component]
 pub fn SplatCanvas(props: SplatCanvasProps) -> Element {
     let reduced_motion = props.reduced_motion;
@@ -39,47 +44,24 @@ pub fn SplatCanvas(props: SplatCanvasProps) -> Element {
         lifecycle.reduced_motion = reduced_motion;
         lifecycle
     });
-    let mut orbit = use_signal(OrbitCamera::default);
-    let mut renderer = use_signal(|| None::<Rc<webgl::Renderer>>);
-
     let scene = props.scene.clone();
     let canvas_id = props.canvas_id.clone();
-    let fallback_id = format!("{canvas_id}-fallback");
     let width = props.width;
     let height = props.height;
-    let effect_canvas_id = canvas_id.clone();
-    let effect_fallback_id = fallback_id.clone();
+    let register_id = canvas_id.clone();
     use_effect(move || {
-        let snapshot = lifecycle();
-        let current = orbit();
-        let _ = renderer.write().take();
-        if !snapshot.mounted || !snapshot.visible || !snapshot.capability_available {
-            fallback::set_visible(&effect_canvas_id, false);
-            fallback::set_visible(&effect_fallback_id, false);
-            return;
-        }
-        if !snapshot.context_available {
-            paint_fallback(&effect_canvas_id, &effect_fallback_id, &scene, &current, width, height);
-            return;
-        }
-        match webgl::Renderer::mount(&effect_canvas_id, &scene, &current, width, height, lifecycle) {
-            Ok(mounted) => {
-                fallback::set_visible(&effect_canvas_id, true);
-                fallback::set_visible(&effect_fallback_id, false);
-                renderer.set(Some(mounted));
-            }
-            Err(_) => {
-                paint_fallback(&effect_canvas_id, &effect_fallback_id, &scene, &current, width, height);
-            }
-        }
+        let _ = probe::register(&register_id, scene.clone(), width, height, lifecycle);
     });
+    let drop_id = canvas_id.clone();
     use_drop(move || {
-        let _ = renderer.write().take();
+        probe::unregister(&drop_id);
     });
 
     let state = lifecycle().state();
     let scheduling = lifecycle().scheduling();
     let reduced = if reduced_motion { "true" } else { "false" };
+    let fallback_id = format!("{canvas_id}-fallback");
+    let fixture = props.fixture_id.clone();
     rsx! {
         div {
             style: "position:relative;display:inline-block",
@@ -91,44 +73,11 @@ pub fn SplatCanvas(props: SplatCanvasProps) -> Element {
                 width: "{width}",
                 height: "{height}",
                 tabindex: "0",
-                aria_label: "Gaussian splat canvas",
+                role: "application",
+                aria_label: "Gaussian splat canvas: arrow keys orbit, plus and minus zoom, r resets",
+                aria_keyshortcuts: "ArrowLeft ArrowRight ArrowUp ArrowDown + - r",
                 "data-splat-backend": "webgl2",
-                onkeydown: move |event: KeyboardEvent| {
-                    let key = event.key();
-                    let input = match &key {
-                        Key::ArrowLeft => Some(SplatCameraInput::Orbit {
-                            yaw_delta: -0.15,
-                            pitch_delta: 0.0,
-                        }),
-                        Key::ArrowRight => Some(SplatCameraInput::Orbit {
-                            yaw_delta: 0.15,
-                            pitch_delta: 0.0,
-                        }),
-                        Key::ArrowUp => Some(SplatCameraInput::Orbit {
-                            yaw_delta: 0.0,
-                            pitch_delta: 0.12,
-                        }),
-                        Key::ArrowDown => Some(SplatCameraInput::Orbit {
-                            yaw_delta: 0.0,
-                            pitch_delta: -0.12,
-                        }),
-                        Key::Character(value) if value == "+" || value == "=" => {
-                            Some(SplatCameraInput::Zoom { factor: 0.85 })
-                        }
-                        Key::Character(value) if value == "-" || value == "_" => {
-                            Some(SplatCameraInput::Zoom { factor: 1.15 })
-                        }
-                        Key::Character(value) if value.eq_ignore_ascii_case("r") => {
-                            Some(SplatCameraInput::Reset)
-                        }
-                        _ => None,
-                    };
-                    if let Some(input) = input {
-                        if orbit.write().apply(input) {
-                            event.prevent_default();
-                        }
-                    }
-                },
+                "data-met-splat-fixture": fixture,
             }
             canvas {
                 id: fallback_id,
@@ -140,17 +89,4 @@ pub fn SplatCanvas(props: SplatCanvasProps) -> Element {
             }
         }
     }
-}
-
-fn paint_fallback(
-    canvas_id: &str,
-    fallback_id: &str,
-    scene: &SplatScene,
-    orbit: &OrbitCamera,
-    width: u32,
-    height: u32,
-) {
-    let _ = fallback::paint_canvas2d(fallback_id, scene, orbit, width, height);
-    fallback::set_visible(fallback_id, true);
-    fallback::set_visible(canvas_id, false);
 }

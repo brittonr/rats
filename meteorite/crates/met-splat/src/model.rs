@@ -8,7 +8,8 @@
 
 use splat_core::orbit::OrbitCamera;
 use splat_core::{
-    Camera, PrimitiveSet, RenderOptions, RgbaImage, SplatError, SplatScene, Viewport, render_scene, sort_scene,
+    Camera, PrimitiveSet, RenderOptions, RgbaImage, SplatError, SplatScene, ViewBasis, Viewport, render_scene,
+    sort_scene,
 };
 
 /// Splat count above which the web adapter hands the depth sort to a worker.
@@ -18,6 +19,57 @@ pub const WORKER_SORT_THRESHOLD: usize = 4_096;
 pub const GAUSSIAN_STRIDE_FLOATS: usize = 8;
 /// Floats per [`MeshGpuVertex`] in the GPU buffer.
 pub const MESH_STRIDE_FLOATS: usize = 7;
+
+/// Camera projection basis precomputed once per frame.
+///
+/// `splat_core::Camera::project` rebuilds the view basis for every point, which
+/// is fine for a handful of primitives and far too expensive for a million. The
+/// projector resolves the basis and focal length once and then evaluates the
+/// same pinhole and footprint formulas per Gaussian.
+struct Projector {
+    basis: ViewBasis,
+    width: f32,
+    height: f32,
+}
+
+impl Projector {
+    fn new(camera: &Camera, width: u32, height: u32) -> Option<Self> {
+        let basis = camera.view_basis(width, height)?;
+        Some(Self {
+            basis,
+            width: width as f32,
+            height: height as f32,
+        })
+    }
+
+    fn project(&self, gaussian: &splat_core::Gaussian) -> Option<GaussianInstance> {
+        let local = self.basis.view_position(gaussian.position);
+        let depth = local[2];
+        if depth < self.basis.near || depth > self.basis.far {
+            return None;
+        }
+        let inverse = 1.0 / depth;
+        let x = self.basis.center[0] + local[0] * self.basis.focal * inverse;
+        let y = self.basis.center[1] - local[1] * self.basis.focal * inverse;
+        let max_scale = gaussian.scale[0].abs().max(gaussian.scale[1].abs()).max(gaussian.scale[2].abs());
+        let radius_pixels = 3.0 * max_scale * self.basis.focal * inverse;
+        let radius_ndc_x = radius_pixels * 2.0 / self.width;
+        let radius_ndc_y = radius_pixels * 2.0 / self.height;
+        if !radius_ndc_x.is_finite() || !radius_ndc_y.is_finite() {
+            return None;
+        }
+        Some(GaussianInstance {
+            center: [2.0 * x / self.width - 1.0, 1.0 - 2.0 * y / self.height],
+            axes: [radius_ndc_x.max(1.0e-6), radius_ndc_y.max(1.0e-6)],
+            color: [
+                gaussian.color[0],
+                gaussian.color[1],
+                gaussian.color[2],
+                gaussian.opacity.clamp(0.0, 1.0),
+            ],
+        })
+    }
+}
 
 /// Highest spherical-harmonics degree the WebGL2 buffers carry.
 ///
@@ -226,7 +278,18 @@ pub fn project_draw_data_with_order(
             detail: "higher-order spherical harmonics; use the Canvas 2D fallback".to_string(),
         });
     }
-    let sorted = sort_scene(scene, camera)?;
+    // The worker returns the stable front-to-back permutation for the single
+    // Gaussian set it was handed. When the scene is exactly that set, running
+    // the CPU radix sort here would duplicate the worker's work on the main
+    // thread; the CPU sort stays available as the equality oracle and fallback.
+    let sorted = if worker_order_covers_first_set(scene, worker_order) {
+        None
+    } else {
+        Some(sort_scene(scene, camera)?)
+    };
+    let projector = Projector::new(camera, width, height).ok_or(SplatError::InvalidCamera {
+        detail: "camera projection basis unavailable",
+    })?;
     let mut data = DrawData::default();
     for (set_index, set) in scene.sets().iter().enumerate() {
         match set {
@@ -234,21 +297,21 @@ pub fn project_draw_data_with_order(
                 let order: &[u32] = if set_index == 0 {
                     worker_order
                         .filter(|order| order.len() == items.len())
-                        .or_else(|| sorted.indices(set_index))
+                        .or_else(|| sorted.as_ref().and_then(|sorted| sorted.indices(set_index)))
                         .unwrap_or(&[])
                 } else {
-                    sorted.indices(set_index).unwrap_or(&[])
+                    sorted.as_ref().and_then(|sorted| sorted.indices(set_index)).unwrap_or(&[])
                 };
                 for index in order.iter().rev() {
                     if let Some(gaussian) = items.get(*index as usize) {
-                        if let Some(instance) = project_gaussian(gaussian, camera, width, height) {
+                        if let Some(instance) = projector.project(gaussian) {
                             data.gaussians.push(instance);
                         }
                     }
                 }
             }
             PrimitiveSet::SoftTriangles(items) => {
-                let order: &[u32] = sorted.indices(set_index).unwrap_or(&[]);
+                let order: &[u32] = sorted.as_ref().and_then(|sorted| sorted.indices(set_index)).unwrap_or(&[]);
                 for index in order.iter().rev() {
                     if let Some(triangle) = items.get(*index as usize) {
                         if let Some(instance) = project_soft_triangle(triangle, camera, width, height) {
@@ -306,35 +369,71 @@ pub fn project_draw_data_with_order(
     Ok(data)
 }
 
-fn project_gaussian(
-    gaussian: &splat_core::Gaussian,
+/// Whether `worker_order` fully replaces the CPU sort for this scene.
+///
+/// The worker sorts exactly the quantized depth keys of the first Gaussian
+/// set. A scene that is that single set needs no further ordering, so
+/// [`project_draw_data_with_order`] can skip `splat-core`'s radix sort. Any
+/// other scene, or an order of the wrong length, keeps the CPU sort.
+#[must_use]
+pub fn worker_order_covers_first_set(scene: &SplatScene, worker_order: Option<&[u32]>) -> bool {
+    let Some(order) = worker_order else {
+        return false;
+    };
+    match scene.sets() {
+        [PrimitiveSet::Gaussians(items)] => order.len() == items.len(),
+        _ => false,
+    }
+}
+
+/// Projects a single-Gaussian-set scene straight into the interleaved GPU
+/// buffer, back to front.
+///
+/// Returns the number of quads written to `out`. This is the camera-motion
+/// hot path for large scenes: it skips the intermediate [`DrawData`] vector so
+/// a one-million-Gaussian frame performs one pack instead of two.
+///
+/// # Errors
+///
+/// Returns the same viewport and spherical-harmonic refusals as
+/// [`project_draw_data_with_order`].
+pub fn project_gaussian_buffer(
+    scene: &SplatScene,
     camera: &Camera,
     width: u32,
     height: u32,
-) -> Option<GaussianInstance> {
-    let projected = camera.project(gaussian.position, width, height)?;
-    if projected.depth < camera.near || projected.depth > camera.far {
-        return None;
+    order: &[u32],
+    out: &mut Vec<f32>,
+) -> Result<usize, SplatError> {
+    if width == 0 || height == 0 {
+        return Err(SplatError::InvalidViewport { width, height });
     }
-    let max_scale = gaussian.scale[0].abs().max(gaussian.scale[1].abs()).max(gaussian.scale[2].abs());
-    let tan_half = (f64::from(camera.fov_y_degrees) * std::f64::consts::PI / 360.0).tan();
-    let focal = f64::from(height) * 0.5 / tan_half;
-    let radius_pixels = 3.0 * f64::from(max_scale) * focal / f64::from(projected.depth);
-    let radius_ndc_x = radius_pixels * 2.0 / f64::from(width);
-    let radius_ndc_y = radius_pixels * 2.0 / f64::from(height);
-    if !radius_ndc_x.is_finite() || !radius_ndc_y.is_finite() {
-        return None;
+    if scene.capabilities().max_sh_degree > webgl_sh_degree_supported() {
+        return Err(SplatError::Unsupported {
+            format: "met-splat-webgl2",
+            detail: "higher-order spherical harmonics; use the Canvas 2D fallback".to_string(),
+        });
     }
-    Some(GaussianInstance {
-        center: [ndc_x(projected.x, width), ndc_y(projected.y, height)],
-        axes: [(radius_ndc_x.max(1.0e-6)) as f32, (radius_ndc_y.max(1.0e-6)) as f32],
-        color: [
-            gaussian.color[0],
-            gaussian.color[1],
-            gaussian.color[2],
-            gaussian.opacity.clamp(0.0, 1.0),
-        ],
-    })
+    out.clear();
+    let [PrimitiveSet::Gaussians(items)] = scene.sets() else {
+        return Ok(0);
+    };
+    let projector = Projector::new(camera, width, height).ok_or(SplatError::InvalidCamera {
+        detail: "camera projection basis unavailable",
+    })?;
+    out.reserve(items.len() * GAUSSIAN_STRIDE_FLOATS);
+    let mut written = 0;
+    for index in order.iter().rev() {
+        if let Some(gaussian) = items.get(*index as usize) {
+            if let Some(instance) = projector.project(gaussian) {
+                out.extend_from_slice(&instance.center);
+                out.extend_from_slice(&instance.axes);
+                out.extend_from_slice(&instance.color);
+                written += 1;
+            }
+        }
+    }
+    Ok(written)
 }
 
 fn project_soft_triangle(

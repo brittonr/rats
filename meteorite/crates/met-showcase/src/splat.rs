@@ -18,11 +18,56 @@ use splat_core::Camera;
 pub const GAUSSIAN_SCENE_ID: &str = "gaussian-cloud-96";
 /// Stable identity of the opaque mesh scene.
 pub const MESH_SCENE_ID: &str = "triangle-mesh-12";
-const SCENE_SEED: u64 = 7;
+/// Stable DOM id of the opt-in one-million-Gaussian canvas.
+pub const GAUSSIAN_CLOUD_1M_ID: &str = "met-splat-gaussians-1m";
+/// Fixture label of the opt-in one-million-Gaussian canvas.
+pub const GAUSSIAN_CLOUD_1M_FIXTURE: &str = "gaussian-cloud-1m";
+/// Gaussian count of the opt-in fixture.
+pub const GAUSSIAN_CLOUD_1M_COUNT: usize = 1_000_000;
+/// Seed shared by every showcase scene.
+pub const SCENE_SEED: u64 = 7;
 const GAUSSIAN_COUNT: usize = 96;
 const MESH_GRID: u32 = 12;
 /// Canvas backing size shared by both scenes.
 pub const CANVAS_SIZE: (u32, u32) = (640, 360);
+/// Backing size of the one-million-Gaussian canvas.
+///
+/// The 1M fixture is fill-bound under software WebGL2: one million overlapping
+/// three-sigma quads cover hundreds of millions of fragments per frame at
+/// 640x360. Half that canvas keeps the software raster and `readPixels` inside
+/// the runtime probe's budget while still rasterizing all one million quads.
+pub const GAUSSIAN_CLOUD_1M_SIZE: (u32, u32) = (320, 180);
+
+/// Whether the page query asks for the one-million-Gaussian canvas.
+///
+/// Only the exact `splat_1m=1` pair enables it; `splat_1m=0`, `splat_1m=10`
+/// and any other value keep the page on the small checked scenes.
+#[must_use]
+pub fn one_million_requested_in(query: Option<&str>) -> bool {
+    let Some(query) = query else {
+        return false;
+    };
+    query
+        .trim_start_matches('?')
+        .split('&')
+        .any(|pair| matches!(pair.split_once('='), Some(("splat_1m", "1"))))
+}
+
+/// The opt-in one-million-Gaussian fixture.
+#[must_use]
+pub fn one_million_scene() -> SplatScene {
+    fixture::gaussian_cloud(SCENE_SEED, GAUSSIAN_CLOUD_1M_COUNT)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn page_query() -> Option<String> {
+    web_sys::window().map(|window| window.location().search().unwrap_or_default())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn page_query() -> Option<String> {
+    None
+}
 
 /// The checked Gaussian scene.
 #[must_use]
@@ -122,6 +167,15 @@ pub fn projected_primitives(scene: &SplatScene) -> Result<usize, splat_core::Spl
 pub(crate) fn Demo() -> Element {
     let gaussians = gaussian_scene();
     let mesh = mesh_scene();
+    // Built once per visitor: the one-million-Gaussian scene is only created
+    // when the page query asks for it, and never on the host.
+    let million = use_signal(|| {
+        if one_million_requested_in(page_query().as_deref()) {
+            Some(one_million_scene())
+        } else {
+            None
+        }
+    });
     let gaussian_digest = scene_digest(&gaussians);
     let mesh_digest = scene_digest(&mesh);
     let gaussian_label = format!("{} ({} primitives)", GAUSSIAN_SCENE_ID, primitive_count(&gaussians));
@@ -143,6 +197,39 @@ pub(crate) fn Demo() -> Element {
             {gaussian_canvas(gaussians)}
             h3 { "{mesh_label}" }
             {mesh_canvas(mesh)}
+            {million_canvas(million)}
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn million_canvas(million: Signal<Option<SplatScene>>) -> Element {
+    let Some(scene) = million.read().as_ref().cloned() else {
+        return rsx! {};
+    };
+    let count = primitive_count(&scene);
+    rsx! {
+        h3 { "gaussian-cloud-1m ({count} primitives)" }
+        SplatCanvas {
+            scene,
+            canvas_id: GAUSSIAN_CLOUD_1M_ID,
+            width: GAUSSIAN_CLOUD_1M_SIZE.0,
+            height: GAUSSIAN_CLOUD_1M_SIZE.1,
+            fixture_id: GAUSSIAN_CLOUD_1M_FIXTURE,
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn million_canvas(million: Signal<Option<SplatScene>>) -> Element {
+    let count = million.read().as_ref().map_or(0, primitive_count);
+    if count == 0 {
+        return rsx! {};
+    }
+    rsx! {
+        p {
+            "data-met-splat-host": GAUSSIAN_CLOUD_1M_FIXTURE,
+            "One-million-Gaussian canvas mounts on wasm32; host fixture projects {count} primitives."
         }
     }
 }
@@ -216,5 +303,36 @@ mod tests {
     fn both_scenes_project_through_the_canvas_model() {
         assert_eq!(projected_primitives(&gaussian_scene()).expect("gaussians project"), GAUSSIAN_COUNT);
         assert_eq!(projected_primitives(&mesh_scene()).expect("mesh projects"), 2 * (MESH_GRID as usize - 1).pow(2));
+    }
+
+    #[test]
+    fn one_million_query_flag_is_exact() {
+        assert!(one_million_requested_in(Some("?splat_1m=1")));
+        assert!(one_million_requested_in(Some("splat_1m=1")));
+        assert!(one_million_requested_in(Some("?theme=dark&splat_1m=1")));
+        assert!(!one_million_requested_in(Some("?splat_1m=0")));
+        assert!(!one_million_requested_in(Some("?splat_1m=10")));
+        assert!(!one_million_requested_in(Some("?splat_1m")));
+        assert!(!one_million_requested_in(Some("?xsplat_1m=1")));
+        assert!(!one_million_requested_in(None));
+    }
+
+    #[test]
+    fn one_million_fixture_identity_and_projection_are_stable() {
+        assert_eq!(GAUSSIAN_CLOUD_1M_ID, "met-splat-gaussians-1m");
+        assert_eq!(GAUSSIAN_CLOUD_1M_FIXTURE, "gaussian-cloud-1m");
+        assert_eq!(GAUSSIAN_CLOUD_1M_COUNT, 1_000_000);
+        let scene = one_million_scene();
+        assert_eq!(primitive_count(&scene), GAUSSIAN_CLOUD_1M_COUNT);
+        assert_eq!(scene_digest(&scene), scene_digest(&one_million_scene()));
+        // Projecting all one million primitives is slow in a debug host test;
+        // the first 4096 primitives of the same fixture prove the data path
+        // while the count above pins the full fixture.
+        let first = scene.sets().first();
+        assert!(matches!(first, Some(PrimitiveSet::Gaussians(_))));
+        if let Some(PrimitiveSet::Gaussians(items)) = first {
+            let subset = SplatScene::new().with_set(PrimitiveSet::Gaussians(items[..4_096].to_vec()));
+            assert_eq!(projected_primitives(&subset).expect("1M fixture subset projects"), 4_096);
+        }
     }
 }

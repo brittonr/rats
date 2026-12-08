@@ -22,8 +22,8 @@ use met_overlay::toast::ToastData;
 use met_overlay::toast::ToastLevel;
 use met_widgets::Button;
 use ratcore::action_registry::{
-    APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionRendererAdapter, ActionSource,
-    BindingCatalogBuilder, CatalogInput, CatalogLeader, LEADER_TRANSIENT_LAYER_ID,
+    APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionRendererAdapter, ActionSource, BindingCatalogBuilder,
+    CatalogInput, CatalogLeader, LEADER_TRANSIENT_LAYER_ID,
 };
 
 /// Action identity carried by the leader-menu demo.
@@ -272,13 +272,7 @@ mod tests {
         let authority = catalog_leader_demo_input();
         let leader = open_catalog_leader(&authority);
 
-        let keys = leader
-            .current()
-            .expect("open root")
-            .items
-            .iter()
-            .map(|item| item.key)
-            .collect::<Vec<_>>();
+        let keys = leader.current().expect("open root").items.iter().map(|item| item.key).collect::<Vec<_>>();
         assert_eq!(keys, vec!['o', 's']);
         assert!(leader.unpresentable().is_empty());
     }

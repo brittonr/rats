@@ -407,9 +407,12 @@ mod tests {
     #[test]
     fn every_fixture_mounts_the_controlled_view_without_effects_before_input() {
         for state in FixtureState::ALL {
-            let mut dom = VirtualDom::new_with_props(StoryDemo, StoryDemoProps {
-                state: state.label().to_string(),
-            });
+            let mut dom = VirtualDom::new_with_props(
+                StoryDemo,
+                StoryDemoProps {
+                    state: state.label().to_string(),
+                },
+            );
             let edits = format!("{:?}", dom.rebuild_to_vec().edits);
             assert!(edits.contains("met-render-progress"), "{edits}");
             assert!(edits.contains(state.label()), "{edits}");

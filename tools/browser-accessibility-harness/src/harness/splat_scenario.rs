@@ -1,0 +1,274 @@
+//! Mounted-browser runtime scenario for the `met-splat` WebGL2 canvas.
+//!
+//! Two canvases carry the evidence:
+//!
+//! - `met-splat-gaussians-1m` (the opt-in one-million-Gaussian fixture) proves
+//!   the worker sort, the main-thread frame budget and the listener lifecycle.
+//! - `met-splat-gaussians` (the checked 96-Gaussian scene at 640x360) carries
+//!   the painted-frame facts. A software `readPixels` of one million
+//!   overlapping quads costs tens of seconds under SwiftShader, so the pixel
+//!   assertions run on the same component and renderer with a scene whose
+//!   readback stays inside the harness timeout.
+//!
+//! Every returned value is a bounded JSON object; no paths, timestamps, pids,
+//! raw DOM or screenshots leave the page.
+//!
+//! The `splat_1m=1` query flag is applied with `history.replaceState` on the
+//! new document before the application boots, so the served dist is navigated
+//! exactly as a visitor with the flag would see it.
+
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::Cdp;
+
+const BIG_CANVAS: &str = "met-splat-gaussians-1m";
+const SMALL_CANVAS: &str = "met-splat-gaussians";
+const SORT_WINDOW_MS: u64 = 1_500;
+
+/// Runs the splat scenario and returns the bounded runtime body.
+///
+/// # Errors
+///
+/// Returns a stable token when a canvas never mounts, a probe call fails, or an
+/// asserted runtime fact does not hold.
+pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
+    navigate_with_flag(cdp)?;
+    wait_expression_retry(
+        cdp,
+        "document.querySelector('#met-splat-gaussians-1m')?.dataset.metSplatReady === 'true' \
+         && document.querySelector('#met-splat-gaussians')?.dataset.metSplatReady === 'true'",
+    )
+    .map_err(|error| format!("splat.mount:{error}"))?;
+    let version = cdp.call("Browser.getVersion", json!({}))?;
+    let product = version["product"].as_str().unwrap_or("").to_string();
+    let protocol = version["protocolVersion"].as_str().unwrap_or("").to_string();
+
+    let big_backend = probe(cdp, BIG_CANVAS, "backend")?;
+    let small_backend = probe(cdp, SMALL_CANVAS, "backend")?;
+    let webgl2 = big_backend["backend"].as_str() == Some("webgl2");
+    if small_backend["backend"].as_str() != Some("webgl2") {
+        return Err("splat.small-canvas-not-webgl2".to_string());
+    }
+    let big_listeners = listener_total(cdp, BIG_CANVAS)?;
+    let small_listeners = listener_total(cdp, SMALL_CANVAS)?;
+
+    cdp.evaluate(&format!("document.querySelector('#{SMALL_CANVAS}')?.focus()"))?;
+    let before = probe(cdp, SMALL_CANVAS, "pixelStats")?;
+    press_key(cdp, "ArrowRight", "ArrowRight", 39, 0)?;
+    let after_orbit = probe(cdp, SMALL_CANVAS, "pixelStats")?;
+    let orbit_changed = pixel_hash(&before) != pixel_hash(&after_orbit);
+    if !orbit_changed {
+        return Err("splat.keyboard-orbit-unchanged".to_string());
+    }
+    press_key(cdp, "+", "Equal", 187, 8)?;
+    let after_zoom = probe(cdp, SMALL_CANVAS, "pixelStats")?;
+    let zoom_changed = pixel_hash(&after_orbit) != pixel_hash(&after_zoom);
+    if !zoom_changed {
+        return Err("splat.keyboard-zoom-unchanged".to_string());
+    }
+
+    let gaps = evaluate_await(
+        cdp,
+        &format!("window.__rats_splat_probe.frameGaps('{BIG_CANVAS}', {SORT_WINDOW_MS})"),
+    )?;
+    let frames = gaps["frames"].as_u64().unwrap_or(0);
+    let max_gap = gaps["max_gap_ms"].as_u64().unwrap_or(0);
+    let p95_gap = gaps["p95_gap_ms"].as_u64().unwrap_or(0);
+    let worker_orders = gaps["worker_orders"].as_u64().unwrap_or(0);
+    let cpu_orders = gaps["cpu_orders"].as_u64().unwrap_or(0);
+    if webgl2 && frames == 0 {
+        return Err("splat.frame-gap-no-frames".to_string());
+    }
+
+    // Context loss on the checked canvas: the CPU fallback is cheap here, so
+    // the painted fallback is asserted from its pixels.
+    let small_loss = probe(cdp, SMALL_CANVAS, "loseContext")?;
+    let small_loss_pixels = probe(cdp, SMALL_CANVAS, "pixelStats")?;
+    let canvas2d_fallback = small_loss["backend"].as_str() == Some("canvas2d")
+        && small_loss_pixels["backend"].as_str() == Some("canvas2d")
+        && small_loss_pixels["non_background_pixels"].as_u64().unwrap_or(0) > 0;
+    let big_loss = probe(cdp, BIG_CANVAS, "loseContext")?;
+    let loss_canceled = !webgl2
+        || (small_loss["canceled"].as_bool().unwrap_or(false)
+            && big_loss["canceled"].as_bool().unwrap_or(false)
+            && canvas2d_fallback);
+    if !loss_canceled {
+        return Err(format!(
+            "splat.context-loss:{}:{}:{canvas2d_fallback}",
+            small_loss["canceled"], big_loss["canceled"]
+        ));
+    }
+
+    probe(cdp, SMALL_CANVAS, "restoreContext")?;
+    probe(cdp, BIG_CANVAS, "restoreContext")?;
+    wait_expression_retry(
+        cdp,
+        &format!(
+            "window.__rats_splat_probe.backend('{SMALL_CANVAS}').backend === 'webgl2' \
+             && window.__rats_splat_probe.backend('{BIG_CANVAS}').backend === 'webgl2'"
+        ),
+    )
+    .map_err(|error| format!("splat.context-restore:{error}"))?;
+    let small_restored = listener_total(cdp, SMALL_CANVAS)?;
+    let big_restored = listener_total(cdp, BIG_CANVAS)?;
+
+    probe(cdp, SMALL_CANVAS, "remount")?;
+    probe(cdp, BIG_CANVAS, "remount")?;
+    let small_remount_one = listener_total(cdp, SMALL_CANVAS)?;
+    let big_remount_one = listener_total(cdp, BIG_CANVAS)?;
+    probe(cdp, SMALL_CANVAS, "remount")?;
+    probe(cdp, BIG_CANVAS, "remount")?;
+    let small_remount_two = listener_total(cdp, SMALL_CANVAS)?;
+    let big_remount_two = listener_total(cdp, BIG_CANVAS)?;
+    let listener_delta = listener_growth(small_listeners, &[small_restored, small_remount_one, small_remount_two])
+        .max(listener_growth(big_listeners, &[big_restored, big_remount_one, big_remount_two]));
+    if listener_delta != 0 {
+        return Err(format!(
+            "splat.listener-growth:{small_listeners}:{small_restored}:{small_remount_two}:{big_listeners}:{big_restored}:{big_remount_two}"
+        ));
+    }
+
+    let sort = probe(cdp, BIG_CANVAS, "sortStats")?;
+    let equal_orders = sort["equal_orders"].as_u64().unwrap_or(0);
+    let requested = sort["requested"].as_u64().unwrap_or(0);
+    let completed = sort["completed"].as_u64().unwrap_or(0);
+    if requested == 0 || completed == 0 {
+        return Err(format!("splat.worker-sort-missing:{requested}:{completed}"));
+    }
+    if equal_orders == 0 {
+        return Err("splat.order-parity-missing".to_string());
+    }
+
+    // Reset the checked canvas and wait for the painted frame to reach a fixed
+    // point, so the pixel facts are reproducible across runs instead of
+    // depending on how far the motion loop got.
+    cdp.evaluate(&format!("document.querySelector('#{SMALL_CANVAS}')?.focus()"))?;
+    press_key(cdp, "r", "KeyR", 82, 0)?;
+    let mut pixels = probe(cdp, SMALL_CANVAS, "pixelStats")?;
+    let mut converged = false;
+    for _ in 0..12 {
+        thread::sleep(Duration::from_millis(80));
+        let next = probe(cdp, SMALL_CANVAS, "pixelStats")?;
+        if pixel_hash(&next) == pixel_hash(&pixels) {
+            pixels = next;
+            converged = true;
+            break;
+        }
+        pixels = next;
+    }
+    if !converged {
+        return Err("splat.pixel-fixed-point-missing".to_string());
+    }
+    let pixels_non_background = pixels["non_background_pixels"].as_u64().unwrap_or(0);
+    let distinct_colors = pixels["distinct_colors"].as_u64().unwrap_or(0);
+
+    probe(cdp, SMALL_CANVAS, "unmount")?;
+    probe(cdp, BIG_CANVAS, "unmount")?;
+    let unmount_clean = listener_total(cdp, SMALL_CANVAS)? == 0 && listener_total(cdp, BIG_CANVAS)? == 0;
+    if !unmount_clean {
+        return Err("splat.unmount-left-listeners".to_string());
+    }
+
+    let facts = json!({
+        "webgl2": webgl2,
+        "canvas2d_fallback": canvas2d_fallback,
+        "keyboard_orbit": orbit_changed,
+        "keyboard_zoom": zoom_changed,
+        "frame_gap_frames": frames,
+        "frame_gap_max_ms": max_gap,
+        "frame_gap_p95_ms": p95_gap,
+        "worker_orders": worker_orders,
+        "cpu_orders": cpu_orders,
+        "order_parity": "worker-equals-cpu",
+        "context_loss": if webgl2 { "painted-canvas2d" } else { "canvas2d-backend" },
+        "context_restore": if webgl2 { "webgl2-remounted-once" } else { "canvas2d-backend" },
+        "listener_delta": i64::try_from(listener_delta).unwrap_or(0),
+        "unmount_clean": unmount_clean,
+        "pixels_non_background": pixels_non_background,
+        "distinct_colors": distinct_colors,
+        "wasm_bytes": 0,
+        "wasm_baseline_bytes": 0,
+        "wasm_delta_bytes": 0
+    });
+    Ok(json!({
+        "schema": "rats.splat-browser-runtime.v1",
+        "scenario": "splat",
+        "target": "meteorite.chromium-linux",
+        "browser_product": product,
+        "protocol_version": protocol,
+        "facts": facts
+    }))
+}
+
+fn navigate_with_flag(cdp: &mut Cdp) -> Result<(), String> {
+    let origin = cdp.evaluate("location.origin")?;
+    let origin = origin.as_str().ok_or_else(|| "splat.origin-missing".to_string())?.to_string();
+    cdp.call("Page.enable", json!({}))?;
+    cdp.call(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({"source": "history.replaceState(null, '', '/?splat_1m=1');"}),
+    )?;
+    cdp.call("Page.navigate", json!({"url": format!("{origin}/")}))?;
+    Ok(())
+}
+
+fn probe(cdp: &mut Cdp, canvas: &str, function: &str) -> Result<Value, String> {
+    let expression = format!("window.__rats_splat_probe.{function}('{canvas}')");
+    cdp.evaluate(&expression).map_err(|error| format!("splat.probe-{function}:{error}"))
+}
+
+fn listener_total(cdp: &mut Cdp, canvas: &str) -> Result<u64, String> {
+    Ok(probe(cdp, canvas, "listenerCount")?["total"].as_u64().unwrap_or(u64::MAX))
+}
+
+fn listener_growth(baseline: u64, observations: &[u64]) -> u64 {
+    observations.iter().fold(0, |growth, observed| growth.max(observed.abs_diff(baseline)))
+}
+
+fn pixel_hash(stats: &Value) -> String {
+    stats["pixel_hash"].as_str().unwrap_or("").to_string()
+}
+
+fn evaluate_await(cdp: &mut Cdp, expression: &str) -> Result<Value, String> {
+    let result = cdp.call(
+        "Runtime.evaluate",
+        json!({"expression": expression, "awaitPromise": true, "returnByValue": true}),
+    )?;
+    if result["exceptionDetails"].is_object() {
+        return Err("splat.evaluation-exception".to_string());
+    }
+    Ok(result["result"]["value"].clone())
+}
+
+fn press_key(cdp: &mut Cdp, key: &str, code: &str, virtual_key: u32, modifiers: u32) -> Result<(), String> {
+    for kind in ["keyDown", "keyUp"] {
+        cdp.call(
+            "Input.dispatchKeyEvent",
+            json!({
+                "type": kind,
+                "key": key,
+                "code": code,
+                "windowsVirtualKeyCode": virtual_key,
+                "nativeVirtualKeyCode": virtual_key,
+                "modifiers": modifiers
+            }),
+        )?;
+    }
+    Ok(())
+}
+
+/// Waits for a marker, tolerating the execution-context churn of a navigation.
+fn wait_expression_retry(cdp: &mut Cdp, expression: &str) -> Result<Value, String> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline {
+        match cdp.evaluate(expression) {
+            Ok(value) if value != Value::Bool(false) && !value.is_null() => return Ok(value),
+            Ok(_) | Err(_) => {}
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Err("splat.marker-timeout".to_string())
+}

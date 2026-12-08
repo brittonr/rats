@@ -27,6 +27,9 @@ use tungstenite::WebSocket;
 use tungstenite::connect;
 use tungstenite::stream::MaybeTlsStream;
 
+#[path = "../harness/splat_scenario.rs"]
+mod splat_scenario;
+
 const TIMEOUT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(100);
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
@@ -35,6 +38,7 @@ const MAX_RESULT_BYTES: usize = 16_384;
 const SUCCESS: &str = "success";
 const INVALID: &str = "invalid";
 const VAULT: &str = "vault";
+const SPLAT: &str = "splat";
 const FIXTURE_BYTES: &[u8] = b"RATS";
 
 struct StaticServer {
@@ -184,7 +188,7 @@ fn run() -> Result<(), String> {
     let dist = PathBuf::from(&args[1]);
     let browser_command = &args[2];
     let scenario = &args[3];
-    if !matches!(scenario.as_str(), SUCCESS | INVALID | VAULT) {
+    if !matches!(scenario.as_str(), SUCCESS | INVALID | VAULT | SPLAT) {
         return Err("scenario.unsupported".to_string());
     }
     let result_path = PathBuf::from(&args[4]);
@@ -220,6 +224,9 @@ fn run() -> Result<(), String> {
 fn run_scenario(cdp: &mut Cdp, scenario: &str, origin: &str, profile: &Path) -> Result<Value, String> {
     cdp.call("Runtime.enable", json!({}))?;
     cdp.call("Log.enable", json!({}))?;
+    if scenario == SPLAT {
+        return splat_scenario::run_splat_scenario(cdp);
+    }
     cdp.wait_expression(
         "document.querySelector('#browser-effects-pilot')?.getAttribute('data-browser-effects-ready') === 'true'",
     )

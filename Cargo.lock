@@ -2984,11 +2984,13 @@ name = "iced-showcase"
 version = "0.1.0"
 dependencies = [
  "iced",
+ "iced-splat",
  "iced-widgets",
  "ratcore",
  "rats-verify",
  "serde",
  "serde_json",
+ "splat-core",
 ]
 
 [[package]]

@@ -79,24 +79,25 @@ pub(super) fn plan_for_fixture(fixture_id: &str) -> ratcore::subwayrat_web_rende
 }
 
 pub(super) fn invalid_native_dom_claim_diagnostics() -> Vec<String> {
-    let invalid = rats_verify::renderer_parity::EmbeddedRatzillaSurfaceRow::new(FEATURE_ID, FAMILY, OWNER, NEXT_NATIVE_DOM)
-        .with_renderer(
-            rats_verify::renderer_parity::Support::new(COLUMN_SUBWAYRAT_TERMINAL, STATUS_COMPLETE)
-                .with_evidence(EVIDENCE_TERMINAL),
-        )
-        .with_renderer(
-            rats_verify::renderer_parity::Support::new(COLUMN_SUBWAYRAT_RATZILLA, STATUS_COMPLETE)
-                .with_evidence(EVIDENCE_EMBEDDED),
-        )
-        .with_renderer(
-            rats_verify::renderer_parity::Support::new(COLUMN_METEORITE_RATZILLA, STATUS_COMPLETE)
-                .with_evidence(EVIDENCE_EMBEDDED),
-        )
-        .with_renderer(
-            rats_verify::renderer_parity::Support::new(COLUMN_METEORITE_NATIVE_DOM, STATUS_COMPLETE)
-                .with_evidence(EVIDENCE_INVALID_NATIVE),
-        )
-        .with_diagnostics_coverage(DIAGNOSTICS_COVERAGE);
+    let invalid =
+        rats_verify::renderer_parity::EmbeddedRatzillaSurfaceRow::new(FEATURE_ID, FAMILY, OWNER, NEXT_NATIVE_DOM)
+            .with_renderer(
+                rats_verify::renderer_parity::Support::new(COLUMN_SUBWAYRAT_TERMINAL, STATUS_COMPLETE)
+                    .with_evidence(EVIDENCE_TERMINAL),
+            )
+            .with_renderer(
+                rats_verify::renderer_parity::Support::new(COLUMN_SUBWAYRAT_RATZILLA, STATUS_COMPLETE)
+                    .with_evidence(EVIDENCE_EMBEDDED),
+            )
+            .with_renderer(
+                rats_verify::renderer_parity::Support::new(COLUMN_METEORITE_RATZILLA, STATUS_COMPLETE)
+                    .with_evidence(EVIDENCE_EMBEDDED),
+            )
+            .with_renderer(
+                rats_verify::renderer_parity::Support::new(COLUMN_METEORITE_NATIVE_DOM, STATUS_COMPLETE)
+                    .with_evidence(EVIDENCE_INVALID_NATIVE),
+            )
+            .with_diagnostics_coverage(DIAGNOSTICS_COVERAGE);
     let report = rats_verify::renderer_parity::validate_embedded_ratzilla_surface_rows(&[invalid]);
     report.issues.iter().map(|issue| format!("{:?}:{}", issue.code, issue.subject)).collect()
 }

@@ -12,7 +12,7 @@ pub const SORT_RESPONSE_KIND: &str = "splat-sorted";
 
 /// JavaScript worker source. The main thread builds a Blob URL from this.
 ///
-/// The worker allocates no scene data: it receives one `Uint32Array` of
+/// The worker allocates no scene data: it receives one `Uint16Array` of
 /// quantized keys and returns one `Uint32Array` of indices, transferred back.
 pub const SORT_WORKER_SOURCE: &str = r#"
 self.onmessage = function (event) {

@@ -122,11 +122,7 @@ fn workspace_actions() -> ratcore::terminal_ide_kit::WorkspaceShellActionSurface
             .disabled(MISSING_ADAPTER_REASON),
         ],
         ratcore::action_registry::BindingCatalogBuilder::application_defaults(1)
-            .bind(
-                ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID,
-                ACTION_SPLIT,
-                "Ctrl+\\",
-            )
+            .bind(ratcore::action_registry::APPLICATION_DEFAULT_LAYER_ID, ACTION_SPLIT, "Ctrl+\\")
             .expect("split binding"),
         1,
         &ratcore::action_registry::RendererKeyCapabilities::meteorite(),

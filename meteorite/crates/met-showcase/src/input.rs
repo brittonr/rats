@@ -3,8 +3,8 @@
 use dioxus::prelude::{KeyboardEvent, ModifiersInteraction};
 use met_widgets::{MeteoriteKeyCadence, MeteoriteKeyFacts, MeteoriteKeyPhase};
 use ratcore::action_registry::{
-    APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionRendererAdapter, ActionSource,
-    BindingCatalogBuilder, CatalogInput, CatalogInputOutcome,
+    APPLICATION_DEFAULT_LAYER_ID, ActionDescriptor, ActionRendererAdapter, ActionSource, BindingCatalogBuilder,
+    CatalogInput, CatalogInputOutcome,
 };
 
 pub(crate) const ACTION_WORKSPACE_SAVE: &str = "workspace.save";

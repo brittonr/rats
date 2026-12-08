@@ -229,10 +229,7 @@ pub(crate) const GALLERY_SECTION_BY_COMPONENT: &[(&str, &str)] = &[
 ];
 
 pub(crate) fn gallery_section_for(component: &str) -> Option<&'static str> {
-    GALLERY_SECTION_BY_COMPONENT
-        .iter()
-        .find(|(id, _)| *id == component)
-        .map(|(_, section)| *section)
+    GALLERY_SECTION_BY_COMPONENT.iter().find(|(id, _)| *id == component).map(|(_, section)| *section)
 }
 
 #[cfg(test)]
@@ -240,8 +237,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        COMPONENT_EXAMPLES, GALLERY_SECTION_BY_COMPONENT, GALLERY_SECTION_TITLES, gallery_section_for,
-        section_slug,
+        COMPONENT_EXAMPLES, GALLERY_SECTION_BY_COMPONENT, GALLERY_SECTION_TITLES, gallery_section_for, section_slug,
     };
 
     #[test]
@@ -278,20 +274,14 @@ mod tests {
     #[test]
     fn every_component_example_has_a_gallery_section() {
         for component in COMPONENT_EXAMPLES {
-            assert!(
-                gallery_section_for(component).is_some(),
-                "{component} has no gallery section anchor"
-            );
+            assert!(gallery_section_for(component).is_some(), "{component} has no gallery section anchor");
         }
         assert_eq!(GALLERY_SECTION_BY_COMPONENT.len(), COMPONENT_EXAMPLES.len());
     }
 
     #[test]
     fn gallery_section_anchors_are_derived_from_rendered_titles() {
-        let slugs = GALLERY_SECTION_TITLES
-            .iter()
-            .map(|title| section_slug(title))
-            .collect::<BTreeSet<_>>();
+        let slugs = GALLERY_SECTION_TITLES.iter().map(|title| section_slug(title)).collect::<BTreeSet<_>>();
         for (component, anchor) in GALLERY_SECTION_BY_COMPONENT {
             assert!(slugs.contains(*anchor), "{component} points at unknown anchor {anchor}");
         }
