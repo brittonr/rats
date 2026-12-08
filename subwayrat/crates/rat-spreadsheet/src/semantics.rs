@@ -75,7 +75,7 @@ pub fn project_spreadsheet_semantics(
             node.description = Some(address.to_string());
             node.collection = Some(ratcore::focus::SemanticCollection {
                 level: 1,
-                position: u64::try_from(order).unwrap_or(u64::MAX).saturating_add(1),
+                position: order.saturating_add(1),
                 set_size: u64::try_from(total).unwrap_or(u64::MAX),
             });
             nodes.push(node);

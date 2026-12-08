@@ -311,10 +311,7 @@ mod tests {
         grid.set(CellAddr::from_host(1, 1), CellValue::Text("y".into()));
 
         let text = to_org_table(&grid);
-        let widths: Vec<usize> = text
-            .lines()
-            .map(|line| UnicodeWidthStr::width(line))
-            .collect();
+        let widths: Vec<usize> = text.lines().map(UnicodeWidthStr::width).collect();
         assert!(
             widths.windows(2).all(|pair| pair[0] == pair[1]),
             "{text:?} {widths:?}"

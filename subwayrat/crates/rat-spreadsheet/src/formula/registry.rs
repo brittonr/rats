@@ -59,9 +59,8 @@ fn sum_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     }
     let mut sum = f64::default();
     for arg in args {
-        match arg {
-            crate::cell::CellValue::Number(n) => sum += n,
-            _ => {}
+        if let crate::cell::CellValue::Number(n) = arg {
+            sum += n;
         }
     }
     crate::cell::CellValue::Number(sum)
@@ -74,12 +73,9 @@ fn average_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     let mut sum = f64::default();
     let mut count = 0usize;
     for arg in args {
-        match arg {
-            crate::cell::CellValue::Number(n) => {
-                sum += n;
-                count = count.saturating_add(1);
-            }
-            _ => {}
+        if let crate::cell::CellValue::Number(n) = arg {
+            sum += n;
+            count = count.saturating_add(1);
         }
     }
     debug_assert!(count <= args.len());
@@ -99,12 +95,9 @@ fn min_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     let mut min = f64::INFINITY;
     let mut has_number = false;
     for arg in args {
-        match arg {
-            crate::cell::CellValue::Number(n) => {
-                min = min.min(*n);
-                has_number = true;
-            }
-            _ => {}
+        if let crate::cell::CellValue::Number(n) = arg {
+            min = min.min(*n);
+            has_number = true;
         }
     }
     debug_assert!(has_number || min == f64::INFINITY);
@@ -123,12 +116,9 @@ fn max_values(args: &[crate::cell::CellValue]) -> crate::cell::CellValue {
     let mut max = f64::NEG_INFINITY;
     let mut has_number = false;
     for arg in args {
-        match arg {
-            crate::cell::CellValue::Number(n) => {
-                max = max.max(*n);
-                has_number = true;
-            }
-            _ => {}
+        if let crate::cell::CellValue::Number(n) = arg {
+            max = max.max(*n);
+            has_number = true;
         }
     }
     debug_assert!(has_number || max == f64::NEG_INFINITY);

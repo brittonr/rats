@@ -1,14 +1,14 @@
 schema=rats-xtask-check-parity-v2
 verified_on=2026-12-07
-base_commit=d86fe2d2f8441698014c1e3d82857f5572eb4327
+base_commit=4be3ec116f5817380ae218c93114d693464116f6
 parity_manifest=docs/generated/check-parity/manifest.tsv
 parity_receipts=docs/generated/check-parity/receipts.tsv
 parity_records=60
-parity_result_pass=19
+parity_result_pass=22
 parity_result_pass_with_blocked_scope=2
 parity_result_fail=3
 parity_result_blocked=17
-parity_result_unverified=19
+parity_result_unverified=16
 parity_manifest_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence
 parity_receipt_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence
 focused_tests=cargo test -p rats-xtask
@@ -54,6 +54,27 @@ retired_script_negative_receipt=forbidden production inspection API/observer fou
 native_replacement=cargo xtask check component-inspection-evaluation
 native_clean_receipt=profile=component-inspection-evaluation scope=evidence command='validate component-inspection inventory, private fixture, and defer decision' result=pass
 native_negative_receipt=profile=component-inspection-evaluation scope=evidence command='validate component-inspection inventory, private fixture, and defer decision' result=fail blocker='forbidden production inspection API/observer found: InspectionEnvelope'
+retired_script=tools/check-docking-identities.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=append `// panel_id: String` to meteorite/crates/met-docking/src/panels.rs
+retired_script_negative_receipt=raw semantic docking identity or insertion position re-entered a public domain API
+native_replacement=cargo xtask check docking-identities
+native_clean_receipt=profile=docking-identities scope=boundaries command='scan docking identities and flexible-layout conversions' result=pass
+native_negative_receipt=profile=docking-identities scope=boundaries command='scan docking identities and flexible-layout conversions' result=fail blocker='raw semantic docking identity or insertion position re-entered a public domain API'
+retired_script=tools/check-spreadsheet-addresses.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=append `// pub col: usize` to subwayrat/crates/rat-spreadsheet/src/spreadsheet/coordinate.rs
+retired_script_negative_receipt=raw public spreadsheet coordinate or split header target re-entered a typed boundary
+native_replacement=cargo xtask check spreadsheet-addresses
+native_clean_receipt=profile=spreadsheet-addresses scope=evidence command='scan typed spreadsheet addresses and regenerate the checked receipt' result=pass
+native_negative_receipt=profile=spreadsheet-addresses scope=evidence command='scan typed spreadsheet addresses and regenerate the checked receipt' result=fail blocker='raw public spreadsheet coordinate or split header target re-entered a typed boundary'
+retired_script=tools/check-prompt-completion.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=append `// dioxus` to ratcore/src/interaction/core.rs
+retired_script_negative_receipt=provider, renderer, executor, I/O, callback, or clock dependency entered Ratcore prompt
+native_replacement=cargo xtask check prompt-completion
+native_clean_receipt=profile=prompt-completion scope=evidence command='validate prompt inventories, adapters, replay, privacy, and boundaries' result=pass
+native_negative_receipt=profile=prompt-completion scope=evidence command='validate prompt inventories, adapters, replay, privacy, and boundaries' result=fail blocker='provider, renderer, executor, I/O, callback, or clock dependency entered Ratcore prompt'
 completed=check_parity.manifest
 completed=rats_xtask.check_parity
 completed=rats_xtask.check_parity.scenario
@@ -68,10 +89,7 @@ unverified=headless-components
 unverified=headless-conformance
 unverified=date-picker-model
 unverified=mounted-tabs-policy
-unverified=docking-identities
-unverified=spreadsheet-addresses
 unverified=text-selection
-unverified=prompt-completion
 unverified=reusable-host-effects
 unverified=wasm-library-coverage
 unverified=terminal-image-boundary
@@ -87,10 +105,7 @@ script_authority=headless-components:blocked:adapter-build-budget
 script_authority=headless-conformance:blocked:family-receipt-rebuild
 script_authority=date-picker-model:blocked:strict-clippy-drift
 script_authority=mounted-tabs-policy:blocked:package-test-build-budget
-script_authority=docking-identities:blocked:toolchain-format-drift
-script_authority=spreadsheet-addresses:blocked:toolchain-format-drift
 script_authority=text-selection:blocked:toolchain-format-drift+script-call-chain
-script_authority=prompt-completion:blocked:toolchain-format-drift
 script_authority=reusable-host-effects:blocked:script-call-chain
 script_authority=backend-neutral-input:blocked:missing-prerequisite:command:trunk
 script_authority=wasm-library-coverage:blocked:stale-generated-profiles

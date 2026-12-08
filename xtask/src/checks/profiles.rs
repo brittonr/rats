@@ -30,10 +30,7 @@ pub(crate) fn run(root: &Path, name: &str) -> Option<u8> {
         "date-picker-model" => run_date_picker_model(root),
         "mounted-tabs-policy" => run_mounted_tabs_policy(root),
         "mounted-tabs-runtime" => run_mounted_tabs_runtime(root),
-        "docking-identities" => run_docking_identities(root),
-        "spreadsheet-addresses" => run_spreadsheet_addresses(root),
         "text-selection" => run_text_selection(root),
-        "prompt-completion" => run_prompt_completion(root),
         "reusable-host-effects" => run_reusable_host_effects(root),
         "backend-neutral-input" => run_backend_neutral_input(root),
         "wasm-library-coverage" => run_wasm_library_coverage(root),
@@ -1267,118 +1264,6 @@ fn run_mounted_tabs_runtime(root: &Path) -> u8 {
     )
 }
 
-fn run_docking_identities(root: &Path) -> u8 {
-    const PROFILE: &str = "docking-identities";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("cmp"),
-        Prerequisite::File("tools/check-docking-identities.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "format",
-        "cargo fmt --check -p ratcore -p met-docking",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    next!(cargo(
-        root,
-        PROFILE,
-        "format",
-        &["fmt", "--check", "-p", "ratcore", "-p", "met-docking"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "ratcore-tests",
-        &["test", "-p", "ratcore", "arrange_core::tests"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "meteorite-tests",
-        &["test", "-p", "met-docking"]
-    ));
-    bash(
-        root,
-        PROFILE,
-        "boundaries",
-        &["tools/check-docking-identities.sh"],
-    )
-}
-
-fn run_spreadsheet_addresses(root: &Path) -> u8 {
-    const PROFILE: &str = "spreadsheet-addresses";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("awk"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("sha256sum"),
-        Prerequisite::Command("diff"),
-        Prerequisite::File("tools/check-spreadsheet-addresses.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "format",
-        "cargo fmt --check -p rat-spreadsheet -p rat-showcase",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    next!(cargo(
-        root,
-        PROFILE,
-        "format",
-        &[
-            "fmt",
-            "--check",
-            "-p",
-            "rat-spreadsheet",
-            "-p",
-            "rat-showcase",
-        ]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "tests",
-        &["test", "-p", "rat-spreadsheet", "--all-features"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "clippy",
-        &[
-            "clippy",
-            "-p",
-            "rat-spreadsheet",
-            "--all-features",
-            "--all-targets",
-            "--",
-            "-D",
-            "warnings",
-        ]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "showcase",
-        &["check", "-p", "rat-showcase"]
-    ));
-    bash(
-        root,
-        PROFILE,
-        "evidence",
-        &["tools/check-spreadsheet-addresses.sh"],
-    )
-}
-
 fn run_text_selection(root: &Path) -> u8 {
     const PROFILE: &str = "text-selection";
     const REQUIREMENTS: &[Prerequisite] = &[
@@ -1402,83 +1287,6 @@ fn run_text_selection(root: &Path) -> u8 {
         PROFILE,
         "contract",
         &["tools/check-text-selection.sh"],
-    )
-}
-
-fn run_prompt_completion(root: &Path) -> u8 {
-    const PROFILE: &str = "prompt-completion";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("awk"),
-        Prerequisite::Command("cmp"),
-        Prerequisite::Command("diff"),
-        Prerequisite::Command("grep"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("sha256sum"),
-        Prerequisite::Command("find"),
-        Prerequisite::Command("sort"),
-        Prerequisite::File("tools/check-prompt-completion.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "format",
-        "cargo fmt --check -p ratcore -p rat-fuzzy -p met-command-palette",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    next!(cargo(
-        root,
-        PROFILE,
-        "format",
-        &[
-            "fmt",
-            "--check",
-            "-p",
-            "ratcore",
-            "-p",
-            "rat-fuzzy",
-            "-p",
-            "met-command-palette",
-        ]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "ratcore-session",
-        &["test", "-p", "ratcore", "interaction_core::tests"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "ratcore-action",
-        &["test", "-p", "ratcore", "command_palette"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "subwayrat",
-        &["test", "-p", "rat-fuzzy"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "meteorite-palette",
-        &["test", "-p", "met-command-palette"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "meteorite-hooks",
-        &["test", "-p", "met-hooks"]
-    ));
-    bash(
-        root,
-        PROFILE,
-        "evidence",
-        &["tools/check-prompt-completion.sh"],
     )
 }
 

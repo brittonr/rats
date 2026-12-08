@@ -70,7 +70,7 @@ Raw strings and floats are allowed only in named ingestion/projection boundaries
 - legacy builder inputs that immediately validate/convert;
 - renderer-local rectangle projection.
 
-`tools/check-docking-identities.sh` rejects string aliases, tuple-string node IDs, raw semantic public fields, raw insertion positions, duplicate ratio structs, Ratcore framework/persistence/generation dependencies, and stale checked evidence.
+`cargo xtask check docking-identities` rejects string aliases, tuple-string node IDs, raw semantic public fields, raw insertion positions, duplicate ratio structs, Ratcore framework/persistence/generation dependencies, and stale checked evidence.
 
 ## Evidence and validation
 

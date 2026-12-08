@@ -717,3 +717,81 @@ check whose first phase is `cargo fmt` needs the gate to run the nightly
 rustfmt the tree was formatted with before its clean receipt is meaningful.
 That prerequisite is external to this lane; no clean receipt is claimed for
 those checks.
+
+## Wave 15 parity ports
+
+Wave 15 at `4be3ec1` retired three more shell rails with native implementations,
+checked clean receipts, and planted negative probes whose diagnostics match the
+retired scripts:
+
+- `docking-identities` (`xtask/src/checks/docking.rs`): applies the same
+  framework/persistence, string-alias, raw-field, and duplicate-ratio scans,
+  requires the `flexible_layout/wire.rs` and `wire_v1.rs` conversion markers,
+  and compares the checked typed-identity evidence with a fresh
+  `met-docking` example run. `tools/check-docking-identities.sh` is deleted.
+  Appending `// panel_id: String` to
+  `meteorite/crates/met-docking/src/panels.rs` made both the retired script and
+  the native check exit 1 with
+  `raw semantic docking identity or insertion position re-entered a public domain API`.
+- `spreadsheet-addresses` (`xtask/src/checks/spreadsheet.rs`): validates the
+  address inventory and compatibility matrices, requires the typed coordinate
+  and header markers, rejects raw public coordinates and geometry clamping,
+  proves the four compile-fail role-swap fixtures, and compares the checked
+  digest receipt. `tools/check-spreadsheet-addresses.sh` is deleted. Appending
+  `// pub col: usize` to
+  `subwayrat/crates/rat-spreadsheet/src/spreadsheet/coordinate.rs` made both
+  rails exit 1 with
+  `raw public spreadsheet coordinate or split header target re-entered a typed boundary`.
+  Strict Clippy now runs with `--no-deps` so the subject package is checked
+  without linting dependency crates that own their own checks.
+- `prompt-completion` (`xtask/src/checks/prompt.rs`): validates the four
+  checked matrices and replay scenarios, rejects provider/renderer/executor/
+  clock dependencies and global prompt ownership, requires both production
+  adapters, regenerates the deterministic replay, and compares the digest
+  receipt. `tools/check-prompt-completion.sh` is deleted. Appending
+  `// dioxus` to `ratcore/src/interaction/core.rs` made both rails exit 1 with
+  `provider, renderer, executor, I/O, callback, or clock dependency entered Ratcore prompt`.
+
+The ported format phases resolve a nightly-capable `rustfmt` at runtime
+(`RUSTFMT` override, then `PATH`, then installed rustup toolchains) because
+`meteorite/rustfmt.toml` enables nightly-only options. The receipts in this
+lane were captured with `rustfmt 1.9.0-nightly (ac7f9ec7da 2026-03-20)` from
+the installed `nightly-2026-03-21` toolchain; stable `rustfmt 1.10.0` cannot
+honor that configuration. The two stale `met-docking` files the nightly
+formatter still flagged were formatted with the same toolchain.
+
+Both clean and negative receipt sets are recorded in
+`docs/generated/check-parity/receipts.tsv`; the manifest marks all three checks
+native. Clean-result counts are now 22 pass, 2 pass with a typed blocked scope,
+3 fail, 17 blocked, and 16 unverified. Authority is now 21 native, 22 script,
+16 external, and 1 aggregate.
+
+Verification run in this lane: `cargo test -p rats-xtask`,
+`cargo xtask bless --check`, `cargo xtask check docking-identities`,
+`cargo xtask check spreadsheet-addresses`,
+`cargo xtask check prompt-completion`, and `cargo xtask hygiene`.
+
+The `rats_xtask.check_parity` and `rats_xtask.check_parity.scenario` tasks
+remain unchecked: 22 script-authority checks still need a native equivalent, a
+clean receipt, a named planted probe with an identical negative receipt, and
+script deletion in the recording commit. Typed blockers for the remaining
+script-authority checks:
+
+| Typed blocker | Checks |
+|---|---|
+| `blocked:toolchain-format-drift` | `consumer-test-kit` (format; its strict Clippy phase was not rechecked) and `date-picker-model` (its first phase formats; strict adapter Clippy fails on `clippy::assertions_on_constants` in `iced-widgets` tests) |
+| `blocked:toolchain-format-drift+script-call-chain` | `text-selection` (also calls the reusable-host-effects and backend-neutral-input scripts), `terminal-image-boundary` (also invoked by reusable-host-effects) |
+| `blocked:script-call-chain` | `reusable-host-effects` (invokes the terminal-image script); `arlan-vault-port-catalog`, `arlan-vault-batches`, `arlan-vault-showcase` (the PTY/Chromium `arlan-vault-runtime` script still invokes them) |
+| `blocked:live-pty` | `starter`, `terminal-integrity` |
+| `blocked:x11-wayland-smoke` | `iced-showcase` |
+| `blocked:missing-prerequisite:command:trunk` | `backend-neutral-input` |
+| `blocked:release-perf-samples` | `performance-short` |
+| `blocked:adapter-build-budget` | `headless-components` |
+| `blocked:family-receipt-rebuild` | `headless-conformance` |
+| `blocked:package-test-build-budget` | `mounted-tabs-policy` |
+| `blocked:stale-generated-profiles` | `wasm-library-coverage` |
+| `blocked:matrix-policy-not-ported` | `host-portability-matrix-policy` |
+| `blocked:fresh-cross-platform-receipts` | `host-portability-matrix` |
+| `blocked:checked-evidence-drift` | `component-ir-pilot` |
+| `blocked:private-dependency:amethystate` | `application-persistence` |
+| `blocked:fixture-browser-rebuilds` | `accessibility-evals` |

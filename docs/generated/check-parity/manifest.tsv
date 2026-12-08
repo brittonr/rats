@@ -30,10 +30,10 @@ headless-conformance	delegated	record:docs/generated/check-parity/receipts.tsv#h
 date-picker-model	delegated	record:docs/generated/check-parity/receipts.tsv#date-picker-model	record:docs/generated/check-parity/receipts.tsv#date-picker-model
 mounted-tabs-policy	delegated	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-policy	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-policy
 mounted-tabs-runtime	external	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-runtime	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-runtime
-docking-identities	delegated	record:docs/generated/check-parity/receipts.tsv#docking-identities	record:docs/generated/check-parity/receipts.tsv#docking-identities
-spreadsheet-addresses	delegated	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses
+docking-identities	native	record:docs/generated/check-parity/receipts.tsv#docking-identities	record:docs/generated/check-parity/receipts.tsv#docking-identities
+spreadsheet-addresses	native	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses
 text-selection	delegated	record:docs/generated/check-parity/receipts.tsv#text-selection	record:docs/generated/check-parity/receipts.tsv#text-selection
-prompt-completion	delegated	record:docs/generated/check-parity/receipts.tsv#prompt-completion	record:docs/generated/check-parity/receipts.tsv#prompt-completion
+prompt-completion	native	record:docs/generated/check-parity/receipts.tsv#prompt-completion	record:docs/generated/check-parity/receipts.tsv#prompt-completion
 host-portability	native	record:docs/generated/check-parity/receipts.tsv#host-portability	record:docs/generated/check-parity/receipts.tsv#host-portability
 reusable-host-effects	delegated	record:docs/generated/check-parity/receipts.tsv#reusable-host-effects	record:docs/generated/check-parity/receipts.tsv#reusable-host-effects
 backend-neutral-input	delegated	record:docs/generated/check-parity/receipts.tsv#backend-neutral-input	record:docs/generated/check-parity/receipts.tsv#backend-neutral-input
