@@ -109,11 +109,7 @@ pub fn BrowserMountedMotionFixture() -> Element {
 
 /// One story state and direction, with a caller-owned elapsed clock.
 #[component]
-fn MotionDirectionStage(
-    component: MotionComponent,
-    state: FixtureState,
-    direction: MotionDirection,
-) -> Element {
+fn MotionDirectionStage(component: MotionComponent, state: FixtureState, direction: MotionDirection) -> Element {
     let mut clock = use_signal(|| 0_u32);
     let elapsed = clock();
     let plan = MotionPlan::resolve(component, state.requested(), state.reduced());

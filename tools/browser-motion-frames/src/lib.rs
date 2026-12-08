@@ -95,8 +95,14 @@ mod tests {
 
     #[test]
     fn non_png_and_empty_frames_are_refused() {
-        assert_eq!(hash_encoded_frame(&encoded(b"not a png")), Err("motion-frame.not-png".to_string()));
-        assert_eq!(hash_encoded_frame(""), Err("motion-frame.size-invalid".to_string()));
+        assert_eq!(
+            hash_encoded_frame(&encoded(b"not a png")),
+            Err("motion-frame.not-png".to_string())
+        );
+        assert_eq!(
+            hash_encoded_frame(""),
+            Err("motion-frame.size-invalid".to_string())
+        );
     }
 
     #[test]
@@ -110,10 +116,18 @@ mod tests {
     #[test]
     fn invalid_clips_do_not_reach_the_transport() {
         let mut called = false;
-        let result = frame_hash(Clip { x: 0, y: 0, width: 0, height: 8 }, |_, _| {
-            called = true;
-            Ok(Value::Null)
-        });
+        let result = frame_hash(
+            Clip {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 8,
+            },
+            |_, _| {
+                called = true;
+                Ok(Value::Null)
+            },
+        );
         assert_eq!(result, Err("motion-frame.clip-invalid".to_string()));
         assert!(!called);
     }

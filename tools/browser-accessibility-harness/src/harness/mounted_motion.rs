@@ -4,7 +4,14 @@
 use browser_motion_frames::Clip as FrameClip;
 
 const MOTION_STORIES: [&str; 8] = [
-    "dialog", "popover", "menu", "tooltip", "tabs", "accordion", "toast", "slider",
+    "dialog",
+    "popover",
+    "menu",
+    "tooltip",
+    "tabs",
+    "accordion",
+    "toast",
+    "slider",
 ];
 const MOTION_DIRECTIONS: [&str; 2] = ["enter", "exit"];
 const MOTION_STAGE_WIDTH: i64 = 72;
@@ -67,14 +74,19 @@ fn validate_mounted_motion(cdp: &mut Cdp) -> Result<Value, String> {
             let selector = motion_selector(story, "on-twos", direction);
             let facts = place_motion_stage(cdp, &selector)?;
             let clip = motion_clip(&facts)?;
-            if clip.width as i64 != MOTION_STAGE_WIDTH || clip.height as i64 != MOTION_STAGE_HEIGHT {
-                return Err(format!("mounted-motion.stage-size-mismatch:{story}:{direction}"));
+            if clip.width as i64 != MOTION_STAGE_WIDTH || clip.height as i64 != MOTION_STAGE_HEIGHT
+            {
+                return Err(format!(
+                    "mounted-motion.stage-size-mismatch:{story}:{direction}"
+                ));
             }
             let declared = facts["count"]
                 .as_u64()
                 .ok_or_else(|| "mounted-motion.pose-count-missing".to_string())?;
             if facts["duration"].as_u64() != Some(declared * 1_000 / 12) {
-                return Err(format!("mounted-motion.declared-duration-mismatch:{story}:{direction}"));
+                return Err(format!(
+                    "mounted-motion.declared-duration-mismatch:{story}:{direction}"
+                ));
             }
             let samples = motion_samples(cdp, &selector)?;
             let boundaries = samples
@@ -82,7 +94,9 @@ fn validate_mounted_motion(cdp: &mut Cdp) -> Result<Value, String> {
                 .filter(|sample| sample["phase"].as_str() == Some("boundary"))
                 .collect::<Vec<_>>();
             if boundaries.len() as u64 != declared {
-                return Err(format!("mounted-motion.declared-boundary-mismatch:{story}:{direction}"));
+                return Err(format!(
+                    "mounted-motion.declared-boundary-mismatch:{story}:{direction}"
+                ));
             }
             let mut frame_hashes = Vec::new();
             for boundary in boundaries {
@@ -97,10 +111,14 @@ fn validate_mounted_motion(cdp: &mut Cdp) -> Result<Value, String> {
                         sample["phase"].as_str() == Some("mid")
                             && sample["index"].as_u64() == Some(index)
                     })
-                    .ok_or_else(|| format!("mounted-motion.mid-sample-missing:{story}:{direction}:{index}"))?;
+                    .ok_or_else(|| {
+                        format!("mounted-motion.mid-sample-missing:{story}:{direction}:{index}")
+                    })?;
                 let mid_hash = motion_sample_frame_hash(cdp, &selector, Some(index), "mid", mid)?;
                 if boundary_hash != mid_hash {
-                    return Err(format!("mounted-motion.hold-unstable:{story}:{direction}:{index}"));
+                    return Err(format!(
+                        "mounted-motion.hold-unstable:{story}:{direction}:{index}"
+                    ));
                 }
                 frame_hashes.push(Value::String(boundary_hash));
             }
@@ -113,7 +131,9 @@ fn validate_mounted_motion(cdp: &mut Cdp) -> Result<Value, String> {
                 .as_deref()
                 .ok_or_else(|| "mounted-motion.settled-reference-missing".to_string())?;
             if end_hash != settled {
-                return Err(format!("mounted-motion.direction-does-not-settle:{story}:{direction}"));
+                return Err(format!(
+                    "mounted-motion.direction-does-not-settle:{story}:{direction}"
+                ));
             }
             let distinct = frame_hashes
                 .iter()
@@ -127,7 +147,9 @@ fn validate_mounted_motion(cdp: &mut Cdp) -> Result<Value, String> {
             }
             let after = place_motion_stage(cdp, &selector)?;
             if motion_clip(&after)? != clip {
-                return Err(format!("mounted-motion.stage-geometry-shifted:{story}:{direction}"));
+                return Err(format!(
+                    "mounted-motion.stage-geometry-shifted:{story}:{direction}"
+                ));
             }
             if direction == "enter" {
                 enter_frame_hashes = frame_hashes;
@@ -147,8 +169,8 @@ fn validate_mounted_motion(cdp: &mut Cdp) -> Result<Value, String> {
         stories.insert(story.to_string(), Value::Object(facts));
     }
 
-    let popover_default_hash =
-        popover_default_hash.ok_or_else(|| "mounted-motion.isolation-reference-missing".to_string())?;
+    let popover_default_hash = popover_default_hash
+        .ok_or_else(|| "mounted-motion.isolation-reference-missing".to_string())?;
     let selector = motion_selector("popover", "default", "enter");
     let facts = place_motion_stage(cdp, &selector)?;
     let after_hash = motion_frame_hash(cdp, motion_clip(&facts)?)?;
@@ -198,7 +220,9 @@ fn motion_default_settles(
         || facts["reduced"].as_str() != Some("no")
         || facts["index"].as_str() != Some("settled")
     {
-        return Err(format!("mounted-motion.default-state-mismatch:{story}:{direction}"));
+        return Err(format!(
+            "mounted-motion.default-state-mismatch:{story}:{direction}"
+        ));
     }
     let count = facts["count"]
         .as_u64()
@@ -214,7 +238,9 @@ fn motion_default_settles(
         .ok_or_else(|| format!("mounted-motion.default-boundary-missing:{story}:{direction}"))?;
     let first_hash = motion_sample_frame_hash(cdp, &selector, None, "boundary", first)?;
     if first_hash != initial_hash {
-        return Err(format!("mounted-motion.default-clock-mutated-pose:{story}:{direction}"));
+        return Err(format!(
+            "mounted-motion.default-clock-mutated-pose:{story}:{direction}"
+        ));
     }
     let end = samples
         .iter()
@@ -222,7 +248,9 @@ fn motion_default_settles(
         .ok_or_else(|| format!("mounted-motion.default-end-missing:{story}:{direction}"))?;
     let end_hash = motion_sample_frame_hash(cdp, &selector, None, "end", end)?;
     if end_hash != initial_hash {
-        return Err(format!("mounted-motion.default-did-not-settle:{story}:{direction}"));
+        return Err(format!(
+            "mounted-motion.default-did-not-settle:{story}:{direction}"
+        ));
     }
     Ok((count, initial_hash))
 }
@@ -236,7 +264,9 @@ fn motion_reduced_settles(cdp: &mut Cdp, story: &str, direction: &str) -> Result
         || facts["reduced"].as_str() != Some("yes")
         || facts["index"].as_str() != Some("settled")
     {
-        return Err(format!("mounted-motion.reduced-state-mismatch:{story}:{direction}"));
+        return Err(format!(
+            "mounted-motion.reduced-state-mismatch:{story}:{direction}"
+        ));
     }
     let initial_hash = motion_frame_hash(cdp, motion_clip(&facts)?)?;
     let samples = motion_samples(cdp, &selector)?;
@@ -246,7 +276,9 @@ fn motion_reduced_settles(cdp: &mut Cdp, story: &str, direction: &str) -> Result
         .ok_or_else(|| format!("mounted-motion.reduced-boundary-missing:{story}:{direction}"))?;
     let first_hash = motion_sample_frame_hash(cdp, &selector, None, "boundary", first)?;
     if first_hash != initial_hash {
-        return Err(format!("mounted-motion.reduced-clock-mutated-pose:{story}:{direction}"));
+        return Err(format!(
+            "mounted-motion.reduced-clock-mutated-pose:{story}:{direction}"
+        ));
     }
     let end = samples
         .iter()
@@ -254,7 +286,9 @@ fn motion_reduced_settles(cdp: &mut Cdp, story: &str, direction: &str) -> Result
         .ok_or_else(|| format!("mounted-motion.reduced-end-missing:{story}:{direction}"))?;
     let end_hash = motion_sample_frame_hash(cdp, &selector, None, "end", end)?;
     if end_hash != initial_hash {
-        return Err(format!("mounted-motion.reduced-did-not-settle:{story}:{direction}"));
+        return Err(format!(
+            "mounted-motion.reduced-did-not-settle:{story}:{direction}"
+        ));
     }
     Ok(initial_hash)
 }
@@ -289,9 +323,10 @@ fn motion_sample_frame_hash(
         || "true".to_string(),
         |index| format!("Number(candidate.getAttribute('data-motion-sample-index'))==={index}"),
     );
-    let phase_expression = serde_json::to_string(phase).map_err(|_| "mounted-motion.phase-invalid".to_string())?;
-    let selector_expression =
-        serde_json::to_string(selector).map_err(|_| "mounted-motion.selector-invalid".to_string())?;
+    let phase_expression =
+        serde_json::to_string(phase).map_err(|_| "mounted-motion.phase-invalid".to_string())?;
+    let selector_expression = serde_json::to_string(selector)
+        .map_err(|_| "mounted-motion.selector-invalid".to_string())?;
     let clicked = evaluate_mounted_motion(
         cdp,
         &format!(
@@ -301,8 +336,8 @@ fn motion_sample_frame_hash(
     if clicked.as_str() != Some("clicked") {
         return Err(format!("mounted-motion.sample-click-failed:{clicked}"));
     }
-    let expected_expression =
-        serde_json::to_string(expected).map_err(|_| "mounted-motion.expected-invalid".to_string())?;
+    let expected_expression = serde_json::to_string(expected)
+        .map_err(|_| "mounted-motion.expected-invalid".to_string())?;
     wait_mounted_motion(
         cdp,
         &format!(
@@ -321,8 +356,8 @@ fn motion_selector(story: &str, state: &str, direction: &str) -> String {
 }
 
 fn place_motion_stage(cdp: &mut Cdp, selector: &str) -> Result<Value, String> {
-    let selector =
-        serde_json::to_string(selector).map_err(|_| "mounted-motion.selector-invalid".to_string())?;
+    let selector = serde_json::to_string(selector)
+        .map_err(|_| "mounted-motion.selector-invalid".to_string())?;
     let result = evaluate_mounted_motion(
         cdp,
         &format!(
@@ -337,8 +372,8 @@ fn place_motion_stage(cdp: &mut Cdp, selector: &str) -> Result<Value, String> {
 }
 
 fn motion_facts(cdp: &mut Cdp, selector: &str) -> Result<Value, String> {
-    let selector =
-        serde_json::to_string(selector).map_err(|_| "mounted-motion.selector-invalid".to_string())?;
+    let selector = serde_json::to_string(selector)
+        .map_err(|_| "mounted-motion.selector-invalid".to_string())?;
     let result = evaluate_mounted_motion(
         cdp,
         &format!(
@@ -352,8 +387,8 @@ fn motion_facts(cdp: &mut Cdp, selector: &str) -> Result<Value, String> {
 }
 
 fn motion_samples(cdp: &mut Cdp, selector: &str) -> Result<Vec<Value>, String> {
-    let selector =
-        serde_json::to_string(selector).map_err(|_| "mounted-motion.selector-invalid".to_string())?;
+    let selector = serde_json::to_string(selector)
+        .map_err(|_| "mounted-motion.selector-invalid".to_string())?;
     let result = evaluate_mounted_motion(
         cdp,
         &format!(
