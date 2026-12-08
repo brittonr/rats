@@ -12,7 +12,7 @@ and a re-check of the Folio About notice (`e26e061`, already recorded in Wave
 covered by a checked-in test, probe, or generated artifact. Device, browser,
 runner-registration, CI-run, and owner-publish evidence is never inferred; an
 unchecked task below names the exact remaining gap. Wave 12 flipped no task
-boxes. Wave 13 (`f4911c1`..`d52cbd0`) re-checked and advanced only the
+boxes. Wave 13 (`f4911c1`..`697abaf`) re-checked and advanced only the
 `split-ratcore-governance-into-xtask` governance tasks; the table reflects that
 re-check. The checked CI ingest no longer binds HEAD: the matrix receipts bind
 source hashes `6b8dda8f30419425dcd5b6b346966b09a42340eb` and
@@ -418,7 +418,7 @@ unchecked. `ratcore_publication.package` still lacks the named
 ## split-ratcore-governance-into-xtask
 
 - `ratcore_kernel_boundary.governance_eviction`: complete in Wave 13
-  (`f4911c1`..`d52cbd0`). Ratcore no longer declares `host_portability`,
+  (`f4911c1`..`697abaf`). Ratcore no longer declares `host_portability`,
   `renderer_parity`, `renderer_target_policy`, `ratatui_integration`, or
   `snapshot_docs`, and the evidence-classified items of `interaction_replay`
   live in `rats-verify`; `ratcore/examples/host_portability_*.rs` are gone and
@@ -440,7 +440,7 @@ unchecked. `ratcore_publication.package` still lacks the named
   checked-in kernel. The 131 pre-move test names are pinned in
   `crates/rats-verify/tests/fixtures/moved-test-names.txt`, and
   `moved_governance_test_names_are_unchanged` fails on a rename or removal.
-  Direct runs at `d52cbd0`: `cargo test -p ratcore` (648 passed plus
+  Direct runs at `697abaf`: `cargo test -p ratcore` (648 passed plus
   integration and doctests), `cargo test -p rats-verify` (252 lib plus 1
   integration), `cargo test -p rats-xtask` (13 unit, 24 CLI, 8 portability),
   `cargo xtask check ratcore hygiene host-portability-matrix-policy` (four pass
@@ -564,7 +564,7 @@ new full `ratcore`/`rats-verify`/`rats-xtask` test, fmt, `check all`, or Cairn
 gate run is recorded. The 24 remaining tasks and their exact gaps are listed
 above.
 
-Wave 13 at `d52cbd0` completes the governance eviction, its scenario, and the
+Wave 13 at `697abaf` completes the governance eviction, its scenario, and the
 seven MODIFIED deltas; the two `rats_xtask.check_parity` tasks and the Phase 5
 verification task remain, so the split change is 19 of 22. The eviction is
 recorded as the accepted split: the five policy modules and the
