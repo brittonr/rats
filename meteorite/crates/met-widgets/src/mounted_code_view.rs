@@ -209,6 +209,7 @@ fn code_document(generation: &str, final_newline: bool) -> CodeDocument {
                 SyntaxSpan::new(0, 5, "first"),
                 SyntaxSpan::new(4, 7, "second"),
                 SyntaxSpan::new(0, 99, "out-of-range"),
+                SyntaxSpan::new(5, 2, "reversed"),
             ]),
             CodeLine::new(7, format!("tail revision {revision}")),
         ],

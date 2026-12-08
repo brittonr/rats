@@ -59,7 +59,7 @@ fn validate_mounted_code_view(cdp: &mut Cdp) -> Result<Value, String> {
             .is_some_and(|text| text.starts_with("overlap"))
         || !document["fallback_diagnostic"]
             .as_str()
-            .is_some_and(|text| text.contains("exceeds the line"))
+            .is_some_and(|text| text.contains("exceeds the line") && text.contains("is reversed"))
     {
         return Err("mounted-code-view.span-fallback-mismatch".to_string());
     }
