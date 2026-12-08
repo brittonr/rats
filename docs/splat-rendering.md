@@ -351,20 +351,23 @@ opt-in `gpu` feature compiles, and its tests run on the real Radeon 8060S
 (RADV) device. The default build still reports `gpu_path() == None`, and the
 CPU tiny-skia path remains the required fallback.
 
-**Windowed receipt.** `tools/run-iced-gpu-smoke.sh` mounts the 1M fixture in a
-real Iced window and writes the validated receipt at
-`docs/generated/iced/gpu-smoke-receipt.json`. A Wayland client cannot set its
-own `xdg_toplevel` size, so the runner reads the run's stage trace and asks the
-compositor instead: under niri it moves the window to the floating layout and
-issues `set-window-width`/`set-window-height`, and under X11 it uses
-`xdotool windowsize`. The checked run selected RADV STRIX_HALO on a niri
-`wayland` session, packed 1,000,000 Gaussians, accepted both orbit and zoom
-inputs, observed 700×520 and 900×650, and completed the in-process
-fresh-device drill on the same adapter (covered pixels 1782 before and after).
-Its 60 windowed redraw intervals measure p50 139,108 µs, p95 201,877 µs, min
-119,196 µs and max 271,608 µs. Frame intervals are measured per run and vary
-with desktop load, so the receipt is a validated host record rather than a
-reproducible byte artifact.
+**Windowed receipts.** `tools/run-iced-gpu-smoke.sh` mounts the 1M fixture in a
+real Iced window and drives the two resizes from outside the client, because a
+Wayland client cannot set its own `xdg_toplevel` size. On Wayland the runner
+follows the stage trace, moves the window to the floating layout and issues
+`set-window-width`/`set-window-height` through niri IPC; on X11 it uses
+`xdotool windowsize`. Both checked receipts select RADV STRIX_HALO, pack
+1,000,000 Gaussians, accept both orbit and zoom inputs, observe the ordered
+700×520 then 900×650 resize transitions, and complete the in-process
+fresh-device drill on the same adapter with 1782 covered pixels before and
+after. The Wayland receipt (`docs/generated/iced/gpu-smoke-receipt.json`)
+measures p50 175,873 µs and p95 260,727 µs over 60 redraw intervals (min
+120,998 µs, max 297,717 µs). The X11 receipt
+(`docs/generated/iced/gpu-smoke-x11-receipt.json`), recorded against the
+session's XWayland display with the xdotool driver, measures p50 82,472 µs and
+p95 202,804 µs (min 322 µs, max 433,655 µs). Frame intervals are measured per
+run and vary with desktop load, so the receipts are validated host records
+rather than reproducible byte artifacts.
 
 ## Met-splat
 
@@ -411,7 +414,7 @@ checked capability receipt is
 | SOG loader | Not implemented. No SOG bytes are detected, loaded or claimed. | SOG compresses means/SH into WebP textures inside a container; this workspace has no WebP decoder dependency and the offline lockfile cannot add one. Unlock by writing the loader from the published spec with a bounded WebP decoder or a pure-Rust decode path, then a fixture that matches the PLY scene. |
 | WebP export | Not implemented and not needed for the shipping handoff. `rat-splat` encodes PNG with the existing workspace `png` dependency. | `rat-image` accepts WebP input, but adding a WebP encoder would grow the dependency graph without a demonstrated need. Revisit only if a protocol needs smaller frames than PNG. |
 | Measured 5M LOD budget | Recorded in the CPU benchmark receipt: 5M Gaussian sort median 65,415 us and Desktop `select_lod` median 1,134,080 us with two warm-ups and nine samples. Both LOD frames exceeded the five-second per-sample bound (5.286 s at 80x48, 5.755 s at 400x120) and are recorded as blocked, so no 5M frame is inside an interactive budget. | A 5M GPU-raster frame path is still needed to claim a hardware-accelerated budget; the CPU numbers are measured and over budget rather than missing. |
-| GPU measurement | GPU sort order parity and single-run timings are measured by `iced-splat/tests/gpu.rs` on the RADV device; the CPU benchmark receipt points at them. GPU raster parity is measured (MAE), and the windowed 1M receipt records p50 139,108 µs and p95 201,877 µs over 60 redraw intervals on RADV STRIX_HALO. No 5M GPU frame-time receipt exists. | A 5M-scene raster measurement on a real swapchain or offscreen target is still needed before an interactive 5M budget can be claimed; MAE parity alone is not a timing claim. |
+| GPU measurement | GPU sort order parity and single-run timings are measured by `iced-splat/tests/gpu.rs` on the RADV device; the CPU benchmark receipt points at them. GPU raster parity is measured (MAE), and the windowed 1M receipts record p50 175,873 µs / p95 260,727 µs on Wayland and p50 82,472 µs / p95 202,804 µs on XWayland, both on RADV STRIX_HALO. No 5M GPU frame-time receipt exists. | A 5M-scene raster measurement on a real swapchain or offscreen target is still needed before an interactive 5M budget can be claimed; MAE parity alone is not a timing claim. |
 
 ## Remaining backend work
 
@@ -422,22 +425,24 @@ checked capability receipt is
   half-block proof and a live protocol-writer mount in the interactive panel
   remain.
 - #31: the opt-in wgpu 27 shader widget and pipelines ship and are exercised by
-  `cargo test -p iced-splat --features gpu` on RADV. The checked windowed
-  receipt (`docs/generated/iced/gpu-smoke-receipt.json`, produced by
-  `tools/run-iced-gpu-smoke.sh`) selected RADV STRIX_HALO in a niri Wayland
-  session, packed 1,000,000 Gaussians, accepted both orbit and zoom inputs,
-  observed the externally driven 700×520 and 900×650 resizes, and executed 77
-  real GPU draws through the shader widget. It completed the in-process
-  fresh-device drill on the same adapter with 1782 covered pixels before and
-  after, and its 60 redraw samples measure p50 139,108 µs and p95 201,877 µs
-  (min 119,196 µs, max 271,608 µs). The compositor drives the resize because a
-  Wayland client cannot size its own surface; the runner follows the stage
-  trace and moves the floating window with niri IPC. X11 remains unmeasured:
-  under Xvfb/lavapipe the window opens and the shader draws through llvmpipe,
-  but the frame subscription stops after the initial scripted camera inputs.
-  The attempt ended at `zoom` with “the zoom stage did not complete within 30
-  seconds” and no observed sizes, so no X11 resize was ever driven. The CPU
-  fallback remains the default.
+  `cargo test -p iced-splat --features gpu` on RADV. Both window paths now have
+  checked receipts from `tools/run-iced-gpu-smoke.sh`, and both select RADV
+  STRIX_HALO, pack 1,000,000 Gaussians, accept orbit and zoom, observe the
+  ordered 700×520 then 900×650 resize transitions, and complete the in-process
+  fresh-device drill with 1782 covered pixels before and after. The Wayland
+  receipt (`docs/generated/iced/gpu-smoke-receipt.json`) comes from a niri
+  session, executes 76 real GPU draws through the shader widget, and measures
+  p50 175,873 µs / p95 260,727 µs (min 120,998 µs, max 297,717 µs) over 60
+  redraw samples. The X11 receipt
+  (`docs/generated/iced/gpu-smoke-x11-receipt.json`) comes from the session's
+  XWayland display with the xdotool resize driver, executes 80 draws, and
+  measures p50 82,472 µs / p95 202,804 µs (min 322 µs, max 433,655 µs). The
+  Wayland compositor drives that resize because a Wayland client cannot size
+  its own surface. A sterile Xvfb+lavapipe display remains unusable for this
+  proof: llvmpipe draws, but the frame subscription stops after the initial
+  camera inputs and the attempt ended at `zoom` with “the zoom stage did not
+  complete within 30 seconds” and no observed sizes. The CPU fallback remains
+  the default.
 - #32: `met-splat` is mounted and the browser receipt records WebGL2, the
   Canvas 2D fallback, worker-order parity, listener cleanup, and the wasm
   bundle-size delta. The one-frame main-thread criterion is not met: the 1M
