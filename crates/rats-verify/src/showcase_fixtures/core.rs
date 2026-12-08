@@ -4,7 +4,17 @@
 //! `ratcore::showcase_fixtures`. This module owns fixture validation, parity
 //! summaries, and the showcase edge-case catalog.
 
-pub use ratcore::showcase_fixtures::*;
+#[cfg(test)]
+pub(crate) use ratcore::showcase_fixtures::{
+    FixtureControl, FixtureDatum, FixtureParityCell, FixtureParityRenderer, FixtureState,
+    RendererSupport, built_in_arlan_vault_fixtures, built_in_arlan_vault_parity_rows,
+};
+pub(crate) use ratcore::showcase_fixtures::{
+    FixtureCoverageCell, FixtureCoverageEntry, FixtureCoverageKind, FixtureId, FixtureIssue,
+    FixtureIssueCode, FixtureParityEvidenceStatus, FixtureParityReport, FixtureParityRow,
+    FixtureRendererCell, FixtureSetReport, FixtureStateId, ShowcaseFixture, ShowcaseRenderer,
+    built_in_fixture_parity_rows, built_in_fixtures,
+};
 
 const SUPPORTED_FAMILIES: &[&str] = &[
     "action-registry",

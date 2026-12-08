@@ -20,7 +20,7 @@ impl<'a> SnapshotPolicy<'a> {
 /// Validates parity evidence against the built-in visual adapter mapping.
 #[must_use]
 pub fn validate_parity_manifest_gate(
-    rows: &[crate::showcase_fixtures::FixtureParityRow],
+    rows: &[ratcore::showcase_fixtures::FixtureParityRow],
     entries: &[super::SnapshotManifestEntry],
     pages: &[super::GeneratedComponentPage],
     artifacts: &[super::SnapshotArtifact],
@@ -41,7 +41,7 @@ pub fn validate_parity_manifest_gate(
 /// Validates parity evidence through an explicit registry and visual adapter scope.
 #[must_use]
 pub fn validate_parity_manifest_gate_with_policy(
-    rows: &[crate::showcase_fixtures::FixtureParityRow],
+    rows: &[ratcore::showcase_fixtures::FixtureParityRow],
     entries: &[super::SnapshotManifestEntry],
     pages: &[super::GeneratedComponentPage],
     artifacts: &[super::SnapshotArtifact],
@@ -66,8 +66,8 @@ pub fn validate_parity_manifest_gate_with_policy(
 }
 
 fn parity_fixture_ids(
-    rows: &[crate::showcase_fixtures::FixtureParityRow],
-) -> std::collections::BTreeSet<crate::showcase_fixtures::FixtureId> {
+    rows: &[ratcore::showcase_fixtures::FixtureParityRow],
+) -> std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId> {
     rows.iter().map(|row| row.fixture_id.clone()).collect()
 }
 
@@ -96,8 +96,8 @@ impl<'a> EvidenceIndexes<'a> {
 }
 
 fn parity_cell_issues(
-    row: &crate::showcase_fixtures::FixtureParityRow,
-    cell: &crate::showcase_fixtures::FixtureParityCell,
+    row: &ratcore::showcase_fixtures::FixtureParityRow,
+    cell: &ratcore::showcase_fixtures::FixtureParityCell,
     indexes: &EvidenceIndexes<'_>,
     registry: &crate::showcase_renderers::RendererRegistry,
 ) -> Vec<super::SnapshotIssue> {
@@ -112,8 +112,8 @@ fn parity_cell_issues(
 }
 
 fn missing_page_issue(
-    row: &crate::showcase_fixtures::FixtureParityRow,
-    cell: &crate::showcase_fixtures::FixtureParityCell,
+    row: &ratcore::showcase_fixtures::FixtureParityRow,
+    cell: &ratcore::showcase_fixtures::FixtureParityCell,
     indexes: &EvidenceIndexes<'_>,
 ) -> Option<super::SnapshotIssue> {
     (!indexes
@@ -132,8 +132,8 @@ fn missing_page_issue(
 }
 
 fn missing_manifest_issue(
-    row: &crate::showcase_fixtures::FixtureParityRow,
-    cell: &crate::showcase_fixtures::FixtureParityCell,
+    row: &ratcore::showcase_fixtures::FixtureParityRow,
+    cell: &ratcore::showcase_fixtures::FixtureParityCell,
     indexes: &EvidenceIndexes<'_>,
     adapter: Option<&crate::showcase_renderers::EvidenceAdapterDescriptor>,
 ) -> Option<super::SnapshotIssue> {

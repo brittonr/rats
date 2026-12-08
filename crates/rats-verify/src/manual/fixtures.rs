@@ -209,7 +209,7 @@ pub fn built_in_snapshot_manifest_entries() -> Vec<SnapshotManifestEntry> {
 /// Builds the fixture IDs included in the shared snapshot baseline.
 #[must_use]
 pub fn built_in_snapshot_fixture_ids()
--> std::collections::BTreeSet<crate::showcase_fixtures::FixtureId> {
+-> std::collections::BTreeSet<ratcore::showcase_fixtures::FixtureId> {
     built_in_component_doc_sources()
         .into_iter()
         .map(|source| source.component_id)
@@ -251,9 +251,9 @@ pub fn built_in_generated_component_documents() -> Vec<GeneratedComponentDocumen
 
 /// Builds parity rows covered by the shared snapshot baseline.
 #[must_use]
-pub fn built_in_snapshot_parity_rows() -> Vec<crate::showcase_fixtures::FixtureParityRow> {
+pub fn built_in_snapshot_parity_rows() -> Vec<ratcore::showcase_fixtures::FixtureParityRow> {
     let fixture_ids = built_in_snapshot_fixture_ids();
-    crate::showcase_fixtures::built_in_fixture_parity_rows()
+    ratcore::showcase_fixtures::built_in_fixture_parity_rows()
         .into_iter()
         .filter(|row| fixture_ids.contains(&row.fixture_id))
         .collect()
