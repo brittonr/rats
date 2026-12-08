@@ -10,7 +10,7 @@ use rats_verify::interaction_replay::{
 };
 
 const GENERATOR: &str = "iced-workspace-semantic-v1";
-const ADAPTER: &str = rats_verify::renderer_target_policy::ADAPTER_ICED_SEMANTIC;
+const ADAPTER: &str = ratcore::showcase_renderers::ADAPTER_ICED_SEMANTIC;
 const SNAPSHOT_LABEL: &str = "workspace-state";
 const ARTIFACT_ROOT: &str = "docs/generated/iced";
 

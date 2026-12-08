@@ -159,12 +159,12 @@ pub fn write_portable_evidence(root: impl AsRef<Path>) -> Result<(), String> {
 pub fn iced_evidence_matrix(_root: impl AsRef<Path>) -> Vec<IcedEvidenceRecord> {
     let replay = iced_workspace_replay_artifacts();
     let compile = expected_artifact(
-        rats_verify::renderer_target_policy::ADAPTER_ICED_COMPILE,
+        ratcore::showcase_renderers::ADAPTER_ICED_COMPILE,
         COMPILE_RECEIPT_PATH,
         &json_bytes(&compile_receipt()),
     );
     let replay_receipt = expected_artifact(
-        rats_verify::renderer_target_policy::ADAPTER_ICED_REPLAY,
+        ratcore::showcase_renderers::ADAPTER_ICED_REPLAY,
         REPLAY_RECEIPT_PATH,
         &json_bytes(&replay_receipt(&replay)),
     );
@@ -180,7 +180,7 @@ pub fn iced_evidence_matrix(_root: impl AsRef<Path>) -> Vec<IcedEvidenceRecord> 
         .iter()
         .map(|(path, backend)| {
             expected_artifact(
-                rats_verify::renderer_target_policy::ADAPTER_ICED_NATIVE_SMOKE,
+                ratcore::showcase_renderers::ADAPTER_ICED_NATIVE_SMOKE,
                 path,
                 &json_bytes(&crate::smoke::NativeSmokeReceipt::passed(backend)),
             )
@@ -219,14 +219,14 @@ fn visual_record() -> IcedEvidenceRecord {
                 .iter()
                 .map(|capture| {
                     expected_artifact(
-                        rats_verify::renderer_target_policy::ADAPTER_ICED_VISUAL,
+                        ratcore::showcase_renderers::ADAPTER_ICED_VISUAL,
                         &crate::visual::artifact_path(&capture.fixture_id),
                         &capture.png,
                     )
                 })
                 .collect::<Vec<_>>();
             artifacts.push(expected_artifact(
-                rats_verify::renderer_target_policy::ADAPTER_ICED_VISUAL,
+                ratcore::showcase_renderers::ADAPTER_ICED_VISUAL,
                 crate::visual::VISUAL_MANIFEST_PATH,
                 &json_bytes(&crate::visual::manifest_for(&captures)),
             ));
@@ -349,7 +349,7 @@ fn validate_record(root: &Path, record: &IcedEvidenceRecord, issues: &mut Vec<Ic
             ));
         }
         if record.role == IcedEvidenceRole::VisualSnapshot
-            && artifact.adapter == rats_verify::renderer_target_policy::ADAPTER_ICED_SEMANTIC
+            && artifact.adapter == ratcore::showcase_renderers::ADAPTER_ICED_SEMANTIC
         {
             issues.push(evidence_issue(
                 IcedEvidenceIssueCode::SemanticAsVisual,
@@ -406,19 +406,19 @@ fn validate_native_record(root: &Path, issues: &mut Vec<IcedEvidenceIssue>) {
 fn adapter_for_role(role: IcedEvidenceRole) -> Option<&'static str> {
     match role {
         IcedEvidenceRole::Compile => {
-            Some(rats_verify::renderer_target_policy::ADAPTER_ICED_COMPILE)
+            Some(ratcore::showcase_renderers::ADAPTER_ICED_COMPILE)
         }
         IcedEvidenceRole::PureReplay => {
-            Some(rats_verify::renderer_target_policy::ADAPTER_ICED_REPLAY)
+            Some(ratcore::showcase_renderers::ADAPTER_ICED_REPLAY)
         }
         IcedEvidenceRole::SemanticProjection => {
-            Some(rats_verify::renderer_target_policy::ADAPTER_ICED_SEMANTIC)
+            Some(ratcore::showcase_renderers::ADAPTER_ICED_SEMANTIC)
         }
         IcedEvidenceRole::NativeRenderSmoke => {
-            Some(rats_verify::renderer_target_policy::ADAPTER_ICED_NATIVE_SMOKE)
+            Some(ratcore::showcase_renderers::ADAPTER_ICED_NATIVE_SMOKE)
         }
         IcedEvidenceRole::VisualSnapshot => {
-            Some(rats_verify::renderer_target_policy::ADAPTER_ICED_VISUAL)
+            Some(ratcore::showcase_renderers::ADAPTER_ICED_VISUAL)
         }
     }
 }
@@ -462,7 +462,7 @@ fn compile_receipt() -> CompileReceipt<'static> {
 fn replay_receipt(artifacts: &[crate::replay::IcedReplayArtifact]) -> ReplayReceipt<'_> {
     ReplayReceipt {
         schema: "iced.replay-receipt.v1",
-        adapter: rats_verify::renderer_target_policy::ADAPTER_ICED_REPLAY,
+        adapter: ratcore::showcase_renderers::ADAPTER_ICED_REPLAY,
         evidence_role: "pure-replay",
         artifacts: artifacts
             .iter()
@@ -540,7 +540,7 @@ mod tests {
             assert_eq!(visual.status, IcedEvidenceStatus::Complete);
             assert!(
                 visual.artifacts.iter().all(|artifact| artifact.adapter
-                    == rats_verify::renderer_target_policy::ADAPTER_ICED_VISUAL),
+                    == ratcore::showcase_renderers::ADAPTER_ICED_VISUAL),
                 "visual evidence comes only from the visual adapter"
             );
             assert!(
@@ -579,7 +579,7 @@ mod tests {
             .and_then(|record| record.artifacts.first())
             .cloned()
             .unwrap_or(IcedEvidenceArtifact {
-                adapter: rats_verify::renderer_target_policy::ADAPTER_ICED_SEMANTIC.to_string(),
+                adapter: ratcore::showcase_renderers::ADAPTER_ICED_SEMANTIC.to_string(),
                 path: "missing".to_string(),
                 blake3: "missing".to_string(),
             });

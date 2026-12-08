@@ -18,7 +18,7 @@ use iced::{Color, Element};
 use iced_widgets::headless::{HeadlessSurface, RENDERER_NAME};
 use iced_widgets::snapshot::{embedded_font_identity, encode_png, png_dimensions};
 use ratcore::hash::blake3_hex;
-use rats_verify::renderer_target_policy::{ADAPTER_ICED_SEMANTIC, ADAPTER_ICED_VISUAL};
+use ratcore::showcase_renderers::{ADAPTER_ICED_SEMANTIC, ADAPTER_ICED_VISUAL};
 use serde::{Deserialize, Serialize};
 
 use crate::evidence::{json_bytes, write_bytes};
@@ -624,7 +624,7 @@ mod tests {
 
     use iced_widgets::snapshot::embedded_font_lacks;
     use ratcore::showcase_fixtures::FixtureId;
-    use rats_verify::renderer_target_policy::{
+    use ratcore::showcase_renderers::{
         BuiltInRendererScope, built_in_renderer_registry, built_in_renderer_scope,
     };
     use rats_verify::snapshot_docs::{
@@ -1061,7 +1061,7 @@ mod tests {
             .map(|capture| {
                 SnapshotManifestEntry::for_evidence_adapter(
                     capture.fixture_id.as_str(),
-                    rats_verify::renderer_target_policy::EvidenceAdapterId::new(
+                    ratcore::showcase_renderers::EvidenceAdapterId::new(
                         ADAPTER_ICED_VISUAL,
                     ),
                     artifact_path(&capture.fixture_id),
@@ -1103,7 +1103,7 @@ mod tests {
         // visual scope does not contain it at all.
         let relabeled = SnapshotManifestEntry::for_evidence_adapter(
             captures[0].fixture_id.as_str(),
-            rats_verify::renderer_target_policy::EvidenceAdapterId::new(ADAPTER_ICED_SEMANTIC),
+            ratcore::showcase_renderers::EvidenceAdapterId::new(ADAPTER_ICED_SEMANTIC),
             artifact_path(&captures[0].fixture_id),
             &captures[0].png,
             SnapshotSize::new(1, 1),
