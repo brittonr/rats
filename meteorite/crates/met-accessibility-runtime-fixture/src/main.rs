@@ -5,6 +5,7 @@ use met_widgets::BrowserAccessibilityFixture;
 use met_widgets::BrowserListboxFixture;
 use met_widgets::BrowserMountedDataTableFixture;
 use met_widgets::BrowserMountedKnowledgeGraphFixture;
+use met_widgets::BrowserMountedMotionFixture;
 use met_widgets::BrowserMountedRenderProgressFixture;
 use met_widgets::BrowserMountedRichIconFixture;
 use met_widgets::BrowserMountedTabsFixture;
@@ -28,11 +29,13 @@ fn app() -> Element {
         BrowserTableEditFixture {}
         BrowserMountedTabsFixture {}
         BrowserMountedKnowledgeGraphFixture {}
+<<<<<<< HEAD
         BrowserMountedRichIconFixture {}
         BrowserMountedDataTableFixture {}
         BrowserMountedRecordViewsFixture {}
         BrowserMountedRenderProgressFixture {}
         BrowserMountedThemeScopeFixture {}
         met_showcase::mounted_story_comparison::BrowserMountedStoryComparisonFixture {}
+        BrowserMountedMotionFixture {}
     }
 }

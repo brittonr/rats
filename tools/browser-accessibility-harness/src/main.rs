@@ -5,6 +5,7 @@ include!("harness/capture.rs");
 include!("harness/mounted_rich_icon.rs");
 include!("harness/mounted_data_table.rs");
 include!("harness/mounted_record_views.rs");
+include!("harness/mounted_motion.rs");
 include!("harness/normalization.rs");
 include!("harness/runtime.rs");
 include!("harness/self_test.rs");

@@ -197,6 +197,7 @@ fn run() -> Result<(), String> {
         "mounted_render_progress": capture.mounted_render_progress,
         "mounted_story_comparison": capture.mounted_story_comparison,
         "mounted_theme_scope": capture.mounted_theme_scope,
+        "mounted_motion": capture.mounted_motion,
         "capability_status": {
             "matrix_hash": matrix_hash,
             "required_direct_facts": "pass",
@@ -217,10 +218,11 @@ fn run() -> Result<(), String> {
             "browser focus observation is not physical keyboard focus proof",
             "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior",
             "mounted knowledge graph input is browser-automation delivery, not document-effect authorization or screen-reader behavior",
-            "mounted table input is browser-automation delivery, not application edit authorization or cross-browser behavior"
-            ,"mounted render progress input is browser-automation delivery, not render-backend authorization or backend pixels"
-            ,"story comparison timing is observed browser-automation frame timing, not GPU cost or physical input latency"
-            ,"theme scope evidence is Chromium computed-style observation, not cross-browser or portal-stacking proof"
+            "mounted table input is browser-automation delivery, not application edit authorization or cross-browser behavior",
+            "mounted render progress input is browser-automation delivery, not render-backend authorization or backend pixels",
+            "story comparison timing is observed browser-automation frame timing, not GPU cost or physical input latency",
+            "theme scope evidence is Chromium computed-style observation, not cross-browser or portal-stacking proof",
+            "mounted motion frame hashes are a pinned Chromium encoded-frame class, not display timing, cross-browser, or visual-fidelity evidence"
         ]
     });
     let canonical = serde_json::to_vec(&body).map_err(|_| "receipt.encode-failed".to_string())?;
