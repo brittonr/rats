@@ -69,7 +69,7 @@ pub fn StoryRouteView(
                     }
                 }
             }
-        },
+        }
         StoryRoute::Invalid { requested, reason } => rsx! {
             section {
                 class: "met-story-route met-story-route--invalid",

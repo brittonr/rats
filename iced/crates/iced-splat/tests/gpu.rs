@@ -4,6 +4,8 @@
 //! `gpu` feature is enabled on a host with a Vulkan adapter. Nothing is
 //! simulated: the assertions compare real GPU output with the CPU reference.
 
+#![cfg(feature = "gpu")]
+
 use std::future::Future;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
