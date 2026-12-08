@@ -1,6 +1,9 @@
 // r[verify motion_twos.mounted.default_off]
 // r[verify motion_twos.mounted.pose_count]
 // r[verify motion_twos.mounted.reduced_motion]
+// Encoded-frame sampling is the standalone `browser-motion-frames` tooling
+// primitive: an accessibility tree can never be substituted by pixels, and
+// this scenario never feeds the AX fixture capture.
 use browser_motion_frames::Clip as FrameClip;
 
 const MOTION_STORIES: [&str; 8] = [

@@ -122,6 +122,8 @@ the `switch` budget even though the issue's required story list omits it.
   clocks, and bounded `data-motion-*` facts.
 - `tools/browser-accessibility-harness/src/harness/mounted_motion.rs`: pinned
   Chromium frame-hash scenario and pose assertions.
+- `tools/browser-motion-frames`: the bounded encoded-frame sampling primitive.
+  It is tooling-only and never feeds accessibility-tree evidence.
 - `docs/motion-twos.md`: this contract; its budget and story rows are parsed by
   the fixture test.
 - `docs/showcase-component-coverage.md`: story count and route coverage.
