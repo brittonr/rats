@@ -213,8 +213,7 @@ public final class AudioService extends Service
         @Override
         public void onReceive(Context context, Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
-                // Do not resume from audio focus after losing a private output.
-                pauseInternal(false, true);
+                handleRouteChange();
             }
         }
     };
@@ -3270,6 +3269,47 @@ public final class AudioService extends Service
         }
     }
 
+    private void handleRouteChange() {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("active", hasActiveNarration());
+            request.put("phase", phase.wire);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot build the route request", error);
+            return;
+        }
+        String raw;
+        try {
+            raw = nativeRouteDecision(request.toString());
+        } catch (RuntimeException error) {
+            Log.w(TAG, "cannot ask the narration model about the route", error);
+            return;
+        } catch (LinkageError error) {
+            Log.w(TAG, "route decision bridge is unavailable", error);
+            return;
+        }
+        if (raw == null || raw.isEmpty()) {
+            return;
+        }
+        JSONObject decision;
+        try {
+            decision = new JSONObject(raw);
+        } catch (JSONException error) {
+            Log.w(TAG, "cannot read the route decision", error);
+            return;
+        }
+        if (decision.has("error")) {
+            Log.w(TAG, "route decision failed: " + decision.optString("error"));
+            return;
+        }
+        if (decision.optBoolean("clear_resume_after_focus", false)) {
+            resumeAfterFocus = false;
+        }
+        if (decision.optBoolean("pause", false)) {
+            pauseInternal(false, true);
+        }
+    }
+
     private void acquireWakeLock() {
         if (wakeLock == null) {
             return;
@@ -4033,6 +4073,7 @@ public final class AudioService extends Service
 
     static native void nativeListeningEvent(String json);
     static native String nativeFocusDecision(String request);
+    static native String nativeRouteDecision(String request);
     static native String nativeSleepDecision(String request);
     static native String nativeSeekDecision(String request);
     static native String nativeVoiceDecision(String request);
