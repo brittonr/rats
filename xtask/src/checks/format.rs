@@ -7,6 +7,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// Typed prerequisite named when no nightly formatter can be found.
 pub(crate) const NIGHTLY_RUSTFMT_BLOCKER: &str = "missing-prerequisite:command:rustfmt-nightly";
@@ -43,13 +44,36 @@ fn command_on_path(program: &str) -> Option<PathBuf> {
 }
 
 fn is_nightly(path: &Path) -> bool {
-    Command::new(path)
+    let Ok(mut child) = Command::new(path)
         .arg("--version")
         .stdin(Stdio::null())
-        .output()
-        .is_ok_and(|output| {
-            output.status.success() && String::from_utf8_lossy(&output.stdout).contains("nightly")
-        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return false;
+                }
+                let Ok(output) = child.wait_with_output() else {
+                    return false;
+                };
+                return String::from_utf8_lossy(&output.stdout).contains("nightly");
+            }
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(_) => return false,
+        }
+    }
 }
 
 #[cfg(test)]
