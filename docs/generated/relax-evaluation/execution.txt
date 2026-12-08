@@ -1,0 +1,30 @@
+schema=relax-execution-receipt-v1
+date_utc=2026-12-08T00:20:00Z
+source.repository=https://github.com/makepad/relax
+source.revision=dec2c5b01e9ff22d2a34e34bd08b5202b5997109
+source.archive_sha256=7e907a46f4e1f462fa69af0c8de7bca43fd4a287c1a0eb7b6938ce3152c346ef
+source.archive_bytes=10974791
+source.extracted_bytes=46581132
+source.files=4034
+source.rust_lines=958955
+source.note=pinned GitHub archive measured at 56 MB extracted; the previously recorded 579 MB figure is not reproduced by this archive
+build.rustc=1.96.1 (31fca3adb 2026-06-26)
+build.cargo=1.96.1 (356927216 2026-06-26)
+build.command=cargo build --release --jobs 8 --manifest-path Cargo.toml -p relax-runner --bin relax
+build.first_attempt_error=mold: fatal: library not found: crypto
+build.link_fix=LIBRARY_PATH=/nix/store/05wd2yjaa5v7i5nn8q2jb4bs442m7kb2-openssl-3.6.1/lib
+build.wall_first_attempt_s=164.228
+build.wall_relink_s=2.77
+binary.version=relax 0.1.0 (experimental) build 654faefa8da5fddc638b8122329236820401fb5b compiler aa16fa43e0494871aed3399d6ea0faf2
+binary.bytes=69474808
+binary.sha256=aa57593b6ac968c31d5813a83f0e6265c8677fe1a8d07ecaeb8dda79dfb2bbe2
+runtime.env=RELAX_CACHE_DIR and CARGO_TARGET_DIR under /tmp/wave11-ghostty-relax; RELAX_OFFLINE=1; PATH includes rustc 1.96.1; --allow-c
+runtime.cache_warning=/tmp free stayed under Relax's 6220 MB 10% floor; Relax warned on every run and continued
+runtime.cache_bytes=574 MB for rat-starter plus rat-showcase
+targets=4
+rat-starter	command=relax run --quiet --allow-c rat-starter	run_dir=/tmp/wave11-ghostty-relax/rats-copy	capture=50,35-byte PTY then 7,977-byte 100x30 PTY	status=ran-no-frame	exit=0	diagnostics=29 E0539 ratatui-core 0.1.2	screen=alt-screen entered, no UI cells before q
+rat-showcase	command=relax run --quiet --allow-c rat-showcase	capture=143,431-byte 100x30 PTY over 150.1 s	status=ran-partial-frame	exit=killed by capture harness (SIGKILL)	diagnostics=29 E0539 ratatui-core 0.1.2	screen=tab bar, spinner and rule fragments visible under diagnostics; q did not exit
+iced-showcase	command=relax run --quiet --allow-c iced-showcase	capture=PTY logs and Relax panic reports; 64-bit X11 retry still alive at checkpoint	status=started-event-loop	exit=in-progress at checkpoint (earlier attempts exit 101)	diagnostics=E0491 roxmltree 0.20.0 and an O3 inline-candidate note; no compile panic	screen=winit event-loop panic without host libs (NoWaylandLib, XKBNotFound, then 32-bit libXi); with 64-bit X11 libraries and DISPLAY=:0 the event loop starts and the process stays alive
+met-showcase	command=not run	status=not-applicable	reason=Relax has no wasm32 target
+state_preservation=not tested; the run cells above are execution evidence only
+decision=no-go unchanged; no repository build, test, release or CI path references Relax

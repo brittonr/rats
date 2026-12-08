@@ -19,9 +19,10 @@ for line in \
   'optional_experiment=defer' \
   'adoption=none' \
   'source_revision=dec2c5b01e9ff22d2a34e34bd08b5202b5997109' \
-  'tool_availability=blocked' \
-  'blocker=relax-binary-unavailable' \
-  'execution=none' \
+  'tool_availability=out-of-tree-pinned-build' \
+  'blocker=none' \
+  'execution=measured' \
+  'execution_receipt=docs/generated/relax-evaluation/execution.txt' \
   'live_patch=function-bodies-only' \
   'release_ci_impact=none' \
   'claim=no-adoption'; do
@@ -31,20 +32,31 @@ done
 awk -F '\t' '
   NR == 1 { if ($1 != "target" || $2 != "workspace_package" || $3 != "shape" || $4 != "status" || $5 != "blocker") exit 10; next }
   NF != 5 || $1 == "" || $2 == "" || $3 == "" || $4 == "" || $5 == "" { exit 11 }
-  $4 != "blocked-relax-unavailable" && $4 != "not-applicable" { exit 12 }
+  $4 != "ran-no-frame" && $4 != "ran-partial-frame" && $4 != "started-event-loop" && $4 != "not-applicable" { exit 12 }
   { seen[$1]++; status[$4]++ }
   END {
     if (NR != 5) exit 13
     if (seen["rat-starter"] != 1 || seen["rat-showcase"] != 1 || seen["iced-showcase"] != 1 || seen["met-showcase"] != 1) exit 14
-    if (status["blocked-relax-unavailable"] != 3 || status["not-applicable"] != 1) exit 15
+    if (status["ran-no-frame"] != 1 || status["ran-partial-frame"] != 1 || status["started-event-loop"] != 1 || status["not-applicable"] != 1) exit 15
   }
 ' "$targets" || fail "target matrix is malformed"
 
-# The receipt is blocked, not silently passing. A locally available Relax means
-# the unexecuted matrix is stale; rerun the targets before changing this record.
+# The receipt records an out-of-tree binary. A different relax on PATH means
+# the measured matrix may be stale; rerun the targets before changing it.
 if command -v relax >/dev/null 2>&1 || cargo relax --version >/dev/null 2>&1; then
-  fail "a relax binary is now available; rerun the target matrix and replace this blocked receipt"
+  fail "a relax binary is now on PATH; rerun the target matrix and replace this measured receipt"
 fi
+
+receipt="docs/generated/relax-evaluation/execution.txt"
+[[ -f "$receipt" ]] || fail "missing execution receipt"
+for line in \
+  'schema=relax-execution-receipt-v1' \
+  'source.revision=dec2c5b01e9ff22d2a34e34bd08b5202b5997109' \
+  'build.command=cargo build --release --jobs 8 --manifest-path Cargo.toml -p relax-runner --bin relax' \
+  'binary.sha256=aa57593b6ac968c31d5813a83f0e6265c8677fe1a8d07ecaeb8dda79dfb2bbe2' \
+  'decision=no-go unchanged; no repository build, test, release or CI path references Relax'; do
+  rg -Fxq "$line" "$receipt" || fail "execution receipt is missing or changed: $line"
+done
 
 [[ -f subwayrat/crates/rat-starter/Cargo.toml ]] || fail "rat-starter manifest moved"
 [[ -f subwayrat/crates/rat-showcase/Cargo.toml ]] || fail "rat-showcase manifest moved"
@@ -63,4 +75,4 @@ if rg -n 'relax' .github tools --glob '*.yml' --glob '*.yaml' --glob '*.sh' --gl
   fail "a release or CI workflow references Relax"
 fi
 
-echo "relax evaluation passed: decision=no-go, execution blocked (no binary), 3 requested targets unexecuted, no build/CI dependency"
+echo "relax evaluation passed: decision=no-go, execution measured out-of-tree (3 targets attempted, 1 N/A), no build/CI dependency"

@@ -1,5 +1,5 @@
 target	workspace_package	shape	status	blocker
-rat-starter	rat-starter	crossterm-0.29-raw-mode-terminal-loop	blocked-relax-unavailable	no relax binary and no PTY live-edit receipt
-rat-showcase	rat-showcase	ratatui-crossterm-binary	blocked-relax-unavailable	no relax binary and no PTY live-edit receipt
-iced-showcase	iced-showcase	pinned-ibaryshnikov-iced-git-fork-1296490	blocked-relax-unavailable	no relax binary and upstream has no receipt for this fork/workspace
+rat-starter	rat-starter	crossterm-0.29-raw-mode-terminal-loop	ran-no-frame	exit 0 after q; 29 E0539 ratatui-core items; no UI cells in 100x30 capture
+rat-showcase	rat-showcase	ratatui-crossterm-binary	ran-partial-frame	150s capture rendered UI fragments under 29 E0539 diagnostics; q did not exit
+iced-showcase	iced-showcase	pinned-ibaryshnikov-iced-git-fork-1296490	started-event-loop	winit needs host Wayland/X11 libraries; after the 64-bit X11 path the event loop starts, E0491 roxmltree is reported, and the process is alive at checkpoint
 met-showcase	met-showcase	dioxus-wasm32-browser	not-applicable	relax targets host x86-64/aarch64 and supplies no wasm32 path
