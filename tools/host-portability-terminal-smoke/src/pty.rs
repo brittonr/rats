@@ -1,6 +1,6 @@
 //! Bounded PTY driver that feeds live output into the terminal oracle.
 
-use crate::oracle::{ReferenceTerminal, TerminalSnapshot};
+use crate::oracle::{CellReadback, ReferenceTerminal, TerminalSnapshot, TerminalStateOracle};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::io::{Read as _, Write};
 use std::path::Path;
@@ -43,19 +43,23 @@ pub struct PtyOutcome {
 }
 
 /// One owned PTY child plus its reader, oracle, and bounds.
-pub struct PtySession {
+///
+/// The oracle type parameter defaults to the reference interpreter so the
+/// maintained scenarios stay source-compatible. The opt-in libghostty path
+/// selects its backend with [`PtySession::spawn_with_oracle`].
+pub struct PtySession<O: TerminalStateOracle = ReferenceTerminal> {
     master: Option<Box<dyn MasterPty + Send>>,
     writer: Option<Box<dyn Write + Send>>,
     child: Box<dyn Child + Send>,
     receiver: Receiver<Vec<u8>>,
     reader: Option<std::thread::JoinHandle<()>>,
-    terminal: ReferenceTerminal,
+    terminal: O,
     bytes: Vec<u8>,
     output_limit: usize,
     finished: bool,
 }
 
-impl PtySession {
+impl PtySession<ReferenceTerminal> {
     /// Spawns `binary` with `args` in a new PTY.
     pub fn spawn(binary: &Path, args: &[&str], options: PtyOptions) -> Result<Self, String> {
         Self::spawn_with_env(binary, args, options, &[])
@@ -69,6 +73,35 @@ impl PtySession {
         binary: &Path,
         args: &[&str],
         options: PtyOptions,
+        env: &[(&str, &str)],
+    ) -> Result<Self, String> {
+        Self::spawn_with_oracle_env(
+            binary,
+            args,
+            options,
+            ReferenceTerminal::new(options.columns, options.rows),
+            env,
+        )
+    }
+}
+
+impl<O: TerminalStateOracle> PtySession<O> {
+    /// Spawns `binary` with `args` and an explicitly selected oracle.
+    pub fn spawn_with_oracle(
+        binary: &Path,
+        args: &[&str],
+        options: PtyOptions,
+        oracle: O,
+    ) -> Result<Self, String> {
+        Self::spawn_with_oracle_env(binary, args, options, oracle, &[])
+    }
+
+    /// Spawns `binary` with explicit environment additions and an oracle.
+    pub fn spawn_with_oracle_env(
+        binary: &Path,
+        args: &[&str],
+        options: PtyOptions,
+        oracle: O,
         env: &[(&str, &str)],
     ) -> Result<Self, String> {
         let pair = native_pty_system()
@@ -121,7 +154,7 @@ impl PtySession {
             child,
             receiver,
             reader: Some(reader_thread),
-            terminal: ReferenceTerminal::new(options.columns, options.rows),
+            terminal: oracle,
             bytes: Vec::new(),
             output_limit: options.output_limit,
             finished: false,
@@ -132,6 +165,24 @@ impl PtySession {
     #[must_use]
     pub fn snapshot(&self) -> TerminalSnapshot {
         self.terminal.snapshot()
+    }
+
+    /// Returns the selected oracle.
+    #[must_use]
+    pub fn oracle(&self) -> &O {
+        &self.terminal
+    }
+
+    /// Captures a cell/scrollback read-back from the selected oracle.
+    #[must_use]
+    pub fn read_back(&self) -> CellReadback {
+        self.terminal.read_back()
+    }
+
+    /// Whether a previous read-back no longer matches the selected oracle.
+    #[must_use]
+    pub fn read_back_is_stale(&self, read_back: &CellReadback) -> bool {
+        self.terminal.read_back_is_stale(read_back)
     }
 
     /// Returns the captured bytes so far.
@@ -164,8 +215,7 @@ impl PtySession {
                 pixel_height: 0,
             })
             .map_err(|error| format!("PTY resize failed: {error}"))?;
-        self.terminal.resize(columns, rows);
-        Ok(())
+        self.terminal.resize(columns, rows)
     }
 
     /// Reads available output until `predicate` accepts a snapshot or the
@@ -295,7 +345,7 @@ impl PtySession {
     }
 }
 
-impl Drop for PtySession {
+impl<O: TerminalStateOracle> Drop for PtySession<O> {
     fn drop(&mut self) {
         if !self.finished {
             let _ = self.child.kill();

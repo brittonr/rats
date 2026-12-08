@@ -20,8 +20,18 @@ const DEFAULT_TAB_WIDTH: u16 = 8;
 pub trait TerminalStateOracle {
     /// Feeds captured terminal bytes.
     fn feed(&mut self, bytes: &[u8]);
+    /// Resizes the interpreted terminal grid.
+    fn resize(&mut self, columns: u16, rows: u16) -> Result<(), String>;
     /// Returns the interpreted state at this checkpoint.
     fn snapshot(&self) -> TerminalSnapshot;
+    /// Captures the visible cells and scrollback with a staleness fingerprint.
+    fn read_back(&self) -> CellReadback {
+        CellReadback::capture(self.profile(), &self.snapshot())
+    }
+    /// Whether `read_back` no longer matches the current visible state.
+    fn read_back_is_stale(&self, read_back: &CellReadback) -> bool {
+        read_back.stale_against(self.profile(), &self.snapshot())
+    }
     /// Names the interpretation profile.
     fn profile(&self) -> &'static str;
 }
@@ -199,6 +209,139 @@ impl TerminalSnapshot {
             .iter()
             .filter(|placement| placement.image == image)
             .collect()
+    }
+}
+
+/// Bounded read-back of the visible cells and scrollback at one checkpoint.
+///
+/// The [`fingerprint`](Self::fingerprint) covers the dimensions, cursor,
+/// alternate-screen flag, every visible cell, the scrollback rows, and the
+/// image/placement counts. A read-back captured before a resize, redraw,
+/// stream update, or image lifecycle change is therefore stale against the
+/// current terminal, which is the check #27's scenarios need.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellReadback {
+    /// Interpretation profile that produced the read-back.
+    pub profile: &'static str,
+    /// Active grid width.
+    pub columns: u16,
+    /// Active grid height.
+    pub rows: u16,
+    /// Cursor column.
+    pub cursor_column: u16,
+    /// Cursor row.
+    pub cursor_row: u16,
+    /// Whether the alternate screen was active.
+    pub alternate_screen: bool,
+    /// Visible screen as trailing-trimmed text lines.
+    pub lines: Vec<String>,
+    /// Rows scrolled into history, trailing-trimmed.
+    pub scrollback: Vec<String>,
+    /// Visible image count at capture time.
+    pub image_count: usize,
+    /// Visible placement count at capture time.
+    pub placement_count: usize,
+    /// Stable fingerprint of the captured state.
+    pub fingerprint: u64,
+}
+
+impl CellReadback {
+    /// Captures a snapshot under `profile`.
+    #[must_use]
+    pub fn capture(profile: &'static str, snapshot: &TerminalSnapshot) -> Self {
+        Self {
+            profile,
+            columns: snapshot.columns,
+            rows: snapshot.rows,
+            cursor_column: snapshot.cursor_column,
+            cursor_row: snapshot.cursor_row,
+            alternate_screen: snapshot.alternate_screen,
+            lines: snapshot.text_lines(),
+            scrollback: snapshot.scrollback.clone(),
+            image_count: snapshot.images.len(),
+            placement_count: snapshot.placements.len(),
+            fingerprint: viewport_fingerprint(snapshot),
+        }
+    }
+
+    /// Whether this read-back no longer matches `snapshot` under `profile`.
+    #[must_use]
+    pub fn stale_against(&self, profile: &'static str, snapshot: &TerminalSnapshot) -> bool {
+        self.profile != profile || self.fingerprint != viewport_fingerprint(snapshot)
+    }
+}
+
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+fn fingerprint_bytes(hash: &mut u64, bytes: &[u8]) {
+    for byte in bytes {
+        *hash ^= u64::from(*byte);
+        *hash = hash.wrapping_mul(FNV_PRIME);
+    }
+}
+
+fn fingerprint_u32(hash: &mut u64, value: u32) {
+    fingerprint_bytes(hash, &value.to_le_bytes());
+}
+
+fn viewport_fingerprint(snapshot: &TerminalSnapshot) -> u64 {
+    let mut hash = FNV_OFFSET_BASIS;
+    for dimension in [
+        snapshot.columns,
+        snapshot.rows,
+        snapshot.cursor_column,
+        snapshot.cursor_row,
+    ] {
+        fingerprint_bytes(&mut hash, &dimension.to_le_bytes());
+    }
+    fingerprint_bytes(&mut hash, &[u8::from(snapshot.alternate_screen)]);
+    fingerprint_u32(
+        &mut hash,
+        u32::try_from(snapshot.cells.len()).unwrap_or(u32::MAX),
+    );
+    for row in &snapshot.cells {
+        fingerprint_u32(&mut hash, u32::try_from(row.len()).unwrap_or(u32::MAX));
+        for cell in row {
+            fingerprint_bytes(&mut hash, cell.text.as_bytes());
+            fingerprint_bytes(&mut hash, &[cell.width]);
+            fingerprint_bytes(&mut hash, &color_bytes(cell.fg));
+            fingerprint_bytes(&mut hash, &color_bytes(cell.bg));
+            fingerprint_bytes(
+                &mut hash,
+                &[u8::from(cell.bold), u8::from(cell.underline), u8::from(cell.reverse)],
+            );
+            if let Some(link) = &cell.link {
+                fingerprint_bytes(&mut hash, link.as_bytes());
+            }
+            fingerprint_bytes(&mut hash, &[0xff]);
+        }
+    }
+    fingerprint_u32(
+        &mut hash,
+        u32::try_from(snapshot.scrollback.len()).unwrap_or(u32::MAX),
+    );
+    for line in &snapshot.scrollback {
+        fingerprint_bytes(&mut hash, line.as_bytes());
+        fingerprint_bytes(&mut hash, &[0xfe]);
+    }
+    fingerprint_u32(
+        &mut hash,
+        u32::try_from(snapshot.images.len()).unwrap_or(u32::MAX),
+    );
+    fingerprint_u32(
+        &mut hash,
+        u32::try_from(snapshot.placements.len()).unwrap_or(u32::MAX),
+    );
+    hash
+}
+
+fn color_bytes(color: ColorSpec) -> [u8; 5] {
+    match color {
+        ColorSpec::Default => [0, 0, 0, 0, 0],
+        ColorSpec::Ansi(index) => [1, index, 0, 0, 0],
+        ColorSpec::Indexed(index) => [2, index, 0, 0, 0],
+        ColorSpec::Rgb(red, green, blue) => [3, red, green, blue, 0],
     }
 }
 
@@ -1222,6 +1365,11 @@ impl TerminalStateOracle for ReferenceTerminal {
         Self::feed(self, bytes);
     }
 
+    fn resize(&mut self, columns: u16, rows: u16) -> Result<(), String> {
+        Self::resize(self, columns, rows);
+        Ok(())
+    }
+
     fn snapshot(&self) -> TerminalSnapshot {
         Self::snapshot(self)
     }
@@ -1330,6 +1478,29 @@ mod tests {
         // A resize that never redraws leaves stale content; the expected new
         // viewport string is absent.
         assert_eq!(snapshot.count("viewport=40x10"), 0);
+    }
+
+    #[test]
+    fn cell_readback_flags_resize_redraw_and_stream_changes() {
+        let mut terminal = terminal();
+        terminal.feed(b"alpha");
+        let before = terminal.read_back();
+        assert_eq!(before.lines[0], "alpha");
+        assert!(!terminal.read_back_is_stale(&before));
+
+        TerminalStateOracle::resize(&mut terminal, 40, 10).expect("resize");
+        assert!(terminal.read_back_is_stale(&before));
+        let resized = terminal.read_back();
+        assert_eq!(resized.columns, 40);
+        assert_eq!(resized.rows, 10);
+        assert_eq!(resized.lines[0], "alpha");
+        assert!(!terminal.read_back_is_stale(&resized));
+
+        terminal.feed(b"\x1b[2;1Hbravo");
+        assert!(terminal.read_back_is_stale(&resized));
+        let streamed = terminal.read_back();
+        assert_eq!(streamed.lines[1], "bravo");
+        assert!(!terminal.read_back_is_stale(&streamed));
     }
 
     #[test]

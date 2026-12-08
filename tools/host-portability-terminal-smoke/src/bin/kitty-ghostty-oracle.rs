@@ -77,6 +77,8 @@ fn run() -> Result<(), String> {
 
     case!("tiny-png", tiny_png_case());
     case!("pty-transmit", pty_transmit_case());
+    case!("pty-subwayrat-shell", pty_subwayrat_shell_case());
+    case!("resize-readback", resize_readback_case());
     case!("chunked", chunked_case());
     case!("rgba8", rgba_case());
     case!("place-resize", place_and_resize_case());
@@ -112,7 +114,8 @@ fn emit_kitty() {
 
 fn pty_transmit_case() -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|error| format!("current exe: {error}"))?;
-    let session = PtySession::spawn(
+    let oracle = GhosttyTerminal::new(40, 10)?;
+    let session = PtySession::spawn_with_oracle(
         &executable,
         &["--emit-kitty"],
         PtyOptions {
@@ -121,6 +124,7 @@ fn pty_transmit_case() -> Result<(), String> {
             output_limit: 64 * 1024,
             timeout: Duration::from_secs(8),
         },
+        oracle,
     )?;
     let outcome = session.finish(Duration::from_secs(8))?;
     if !outcome.success {
@@ -150,12 +154,164 @@ fn pty_transmit_case() -> Result<(), String> {
             outcome.snapshot.placements.len()
         ));
     }
-    if outcome.snapshot.placements[0].columns != 4 || outcome.snapshot.placements[0].rows != 2 {
-        return Err("PTY placement size drifted".to_string());
-    }
+    let placement = &outcome.snapshot.placements[0];
+    expect_eq(placement.x, 0, "PTY placement column")?;
+    expect_eq(placement.y, 0, "PTY placement row")?;
+    expect_eq(placement.columns, 4, "PTY placement columns")?;
+    expect_eq(placement.rows, 2, "PTY placement rows")?;
     if !outcome.snapshot.responses.is_empty() {
         return Err("PTY q=2 transmit emitted a response".to_string());
     }
+    println!(
+        "  pty-transmit: oracle={} images={} placement={},{};{}x{} responses={}",
+        outcome.snapshot.profile(),
+        outcome.snapshot.images.len(),
+        placement.x,
+        placement.y,
+        placement.columns,
+        placement.rows,
+        outcome.snapshot.responses.len()
+    );
+    Ok(())
+}
+
+fn pty_subwayrat_shell_case() -> Result<(), String> {
+    let shell = std::env::var_os("RAT_STARTER_BIN")
+        .ok_or("RAT_STARTER_BIN is not set; build -p rat-starter and point the oracle at it")?;
+    let shell = Path::new(&shell);
+    if !shell.is_file() {
+        return Err(format!(
+            "RAT_STARTER_BIN does not name a file: {}",
+            shell.display()
+        ));
+    }
+    let oracle = GhosttyTerminal::new(40, 12)?;
+    let mut session = PtySession::spawn_with_oracle(
+        shell,
+        &[],
+        PtyOptions {
+            columns: 40,
+            rows: 12,
+            output_limit: 256 * 1024,
+            timeout: Duration::from_secs(8),
+        },
+        oracle,
+    )?;
+    session.wait_for_text("Count: 0", Duration::from_secs(8))?;
+    let initial = session.wait_for_text("40x12", Duration::from_secs(8))?;
+    let before = session.read_back();
+    if initial.columns != 40 || initial.rows != 12 {
+        return Err(format!(
+            "starter initial viewport: expected 40x12, got {}x{}",
+            initial.columns, initial.rows
+        ));
+    }
+    if !before.lines.iter().any(|line| line.contains("Count: 0")) {
+        return Err("starter read-back did not contain the rendered count".to_string());
+    }
+    if session.read_back_is_stale(&before) {
+        return Err("starter read-back was stale immediately after capture".to_string());
+    }
+    session.resize(60, 20)?;
+    let resized = session.wait_for(
+        |snapshot| {
+            snapshot.columns == 60
+                && snapshot.rows == 20
+                && snapshot.screen_text().contains("Count: 0")
+                && snapshot.screen_text().contains("60x20")
+        },
+        Duration::from_secs(8),
+    )?;
+    if !session.read_back_is_stale(&before) {
+        return Err("starter resize did not invalidate the pre-resize read-back".to_string());
+    }
+    let after = session.read_back();
+    if !after.lines.iter().any(|line| line.contains("Count: 0")) {
+        return Err("starter read-back lost the rendered count across the resize".to_string());
+    }
+    if after.columns != 60 || after.rows != 20 {
+        return Err(format!(
+            "starter resized read-back: expected 60x20, got {}x{}",
+            after.columns, after.rows
+        ));
+    }
+    if resized.errors.is_empty() {
+        // Keep the interpreted screen live so the assertions above cannot
+        // silently pass on a snapshot the library refused to build.
+        if resized.cells.len() != usize::from(20) {
+            return Err("starter resize lost visible rows".to_string());
+        }
+    } else {
+        return Err(format!("starter oracle errors: {:?}", resized.errors));
+    }
+    session.send(b"q")?;
+    let outcome = session.finish(Duration::from_secs(8))?;
+    if !outcome.success {
+        return Err("rat-starter shell exited unsuccessfully".to_string());
+    }
+    if outcome.snapshot.alternate_screen {
+        return Err("rat-starter left the alternate screen active".to_string());
+    }
+    println!(
+        "  pty-shell: target=rat-starter initial=40x12 resized=60x20 stale=yes cells=yes oracle={}",
+        outcome.snapshot.profile()
+    );
+    Ok(())
+}
+
+fn resize_readback_case() -> Result<(), String> {
+    let mut terminal = new_terminal(20, 4)?;
+    for index in 1..=8 {
+        terminal.vt_write(format!("line-{index}\r\n").as_bytes());
+    }
+    let before = terminal.read_back();
+    if before.rows != 4 || before.columns != 20 {
+        return Err(format!(
+            "resize before: expected 20x4, got {}x{}",
+            before.columns, before.rows
+        ));
+    }
+    if terminal.read_back_is_stale(&before) {
+        return Err("resize before read-back was stale immediately after capture".to_string());
+    }
+    if !before.lines.iter().any(|line| line.contains("line-8")) {
+        return Err("resize before read-back lost the visible tail".to_string());
+    }
+    if !before.scrollback.iter().any(|line| line.contains("line-1")) {
+        return Err(format!(
+            "resize before read-back lost scrollback: {:?}",
+            before.scrollback
+        ));
+    }
+    terminal.resize(40, 8)?;
+    if !terminal.read_back_is_stale(&before) {
+        return Err("resize did not invalidate the pre-resize read-back".to_string());
+    }
+    let after = terminal.read_back();
+    if after.columns != 40 || after.rows != 8 {
+        return Err(format!(
+            "resize after: expected 40x8, got {}x{}",
+            after.columns, after.rows
+        ));
+    }
+    if !after.lines.iter().any(|line| line.contains("line-8")) {
+        return Err("resize after read-back lost the visible tail".to_string());
+    }
+    if !after.scrollback.iter().any(|line| line.contains("line-1")) {
+        return Err("resize after read-back lost scrollback".to_string());
+    }
+    if terminal.read_back_is_stale(&after) {
+        return Err("resize after read-back was stale immediately after capture".to_string());
+    }
+    terminal.vt_write(b"line-9\r\n");
+    if !terminal.read_back_is_stale(&after) {
+        return Err("streamed content did not invalidate the read-back".to_string());
+    }
+    println!(
+        "  resize-readback: oracle={} from=20x4 to=40x8 scrollback={} stale=yes",
+        after.profile,
+        after.scrollback.len()
+    );
     Ok(())
 }
 

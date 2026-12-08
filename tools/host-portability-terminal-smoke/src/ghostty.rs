@@ -131,6 +131,15 @@ impl GhosttyTerminal {
         self.terminal.vt_write(bytes);
     }
 
+    /// Resizes the interpreted terminal and its 8x16 pixel cell geometry.
+    pub fn resize(&mut self, columns: u16, rows: u16) -> Result<(), String> {
+        let columns = columns.max(1);
+        let rows = rows.max(1);
+        self.terminal
+            .resize(columns, rows, 8, 16)
+            .map_err(|error| format!("resize terminal: {error}"))
+    }
+
     /// Borrows the underlying terminal for direct API assertions.
     #[must_use]
     pub fn terminal(&self) -> &Term {
@@ -445,6 +454,24 @@ impl GhosttyTerminal {
             }
         }
         Ok((images, placements))
+    }
+}
+
+impl TerminalStateOracle for GhosttyTerminal {
+    fn feed(&mut self, bytes: &[u8]) {
+        self.vt_write(bytes);
+    }
+
+    fn resize(&mut self, columns: u16, rows: u16) -> Result<(), String> {
+        Self::resize(self, columns, rows)
+    }
+
+    fn snapshot(&self) -> TerminalSnapshot {
+        Self::snapshot(self)
+    }
+
+    fn profile(&self) -> &'static str {
+        PROFILE
     }
 }
 
