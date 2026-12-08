@@ -1,8 +1,10 @@
 //! `cargo xtask check ratcore-publication` and `bless public-api`.
 //!
 //! Policy lives in `rats_verify::publication`; this module runs
-//! `cargo package -p ratcore --list`, reads checked files, builds the current
-//! host-portability matrix, and emits receipts. It never runs `cargo publish`.
+//! `cargo package -p ratcore --list` and a credentialed-free
+//! `cargo publish --dry-run -p ratcore`, reads checked files, builds the
+//! current host-portability matrix, and emits receipts. The dry run aborts
+//! before upload; this module never publishes.
 
 use std::fs;
 use std::path::Path;
@@ -55,6 +57,7 @@ pub fn run(root: &Path) -> u8 {
         )),
     }
 
+    let dry_run_issues = dry_run_publish(root);
     let api_issues = api_issues(root, &version).unwrap_or_else(|error| {
         vec![PublicationIssue::new(
             PublicationIssueCode::ApiDrift,
@@ -79,6 +82,7 @@ pub fn run(root: &Path) -> u8 {
     });
 
     print_issues(&package_issues);
+    print_issues(&dry_run_issues);
     print_issues(&api_issues);
     print_issues(&targets.violations);
     print_issues(&targets.gaps);
@@ -96,6 +100,19 @@ pub fn run(root: &Path) -> u8 {
         COMMAND,
         package_result,
         &summarize(&package_issues),
+        PUBLICATION_DOC_PATH,
+    );
+    let dry_run_result = if dry_run_issues.is_empty() {
+        "pass"
+    } else {
+        "fail"
+    };
+    emit_receipt(
+        CHECK_PROFILE,
+        "dry-run",
+        COMMAND,
+        dry_run_result,
+        &summarize(&dry_run_issues),
         PUBLICATION_DOC_PATH,
     );
     let api_result = if api_issues.is_empty() {
@@ -159,6 +176,7 @@ pub fn run(root: &Path) -> u8 {
     );
 
     let ready = package_issues.is_empty()
+        && dry_run_issues.is_empty()
         && api_issues.is_empty()
         && targets.violations.is_empty()
         && targets.declared > 0
@@ -175,6 +193,7 @@ pub fn run(root: &Path) -> u8 {
     );
 
     if package_issues.is_empty()
+        && dry_run_issues.is_empty()
         && api_issues.is_empty()
         && targets.violations.is_empty()
         && owner_issues.is_empty()
@@ -399,6 +418,57 @@ fn walk(
         files.push((relative, contents));
     }
     Ok(())
+}
+
+/// Verifies the crate with `cargo publish --dry-run`, which aborts before upload.
+///
+/// The verification build uses a dedicated target directory so it cannot wait on
+/// the target-directory lock the invoking `cargo xtask` process already holds.
+fn dry_run_publish(root: &Path) -> Vec<PublicationIssue> {
+    let target = root.join("target/ratcore-publication-dry-run");
+    let output = match Command::new("cargo")
+        .args([
+            "publish",
+            "--dry-run",
+            "-p",
+            "ratcore",
+            "--locked",
+            "--allow-dirty",
+        ])
+        .env("CARGO_TARGET_DIR", &target)
+        .current_dir(root)
+        .output()
+    {
+        Ok(output) => output,
+        Err(error) => {
+            return vec![PublicationIssue::new(
+                PublicationIssueCode::PackageContent,
+                "cargo publish --dry-run",
+                format!("cannot run cargo publish --dry-run -p ratcore: {error}"),
+            )];
+        }
+    };
+    if output.status.success() {
+        return Vec::new();
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    vec![PublicationIssue::new(
+        PublicationIssueCode::PackageContent,
+        "cargo publish --dry-run",
+        format!(
+            "cargo publish --dry-run -p ratcore exited with {}: {}",
+            output.status,
+            stderr
+                .lines()
+                .rev()
+                .take(8)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+    )]
 }
 
 fn cargo_package_list(root: &Path) -> Result<Vec<String>, String> {

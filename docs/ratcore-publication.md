@@ -16,12 +16,13 @@ publication.
 | Published | no |
 | Owner decision | `hold` in `docs/publication-decisions.tsv` |
 | Readiness check | `cargo xtask check ratcore-publication` |
+| Package dry run | `cargo publish --dry-run -p ratcore` passes |
 
 `cargo xtask check ratcore-publication` emits one receipt for the package
-contents and metadata, the public-API baseline, the declared targets, the
-owner decision, and automated publication. A declared target without fresh
-`pure-core` evidence fails the check; missing cross-target evidence is
-reported as `blocked` and never as support.
+contents and metadata, the credentialed-free package dry run, the public-API
+baseline, the declared targets, the owner decision, and automated publication.
+A declared target without fresh `pure-core` evidence fails the check; missing
+cross-target evidence is reported as `blocked` and never as support.
 
 ## Package contents
 
@@ -50,6 +51,12 @@ The published crate cannot include files outside its root, so
 `themes/rats-theme-tokens.ncl` and
 `meteorite/crates/met-core/generated/adaptive-theme-tokens.css`. The
 publication check fails naming the mirror when the bytes differ.
+
+`cargo publish --dry-run -p ratcore --locked --allow-dirty` verifies the
+packaged crate in `target/ratcore-publication-dry-run`; it aborts before
+upload, performs no registry write, and needs no credentials. A verification
+build that cannot reach the crates.io index fails the dry-run receipt with the
+exact cargo diagnostic instead of passing.
 
 ## Metadata
 
@@ -115,8 +122,9 @@ outcome.
 
 No automated job runs `cargo publish`. `cargo xtask check ratcore-publication`
 scans `.github/workflows` and `tools/*.sh` for `cargo publish` and fails
-naming the file and line. The publication command remains a manual,
-owner-run step.
+naming the file and line. The dry run above is a package verification, not a
+publication: it aborts before upload and is the only publish-family command the
+readiness check runs. The uploading command remains a manual, owner-run step.
 
 ## Manual publication runbook
 
@@ -126,9 +134,10 @@ owner-run step.
    `cargo xtask check ratcore-publication`.
 3. Run `cargo package -p ratcore` and inspect
    `cargo package -p ratcore --list`.
-4. As the owner, run `cargo publish --dry-run -p ratcore` with the release
-   credentials; this is never part of an automated job.
+4. As the owner, run `cargo publish --dry-run -p ratcore` once more with the
+   release credentials; the readiness check's dry run needs none.
 5. Record the `publish` decision and version in
    `docs/publication-decisions.tsv`, then run `cargo publish -p ratcore`.
 
-Steps 4 and 5 are outside every automated job and outside this dossier.
+Steps 4 and 5 are outside every automated job; the readiness dry run is step
+2's package verification and never uploads.
