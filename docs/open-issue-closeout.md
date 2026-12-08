@@ -339,7 +339,8 @@ acceptance item.
 ### Wave 12 update: checked libghostty-vt oracle path
 
 The Wave 11 out-of-tree receipt was the only libghostty-backed evidence. The
-Wave 12 change adds the oracle to the repository as an opt-in dev rail:
+Wave 12 change adds the oracle to the repository as an opt-in dev rail
+(implementation checkpoint `b72a657`; prerequisite follow-up `3e51ac1`):
 
 - `tools/host-portability-terminal-smoke` pins `libghostty-vt = "=0.2.2"` and
   `libghostty-vt-sys 0.2.2` exactly behind `default = []` and the
