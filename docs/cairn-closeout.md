@@ -31,9 +31,9 @@ commits changed `tools/browser-accessibility-harness` and
 | `automate-portability-ci-and-unblock-iced-upstream` | 19 | 13 | 6 |
 | `build-rats-sim-deterministic-harness` | 27 | 24 | 3 |
 | `complete-core-ten-headless-and-input-authority` | 23 | 21 | 2 |
-| `ship-multi-surface-workbench-demo-and-docs` | 23 | 20 | 3 |
+| `ship-multi-surface-workbench-demo-and-docs` | 23 | 21 | 2 |
 | `split-ratcore-governance-into-xtask` | 22 | 19 | 3 |
-| **Total** | **137** | **119** | **18** |
+| **Total** | **137** | **120** | **17** |
 
 ## adopt-rats-in-folio-and-facade-crates
 
