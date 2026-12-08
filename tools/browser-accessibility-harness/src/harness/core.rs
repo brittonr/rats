@@ -194,6 +194,9 @@ fn run() -> Result<(), String> {
         "mounted_rich_icon": capture.mounted_rich_icon,
         "mounted_data_table": capture.mounted_data_table,
         "mounted_record_views": capture.mounted_record_views,
+        "mounted_render_progress": capture.mounted_render_progress,
+        "mounted_story_comparison": capture.mounted_story_comparison,
+        "mounted_theme_scope": capture.mounted_theme_scope,
         "capability_status": {
             "matrix_hash": matrix_hash,
             "required_direct_facts": "pass",
@@ -215,6 +218,9 @@ fn run() -> Result<(), String> {
             "mounted tabs input is browser-automation delivery, not hardware input or screen-reader behavior",
             "mounted knowledge graph input is browser-automation delivery, not document-effect authorization or screen-reader behavior",
             "mounted table input is browser-automation delivery, not application edit authorization or cross-browser behavior"
+            ,"mounted render progress input is browser-automation delivery, not render-backend authorization or backend pixels"
+            ,"story comparison timing is observed browser-automation frame timing, not GPU cost or physical input latency"
+            ,"theme scope evidence is Chromium computed-style observation, not cross-browser or portal-stacking proof"
         ]
     });
     let canonical = serde_json::to_vec(&body).map_err(|_| "receipt.encode-failed".to_string())?;

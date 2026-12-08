@@ -67,6 +67,57 @@ jq -e '
   and .body.mounted_table_edit.composition_boundary == "pass"
   and .body.mounted_table_edit.proposal_before_callback == "pass"
   and .body.mounted_table_edit.caller_authority_effects == 0
+  and .body.mounted_render_progress.schema == "rats.render-progress.browser.v1"
+  and .body.mounted_render_progress.scenario == "render-progress.out-of-order-replay-retention.v1"
+  and .body.mounted_render_progress.target == "meteorite.chromium-linux"
+  and .body.mounted_render_progress.painted_union == 28800
+  and .body.mounted_render_progress.total_pixels == 57600
+  and .body.mounted_render_progress.region_buffers == 2
+  and .body.mounted_render_progress.duplicate_delivery == "pass"
+  and .body.mounted_render_progress.stale_generation == "pass"
+  and .body.mounted_render_progress.snapshot_watermark_replay == "pass"
+  and .body.mounted_render_progress.retention_gap == "pass"
+  and .body.mounted_render_progress.artifact_unavailable == "pass"
+  and .body.mounted_render_progress.completion_distinct == "pass"
+  and .body.mounted_render_progress.keyboard_activation == "pass"
+  and .body.mounted_render_progress.narrow_layout == "pass"
+  and .body.mounted_render_progress.intent_effects == "count-only"
+  and .body.mounted_story_comparison.schema == "rats.story-comparison.browser.v1"
+  and .body.mounted_story_comparison.scenario == "story-comparison.two-pane-revision-reset.v1"
+  and .body.mounted_story_comparison.target == "meteorite.chromium-linux"
+  and .body.mounted_story_comparison.pane_count == 2
+  and .body.mounted_story_comparison.identity_verified == "pass"
+  and .body.mounted_story_comparison.identity_distinct == "pass"
+  and .body.mounted_story_comparison.pane_isolation == "pass"
+  and .body.mounted_story_comparison.pane_reset == "pass"
+  and .body.mounted_story_comparison.duplicate_story_dom_ids == "pass"
+  and .body.mounted_story_comparison.accessibility_references == "pass"
+  and .body.mounted_story_comparison.keyboard_panes == "pass"
+  and .body.mounted_story_comparison.unsupported_explicit == "pass"
+  and .body.mounted_story_comparison.failed_explicit == "pass"
+  and .body.mounted_story_comparison.unavailable_explicit == "pass"
+  and .body.mounted_story_comparison.narrow_layout == "pass"
+  and .body.mounted_story_comparison.cleanup == "pass"
+  and .body.mounted_story_comparison.timing_class == "observed-browser-automation-timing"
+  and .body.mounted_story_comparison.not_gpu_cost == true
+  and .body.mounted_story_comparison.not_physical_input_latency == true
+  and .body.mounted_theme_scope.schema == "rats.theme-scope.browser.v1"
+  and .body.mounted_theme_scope.scenario == "theme-scope.context-scope-external-portal.v1"
+  and .body.mounted_theme_scope.target == "meteorite.chromium-linux"
+  and .body.mounted_theme_scope.context_only_style_nodes == 0
+  and .body.mounted_theme_scope.context_only_layout_wrapper == "absent"
+  and .body.mounted_theme_scope.host_root_unchanged == "pass"
+  and .body.mounted_theme_scope.scoped_variables == "pass"
+  and .body.mounted_theme_scope.two_instance_isolation == "pass"
+  and .body.mounted_theme_scope.variant_rule_isolation == "pass"
+  and .body.mounted_theme_scope.standard_provider == "pass"
+  and .body.mounted_theme_scope.external_stylesheet_policy == "pass"
+  and .body.mounted_theme_scope.dynamic_theme_delivery == "pass"
+  and .body.mounted_theme_scope.provider_lifecycle == "pass"
+  and .body.mounted_theme_scope.duplicate_callbacks == 0
+  and .body.mounted_theme_scope.style_node_count == 6
+  and .body.mounted_theme_scope.portal_scope == "pass"
+  and .body.mounted_theme_scope.important_neutralizer_required == false
 ' "$RECEIPT" >/dev/null
 
 jq -e '

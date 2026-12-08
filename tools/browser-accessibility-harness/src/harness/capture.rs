@@ -10,6 +10,9 @@ struct BrowserRuntimeCapture {
     mounted_rich_icon: Value,
     mounted_data_table: Value,
     mounted_record_views: Value,
+    mounted_render_progress: Value,
+    mounted_story_comparison: Value,
+    mounted_theme_scope: Value,
     rejected_diagnostic: String,
 }
 
@@ -33,6 +36,9 @@ fn capture_browser_runtime(
     let mounted_rich_icon = validate_mounted_rich_icon(cdp)?;
     let mounted_data_table = validate_mounted_data_table(cdp)?;
     let mounted_record_views = validate_mounted_record_views(cdp)?;
+    let mounted_render_progress = validate_mounted_render_progress(cdp)?;
+    let mounted_story_comparison = validate_mounted_story_comparison(cdp)?;
+    let mounted_theme_scope = validate_mounted_theme_scope(cdp)?;
     let focused_key = focus_first_linked_node(cdp, manifest)?;
     let document = cdp.call("DOM.getDocument", json!({"depth": 0}))?;
     let root_node_id = document["root"]["nodeId"]
@@ -50,6 +56,9 @@ fn capture_browser_runtime(
         mounted_rich_icon,
         mounted_data_table,
         mounted_record_views,
+        mounted_render_progress,
+        mounted_story_comparison,
+        mounted_theme_scope,
         rejected_diagnostic,
     })
 }

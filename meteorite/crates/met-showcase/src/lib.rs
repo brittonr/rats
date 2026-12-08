@@ -93,6 +93,7 @@ mod input;
 mod knowledge;
 mod layout_examples;
 mod mobile;
+pub mod mounted_story_comparison;
 mod motion;
 mod navigation;
 mod overlays;
@@ -102,7 +103,7 @@ mod rich_components;
 mod splat;
 mod state;
 pub mod stories;
-mod story_router;
+pub mod story_router;
 mod workspace_shell;
 
 /// Test-only section render counter used by the Elm-default render-count receipt.

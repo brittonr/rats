@@ -8,3 +8,6 @@ include!("harness/mounted_record_views.rs");
 include!("harness/normalization.rs");
 include!("harness/runtime.rs");
 include!("harness/self_test.rs");
+include!("harness/mounted_render_progress.rs");
+include!("harness/mounted_story_comparison.rs");
+include!("harness/mounted_theme_scope.rs");

@@ -1039,6 +1039,7 @@ impl RenderProgress {
         if !matches!(
             self.phase,
             RenderPhase::Cancelling
+                | RenderPhase::CancelAcknowledged
                 | RenderPhase::CancelConfirmed
                 | RenderPhase::Failed
                 | RenderPhase::Completed
@@ -1563,6 +1564,35 @@ mod tests {
             );
             assert_eq!(progress.projection().phase, phase);
         }
+    }
+
+    #[test]
+    fn acknowledged_cancellation_removes_the_cancel_intent() {
+        let mut progress = RenderProgress::from_snapshot(
+            snapshot(vec![region("a", 0, 0, 10, 10)], 1),
+            RenderLimits::default(),
+        )
+        .expect("snapshot");
+        assert!(progress
+            .projection()
+            .allowed_intents
+            .contains(&RenderIntentKind::Cancel));
+
+        progress.observe_phase(RenderPhase::CancelAcknowledged);
+        let acknowledged = progress.projection();
+        assert_eq!(acknowledged.phase, RenderPhase::CancelAcknowledged);
+        assert!(!acknowledged
+            .allowed_intents
+            .contains(&RenderIntentKind::Cancel));
+        assert!(acknowledged
+            .allowed_intents
+            .contains(&RenderIntentKind::Export));
+
+        progress.observe_phase(RenderPhase::Uncertain);
+        assert!(progress
+            .projection()
+            .allowed_intents
+            .contains(&RenderIntentKind::Cancel));
     }
 
     #[test]

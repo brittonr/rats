@@ -22,7 +22,17 @@ use crate::stories::StoryRoute;
 use crate::stories::STORIES;
 
 #[component]
-pub fn StoryRouteView(route: StoryRoute, identities: StoryBuildIdentities) -> Element {
+pub fn StoryRouteView(
+    route: StoryRoute,
+    identities: StoryBuildIdentities,
+    /// Application-owned revision for the left pane. Changing it remounts only
+    /// the left pane, so pane-local story state resets independently.
+    #[props(default)]
+    left_revision: u64,
+    /// Application-owned revision for the right pane.
+    #[props(default)]
+    right_revision: u64,
+) -> Element {
     match route {
         StoryRoute::Gallery => rsx! { StoryIndex { identity: identities.left } },
         StoryRoute::Story(pane) => rsx! {
@@ -44,13 +54,13 @@ pub fn StoryRouteView(route: StoryRoute, identities: StoryBuildIdentities) -> El
                     class: "met-story-comparison",
                     style: "display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));",
                     StoryPane {
-                        key: "left",
+                        key: "left-{left_revision}",
                         pane: left,
                         identity: identities.pane_identity(PaneSide::Left).clone(),
                         side: "left".to_string(),
                     }
                     StoryPane {
-                        key: "right",
+                        key: "right-{right_revision}",
                         pane: right,
                         identity: identities.pane_identity(PaneSide::Right).clone(),
                         side: "right".to_string(),

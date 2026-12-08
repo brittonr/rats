@@ -71,7 +71,7 @@ cannot manufacture an intent without a projection-authorized construction.
 | Connected, no covered pixels, no completion | `cancel` |
 | `resnapshot-required` | `request-resnapshot`, `cancel` |
 | Disconnected | `reconnect`, `request-resnapshot`, `cancel` |
-| Cancellation requested/confirmed, failed, or completed | `export` (when coverage or completion exists) |
+| Cancellation requested/acknowledged/confirmed, failed, or completed | `export` (when coverage or completion exists) |
 
 `RenderIntent` binds the render identity, render generation, and scene
 generation to the kind. The application resolves current identity, policy, and

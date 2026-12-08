@@ -5,8 +5,10 @@ use met_widgets::BrowserAccessibilityFixture;
 use met_widgets::BrowserListboxFixture;
 use met_widgets::BrowserMountedDataTableFixture;
 use met_widgets::BrowserMountedKnowledgeGraphFixture;
+use met_widgets::BrowserMountedRenderProgressFixture;
 use met_widgets::BrowserMountedRichIconFixture;
 use met_widgets::BrowserMountedTabsFixture;
+use met_widgets::BrowserMountedThemeScopeFixture;
 
 fn main() {
     dioxus::launch(app);
@@ -29,5 +31,8 @@ fn app() -> Element {
         BrowserMountedRichIconFixture {}
         BrowserMountedDataTableFixture {}
         BrowserMountedRecordViewsFixture {}
+        BrowserMountedRenderProgressFixture {}
+        BrowserMountedThemeScopeFixture {}
+        met_showcase::BrowserMountedStoryComparisonFixture {}
     }
 }
