@@ -6,7 +6,7 @@ Derived from the accepted host-portability inventory. Membership is not support 
 | --- | --- | --- | --- |
 | `evidence-only` | `evidence-only` | `iced-showcase`, `iced-widgets`, `met-accessibility-runtime-fixture`, `met-storage-runtime-fixture`, `rat-notification-paint-fixture`, `rat-performance-evidence`, `rat-test-kit`, `rats-verify`, `rats-workbench-conformance`, `rats-xtask` | `bbeeb1fd497bb8bac60957319bd8885ae72cde67b3862f5234e02d89e217f2b1` |
 | `meteorite-components-wasm` | `meteorite-components-wasm` | `met-cache`, `met-command-palette`, `met-core`, `met-datepicker`, `met-docking`, `met-layout`, `met-leaderkey`, `met-markdown`, `met-overlay`, `met-splat`, `met-table`, `met-tree`, `met-widgets`, `meteorite` | `3b375bfd95da061414b17a10aa3c2bbde180fbf0c7006d0f8e86974cd4036c81` |
-| `meteorite-showcase-web` | `meteorite-showcase-web` | `met-showcase` | `454e45c88de017ea96397b089993194f4364a00b6fbee5d1e00e81734e824dc4` |
+| `meteorite-showcase-web` | `meteorite-showcase-web` | `met-showcase` | `6993010e9fb8548122408144e013f4c9b67edcfde55065b311679c04372dfc1b` |
 | `meteorite-web` | `meteorite-web` | `met-core`, `met-widgets` | `4f38a0b443700ba35d04ecb0fa0a624674734126b5e073d5898914605ffa2c9a` |
 | `native-iced` | `native-iced` | `iced-showcase`, `iced-splat`, `iced-widgets`, `iced-workbench`, `rats-iced` | `60f803f9958db699e9f4c1d71bb773e76234dbfc850ec8f675a2b8a758981351` |
 | `native-iced-wayland` | `native-iced-wayland` | `iced-showcase`, `iced-splat`, `iced-widgets`, `iced-workbench`, `rats-iced` | `5a86e9a31d00b9748eedf9bffb0ac58687799dbfe839eacdb46aef2257c7e050` |

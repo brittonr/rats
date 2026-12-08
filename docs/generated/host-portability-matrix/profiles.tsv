@@ -23,7 +23,7 @@ meteorite-components-wasm	meteorite-components-wasm	met-table	-	reusable-library
 meteorite-components-wasm	meteorite-components-wasm	met-tree	-	reusable-library	scope.renderer-managed-unclaimed	3b375bfd95da061414b17a10aa3c2bbde180fbf0c7006d0f8e86974cd4036c81
 meteorite-components-wasm	meteorite-components-wasm	met-widgets	-	reusable-library	scope.renderer-managed-unclaimed	3b375bfd95da061414b17a10aa3c2bbde180fbf0c7006d0f8e86974cd4036c81
 meteorite-components-wasm	meteorite-components-wasm	meteorite	-	reusable-library	scope.renderer-managed-unclaimed	3b375bfd95da061414b17a10aa3c2bbde180fbf0c7006d0f8e86974cd4036c81
-meteorite-showcase-web	meteorite-showcase-web	met-showcase	web	application-shell	scope.browser-wasm-implementation	454e45c88de017ea96397b089993194f4364a00b6fbee5d1e00e81734e824dc4
+meteorite-showcase-web	meteorite-showcase-web	met-showcase	splat,web	application-shell	scope.browser-wasm-implementation	6993010e9fb8548122408144e013f4c9b67edcfde55065b311679c04372dfc1b
 meteorite-web	meteorite-web	met-core	-	reusable-library	scope.renderer-managed-unclaimed	4f38a0b443700ba35d04ecb0fa0a624674734126b5e073d5898914605ffa2c9a
 meteorite-web	meteorite-web	met-widgets	-	reusable-library	scope.renderer-managed-unclaimed	4f38a0b443700ba35d04ecb0fa0a624674734126b5e073d5898914605ffa2c9a
 native-iced	native-iced	iced-showcase	-	application-shell	scope.linux-x86_64-implementation	60f803f9958db699e9f4c1d71bb773e76234dbfc850ec8f675a2b8a758981351
