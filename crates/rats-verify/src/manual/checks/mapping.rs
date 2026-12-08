@@ -1,17 +1,17 @@
 /// Registry and visual-adapter scope used by parity evidence validation.
 pub struct SnapshotPolicy<'a> {
     /// Validated renderer registry.
-    pub registry: &'a crate::renderer_target_policy::RendererRegistry,
+    pub registry: &'a crate::showcase_renderers::RendererRegistry,
     /// Ordered visual evidence-adapter scope.
-    pub scope: &'a crate::renderer_target_policy::RendererRequirementScope,
+    pub scope: &'a crate::showcase_renderers::RendererRequirementScope,
 }
 
 impl<'a> SnapshotPolicy<'a> {
     /// Creates snapshot evidence policy inputs.
     #[must_use]
     pub const fn new(
-        registry: &'a crate::renderer_target_policy::RendererRegistry,
-        scope: &'a crate::renderer_target_policy::RendererRequirementScope,
+        registry: &'a crate::showcase_renderers::RendererRegistry,
+        scope: &'a crate::showcase_renderers::RendererRequirementScope,
     ) -> Self {
         Self { registry, scope }
     }
@@ -25,9 +25,9 @@ pub fn validate_parity_manifest_gate(
     pages: &[super::GeneratedComponentPage],
     artifacts: &[super::SnapshotArtifact],
 ) -> super::SnapshotValidationReport {
-    let registry = crate::renderer_target_policy::built_in_renderer_registry();
-    let scope = crate::renderer_target_policy::built_in_renderer_scope(
-        crate::renderer_target_policy::BuiltInRendererScope::SnapshotVisualAdapters,
+    let registry = crate::showcase_renderers::built_in_renderer_registry();
+    let scope = crate::showcase_renderers::built_in_renderer_scope(
+        crate::showcase_renderers::BuiltInRendererScope::SnapshotVisualAdapters,
     );
     validate_parity_manifest_gate_with_policy(
         rows,
@@ -73,7 +73,8 @@ fn parity_fixture_ids(
 
 struct EvidenceIndexes<'a> {
     pages: std::collections::BTreeSet<(&'a str, &'a str)>,
-    entries: std::collections::BTreeSet<(&'a str, &'a crate::renderer_target_policy::EvidenceAdapterId)>,
+    entries:
+        std::collections::BTreeSet<(&'a str, &'a crate::showcase_renderers::EvidenceAdapterId)>,
 }
 
 impl<'a> EvidenceIndexes<'a> {
@@ -98,7 +99,7 @@ fn parity_cell_issues(
     row: &crate::showcase_fixtures::FixtureParityRow,
     cell: &crate::showcase_fixtures::FixtureParityCell,
     indexes: &EvidenceIndexes<'_>,
-    registry: &crate::renderer_target_policy::RendererRegistry,
+    registry: &crate::showcase_renderers::RendererRegistry,
 ) -> Vec<super::SnapshotIssue> {
     let adapter = super::policy::visual_adapter_for_family(registry, &cell.family);
     [
@@ -134,7 +135,7 @@ fn missing_manifest_issue(
     row: &crate::showcase_fixtures::FixtureParityRow,
     cell: &crate::showcase_fixtures::FixtureParityCell,
     indexes: &EvidenceIndexes<'_>,
-    adapter: Option<&crate::renderer_target_policy::EvidenceAdapterDescriptor>,
+    adapter: Option<&crate::showcase_renderers::EvidenceAdapterDescriptor>,
 ) -> Option<super::SnapshotIssue> {
     let Some(adapter) = adapter else {
         return Some(super::SnapshotIssue::new(

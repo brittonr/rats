@@ -407,7 +407,7 @@ fn an_iced_capture_relabeled_as_another_iced_adapter_is_rejected() {
         .find(|entry| entry.renderer == ICED_VISUAL)
         .expect("an Iced entry");
     entry.renderer = "iced-semantic".to_string();
-    entry.evidence_adapter = crate::renderer_target_policy::EvidenceAdapterId::new("iced-semantic");
+    entry.evidence_adapter = crate::showcase_renderers::EvidenceAdapterId::new("iced-semantic");
 
     let outcome = validate_snapshot_manifest(&entries, &fixtures, &artifacts);
 

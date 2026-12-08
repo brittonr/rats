@@ -10,7 +10,7 @@ fn fixtures() -> std::collections::BTreeSet<crate::showcase_fixtures::FixtureId>
 fn unknown_evidence_adapter_is_rejected() {
     let entry = super::super::super::SnapshotManifestEntry::for_evidence_adapter(
         FIXTURE,
-        crate::renderer_target_policy::EvidenceAdapterId::new("unknown-adapter"),
+        crate::showcase_renderers::EvidenceAdapterId::new("unknown-adapter"),
         PATH,
         BYTES,
         super::super::super::SnapshotSize::new(1, 1),
@@ -28,17 +28,19 @@ fn unknown_evidence_adapter_is_rejected() {
 
 #[test]
 fn wrong_target_adapter_cannot_satisfy_family_evidence() {
-    let mut registry = crate::renderer_target_policy::built_in_renderer_registry();
+    let mut registry = crate::showcase_renderers::built_in_renderer_registry();
     registry.evidence_adapters.retain(|adapter| {
-        adapter.id == crate::renderer_target_policy::EvidenceAdapterId::new("meteorite-dom")
+        adapter.id == crate::showcase_renderers::EvidenceAdapterId::new("meteorite-dom")
     });
-    registry.evidence_adapters[0].target = crate::renderer_target_policy::RendererTargetId::new(
-        crate::renderer_target_policy::TARGET_SUBWAYRAT_TERMINAL,
+    registry.evidence_adapters[0].target = crate::showcase_renderers::RendererTargetId::new(
+        crate::showcase_renderers::TARGET_SUBWAYRAT_TERMINAL,
     );
-    let meteorite =
-        crate::renderer_target_policy::RendererFamilyId::new(crate::renderer_target_policy::FAMILY_METEORITE);
-    let subwayrat =
-        crate::renderer_target_policy::RendererFamilyId::new(crate::renderer_target_policy::FAMILY_SUBWAYRAT);
+    let meteorite = crate::showcase_renderers::RendererFamilyId::new(
+        crate::showcase_renderers::FAMILY_METEORITE,
+    );
+    let subwayrat = crate::showcase_renderers::RendererFamilyId::new(
+        crate::showcase_renderers::FAMILY_SUBWAYRAT,
+    );
     assert!(super::visual_adapter_for_family(&registry, &meteorite).is_none());
     let mapped = super::visual_adapter_for_family(&registry, &subwayrat);
     assert!(mapped.is_some());
@@ -50,26 +52,26 @@ fn wrong_target_adapter_cannot_satisfy_family_evidence() {
 
 #[test]
 fn semantic_projection_adapter_cannot_satisfy_visual_snapshot_scope() {
-    let registry = crate::renderer_target_policy::built_in_renderer_registry().with_evidence_adapter(
-        crate::renderer_target_policy::EvidenceAdapterDescriptor::new(
+    let registry = crate::showcase_renderers::built_in_renderer_registry().with_evidence_adapter(
+        crate::showcase_renderers::EvidenceAdapterDescriptor::new(
             "meteorite-semantic",
-            crate::renderer_target_policy::TARGET_METEORITE_DOM,
-            crate::renderer_target_policy::EvidenceRole::SemanticProjection,
+            crate::showcase_renderers::TARGET_METEORITE_DOM,
+            crate::showcase_renderers::EvidenceRole::SemanticProjection,
             "Meteorite semantic summary",
-            crate::renderer_target_policy::RendererLifecycle::Maintained,
+            crate::showcase_renderers::RendererLifecycle::Maintained,
         ),
     );
-    let scope = crate::renderer_target_policy::RendererRequirementScope::new(
+    let scope = crate::showcase_renderers::RendererRequirementScope::new(
         "snapshot.semantic.invalid",
-        crate::renderer_target_policy::RendererSubjectKind::EvidenceAdapter,
-        crate::renderer_target_policy::RendererScopeCompletion::Maintained,
+        crate::showcase_renderers::RendererSubjectKind::EvidenceAdapter,
+        crate::showcase_renderers::RendererScopeCompletion::Maintained,
     )
-    .with_member(crate::renderer_target_policy::RendererSubject::EvidenceAdapter(
-        crate::renderer_target_policy::EvidenceAdapterId::new("meteorite-semantic"),
+    .with_member(crate::showcase_renderers::RendererSubject::EvidenceAdapter(
+        crate::showcase_renderers::EvidenceAdapterId::new("meteorite-semantic"),
     ));
     let entry = super::super::super::SnapshotManifestEntry::for_evidence_adapter(
         FIXTURE,
-        crate::renderer_target_policy::EvidenceAdapterId::new("meteorite-semantic"),
+        crate::showcase_renderers::EvidenceAdapterId::new("meteorite-semantic"),
         PATH,
         BYTES,
         super::super::super::SnapshotSize::new(1, 1),

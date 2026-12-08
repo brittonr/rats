@@ -1,8 +1,8 @@
 pub(super) fn registry_scope_issues(
-    registry: &crate::renderer_target_policy::RendererRegistry,
-    scope: &crate::renderer_target_policy::RendererRequirementScope,
+    registry: &crate::showcase_renderers::RendererRegistry,
+    scope: &crate::showcase_renderers::RendererRequirementScope,
 ) -> Vec<super::SnapshotIssue> {
-    crate::renderer_target_policy::validate_renderer_scope(registry, scope)
+    crate::showcase_renderers::validate_renderer_scope(registry, scope)
         .issues
         .into_iter()
         .map(|issue| {
@@ -17,8 +17,8 @@ pub(super) fn registry_scope_issues(
 
 pub(super) fn manifest_adapter_issues(
     entry: &super::super::SnapshotManifestEntry,
-    registry: &crate::renderer_target_policy::RendererRegistry,
-    scope: &crate::renderer_target_policy::RendererRequirementScope,
+    registry: &crate::showcase_renderers::RendererRegistry,
+    scope: &crate::showcase_renderers::RendererRequirementScope,
 ) -> Vec<super::SnapshotIssue> {
     let descriptor = registry.evidence_adapter(&entry.evidence_adapter);
     let mut issues = label_issues(entry);
@@ -54,7 +54,7 @@ fn label_issues(entry: &super::super::SnapshotManifestEntry) -> Vec<super::Snaps
 
 fn unknown_adapter_issue(
     entry: &super::super::SnapshotManifestEntry,
-    descriptor: Option<&crate::renderer_target_policy::EvidenceAdapterDescriptor>,
+    descriptor: Option<&crate::showcase_renderers::EvidenceAdapterDescriptor>,
 ) -> Option<super::SnapshotIssue> {
     descriptor.is_none().then(|| {
         super::SnapshotIssue::new(
@@ -67,10 +67,12 @@ fn unknown_adapter_issue(
 
 fn wrong_role_issue(
     entry: &super::super::SnapshotManifestEntry,
-    descriptor: Option<&crate::renderer_target_policy::EvidenceAdapterDescriptor>,
+    descriptor: Option<&crate::showcase_renderers::EvidenceAdapterDescriptor>,
 ) -> Option<super::SnapshotIssue> {
     descriptor
-        .is_some_and(|adapter| adapter.role != crate::renderer_target_policy::EvidenceRole::VisualSnapshot)
+        .is_some_and(|adapter| {
+            adapter.role != crate::showcase_renderers::EvidenceRole::VisualSnapshot
+        })
         .then(|| {
             super::SnapshotIssue::new(
                 super::SnapshotIssueCode::WrongEvidenceRole,
@@ -82,12 +84,12 @@ fn wrong_role_issue(
 
 fn out_of_scope_issue(
     entry: &super::super::SnapshotManifestEntry,
-    scope: &crate::renderer_target_policy::RendererRequirementScope,
+    scope: &crate::showcase_renderers::RendererRequirementScope,
 ) -> Option<super::SnapshotIssue> {
     let is_in_scope = scope.members.iter().any(|member| {
         matches!(
             member,
-            crate::renderer_target_policy::RendererSubject::EvidenceAdapter(id)
+            crate::showcase_renderers::RendererSubject::EvidenceAdapter(id)
                 if id == &entry.evidence_adapter
         )
     });
@@ -101,11 +103,13 @@ fn out_of_scope_issue(
 }
 
 pub(super) fn visual_adapter_for_family<'a>(
-    registry: &'a crate::renderer_target_policy::RendererRegistry,
-    family: &crate::renderer_target_policy::RendererFamilyId,
-) -> Option<&'a crate::renderer_target_policy::EvidenceAdapterDescriptor> {
-    registry
-        .evidence_adapter_for_family(family, crate::renderer_target_policy::EvidenceRole::VisualSnapshot)
+    registry: &'a crate::showcase_renderers::RendererRegistry,
+    family: &crate::showcase_renderers::RendererFamilyId,
+) -> Option<&'a crate::showcase_renderers::EvidenceAdapterDescriptor> {
+    registry.evidence_adapter_for_family(
+        family,
+        crate::showcase_renderers::EvidenceRole::VisualSnapshot,
+    )
 }
 
 #[cfg(test)]

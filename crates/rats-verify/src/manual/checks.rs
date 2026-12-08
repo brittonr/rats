@@ -86,9 +86,9 @@ pub fn validate_snapshot_manifest(
     fixture_ids: &std::collections::BTreeSet<crate::showcase_fixtures::FixtureId>,
     artifacts: &[SnapshotArtifact],
 ) -> SnapshotValidationReport {
-    let registry = crate::renderer_target_policy::built_in_renderer_registry();
-    let scope = crate::renderer_target_policy::built_in_renderer_scope(
-        crate::renderer_target_policy::BuiltInRendererScope::SnapshotVisualAdapters,
+    let registry = crate::showcase_renderers::built_in_renderer_registry();
+    let scope = crate::showcase_renderers::built_in_renderer_scope(
+        crate::showcase_renderers::BuiltInRendererScope::SnapshotVisualAdapters,
     );
     validate_snapshot_manifest_with_policy(entries, fixture_ids, artifacts, &registry, &scope)
 }
@@ -99,8 +99,8 @@ pub fn validate_snapshot_manifest_with_policy(
     entries: &[SnapshotManifestEntry],
     fixture_ids: &std::collections::BTreeSet<crate::showcase_fixtures::FixtureId>,
     artifacts: &[SnapshotArtifact],
-    registry: &crate::renderer_target_policy::RendererRegistry,
-    scope: &crate::renderer_target_policy::RendererRequirementScope,
+    registry: &crate::showcase_renderers::RendererRegistry,
+    scope: &crate::showcase_renderers::RendererRequirementScope,
 ) -> SnapshotValidationReport {
     let artifact_map = artifacts
         .iter()
