@@ -13,6 +13,8 @@ pub mod tooltip;
 
 pub use context_menu::ContextMenu;
 pub use dialog::Dialog;
+pub use dialog::DialogDismiss;
+pub use dialog::DialogDismissProps;
 pub use modal::Modal;
 pub use modal::ModalFooter;
 pub use modal::ModalShell;
