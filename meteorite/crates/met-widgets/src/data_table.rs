@@ -245,7 +245,7 @@ pub fn DataTable(props: DataTableProps) -> Element {
             table { class: "{table_class}",
                 thead { tr {
                     if props.row_numbers {
-                        th { class: "{props.classes.row_number_header}", "#" }
+                        th { class: "{props.classes.row_number_header}", scope: "col", "#" }
                     }
                     for column in props.columns.iter() {
                         {
@@ -288,76 +288,71 @@ pub fn DataTable(props: DataTableProps) -> Element {
                     }
                 } }
                 tbody {
-                    for group in props.groups.iter().filter(|group| group.start_row == 0) {
-                        tr { key: "group-{group.id}", class: join_classes(&[&props.classes.group, &group.class]),
-                            th {
-                                colspan: empty_colspan,
-                                scope: "colgroup",
-                                {group.label.clone()}
-                            }
-                        }
-                    }
-                    for (index, row) in props.rows.iter().enumerate() {
+                    for item in table_body_items(&props.rows, &props.groups) {
                         {
-                            let row_id = row.id.clone();
-                            let on_row_click = props.on_row_click;
-                            let on_row_activate = props.on_row_activate;
-                            let double_click_id = row_id.clone();
-                            let keyboard_id = row_id.clone();
-                            let row_activation = props.on_row_activate.is_some();
-                            let row_class = join_classes(&[
-                                &row_class(row.selected, &props.classes),
-                                &row.class,
-                            ]);
-                            rsx! {
-                                tr {
-                                    key: "{row.id}",
-                                    class: "{row_class}",
-                                    tabindex: if row_activation { "0" } else { "-1" },
-                                    "aria-selected": if row_activation { if row.selected { "true" } else { "false" } } else { "" },
-                                    onclick: move |_| {
-                                        if let Some(handler) = &on_row_click {
-                                            handler.call(row_id.clone());
-                                        }
-                                    },
-                                    ondoubleclick: move |_| {
-                                        if let Some(handler) = &on_row_activate {
-                                            handler.call(double_click_id.clone());
-                                        }
-                                    },
-                                    onkeydown: move |event: KeyboardEvent| {
-                                        let key = event.key();
-                                        if is_row_activation_key(&key)
-                                            && let Some(handler) = &on_row_activate
-                                        {
-                                            event.prevent_default();
-                                            handler.call(keyboard_id.clone());
-                                        }
-                                    },
-                                    if props.row_numbers {
-                                        td { class: "{props.classes.row_number}", "{index.saturating_add(ROW_NUMBER_OFFSET)}" }
-                                    }
-                                    for (col_index, cell) in row.cells.iter().enumerate() {
-                                        {
-                                            let column_class = props.columns.get(col_index).map(|column| column.class.as_str()).unwrap_or("");
-                                            let cell_class = join_classes(&[&props.classes.cell, column_class, &cell.class]);
-                                            rsx! {
-                                                td { key: "{row.id}-{col_index}", class: "{cell_class}",
-                                                    match &cell.content {
-                                                        TableCellContent::Text(value) => rsx! { "{value}" },
-                                                        TableCellContent::Rich(content) => rsx! { {content.clone()} },
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                for group in props.groups.iter().filter(|group| group.start_row == index.saturating_add(1)) {
+                            match item {
+                                TableBodyItem::Group(group) => rsx! {
                                     tr { key: "group-{group.id}", class: join_classes(&[&props.classes.group, &group.class]),
                                         th {
                                             colspan: empty_colspan,
                                             scope: "colgroup",
                                             {group.label.clone()}
+                                        }
+                                    }
+                                },
+                                TableBodyItem::Row(index, row) => {
+                                    let row_id = row.id.clone();
+                                    let on_row_click = props.on_row_click;
+                                    let on_row_activate = props.on_row_activate;
+                                    let double_click_id = row_id.clone();
+                                    let keyboard_id = row_id.clone();
+                                    let row_activation = props.on_row_activate.is_some();
+                                    let row_class = join_classes(&[
+                                        &row_class(row.selected, &props.classes),
+                                        &row.class,
+                                    ]);
+                                    rsx! {
+                                        tr {
+                                            key: "{row.id}",
+                                            class: "{row_class}",
+                                            tabindex: if row_activation { "0" } else { "-1" },
+                                            "aria-selected": if row_activation { if row.selected { "true" } else { "false" } } else { "" },
+                                            onclick: move |_| {
+                                                if let Some(handler) = &on_row_click {
+                                                    handler.call(row_id.clone());
+                                                }
+                                            },
+                                            ondoubleclick: move |_| {
+                                                if let Some(handler) = &on_row_activate {
+                                                    handler.call(double_click_id.clone());
+                                                }
+                                            },
+                                            onkeydown: move |event: KeyboardEvent| {
+                                                let key = event.key();
+                                                if is_row_activation_key(&key)
+                                                    && let Some(handler) = &on_row_activate
+                                                {
+                                                    event.prevent_default();
+                                                    handler.call(keyboard_id.clone());
+                                                }
+                                            },
+                                            if props.row_numbers {
+                                                td { class: "{props.classes.row_number}", "{index.saturating_add(ROW_NUMBER_OFFSET)}" }
+                                            }
+                                            for (col_index, cell) in row.cells.iter().enumerate() {
+                                                {
+                                                    let column_class = props.columns.get(col_index).map(|column| column.class.as_str()).unwrap_or("");
+                                                    let cell_class = join_classes(&[&props.classes.cell, column_class, &cell.class]);
+                                                    rsx! {
+                                                        td { key: "{row.id}-{col_index}", class: "{cell_class}",
+                                                            match &cell.content {
+                                                                TableCellContent::Text(value) => rsx! { "{value}" },
+                                                                TableCellContent::Rich(content) => rsx! { {content.clone()} },
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -487,6 +482,26 @@ fn sort_indicator(sort_ascending: bool) -> &'static str {
 
 fn is_row_activation_key(key: &Key) -> bool {
     matches!(key, Key::Enter) || matches!(key, Key::Character(value) if value == " ")
+}
+
+enum TableBodyItem<'a> {
+    Group(&'a TableGroup),
+    Row(usize, &'a TableRow),
+}
+
+/// Interleave groups with rows once, so every body row is one keyed sibling.
+fn table_body_items<'a>(rows: &'a [TableRow], groups: &'a [TableGroup]) -> Vec<TableBodyItem<'a>> {
+    let mut items = Vec::new();
+    for group in groups.iter().filter(|group| group.start_row == 0) {
+        items.push(TableBodyItem::Group(group));
+    }
+    for (index, row) in rows.iter().enumerate() {
+        items.push(TableBodyItem::Row(index, row));
+        for group in groups.iter().filter(|group| group.start_row == index.saturating_add(1)) {
+            items.push(TableBodyItem::Group(group));
+        }
+    }
+    items
 }
 
 fn empty_colspan(column_count: usize, row_numbers: bool) -> usize {
@@ -680,5 +695,21 @@ mod tests {
         assert!(!is_row_activation_key(&Key::Character("x".into())));
         assert!(!is_row_activation_key(&Key::Escape));
         assert!(!is_row_activation_key(&Key::Tab));
+    }
+
+    #[test]
+    fn body_items_interleave_groups_once_and_skip_out_of_bounds() {
+        let rows = vec![row("a", &["A", "a"]), row("b", &["B", "b"])];
+        let groups = vec![group("g0", 0), group("g1", 1), group("out", 9), group("g0b", 0)];
+        let summary = table_body_items(&rows, &groups)
+            .iter()
+            .map(|item| match item {
+                TableBodyItem::Group(group) => format!("G:{}", group.id),
+                TableBodyItem::Row(index, row) => format!("R:{index}:{}", row.id),
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+
+        assert_eq!(summary, "G:g0,G:g0b,R:0:a,G:g1,R:1:b");
     }
 }
