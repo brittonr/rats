@@ -275,7 +275,33 @@ frame or live edit, and `iced-showcase` has no live-edit test; the receipt
 leaves both state-preservation cells unmeasured. This is issue #40 evidence,
 not a `LISTENING.md` emulator/test-phone run or a model-authority cutover.
 `injected_inputs.scenario`, `model_authority`, `model_authority.scenario`,
-`device_evidence`, and the `rats_sim.migration` closeout remain unchecked.
+`device_evidence`, and the `rats_sim.migration` closeout remained unchecked
+through Wave 12.
+
+Wave 13 (`1d9dcdc`, `b203f1e`, `31a814d`, `cd1ced0`, `03ddacd`, `9b91e14`)
+completes the host-side narration cutover named by the Wave 12 audit. A new
+`narration::route` bridge forwards the noisy private-output fact and clears a
+focus resume; the interrupted-transport decision returns an ordered command
+list (`pause-transport`, `clear-focus-resume`, `release-wake-lock`,
+`abandon-focus`, `emit-paused`, `update-session`, `update-notification`);
+`narration::voice` validates a fetched candidate (token, phase, continuation,
+parse, TTS readiness, cues) and schedules its first commit; `narration::sleep`
+returns the chapter-end replacement request; and `narration::rollover` returns
+explicit continue/finish/empty/play-next/loading/paused actions plus
+`commit_switch` anchors. `AudioService.java` executes the returned actions and
+commands, and the host structural scans deny the removed Java decision tokens.
+`folio_narration_sim.model_authority` and
+`folio_narration_sim.model_authority.scenario` are therefore checked.
+
+`folio_narration_sim.device_evidence` stays unchecked. The checked-in
+`android-test/NarrationDecisionInstrumentedTest.java` compiles against
+`android.jar` and JUnit 4.13.2, but no Pixel or isolated emulator and no
+instrumentation-runner harness are attached to this wave, so no device
+sequence has run. The missing run remains `LISTENING.md` steps 1-5 for every
+decision group. `rats_sim.migration` stays unchecked because this lane did not
+run `cargo test -p rats-sim`, `cargo test -p ratcore`, or the
+`simulation-hooks` xtask rail, which still fails closed without
+`CHAOSCONTROL_SOURCE`.
 
 ## complete-core-ten-headless-and-input-authority
 

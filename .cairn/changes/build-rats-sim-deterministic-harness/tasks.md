@@ -24,8 +24,8 @@
 
 - [x] [serial] r[folio_narration_sim.injected_inputs] Replace `Listening::request_position`'s `static NEXT: AtomicU64` and `Listening::command`'s `cfg!` branch with injected request IDs and capability.
 - [ ] [parallel] r[folio_narration_sim.injected_inputs.scenario] Host and Android instrumentation tests produce the same command sequence for the same inputs.
-- [ ] [serial] r[folio_narration_sim.model_authority] Extract narration decisions from `AudioService.java` into `mobile/folio/app/src/narration/` and route them through the JNI bridge in `android.rs`, one decision group per commit: audio focus and route, seek and retry, voice switch and speed, sleep timer, buffering and media buttons, chapter rollover.
-- [ ] [parallel] r[folio_narration_sim.model_authority.scenario] For each group, assert no Java decision branch remains and the service executes only returned commands.
+- [x] [serial] r[folio_narration_sim.model_authority] Extract narration decisions from `AudioService.java` into `mobile/folio/app/src/narration/` and route them through the JNI bridge in `android.rs`, one decision group per commit: audio focus and route, seek and retry, voice switch and speed, sleep timer, buffering and media buttons, chapter rollover.
+- [x] [parallel] r[folio_narration_sim.model_authority.scenario] For each group, assert no Java decision branch remains and the service executes only returned commands.
 - [x] [serial] r[folio_narration_sim.properties] Declare the narration invariants and a `rats-sim` subject with lifecycle facts for focus, route, foreground/background, and late player completions.
 - [x] [parallel] r[folio_narration_sim.properties.scenario] Run focus-loss/user-pause/regain exploration with a pending buffer completion and assert no unrequested resume.
 
@@ -33,6 +33,6 @@
 
 - [x] [serial] r[folio_narration_sim.regression_corpus] For `af783d1`, `7e04371`, `63607e1`, `f82f753`, `a1c295a`, `554cf20`, `fc4994d`, and `3909763`, write a model mutant, record the RED violation, check in the shrunk fixture, and record GREEN on the fixed model.
 - [x] [parallel] r[folio_narration_sim.regression_corpus.scenario] Verify the `af783d1` mutant fixture is shrinker output, fails the user-pause invariant, and passes on the fixed model.
-- [ ] [serial] r[folio_narration_sim.device_evidence] Run the matching `LISTENING.md` steps on an isolated emulator or test phone for every decision group before ticking its cutover.
+- [ ] [serial] r[folio_narration_sim.device_evidence] Run the matching `LISTENING.md` steps on an isolated emulator or test phone for every decision group before ticking its cutover. Host-only: no Pixel or isolated emulator is attached to this wave; the missing run is `mobile/folio/app/android-test/LISTENING.md` steps 1-5 with the imported fixture voice, focus loss/gain, media buttons, seek/retry, sleep timer, chapter rollover, and buffered playback.
 - [x] [parallel] r[folio_narration_sim.device_evidence.scenario] Keep any group without a device run unchecked and listed as host-only.
 - [ ] [serial] r[rats_sim.migration] Update `docs/deterministic-simulation-hooks.md` (scheduler and minimization now exist; VM campaigns still deferred), `docs/interaction-replay-fixtures.md`, and `docs/package-inventory.tsv`. Verify: `cargo test -p rats-sim`, `cargo test -p ratcore`, `cargo fmt --check -p rats-sim`, `cd mobile/folio/app && cargo test --locked`, `cargo xtask check simulation-hooks hygiene`, and the Cairn gates.

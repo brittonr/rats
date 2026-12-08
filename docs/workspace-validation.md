@@ -411,3 +411,18 @@ offline mode. It records only commands that were actually run.
 | Full Iced boundary rail | Blocked, pre-existing | The real `tools/check-iced-boundaries.sh` run reaches the inverse-tree check and fails on the pre-existing `iced-splat` package (`workspace package outside the Iced packages depends on iced`). The root pin, Folio pin, showcase-mobile pin, and fork-table checks before it pass. |
 | `cargo xtask check simulation-hooks hygiene` | Not run | `simulation-hooks` fails closed without `CHAOSCONTROL_SOURCE` (reviewed external checkout); the focused simulation-hooks subcommands above passed without it. |
 | Device narration evidence | Not run | No emulator or test-phone `LISTENING.md` run exists, so every narration cutover remains host-only and `folio_narration_sim.device_evidence` stays unchecked. |
+
+## Wave 13 narration model-authority receipt
+
+Produced on `swarm/w13-folio` with `CARGO_TARGET_DIR=/tmp/rats-w13-folio/folio`,
+`CARGO_INCREMENTAL=0`, Rust/Cargo 1.99.1, and no Nix or workspace-wide build.
+Only commands actually run are recorded.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Folio package tests | Passed | `cd mobile/folio/app && cargo test --locked --lib` passed 171 tests (1 ignored fixture generator), including the new route, transport-command, prepared-candidate, sleep-switch, and rollover-action host tests and their Java structural scans. |
+| App Java compilation | Passed | `javac -source 8 -target 8 -classpath "$HOME/.cache/rats-android-sdk/platforms/android-36/android.jar" -d /tmp/rats-w13-folio/classes mobile/folio/app/android/*.java` exited 0 (deprecation notes only). |
+| Instrumentation-test compilation | Passed | `javac -source 8 -target 8 -classpath "android.jar:junit-4.13.2.jar:/tmp/rats-w13-folio/classes" -d /tmp/rats-w13-folio/test-classes mobile/folio/app/android-test/NarrationDecisionInstrumentedTest.java` exited 0. |
+| Changed Rust formatting | Passed | `rustfmt --check --edition 2024` over `route.rs`, `seek.rs`, `voice.rs`, `sleep.rs`, and `rollover.rs` exited 0. Package-wide `cargo fmt --check -p folio-reader` still reports pre-existing drift in unrelated files; this wave did not reformat them. |
+| Instrumentation execution | Not run | No Pixel or isolated emulator and no instrumentation-runner harness are attached to this wave. The missing device run is `mobile/folio/app/android-test/LISTENING.md` steps 1-5 for focus/route, seek/retry, voice/speed, sleep, media/buffering, and chapter rollover; `folio_narration_sim.device_evidence` stays unchecked. |
+| `rats-sim`/`ratcore`/xtask closeout checks | Not run in this lane | The wave contract forbids Nix and workspace-wide Cargo, and `simulation-hooks` still fails closed without `CHAOSCONTROL_SOURCE`; no result is claimed. |

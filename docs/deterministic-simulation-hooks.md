@@ -129,14 +129,27 @@ Eight historical `fix(folio)` bugs are encoded as mutant subjects. For each, the
 
 `fixtures/receipts.tsv` records one row per commit with the same invariant, fixture BLAKE3, observation-trace hash, and choice count. The checked test parses every fixture, requires its canonical rendering to equal the checked-in text, requires the receipt row to match, replays it against the mutant and observes the named invariant, replays it against the fixed model without failure or choice rejection, and re-runs the shrinker to require the same bytes. The ignored `generate_regression_fixtures` test is the only writer; running it twice leaves every fixture and the receipt file byte-identical.
 
-This corpus is model evidence for ordering decisions only. It does not execute Android audio focus, `MediaSession`, or player code, and the `LISTENING.md` device runs remain required for the Folio cutover.
+### Folio narration authority cutover
+
+`mobile/folio/app/src/narration/` now owns all six decision groups through eight JNI bridges. `AudioService.java` forwards facts and executes the returned actions and commands; it keeps no duplicate rule for these groups:
+
+- audio focus and route: `focus` and `route` decide pause, gain-resume, and noisy-output resume clearing;
+- seek and retry: `seek` decides accepted seeks, retry tokens, resume actions, and an interrupted-transport command list;
+- voice switch and speed: `voice` decides selection, prepared-candidate validation, first-commit scheduling, speed, and retry anchors;
+- sleep timer: `sleep` decides set, clear, expiry, chapter-end hold, and the replacement-narrator request;
+- buffering and media buttons: `media` decides loading toggles and whether a delivered part starts playback;
+- chapter rollover: `rollover` decides segment, part-end, empty-chapter, retry, continuation, skip, and anchor actions plus `commit_switch`.
+
+The residual Java branches named in the Wave 12 audit are gone: the route-change pause, the transport and retry defaults, switch-candidate validation (including TTS readiness, cues, token, and phase), the segment and part-end fallbacks, and the `switchWanted`/`pendingSwitch` rollover branch. Host tests assert every group's decisions, and structural scans deny the removed decision tokens in the forwarding methods. The transport action returns an ordered command list that Java dispatches without mutating focus, wake-lock, or phase state itself.
+
+This is still model evidence only. No emulator or test-phone `LISTENING.md` run exists, and the checked-in `android-test/NarrationDecisionInstrumentedTest.java` compiles against `android.jar` and JUnit 4 but has not run on a device. `folio_narration_sim.device_evidence` therefore remains unchecked.
 
 ## Readiness matrix
 
 | Scenario | Bound controls/probes | Unbound entropy | State/oracles | SDK status | Evidence class | Status / next action |
 | --- | --- | --- | --- | --- | --- | --- |
 | provider-neutral headless workspace/effect pilot | logical tick, finite choice, event order, typed effect result; semantic transition/effect/diagnostic/invalidation probes | none inside bounded scenario | v1 canonical projection; always/sometimes/reachable rows | full/no-op compile and local-output parse | local controlled hook evidence | **hook-ready**; still not an in-process simulator or VM workload |
-| Folio narration model (`folio.narration` v1) | injected request IDs and capability, seed-free choice replay, virtual clock, typed player completions, focus/route/chapter lifecycle facts, ten named invariants | `AudioService.java`, `AudioManager` focus and route requests, `MediaSession`, and real player execution remain outside the model | full observation projection; eight shrunk mutant fixtures plus fixed-model pass | not mounted | local controlled model evidence | **model-complete**; `LISTENING.md` device runs remain required before the JNI cutover |
+| Folio narration model (`folio.narration` v1) | injected request IDs and capability, seed-free choice replay, virtual clock, typed player completions, focus/route/chapter lifecycle facts, ten named invariants; eight JNI decision bridges | `AudioManager` focus and route requests, `MediaSession`, and real player execution remain outside the model | full observation projection; eight shrunk mutant fixtures plus fixed-model pass; host decisions for all six groups | not mounted | local controlled model evidence | **model-complete (host-only)**; `AudioService.java` executes returned actions/commands; `LISTENING.md` device and instrumentation runs remain required |
 | Subwayrat `rat-showcase` runtime | normalized messages, explicit elapsed/observation instant, typed work outcomes | Crossterm readiness/order, wall waiting, draw/backend failures, direct export/filesystem/process paths | no adopted app-state projection/catalog yet | not mounted | ordinary unit/runtime evidence | **partial**; map stable work IDs and bind event/timer ordering in a separate change |
 | Meteorite application | pure Ratcore models and command-model transition shape | Dioxus scheduler/signals, Gloo timeout order, local storage and browser completion | no adopted app projection/catalog | not mounted | ordinary component evidence | **blocked**; add typed timer/storage results before campaign work |
 | Ratzilla/browser shell | normalized Ratcore input/replay and browser smoke | browser event arbitration, timers/storage, DOM/runtime scheduling | renderer-neutral replay only | not mounted | browser smoke, not simulation | **blocked**; control semantic source order and effect completions |
@@ -154,7 +167,7 @@ Focused commands:
 ./subwayrat/.cargo-check.sh fmt --check -p rats-sim
 ./subwayrat/.cargo-check.sh test -p rats-sim
 ./subwayrat/.cargo-check.sh run -p rats-sim --example deterministic_simulation_evidence -- --check
-(cd mobile/folio/app && cargo test --locked --lib narration::tests)
+(cd mobile/folio/app && cargo test --locked --lib narration::)
 nix develop . -c bash tools/check-simulation-boundaries.sh
 CHAOSCONTROL_SOURCE=../chaoscontrol ./tools/check-workspace.sh simulation-hooks
 ./tools/check-workspace.sh metadata

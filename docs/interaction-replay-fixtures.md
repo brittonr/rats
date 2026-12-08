@@ -27,6 +27,8 @@ Replay manifests may include optional renderer artifact hashes, but every behavi
 
 The simulation pilot reuses this evidence principle but does not relabel ordinary interaction replay as simulator proof. Its control history additionally binds logical time, finite choice, event arbitration, and effect outcome; its observer history is immutable and cannot control the reducer. `docs/generated/simulation/` artifacts and `docs/deterministic-simulation-hooks.md` keep provider-neutral headless evidence, SDK local instrumentation, and future VM replay roles distinct.
 
+Folio's narration regression corpus uses the same versioned fixture, choice-sequence, and observation-trace BLAKE3 schema under `mobile/folio/app/src/narration/fixtures/`, but it is a separate application subject (`folio.narration` v1) and is not interaction replay. It contributes no fixture ID or hash to this page; see `docs/deterministic-simulation-hooks.md`.
+
 Layered key replay delegates every logical stroke/cancel/expiry/snapshot input to the production pending reducer and passes only resolved binding provenance into production contextual routing. It has no alternate binding, layer, or handler selector; details and compatibility gaps are in `docs/layered-key-sequence-resolution.md`.
 
 Contextual workspace replay delegates every normalized key/menu/palette/toolbar/pointer/semantic step to the production contextual invocation function, then maps accepted routes to typed workspace messages. It cannot store callbacks or choose a target independently, and stale generations yield no message. Full provenance and source inventory are in `docs/contextual-action-routing.md`.
