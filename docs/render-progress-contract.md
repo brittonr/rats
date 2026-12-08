@@ -142,9 +142,26 @@ platform dependency. The view owns no workflow state: it receives a projection
 and forwards typed intents. There is no Iced adapter for this surface; the
 renderer-neutral contract is the projection plus intents.
 
-## Remaining evidence gap
+## Mounted-browser evidence
 
-Mounted-browser evidence for image updates, keyboard access, accessible
-descriptions, and responsive layout requires the pinned Chromium runtime. The
-reducer tests, fake adapter proof, doc identity, and gallery fixture identities
-do not claim browser pixels, focus behavior, or screen-reader output.
+`met-widgets::BrowserMountedRenderProgressFixture` mounts the production view
+over a caller-folded projection in the pinned Chromium runtime. The scenario
+folds an out-of-order accepted-region sequence, then drives duplicate region
+and duplicate event delivery, a superseded scene generation, cancellation
+phases, keyboard activation, intent counting, and a 390px viewport. It also
+mounts fixed projections for a retention gap, an unavailable artifact, full
+coverage without completion, and authoritative completion with missing
+regions. A snapshot-plus-watermark replay is compared against the uninterrupted
+projection inside the fixture.
+
+The receipt field is `mounted_render_progress` with schema
+`rats.render-progress.browser.v1`. It records the painted union, buffer count,
+identity order, the duplicate/stale/replay/gap/artifact/completion facts, the
+keyboard and narrow-layout pass, and the typed intent count. It does not claim
+backend pixels, backend effects, screen-reader output, or physical input
+latency; the fixture's only downstream channel is the intent handler, which
+increments a counter.
+
+The reducer tests, fake adapter proof, doc identity, and gallery fixture
+identities remain the non-browser evidence. They still do not claim browser
+pixels, focus behavior, or screen-reader output.

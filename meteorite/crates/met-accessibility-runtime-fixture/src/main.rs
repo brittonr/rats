@@ -33,6 +33,6 @@ fn app() -> Element {
         BrowserMountedRecordViewsFixture {}
         BrowserMountedRenderProgressFixture {}
         BrowserMountedThemeScopeFixture {}
-        met_showcase::BrowserMountedStoryComparisonFixture {}
+        met_showcase::mounted_story_comparison::BrowserMountedStoryComparisonFixture {}
     }
 }

@@ -163,7 +163,7 @@ pub fn BrowserMountedThemeScopeFixture() -> Element {
                     id: "mounted-theme-update-external",
                     r#type: "button",
                     onclick: move |_| {
-                        let next = external_theme_value(!external_alt(&external_theme.read()));
+                        let next = external_theme_value(external_alt(&external_theme.read()));
                         external_theme.set(next);
                     },
                     "Update external theme"

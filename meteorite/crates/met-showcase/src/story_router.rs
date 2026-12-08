@@ -44,26 +44,28 @@ pub fn StoryRouteView(
                 StoryPane { pane, identity: identities.left, side: "single".to_string() }
             }
         },
-        StoryRoute::Compare { left, right } => rsx! {
-            section {
-                class: "met-story-route met-story-route--compare",
-                "data-met-route": "compare",
-                "aria-label": "Story comparison",
-                p { a { href: "?", "← All stories" } }
-                div {
-                    class: "met-story-comparison",
-                    style: "display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));",
-                    StoryPane {
-                        key: "left-{left_revision}",
-                        pane: left,
-                        identity: identities.pane_identity(PaneSide::Left).clone(),
-                        side: "left".to_string(),
-                    }
-                    StoryPane {
-                        key: "right-{right_revision}",
-                        pane: right,
-                        identity: identities.pane_identity(PaneSide::Right).clone(),
-                        side: "right".to_string(),
+        StoryRoute::Compare { left, right } => {
+            let panes = [
+                ("left", left, identities.pane_identity(PaneSide::Left).clone(), left_revision),
+                ("right", right, identities.pane_identity(PaneSide::Right).clone(), right_revision),
+            ];
+            rsx! {
+                section {
+                    class: "met-story-route met-story-route--compare",
+                    "data-met-route": "compare",
+                    "aria-label": "Story comparison",
+                    p { a { href: "?", "← All stories" } }
+                    div {
+                        class: "met-story-comparison",
+                        style: "display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));",
+                        for (side, pane, identity, revision) in panes {
+                            StoryPane {
+                                key: "{side}-{revision}",
+                                pane,
+                                identity,
+                                side: side.to_string(),
+                            }
+                        }
                     }
                 }
             }

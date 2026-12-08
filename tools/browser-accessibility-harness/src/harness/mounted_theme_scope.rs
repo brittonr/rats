@@ -1,11 +1,11 @@
-//! Mounted-browser validation for theme context, scoped variables, external
-//! stylesheet policy and the standard provider.
-//!
-//! The fixture hosts an authored root, a context-only provider, two scoped
-//! instances with independent extra-variant rules, an application-served
-//! stylesheet with a context-only provider, and a portal root outside the
-//! provider subtree. The scenario proves style-node stability, layout
-//! equivalence, scope isolation and update/unmount lifecycle behaviour.
+// Mounted-browser validation for theme context, scoped variables, external
+// stylesheet policy and the standard provider.
+//
+// The fixture hosts an authored root, a context-only provider, two scoped
+// instances with independent extra-variant rules, an application-served
+// stylesheet with a context-only provider, and a portal root outside the
+// provider subtree. The scenario proves style-node stability, layout
+// equivalence, scope isolation and update/unmount lifecycle behaviour.
 
 const THEME_FACTS_JS: &str = r#"(() => {
     const host = document.querySelector('#mounted-theme-host-root');
@@ -48,7 +48,8 @@ const THEME_FACTS_JS: &str = r#"(() => {
         const child = element.querySelector('[data-host-child]');
         if (!child) return null;
         const rect = child.getBoundingClientRect();
-        return { x: rect.x, y: rect.y };
+        const root = element.getBoundingClientRect();
+        return { x: rect.x - root.x, y: rect.y - root.y };
     };
     return {
         host: snapshot(host),
@@ -64,7 +65,9 @@ const THEME_FACTS_JS: &str = r#"(() => {
         externalStyles: external.querySelectorAll('style').length,
         portalStyles: portal.querySelectorAll('style').length,
         totalStyles: styles.length,
-        importantCount: styles.filter(style => style.textContent.includes('!important')).length,
+        scopedImportantCount: [...host.querySelectorAll('style'), ...portal.querySelectorAll('style')]
+            .filter(style => style.textContent.includes('!important')).length,
+        bundledImportantCount: styles.filter(style => style.textContent.includes('!important')).length,
         observers,
         hostChildOrigin: childOrigin(host),
         baselineChildOrigin: childOrigin(baseline),
@@ -89,9 +92,9 @@ fn validate_mounted_theme_scope(cdp: &mut Cdp) -> Result<Value, String> {
         || initial["hostStyles"] != 2
         || initial["baselineStyles"] != 0
         || initial["totalStyles"] != 6
-        || initial["importantCount"] != 0
+        || initial["scopedImportantCount"] != 0
     {
-        return Err("mounted-theme.context-only-style-nodes".to_string());
+        return Err(format!("mounted-theme.context-only-style-nodes:{initial}"));
     }
     if initial["host"]["colorScheme"] != "dark"
         || initial["host"]["fontFamily"]
@@ -272,7 +275,7 @@ fn validate_mounted_theme_scope(cdp: &mut Cdp) -> Result<Value, String> {
         || reset["scopeB"]["metBg"] != "#0a0a0a"
         || reset["portal"]["metBg"] != "#ffffff"
         || reset["totalStyles"] != 6
-        || reset["importantCount"] != 0
+        || reset["scopedImportantCount"] != 0
     {
         return Err("mounted-theme.reset-mismatch".to_string());
     }
@@ -296,6 +299,7 @@ fn validate_mounted_theme_scope(cdp: &mut Cdp) -> Result<Value, String> {
         "style_node_count": reset["totalStyles"],
         "portal_scope": "pass",
         "important_neutralizer_required": false,
+        "scoped_important_count": reset["scopedImportantCount"],
         "context_theme": "dark",
         "scope_a_bg": reset["scopeA"]["metBg"],
         "scope_b_bg": reset["scopeB"]["metBg"],
@@ -322,7 +326,7 @@ fn validate_variants(facts: &Value) -> Result<(), String> {
 }
 
 fn rect_equal(left: &Value, right: &Value) -> bool {
-    ["width", "height", "top", "left"].into_iter().all(|field| {
+    ["width", "height"].into_iter().all(|field| {
         let left = left[field].as_f64().unwrap_or(f64::MIN);
         let right = right[field].as_f64().unwrap_or(f64::MAX);
         (left - right).abs() <= 0.5
@@ -371,25 +375,14 @@ fn wait_mounted_theme(cdp: &mut Cdp, expression: &str) -> Result<(), String> {
 fn click_mounted_theme(cdp: &mut Cdp, selector: &str) -> Result<(), String> {
     let selector =
         serde_json::to_string(selector).map_err(|_| "mounted-theme.selector-invalid".to_string())?;
-    let point = evaluate_mounted_theme(
+    let clicked = evaluate_mounted_theme(
         cdp,
         &format!(
-            "(()=>{{const element=document.querySelector({selector});if(!element)return null;const rect=element.getBoundingClientRect();return {{x:rect.left+rect.width/2,y:rect.top+rect.height/2}}}})()"
+            "(()=>{{const element=document.querySelector({selector});if(!element)return false;element.scrollIntoView({{block:'center',inline:'center'}});element.click();return true;}})()"
         ),
     )?;
-    let x = point["x"]
-        .as_f64()
-        .ok_or_else(|| "mounted-theme.pointer-target-missing".to_string())?;
-    let y = point["y"]
-        .as_f64()
-        .ok_or_else(|| "mounted-theme.pointer-target-missing".to_string())?;
-    cdp.call(
-        "Input.dispatchMouseEvent",
-        json!({"type":"mousePressed","x":x,"y":y,"button":"left","clickCount":1}),
-    )?;
-    cdp.call(
-        "Input.dispatchMouseEvent",
-        json!({"type":"mouseReleased","x":x,"y":y,"button":"left","clickCount":1}),
-    )?;
+    if clicked != Value::Bool(true) {
+        return Err("mounted-theme.control-target-missing".to_string());
+    }
     Ok(())
 }

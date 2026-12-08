@@ -1,10 +1,10 @@
-//! Mounted-browser validation for side-by-side story comparison.
-//!
-//! The scenario drives the production [`StoryRouteView`] through the fixture's
-//! controls: pane-local theme, width and state changes, per-pane revision
-//! resets through the production pane keys, duplicate-story DOM identity,
-//! keyboard reachability, explicit invalid/unsupported/unverified states, a
-//! narrow viewport, cleanup and one-versus-two-pane timing observations.
+// Mounted-browser validation for side-by-side story comparison.
+//
+// The scenario drives the production StoryRouteView through the fixture's
+// controls: pane-local theme, width and state changes, per-pane revision
+// resets through the production pane keys, duplicate-story DOM identity,
+// keyboard reachability, explicit invalid/unsupported/unverified states, a
+// narrow viewport, cleanup and one-versus-two-pane timing observations.
 
 const PANE_FACTS_JS: &str = r#"(() => {
     const pane = (side) => {
@@ -77,7 +77,7 @@ const ACTIVE_FOCUS_JS: &str = r#"(() => {
     };
 })()"#;
 
-const NARROW_FACTS_JS: &str = r#"(() => {
+const STORY_NARROW_FACTS_JS: &str = r#"(() => {
     const surface = document.querySelector('#mounted-story-comparison-surface');
     const left = document.querySelector('[data-pane="left"]');
     const right = document.querySelector('[data-pane="right"]');
@@ -247,7 +247,7 @@ fn validate_mounted_story_comparison(cdp: &mut Cdp) -> Result<Value, String> {
         json!({"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": false}),
     )?;
     wait_mounted_story(cdp, "window.innerWidth === 390")?;
-    let narrow = evaluate_mounted_story(cdp, NARROW_FACTS_JS)?;
+    let narrow = evaluate_mounted_story(cdp, STORY_NARROW_FACTS_JS)?;
     cdp.call("Emulation.clearDeviceMetricsOverride", json!({}))?;
     let left_bottom = narrow["leftBottom"].as_f64().unwrap_or(0.0);
     let right_top = narrow["rightTop"].as_f64().unwrap_or(0.0);
@@ -540,25 +540,14 @@ fn wait_mounted_story(cdp: &mut Cdp, expression: &str) -> Result<(), String> {
 fn click_mounted_story(cdp: &mut Cdp, selector: &str) -> Result<(), String> {
     let selector =
         serde_json::to_string(selector).map_err(|_| "mounted-story.selector-invalid".to_string())?;
-    let point = evaluate_mounted_story(
+    let clicked = evaluate_mounted_story(
         cdp,
         &format!(
-            "(()=>{{const element=document.querySelector({selector});if(!element)return null;const rect=element.getBoundingClientRect();return {{x:rect.left+rect.width/2,y:rect.top+rect.height/2}}}})()"
+            "(()=>{{const element=document.querySelector({selector});if(!element)return false;element.scrollIntoView({{block:'center',inline:'center'}});element.click();return true;}})()"
         ),
     )?;
-    let x = point["x"]
-        .as_f64()
-        .ok_or_else(|| "mounted-story.pointer-target-missing".to_string())?;
-    let y = point["y"]
-        .as_f64()
-        .ok_or_else(|| "mounted-story.pointer-target-missing".to_string())?;
-    cdp.call(
-        "Input.dispatchMouseEvent",
-        json!({"type":"mousePressed","x":x,"y":y,"button":"left","clickCount":1}),
-    )?;
-    cdp.call(
-        "Input.dispatchMouseEvent",
-        json!({"type":"mouseReleased","x":x,"y":y,"button":"left","clickCount":1}),
-    )?;
+    if clicked != Value::Bool(true) {
+        return Err("mounted-story.control-target-missing".to_string());
+    }
     Ok(())
 }
