@@ -669,10 +669,11 @@ checked; the closeout ledger is 119 of 137 with 18 remaining.
   mounted keys and the family table has 6 complete cells of 30. DataGrid
   windowed materialization, Docking, Notifications, and Date/Time remain
   partial with named blockers.
-- `ratzilla-exact-chromium` passes with a deterministic standalone receipt
-  (`revision_delta=1`, `grids=1`, `tree_selected=100`). The Meteorite and
-  portal cells are blocked by Ratzilla 0.3.1 `backend/dom.rs:321`
-  (`len 2604, index 2604`) because the backend allocates a stale 203×55 grid
-  while the stable host re-measures 93×28. `workbench_demo.portal.scenario`
-  remains unchecked; this needs an upstream Ratzilla fix or a local backend
-  wrapper that keeps the terminal buffer and allocated grid in lockstep.
+- `ratzilla-exact-chromium`, `meteorite-exact-chromium`, and
+  `portal-exact-chromium-keyboard-tree` all pass with deterministic
+  exact-Chromium receipts. The embedded cells run the vendored Ratzilla 0.3.1
+  lockstep patch (`vendor/ratzilla/PATCH.md`): `DomBackend::size` now measures
+  the host before `Terminal::draw` resizes its buffer, so the 203×55 window
+  estimate can no longer overrun a 93×28 grid at `backend/dom.rs:321`. The
+  bounded facts record `backend_size=93x28` with 28 grid rows, 93 columns, and
+  2604 cells. `workbench_demo.portal.scenario` is checked.

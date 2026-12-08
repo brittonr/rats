@@ -63,9 +63,9 @@ Runtime receipts are written by `tools/run-workbench-smoke.sh`:
 | Iced Linux X11 smoke | pass | `iced-workbench-x11.receipt` under `Xvfb :99`; host Nix X11 libraries on `LD_LIBRARY_PATH` |
 | Iced Linux Wayland smoke | blocked | winit reports `WaylandError(Connection(NoWaylandLib))`; the X11 Xvfb cell is the recorded Linux run |
 | Mobile Android shell | blocked | no adb device and unset `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `ANDROID_HOME`; `cargo check --target aarch64-linux-android` fails on the missing `aarch64-linux-android-clang`; only the shared Iced update path is host-tested |
-| Meteorite exact-Chromium runtime | blocked | Ratzilla 0.3.1 DOM backend panics at `backend/dom.rs:321` (`index out of bounds: len 2604, index 2604`): the embedded mount measured `backend_size` 203x55 cells and a later re-measure allocated 93x28 cells without resizing the terminal buffer; the DOM/portal cells stay blocked until allocation and buffer stay in lockstep |
-| Ratzilla exact-Chromium runtime | pass | `target/workbench-evidence/rat-workbench-exact-chromium.receipt` sha256=`e4f6f9a6…b7468b` from `./tools/check-workbench-browser.sh ratzilla`; Trunk 0.21.14 + wasm-bindgen 0.2.121 bundle in Chromium 149.0.7827.53 over CDP, exactly one dispatch, one grid, `surface=rat-workbench`, `binding=standalone` |
-| Portal exact-Chromium keyboard/tree test | blocked | same Ratzilla 0.3.1 `backend/dom.rs:321` panic (`len 2604, index 2604`) in the embedded pane; the host test still covers host-owned projection, dispatch, and time travel, but the browser keyboard/tree scenario is not observed |
+| Meteorite exact-Chromium runtime | pass | `target/workbench-evidence/met-workbench-exact-chromium.receipt` sha256=`96d53c57…074559` from `./tools/check-workbench-browser.sh`; Dioxus 0.7.10 bundle in Chromium 149.0.7827.53 over CDP, one DOM dispatch, one host model, one embedded grid, `backend_size=93x28` with 2604 grid cells |
+| Ratzilla exact-Chromium runtime | pass | `target/workbench-evidence/rat-workbench-exact-chromium.receipt` sha256=`73fad70f…816b5b` from `./tools/check-workbench-browser.sh`; Trunk 0.21.14 + wasm-bindgen 0.2.121 bundle in Chromium 149.0.7827.53 over CDP, exactly one dispatch, one grid, `surface=rat-workbench`, `binding=standalone` |
+| Portal exact-Chromium keyboard/tree test | pass | `target/workbench-evidence/portal-exact-chromium-keyboard-tree.receipt` sha256=`7d00e8f4…5375346`; keyboard tree selection in the embedded Ratzilla pane and the DOM pane agree after three dispatches for three events, with a rejected forged second-model negative and `backend_size=93x28` locked to 2604 grid cells |
 | Pixel 9 Pro Fold Android run | blocked | `adb devices` lists no device and `ANDROID_HOME`, `ANDROID_NDK_HOME`, `JAVA_HOME` are unset |
 | Windows, macOS, iOS | missing | out of scope for this change |
 
@@ -74,8 +74,8 @@ prove identical behavior; they never satisfy a runtime, device, browser, or
 host-portability grade.
 
 The checked summary is `docs/generated/workbench/runtime-status.tsv`. It records
-the receipt hashes for the two available runtime runs, the exact blocker for
-each blocked cell, and the next action for each missing cell.
+the receipt hashes for the available runtime runs, the exact blocker for each
+blocked cell, and the next action for each missing cell.
 
 `cargo xtask check workbench` admits that table through
 `rats_verify::workbench_evidence`. A runtime cell is `pass` only with a direct

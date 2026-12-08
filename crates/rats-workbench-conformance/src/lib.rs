@@ -177,10 +177,15 @@ mod tests {
             .iter()
             .find(|row| row.cell == "meteorite-exact-chromium")
             .expect("checked table records the Meteorite runtime cell");
-        assert_ne!(
+        assert_eq!(
             meteorite.status,
             RuntimeCellStatus::Pass,
-            "the model receipt must not promote the Meteorite runtime cell"
+            "the direct exact-Chromium receipt promotes the Meteorite runtime cell"
+        );
+        assert_eq!(
+            meteorite.evidence_kind,
+            RuntimeEvidenceKind::RuntimeReceipt,
+            "the Meteorite runtime cell is supported only by a direct runtime receipt"
         );
 
         for admission in &report.admissions {

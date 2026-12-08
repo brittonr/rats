@@ -444,6 +444,22 @@ bundles. No exact-Chromium Workbench or portal scenario ran, so
 unchecked. `ratcore_publication.package` still lacks the named
 `cargo publish --dry-run -p ratcore` verification build.
 
+Wave 15 fixed the embedded Ratzilla defect instead of leaving the cells
+blocked. `vendor/ratzilla/PATCH.md` records the one-hunk patch to Ratzilla
+0.3.1 `DomBackend`: `Backend::size` re-measures the grid parent before
+`Terminal::draw` resizes its buffer, and `Backend::draw` reuses that size, so
+the allocation and the buffer cannot diverge. `tools/check-workbench-browser.sh`
+now builds both production bundles and records three direct receipts:
+`ratzilla-exact-chromium`, `meteorite-exact-chromium`, and
+`portal-exact-chromium-keyboard-tree`. The portal scenario selects a tree node
+with the keyboard in the embedded pane, observes three dispatches for three
+events, and requires equal revision, tree, and table projections in both panes
+with a rejected forged second-model negative. The bounded facts additionally
+require `backend_size == grid_rows x grid_columns == grid_cells`
+(`93x28`, 2604 cells). `workbench_demo.portal.scenario` is checked;
+`workbench_demo.surface_evidence` remains unchecked because the Pixel 9 Pro
+Fold cell still has no device.
+
 ## split-ratcore-governance-into-xtask
 
 - `ratcore_kernel_boundary.governance_eviction`: complete in Wave 13

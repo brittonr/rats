@@ -907,7 +907,12 @@ mod tests {
             .iter()
             .find(|row| row.cell == "meteorite-exact-chromium")
             .expect("checked table records the Meteorite cell");
-        assert_ne!(meteorite.status, RuntimeCellStatus::Pass);
+        assert_eq!(meteorite.status, RuntimeCellStatus::Pass);
+        assert_eq!(
+            meteorite.evidence_kind,
+            RuntimeEvidenceKind::RuntimeReceipt,
+            "a passing runtime cell is supported only by a direct runtime receipt"
+        );
         assert!(report.rows.iter().any(|row| {
             row.role == RuntimeCellRole::ModelReceipt
                 && row.cell == "model-and-cross-surface"

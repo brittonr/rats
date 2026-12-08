@@ -15,7 +15,7 @@
 ## Phase 3: Portal
 
 - [x] [serial] r[workbench_demo.portal] Build the split-screen portal in `met-workbench` with one host-owned `AppModel` and the embedded Ratzilla pane via the embedding mount contract.
-- [ ] [parallel] r[workbench_demo.portal.scenario] Exact-Chromium test: keyboard tree selection in Ratzilla appears in the DOM pane after one dispatch; no second model value.
+- [x] [parallel] r[workbench_demo.portal.scenario] Exact-Chromium test: keyboard tree selection in Ratzilla appears in the DOM pane after one dispatch; no second model value.
 - [x] [serial] r[workbench_demo.time_travel] Add the append-only log, pure replay scrubbing, return-to-live, branch, and `rats-sim` export/import.
 - [x] [parallel] r[workbench_demo.time_travel.scenario] 200-message session: scrub 120 → 200 equals live, no effects run, export/import reproduces the receipt; input while scrubbed is rejected.
 
