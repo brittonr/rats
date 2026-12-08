@@ -1126,7 +1126,10 @@ mod tests {
         );
         let continuation =
             body("private void requestContinuation(int spine, int block, int offset,");
-        assert!(continuation.contains("optString(\"action\""), "{continuation}");
+        assert!(
+            continuation.contains("optString(\"action\""),
+            "{continuation}"
+        );
         assert!(
             !continuation.contains("decision != null && decision.optBoolean(\"loading\""),
             "{continuation}"

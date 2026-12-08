@@ -1203,10 +1203,7 @@ mod tests {
             !resume.contains("failedSeekMs != NO_FAILED_SEEK"),
             "{resume}"
         );
-        assert!(
-            !resume.contains("decision == null ? \"none\""),
-            "{resume}"
-        );
+        assert!(!resume.contains("decision == null ? \"none\""), "{resume}");
         let restart = body("private void restartSentence()");
         assert!(
             restart.contains("requestRestartSeekDecision()"),

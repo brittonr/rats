@@ -674,8 +674,9 @@ mod tests {
     use super::{
         CandidateAction, CandidateCommit, CandidateContext, CommitAction, CommitContext,
         EVENT_CANDIDATE, EVENT_CLAMP, EVENT_COMMIT, EVENT_PREPARE, EVENT_RETRY_ANCHOR, EVENT_SPEED,
-        EVENT_SWITCH, PrepareContext, RetryAnchorContext, SpeedContext, SwitchAction, SwitchContext,
-        candidate, commit, normalize_speed, prepare, retry_anchor, select_voice, speed,
+        EVENT_SWITCH, PrepareContext, RetryAnchorContext, SpeedContext, SwitchAction,
+        SwitchContext, candidate, commit, normalize_speed, prepare, retry_anchor, select_voice,
+        speed,
     };
     use crate::narration::{Anchor, Phase};
 
