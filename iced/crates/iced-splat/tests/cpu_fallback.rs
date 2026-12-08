@@ -83,10 +83,17 @@ fn invalid_viewport_is_a_typed_error() {
 
 #[test]
 fn receipt_reports_the_cpu_fallback_only() {
+    #[cfg(not(feature = "gpu"))]
     assert_eq!(
         iced_splat::gpu_path(),
         None,
         "no GPU shader widget is compiled into this build"
+    );
+    #[cfg(feature = "gpu")]
+    assert_eq!(
+        iced_splat::gpu_path(),
+        Some("wgpu-27"),
+        "the opt-in GPU shader widget must report itself"
     );
     assert_eq!(iced_splat::sh_degree_supported(), 3);
 }
