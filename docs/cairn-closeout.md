@@ -441,7 +441,7 @@ unchecked. `ratcore_publication.package` still lacks the named
   `crates/rats-verify/tests/fixtures/moved-test-names.txt`, and
   `moved_governance_test_names_are_unchanged` fails on a rename or removal.
   Direct runs at `d52cbd0`: `cargo test -p ratcore` (648 passed plus
-  integration and doctests), `cargo test -p rats-verify` (251 lib plus 1
+  integration and doctests), `cargo test -p rats-verify` (252 lib plus 1
   integration), `cargo test -p rats-xtask` (13 unit, 24 CLI, 8 portability),
   `cargo xtask check ratcore hygiene host-portability-matrix-policy` (four pass
   receipts; the aggregate reports `BLOCKED supported=0/19`), and

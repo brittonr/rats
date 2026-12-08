@@ -1477,6 +1477,28 @@ mod tests {
     }
 
     #[test]
+    fn ratcore_public_api_baseline_names_no_evicted_governance_module() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ratcore/public-api.tsv");
+        let baseline =
+            std::fs::read_to_string(&path).expect("ratcore public API baseline is readable");
+        for module in FORBIDDEN_RATCORE_GOVERNANCE_MODULES {
+            let prefix = format!("{module}\t");
+            assert!(
+                !baseline.lines().any(|line| line.starts_with(&prefix)),
+                "public API baseline still names evicted module {module}"
+            );
+        }
+        for module in ["showcase_fixtures", "showcase_renderers", "arlan_vault"] {
+            let prefix = format!("{module}\t");
+            assert!(
+                baseline.lines().any(|line| line.starts_with(&prefix)),
+                "public API baseline lost retained runtime contract {module}"
+            );
+        }
+    }
+
+    #[test]
     fn moved_governance_tests_keep_their_pre_move_names() {
         let moved_sources = [
             include_str!("host_portability/tests.rs"),
