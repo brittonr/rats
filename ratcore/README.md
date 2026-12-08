@@ -26,11 +26,14 @@ before the inventory row may move to `published`, and no automated job runs
 r[ratcore.targets]
 
 The block below declares only exact targets whose `pure-core` cells are
-`Supported` at the release source hash. No cell is fresh at the current
-source, so the declaration is empty; `cargo xtask matrix check --require-fresh
-pure-core` reports every cell stale or missing. Declare a target here only
-after its exact cell receipts are refreshed.
+`Supported` at the release source hash
+`58d7eddb56539490c7ce763303bf33059cfdba99`. Both declared targets pass; the
+Windows and macOS cells are still `missing`, so `cargo xtask matrix check
+--require-fresh pure-core` reports those cells missing and readiness stays
+blocked. Declare a target here only after its exact cell receipts are
+refreshed.
 
 ```targets
-# intentionally empty: no pure-core cell is Supported at the current source
+wasm32-unknown-unknown
+x86_64-unknown-linux-gnu
 ```

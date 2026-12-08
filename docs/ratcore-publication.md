@@ -95,14 +95,15 @@ r[ratcore.targets]
 
 `ratcore/README.md` carries the machine-readable `targets` block. It must list
 only exact target triples whose `pure-core` cells are `Supported` at the
-release source hash. It is empty today: the checked
-`docs/generated/host-portability-matrix` view reports every `pure-core` cell
-as `stale` or `missing`, so declaring any target would be a false claim.
+release source hash. It declares `wasm32-unknown-unknown` and
+`x86_64-unknown-linux-gnu`, whose `pure-core` cells are `Supported` at source
+hash `58d7eddb56539490c7ce763303bf33059cfdba99`. The Windows and macOS cells
+remain `missing`, so declaring either would be a false claim.
 
 Readiness requires `cargo xtask matrix check --require-fresh pure-core` to
-pass for the declared targets. Until exact receipts are refreshed on the
-direct hosts (including Windows and macOS), the readiness receipt is
-`blocked` and names the stale or missing cells.
+pass for the declared targets. Until exact receipts exist on the direct hosts
+(including Windows and macOS), the readiness receipt is `blocked` and names
+the missing cells.
 
 ## Owner decision
 

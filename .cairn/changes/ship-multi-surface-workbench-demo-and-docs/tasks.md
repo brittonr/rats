@@ -23,7 +23,7 @@
 
 - [x] [serial] r[workbench_demo.readme] Rewrite `README.md` product-first within the onboarding limits; add `cargo xtask check readme-quickstart`.
 - [x] [parallel] r[workbench_demo.readme.scenario] A README command naming a missing package fails with command and status.
-- [ ] [serial] r[ratcore_publication.package] Set Ratcore package metadata and include/exclude lists; add `cargo xtask check ratcore-publication` around `cargo package --list` and `cargo publish --dry-run -p ratcore`.
+- [x] [serial] r[ratcore_publication.package] Set Ratcore package metadata and include/exclude lists; add `cargo xtask check ratcore-publication` around `cargo package --list` and `cargo publish --dry-run -p ratcore`.
 - [x] [parallel] r[ratcore_publication.package.scenario] Probe restoring `ratcore/src/host_portability.rs` fails naming the file.
 - [x] [serial] r[ratcore_publication.semver] Check in the public-API inventory, semver policy, and `ratcore/CHANGELOG.md`; wire the drift check.
 - [x] [parallel] r[ratcore_publication.semver.scenario] Unrecorded removal from `ratcore::query` fails naming the item.
