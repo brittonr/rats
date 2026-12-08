@@ -20,6 +20,7 @@ struct BrowserRuntimeCapture {
     mounted_story_comparison: Value,
     mounted_theme_scope: Value,
     mounted_motion: Value,
+    mounted_modal: Value,
     rejected_diagnostic: String,
 }
 
@@ -60,6 +61,7 @@ fn capture_browser_runtime(
         .ok_or_else(|| "dom.root-missing".to_string())?;
     let allowlist = fixture_text_allowlist(manifest)?;
     let fixtures = capture_fixtures(cdp, root_node_id, manifest, &allowlist, &focused_key)?;
+    let mounted_modal = validate_mounted_modal(cdp)?;
     Ok(BrowserRuntimeCapture {
         browser_identity,
         fixtures,
@@ -80,6 +82,7 @@ fn capture_browser_runtime(
         mounted_story_comparison,
         mounted_theme_scope,
         mounted_motion,
+        mounted_modal,
         rejected_diagnostic,
     })
 }

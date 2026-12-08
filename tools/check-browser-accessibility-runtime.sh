@@ -331,6 +331,35 @@ jq -e '
   and .body.mounted_board.accepted_moves == 1
   and .body.mounted_board.authorized_effects == 0
 ' "$RECEIPT" >/dev/null
+jq -e '
+  .body.mounted_modal.schema == "rats.modal-focus.browser.v1"
+  and .body.mounted_modal.scenario == "dialog.modal-focus-isolation.v1"
+  and .body.mounted_modal.target == "meteorite.chromium-linux"
+  and .body.mounted_modal.adapter == "met-overlay-dialog.v1"
+  and .body.mounted_modal.aria_role == "pass"
+  and .body.mounted_modal.aria_modal == "pass"
+  and .body.mounted_modal.accessible_name == "pass"
+  and .body.mounted_modal.accessible_description == "pass"
+  and .body.mounted_modal.initial_focus == "pass"
+  and .body.mounted_modal.tab_cycle == "pass"
+  and .body.mounted_modal.shift_tab_cycle == "pass"
+  and .body.mounted_modal.escape_close == "pass"
+  and .body.mounted_modal.focus_return == "pass"
+  and .body.mounted_modal.background_key_isolation == "pass"
+  and .body.mounted_modal.backdrop_close == "pass"
+  and .body.mounted_modal.sibling_isolation == "pass"
+  and .body.mounted_modal.remount == "pass"
+  and .body.mounted_modal.dismiss_enabled == "pass"
+  and .body.mounted_modal.dismiss_close == "pass"
+  and .body.mounted_modal.focus_observation == "dom-active-element"
+  and .body.mounted_modal.primary_closes == 3
+  and .body.mounted_modal.secondary_closes == 1
+  and .body.mounted_modal.dismiss_count == 1
+  and .body.mounted_modal.action_count == 0
+  and .body.mounted_modal.background_keys == 0
+  and .body.mounted_modal.background_clicks == 0
+  and .body.mounted_modal.field_value == "m"
+' "$RECEIPT" >/dev/null
 
 if rg -n 'backendDOMNodeId|nodeId|process|timestamp|screenshot|user-data-dir|/home/|/tmp/|raw protocol|credential|ambient secret' "$RECEIPT"; then
   echo "volatile, private, or unbounded browser data entered the accessibility receipt" >&2

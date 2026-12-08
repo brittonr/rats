@@ -204,6 +204,7 @@ fn run() -> Result<(), String> {
         "mounted_story_comparison": capture.mounted_story_comparison,
         "mounted_theme_scope": capture.mounted_theme_scope,
         "mounted_motion": capture.mounted_motion,
+        "mounted_modal": capture.mounted_modal,
         "capability_status": {
             "matrix_hash": matrix_hash,
             "required_direct_facts": "pass",

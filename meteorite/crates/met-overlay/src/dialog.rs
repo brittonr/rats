@@ -56,13 +56,24 @@ pub struct DialogProps {
 pub fn Dialog(props: DialogProps) -> Element {
     let instance = use_hook(|| dialog_instance_id(NEXT_DIALOG_INSTANCE.fetch_add(1, Ordering::Relaxed)));
     let dialog_id = props.id.clone().unwrap_or_else(|| instance.clone());
+    // `open: signal()` (a plain bool) is the documented primitive call shape,
+    // but its props conversion creates a fresh signal per render, which the
+    // primitive's control memo never observes. Mirror the incoming value into
+    // one stable signal so controlled dialogs actually open and close.
+    let mut controlled = use_signal(|| props.open.cloned());
+    let incoming = props.open.cloned();
+    use_effect(use_reactive((&incoming,), move |(incoming,)| {
+        if controlled.peek().clone() != incoming {
+            controlled.set(incoming);
+        }
+    }));
 
     #[cfg(target_arch = "wasm32")]
     {
-        let open = props.open.cloned().unwrap_or(false);
-        let instance = instance.clone();
+        let open = controlled.cloned().unwrap_or(props.default_open);
+        let instance = dialog_id.clone();
         let on_open_change = props.on_open_change;
-        use_effect(use_reactive((open,), move |(open,)| {
+        use_effect(use_reactive((&open,), move |(open,)| {
             manage_dialog_focus(&instance, open, on_open_change);
         }));
     }
@@ -71,7 +82,7 @@ pub fn Dialog(props: DialogProps) -> Element {
         dioxus_primitives::dialog::DialogRoot {
             id: Some(dialog_id),
             class: "met-dialog {props.class}",
-            open: props.open,
+            open: controlled,
             default_open: props.default_open,
             on_open_change: props.on_open_change,
             is_modal: props.is_modal,
@@ -166,10 +177,10 @@ fn dialog_script(template: &str, instance: &str) -> String {
     template.replace("__MET_DIALOG_INSTANCE__", instance)
 }
 
-const DIALOG_OPEN_SCRIPT: &str = r#"(() => {
+const DIALOG_OPEN_SCRIPT: &str = r#"(async () => {
   const id = "__MET_DIALOG_INSTANCE__";
   const invoker = document.activeElement;
-  const runtime = window.__metDialogRuntime || (() => {
+  window.__metDialogRuntime = window.__metDialogRuntime || (() => {
     const stack = [];
     const focusables = (container) => Array.from(container.querySelectorAll("a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])"))
       .filter((element) => element.tabIndex >= 0 && !element.disabled && element.getClientRects().length > 0);
@@ -208,6 +219,7 @@ const DIALOG_OPEN_SCRIPT: &str = r#"(() => {
     document.addEventListener("keydown", onKeyDown, true);
     return { stack, focusables, focusFirst, top };
   })();
+  const runtime = window.__metDialogRuntime;
   const find = async () => {
     for (let attempt = 0; attempt < 240; attempt += 1) {
       const root = document.getElementById(id);
@@ -651,6 +663,8 @@ mod tests {
         for fact in [
             "const id = \"met-dialog-instance-4\";",
             "const invoker = document.activeElement;",
+            "window.__metDialogRuntime = window.__metDialogRuntime ||",
+            "const runtime = window.__metDialogRuntime;",
             "document.addEventListener(\"keydown\", onKeyDown, true);",
             "if (!inside) { focusFirst(entry); return; }",
             "event.key === \"Tab\"",

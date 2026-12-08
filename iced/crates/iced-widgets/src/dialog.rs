@@ -153,6 +153,11 @@ impl IcedDialogAdapter {
     /// The title row carries the close button only when the accepted policy
     /// lets a close button dismiss. Controls follow in their shared order,
     /// each [`CONTROL_WIDTH`] wide, and a disabled control publishes nothing.
+    ///
+    /// Non-claim: this view neither positions or blocks the overlay layer nor
+    /// executes `FocusRequest`/`FocusReturn`. Those intents are published to
+    /// the caller and executed by the application's overlay layer; Iced
+    /// buttons here are not keyboard-focusable widgets.
     pub fn view<'a, Message>(
         &self,
         theme: &IcedThemeProjection,
@@ -817,6 +822,46 @@ mod tests {
                 .contains(&OverlayIntent::Dismissed(DismissalReason::Backdrop))
         );
         assert_eq!(adapter.model().policy(), policy);
+    }
+
+    #[test]
+    fn focus_intents_are_published_but_never_executed_by_the_adapter() {
+        let trigger = FocusTargetId::new("dialog.trigger");
+        let mut adapter = adapter();
+        let opened = adapter.sync_open(true, Some(trigger.clone()));
+        assert!(
+            opened
+                .intents
+                .contains(&OverlayIntent::FocusRequest(FocusTargetId::new(
+                    "dialog:cancel"
+                ))),
+            "opening must request focus as an intent: {opened:?}"
+        );
+        assert_eq!(adapter.model().focused(), Some(&id("cancel")));
+
+        let escaped = adapter
+            .handle_keystroke(&stroke(LogicalKey::Escape))
+            .expect("escape is a dialog key");
+        assert!(
+            escaped
+                .intents
+                .contains(&OverlayIntent::FocusReturn(trigger.clone())),
+            "the adapter must publish the recorded trigger, not execute focus: {escaped:?}"
+        );
+        assert!(!adapter.projection().open);
+
+        // The intent is data only. A replay that never touches a renderer
+        // produces the same intent, so nothing here claims executed focus.
+        let mut replay = adapter();
+        let _ = replay.sync_open(true, Some(trigger.clone()));
+        let replayed = replay
+            .handle_keystroke(&stroke(LogicalKey::Escape))
+            .expect("escape is a dialog key");
+        assert!(
+            replayed
+                .intents
+                .contains(&OverlayIntent::FocusReturn(trigger))
+        );
     }
 
     #[test]

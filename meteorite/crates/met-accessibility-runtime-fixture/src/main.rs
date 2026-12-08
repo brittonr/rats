@@ -1,4 +1,5 @@
 use dioxus::prelude::*;
+use met_overlay::BrowserMountedModalFixture;
 use met_overlay::BrowserMountedRecordViewsFixture;
 use met_table::BrowserTableEditFixture;
 use met_widgets::BrowserAccessibilityFixture;
@@ -36,6 +37,7 @@ fn app() -> Element {
         BrowserTableEditFixture {}
         BrowserMountedTabsFixture {}
         BrowserMountedKnowledgeGraphFixture {}
+<<<<<<< HEAD
         BrowserMountedNavigationRailFixture {}
         BrowserMountedDependencyGraphFixture {}
         BrowserMountedBoardFixture {}
@@ -48,5 +50,6 @@ fn app() -> Element {
         BrowserMountedCodeViewFixture {}
         BrowserMountedDiffViewFixture {}
         BrowserMountedLogViewFixture {}
+        BrowserMountedModalFixture {}
     }
 }
