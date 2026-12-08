@@ -29,6 +29,8 @@ const SMALL_CANVAS: &str = "met-splat-gaussians";
 const MESH_CANVAS: &str = "met-splat-mesh";
 const SOFT_CANVAS: &str = "met-splat-soft-triangles";
 const SORT_WINDOW_MS: u64 = 1_500;
+/// One 60 Hz frame, in milliseconds.
+const ONE_FRAME_MS: u64 = 16;
 
 /// Runs the splat scenario and returns the bounded runtime body.
 ///
@@ -133,11 +135,21 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
     let p95_gap = gaps["p95_gap_ms"].as_u64().unwrap_or(0);
     let worker_orders = gaps["worker_orders"].as_u64().unwrap_or(0);
     let cpu_orders = gaps["cpu_orders"].as_u64().unwrap_or(0);
+    let frame_work_ms = gaps["frame_work_ms_max"].as_u64().unwrap_or(0);
+    let project_ms = gaps["project_ms_max"].as_u64().unwrap_or(0);
+    let upload_ms = gaps["upload_ms_max"].as_u64().unwrap_or(0);
+    let sort_keys_ms = gaps["sort_keys_ms_max"].as_u64().unwrap_or(0);
+    let sort_delivery_ms = gaps["sort_delivery_ms_max"].as_u64().unwrap_or(0);
+    let worker_sort_ms = gaps["worker_sort_ms_max"].as_u64().unwrap_or(0);
+    let render_path = gaps["render_path"].as_str().unwrap_or("none").to_string();
     if webgl2 && frames == 0 {
         return Err("splat.frame-gap-no-frames".to_string());
     }
-    eprintln!("splat-diag frame-gaps: {gaps}");
-
+    if webgl2 && (frame_work_ms > ONE_FRAME_MS || sort_delivery_ms > ONE_FRAME_MS || p95_gap > ONE_FRAME_MS) {
+        return Err(format!(
+            "splat.main-thread-budget:{frame_work_ms}:{sort_delivery_ms}:{p95_gap}:{render_path}"
+        ));
+    }
     // Context loss on the checked canvas: the CPU fallback is cheap here, so
     // the painted fallback is asserted from its pixels.
     let small_loss = probe(cdp, SMALL_CANVAS, "loseContext")?;
@@ -284,6 +296,13 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
         "frame_gap_frames": frames,
         "frame_gap_max_ms": max_gap,
         "frame_gap_p95_ms": p95_gap,
+        "frame_work_ms_max": frame_work_ms,
+        "project_ms_max": project_ms,
+        "upload_ms_max": upload_ms,
+        "sort_keys_ms_max": sort_keys_ms,
+        "sort_delivery_ms_max": sort_delivery_ms,
+        "worker_sort_ms_max": worker_sort_ms,
+        "render_path": render_path,
         "worker_orders": worker_orders,
         "cpu_orders": cpu_orders,
         "order_parity": "worker-equals-cpu",

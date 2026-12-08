@@ -58,14 +58,15 @@ jq -e '
   and (.body.facts | keys | sort) == [
     "canvas2d_fallback", "context_loss", "context_restore", "cpu_orders",
     "distinct_colors", "frame_gap_frames", "frame_gap_max_ms", "frame_gap_p95_ms",
-    "keyboard_orbit", "keyboard_zoom", "listener_delta",
+    "frame_work_ms_max", "keyboard_orbit", "keyboard_zoom", "listener_delta",
     "mesh_canvas2d_fallback", "mesh_distinct_colors", "mesh_frame_under_100ms",
     "mesh_mode", "mesh_orbit", "mesh_pixels_non_background",
-    "order_parity",
-    "pixels_non_background", "soft_canvas2d_fallback", "soft_distinct_colors",
+    "order_parity", "pixels_non_background", "project_ms_max", "render_path",
+    "soft_canvas2d_fallback", "soft_distinct_colors",
     "soft_frame_under_100ms", "soft_mode", "soft_orbit", "soft_pixels_non_background",
-    "unmount_clean", "wasm_baseline_bytes", "wasm_bytes", "wasm_delta_bytes",
-    "webgl2", "webgl_adapter", "worker_orders"
+    "sort_delivery_ms_max", "sort_keys_ms_max", "unmount_clean", "upload_ms_max",
+    "wasm_baseline_bytes", "wasm_bytes", "wasm_delta_bytes",
+    "webgl2", "webgl_adapter", "worker_orders", "worker_sort_ms_max"
   ]
   and .body.facts.webgl2 == true
   and (.body.facts.webgl_adapter | type) == "string" and (.body.facts.webgl_adapter | length) > 0
@@ -89,6 +90,18 @@ jq -e '
   and (.body.facts.frame_gap_p95_ms | type) == "number"
   and .body.facts.frame_gap_p95_ms >= 0
   and .body.facts.frame_gap_p95_ms <= .body.facts.frame_gap_max_ms
+  and .body.facts.frame_gap_p95_ms <= 16
+  # The #32 one-frame criterion: the whole animation-frame callback and the
+  # sort-response task must each stay inside one 60 Hz frame. The values are
+  # rounded up to an 8 ms grid, so 16 is a true bound on the raw maximum.
+  and .body.facts.render_path == "gpu-transform"
+  and (.body.facts.frame_work_ms_max | type) == "number" and .body.facts.frame_work_ms_max <= 16
+  and (.body.facts.sort_delivery_ms_max | type) == "number" and .body.facts.sort_delivery_ms_max <= 16
+  and (.body.facts.project_ms_max | type) == "number" and .body.facts.project_ms_max <= 16
+  and (.body.facts.upload_ms_max | type) == "number" and .body.facts.upload_ms_max <= 16
+  and (.body.facts.sort_keys_ms_max | type) == "number" and .body.facts.sort_keys_ms_max <= 16
+  # A non-zero worker maximum proves the key build and sort ran off-thread.
+  and (.body.facts.worker_sort_ms_max | type) == "number" and .body.facts.worker_sort_ms_max > 0
   and (.body.facts.worker_orders | type) == "number" and .body.facts.worker_orders > 0
   and .body.facts.cpu_orders == 0
   and .body.facts.order_parity == "worker-equals-cpu"

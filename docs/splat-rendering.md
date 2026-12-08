@@ -457,11 +457,19 @@ first), not in scene-set order; the checked canvas fixtures are single-set.
 The platform-neutral model projects to normalized device coordinates, packs
 the GPU buffer layouts, selects `WebGl2` or `Canvas2d` from capability and
 context-loss facts, and produces the CPU fallback frame. It is compiled and
-tested on the host. Above `WORKER_SORT_THRESHOLD` (4,096) Gaussians the adapter
-posts quantized depth keys to a Blob-URL worker that returns a stable radix
-index order; the Rust model reproduces that order exactly and the CPU sort
-stays as the fallback. Context loss swaps to the 2D canvas, and restore
-remounts the GL objects with a bumped context generation.
+tested on the host. A single Gaussian set at or above `WORKER_SORT_THRESHOLD`
+(4,096) takes the GPU projection path: position, scale, colour and opacity
+live in three `RGBA32F` texels per Gaussian uploaded once at mount, the
+Blob-URL worker owns the packed positions, builds the quantized depth keys,
+runs the stable counting sort and returns a `Uint32Array` permutation, and the
+vertex shader projects the set from camera uniforms. A new order is one
+`R32UI` texture upload from the transferred array, with no wasm-side copy.
+The renderer asks for two oracle responses per mount and compares the worker's
+keys and order against `gaussian_sort_keys` plus `stable_radix_order`; later
+camera changes accept the worker's monotonic self-check. Smaller scenes,
+meshes and multi-set scenes keep the CPU projector and the CPU sort stays as
+the fallback. Context loss swaps to the 2D canvas, and restore remounts the GL
+objects with a bumped context generation.
 
 The WebGL2 instance buffer stores degree-0 RGB and opacity only.
 `webgl_sh_degree_supported()` returns 0, and
@@ -492,8 +500,17 @@ and the offscreen RADV receipt; no WebGL 2M frame time is claimed.
 The web path opens a WebGL2 context; it does not open a WebGL1-only context.
 The opaque indexed draw needs only WebGL1-level features, but a browser without
 WebGL2 takes the Canvas 2D whole-canvas fallback, so no WebGL1-only path is
-claimed. The one-frame main-thread criterion on the 1M-Gaussian fixture remains
-open on #32 (p95 200 ms, max 500 ms in the same receipt).
+claimed.
+
+The same receipt records the #32 one-frame result on the pinned Chrome for
+Testing / SwiftShader harness: 60 of 60 animation-frame gaps at the 60 Hz
+cadence, p95 and max 15 ms on the receipt's 5 ms grid, an 8 ms whole
+animation-frame callback, an 8 ms camera-uniform write, an 8 ms order texture
+upload, an 8 ms sort-response task, no main-thread key build, and a 100 ms
+worker key-build-and-sort off the main thread. The same harness reported p95
+200 ms / max 500 ms before the change; instrumentation attributed the failure
+to 87 ms of CPU projection-and-pack plus up to 69 ms of main-thread key
+building per frame, not to the worker sort or the upload.
 
 ## Unavailable backend decisions
 
@@ -539,10 +556,12 @@ checked capability receipt is
   complete within 30 seconds” and no observed sizes. The CPU fallback remains
   the default.
 - #32: `met-splat` is mounted and the browser receipt records WebGL2, the
-  Canvas 2D fallback, worker-order parity, listener cleanup, and the wasm
-  bundle-size delta. The one-frame main-thread criterion is not met: the 1M
-  fixture reports p95 200 ms and max 500 ms frame gaps, recorded in the
-  checked receipt.
+  Canvas 2D fallback, worker-order parity, listener cleanup, the wasm
+  bundle-size delta, and the one-frame result. On the 1M fixture the GPU
+  transform and worker-owned keys hold the whole animation-frame callback and
+  the sort-response task inside one 60 Hz frame; 60 of 60 measured frame gaps
+  sit at the 60 Hz cadence (p95 and max 15 ms on the receipt's 5 ms grid).
+  Desktop and mobile shell mounts of the Canvas 2D fallback remain open.
 - #33: the CPU slices and the GPU sort ship: degrees 0–3 SH with a quality cap,
   PLY `f_rest_*` round trips, CPU LOD/culling with target budgets,
   deterministic goldens, and a stable GPU radix sort with CPU/bitonic
