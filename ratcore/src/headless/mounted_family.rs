@@ -121,9 +121,10 @@ pub struct MountedFamilyReceiptArtifact {
 
 /// Returns the checked mounted receipt artifacts that back complete cells.
 ///
-/// Only the exact maintained tabs targets have checked mounted receipts. Every
-/// other cell, including the Iced virtualized table, stays `partial` until its
-/// own mounted receipt is captured and checked in.
+/// The exact maintained tabs targets and the Dialog/Sheet, Menu, CommandPalette,
+/// and Tree Chromium targets have checked mounted receipts. Every other cell,
+/// including the Iced virtualized table, stays `partial` until its own mounted
+/// receipt is captured and checked in.
 #[must_use]
 pub const fn known_mounted_family_receipt_artifacts() -> &'static [MountedFamilyReceiptArtifact] {
     &[
@@ -136,6 +137,26 @@ pub const fn known_mounted_family_receipt_artifacts() -> &'static [MountedFamily
             receipt: "mounted-tabs.meteorite-chromium.v1",
             path: "docs/generated/accessibility/browser-runtime-receipt.json",
             marker: "\"schema\": \"rats.mounted-tabs.browser.v1\"",
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-dialog.meteorite-chromium.v1",
+            path: "docs/generated/accessibility/browser-runtime-receipt.json",
+            marker: "\"schema\": \"rats.modal-focus.browser.v1\"",
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-menu.meteorite-chromium.v1",
+            path: "docs/generated/accessibility/browser-runtime-receipt.json",
+            marker: "\"schema\": \"rats.mounted-menu.browser.v1\"",
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-command-palette.meteorite-chromium.v1",
+            path: "docs/generated/accessibility/browser-runtime-receipt.json",
+            marker: "\"schema\": \"rats.mounted-command-palette.browser.v1\"",
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-tree.meteorite-chromium.v1",
+            path: "docs/generated/accessibility/browser-runtime-receipt.json",
+            marker: "\"schema\": \"rats.mounted-tree.browser.v1\"",
         },
     ]
 }
@@ -152,6 +173,18 @@ pub fn built_in_mounted_family_cells() -> Vec<MountedFamilyCell> {
                 }
                 (CoreTenFamily::Tabs, MountedFamilyTarget::MeteoriteChromium) => {
                     Some("mounted-tabs.meteorite-chromium.v1")
+                }
+                (CoreTenFamily::DialogSheet, MountedFamilyTarget::MeteoriteChromium) => {
+                    Some("mounted-dialog.meteorite-chromium.v1")
+                }
+                (CoreTenFamily::MenuContextMenuPopover, MountedFamilyTarget::MeteoriteChromium) => {
+                    Some("mounted-menu.meteorite-chromium.v1")
+                }
+                (CoreTenFamily::CommandPalette, MountedFamilyTarget::MeteoriteChromium) => {
+                    Some("mounted-command-palette.meteorite-chromium.v1")
+                }
+                (CoreTenFamily::Tree, MountedFamilyTarget::MeteoriteChromium) => {
+                    Some("mounted-tree.meteorite-chromium.v1")
                 }
                 _ => None,
             };
@@ -198,6 +231,10 @@ pub fn known_mounted_family_receipts() -> &'static [&'static str] {
     &[
         "mounted-tabs.subwayrat-pty.v1",
         "mounted-tabs.meteorite-chromium.v1",
+        "mounted-dialog.meteorite-chromium.v1",
+        "mounted-menu.meteorite-chromium.v1",
+        "mounted-command-palette.meteorite-chromium.v1",
+        "mounted-tree.meteorite-chromium.v1",
     ]
 }
 
@@ -345,13 +382,13 @@ mod tests {
             .iter()
             .filter(|cell| cell.status == MountedFamilyStatus::Complete)
             .count();
-        assert_eq!(complete, 2);
+        assert_eq!(complete, 6);
         assert_eq!(
             cells
                 .iter()
                 .filter(|cell| cell.status == MountedFamilyStatus::Partial)
                 .count(),
-            28
+            24
         );
     }
 
@@ -431,7 +468,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tree_without_a_meteorite_mounted_receipt_is_partial_with_a_next_action() {
+    fn a_meteorite_tree_mounted_receipt_promotes_only_the_chromium_cell() {
         let cells = built_in_mounted_family_cells();
         let tree = cells
             .iter()
@@ -440,33 +477,44 @@ mod tests {
                     && cell.target == MountedFamilyTarget::MeteoriteChromium
             })
             .expect("tree meteorite cell");
-        assert_eq!(tree.status, MountedFamilyStatus::Partial);
-        assert!(tree.receipt.is_none());
-        assert!(tree.next_action.as_deref().is_some_and(|action| {
-            action.contains("meteorite.chromium-linux") && action.contains("Tree")
+        assert_eq!(tree.status, MountedFamilyStatus::Complete);
+        assert_eq!(
+            tree.receipt.as_deref(),
+            Some("mounted-tree.meteorite-chromium.v1")
+        );
+        assert!(tree.next_action.is_none());
+        let tree_pty = cells
+            .iter()
+            .find(|cell| {
+                cell.family == CoreTenFamily::Tree
+                    && cell.target == MountedFamilyTarget::SubwayratPty
+            })
+            .expect("tree pty cell");
+        assert_eq!(tree_pty.status, MountedFamilyStatus::Partial);
+        assert!(tree_pty.next_action.as_deref().is_some_and(|action| {
+            action.contains("subwayrat.linux-pty") && action.contains("Tree")
         }));
-        assert_ne!(tree.status, MountedFamilyStatus::Complete);
     }
 
     #[test]
     fn promoting_a_partial_cell_without_a_receipt_is_rejected() {
         let mut cells = built_in_mounted_family_cells();
-        let tree = cells
+        let dialog = cells
             .iter_mut()
             .find(|cell| {
-                cell.family == CoreTenFamily::Tree
-                    && cell.target == MountedFamilyTarget::MeteoriteChromium
+                cell.family == CoreTenFamily::DialogSheet
+                    && cell.target == MountedFamilyTarget::SubwayratPty
             })
-            .expect("tree meteorite cell");
-        tree.status = MountedFamilyStatus::Complete;
-        tree.receipt = None;
-        tree.next_action = None;
+            .expect("dialog pty cell");
+        dialog.status = MountedFamilyStatus::Complete;
+        dialog.receipt = None;
+        dialog.next_action = None;
         let issues = validate_mounted_family_cells(&cells);
         assert!(
             issues.iter().any(|issue| {
                 issue.code == MountedFamilyIssueCode::CompleteWithoutReceipt
-                    && issue.family == CoreTenFamily::Tree
-                    && issue.target == MountedFamilyTarget::MeteoriteChromium
+                    && issue.family == CoreTenFamily::DialogSheet
+                    && issue.target == MountedFamilyTarget::SubwayratPty
             }),
             "{issues:?}"
         );

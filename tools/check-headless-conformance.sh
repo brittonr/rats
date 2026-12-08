@@ -63,18 +63,26 @@ cmp "$CHECKED_ICED_TABLE" "$TMP/iced-virtualized-table-scroll-receipt.txt" \
 
 complete_cells="$(awk -F '\t' 'NR > 1 && $3 == "complete"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
 partial_cells="$(awk -F '\t' 'NR > 1 && $3 == "partial"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
-[[ "$complete_cells" -eq 2 ]] \
-  || fail "expected 2 mounted cells with checked receipts, found $complete_cells"
-[[ "$partial_cells" -eq 28 ]] \
-  || fail "expected 28 partial mounted cells, found $partial_cells"
+[[ "$complete_cells" -eq 6 ]] \
+  || fail "expected 6 mounted cells with checked receipts, found $complete_cells"
+[[ "$partial_cells" -eq 24 ]] \
+  || fail "expected 24 partial mounted cells, found $partial_cells"
 awk -F '\t' 'NR > 1 && $3 == "complete" && $4 == "-" { exit 1 }' "$CHECKED_MOUNTED" \
   || fail 'a complete mounted cell has no checked receipt'
 awk -F '\t' 'NR > 1 && $3 == "partial" && $4 != "-" { exit 1 }' "$CHECKED_MOUNTED" \
   || fail 'a partial mounted cell cites a receipt'
 awk -F '\t' 'NR > 1 && $3 == "partial" && $5 == "-" { exit 1 }' "$CHECKED_MOUNTED" \
   || fail 'a partial mounted cell has no next action'
-grep -q $'headless.tree.v1\tmeteorite.chromium-linux\tpartial\t-' "$CHECKED_MOUNTED" \
-  || fail 'the missing Tree Chromium mounted cell is not published partial'
+for cell in \
+  $'headless.dialog.v1\tmeteorite.chromium-linux\tcomplete\tmounted-dialog.meteorite-chromium.v1\t-' \
+  $'headless.menu.v1\tmeteorite.chromium-linux\tcomplete\tmounted-menu.meteorite-chromium.v1\t-' \
+  $'headless.command-palette.v1\tmeteorite.chromium-linux\tcomplete\tmounted-command-palette.meteorite-chromium.v1\t-' \
+  $'headless.tree.v1\tmeteorite.chromium-linux\tcomplete\tmounted-tree.meteorite-chromium.v1\t-'; do
+  grep -qF "$cell" "$CHECKED_MOUNTED" \
+    || fail "the checked Chromium mounted cell is not published: $cell"
+done
+grep -q $'headless.tree.v1\tsubwayrat.linux-pty\tpartial\t-' "$CHECKED_MOUNTED" \
+  || fail 'the missing Tree PTY mounted cell is not published partial'
 grep -q $'headless.virtualized-table.v1\ticed.tiny-skia-offscreen\tpartial\t-' "$CHECKED_MOUNTED" \
   || fail 'the unmounted Iced table is not published partial'
 
