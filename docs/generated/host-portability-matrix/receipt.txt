@@ -1,5 +1,5 @@
-source_hash=3a747bedf6389039a74c4394c8777163a017bb33
+source_hash=6b8dda8f30419425dcd5b6b346966b09a42340eb
 required_grades=40
 required_cells=19
-supported_cells=0
+supported_cells=2
 verdict=BLOCKED
