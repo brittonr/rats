@@ -47,8 +47,6 @@ pub(crate) fn run(root: &Path, name: &str) -> Option<u8> {
         "application-persistence" => run_application_persistence(root),
         "browser-persistence-runtime" => run_browser_persistence_runtime(root),
         "browser-application-effects" => run_browser_application_effects(root),
-        "editor-document-view-evaluation" => run_editor_document_view_evaluation(root),
-        "component-inspection-evaluation" => run_component_inspection_evaluation(root),
         "accessibility-evals" => run_accessibility_evals(root),
         "quality" => run_quality(root),
         _ => return None,
@@ -2137,93 +2135,6 @@ fn run_browser_application_effects(root: &Path) -> u8 {
         PROFILE,
         "runtime",
         &["tools/check-browser-application-effects.sh"],
-    )
-}
-
-fn run_editor_document_view_evaluation(root: &Path) -> u8 {
-    const PROFILE: &str = "editor-document-view-evaluation";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("rustfmt"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("awk"),
-        Prerequisite::Command("cmp"),
-        Prerequisite::Command("grep"),
-        Prerequisite::Command("jq"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("rustc"),
-        Prerequisite::Command("sha256sum"),
-        Prerequisite::File("tools/editor-document-view-evaluation.rs"),
-        Prerequisite::File("tools/check-editor-document-view-evaluation.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "format",
-        "rustfmt --edition 2024 --check tools/editor-document-view-evaluation.rs",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    next!(rustfmt(
-        root,
-        PROFILE,
-        "format",
-        &[
-            "--edition",
-            "2024",
-            "--check",
-            "tools/editor-document-view-evaluation.rs",
-        ]
-    ));
-    bash(
-        root,
-        PROFILE,
-        "evidence",
-        &["tools/check-editor-document-view-evaluation.sh"],
-    )
-}
-
-fn run_component_inspection_evaluation(root: &Path) -> u8 {
-    const PROFILE: &str = "component-inspection-evaluation";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("rustfmt"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("awk"),
-        Prerequisite::Command("cmp"),
-        Prerequisite::Command("grep"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("rustc"),
-        Prerequisite::Command("sha256sum"),
-        Prerequisite::File("tools/component-inspection-evaluation.rs"),
-        Prerequisite::File("tools/check-component-inspection-evaluation.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "format",
-        "rustfmt --edition 2024 --check tools/component-inspection-evaluation.rs",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    next!(rustfmt(
-        root,
-        PROFILE,
-        "format",
-        &[
-            "--edition",
-            "2024",
-            "--check",
-            "tools/component-inspection-evaluation.rs",
-        ]
-    ));
-    bash(
-        root,
-        PROFILE,
-        "evidence",
-        &["tools/check-component-inspection-evaluation.sh"],
     )
 }
 

@@ -652,11 +652,11 @@ fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
         ),
         (
             "editor-document-view-evaluation",
-            "missing-prerequisite:command:bash",
+            "missing-prerequisite:command:rustfmt",
         ),
         (
             "component-inspection-evaluation",
-            "missing-prerequisite:command:bash",
+            "missing-prerequisite:command:rustfmt",
         ),
         ("accessibility-evals", "missing-prerequisite:command:bash"),
         ("quality", "missing-prerequisite:command:bash"),
@@ -1488,11 +1488,11 @@ fn closeout_receipt_names_remaining_split_tasks() {
     for expected in [
         "schema=rats-xtask-check-parity-v2",
         "parity_records=60",
-        "parity_result_pass=19",
+        "parity_result_pass=21",
         "parity_result_pass_with_blocked_scope=2",
         "parity_result_fail=3",
         "parity_result_blocked=17",
-        "parity_result_unverified=19",
+        "parity_result_unverified=17",
         "parity_manifest_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence",
         "parity_receipt_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence",
         "focused_tests_result=pass",

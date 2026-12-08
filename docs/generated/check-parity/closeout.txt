@@ -4,11 +4,11 @@ base_commit=d86fe2d2f8441698014c1e3d82857f5572eb4327
 parity_manifest=docs/generated/check-parity/manifest.tsv
 parity_receipts=docs/generated/check-parity/receipts.tsv
 parity_records=60
-parity_result_pass=19
+parity_result_pass=21
 parity_result_pass_with_blocked_scope=2
 parity_result_fail=3
 parity_result_blocked=17
-parity_result_unverified=19
+parity_result_unverified=17
 parity_manifest_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence
 parity_receipt_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence
 focused_tests=cargo test -p rats-xtask
@@ -40,6 +40,20 @@ retired_script_negative_receipt=+filesystem ratcore/src/host_portability_scan_pr
 native_replacement=cargo xtask check host-portability
 native_clean_receipt=profile=host-portability scope=boundaries command='scan host-portability inventories and sources' result=pass
 native_negative_receipt=profile=host-portability scope=boundaries command='scan host-portability inventories and sources' result=fail blocker='host portability source effect inventory changed; missing=[] extra=[filesystem ratcore/src/host_portability_scan_probe.rs 1]'
+retired_script=tools/check-editor-document-view-evaluation.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=plant `pub struct EditorDocumentId;` in ratcore/src/editor_document_parity_probe.rs
+retired_script_negative_receipt=ratcore/src/editor_document_parity_probe.rs:1:pub struct EditorDocumentId;||unapproved production editor contract found: EditorDocumentId
+native_replacement=cargo xtask check editor-document-view-evaluation
+native_clean_receipt=profile=editor-document-view-evaluation scope=evidence command='validate editor document/view inventory, private fixture, and defer decision' result=pass
+native_negative_receipt=profile=editor-document-view-evaluation scope=evidence command='validate editor document/view inventory, private fixture, and defer decision' result=fail blocker='unapproved production editor contract found: EditorDocumentId'
+retired_script=tools/check-component-inspection-evaluation.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=plant `pub struct InspectionEnvelope;` in ratcore/src/component_inspection_parity_probe.rs
+retired_script_negative_receipt=forbidden production inspection API/observer found: InspectionEnvelope
+native_replacement=cargo xtask check component-inspection-evaluation
+native_clean_receipt=profile=component-inspection-evaluation scope=evidence command='validate component-inspection inventory, private fixture, and defer decision' result=pass
+native_negative_receipt=profile=component-inspection-evaluation scope=evidence command='validate component-inspection inventory, private fixture, and defer decision' result=fail blocker='forbidden production inspection API/observer found: InspectionEnvelope'
 completed=check_parity.manifest
 completed=rats_xtask.check_parity
 completed=rats_xtask.check_parity.scenario

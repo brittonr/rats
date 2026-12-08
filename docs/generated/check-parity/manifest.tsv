@@ -54,8 +54,8 @@ component-ir-pilot	delegated	record:docs/generated/check-parity/receipts.tsv#com
 application-persistence	delegated	record:docs/generated/check-parity/receipts.tsv#application-persistence	record:docs/generated/check-parity/receipts.tsv#application-persistence
 browser-persistence-runtime	external	record:docs/generated/check-parity/receipts.tsv#browser-persistence-runtime	record:docs/generated/check-parity/receipts.tsv#browser-persistence-runtime
 browser-application-effects	external	record:docs/generated/check-parity/receipts.tsv#browser-application-effects	record:docs/generated/check-parity/receipts.tsv#browser-application-effects
-editor-document-view-evaluation	delegated	record:docs/generated/check-parity/receipts.tsv#editor-document-view-evaluation	record:docs/generated/check-parity/receipts.tsv#editor-document-view-evaluation
-component-inspection-evaluation	delegated	record:docs/generated/check-parity/receipts.tsv#component-inspection-evaluation	record:docs/generated/check-parity/receipts.tsv#component-inspection-evaluation
+editor-document-view-evaluation	native	record:docs/generated/check-parity/receipts.tsv#editor-document-view-evaluation	record:docs/generated/check-parity/receipts.tsv#editor-document-view-evaluation
+component-inspection-evaluation	native	record:docs/generated/check-parity/receipts.tsv#component-inspection-evaluation	record:docs/generated/check-parity/receipts.tsv#component-inspection-evaluation
 accessibility-evals	delegated	record:docs/generated/check-parity/receipts.tsv#accessibility-evals	record:docs/generated/check-parity/receipts.tsv#accessibility-evals
 simulation-hooks	external	record:docs/generated/check-parity/receipts.tsv#simulation-hooks	record:docs/generated/check-parity/receipts.tsv#simulation-hooks
 showcase-coverage	native	record:docs/generated/check-parity/receipts.tsv#showcase-coverage	record:docs/generated/check-parity/receipts.tsv#showcase-coverage

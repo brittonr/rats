@@ -1,10 +1,14 @@
 //! Check registry and package-scoped check execution.
 
+mod component_inspection;
+mod editor_document_view;
 mod glyph;
 mod host_portability;
 mod native;
 mod profiles;
+mod scan;
 mod showcase_coverage;
+mod table;
 
 use crate::hygiene;
 use crate::output::{
@@ -467,6 +471,8 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "terminal-glyph-boundary" => glyph::run(root),
         "host-portability" => host_portability::run(root),
         "showcase-coverage" => showcase_coverage::run(root),
+        "component-inspection-evaluation" => component_inspection::run(root),
+        "editor-document-view-evaluation" => editor_document_view::run(root),
         "hygiene" => hygiene::run(root, None, None),
         _ => profiles::run(root, name)
             .unwrap_or_else(|| unreachable!("ported check without a handler: {name}")),
