@@ -1835,8 +1835,7 @@ public final class AudioService extends Service
                 applySleepDecision(hold);
                 if (finishBook) {
                     finishBook(loaded);
-                } else if (switchWanted && (pendingSwitch == null
-                        || pendingSwitch.chapter.spine != nextChapterAfterSleep)) {
+                } else if (hold.optBoolean("request_switch", false)) {
                     // The just-finished chapter no longer needs a replacement.
                     switchRetry = 0;
                     requestSwitch();
@@ -3089,6 +3088,9 @@ public final class AudioService extends Service
             request.put("spine", Math.max(0, spine));
             request.put("count", Math.max(0, count));
             request.put("complete", complete);
+            request.put("switch_wanted", switchWanted);
+            request.put("pending_switch_spine",
+                pendingSwitch == null ? -1 : pendingSwitch.chapter.spine);
         } catch (JSONException error) {
             Log.w(TAG, "cannot build the sleep timer request", error);
             return null;

@@ -45,6 +45,10 @@ pub struct SleepContext {
     pub phase: Phase,
     /// Currently armed timer.
     pub timer: SleepTimer,
+    /// A replacement narrator was requested.
+    pub switch_wanted: bool,
+    /// Spine of the pending switch candidate, or `-1`.
+    pub pending_switch_spine: i64,
 }
 
 /// Result of one sleep decision.
@@ -72,6 +76,8 @@ pub struct SleepDecision {
     pub clear_next_chapter_after_sleep: bool,
     /// Whether the book ended under the chapter-end timer.
     pub finish_book: bool,
+    /// Ask for the replacement narrator after holding the paused chapter.
+    pub request_switch: bool,
 }
 
 impl SleepDecision {
@@ -90,6 +96,7 @@ impl SleepDecision {
             next_chapter_after_sleep: None,
             clear_next_chapter_after_sleep: false,
             finish_book: false,
+            request_switch: false,
         }
     }
 }
@@ -139,6 +146,9 @@ pub fn decide(context: SleepContext, event: SleepEvent) -> SleepDecision {
             }
             let has_next = spine.saturating_add(1) < count;
             let paused = context.phase == Phase::Paused;
+            let next_spine = spine.saturating_add(1);
+            let pending_matches =
+                context.pending_switch_spine == i64::try_from(next_spine).unwrap_or(-1);
             SleepDecision {
                 accepted: true,
                 cancel_pending: true,
@@ -146,9 +156,10 @@ pub fn decide(context: SleepContext, event: SleepEvent) -> SleepDecision {
                 pause: has_next && !paused,
                 emit_paused: has_next && paused,
                 clear_resume_after_focus: has_next && paused,
-                next_chapter_after_sleep: has_next.then(|| spine.saturating_add(1)),
+                next_chapter_after_sleep: has_next.then_some(next_spine),
                 clear_next_chapter_after_sleep: !has_next,
                 finish_book: !has_next,
+                request_switch: has_next && context.switch_wanted && !pending_matches,
                 ..SleepDecision::ignored(SleepTimer::Off)
             }
         }
@@ -194,6 +205,14 @@ pub fn decide_json(input: &str) -> String {
             .unwrap_or(false),
         phase,
         timer,
+        switch_wanted: value
+            .get("switch_wanted")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+        pending_switch_spine: value
+            .get("pending_switch_spine")
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(-1),
     };
     let event = match event_name {
         EVENT_SET => SleepEvent::Set(timer),
@@ -220,6 +239,7 @@ pub fn decide_json(input: &str) -> String {
         "emit_state": decision.emit_state,
         "clear_resume_after_focus": decision.clear_resume_after_focus,
         "finish_book": decision.finish_book,
+        "request_switch": decision.request_switch,
     });
     if let Some(next) = decision.next_chapter_after_sleep {
         response["next_chapter_after_sleep"] = serde_json::json!(next);
@@ -267,6 +287,8 @@ mod tests {
             active: true,
             phase,
             timer,
+            switch_wanted: false,
+            pending_switch_spine: -1,
         }
     }
 
@@ -337,6 +359,48 @@ mod tests {
         assert!(decision.cancel_pending);
         assert_eq!(decision.timer, SleepTimer::Off);
         assert!(!decision.finish_book);
+        assert!(!decision.request_switch);
+    }
+
+    #[test]
+    fn chapter_end_requests_a_switch_only_when_no_pending_candidate_matches() {
+        let wanted = decide(
+            SleepContext {
+                switch_wanted: true,
+                ..context(Phase::Paused, SleepTimer::ChapterEnd)
+            },
+            SleepEvent::ChapterEnd {
+                spine: 1,
+                count: 4,
+                complete: true,
+            },
+        );
+        assert!(wanted.request_switch);
+        let matching = decide(
+            SleepContext {
+                switch_wanted: true,
+                pending_switch_spine: 2,
+                ..context(Phase::Paused, SleepTimer::ChapterEnd)
+            },
+            SleepEvent::ChapterEnd {
+                spine: 1,
+                count: 4,
+                complete: true,
+            },
+        );
+        assert!(!matching.request_switch);
+        let finished = decide(
+            SleepContext {
+                switch_wanted: true,
+                ..context(Phase::Playing, SleepTimer::ChapterEnd)
+            },
+            SleepEvent::ChapterEnd {
+                spine: 2,
+                count: 3,
+                complete: true,
+            },
+        );
+        assert!(!finished.request_switch);
     }
 
     #[test]
@@ -475,5 +539,11 @@ mod tests {
         let finish = body("private void finishSegment(Chapter loaded)");
         assert!(finish.contains("\"chapter-end\""), "{finish}");
         assert!(!finish.contains("SleepTimer.CHAPTER_END"), "{finish}");
+        assert!(finish.contains("optBoolean(\"request_switch\""), "{finish}");
+        assert!(!finish.contains("switchWanted"), "{finish}");
+        let request =
+            body("private JSONObject requestSleepDecision(String event, int spine, int count,");
+        assert!(request.contains("switch_wanted"), "{request}");
+        assert!(request.contains("pending_switch_spine"), "{request}");
     }
 }
