@@ -1,7 +1,7 @@
 # schema: rats.ratcore-public-api.v1
 # crate: ratcore
 # version: 0.1.0
-# changelog: cb1706c783d26bc3ac29e3d98926c7025440d969015eedeea4a580f005382b3b
+# changelog: a8c81e273cc2ebf240906bc41fa51b3b04864f03bc85c7318c534370bb13bfb1
 action_registry	module
 action_registry::APPLICATION_DEFAULT_LAYER_ID	const
 action_registry::APPLICATION_DEFAULT_PRECEDENCE	const
@@ -3024,6 +3024,10 @@ headless_components::MAX_TREE_NODES	const
 headless_components::MAX_TREE_TEXT_BYTES	const
 headless_components::MENU_DELEGATIONS	const
 headless_components::MENU_FORBIDDEN	const
+headless_components::MOUNTED_FAMILY_ICED_DELIVERY	const
+headless_components::MOUNTED_FAMILY_ICED_MAX_FACTS	const
+headless_components::MOUNTED_FAMILY_ICED_SCHEMA	const
+headless_components::MOUNTED_FAMILY_ICED_TEXT_BYTES	const
 headless_components::MOUNTED_FAMILY_PTY_MAX_FACTS	const
 headless_components::MOUNTED_FAMILY_PTY_SCHEMA	const
 headless_components::MOUNTED_FAMILY_PTY_TEXT_BYTES	const
@@ -3112,6 +3116,51 @@ headless_components::MountedFamilyCell::next_action	field
 headless_components::MountedFamilyCell::receipt	field
 headless_components::MountedFamilyCell::status	field
 headless_components::MountedFamilyCell::target	field
+headless_components::MountedFamilyIcedFrames	struct
+headless_components::MountedFamilyIcedFrames::accepted_hash	field
+headless_components::MountedFamilyIcedFrames::font_hash	field
+headless_components::MountedFamilyIcedFrames::paint_hash	field
+headless_components::MountedFamilyIcedFrames::refusal_after_hash	field
+headless_components::MountedFamilyIcedFrames::refusal_before_hash	field
+headless_components::MountedFamilyIcedReceipt	struct
+headless_components::MountedFamilyIcedReceipt::accepted_hash	field
+headless_components::MountedFamilyIcedReceipt::adapter	field
+headless_components::MountedFamilyIcedReceipt::body_hash	field
+headless_components::MountedFamilyIcedReceipt::cleanup_complete	field
+headless_components::MountedFamilyIcedReceipt::facts	field
+headless_components::MountedFamilyIcedReceipt::family	field
+headless_components::MountedFamilyIcedReceipt::font_hash	field
+headless_components::MountedFamilyIcedReceipt::new	fn
+headless_components::MountedFamilyIcedReceipt::paint_hash	field
+headless_components::MountedFamilyIcedReceipt::refusal	field
+headless_components::MountedFamilyIcedReceipt::refusal_after_hash	field
+headless_components::MountedFamilyIcedReceipt::refusal_before_hash	field
+headless_components::MountedFamilyIcedReceipt::render	fn
+headless_components::MountedFamilyIcedReceipt::scenario	field
+headless_components::MountedFamilyIcedReceiptArtifact	struct
+headless_components::MountedFamilyIcedReceiptArtifact::family	field
+headless_components::MountedFamilyIcedReceiptArtifact::marker	field
+headless_components::MountedFamilyIcedReceiptArtifact::path	field
+headless_components::MountedFamilyIcedReceiptArtifact::receipt	field
+headless_components::MountedFamilyIcedReceiptIssue	enum
+headless_components::MountedFamilyIcedReceiptIssue::BodyHashMismatch	variant
+headless_components::MountedFamilyIcedReceiptIssue::CleanupMissing	variant
+headless_components::MountedFamilyIcedReceiptIssue::DiagnosticsPresent	variant
+headless_components::MountedFamilyIcedReceiptIssue::FailedFact	variant
+headless_components::MountedFamilyIcedReceiptIssue::InvalidField	variant
+headless_components::MountedFamilyIcedReceiptIssue::MissingFact	variant
+headless_components::MountedFamilyIcedReceiptIssue::PaintUnchanged	variant
+headless_components::MountedFamilyIcedReceiptIssue::RefusalMissing	variant
+headless_components::MountedFamilyIcedReceiptIssue::RefusalStateChanged	variant
+headless_components::MountedFamilyIcedReceiptIssue::UnknownFamily	variant
+headless_components::MountedFamilyIcedReceiptIssue::UnknownScenario	variant
+headless_components::MountedFamilyIcedReceiptIssue::WrongAdapter	variant
+headless_components::MountedFamilyIcedScenario	struct
+headless_components::MountedFamilyIcedScenario::adapter	field
+headless_components::MountedFamilyIcedScenario::facts	field
+headless_components::MountedFamilyIcedScenario::family	field
+headless_components::MountedFamilyIcedScenario::refusal	field
+headless_components::MountedFamilyIcedScenario::scenario	field
 headless_components::MountedFamilyIssue	struct
 headless_components::MountedFamilyIssue::code	field
 headless_components::MountedFamilyIssue::family	field
@@ -3722,6 +3771,8 @@ headless_components::invalid_catalog_row	fn
 headless_components::invalid_row	fn
 headless_components::is_hash	fn
 headless_components::issue	fn
+headless_components::known_mounted_family_iced_receipt_artifacts	fn
+headless_components::known_mounted_family_iced_scenarios	fn
 headless_components::known_mounted_family_pty_scenarios	fn
 headless_components::known_mounted_family_receipt_artifacts	fn
 headless_components::known_mounted_family_receipts	fn
@@ -3732,6 +3783,7 @@ headless_components::matches	fn
 headless_components::menu_family_receipt	fn
 headless_components::mounted_family_cell_status	fn
 headless_components::mounted_family_hash	fn
+headless_components::mounted_family_iced_scenario	fn
 headless_components::mounted_family_pty_facts_match	fn
 headless_components::mounted_family_pty_field	fn
 headless_components::mounted_family_pty_scenario	fn
@@ -3830,6 +3882,7 @@ headless_components::validate_headless_contract	fn
 headless_components::validate_headless_inventory	fn
 headless_components::validate_menu_catalog	fn
 headless_components::validate_mounted_family_cells	fn
+headless_components::validate_mounted_family_iced_receipt	fn
 headless_components::validate_mounted_family_pty_receipt	fn
 headless_components::validate_mounted_receipt_artifact	fn
 headless_components::validate_mounted_tabs_scenarios	fn

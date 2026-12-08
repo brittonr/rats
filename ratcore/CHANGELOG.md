@@ -14,6 +14,8 @@ All notable changes to Ratcore are recorded here. The public-API baseline in
   validation used by Folio's reading themes.
 - Add the closed mounted-family PTY receipt schema, validation, and canonical
   field/scenario helpers used by the Core 10 PTY receipts.
+- Add the closed Iced mounted-family receipt schema, validation, and canonical
+  scenario helpers used by the Core 10 offscreen receipts.
 
 ## [0.1.0] - 2026-12-07
 
