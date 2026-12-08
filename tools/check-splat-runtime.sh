@@ -25,6 +25,13 @@ rg -q '^target_caps=terminal=16384,web=1048576,desktop=5000000$' "$CAPABILITY" \
   || fail 'target cap roster mismatch'
 rg -q '^gpu_sort=stable-radix-bitonic-cpu-selectable$' "$CAPABILITY" \
   || fail 'GPU sort availability claim mismatch'
+rg -q '^gpu_sh=degrees-0-3-iced-only$' "$CAPABILITY" || fail 'GPU SH claim mismatch'
+rg -q '^gpu_raster=offscreen-2m-mesh-and-64k-soft-recorded$' "$CAPABILITY" \
+  || fail 'GPU raster receipt claim missing'
+rg -q '^met_soft_triangle=glsl-window-relu-phi-sigma$' "$CAPABILITY" \
+  || fail 'met-splat soft-triangle window claim missing'
+rg -q '^scene_licence=in-repo-mit-no-downloaded-assets$' "$CAPABILITY" \
+  || fail 'scene-licence claim missing'
 rg -q '^chunked_partitioning=unavailable-per-primitive-culling-only$' "$CAPABILITY" \
   || fail 'chunked partitioning decision missing'
 rg -q '^iced_gpu_path=none$' "$CAPABILITY" || fail 'iced GPU receipt mismatch'

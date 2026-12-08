@@ -1,13 +1,13 @@
 //! Host-side tests for the platform-neutral splat canvas model.
 
 use met_splat::model::{
-    Backend, DrawData, GAUSSIAN_STRIDE_FLOATS, MESH_STRIDE_FLOATS, SplatLifecycle, WORKER_SORT_THRESHOLD,
-    fallback_frame, fallback_frame_with_options, gaussian_sort_keys, project_draw_data, project_draw_data_with_order,
-    select_backend, webgl_sh_degree_supported,
+    Backend, DrawData, GAUSSIAN_STRIDE_FLOATS, MESH_STRIDE_FLOATS, SOFT_TRIANGLE_STRIDE_FLOATS, SplatLifecycle,
+    WORKER_SORT_THRESHOLD, fallback_frame, fallback_frame_with_options, gaussian_sort_keys, project_draw_data,
+    project_draw_data_with_order, select_backend, webgl_sh_degree_supported,
 };
 use met_splat::sort::{SORT_REQUEST_KIND, SORT_RESPONSE_KIND, SORT_WORKER_SOURCE, stable_radix_order};
 use splat_core::orbit::OrbitCamera;
-use splat_core::{Camera, PrimitiveSet, RenderOptions, SplatError, fixture};
+use splat_core::{Camera, PrimitiveSet, RenderOptions, SplatError, fixture, sort_scene};
 
 const FALLBACK_DIGEST: &str = "51e26c1d77fab6472c21d4eb04e5fff629daf464a4650016495875402556ec38";
 

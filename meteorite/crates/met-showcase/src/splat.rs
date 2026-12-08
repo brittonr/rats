@@ -16,6 +16,8 @@ use splat_core::Camera;
 
 /// Stable identity of the Gaussian scene.
 pub const GAUSSIAN_SCENE_ID: &str = "gaussian-cloud-96";
+/// Stable identity of the soft-triangle scene.
+pub const SOFT_TRIANGLE_SCENE_ID: &str = "soft-triangle-cloud-96";
 /// Stable identity of the opaque mesh scene.
 pub const MESH_SCENE_ID: &str = "triangle-mesh-12";
 /// Stable DOM id of the opt-in one-million-Gaussian canvas.
@@ -27,6 +29,7 @@ pub const GAUSSIAN_CLOUD_1M_COUNT: usize = 1_000_000;
 /// Seed shared by every showcase scene.
 pub const SCENE_SEED: u64 = 7;
 const GAUSSIAN_COUNT: usize = 96;
+const SOFT_TRIANGLE_COUNT: usize = 96;
 const MESH_GRID: u32 = 12;
 /// Canvas backing size shared by both scenes.
 pub const CANVAS_SIZE: (u32, u32) = (640, 360);
@@ -75,6 +78,12 @@ fn page_query() -> Option<String> {
 #[must_use]
 pub fn gaussian_scene() -> SplatScene {
     fixture::gaussian_cloud(SCENE_SEED, GAUSSIAN_COUNT)
+}
+
+/// The checked soft-triangle scene.
+#[must_use]
+pub fn soft_triangle_scene() -> SplatScene {
+    fixture::soft_triangle_cloud(SCENE_SEED, SOFT_TRIANGLE_COUNT)
 }
 
 /// The checked opaque mesh scene.
@@ -162,12 +171,13 @@ pub fn scene_digest(scene: &SplatScene) -> String {
 pub fn projected_primitives(scene: &SplatScene) -> Result<usize, splat_core::SplatError> {
     let data =
         project_draw_data(scene, &Camera::look_at([0.0, 0.0, 4.0], [0.0, 0.0, 0.0]), CANVAS_SIZE.0, CANVAS_SIZE.1)?;
-    Ok(data.gaussian_count() + data.mesh_face_count())
+    Ok(data.gaussian_count() + data.soft_triangle_count() + data.mesh_face_count())
 }
 
 #[component]
 pub(crate) fn Demo() -> Element {
     let gaussians = gaussian_scene();
+    let soft_triangles = soft_triangle_scene();
     let mesh = mesh_scene();
     // Built once per visitor: the one-million-Gaussian scene is only created
     // when the page query asks for it, and never on the host.
@@ -179,6 +189,7 @@ pub(crate) fn Demo() -> Element {
         }
     });
     let gaussian_digest = scene_digest(&gaussians);
+    let soft_triangle_digest = scene_digest(&soft_triangles);
     let mesh_digest = scene_digest(&mesh);
     let gaussian_label = format!("{} ({} primitives)", GAUSSIAN_SCENE_ID, primitive_count(&gaussians));
     let mesh_label = format!("{} ({} faces)", MESH_SCENE_ID, primitive_count(&mesh));
@@ -187,6 +198,8 @@ pub(crate) fn Demo() -> Element {
             id: "met-section-splat",
             "data-met-splat-scene": GAUSSIAN_SCENE_ID,
             "data-met-splat-digest": "{gaussian_digest}",
+            "data-met-splat-soft-scene": SOFT_TRIANGLE_SCENE_ID,
+            "data-met-splat-soft-digest": "{soft_triangle_digest}",
             "data-met-splat-mesh-scene": MESH_SCENE_ID,
             "data-met-splat-mesh-digest": "{mesh_digest}",
             style: "margin-top: var(--met-space-xl);",
@@ -197,6 +210,8 @@ pub(crate) fn Demo() -> Element {
             }
             h3 { "{gaussian_label}" }
             {gaussian_canvas(gaussians)}
+            h3 { "{soft_triangle_label}" }
+            {soft_triangle_canvas(soft_triangles)}
             h3 { "{mesh_label}" }
             {mesh_canvas(mesh)}
             {million_canvas(million)}
@@ -260,6 +275,29 @@ fn gaussian_canvas(scene: SplatScene) -> Element {
 }
 
 #[cfg(target_arch = "wasm32")]
+fn soft_triangle_canvas(scene: SplatScene) -> Element {
+    rsx! {
+        SplatCanvas {
+            scene,
+            canvas_id: "met-splat-soft-triangles",
+            width: CANVAS_SIZE.0,
+            height: CANVAS_SIZE.1,
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn soft_triangle_canvas(scene: SplatScene) -> Element {
+    let count = primitive_count(&scene);
+    rsx! {
+        p {
+            "data-met-splat-host": "soft-triangle-cloud",
+            "Soft-triangle canvas mounts on wasm32; host model projects {count} primitives."
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
 fn mesh_canvas(scene: SplatScene) -> Element {
     rsx! {
         SplatCanvas {
@@ -291,6 +329,7 @@ mod tests {
         assert_eq!(gaussian_scene(), fixture::gaussian_cloud(SCENE_SEED, GAUSSIAN_COUNT));
         assert_eq!(mesh_scene(), fixture::triangle_mesh(SCENE_SEED, MESH_GRID));
         assert_eq!(primitive_count(&gaussian_scene()), GAUSSIAN_COUNT);
+        assert_eq!(primitive_count(&soft_triangle_scene()), SOFT_TRIANGLE_COUNT);
         assert_eq!(primitive_count(&mesh_scene()), 2 * (MESH_GRID as usize - 1).pow(2));
     }
 
@@ -299,6 +338,7 @@ mod tests {
         assert_eq!(scene_digest(&gaussian_scene()), scene_digest(&gaussian_scene()));
         assert_eq!(scene_digest(&mesh_scene()), scene_digest(&mesh_scene()));
         assert_ne!(scene_digest(&gaussian_scene()), scene_digest(&mesh_scene()));
+        assert_ne!(scene_digest(&gaussian_scene()), scene_digest(&soft_triangle_scene()));
     }
 
     #[test]

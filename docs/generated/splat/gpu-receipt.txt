@@ -1,0 +1,26 @@
+schema=rats.splat-gpu-receipt.v1
+target=x86_64-linux
+adapter=AMD Radeon 8060S Graphics (RADV STRIX_HALO)
+adapter_backend=Vulkan
+adapter_device_type=IntegratedGpu
+adapter_driver=radv
+adapter_driver_info=Mesa 26.2.6
+profile=release
+warmups=2
+samples=9
+camera=orbit-default-z4-fov55
+viewport=core-80x48,core-400x120
+fixture=triangle-mesh-1001 seed=3 vertices=1002001 triangles=2000000
+fixture=soft-triangle-cloud-64k seed=11 primitives=65536
+scene_pack=excluded-from-frame-timing
+frame_path=clear+prepare-noop+draw+submit+poll+readback
+parity=mesh_mae=0.33/255 tolerance=20/255,soft_mae=12.65/255 tolerance=32/255,viewport=core-80x48
+parity_soft_window=fixture=soft-triangle-cloud-24 count=24 mae=0.01/255 tolerance=32/255 viewport=64x64
+nonclaim=offscreen-target-not-a-window-swapchain
+nonclaim=one-local-adapter-identity
+nonclaim=no-webgl-or-browser-frame
+claim=single-local-observation-not-a-performance-budget
+measurement=frame-opaque-mesh-2m-80x48 mode=gpu-offscreen-frame fixture=triangle-mesh-1001 primitives=2000000 viewport=core-80x48 warmups=2 samples=9 min_us=928 median_us=1266 p95_us=1870 max_us=1870 semantic_hash=f75c086a644e6cee coverage=covered-pixels-412
+measurement=frame-soft-triangles-64k-80x48 mode=gpu-offscreen-frame fixture=soft-triangle-cloud-64k primitives=65536 viewport=core-80x48 warmups=2 samples=9 min_us=553 median_us=1439 p95_us=12462 max_us=12462 semantic_hash=9d8c5964a2813e35 coverage=covered-pixels-2935
+measurement=frame-opaque-mesh-2m-400x120 mode=gpu-offscreen-frame fixture=triangle-mesh-1001 primitives=2000000 viewport=core-400x120 warmups=2 samples=9 min_us=1002 median_us=1353 p95_us=17539 max_us=17539 semantic_hash=24701da3049266b5 coverage=covered-pixels-2692
+measurement=frame-soft-triangles-64k-400x120 mode=gpu-offscreen-frame fixture=soft-triangle-cloud-64k primitives=65536 viewport=core-400x120 warmups=2 samples=9 min_us=1108 median_us=1606 p95_us=2011 max_us=2011 semantic_hash=6a0bf6c93204579f coverage=covered-pixels-18339

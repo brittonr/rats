@@ -19,6 +19,8 @@ pub const WORKER_SORT_THRESHOLD: usize = 4_096;
 pub const GAUSSIAN_STRIDE_FLOATS: usize = 8;
 /// Floats per [`MeshGpuVertex`] in the GPU buffer.
 pub const MESH_STRIDE_FLOATS: usize = 7;
+/// Floats per [`SoftTriangleGpuVertex`] in the GPU buffer.
+pub const SOFT_TRIANGLE_STRIDE_FLOATS: usize = 19;
 
 /// Camera projection basis precomputed once per frame.
 ///
@@ -208,11 +210,31 @@ pub struct MeshGpuVertex {
     pub color: [f32; 4],
 }
 
+/// One vertex of a projected soft triangle.
+///
+/// All three vertices of a triangle repeat the same edge lines, incenter
+/// distance, colour and sigma; the fragment shader evaluates the paper's
+/// `ReLU(phi / phi_incenter)^sigma` window from them. Edge lines are in WebGL
+/// framebuffer pixels (bottom-left origin, matching `gl_FragCoord`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SoftTriangleGpuVertex {
+    pub clip: [f32; 3],
+    pub edge0: [f32; 3],
+    pub edge1: [f32; 3],
+    pub edge2: [f32; 3],
+    pub phi_incenter: f32,
+    pub color: [f32; 4],
+    pub sigma_opacity: [f32; 2],
+}
+
 /// Projected draw data for one scene.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawData {
     /// Gaussian quads in back-to-front order, ready for alpha blending.
     pub gaussians: Vec<GaussianInstance>,
+    /// Soft-triangle vertices in back-to-front order, three per triangle.
+    pub soft_triangles: Vec<SoftTriangleGpuVertex>,
     /// Projected opaque-mesh vertices.
     pub mesh_vertices: Vec<MeshGpuVertex>,
     /// Triangle indices into `mesh_vertices`.
@@ -243,10 +265,32 @@ impl DrawData {
         buffer
     }
 
+    /// Packs soft-triangle vertices into the interleaved `f32` buffer layout.
+    #[must_use]
+    pub fn soft_triangle_buffer(&self) -> Vec<f32> {
+        let mut buffer = Vec::with_capacity(self.soft_triangles.len() * SOFT_TRIANGLE_STRIDE_FLOATS);
+        for vertex in &self.soft_triangles {
+            buffer.extend_from_slice(&vertex.clip);
+            buffer.extend_from_slice(&vertex.edge0);
+            buffer.extend_from_slice(&vertex.edge1);
+            buffer.extend_from_slice(&vertex.edge2);
+            buffer.push(vertex.phi_incenter);
+            buffer.extend_from_slice(&vertex.color);
+            buffer.extend_from_slice(&vertex.sigma_opacity);
+        }
+        buffer
+    }
+
     /// Total Gaussian quads.
     #[must_use]
     pub fn gaussian_count(&self) -> usize {
         self.gaussians.len()
+    }
+
+    /// Total soft triangles (three vertices each).
+    #[must_use]
+    pub fn soft_triangle_count(&self) -> usize {
+        self.soft_triangles.len() / 3
     }
 
     /// Total mesh faces.
@@ -327,9 +371,7 @@ pub fn project_draw_data_with_order(
                 let order: &[u32] = sorted.as_ref().and_then(|sorted| sorted.indices(set_index)).unwrap_or(&[]);
                 for index in order.iter().rev() {
                     if let Some(triangle) = items.get(*index as usize) {
-                        if let Some(instance) = project_soft_triangle(triangle, camera, width, height) {
-                            data.gaussians.push(instance);
-                        }
+                        project_soft_triangle(triangle, camera, width, height, &mut data.soft_triangles);
                     }
                 }
             }
@@ -364,15 +406,19 @@ pub fn project_draw_data_with_order(
                     if a == u32::MAX || b == u32::MAX || c == u32::MAX {
                         continue;
                     }
-                    let color = mesh.face_colors.get(face_index).copied().unwrap_or([1.0, 1.0, 1.0, 1.0]);
-                    if let Some(first) = data.mesh_vertices.get_mut(a as usize) {
-                        first.color = color;
-                    }
-                    if let Some(second) = data.mesh_vertices.get_mut(b as usize) {
-                        second.color = color;
-                    }
-                    if let Some(third) = data.mesh_vertices.get_mut(c as usize) {
-                        third.color = color;
+                    // Per-face colours replace the interpolated vertex colour;
+                    // without them the vertex colours above stay in force,
+                    // matching the CPU raster's per-vertex interpolation.
+                    if let Some(color) = mesh.face_colors.get(face_index).copied() {
+                        if let Some(first) = data.mesh_vertices.get_mut(a as usize) {
+                            first.color = color;
+                        }
+                        if let Some(second) = data.mesh_vertices.get_mut(b as usize) {
+                            second.color = color;
+                        }
+                        if let Some(third) = data.mesh_vertices.get_mut(c as usize) {
+                            third.color = color;
+                        }
                     }
                     data.mesh_indices.extend_from_slice(&[a, b, c]);
                 }
@@ -460,32 +506,103 @@ pub fn project_gaussian_buffer(
     Ok(written)
 }
 
+/// Projects one soft triangle into three identical window vertices.
+///
+/// The fragment shader evaluates the paper's window from the three edge lines
+/// and `phi_incenter`, so the CPU and GLSL paths use the same signed-distance
+/// convention: negative inside, zero on an edge, positive outside.
 fn project_soft_triangle(
     triangle: &splat_core::SoftTriangle,
     camera: &Camera,
     width: u32,
     height: u32,
-) -> Option<GaussianInstance> {
-    let mut projected = [splat_core::ProjectedPoint {
-        x: 0.0,
-        y: 0.0,
-        depth: 0.0,
-    }; 3];
-    for (slot, vertex) in projected.iter_mut().zip(triangle.vertices) {
-        *slot = camera.project(vertex, width, height)?;
-        if slot.depth < camera.near || slot.depth > camera.far {
+    out: &mut Vec<SoftTriangleGpuVertex>,
+) {
+    let mut points = [[0.0_f32; 2]; 3];
+    for (slot, vertex) in triangle.vertices.iter().enumerate() {
+        let Some(projected) = camera.project(*vertex, width, height) else {
+            return;
+        };
+        if projected.depth < camera.near || projected.depth > camera.far {
+            return;
+        }
+        // `gl_FragCoord` has a bottom-left origin; the camera projects with a
+        // top-left origin. Flip into framebuffer pixels once, here.
+        points[slot] = [projected.x, height as f32 - projected.y];
+    }
+    let Some(edges) = soft_triangle_edge_lines(points) else {
+        return;
+    };
+    let mut clip = [[0.0_f32; 3]; 3];
+    for (slot, point) in points.iter().enumerate() {
+        clip[slot] = [
+            point[0] / width as f32 * 2.0 - 1.0,
+            point[1] / height as f32 * 2.0 - 1.0,
+            0.0,
+        ];
+    }
+    let colour = [
+        triangle.color[0],
+        triangle.color[1],
+        triangle.color[2],
+        triangle.opacity.clamp(0.0, 1.0),
+    ];
+    let sigma_opacity = [triangle.sigma.max(1.0e-3), 1.0];
+    for vertex_clip in clip {
+        out.push(SoftTriangleGpuVertex {
+            clip: vertex_clip,
+            edge0: edges.lines[0],
+            edge1: edges.lines[1],
+            edge2: edges.lines[2],
+            phi_incenter: edges.phi_incenter,
+            color: colour,
+            sigma_opacity,
+        });
+    }
+}
+
+struct SoftTriangleEdges {
+    lines: [[f32; 3]; 3],
+    phi_incenter: f32,
+}
+
+/// Normalized edge lines with inside negative, plus the incenter distance.
+fn soft_triangle_edge_lines(points: [[f32; 2]; 3]) -> Option<SoftTriangleEdges> {
+    let mut lines = [[0.0_f32; 3]; 3];
+    for edge in 0..3 {
+        let first = points[edge];
+        let second = points[(edge + 1) % 3];
+        let opposite = points[(edge + 2) % 3];
+        let mut line = [
+            first[1] - second[1],
+            second[0] - first[0],
+            first[0] * second[1] - second[0] * first[1],
+        ];
+        let normal = (line[0] * line[0] + line[1] * line[1]).sqrt();
+        if !normal.is_finite() || normal <= 1.0e-6 {
             return None;
         }
+        for value in &mut line {
+            *value /= normal;
+        }
+        if line[0] * opposite[0] + line[1] * opposite[1] + line[2] > 0.0 {
+            for value in &mut line {
+                *value = -*value;
+            }
+        }
+        lines[edge] = line;
     }
-    let min_x = projected.iter().map(|point| point.x).fold(f32::MAX, f32::min);
-    let max_x = projected.iter().map(|point| point.x).fold(f32::MIN, f32::max);
-    let min_y = projected.iter().map(|point| point.y).fold(f32::MAX, f32::min);
-    let max_y = projected.iter().map(|point| point.y).fold(f32::MIN, f32::max);
-    let center_x = (min_x + max_x) * 0.5;
-    let center_y = (min_y + max_y) * 0.5;
-    let axes = [
-        ((max_x - min_x).abs() * 0.5 * 2.0 / width as f32).max(1.0e-6),
-        ((max_y - min_y).abs() * 0.5 * 2.0 / height as f32).max(1.0e-6),
+    let length = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
+    let opposite_a = length(points[1], points[2]);
+    let opposite_b = length(points[0], points[2]);
+    let opposite_c = length(points[0], points[1]);
+    let perimeter = opposite_a + opposite_b + opposite_c;
+    if !perimeter.is_finite() || perimeter <= 1.0e-6 {
+        return None;
+    }
+    let incenter = [
+        (opposite_a * points[0][0] + opposite_b * points[1][0] + opposite_c * points[2][0]) / perimeter,
+        (opposite_a * points[0][1] + opposite_b * points[1][1] + opposite_c * points[2][1]) / perimeter,
     ];
     Some(GaussianInstance {
         center: [ndc_x(center_x, width), ndc_y(center_y, height)],

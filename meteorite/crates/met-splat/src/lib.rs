@@ -2,8 +2,10 @@
 //!
 //! `met-splat` owns one `<canvas>` and renders a [`splat_core::SplatScene`]:
 //!
-//! - WebGL2 instanced screen-space quads for Gaussians and soft triangles,
-//!   drawn back to front with source-alpha blending.
+//! - WebGL2 instanced screen-space quads for Gaussians and a per-vertex GLSL
+//!   triangle pipeline for soft triangles, both drawn back to front with
+//!   source-alpha blending. The soft shader evaluates the paper's
+//!   `ReLU(phi / phi_incenter)^sigma` window from packed edge lines.
 //! - A depth-tested indexed triangle pipeline for opaque meshes.
 //! - A Web Worker stable radix sort for scenes above
 //!   [`model::WORKER_SORT_THRESHOLD`]; the CPU sort remains the fallback.

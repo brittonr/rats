@@ -464,12 +464,19 @@ fn backend_value(canvas_id: &str) -> JsValue {
             ("backend", JsValue::from_str("unmounted")),
             ("webgl2", JsValue::from_bool(false)),
             ("context_generation", number(0.0)),
+            ("adapter", JsValue::from_str("unmounted")),
         ]);
     };
+    let adapter = entry
+        .renderer
+        .borrow()
+        .as_ref()
+        .map_or_else(|| "canvas2d".to_string(), |renderer| renderer.adapter_identity());
     object(&[
         ("backend", JsValue::from_str(entry.backend.get())),
         ("webgl2", JsValue::from_bool(entry.backend.get() == "webgl2")),
         ("context_generation", number(entry.lifecycle.peek().context_generation as f64)),
+        ("adapter", JsValue::from_str(&adapter)),
     ])
 }
 

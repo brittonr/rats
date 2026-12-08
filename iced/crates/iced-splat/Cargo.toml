@@ -21,3 +21,7 @@ splat-core = { workspace = true }
 [dev-dependencies]
 iced-widgets = { workspace = true }
 ratcore = { workspace = true }
+
+[[example]]
+name = "gpu_triangle_receipt"
+required-features = ["gpu"]

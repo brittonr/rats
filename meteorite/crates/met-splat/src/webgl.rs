@@ -1,4 +1,4 @@
-//! WebGL2 renderer for Gaussian quads and opaque meshes.
+//! WebGL2 renderer for Gaussian quads, soft-triangle windows and opaque meshes.
 //!
 //! One renderer is mounted per canvas lifecycle. Camera changes only re-project
 //! and re-upload the instance buffer on the existing context; the programs,
@@ -98,6 +98,64 @@ void main() {
 }
 "#;
 
+// Triangle Splatting window: phi is the negated maximum normalized edge
+// distance (negative inside), so coverage is ReLU(phi / phi_incenter)^sigma.
+// Edge lines and gl_FragCoord share the bottom-left framebuffer origin.
+const SOFT_TRIANGLE_VERTEX: &str = r#"#version 300 es
+precision highp float;
+in vec3 a_clip;
+in vec3 a_edge0;
+in vec3 a_edge1;
+in vec3 a_edge2;
+in float a_phi_incenter;
+in vec4 a_color;
+in vec2 a_sigma_opacity;
+flat out vec3 v_edge0;
+flat out vec3 v_edge1;
+flat out vec3 v_edge2;
+flat out float v_phi_incenter;
+flat out vec4 v_color;
+flat out vec2 v_sigma_opacity;
+void main() {
+    gl_Position = vec4(a_clip, 1.0);
+    v_edge0 = a_edge0;
+    v_edge1 = a_edge1;
+    v_edge2 = a_edge2;
+    v_phi_incenter = a_phi_incenter;
+    v_color = a_color;
+    v_sigma_opacity = a_sigma_opacity;
+}
+"#;
+
+const SOFT_TRIANGLE_FRAGMENT: &str = r#"#version 300 es
+precision highp float;
+flat in vec3 v_edge0;
+flat in vec3 v_edge1;
+flat in vec3 v_edge2;
+flat in float v_phi_incenter;
+flat in vec4 v_color;
+flat in vec2 v_sigma_opacity;
+out vec4 out_color;
+float edge_distance(vec3 edge, vec2 point) {
+    return edge.x * point.x + edge.y * point.y + edge.z;
+}
+void main() {
+    vec2 point = gl_FragCoord.xy;
+    float distance =
+        max(max(edge_distance(v_edge0, point), edge_distance(v_edge1, point)), edge_distance(v_edge2, point));
+    if (distance >= 0.0 || v_phi_incenter >= 0.0) {
+        discard;
+    }
+    float coverage = clamp(distance / v_phi_incenter, 0.0, 1.0);
+    float intensity = pow(coverage, v_sigma_opacity.x);
+    float alpha = v_color.a * v_sigma_opacity.y * intensity;
+    if (alpha < 0.002) {
+        discard;
+    }
+    out_color = vec4(v_color.rgb, alpha);
+}
+"#;
+
 struct GapProbe {
     duration_ms: f64,
     start: Option<f64>,
@@ -124,6 +182,11 @@ pub struct Renderer {
     mesh_vao: web_sys::WebGlVertexArrayObject,
     mesh_vertex_buffer: web_sys::WebGlBuffer,
     mesh_index_buffer: web_sys::WebGlBuffer,
+    soft_program: web_sys::WebGlProgram,
+    soft_vertex: web_sys::WebGlShader,
+    soft_fragment: web_sys::WebGlShader,
+    soft_vao: web_sys::WebGlVertexArrayObject,
+    soft_vertex_buffer: web_sys::WebGlBuffer,
     scene: SplatScene,
     orbit: Rc<RefCell<OrbitCamera>>,
     camera: RefCell<Camera>,
@@ -190,9 +253,13 @@ impl Renderer {
         let mesh_vertex = compile_shader(&gl, Gl::VERTEX_SHADER, MESH_VERTEX)?;
         let mesh_fragment = compile_shader(&gl, Gl::FRAGMENT_SHADER, MESH_FRAGMENT)?;
         let mesh_program = link_program(&gl, &mesh_vertex, &mesh_fragment)?;
+        let soft_vertex = compile_shader(&gl, Gl::VERTEX_SHADER, SOFT_TRIANGLE_VERTEX)?;
+        let soft_fragment = compile_shader(&gl, Gl::FRAGMENT_SHADER, SOFT_TRIANGLE_FRAGMENT)?;
+        let soft_program = link_program(&gl, &soft_vertex, &soft_fragment)?;
 
         let (gaussian_vao, corner_buffer, gaussian_instance_buffer) = create_gaussian_buffers(&gl, &gaussian_program)?;
         let (mesh_vao, mesh_vertex_buffer, mesh_index_buffer) = create_mesh_buffers(&gl, &mesh_program)?;
+        let (soft_vao, soft_vertex_buffer) = create_soft_triangle_buffers(&gl, &soft_program)?;
 
         let identity = match scene.sets().first() {
             Some(PrimitiveSet::Gaussians(items)) => (0..items.len() as u32).collect(),
@@ -212,6 +279,11 @@ impl Renderer {
             mesh_vao,
             mesh_vertex_buffer,
             mesh_index_buffer,
+            soft_program,
+            soft_vertex,
+            soft_fragment,
+            soft_vao,
+            soft_vertex_buffer,
             scene: scene.clone(),
             orbit: Rc::clone(orbit),
             camera: RefCell::new(orbit.borrow().camera()),
@@ -577,19 +649,19 @@ impl Renderer {
     fn draw(&self, data: &DrawData) {
         self.begin_frame();
         self.draw_mesh(data);
-        if data.gaussians.is_empty() {
-            return;
+        if !data.gaussians.is_empty() {
+            let mut scratch = self.instance_scratch.borrow_mut();
+            scratch.clear();
+            scratch.reserve(data.gaussians.len() * crate::model::GAUSSIAN_STRIDE_FLOATS);
+            for instance in &data.gaussians {
+                scratch.extend_from_slice(&instance.center);
+                scratch.extend_from_slice(&instance.axes);
+                scratch.extend_from_slice(&instance.color);
+            }
+            self.upload_gaussian_quads(&scratch);
+            self.draw_gaussian_quads(data.gaussians.len());
         }
-        let mut scratch = self.instance_scratch.borrow_mut();
-        scratch.clear();
-        scratch.reserve(data.gaussians.len() * crate::model::GAUSSIAN_STRIDE_FLOATS);
-        for instance in &data.gaussians {
-            scratch.extend_from_slice(&instance.center);
-            scratch.extend_from_slice(&instance.axes);
-            scratch.extend_from_slice(&instance.color);
-        }
-        self.upload_gaussian_quads(&scratch);
-        self.draw_gaussian_quads(data.gaussians.len());
+        self.draw_soft_triangles(data);
     }
 
     fn begin_frame(&self) {
@@ -640,6 +712,24 @@ impl Renderer {
         gl.use_program(Some(&self.gaussian_program));
         gl.bind_vertex_array(Some(&self.gaussian_vao));
         gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, quads as i32);
+        gl.bind_vertex_array(None);
+    }
+
+    fn draw_soft_triangles(&self, data: &DrawData) {
+        if data.soft_triangles.is_empty() {
+            return;
+        }
+        let gl = &self.gl;
+        let vertices = data.soft_triangle_buffer();
+        gl.disable(Gl::DEPTH_TEST);
+        gl.enable(Gl::BLEND);
+        gl.blend_func(Gl::SRC_ALPHA, Gl::ONE_MINUS_SRC_ALPHA);
+        gl.use_program(Some(&self.soft_program));
+        gl.bind_vertex_array(Some(&self.soft_vao));
+        let buffer = js_sys::Float32Array::from(vertices.as_slice());
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.soft_vertex_buffer));
+        gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &buffer, Gl::DYNAMIC_DRAW);
+        gl.draw_arrays(Gl::TRIANGLES, 0, data.soft_triangles.len() as i32);
         gl.bind_vertex_array(None);
     }
 }
@@ -697,6 +787,11 @@ impl Drop for Renderer {
         self.gl.delete_program(Some(&self.mesh_program));
         self.gl.delete_shader(Some(&self.mesh_vertex));
         self.gl.delete_shader(Some(&self.mesh_fragment));
+        self.gl.delete_buffer(Some(&self.soft_vertex_buffer));
+        self.gl.delete_vertex_array(Some(&self.soft_vao));
+        self.gl.delete_program(Some(&self.soft_program));
+        self.gl.delete_shader(Some(&self.soft_vertex));
+        self.gl.delete_shader(Some(&self.soft_fragment));
     }
 }
 
@@ -782,6 +877,35 @@ fn create_mesh_buffers(
     gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&index_buffer));
     gl.bind_vertex_array(None);
     Ok((vao, vertex_buffer, index_buffer))
+}
+
+fn create_soft_triangle_buffers(
+    gl: &Gl,
+    program: &web_sys::WebGlProgram,
+) -> Result<(web_sys::WebGlVertexArrayObject, web_sys::WebGlBuffer), &'static str> {
+    let vao = gl.create_vertex_array().ok_or("vao-create-failed")?;
+    gl.bind_vertex_array(Some(&vao));
+    let vertex_buffer = gl.create_buffer().ok_or("buffer-create-failed")?;
+    gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&vertex_buffer));
+    let empty = js_sys::Float32Array::new_with_length(0);
+    gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &empty, Gl::DYNAMIC_DRAW);
+    let stride = (crate::model::SOFT_TRIANGLE_STRIDE_FLOATS * 4) as i32;
+    let attributes = [
+        ("a_clip", 3, 0),
+        ("a_edge0", 3, 12),
+        ("a_edge1", 3, 24),
+        ("a_edge2", 3, 36),
+        ("a_phi_incenter", 1, 48),
+        ("a_color", 4, 52),
+        ("a_sigma_opacity", 2, 68),
+    ];
+    for (name, size, offset) in attributes {
+        let location = attribute(gl, program, name);
+        gl.enable_vertex_attrib_array(location);
+        gl.vertex_attrib_pointer_with_i32(location, size, Gl::FLOAT, false, stride, offset);
+    }
+    gl.bind_vertex_array(None);
+    Ok((vao, vertex_buffer))
 }
 
 fn attribute(gl: &Gl, program: &web_sys::WebGlProgram, name: &str) -> u32 {
