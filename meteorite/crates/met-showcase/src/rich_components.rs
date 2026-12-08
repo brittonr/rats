@@ -29,12 +29,12 @@ use met_widgets::CodeLine;
 use met_widgets::CodeSelection;
 use met_widgets::CodeViewer;
 use met_widgets::DataTable;
-use met_widgets::DiffAnnotation;
 use met_widgets::DependencyEdge;
 use met_widgets::DependencyGraph;
 use met_widgets::DependencyInput;
 use met_widgets::DependencyIntent;
 use met_widgets::DependencyNode;
+use met_widgets::DiffAnnotation;
 use met_widgets::DiffFile;
 use met_widgets::DiffFileStatus;
 use met_widgets::DiffHunk;
@@ -230,10 +230,8 @@ fn code_story_document(variant: Option<&str>) -> CodeDocument {
         Some("malformed") => CodeDocument::new(
             "code-story-malformed",
             vec![
-                CodeLine::new(1, "fn main() {").with_spans(vec![
-                    SyntaxSpan::new(0, 2, "keyword"),
-                    SyntaxSpan::new(1, 4, "overlap"),
-                ]),
+                CodeLine::new(1, "fn main() {")
+                    .with_spans(vec![SyntaxSpan::new(0, 2, "keyword"), SyntaxSpan::new(1, 4, "overlap")]),
                 CodeLine::new(2, "    return 0;"),
             ],
         )
@@ -247,10 +245,8 @@ fn code_story_document(variant: Option<&str>) -> CodeDocument {
             ],
         )
         .with_language("rust"),
-        Some("empty") => CodeDocument::new("code-story-empty", Vec::new())
-            .with_state(CodeContentState::Empty),
-        Some("binary") => CodeDocument::new("code-story-binary", Vec::new())
-            .with_state(CodeContentState::Binary),
+        Some("empty") => CodeDocument::new("code-story-empty", Vec::new()).with_state(CodeContentState::Empty),
+        Some("binary") => CodeDocument::new("code-story-binary", Vec::new()).with_state(CodeContentState::Binary),
         Some("truncated") => code_fixture().with_truncated_lines(3),
         Some("changed-generation") => CodeDocument::new(
             "code-story-2",
@@ -324,7 +320,10 @@ fn diff_story_model(variant: Option<&str>) -> DiffModel {
                     "@@ -0,0 +1,2 @@",
                     0,
                     1,
-                    vec![DiffLine::added(1, "first added line"), DiffLine::added(2, "second added line")],
+                    vec![
+                        DiffLine::added(1, "first added line"),
+                        DiffLine::added(2, "second added line"),
+                    ],
                 )]),
         ),
         Some("deleted") => single_diff_file(
@@ -336,7 +335,10 @@ fn diff_story_model(variant: Option<&str>) -> DiffModel {
                     "@@ -1,2 +0,0 @@",
                     1,
                     0,
-                    vec![DiffLine::removed(1, "removed line"), DiffLine::removed(2, "removed tail")],
+                    vec![
+                        DiffLine::removed(1, "removed line"),
+                        DiffLine::removed(2, "removed tail"),
+                    ],
                 )]),
         ),
         Some("renamed") => single_diff_file(
@@ -382,8 +384,8 @@ fn diff_story_model(variant: Option<&str>) -> DiffModel {
                 )]),
         ),
         Some("binary") => {
-            let mut file = DiffFile::new("binary", DiffFileStatus::Modified)
-                .with_paths(Some("logo.png"), Some("logo.png"));
+            let mut file =
+                DiffFile::new("binary", DiffFileStatus::Modified).with_paths(Some("logo.png"), Some("logo.png"));
             file.binary = true;
             single_diff_file("diff-story-binary", file)
         }
