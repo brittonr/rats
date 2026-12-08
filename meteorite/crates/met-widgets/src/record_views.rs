@@ -5,12 +5,17 @@
 //! units or identity meaning from field names. Copy, disclosure, navigation
 //! and pagination are typed user intents.
 
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+
 use dioxus::prelude::*;
 
 const FACT_GRID_CLASS: &str = "met-fact-grid";
 const RECORD_INSPECTOR_CLASS: &str = "met-record-inspector";
 const ACTIVITY_LIST_CLASS: &str = "met-activity-list";
 const TRUNCATED_CLASS: &str = "met-record-truncated";
+
+static NEXT_RECORD_INSPECTOR: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FactValue {
@@ -235,7 +240,7 @@ pub fn FactGrid(props: FactGridProps) -> Element {
                     let copyable = fact.value.is_copyable();
                     let value_class = format!("met-fact-value met-fact-value--{}", fact.value.state());
                     rsx! {
-                        dt { key: "{fact.id}-label", id: "fact-{fact.id}-label", "{fact.label}" }
+                        dt { key: "{fact.id}-label", "{fact.label}" }
                         dd { "data-state": fact.value.state(), class: "{value_class}",
                             if let Some(href) = &fact.href {
                                 a { href: "{href}",
@@ -284,6 +289,7 @@ pub struct RecordInspectorProps {
 
 #[component]
 pub fn RecordInspector(props: RecordInspectorProps) -> Element {
+    let instance = use_hook(|| NEXT_RECORD_INSPECTOR.fetch_add(1, Ordering::Relaxed));
     let class = join_classes(&[RECORD_INSPECTOR_CLASS, &props.class]);
     let expanded = props.expanded_ids.iter().map(String::as_str).collect::<std::collections::BTreeSet<_>>();
 
@@ -293,7 +299,7 @@ pub fn RecordInspector(props: RecordInspectorProps) -> Element {
             role: "group",
             "aria-label": "{props.label}",
             for field in props.fields.iter() {
-                {record_field_view(field, 0, &expanded, props.bounds, props.on_intent)}
+                {record_field_view(field, 0, &expanded, props.bounds, instance, props.on_intent)}
             }
         }
     }
@@ -304,6 +310,7 @@ fn record_field_view(
     depth: usize,
     expanded: &std::collections::BTreeSet<&str>,
     bounds: RecordBounds,
+    instance: usize,
     on_intent: Option<EventHandler<RecordIntent>>,
 ) -> Element {
     if depth >= bounds.max_depth {
@@ -319,8 +326,8 @@ fn record_field_view(
     let omitted = children.map(|children| children.len().saturating_sub(bounds.max_items)).unwrap_or(0);
     let field_id_for_toggle = field.id.clone();
     let value_state = field.value.state();
-    let label_id = format!("record-{}-label", field.id);
-    let value_id = format!("record-{}-value", field.id);
+    let label_id = record_field_dom_id(instance, &field.id, "label");
+    let value_id = record_field_dom_id(instance, &field.id, "value");
     let (value_text, text_truncated) = match &field.value {
         RecordValue::Text(text) => {
             if text.is_empty() {
@@ -375,7 +382,7 @@ fn record_field_view(
             if is_expanded {
                 div { class: "met-record-field-children",
                     for child in children.iter().flat_map(|children| children.iter()).take(bounds.max_items) {
-                        {record_field_view(child, depth + 1, expanded, bounds, on_intent)}
+                        {record_field_view(child, depth + 1, expanded, bounds, instance, on_intent)}
                     }
                     if omitted > 0 {
                         p { class: "{TRUNCATED_CLASS}", role: "status", "{omitted} child field(s) omitted by the item bound" }
@@ -384,6 +391,10 @@ fn record_field_view(
             }
         }
     }
+}
+
+fn record_field_dom_id(instance: usize, field_id: &str, part: &str) -> String {
+    format!("record-{instance}-{field_id}-{part}")
 }
 
 #[derive(Props, Clone, PartialEq)]
@@ -502,6 +513,16 @@ mod tests {
             "present"
         );
         assert_eq!(FactValue::Empty.state(), "empty");
+    }
+
+    #[test]
+    fn field_dom_ids_are_scoped_per_inspector_instance() {
+        assert_eq!(record_field_dom_id(1, "nested", "label"), "record-1-nested-label");
+        assert_eq!(record_field_dom_id(2, "nested", "label"), "record-2-nested-label");
+        assert_ne!(
+            record_field_dom_id(1, "nested", "label"),
+            record_field_dom_id(1, "nested", "value")
+        );
     }
 
     #[test]
