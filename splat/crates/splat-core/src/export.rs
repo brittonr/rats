@@ -22,6 +22,10 @@ pub fn export(scene: &SplatScene, format: SplatFormat) -> Result<Vec<u8>, SplatE
         SplatFormat::Ply => export_ply(scene),
         SplatFormat::Splat => export_splat(scene),
         SplatFormat::Spz => export_spz(scene),
+        SplatFormat::Sog => Err(SplatError::Unsupported {
+            format: "sog",
+            detail: "SOG export is not implemented".to_string(),
+        }),
         SplatFormat::Off => export_off(scene),
     }
 }
