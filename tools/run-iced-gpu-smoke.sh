@@ -97,6 +97,12 @@ if [[ "$driver" == "auto" ]]; then
   esac
 fi
 if [[ "$driver" == "niri" && -z "$niri" ]]; then
+  niri="$(command -v niri || true)"
+fi
+if [[ "$driver" == "xdotool" && -z "$xdotool" ]]; then
+  xdotool="$(command -v xdotool || true)"
+fi
+if [[ "$driver" == "niri" && -z "$niri" ]]; then
   echo "iced gpu smoke needs niri for the Wayland resize driver" >&2
   exit 65
 fi
