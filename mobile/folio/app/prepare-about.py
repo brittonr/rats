@@ -43,7 +43,16 @@ LICENCE_FILE = re.compile(r"^(licen[cs]e|copying|notice|copyright|unlicense)", r
 LICENCE_ONLY = re.compile(r"^(licen[cs]e|copying|unlicense)", re.IGNORECASE)
 # A crate that can only be shipped under one of these is not usable here.
 COPYLEFT = re.compile(r"^(A?GPL|LGPL|SSPL|EUPL|OSL|CDDL|CPAL)", re.IGNORECASE)
-LOCAL_COVERED = {"folio-reader", "folio-engine"}
+# First-party crates get no third-party entry. folio-engine has its own Apache
+# section; every other in-repo crate is MIT and covered by the Rats licence
+# section below. Anything else fails closed until it is given a notice.
+LOCAL_COVERED = {
+    "folio-reader",
+    "folio-engine",
+    "iced-widgets",
+    "ratcore",
+    "rats-sim",
+}
 
 
 def fail(message):
@@ -501,7 +510,8 @@ def licences_page(packages, targets):
         "</ul>",
         '<section id="folio"><h2>Folio</h2>',
         '<p class="meta">MIT License</p>',
-        "<p>Folio is the EPUB reader in the Rats repository. Its Android shell and Iced reader are MIT-licensed.</p>",
+        "<p>Folio is the EPUB reader in the Rats repository. Its Android shell and Iced reader are MIT-licensed, "
+        "as are the shared in-repo crates it links: ratcore, iced-widgets and rats-sim.</p>",
     ]
     add_texts(licence_texts(root_license, "Rats licence"), "Folio", first_use, parts)
     parts += [
