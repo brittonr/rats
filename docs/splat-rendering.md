@@ -527,11 +527,11 @@ checked capability receipt is
   fresh-device drill with 1782 covered pixels before and after. The Wayland
   receipt (`docs/generated/iced/gpu-smoke-receipt.json`) comes from a niri
   session, executes 76 real GPU draws through the shader widget, and measures
-  p50 175,873 µs / p95 260,727 µs (min 120,998 µs, max 297,717 µs) over 60
+  p50 129,699 µs / p95 233,348 µs (min 117,000 µs, max 266,835 µs) over 60
   redraw samples. The X11 receipt
   (`docs/generated/iced/gpu-smoke-x11-receipt.json`) comes from the session's
-  XWayland display with the xdotool resize driver, executes 80 draws, and
-  measures p50 82,472 µs / p95 202,804 µs (min 322 µs, max 433,655 µs). The
+  XWayland display with the xdotool resize driver, executes 82 draws, and
+  measures p50 73,754 µs / p95 152,057 µs (min 265 µs, max 358,582 µs). The
   Wayland compositor drives that resize because a Wayland client cannot size
   its own surface. A sterile Xvfb+lavapipe display remains unusable for this
   proof: llvmpipe draws, but the frame subscription stops after the initial

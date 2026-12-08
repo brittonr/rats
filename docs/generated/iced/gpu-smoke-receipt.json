@@ -60,10 +60,10 @@
   },
   "frame_intervals": {
     "samples": 60,
-    "p50_us": 175873,
-    "p95_us": 260727,
-    "min_us": 120998,
-    "max_us": 297717
+    "p50_us": 129699,
+    "p95_us": 233348,
+    "min_us": 117000,
+    "max_us": 266835
   },
   "exit_reason": "gpu-smoke-complete",
   "diagnostic": null

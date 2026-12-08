@@ -53,7 +53,7 @@
   "orbit_applied": true,
   "zoom_applied": true,
   "resize_applied": true,
-  "draws": 80,
+  "draws": 82,
   "device_loss": {
     "result": "pass",
     "scope": "fresh-device-rebuild-same-adapter",
@@ -64,10 +64,10 @@
   },
   "frame_intervals": {
     "samples": 60,
-    "p50_us": 82472,
-    "p95_us": 202804,
-    "min_us": 322,
-    "max_us": 433655
+    "p50_us": 73754,
+    "p95_us": 152057,
+    "min_us": 265,
+    "max_us": 358582
   },
   "exit_reason": "gpu-smoke-complete",
   "diagnostic": null
