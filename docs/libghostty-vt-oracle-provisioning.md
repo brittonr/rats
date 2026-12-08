@@ -2,94 +2,152 @@
 
 ## Result
 
-`libghostty-vt 0.2.2` was built out-of-tree from its pinned `libghostty-vt-sys`
-source and exercised it against the #36/#37 Kitty corpus and the #47/#48 typst
-page-change assertions. All 11 Kitty cases and the typst oracle pass.
+The libghostty-vt 0.2.2 oracle is now a checked, dev-only path in this
+repository. `tools/host-portability-terminal-smoke` pins the crate and sys
+crate exactly behind the opt-in `ghostty-vt` feature and ships two
+feature-gated binaries:
 
-This is an **evaluation receipt, not a repository dependency**. The workspace
-still pins no `libghostty-vt` crate; `tools/check-terminal-integrity.sh` and
-`ghostty_vt_oracle()` remain fail-closed with `ghostty_vt=unavailable`. Nothing
-in the default build, release, or CI path downloads Zig or libghostty.
+- `kitty-ghostty-oracle`: the 11 Kitty cases through the real library.
+- `typst-ghostty-oracle`: the two-page typst replacement/cleanup oracle.
 
-The machine-readable receipt is
-`docs/generated/libghostty-oracle/receipt.txt`.
+The checked receipt is `docs/generated/libghostty-oracle/checked.txt`. The
+gate is `tools/check-ghostty-oracle.sh`; its `policy` mode is dependency and
+receipt-only, and its `runtime` mode builds the pinned library and runs both
+oracles.
+
+`docs/generated/libghostty-oracle/receipt.txt` is retained as the Wave 11
+out-of-tree execution receipt; unlike `checked.txt`, it records
+`repo.dependency_state=not-pinned`.
+
+The default tools build and the root workspace do not enable the feature. The
+tools manifest declares `default = []`, the binaries carry `required-features`,
+and `tools/check-ghostty-oracle.sh policy` asserts that
+`cargo metadata --no-deps` for the root workspace contains neither the tools
+package nor `libghostty-vt`. `tools/check-terminal-integrity.sh` continues to
+run the reference oracle with `ghostty_vt=unavailable`.
+
+## Running the checked path
+
+Use the devshell so Zig matches the pin:
+
+```bash
+nix develop .#ghostty-oracle
+tools/check-ghostty-oracle.sh runtime
+```
+
+The devshell supplies `zig 0.15.2`, `git`, and CA certificates. The build uses
+the host Rust toolchain; the checked run used `rustc 1.96.1`. The sys crate's
+build script clones Ghostty at the pinned commit into Cargo's `OUT_DIR` and
+runs `zig build`, so the first build needs network access. The devshell is not
+a sandboxed Nix derivation: a `nix build` of this path would additionally need
+fixed-output derivations for the Ghostty clone and Zig dependencies. That
+sandbox packaging is intentionally out of scope; the devshell plus this gate
+is the checked path.
+
+If Zig is already on `PATH`, the equivalent direct command is:
+
+```bash
+export LIBGHOSTTY_VT_SYS_OPTIMIZE=ReleaseFast
+export LIBGHOSTTY_VT_SYS_CPU=baseline
+cargo build --locked \
+  --manifest-path tools/host-portability-terminal-smoke/Cargo.toml \
+  --features ghostty-typst-oracle \
+  --bin kitty-ghostty-oracle --bin typst-ghostty-oracle
+```
 
 ## Pinned source and build identity
 
 | Item | Value |
 | --- | --- |
-| Crate | `libghostty-vt 0.2.2` (`crates.io`) |
+| Crate | `libghostty-vt 0.2.2` (`crates.io`, exact `=0.2.2`) |
 | Crate archive SHA-256 | `16c7287a8dc35c3436224b39358af81ab9ea54bafa0f7ea2e068bd2a47bdcb2d` |
 | Sys crate | `libghostty-vt-sys 0.2.2`; Cargo checksum `df233d9b287cded4bbebba3463c6df7a8bdb516c0341ed984e870ef5594c2e6f` |
 | libghostty source | `https://github.com/ghostty-org/ghostty.git` at `a887df42c56f6de86c0fe6da9c4eeca37931e083` (pinned in `libghostty-vt-sys/build.rs`) |
-| Zig | `0.15.2`; tarball SHA-256 `02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239` (the `minimum_zig_version` at the pinned Ghostty commit) |
+| Zig | `0.15.2`; tarball SHA-256 `02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239` |
 | Rust | `rustc 1.96.1 (31fca3adb 2026-06-26)`; MSRV floor is 1.90 |
 | Build | `-Demit-lib-vt=true -Doptimize=ReleaseFast -Dcpu=baseline -Demit-xcframework=false -Dapp-runtime=none`, features `kitty-graphics,png` |
-| `libghostty-vt.a` | 15,624,088 bytes; SHA-256 `c8297d05782ccc087363dc9599d002c51bd9d4d5848302f119d838a2286f8e2e` |
-| `libghostty-vt.so.0.1.0` | 8,271,720 bytes; SHA-256 `2ae9025a1911219f265fe5bdeabab61c7e31a60ce87adc7714672654d450fa1f` |
+| Runtime build info | `version=0.1.0-dev`, `optimize=ReleaseFast`, `kitty_graphics=true` |
 | `include/ghostty/vt.h` | SHA-256 `f7c34703a6fb354dca229cc5749b811b8d87a383c02b47b4584952d6c9501cbe` |
+| Exported symbols | 965 unique global definitions; sorted-name SHA-256 `69f54e989fe72414548915d8d84ea12d81104042572a5f045075fc1db1b95b51` |
 
-The build ran under `/tmp/wave11-ghostty-relax` with
-`CARGO_TARGET_DIR=/tmp/wave11-ghostty-relax/ghostty-probe/target` and
-`ZIG_GLOBAL_CACHE_DIR=/tmp/wave11-ghostty-relax/zig-global-cache`. The sys
-crate's build script cloned the pinned Ghostty commit and ran the Zig build;
-no Ghostty binary was installed and no repository file changed.
+The static archive and shared library bytes are not stable identity pins:
+their debug/source-path metadata embeds the absolute Cargo target directory
+and the Zig bootstrap's Clang patch revision. The Wave 11 receipt recorded
+`libghostty-vt.a` SHA-256 `c8297d05…` (15,624,088 bytes) from its build root;
+the checked build here produced a different archive hash with the same header,
+runtime build facts, and normalized exported-symbol identity. The checked
+receipt therefore pins the generated header and the exported symbol surface,
+which are stable, and records no `.a`/`.so` hash. `tools/check-ghostty-oracle.sh
+runtime` still finds both artifacts and verifies the header and symbol pins.
 
 ## Harness
 
-Two out-of-tree bins used the real crate and `rat-image` from this tree:
+The in-tree harness is:
 
-- `ghostty-oracle` (source SHA-256 `5f88216e…`): the 11 `kitty-conformance`
-  cases — tiny PNG, real-PTY transmit, chunked PNG, RGBA8, place/resize,
-  delete lifecycle, replace, cleanup, Unicode placeholder, malformed input,
-  and response suppression.
-- `typst_oracle` (source SHA-256 `833e029d…`): compiles a two-page typst
-  document with `rat-typst 0.15.1`, prepares the #37 Kitty replacement,
-  changes pages and source, and checks image count, placement rectangle, and
-  cleanup.
+- `src/ghostty.rs`: the adapter from `libghostty-vt`'s public `Terminal`,
+  `RenderState`, `KittyGraphics`, and `build_info` APIs to
+  `TerminalSnapshot`; the pinned constants; lock/crate pin verification; and
+  the feature-gated `GhosttyTerminalOracle`.
+- `src/bin/kitty-ghostty-oracle.rs`: the 11 cases — tiny PNG, real-PTY
+  transmit, chunked PNG, RGBA8, place/resize, delete lifecycle, replace,
+  cleanup, Unicode placeholder, malformed input, and response suppression.
+- `src/bin/typst-ghostty-oracle.rs`: compiles a two-page typst document with
+  `rat-typst`'s pinned `typst 0.15.1` compiler feature, prepares Kitty
+  replacements, changes pages and source, and checks image count, placement
+  rectangle, and cleanup.
 
 The PNG decoder adapter is a local `DecodePng` implementation over the `png`
 crate because the crate's own `RustPngDecoder` has no public constructor in
-0.2.2. This is a harness detail, not a change to the library.
+0.2.2. It is harness code, not a change to the library.
+
+`ghostty_vt_oracle()` returns the real backend only when the feature is
+enabled. Without the feature it fails closed with the existing
+`GhosttyVtUnavailable` diagnostic; the checked `terminal-integrity` receipt
+still names `rats-reference-vt-oracle-v1` and `ghostty_vt=unavailable`.
 
 ## Measured results
 
-```
-kitty-oracle:   case tiny-png PASS; pty-transmit PASS; chunked PASS
-                (png=4914 prepared=6601 chunks=3); rgba8 PASS
-                place-resize PASS; delete-lifecycle PASS; replace PASS
-                cleanup PASS; unicode-placeholder PASS (2 cells, fg=42,0,0)
-                malformed PASS (4 captured log records; terminal recovered)
-                response-suppression PASS
-                pass=11 fail=0 exit=0
+The checked receipt records:
 
-typst-oracle:   PASS pages=2 placement=80x24 changed=1 cleanup=empty
-                responses=0 exit=0
+```
+kitty.cases=11
+kitty.pass=11
+kitty.fail=0
+kitty.pty_capture=pass
+kitty.placeholder_cells=2
+kitty.placeholder_fg=42,0,0
+typst.pages=2
+typst.placement=80x24
+typst.result=pass
+```
+
+Runtime output observed:
+
+```
+ghostty-pins crate=0.2.2 ... zig=0.15.2 ... version=0.1.0-dev optimize=ReleaseFast kitty_graphics=true lock=verified
+chunked: png=4914 prepared=6601 m1=2
+placeholder first_fg=Some(Rgb(42, 0, 0))
+malformed: captured_logs=4 responses=0
+ghostty-oracle pass=11 fail=0
+typst-oracle: PASS pages=2 placement=80x24 changed=1 cleanup=empty responses=0
 ```
 
 Semantics observed through the real library:
 
 - PNG and RGBA8 transmits decode to RGBA storage (`ImageFormat::Rgba`); the
   source-format and chunk/quiet counters the reference oracle reports are not
-  exposed by the crate's public API.
+  exposed by the crate's public API. The adapter reports decoded format 32,
+  decoded payload length, and zero for chunks/quiet, as documented on
+  `ImageRecord`.
 - Placement columns/rows, image presence, delete/replace, virtual placement,
   and cleanup match the reference expectations.
 - Malformed APC input produces no image and no APC response; libghostty logs
-  four internal records (the crate's documented fail-soft path) and accepts a
-  valid transmit afterwards.
+  four internal records and accepts a valid transmit afterwards.
 - The Unicode placeholder cells render as `U+10EEEE U+0305 U+0305` twice with
   foreground `(42,0,0)`, matching the reference case.
+- The typst replacement path keeps one placement across page changes, reports
+  80x24 bounds, suppresses replies, and deletes the image data on cleanup.
 
-## What remains
-
-To turn this into a checked repository receipt, one of these is still needed:
-
-1. Pin `libghostty-vt` and Zig in the devshell and add it as an optional
-   dev-only feature of the terminal harness; or
-2. Check in a prebuilt static `libghostty-vt.a` for the supported platforms and
-   link it behind the same optional feature.
-
-Until then, #36/#37/#47/#48 have an out-of-tree libghostty-backed evaluation
-receipt but no checked dependency, and the checked `terminal-integrity` receipt
-continues to report the reference oracle with `ghostty_vt=unavailable`. No
-visual-correctness or non-oracle-terminal claim is made.
+No visual-correctness, non-oracle-terminal, tmux, or cross-platform claim is
+made. The receipt proves the pinned library executed the checked cases; it
+does not claim parity with every Ghostty release or every emulator.

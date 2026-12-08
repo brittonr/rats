@@ -33,6 +33,8 @@ TILE_SOURCE=/absolute/path/to/clean/pinned/tile ./tools/check-workspace.sh downs
 ./tools/check-workspace.sh terminal-image-boundary
 ./tools/check-workspace.sh terminal-glyph-boundary
 ./tools/check-workspace.sh terminal-integrity
+./tools/check-ghostty-oracle.sh policy
+./tools/check-ghostty-oracle.sh runtime
 ./tools/check-workspace.sh arlan-vault-port-catalog
 ./tools/check-workspace.sh arlan-vault-batches
 ./tools/check-workspace.sh arlan-vault-showcase
@@ -262,6 +264,7 @@ and retirement claim.
 - `downstream-authority-compat` is an explicit heavy optional check for one clean immutable Tile source and never silently skips or promotes compile evidence. It is excluded from `all`.
 - `terminal-image-boundary` validates finite encoded/source/decode/output/work limits, content-free diagnostics, complete staged protocols, exact writer outcomes, dependency pins and downstream-free source. It is included in `all`; see `docs/terminal-image-content-boundary.md`.
 - `terminal-integrity` drives the maintained starter and a deterministic Ratatui/Crossterm fixture through real PTYs, runs the in-process and PTY-backed Kitty conformance cases, and compares a deterministic checked receipt. It preserves the fail-closed `libghostty-vt` seam and never reports a Ghostty-backed receipt. It is included in `all`; see `docs/linux-terminal-starter.md` and `docs/terminal-image-content-boundary.md`.
+- `ghostty-oracle` is the dev-only pinned `libghostty-vt 0.2.2` rail. `policy` verifies the exact optional dependency, `Cargo.lock` checksums, feature gating, root-workspace exclusion, checked receipt shape, and malformed seeds. `runtime` additionally requires Zig `0.15.2`, builds the vendored library, verifies the generated header and exported-symbol identity, runs the 11 Kitty cases plus the typst page-change oracle, and compares `docs/generated/libghostty-oracle/checked.txt`. Use `nix develop .#ghostty-oracle` for the pinned Zig. It is excluded from `all` and from every default workspace build because it downloads the pinned Ghostty source and compiles Zig; see `docs/libghostty-vt-oracle-provisioning.md`.
 - `component-ir-pilot` enforces the measured alternatives-gate rejection, unchanged adapter hashes/behavior, and absence of placeholder schema/tool/generated authority. It is included in `all`; see `docs/rats-component-ir.md`.
 - `application-persistence` validates an isolated exact-revision Amethystate Redb adapter plus real target-gated `localStorage` calls and truthful fallback statuses. It is excluded from `all` because its private git dependency is heavy; see `docs/application-persistence.md`.
 - `editor-document-view-evaluation` validates private independent-view/revision fixtures and bounded position/decoration/transaction studies, then enforces the no-public-API defer decision. It is included in `all`; see `docs/editor-document-view-evaluation.md`.

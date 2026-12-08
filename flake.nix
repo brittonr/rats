@@ -95,6 +95,18 @@
           met-showcase = metShowcaseApp;
           rat-ratzilla = ratRatzillaApp;
         };
+
+        # Dev-only environment for the pinned libghostty-vt 0.2.2 oracle.
+        # It is intentionally separate from the application devshells: the
+        # default workspace must never compile Zig or libghostty.
+        devShells.ghostty-oracle = pkgs.mkShell {
+          name = "rats-ghostty-oracle";
+          packages = [
+            pkgs.cacert
+            pkgs.git
+            pkgs.zig_0_15
+          ];
+        };
       }
     );
 }

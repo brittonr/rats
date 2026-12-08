@@ -33,8 +33,13 @@ fn run() -> Result<(), String> {
     response_suppression_case(&mut cases)?;
     ghostty_seam_case()?;
     println!(
-        "kitty-conformance oracle={} cases={cases} ghostty_vt=unavailable dependency={GHOSTTY_VT_DEPENDENCY}",
-        ReferenceTerminal::new(1, 1).profile()
+        "kitty-conformance oracle={} cases={cases} ghostty_vt={} dependency={GHOSTTY_VT_DEPENDENCY}",
+        ReferenceTerminal::new(1, 1).profile(),
+        if cfg!(feature = "ghostty-vt") {
+            "available"
+        } else {
+            "unavailable"
+        }
     );
     Ok(())
 }
@@ -412,14 +417,30 @@ fn response_suppression_case(cases: &mut usize) -> Result<(), String> {
 }
 
 fn ghostty_seam_case() -> Result<(), String> {
-    match ghostty_vt_oracle() {
-        Ok(_) => Err("libghostty unexpectedly available".to_string()),
-        Err(error) => {
-            if !error.dependency.contains("libghostty-vt") || !error.dependency.contains("0.2.2") {
-                return Err(format!("ghostty seam dependency drift: {error:?}"));
+    #[cfg(not(feature = "ghostty-vt"))]
+    {
+        match ghostty_vt_oracle() {
+            Ok(_) => {
+                Err("libghostty unexpectedly available without the opt-in feature".to_string())
             }
-            Ok(())
+            Err(error) => {
+                if !error.dependency.contains("libghostty-vt")
+                    || !error.dependency.contains("0.2.2")
+                {
+                    return Err(format!("ghostty seam dependency drift: {error:?}"));
+                }
+                Ok(())
+            }
         }
+    }
+    #[cfg(feature = "ghostty-vt")]
+    {
+        let oracle = ghostty_vt_oracle()
+            .map_err(|error| format!("pinned ghostty backend unavailable: {error:?}"))?;
+        if oracle.profile() != "libghostty-vt-0.2.2" {
+            return Err(format!("ghostty profile drift: {}", oracle.profile()));
+        }
+        Ok(())
     }
 }
 

@@ -83,7 +83,11 @@ The commands above use the harness crate's own target directory. The maintained
 Kitty conformance, renderer-integrity, and retention cases twice, and compares the
 deterministic output with `docs/generated/terminal-integrity/receipt.txt`.
 The receipt names `rats-reference-vt-oracle-v1` and `ghostty_vt=unavailable`;
-it is not a libghostty-vt-backed receipt.
+it is not a libghostty-vt-backed receipt. The separate dev-only
+`tools/check-ghostty-oracle.sh runtime` rail pins `libghostty-vt 0.2.2` and
+runs the real-library Kitty and typst oracles behind the optional `ghostty-vt`
+features; it never enters the default workspace build. See
+`docs/libghostty-vt-oracle-provisioning.md`.
 
 The renderer fixture drives the maintained Ratatui/Crossterm output path with
 supplied CJK, combining, emoji, long wrapped lines, and a clipped record list.

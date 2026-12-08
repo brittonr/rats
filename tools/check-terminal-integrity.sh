@@ -76,10 +76,20 @@ check_fail_closed_seam() {
     || fail "libghostty-vt seam no longer returns the unavailable diagnostic"
   rg -Fq 'pub const GHOSTTY_VT_DEPENDENCY: &str = "libghostty-vt = \"0.2.2\"' "$seam" \
     || fail "libghostty-vt dependency identity drifted"
-  if rg -n 'libghostty-vt[[:space:]]*=|name[[:space:]]*=[[:space:]]*"libghostty' \
-    "$MANIFEST" "$ROOT/tools/host-portability-terminal-smoke/Cargo.lock" >/dev/null; then
-    fail "a libghostty-vt dependency is pinned without a reviewed Ghostty receipt"
-  fi
+  rg -Fq 'libghostty-vt = { version = "=0.2.2", features = ["png"], optional = true }' "$MANIFEST" \
+    || fail "the reviewed optional libghostty-vt dependency is missing"
+  rg -Fq 'default = []' "$MANIFEST" \
+    || fail "the tools manifest gained a default feature"
+  rg -Fq 'ghostty-vt = ["dep:libghostty-vt", "dep:png"]' "$MANIFEST" \
+    || fail "the ghostty-vt feature is not opt-in and pinned"
+  rg -Fq 'required-features = ["ghostty-vt"]' "$MANIFEST" \
+    || fail "the Kitty ghostty oracle is not feature-gated"
+  rg -Fq 'required-features = ["ghostty-typst-oracle"]' "$MANIFEST" \
+    || fail "the typst ghostty oracle is not feature-gated"
+  rg -Fq 'tools/check-ghostty-oracle.sh' "$ROOT/docs/libghostty-vt-oracle-provisioning.md" \
+    || fail "the checked ghostty oracle gate is not documented"
+  bash "$ROOT/tools/check-ghostty-oracle.sh" policy >/dev/null \
+    || fail "the pinned ghostty oracle policy does not pass"
   for doc in \
     "$ROOT/docs/workspace-validation.md" \
     "$ROOT/docs/linux-terminal-starter.md" \
@@ -115,9 +125,12 @@ run_policy() {
   rustfmt --edition 2024 --check \
     "$ROOT/tools/host-portability-terminal-smoke/src/lib.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/main.rs" \
+    "$ROOT/tools/host-portability-terminal-smoke/src/ghostty.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/oracle.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/pty.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/bin/kitty-conformance.rs" \
+    "$ROOT/tools/host-portability-terminal-smoke/src/bin/kitty-ghostty-oracle.rs" \
+    "$ROOT/tools/host-portability-terminal-smoke/src/bin/typst-ghostty-oracle.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/bin/render-integrity-fixture.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/bin/render-pty-integrity.rs" \
     "$ROOT/tools/host-portability-terminal-smoke/src/bin/render-retention-fixture.rs" \

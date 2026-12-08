@@ -335,3 +335,37 @@ checked `terminal-integrity` receipt still reports `ghostty_vt=unavailable`, so
 the Wave 11 out-of-tree libghostty receipt does not change that checked rail.
 The Wave 11 check-parity commits change how checks are recorded, not any issue
 acceptance item.
+
+### Wave 12 update: checked libghostty-vt oracle path
+
+The Wave 11 out-of-tree receipt was the only libghostty-backed evidence. The
+Wave 12 change adds the oracle to the repository as an opt-in dev rail:
+
+- `tools/host-portability-terminal-smoke` pins `libghostty-vt = "=0.2.2"` and
+  `libghostty-vt-sys 0.2.2` exactly behind `default = []` and the
+  `ghostty-vt`/`ghostty-typst-oracle` features.
+- `src/ghostty.rs` adapts the real `Terminal`, `RenderState`, `KittyGraphics`,
+  and `build_info` APIs; `ghostty_vt_oracle()` returns that backend only under
+  the feature and remains fail-closed otherwise.
+- `src/bin/kitty-ghostty-oracle.rs` runs the 11 Kitty cases and
+  `src/bin/typst-ghostty-oracle.rs` runs the two-page typst page-change case.
+- `tools/check-ghostty-oracle.sh policy` checks the dependency, lock checksums,
+  feature gating, root-workspace exclusion, receipt, and malformed seeds;
+  `runtime` builds with Zig `0.15.2` and compares
+  `docs/generated/libghostty-oracle/checked.txt`.
+- `nix develop .#ghostty-oracle` supplies the pinned Zig without enabling the
+  oracle in any default build.
+
+The checked run reports `kitty.cases=11`, `kitty.pass=11`, `kitty.fail=0`,
+`kitty.pty_capture=pass`, and `typst.result=pass`; the receipt pins the crate
+and sys checksums, Ghostty `a887df42`, Zig `0.15.2`, the generated
+`ghostty/vt.h`, and the normalized exported-symbol surface. The public crate
+does not expose the reference oracle's source-format/chunk counters, so the
+adapter documents decoded-format and zero-counter limitations rather than
+claiming parity.
+
+This closes the Wave 11 "not added to the repository" gap for #36 and provides
+the real-library hook requested by #37, #47, and #48. It does not change the
+default `terminal-integrity` receipt, which still records the reference oracle
+with `ghostty_vt=unavailable`. #40 remains a separate unmeasured Relax
+execution gap.

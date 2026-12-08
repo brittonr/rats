@@ -107,14 +107,20 @@ harness into the configured `CARGO_TARGET_DIR`, runs the eleven Kitty cases,
 the starter PTY scenarios, and the renderer-integrity checkpoints twice, and
 compares `docs/generated/terminal-integrity/receipt.txt` byte for byte.
 
-The libghostty-vt backend is a fail-closed seam, not a passing receipt. The
-exact intended dependency is `libghostty-vt = "0.2.2"` (crates.io; MSRV 1.90;
-its default build vendors libghostty and requires Zig). Nothing is pinned or
-vendored in this workspace; the local Nix store only supplies the 0.1.0 C
-shared library. Until that dependency is provisioned, `ghostty_vt_oracle()`
-returns `GhosttyVtUnavailable` and the harness labels its evidence
-`rats-reference-vt-oracle-v1`. These tests do not claim Ghostty parity, other
-emulators, tmux support, or visual correctness.
+The libghostty-vt backend is an opt-in, dev-only checked path. The tools
+manifest pins `libghostty-vt = "=0.2.2"` and its sys crate behind the
+`ghostty-vt` feature; `default = []` and the feature-gated binaries keep it
+out of every default workspace build. `tools/check-ghostty-oracle.sh policy`
+verifies the dependency, lock checksums, feature gating, root-workspace
+exclusion, and receipt shape; `runtime` builds the vendored libghostty with
+Zig 0.15.2 and runs the 11 Kitty cases plus the typst page-change oracle.
+`ghostty_vt_oracle()` returns the real backend only under the feature; without
+it the seam remains fail-closed with `GhosttyVtUnavailable`, and the
+`terminal-integrity` receipt still labels its evidence
+`rats-reference-vt-oracle-v1` with `ghostty_vt=unavailable`. See
+`docs/libghostty-vt-oracle-provisioning.md` and
+`docs/generated/libghostty-oracle/checked.txt`. These tests do not claim
+Ghostty parity, other emulators, tmux support, or visual correctness.
 
 ## Downstream authority
 

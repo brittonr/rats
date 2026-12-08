@@ -9,12 +9,24 @@ license = "MIT"
 name = "rats_terminal_oracle"
 path = "src/lib.rs"
 
+[features]
+default = []
+# Opt-in libghostty-vt 0.2.2 backend. Building this feature compiles the
+# vendored libghostty static library with Zig 0.15.2, so it must never be
+# enabled by the default workspace or by tools/check-terminal-integrity.sh.
+ghostty-vt = ["dep:libghostty-vt", "dep:png"]
+# Adds the rat-typst page-change oracle. It implies `ghostty-vt`.
+ghostty-typst-oracle = ["ghostty-vt", "dep:rat-typst"]
+
 [dependencies]
 base64 = "0.23"
 crossterm = "0.29"
 image = { version = "0.25", default-features = false, features = ["png"] }
+libghostty-vt = { version = "=0.2.2", features = ["png"], optional = true }
+png = { version = "0.18", optional = true }
 rat-image = { path = "../../subwayrat/crates/rat-image" }
 rat-streaming = { path = "../../subwayrat/crates/rat-streaming" }
+rat-typst = { path = "../../subwayrat/crates/rat-typst", features = ["compiler"], optional = true }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 portable-pty = { version = "0.9.0", default-features = false }
 unicode-width = "0.2"
@@ -30,5 +42,15 @@ path = "src/bin/render-retention-fixture.rs"
 [[bin]]
 name = "render-retention-pty"
 path = "src/bin/render-retention-pty.rs"
+
+[[bin]]
+name = "kitty-ghostty-oracle"
+path = "src/bin/kitty-ghostty-oracle.rs"
+required-features = ["ghostty-vt"]
+
+[[bin]]
+name = "typst-ghostty-oracle"
+path = "src/bin/typst-ghostty-oracle.rs"
+required-features = ["ghostty-typst-oracle"]
 
 [workspace]

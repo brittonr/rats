@@ -32,19 +32,28 @@ pub struct GhosttyVtUnavailable {
     /// Exact dependency that would supply the oracle.
     pub dependency: &'static str,
     /// Why it is not available in this build.
-    pub reason: &'static str,
+    pub reason: String,
 }
 
 /// Constructs the libghostty-vt oracle when that dependency is provisioned.
 ///
-/// The workspace has no pinned `libghostty-vt` crate and must not build Zig or
-/// libghostty implicitly. This seam fails closed instead of substituting the
-/// reference interpreter under a Ghostty name.
+/// The default build must not compile Zig or libghostty implicitly. Without
+/// the opt-in `ghostty-vt` feature this seam fails closed instead of
+/// substituting the reference interpreter under a Ghostty name. With the
+/// feature enabled it returns the pinned `libghostty-vt 0.2.2` adapter.
 pub fn ghostty_vt_oracle() -> Result<Box<dyn TerminalStateOracle>, GhosttyVtUnavailable> {
-    Err(GhosttyVtUnavailable {
-        dependency: GHOSTTY_VT_DEPENDENCY,
-        reason: "no libghostty-vt Rust crate is pinned or vendored in this workspace; the local Nix store only supplies the 0.1.0 C shared library, not the 0.2.2 crate API",
-    })
+    #[cfg(feature = "ghostty-vt")]
+    {
+        crate::ghostty::GhosttyTerminalOracle::new()
+            .map(|oracle| Box::new(oracle) as Box<dyn TerminalStateOracle>)
+    }
+    #[cfg(not(feature = "ghostty-vt"))]
+    {
+        Err(GhosttyVtUnavailable {
+            dependency: GHOSTTY_VT_DEPENDENCY,
+            reason: "the opt-in ghostty-vt feature is disabled; rebuild the tools manifest with --features ghostty-vt (pinned libghostty-vt 0.2.2, Zig 0.15.2, dev-only)".to_string(),
+        })
+    }
 }
 
 /// Colour interpreted from SGR, OSC, or a Kitty placeholder.
@@ -87,7 +96,9 @@ pub struct SnapshotCell {
 pub struct ImageRecord {
     /// Image id (`i`), zero for anonymous images.
     pub id: u32,
-    /// Pixel format (`f`).
+    /// Decoded pixel format code. The reference backend reports the source
+    /// `f=` code; the libghostty backend reports its decoded format as 24
+    /// (RGB), 32 (RGBA), or 100 (PNG).
     pub format: u32,
     /// Source width in pixels (`s`).
     pub pixel_width: u32,
@@ -95,9 +106,11 @@ pub struct ImageRecord {
     pub pixel_height: u32,
     /// Decoded payload length.
     pub payload_bytes: usize,
-    /// Number of APC chunks that formed this image.
+    /// Number of APC chunks that formed this image. The libghostty backend
+    /// does not expose chunk accounting and reports zero.
     pub chunks: u32,
-    /// Whether the transmit requested response suppression.
+    /// Whether the transmit requested response suppression. The libghostty
+    /// backend does not expose the `q=` value and reports zero.
     pub quiet: u8,
 }
 
@@ -1378,6 +1391,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(feature = "ghostty-vt"))]
     #[test]
     fn ghostty_seam_names_the_exact_unavailable_dependency() {
         let error = match ghostty_vt_oracle() {
@@ -1386,5 +1400,13 @@ mod tests {
         };
         assert!(error.dependency.contains("libghostty-vt"));
         assert!(error.dependency.contains("0.2.2"));
+    }
+
+    #[cfg(feature = "ghostty-vt")]
+    #[test]
+    fn ghostty_seam_returns_the_pinned_real_backend() {
+        let oracle = ghostty_vt_oracle().expect("pinned libghostty-vt backend");
+        assert_eq!(oracle.profile(), crate::ghostty::PROFILE);
+        assert!(oracle.snapshot().errors.is_empty());
     }
 }
