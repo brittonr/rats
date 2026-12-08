@@ -7,6 +7,9 @@ struct BrowserRuntimeCapture {
     mounted_knowledge_graph: Value,
     mounted_listbox: Value,
     mounted_table_edit: Value,
+    mounted_rich_icon: Value,
+    mounted_data_table: Value,
+    mounted_record_views: Value,
     rejected_diagnostic: String,
 }
 
@@ -27,6 +30,9 @@ fn capture_browser_runtime(
     let mounted_knowledge_graph = validate_mounted_knowledge_graph(cdp)?;
     let mounted_listbox = validate_mounted_listbox(cdp)?;
     let mounted_table_edit = validate_mounted_table_edit(cdp)?;
+    let mounted_rich_icon = validate_mounted_rich_icon(cdp)?;
+    let mounted_data_table = validate_mounted_data_table(cdp)?;
+    let mounted_record_views = validate_mounted_record_views(cdp)?;
     let focused_key = focus_first_linked_node(cdp, manifest)?;
     let document = cdp.call("DOM.getDocument", json!({"depth": 0}))?;
     let root_node_id = document["root"]["nodeId"]
@@ -41,6 +47,9 @@ fn capture_browser_runtime(
         mounted_knowledge_graph,
         mounted_listbox,
         mounted_table_edit,
+        mounted_rich_icon,
+        mounted_data_table,
+        mounted_record_views,
         rejected_diagnostic,
     })
 }

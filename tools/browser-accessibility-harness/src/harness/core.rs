@@ -191,6 +191,9 @@ fn run() -> Result<(), String> {
         "mounted_knowledge_graph": capture.mounted_knowledge_graph,
         "mounted_listbox": capture.mounted_listbox,
         "mounted_table_edit": capture.mounted_table_edit,
+        "mounted_rich_icon": capture.mounted_rich_icon,
+        "mounted_data_table": capture.mounted_data_table,
+        "mounted_record_views": capture.mounted_record_views,
         "capability_status": {
             "matrix_hash": matrix_hash,
             "required_direct_facts": "pass",
