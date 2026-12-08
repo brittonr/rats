@@ -115,13 +115,7 @@ pub fn app() -> Element {
             "data-workbench-log-position": "{position}",
             "data-workbench-log-length": "{length}",
             "data-workbench-mode": "{mode}",
-            tabindex: "0",
             style: "font-family: ui-monospace, monospace; padding: 12px;",
-            onkeydown: move |event: KeyboardEvent| {
-                if let Some(input) = portal::normalize_key(&event.key(), event.modifiers()) {
-                    host.write().dispatch(input);
-                }
-            },
             h1 { "Rats Workbench Portal" }
             p {
                 "data-workbench-status": "true",
@@ -131,7 +125,14 @@ pub fn app() -> Element {
                 style: "display: flex; gap: 16px; align-items: stretch;",
                 div {
                     "data-workbench-dom-pane": "true",
+                    "data-workbench-key-owner": "dom-pane",
+                    tabindex: "0",
                     style: "flex: 1; display: flex; gap: 12px;",
+                    onkeydown: move |event: KeyboardEvent| {
+                        if let Some(input) = portal::normalize_key(&event.key(), event.modifiers()) {
+                            host.write().dispatch(input);
+                        }
+                    },
                     div {
                         style: "min-width: 220px;",
                         h2 { "Navigator" }

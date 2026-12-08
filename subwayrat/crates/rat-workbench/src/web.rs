@@ -59,6 +59,7 @@ pub fn mount_shared(shell: Rc<RefCell<Shell>>, host_id: Option<&str>) -> io::Res
     .map_err(io::Error::other)?;
     let mut terminal = Terminal::new(backend)?;
     let input_shell = Rc::clone(&shell);
+    let key_host = host_id.map(str::to_string);
     terminal
         .on_key_event(move |event| {
             if let Some(input) = normalize_key(event) {
@@ -71,16 +72,19 @@ pub fn mount_shared(shell: Rc<RefCell<Shell>>, host_id: Option<&str>) -> io::Res
                         .complete_effect(effect, rats_workbench::message::EffectOutcome::Ok);
                 }
             }
+            tag_surface(key_host.as_deref(), &input_shell.borrow().view(), STANDALONE_BINDING);
         })
         .map_err(io::Error::other)?;
+    let draw_host = host_id.map(str::to_string);
     terminal.draw_web(move |frame| {
         let area = frame.area();
-        {
+        let view = {
             let mut shell = shell.borrow_mut();
             shell.resize_if_changed(area.width, area.height);
-        }
-        let view = shell.borrow().view();
+            shell.view()
+        };
         view::draw(frame, &view);
+        tag_surface(draw_host.as_deref(), &view, STANDALONE_BINDING);
     });
     Ok(())
 }
@@ -110,7 +114,7 @@ pub fn mount_external(
                 if let Some(callback) = callback.borrow_mut().as_mut() {
                     callback(input);
                 }
-                tag_host(&host, &tag_projection.borrow());
+                tag_surface(Some(&host), &tag_projection.borrow(), SINK_BINDING);
             }
         })
         .map_err(io::Error::other)?;
@@ -118,18 +122,35 @@ pub fn mount_external(
     terminal.draw_web(move |frame| {
         let view = projection.borrow().clone();
         view::draw(frame, &view);
-        tag_host(&host, &view);
+        tag_surface(Some(&host), &view, SINK_BINDING);
     });
     Ok(())
 }
 
-fn tag_host(host_id: &str, view: &rats_workbench::projection::WorkbenchView) {
-    let Some(host) = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| document.get_element_by_id(host_id))
-    else {
+/// Binding a mount reports as its bounded surface fact.
+const SINK_BINDING: &str = "portal-embedded";
+
+/// Binding a self-owned mount reports as its bounded surface fact.
+const STANDALONE_BINDING: &str = "standalone";
+
+/// Publishes the shared model facts a host can read without a second model.
+fn tag_surface(
+    host_id: Option<&str>,
+    view: &rats_workbench::projection::WorkbenchView,
+    binding: &str,
+) {
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
     };
+    let element = match host_id {
+        Some(id) => document.get_element_by_id(id),
+        None => document.body().map(Into::into),
+    };
+    let Some(host) = element else {
+        return;
+    };
+    let _ = host.set_attribute("data-workbench-surface", "rat-workbench");
+    let _ = host.set_attribute("data-workbench-binding", binding);
     let _ = host.set_attribute("data-workbench-revision", &view.revision.to_string());
     let _ = host.set_attribute(
         "data-workbench-tree-selected",
