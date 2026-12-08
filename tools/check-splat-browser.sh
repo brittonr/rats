@@ -53,9 +53,10 @@ jq -e '
   and (.body.facts | keys | sort) == [
     "canvas2d_fallback", "context_loss", "context_restore", "cpu_orders",
     "distinct_colors", "frame_gap_frames", "frame_gap_max_ms", "frame_gap_p95_ms",
-    "keyboard_orbit", "keyboard_zoom", "listener_delta", "order_parity",
+    "keyboard_orbit", "keyboard_zoom", "listener_delta",
     "mesh_canvas2d_fallback", "mesh_distinct_colors", "mesh_frame_under_100ms",
     "mesh_mode", "mesh_orbit", "mesh_pixels_non_background",
+    "order_parity",
     "pixels_non_background", "soft_canvas2d_fallback", "soft_distinct_colors",
     "soft_frame_under_100ms", "soft_mode", "soft_orbit", "soft_pixels_non_background",
     "unmount_clean", "wasm_baseline_bytes", "wasm_bytes", "wasm_delta_bytes",

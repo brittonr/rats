@@ -26,4 +26,4 @@ measured_2m_triangle_budget=recorded-in-benchmark-receipt
 benchmark_receipt=docs/generated/splat/benchmark-receipt.txt
 benchmark_grade=single-local-release-observation
 evidence_tests=splat-core:tests/spherical_harmonics.rs,splat-core:tests/lod.rs,splat-core:tests/triangle_edges.rs,splat-core:tests/scene_licence.rs,rat-splat:tests/widget.rs,rat-splat:tests/bench_receipt.rs,iced-splat:tests/cpu_fallback.rs,iced-splat:tests/gpu_receipt.rs,met-splat:tests/model.rs
-evidence_grade=source-and-host-tests
+evidence_grade=source-host-gpu-and-browser-runtime

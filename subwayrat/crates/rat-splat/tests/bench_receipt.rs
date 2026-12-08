@@ -137,7 +137,7 @@ fn receipt_records_every_required_cpu_measurement() {
         "fixture=soft-triangle-cloud-64k seed=11 primitives=65536",
         "fixture=triangle-mesh-1001 seed=3 vertices=1002001 triangles=2000000",
         "gpu_sort=stable-radix-parity-measured-in-iced-splat-gpu-tests",
-        "gpu_raster=parity-only-no-frame-timing",
+        "gpu_raster=offscreen-triangle-frames-in-gpu-receipt",
         "lod_5m_frame_80x48=blocked-sample-timeout-5s",
         "lod_5m_frame_400x120=blocked-sample-timeout-5s",
         "webp_export=blocked-no-webp-encoder",

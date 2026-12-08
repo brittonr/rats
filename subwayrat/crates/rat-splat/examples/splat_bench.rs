@@ -351,7 +351,7 @@ fn run() -> Result<(), String> {
         "fixture=triangle-mesh-1001 seed={MESH_SEED} vertices={mesh_vertices} triangles={mesh_triangles}\n"
     ));
     receipt.push_str("gpu_sort=stable-radix-parity-measured-in-iced-splat-gpu-tests\n");
-    receipt.push_str("gpu_raster=parity-only-no-frame-timing\n");
+    receipt.push_str("gpu_raster=offscreen-triangle-frames-in-gpu-receipt\n");
     receipt.push_str("lod_5m_frame_80x48=blocked-sample-timeout-5s\n");
     receipt.push_str("lod_5m_frame_400x120=blocked-sample-timeout-5s\n");
     receipt.push_str("webp_export=blocked-no-webp-encoder\n");

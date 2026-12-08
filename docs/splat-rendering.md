@@ -237,9 +237,9 @@ generation is above a 60 Hz frame before rasterization.
 These numbers are one local x86_64 Linux observation, not a performance
 budget. They do not prove another CPU, build profile, terminal, browser, GPU,
 or frame-rate target. This receipt is CPU-only: it points at the separate
-`iced-splat` GPU tests for radix order parity and timings, records GPU raster
-as parity-only without a frame timing, and keeps WebP export and SOG loading
-blocked because this workspace has no WebP encoder or decoder.
+`iced-splat` GPU tests for radix order parity and timings, points at
+`gpu-receipt.txt` for the offscreen RADV triangle frames, and keeps WebP export
+and SOG loading blocked because this workspace has no WebP encoder or decoder.
 
 Re-run and check the receipt with:
 
@@ -375,9 +375,11 @@ buffer construction and readback included, not a frame budget): 1M keys
 the 1M CPU worker sort 11.8 ms in the same process. The first radix and
 bitonic calls in a process are slower (16.3 ms and 209.9 ms at 1M) because
 the driver compiles the pipelines on first use. On NixOS the test process
-needs a Vulkan loader and ICD (`LD_LIBRARY_PATH` with `vulkan-loader`,
+needs a Vulkan loader and ICD (`LD_LIBRARY_PATH=/run/opengl-driver/lib`,
 `VK_ICD_FILENAMES=/run/opengl-driver/share/vulkan/icd.d/radeon_icd.x86_64.json`);
-without one, `request_adapter` reports no Vulkan or GL adapter.
+without one, `request_adapter` reports no Vulkan or GL adapter. Pin the
+system driver path rather than a `/nix/store` loader: a store path can be
+garbage-collected between runs, which presents as zero adapters.
 
 `docs/generated/splat/gpu-receipt.txt` is the checked triangle-frame
 observation from `iced/crates/iced-splat/examples/gpu_triangle_receipt.rs`
@@ -542,7 +544,11 @@ checked capability receipt is
   fallbacks and order parity at 200+, 1M and 5M keys. The 5M LOD/culling and
   LOD-frame costs are recorded in the CPU benchmark receipt; a 5M
   GPU-rasterized frame budget remains unmeasured, as recorded above.
-- #34: close-ready with every acceptance bullet evidenced. The loaders,
+- #34: close-ready for the triangle-specific acceptance; the only remaining
+  display cells are shared infrastructure tracked elsewhere: a live
+  Kitty/iTerm2/Sixel emission (the receipt checks prepared bytes; live
+  protocol writing is #30) and a windowed iced swapchain frame (the GPU
+  receipt is offscreen; the windowed sample is #31). The loaders,
   byte-stable CPU z-buffer goldens, paper window function with
   incenter/edge/outside tests, centroid-depth sort and alpha blending ship in
   `splat-core`. Opaque meshes and soft triangles display through the real
