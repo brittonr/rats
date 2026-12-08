@@ -20,14 +20,16 @@ pub mod sort;
 
 pub use model::{
     Backend, DrawData, GaussianInstance, MeshGpuVertex, SplatLifecycle, fallback_frame, fallback_frame_with_options,
-    gaussian_sort_keys, project_draw_data, project_draw_data_with_order, select_backend, webgl_sh_degree_supported,
-    worker_order_covers_first_set,
+    gaussian_sort_keys, gpu_projection_covers, project_draw_data, project_draw_data_with_order, select_backend,
+    webgl_sh_degree_supported, worker_order_covers_first_set,
 };
 
 #[cfg(target_arch = "wasm32")]
 mod component;
 #[cfg(target_arch = "wasm32")]
 mod fallback;
+#[cfg(target_arch = "wasm32")]
+mod gpu_transform;
 #[cfg(target_arch = "wasm32")]
 mod probe;
 #[cfg(target_arch = "wasm32")]

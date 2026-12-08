@@ -1,27 +1,31 @@
 //! WebGL2 renderer for Gaussian quads, soft-triangle windows and opaque meshes.
 //!
-//! One renderer is mounted per canvas lifecycle. Camera changes only re-project
-//! and re-upload the instance buffer on the existing context; the programs,
-//! buffers, listeners and worker survive. Above
-//! [`WORKER_SORT_THRESHOLD`] Gaussians the depth order comes from the sort
-//! worker and is applied on the next animation frame, never awaited.
+//! One renderer is mounted per canvas lifecycle. Above
+//! [`WORKER_SORT_THRESHOLD`] Gaussians a single-Gaussian scene keeps its
+//! attributes in textures and projects in the vertex shader, so a camera change
+//! only writes uniforms; the depth order comes from the sort worker and a new
+//! order replaces one texture on the next animation frame, never awaited.
+//! Smaller scenes, meshes and multi-set scenes keep the CPU projector, which
+//! re-packs an instance buffer per camera change.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use js_sys::Function;
 use splat_core::orbit::{OrbitCamera, SplatCameraInput};
-use splat_core::{Camera, PrimitiveSet, SplatScene, quantize_depth};
+use splat_core::{Camera, PrimitiveSet, SplatScene};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::WebGl2RenderingContext as Gl;
 
+use crate::gpu_transform::{GAUSSIAN_VERTEX_GPU, GpuGaussians};
 use crate::model::{
-    DrawData, GAUSSIAN_STRIDE_FLOATS, WORKER_SORT_THRESHOLD, project_draw_data, project_gaussian_buffer,
+    DrawData, GAUSSIAN_STRIDE_FLOATS, WORKER_SORT_THRESHOLD, gaussian_sort_keys, gpu_projection_covers,
+    project_draw_data, project_gaussian_buffer,
 };
 use crate::probe::CanvasStats;
-use crate::sort::stable_radix_order;
-use crate::worker::SortWorker;
+use crate::sort::{stable_radix_order, worker_positions};
+use crate::worker::{SortDelivery, SortWorker};
 
 /// Sort completions checked element-by-element against the CPU radix order.
 const ORACLE_COMPARISONS: u8 = 2;
@@ -29,19 +33,29 @@ const ORACLE_COMPARISONS: u8 = 2;
 ///
 /// A fixed sample count keeps the receipt reproducible: a wall-clock window
 /// would report a different number of frames run to run.
-const FRAME_PROBE_SAMPLES: usize = 24;
+///
+/// Sixty frames put the p95 index four samples from the top, so the two frames
+/// the DevTools probe hand-off can disturb do not decide the reported p95.
+const FRAME_PROBE_SAMPLES: usize = 60;
 /// Grid the reported p95 frame gap is rounded to, in milliseconds.
 ///
 /// The receipt must reproduce byte for byte, so the gap facts report a coarse
-/// grid rather than raw jitter. The raw p95 sits near 150 ms on the software
-/// rasterizer, so a 100 ms grid would flip between neighbouring buckets.
-const GAP_P95_QUANTUM_MS: f64 = 200.0;
+/// grid rather than raw jitter. A headless 60 Hz cadence sits at 16.7 ms, so a
+/// 5 ms grid reports 15 ms without flipping between neighbouring buckets.
+const GAP_P95_QUANTUM_MS: f64 = 5.0;
 /// Grid the reported maximum frame gap is rounded to, in milliseconds.
 ///
-/// A single slow frame (a sort response landing mid-frame, or host scheduling)
-/// moves the raw maximum between neighbouring 100 ms buckets; the wider grid
-/// keeps the checked receipt stable.
-const GAP_MAX_QUANTUM_MS: f64 = 500.0;
+/// The same 5 ms grid keeps one host-scheduling tick from moving the reported
+/// maximum across a bucket.
+const GAP_MAX_QUANTUM_MS: f64 = 5.0;
+/// Grid the main-thread timing maxima are rounded up to.
+///
+/// Rounding up keeps the reported value an upper bound while absorbing the
+/// run-to-run millisecond jitter of a fast path (all values under 8 ms report
+/// the same bucket).
+const TIMING_QUANTUM_MS: f64 = 8.0;
+/// Grid the worker-side sort maximum is rounded up to.
+const WORKER_TIMING_QUANTUM_MS: f64 = 100.0;
 
 const GAUSSIAN_VERTEX: &str = r#"#version 300 es
 precision highp float;
@@ -175,7 +189,8 @@ pub struct Renderer {
     gaussian_fragment: web_sys::WebGlShader,
     gaussian_vao: web_sys::WebGlVertexArrayObject,
     corner_buffer: web_sys::WebGlBuffer,
-    gaussian_instance_buffer: web_sys::WebGlBuffer,
+    gaussian_instance_buffer: Option<web_sys::WebGlBuffer>,
+    gaussian_transform: RefCell<Option<GpuGaussians>>,
     mesh_program: web_sys::WebGlProgram,
     mesh_vertex: web_sys::WebGlShader,
     mesh_fragment: web_sys::WebGlShader,
@@ -194,19 +209,29 @@ pub struct Renderer {
     height: u32,
     stats: Rc<CanvasStats>,
     worker: RefCell<Option<SortWorker>>,
-    keys: RefCell<Vec<u16>>,
     in_flight: Cell<bool>,
     sort_dirty: Cell<bool>,
     order: RefCell<Option<Vec<u32>>>,
     pending_order: RefCell<Option<Vec<u32>>>,
+    order_array: RefCell<Option<js_sys::Uint32Array>>,
+    pending_array: RefCell<Option<js_sys::Uint32Array>>,
+    order_pool: RefCell<Vec<Vec<u32>>>,
     identity: Vec<u32>,
     oracle_budget: Cell<u8>,
-    visited: RefCell<Vec<u32>>,
-    generation: Cell<u32>,
+    oracle_keys: RefCell<Option<Vec<u16>>>,
     instance_scratch: RefCell<Vec<f32>>,
     frame_slot: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>,
     frame_handle: Cell<i32>,
     gap_probe: RefCell<Option<GapProbe>>,
+}
+
+/// A sorted order ready for the next animation frame.
+enum AppliedOrder {
+    /// GPU projection: the worker's transferred array, uploaded without a
+    /// wasm-side copy.
+    Array(js_sys::Uint32Array),
+    /// CPU projection: a pooled permutation vector.
+    Vector(Vec<u32>),
 }
 
 impl Renderer {
@@ -247,7 +272,13 @@ impl Renderer {
             .and_then(|value| value.dyn_into::<Gl>().ok())
             .ok_or("webgl2-unavailable")?;
 
-        let gaussian_vertex = compile_shader(&gl, Gl::VERTEX_SHADER, GAUSSIAN_VERTEX)?;
+        let gpu_transform = gpu_projection_covers(scene);
+        let gaussian_vertex_source = if gpu_transform {
+            GAUSSIAN_VERTEX_GPU
+        } else {
+            GAUSSIAN_VERTEX
+        };
+        let gaussian_vertex = compile_shader(&gl, Gl::VERTEX_SHADER, gaussian_vertex_source)?;
         let gaussian_fragment = compile_shader(&gl, Gl::FRAGMENT_SHADER, GAUSSIAN_FRAGMENT)?;
         let gaussian_program = link_program(&gl, &gaussian_vertex, &gaussian_fragment)?;
         let mesh_vertex = compile_shader(&gl, Gl::VERTEX_SHADER, MESH_VERTEX)?;
@@ -257,7 +288,19 @@ impl Renderer {
         let soft_fragment = compile_shader(&gl, Gl::FRAGMENT_SHADER, SOFT_TRIANGLE_FRAGMENT)?;
         let soft_program = link_program(&gl, &soft_vertex, &soft_fragment)?;
 
-        let (gaussian_vao, corner_buffer, gaussian_instance_buffer) = create_gaussian_buffers(&gl, &gaussian_program)?;
+        let transform = if gpu_transform {
+            Some(GpuGaussians::create(&gl, &gaussian_program, scene)?)
+        } else {
+            None
+        };
+        stats.gpu_transform.set(transform.is_some());
+        let (gaussian_vao, corner_buffer, gaussian_instance_buffer) = if gpu_transform {
+            let (vao, corner) = create_gpu_gaussian_buffers(&gl, &gaussian_program)?;
+            (vao, corner, None)
+        } else {
+            let (vao, corner, instance) = create_gaussian_buffers(&gl, &gaussian_program)?;
+            (vao, corner, Some(instance))
+        };
         let (mesh_vao, mesh_vertex_buffer, mesh_index_buffer) = create_mesh_buffers(&gl, &mesh_program)?;
         let (soft_vao, soft_vertex_buffer) = create_soft_triangle_buffers(&gl, &soft_program)?;
 
@@ -273,6 +316,7 @@ impl Renderer {
             gaussian_vao,
             corner_buffer,
             gaussian_instance_buffer,
+            gaussian_transform: RefCell::new(transform),
             mesh_program,
             mesh_vertex,
             mesh_fragment,
@@ -291,21 +335,23 @@ impl Renderer {
             height,
             stats,
             worker: RefCell::new(None),
-            keys: RefCell::new(Vec::new()),
             in_flight: Cell::new(false),
             sort_dirty: Cell::new(false),
             order: RefCell::new(None),
             pending_order: RefCell::new(None),
+            order_array: RefCell::new(None),
+            pending_array: RefCell::new(None),
+            order_pool: RefCell::new(Vec::new()),
             identity,
             oracle_budget: Cell::new(ORACLE_COMPARISONS),
-            visited: RefCell::new(Vec::new()),
-            generation: Cell::new(0),
+            oracle_keys: RefCell::new(None),
             instance_scratch: RefCell::new(Vec::new()),
             frame_slot: Rc::new(RefCell::new(None)),
             frame_handle: Cell::new(0),
             gap_probe: RefCell::new(None),
         });
         renderer.start_worker_sort();
+        renderer.request_sort();
         renderer.render_now();
         renderer.start_frame_loop();
         Ok(renderer)
@@ -322,19 +368,41 @@ impl Renderer {
         self.render_frame(true);
     }
 
-    /// Projects and uploads with the current camera but issues no draw.
+    /// Performs the per-camera-change main-thread work but issues no draw.
     ///
-    /// This is the `frameGaps` measurement path: it performs exactly the
-    /// per-camera-change main-thread work (re-project, re-upload the instance
-    /// buffer) without enqueueing one million instanced quads, which under a
-    /// software rasterizer costs seconds per frame and would measure the GPU
-    /// process instead of main-thread blocking.
+    /// This is the `frameGaps` measurement path. A GPU-projected scene writes
+    /// its camera uniforms here; a CPU-projected scene re-packs and re-uploads
+    /// the instance buffer. Neither enqueues one million instanced quads,
+    /// which under a software rasterizer costs seconds per frame and would
+    /// measure the GPU process instead of main-thread blocking.
     pub fn project_frame(&self) {
         self.render_frame(false);
     }
 
     fn render_frame(&self, draw: bool) {
         let camera = *self.camera.borrow();
+        if let Some(transform) = self.gaussian_transform.borrow().as_ref() {
+            let Some(basis) = camera.view_basis(self.width, self.height) else {
+                return;
+            };
+            let count = transform.count();
+            let ordered = self.order_array.borrow().as_ref().is_some_and(|order| order.length() as usize == count);
+            if ordered {
+                self.stats.worker_orders.set(self.stats.worker_orders.get() + 1);
+            } else {
+                self.stats.fallback_orders.set(self.stats.fallback_orders.get() + 1);
+            }
+            let bind_start = js_sys::Date::now();
+            self.gl.use_program(Some(&self.gaussian_program));
+            transform.bind(&self.gl, &basis, self.width, self.height);
+            let bind_ms = js_sys::Date::now() - bind_start;
+            self.stats.project_ms_max.set(self.stats.project_ms_max.get().max(bind_ms));
+            if draw {
+                self.begin_frame();
+                self.draw_transformed_gaussians(count);
+            }
+            return;
+        }
         if self.is_single_gaussian_set() && self.gaussian_count() >= WORKER_SORT_THRESHOLD {
             let count = self.gaussian_count();
             let order = self.order.borrow();
@@ -376,7 +444,8 @@ impl Renderer {
     }
 
     /// Requests a worker sort for the current camera when one is not already
-    /// in flight. The CPU sort stays the fallback for small scenes.
+    /// in flight. The worker computes the depth keys, so the two oracle
+    /// requests are the only time this thread touches one million keys.
     pub fn request_sort(&self) {
         if self.in_flight.get() || self.worker.borrow().is_none() {
             return;
@@ -391,30 +460,25 @@ impl Renderer {
         let Some(basis) = camera.view_basis(self.width, self.height) else {
             return;
         };
-        {
-            let Some(PrimitiveSet::Gaussians(items)) = self.scene.sets().first() else {
-                return;
-            };
+        let oracle = self.oracle_budget.get() > 0;
+        if oracle {
+            self.oracle_budget.set(self.oracle_budget.get() - 1);
             let keys_start = js_sys::Date::now();
-            let mut keys = self.keys.borrow_mut();
-            keys.clear();
-            keys.reserve(count);
-            for gaussian in items {
-                let depth = basis.view_position(gaussian.position)[2];
-                keys.push(quantize_depth(depth, camera.near, camera.far));
-            }
-            drop(keys);
+            *self.oracle_keys.borrow_mut() = gaussian_sort_keys(&self.scene, &camera);
             let keys_ms = js_sys::Date::now() - keys_start;
             self.stats.sort_keys_ms_max.set(self.stats.sort_keys_ms_max.get().max(keys_ms));
         }
         let posted = match self.worker.borrow().as_ref() {
-            Some(worker) => worker.sort(&self.keys.borrow()).is_ok(),
+            Some(worker) => worker.sort(&camera, &basis, oracle).is_ok(),
             None => false,
         };
         if posted {
             self.in_flight.set(true);
             self.sort_dirty.set(false);
             self.stats.sort_requested.set(self.stats.sort_requested.get() + 1);
+        } else if oracle {
+            self.oracle_budget.set(self.oracle_budget.get() + 1);
+            self.oracle_keys.borrow_mut().take();
         }
     }
 
@@ -470,6 +534,7 @@ impl Renderer {
         self.stats.upload_ms_max.set(0.0);
         self.stats.sort_keys_ms_max.set(0.0);
         self.stats.sort_delivery_ms_max.set(0.0);
+        self.stats.worker_sort_ms_max.set(0.0);
         self.stats.frame_work_ms_max.set(0.0);
         *slot = Some(GapProbe {
             duration_ms: milliseconds,
@@ -507,86 +572,102 @@ impl Renderer {
             return;
         }
         let weak = Rc::downgrade(self);
-        let callback = move |order: Vec<u32>| {
+        let callback = move |delivery: SortDelivery| {
             if let Some(renderer) = weak.upgrade() {
                 let delivery_start = js_sys::Date::now();
-                renderer.on_worker_order(order);
+                renderer.on_worker_order(delivery);
                 let delivery_ms = js_sys::Date::now() - delivery_start;
                 renderer.stats.sort_delivery_ms_max.set(renderer.stats.sort_delivery_ms_max.get().max(delivery_ms));
             }
         };
-        if let Ok(worker) = SortWorker::start(callback) {
+        if let Ok(worker) = SortWorker::start(callback, &worker_positions(&self.scene)) {
             *self.worker.borrow_mut() = Some(worker);
             self.stats.worker_listeners.set(1);
         }
     }
 
-    fn on_worker_order(&self, order: Vec<u32>) {
+    fn on_worker_order(&self, delivery: SortDelivery) {
+        let (order, keys, valid, worker_ms) = delivery;
         self.in_flight.set(false);
         self.stats.sort_completed.set(self.stats.sort_completed.get() + 1);
-        let Some(chosen) = self.resolve_worker_order(order) else {
-            return;
-        };
-        *self.pending_order.borrow_mut() = Some(chosen);
-        if self.sort_dirty.replace(false) {
-            self.request_sort();
-        }
-    }
-
-    fn resolve_worker_order(&self, order: Vec<u32>) -> Option<Vec<u32>> {
-        let keys = self.keys.borrow();
-        if order.len() != keys.len() {
-            self.stats.differ_orders.set(self.stats.differ_orders.get() + 1);
-            self.sort_dirty.set(true);
-            return None;
-        }
-        let mut chosen = order;
-        if self.oracle_budget.get() > 0 {
-            self.oracle_budget.set(self.oracle_budget.get() - 1);
-            let cpu = stable_radix_order(&keys);
-            if cpu == chosen {
-                self.stats.equal_orders.set(self.stats.equal_orders.get() + 1);
-            } else {
-                self.stats.differ_orders.set(self.stats.differ_orders.get() + 1);
-                chosen = cpu;
+        self.stats.worker_sort_ms_max.set(self.stats.worker_sort_ms_max.get().max(worker_ms));
+        let gpu = self.gaussian_transform.borrow().is_some();
+        let applied = if valid {
+            let local_keys = self.oracle_keys.borrow_mut().take();
+            match (keys, local_keys) {
+                (Some(worker_keys), Some(local_keys)) => {
+                    let cpu = stable_radix_order(&local_keys);
+                    let mut delivered = self.take_order_vec(order.length() as usize);
+                    order.copy_to(&mut delivered);
+                    if worker_keys == local_keys && cpu == delivered {
+                        self.stats.equal_orders.set(self.stats.equal_orders.get() + 1);
+                        if gpu {
+                            self.recycle_order_vec(delivered);
+                            Some(AppliedOrder::Array(order))
+                        } else {
+                            Some(AppliedOrder::Vector(delivered))
+                        }
+                    } else {
+                        self.stats.differ_orders.set(self.stats.differ_orders.get() + 1);
+                        self.recycle_order_vec(delivered);
+                        Some(self.apply_cpu_order(cpu, gpu))
+                    }
+                }
+                _ => Some(self.apply_worker_order(order, gpu)),
             }
-        } else if self.validate_order(&chosen, &keys) {
-            self.stats.equal_orders.set(self.stats.equal_orders.get() + 1);
         } else {
             self.stats.differ_orders.set(self.stats.differ_orders.get() + 1);
-            chosen = stable_radix_order(&keys);
+            None
+        };
+        match applied {
+            Some(AppliedOrder::Array(array)) => {
+                *self.pending_array.borrow_mut() = Some(array);
+            }
+            Some(AppliedOrder::Vector(vector)) => {
+                if let Some(previous) = self.pending_order.borrow_mut().replace(vector) {
+                    self.recycle_order_vec(previous);
+                }
+            }
+            None => self.sort_dirty.set(true),
         }
-        Some(chosen)
+        if self.oracle_budget.get() > 0 || self.sort_dirty.replace(false) {
+            self.request_sort();
+        };
     }
 
-    /// Checks that `order` is a permutation of `keys` that is non-decreasing
-    /// in depth, the property a stable counting sort guarantees.
-    fn validate_order(&self, order: &[u32], keys: &[u16]) -> bool {
-        let mut visited = self.visited.borrow_mut();
-        if visited.len() != keys.len() {
-            visited.clear();
-            visited.resize(keys.len(), 0);
+    fn apply_worker_order(&self, order: js_sys::Uint32Array, gpu: bool) -> AppliedOrder {
+        if gpu {
+            AppliedOrder::Array(order)
+        } else {
+            let mut delivered = self.take_order_vec(order.length() as usize);
+            order.copy_to(&mut delivered);
+            AppliedOrder::Vector(delivered)
         }
-        let generation = self.generation.get().wrapping_add(1).max(1);
-        self.generation.set(generation);
-        let mut last_key = 0_u16;
-        for (position, index) in order.iter().enumerate() {
-            let Some(key) = keys.get(*index as usize) else {
-                return false;
-            };
-            if position > 0 && *key < last_key {
-                return false;
-            }
-            last_key = *key;
-            let Some(slot) = visited.get_mut(*index as usize) else {
-                return false;
-            };
-            if *slot == generation {
-                return false;
-            }
-            *slot = generation;
+    }
+
+    fn apply_cpu_order(&self, cpu: Vec<u32>, gpu: bool) -> AppliedOrder {
+        if gpu {
+            let array = js_sys::Uint32Array::from(cpu.as_slice());
+            self.recycle_order_vec(cpu);
+            AppliedOrder::Array(array)
+        } else {
+            AppliedOrder::Vector(cpu)
         }
-        true
+    }
+
+    fn take_order_vec(&self, len: usize) -> Vec<u32> {
+        match self.order_pool.borrow_mut().pop() {
+            Some(mut buffer) => {
+                buffer.clear();
+                buffer.resize(len, 0);
+                buffer
+            }
+            None => vec![0; len],
+        }
+    }
+
+    fn recycle_order_vec(&self, buffer: Vec<u32>) {
+        self.order_pool.borrow_mut().push(buffer);
     }
 
     fn start_frame_loop(self: &Rc<Self>) {
@@ -615,10 +696,30 @@ impl Renderer {
 
     fn on_frame(&self, timestamp: f64) {
         let work_start = js_sys::Date::now();
-        let order_applied = self.pending_order.borrow_mut().take().is_some_and(|order| {
-            *self.order.borrow_mut() = Some(order);
-            true
-        });
+        let mut order_applied = false;
+        if let Some(array) = self.pending_array.borrow_mut().take() {
+            let upload_start = js_sys::Date::now();
+            if let Some(transform) = self.gaussian_transform.borrow().as_ref() {
+                transform.upload_order(&self.gl, &array);
+            }
+            let upload_ms = js_sys::Date::now() - upload_start;
+            self.stats.upload_ms_max.set(self.stats.upload_ms_max.get().max(upload_ms));
+            *self.order_array.borrow_mut() = Some(array);
+            order_applied = true;
+        }
+        if let Some(order) = self.pending_order.borrow_mut().take() {
+            let upload_start = js_sys::Date::now();
+            if let Some(transform) = self.gaussian_transform.borrow().as_ref() {
+                let array = js_sys::Uint32Array::from(order.as_slice());
+                transform.upload_order(&self.gl, &array);
+            }
+            let upload_ms = js_sys::Date::now() - upload_start;
+            self.stats.upload_ms_max.set(self.stats.upload_ms_max.get().max(upload_ms));
+            if let Some(previous) = self.order.borrow_mut().replace(order) {
+                self.recycle_order_vec(previous);
+            }
+            order_applied = true;
+        }
         let motion = self.advance_motion();
         let render_start = js_sys::Date::now();
         if order_applied || motion {
@@ -629,9 +730,12 @@ impl Renderer {
             }
         }
         let render_ms = js_sys::Date::now() - render_start;
-        self.measure_frame(timestamp, render_ms);
         let work_ms = js_sys::Date::now() - work_start;
         self.stats.frame_work_ms_max.set(self.stats.frame_work_ms_max.get().max(work_ms));
+        // The probe's own bookkeeping (sorting the samples and resolving the
+        // promise) happens after these timings, so it cannot inflate the
+        // measured application frame.
+        self.measure_frame(timestamp, render_ms);
     }
 
     fn measure_frame(&self, timestamp: f64, render_ms: f64) {
@@ -731,12 +835,15 @@ impl Renderer {
     }
 
     fn upload_gaussian_quads(&self, buffer: &[f32]) {
+        let Some(instance_buffer) = &self.gaussian_instance_buffer else {
+            return;
+        };
         let gl = &self.gl;
         // SAFETY: the view aliases wasm linear memory only until the
         // synchronous `buffer_data` call below returns; nothing between the
         // two allocates or re-enters JavaScript.
         let instances = unsafe { js_sys::Float32Array::view(buffer) };
-        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.gaussian_instance_buffer));
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(instance_buffer));
         gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &instances, Gl::DYNAMIC_DRAW);
     }
 
@@ -771,6 +878,21 @@ impl Renderer {
         gl.draw_arrays(Gl::TRIANGLES, 0, data.soft_triangles.len() as i32);
         gl.bind_vertex_array(None);
     }
+
+    /// Draws the GPU-projected set; the vertex shader resolves the sorted
+    /// order from its texture, so no per-frame instance buffer exists.
+    fn draw_transformed_gaussians(&self, quads: usize) {
+        if quads == 0 {
+            return;
+        }
+        let gl = &self.gl;
+        gl.disable(Gl::DEPTH_TEST);
+        gl.enable(Gl::BLEND);
+        gl.blend_func(Gl::SRC_ALPHA, Gl::ONE_MINUS_SRC_ALPHA);
+        gl.bind_vertex_array(Some(&self.gaussian_vao));
+        gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, quads as i32);
+        gl.bind_vertex_array(None);
+    }
 }
 
 impl GapProbe {
@@ -786,6 +908,10 @@ impl GapProbe {
             ((gaps.len() as f64 * 0.95).ceil() as usize).saturating_sub(1).min(gaps.len() - 1)
         };
         let p95 = gaps.get(p95_index).copied().unwrap_or(0.0);
+        let elapsed = match (self.start, self.last) {
+            (Some(start), Some(last)) => (last - start).max(0.0),
+            _ => 0.0,
+        };
         let value = crate::probe::gap_probe_object(
             gaps.len() as u64,
             quantize_gap(max_gap, GAP_MAX_QUANTUM_MS),
@@ -793,11 +919,15 @@ impl GapProbe {
             worker_orders,
             cpu_orders,
             self.render_ms_max.round() as u64,
-            stats.project_ms_max.get().round() as u64,
-            stats.upload_ms_max.get().round() as u64,
-            stats.sort_keys_ms_max.get().round() as u64,
-            stats.sort_delivery_ms_max.get().round() as u64,
-            stats.frame_work_ms_max.get().round() as u64,
+            quantize_ceiling(stats.project_ms_max.get(), TIMING_QUANTUM_MS),
+            quantize_ceiling(stats.upload_ms_max.get(), TIMING_QUANTUM_MS),
+            quantize_ceiling(stats.sort_keys_ms_max.get(), TIMING_QUANTUM_MS),
+            quantize_ceiling(stats.sort_delivery_ms_max.get(), TIMING_QUANTUM_MS),
+            quantize_ceiling(stats.worker_sort_ms_max.get(), WORKER_TIMING_QUANTUM_MS),
+            quantize_ceiling(stats.frame_work_ms_max.get(), TIMING_QUANTUM_MS),
+            stats.gpu_transform.get(),
+            elapsed.round() as u64,
+            &self.gaps,
         );
         let resolve = self.resolve.take().unwrap_or_else(|| Function::new_no_args(""));
         (resolve, value)
@@ -808,7 +938,14 @@ fn quantize_gap(milliseconds: f64, quantum: f64) -> u64 {
     if !(milliseconds > 0.0) {
         return 0;
     }
-    ((milliseconds / quantum).round() * quantum).max(quantum) as u64
+    ((milliseconds / quantum).round() * quantum).max(1.0) as u64
+}
+
+fn quantize_ceiling(milliseconds: f64, quantum: f64) -> u64 {
+    if !(milliseconds > 0.0) {
+        return 0;
+    }
+    ((milliseconds / quantum).ceil() * quantum) as u64
 }
 
 impl Drop for Renderer {
@@ -819,8 +956,13 @@ impl Drop for Renderer {
         *self.frame_slot.borrow_mut() = None;
         self.worker.borrow_mut().take();
         self.stats.worker_listeners.set(0);
+        if let Some(transform) = self.gaussian_transform.borrow_mut().take() {
+            transform.delete(&self.gl);
+        }
         self.gl.delete_buffer(Some(&self.corner_buffer));
-        self.gl.delete_buffer(Some(&self.gaussian_instance_buffer));
+        if let Some(instance) = &self.gaussian_instance_buffer {
+            self.gl.delete_buffer(Some(instance));
+        }
         self.gl.delete_vertex_array(Some(&self.gaussian_vao));
         self.gl.delete_buffer(Some(&self.mesh_vertex_buffer));
         self.gl.delete_buffer(Some(&self.mesh_index_buffer));
@@ -898,6 +1040,25 @@ fn create_gaussian_buffers(
     }
     gl.bind_vertex_array(None);
     Ok((vao, corner_buffer, instance_buffer))
+}
+
+/// The GPU-projected path needs only the unit-quad corners; instance data is
+/// fetched from textures by the vertex shader.
+fn create_gpu_gaussian_buffers(
+    gl: &Gl,
+    program: &web_sys::WebGlProgram,
+) -> Result<(web_sys::WebGlVertexArrayObject, web_sys::WebGlBuffer), &'static str> {
+    let vao = gl.create_vertex_array().ok_or("vao-create-failed")?;
+    gl.bind_vertex_array(Some(&vao));
+    let corner_buffer = gl.create_buffer().ok_or("buffer-create-failed")?;
+    gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&corner_buffer));
+    let corners = js_sys::Float32Array::from(&[-1.0_f32, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0][..]);
+    gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &corners, Gl::STATIC_DRAW);
+    let corner = attribute(gl, program, "a_corner");
+    gl.enable_vertex_attrib_array(corner);
+    gl.vertex_attrib_pointer_with_i32(corner, 2, Gl::FLOAT, false, 0, 0);
+    gl.bind_vertex_array(None);
+    Ok((vao, corner_buffer))
 }
 
 fn create_mesh_buffers(

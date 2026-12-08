@@ -445,6 +445,20 @@ pub fn worker_order_covers_first_set(scene: &SplatScene, worker_order: Option<&[
     }
 }
 
+/// Whether a scene uses the GPU projection path.
+///
+/// Exactly a single Gaussian set at or above [`WORKER_SORT_THRESHOLD`]
+/// qualifies. That keeps every mesh, soft-triangle and multi-set scene on the
+/// host-tested CPU projector, and keeps the GPU path to the fixtures where a
+/// per-frame CPU repack would blow the one-frame main-thread budget.
+#[must_use]
+pub fn gpu_projection_covers(scene: &SplatScene) -> bool {
+    match scene.sets() {
+        [PrimitiveSet::Gaussians(items)] => items.len() >= WORKER_SORT_THRESHOLD,
+        _ => false,
+    }
+}
+
 /// Projects a single-Gaussian-set scene straight into the interleaved GPU
 /// buffer, back to front.
 ///

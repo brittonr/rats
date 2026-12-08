@@ -68,8 +68,12 @@ pub struct CanvasStats {
     pub sort_keys_ms_max: Cell<f64>,
     /// Longest sort-response handling on the main thread, milliseconds.
     pub sort_delivery_ms_max: Cell<f64>,
+    /// Longest worker key-build-and-sort, milliseconds.
+    pub worker_sort_ms_max: Cell<f64>,
     /// Longest whole animation-frame callback, milliseconds.
     pub frame_work_ms_max: Cell<f64>,
+    /// Whether Gaussians are projected in the vertex shader.
+    pub gpu_transform: Cell<bool>,
 }
 
 /// One registered canvas.
@@ -699,6 +703,13 @@ fn gap_error(reason: &str) -> JsValue {
         ("worker_orders", number(0.0)),
         ("cpu_orders", number(0.0)),
         ("render_ms_max", number(0.0)),
+        ("project_ms_max", number(0.0)),
+        ("upload_ms_max", number(0.0)),
+        ("sort_keys_ms_max", number(0.0)),
+        ("sort_delivery_ms_max", number(0.0)),
+        ("worker_sort_ms_max", number(0.0)),
+        ("frame_work_ms_max", number(0.0)),
+        ("render_path", JsValue::from_str("none")),
         ("error", JsValue::from_str(reason)),
     ])
 }
@@ -727,8 +738,16 @@ pub fn gap_probe_object(
     upload_ms_max: u64,
     sort_keys_ms_max: u64,
     sort_delivery_ms_max: u64,
+    worker_sort_ms_max: u64,
     frame_work_ms_max: u64,
+    gpu_transform: bool,
+    elapsed_ms: u64,
+    gaps: &[f64],
 ) -> JsValue {
+    let samples = Array::new();
+    for gap in gaps {
+        samples.push(&number(gap.round()));
+    }
     object(&[
         ("frames", number(frames as f64)),
         ("max_gap_ms", number(max_gap_ms as f64)),
@@ -740,6 +759,17 @@ pub fn gap_probe_object(
         ("upload_ms_max", number(upload_ms_max as f64)),
         ("sort_keys_ms_max", number(sort_keys_ms_max as f64)),
         ("sort_delivery_ms_max", number(sort_delivery_ms_max as f64)),
+        ("worker_sort_ms_max", number(worker_sort_ms_max as f64)),
         ("frame_work_ms_max", number(frame_work_ms_max as f64)),
+        (
+            "render_path",
+            JsValue::from_str(if gpu_transform {
+                "gpu-transform"
+            } else {
+                "cpu-projection"
+            }),
+        ),
+        ("elapsed_ms", number(elapsed_ms as f64)),
+        ("gaps_ms", samples.into()),
     ])
 }

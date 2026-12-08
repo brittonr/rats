@@ -2,10 +2,12 @@
 
 use met_splat::model::{
     Backend, DrawData, GAUSSIAN_STRIDE_FLOATS, MESH_STRIDE_FLOATS, SOFT_TRIANGLE_STRIDE_FLOATS, SplatLifecycle,
-    WORKER_SORT_THRESHOLD, fallback_frame, fallback_frame_with_options, gaussian_sort_keys, project_draw_data,
-    project_draw_data_with_order, select_backend, webgl_sh_degree_supported,
+    WORKER_SORT_THRESHOLD, fallback_frame, fallback_frame_with_options, gaussian_sort_keys, gpu_projection_covers,
+    project_draw_data, project_draw_data_with_order, select_backend, webgl_sh_degree_supported,
 };
-use met_splat::sort::{SORT_REQUEST_KIND, SORT_RESPONSE_KIND, SORT_WORKER_SOURCE, stable_radix_order};
+use met_splat::sort::{
+    SORT_REQUEST_KIND, SORT_RESPONSE_KIND, SORT_SCENE_KIND, SORT_WORKER_SOURCE, stable_radix_order, worker_positions,
+};
 use splat_core::orbit::OrbitCamera;
 use splat_core::{Camera, PrimitiveSet, RenderOptions, SplatError, fixture, sort_scene};
 
@@ -61,18 +63,43 @@ fn worker_sort_matches_splat_core_radix_order() {
 }
 
 #[test]
+fn gpu_projection_covers_only_large_single_gaussian_sets() {
+    assert!(!gpu_projection_covers(&fixture::gaussian_cloud(7, 96)));
+    assert!(!gpu_projection_covers(&fixture::gaussian_cloud(7, WORKER_SORT_THRESHOLD - 1)));
+    assert!(gpu_projection_covers(&fixture::gaussian_cloud(7, WORKER_SORT_THRESHOLD)));
+    assert!(!gpu_projection_covers(&fixture::triangle_mesh(7, 12)));
+}
+
+#[test]
 fn equal_worker_keys_keep_submission_order() {
     assert_eq!(stable_radix_order(&[7, 7, 7, 7]), vec![0, 1, 2, 3]);
     assert_eq!(stable_radix_order(&[2, 1, 2, 0, 1]), vec![3, 1, 4, 0, 2]);
 }
 
 #[test]
-fn worker_source_declares_both_message_kinds() {
+fn worker_source_declares_every_message_kind() {
+    assert!(SORT_WORKER_SOURCE.contains(SORT_SCENE_KIND));
     assert!(SORT_WORKER_SOURCE.contains(SORT_REQUEST_KIND));
     assert!(SORT_WORKER_SOURCE.contains(SORT_RESPONSE_KIND));
+    assert!(SORT_WORKER_SOURCE.contains("positions"));
+    assert!(SORT_WORKER_SOURCE.contains("Math.fround"));
+    assert!(SORT_WORKER_SOURCE.contains("worker_ms"));
     assert!(SORT_WORKER_SOURCE.contains("Uint32Array(65536)"));
     assert!(SORT_WORKER_SOURCE.contains("postMessage"));
     assert!(WORKER_SORT_THRESHOLD >= 1_024);
+}
+
+#[test]
+fn worker_positions_pack_xyz_in_submission_order() {
+    let scene = fixture::gaussian_cloud(11, 3);
+    let positions = worker_positions(&scene);
+    let PrimitiveSet::Gaussians(items) = scene.sets().first().expect("gaussian set") else {
+        panic!("gaussian set");
+    };
+    assert_eq!(positions.len(), items.len() * 3);
+    for (index, gaussian) in items.iter().enumerate() {
+        assert_eq!(&positions[index * 3..index * 3 + 3], &gaussian.position[..]);
+    }
 }
 
 #[test]
