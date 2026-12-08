@@ -58,6 +58,23 @@ pub fn one_million_requested_in(query: Option<&str>) -> bool {
         .any(|pair| matches!(pair.split_once('='), Some(("splat_1m", "1"))))
 }
 
+/// Whether the page query asks for the one-million-Gaussian timing mount.
+///
+/// The `splat_only=1m` pair suppresses the small Gaussian, soft-triangle and
+/// mesh canvases so the runtime probe observes the 1M renderer without three
+/// other animation-frame loops in the same page. The default page keeps every
+/// canvas.
+#[must_use]
+pub fn million_only_requested_in(query: Option<&str>) -> bool {
+    let Some(query) = query else {
+        return false;
+    };
+    query
+        .trim_start_matches('?')
+        .split('&')
+        .any(|pair| matches!(pair.split_once('='), Some(("splat_only", "1m"))))
+}
+
 /// The opt-in one-million-Gaussian fixture.
 #[must_use]
 pub fn one_million_scene() -> SplatScene {
@@ -188,6 +205,9 @@ pub(crate) fn Demo() -> Element {
             None
         }
     });
+    // The timing mount carries only the million-Gaussian canvas, so the probe
+    // measures that renderer without three other animation-frame loops.
+    let million_only = million_only_requested_in(page_query().as_deref());
     let gaussian_digest = scene_digest(&gaussians);
     let soft_triangle_digest = scene_digest(&soft_triangles);
     let mesh_digest = scene_digest(&mesh);
@@ -209,12 +229,14 @@ pub(crate) fn Demo() -> Element {
                 "WebGL2 instanced quads with a Web Worker depth sort; Canvas 2D is the context-loss fallback. \
                  Arrow keys orbit, +/− zoom, r resets."
             }
-            h3 { "{gaussian_label}" }
-            {gaussian_canvas(gaussians)}
-            h3 { "{soft_triangle_label}" }
-            {soft_triangle_canvas(soft_triangles)}
-            h3 { "{mesh_label}" }
-            {mesh_canvas(mesh)}
+            if !million_only {
+                h3 { "{gaussian_label}" }
+                {gaussian_canvas(gaussians)}
+                h3 { "{soft_triangle_label}" }
+                {soft_triangle_canvas(soft_triangles)}
+                h3 { "{mesh_label}" }
+                {mesh_canvas(mesh)}
+            }
             {million_canvas(million)}
         }
     }
@@ -361,6 +383,20 @@ mod tests {
         assert!(!one_million_requested_in(Some("?splat_1m")));
         assert!(!one_million_requested_in(Some("?xsplat_1m=1")));
         assert!(!one_million_requested_in(None));
+    }
+
+    #[test]
+    fn million_only_query_flag_is_exact() {
+        assert!(million_only_requested_in(Some("?splat_only=1m")));
+        assert!(million_only_requested_in(Some("splat_only=1m")));
+        assert!(million_only_requested_in(Some("?splat_1m=1&splat_only=1m")));
+        assert!(million_only_requested_in(Some("?theme=dark&splat_only=1m")));
+        assert!(!million_only_requested_in(Some("?splat_only=1")));
+        assert!(!million_only_requested_in(Some("?splat_only=1m0")));
+        assert!(!million_only_requested_in(Some("?splat_only")));
+        assert!(!million_only_requested_in(Some("?xsplat_only=1m")));
+        assert!(!million_only_requested_in(Some("?splat_1m=1")));
+        assert!(!million_only_requested_in(None));
     }
 
     #[test]

@@ -28,6 +28,7 @@ web-sys = { version = "=0.3.98", features = [
     "HtmlCanvasElement",
     "ImageData",
     "MessageEvent",
+    "Performance",
     "Url",
     "WebGl2RenderingContext",
     "WebGlBuffer",

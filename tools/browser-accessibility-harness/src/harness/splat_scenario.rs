@@ -1,21 +1,23 @@
 //! Mounted-browser runtime scenario for the `met-splat` WebGL2 canvas.
 //!
-//! Two canvases carry the evidence:
+//! Two measurement phases carry the evidence:
 //!
-//! - `met-splat-gaussians-1m` (the opt-in one-million-Gaussian fixture) proves
-//!   the worker sort, the main-thread frame budget and the listener lifecycle.
-//! - `met-splat-gaussians` (the checked 96-Gaussian scene at 640x360) carries
-//!   the painted-frame facts. A software `readPixels` of one million
-//!   overlapping quads costs tens of seconds under SwiftShader, so the pixel
-//!   assertions run on the same component and renderer with a scene whose
-//!   readback stays inside the harness timeout.
+//! - The timing phase loads `?splat_1m=1&splat_only=1m`, which mounts only
+//!   `met-splat-gaussians-1m` (the opt-in one-million-Gaussian fixture). The
+//!   worker sort and main-thread frame budget are measured with no other splat
+//!   animation-frame loop on the page.
+//! - The triangle phase loads the default `?splat_1m=1` page and carries the
+//!   Gaussian, soft-triangle, mesh, context-loss, listener and painted-frame
+//!   facts. A software `readPixels` of one million overlapping quads costs tens
+//!   of seconds under SwiftShader, so the pixel assertions run on the smaller
+//!   checked scenes whose readback stays inside the harness timeout.
 //!
 //! Every returned value is a bounded JSON object; no paths, timestamps, pids,
 //! raw DOM or screenshots leave the page.
 //!
-//! The `splat_1m=1` query flag is applied with `history.replaceState` on the
-//! new document before the application boots, so the served dist is navigated
-//! exactly as a visitor with the flag would see it.
+//! Both phases navigate the served dist with an explicit query string, so the
+//! page mounts exactly what a visitor with those flags would see. The factors
+//! merge into one bounded receipt body.
 
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,6 +33,10 @@ const SOFT_CANVAS: &str = "met-splat-soft-triangles";
 const SORT_WINDOW_MS: u64 = 1_500;
 /// One 60 Hz frame, in milliseconds.
 const ONE_FRAME_MS: u64 = 16;
+/// Timing phase: only the one-million-Gaussian canvas mounts.
+const TIMING_QUERY: &str = "splat_1m=1&splat_only=1m";
+/// Triangle phase: the default page with every splat canvas.
+const TRIANGLE_QUERY: &str = "splat_1m=1";
 
 /// Runs the splat scenario and returns the bounded runtime body.
 ///
@@ -39,7 +45,68 @@ const ONE_FRAME_MS: u64 = 16;
 /// Returns a stable token when a canvas never mounts, a probe call fails, or an
 /// asserted runtime fact does not hold.
 pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
-    navigate_with_flag(cdp)?;
+    let origin = cdp.evaluate("location.origin")?;
+    let origin = origin.as_str().ok_or_else(|| "splat.origin-missing".to_string())?.to_string();
+    cdp.call("Page.enable", json!({}))?;
+    let version = cdp.call("Browser.getVersion", json!({}))?;
+    let product = version["product"].as_str().unwrap_or("").to_string();
+    let protocol = version["protocolVersion"].as_str().unwrap_or("").to_string();
+
+    // Timing phase: only the 1M canvas mounts, so the frame probe observes one
+    // renderer's animation-frame loop. The default page follows for the
+    // Gaussian, soft-triangle, mesh, context-loss and listener facts.
+    navigate(cdp, &origin, TIMING_QUERY)?;
+    wait_expression_retry(
+        cdp,
+        "document.querySelector('#met-splat-gaussians-1m')?.dataset.metSplatReady === 'true'",
+    )
+    .map_err(|error| format!("splat.mount:timing:{error}"))?;
+    let isolated = cdp.evaluate(
+        "!document.querySelector('#met-splat-gaussians') \
+         && !document.querySelector('#met-splat-soft-triangles') \
+         && !document.querySelector('#met-splat-mesh')",
+    )?;
+    if !isolated.as_bool().unwrap_or(false) {
+        return Err("splat.timing-mount-not-isolated".to_string());
+    }
+    let big_timing_backend = probe(cdp, BIG_CANVAS, "backend")?;
+    let timing_webgl2 = big_timing_backend["backend"].as_str() == Some("webgl2");
+
+    // Warm-up: mounting the one-million-Gaussian canvas issues one full draw,
+    // and a software rasterizer takes seconds to drain it. The first probe run
+    // would queue behind that draw, so it is discarded and the settled run is
+    // the one the receipt records.
+    let _ = evaluate_await(
+        cdp,
+        &format!("window.__rats_splat_probe.frameGaps('{BIG_CANVAS}', {SORT_WINDOW_MS})"),
+    )?;
+    let gaps = evaluate_await(
+        cdp,
+        &format!("window.__rats_splat_probe.frameGaps('{BIG_CANVAS}', {SORT_WINDOW_MS})"),
+    )?;
+    let frames = gaps["frames"].as_u64().unwrap_or(0);
+    let max_gap = gaps["max_gap_ms"].as_u64().unwrap_or(0);
+    let p95_gap = gaps["p95_gap_ms"].as_u64().unwrap_or(0);
+    let worker_orders = gaps["worker_orders"].as_u64().unwrap_or(0);
+    let cpu_orders = gaps["cpu_orders"].as_u64().unwrap_or(0);
+    let frame_work_ms = gaps["frame_work_ms_max"].as_u64().unwrap_or(0);
+    let project_ms = gaps["project_ms_max"].as_u64().unwrap_or(0);
+    let upload_ms = gaps["upload_ms_max"].as_u64().unwrap_or(0);
+    let sort_keys_ms = gaps["sort_keys_ms_max"].as_u64().unwrap_or(0);
+    let sort_delivery_ms = gaps["sort_delivery_ms_max"].as_u64().unwrap_or(0);
+    let worker_sort_ms = gaps["worker_sort_ms_max"].as_u64().unwrap_or(0);
+    let render_path = gaps["render_path"].as_str().unwrap_or("none").to_string();
+    if timing_webgl2 && frames == 0 {
+        return Err("splat.frame-gap-no-frames".to_string());
+    }
+    if timing_webgl2 && (frame_work_ms > ONE_FRAME_MS || sort_delivery_ms > ONE_FRAME_MS || p95_gap > ONE_FRAME_MS) {
+        return Err(format!(
+            "splat.main-thread-budget:{frame_work_ms}:{sort_delivery_ms}:{p95_gap}:{render_path}"
+        ));
+    }
+
+    // Triangle phase: the default page carries every splat canvas.
+    navigate(cdp, &origin, TRIANGLE_QUERY)?;
     wait_expression_retry(
         cdp,
         "document.querySelector('#met-splat-gaussians-1m')?.dataset.metSplatReady === 'true' \
@@ -48,9 +115,6 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
          && document.querySelector('#met-splat-soft-triangles')?.dataset.metSplatReady === 'true'",
     )
     .map_err(|error| format!("splat.mount:{error}"))?;
-    let version = cdp.call("Browser.getVersion", json!({}))?;
-    let product = version["product"].as_str().unwrap_or("").to_string();
-    let protocol = version["protocolVersion"].as_str().unwrap_or("").to_string();
 
     let big_backend = probe(cdp, BIG_CANVAS, "backend")?;
     let small_backend = probe(cdp, SMALL_CANVAS, "backend")?;
@@ -117,39 +181,6 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
         return Err("splat.soft-frame-empty".to_string());
     }
     let soft_frame_under_100ms = webgl2 && readback_under(&soft_pixels, 100.0);
-
-    // Warm-up: mounting the one-million-Gaussian canvas issues one full draw,
-    // and a software rasterizer takes seconds to drain it. The first probe run
-    // would queue behind that draw, so it is discarded and the settled run is
-    // the one the receipt records.
-    let _ = evaluate_await(
-        cdp,
-        &format!("window.__rats_splat_probe.frameGaps('{BIG_CANVAS}', {SORT_WINDOW_MS})"),
-    )?;
-    let gaps = evaluate_await(
-        cdp,
-        &format!("window.__rats_splat_probe.frameGaps('{BIG_CANVAS}', {SORT_WINDOW_MS})"),
-    )?;
-    let frames = gaps["frames"].as_u64().unwrap_or(0);
-    let max_gap = gaps["max_gap_ms"].as_u64().unwrap_or(0);
-    let p95_gap = gaps["p95_gap_ms"].as_u64().unwrap_or(0);
-    let worker_orders = gaps["worker_orders"].as_u64().unwrap_or(0);
-    let cpu_orders = gaps["cpu_orders"].as_u64().unwrap_or(0);
-    let frame_work_ms = gaps["frame_work_ms_max"].as_u64().unwrap_or(0);
-    let project_ms = gaps["project_ms_max"].as_u64().unwrap_or(0);
-    let upload_ms = gaps["upload_ms_max"].as_u64().unwrap_or(0);
-    let sort_keys_ms = gaps["sort_keys_ms_max"].as_u64().unwrap_or(0);
-    let sort_delivery_ms = gaps["sort_delivery_ms_max"].as_u64().unwrap_or(0);
-    let worker_sort_ms = gaps["worker_sort_ms_max"].as_u64().unwrap_or(0);
-    let render_path = gaps["render_path"].as_str().unwrap_or("none").to_string();
-    if webgl2 && frames == 0 {
-        return Err("splat.frame-gap-no-frames".to_string());
-    }
-    if webgl2 && (frame_work_ms > ONE_FRAME_MS || sort_delivery_ms > ONE_FRAME_MS || p95_gap > ONE_FRAME_MS) {
-        return Err(format!(
-            "splat.main-thread-budget:{frame_work_ms}:{sort_delivery_ms}:{p95_gap}:{render_path}"
-        ));
-    }
     // Context loss on the checked canvas: the CPU fallback is cheap here, so
     // the painted fallback is asserted from its pixels.
     let small_loss = probe(cdp, SMALL_CANVAS, "loseContext")?;
@@ -332,15 +363,12 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
     }))
 }
 
-fn navigate_with_flag(cdp: &mut Cdp) -> Result<(), String> {
-    let origin = cdp.evaluate("location.origin")?;
-    let origin = origin.as_str().ok_or_else(|| "splat.origin-missing".to_string())?.to_string();
-    cdp.call("Page.enable", json!({}))?;
-    cdp.call(
-        "Page.addScriptToEvaluateOnNewDocument",
-        json!({"source": "history.replaceState(null, '', '/?splat_1m=1');"}),
-    )?;
-    cdp.call("Page.navigate", json!({"url": format!("{origin}/")}))?;
+/// Navigates to the served page with an explicit query.
+///
+/// The static fixture server ignores query strings, so each phase gets the
+/// mount it asks for without a document-start script rewriting `location`.
+fn navigate(cdp: &mut Cdp, origin: &str, query: &str) -> Result<(), String> {
+    cdp.call("Page.navigate", json!({"url": format!("{origin}/?{query}")}))?;
     Ok(())
 }
 

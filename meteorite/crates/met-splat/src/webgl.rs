@@ -51,9 +51,10 @@ const GAP_MAX_QUANTUM_MS: f64 = 5.0;
 /// Grid the main-thread timing maxima are rounded up to.
 ///
 /// Rounding up keeps the reported value an upper bound while absorbing the
-/// run-to-run millisecond jitter of a fast path (all values under 8 ms report
-/// the same bucket).
-const TIMING_QUANTUM_MS: f64 = 8.0;
+/// run-to-run millisecond jitter of a fast path. A one-frame bucket makes the
+/// reported bound stable across runs: any raw maximum at or under 16 ms
+/// reports 16, and anything above 16 fails the receipt's `<= 16` assertion.
+const TIMING_QUANTUM_MS: f64 = 16.0;
 /// Grid the worker-side sort maximum is rounded up to.
 const WORKER_TIMING_QUANTUM_MS: f64 = 100.0;
 
@@ -234,6 +235,18 @@ enum AppliedOrder {
     Vector(Vec<u32>),
 }
 
+/// Monotonic high-resolution milliseconds for the frame instrumentation.
+///
+/// `Date.now()` is integer-millisecond in Chrome, so a sub-millisecond
+/// uniform or texture bind reports either 0 or 1 depending on the run.
+/// `performance.now()` keeps the frame facts stable without changing what is
+/// measured.
+fn now_ms() -> f64 {
+    web_sys::window()
+        .and_then(|window| window.performance())
+        .map_or_else(js_sys::Date::now, |performance| performance.now())
+}
+
 impl Renderer {
     /// Builds every GL object, renders the first frame and starts the worker
     /// sort for large Gaussian scenes.
@@ -392,10 +405,10 @@ impl Renderer {
             } else {
                 self.stats.fallback_orders.set(self.stats.fallback_orders.get() + 1);
             }
-            let bind_start = js_sys::Date::now();
+            let bind_start = now_ms();
             self.gl.use_program(Some(&self.gaussian_program));
             transform.bind(&self.gl, &basis, self.width, self.height);
-            let bind_ms = js_sys::Date::now() - bind_start;
+            let bind_ms = now_ms() - bind_start;
             self.stats.project_ms_max.set(self.stats.project_ms_max.get().max(bind_ms));
             if draw {
                 self.begin_frame();
@@ -409,20 +422,20 @@ impl Renderer {
             let chosen = order.as_deref().filter(|order| order.len() == count);
             let order_ref = chosen.unwrap_or(self.identity.as_slice());
             let mut scratch = self.instance_scratch.borrow_mut();
-            let project_start = js_sys::Date::now();
+            let project_start = now_ms();
             let Ok(quads) =
                 project_gaussian_buffer(&self.scene, &camera, self.width, self.height, order_ref, &mut scratch)
             else {
                 return;
             };
-            let project_ms = js_sys::Date::now() - project_start;
+            let project_ms = now_ms() - project_start;
             self.stats.project_ms_max.set(self.stats.project_ms_max.get().max(project_ms));
             if chosen.is_some() {
                 self.stats.worker_orders.set(self.stats.worker_orders.get() + 1);
             } else {
                 self.stats.fallback_orders.set(self.stats.fallback_orders.get() + 1);
             }
-            let upload_start = js_sys::Date::now();
+            let upload_start = now_ms();
             if draw {
                 self.begin_frame();
                 self.upload_gaussian_quads(&scratch[..quads * GAUSSIAN_STRIDE_FLOATS]);
@@ -430,7 +443,7 @@ impl Renderer {
             } else {
                 self.upload_gaussian_quads(&scratch[..quads * GAUSSIAN_STRIDE_FLOATS]);
             }
-            let upload_ms = js_sys::Date::now() - upload_start;
+            let upload_ms = now_ms() - upload_start;
             self.stats.upload_ms_max.set(self.stats.upload_ms_max.get().max(upload_ms));
             return;
         }
@@ -463,9 +476,9 @@ impl Renderer {
         let oracle = self.oracle_budget.get() > 0;
         if oracle {
             self.oracle_budget.set(self.oracle_budget.get() - 1);
-            let keys_start = js_sys::Date::now();
+            let keys_start = now_ms();
             *self.oracle_keys.borrow_mut() = gaussian_sort_keys(&self.scene, &camera);
-            let keys_ms = js_sys::Date::now() - keys_start;
+            let keys_ms = now_ms() - keys_start;
             self.stats.sort_keys_ms_max.set(self.stats.sort_keys_ms_max.get().max(keys_ms));
         }
         let posted = match self.worker.borrow().as_ref() {
@@ -485,12 +498,12 @@ impl Renderer {
     /// Draws the current frame and returns its pixels plus phase timings.
     #[must_use]
     pub fn read_pixels(&self) -> Option<(Vec<u8>, u32, u32, f64, f64)> {
-        let render_start = js_sys::Date::now();
+        let render_start = now_ms();
         self.render_now();
-        let render_ms = js_sys::Date::now() - render_start;
+        let render_ms = now_ms() - render_start;
         let byte_count = (self.width as usize).checked_mul(self.height as usize)?.checked_mul(4)?;
         let mut pixels = vec![0_u8; byte_count];
-        let read_start = js_sys::Date::now();
+        let read_start = now_ms();
         self.gl
             .read_pixels_with_opt_u8_array(
                 0,
@@ -502,7 +515,7 @@ impl Renderer {
                 Some(&mut pixels),
             )
             .ok()?;
-        let read_ms = js_sys::Date::now() - read_start;
+        let read_ms = now_ms() - read_start;
         Some((pixels, self.width, self.height, render_ms, read_ms))
     }
 
@@ -574,9 +587,9 @@ impl Renderer {
         let weak = Rc::downgrade(self);
         let callback = move |delivery: SortDelivery| {
             if let Some(renderer) = weak.upgrade() {
-                let delivery_start = js_sys::Date::now();
+                let delivery_start = now_ms();
                 renderer.on_worker_order(delivery);
-                let delivery_ms = js_sys::Date::now() - delivery_start;
+                let delivery_ms = now_ms() - delivery_start;
                 renderer.stats.sort_delivery_ms_max.set(renderer.stats.sort_delivery_ms_max.get().max(delivery_ms));
             }
         };
@@ -695,25 +708,25 @@ impl Renderer {
     }
 
     fn on_frame(&self, timestamp: f64) {
-        let work_start = js_sys::Date::now();
+        let work_start = now_ms();
         let mut order_applied = false;
         if let Some(array) = self.pending_array.borrow_mut().take() {
-            let upload_start = js_sys::Date::now();
+            let upload_start = now_ms();
             if let Some(transform) = self.gaussian_transform.borrow().as_ref() {
                 transform.upload_order(&self.gl, &array);
             }
-            let upload_ms = js_sys::Date::now() - upload_start;
+            let upload_ms = now_ms() - upload_start;
             self.stats.upload_ms_max.set(self.stats.upload_ms_max.get().max(upload_ms));
             *self.order_array.borrow_mut() = Some(array);
             order_applied = true;
         }
         if let Some(order) = self.pending_order.borrow_mut().take() {
-            let upload_start = js_sys::Date::now();
+            let upload_start = now_ms();
             if let Some(transform) = self.gaussian_transform.borrow().as_ref() {
                 let array = js_sys::Uint32Array::from(order.as_slice());
                 transform.upload_order(&self.gl, &array);
             }
-            let upload_ms = js_sys::Date::now() - upload_start;
+            let upload_ms = now_ms() - upload_start;
             self.stats.upload_ms_max.set(self.stats.upload_ms_max.get().max(upload_ms));
             if let Some(previous) = self.order.borrow_mut().replace(order) {
                 self.recycle_order_vec(previous);
@@ -721,7 +734,7 @@ impl Renderer {
             order_applied = true;
         }
         let motion = self.advance_motion();
-        let render_start = js_sys::Date::now();
+        let render_start = now_ms();
         if order_applied || motion {
             if self.gap_probe.borrow().is_some() {
                 self.project_frame();
@@ -729,8 +742,8 @@ impl Renderer {
                 self.render_now();
             }
         }
-        let render_ms = js_sys::Date::now() - render_start;
-        let work_ms = js_sys::Date::now() - work_start;
+        let render_ms = now_ms() - render_start;
+        let work_ms = now_ms() - work_start;
         self.stats.frame_work_ms_max.set(self.stats.frame_work_ms_max.get().max(work_ms));
         // The probe's own bookkeeping (sorting the samples and resolving the
         // promise) happens after these timings, so it cannot inflate the

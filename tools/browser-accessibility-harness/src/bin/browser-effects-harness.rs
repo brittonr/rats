@@ -581,10 +581,13 @@ fn serve_one(stream: &mut TcpStream, dist: &Path) -> Result<(), String> {
         .next()
         .and_then(|line| line.split_whitespace().nth(1))
         .ok_or_else(|| "fixture.server-request".to_string())?;
-    let relative = if target == "/" {
+    // A static route ignores the query string and fragment: the splat timing
+    // phase is served from `/?splat_1m=1&splat_only=1m`.
+    let path_target = target.split(['?', '#']).next().unwrap_or(target);
+    let relative = if path_target == "/" {
         PathBuf::from("index.html")
     } else {
-        PathBuf::from(target.trim_start_matches('/'))
+        PathBuf::from(path_target.trim_start_matches('/'))
     };
     if relative.components().any(|component| !matches!(component, Component::Normal(_))) {
         return Err("fixture.server-path".to_string());
