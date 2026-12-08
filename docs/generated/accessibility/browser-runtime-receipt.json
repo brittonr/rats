@@ -1,5 +1,5 @@
 {
-  "artifact_hash": "acd2b8bb9d965280e7f285eaa39f882c569e7bcd418aa9d5a6b8fd30b8d0133f",
+  "artifact_hash": "061f05b065c342fb7a68d13f627e9b514f3807d5e97cb541b22051aa2dd65c10",
   "body": {
     "adapter": "met-widgets.project_dom_semantics",
     "browser": {
@@ -279,7 +279,10 @@
       "mounted motion frame hashes are a pinned Chromium encoded-frame class, not display timing, cross-browser, or visual-fidelity evidence",
       "mounted code view input is browser-automation delivery, not clipboard writing, file download, syntax-grammar correctness, or screen-reader behavior",
       "mounted diff view input is browser-automation delivery, not comparison recomputation, revision admission, comment posting, or review approval",
-      "mounted log view input is browser-automation delivery, not transport acquisition, cursor admission, stream-source validation, or completion inference"
+      "mounted log view input is browser-automation delivery, not transport acquisition, cursor admission, stream-source validation, or completion inference",
+      "mounted menu input is browser-automation delivery, not trigger focus restoration, submenu traversal, or screen-reader behavior",
+      "mounted command palette input is browser-automation delivery, not action authorization, provider resolution, or ranking quality",
+      "mounted tree input is browser-automation delivery, not drag-and-drop, virtualized row recycling, or screen-reader behavior"
     ],
     "mounted_board": {
       "accepted_membership": "pass",
@@ -340,6 +343,29 @@
       "text_rejoin": "pass",
       "truncated_state": "pass",
       "wrap_isolation": "pass"
+    },
+    "mounted_command_palette": {
+      "adapter": "met-command-palette.v1",
+      "cleanup": "pass",
+      "close_count": 1,
+      "delivery": "browser-automation",
+      "disabled_activation_refused": "pass",
+      "disabled_row_state": "pass",
+      "escape_dismiss": "pass",
+      "filtered_count": 1,
+      "focus_observation": "dom-active-element",
+      "initial_selection": "pass",
+      "keyboard_activation": "pass",
+      "listbox_role": "pass",
+      "match_highlight": "pass",
+      "option_count": 3,
+      "option_role": "pass",
+      "query_filter": "pass",
+      "remount": "pass",
+      "scenario": "command-palette.filter-keyboard-pointer-disabled.v1",
+      "schema": "rats.mounted-command-palette.browser.v1",
+      "selection_count": 1,
+      "target": "meteorite.chromium-linux"
     },
     "mounted_data_table": {
       "authorized_effects": 0,
@@ -499,6 +525,31 @@
       "source_gap": "pass",
       "target": "meteorite.chromium-linux",
       "unicode_boundary": "pass"
+    },
+    "mounted_menu": {
+      "activation_selects": "pass",
+      "adapter": "dioxus-primitives-context-menu.v1",
+      "cleanup": "pass",
+      "context_open": "pass",
+      "delivery": "browser-automation",
+      "disabled_activation_refused": "pass",
+      "disabled_callbacks": 0,
+      "disabled_count": 1,
+      "disabled_item_state": "pass",
+      "escape_dismiss": "pass",
+      "focus_observation": "dom-active-element",
+      "item_count": 3,
+      "item_roles": "pass",
+      "menu_orientation": "pass",
+      "menu_role": "pass",
+      "pointer_event_cleanup": "pass",
+      "remount": "pass",
+      "roving_focus": "pass",
+      "scenario": "menu.context-keyboard-disabled-dismiss.v1",
+      "schema": "rats.mounted-menu.browser.v1",
+      "selection_count": 1,
+      "target": "meteorite.chromium-linux",
+      "trigger_haspopup": "pass"
     },
     "mounted_modal": {
       "accessible_description": "pass",
@@ -890,6 +941,30 @@
       "target": "meteorite.chromium-linux",
       "two_instance_isolation": "pass",
       "variant_rule_isolation": "pass"
+    },
+    "mounted_tree": {
+      "adapter": "met-tree.v1",
+      "cleanup": "pass",
+      "controlled_expansion": "pass",
+      "delivery": "browser-automation",
+      "focus_observation": "dom-active-element",
+      "keyboard_collapse": "pass",
+      "keyboard_expand": "pass",
+      "keyboard_first_child": "pass",
+      "keyboard_select": "pass",
+      "keyboard_sibling_traversal": "pass",
+      "leaf_expansion_refused": "pass",
+      "level_posinset_setsize": "pass",
+      "pointer_expand": "pass",
+      "remount": "pass",
+      "row_count": 4,
+      "scenario": "tree.pointer-keyboard-expand-collapse-select.v1",
+      "schema": "rats.mounted-tree.browser.v1",
+      "selection_count": 1,
+      "target": "meteorite.chromium-linux",
+      "toggle_count": 3,
+      "tree_role": "pass",
+      "treeitem_roles": "pass"
     },
     "renderer_target": "meteorite.web.dom",
     "schema": "meteorite-browser-accessibility-runtime-v1"

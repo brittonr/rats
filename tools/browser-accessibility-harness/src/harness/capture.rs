@@ -21,6 +21,9 @@ struct BrowserRuntimeCapture {
     mounted_theme_scope: Value,
     mounted_motion: Value,
     mounted_modal: Value,
+    mounted_menu: Value,
+    mounted_command_palette: Value,
+    mounted_tree: Value,
     rejected_diagnostic: String,
 }
 
@@ -62,6 +65,9 @@ fn capture_browser_runtime(
     let allowlist = fixture_text_allowlist(manifest)?;
     let fixtures = capture_fixtures(cdp, root_node_id, manifest, &allowlist, &focused_key)?;
     let mounted_modal = validate_mounted_modal(cdp)?;
+    let mounted_menu = validate_mounted_menu(cdp)?;
+    let mounted_command_palette = validate_mounted_command_palette(cdp)?;
+    let mounted_tree = validate_mounted_tree(cdp)?;
     Ok(BrowserRuntimeCapture {
         browser_identity,
         fixtures,
@@ -83,6 +89,9 @@ fn capture_browser_runtime(
         mounted_theme_scope,
         mounted_motion,
         mounted_modal,
+        mounted_menu,
+        mounted_command_palette,
+        mounted_tree,
         rejected_diagnostic,
     })
 }

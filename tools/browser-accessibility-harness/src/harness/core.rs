@@ -205,6 +205,9 @@ fn run() -> Result<(), String> {
         "mounted_theme_scope": capture.mounted_theme_scope,
         "mounted_motion": capture.mounted_motion,
         "mounted_modal": capture.mounted_modal,
+        "mounted_menu": capture.mounted_menu,
+        "mounted_command_palette": capture.mounted_command_palette,
+        "mounted_tree": capture.mounted_tree,
         "capability_status": {
             "matrix_hash": matrix_hash,
             "required_direct_facts": "pass",
@@ -232,7 +235,10 @@ fn run() -> Result<(), String> {
             "mounted motion frame hashes are a pinned Chromium encoded-frame class, not display timing, cross-browser, or visual-fidelity evidence",
             "mounted code view input is browser-automation delivery, not clipboard writing, file download, syntax-grammar correctness, or screen-reader behavior",
             "mounted diff view input is browser-automation delivery, not comparison recomputation, revision admission, comment posting, or review approval",
-            "mounted log view input is browser-automation delivery, not transport acquisition, cursor admission, stream-source validation, or completion inference"
+            "mounted log view input is browser-automation delivery, not transport acquisition, cursor admission, stream-source validation, or completion inference",
+            "mounted menu input is browser-automation delivery, not trigger focus restoration, submenu traversal, or screen-reader behavior",
+            "mounted command palette input is browser-automation delivery, not action authorization, provider resolution, or ranking quality",
+            "mounted tree input is browser-automation delivery, not drag-and-drop, virtualized row recycling, or screen-reader behavior"
         ]
     });
     let canonical = serde_json::to_vec(&body).map_err(|_| "receipt.encode-failed".to_string())?;

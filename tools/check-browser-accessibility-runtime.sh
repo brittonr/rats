@@ -360,6 +360,67 @@ jq -e '
   and .body.mounted_modal.background_clicks == 0
   and .body.mounted_modal.field_value == "m"
 ' "$RECEIPT" >/dev/null
+jq -e '
+  .body.mounted_menu.schema == "rats.mounted-menu.browser.v1"
+  and .body.mounted_menu.scenario == "menu.context-keyboard-disabled-dismiss.v1"
+  and .body.mounted_menu.target == "meteorite.chromium-linux"
+  and .body.mounted_menu.adapter == "dioxus-primitives-context-menu.v1"
+  and .body.mounted_menu.context_open == "pass"
+  and .body.mounted_menu.trigger_haspopup == "pass"
+  and .body.mounted_menu.menu_role == "pass"
+  and .body.mounted_menu.item_roles == "pass"
+  and .body.mounted_menu.disabled_item_state == "pass"
+  and .body.mounted_menu.roving_focus == "pass"
+  and .body.mounted_menu.disabled_activation_refused == "pass"
+  and .body.mounted_menu.activation_selects == "pass"
+  and .body.mounted_menu.escape_dismiss == "pass"
+  and .body.mounted_menu.pointer_event_cleanup == "pass"
+  and .body.mounted_menu.cleanup == "pass"
+  and .body.mounted_menu.remount == "pass"
+  and .body.mounted_menu.item_count == 3
+  and .body.mounted_menu.disabled_count == 1
+  and .body.mounted_menu.selection_count == 1
+  and .body.mounted_menu.disabled_callbacks == 0
+  and .body.mounted_command_palette.schema == "rats.mounted-command-palette.browser.v1"
+  and .body.mounted_command_palette.scenario == "command-palette.filter-keyboard-pointer-disabled.v1"
+  and .body.mounted_command_palette.target == "meteorite.chromium-linux"
+  and .body.mounted_command_palette.adapter == "met-command-palette.v1"
+  and .body.mounted_command_palette.listbox_role == "pass"
+  and .body.mounted_command_palette.option_role == "pass"
+  and .body.mounted_command_palette.initial_selection == "pass"
+  and .body.mounted_command_palette.query_filter == "pass"
+  and .body.mounted_command_palette.match_highlight == "pass"
+  and .body.mounted_command_palette.keyboard_activation == "pass"
+  and .body.mounted_command_palette.disabled_row_state == "pass"
+  and .body.mounted_command_palette.disabled_activation_refused == "pass"
+  and .body.mounted_command_palette.escape_dismiss == "pass"
+  and .body.mounted_command_palette.cleanup == "pass"
+  and .body.mounted_command_palette.remount == "pass"
+  and .body.mounted_command_palette.option_count == 3
+  and .body.mounted_command_palette.filtered_count == 1
+  and .body.mounted_command_palette.selection_count == 1
+  and .body.mounted_command_palette.close_count == 1
+  and .body.mounted_tree.schema == "rats.mounted-tree.browser.v1"
+  and .body.mounted_tree.scenario == "tree.pointer-keyboard-expand-collapse-select.v1"
+  and .body.mounted_tree.target == "meteorite.chromium-linux"
+  and .body.mounted_tree.adapter == "met-tree.v1"
+  and .body.mounted_tree.tree_role == "pass"
+  and .body.mounted_tree.treeitem_roles == "pass"
+  and .body.mounted_tree.level_posinset_setsize == "pass"
+  and .body.mounted_tree.pointer_expand == "pass"
+  and .body.mounted_tree.keyboard_first_child == "pass"
+  and .body.mounted_tree.keyboard_sibling_traversal == "pass"
+  and .body.mounted_tree.keyboard_expand == "pass"
+  and .body.mounted_tree.keyboard_select == "pass"
+  and .body.mounted_tree.keyboard_collapse == "pass"
+  and .body.mounted_tree.leaf_expansion_refused == "pass"
+  and .body.mounted_tree.controlled_expansion == "pass"
+  and .body.mounted_tree.cleanup == "pass"
+  and .body.mounted_tree.remount == "pass"
+  and .body.mounted_tree.row_count == 4
+  and .body.mounted_tree.toggle_count == 3
+  and .body.mounted_tree.selection_count == 1
+' "$RECEIPT" >/dev/null
 
 if rg -n 'backendDOMNodeId|nodeId|process|timestamp|screenshot|user-data-dir|/home/|/tmp/|raw protocol|credential|ambient secret' "$RECEIPT"; then
   echo "volatile, private, or unbounded browser data entered the accessibility receipt" >&2
