@@ -1,9 +1,9 @@
 //! Menu/ContextMenu mounted fixture over `rat-chrome`'s production context menu.
 
 use crossterm::event::KeyCode;
+use rat_chrome::DropdownStyle;
 use rat_chrome::context_menu::{ContextMenuAnchor, ContextMenuModel, render_context_menu};
 use rat_chrome::menu_item::MenuItem;
-use rat_chrome::DropdownStyle;
 use ratatui::widgets::Paragraph;
 use ratcore::hash::blake3_hex;
 use ratcore::headless_components::{CoreTenFamily, MountedFamilyPtyReceipt};
@@ -56,12 +56,8 @@ impl Fixture {
     fn render(&mut self, frame: &mut ratatui::Frame) {
         self.frames = self.frames.saturating_add(1);
         if self.model.visible {
-            let _ = render_context_menu(
-                frame,
-                frame.area(),
-                &self.model,
-                &DropdownStyle::default(),
-            );
+            let _ =
+                render_context_menu(frame, frame.area(), &self.model, &DropdownStyle::default());
         } else {
             frame.render_widget(Paragraph::new("menu dismissed"), frame.area());
         }

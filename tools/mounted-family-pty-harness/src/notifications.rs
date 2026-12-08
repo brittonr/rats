@@ -74,8 +74,8 @@ impl Fixture {
                 .with_theme(WidgetTheme::default());
             self.status_nodes = widget.status_nodes().len();
         }
-        let widget = NotificationStackWidget::new(&surfaces.toast_stack)
-            .with_theme(WidgetTheme::default());
+        let widget =
+            NotificationStackWidget::new(&surfaces.toast_stack).with_theme(WidgetTheme::default());
         frame.render_widget(&widget, frame.area());
     }
 
@@ -83,21 +83,15 @@ impl Fixture {
         if key != KeyCode::Char('d') {
             return Ok(());
         }
-        let command = notification_stack_command(
-            NotificationId::new(DISK),
-            NotificationStackIntent::Dismiss,
-        );
+        let command =
+            notification_stack_command(NotificationId::new(DISK), NotificationStackIntent::Dismiss);
         let outcome = apply_notification_command(&self.state, command);
         if !self.dismiss_committed {
             if outcome.diagnostic.is_some()
-                || !outcome
-                    .state
-                    .notifications
-                    .iter()
-                    .any(|record| {
-                        record.id.as_str() == DISK
-                            && record.lifecycle == NotificationLifecycle::Dismissed
-                    })
+                || !outcome.state.notifications.iter().any(|record| {
+                    record.id.as_str() == DISK
+                        && record.lifecycle == NotificationLifecycle::Dismissed
+                })
             {
                 return Err("dismiss-not-committed");
             }
@@ -108,7 +102,9 @@ impl Fixture {
         let Some(diagnostic) = outcome.diagnostic else {
             return Err("stale-dismiss-not-refused");
         };
-        let toasts = project_notification_surfaces(&self.state, NOW).toast_stack.len();
+        let toasts = project_notification_surfaces(&self.state, NOW)
+            .toast_stack
+            .len();
         self.stale_dismiss_refused = diagnostic.code == NotificationDiagnosticCode::StaleId
             && toasts == 1
             && outcome.state == self.state;
@@ -120,7 +116,10 @@ impl Fixture {
             || self.status_nodes < 2
             || !self.dismiss_committed
             || !self.stale_dismiss_refused
-            || project_notification_surfaces(&self.state, NOW).toast_stack.len() != 1
+            || project_notification_surfaces(&self.state, NOW)
+                .toast_stack
+                .len()
+                != 1
             || self.frames < 3
         {
             return Err("final-state-mismatch");

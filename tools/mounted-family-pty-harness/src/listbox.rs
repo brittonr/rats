@@ -73,7 +73,8 @@ impl Fixture {
                 }
                 let selected_before = self.list.model.selected;
                 let refused = self.list.select().is_none();
-                self.hidden_selection_refused = refused && self.list.model.selected == selected_before;
+                self.hidden_selection_refused =
+                    refused && self.list.model.selected == selected_before;
             }
             KeyCode::Char('h') => {
                 self.list.model.visible = false;

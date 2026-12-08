@@ -9,6 +9,7 @@ use std::io::{self, IsTerminal as _};
 use std::path::Path;
 
 mod command_palette;
+mod date_time;
 mod dialog;
 mod harness;
 mod listbox;
@@ -58,6 +59,7 @@ fn run() -> Result<(), &'static str> {
         "tree" => tree::run()?,
         "notifications" => notifications::run()?,
         "split-pane" => split_pane::run()?,
+        "date-time" => date_time::run()?,
         _ => return Err("unknown-family"),
     };
     let pending = output.with_extension("pending");
@@ -72,5 +74,6 @@ fn self_test() -> Result<(), &'static str> {
     command_palette::self_test()?;
     tree::self_test()?;
     notifications::self_test()?;
-    split_pane::self_test()
+    split_pane::self_test()?;
+    date_time::self_test()
 }

@@ -48,7 +48,10 @@ pub fn draw(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     render: impl FnOnce(&mut Frame),
 ) -> Result<(), &'static str> {
-    terminal.draw(render).map(|_| ()).map_err(|_| "frame-render")
+    terminal
+        .draw(render)
+        .map(|_| ())
+        .map_err(|_| "frame-render")
 }
 
 /// Reads one physical key press from the terminal, or `None` on timeout.

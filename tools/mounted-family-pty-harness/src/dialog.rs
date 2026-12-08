@@ -139,7 +139,9 @@ fn drive(
 
 pub fn self_test() -> Result<(), &'static str> {
     let fixture = Fixture::new();
-    if fixture.model.buttons.len() != 2 || fixture.initial_focus != 0 || fixture.model.activate().is_none()
+    if fixture.model.buttons.len() != 2
+        || fixture.initial_focus != 0
+        || fixture.model.activate().is_none()
     {
         return Err("self-test-fixture");
     }

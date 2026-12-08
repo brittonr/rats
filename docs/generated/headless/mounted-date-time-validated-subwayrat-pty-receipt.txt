@@ -1,0 +1,13 @@
+schema=rats.mounted-family.v1
+family=headless.date-time-validated.v1
+scenario=date-time.calendar-time-validated-refusal.v1
+target=subwayrat.linux-pty
+adapter=rat-datepicker.calendar-time-input.v1
+delivery=crossterm-pty
+facts=mounted:pass,date-moved:pass,date-confirmed:pass,time-committed:pass,percent-refused:pass,state-preserved:pass
+refusal=percent-out-of-range
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+observation_hash=a2634c78ec11b428851d21242f0f3f38247e418bb542a973956e932b64638f2e
+body_hash=bf81f872b2c469a0a4e4003684ce3d891ff3eac8164edca0985f6e5b0b105861

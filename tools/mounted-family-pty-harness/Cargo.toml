@@ -14,3 +14,4 @@ ratcore = { path = "../../ratcore" }
 rat-widgets = { path = "../../subwayrat/crates/rat-widgets" }
 rat-chrome = { path = "../../subwayrat/crates/rat-chrome" }
 rat-tree = { path = "../../subwayrat/crates/rat-tree" }
+rat-datepicker = { path = "../../subwayrat/crates/rat-datepicker" }

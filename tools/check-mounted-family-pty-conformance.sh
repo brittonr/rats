@@ -20,10 +20,11 @@ checked_receipt() {
   case "$1" in
     notifications) printf '%s' 'mounted-notifications-activity-subwayrat-pty-receipt.txt' ;;
     docking) printf '%s' 'mounted-docking-split-pane-subwayrat-pty-receipt.txt' ;;
+    date-time) printf '%s' 'mounted-date-time-validated-subwayrat-pty-receipt.txt' ;;
     *) printf '%s' "mounted-$1-subwayrat-pty-receipt.txt" ;;
   esac
 }
-for family in dialog menu listbox command-palette tree notifications docking; do
+for family in dialog menu listbox command-palette tree notifications docking date-time; do
   [[ -f "$CHECKED/$(checked_receipt "$family")" ]] \
     || fail "missing checked PTY receipt for $family"
 done
@@ -159,6 +160,20 @@ if [[ "$MODE" == runtime ]]; then
       printf 'q'
     } | script -qefc "$PTY_BIN --fixture split-pane $1" /dev/null >/dev/null
   }
+  run_date_time() {
+    {
+      sleep 0.2
+      printf '\033[C'
+      sleep 0.1
+      printf '\r'
+      sleep 0.1
+      printf 't'
+      sleep 0.1
+      printf 'p'
+      sleep 0.1
+      printf 'q'
+    } | script -qefc "$PTY_BIN --fixture date-time $1" /dev/null >/dev/null
+  }
 
   for run in one two; do
     run_dialog "$TMP/dialog-$run.txt"
@@ -168,8 +183,9 @@ if [[ "$MODE" == runtime ]]; then
     run_tree "$TMP/tree-$run.txt"
     run_notifications "$TMP/notifications-$run.txt"
     run_split "$TMP/docking-$run.txt"
+    run_date_time "$TMP/date-time-$run.txt"
   done
-  for family in dialog menu listbox command-palette tree notifications docking; do
+  for family in dialog menu listbox command-palette tree notifications docking date-time; do
     cmp "$TMP/$family-one.txt" "$TMP/$family-two.txt" \
       || fail "$family PTY receipt is not deterministic"
     cmp "$CHECKED/$(checked_receipt "$family")" "$TMP/$family-one.txt" \
@@ -185,4 +201,4 @@ if [[ "$MODE" == runtime ]]; then
   [[ ! -e "$regular" ]] || fail 'failed non-PTY execution left a stale receipt'
 fi
 
-printf 'mounted family %s conformance: pass (seven closed Subwayrat PTY receipts)\n' "$MODE"
+printf 'mounted family %s conformance: pass (eight closed Subwayrat PTY receipts)\n' "$MODE"

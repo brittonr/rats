@@ -667,6 +667,7 @@ version = "0.1.0"
 dependencies = [
  "crossterm",
  "rat-chrome",
+ "rat-datepicker",
  "rat-tree",
  "rat-widgets",
  "ratatui",
@@ -1003,6 +1004,14 @@ dependencies = [
  "ratcore",
  "unicode-segmentation",
  "unicode-width",
+]
+
+[[package]]
+name = "rat-datepicker"
+version = "0.1.0"
+dependencies = [
+ "ratatui",
+ "ratcore",
 ]
 
 [[package]]

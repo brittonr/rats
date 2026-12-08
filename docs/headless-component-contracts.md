@@ -108,6 +108,8 @@ The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
 
 Ratcore's tabs row conforms for shared focus state and projection. The Meteorite and Subwayrat rows now also conform for their exact admitted mounted targets: pinned Chromium DOM focus and a Linux PTY Crossterm/Ratatui focused frame. The original byte-identical adapter receipt remains semantic evidence only; the separate bounded mounted receipts close only those exact focus cells. The Meteorite Dialog/Sheet, Menu/ContextMenu/Popover, CommandPalette, and Tree Chromium cells are complete behind their own mounted receipts; they prove delivered roles, refusal, and cleanup on the production surfaces, not shared reducer adoption. The Subwayrat Dialog/Sheet, Menu/ContextMenu/Popover, Listbox/Select/Combobox, CommandPalette, Tree, Notifications/ActivityCenter, and Docking/SplitPane PTY cells are complete behind their own bounded receipts from the production terminal adapters. Those receipts prove delivered keys, accepted frames, one refusal path, and cleanup in one real Linux PTY; they do not prove hardware input, screen-reader or terminal-native accessibility, geometry parity, or shared-reducer adoption outside the adapters that already delegate to Ratcore.
 
+The Date/Time/Validated Inputs PTY cell is complete behind its bounded receipt from the production calendar, time input, and validated percentage scalar. It proves accepted date and time transitions plus a refused out-of-range percent value with calendar and time state preserved; it does not claim minimum/maximum date policy or a validated text-input widget.
+
 Claims that a family is shared must name all required evidence roles. Unsupported claims, unknown families, duplicate rows, and adapter rows without evidence fail validation.
 
 The Iced rows are `candidate`, not `conforming`. Keyboard, pointer, dynamic replacement, and fixtures are direct for each family because the adapter tests drive them through a real Iced interface loop. Two cells can be partial. Focus is partial for every family: roving focus is shared state drawn as a focus ring, but no mounted native-window receipt proves keyboard focus reaching it, unlike the exact Chromium and PTY receipts behind the Subwayrat and Meteorite rows. Semantics is direct for tabs, date picker, tree, and listbox, whose shared projections carry a `SemanticSnapshot` that `iced-widgets::semantics::project_iced_semantics` maps by stable identity, and partial for time input, menu, and dialog, whose shared projections have named parts but no snapshot for the Iced projection to map. The Iced projection is shared data, not native accessibility, and the pinned Iced release has no accessibility API. A row cannot be promoted to `conforming` while either cell is partial, and the inventory tests reject the promotion.
@@ -132,7 +134,7 @@ Ratcore uses independently named Rust domain types and repository-native semanti
 
 - `docs/core-ten-conformance.md` describes the canonical Core 10 family
   receipts, the thin-adapter source rail, and the mounted coverage rail:
-  thirteen exact cells are complete and the other seventeen cells are published
+  fourteen exact cells are complete and the other sixteen cells are published
   partial with next actions.
 - `docs/generated/headless/tabs-fixtures.txt` covers normal, disabled, hidden, empty, replacement, narrow, manual, automatic, and invalid scenarios. It explicitly labels itself semantic behavior evidence, not visual evidence.
 - `docs/generated/headless/tabs-adapter-receipt.txt` is the byte-identical semantic receipt produced by the Meteorite and Subwayrat adapter examples.
@@ -145,9 +147,11 @@ Ratcore uses independently named Rust domain types and repository-native semanti
   PTY receipts for those four production terminal adapters.
   `mounted-tree-subwayrat-pty-receipt.txt`,
   `mounted-notifications-activity-subwayrat-pty-receipt.txt`, and
-  `mounted-docking-split-pane-subwayrat-pty-receipt.txt` do the same for the tree,
-  notification stack, and split pane. Each receipt is bounded to ordered pass
-  facts, one refusal path, cleanup, and canonical hashes.
+  `mounted-docking-split-pane-subwayrat-pty-receipt.txt` do the same for the
+  tree, notification stack, and split pane.
+  `mounted-date-time-validated-subwayrat-pty-receipt.txt` covers the calendar,
+  time input, and validated percentage scalar. Each receipt is bounded to
+  ordered pass facts, one refusal path, cleanup, and canonical hashes.
 
 Regenerate and compare evidence with:
 

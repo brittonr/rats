@@ -88,6 +88,11 @@ The checked coverage is `docs/generated/headless/mounted-family-cells.tsv`:
   `mounted-docking.subwayrat-pty.v1`, the
   `docking.split-pane-divider-clamp.v1` facts produced by the production
   `rat-chrome` split pane.
+- `headless.date-time-validated.v1` / `subwayrat.linux-pty` is complete behind
+  `mounted-date-time-validated.subwayrat-pty.v1`, the
+  `date-time.calendar-time-validated-refusal.v1` facts produced by the
+  production `rat-datepicker` calendar and time input plus the validated
+  percentage scalar.
 - `headless.dialog.v1` / `meteorite.chromium-linux` is complete behind
   `mounted-dialog.meteorite-chromium.v1`, the checked
   `dialog.modal-focus-isolation.v1` facts in the same receipt.
@@ -102,12 +107,12 @@ The checked coverage is `docs/generated/headless/mounted-family-cells.tsv`:
   `mounted-tree.meteorite-chromium.v1`, the
   `tree.pointer-keyboard-expand-collapse-select.v1` facts produced by the
   production `met-tree` surface.
-- The remaining 17 cells are `partial` and name the exact target and family
+- The remaining 16 cells are `partial` and name the exact target and family
   that still needs a mounted receipt. This includes the Iced virtualized table:
   its checked scroll receipt is measurement and materialization evidence, not
   mounted input or paint evidence.
 
-The seven Subwayrat PTY receipts are produced by
+The eight Subwayrat PTY receipts are produced by
 `tools/mounted-family-pty-harness`, which drives each named production adapter
 from crossterm key events inside a real Linux PTY and paints accepted frames in
 the alternate screen. A run publishes a receipt only after every closed fact
@@ -128,7 +133,11 @@ multi-root trees. The Notifications receipt proves two projected toasts with
 live-region status nodes, one committed dismissal, and refused dismissal of the
 same stale identity; it does not claim wall-clock expiry. The Docking receipt
 proves divider movement in both directions, minimum-size clamping, and stable
-regions; it does not claim nested campaigns or persistence.
+regions; it does not claim nested campaigns or persistence. The Date/Time
+receipt proves next-day movement, an accepted calendar confirmation, a
+committed minute-field increment, and refused out-of-range percent validation
+with calendar and time state preserved; it does not claim minimum/maximum date
+constraints or a validated text-input widget.
 
 `tools/check-mounted-family-pty-conformance.sh policy` revalidates the checked
 bytes and the generated table. Its `runtime` mode rebuilds the harness, runs
@@ -199,7 +208,7 @@ The check runs the three family-receipt examples, compares them with each other
 and with the checked artifacts, splits the subwayrat receipt into the ten family
 files, runs the mounted rail, and compares the Iced table receipt. It also
 rejects private, volatile, or raw runtime material in the checked artifacts and
-asserts that exactly thirteen mounted cells are complete and seventeen are
+asserts that exactly fourteen mounted cells are complete and sixteen are
 partial with next actions.
 
 ```sh

@@ -81,10 +81,8 @@ impl Fixture {
             }
             KeyCode::Char('m') => {
                 let offset = self.model.move_divider(-100, VIEWPORT_WIDTH);
-                let regions = compute_split_regions(
-                    Rect::new(0, 0, VIEWPORT_WIDTH, 10),
-                    &self.model,
-                );
+                let regions =
+                    compute_split_regions(Rect::new(0, 0, VIEWPORT_WIDTH, 10), &self.model);
                 self.min_clamped = offset == MIN_FIRST
                     && regions.first.width == MIN_FIRST
                     && regions.divider.x == MIN_FIRST

@@ -63,10 +63,10 @@ cmp "$CHECKED_ICED_TABLE" "$TMP/iced-virtualized-table-scroll-receipt.txt" \
 
 complete_cells="$(awk -F '\t' 'NR > 1 && $3 == "complete"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
 partial_cells="$(awk -F '\t' 'NR > 1 && $3 == "partial"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
-[[ "$complete_cells" -eq 13 ]] \
-  || fail "expected 13 mounted cells with checked receipts, found $complete_cells"
-[[ "$partial_cells" -eq 17 ]] \
-  || fail "expected 17 partial mounted cells, found $partial_cells"
+[[ "$complete_cells" -eq 14 ]] \
+  || fail "expected 14 mounted cells with checked receipts, found $complete_cells"
+[[ "$partial_cells" -eq 16 ]] \
+  || fail "expected 16 partial mounted cells, found $partial_cells"
 awk -F '\t' 'NR > 1 && $3 == "complete" && $4 == "-" { exit 1 }' "$CHECKED_MOUNTED" \
   || fail 'a complete mounted cell has no checked receipt'
 awk -F '\t' 'NR > 1 && $3 == "partial" && $4 != "-" { exit 1 }' "$CHECKED_MOUNTED" \
@@ -84,7 +84,8 @@ for cell in \
   $'headless.command-palette.v1\tsubwayrat.linux-pty\tcomplete\tmounted-command-palette.subwayrat-pty.v1\t-' \
   $'headless.tree.v1\tsubwayrat.linux-pty\tcomplete\tmounted-tree.subwayrat-pty.v1\t-' \
   $'headless.docking-split-pane.v1\tsubwayrat.linux-pty\tcomplete\tmounted-docking.subwayrat-pty.v1\t-' \
-  $'headless.notifications-activity.v1\tsubwayrat.linux-pty\tcomplete\tmounted-notifications.subwayrat-pty.v1\t-'; do
+  $'headless.notifications-activity.v1\tsubwayrat.linux-pty\tcomplete\tmounted-notifications.subwayrat-pty.v1\t-' \
+  $'headless.date-time-validated.v1\tsubwayrat.linux-pty\tcomplete\tmounted-date-time-validated.subwayrat-pty.v1\t-'; do
   grep -qF "$cell" "$CHECKED_MOUNTED" \
     || fail "the checked mounted cell is not published: $cell"
 done

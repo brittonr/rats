@@ -240,6 +240,20 @@ pub const fn known_mounted_family_pty_scenarios() -> &'static [MountedFamilyPtyS
             ],
             refusal: "divider-min-clamp",
         },
+        MountedFamilyPtyScenario {
+            family: CoreTenFamily::DateTimeValidatedInputs,
+            scenario: "date-time.calendar-time-validated-refusal.v1",
+            adapter: "rat-datepicker.calendar-time-input.v1",
+            facts: &[
+                "mounted",
+                "date-moved",
+                "date-confirmed",
+                "time-committed",
+                "percent-refused",
+                "state-preserved",
+            ],
+            refusal: "percent-out-of-range",
+        },
     ]
 }
 
@@ -565,6 +579,12 @@ pub const fn known_mounted_family_receipt_artifacts() -> &'static [MountedFamily
             marker: "family=headless.docking-split-pane.v1",
             pty_family: Some(CoreTenFamily::DockingSplitPane),
         },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-date-time-validated.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-date-time-validated-subwayrat-pty-receipt.txt",
+            marker: "family=headless.date-time-validated.v1",
+            pty_family: Some(CoreTenFamily::DateTimeValidatedInputs),
+        },
     ]
 }
 
@@ -613,6 +633,9 @@ pub fn built_in_mounted_family_cells() -> Vec<MountedFamilyCell> {
                 }
                 (CoreTenFamily::DockingSplitPane, MountedFamilyTarget::SubwayratPty) => {
                     Some("mounted-docking.subwayrat-pty.v1")
+                }
+                (CoreTenFamily::DateTimeValidatedInputs, MountedFamilyTarget::SubwayratPty) => {
+                    Some("mounted-date-time-validated.subwayrat-pty.v1")
                 }
                 _ => None,
             };
@@ -670,6 +693,7 @@ pub fn known_mounted_family_receipts() -> &'static [&'static str] {
         "mounted-tree.subwayrat-pty.v1",
         "mounted-notifications.subwayrat-pty.v1",
         "mounted-docking.subwayrat-pty.v1",
+        "mounted-date-time-validated.subwayrat-pty.v1",
     ]
 }
 
@@ -817,13 +841,13 @@ mod tests {
             .iter()
             .filter(|cell| cell.status == MountedFamilyStatus::Complete)
             .count();
-        assert_eq!(complete, 13);
+        assert_eq!(complete, 14);
         assert_eq!(
             cells
                 .iter()
                 .filter(|cell| cell.status == MountedFamilyStatus::Partial)
                 .count(),
-            17
+            16
         );
     }
 

@@ -75,22 +75,22 @@ impl Fixture {
         let is_select = action == TreeAction::Select;
         let selected = self.state.apply(action, &self.data, VIEWPORT_HEIGHT);
         if is_expand {
-                if self.state.cursor_node_id() == Some(ROOT)
-                    && self.state.expanded.contains(&ROOT)
-                    && self.state.visible_rows.len() == 3
-                {
-                    self.root_expanded = true;
-                } else if self.state.cursor_node_id() == Some(ALPHA)
-                    && self.state.expanded.contains(&ALPHA)
-                    && self.state.visible_rows.len() == 4
-                {
-                    self.child_expanded = true;
-                } else if self.state.cursor_node_id() == Some(NESTED)
-                    && !self.state.expanded.contains(&NESTED)
-                    && self.state.visible_rows.len() == 4
-                {
-                    self.leaf_expand_refused = true;
-                }
+            if self.state.cursor_node_id() == Some(ROOT)
+                && self.state.expanded.contains(&ROOT)
+                && self.state.visible_rows.len() == 3
+            {
+                self.root_expanded = true;
+            } else if self.state.cursor_node_id() == Some(ALPHA)
+                && self.state.expanded.contains(&ALPHA)
+                && self.state.visible_rows.len() == 4
+            {
+                self.child_expanded = true;
+            } else if self.state.cursor_node_id() == Some(NESTED)
+                && !self.state.expanded.contains(&NESTED)
+                && self.state.visible_rows.len() == 4
+            {
+                self.leaf_expand_refused = true;
+            }
         } else if is_down {
             if self.state.cursor_node_id() == Some(NESTED) {
                 self.traversal = true;
@@ -126,7 +126,8 @@ impl Fixture {
             self.state
                 .cursor_node_id()
                 .map_or_else(|| "none".to_string(), |id| id.to_string()),
-            self.committed.map_or_else(|| "none".to_string(), |id| id.to_string()),
+            self.committed
+                .map_or_else(|| "none".to_string(), |id| id.to_string()),
             self.root_expanded,
             self.child_expanded,
             self.leaf_expand_refused,

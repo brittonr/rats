@@ -5,13 +5,13 @@ use rat_widgets::command_palette::{
     TerminalCommandPalette, TerminalPaletteKey, TerminalPaletteOutcome,
 };
 use rat_widgets::theme::WidgetTheme;
+use ratatui::widgets::Paragraph;
 use ratcore::action_registry::ActionId;
 use ratcore::command_palette::{
     CommandPaletteCandidate, CommandPaletteDiagnosticCode, CommandPaletteNavigationPolicy,
 };
 use ratcore::hash::blake3_hex;
 use ratcore::headless_components::{CoreTenFamily, MountedFamilyPtyReceipt};
-use ratatui::widgets::Paragraph;
 
 use crate::harness;
 
@@ -40,18 +40,11 @@ impl Fixture {
     fn new() -> Result<Self, &'static str> {
         let candidates = vec![
             CommandPaletteCandidate::enabled("action.open", "Open file"),
-            CommandPaletteCandidate::disabled(
-                "action.build",
-                "Build project",
-                "build is running",
-            ),
+            CommandPaletteCandidate::disabled("action.build", "Build project", "build is running"),
             CommandPaletteCandidate::enabled("action.settings", "Open settings"),
         ];
-        let (palette, diagnostics) = TerminalCommandPalette::build(
-            candidates,
-            CommandPaletteNavigationPolicy::Clamp,
-            true,
-        );
+        let (palette, diagnostics) =
+            TerminalCommandPalette::build(candidates, CommandPaletteNavigationPolicy::Clamp, true);
         if !diagnostics.is_empty() {
             return Err("fixture-diagnostics");
         }
@@ -93,8 +86,8 @@ impl Fixture {
             KeyCode::Char('d') => {
                 if self.palette.model().query() == "build"
                     && self.palette.model().matches().len() == 1
-                    && !self.palette.model().candidates()[self.palette.model().matches()[0]
-                        .candidate_index()]
+                    && !self.palette.model().candidates()
+                        [self.palette.model().matches()[0].candidate_index()]
                     .is_enabled()
                 {
                     self.query_filtered = true;
@@ -102,10 +95,9 @@ impl Fixture {
             }
             KeyCode::Enter => {
                 if !transition.accepted
-                    && transition
-                        .diagnostics
-                        .iter()
-                        .any(|diagnostic| diagnostic.code == CommandPaletteDiagnosticCode::DisabledAction)
+                    && transition.diagnostics.iter().any(|diagnostic| {
+                        diagnostic.code == CommandPaletteDiagnosticCode::DisabledAction
+                    })
                 {
                     self.disabled_activation_refused =
                         self.palette.model().is_open() && self.palette.model().query() == "build";
@@ -118,7 +110,11 @@ impl Fixture {
             }
             KeyCode::Down => {
                 if self.palette.model().query() == "open"
-                    && self.palette.model().active_action_id().map(ActionId::as_str)
+                    && self
+                        .palette
+                        .model()
+                        .active_action_id()
+                        .map(ActionId::as_str)
                         == Some(COMMITTED)
                 {
                     self.selection_moved = true;

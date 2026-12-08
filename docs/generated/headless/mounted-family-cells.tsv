@@ -26,6 +26,6 @@ headless.docking-split-pane.v1	iced.tiny-skia-offscreen	partial	-	add a mounted 
 headless.notifications-activity.v1	subwayrat.linux-pty	complete	mounted-notifications.subwayrat-pty.v1	-
 headless.notifications-activity.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Notifications/ActivityCenter family
 headless.notifications-activity.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Notifications/ActivityCenter family
-headless.date-time-validated.v1	subwayrat.linux-pty	partial	-	add a mounted subwayrat.linux-pty receipt for the Date/Time/Validated Inputs family
+headless.date-time-validated.v1	subwayrat.linux-pty	complete	mounted-date-time-validated.subwayrat-pty.v1	-
 headless.date-time-validated.v1	meteorite.chromium-linux	partial	-	add a mounted meteorite.chromium-linux receipt for the Date/Time/Validated Inputs family
 headless.date-time-validated.v1	iced.tiny-skia-offscreen	partial	-	add a mounted iced.tiny-skia-offscreen receipt for the Date/Time/Validated Inputs family
