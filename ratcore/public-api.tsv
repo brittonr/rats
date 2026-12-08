@@ -1,7 +1,7 @@
 # schema: rats.ratcore-public-api.v1
 # crate: ratcore
 # version: 0.1.0
-# changelog: 10f998d74abc8795c71eb82e607931f0282fa78b20c85dc0e1b4bb75e7bdb66b
+# changelog: cb1706c783d26bc3ac29e3d98926c7025440d969015eedeea4a580f005382b3b
 action_registry	module
 action_registry::APPLICATION_DEFAULT_LAYER_ID	const
 action_registry::APPLICATION_DEFAULT_PRECEDENCE	const
@@ -3024,6 +3024,9 @@ headless_components::MAX_TREE_NODES	const
 headless_components::MAX_TREE_TEXT_BYTES	const
 headless_components::MENU_DELEGATIONS	const
 headless_components::MENU_FORBIDDEN	const
+headless_components::MOUNTED_FAMILY_PTY_MAX_FACTS	const
+headless_components::MOUNTED_FAMILY_PTY_SCHEMA	const
+headless_components::MOUNTED_FAMILY_PTY_TEXT_BYTES	const
 headless_components::MOUNTED_FAMILY_TARGET_COUNT	const
 headless_components::MOUNTED_TABS_FREYA_REVISION	const
 headless_components::MOUNTED_TABS_FREYA_SURFACE	const
@@ -3120,9 +3123,38 @@ headless_components::MountedFamilyIssueCode::DuplicateCell	variant
 headless_components::MountedFamilyIssueCode::MissingCell	variant
 headless_components::MountedFamilyIssueCode::PartialWithoutNextAction	variant
 headless_components::MountedFamilyIssueCode::UnknownReceipt	variant
+headless_components::MountedFamilyPtyReceipt	struct
+headless_components::MountedFamilyPtyReceipt::adapter	field
+headless_components::MountedFamilyPtyReceipt::body_hash	field
+headless_components::MountedFamilyPtyReceipt::cleanup_complete	field
+headless_components::MountedFamilyPtyReceipt::facts	field
+headless_components::MountedFamilyPtyReceipt::family	field
+headless_components::MountedFamilyPtyReceipt::new	fn
+headless_components::MountedFamilyPtyReceipt::observation_hash	field
+headless_components::MountedFamilyPtyReceipt::refusal	field
+headless_components::MountedFamilyPtyReceipt::render	fn
+headless_components::MountedFamilyPtyReceipt::scenario	field
+headless_components::MountedFamilyPtyReceiptIssue	enum
+headless_components::MountedFamilyPtyReceiptIssue::BodyHashMismatch	variant
+headless_components::MountedFamilyPtyReceiptIssue::CleanupMissing	variant
+headless_components::MountedFamilyPtyReceiptIssue::DiagnosticsPresent	variant
+headless_components::MountedFamilyPtyReceiptIssue::FailedFact	variant
+headless_components::MountedFamilyPtyReceiptIssue::InvalidField	variant
+headless_components::MountedFamilyPtyReceiptIssue::MissingFact	variant
+headless_components::MountedFamilyPtyReceiptIssue::RefusalMissing	variant
+headless_components::MountedFamilyPtyReceiptIssue::UnknownFamily	variant
+headless_components::MountedFamilyPtyReceiptIssue::UnknownScenario	variant
+headless_components::MountedFamilyPtyReceiptIssue::WrongAdapter	variant
+headless_components::MountedFamilyPtyScenario	struct
+headless_components::MountedFamilyPtyScenario::adapter	field
+headless_components::MountedFamilyPtyScenario::facts	field
+headless_components::MountedFamilyPtyScenario::family	field
+headless_components::MountedFamilyPtyScenario::refusal	field
+headless_components::MountedFamilyPtyScenario::scenario	field
 headless_components::MountedFamilyReceiptArtifact	struct
 headless_components::MountedFamilyReceiptArtifact::marker	field
 headless_components::MountedFamilyReceiptArtifact::path	field
+headless_components::MountedFamilyReceiptArtifact::pty_family	field
 headless_components::MountedFamilyReceiptArtifact::receipt	field
 headless_components::MountedFamilyStatus	enum
 headless_components::MountedFamilyStatus::Complete	variant
@@ -3690,6 +3722,7 @@ headless_components::invalid_catalog_row	fn
 headless_components::invalid_row	fn
 headless_components::is_hash	fn
 headless_components::issue	fn
+headless_components::known_mounted_family_pty_scenarios	fn
 headless_components::known_mounted_family_receipt_artifacts	fn
 headless_components::known_mounted_family_receipts	fn
 headless_components::leave_submenu	fn
@@ -3698,6 +3731,10 @@ headless_components::listbox_family_receipt	fn
 headless_components::matches	fn
 headless_components::menu_family_receipt	fn
 headless_components::mounted_family_cell_status	fn
+headless_components::mounted_family_hash	fn
+headless_components::mounted_family_pty_facts_match	fn
+headless_components::mounted_family_pty_field	fn
+headless_components::mounted_family_pty_scenario	fn
 headless_components::mounted_tabs_scenarios	fn
 headless_components::move_active	fn
 headless_components::move_dialog_focus	fn
@@ -3793,6 +3830,7 @@ headless_components::validate_headless_contract	fn
 headless_components::validate_headless_inventory	fn
 headless_components::validate_menu_catalog	fn
 headless_components::validate_mounted_family_cells	fn
+headless_components::validate_mounted_family_pty_receipt	fn
 headless_components::validate_mounted_receipt_artifact	fn
 headless_components::validate_mounted_tabs_scenarios	fn
 headless_components::validate_row	fn
