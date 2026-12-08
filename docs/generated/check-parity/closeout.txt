@@ -3,6 +3,7 @@ verified_on=2026-12-07
 base_commit=4be3ec116f5817380ae218c93114d693464116f6
 parity_manifest=docs/generated/check-parity/manifest.tsv
 parity_receipts=docs/generated/check-parity/receipts.tsv
+parity_format_toolchain=rustfmt 1.9.0-nightly (ac7f9ec7da 2026-03-20) from nightly-2026-03-21-x86_64-unknown-linux-gnu
 parity_records=60
 parity_result_pass=22
 parity_result_pass_with_blocked_scope=2
