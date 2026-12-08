@@ -4,6 +4,7 @@
 pub mod context_menu;
 pub mod dialog;
 pub mod modal;
+pub mod mounted_modal;
 pub mod mounted_record_views;
 pub mod popover;
 pub mod record_peek;
@@ -20,6 +21,7 @@ pub use modal::ModalFooter;
 pub use modal::ModalShell;
 pub use modal::ModalShellClasses;
 pub use modal::ModalSize;
+pub use mounted_modal::BrowserMountedModalFixture;
 pub use mounted_record_views::BrowserMountedRecordViewsFixture;
 pub use popover::Popover;
 pub use record_peek::RecordPeek;
