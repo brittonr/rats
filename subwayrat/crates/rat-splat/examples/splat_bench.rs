@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use rat_splat::SplatFrame;
 use splat_core::orbit::OrbitCamera;
 use splat_core::{
-    PrimitiveSet, RenderOptions, RgbaImage, SortOrder, SortedScene, SplatScene, Viewport, fixture,
-    render_scene, sort_scene,
+    LodOptions, LodSelection, LodTarget, PrimitiveSet, RenderOptions, RgbaImage, SortOrder,
+    SortedScene, SplatScene, Viewport, fixture, render_scene, select_lod, sort_scene,
 };
 
 const SCHEMA: &str = "rats.splat-bench.v1";
@@ -31,6 +31,7 @@ const SAMPLE_TIMEOUT: Duration = Duration::from_secs(5);
 const GAUSSIAN_SEED: u64 = 7;
 const GAUSSIAN_100K: usize = 100_000;
 const GAUSSIAN_1M: usize = 1_000_000;
+const GAUSSIAN_5M: usize = 5_000_000;
 const MESH_SEED: u64 = 3;
 const MESH_GRID: u32 = 1001;
 const CORE_SMALL: (u32, u32) = (80, 48);
@@ -66,11 +67,16 @@ fn run() -> Result<(), String> {
 
     let gaussians_100k = fixture::gaussian_cloud(GAUSSIAN_SEED, GAUSSIAN_100K);
     let gaussians_1m = fixture::gaussian_cloud(GAUSSIAN_SEED, GAUSSIAN_1M);
+    let gaussians_5m = fixture::gaussian_cloud(GAUSSIAN_SEED, GAUSSIAN_5M);
     let mesh = fixture::triangle_mesh(MESH_SEED, MESH_GRID);
     let gaussian_100k_count = gaussian_count(&gaussians_100k)?;
     let gaussian_1m_count = gaussian_count(&gaussians_1m)?;
+    let gaussian_5m_count = gaussian_count(&gaussians_5m)?;
     let (mesh_vertices, mesh_triangles) = mesh_counts(&mesh)?;
-    if gaussian_100k_count != GAUSSIAN_100K || gaussian_1m_count != GAUSSIAN_1M {
+    if gaussian_100k_count != GAUSSIAN_100K
+        || gaussian_1m_count != GAUSSIAN_1M
+        || gaussian_5m_count != GAUSSIAN_5M
+    {
         return Err("gaussian fixture count mismatch".into());
     }
     if mesh_triangles != 2_000_000 {
@@ -206,6 +212,41 @@ fn run() -> Result<(), String> {
         )?);
     }
 
+    measurements.push(measure(
+        spec(
+            "sort-gaussians-5m",
+            "sort-only",
+            "sort_scene",
+            "gaussian-cloud-5m",
+            GAUSSIAN_5M,
+            "none",
+        ),
+        samples,
+        || sort_scene(&gaussians_5m, &camera).map_err(|error| error.to_string()),
+        digest_order,
+    )?);
+    let desktop_lod = LodOptions::for_target(LodTarget::Desktop);
+    measurements.push(measure(
+        spec(
+            "lod-gaussians-5m-400x120",
+            "lod-cull-and-order",
+            "select_lod",
+            "gaussian-cloud-5m",
+            GAUSSIAN_5M,
+            "core-400x120",
+        ),
+        samples,
+        || {
+            select_lod(&gaussians_5m, &camera, large, &desktop_lod)
+                .map_err(|error| error.to_string())
+        },
+        digest_lod,
+    )?);
+    // A full LOD frame over 5M Gaussians exceeds the five-second per-sample
+    // bound on this host: 5.286 s at 80x48 and 5.755 s at 400x120 on the first
+    // attempts. The frame cells are recorded as blocked instead of widening
+    // the checked protocol; the LOD selection above isolates the culling cost.
+
     let mut receipt = String::new();
     receipt.push_str(&format!("schema={SCHEMA}\n"));
     receipt.push_str("profile=release\n");
@@ -240,10 +281,15 @@ fn run() -> Result<(), String> {
         "fixture=gaussian-cloud-1m seed={GAUSSIAN_SEED} primitives={GAUSSIAN_1M}\n"
     ));
     receipt.push_str(&format!(
+        "fixture=gaussian-cloud-5m seed={GAUSSIAN_SEED} primitives={GAUSSIAN_5M}\n"
+    ));
+    receipt.push_str(&format!(
         "fixture=triangle-mesh-1001 seed={MESH_SEED} vertices={mesh_vertices} triangles={mesh_triangles}\n"
     ));
-    receipt.push_str("gpu_sort=blocked-no-wgpu-graph\n");
-    receipt.push_str("gpu_raster=blocked-no-wgpu-graph\n");
+    receipt.push_str("gpu_sort=stable-radix-parity-measured-in-iced-splat-gpu-tests\n");
+    receipt.push_str("gpu_raster=parity-only-no-frame-timing\n");
+    receipt.push_str("lod_5m_frame_80x48=blocked-sample-timeout-5s\n");
+    receipt.push_str("lod_5m_frame_400x120=blocked-sample-timeout-5s\n");
     receipt.push_str("webp_export=blocked-no-webp-encoder\n");
     receipt.push_str("sog_loader=blocked-no-webp-decoder\n");
     receipt.push_str("claim=single-local-observation-not-a-performance-budget\n");
@@ -421,6 +467,23 @@ fn digest_image(image: &RgbaImage) -> Result<(u64, String), String> {
     Ok((
         hash_bytes(image.as_raw()),
         format!("covered-pixels-{covered}"),
+    ))
+}
+
+fn digest_lod(selection: &LodSelection) -> Result<(u64, String), String> {
+    let indices = selection.indices(0).ok_or("missing lod order")?;
+    let stats = selection.stats(0).ok_or("missing lod stats")?;
+    Ok((
+        hash_u32s(indices),
+        format!(
+            "submitted-{}-opacity-culled-{}-size-culled-{}-frustum-culled-{}-invalid-culled-{}-budget-dropped-{}",
+            stats.submitted,
+            stats.opacity_culled,
+            stats.size_culled,
+            stats.frustum_culled,
+            stats.invalid_culled,
+            stats.budget_dropped
+        ),
     ))
 }
 

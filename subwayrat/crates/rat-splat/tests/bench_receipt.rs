@@ -73,6 +73,13 @@ const MEASUREMENTS: &[(&str, &str, &str, &str)] = &[
         "half-block-200x60",
         "half-block-render",
     ),
+    ("sort-gaussians-5m", "5000000", "none", "sort-only"),
+    (
+        "lod-gaussians-5m-400x120",
+        "5000000",
+        "core-400x120",
+        "lod-cull-and-order",
+    ),
 ];
 
 fn measurement_rows() -> Vec<BTreeMap<&'static str, &'static str>> {
@@ -107,9 +114,12 @@ fn receipt_records_every_required_cpu_measurement() {
         "viewports=core-80x48,core-400x120,half-block-80x24,half-block-200x60",
         "fixture=gaussian-cloud-100k seed=7 primitives=100000",
         "fixture=gaussian-cloud-1m seed=7 primitives=1000000",
+        "fixture=gaussian-cloud-5m seed=7 primitives=5000000",
         "fixture=triangle-mesh-1001 seed=3 vertices=1002001 triangles=2000000",
-        "gpu_sort=blocked-no-wgpu-graph",
-        "gpu_raster=blocked-no-wgpu-graph",
+        "gpu_sort=stable-radix-parity-measured-in-iced-splat-gpu-tests",
+        "gpu_raster=parity-only-no-frame-timing",
+        "lod_5m_frame_80x48=blocked-sample-timeout-5s",
+        "lod_5m_frame_400x120=blocked-sample-timeout-5s",
         "webp_export=blocked-no-webp-encoder",
         "sog_loader=blocked-no-webp-decoder",
         "claim=single-local-observation-not-a-performance-budget",

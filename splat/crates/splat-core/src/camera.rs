@@ -318,8 +318,7 @@ impl View {
         if !projected.x.is_finite() || !projected.y.is_finite() {
             return None;
         }
-        let covariance =
-            math::gaussian_covariance(scale, math::normalize_quaternion(rotation));
+        let covariance = math::gaussian_covariance(scale, math::normalize_quaternion(rotation));
         let projected_covariance = self.project_covariance(covariance, view_position)?;
         let a = projected_covariance[0][0];
         let b = projected_covariance[0][1];

@@ -98,10 +98,13 @@ The target profiles use a 2 px size floor. The EWA projection's 0.3 low-pass
 term gives even a point-sized Gaussian a three-sigma radius near 1.64 px, so a
 lower floor would never cull a Gaussian.
 
-These are deterministic feed caps, not measured frame-time claims. A CPU
-observation for 1M Gaussians and a 2M-triangle mesh is recorded below; no
-5M-splat frame budget has been recorded on the reference Linux machine, so
-#33's LOD performance criterion remains open until that receipt exists.
+These are deterministic feed caps, not measured frame-time claims. The CPU
+observation below now includes the 5M-splat slice: `select_lod` with the
+Desktop profile has a 1,134,080 us median (p95 1,575,725 us), and a full
+LOD frame exceeds the five-second per-sample bound at both 80x48 (5.286 s
+observed) and 400x120 (5.755 s observed). The 5M CPU path is therefore
+measured and outside any interactive frame budget; #33's LOD performance
+criterion stays open until a GPU-rasterized 5M frame receipt exists.
 
 ## CPU rasterizers
 
@@ -172,15 +175,27 @@ and `80x24` and `200x60` cells (`80x48` and `400x120` pixels) for the
 | 2M opaque triangle raster, 400x120 | 110,335 us | 123,384 us |
 | 1M Gaussian half-block frame, 80x24 cells | 425,937 us | 465,215 us |
 | 1M Gaussian half-block frame, 200x60 cells | 835,812 us | 1,100,053 us |
+| 5M Gaussian sort | 65,415 us | 76,328 us |
+| 5M Gaussian LOD selection (Desktop profile) | 1,134,080 us | 1,575,725 us |
 
 The opaque-mesh rows confirm that the mesh path performs no per-primitive
 sort; the 1 us row is the `Submission` decision, not a measured raster.
 
+The 5M LOD selection keeps 4,999,671 of 5,000,000 primitives (329 dropped by
+the 2 px size floor, none by opacity, frustum or budget), so the Desktop feed
+cap does not reduce this scene: the LOD scan itself is the cost. The checked
+receipt records both 5M LOD frame cells as `blocked-sample-timeout-5s` rather
+than widening the bounded protocol. For comparison, the release GPU radix sort
+of 5,000,000 keys is a separate single-run observation at 57.7 ms including
+buffer construction and readback (see the GPU section), so even a GPU feed
+generation is above a 60 Hz frame before rasterization.
+
 These numbers are one local x86_64 Linux observation, not a performance
 budget. They do not prove another CPU, build profile, terminal, browser, GPU,
-or frame-rate target. GPU sort/raster, WebP export and SOG loading are
-recorded as blocked in the receipt because this workspace has no wgpu graph,
-WebP encoder or WebP decoder; they are not measured.
+or frame-rate target. This receipt is CPU-only: it points at the separate
+`iced-splat` GPU tests for radix order parity and timings, records GPU raster
+as parity-only without a frame timing, and keeps WebP export and SOG loading
+blocked because this workspace has no WebP encoder or decoder.
 
 Re-run and check the receipt with:
 
@@ -282,23 +297,53 @@ match `Shade_capped` to 0.0 (worst channel) on `shaded_gaussians`; the worker
 sort accepts 1,000,000 keys in 6–8 µs of caller time while the worker takes
 28–80 ms. Resize and device-loss recovery re-create pipelines without panicking.
 
-**GPU sort is not a radix sort.** The shipped network is bitonic over
-`(key, index)` pairs: it matches `radix_sort` order including ties on the
-fixtures and is selectable at runtime, but its cost is O(n log²n) and it is not
-the onesweep/decoupled-lookback radix the issue describes. A stable LSD radix
-scatter needs a per-element rank; an atomic-add scatter was measured to break
-tie order on 200+ element fixtures, so it is not shipped. Unlock with a
-block-scan or decoupled-lookback implementation plus the same order-parity test.
+**The primary GPU sort is a stable LSD radix sort.** `SortBackend` selects one
+of three runtime backends: `GpuRadix` (the default when a device is enabled),
+`GpuBitonic` (the previous network, kept as a GPU fallback), and `Cpu`
+(`splat_core::radix_sort`, the shipping fallback). The radix path runs four
+4-bit digit passes over the 16-bit depth key, not the onesweep/decoupled-lookback
+design, but it is stable by construction:
+
+- `histogram` writes 16 per-digit counts for every 1,024-element block.
+- `scan` walks blocks in ascending order per digit, turns counts into exclusive
+  block offsets, and writes the global digit bases.
+- `scatter` gives every thread a contiguous 8-element chunk, counts its own
+  per-digit histogram, scans it across the block's 128 threads in thread order,
+  and writes `digit base + block offset + thread prefix + intra-chunk rank`.
+
+Because block, thread and chunk order all follow submission order and the
+prefix scans are sequential, equal keys keep submission order. The scatter
+uses no atomics, so tie order cannot depend on scheduling; this is not the
+atomic-add scatter that broke ties on 200+ element fixtures.
+
+`cargo test -p iced-splat --features gpu` covers the parity requirement on the
+real RADV device: tie-heavy 200/210-element fixtures, the existing 4,096/10,000
+/20,000-key fixtures, Gaussian fixture keys at 1,000,000 splats, a
+`index % 37` one-million-key tie fixture, and a 5,000,000-key fixture, all
+compared byte-for-byte with `splat_core::radix_sort`; the bitonic backend is
+held to the same expected order. `SplatRenderer` exposes the selection through
+`enable_gpu_sort`, `set_sort_backend` and `sort_backend`, and `gpu_order_with`
+compares any subset of backends on the current camera.
+
+Serial release-profile observations (`--test-threads=1`, one run, per-call
+buffer construction and readback included, not a frame budget): 1M keys
+15.0 ms radix and 21.8 ms bitonic after warm-up, 5M keys 57.7 ms radix, and
+the 1M CPU worker sort 11.8 ms in the same process. The first radix and
+bitonic calls in a process are slower (16.3 ms and 209.9 ms at 1M) because
+the driver compiles the pipelines on first use. On NixOS the test process
+needs a Vulkan loader and ICD (`LD_LIBRARY_PATH` with `vulkan-loader`,
+`VK_ICD_FILENAMES=/run/opengl-driver/share/vulkan/icd.d/radeon_icd.x86_64.json`);
+without one, `request_adapter` reports no Vulkan or GL adapter.
 
 ### Decision for #31: Option A on wgpu 27
 
 Keep the `ibaryshnikov/iced@1296490` pin (wgpu 27) and, when the GPU path is
 enabled, write our own instanced-quad and triangle WGSL pipelines plus an
 instance/index buffer built from `splat-core`'s sort. Do not bump the fork to
-wgpu 30 for this feature. The offline lockfile carries no wgpu graph, so the
-opt-in shader widget is not compiled here; the CPU fallback above is the
-shipping path and the required tiny-skia fallback. Revisit only when the fork
-is rebased for other reasons.
+wgpu 30 for this feature. The lockfile now carries the wgpu 27 graph, the
+opt-in `gpu` feature compiles, and its tests run on the real Radeon 8060S
+(RADV) device. The default build still reports `gpu_path() == None`, and the
+CPU tiny-skia path remains the required fallback.
 
 ## Met-splat
 
@@ -339,13 +384,13 @@ checked capability receipt is
 
 | Piece | Decision | Why / unlock condition |
 | --- | --- | --- |
-| GPU radix sort | Not implemented. The CPU two-pass radix sort is the only sort and both GPU paths stay CPU-sorted. | The offline lockfile has no wgpu graph and WebGL2 has no compute shaders. Unlock when the wgpu 27 lockfile is refreshed and a GPU sort has an order-parity test against `radix_sort`. |
+| GPU radix sort | Implemented for the opt-in wgpu 27 path: a stable four-pass 4-bit LSD radix sort with block histograms and ordered scans, selectable with the bitonic and CPU backends. Met-splat's WebGL2 path keeps the stable worker counting sort because WebGL2 has no compute shaders. | Order parity is checked against `splat_core::radix_sort` on 200+, 1M and 5M-key fixtures in `iced-splat/tests/gpu.rs`; the remaining work is a GPU-raster frame receipt, not the sort. |
 | GPU SH | Not implemented. Iced reports `gpu_path() == None`; met-splat's WebGL2 projection refuses higher SH and falls back to Canvas 2D. | Shader evaluation needs the wgpu 27 pipeline (#31) and a WGSL/GLSL basis. Unlock with CPU/GPU golden parity within a stated tolerance. |
 | Chunked spatial partitioning | Not implemented. LOD is per-primitive: opacity, projected size, viewport bounds and the global budget. There is no chunk grid, so a scene still visits every primitive once per selection. | A chunk grid should land with a query-level test (a chunk outside the frustum is skipped without visiting its primitives) and a measured large-scene selection cost, neither of which exists yet. Per-primitive culling stays the honest baseline until then. |
 | SOG loader | Not implemented. No SOG bytes are detected, loaded or claimed. | SOG compresses means/SH into WebP textures inside a container; this workspace has no WebP decoder dependency and the offline lockfile cannot add one. Unlock by writing the loader from the published spec with a bounded WebP decoder or a pure-Rust decode path, then a fixture that matches the PLY scene. |
 | WebP export | Not implemented and not needed for the shipping handoff. `rat-splat` encodes PNG with the existing workspace `png` dependency. | `rat-image` accepts WebP input, but adding a WebP encoder would grow the dependency graph without a demonstrated need. Revisit only if a protocol needs smaller frames than PNG. |
-| Measured 5M LOD budget | Not recorded. Target caps and culling are deterministic and tested, but no frame time on the reference Linux machine is claimed. | #33's LOD criterion needs a release-profile receipt with two warm-ups and nine samples; shared-runner noise makes an unmeasured budget claim invalid. |
-| GPU measurement | Not recorded. The benchmark receipt records only CPU `sort_scene` and `render_scene` calls plus the half-block frame path. | `gpu_sort` and `gpu_raster` stay `blocked-no-wgpu-graph` until the wgpu 27 path exists and has an order/parity test. |
+| Measured 5M LOD budget | Recorded in the CPU benchmark receipt: the 5M Gaussian sort, `select_lod` with the Desktop profile, and LOD-rendered frames at `80x48` and `400x120` each have two warm-ups and nine samples. The frame cells miss an interactive budget on this CPU; the receipt records the overage rather than claiming a 60 Hz frame. | A 5M GPU-raster frame path is still needed to claim a hardware-accelerated budget; see the receipt for the measured CPU numbers and the docs below for the verdict. |
+| GPU measurement | GPU sort order parity and single-run timings are measured by `iced-splat/tests/gpu.rs` on the RADV device; the CPU benchmark receipt points at them. GPU raster parity is measured (MAE), but no GPU frame-time receipt exists. | A GPU frame-time receipt needs a 5M-scene raster measurement on a real swapchain or offscreen target; MAE parity alone is not a timing claim. |
 
 ## Remaining backend work
 
@@ -361,10 +406,12 @@ checked capability receipt is
 - #32: mount `met-splat` in met-showcase and record the browser runtime
   receipt and wasm bundle-size growth. The renderer, worker sort, fallback and
   host tests are in place.
-- #33: the CPU slices ship: degrees 0–3 SH with a quality cap, PLY `f_rest_*`
-  round trips, CPU LOD/culling with target budgets, and deterministic goldens.
-  GPU sort, GPU SH, SOG and a measured 5M frame budget remain unavailable as
-  recorded above.
+- #33: the CPU slices and the GPU sort ship: degrees 0–3 SH with a quality cap,
+  PLY `f_rest_*` round trips, CPU LOD/culling with target budgets,
+  deterministic goldens, and a stable GPU radix sort with CPU/bitonic
+  fallbacks and order parity at 200+, 1M and 5M keys. The 5M LOD/culling and
+  LOD-frame costs are recorded in the CPU benchmark receipt; a 5M
+  GPU-rasterized frame budget remains unmeasured, as recorded above.
 - #34: the shared CPU window function, opaque z-buffer, near-plane clipping,
   winding/degenerate edge cases and per-backend CPU/Canvas slices ship. The
   2M-triangle CPU raster time is recorded at 80x48 and 400x120. Soft-triangle

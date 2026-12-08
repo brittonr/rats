@@ -23,7 +23,7 @@ rg -q '^schema=rats\.splat-backend-capability\.v1$' "$CAPABILITY" \
 rg -q '^core_sh_degrees=0-3$' "$CAPABILITY" || fail 'SH degree range mismatch'
 rg -q '^target_caps=terminal=16384,web=1048576,desktop=5000000$' "$CAPABILITY" \
   || fail 'target cap roster mismatch'
-rg -q '^gpu_sort=unavailable-cpu-radix-only$' "$CAPABILITY" \
+rg -q '^gpu_sort=stable-radix-bitonic-cpu-selectable$' "$CAPABILITY" \
   || fail 'GPU sort availability claim mismatch'
 rg -q '^chunked_partitioning=unavailable-per-primitive-culling-only$' "$CAPABILITY" \
   || fail 'chunked partitioning decision missing'
@@ -31,8 +31,8 @@ rg -q '^iced_gpu_path=none$' "$CAPABILITY" || fail 'iced GPU receipt mismatch'
 rg -q '^met_webgl2_sh_degree=0$' "$CAPABILITY" || fail 'met WebGL2 SH receipt mismatch'
 rg -q '^sog=unavailable-no-webp-decoder$' "$CAPABILITY" || fail 'SOG decision missing'
 rg -q '^webp_export=unavailable-png-handoff$' "$CAPABILITY" || fail 'WebP decision missing'
-rg -q '^measured_5m_lod_budget=unavailable$' "$CAPABILITY" \
-  || fail 'unmeasured LOD budget must stay unavailable'
+rg -q '^measured_5m_lod_budget=recorded-in-benchmark-receipt$' "$CAPABILITY" \
+  || fail 'measured 5M LOD budget must point at the benchmark receipt'
 rg -q '^measured_2m_triangle_budget=recorded-in-benchmark-receipt$' "$CAPABILITY" \
   || fail 'measured 2M triangle budget must point at the benchmark receipt'
 rg -q '^benchmark_receipt=docs/generated/splat/benchmark-receipt\.txt$' "$CAPABILITY" \

@@ -28,9 +28,12 @@ for line in \
   'viewports=core-80x48,core-400x120,half-block-80x24,half-block-200x60' \
   'fixture=gaussian-cloud-100k seed=7 primitives=100000' \
   'fixture=gaussian-cloud-1m seed=7 primitives=1000000' \
+  'fixture=gaussian-cloud-5m seed=7 primitives=5000000' \
   'fixture=triangle-mesh-1001 seed=3 vertices=1002001 triangles=2000000' \
-  'gpu_sort=blocked-no-wgpu-graph' \
-  'gpu_raster=blocked-no-wgpu-graph' \
+  'gpu_sort=stable-radix-parity-measured-in-iced-splat-gpu-tests' \
+  'gpu_raster=parity-only-no-frame-timing' \
+  'lod_5m_frame_80x48=blocked-sample-timeout-5s' \
+  'lod_5m_frame_400x120=blocked-sample-timeout-5s' \
   'webp_export=blocked-no-webp-encoder' \
   'sog_loader=blocked-no-webp-decoder' \
   'claim=single-local-observation-not-a-performance-budget'; do
@@ -48,10 +51,12 @@ for id in \
   raster-opaque-mesh-2m-80x48 \
   raster-opaque-mesh-2m-400x120 \
   frame-gaussians-1m-80x24 \
-  frame-gaussians-1m-200x60; do
+  frame-gaussians-1m-200x60 \
+  sort-gaussians-5m \
+  lod-gaussians-5m-400x120; do
   rg -q "^measurement=${id} " "$RECEIPT" || fail "missing measurement $id"
 done
-[[ "$(rg -c '^measurement=' "$RECEIPT")" -eq 11 ]] || fail 'unexpected measurement count'
+[[ "$(rg -c '^measurement=' "$RECEIPT")" -eq 13 ]] || fail 'unexpected measurement count'
 
 awk '
   /^measurement=/ {
@@ -70,7 +75,7 @@ awk '
     if (field["coverage"] == "") exit 1
     rows++
   }
-  END { if (rows != 11) exit 1 }
+  END { if (rows != 13) exit 1 }
 ' "$RECEIPT" || fail 'measurement rows violate the bounded timing protocol'
 
 if rg -n '/home/|/tmp/|timestamp|elapsed|hostname|rustc' "$RECEIPT"; then

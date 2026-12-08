@@ -650,9 +650,14 @@ checked; the closeout ledger is 119 of 137 with 18 remaining.
   measured on RADV STRIX_HALO (Gaussian/mesh/soft-triangle MAE, SH 0–3 parity,
   GPU sort order, resize/device loss). The windowed Iced run is blocked by a
   64-bit `libXi` load failure, and the 1M frame-time receipt is still open.
-- **#33**: GPU sort is a selectable bitonic network, not the requested radix
-  network; atomic-add radix scatter broke tie order. SH parity and SOG loading
-  are measured; the 5M-splat frame budget is still open.
+- **#33**: GPU sort is now a stable four-pass 4-bit LSD radix sort over the
+  16-bit depth key, selectable with the bitonic and CPU fallbacks. Order parity
+  against `splat_core::radix_sort` is measured on tie-heavy 200/210-element
+  fixtures, 1M Gaussian fixture keys, a 1M `index % 37` tie fixture and a
+  5M-key fixture on RADV. SH parity and SOG loading are measured. The 5M
+  LOD/culling selection and LOD-frame CPU costs, including the budget overage,
+  are recorded in the benchmark receipt; a 5M GPU-rasterized frame budget is
+  still open.
 - **#34**: CPU opaque/soft-triangle raster and 2M-triangle timings are present;
   the scene-licence note, GPU soft-triangle pipelines, per-backend opaque
   receipts, and soft-triangle frame-time receipt remain open.

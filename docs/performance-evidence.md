@@ -38,13 +38,16 @@ release protocol: two warm-ups, nine direct samples, median and p95
 microseconds, a five-second sample timeout, and a semantic output hash that
 must remain equal for every sample.
 
-The receipt covers Gaussian sort at 100k and 1M, Gaussian raster at `80x48`
+The receipt covers Gaussian sort at 100k, 1M and 5M, Gaussian raster at `80x48`
 and `400x120` pixels, the opaque-mesh submission decision and raster for
-2,000,000 triangles at the same pixel viewports, and the `rat-splat`
-half-block frame path at `80x24` and `200x60` cells for 1M Gaussians. Fixtures
-are generated in memory from fixed seeds; no captures or files are read. GPU
-sort, GPU raster, WebP export and SOG loading are recorded as blocked rather
-than measured.
+2,000,000 triangles at the same pixel viewports, the `rat-splat` half-block
+frame path at `80x24` and `200x60` cells for 1M Gaussians, and the 5M-splat
+LOD slice: `select_lod` with the Desktop profile plus LOD-rendered frames at
+`80x48` and `400x120`. Fixtures are generated in memory from fixed seeds; no
+captures or files are read. GPU sort order parity and single-run timings are
+measured separately by `cargo test -p iced-splat --features gpu` on the RADV
+device; GPU raster has parity (MAE) evidence but no frame-time receipt, and
+WebP export and SOG loading stay blocked.
 
 `bash tools/check-splat-bench.sh policy` validates the receipt shape, fixture
 bound and focused tests. `bash tools/check-splat-bench.sh bench` rebuilds the

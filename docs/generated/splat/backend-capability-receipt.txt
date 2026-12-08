@@ -7,7 +7,7 @@ core_lod=select_lod
 core_lod_default=off
 target_caps=terminal=16384,web=1048576,desktop=5000000
 lod_stats=submitted,opacity_culled,size_culled,frustum_culled,invalid_culled,budget_dropped
-gpu_sort=unavailable-cpu-radix-only
+gpu_sort=stable-radix-bitonic-cpu-selectable
 gpu_sh=unavailable
 chunked_partitioning=unavailable-per-primitive-culling-only
 iced_gpu_path=none
@@ -16,7 +16,7 @@ met_webgl2_sh_degree=0
 met_webgl2_higher_sh=refused-canvas2d-fallback
 sog=unavailable-no-webp-decoder
 webp_export=unavailable-png-handoff
-measured_5m_lod_budget=unavailable
+measured_5m_lod_budget=recorded-in-benchmark-receipt
 measured_2m_triangle_budget=recorded-in-benchmark-receipt
 benchmark_receipt=docs/generated/splat/benchmark-receipt.txt
 benchmark_grade=single-local-release-observation
