@@ -319,7 +319,7 @@ impl GpuSmokeRun {
 
     /// Records a logical size observed from a native resize event.
     pub fn observe_resize(&mut self, width: f32, height: f32) {
-        if !self.observed_sizes.contains(&(width, height)) {
+        if self.observed_sizes.last() != Some(&(width, height)) {
             self.observed_sizes.push((width, height));
         }
         match self.stage {
@@ -584,17 +584,23 @@ pub fn validate_gpu_smoke_receipt(receipt: &GpuSmokeReceipt) -> Vec<String> {
             if !receipt.resize_applied || receipt.observed_sizes.len() < 2 {
                 issues.push("passing receipt did not observe both resizes".to_string());
             }
-            if !receipt
+            let small_index = receipt
                 .observed_sizes
                 .iter()
-                .any(|&(width, height)| close_to((width, height), RESIZE_SMALL))
-                || !receipt
+                .position(|&(width, height)| close_to((width, height), RESIZE_SMALL));
+            let restored_after_small = small_index.is_some_and(|index| {
+                receipt
                     .observed_sizes
-                    .iter()
-                    .any(|&(width, height)| close_to((width, height), RESIZE_RESTORED))
-            {
+                    .get(index + 1..)
+                    .is_some_and(|later| {
+                        later
+                            .iter()
+                            .any(|&(width, height)| close_to((width, height), RESIZE_RESTORED))
+                    })
+            });
+            if small_index.is_none() || !restored_after_small {
                 issues.push(
-                    "passing receipt did not observe the requested small and restored sizes"
+                    "passing receipt did not observe the requested small then restored sizes"
                         .to_string(),
                 );
             }
@@ -904,7 +910,7 @@ mod tests {
     }
 
     #[test]
-    fn passing_receipt_binds_both_requested_sizes() {
+    fn passing_receipt_binds_the_ordered_resize_transitions() {
         let mut receipt = passing_receipt();
         assert!(validate_gpu_smoke_receipt(&receipt).is_empty());
 
@@ -914,7 +920,28 @@ mod tests {
         assert!(
             validate_gpu_smoke_receipt(&receipt)
                 .iter()
-                .any(|issue| issue.contains("requested small and restored sizes"))
+                .any(|issue| issue.contains("requested small then restored sizes"))
+        );
+
+        receipt.observed_sizes = vec![RESIZE_RESTORED, RESIZE_SMALL];
+        assert!(
+            validate_gpu_smoke_receipt(&receipt)
+                .iter()
+                .any(|issue| issue.contains("requested small then restored sizes"))
+        );
+    }
+
+    #[test]
+    fn resize_observations_keep_transitions_not_repeats() {
+        let mut run = GpuSmokeRun::new();
+        run.observe_resize(900.0, 650.0);
+        run.observe_resize(900.0, 650.0);
+        assert_eq!(run.observed_sizes(), &[(900.0, 650.0)]);
+        run.observe_resize(700.0, 520.0);
+        run.observe_resize(900.0, 650.0);
+        assert_eq!(
+            run.observed_sizes(),
+            &[(900.0, 650.0), (700.0, 520.0), (900.0, 650.0)]
         );
     }
 
