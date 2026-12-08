@@ -136,6 +136,7 @@ pub(crate) fn run_splat_scenario(cdp: &mut Cdp) -> Result<Value, String> {
     if webgl2 && frames == 0 {
         return Err("splat.frame-gap-no-frames".to_string());
     }
+    eprintln!("splat-diag frame-gaps: {gaps}");
 
     // Context loss on the checked canvas: the CPU fallback is cheap here, so
     // the painted fallback is asserted from its pixels.

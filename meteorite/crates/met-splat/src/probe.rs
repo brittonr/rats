@@ -60,6 +60,16 @@ pub struct CanvasStats {
     pub differ_orders: Cell<u64>,
     /// Frames drawn while no worker order was available yet.
     pub fallback_orders: Cell<u64>,
+    /// Longest projection-and-pack inside one animation frame, milliseconds.
+    pub project_ms_max: Cell<f64>,
+    /// Longest instance-buffer upload inside one animation frame, milliseconds.
+    pub upload_ms_max: Cell<f64>,
+    /// Longest sort-key build inside one animation frame, milliseconds.
+    pub sort_keys_ms_max: Cell<f64>,
+    /// Longest sort-response handling on the main thread, milliseconds.
+    pub sort_delivery_ms_max: Cell<f64>,
+    /// Longest whole animation-frame callback, milliseconds.
+    pub frame_work_ms_max: Cell<f64>,
 }
 
 /// One registered canvas.
@@ -713,6 +723,11 @@ pub fn gap_probe_object(
     worker_orders: u64,
     cpu_orders: u64,
     render_ms_max: u64,
+    project_ms_max: u64,
+    upload_ms_max: u64,
+    sort_keys_ms_max: u64,
+    sort_delivery_ms_max: u64,
+    frame_work_ms_max: u64,
 ) -> JsValue {
     object(&[
         ("frames", number(frames as f64)),
@@ -721,5 +736,10 @@ pub fn gap_probe_object(
         ("worker_orders", number(worker_orders as f64)),
         ("cpu_orders", number(cpu_orders as f64)),
         ("render_ms_max", number(render_ms_max as f64)),
+        ("project_ms_max", number(project_ms_max as f64)),
+        ("upload_ms_max", number(upload_ms_max as f64)),
+        ("sort_keys_ms_max", number(sort_keys_ms_max as f64)),
+        ("sort_delivery_ms_max", number(sort_delivery_ms_max as f64)),
+        ("frame_work_ms_max", number(frame_work_ms_max as f64)),
     ])
 }

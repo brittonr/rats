@@ -341,16 +341,20 @@ impl Renderer {
             let chosen = order.as_deref().filter(|order| order.len() == count);
             let order_ref = chosen.unwrap_or(self.identity.as_slice());
             let mut scratch = self.instance_scratch.borrow_mut();
+            let project_start = js_sys::Date::now();
             let Ok(quads) =
                 project_gaussian_buffer(&self.scene, &camera, self.width, self.height, order_ref, &mut scratch)
             else {
                 return;
             };
+            let project_ms = js_sys::Date::now() - project_start;
+            self.stats.project_ms_max.set(self.stats.project_ms_max.get().max(project_ms));
             if chosen.is_some() {
                 self.stats.worker_orders.set(self.stats.worker_orders.get() + 1);
             } else {
                 self.stats.fallback_orders.set(self.stats.fallback_orders.get() + 1);
             }
+            let upload_start = js_sys::Date::now();
             if draw {
                 self.begin_frame();
                 self.upload_gaussian_quads(&scratch[..quads * GAUSSIAN_STRIDE_FLOATS]);
@@ -358,6 +362,8 @@ impl Renderer {
             } else {
                 self.upload_gaussian_quads(&scratch[..quads * GAUSSIAN_STRIDE_FLOATS]);
             }
+            let upload_ms = js_sys::Date::now() - upload_start;
+            self.stats.upload_ms_max.set(self.stats.upload_ms_max.get().max(upload_ms));
             return;
         }
         let Ok(data) = project_draw_data(&self.scene, &camera, self.width, self.height) else {
@@ -389,6 +395,7 @@ impl Renderer {
             let Some(PrimitiveSet::Gaussians(items)) = self.scene.sets().first() else {
                 return;
             };
+            let keys_start = js_sys::Date::now();
             let mut keys = self.keys.borrow_mut();
             keys.clear();
             keys.reserve(count);
@@ -396,6 +403,9 @@ impl Renderer {
                 let depth = basis.view_position(gaussian.position)[2];
                 keys.push(quantize_depth(depth, camera.near, camera.far));
             }
+            drop(keys);
+            let keys_ms = js_sys::Date::now() - keys_start;
+            self.stats.sort_keys_ms_max.set(self.stats.sort_keys_ms_max.get().max(keys_ms));
         }
         let posted = match self.worker.borrow().as_ref() {
             Some(worker) => worker.sort(&self.keys.borrow()).is_ok(),
@@ -456,6 +466,11 @@ impl Renderer {
         if slot.is_some() {
             return false;
         }
+        self.stats.project_ms_max.set(0.0);
+        self.stats.upload_ms_max.set(0.0);
+        self.stats.sort_keys_ms_max.set(0.0);
+        self.stats.sort_delivery_ms_max.set(0.0);
+        self.stats.frame_work_ms_max.set(0.0);
         *slot = Some(GapProbe {
             duration_ms: milliseconds,
             start: None,
@@ -494,7 +509,10 @@ impl Renderer {
         let weak = Rc::downgrade(self);
         let callback = move |order: Vec<u32>| {
             if let Some(renderer) = weak.upgrade() {
+                let delivery_start = js_sys::Date::now();
                 renderer.on_worker_order(order);
+                let delivery_ms = js_sys::Date::now() - delivery_start;
+                renderer.stats.sort_delivery_ms_max.set(renderer.stats.sort_delivery_ms_max.get().max(delivery_ms));
             }
         };
         if let Ok(worker) = SortWorker::start(callback) {
@@ -596,6 +614,7 @@ impl Renderer {
     }
 
     fn on_frame(&self, timestamp: f64) {
+        let work_start = js_sys::Date::now();
         let order_applied = self.pending_order.borrow_mut().take().is_some_and(|order| {
             *self.order.borrow_mut() = Some(order);
             true
@@ -611,6 +630,8 @@ impl Renderer {
         }
         let render_ms = js_sys::Date::now() - render_start;
         self.measure_frame(timestamp, render_ms);
+        let work_ms = js_sys::Date::now() - work_start;
+        self.stats.frame_work_ms_max.set(self.stats.frame_work_ms_max.get().max(work_ms));
     }
 
     fn measure_frame(&self, timestamp: f64, render_ms: f64) {
@@ -772,6 +793,11 @@ impl GapProbe {
             worker_orders,
             cpu_orders,
             self.render_ms_max.round() as u64,
+            stats.project_ms_max.get().round() as u64,
+            stats.upload_ms_max.get().round() as u64,
+            stats.sort_keys_ms_max.get().round() as u64,
+            stats.sort_delivery_ms_max.get().round() as u64,
+            stats.frame_work_ms_max.get().round() as u64,
         );
         let resolve = self.resolve.take().unwrap_or_else(|| Function::new_no_args(""));
         (resolve, value)
