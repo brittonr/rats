@@ -54,11 +54,28 @@ jq -e '
     "canvas2d_fallback", "context_loss", "context_restore", "cpu_orders",
     "distinct_colors", "frame_gap_frames", "frame_gap_max_ms", "frame_gap_p95_ms",
     "keyboard_orbit", "keyboard_zoom", "listener_delta", "order_parity",
-    "pixels_non_background", "unmount_clean", "wasm_baseline_bytes", "wasm_bytes",
-    "wasm_delta_bytes", "webgl2", "worker_orders"
+    "mesh_canvas2d_fallback", "mesh_distinct_colors", "mesh_frame_under_100ms",
+    "mesh_mode", "mesh_orbit", "mesh_pixels_non_background",
+    "pixels_non_background", "soft_canvas2d_fallback", "soft_distinct_colors",
+    "soft_frame_under_100ms", "soft_mode", "soft_orbit", "soft_pixels_non_background",
+    "unmount_clean", "wasm_baseline_bytes", "wasm_bytes", "wasm_delta_bytes",
+    "webgl2", "webgl_adapter", "worker_orders"
   ]
   and .body.facts.webgl2 == true
+  and (.body.facts.webgl_adapter | type) == "string" and (.body.facts.webgl_adapter | length) > 0
   and .body.facts.canvas2d_fallback == true
+  and .body.facts.mesh_canvas2d_fallback == true
+  and .body.facts.soft_canvas2d_fallback == true
+  and .body.facts.mesh_mode == "webgl2-indexed-depth-test"
+  and .body.facts.soft_mode == "glsl-relu-phi-sigma"
+  and .body.facts.mesh_orbit == true
+  and .body.facts.soft_orbit == true
+  and .body.facts.mesh_frame_under_100ms == true
+  and .body.facts.soft_frame_under_100ms == true
+  and (.body.facts.mesh_pixels_non_background | type) == "number" and .body.facts.mesh_pixels_non_background > 0
+  and (.body.facts.mesh_distinct_colors | type) == "number" and .body.facts.mesh_distinct_colors > 0
+  and (.body.facts.soft_pixels_non_background | type) == "number" and .body.facts.soft_pixels_non_background > 0
+  and (.body.facts.soft_distinct_colors | type) == "number" and .body.facts.soft_distinct_colors > 0
   and .body.facts.keyboard_orbit == true
   and .body.facts.keyboard_zoom == true
   and (.body.facts.frame_gap_frames | type) == "number" and .body.facts.frame_gap_frames > 0
@@ -90,6 +107,9 @@ if rg -n '[A-Za-z0-9+/]{200,}={0,2}' "$RECEIPT"; then
 fi
 
 rg -q '__rats_splat_probe' "$ROOT/meteorite/crates/met-splat/src/probe.rs" || fail 'probe surface missing'
+rg -q 'SOFT_TRIANGLE_FRAGMENT' "$ROOT/meteorite/crates/met-splat/src/webgl.rs" || fail 'GLSL soft-triangle window missing'
+rg -q 'met-splat-soft-triangles' "$ROOT/meteorite/crates/met-showcase/src/splat.rs" || fail 'soft-triangle canvas id missing'
+rg -q 'met-splat-mesh' "$ROOT/meteorite/crates/met-showcase/src/splat.rs" || fail 'opaque-mesh canvas id missing'
 rg -q 'splat_1m=1' "$ROOT/meteorite/crates/met-showcase/src/splat.rs" || fail '1M query flag missing'
 rg -q 'met-splat-gaussians-1m' "$ROOT/meteorite/crates/met-showcase/src/splat.rs" || fail '1M canvas id missing'
 rg -q 'worker_order_covers_first_set' "$ROOT/meteorite/crates/met-splat/src/model.rs" || fail 'worker order fast path missing'

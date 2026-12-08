@@ -432,6 +432,24 @@ impl Renderer {
         Some((pixels, self.width, self.height, render_ms, read_ms))
     }
 
+    /// Unmasked WebGL renderer identity, for the browser receipt.
+    ///
+    /// Falls back to the masked `RENDERER` string when the debug-renderer
+    /// extension is unavailable. The value is a driver string, never a path.
+    #[must_use]
+    pub fn adapter_identity(&self) -> String {
+        let unmasked = self.gl.get_extension("WEBGL_debug_renderer_info").ok().flatten().and_then(|extension| {
+            js_sys::Reflect::get(&extension, &JsValue::from_str("UNMASKED_RENDERER_WEBGL"))
+                .ok()
+                .and_then(|value| value.as_f64())
+                .and_then(|id| self.gl.get_parameter(id as u32).ok())
+                .and_then(|value| value.as_string())
+        });
+        unmasked
+            .or_else(|| self.gl.get_parameter(Gl::RENDERER).ok().and_then(|value| value.as_string()))
+            .unwrap_or_else(|| "unknown".to_string())
+    }
+
     /// Starts a bounded camera-motion measurement resolved on a later frame.
     pub fn begin_gap_probe(&self, milliseconds: f64, resolve: Function) -> bool {
         let mut slot = self.gap_probe.borrow_mut();

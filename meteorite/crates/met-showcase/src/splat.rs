@@ -192,6 +192,7 @@ pub(crate) fn Demo() -> Element {
     let soft_triangle_digest = scene_digest(&soft_triangles);
     let mesh_digest = scene_digest(&mesh);
     let gaussian_label = format!("{} ({} primitives)", GAUSSIAN_SCENE_ID, primitive_count(&gaussians));
+    let soft_triangle_label = format!("{} ({} primitives)", SOFT_TRIANGLE_SCENE_ID, primitive_count(&soft_triangles));
     let mesh_label = format!("{} ({} faces)", MESH_SCENE_ID, primitive_count(&mesh));
     rsx! {
         section {
@@ -327,6 +328,7 @@ mod tests {
     #[test]
     fn showcase_scenes_are_the_checked_deterministic_fixtures() {
         assert_eq!(gaussian_scene(), fixture::gaussian_cloud(SCENE_SEED, GAUSSIAN_COUNT));
+        assert_eq!(soft_triangle_scene(), fixture::soft_triangle_cloud(SCENE_SEED, SOFT_TRIANGLE_COUNT));
         assert_eq!(mesh_scene(), fixture::triangle_mesh(SCENE_SEED, MESH_GRID));
         assert_eq!(primitive_count(&gaussian_scene()), GAUSSIAN_COUNT);
         assert_eq!(primitive_count(&soft_triangle_scene()), SOFT_TRIANGLE_COUNT);
@@ -336,6 +338,7 @@ mod tests {
     #[test]
     fn scene_digests_are_stable_across_repeated_construction() {
         assert_eq!(scene_digest(&gaussian_scene()), scene_digest(&gaussian_scene()));
+        assert_eq!(scene_digest(&soft_triangle_scene()), scene_digest(&soft_triangle_scene()));
         assert_eq!(scene_digest(&mesh_scene()), scene_digest(&mesh_scene()));
         assert_ne!(scene_digest(&gaussian_scene()), scene_digest(&mesh_scene()));
         assert_ne!(scene_digest(&gaussian_scene()), scene_digest(&soft_triangle_scene()));
@@ -344,6 +347,7 @@ mod tests {
     #[test]
     fn both_scenes_project_through_the_canvas_model() {
         assert_eq!(projected_primitives(&gaussian_scene()).expect("gaussians project"), GAUSSIAN_COUNT);
+        assert_eq!(projected_primitives(&soft_triangle_scene()).expect("soft triangles project"), SOFT_TRIANGLE_COUNT);
         assert_eq!(projected_primitives(&mesh_scene()).expect("mesh projects"), 2 * (MESH_GRID as usize - 1).pow(2));
     }
 

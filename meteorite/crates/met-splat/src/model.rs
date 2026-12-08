@@ -604,16 +604,15 @@ fn soft_triangle_edge_lines(points: [[f32; 2]; 3]) -> Option<SoftTriangleEdges> 
         (opposite_a * points[0][0] + opposite_b * points[1][0] + opposite_c * points[2][0]) / perimeter,
         (opposite_a * points[0][1] + opposite_b * points[1][1] + opposite_c * points[2][1]) / perimeter,
     ];
-    Some(GaussianInstance {
-        center: [ndc_x(center_x, width), ndc_y(center_y, height)],
-        axes,
-        color: [
-            triangle.color[0],
-            triangle.color[1],
-            triangle.color[2],
-            triangle.opacity.clamp(0.0, 1.0),
-        ],
-    })
+    let mut phi_incenter = f32::NEG_INFINITY;
+    for line in lines {
+        let distance = line[0] * incenter[0] + line[1] * incenter[1] + line[2];
+        phi_incenter = phi_incenter.max(distance);
+    }
+    if !phi_incenter.is_finite() || phi_incenter >= -1.0e-4 {
+        return None;
+    }
+    Some(SoftTriangleEdges { lines, phi_incenter })
 }
 
 /// Quantized front-to-back keys for the single Gaussian set in a scene.
@@ -680,5 +679,48 @@ fn ndc_depth(depth: f32, near: f32, far: f32) -> f32 {
         0.0
     } else {
         2.0 * (depth - near) / span - 1.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use splat_core::SoftTriangleWindow;
+
+    fn glsl_coverage(edges: &SoftTriangleEdges, point: [f32; 2], sigma: f32) -> f32 {
+        let distance = edges
+            .lines
+            .iter()
+            .map(|line| line[0] * point[0] + line[1] * point[1] + line[2])
+            .fold(f32::NEG_INFINITY, f32::max);
+        if distance >= 0.0 {
+            return 0.0;
+        }
+        (distance / edges.phi_incenter).clamp(0.0, 1.0).powf(sigma)
+    }
+
+    #[test]
+    fn packed_edge_lines_reproduce_the_cpu_window() {
+        let points = [[10.0, 10.0], [90.0, 20.0], [30.0, 80.0]];
+        let sigma = 2.5;
+        let edges = soft_triangle_edge_lines(points).expect("edge lines");
+        let window = SoftTriangleWindow::new(points, sigma).expect("cpu window");
+        let incenter = window.incenter();
+        assert!((glsl_coverage(&edges, incenter, sigma) - 1.0).abs() < 1.0e-3, "the incenter must be fully covered");
+        for edge_midpoint in [[50.0, 15.0], [60.0, 50.0], [20.0, 45.0]] {
+            assert!(glsl_coverage(&edges, edge_midpoint, sigma).abs() < 1.0e-3);
+            assert!(window.coverage_at(edge_midpoint).abs() < 1.0e-3);
+        }
+        for outside in [[-20.0, -20.0], [110.0, 50.0], [40.0, 120.0]] {
+            assert_eq!(glsl_coverage(&edges, outside, sigma), 0.0);
+            assert_eq!(window.coverage_at(outside), 0.0);
+        }
+        for x in 20..80 {
+            for y in 20..70 {
+                let point = [x as f32 + 0.5, y as f32 + 0.5];
+                let difference = (glsl_coverage(&edges, point, sigma) - window.coverage_at(point)).abs();
+                assert!(difference < 1.0e-3, "window mismatch at {point:?}: {difference}");
+            }
+        }
     }
 }

@@ -196,26 +196,32 @@ and `80x24` and `200x60` cells (`80x48` and `400x120` pixels) for the
 
 | Measurement | Median | p95 |
 | --- | ---: | ---: |
-| 100k Gaussian sort | 1,499 us | 1,557 us |
-| 100k Gaussian raster, 80x48 | 74,134 us | 81,863 us |
-| 100k Gaussian raster, 400x120 | 109,813 us | 119,602 us |
-| 1M Gaussian sort | 18,730 us | 29,529 us |
-| 1M Gaussian raster, 80x48 | 811,761 us | 986,413 us |
-| 1M Gaussian raster, 400x120 | 1,048,885 us | 1,244,449 us |
+| 100k Gaussian sort | 615 us | 715 us |
+| 100k Gaussian raster, 80x48 | 50,678 us | 66,342 us |
+| 100k Gaussian raster, 400x120 | 84,744 us | 90,547 us |
+| 1M Gaussian sort | 10,817 us | 11,638 us |
+| 1M Gaussian raster, 80x48 | 564,716 us | 682,342 us |
+| 1M Gaussian raster, 400x120 | 738,180 us | 959,721 us |
+| 64k soft-triangle sort | 447 us | 531 us |
+| 64k soft-triangle raster, 80x48 | 35,327 us | 36,666 us |
+| 64k soft-triangle raster, 400x120 | 102,182 us | 126,144 us |
+| 64k soft-triangle half-block frame, 80x24 cells | 38,282 us | 40,571 us |
 | 2M opaque triangle order (submission) | 1 us | 1 us |
-| 2M opaque triangle raster, 80x48 | 234,439 us | 305,885 us |
-| 2M opaque triangle raster, 400x120 | 144,412 us | 166,577 us |
-| 1M Gaussian half-block frame, 80x24 cells | 487,560 us | 621,671 us |
-| 1M Gaussian half-block frame, 200x60 cells | 909,486 us | 1,018,408 us |
-| 5M Gaussian sort | 65,415 us | 76,328 us |
-| 5M Gaussian LOD selection (Desktop profile) | 1,134,080 us | 1,575,725 us |
+| 2M opaque triangle raster, 80x48 | 121,484 us | 135,332 us |
+| 2M opaque triangle raster, 400x120 | 135,925 us | 248,660 us |
+| 1M Gaussian half-block frame, 80x24 cells | 607,478 us | 648,161 us |
+| 1M Gaussian half-block frame, 200x60 cells | 787,561 us | 1,111,391 us |
+| 5M Gaussian sort | 63,886 us | 199,589 us |
+| 5M Gaussian LOD selection (Desktop profile) | 1,033,556 us | 1,408,267 us |
 
 The opaque-mesh rows confirm that the mesh path performs no per-primitive
-sort; the 1 us row is the `Submission` decision, not a measured raster.
+sort; the 1 us row is the `Submission` decision, not a measured raster. The
+soft-triangle rows are the sorted blended path on `soft_triangle_cloud(11,
+65_536)`: a 447 us centroid-depth sort, then the window-function raster at both
+core viewports and an 80x24 half-block frame.
 
-This receipt was regenerated while the reference host was shared with parallel
-workspace lanes (one-minute load average 34--40), so its absolute times are
-higher than the earlier idle observation; the two-warm-up/nine-sample
+This receipt is one local observation and the host is shared with other build
+lanes, so absolute times move between regenerations; the two-warm-up/nine-sample
 protocol, semantic hashes, coverage counts and the 5M over-budget verdict are
 the checked facts.
 
@@ -373,6 +379,31 @@ needs a Vulkan loader and ICD (`LD_LIBRARY_PATH` with `vulkan-loader`,
 `VK_ICD_FILENAMES=/run/opengl-driver/share/vulkan/icd.d/radeon_icd.x86_64.json`);
 without one, `request_adapter` reports no Vulkan or GL adapter.
 
+`docs/generated/splat/gpu-receipt.txt` is the checked triangle-frame
+observation from `iced/crates/iced-splat/examples/gpu_triangle_receipt.rs`
+(`cargo run --release -p iced-splat --features gpu --example
+gpu_triangle_receipt`). On the same host (`AMD Radeon 8060S Graphics (RADV
+STRIX_HALO)`, Vulkan, `radv`, Mesa 26.2.6) it renders the real
+`SplatPipeline` offscreen with two warm-ups and nine samples. Each sample is
+one complete frame: clear, no-op `prepare`, draw, submit, device poll and
+readback. The CPU pack is excluded (the primitive is built once).
+
+| GPU frame | Median | p95 |
+| --- | ---: | ---: |
+| 2M opaque triangles, 80x48 | 1,266 us | 1,870 us |
+| 2M opaque triangles, 400x120 | 1,353 us | 17,539 us |
+| 64k soft triangles, 80x48 | 1,439 us | 12,462 us |
+| 64k soft triangles, 400x120 | 1,606 us | 2,011 us |
+
+GPU/CPU parity in the same receipt is 0.33/255 for the 2M mesh and 12.65/255
+for the dense 64k soft cloud at 80x48; the sparse `soft_triangle_cloud(11,
+24)` window fixture is 0.01/255 at 64x64. The dense-cloud difference is 8-bit
+GPU alpha accumulation over many overlapping layers, not a window difference;
+the window is checked on the sparse fixture. This is an offscreen target, not
+a window swapchain; it does not claim a display frame rate, and it is one
+local adapter observation. The windowed smoke receipt described for #31
+remains the (unchecked) compositor-driven path.
+
 ### Decision for #31: Option A on wgpu 27
 
 Keep the `ibaryshnikov/iced@1296490` pin (wgpu 27) and, when the GPU path is
@@ -405,9 +436,21 @@ rather than reproducible byte artifacts.
 
 `met-splat` owns one `<canvas>` and offers two stacked surfaces: a WebGL2
 canvas and a Canvas 2D fallback. `SplatCanvas` renders `splat-core` scenes
-through instanced screen-space quads (Gaussians and soft triangles) and an
-indexed, depth-tested triangle pipeline for opaque meshes. Arrow keys orbit,
-`+`/`-` zoom, and `r` resets; no auto-orbit runs under reduced motion.
+through three WebGL2 pipelines: instanced screen-space quads for Gaussians, a
+per-vertex triangle pipeline whose GLSL fragment shader evaluates the paper's
+`ReLU(phi / phi_incenter)^sigma` window for soft triangles, and an indexed,
+depth-tested triangle pipeline for opaque meshes. Arrow keys orbit, `+`/`-`
+zoom, and `r` resets; no auto-orbit runs under reduced motion.
+
+The soft-triangle buffer stores, per vertex, the clip position, the three
+normalized edge lines, `phi_incenter`, colour and `(sigma, opacity)`; all three
+vertices of a triangle repeat the same flat window parameters. Edge lines are
+packed in `gl_FragCoord` pixels (bottom-left origin), so the GLSL distance and
+the CPU `SoftTriangleWindow` use one sign convention: negative inside, zero on
+an edge, positive outside. `met-splat`'s unit test reconstructs coverage from
+the packed lines and compares it with the CPU window over an interior grid.
+Mixed Gaussian and soft-triangle sets draw as two blended passes (Gaussians
+first), not in scene-set order; the checked canvas fixtures are single-set.
 
 The platform-neutral model projects to normalized device coordinates, packs
 the GPU buffer layouts, selects `WebGl2` or `Canvas2d` from capability and
@@ -427,10 +470,23 @@ then mounts the Canvas 2D fallback, which evaluates the rest SH through
 `splat-core`. This is deliberate: drawing the base colour while claiming the
 GPU path rendered the scene would be a silent visual lie.
 
-The wasm adapter is checked with `cargo check -p met-splat --target
-wasm32-unknown-unknown`. A browser runtime receipt, met-showcase mount and
-wasm bundle-size measurement remain open on #32; no WebGL2 runtime was
-available to this worker.
+`docs/generated/splat/browser-runtime-receipt.json` is the checked browser
+runtime receipt (Chrome for Testing 149.0.7827.53). It names the unmasked
+WebGL adapter, asserts a painted WebGL2 frame for the Gaussian, soft-triangle
+and opaque-mesh canvases, keyboard orbit on each, a Canvas 2D repaint for each
+after a dispatched context loss, listener cleanup, and the wasm bundle delta.
+It also records `mesh_mode=webgl2-indexed-depth-test`,
+`soft_mode=glsl-relu-phi-sigma`, and a bounded
+`render + readPixels <= 100 ms` completion fact for both triangle canvases on
+the software rasterizer. That bound is a readback completion observation, not
+a display frame budget and not a hardware-GPU claim. The wasm adapter is also
+checked with `cargo check -p met-splat --target wasm32-unknown-unknown`.
+
+The web path opens a WebGL2 context; it does not open a WebGL1-only context.
+The opaque indexed draw needs only WebGL1-level features, but a browser without
+WebGL2 takes the Canvas 2D whole-canvas fallback, so no WebGL1-only path is
+claimed. The one-frame main-thread criterion on the 1M-Gaussian fixture remains
+open on #32 (p95 200 ms, max 500 ms in the same receipt).
 
 ## Unavailable backend decisions
 
@@ -445,8 +501,8 @@ checked capability receipt is
 | Chunked spatial partitioning | Not implemented. LOD is per-primitive: opacity, projected size, viewport bounds and the global budget. There is no chunk grid, so a scene still visits every primitive once per selection. | A chunk grid should land with a query-level test (a chunk outside the frustum is skipped without visiting its primitives) and a measured large-scene selection cost, neither of which exists yet. Per-primitive culling stays the honest baseline until then. |
 | SOG loader | Not implemented. No SOG bytes are detected, loaded or claimed. | SOG compresses means/SH into WebP textures inside a container; this workspace has no WebP decoder dependency and the offline lockfile cannot add one. Unlock by writing the loader from the published spec with a bounded WebP decoder or a pure-Rust decode path, then a fixture that matches the PLY scene. |
 | WebP export | Not implemented and not needed for the shipping handoff. `rat-splat` encodes PNG with the existing workspace `png` dependency. | `rat-image` accepts WebP input, but adding a WebP encoder would grow the dependency graph without a demonstrated need. Revisit only if a protocol needs smaller frames than PNG. |
-| Measured 5M LOD budget | Recorded in the CPU benchmark receipt: 5M Gaussian sort median 65,415 us and Desktop `select_lod` median 1,134,080 us with two warm-ups and nine samples. Both LOD frames exceeded the five-second per-sample bound (5.286 s at 80x48, 5.755 s at 400x120) and are recorded as blocked, so no 5M frame is inside an interactive budget. | A 5M GPU-raster frame path is still needed to claim a hardware-accelerated budget; the CPU numbers are measured and over budget rather than missing. |
-| GPU measurement | GPU sort order parity and single-run timings are measured by `iced-splat/tests/gpu.rs` on the RADV device; the CPU benchmark receipt points at them. GPU raster parity is measured (MAE), and the windowed 1M receipts record p50 175,873 µs / p95 260,727 µs on Wayland and p50 82,472 µs / p95 202,804 µs on XWayland, both on RADV STRIX_HALO. No 5M GPU frame-time receipt exists. | A 5M-scene raster measurement on a real swapchain or offscreen target is still needed before an interactive 5M budget can be claimed; MAE parity alone is not a timing claim. |
+| Measured 5M LOD budget | Recorded in the CPU benchmark receipt: 5M Gaussian sort median 63,886 us and Desktop `select_lod` median 1,033,556 us with two warm-ups and nine samples. Both LOD frames exceeded the five-second per-sample bound (5.286 s at 80x48, 5.755 s at 400x120) and are recorded as blocked, so no 5M frame is inside an interactive budget. | A 5M GPU-raster frame path is still needed to claim a hardware-accelerated budget; the CPU numbers are measured and over budget rather than missing. |
+| GPU measurement | GPU sort order parity and single-run sort timings are measured by `iced-splat/tests/gpu.rs`; `gpu-receipt.txt` records offscreen RADV frame times for the 2M opaque mesh and the 64k soft-triangle cloud, with CPU parity at stated tolerances. The windowed 1M receipts record p50 175,873 µs / p95 260,727 µs on Wayland and p50 82,472 µs / p95 202,804 µs on XWayland, both on RADV STRIX_HALO. No 5M GPU frame-time receipt exists. | The offscreen receipt is not a window swapchain, and no receipt measures a 5M scene. A 5M GPU frame remains unmeasured; MAE parity alone is not a timing claim. |
 
 ## Remaining backend work
 
@@ -486,7 +542,19 @@ checked capability receipt is
   fallbacks and order parity at 200+, 1M and 5M keys. The 5M LOD/culling and
   LOD-frame costs are recorded in the CPU benchmark receipt; a 5M
   GPU-rasterized frame budget remains unmeasured, as recorded above.
-- #34: the shared CPU window function, opaque z-buffer, near-plane clipping,
-  winding/degenerate edge cases and per-backend CPU/Canvas slices ship. The
-  2M-triangle CPU raster time is recorded at 80x48 and 400x120. Soft-triangle
-  GPU pipelines remain.
+- #34: close-ready with every acceptance bullet evidenced. The loaders,
+  byte-stable CPU z-buffer goldens, paper window function with
+  incenter/edge/outside tests, centroid-depth sort and alpha blending ship in
+  `splat-core`. Opaque meshes and soft triangles display through the real
+  rat-splat PTY receipt (half-block plus Kitty/iTerm2/Sixel prepared bytes),
+  the iced CPU tiny-skia handle and the wgpu 27 depth/soft pipelines, and the
+  met-splat WebGL2 indexed/GLSL-window pipelines plus the Canvas 2D fallback,
+  each with a checked receipt. The scene-licence note pins every fixture and
+  excludes `LICENSE_GS` code. Frame time is recorded on the reference Linux
+  machine for the 2M opaque mesh (CPU median 121,484 us at 80x48 and 135,925 us
+  at 400x120; RADV offscreen median 1,266 us and 1,353 us) and for the 64k
+  soft-triangle fixture (CPU 35,327 us and 102,182 us; iced GPU 1,439 us and
+  1,606 us; browser software readback under the recorded 100 ms completion
+  bound). Non-claims are recorded per receipt: the GPU numbers are offscreen,
+  not a window swapchain; the web path is WebGL2, not a WebGL1-only context;
+  and mixed Gaussian/soft sets use two blended passes rather than scene order.

@@ -136,6 +136,79 @@ fn opaque_mesh_has_no_gaussian_instances() {
 }
 
 #[test]
+fn opaque_mesh_keeps_vertex_colours_without_face_colours() {
+    let scene = fixture::triangle_mesh(4, 5);
+    let PrimitiveSet::Mesh(mesh) = &scene.sets()[0] else {
+        panic!("mesh scene");
+    };
+    let data = project_draw_data(&scene, &camera(), 80, 60).expect("projects");
+    assert_eq!(data.mesh_vertices.len(), mesh.vertices.len());
+    for (projected, source) in data.mesh_vertices.iter().zip(&mesh.vertices) {
+        assert_eq!(projected.color, source.color, "vertex colour must survive projection");
+    }
+    let distinct: std::collections::BTreeSet<[u8; 4]> = data
+        .mesh_vertices
+        .iter()
+        .map(|vertex| vertex.color.map(|channel| (channel * 255.0).round() as u8))
+        .collect();
+    assert!(distinct.len() > 1, "the fixture carries more than one vertex colour");
+}
+
+#[test]
+fn soft_triangles_use_the_window_vertex_buffer_back_to_front() {
+    let scene = fixture::soft_triangle_cloud(3, 12);
+    let camera = camera();
+    let width = 64;
+    let height = 48;
+    let data = project_draw_data(&scene, &camera, width, height).expect("projects");
+    assert_eq!(data.soft_triangle_count(), 12);
+    assert_eq!(data.soft_triangles.len(), 36);
+    assert_eq!(data.gaussian_count(), 0, "soft triangles must not take the Gaussian proxy path");
+    assert_eq!(data.soft_triangle_buffer().len(), 36 * SOFT_TRIANGLE_STRIDE_FLOATS);
+    for triangle in data.soft_triangles.chunks_exact(3) {
+        for vertex in [triangle[1], triangle[2]] {
+            assert_eq!(triangle[0].edge0, vertex.edge0, "window parameters are flat");
+            assert_eq!(triangle[0].edge1, vertex.edge1, "window parameters are flat");
+            assert_eq!(triangle[0].edge2, vertex.edge2, "window parameters are flat");
+            assert_eq!(triangle[0].phi_incenter, vertex.phi_incenter);
+            assert_eq!(triangle[0].color, vertex.color);
+            assert_eq!(triangle[0].sigma_opacity, vertex.sigma_opacity);
+        }
+        assert!(triangle[0].phi_incenter < 0.0, "phi is negative inside");
+        assert!(triangle[0].sigma_opacity[0] > 0.0);
+        let [a, b, c] = [triangle[0].clip, triangle[1].clip, triangle[2].clip];
+        let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        assert!(area.abs() > 1.0e-6, "packed triangle is degenerate");
+    }
+    // The model reverses the front-to-back sort for source-alpha blending, so
+    // the first packed triangle is the last sorted (farthest) one.
+    let sorted = sort_scene(&scene, &camera).expect("sorts");
+    let indices = sorted.order(0).and_then(|order| order.indices()).expect("order");
+    let PrimitiveSet::SoftTriangles(items) = &scene.sets()[0] else {
+        panic!("soft-triangle scene");
+    };
+    let farthest = &items[*indices.last().expect("indices") as usize];
+    let mut centre = [0.0_f32; 2];
+    for vertex in farthest.vertices {
+        let projected = camera.project(vertex, width, height).expect("projects");
+        centre[0] += projected.x / 3.0;
+        centre[1] += (height as f32 - projected.y) / 3.0;
+    }
+    let expected = [
+        centre[0] / width as f32 * 2.0 - 1.0,
+        centre[1] / height as f32 * 2.0 - 1.0,
+    ];
+    let packed = [
+        data.soft_triangles[0..3].iter().map(|vertex| vertex.clip[0]).sum::<f32>() / 3.0,
+        data.soft_triangles[0..3].iter().map(|vertex| vertex.clip[1]).sum::<f32>() / 3.0,
+    ];
+    assert!(
+        (packed[0] - expected[0]).abs() < 1.0e-5 && (packed[1] - expected[1]).abs() < 1.0e-5,
+        "first packed triangle is not the farthest sorted primitive: {packed:?} vs {expected:?}"
+    );
+}
+
+#[test]
 fn fallback_frame_is_byte_stable() {
     let scene = fixture::tiny_gaussians();
     let orbit = OrbitCamera::default();

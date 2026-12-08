@@ -48,7 +48,8 @@ const GENERATORS: &[&str] = &[
 
 /// Asset extensions that would indicate a downloaded scene or capture.
 const SCENE_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "webp", "gif", "ply", "splat", "spz", "off", "coff", "glb", "gltf", "obj", "bin", "gz",
+    "png", "jpg", "jpeg", "webp", "gif", "ply", "splat", "spz", "off", "coff", "glb", "gltf",
+    "obj", "bin", "gz",
 ];
 
 fn repository_root() -> PathBuf {
@@ -82,12 +83,22 @@ fn every_checked_in_golden_is_documented_with_its_generator() {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     on_disk.sort();
-    let mut documented: Vec<String> = GOLDENS.iter().map(|(file, ..)| (*file).to_string()).collect();
+    let mut documented: Vec<String> = GOLDENS
+        .iter()
+        .map(|(file, ..)| (*file).to_string())
+        .collect();
     documented.sort();
-    assert_eq!(on_disk, documented, "checked-in goldens and the licence table disagree");
+    assert_eq!(
+        on_disk, documented,
+        "checked-in goldens and the licence table disagree"
+    );
 
     for (file, fixture, producer) in GOLDENS {
-        for expected in [format!("`{file}`"), format!("`{fixture}`"), format!("::{producer}")] {
+        for expected in [
+            format!("`{file}`"),
+            format!("`{fixture}`"),
+            format!("::{producer}"),
+        ] {
             assert!(
                 DOC.contains(&expected),
                 "the scene-licence note does not mention {expected}"
@@ -99,7 +110,12 @@ fn every_checked_in_golden_is_documented_with_its_generator() {
 #[test]
 fn no_downloaded_scene_assets_exist_in_the_splat_crates() {
     let root = repository_root();
-    let roots = ["splat", "subwayrat/crates/rat-splat", "iced/crates/iced-splat", "meteorite/crates/met-splat"];
+    let roots = [
+        "splat",
+        "subwayrat/crates/rat-splat",
+        "iced/crates/iced-splat",
+        "meteorite/crates/met-splat",
+    ];
     let mut files = Vec::new();
     for relative in roots {
         walk_files(&root.join(relative), &mut files);
@@ -143,7 +159,12 @@ fn the_note_records_every_generator_and_the_licence_exclusion() {
             "the scene-licence note does not name the {generator} fixture"
         );
     }
-    for phrase in ["MIT", "LICENSE_GS", "No scene asset is downloaded", "synthetic"] {
+    for phrase in [
+        "MIT",
+        "LICENSE_GS",
+        "No scene asset is downloaded",
+        "synthetic",
+    ] {
         assert!(
             DOC.contains(phrase),
             "the scene-licence note is missing the phrase {phrase:?}"
