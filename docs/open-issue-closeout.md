@@ -273,3 +273,65 @@ code-side gaps recorded for #13 and #35:
 Remaining evidence for both issues is the mounted-browser run in the pinned
 Chromium runtime: image updates, keyboard access, accessible descriptions and
 responsive layout for #13; default-off/opt-in story pixels and layout for #35.
+
+## Addendum: 2026-12-07 Wave 11 re-audit at `4001799`
+
+Re-audited the five Wave 11 issues (#36, #37, #47, #48, #40) and the issues
+those commits can affect against main `4001799` (full SHA
+`4001799398fc5581a413ec2f976227598d47516f`). This is a static source/test/doc
+audit: no test suite, build, PTY run, or GitHub action was executed, and no
+GitHub issue was closed, commented on, labelled, or edited.
+
+Wave 11 evidence is `8836860` (`libghostty-vt` oracle and Relax execution
+receipts), `3293b9d`/`4da3cc0`/`e85fe5c` (check-parity receipts), and
+`4001799` (pinned Chrome for Testing provisioning). Before this audit the four
+typst/terminal issues and #40 were `blocked` in the Wave 6 table; #41 was
+`keep-open`. After this audit:
+
+| Status | Count | Issues |
+| --- | ---: | --- |
+| Close-ready | 3 | #37, #47, #48 |
+| Keep-open, no external blocker | 3 | #36, #40, #41 (contingent on #47/#48) |
+| Unchanged browser blocker | 15 | #5, #13, #14, #16–#26, #35 |
+| Unchanged splat work | 5 | #28, #31–#34 |
+
+The repository still reports 26 open issues at `4001799`; this audit changes
+close-readiness, not issue state.
+
+### Close-ready
+
+| Issue | Evidence at `4001799` | Close rationale |
+| --- | --- | --- |
+| #37 Kitty image lifecycle | `0b99a9c`. `rat-image/src/kitty_lifecycle.rs` implements caller-owned bounded IDs (`ids_reject_zero_and_allocator_is_bounded_without_ambient_state`), checked `i`/`p` ids with `q=2` (`transmit_uses_checked_ids_quiet_and_chunk_continuations`), `Rgba8` `f=32` (`rgba8_transmit_declares_format_and_source_dimensions`), delete/place/replace (`delete_place_and_replace_emit_checked_quiet_lifecycle_commands`), deduplicated bounded cleanup (`cleanup_deduplicates_image_ids_and_is_bounded`), and opt-in Unicode placeholders (`unicode_placeholder_emits_diacritics_and_requires_bounded_cells`). `rat-typst/tests/compiler.rs` pins the preview replacement seam: `kitty_replacement_deletes_then_transmits_with_reply_suppression` (exact `a=d,d=I,q=2` prefix), `kitty_page_change_replaces_instead_of_stacking`, and `kitty_cleanup_deletes_each_caller_owned_image_once`. The Wave 11 libghostty run reports `pass=11 fail=0`, including `delete-lifecycle`, `replace`, `cleanup`, `unicode-placeholder` (2 cells, fg `42,0,0`), and `response-suppression`. | Every lifecycle acceptance item is implemented and tested; the issue's evidence dependency is satisfied by the libghostty-backed receipt, not byte vectors alone. The checked `docs/generated/terminal-image/compatibility.tsv` rows still describe the checked rail as `reference-oracle conformance only`; that is an accurate non-claim about the checked rail, and the separate receipt supplies the libghostty-backed evidence. |
+| #47 typst incremental/live reload | `95cdd59`. `Preview::refresh_if_changed`/`needs_refresh` reuse the retained world and font book, evict comemo, and expose `skips`/`world_reuses`/`evictions`; tests `incremental_refresh_skips_unchanged_source_and_reuses_the_world` (asserts `world_reuses == 1`, `evictions == 2`), `failed_incremental_refresh_does_not_recompile_the_same_error`, `multi_page_navigation_preserves_index_and_caches_rasters`, `unchanged_source_recompile_reuses_the_raster_cache`, `included_file_change_invalidates_the_cached_page`, and the last-good-page tests. `watch.rs` is a caller-driven, bounded (`DEFAULT_MAX_WATCHED_FILES = 4_096`) snapshot adapter: `source_snapshots_track_include_edits`, `source_snapshots_observe_a_missing_include_becoming_available`, `source_snapshot_rejects_paths_outside_the_root`, `source_snapshot_rejects_symlink_escapes_but_allows_interior_links`. The filesystem effects are inventoried as `effect.rat-typst.compiler-watch-files` and `effect.rat-typst.compiler-watch-paths` in `crates/rats-verify/src/host_portability/inventory.rs`; no `typst watch` subprocess exists. The Wave 11 typst oracle loads a two-page document through `Preview`, changes page and source, and asserts one placement at `80x24`, one image, and `cleanup=empty` with `responses=0`. | All acceptance items are present: world/font reuse, comemo eviction, caller-owned bounded watch, last-good page, delete/re-place, #36-oracle no-leftover evidence, no CLI subprocess, and recorded effects. "Does not block input" is structural: the adapter is caller-polled with no watcher thread; no input-latency receipt is claimed. |
+| #48 typst fixture compilation / oracle hook | `8df2d42`, `a0b595b`, `8836860`. `rat-typst/tests/compiler.rs` is `#![cfg(feature = "compiler")]` and compiles in process with a fixed datetime; `compiles_fixture_and_rasterizes_png`, `raster_and_fixed_date_are_reproducible`, `exported_typst_document_compiles_in_process`, `raster_limits_reject_oversized_pages`, `protocols_produce_checked_bytes_or_placeholder`, and the NO_COLOR tests pin blake3 hashes (`SNAPSHOT_HASH`, `EXPORT_ROUND_TRIP_HASH`) and bounds. `draw_path_does_not_compile_or_raster` keeps compile/raster out of `Widget::render`; the CLI tests remain optional cross-checks. The Wave 11 `typst_oracle` bin feeds typst-produced Kitty bytes into real `libghostty-vt 0.2.2`: it asserts first-page image id 42, 80-column placement, page-count 2, a single placement after page change and source change, image presence, `q=2` with no response bytes, and cleanup that removes both placement and image data. | Every acceptance item is covered in-repo except the oracle step, which now has a libghostty-backed receipt with pinned crate/library/harness hashes. The oracle is out-of-tree, but this issue asks that typst output be fed to that oracle, not that the oracle be a checked dependency. |
+
+### Keep-open
+
+| Issue | Evidence at `4001799` | Exact remaining gap |
+| --- | --- | --- |
+| #36 libghostty-vt oracle | The out-of-tree `ghostty-oracle` ran the 11 `kitty-conformance` cases through `libghostty-vt 0.2.2` (`pass=11 fail=0`, `pty_capture=pass`) and `typst_oracle` passed the two-page replacement/cleanup check. `docs/generated/libghostty-oracle/receipt.txt` pins the crate/sys crate digests, Ghostty `a887df42`, Zig `0.15.2`, `.a`/`.so`/header hashes, and harness source digests. The crate's public API does not expose the reference oracle's source-format/chunk counters; the provisioning doc records that limitation rather than claiming parity. | The oracle is not added to the repository. `tools/host-portability-terminal-smoke/src/bin/kitty-conformance.rs` and `oracle.rs` still run `rats-reference-vt-oracle-v1`; `ghostty_vt_oracle()` and `tools/check-terminal-integrity.sh` remain fail-closed (`docs/generated/terminal-integrity/receipt.txt` line 2: `ghostty_vt=unavailable`). The dependency audit also did not confirm the Nix devshell: the build ran under `/tmp/wave11-ghostty-relax` with rustc 1.96.1 and Zig 0.15.2. Remaining work is one of the provisioning doc's two paths: pin `libghostty-vt` plus Zig as a dev-only feature and wire the checked harness, or check in a prebuilt static library behind the same feature. An out-of-tree evaluation receipt does not satisfy "add a dev/test-only terminal-state oracle". |
+| #40 Makepad Relax evaluation | `8836860`. `docs/generated/relax-evaluation/execution.txt` records the pinned `dec2c5b0` archive (`10,974,791` bytes, 46,581,132 extracted, 958,955 Rust lines), build (164.2 s + 2.8 s relink), binary SHA-256 `aa57593b…`, and per-target PTY results: `rat-starter` `ran-no-frame` (exit 0 on `q`, 29 `E0539` in `ratatui-core 0.1.2`), `rat-showcase` `ran-partial-frame` (150.1 s, UI fragments, `q` did not exit), `iced-showcase` `started-event-loop` (winit host-library panics, then `E0491` in `roxmltree` with the 64-bit X11 path, alive at checkpoint), and `met-showcase` `not-applicable` (no wasm32). `targets.tsv`, `decision.txt` (`decision=no-go`, `blocker=none`, `execution=measured`), and `tools/check-relax-evaluation.sh` keep the no-adoption decision and the absence of any build/release/CI reference. | The live-edit acceptance item is unmeasured: the receipt states `state_preservation=not tested; the run cells above are execution evidence only`. No function-body edit was patched into a running process, so "whether function-body edits patch live with the Model preserved" and which edit kinds force a restart are not measured (the restart classes are upstream-reported only). This is reachable work now that the runner builds, not an external blocker. Also fix the stale sentence in `docs/relax-edit-loop-evaluation.md` that says "None ran; every row names its blocking fact" above the measured target table before citing that doc as closeout evidence. |
+| #41 typst preview epic | `b82d96c`, `95cdd59`, `a0b595b`, `8df2d42`, `984e630`. Its task list has every sub-issue checked except #47 and #48; both are close-ready in this audit. | Contingent only: tick the #47/#48 boxes and close them. There is no independent code or evidence gap left in the epic. |
+
+### Narrowed browser blockers
+
+`4001799` adds `tools/provision-chrome-for-testing.sh`, which pins Chrome for
+Testing `149.0.7827.53` by archive SHA-256
+`0207382e…` and binary SHA-256 `aece0caa…`, extracts into a scratch directory,
+verifies both digests, and writes a `chromium` wrapper when
+`CHROME_FOR_TESTING_LIBRARY_PATH` is supplied. This removes "the pinned browser
+cannot be obtained" as the blocker, but not the evidence gap: the script was
+not exercised in this audit and no mounted fixture or receipt was added. The
+status of #5, #13, #14, #16–#26 and #35 is unchanged; their remaining work is
+now "run the existing harness and missing mounted fixtures against the
+provisioned `149.0.7827.53` binary and record receipts". #13 and #35 still need
+their mounted fixtures in addition to the browser identity.
+
+### Unchanged
+
+#28 and #31–#34 keep their splat gaps from the Wave 6 table. #27 is closed; its
+checked `terminal-integrity` receipt still reports `ghostty_vt=unavailable`, so
+the Wave 11 out-of-tree libghostty receipt does not change that checked rail.
+The Wave 11 check-parity commits change how checks are recorded, not any issue
+acceptance item.
