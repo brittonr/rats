@@ -1,72 +1,64 @@
-# schema=rats-xtask-check-parity-v1
+# schema=rats-xtask-check-parity-v2
 # Every name in `cargo xtask list` appears exactly once below.
-# Evidence tokens are joined with `+` and resolve as follows:
-#   script:<path>   the check delegates to this tracked script unchanged
-#   command:<text>  the native check executes this command (source-checked)
-#   path:<path>     the native check reads this tracked input
-#   record:<path>   this tracked artifact records the clean/negative parity result
-#   test:<name>     this test asserts the clean or negative path
-# For delegated checks the named script is authoritative for both the clean
-# path and its internal negative probes; xtask only adds the typed prerequisite
-# preflight. Native checks name a command or input and a focused negative test.
+# Each row resolves to one checked-in record in docs/generated/check-parity/receipts.tsv.
 # check	kind	clean_evidence	negative_evidence
-metadata	native	command:cargo metadata --locked --no-deps --format-version 1	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-ratcore	native	command:cargo fmt --check -p ratcore+command:cargo test -p ratcore	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-workbench	native	command:cargo test -p rats-workbench -p rats-workbench-conformance -p rat-workbench -p iced-workbench -p met-workbench	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-readme-quickstart	native	path:README.md	test:readme_quickstart_missing_package_fails_with_command_and_status
-ratcore-publication	native	command:cargo package -p ratcore --list	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-ratcore-format	native	command:cargo fmt --check -p ratcore	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-runtime-contracts	native	command:cargo metadata --locked --format-version 1+command:cargo check --locked -p rat-ratzilla --target wasm32-unknown-unknown+command:cargo check --locked -p iced-widgets	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-application-runtime	native	command:cargo metadata --locked --no-deps --format-version 1	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-command-model	native	command:cargo metadata --locked --no-deps --format-version 1	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-met-showcase	native	command:cargo test -p met-showcase	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-mobile-android	delegated	script:tools/build-mobile-android.sh	script:tools/build-mobile-android.sh
-mobile-iced-android	delegated	script:tools/build-mobile-iced-android.sh	script:tools/build-mobile-iced-android.sh
-mobile-folio	delegated	script:tools/build-mobile-folio-android.sh	script:tools/build-mobile-folio-android.sh
-rat-showcase	native	command:cargo check -p rat-showcase	test:ported_checks_emit_typed_blocked_receipts_without_prerequisites
-starter	delegated	script:tools/check-linux-terminal-starter.sh	script:tools/check-linux-terminal-starter.sh
-consumer-test-kit	delegated	script:tools/check-consumer-test-kit.sh	script:tools/check-consumer-test-kit.sh
-performance-short	delegated	script:tools/check-performance-evidence.sh	script:tools/check-performance-evidence.sh
-performance-extended	delegated	script:tools/check-performance-evidence.sh	script:tools/check-performance-evidence.sh
-subwayrat-web	delegated	script:tools/check-ratzilla-knowledge-workflow.sh+script:tools/check-ratzilla-browser-input-evidence.sh	script:tools/check-ratzilla-knowledge-workflow.sh+script:tools/check-ratzilla-browser-input-evidence.sh
-meteorite-showcase-web	delegated	script:tools/check-meteorite-showcase-web.sh	script:tools/check-meteorite-showcase-web.sh
-meteorite-ratzilla-embedding	delegated	script:tools/check-meteorite-ratzilla-embedding.sh	script:tools/check-meteorite-ratzilla-embedding.sh
-browser-delivery	delegated	script:tools/check-browser-delivery-evidence.sh	script:tools/check-browser-delivery-evidence.sh
-iced-showcase	delegated	script:tools/check-iced-boundaries.sh+script:tools/run-iced-native-smoke.sh+script:tools/run-iced-wayland-smoke.sh	script:tools/check-iced-boundaries.sh+script:tools/run-iced-native-smoke.sh+script:tools/run-iced-wayland-smoke.sh
-headless-components	delegated	script:tools/check-headless-components.sh	script:tools/check-headless-components.sh
-headless-conformance	delegated	script:tools/check-headless-conformance.sh	script:tools/check-headless-conformance.sh
-date-picker-model	delegated	script:tools/check-date-picker-model.sh	script:tools/check-date-picker-model.sh
-mounted-tabs-policy	delegated	script:tools/check-mounted-tabs-conformance.sh	script:tools/check-mounted-tabs-conformance.sh
-mounted-tabs-runtime	delegated	script:tools/check-mounted-tabs-conformance.sh+script:tools/check-browser-accessibility-runtime.sh	script:tools/check-mounted-tabs-conformance.sh+script:tools/check-browser-accessibility-runtime.sh
-docking-identities	delegated	script:tools/check-docking-identities.sh	script:tools/check-docking-identities.sh
-spreadsheet-addresses	delegated	script:tools/check-spreadsheet-addresses.sh	script:tools/check-spreadsheet-addresses.sh
-text-selection	delegated	script:tools/check-text-selection.sh	script:tools/check-text-selection.sh
-prompt-completion	delegated	script:tools/check-prompt-completion.sh	script:tools/check-prompt-completion.sh
-host-portability	delegated	script:tools/check-host-portability.sh	script:tools/check-host-portability.sh
-reusable-host-effects	delegated	script:tools/check-reusable-host-effects.sh+script:tools/check-host-portability.sh+script:tools/check-terminal-image-boundary.sh	script:tools/check-reusable-host-effects.sh+script:tools/check-host-portability.sh+script:tools/check-terminal-image-boundary.sh
-backend-neutral-input	delegated	script:tools/check-backend-neutral-input.sh	script:tools/check-backend-neutral-input.sh
-wasm-library-coverage	delegated	script:tools/check-wasm-library-coverage.sh	script:tools/check-wasm-library-coverage.sh
-host-portability-matrix-policy	delegated	script:tools/check-host-portability-matrix.sh	script:tools/check-host-portability-matrix.sh
-host-portability-matrix	delegated	script:tools/check-host-portability-matrix.sh	script:tools/check-host-portability-matrix.sh
-browser-accessibility-runtime	delegated	script:tools/check-browser-accessibility-runtime.sh+script:tools/check-browser-accessibility-boundaries.sh	script:tools/check-browser-accessibility-runtime.sh+script:tools/check-browser-accessibility-boundaries.sh
-downstream-authority	native	record:docs/generated/downstream-authority/script-parity.txt	test:downstream_authority_parity_record_matches_the_retired_script_evidence
-downstream-authority-compat	delegated	script:tools/check-tile-compatibility.sh	script:tools/check-tile-compatibility.sh
-terminal-image-boundary	delegated	script:tools/check-terminal-image-boundary.sh	script:tools/check-terminal-image-boundary.sh
-terminal-glyph-boundary	delegated	script:tools/check-terminal-glyph-boundary.sh	script:tools/check-terminal-glyph-boundary.sh
-terminal-integrity	delegated	script:tools/check-terminal-integrity.sh	script:tools/check-terminal-integrity.sh
-arlan-vault-port-catalog	delegated	script:tools/check-arlan-vault-port-catalog.sh	script:tools/check-arlan-vault-port-catalog.sh
-arlan-vault-batches	delegated	script:tools/check-arlan-vault-batches.sh+script:tools/check-arlan-vault-port-catalog.sh	script:tools/check-arlan-vault-batches.sh+script:tools/check-arlan-vault-port-catalog.sh
-arlan-vault-showcase	delegated	script:tools/check-arlan-vault-showcase.sh+script:tools/check-arlan-vault-batches.sh+script:tools/check-arlan-vault-port-catalog.sh+script:tools/check-arlan-vault-runtime.sh	script:tools/check-arlan-vault-showcase.sh+script:tools/check-arlan-vault-batches.sh+script:tools/check-arlan-vault-port-catalog.sh+script:tools/check-arlan-vault-runtime.sh
-arlan-vault-runtime	delegated	script:tools/check-arlan-vault-runtime.sh+script:tools/check-arlan-vault-port-catalog.sh+script:tools/check-arlan-vault-batches.sh+script:tools/check-arlan-vault-showcase.sh	script:tools/check-arlan-vault-runtime.sh+script:tools/check-arlan-vault-port-catalog.sh+script:tools/check-arlan-vault-batches.sh+script:tools/check-arlan-vault-showcase.sh
-component-ir-pilot	delegated	script:tools/check-component-ir-pilot.sh	script:tools/check-component-ir-pilot.sh
-application-persistence	delegated	script:tools/check-application-persistence.sh	script:tools/check-application-persistence.sh
-browser-persistence-runtime	delegated	script:tools/check-browser-persistence-runtime.sh	script:tools/check-browser-persistence-runtime.sh
-browser-application-effects	delegated	script:tools/check-browser-application-effects.sh	script:tools/check-browser-application-effects.sh
-editor-document-view-evaluation	delegated	script:tools/check-editor-document-view-evaluation.sh	script:tools/check-editor-document-view-evaluation.sh
-component-inspection-evaluation	delegated	script:tools/check-component-inspection-evaluation.sh	script:tools/check-component-inspection-evaluation.sh
-accessibility-evals	delegated	script:tools/check-accessibility-evals.sh+script:tools/check-elm-widget-default.sh+script:tools/check-gpucanvas-qualification.sh+script:tools/check-relax-evaluation.sh+script:tools/check-spreadsheet-formula-lane-evaluation.sh	script:tools/check-accessibility-evals.sh+script:tools/check-elm-widget-default.sh+script:tools/check-gpucanvas-qualification.sh+script:tools/check-relax-evaluation.sh+script:tools/check-spreadsheet-formula-lane-evaluation.sh
-simulation-hooks	delegated	script:tools/check-simulation-boundaries.sh+script:tools/check-chaoscontrol-bridge.sh	script:tools/check-simulation-boundaries.sh+script:tools/check-chaoscontrol-bridge.sh
-showcase-coverage	delegated	script:tools/check-showcase-components.sh	script:tools/check-showcase-components.sh
-hygiene	native	command:cargo metadata --locked --format-version 1+path:docs/package-inventory.tsv	test:ratatui_in_ratcore_fails_with_package_and_rule
-quality	delegated	script:tools/pre-commit-octet.sh	script:tools/pre-commit-octet.sh
-all	aggregate	test:aggregate_names_are_registered_exactly_once	test:aggregate_without_chromium_reports_the_showcase_web_blocked_receipt
+metadata	native	record:docs/generated/check-parity/receipts.tsv#metadata	record:docs/generated/check-parity/receipts.tsv#metadata
+ratcore	native	record:docs/generated/check-parity/receipts.tsv#ratcore	record:docs/generated/check-parity/receipts.tsv#ratcore
+workbench	native	record:docs/generated/check-parity/receipts.tsv#workbench	record:docs/generated/check-parity/receipts.tsv#workbench
+readme-quickstart	native	record:docs/generated/check-parity/receipts.tsv#readme-quickstart	record:docs/generated/check-parity/receipts.tsv#readme-quickstart
+ratcore-publication	native	record:docs/generated/check-parity/receipts.tsv#ratcore-publication	record:docs/generated/check-parity/receipts.tsv#ratcore-publication
+ratcore-format	native	record:docs/generated/check-parity/receipts.tsv#ratcore-format	record:docs/generated/check-parity/receipts.tsv#ratcore-format
+runtime-contracts	native	record:docs/generated/check-parity/receipts.tsv#runtime-contracts	record:docs/generated/check-parity/receipts.tsv#runtime-contracts
+application-runtime	native	record:docs/generated/check-parity/receipts.tsv#application-runtime	record:docs/generated/check-parity/receipts.tsv#application-runtime
+command-model	native	record:docs/generated/check-parity/receipts.tsv#command-model	record:docs/generated/check-parity/receipts.tsv#command-model
+met-showcase	native	record:docs/generated/check-parity/receipts.tsv#met-showcase	record:docs/generated/check-parity/receipts.tsv#met-showcase
+mobile-android	external	record:docs/generated/check-parity/receipts.tsv#mobile-android	record:docs/generated/check-parity/receipts.tsv#mobile-android
+mobile-iced-android	external	record:docs/generated/check-parity/receipts.tsv#mobile-iced-android	record:docs/generated/check-parity/receipts.tsv#mobile-iced-android
+mobile-folio	external	record:docs/generated/check-parity/receipts.tsv#mobile-folio	record:docs/generated/check-parity/receipts.tsv#mobile-folio
+rat-showcase	native	record:docs/generated/check-parity/receipts.tsv#rat-showcase	record:docs/generated/check-parity/receipts.tsv#rat-showcase
+starter	delegated	record:docs/generated/check-parity/receipts.tsv#starter	record:docs/generated/check-parity/receipts.tsv#starter
+consumer-test-kit	delegated	record:docs/generated/check-parity/receipts.tsv#consumer-test-kit	record:docs/generated/check-parity/receipts.tsv#consumer-test-kit
+performance-short	delegated	record:docs/generated/check-parity/receipts.tsv#performance-short	record:docs/generated/check-parity/receipts.tsv#performance-short
+performance-extended	external	record:docs/generated/check-parity/receipts.tsv#performance-extended	record:docs/generated/check-parity/receipts.tsv#performance-extended
+subwayrat-web	external	record:docs/generated/check-parity/receipts.tsv#subwayrat-web	record:docs/generated/check-parity/receipts.tsv#subwayrat-web
+meteorite-showcase-web	external	record:docs/generated/check-parity/receipts.tsv#meteorite-showcase-web	record:docs/generated/check-parity/receipts.tsv#meteorite-showcase-web
+meteorite-ratzilla-embedding	external	record:docs/generated/check-parity/receipts.tsv#meteorite-ratzilla-embedding	record:docs/generated/check-parity/receipts.tsv#meteorite-ratzilla-embedding
+browser-delivery	external	record:docs/generated/check-parity/receipts.tsv#browser-delivery	record:docs/generated/check-parity/receipts.tsv#browser-delivery
+iced-showcase	delegated	record:docs/generated/check-parity/receipts.tsv#iced-showcase	record:docs/generated/check-parity/receipts.tsv#iced-showcase
+headless-components	delegated	record:docs/generated/check-parity/receipts.tsv#headless-components	record:docs/generated/check-parity/receipts.tsv#headless-components
+headless-conformance	delegated	record:docs/generated/check-parity/receipts.tsv#headless-conformance	record:docs/generated/check-parity/receipts.tsv#headless-conformance
+date-picker-model	delegated	record:docs/generated/check-parity/receipts.tsv#date-picker-model	record:docs/generated/check-parity/receipts.tsv#date-picker-model
+mounted-tabs-policy	delegated	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-policy	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-policy
+mounted-tabs-runtime	external	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-runtime	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-runtime
+docking-identities	delegated	record:docs/generated/check-parity/receipts.tsv#docking-identities	record:docs/generated/check-parity/receipts.tsv#docking-identities
+spreadsheet-addresses	delegated	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses
+text-selection	delegated	record:docs/generated/check-parity/receipts.tsv#text-selection	record:docs/generated/check-parity/receipts.tsv#text-selection
+prompt-completion	delegated	record:docs/generated/check-parity/receipts.tsv#prompt-completion	record:docs/generated/check-parity/receipts.tsv#prompt-completion
+host-portability	delegated	record:docs/generated/check-parity/receipts.tsv#host-portability	record:docs/generated/check-parity/receipts.tsv#host-portability
+reusable-host-effects	delegated	record:docs/generated/check-parity/receipts.tsv#reusable-host-effects	record:docs/generated/check-parity/receipts.tsv#reusable-host-effects
+backend-neutral-input	delegated	record:docs/generated/check-parity/receipts.tsv#backend-neutral-input	record:docs/generated/check-parity/receipts.tsv#backend-neutral-input
+wasm-library-coverage	delegated	record:docs/generated/check-parity/receipts.tsv#wasm-library-coverage	record:docs/generated/check-parity/receipts.tsv#wasm-library-coverage
+host-portability-matrix-policy	delegated	record:docs/generated/check-parity/receipts.tsv#host-portability-matrix-policy	record:docs/generated/check-parity/receipts.tsv#host-portability-matrix-policy
+host-portability-matrix	delegated	record:docs/generated/check-parity/receipts.tsv#host-portability-matrix	record:docs/generated/check-parity/receipts.tsv#host-portability-matrix
+browser-accessibility-runtime	external	record:docs/generated/check-parity/receipts.tsv#browser-accessibility-runtime	record:docs/generated/check-parity/receipts.tsv#browser-accessibility-runtime
+downstream-authority	native	record:docs/generated/check-parity/receipts.tsv#downstream-authority	record:docs/generated/check-parity/receipts.tsv#downstream-authority
+downstream-authority-compat	external	record:docs/generated/check-parity/receipts.tsv#downstream-authority-compat	record:docs/generated/check-parity/receipts.tsv#downstream-authority-compat
+terminal-image-boundary	delegated	record:docs/generated/check-parity/receipts.tsv#terminal-image-boundary	record:docs/generated/check-parity/receipts.tsv#terminal-image-boundary
+terminal-glyph-boundary	native	record:docs/generated/check-parity/receipts.tsv#terminal-glyph-boundary	record:docs/generated/check-parity/receipts.tsv#terminal-glyph-boundary
+terminal-integrity	delegated	record:docs/generated/check-parity/receipts.tsv#terminal-integrity	record:docs/generated/check-parity/receipts.tsv#terminal-integrity
+arlan-vault-port-catalog	delegated	record:docs/generated/check-parity/receipts.tsv#arlan-vault-port-catalog	record:docs/generated/check-parity/receipts.tsv#arlan-vault-port-catalog
+arlan-vault-batches	delegated	record:docs/generated/check-parity/receipts.tsv#arlan-vault-batches	record:docs/generated/check-parity/receipts.tsv#arlan-vault-batches
+arlan-vault-showcase	delegated	record:docs/generated/check-parity/receipts.tsv#arlan-vault-showcase	record:docs/generated/check-parity/receipts.tsv#arlan-vault-showcase
+arlan-vault-runtime	external	record:docs/generated/check-parity/receipts.tsv#arlan-vault-runtime	record:docs/generated/check-parity/receipts.tsv#arlan-vault-runtime
+component-ir-pilot	delegated	record:docs/generated/check-parity/receipts.tsv#component-ir-pilot	record:docs/generated/check-parity/receipts.tsv#component-ir-pilot
+application-persistence	delegated	record:docs/generated/check-parity/receipts.tsv#application-persistence	record:docs/generated/check-parity/receipts.tsv#application-persistence
+browser-persistence-runtime	external	record:docs/generated/check-parity/receipts.tsv#browser-persistence-runtime	record:docs/generated/check-parity/receipts.tsv#browser-persistence-runtime
+browser-application-effects	external	record:docs/generated/check-parity/receipts.tsv#browser-application-effects	record:docs/generated/check-parity/receipts.tsv#browser-application-effects
+editor-document-view-evaluation	delegated	record:docs/generated/check-parity/receipts.tsv#editor-document-view-evaluation	record:docs/generated/check-parity/receipts.tsv#editor-document-view-evaluation
+component-inspection-evaluation	delegated	record:docs/generated/check-parity/receipts.tsv#component-inspection-evaluation	record:docs/generated/check-parity/receipts.tsv#component-inspection-evaluation
+accessibility-evals	delegated	record:docs/generated/check-parity/receipts.tsv#accessibility-evals	record:docs/generated/check-parity/receipts.tsv#accessibility-evals
+simulation-hooks	external	record:docs/generated/check-parity/receipts.tsv#simulation-hooks	record:docs/generated/check-parity/receipts.tsv#simulation-hooks
+showcase-coverage	delegated	record:docs/generated/check-parity/receipts.tsv#showcase-coverage	record:docs/generated/check-parity/receipts.tsv#showcase-coverage
+hygiene	native	record:docs/generated/check-parity/receipts.tsv#hygiene	record:docs/generated/check-parity/receipts.tsv#hygiene
+quality	external	record:docs/generated/check-parity/receipts.tsv#quality	record:docs/generated/check-parity/receipts.tsv#quality
+all	aggregate	record:docs/generated/check-parity/receipts.tsv#all	record:docs/generated/check-parity/receipts.tsv#all
