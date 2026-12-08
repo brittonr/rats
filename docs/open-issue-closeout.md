@@ -627,3 +627,47 @@ The combined run also found a real production defect: with the Meteorite
 stylesheet present, a long `.met-nav-rail-label` overflowed the pinned rail.
 `rich_components.css` now truncates the label with an ellipsis and lets the
 item shrink; the mounted long-label scenario pins it.
+
+## Addendum: 2026-12-08 Wave 14 continuation
+
+Wave 14 adds two more native parity rails
+(`editor-document-view-evaluation`, `component-inspection-evaluation`), the
+final Wave 14 host-portability refresh and publication dry-run, six Meteorite
+Chromium core-ten cells, the standalone Ratzilla exact-Chromium workbench cell,
+and the splat measurement/browser receipts. `ratcore_publication.package` is
+checked; the closeout ledger is 119 of 137 with 18 remaining.
+
+### Splat issues remain open with measured results
+
+- **#32**: `docs/generated/splat/browser-runtime-receipt.json` records
+  `webgl2=true`, the Canvas 2D fallback, keyboard orbit/zoom, worker order
+  parity (`worker_orders=25`, `cpu_orders=0`), zero listener delta, clean
+  unmount, and a wasm delta. The issue's one-frame main-thread criterion is
+  **not met**: the 1M fixture reports `frame_gap_p95_ms=200` and
+  `frame_gap_max_ms=500`. The receipt records the failure rather than
+  overclaiming.
+- **#31**: the opt-in wgpu 27 pipelines and GPU sort are implemented and
+  measured on RADV STRIX_HALO (Gaussian/mesh/soft-triangle MAE, SH 0–3 parity,
+  GPU sort order, resize/device loss). The windowed Iced run is blocked by a
+  64-bit `libXi` load failure, and the 1M frame-time receipt is still open.
+- **#33**: GPU sort is a selectable bitonic network, not the requested radix
+  network; atomic-add radix scatter broke tie order. SH parity and SOG loading
+  are measured; the 5M-splat frame budget is still open.
+- **#34**: CPU opaque/soft-triangle raster and 2M-triangle timings are present;
+  the scene-licence note, GPU soft-triangle pipelines, per-backend opaque
+  receipts, and soft-triangle frame-time receipt remain open.
+
+### Core-ten and workbench
+
+- Meteorite Chromium mounted cells are now complete for Tabs, Dialog/Sheet,
+  Menu/ContextMenu/Popover, CommandPalette, and Tree; the receipt has 21
+  mounted keys and the family table has 6 complete cells of 30. DataGrid
+  windowed materialization, Docking, Notifications, and Date/Time remain
+  partial with named blockers.
+- `ratzilla-exact-chromium` passes with a deterministic standalone receipt
+  (`revision_delta=1`, `grids=1`, `tree_selected=100`). The Meteorite and
+  portal cells are blocked by Ratzilla 0.3.1 `backend/dom.rs:321`
+  (`len 2604, index 2604`) because the backend allocates a stale 203×55 grid
+  while the stable host re-measures 93×28. `workbench_demo.portal.scenario`
+  remains unchecked; this needs an upstream Ratzilla fix or a local backend
+  wrapper that keeps the terminal buffer and allocated grid in lockstep.
