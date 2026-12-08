@@ -8,9 +8,11 @@ publish = false
 
 [dependencies]
 dioxus = { workspace = true, features = ["web"] }
+met-command-palette = { workspace = true }
 met-overlay = { workspace = true, features = ["web"] }
 met-showcase = { path = "../met-showcase" }
 met-table = { workspace = true }
+met-tree = { workspace = true }
 met-widgets = { workspace = true, features = ["web"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
