@@ -467,7 +467,7 @@ fn supplied_manifest_global(global: &str) -> Option<String> {
     if let Some(text) = value.as_string() {
         return Some(text);
     }
-    js_sys::JSON::stringify(&value).ok().map(String::from)
+    js_sys::JSON::stringify(&value).ok().and_then(|text| text.as_string())
 }
 
 /// Accept exactly two independently supplied build manifests, one per
