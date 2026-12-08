@@ -12,7 +12,9 @@ and a re-check of the Folio About notice (`e26e061`, already recorded in Wave
 covered by a checked-in test, probe, or generated artifact. Device, browser,
 runner-registration, CI-run, and owner-publish evidence is never inferred; an
 unchecked task below names the exact remaining gap. Wave 12 flipped no task
-boxes. The checked CI ingest no longer binds HEAD: the matrix receipts bind
+boxes. Wave 13 (`f4911c1`..`d52cbd0`) re-checked and advanced only the
+`split-ratcore-governance-into-xtask` governance tasks; the table reflects that
+re-check. The checked CI ingest no longer binds HEAD: the matrix receipts bind
 source hashes `6b8dda8f30419425dcd5b6b346966b09a42340eb` and
 `dd44836d88a76f6bc54d70a4c2a5d31adc90cb6f`, while
 `tools/host-portability-source-hash.sh` reports
@@ -27,8 +29,8 @@ commits changed `tools/browser-accessibility-harness` and
 | `build-rats-sim-deterministic-harness` | 27 | 22 | 5 |
 | `complete-core-ten-headless-and-input-authority` | 23 | 21 | 2 |
 | `ship-multi-surface-workbench-demo-and-docs` | 23 | 19 | 4 |
-| `split-ratcore-governance-into-xtask` | 22 | 16 | 6 |
-| **Total** | **137** | **113** | **24** |
+| `split-ratcore-governance-into-xtask` | 22 | 19 | 3 |
+| **Total** | **137** | **116** | **21** |
 
 ## adopt-rats-in-folio-and-facade-crates
 
@@ -415,25 +417,40 @@ unchecked. `ratcore_publication.package` still lacks the named
 
 ## split-ratcore-governance-into-xtask
 
-- `ratcore_kernel_boundary.governance_eviction`: `host_portability`,
-  `renderer_parity`, `ratatui_integration`, `snapshot_docs`, and
-  `interaction_replay` now live in `rats-verify`. Ratcore still exports
-  `showcase_fixtures` and `arlan_vault`, and `crates/rats-verify/src/lib.rs`
-  still keeps a private `renderer_target_policy` alias for
-  `ratcore::showcase_renderers`, so the signed requirement that forbids those
-  exports and the alias is not met. Wave 11 (`68984aa`) removed the public
-  `rats_verify::renderer_target_policy` alias and authored six MODIFIED deltas
-  for the accepted splits, but the eviction itself remains incomplete.
-- `ratcore_kernel_boundary.governance_eviction.scenario`: Wave 11 (`5672ba6`)
-  adds the `cargo xtask hygiene` governance rule and the checked fixture probe
-  `readding_a_moved_governance_module_fails_the_hygiene_rail`, which re-adds
-  `pub mod host_portability`, proves a clean kernel passes, and asserts
-  `ratcore-governance-eviction` with the file and line; unit tests cover
-  leftover source trees and `rats_verify` references. The parity ledger records
-  `cargo test -p ratcore` passing, and `docs/workspace-validation.md` records
-  `cargo test -p rats-verify --lib` passing 200 tests. The task's full
-  `cargo test -p rats-verify` command and a checked moved-test-name assertion
-  are still absent, so the scenario remains unchecked.
+- `ratcore_kernel_boundary.governance_eviction`: complete in Wave 13
+  (`f4911c1`..`d52cbd0`). Ratcore no longer declares `host_portability`,
+  `renderer_parity`, `renderer_target_policy`, `ratatui_integration`, or
+  `snapshot_docs`, and the evidence-classified items of `interaction_replay`
+  live in `rats-verify`; `ratcore/examples/host_portability_*.rs` are gone and
+  the matrix policy is owned by `cargo xtask matrix`. The renderer-neutral
+  `showcase_fixtures` schema and built-in catalog, the `showcase_renderers`
+  vocabulary, and the `arlan_vault` catalog stay in Ratcore as the classified
+  runtime contracts consumed by `rat-ratzilla` and the public fixture catalog,
+  while their validation and parity policy live in `rats-verify`. The wildcard
+  `pub use ratcore::showcase_fixtures::*` and the private
+  `renderer_target_policy` alias are gone: rats-verify imports concrete fixture
+  names and reads `ratcore::showcase_renderers` directly.
+- `ratcore_kernel_boundary.governance_eviction.scenario`: complete. `cargo
+  xtask hygiene` rejects every forbidden module through
+  `every_forbidden_governance_module_is_rejected_when_readded` and
+  `readding_a_moved_governance_module_fails_the_hygiene_rail`, which loops the
+  five names, asserts a clean kernel with the retained contracts passes, and
+  checks package, rule, file, and line;
+  `checked_in_ratcore_lib_declares_no_forbidden_governance_module` scans the
+  checked-in kernel. The 131 pre-move test names are pinned in
+  `crates/rats-verify/tests/fixtures/moved-test-names.txt`, and
+  `moved_governance_test_names_are_unchanged` fails on a rename or removal.
+  Direct runs at `d52cbd0`: `cargo test -p ratcore` (648 passed plus
+  integration and doctests), `cargo test -p rats-verify` (251 lib plus 1
+  integration), `cargo test -p rats-xtask` (13 unit, 24 CLI, 8 portability),
+  `cargo xtask check ratcore hygiene host-portability-matrix-policy` (four pass
+  receipts; the aggregate reports `BLOCKED supported=0/19`), and
+  `cargo xtask bless --check` (17 views, 5 artifacts, and 6550 public items
+  match). `cargo fmt --check -p ratcore` passes; `-p rats-verify` and
+  `-p rats-xtask` remain red only on pre-existing diffs in `generated_views.rs`,
+  `graduation.rs`, `manual/doc/assertions.rs`, `workbench_evidence.rs`,
+  `commands/bless.rs`, `portability.rs`, and `portability_cli.rs`, none of which
+  this change edits.
 - `rats_xtask.check_parity`: every registered check now resolves through
   `docs/generated/check-parity/manifest.tsv` to one row of
   `docs/generated/check-parity/receipts.tsv` (`4da3cc0`, `3293b9d`). Of 60
@@ -454,12 +471,15 @@ unchecked. `ratcore_publication.package` still lacks the named
   without matching script-side parity records, and 29 delegated checks still
   own scripts, so `repeat per check` is not met and the scenario remains
   unchecked.
-- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): Wave 11
-  (`68984aa`) authors six MODIFIED deltas for `renderer-target-policy`,
-  `renderer-parity-matrix`, `ratatui-integration`, `arlan-vault-port-catalog`,
-  `subwayrat-web-renderer`, and `host-portability-evidence`. The task also
-  names `deterministic-simulation-hooks`, which has no delta, so it remains
-  unchecked.
+- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): complete.
+  Seven MODIFIED deltas now exist under
+  `.cairn/changes/split-ratcore-governance-into-xtask/specs/`:
+  `renderer-target-policy`, `renderer-parity-matrix`, `ratatui-integration`,
+  `arlan-vault-port-catalog`, `subwayrat-web-renderer`,
+  `host-portability-evidence`, and `deterministic-simulation-hooks`. The last
+  names `rats-sim` ownership of the simulation runtime, seeded scheduler, and
+  shrinker, `rats-verify` ownership of replay and evidence policy, and the
+  retained `ratcore::hash::blake3_hex` kernel contract.
 - `rats_xtask.check_parity` (closeout verification): the receipt lane ran
   `cargo test -p rats-xtask`, `cargo xtask hygiene`, and the directly runnable
   native checks without a network prerequisite; main at `4001799` adds the
@@ -468,9 +488,13 @@ unchecked. `ratcore_publication.package` still lacks the named
   README clone remote, `host-portability-matrix` lacks fresh direct cells, and
   `component-ir-pilot` finds decision-evidence drift), the external blockers,
   and the 19 checks whose clean runs were not executed under the shared `/tmp`
-  build budget. The full `ratcore` and `rats-verify` test lists, the workspace
-  fmt check, `cargo xtask bless --check`, the full `check all` execution, the
-  Cairn gates, and the stale `pure-core` report remain outstanding.
+  build budget. Wave 13 ran `cargo test -p ratcore`, `-p rats-verify`, and
+  `-p rats-xtask`, plus `cargo xtask check ratcore hygiene
+  host-portability-matrix-policy` and `cargo xtask bless --check`;
+  `cargo fmt --check -p ratcore` passes while `-p rats-verify` and
+  `-p rats-xtask` keep the pre-existing diffs named above. The full `check all`
+  execution, the Cairn gates, and the per-check parity rows remain outstanding
+  for this task.
 
 Wave 9 (`d8fb164`..`45b96fd`) completed five split tasks.
 `cargo xtask check runtime-contracts` resolves the full `cargo metadata`
@@ -539,3 +563,17 @@ the clean tree, 17 blocked, 19 unverified, and 29 script-authority checks. No
 new full `ratcore`/`rats-verify`/`rats-xtask` test, fmt, `check all`, or Cairn
 gate run is recorded. The 24 remaining tasks and their exact gaps are listed
 above.
+
+Wave 13 at `d52cbd0` completes the governance eviction, its scenario, and the
+seven MODIFIED deltas; the two `rats_xtask.check_parity` tasks and the Phase 5
+verification task remain, so the split change is 19 of 22. The eviction is
+recorded as the accepted split: the five policy modules and the
+`interaction_replay` evidence items are gone from Ratcore, while
+`showcase_fixtures`, `showcase_renderers`, and `arlan_vault` remain as
+classified runtime contracts for `public-library` consumers. The wildcard
+fixture re-export and the old `renderer_target_policy` alias are removed, the
+hygiene probe rejects every evicted module and accepts the retained contracts,
+and a checked 131-name golden fails if a moved test is renamed or removed.
+`docs/generated/check-parity/closeout.txt` still names the governance tasks as
+remaining because the parity lane owns its regeneration; that line predates
+this audit and is not evidence against the checked tasks.
