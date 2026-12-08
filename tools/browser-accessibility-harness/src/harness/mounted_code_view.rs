@@ -57,6 +57,9 @@ fn validate_mounted_code_view(cdp: &mut Cdp) -> Result<Value, String> {
         || !primary[5]["text"]
             .as_str()
             .is_some_and(|text| text.starts_with("overlap"))
+        || !document["fallback_diagnostic"]
+            .as_str()
+            .is_some_and(|text| text.contains("exceeds the line"))
     {
         return Err("mounted-code-view.span-fallback-mismatch".to_string());
     }
@@ -332,7 +335,7 @@ fn mcv_facts(cdp: &mut Cdp) -> Result<Value, String> {
 fn mcv_document_facts(cdp: &mut Cdp) -> Result<Value, String> {
     let result = mcv_evaluate(
         cdp,
-        "JSON.stringify((()=>{const lines=(root)=>Array.from(document.querySelectorAll(root+' .met-code-line')).map(line=>({number:line.querySelector('.met-code-line-number')?.textContent,text:line.querySelector('.met-code-line-text')?.textContent,spans:line.querySelectorAll('.met-code-span').length,selected:line.classList.contains('met-code-line--selected'),diagnostic:!!line.querySelector('.met-code-diagnostic')}));return {primary_lines:lines('#mounted-code-view-primary'),secondary_lines:lines('#mounted-code-view-secondary'),primary_final_newline:!!document.querySelector('#mounted-code-view-primary .met-code-final-newline'),secondary_final_newline:!!document.querySelector('#mounted-code-view-secondary .met-code-final-newline'),primary_wrap:!!document.querySelector('#mounted-code-view-primary .met-code-viewer--wrap'),secondary_wrap:!!document.querySelector('#mounted-code-view-secondary .met-code-viewer--wrap'),empty_notice:document.querySelector('#mounted-code-view-empty .met-code-notice')?.textContent,binary_notice:document.querySelector('#mounted-code-view-binary .met-code-notice')?.textContent,truncated_notice:document.querySelector('#mounted-code-view-truncated .met-code-notice')?.textContent}})())",
+        "JSON.stringify((()=>{const lines=(root)=>Array.from(document.querySelectorAll(root+' .met-code-line')).map(line=>({number:line.querySelector('.met-code-line-number')?.textContent,text:line.querySelector('.met-code-line-text')?.textContent,spans:line.querySelectorAll('.met-code-span').length,selected:line.classList.contains('met-code-line--selected'),diagnostic:!!line.querySelector('.met-code-diagnostic')}));return {primary_lines:lines('#mounted-code-view-primary'),secondary_lines:lines('#mounted-code-view-secondary'),primary_final_newline:!!document.querySelector('#mounted-code-view-primary .met-code-final-newline'),secondary_final_newline:!!document.querySelector('#mounted-code-view-secondary .met-code-final-newline'),primary_wrap:!!document.querySelector('#mounted-code-view-primary .met-code-viewer--wrap'),secondary_wrap:!!document.querySelector('#mounted-code-view-secondary .met-code-viewer--wrap'),empty_notice:document.querySelector('#mounted-code-view-empty .met-code-notice')?.textContent,binary_notice:document.querySelector('#mounted-code-view-binary .met-code-notice')?.textContent,truncated_notice:document.querySelector('#mounted-code-view-truncated .met-code-notice')?.textContent,fallback_diagnostic:document.querySelector('#mounted-code-view-primary .met-code-line:nth-child(6) .met-code-diagnostic')?.textContent}})())",
     )?;
     let text = result
         .as_str()

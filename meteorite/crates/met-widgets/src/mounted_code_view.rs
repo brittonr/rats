@@ -205,8 +205,11 @@ fn code_document(generation: &str, final_newline: bool) -> CodeDocument {
             CodeLine::new(3, "combining e\u{301} and astral \u{1f980}"),
             CodeLine::new(4, "fn main() {"),
             CodeLine::new(5, "    return 0;"),
-            CodeLine::new(6, "overlap")
-                .with_spans(vec![SyntaxSpan::new(0, 5, "first"), SyntaxSpan::new(4, 7, "second")]),
+            CodeLine::new(6, "overlap").with_spans(vec![
+                SyntaxSpan::new(0, 5, "first"),
+                SyntaxSpan::new(4, 7, "second"),
+                SyntaxSpan::new(0, 99, "out-of-range"),
+            ]),
             CodeLine::new(7, format!("tail revision {revision}")),
         ],
     )

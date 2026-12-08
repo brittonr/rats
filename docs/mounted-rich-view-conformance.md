@@ -33,8 +33,8 @@ Covers:
   character, an astral scalar, a valid final-newline document, and a document
   without a final newline.
 - Rendered line text rejoins the supplied text exactly for valid lines.
-- Overlapping spans fall back to the plain supplied text with a visible
-  diagnostic; no approximate span is substituted.
+- Overlapping and out-of-range spans fall back to the plain supplied text with a
+  visible diagnostic; no approximate span is substituted.
 - Empty, binary, truncated, and long-line states render explicit notices rather
   than invented content.
 - Wrap changes one mounted viewer only.
