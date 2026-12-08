@@ -60,22 +60,8 @@ pub fn BrowserMountedStoryComparisonFixture() -> Element {
             reason: "Unknown story missing-story".to_string(),
         }
     } else {
-        let left = pane(
-            STORY,
-            &left_state(),
-            left_theme(),
-            left_width(),
-            720,
-            MotionPreference::Full,
-        );
-        let right = pane(
-            STORY,
-            &right_state(),
-            right_theme(),
-            960,
-            720,
-            MotionPreference::Reduced,
-        );
+        let left = pane(STORY, &left_state(), left_theme(), left_width(), 720, MotionPreference::Full);
+        let right = pane(STORY, &right_state(), right_theme(), 960, 720, MotionPreference::Reduced);
         if mode() == "single" {
             StoryRoute::Story(left)
         } else {

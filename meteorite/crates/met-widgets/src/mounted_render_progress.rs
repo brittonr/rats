@@ -224,18 +224,10 @@ fn fixture_facts() -> FixtureFacts {
     let mut snapshot_source = base_state();
     apply_region(&mut snapshot_source, 1, 10, "tile-b", 160, 0, 160, 90, ArtifactState::Available);
     apply_region(&mut snapshot_source, 2, 20, "tile-a", 0, 0, 160, 90, ArtifactState::Available);
-    let restored = RenderProgress::from_snapshot(
-        snapshot_source.snapshot(),
-        RenderLimits::default(),
-    )
-    .expect("checked replay snapshot");
+    let restored = RenderProgress::from_snapshot(snapshot_source.snapshot(), RenderLimits::default())
+        .expect("checked replay snapshot");
     let mut replayed = restored;
-    let _ = replayed.apply(event(
-        3,
-        SCENE_GENERATION,
-        30,
-        RenderEventPayload::Phase(RenderPhase::Retrying),
-    ));
+    let _ = replayed.apply(event(3, SCENE_GENERATION, 30, RenderEventPayload::Phase(RenderPhase::Retrying)));
     let replay_projection = replayed.projection();
     let replay_equal = replay_projection == replay_equal_to_uninterrupted;
 
@@ -246,14 +238,7 @@ fn fixture_facts() -> FixtureFacts {
         duplicate_probe.watermark() + 1,
         SCENE_GENERATION,
         40,
-        RenderEventPayload::RegionAccepted(region(
-            "tile-a",
-            0,
-            0,
-            160,
-            90,
-            ArtifactState::Available,
-        )),
+        RenderEventPayload::RegionAccepted(region("tile-a", 0, 0, 160, 90, ArtifactState::Available)),
     ));
     let duplicate_union = duplicate_probe.projection().covered_pixels;
     debug_assert_eq!(before_duplicate, duplicate_union);
@@ -264,14 +249,7 @@ fn fixture_facts() -> FixtureFacts {
         stale_probe.watermark() + 1,
         SCENE_GENERATION + 1,
         50,
-        RenderEventPayload::RegionAccepted(region(
-            "tile-late",
-            0,
-            90,
-            160,
-            90,
-            ArtifactState::Available,
-        )),
+        RenderEventPayload::RegionAccepted(region("tile-late", 0, 90, 160, 90, ArtifactState::Available)),
     ));
 
     FixtureFacts {
@@ -320,14 +298,7 @@ fn gap_projection() -> RenderProgressProjection {
         3,
         SCENE_GENERATION,
         10,
-        RenderEventPayload::RegionAccepted(region(
-            "tile-gap",
-            0,
-            0,
-            160,
-            90,
-            ArtifactState::Available,
-        )),
+        RenderEventPayload::RegionAccepted(region("tile-gap", 0, 0, 160, 90, ArtifactState::Available)),
     ));
     progress.projection()
 }
@@ -348,12 +319,7 @@ fn coverage_only_projection() -> RenderProgressProjection {
 fn completion_missing_projection() -> RenderProgressProjection {
     let mut progress = base_state();
     apply_region(&mut progress, 1, 10, "tile-half", 0, 0, 160, 180, ArtifactState::Available);
-    let _ = progress.apply(event(
-        2,
-        SCENE_GENERATION,
-        20,
-        RenderEventPayload::Completion,
-    ));
+    let _ = progress.apply(event(2, SCENE_GENERATION, 20, RenderEventPayload::Completion));
     progress.projection()
 }
 
@@ -377,20 +343,10 @@ fn apply_region(
 }
 
 fn apply_phase(progress: &mut RenderProgress, sequence: u64, at_ms: u64, phase: RenderPhase) {
-    let _ = progress.apply(event(
-        sequence,
-        SCENE_GENERATION,
-        at_ms,
-        RenderEventPayload::Phase(phase),
-    ));
+    let _ = progress.apply(event(sequence, SCENE_GENERATION, at_ms, RenderEventPayload::Phase(phase)));
 }
 
-fn event(
-    sequence: u64,
-    scene_generation: u64,
-    at_ms: u64,
-    payload: RenderEventPayload,
-) -> RenderEvent {
+fn event(sequence: u64, scene_generation: u64, at_ms: u64, payload: RenderEventPayload) -> RenderEvent {
     RenderEvent {
         sequence,
         render_id: render_id(),
@@ -401,22 +357,10 @@ fn event(
     }
 }
 
-fn region(
-    id: &str,
-    x: u32,
-    y: u32,
-    width: u32,
-    height: u32,
-    state: ArtifactState,
-) -> RegionUpdate {
+fn region(id: &str, x: u32, y: u32, width: u32, height: u32, state: ArtifactState) -> RegionUpdate {
     RegionUpdate {
         region_id: RegionId::try_new(id).expect("checked region"),
-        rect: RegionRect {
-            x,
-            y,
-            width,
-            height,
-        },
+        rect: RegionRect { x, y, width, height },
         artifact: Some(RegionArtifact {
             artifact_id: ArtifactId::try_new(format!("artifact-{id}")).expect("checked artifact"),
             decoded_bytes: u64::from(width) * u64::from(height) * 2,
@@ -478,10 +422,7 @@ mod tests {
         assert_eq!(coverage.completion.label(), "coverage-full-awaiting-completion");
         assert_eq!(coverage.covered_pixels, TOTAL_PIXELS);
         let completion = completion_missing_projection();
-        assert_eq!(
-            completion.completion.label(),
-            "authoritative-complete-with-missing-regions"
-        );
+        assert_eq!(completion.completion.label(), "authoritative-complete-with-missing-regions");
         assert_eq!(completion.covered_pixels, 28_800);
         assert_ne!(coverage.completion, completion.completion);
     }

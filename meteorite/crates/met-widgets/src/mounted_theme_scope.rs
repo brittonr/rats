@@ -13,9 +13,9 @@ use met_core::Palette;
 use met_core::Theme;
 use met_core::ThemeProvider;
 use met_core::ThemeScope;
+use met_core::theme::meteorite_stylesheet;
 use met_core::use_theme;
 use met_core::use_theme_signal;
-use met_core::theme::meteorite_stylesheet;
 
 const FIXTURE_ID: &str = "mounted-theme-scope.meteorite.v1";
 const HOST_STYLE: &str = "color-scheme: dark; font-family: monospace; --host-accent: rgb(1, 2, 3); width: 640px; max-width: 100%; min-height: 180px; padding: 8px; border: 1px solid rgb(10, 20, 30);";
@@ -245,7 +245,11 @@ fn portal_theme() -> Theme {
 
 fn external_theme_value(alt: bool) -> Theme {
     Theme::custom(
-        if alt { "mounted-external-light" } else { "mounted-external-dark" },
+        if alt {
+            "mounted-external-light"
+        } else {
+            "mounted-external-dark"
+        },
         if alt { Palette::light() } else { Palette::dark() },
     )
 }
