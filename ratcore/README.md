@@ -27,7 +27,7 @@ r[ratcore.targets]
 
 The block below declares only exact targets whose `pure-core` cells are
 `Supported` at the release source hash
-`58d7eddb56539490c7ce763303bf33059cfdba99`. Both declared targets pass; the
+`9f9ec3f66fd6ea90069761f8861df3162e78415f`. Both declared targets pass; the
 Windows and macOS cells are still `missing`, so `cargo xtask matrix check
 --require-fresh pure-core` reports those cells missing and readiness stays
 blocked. Declare a target here only after its exact cell receipts are
