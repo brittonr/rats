@@ -16,13 +16,14 @@
 .met-nav-rail--expanded { width: 16rem; }
 .met-nav-rail--pinned { width: 16rem; }
 .met-nav-rail--drawer { width: min(16rem, 86vw); }
-.met-nav-rail-label { white-space: nowrap; }
+.met-nav-rail-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .met-nav-rail--compact:not(.met-nav-rail--hovered) .met-nav-rail-label { display: none; }
 .met-nav-rail-item {
   display: flex;
   align-items: center;
   gap: var(--met-space-sm);
   min-height: 2.75rem;
+  min-width: 0;
   padding: 0 var(--met-space-sm);
   color: inherit;
   text-decoration: none;

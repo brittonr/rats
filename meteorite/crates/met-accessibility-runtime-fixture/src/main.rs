@@ -37,7 +37,6 @@ fn app() -> Element {
         BrowserTableEditFixture {}
         BrowserMountedTabsFixture {}
         BrowserMountedKnowledgeGraphFixture {}
-<<<<<<< HEAD
         BrowserMountedNavigationRailFixture {}
         BrowserMountedDependencyGraphFixture {}
         BrowserMountedBoardFixture {}

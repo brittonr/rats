@@ -126,9 +126,19 @@ fn validate_mounted_modal(cdp: &mut Cdp) -> Result<Value, String> {
 
     click_mounted_modal(cdp, "#mounted-modal-primary-invoker")?;
     wait_mounted_modal(cdp, "mounted_modal_open('primary')")?;
-    click_mounted_modal(cdp, "#mounted-modal-secondary-invoker")?;
+    // The primary modal backdrop intentionally intercepts pointer input. Open
+    // the sibling through the application-owned DOM handler so the scenario
+    // exercises sibling isolation without pretending the backdrop is passable.
+    evaluate_mounted_modal(
+        cdp,
+        "document.querySelector('#mounted-modal-secondary-invoker').click()",
+    )?;
     wait_mounted_modal(cdp, "mounted_modal_open('secondary')")?;
     wait_mounted_modal(cdp, "mounted_modal_inside('secondary')")?;
+    wait_mounted_modal(
+        cdp,
+        "window.__metDialogRuntime?.top()?.id === 'mounted-modal-secondary'",
+    )?;
     let both = mounted_modal_facts(cdp)?;
     if both["primary_open"] != "true" {
         return Err("mounted-modal.second-open-closed-first".to_string());
@@ -148,7 +158,11 @@ fn validate_mounted_modal(cdp: &mut Cdp) -> Result<Value, String> {
     let scoped = mounted_modal_facts(cdp)?;
     if scoped["primary_open"] != "true"
         || scoped["secondary_closes"].as_u64() != Some(1)
-        || scoped["active_id"] != "mounted-modal-secondary-invoker"
+        // The secondary invoker is outside the still-open primary modal, so
+        // the primary's trap must recapture focus rather than restore it to an
+        // unreachable background control.
+        || scoped["active_inside_primary"] != true
+        || scoped["active_inside_secondary"] != false
     {
         return Err(format!("mounted-modal.sibling-escape-leaked:{scoped}"));
     }
