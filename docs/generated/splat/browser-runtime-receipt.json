@@ -34,9 +34,9 @@
       "sort_keys_ms_max": 0,
       "unmount_clean": true,
       "upload_ms_max": 16,
-      "wasm_baseline_bytes": 7484332,
-      "wasm_bytes": 7609616,
-      "wasm_delta_bytes": 125284,
+      "wasm_baseline_bytes": 7473008,
+      "wasm_bytes": 7599525,
+      "wasm_delta_bytes": 126517,
       "webgl2": true,
       "webgl_adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "worker_orders": 61,
@@ -53,5 +53,5 @@
     "schema": "rats.splat-browser-runtime.v1",
     "target": "meteorite.chromium-linux"
   },
-  "artifact_hash": "504d4bbe0efd39e8f8ba3ab6130b92c4957960aeec12f0938b9a636a5aba9d94"
+  "artifact_hash": "a9525f89d28a12de1c6a1834e48eb7f2c00cc09a18aa852a8d2350dd06b47a1e"
 }
