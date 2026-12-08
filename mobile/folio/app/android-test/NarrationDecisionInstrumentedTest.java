@@ -44,6 +44,9 @@ public final class NarrationDecisionInstrumentedTest {
             "{\"active\":true,\"phase\":\"playing\"}"));
         assertTrue(playing.getBoolean("pause"));
         assertTrue(playing.getBoolean("clear_resume_after_focus"));
+        JSONObject loading = decision(AudioService.nativeRouteDecision(
+            "{\"active\":true,\"phase\":\"loading\"}"));
+        assertTrue(loading.getBoolean("pause"));
         JSONObject paused = decision(AudioService.nativeRouteDecision(
             "{\"active\":true,\"phase\":\"paused\"}"));
         assertFalse(paused.getBoolean("pause"));

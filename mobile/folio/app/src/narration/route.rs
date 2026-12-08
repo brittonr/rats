@@ -27,13 +27,13 @@ pub struct RouteDecision {
 /// Decides how losing a private output affects transport.
 ///
 /// The route is noisy when headphones are unplugged or a Bluetooth output
-/// disappears. Playing narration pauses; a session that is already paused,
-/// loading, or stopped keeps its state, because resuming from focus is never
-/// a route decision.
+/// disappears. Playing or loading narration pauses so a delivered part cannot
+/// start through the speaker; a session that is already paused or stopped
+/// keeps its state, because resuming from focus is never a route decision.
 #[must_use]
 pub const fn noisy(context: RouteContext) -> RouteDecision {
     RouteDecision {
-        pause: context.active && matches!(context.phase, Phase::Playing),
+        pause: context.active && matches!(context.phase, Phase::Playing | Phase::Loading),
         clear_resume_after_focus: context.active,
     }
 }
@@ -85,15 +85,11 @@ mod tests {
     }
 
     #[test]
-    fn paused_loading_stopped_or_inactive_sessions_keep_their_state() {
+    fn paused_or_stopped_or_inactive_sessions_keep_their_state() {
         for context in [
             RouteContext {
                 active: true,
                 phase: Phase::Paused,
-            },
-            RouteContext {
-                active: true,
-                phase: Phase::Loading,
             },
             RouteContext {
                 active: true,
@@ -116,12 +112,30 @@ mod tests {
     }
 
     #[test]
+    fn a_loading_route_loss_pauses_before_any_part_starts() {
+        let decision = noisy(RouteContext {
+            active: true,
+            phase: Phase::Loading,
+        });
+        assert!(decision.pause);
+        assert!(decision.clear_resume_after_focus);
+    }
+
+    #[test]
     fn json_playing_route_change_pauses() {
         let response: serde_json::Value =
             serde_json::from_str(&decide_json(r#"{"active":true,"phase":"playing"}"#))
                 .expect("decision is JSON");
         assert_eq!(response["pause"], true);
         assert_eq!(response["clear_resume_after_focus"], true);
+    }
+
+    #[test]
+    fn json_loading_route_change_pauses() {
+        let response: serde_json::Value =
+            serde_json::from_str(&decide_json(r#"{"active":true,"phase":"loading"}"#))
+                .expect("decision is JSON");
+        assert_eq!(response["pause"], true);
     }
 
     #[test]

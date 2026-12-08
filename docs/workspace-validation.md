@@ -420,7 +420,7 @@ Only commands actually run are recorded.
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Folio package tests | Passed | `cd mobile/folio/app && cargo test --locked --lib` passed 171 tests (1 ignored fixture generator), including the new route, transport-command, prepared-candidate, sleep-switch, and rollover-action host tests and their Java structural scans. |
+| Folio package tests | Passed | `cd mobile/folio/app && cargo test --locked --lib` passed 173 tests (1 ignored fixture generator), including the new route, transport-command, prepared-candidate, sleep-switch, and rollover-action host tests and their Java structural scans. |
 | App Java compilation | Passed | `javac -source 8 -target 8 -classpath "$HOME/.cache/rats-android-sdk/platforms/android-36/android.jar" -d /tmp/rats-w13-folio/classes mobile/folio/app/android/*.java` exited 0 (deprecation notes only). |
 | Instrumentation-test compilation | Passed | `javac -source 8 -target 8 -classpath "android.jar:junit-4.13.2.jar:/tmp/rats-w13-folio/classes" -d /tmp/rats-w13-folio/test-classes mobile/folio/app/android-test/NarrationDecisionInstrumentedTest.java` exited 0. |
 | Changed Rust formatting | Passed | `rustfmt --check --edition 2024` over `route.rs`, `seek.rs`, `voice.rs`, `sleep.rs`, and `rollover.rs` exited 0. Package-wide `cargo fmt --check -p folio-reader` still reports pre-existing drift in unrelated files; this wave did not reformat them. |

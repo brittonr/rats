@@ -1168,7 +1168,7 @@ impl Narration {
     }
 
     fn noisy_route(&mut self) -> Transition {
-        if self.active && self.phase == Phase::Playing {
+        if self.active && matches!(self.phase, Phase::Playing | Phase::Loading) {
             self.user_paused = true;
             self.paused_by_focus = false;
             self.resume_after_focus = false;
