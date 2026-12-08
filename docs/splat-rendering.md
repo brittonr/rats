@@ -391,7 +391,7 @@ checked capability receipt is
 | Piece | Decision | Why / unlock condition |
 | --- | --- | --- |
 | GPU radix sort | Implemented for the opt-in wgpu 27 path: a stable four-pass 4-bit LSD radix sort with block histograms and ordered scans, selectable with the bitonic and CPU backends. Met-splat's WebGL2 path keeps the stable worker counting sort because WebGL2 has no compute shaders. | Order parity is checked against `splat_core::radix_sort` on 200+, 1M and 5M-key fixtures in `iced-splat/tests/gpu.rs`; the remaining work is a GPU-raster frame receipt, not the sort. |
-| GPU SH | Not implemented. Iced reports `gpu_path() == None`; met-splat's WebGL2 projection refuses higher SH and falls back to Canvas 2D. | Shader evaluation needs the wgpu 27 pipeline (#31) and a WGSL/GLSL basis. Unlock with CPU/GPU golden parity within a stated tolerance. |
+| GPU SH | Implemented for the opt-in wgpu 27 path: `gpu/sh.rs` evaluates degrees 0–3 and matches `shade_capped` to 0.0 worst-channel error on `shaded_gaussians`. The default build still reports `gpu_path() == None`; met-splat's WebGL2 projection refuses higher SH and falls back to Canvas 2D. | Met/WebGL2 would need a GLSL basis and a fragment shader that evaluates rest SH; the CPU Canvas 2D fallback is the honest browser path until then. |
 | Chunked spatial partitioning | Not implemented. LOD is per-primitive: opacity, projected size, viewport bounds and the global budget. There is no chunk grid, so a scene still visits every primitive once per selection. | A chunk grid should land with a query-level test (a chunk outside the frustum is skipped without visiting its primitives) and a measured large-scene selection cost, neither of which exists yet. Per-primitive culling stays the honest baseline until then. |
 | SOG loader | Not implemented. No SOG bytes are detected, loaded or claimed. | SOG compresses means/SH into WebP textures inside a container; this workspace has no WebP decoder dependency and the offline lockfile cannot add one. Unlock by writing the loader from the published spec with a bounded WebP decoder or a pure-Rust decode path, then a fixture that matches the PLY scene. |
 | WebP export | Not implemented and not needed for the shipping handoff. `rat-splat` encodes PNG with the existing workspace `png` dependency. | `rat-image` accepts WebP input, but adding a WebP encoder would grow the dependency graph without a demonstrated need. Revisit only if a protocol needs smaller frames than PNG. |
@@ -406,9 +406,10 @@ checked capability receipt is
   `rat-image` with prepared-byte hashes in the terminal receipt. The Ratzilla
   half-block proof and a live protocol-writer mount in the interactive panel
   remain.
-- #31: add the opt-in wgpu 27 shader widget. The CPU fallback and the decision
-  ship; the offline lockfile has no wgpu graph, so the GPU path is not compiled
-  here.
+- #31: the opt-in wgpu 27 shader widget and pipelines ship and are exercised by
+  `cargo test -p iced-splat --features gpu` on RADV. What remains is the
+  windowed `iced-showcase` mount and a 1M frame-time receipt; the CPU fallback
+  remains the default.
 - #32: mount `met-splat` in met-showcase and record the browser runtime
   receipt and wasm bundle-size growth. The renderer, worker sort, fallback and
   host tests are in place.
