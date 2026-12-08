@@ -12,9 +12,12 @@ and a re-check of the Folio About notice (`e26e061`, already recorded in Wave
 covered by a checked-in test, probe, or generated artifact. Device, browser,
 runner-registration, CI-run, and owner-publish evidence is never inferred; an
 unchecked task below names the exact remaining gap. Wave 12 flipped no task
-boxes. Wave 13 (`f4911c1`..`697abaf`) re-checked and advanced only the
-`split-ratcore-governance-into-xtask` governance tasks; the table reflects that
-re-check. The checked CI ingest no longer binds HEAD: the matrix receipts bind
+boxes. Wave 13 (`9ffff064`) advanced the
+`split-ratcore-governance-into-xtask` governance tasks and the
+`build-rats-sim-deterministic-harness` narration model-authority tasks, and
+added the combined mounted-browser, libghostty real-PTY, and Relax receipts;
+the table reflects that re-check. The checked CI ingest no longer binds HEAD:
+the matrix receipts bind
 source hashes `6b8dda8f30419425dcd5b6b346966b09a42340eb` and
 `dd44836d88a76f6bc54d70a4c2a5d31adc90cb6f`, while
 `tools/host-portability-source-hash.sh` reports
@@ -26,11 +29,11 @@ commits changed `tools/browser-accessibility-harness` and
 | --- | ---: | ---: | ---: |
 | `adopt-rats-in-folio-and-facade-crates` | 23 | 22 | 1 |
 | `automate-portability-ci-and-unblock-iced-upstream` | 19 | 13 | 6 |
-| `build-rats-sim-deterministic-harness` | 27 | 22 | 5 |
+| `build-rats-sim-deterministic-harness` | 27 | 24 | 3 |
 | `complete-core-ten-headless-and-input-authority` | 23 | 21 | 2 |
 | `ship-multi-surface-workbench-demo-and-docs` | 23 | 19 | 4 |
 | `split-ratcore-governance-into-xtask` | 22 | 19 | 3 |
-| **Total** | **137** | **116** | **21** |
+| **Total** | **137** | **118** | **19** |
 
 ## adopt-rats-in-folio-and-facade-crates
 
