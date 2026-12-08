@@ -25,13 +25,13 @@ pub mod wgsl;
 use std::sync::Arc;
 use std::sync::mpsc;
 
-use iced::widget::shader::{Pipeline, Primitive, Program, Viewport};
 use iced::wgpu;
 use iced::wgpu::util::DeviceExt;
+use iced::widget::shader::{Pipeline, Primitive, Program, Viewport};
 use iced::{Rectangle, mouse};
 use splat_core::{
-    Camera, MeshVertex, PrimitiveSet, RenderOptions, SH_MAX_DEGREE, SortOrder, SplatError, SplatScene,
-    TriangleMesh,
+    Camera, MeshVertex, PrimitiveSet, RenderOptions, SH_MAX_DEGREE, SortOrder, SplatError,
+    SplatScene, TriangleMesh,
 };
 
 use crate::gpu::sort::GpuSort;
@@ -171,9 +171,12 @@ fn pack_gaussians(
             footprint.radius.ceil(),
             gaussian.opacity.clamp(0.0, 1.0),
         ]);
-        buffers
-            .gaussians
-            .extend_from_slice(&[footprint.conic[0], footprint.conic[1], footprint.conic[2], 0.0]);
+        buffers.gaussians.extend_from_slice(&[
+            footprint.conic[0],
+            footprint.conic[1],
+            footprint.conic[2],
+            0.0,
+        ]);
         buffers
             .gaussians
             .extend_from_slice(&[colour[0], colour[1], colour[2], 0.0]);
@@ -247,7 +250,12 @@ fn pack_soft_triangles(
             projected,
             edges,
             phi_incenter,
-            colour: [colour[0], colour[1], colour[2], triangle.opacity.clamp(0.0, 1.0)],
+            colour: [
+                colour[0],
+                colour[1],
+                colour[2],
+                triangle.opacity.clamp(0.0, 1.0),
+            ],
             sigma: triangle.sigma,
             width,
             height,
@@ -312,8 +320,10 @@ fn edge_lines(points: [[f32; 2]; 3]) -> Option<EdgeLines> {
         return None;
     }
     let incenter = [
-        (opposite_a * points[0][0] + opposite_b * points[1][0] + opposite_c * points[2][0]) / perimeter,
-        (opposite_a * points[0][1] + opposite_b * points[1][1] + opposite_c * points[2][1]) / perimeter,
+        (opposite_a * points[0][0] + opposite_b * points[1][0] + opposite_c * points[2][0])
+            / perimeter,
+        (opposite_a * points[0][1] + opposite_b * points[1][1] + opposite_c * points[2][1])
+            / perimeter,
     ];
     let mut phi_incenter = f32::NEG_INFINITY;
     for line in lines {
@@ -325,7 +335,10 @@ fn edge_lines(points: [[f32; 2]; 3]) -> Option<EdgeLines> {
     if !phi_incenter.is_finite() || phi_incenter >= -1.0e-4 {
         return None;
     }
-    Some(EdgeLines { lines, phi_incenter })
+    Some(EdgeLines {
+        lines,
+        phi_incenter,
+    })
 }
 
 struct SoftTriangleRecord {
@@ -343,7 +356,9 @@ impl SoftTriangleRecord {
         for point in self.projected {
             let ndc_x = point[0] / self.width as f32 * 2.0 - 1.0;
             let ndc_y = 1.0 - point[1] / self.height as f32 * 2.0;
-            buffers.soft_triangles.extend_from_slice(&[ndc_x, ndc_y, 0.0]);
+            buffers
+                .soft_triangles
+                .extend_from_slice(&[ndc_x, ndc_y, 0.0]);
             for line in self.edges.lines {
                 buffers.soft_triangles.extend_from_slice(&line);
             }
@@ -365,7 +380,10 @@ fn pack_mesh(buffers: &mut SplatBuffers, mesh: &TriangleMesh, basis: &splat_core
             buffers.mesh_vertices.extend_from_slice(&vertex.color);
         }
         for face in &mesh.faces {
-            if face.iter().all(|index| (*index as usize) < mesh.vertices.len()) {
+            if face
+                .iter()
+                .all(|index| (*index as usize) < mesh.vertices.len())
+            {
                 buffers.mesh_indices.extend_from_slice(face);
             }
         }
@@ -391,7 +409,9 @@ fn pack_mesh(buffers: &mut SplatBuffers, mesh: &TriangleMesh, basis: &splat_core
                 }
             }
             if valid {
-                buffers.mesh_indices.extend_from_slice(&[base, base + 1, base + 2]);
+                buffers
+                    .mesh_indices
+                    .extend_from_slice(&[base, base + 1, base + 2]);
             }
         }
     }
@@ -547,7 +567,11 @@ impl SplatPipeline {
         }
         self.viewport = size;
         if self.uploaded_globals != primitive.globals {
-            queue.write_buffer(&self.globals_buffer, 0, &float_bytes(&primitive.globals.values));
+            queue.write_buffer(
+                &self.globals_buffer,
+                0,
+                &float_bytes(&primitive.globals.values),
+            );
             self.uploaded_globals = primitive.globals;
         }
         if self.depth_size != size {
@@ -574,9 +598,16 @@ impl SplatPipeline {
         self.uploaded_revision = primitive.revision;
         let buffers = &primitive.buffers;
         self.gaussian_buffer = upload(device, "splat gaussians", &float_bytes(&buffers.gaussians));
-        self.soft_buffer = upload(device, "splat soft triangles", &float_bytes(&buffers.soft_triangles));
-        self.mesh_vertex_buffer =
-            upload(device, "splat mesh vertices", &float_bytes(&buffers.mesh_vertices));
+        self.soft_buffer = upload(
+            device,
+            "splat soft triangles",
+            &float_bytes(&buffers.soft_triangles),
+        );
+        self.mesh_vertex_buffer = upload(
+            device,
+            "splat mesh vertices",
+            &float_bytes(&buffers.mesh_vertices),
+        );
         self.mesh_index_buffer = upload_index(device, &buffers.mesh_indices);
     }
 
@@ -595,9 +626,11 @@ impl SplatPipeline {
             return;
         }
         if stats.mesh_indices > 0 {
-            if let (Some(vertices), Some(indices), Some(depth)) =
-                (&self.mesh_vertex_buffer, &self.mesh_index_buffer, &self.depth_view)
-            {
+            if let (Some(vertices), Some(indices), Some(depth)) = (
+                &self.mesh_vertex_buffer,
+                &self.mesh_index_buffer,
+                &self.depth_view,
+            ) {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("splat mesh pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1048,9 +1081,7 @@ pub fn gaussian_sort_keys(scene: &SplatScene, camera: &Camera) -> Option<Vec<u16
         gaussians
             .iter()
             .map(|gaussian| {
-                let depth = camera
-                    .view_depth(gaussian.position)
-                    .unwrap_or(f32::NAN);
+                let depth = camera.view_depth(gaussian.position).unwrap_or(f32::NAN);
                 splat_core::quantize_depth(depth, camera.near, camera.far)
             })
             .collect(),
@@ -1085,7 +1116,7 @@ pub struct SplatRenderer {
     revision: u64,
     stats: RendererStats,
     gpu_sort: Option<GpuSort>,
-    gpu_sort_enabled: bool,
+    backend: sort::SortBackend,
 }
 
 impl std::fmt::Debug for SplatRenderer {
@@ -1112,13 +1143,17 @@ impl SplatRenderer {
     ) -> Result<Self, SplatError> {
         let sorted = splat_core::sort_scene(&scene, &orbit.camera())?;
         let orders = sorted.orders().to_vec();
-        let buffers =
-            SplatBuffers::build(&scene, &orbit.camera(), width, height, Some(sorted.orders()))?;
-        let globals = Globals::new(&orbit.camera(), width, height).ok_or(
-            SplatError::InvalidCamera {
-                detail: "camera basis, field of view, or clip range is degenerate",
-            },
+        let buffers = SplatBuffers::build(
+            &scene,
+            &orbit.camera(),
+            width,
+            height,
+            Some(sorted.orders()),
         )?;
+        let globals =
+            Globals::new(&orbit.camera(), width, height).ok_or(SplatError::InvalidCamera {
+                detail: "camera basis, field of view, or clip range is degenerate",
+            })?;
         let primitive = Arc::new(SplatPrimitive {
             buffers: Arc::new(buffers),
             globals,
@@ -1140,14 +1175,40 @@ impl SplatRenderer {
                 ..RendererStats::default()
             },
             gpu_sort: None,
-            gpu_sort_enabled: false,
+            backend: sort::SortBackend::Cpu,
         })
     }
 
-    /// Enables the GPU radix sort for subsequent camera changes.
+    /// Builds the GPU sort pipelines and selects the stable radix backend for
+    /// explicit GPU order queries.
+    ///
+    /// Camera changes keep using [`SortWorker`], so the UI thread never waits
+    /// on a GPU readback.
     pub fn enable_gpu_sort(&mut self, device: &wgpu::Device) {
         self.gpu_sort = Some(GpuSort::new(device));
-        self.gpu_sort_enabled = true;
+        self.backend = sort::SortBackend::GpuRadix;
+    }
+
+    /// Selects the sort backend. GPU backends require
+    /// [`enable_gpu_sort`](Self::enable_gpu_sort) first.
+    ///
+    /// Returns whether the backend is now active; a GPU request without a
+    /// pipeline is refused and the previous selection stays.
+    pub fn set_sort_backend(&mut self, backend: sort::SortBackend) -> bool {
+        match backend {
+            sort::SortBackend::Cpu => {
+                self.backend = backend;
+                true
+            }
+            sort::SortBackend::GpuRadix | sort::SortBackend::GpuBitonic => {
+                if self.gpu_sort.is_some() {
+                    self.backend = backend;
+                    true
+                } else {
+                    false
+                }
+            }
+        }
     }
 
     /// Applies typed camera input.
@@ -1227,11 +1288,10 @@ impl SplatRenderer {
             self.height,
             Some(&self.orders),
         )?;
-        let globals = Globals::new(&camera, self.width, self.height).ok_or(
-            SplatError::InvalidCamera {
+        let globals =
+            Globals::new(&camera, self.width, self.height).ok_or(SplatError::InvalidCamera {
                 detail: "camera basis, field of view, or clip range is degenerate",
-            },
-        )?;
+            })?;
         self.revision = self.revision.wrapping_add(1);
         self.primitive = Arc::new(SplatPrimitive {
             buffers: Arc::new(buffers),
@@ -1266,10 +1326,13 @@ impl SplatRenderer {
         &self.options
     }
 
-    /// Which sort backend the next camera change uses.
+    /// Which backend [`gpu_order`](Self::gpu_order) uses.
+    ///
+    /// The frame path keeps the CPU worker sort; this selection covers the
+    /// explicit GPU order path and parity comparisons.
     #[must_use]
     pub fn sort_backend(&self) -> sort::SortBackend {
-        sort::select_sort_backend(self.gpu_sort_enabled && self.gpu_sort.is_some())
+        self.backend
     }
 
     /// Sorts the current keys on the GPU, for an order-parity comparison.
@@ -1283,10 +1346,30 @@ impl SplatRenderer {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<Vec<u32>, sort::GpuSortError> {
+        self.gpu_order_with(device, queue, self.backend)
+    }
+
+    /// Sorts the current keys with an explicit backend, for an order-parity
+    /// comparison between the radix, bitonic and CPU sorts.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed error when the readback fails. A GPU backend requested
+    /// without [`enable_gpu_sort`](Self::enable_gpu_sort) yields an empty
+    /// order, matching the previous no-pipeline behavior.
+    pub fn gpu_order_with(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        backend: sort::SortBackend,
+    ) -> Result<Vec<u32>, sort::GpuSortError> {
         let keys = gaussian_sort_keys(&self.scene, &self.orbit.camera()).unwrap_or_default();
         match &self.gpu_sort {
-            Some(gpu) => gpu.sort(device, queue, &keys),
-            None => Ok(Vec::new()),
+            Some(gpu) => gpu.sort_with(device, queue, backend, &keys),
+            None => match backend {
+                sort::SortBackend::Cpu => Ok(splat_core::radix_sort(&keys)),
+                sort::SortBackend::GpuRadix | sort::SortBackend::GpuBitonic => Ok(Vec::new()),
+            },
         }
     }
 }

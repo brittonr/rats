@@ -383,3 +383,151 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 }
 "#;
+
+/// Stable LSD radix sort over `(16-bit key, 32-bit index)` pairs.
+///
+/// Three entry points implement one stable 4-bit digit pass:
+///
+/// - `histogram` counts every digit per 1024-element block into
+///   `block_hist[block * 16 + digit]`.
+/// - `scan` turns those counts into exclusive per-block offsets and writes the
+///   global digit bases. It runs one workgroup of 16 threads (one per digit)
+///   and walks blocks in ascending order, so block order is preserved.
+/// - `scatter` rebuilds each thread's own 16-bin histogram, converts it to an
+///   exclusive prefix over the 128 threads of the block, and writes every
+///   element to `digit_base + block_offset + thread_offset + intra_chunk_rank`.
+///   Threads cover contiguous 8-element chunks, so the destination rank is the
+///   original element order restricted to equal digits: the pass is stable.
+///
+/// Four passes (shifts 0, 4, 8 and 12) reproduce `splat_core::radix_sort`
+/// exactly, including submission order for equal keys. Buffers hold elements
+/// as two consecutive `u32` values (key, index) and are padded to whole blocks.
+pub const RADIX_WGSL: &str = r#"
+struct RadixParams {
+    count: u32,
+    blocks: u32,
+    shift: u32,
+    _pad: u32,
+};
+
+@group(0) @binding(0) var<uniform> params: RadixParams;
+@group(0) @binding(1) var<storage, read> src: array<u32>;
+@group(0) @binding(2) var<storage, read_write> dst: array<u32>;
+@group(0) @binding(3) var<storage, read_write> block_hist: array<u32>;
+@group(0) @binding(4) var<storage, read_write> digit_bases: array<u32>;
+
+const THREADS: u32 = 128u;
+const CHUNK: u32 = 8u;
+const BINS: u32 = 16u;
+const BLOCK: u32 = 1024u;
+
+var<workgroup> local_hist: array<u32, 2048>;
+var<workgroup> digit_totals: array<u32, 16>;
+
+@compute @workgroup_size(128)
+fn histogram(
+    @builtin(workgroup_id) wid: vec3<u32>,
+    @builtin(local_invocation_id) lid: vec3<u32>,
+) {
+    let thread = lid.x;
+    for (var bin = 0u; bin < BINS; bin = bin + 1u) {
+        local_hist[thread * BINS + bin] = 0u;
+    }
+    workgroupBarrier();
+    let start = wid.x * BLOCK + thread * CHUNK;
+    for (var offset = 0u; offset < CHUNK; offset = offset + 1u) {
+        let position = start + offset;
+        if (position < params.count) {
+            let key = src[position * 2u];
+            let digit = (key >> params.shift) & 15u;
+            local_hist[thread * BINS + digit] = local_hist[thread * BINS + digit] + 1u;
+        }
+    }
+    workgroupBarrier();
+    if (thread < BINS) {
+        var total = 0u;
+        for (var source = 0u; source < THREADS; source = source + 1u) {
+            total = total + local_hist[source * BINS + thread];
+        }
+        block_hist[wid.x * BINS + thread] = total;
+    }
+}
+
+@compute @workgroup_size(16)
+fn scan(@builtin(local_invocation_id) lid: vec3<u32>) {
+    let digit = lid.x;
+    var running = 0u;
+    for (var block = 0u; block < params.blocks; block = block + 1u) {
+        let slot = block * BINS + digit;
+        let count = block_hist[slot];
+        block_hist[slot] = running;
+        running = running + count;
+    }
+    digit_totals[digit] = running;
+    workgroupBarrier();
+    if (digit == 0u) {
+        var base = 0u;
+        for (var bin = 0u; bin < BINS; bin = bin + 1u) {
+            let count = digit_totals[bin];
+            digit_totals[bin] = base;
+            base = base + count;
+        }
+    }
+    workgroupBarrier();
+    digit_bases[digit] = digit_totals[digit];
+}
+
+@compute @workgroup_size(128)
+fn scatter(
+    @builtin(workgroup_id) wid: vec3<u32>,
+    @builtin(local_invocation_id) lid: vec3<u32>,
+) {
+    let thread = lid.x;
+    for (var bin = 0u; bin < BINS; bin = bin + 1u) {
+        local_hist[thread * BINS + bin] = 0u;
+    }
+    workgroupBarrier();
+    let start = wid.x * BLOCK + thread * CHUNK;
+    for (var offset = 0u; offset < CHUNK; offset = offset + 1u) {
+        let position = start + offset;
+        if (position < params.count) {
+            let key = src[position * 2u];
+            let digit = (key >> params.shift) & 15u;
+            local_hist[thread * BINS + digit] = local_hist[thread * BINS + digit] + 1u;
+        }
+    }
+    workgroupBarrier();
+    if (thread < BINS) {
+        var running = 0u;
+        for (var source = 0u; source < THREADS; source = source + 1u) {
+            let slot = source * BINS + thread;
+            let count = local_hist[slot];
+            local_hist[slot] = running;
+            running = running + count;
+        }
+    }
+    workgroupBarrier();
+    for (var offset = 0u; offset < CHUNK; offset = offset + 1u) {
+        let position = start + offset;
+        if (position < params.count) {
+            let key = src[position * 2u];
+            let index = src[position * 2u + 1u];
+            let digit = (key >> params.shift) & 15u;
+            var rank = 0u;
+            for (var earlier = 0u; earlier < offset; earlier = earlier + 1u) {
+                let other = src[(start + earlier) * 2u];
+                if (((other >> params.shift) & 15u) == digit) {
+                    rank = rank + 1u;
+                }
+            }
+            let destination =
+                digit_bases[digit]
+                + block_hist[wid.x * BINS + digit]
+                + local_hist[thread * BINS + digit]
+                + rank;
+            dst[destination * 2u] = key;
+            dst[destination * 2u + 1u] = index;
+        }
+    }
+}
+"#;

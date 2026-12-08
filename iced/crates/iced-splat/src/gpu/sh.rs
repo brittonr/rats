@@ -99,11 +99,13 @@ pub fn evaluate_gaussians(
     });
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("splat gpu sh pipeline"),
-        layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("splat gpu sh pipeline layout"),
-            bind_group_layouts: &[&layout],
-            push_constant_ranges: &[],
-        })),
+        layout: Some(
+            &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("splat gpu sh pipeline layout"),
+                bind_group_layouts: &[&layout],
+                push_constant_ranges: &[],
+            }),
+        ),
         module: &module,
         entry_point: Some("main"),
         compilation_options: wgpu::PipelineCompilationOptions::default(),
