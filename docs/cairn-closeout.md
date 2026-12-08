@@ -647,3 +647,73 @@ passing receipt. The per-check parity requirement and its scenario therefore
 remain unchecked; the exact next unit is the Arlan Vault cluster or the
 date-picker/docking text-scan profiles, both portable without a browser, PTY,
 or private dependency.
+
+## Wave 14 parity audit
+
+Wave 14 at `78767b7` added two more natively owned checks with recorded clean
+and planted-negative parity receipts:
+
+- `editor-document-view-evaluation` (`82a550d`): the native module validates
+  the same nine TSV matrices and special rows, compiles and runs
+  `tools/editor-document-view-evaluation.rs`, enforces the same forbidden
+  contract, dependency, Emacs/Tile, and pin scans, and compares the same
+  regenerated `decision.txt`. `tools/check-editor-document-view-evaluation.sh`
+  is deleted. Planting `pub struct EditorDocumentId;` in
+  `ratcore/src/editor_document_parity_probe.rs` made both the retired script
+  and the native check exit 1 with
+  `unapproved production editor contract found: EditorDocumentId`.
+- `component-inspection-evaluation` (`82a550d`): the native module validates
+  the same fact/alternatives/family matrices, compiles and runs the private
+  fixture, enforces the same production API/observer and Ratcore dependency
+  scans, keeps the privacy-seed self-check, and compares the same regenerated
+  `decision.txt`. `tools/check-component-inspection-evaluation.sh` is deleted.
+  Planting `pub struct InspectionEnvelope;` in
+  `ratcore/src/component_inspection_parity_probe.rs` made both the retired
+  script and the native check exit 1 with
+  `forbidden production inspection API/observer found: InspectionEnvelope`.
+
+Both clean and negative receipt sets are recorded in
+`docs/generated/check-parity/receipts.tsv`; the manifest marks both checks
+native. Clean-result counts are unchanged at 19 pass, 2 pass with a typed
+blocked scope, 3 fail, 17 blocked, and 19 unverified, because both checks
+already had direct clean script receipts. Authority is now 18 native, 25
+script, 16 external, and 1 aggregate.
+
+Verification run in this lane: `cargo test -p rats-xtask` (32 unit, 26 CLI, 8
+portability; all pass), `cargo xtask bless --check` (17 target-independent
+views, 5 visual artifacts, and the 6550-item public API match),
+`cargo xtask check component-inspection-evaluation`, and
+`cargo xtask check editor-document-view-evaluation` (both pass clean without
+their scripts), and `cargo xtask hygiene`.
+
+The `rats_xtask.check_parity` and `rats_xtask.check_parity.scenario` tasks
+remain unchecked: 25 script-authority checks still need a native equivalent,
+a clean receipt, a named planted probe with an identical negative receipt, and
+script deletion in the recording commit. Typed blockers for each remaining
+script-authority check:
+
+| Typed blocker | Checks |
+|---|---|
+| `blocked:toolchain-format-drift` | `docking-identities`, `spreadsheet-addresses`, `prompt-completion`, `consumer-test-kit` (format; its strict Clippy phase was not rechecked), and `date-picker-model` (its strict adapter Clippy fails on 15 `clippy::assertions_on_constants` findings in `iced-widgets` tests under the lane's Clippy; its first phase also formats) |
+| `blocked:toolchain-format-drift+script-call-chain` | `text-selection` (also calls the reusable-host-effects and backend-neutral-input scripts), `terminal-image-boundary` (also invoked by reusable-host-effects) |
+| `blocked:script-call-chain` | `reusable-host-effects` (invokes the terminal-image script); `arlan-vault-port-catalog`, `arlan-vault-batches`, `arlan-vault-showcase` (the PTY/Chromium `arlan-vault-runtime` script still invokes them) |
+| `blocked:live-pty` | `starter`, `terminal-integrity` |
+| `blocked:x11-wayland-smoke` | `iced-showcase` |
+| `blocked:missing-prerequisite:command:trunk` | `backend-neutral-input` |
+| `blocked:release-perf-samples` | `performance-short` |
+| `blocked:adapter-build-budget` | `headless-components` |
+| `blocked:family-receipt-rebuild` | `headless-conformance` |
+| `blocked:package-test-build-budget` | `mounted-tabs-policy` |
+| `blocked:stale-generated-profiles` | `wasm-library-coverage` (checked profiles omit `met-splat` and carry old package-set hashes) |
+| `blocked:matrix-policy-not-ported` | `host-portability-matrix-policy` |
+| `blocked:fresh-cross-platform-receipts` | `host-portability-matrix` |
+| `blocked:checked-evidence-drift` | `component-ir-pilot` (fails today; must not be converted to a pass) |
+| `blocked:private-dependency:amethystate` | `application-persistence` |
+| `blocked:fixture-browser-rebuilds` | `accessibility-evals` |
+
+The lane's stable `rustfmt 1.10.0` disagrees with the committed nightly
+formatting (`cargo fmt --check -p met-docking` demonstrates the drift), so any
+check whose first phase is `cargo fmt` needs the gate to run the nightly
+rustfmt the tree was formatted with before its clean receipt is meaningful.
+That prerequisite is external to this lane; no clean receipt is claimed for
+those checks.
