@@ -329,11 +329,9 @@ mod tests {
     #[test]
     fn rejected_adapter_intent_reports_diagnostic_and_keeps_layout() {
         let layout = DockLayout::new(ROOT_PANEL);
-        let outcome = apply_shared_intents(
-            layout.clone(),
-            SharedDockAdapter::Web,
-            &[SharedDockIntent::Focus(PanelId::new(MISSING_PANEL))],
-        );
+        let outcome = apply_shared_intents(layout.clone(), SharedDockAdapter::Web, &[SharedDockIntent::Focus(
+            PanelId::new(MISSING_PANEL),
+        )]);
 
         assert_eq!(outcome.layout, layout);
         assert_eq!(outcome.diagnostics.len(), 1);
@@ -376,19 +374,14 @@ mod tests {
         assert!(web.diagnostics.is_empty());
         assert!(tui.diagnostics.is_empty());
         assert_eq!(web.layout, tui.layout);
-        assert_eq!(
-            web.layout.panel_ids(),
-            vec![
-                PanelId::new(ROOT_PANEL),
-                PanelId::new(SIDEBAR_PANEL),
-                PanelId::new(TERMINAL_PANEL)
-            ]
-        );
-        let focused = apply_shared_intents(
-            web.layout,
-            SharedDockAdapter::Web,
-            &[SharedDockIntent::Focus(PanelId::new(ROOT_PANEL))],
-        );
+        assert_eq!(web.layout.panel_ids(), vec![
+            PanelId::new(ROOT_PANEL),
+            PanelId::new(SIDEBAR_PANEL),
+            PanelId::new(TERMINAL_PANEL)
+        ]);
+        let focused = apply_shared_intents(web.layout, SharedDockAdapter::Web, &[SharedDockIntent::Focus(
+            PanelId::new(ROOT_PANEL),
+        )]);
         assert!(focused.diagnostics.is_empty());
         let regions = focused.layout.project_regions(ratcore::docking::DockRect::new(0, 0, 120, 40));
         assert!(regions.contains_key(ROOT_PANEL));
@@ -426,10 +419,10 @@ mod tests {
 
     #[test]
     fn empty_legacy_root_or_tab_falls_back_with_missing_panel_diagnostic() {
-        for panels in [
-            vec![String::new(), TERMINAL_PANEL.to_string()],
-            vec![ROOT_PANEL.to_string(), String::new()],
-        ] {
+        for panels in [vec![String::new(), TERMINAL_PANEL.to_string()], vec![
+            ROOT_PANEL.to_string(),
+            String::new(),
+        ]] {
             let snapshot = LegacyDockingSnapshot {
                 schema_version: LEGACY_DOCKING_SCHEMA_VERSION,
                 panels,

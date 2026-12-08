@@ -1,5 +1,10 @@
 use met_docking::SplitRatio;
-use met_docking::flexible_layout::{LayoutRenderer, LayoutTree, NodeId, Rect, SplitDirection, SplitNodeCreation};
+use met_docking::flexible_layout::LayoutRenderer;
+use met_docking::flexible_layout::LayoutTree;
+use met_docking::flexible_layout::NodeId;
+use met_docking::flexible_layout::Rect;
+use met_docking::flexible_layout::SplitDirection;
+use met_docking::flexible_layout::SplitNodeCreation;
 
 struct Rng(u64);
 impl Rng {
