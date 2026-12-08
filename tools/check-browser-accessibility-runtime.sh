@@ -98,6 +98,8 @@ jq -e '
   and .body.mounted_story_comparison.unavailable_explicit == "pass"
   and .body.mounted_story_comparison.narrow_layout == "pass"
   and .body.mounted_story_comparison.cleanup == "pass"
+  and (.body.mounted_story_comparison.browser.product | startswith("Chrome/"))
+  and (.body.mounted_story_comparison.browser.protocol_version | length > 0)
   and .body.mounted_story_comparison.timing_class == "observed-browser-automation-timing"
   and .body.mounted_story_comparison.not_gpu_cost == true
   and .body.mounted_story_comparison.not_physical_input_latency == true

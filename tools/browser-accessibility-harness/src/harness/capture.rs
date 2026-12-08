@@ -37,7 +37,7 @@ fn capture_browser_runtime(
     let mounted_data_table = validate_mounted_data_table(cdp)?;
     let mounted_record_views = validate_mounted_record_views(cdp)?;
     let mounted_render_progress = validate_mounted_render_progress(cdp)?;
-    let mounted_story_comparison = validate_mounted_story_comparison(cdp)?;
+    let mounted_story_comparison = validate_mounted_story_comparison(cdp, &browser_identity)?;
     let mounted_theme_scope = validate_mounted_theme_scope(cdp)?;
     let focused_key = focus_first_linked_node(cdp, manifest)?;
     let document = cdp.call("DOM.getDocument", json!({"depth": 0}))?;

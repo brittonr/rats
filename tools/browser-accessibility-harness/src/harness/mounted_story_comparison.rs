@@ -97,7 +97,10 @@ const STORY_NARROW_FACTS_JS: &str = r#"(() => {
     };
 })()"#;
 
-fn validate_mounted_story_comparison(cdp: &mut Cdp) -> Result<Value, String> {
+fn validate_mounted_story_comparison(
+    cdp: &mut Cdp,
+    browser_identity: &Value,
+) -> Result<Value, String> {
     wait_mounted_story(
         cdp,
         "document.querySelector('#mounted-story-comparison-runtime-fixture')?.dataset.mountedStoryComparisonReady === 'true'",
@@ -310,6 +313,10 @@ fn validate_mounted_story_comparison(cdp: &mut Cdp) -> Result<Value, String> {
         "narrow_layout": "pass",
         "cleanup": "pass",
         "pane_theme_after_reset": final_panes["left"]["theme"],
+        "browser": {
+            "product": browser_identity["product"],
+            "protocol_version": browser_identity["protocolVersion"],
+        },
         "timing_measurement": timing,
         "timing_class": "observed-browser-automation-timing",
         "not_gpu_cost": true,
