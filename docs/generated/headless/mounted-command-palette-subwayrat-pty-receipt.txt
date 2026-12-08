@@ -1,0 +1,13 @@
+schema=rats.mounted-family.v1
+family=headless.command-palette.v1
+scenario=command-palette.filter-disabled-activation.v1
+target=subwayrat.linux-pty
+adapter=rat-widgets.command-palette.v1
+delivery=crossterm-pty
+facts=mounted:pass,query-filtered:pass,disabled-activation-refused:pass,selection-moved:pass,activation-committed:pass,closed:pass
+refusal=disabled-activation
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+observation_hash=e069beba6d4e68b4244bbfc571eb2add28e3648a82a3b5150b202be5ed88a77d
+body_hash=dd62269ddf796a1d7693bcf6a11c91de6f5812e02a136f23b321e0825b55ea95

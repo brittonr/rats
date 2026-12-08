@@ -1,0 +1,13 @@
+schema=rats.mounted-family.v1
+family=headless.dialog.v1
+scenario=dialog.confirm-focus-activation-refusal.v1
+target=subwayrat.linux-pty
+adapter=rat-chrome.dialog-model.v1
+delivery=crossterm-pty
+facts=mounted:pass,focus-moved:pass,activation-committed:pass,dismissed:pass,post-dismiss-refused:pass
+refusal=activation-after-dismiss
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+observation_hash=26dc2e0ed5fc2658b25a554a80ee641f2196a8939fd1e08eae795c0dbca1ce21
+body_hash=4e3fecf015c538c9850d71726f581902c0434af965854df7085e9f1691b4e752

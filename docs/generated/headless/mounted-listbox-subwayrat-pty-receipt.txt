@@ -1,0 +1,13 @@
+schema=rats.mounted-family.v1
+family=headless.listbox.v1
+scenario=listbox.keyboard-selection-hidden-refusal.v1
+target=subwayrat.linux-pty
+adapter=rat-widgets.select-list-model.v1
+delivery=crossterm-pty
+facts=mounted:pass,traversal:pass,selection-committed:pass,hidden-selection-refused:pass,selection-preserved:pass
+refusal=hidden-selection
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+observation_hash=1cd5c056685483545cfdff06893c55f4133bebeee7abeb6db87e65fa418ecc61
+body_hash=5a86dcd97f0388f628d220466af9979008c8f82828844c61ac1d0e3e445b4bed

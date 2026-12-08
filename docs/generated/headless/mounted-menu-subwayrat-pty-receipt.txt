@@ -1,0 +1,13 @@
+schema=rats.mounted-family.v1
+family=headless.menu.v1
+scenario=menu.context-disabled-submenu-activation.v1
+target=subwayrat.linux-pty
+adapter=rat-chrome.context-menu-model.v1
+delivery=crossterm-pty
+facts=mounted:pass,disabled-focus-refused:pass,disabled-skipped:pass,submenu-entered:pass,activation-committed:pass
+refusal=disabled-focus
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+observation_hash=81c415d4c5b7d5c49f71fcd11c8175c4257e32aba45b477419415be728b4a4ed
+body_hash=21fd3f69e4ed768e60670be36c269e6640cb3dcd12dc3c0a16e664b7088d0db4

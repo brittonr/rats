@@ -117,6 +117,320 @@ pub struct MountedFamilyReceiptArtifact {
     pub path: &'static str,
     /// Exact line or JSON fragment the checked artifact must contain.
     pub marker: &'static str,
+    /// Family whose closed PTY receipt format the artifact must also satisfy.
+    pub pty_family: Option<CoreTenFamily>,
+}
+
+/// Schema identity of one bounded mounted-family PTY receipt.
+pub const MOUNTED_FAMILY_PTY_SCHEMA: &str = "rats.mounted-family.v1";
+/// Longest accepted scenario, adapter, fact, refusal, or diagnostic identity.
+pub const MOUNTED_FAMILY_PTY_TEXT_BYTES: usize = 128;
+/// Most facts one closed PTY scenario may require.
+pub const MOUNTED_FAMILY_PTY_MAX_FACTS: usize = 12;
+
+/// One closed mounted-family scenario a production PTY surface must run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MountedFamilyPtyScenario {
+    /// Family the scenario mounts.
+    pub family: CoreTenFamily,
+    /// Stable repository-owned scenario identity.
+    pub scenario: &'static str,
+    /// Production adapter identity that produced the receipt.
+    pub adapter: &'static str,
+    /// Ordered pass facts the receipt must record.
+    pub facts: &'static [&'static str],
+    /// Refusal case the receipt must prove preserved accepted state.
+    pub refusal: &'static str,
+}
+
+/// Returns the closed PTY scenarios with checked receipts.
+#[must_use]
+pub const fn known_mounted_family_pty_scenarios() -> &'static [MountedFamilyPtyScenario] {
+    &[
+        MountedFamilyPtyScenario {
+            family: CoreTenFamily::DialogSheet,
+            scenario: "dialog.confirm-focus-activation-refusal.v1",
+            adapter: "rat-chrome.dialog-model.v1",
+            facts: &[
+                "mounted",
+                "focus-moved",
+                "activation-committed",
+                "dismissed",
+                "post-dismiss-refused",
+            ],
+            refusal: "activation-after-dismiss",
+        },
+        MountedFamilyPtyScenario {
+            family: CoreTenFamily::MenuContextMenuPopover,
+            scenario: "menu.context-disabled-submenu-activation.v1",
+            adapter: "rat-chrome.context-menu-model.v1",
+            facts: &[
+                "mounted",
+                "disabled-focus-refused",
+                "disabled-skipped",
+                "submenu-entered",
+                "activation-committed",
+            ],
+            refusal: "disabled-focus",
+        },
+        MountedFamilyPtyScenario {
+            family: CoreTenFamily::ListboxSelectCombobox,
+            scenario: "listbox.keyboard-selection-hidden-refusal.v1",
+            adapter: "rat-widgets.select-list-model.v1",
+            facts: &[
+                "mounted",
+                "traversal",
+                "selection-committed",
+                "hidden-selection-refused",
+                "selection-preserved",
+            ],
+            refusal: "hidden-selection",
+        },
+        MountedFamilyPtyScenario {
+            family: CoreTenFamily::CommandPalette,
+            scenario: "command-palette.filter-disabled-activation.v1",
+            adapter: "rat-widgets.command-palette.v1",
+            facts: &[
+                "mounted",
+                "query-filtered",
+                "disabled-activation-refused",
+                "selection-moved",
+                "activation-committed",
+                "closed",
+            ],
+            refusal: "disabled-activation",
+        },
+    ]
+}
+
+/// Returns the closed PTY scenario for one family, when one is checked.
+#[must_use]
+pub fn mounted_family_pty_scenario(family: CoreTenFamily) -> Option<&'static MountedFamilyPtyScenario> {
+    known_mounted_family_pty_scenarios()
+        .iter()
+        .find(|scenario| scenario.family == family)
+}
+
+/// Stable mounted PTY receipt issue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MountedFamilyPtyReceiptIssue {
+    /// The family has no closed PTY scenario.
+    UnknownFamily,
+    /// The schema line is absent or wrong.
+    UnknownScenario,
+    /// A field is missing, duplicated, or outside its bound.
+    InvalidField,
+    /// The adapter identity differs from the scenario.
+    WrongAdapter,
+    /// A required pass fact is absent.
+    MissingFact,
+    /// A fact did not record `pass`.
+    FailedFact,
+    /// The refusal case is absent or not cleared.
+    RefusalMissing,
+    /// Cleanup evidence is absent.
+    CleanupMissing,
+    /// The receipt reports diagnostics instead of a clean pass.
+    DiagnosticsPresent,
+    /// The canonical body hash does not match the body.
+    BodyHashMismatch,
+}
+
+/// One bounded receipt produced by a production adapter inside a real PTY.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountedFamilyPtyReceipt {
+    /// Family the receipt mounts.
+    pub family: CoreTenFamily,
+    /// Closed scenario identity.
+    pub scenario: &'static str,
+    /// Production adapter identity.
+    pub adapter: &'static str,
+    /// Bounded pass facts.
+    pub facts: Vec<String>,
+    /// Refusal case.
+    pub refusal: &'static str,
+    /// Canonical accepted-state observation hash.
+    pub observation_hash: String,
+    /// Whether explicit cleanup completed.
+    pub cleanup_complete: bool,
+    /// BLAKE3 hash of the canonical body.
+    pub body_hash: String,
+}
+
+impl MountedFamilyPtyReceipt {
+    /// Admits and hashes one normalized PTY receipt.
+    ///
+    /// # Errors
+    /// Returns the first closed-format issue; failing receipts are never written.
+    pub fn new(
+        family: CoreTenFamily,
+        facts: &[&str],
+        observation_hash: impl Into<String>,
+        diagnostics: &[&str],
+        cleanup_complete: bool,
+    ) -> Result<Self, MountedFamilyPtyReceiptIssue> {
+        let scenario =
+            mounted_family_pty_scenario(family).ok_or(MountedFamilyPtyReceiptIssue::UnknownFamily)?;
+        if facts.len() > MOUNTED_FAMILY_PTY_MAX_FACTS
+            || !diagnostics.is_empty()
+            || !cleanup_complete
+        {
+            return Err(MountedFamilyPtyReceiptIssue::InvalidField);
+        }
+        let observation_hash = observation_hash.into();
+        if !mounted_family_hash(&observation_hash) {
+            return Err(MountedFamilyPtyReceiptIssue::InvalidField);
+        }
+        let facts = facts.iter().map(|fact| (*fact).to_string()).collect::<Vec<_>>();
+        let mut receipt = Self {
+            family,
+            scenario: scenario.scenario,
+            adapter: scenario.adapter,
+            facts,
+            refusal: scenario.refusal,
+            observation_hash,
+            cleanup_complete,
+            body_hash: String::new(),
+        };
+        receipt.body_hash = blake3::hash(receipt.canonical_body().as_bytes())
+            .to_hex()
+            .to_string();
+        let rendered = receipt.render();
+        if validate_mounted_family_pty_receipt(family, &rendered).is_some() {
+            return Err(MountedFamilyPtyReceiptIssue::InvalidField);
+        }
+        Ok(receipt)
+    }
+
+    /// Renders bounded deterministic evidence without paths, timestamps, or raw events.
+    #[must_use]
+    pub fn render(&self) -> String {
+        format!("{}body_hash={}\n", self.canonical_body(), self.body_hash)
+    }
+
+    fn canonical_body(&self) -> String {
+        format!(
+            "schema={}\nfamily={}\nscenario={}\ntarget={}\nadapter={}\ndelivery={}\nfacts={}\nrefusal={}\nrefusal_result=pass\ncleanup={}\ndiagnostics=none\nobservation_hash={}\n",
+            MOUNTED_FAMILY_PTY_SCHEMA,
+            self.family.contract_id(),
+            self.scenario,
+            MountedFamilyTarget::SubwayratPty.as_str(),
+            self.adapter,
+            "crossterm-pty",
+            self.facts
+                .iter()
+                .map(|fact| format!("{fact}:pass"))
+                .collect::<Vec<_>>()
+                .join(","),
+            self.refusal,
+            if self.cleanup_complete {
+                "pass"
+            } else {
+                "fail"
+            },
+            self.observation_hash,
+        )
+    }
+}
+
+/// Validates one checked mounted-family PTY receipt for an exact family.
+#[must_use]
+pub fn validate_mounted_family_pty_receipt(
+    family: CoreTenFamily,
+    contents: &str,
+) -> Option<MountedFamilyPtyReceiptIssue> {
+    let Some(trimmed) = contents.strip_suffix('\n') else {
+        return Some(MountedFamilyPtyReceiptIssue::InvalidField);
+    };
+    let Some((body, hash_line)) = trimmed.rsplit_once('\n') else {
+        return Some(MountedFamilyPtyReceiptIssue::InvalidField);
+    };
+    let Some(body_hash) = hash_line.strip_prefix("body_hash=") else {
+        return Some(MountedFamilyPtyReceiptIssue::InvalidField);
+    };
+    if !mounted_family_hash(body_hash) {
+        return Some(MountedFamilyPtyReceiptIssue::InvalidField);
+    }
+    let canonical = format!("{body}\n");
+    if blake3::hash(canonical.as_bytes()).to_hex().to_string() != body_hash {
+        return Some(MountedFamilyPtyReceiptIssue::BodyHashMismatch);
+    }
+    let Some(scenario) = mounted_family_pty_scenario(family) else {
+        return Some(MountedFamilyPtyReceiptIssue::UnknownFamily);
+    };
+    let field = |key: &str| mounted_family_pty_field(body, key);
+    if field("schema") != Some(MOUNTED_FAMILY_PTY_SCHEMA)
+        || field("family") != Some(family.contract_id())
+        || field("scenario") != Some(scenario.scenario)
+        || field("target") != Some(MountedFamilyTarget::SubwayratPty.as_str())
+        || field("delivery") != Some("crossterm-pty")
+        || field("refusal") != Some(scenario.refusal)
+        || field("refusal_result") != Some("pass")
+        || field("cleanup") != Some("pass")
+        || field("diagnostics") != Some("none")
+    {
+        return Some(MountedFamilyPtyReceiptIssue::InvalidField);
+    }
+    if field("adapter") != Some(scenario.adapter) {
+        return Some(MountedFamilyPtyReceiptIssue::WrongAdapter);
+    }
+    let Some(facts) = field("facts") else {
+        return Some(MountedFamilyPtyReceiptIssue::MissingFact);
+    };
+    if !mounted_family_pty_facts_match(facts, scenario.facts) {
+        return Some(if facts.split(',').any(|fact| !fact.ends_with(":pass")) {
+            MountedFamilyPtyReceiptIssue::FailedFact
+        } else {
+            MountedFamilyPtyReceiptIssue::MissingFact
+        });
+    }
+    if !field("observation_hash").is_some_and(mounted_family_hash) {
+        return Some(MountedFamilyPtyReceiptIssue::InvalidField);
+    }
+    if [scenario.scenario, scenario.adapter, scenario.refusal]
+        .iter()
+        .any(|value| value.is_empty() || value.len() > MOUNTED_FAMILY_PTY_TEXT_BYTES)
+        || scenario
+            .facts
+            .iter()
+            .any(|fact| fact.is_empty() || fact.len() > MOUNTED_FAMILY_PTY_TEXT_BYTES)
+    {
+        return Some(MountedFamilyPtyReceiptIssue::InvalidField);
+    }
+    None
+}
+
+fn mounted_family_pty_field<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+    let mut value = None;
+    for line in body.lines() {
+        let Some(rest) = line.strip_prefix(key) else {
+            continue;
+        };
+        let Some(rest) = rest.strip_prefix('=') else {
+            continue;
+        };
+        if value.is_some() {
+            return None;
+        }
+        value = Some(rest);
+    }
+    value
+}
+
+fn mounted_family_pty_facts_match(facts: &str, required: &[&str]) -> bool {
+    let recorded = facts.split(',').collect::<Vec<_>>();
+    recorded.len() == required.len()
+        && recorded
+            .iter()
+            .zip(required)
+            .all(|(recorded, required)| recorded.strip_suffix(":pass") == Some(*required))
+}
+
+fn mounted_family_hash(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// Returns the checked mounted receipt artifacts that back complete cells.
@@ -132,31 +446,61 @@ pub const fn known_mounted_family_receipt_artifacts() -> &'static [MountedFamily
             receipt: "mounted-tabs.subwayrat-pty.v1",
             path: "docs/generated/headless/mounted-tabs-subwayrat-pty-receipt.txt",
             marker: "target=subwayrat.linux-pty",
+            pty_family: None,
         },
         MountedFamilyReceiptArtifact {
             receipt: "mounted-tabs.meteorite-chromium.v1",
             path: "docs/generated/accessibility/browser-runtime-receipt.json",
             marker: "\"schema\": \"rats.mounted-tabs.browser.v1\"",
+            pty_family: None,
         },
         MountedFamilyReceiptArtifact {
             receipt: "mounted-dialog.meteorite-chromium.v1",
             path: "docs/generated/accessibility/browser-runtime-receipt.json",
             marker: "\"schema\": \"rats.modal-focus.browser.v1\"",
+            pty_family: None,
         },
         MountedFamilyReceiptArtifact {
             receipt: "mounted-menu.meteorite-chromium.v1",
             path: "docs/generated/accessibility/browser-runtime-receipt.json",
             marker: "\"schema\": \"rats.mounted-menu.browser.v1\"",
+            pty_family: None,
         },
         MountedFamilyReceiptArtifact {
             receipt: "mounted-command-palette.meteorite-chromium.v1",
             path: "docs/generated/accessibility/browser-runtime-receipt.json",
             marker: "\"schema\": \"rats.mounted-command-palette.browser.v1\"",
+            pty_family: None,
         },
         MountedFamilyReceiptArtifact {
             receipt: "mounted-tree.meteorite-chromium.v1",
             path: "docs/generated/accessibility/browser-runtime-receipt.json",
             marker: "\"schema\": \"rats.mounted-tree.browser.v1\"",
+            pty_family: None,
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-dialog.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-dialog-subwayrat-pty-receipt.txt",
+            marker: "family=headless.dialog.v1",
+            pty_family: Some(CoreTenFamily::DialogSheet),
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-menu.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-menu-subwayrat-pty-receipt.txt",
+            marker: "family=headless.menu.v1",
+            pty_family: Some(CoreTenFamily::MenuContextMenuPopover),
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-listbox.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-listbox-subwayrat-pty-receipt.txt",
+            marker: "family=headless.listbox.v1",
+            pty_family: Some(CoreTenFamily::ListboxSelectCombobox),
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-command-palette.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-command-palette-subwayrat-pty-receipt.txt",
+            marker: "family=headless.command-palette.v1",
+            pty_family: Some(CoreTenFamily::CommandPalette),
         },
     ]
 }
@@ -185,6 +529,18 @@ pub fn built_in_mounted_family_cells() -> Vec<MountedFamilyCell> {
                 }
                 (CoreTenFamily::Tree, MountedFamilyTarget::MeteoriteChromium) => {
                     Some("mounted-tree.meteorite-chromium.v1")
+                }
+                (CoreTenFamily::DialogSheet, MountedFamilyTarget::SubwayratPty) => {
+                    Some("mounted-dialog.subwayrat-pty.v1")
+                }
+                (CoreTenFamily::MenuContextMenuPopover, MountedFamilyTarget::SubwayratPty) => {
+                    Some("mounted-menu.subwayrat-pty.v1")
+                }
+                (CoreTenFamily::ListboxSelectCombobox, MountedFamilyTarget::SubwayratPty) => {
+                    Some("mounted-listbox.subwayrat-pty.v1")
+                }
+                (CoreTenFamily::CommandPalette, MountedFamilyTarget::SubwayratPty) => {
+                    Some("mounted-command-palette.subwayrat-pty.v1")
                 }
                 _ => None,
             };
@@ -235,6 +591,10 @@ pub fn known_mounted_family_receipts() -> &'static [&'static str] {
         "mounted-menu.meteorite-chromium.v1",
         "mounted-command-palette.meteorite-chromium.v1",
         "mounted-tree.meteorite-chromium.v1",
+        "mounted-dialog.subwayrat-pty.v1",
+        "mounted-menu.subwayrat-pty.v1",
+        "mounted-listbox.subwayrat-pty.v1",
+        "mounted-command-palette.subwayrat-pty.v1",
     ]
 }
 
@@ -382,13 +742,13 @@ mod tests {
             .iter()
             .filter(|cell| cell.status == MountedFamilyStatus::Complete)
             .count();
-        assert_eq!(complete, 6);
+        assert_eq!(complete, 10);
         assert_eq!(
             cells
                 .iter()
                 .filter(|cell| cell.status == MountedFamilyStatus::Partial)
                 .count(),
-            24
+            20
         );
     }
 
@@ -553,5 +913,116 @@ mod tests {
             }),
             "{issues:?}"
         );
+    }
+
+    #[test]
+    fn every_closed_pty_scenario_renders_a_valid_receipt() {
+        for scenario in known_mounted_family_pty_scenarios() {
+            let receipt = MountedFamilyPtyReceipt::new(
+                scenario.family,
+                scenario.facts,
+                "a".repeat(64),
+                &[],
+                true,
+            )
+            .expect("closed scenario admits a receipt");
+            let rendered = receipt.render();
+            assert_eq!(
+                validate_mounted_family_pty_receipt(scenario.family, &rendered),
+                None,
+                "{}",
+                scenario.scenario
+            );
+            assert!(rendered.contains(&format!("family={}\n", scenario.family.contract_id())));
+            assert!(rendered.contains("delivery=crossterm-pty\n"));
+            assert!(!rendered.contains("/home/"));
+            assert!(!rendered.contains("/tmp/"));
+            assert_eq!(receipt.render(), rendered);
+        }
+        let mut families = known_mounted_family_pty_scenarios()
+            .iter()
+            .map(|scenario| scenario.family)
+            .collect::<Vec<_>>();
+        families.sort_unstable();
+        families.dedup();
+        assert_eq!(
+            families.len(),
+            known_mounted_family_pty_scenarios().len(),
+            "a family has duplicate PTY scenarios"
+        );
+    }
+
+    #[test]
+    fn a_tampered_pty_receipt_fails_closed() {
+        let Some(scenario) = known_mounted_family_pty_scenarios().first() else {
+            return;
+        };
+        let receipt = MountedFamilyPtyReceipt::new(
+            scenario.family,
+            scenario.facts,
+            "b".repeat(64),
+            &[],
+            true,
+        )
+        .expect("receipt");
+        let rendered = receipt.render();
+
+        let missing_fact = rendered.replace(&format!("{}:pass,", scenario.facts[0]), "");
+        assert!(validate_mounted_family_pty_receipt(scenario.family, &missing_fact).is_some());
+
+        let failed_fact = rendered.replace(&format!("{}:pass", scenario.facts[0]), "");
+        assert!(validate_mounted_family_pty_receipt(scenario.family, &failed_fact).is_some());
+
+        let mut wrong_adapter = receipt.clone();
+        wrong_adapter.adapter = "fixture.driver.v1";
+        wrong_adapter.body_hash = blake3::hash(wrong_adapter.canonical_body().as_bytes())
+            .to_hex()
+            .to_string();
+        assert_eq!(
+            validate_mounted_family_pty_receipt(scenario.family, &wrong_adapter.render()),
+            Some(MountedFamilyPtyReceiptIssue::WrongAdapter)
+        );
+
+        let wrong_family = rendered.replace(
+            scenario.family.contract_id(),
+            CoreTenFamily::Tabs.contract_id(),
+        );
+        assert!(validate_mounted_family_pty_receipt(scenario.family, &wrong_family).is_some());
+
+        let body_hash_tamper = rendered.replace("schema=", "schemb=");
+        assert_eq!(
+            validate_mounted_family_pty_receipt(scenario.family, &body_hash_tamper),
+            Some(MountedFamilyPtyReceiptIssue::BodyHashMismatch)
+        );
+
+        assert_eq!(
+            validate_mounted_family_pty_receipt(scenario.family, "schema=other\n"),
+            Some(MountedFamilyPtyReceiptIssue::InvalidField)
+        );
+    }
+
+    #[test]
+    fn every_closed_pty_scenario_has_a_checked_artifact_and_complete_cell() {
+        let artifacts = known_mounted_family_receipt_artifacts();
+        let cells = built_in_mounted_family_cells();
+        for scenario in known_mounted_family_pty_scenarios() {
+            assert!(
+                artifacts.iter().any(|artifact| {
+                    artifact.pty_family == Some(scenario.family)
+                        && artifact.path.contains(scenario.family.artifact_slug())
+                }),
+                "{} has no checked PTY artifact",
+                scenario.family.label()
+            );
+            assert!(
+                cells.iter().any(|cell| {
+                    cell.family == scenario.family
+                        && cell.target == MountedFamilyTarget::SubwayratPty
+                        && cell.status == MountedFamilyStatus::Complete
+                }),
+                "{} has no complete PTY cell",
+                scenario.family.label()
+            );
+        }
     }
 }
