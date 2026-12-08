@@ -1,10 +1,10 @@
 {
-  "artifact_hash": "12ddb53bd3e5cf38cb12dd6859740be4fad4d38a09cebb74afe490f4deb5b163",
+  "artifact_hash": "afc74a5f8e5e06d37654ec9ffbbc634ff53d23f66758c42a1858e2400c3ef54d",
   "body": {
     "adapter": "met-widgets.project_dom_semantics",
     "browser": {
       "headless_mode": "new",
-      "package_source": "nixpkgs",
+      "package_source": "chrome-for-testing",
       "product": "Chrome/149.0.7827.53",
       "protocol_version": "1.3"
     },

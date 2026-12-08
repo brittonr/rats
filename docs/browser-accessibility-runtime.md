@@ -10,13 +10,22 @@ It does **not** prove screen-reader usability, speech or braille delivery, assis
 
 | Item | Immutable/resolved identity | License and source | Use and limitation |
 | --- | --- | --- | --- |
-| Chromium | `Chrome/149.0.7827.53`; Nix package `chromium-149.0.7827.53`; nixpkgs revision `8c3cede7ddc26bd659d2d383b5610efbd2c7a16e` | Chromium BSD-style license plus separately licensed third-party components, resolved from nixpkgs | Runs `--headless=new --disable-gpu --no-sandbox --disable-dev-shm-usage` with an isolated temporary profile and loopback-only DevTools port. This exact build is the only runtime target claimed. |
+| Chromium | `Chrome/149.0.7827.53` from the Chrome for Testing `149.0.7827.53` build, pinned by archive SHA-256 `0207382ebc846a97ea9bf0a81663c9ff60b1c267dc9648b8c9be89463338c6e0` and binary SHA-256 `aece0caaa8d7eae9efd2e916d348c662ecc5f7dacf4ea45fde05438ebdfdce5e` in `tools/provision-chrome-for-testing.sh`; Nix source marker `chromium-149.0.7827.53` at nixpkgs revision `8c3cede7ddc26bd659d2d383b5610efbd2c7a16e` | Chrome for Testing build published by Google; its published third-party notices apply and the repository does not redistribute the binary | Runs `--headless=new --disable-gpu --no-sandbox --disable-dev-shm-usage` with an isolated temporary profile and loopback-only DevTools port. The harness records the runtime `package_source` from the binary's `--version` output, so a Chrome for Testing capture cannot be labelled `nixpkgs`. The exact `Chrome/149.0.7827.53` product and protocol `1.3` are the only runtime targets claimed. |
 | Chrome DevTools Protocol | protocol `1.3` reported by the pinned browser | Chromium/Chrome DevTools Protocol BSD-3-Clause source | `Accessibility.getPartialAXTree` is the evidence source. DOM calls are limited to stable fixture correlation/readiness; they cannot substitute for an absent AX tree. |
 | Dioxus CLI/web | Dioxus crates `0.7.10` (source marker `dioxus 0.7.10`), `dx 0.7.9`, web target, wasm-bindgen CLI `0.2.121` | Dioxus MIT OR Apache-2.0; crates.io/Nix package | Builds and mounts the focused Meteorite fixture. `dx` reports the patch-version difference, then completes the build. Exact wasm-bindgen/js-sys/web-sys versions match the CLI-supported tool version. |
 | Tungstenite | `tungstenite 0.30.0` in `tools/browser-accessibility-harness/Cargo.lock` | MIT; crates.io | Standalone tooling-only loopback WebSocket client for CDP. It is not a root workspace or runtime dependency. |
 | Harness hashing/JSON | resolved `blake3 1.8.6`, `serde_json 1.0.151`, locked with registry checksums by the standalone tool | BLAKE3 CC0/Apache-2.0; Serde MIT OR Apache-2.0 | Encodes bounded normalized evidence and its content hash. Raw protocol objects never enter checked artifacts. |
 
-Host requirements are the Meteorite Nix development shell, `dx`, the pinned Chromium package, loopback TCP, wasm32 support, and finite process/filesystem access in the harness. Missing browser, build, readiness, CDP, AX-tree, correlation, privacy, normalization, cleanup, or freshness conditions are non-passing. There is no DOM-text, screenshot, or stale-receipt fallback.
+Host requirements are the Meteorite Nix development shell, `dx`, the pinned Chromium package or the provisioned Chrome for Testing build, loopback TCP, wasm32 support, and finite process/filesystem access in the harness. Missing browser, build, readiness, CDP, AX-tree, correlation, privacy, normalization, cleanup, or freshness conditions are non-passing. There is no DOM-text, screenshot, or stale-receipt fallback.
+
+## Chrome for Testing policy
+
+The provisioned Chrome for Testing build reports `Google Chrome for Testing
+149.0.7827.53` from `--version` and `Chrome/149.0.7827.53` with protocol `1.3`
+from `Browser.getVersion`. Rails that validate the CDP product and protocol are
+admissible and record `package_source: "chrome-for-testing"`; rails that compare
+the `--version` brand text to `Chromium 149.0.7827.53` refuse the Chrome for
+Testing build and stay blocked rather than relabelled as Chromium.
 
 ## Production mounted fixture
 
@@ -82,7 +91,7 @@ Self-tests prove a role mismatch cannot be normalized into success, volatile bac
 | --- | --- | --- |
 | `docs/generated/accessibility/browser-semantic-manifest.json` | `cbf149b8be8798f07815ed16483c7f8fb5158a8d1be5d03ef9beab3a2392169c` | Production semantic/DOM projection identity and finite text source. |
 | `docs/generated/accessibility/browser-capability-matrix.tsv` | `f0d34826c049837b510f68ce23ea22dd319af3a5f46a20a16193e1db4e9ec6fe` | Field-by-field browser capability truth. |
-| `docs/generated/accessibility/browser-runtime-receipt.json` | `336b6a9b7abe062155a49f6274f652ea93bf87d9b0e0def51c799e55cdcd9113` | Normalized pinned Chromium AX-tree and mounted-component receipt. |
+| `docs/generated/accessibility/browser-runtime-receipt.json` | `bbe6af6431b9d52ba43b8936e4c1514f982e9722b9524d6ad593f045248a9c7d` | Normalized pinned `Chrome/149.0.7827.53` AX-tree and mounted-component receipt produced by the Chrome for Testing build. |
 
 The runtime receipt also hashes its canonical body with BLAKE3 and embeds the matrix hash. Artifact hashes must be updated only after the complete source/build/runtime/privacy rail passes.
 
