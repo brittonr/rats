@@ -329,7 +329,7 @@ const PACKAGE_SEEDS: &[PackageSeed] = &[
         surface: PRODUCTION,
         scope: super::SCOPE_BROWSER_WASM,
         defaults: INCLUDED,
-        default_features: "web",
+        default_features: "splat,web",
         disposition: CONFORMING,
         change: None,
     },
@@ -2154,6 +2154,40 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         BROWSER_SCAN,
+        4
+    ),
+    effect!(
+        "effect.met-splat.probe-browser-global",
+        "met-splat",
+        "meteorite/crates/met-splat/src/probe.rs",
+        PRODUCTION,
+        BROWSER,
+        READ_WRITE,
+        MET_OWNER,
+        ADAPTER,
+        super::SCOPE_BROWSER_WASM,
+        INCLUDED,
+        "met-splat.browser-canvas",
+        CONFORMING,
+        None,
+        BROWSER_SCAN,
+        4
+    ),
+    effect!(
+        "effect.met-showcase.splat-browser-global",
+        "met-showcase",
+        "meteorite/crates/met-showcase/src/splat.rs",
+        PRODUCTION,
+        BROWSER,
+        READ_WRITE,
+        MET_OWNER,
+        SHELL,
+        super::SCOPE_BROWSER_WASM,
+        INCLUDED,
+        "met-showcase.splat-mount",
+        CONFORMING,
+        None,
+        BROWSER_SCAN,
         1
     ),
     effect!(
@@ -2823,6 +2857,40 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         1
     ),
     effect!(
+        "effect.iced-splat.gpu-clock",
+        "iced-splat",
+        "iced/crates/iced-splat/src/gpu/mod.rs",
+        PRODUCTION,
+        CLOCK,
+        READ,
+        ICED_OWNER,
+        ADAPTER,
+        super::SCOPE_LINUX_X86_64,
+        INCLUDED,
+        "iced-splat.gpu-clock",
+        CONFORMING,
+        None,
+        CLOCK_SCAN,
+        1
+    ),
+    effect!(
+        "effect.iced-splat.gpu-test-clock",
+        "iced-splat",
+        "iced/crates/iced-splat/tests/gpu.rs",
+        super::SourceSurface::Test,
+        CLOCK,
+        READ,
+        ICED_OWNER,
+        HARNESS,
+        super::SCOPE_LINUX_X86_64,
+        NA,
+        "iced-splat.gpu-clock",
+        EVIDENCE_ONLY,
+        None,
+        CLOCK_SCAN,
+        1
+    ),
+    effect!(
         "effect.met-showcase.scroll-executor",
         "met-showcase",
         "meteorite/crates/met-showcase/src/lib.rs",
@@ -3041,7 +3109,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         TARGET_SCAN,
-        5
+        9
     ),
     effect!(
         "effect.met-showcase.story-target-branch",
@@ -3075,7 +3143,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         TARGET_SCAN,
-        5
+        6
     ),
     effect!(
         "effect.met-widgets.dependency-graph-target-branch",
