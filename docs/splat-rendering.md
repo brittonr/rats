@@ -250,10 +250,45 @@ with the pinned tiny-skia renderer, including the `iced-widgets` headless
 surface, and covers Gaussian, soft-triangle and opaque-mesh sets, including
 rest SH degrees 1–3.
 
-`iced_splat::gpu_path()` returns `None` and `sh_degree_supported()` returns 3.
-The first is a receipt that no shader widget is compiled into this build, so a
-caller cannot claim a GPU render; the second records the CPU fallback's SH
-range.
+`iced_splat::gpu_path()` returns `Some("wgpu-27")` only when the `gpu` feature
+is compiled; otherwise it returns `None`, so a caller cannot claim a GPU render
+from a default build. `sh_degree_supported()` returns 3 for the CPU fallback.
+
+### GPU path (`iced-splat/gpu`, wgpu 27)
+
+The opt-in `gpu` feature enables `iced/wgpu` and adds
+`iced/crates/iced-splat/src/gpu/`:
+
+- Instanced Gaussian quads whose conic, radius and centre come from
+  `Camera::gaussian_footprint` — the same EWA projection the CPU raster uses,
+  so the two paths describe one primitive.
+- A depth-tested indexed opaque-mesh pipeline (view-space vertices, `Less`
+  depth, no sort) and an alpha-blended soft-triangle pipeline using the paper's
+  `I = ReLU(phi/phi_s)^sigma` window, evaluated from flat edge-line varyings.
+- `SortWorker`: the per-primitive depth sort runs on a dedicated thread; the UI
+  thread only submits keys and takes a finished order. `SplatRenderer` rebuilds
+  the primitive when the worker result arrives, and the pipeline re-uploads a
+  buffer only when its revision changes. The depth texture is recreated when the
+  physical viewport changes.
+- `SplatProgram` mounts a prepared primitive through `iced::widget::shader`.
+  `iced-showcase --features splat-gpu` mounts the `gaussian_cloud` fixture with
+  arrow-key orbit, `+`/`-` zoom and `r` reset.
+
+**Measured** (host `aspen3`, AMD Radeon 8060S / RADV STRIX_HALO, Vulkan 1.4.354,
+wgpu 27.0.1, `cargo test -p iced-splat --features gpu`, release-independent
+debug-profile tests): Gaussian GPU-vs-CPU mean absolute error 0.61/255, opaque
+mesh 0.01/255, soft triangles 0.02/255 at 64×64; spherical harmonics degree 0–3
+match `Shade_capped` to 0.0 (worst channel) on `shaded_gaussians`; the worker
+sort accepts 1,000,000 keys in 6–8 µs of caller time while the worker takes
+28–80 ms. Resize and device-loss recovery re-create pipelines without panicking.
+
+**GPU sort is not a radix sort.** The shipped network is bitonic over
+`(key, index)` pairs: it matches `radix_sort` order including ties on the
+fixtures and is selectable at runtime, but its cost is O(n log²n) and it is not
+the onesweep/decoupled-lookback radix the issue describes. A stable LSD radix
+scatter needs a per-element rank; an atomic-add scatter was measured to break
+tie order on 200+ element fixtures, so it is not shipped. Unlock with a
+block-scan or decoupled-lookback implementation plus the same order-parity test.
 
 ### Decision for #31: Option A on wgpu 27
 

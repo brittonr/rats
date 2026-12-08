@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use dioxus::prelude::*;
 use dioxus::document;
+use dioxus::prelude::*;
 use met_core::Size;
 use met_core::Theme;
 use met_core::ThemeProvider;
@@ -100,6 +100,7 @@ mod overlays;
 mod ratzilla_embed;
 mod render_progress;
 mod rich_components;
+#[cfg(feature = "splat")]
 mod splat;
 mod state;
 pub mod stories;
@@ -202,6 +203,22 @@ pub fn app() -> Element {
 
 // ── Main showcase ───────────────────────────────────────────────────
 
+/// The splat demo, or an empty fragment when the `splat` feature is off.
+///
+/// `rsx!` cannot take a `#[cfg]` attribute on a component node, so the gate
+/// lives on this pair of functions instead.
+#[cfg(feature = "splat")]
+fn splat_demo() -> Element {
+    rsx! {
+        splat::Demo {}
+    }
+}
+
+#[cfg(not(feature = "splat"))]
+fn splat_demo() -> Element {
+    rsx! {}
+}
+
 /// Applies one message to the single showcase model.
 fn dispatch(mut model: Signal<state::AppModel>, message: state::AppMessage) {
     model.write().apply(message);
@@ -282,7 +299,7 @@ fn Showcase() -> Element {
             RuntimeEvidencePanel {}
             div { id: "met-section-vault", arlan_vault::Demo {} }
             SectionDivider { title: "Splat Canvas" }
-            splat::Demo {}
+            {splat_demo()}
             browser_effects::BrowserEffectsPilot {}
 
             SectionDivider { title: "Buttons" }
@@ -522,10 +539,13 @@ fn parameter_demo_columns() -> Vec<String> {
 }
 
 fn threshold_parameter_definition() -> ParameterDefinition {
-    ParameterDefinition::new(PARAMETER_THRESHOLD_NAME, ParameterKind::Integer {
-        min: Some(PARAMETER_THRESHOLD_MINIMUM),
-        max: Some(PARAMETER_THRESHOLD_MAXIMUM),
-    })
+    ParameterDefinition::new(
+        PARAMETER_THRESHOLD_NAME,
+        ParameterKind::Integer {
+            min: Some(PARAMETER_THRESHOLD_MINIMUM),
+            max: Some(PARAMETER_THRESHOLD_MAXIMUM),
+        },
+    )
     .required()
     .description(PARAMETER_DESCRIPTION)
     .default_value(PARAMETER_DEFAULT_VALUE)
@@ -535,9 +555,12 @@ fn parameter_demo_definitions() -> Vec<ParameterDefinition> {
     vec![
         threshold_parameter_definition(),
         ParameterDefinition::new(PARAMETER_COLUMN_NAME, ParameterKind::Column).required(),
-        ParameterDefinition::new(PARAMETER_MODE_NAME, ParameterKind::Choice {
-            options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
-        }),
+        ParameterDefinition::new(
+            PARAMETER_MODE_NAME,
+            ParameterKind::Choice {
+                options: vec![PARAMETER_MODE_FAST.to_string(), PARAMETER_MODE_ACCURATE.to_string()],
+            },
+        ),
     ]
 }
 

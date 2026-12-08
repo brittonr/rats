@@ -13,6 +13,8 @@ pub mod posture;
 pub mod replay;
 pub mod runtime;
 pub mod smoke;
+#[cfg(feature = "splat-gpu")]
+pub mod splat;
 pub mod views;
 pub mod visual;
 

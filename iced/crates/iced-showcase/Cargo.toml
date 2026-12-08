@@ -7,13 +7,21 @@ description = "Iced application shell and evidence harness for the Rats shared s
 build = "build.rs"
 publish = false
 
+[features]
+default = []
+# Opt-in wgpu splat widget: enables `iced-splat/gpu` and therefore Iced's
+# wgpu renderer. Default builds keep the tiny-skia graph unchanged.
+splat-gpu = ["iced-splat/gpu"]
+
 [dependencies]
 iced.workspace = true
 iced-widgets.workspace = true
+iced-splat.workspace = true
 ratcore.workspace = true
 rats-verify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+splat-core.workspace = true
 
 [[bin]]
 name = "iced-showcase"

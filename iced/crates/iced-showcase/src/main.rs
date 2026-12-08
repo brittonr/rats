@@ -55,6 +55,8 @@ struct ShowcaseState {
     workspace_saved: bool,
     smoke_receipt: Option<PathBuf>,
     run: SmokeRun,
+    #[cfg(feature = "splat-gpu")]
+    splat: Option<std::sync::Arc<std::sync::Mutex<iced_showcase::splat::SplatDemo>>>,
 }
 
 impl ShowcaseState {
@@ -83,6 +85,9 @@ impl ShowcaseState {
             workspace_saved: false,
             smoke_receipt,
             run: SmokeRun::new(backend),
+            #[cfg(feature = "splat-gpu")]
+            splat: iced_showcase::splat::SplatDemo::new()
+                .map(|demo| std::sync::Arc::new(std::sync::Mutex::new(demo))),
         })
     }
 
@@ -323,21 +328,41 @@ fn update(state: &mut ShowcaseState, message: Message) -> Task<Message> {
             state.motion = policy_for_reduced_motion(reduced);
             Task::none()
         }
-        Message::Native(native) => match state.input.normalize_event(native) {
-            Ok(inputs) => handle_native_inputs(state, &inputs),
-            Err(issue) => {
-                state
-                    .shell
-                    .record_diagnostics(&[format!("native-input:{:?}", issue.code)]);
-                Task::none()
+        Message::Native(native) => {
+            #[cfg(feature = "splat-gpu")]
+            if let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) = &native {
+                if let Some(splat) = state.splat.as_ref() {
+                    if let Ok(mut splat) = splat.lock() {
+                        if splat.handle_key(key.clone()) {
+                            return Task::none();
+                        }
+                    }
+                }
             }
-        },
+            match state.input.normalize_event(native) {
+                Ok(inputs) => handle_native_inputs(state, &inputs),
+                Err(issue) => {
+                    state
+                        .shell
+                        .record_diagnostics(&[format!("native-input:{:?}", issue.code)]);
+                    Task::none()
+                }
+            }
+        }
     }
 }
 
 fn handle_frame(state: &mut ShowcaseState) -> Task<Message> {
     let first_frame = state.run.progress() == SmokeProgress::Starting;
     let task = settle(state, SmokeEvent::Frame);
+    #[cfg(feature = "splat-gpu")]
+    if let Some(splat) = state.splat.as_ref() {
+        // A finished worker sort replaces the primitive; the window already
+        // renders every frame, so no separate redraw request is needed.
+        if let Ok(mut splat) = splat.lock() {
+            let _ = splat.poll();
+        }
+    }
     if first_frame {
         return Task::done(Message::RunPositiveFixture);
     }
@@ -457,6 +482,18 @@ fn view(state: &ShowcaseState) -> Element<'_, Message> {
     .spacing(selected_theme.gap)
     .padding(selected_theme.padding)
     .max_width(1100);
+
+    #[cfg(feature = "splat-gpu")]
+    let body = match state.splat.as_ref() {
+        Some(splat) => match splat.lock() {
+            Ok(splat) => {
+                let body = body.push(splat.view::<Message>());
+                body
+            }
+            Err(_) => body,
+        },
+        None => body,
+    };
 
     views::themed_frame(selected_theme, scrollable(body))
 }

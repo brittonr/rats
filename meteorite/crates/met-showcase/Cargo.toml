@@ -15,8 +15,11 @@ name = "met-showcase"
 path = "src/main.rs"
 
 [features]
-default = ["web"]
+default = ["web", "splat"]
 web = ["dioxus/web", "dioxus-primitives/web"]
+# The splat canvas demo. Optional so a `--no-default-features` build gives the
+# checked wasm size baseline for the #32 bundle-growth receipt.
+splat = ["dep:met-splat", "dep:splat-core"]
 
 [dependencies]
 blake3 = { workspace = true }
@@ -28,7 +31,7 @@ met-layout = { workspace = true }
 met-hooks = { workspace = true }
 met-table = { workspace = true }
 met-overlay = { workspace = true }
-met-splat = { workspace = true }
+met-splat = { workspace = true, optional = true }
 met-tree = { workspace = true }
 met-datepicker = { workspace = true }
 met-markdown = { workspace = true }
@@ -39,7 +42,7 @@ serde_json = { workspace = true }
 rats-sim = { workspace = true }
 rats-verify = { workspace = true }
 rat-selection = { path = "../../../subwayrat/crates/rat-selection" }
-splat-core = { workspace = true }
+splat-core = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "=0.3.98"
