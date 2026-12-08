@@ -1,6 +1,6 @@
 # Active Cairn task counts
 
-Recomputed 2026-12-07 against `4001799` after Wave 11. Counts are parsed from
+Recomputed 2026-12-07 against `23e2217` after Wave 12. Counts are parsed from
 the six active `.cairn/changes/*/tasks.md` lists. `docs/cairn-closeout.md`
 records the acceptance behind every checked task and the exact gap for every
 unchecked task.
@@ -70,3 +70,21 @@ MODIFIED deltas exist. The device, browser, mounted, runner-registration,
 dispatched-ingest, and owner-publish gaps are unchanged. No blocked, device,
 browser, runner-registration, CI-run, or owner-publish task was inferred
 complete.
+
+Wave 12 added the checked dev-only libghostty-vt oracle (`4d72774`, `a64007b`,
+`2760c1d`), the rat-starter-only Relax live-edit receipt (`cf659bc`), the
+browser-harness alignment and missing-build-global fixes (`67e4e61`,
+`023033b`), the first exact-WASM CI ingest run (`7dcdc35`), the Chrome for
+Testing accessibility receipt (`2a6a5fe`), and the iced-showcase
+public-vocabulary repair after the alias removal (`4a4ddcc`). The audit
+flipped no boxes. The oracle is issue evidence and does not satisfy a Cairn
+task; the Relax receipt leaves `rat-showcase` and `iced-showcase` state
+preservation unmeasured and keeps the `no-go` decision; the CI run was
+produced by an ephemeral runner, leaves the Linux `native-iced`/
+`native-iced-wayland` cells stale, and its receipts no longer bind HEAD after
+`67e4e61`/`023033b` changed source-hash inputs; the browser receipt is a
+Chrome for Testing accessibility receipt, not the missing Workbench
+exact-Chromium or portal scenario; and Ratcore still exports
+`showcase_fixtures`/`arlan_vault`, with the parity ledger unchanged. No
+blocked, device, browser, runner-registration, CI-run, or owner-publish task
+was inferred complete.

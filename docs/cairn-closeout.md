@@ -1,17 +1,24 @@
 # Cairn closeout audit
 
-Audited 2026-12-07 against `4001799` (`tools: provision the pinned Chrome for
-Testing build`) after Wave 11: the governance-eviction rail and six MODIFIED
-deltas (`5672ba6`, `68984aa`), the per-check parity ledger and native
-terminal-glyph rail (`4da3cc0`, `3293b9d`, `f097751`), the libghostty-vt oracle
-and Relax execution receipts (`8836860`), the Folio About notice (`e26e061`),
-the parity-closeout qualification (`24632ce`), the Meteorite legacy workspace
-repair (`451d41e`), and the pinned Chrome for Testing provisioner (`4001799`).
-A task is checked only when its acceptance is present in the tree and covered
-by a checked-in test, probe, or generated artifact. Device, browser,
+Audited 2026-12-07 against `23e2217` (`docs(cairn): avoid a retired script
+path in the closeout`) after Wave 12: the checked dev-only libghostty-vt
+oracle (`4d72774`, `a64007b`, `2760c1d`), the measured rat-starter live-edit
+receipt (`cf659bc`), the browser-harness activation/package-source alignment
+and missing-build-global fix (`67e4e61`, `023033b`), the Chrome for Testing
+accessibility receipt (`2a6a5fe`), the exact-WASM CI ingest run (`7dcdc35`),
+the iced-showcase public-vocabulary repair after the alias removal (`4a4ddcc`),
+and a re-check of the Folio About notice (`e26e061`, already recorded in Wave
+11). A task is checked only when its acceptance is present in the tree and
+covered by a checked-in test, probe, or generated artifact. Device, browser,
 runner-registration, CI-run, and owner-publish evidence is never inferred; an
-unchecked task below names the exact remaining gap. Wave 11 flipped no task
-boxes: each candidate below still misses a named acceptance clause.
+unchecked task below names the exact remaining gap. Wave 12 flipped no task
+boxes. The checked CI ingest no longer binds HEAD: the matrix receipts bind
+source hashes `6b8dda8f30419425dcd5b6b346966b09a42340eb` and
+`dd44836d88a76f6bc54d70a4c2a5d31adc90cb6f`, while
+`tools/host-portability-source-hash.sh` reports
+`c2fdd26dc139401e46dba4789b7a3ede40c95290` at `23e2217`, because later
+commits changed `tools/browser-accessibility-harness` and
+`meteorite/crates/met-showcase`.
 
 | Change | Tasks | Complete | Remaining |
 | --- | ---: | ---: | ---: |
@@ -73,6 +80,13 @@ Wave 11 (`e26e061`) extends Folio's About notice to the linked Rats crates.
 It is an attribution fix, not a Pixel 9 Pro Fold posture run through
 `tools/build-mobile-folio-reader-android.sh`, so `behavior_parity` remains
 unchecked and the rest of this section stands.
+
+Wave 12 re-checked `e26e061`, which predates the Wave 11 baseline.
+`mobile/folio/app/prepare-about.py` now admits the in-repo `ratcore`,
+`iced-widgets`, and `rats-sim` MIT crates in the Rats licence section, so the
+About stage no longer fails closed before `aapt2`. No Pixel 9 Pro Fold posture
+run through `tools/build-mobile-folio-reader-android.sh` is recorded, and no
+APK or device receipt was added, so `behavior_parity` remains unchecked.
 
 ## automate-portability-ci-and-unblock-iced-upstream
 
@@ -144,6 +158,33 @@ cells. `fleet_runners`, `fleet_runners.scenario`, `fork_audit`,
 `tracking_decision`, `tracking_decision.scenario`, and the
 `portability_ci.ingest` closeout remain unchecked.
 
+Wave 12 (`7dcdc35`) ingests the first dispatched fleet run. Run `47956963532`
+on main `caefaf0` produced nine exact `wasm32-unknown-unknown` receipts;
+`cargo xtask matrix ingest` accepted nine and dropped zero. `pure-core` and
+`meteorite-components-wasm` compile cells are `supported`; `reusable-subwayrat`
+compile failed, and the `meteorite-showcase-web`, `meteorite-web`, and
+`ratzilla-web` browser-runtime grades failed. The six wasm cells are therefore
+refreshed with two passes and four failures, but the Linux `native-iced` and
+`native-iced-wayland` cells remain `stale`, and the eight Windows/macOS cells
+remain `missing`. The producing runner was ephemeral (`self-hosted`,
+`kiln-fleet`, `exact-target-x86_64-unknown-linux-gnu`, `grade-wasm-browser`,
+`chromium`); no persistent runner registration, Wayland runner, or fresh
+`native-iced` receipt exists. `fleet_runners` and `fleet_runners.scenario`
+remain unchecked.
+
+The ingest closeout also remains unchecked. `docs/host-portability.md` still
+records the pre-run refresh at source hash
+`3a747bedf6389039a74c4394c8777163a017bb33` with 11 stale cells, eight missing
+cells, and `supported_cells=0`, while
+`docs/generated/host-portability-matrix/receipt.txt` records source hash
+`6b8dda8f30419425dcd5b6b346966b09a42340eb` and `supported_cells=2`. The
+receipts bind `6b8dda8f...` or `dd44836d...`, and the current source hash is
+`c2fdd26d...`, so the later `67e4e61` (`tools/browser-accessibility-harness`)
+and `023033b` (`meteorite/crates/met-showcase`) changes already invalidated
+the ingested cells at HEAD. The doc update, a HEAD-bound refresh, and the full
+verification list remain outstanding. `fork_audit`, `tracking_decision`, and
+`tracking_decision.scenario` are unchanged.
+
 ## build-rats-sim-deterministic-harness
 
 - `rats_sim.migration` is complete and was later reorganized: `be0b400` moved
@@ -212,6 +253,28 @@ About-notice fix, not a `LISTENING.md` emulator or test-phone run. The
 `injected_inputs.scenario`, `model_authority`, `model_authority.scenario`,
 `device_evidence`, and `rats_sim.migration` closeout tasks remain unchecked.
 
+Wave 12 (`4d72774`, `a64007b`) provisions and checks the dev-only
+`libghostty-vt 0.2.2` oracle. `tools/check-ghostty-oracle.sh policy` validates
+the pinned crates, lock checksums, feature gating, root-workspace exclusion,
+and receipt shape; `runtime` requires Zig `0.15.2`, builds the vendored
+library, and compares `docs/generated/libghostty-oracle/checked.txt`
+(`kitty.cases=11`, `kitty.pass=11`, `typst.result=pass`). `a64007b` adds the
+`sha256sum` prerequisite to the terminal-integrity preflight. This is terminal
+oracle evidence for the open libghostty issue, not narration model authority
+or device evidence, so it does not satisfy any task in this change. The
+`simulation-hooks` check still fails closed without `CHAOSCONTROL_SOURCE`.
+
+Wave 12 (`cf659bc`) measures Relax live editing for `rat-starter`: a function
+body patches in 92.2 ms while `Model.count` moves 3 -> 4, and the receipt
+records `state_preserved=yes` and `restart_observed=no`. A struct-field change
+and an added `macro_rules!` still require a relaunch that resets state, so the
+decision remains `no-go`. `rat-showcase` aborted on `/tmp` ENOSPC before a
+frame or live edit, and `iced-showcase` has no live-edit test; the receipt
+leaves both state-preservation cells unmeasured. This is issue #40 evidence,
+not a `LISTENING.md` emulator/test-phone run or a model-authority cutover.
+`injected_inputs.scenario`, `model_authority`, `model_authority.scenario`,
+`device_evidence`, and the `rats_sim.migration` closeout remain unchecked.
+
 ## complete-core-ten-headless-and-input-authority
 
 Wave 7 completed the family registry and most of the catalog input authority.
@@ -262,6 +325,21 @@ Wave 11 (`451d41e`) restores Meteorite's legacy workspace files so `dx` builds
 resolve again, but it adds no mounted receipts and no full conformance
 test/fmt/check run. `core_ten_headless.mounted` remains at 28 partial cells and
 the `core_ten_headless.conformance_kit` closeout remains unchecked.
+
+Wave 12 (`67e4e61`, `023033b`, `2a6a5fe`, `7fbd18a`) tightens browser
+evidence but does not add mounted family cells. `67e4e61` aligns harness
+activation and records package-source evidence; `023033b` keeps a missing
+build global unverified; `2a6a5fe` rebinds the accessibility runtime receipt
+to the provisioned Chrome for Testing `Chrome/149.0.7827.53`
+(`package_source: "chrome-for-testing"`); and `7fbd18a` keeps a committed
+searchable select closed. The receipt mounts tabs, listbox, table-edit, and
+knowledge-graph scenarios, but
+`docs/generated/headless/mounted-family-cells.tsv` is unchanged: only the two
+tabs cells are `complete`, and the other 28 cells remain `partial`. The
+receipt is not a per-family receipt on the Subwayrat PTY, Meteorite
+exact-Chromium, and Iced offscreen paths, and no full conformance
+test/fmt/check run is recorded. `core_ten_headless.mounted` and the
+`core_ten_headless.conformance_kit` closeout remain unchecked.
 
 ## ship-multi-surface-workbench-demo-and-docs
 
@@ -322,6 +400,18 @@ and restores the Meteorite `dx` workspace, but
 Pixel 9 Pro Fold `blocked`. No browser receipt was refreshed, no portal
 exact-Chromium scenario ran, and `ratcore_publication.package` still lacks the
 named `cargo publish --dry-run -p ratcore` verification build.
+
+Wave 12 does not refresh a Workbench surface cell.
+`docs/generated/workbench/runtime-status.tsv` still marks
+`meteorite-exact-chromium`, `ratzilla-exact-chromium`, and
+`portal-exact-chromium-keyboard-tree` as `missing`, with `iced-linux-wayland`
+and `pixel-9-pro-fold-android` blocked. The browser-harness alignment
+(`67e4e61`), the missing-build-global fix (`023033b`), and the Chrome for
+Testing receipt (`2a6a5fe`) cover accessibility fixtures, not the Workbench
+bundles. No exact-Chromium Workbench or portal scenario ran, so
+`workbench_demo.surface_evidence` and `workbench_demo.portal.scenario` remain
+unchecked. `ratcore_publication.package` still lacks the named
+`cargo publish --dry-run -p ratcore` verification build.
 
 ## split-ratcore-governance-into-xtask
 
@@ -433,5 +523,19 @@ moved-test-name assertion are absent. The libghostty/Relax receipts (`8836860`)
 are execution evidence only, the Folio About notice (`e26e061`) is not a Pixel
 posture or `LISTENING.md` run, the Meteorite workspace repair (`451d41e`) adds
 no mounted or browser receipts, and the pinned Chrome provisioner (`4001799`)
-does not refresh a browser receipt or register a CI runner. The 24 remaining
-tasks and their exact gaps are listed above.
+does not refresh a browser receipt or register a CI runner.
+
+Wave 12 audit at `23e2217` flipped no split task boxes. `4a4ddcc` updates
+`iced-showcase` to the public renderer vocabulary after the private alias
+removal; it repairs a consumer, but Ratcore still exports `showcase_fixtures`
+and `arlan_vault`, `rats-verify` still keeps a private
+`renderer_target_policy` alias, only six of the seven MODIFIED deltas exist,
+and the full `cargo test -p rats-verify` plus a moved-test-name assertion are
+absent. `4d72774` adds a standalone `tools/check-ghostty-oracle.sh` dev rail;
+it is not an xtask `SUPPORTED_CHECKS` entry and has no check-parity row, so it
+neither completes nor is counted by `rats_xtask.check_parity`. The ledger is
+unchanged at 60 records: 19 pass, 2 pass with a typed blocked scope, 3 fail on
+the clean tree, 17 blocked, 19 unverified, and 29 script-authority checks. No
+new full `ratcore`/`rats-verify`/`rats-xtask` test, fmt, `check all`, or Cairn
+gate run is recorded. The 24 remaining tasks and their exact gaps are listed
+above.
