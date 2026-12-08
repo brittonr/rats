@@ -6,7 +6,7 @@
 
 This is a decision on the evidence available on 2026-12-07, not a claim that Relax can never run these crates. The pinned source was later built out-of-tree and each requested target was attempted; the per-crate results are in `docs/generated/relax-evaluation/execution.txt` and summarized below. The adoption decision is unchanged because the runner is not integrated, not because execution is unmeasured.
 
-Measured on 2026-12-08 with the pinned revision: `rat-starter` renders a full 100x30 frame and exits 0 on `q`; a function-body edit patched live in 92.2 ms while the running `Model` count was preserved (`Count: 3` -> `Tally: 4`). `rat-showcase` starts and emits the same 29 `E0539` ratatui-core diagnostics; its wave-12 baseline was aborted by host `/tmp` exhaustion before a frame or a live edit. `iced-showcase` reaches `main`/`run_cli`; winit first panics in its event-loop setup without host Wayland/X11 libraries (`NoWaylandLib`, `XKBNotFound`, then a 32-bit `libXi`), and with the 64-bit X11 libraries and `DISPLAY=:0` the event loop starts, Relax reports `E0491` in `roxmltree 0.20.0`, and the process is alive at the checkpoint. Source build: 10,974,791-byte archive, 46,581,132 bytes extracted, 958,955 Rust lines; release build 164.2 s plus a 2.8 s relink, 69,474,808-byte binary.
+Measured on 2026-12-08 with the pinned revision: `rat-starter` renders a full 100x30 frame and exits 0 on `q`; a function-body edit patched live in 92.2 ms while the running `Model` count was preserved (`Count: 3` -> `Tally: 4`). `rat-showcase` starts, emits the same 29 `E0539` ratatui-core diagnostics, and a function-body edit patched live in 198.0 ms while the typed `TextInput` value survived (`Current value: rats` -> `Kept value: rats!`). `iced-showcase` runs under an isolated Xvfb X11 display with the `tiny-skia` renderer; a function-body edit patched live in 33.8 ms with the running transition count carried through three further updates (`accepted-transitions=1` -> `kept-transitions=4`). Source build: 10,974,791-byte archive, 46,581,132 bytes extracted, 958,955 Rust lines; a fresh out-of-tree release build took 162 s, and the rebuilt binary is 6fd7412b0af6b63e7d3b8fce54901883cb2245e2e0050adeda6d21cdc1f0142e.
 
 The earlier 579 MB/440k-line figures were an estimate for a full checkout, not this GitHub archive; the measured archive is 11 MB compressed and 47 MB extracted.
 
@@ -26,8 +26,8 @@ These are upstream claims, not Rats measurements.
 | Target | Shape found in this tree | Evaluation |
 | --- | --- | --- |
 | `rat-starter` | crossterm 0.29 raw-mode terminal loop; binary crate | Renders a full 100x30 frame and exits 0 on `q`; 29 `E0539` ratatui-core items still reported. A function-body edit patched live in 92.2 ms with `Model.count` preserved (`3` -> `4`). A struct field and an added `macro_rules!` item required a restart; relaunch reset the count to `0`. |
-| `rat-showcase` | ratatui/crossterm binary with a large application model and renderer | Starts and emits the 29 diagnostics at 27 s. The wave-12 capture aborted on `/tmp` ENOSPC before a frame or live edit; no state claim. |
-| `iced-showcase` | binary using the pinned `ibaryshnikov/iced` git fork at rev `1296490` | JIT-compiled and reached `main`/`run_cli`. Winit panics without host Wayland/X11 libraries; with the 64-bit X11 path the event loop starts, `E0491` is reported in `roxmltree 0.20.0`, and the process is alive at checkpoint. |
+| `rat-showcase` | ratatui/crossterm binary with a large application model and renderer | Starts and emits the 29 diagnostics. A function-body edit patched live in 198.0 ms; the typed `TextInput` value survived (`Current value: rats` -> `Kept value: rats!`). No restart and no alt-screen re-entry. |
+| `iced-showcase` | binary using the pinned `ibaryshnikov/iced` git fork at rev `1296490` | Runs under Xvfb (`tiny-skia+x11+wayland+winit`). A function-body edit patched live in 33.8 ms and kept the running transition count (`accepted-transitions=1` -> `kept-transitions=4` after three Ctrl+Enter updates). `E0491` in `roxmltree 0.20.0` and O3 inline-candidate notes are still reported. |
 | `met-showcase` (Dioxus/browser) | wasm32/Dioxus; not one of the three requested targets | Not applicable: Relax targets host x86-64/aarch64 and does not supply a wasm32 path |
 
 ## Why adoption is a no-go now
@@ -81,10 +81,21 @@ under `/tmp/wave12-relax-live` and their SHA-256 values are in that receipt.
   method, and adding a function parameter (with its caller updated) all
   patched live and kept the count.
 
-Not measured: `rat-showcase` state preservation (the baseline aborted on host
-`/tmp` exhaustion before a frame), `iced-showcase` state preservation (only
-the X11 event loop was observed), and enum-layout, static-constant,
-derive-attribute and proc-macro edit classes.
+The five named edit classes were then measured in `rat-starter` (raw captures
+and SHA-256 values are in the receipt):
+
+| Edit class | Result |
+| --- | --- |
+| enum-layout | Restart required. Adding `Diagnostic::Overflow` made Relax report that the enum changed its layout and that `drive_with` held a frame for the old variants; the old code kept running and the next `i` moved `Count` 3 -> 4. |
+| static-const | Patched live. `MAX_COUNT: 999 -> 0` patched in 34.6 ms with 2 fns installed; the next `i` no longer incremented `Count`, so the new value ran. |
+| derive-attribute-change | Patched live. Adding `Hash` to `Model`'s derive list patched in 27.0 ms with 0 fns installed; the next `i` moved `Count` 3 -> 4. |
+| proc-macro-definition | Not applied live. A local `#[proc_macro_derive(Tally)]` body edit reported `patched (0 item(s) changed, 0 fn(s) installed)` and `no loaded source items changed`; the running app kept its state, and only a restart can change an expansion. |
+| iced-and-rat-showcase-state | Measured above: both targets preserved their model across a function-body patch with no restart. |
+
+`iced-showcase` needs 64-bit X11 libraries the default shell path does not
+provide (`libXi`, `libXcursor`, `libXinerama`, `libXxf86vm`, `libXdmcp`); the
+receipt records the Xvfb display and window. These are host prerequisites, not
+Relax gaps: with them the event loop, renderer and live patch all work.
 
 ## Execution addendum: 2026-12-08
 
@@ -99,6 +110,12 @@ The first link failed with `mold: fatal: library not found: crypto` on NixOS;
 setting `LIBRARY_PATH` to the store's `openssl-3.6.1/lib` fixed it. The binary
 is `relax 0.1.0 (experimental) ... build 654faefa8da5fddc638b8122329236820401fb5b`
 and reports compiler `aa16fa43e0494871aed3399d6ea0faf2`.
+
+The state-preservation measurements below rebuilt the same pinned archive at
+`/tmp/w13-relax` with the same command (162 s, `LIBRARY_PATH` set); that
+binary is `6fd7412b0af6b63e7d3b8fce54901883cb2245e2e0050adeda6d21cdc1f0142e`
+and reports compiler `aa16fa43e0494871aed3399d6ea0faf2`. The archive hash is
+unchanged (`7e907a46...`), so only the out-of-tree build id differs.
 
 Execution was measured under a fixed-size PTY. The exact per-crate commands,
 exit statuses and screen observations are in

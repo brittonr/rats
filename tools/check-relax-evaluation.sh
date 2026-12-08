@@ -24,9 +24,9 @@ for line in \
   'execution=measured' \
   'execution_receipt=docs/generated/relax-evaluation/execution.txt' \
   'live_edit_receipt=docs/generated/relax-evaluation/live-edit.txt' \
-  'live_patch=measured-function-body,used-import,trait-default-method,fn-signature' \
-  'restart_required=struct-layout,added-macro_rules' \
-  'state_preservation=rat-starter-measured;rat-showcase-unmeasured;iced-showcase-unmeasured' \
+  'live_patch=measured-function-body,used-import,trait-default-method,fn-signature,static-const,derive-attribute-change' \
+  'restart_required=struct-layout,added-macro_rules,enum-layout,proc-macro-definition' \
+  'state_preservation=rat-starter-measured;rat-showcase-measured;iced-showcase-measured' \
   'release_ci_impact=none' \
   'claim=no-adoption'; do
   rg -Fxq "$line" "$decision" || fail "decision record is missing or changed: $line"
@@ -35,14 +35,15 @@ done
 awk -F '\t' '
   NR == 1 { if ($1 != "target" || $2 != "workspace_package" || $3 != "shape" || $4 != "status" || $5 != "blocker") exit 10; next }
   NF != 5 || $1 == "" || $2 == "" || $3 == "" || $4 == "" || $5 == "" { exit 11 }
-  $4 != "live-edit-state-preserved" && $4 != "ran-aborted-host-disk" && $4 != "started-event-loop" && $4 != "not-applicable" { exit 12 }
+  $4 != "live-edit-state-preserved" && $4 != "not-applicable" { exit 12 }
   { seen[$1]++; status[$4]++; row[$1] = $4 }
   END {
     if (NR != 5) exit 13
     if (seen["rat-starter"] != 1 || seen["rat-showcase"] != 1 || seen["iced-showcase"] != 1 || seen["met-showcase"] != 1) exit 14
-    if (status["live-edit-state-preserved"] != 1 || status["ran-aborted-host-disk"] != 1 || status["started-event-loop"] != 1 || status["not-applicable"] != 1) exit 15
+    if (status["live-edit-state-preserved"] != 3 || status["not-applicable"] != 1) exit 15
     if (row["rat-starter"] != "live-edit-state-preserved") exit 16
-    if (row["rat-showcase"] != "ran-aborted-host-disk") exit 17
+    if (row["rat-showcase"] != "live-edit-state-preserved") exit 17
+    if (row["iced-showcase"] != "live-edit-state-preserved") exit 18
   }
 ' "$targets" || fail "target matrix is malformed"
 
@@ -55,7 +56,7 @@ live="docs/generated/relax-evaluation/live-edit.txt"
 for line in \
   'schema=relax-live-edit-receipt-v1' \
   'source.revision=dec2c5b01e9ff22d2a34e34bd08b5202b5997109' \
-  'binary.sha256=aa57593b6ac968c31d5813a83f0e6265c8677fe1a8d07ecaeb8dda79dfb2bbe2' \
+  'binary.sha256=6fd7412b0af6b63e7d3b8fce54901883cb2245e2e0050adeda6d21cdc1f0142e' \
   'target=rat-starter' \
   'target.pre_edit=Count: 3' \
   'target.post_edit=Tally: 4' \
@@ -63,8 +64,23 @@ for line in \
   'target.restart_observed=no' \
   'class.struct_field_added=restart-required;old-code-kept;state-reset-on-relaunch' \
   'class.macro_rules_added=restart-required;old-code-kept' \
-  'gap.rat-showcase=baseline started'; do
+  'class.enum_layout=restart-required;old-code-kept;state-kept' \
+  'class.static_const=patched-live;state-kept;2 fn(s) installed;new const value takes effect' \
+  'class.derive_attribute_change=patched-live;state-kept;0 fn(s) installed;Hash added to Model' \
+  'class.proc_macro_definition=not-applied-live;0 item(s) changed;0 fn(s) installed;restart-required-to-change-expansion' \
+  'gap.live_edit_classes_unmeasured=none'; do
   rg -Fq "$line" "$live" || fail "live-edit receipt is missing or changed: $line"
+done
+
+for target in rat-showcase iced-showcase; do
+  rg -Fq "target=$target" "$live" || fail "live-edit receipt has no $target cell"
+done
+for fact in \
+  'target.patch.report=relax live: main.rs: patched (1 item(s) changed, 2 fn(s) installed) in 198.0 ms' \
+  'target.patch.report=relax live: views.rs: patched (1 item(s) changed, 1 fn(s) installed) in 33.8 ms' \
+  'target.post_edit=Kept value: rats!' \
+  'target.post_edit=kept-transitions=4'; do
+  rg -Fq "$fact" "$live" || fail "live-edit receipt is missing measured fact: $fact"
 done
 
 # The receipt records an out-of-tree binary. A different relax on PATH means
@@ -101,4 +117,4 @@ if rg -n 'relax' .github tools --glob '*.yml' --glob '*.yaml' --glob '*.sh' --gl
   fail "a release or CI workflow references Relax"
 fi
 
-echo "relax evaluation passed: decision=no-go, execution measured out-of-tree (3 targets attempted, 1 N/A), no build/CI dependency"
+echo "relax evaluation passed: decision=no-go, execution and state preservation measured out-of-tree (3 targets measured, 1 N/A), no build/CI dependency"
