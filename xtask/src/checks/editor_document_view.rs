@@ -1,6 +1,6 @@
 //! Native editor document/view evaluation check.
 //!
-//! Replaces `tools/check-editor-document-view-evaluation.sh`. It validates the
+//! Replaces the retired editor document/view evaluation shell rail. It validates the
 //! nine checked matrices, compiles and runs the private fixture, rejects
 //! unapproved production editor contracts and dependencies, and compares the
 //! checked defer decision with the regenerated evidence.

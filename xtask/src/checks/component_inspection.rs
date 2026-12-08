@@ -1,6 +1,6 @@
 //! Native component-inspection evaluation check.
 //!
-//! Replaces `tools/check-component-inspection-evaluation.sh`. It validates the
+//! Replaces the retired component inspection evaluation shell rail. It validates the
 //! three checked matrices, compiles and runs the private fixture, rejects
 //! production inspection APIs/observers and forbidden dependency shapes,
 //! proves the privacy seed still trips the reflection scan, and compares the
