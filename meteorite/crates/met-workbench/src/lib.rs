@@ -263,11 +263,11 @@ mod embedded {
 
     /// Delay before the terminal measures its host.
     ///
-    /// Ratzilla 0.3.1 measures the host once at construction and re-measures on
-    /// window resize without resizing the live terminal buffer. Mounting before
-    /// the Dioxus layout settles measured a stale cell size and the first
-    /// re-measure overran the allocated grid, so the portal waits for a stable
-    /// frame before creating the only mount.
+    /// The vendored Ratzilla backend keeps the grid allocation and the terminal
+    /// buffer in lockstep, so mounting before the layout settles no longer
+    /// overruns the allocated cells (see `vendor/ratzilla/PATCH.md`). The mount
+    /// still waits one beat for Dioxus to apply the page styles, because the
+    /// backend measures the host on mount and window resize only.
     const MOUNT_DELAY_MILLIS: i32 = 100;
 
     /// Mounts the display-only Ratzilla pane over the host-owned model.

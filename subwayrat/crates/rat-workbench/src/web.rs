@@ -105,15 +105,7 @@ pub fn mount_external(
 ) -> io::Result<()> {
     let backend = DomBackend::new_by_id(host_id).map_err(io::Error::other)?;
     let mut terminal = Terminal::new(backend)?;
-    if let Some(host) = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| document.get_element_by_id(host_id))
-    {
-        let backend_size = terminal
-            .size()
-            .map(|size| format!("{}x{}", size.width, size.height))
-            .unwrap_or_else(|_| "unknown".to_string());
-        let _ = host.set_attribute("data-workbench-backend-size", &backend_size);
+    if let Some(host) = host_element(Some(host_id)) {
         let _ = host.set_attribute(
             "data-workbench-host-size",
             &format!("{}x{}", host.client_width(), host.client_height()),
@@ -137,6 +129,8 @@ pub fn mount_external(
         let view = projection.borrow().clone();
         view::draw(frame, &view);
         tag_surface(Some(&host), &view, SINK_BINDING);
+        let area = frame.area();
+        tag_backend_size(Some(&host), area.width, area.height);
     });
     Ok(())
 }
@@ -147,20 +141,33 @@ const SINK_BINDING: &str = "portal-embedded";
 /// Binding a self-owned mount reports as its bounded surface fact.
 const STANDALONE_BINDING: &str = "standalone";
 
+/// Returns the mount host element, or the document body when `None`.
+fn host_element(host_id: Option<&str>) -> Option<web_sys::Element> {
+    let document = web_sys::window()?.document()?;
+    match host_id {
+        Some(id) => document.get_element_by_id(id),
+        None => document.body().map(Into::into),
+    }
+}
+
+/// Publishes the live ratatui buffer area.
+///
+/// The exact-Chromium harness compares this with the number of cells the DOM
+/// backend allocated; a stale buffer and a re-measured grid differ here.
+fn tag_backend_size(host_id: Option<&str>, width: u16, height: u16) {
+    let Some(host) = host_element(host_id) else {
+        return;
+    };
+    let _ = host.set_attribute("data-workbench-backend-size", &format!("{width}x{height}"));
+}
+
 /// Publishes the shared model facts a host can read without a second model.
 fn tag_surface(
     host_id: Option<&str>,
     view: &rats_workbench::projection::WorkbenchView,
     binding: &str,
 ) {
-    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
-        return;
-    };
-    let element = match host_id {
-        Some(id) => document.get_element_by_id(id),
-        None => document.body().map(Into::into),
-    };
-    let Some(host) = element else {
+    let Some(host) = host_element(host_id) else {
         return;
     };
     let _ = host.set_attribute("data-workbench-surface", "rat-workbench");

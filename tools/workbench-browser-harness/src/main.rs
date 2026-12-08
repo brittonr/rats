@@ -852,8 +852,38 @@ fn bounded_detail(detail: &str) -> String {
     bounded
 }
 
+/// Requires the DOM grid allocation and the live terminal buffer to match.
+///
+/// Ratzilla 0.3.1 panicked when `DomBackend::size` returned a window-sized
+/// buffer while `DomBackend::draw` re-measured a parent-sized grid (len 2604 vs
+/// index 2604). A stale buffer or a ragged grid fails this check before the
+/// panic can recur.
+fn require_grid_lockstep(facts: &Value) -> Result<(), String> {
+    let backend = require_str(facts, "backend_size")?;
+    let (width, height) = backend
+        .split_once('x')
+        .ok_or_else(|| format!("bounded fact `backend_size` is not `WxH`: `{backend}`"))?;
+    let width = width
+        .parse::<u64>()
+        .map_err(|_| format!("bounded fact `backend_size` has no width: `{backend}`"))?;
+    let height = height
+        .parse::<u64>()
+        .map_err(|_| format!("bounded fact `backend_size` has no height: `{backend}`"))?;
+    if width == 0 || height == 0 {
+        return Err(format!(
+            "the embedded backend reported an empty buffer: `{backend}`"
+        ));
+    }
+    require_number(facts, "backend_width", width)?;
+    require_number(facts, "backend_height", height)?;
+    require_number(facts, "grid_rows", height)?;
+    require_number(facts, "grid_columns", width)?;
+    require_number(facts, "grid_cells", width * height)
+}
+
 fn validate_dom(facts: &Value) -> Result<(), String> {
     require_done(facts)?;
+    require_grid_lockstep(facts)?;
     require_number(facts, "revision_before", 0)?;
     require_number(facts, "revision_after", 1)?;
     require_number(facts, "revision_delta", 1)?;
@@ -893,6 +923,7 @@ fn validate_ratzilla(facts: &Value) -> Result<(), String> {
 
 fn validate_portal(facts: &Value) -> Result<(), String> {
     require_done(facts)?;
+    require_grid_lockstep(facts)?;
     require_number(facts, "events", 3)?;
     require_number(facts, "log_length", 3)?;
     require_number(facts, "hosts", 1)?;
@@ -952,12 +983,40 @@ window.addEventListener('load', function () {
       key: key, code: code, bubbles: true, cancelable: true, composed: true
     }));
   }
+  function gridFacts() {
+    const host = document.getElementById('workbench-embedded-ratzilla');
+    const grid = document.getElementById('workbench-embedded-ratzilla_ratzilla_grid');
+    const backend = attr('data-workbench-backend-size', host) || '0x0';
+    const parts = backend.split('x');
+    const width = Number(parts[0]);
+    const height = Number(parts[1]);
+    let rows = 0;
+    let columns = 0;
+    let cells = 0;
+    if (grid) {
+      rows = grid.children.length;
+      for (let index = 0; index < grid.children.length; index += 1) {
+        const row = grid.children[index];
+        if (index === 0) { columns = row.children.length; }
+        cells += row.children.length;
+      }
+    }
+    return {
+      backend_size: backend,
+      backend_width: width,
+      backend_height: height,
+      grid_rows: rows,
+      grid_columns: columns,
+      grid_cells: cells
+    };
+  }
   setTimeout(function () {
     waitFor(
       function () {
         const host = document.querySelector('[data-workbench-host="true"]');
+        const grid = document.getElementById('workbench-embedded-ratzilla_ratzilla_grid');
         return host && attr('data-workbench-log-length', host) === '0' &&
-          document.querySelector('[data-workbench-dom-pane="true"]');
+          document.querySelector('[data-workbench-dom-pane="true"]') && grid;
       },
       function () {
         const host = document.querySelector('[data-workbench-host="true"]');
@@ -970,7 +1029,7 @@ window.addEventListener('load', function () {
             const selectedRows = document.querySelectorAll('[data-workbench-record-selected="true"]');
             const tableSelected = attr('data-workbench-table-selected', host) || 'none';
             const after = Number(attr('data-workbench-revision', host));
-            finish({
+            finish(Object.assign({
               result: 'done',
               revision_before: before,
               revision_after: after,
@@ -986,7 +1045,7 @@ window.addEventListener('load', function () {
               row_match: selectedRows.length === 1 && attr('data-workbench-record', selectedRows[0]) === tableSelected,
               table_selected: tableSelected,
               tree_selected: attr('data-workbench-tree-selected', host) || 'none'
-            });
+            }, gridFacts()));
           },
           function () { finish({ result: 'dispatch-timeout' }); },
           40);
@@ -1065,6 +1124,33 @@ window.addEventListener('load', function () {
       key: key, code: code, bubbles: true, cancelable: true, composed: true
     }));
   }
+  function gridFacts() {
+    const host = document.getElementById('workbench-embedded-ratzilla');
+    const grid = document.getElementById('workbench-embedded-ratzilla_ratzilla_grid');
+    const backend = attr('data-workbench-backend-size', host) || '0x0';
+    const parts = backend.split('x');
+    const width = Number(parts[0]);
+    const height = Number(parts[1]);
+    let rows = 0;
+    let columns = 0;
+    let cells = 0;
+    if (grid) {
+      rows = grid.children.length;
+      for (let index = 0; index < grid.children.length; index += 1) {
+        const row = grid.children[index];
+        if (index === 0) { columns = row.children.length; }
+        cells += row.children.length;
+      }
+    }
+    return {
+      backend_size: backend,
+      backend_width: width,
+      backend_height: height,
+      grid_rows: rows,
+      grid_columns: columns,
+      grid_cells: cells
+    };
+  }
   function host() { return document.querySelector('[data-workbench-host="true"]'); }
   function embedded() { return document.getElementById('workbench-embedded-ratzilla'); }
   function grid() { return document.getElementById('workbench-embedded-ratzilla_ratzilla_grid'); }
@@ -1100,7 +1186,7 @@ window.addEventListener('load', function () {
                   function () { return attr('data-workbench-log-length', h) === '3'; },
                   function () {
                     if (tamper) { e.setAttribute('data-workbench-revision', '99'); }
-                    finish({
+                    finish(Object.assign({
                       result: 'done',
                       events: 3,
                       log_length: Number(attr('data-workbench-log-length', h)),
@@ -1118,7 +1204,7 @@ window.addEventListener('load', function () {
                       tree_embedded: attr('data-workbench-tree-selected', e) || 'none',
                       table_selected: attr('data-workbench-table-selected', h) || 'none',
                       table_embedded: attr('data-workbench-table-selected', e) || 'none'
-                    });
+                    }, gridFacts()));
                   },
                   function () { finish({ result: 'dispatch-timeout-space' }); },
                   40);
@@ -1139,8 +1225,8 @@ window.addEventListener('load', function () {
 #[cfg(test)]
 mod tests {
     use super::{
-        SmokeMode, validate_dom, validate_mode, validate_portal, validate_portal_tamper,
-        validate_ratzilla,
+        SmokeMode, require_grid_lockstep, validate_dom, validate_mode, validate_portal,
+        validate_portal_tamper, validate_ratzilla,
     };
     use serde_json::{Value, json};
 
@@ -1160,7 +1246,13 @@ mod tests {
             "selected_rows": 1,
             "row_match": true,
             "table_selected": "rec-1",
-            "tree_selected": "2"
+            "tree_selected": "2",
+            "backend_size": "93x28",
+            "backend_width": 93,
+            "backend_height": 28,
+            "grid_rows": 28,
+            "grid_columns": 93,
+            "grid_cells": 2604
         })
     }
 
@@ -1182,8 +1274,41 @@ mod tests {
             "tree_selected": "2",
             "tree_embedded": "2",
             "table_selected": "rec-1",
-            "table_embedded": "rec-1"
+            "table_embedded": "rec-1",
+            "backend_size": "93x28",
+            "backend_width": 93,
+            "backend_height": 28,
+            "grid_rows": 28,
+            "grid_columns": 93,
+            "grid_cells": 2604
         })
+    }
+
+    #[test]
+    fn grid_lockstep_rejects_the_stale_window_buffer() {
+        let mut facts = portal_facts();
+        facts["backend_size"] = json!("203x55");
+        facts["backend_width"] = json!(203);
+        facts["backend_height"] = json!(55);
+        let error = require_grid_lockstep(&facts).expect_err("a stale buffer must fail");
+        assert!(error.contains("grid_rows"), "{error}");
+    }
+
+    #[test]
+    fn grid_lockstep_rejects_a_ragged_grid() {
+        let mut facts = portal_facts();
+        facts["grid_cells"] = json!(2603);
+        let error = require_grid_lockstep(&facts).expect_err("a ragged grid must fail");
+        assert!(error.contains("grid_cells"), "{error}");
+    }
+
+    #[test]
+    fn grid_lockstep_rejects_an_empty_buffer() {
+        let mut facts = portal_facts();
+        facts["backend_size"] = json!("0x0");
+        facts["backend_width"] = json!(0);
+        facts["backend_height"] = json!(0);
+        assert!(require_grid_lockstep(&facts).is_err());
     }
 
     #[test]
