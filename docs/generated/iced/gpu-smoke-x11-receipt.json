@@ -1,0 +1,74 @@
+{
+  "schema": "iced.gpu-smoke.v1",
+  "status": "pass",
+  "stage": "complete",
+  "target": "x86_64-unknown-linux-gnu",
+  "iced_version": "0.15.0-dev",
+  "gpu_path": "wgpu-27",
+  "window_backend": "x11",
+  "present_mode": "mailbox",
+  "graphics": {
+    "backend": "Vulkan",
+    "adapter": "AMD Radeon 8060S Graphics (RADV STRIX_HALO)"
+  },
+  "initial_size": [
+    900.0,
+    650.0
+  ],
+  "observed_sizes": [
+    [
+      900.0,
+      650.0
+    ],
+    [
+      1525.0,
+      1680.0
+    ],
+    [
+      1524.0,
+      1680.0
+    ],
+    [
+      560.0,
+      416.0
+    ],
+    [
+      700.0,
+      520.0
+    ],
+    [
+      900.0,
+      650.0
+    ],
+    [
+      720.0,
+      520.0
+    ]
+  ],
+  "splats": 1000000,
+  "packed_gaussians": 1000000,
+  "packs": 11,
+  "worker_sorts": 4,
+  "camera_changes": 4,
+  "orbit_applied": true,
+  "zoom_applied": true,
+  "resize_applied": true,
+  "draws": 80,
+  "device_loss": {
+    "result": "pass",
+    "scope": "fresh-device-rebuild-same-adapter",
+    "adapter": "AMD Radeon 8060S Graphics (RADV STRIX_HALO)",
+    "backend": "Vulkan",
+    "first_coverage": 1782,
+    "recovered_coverage": 1782
+  },
+  "frame_intervals": {
+    "samples": 60,
+    "p50_us": 82472,
+    "p95_us": 202804,
+    "min_us": 322,
+    "max_us": 433655
+  },
+  "exit_reason": "gpu-smoke-complete",
+  "diagnostic": null
+}
