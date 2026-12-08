@@ -29,7 +29,7 @@ Non-claims: `not-all-os;not-other-architectures;not-release;not-downstream;not-s
 | `native-iced-wayland` | `aarch64-apple-darwin` | **irrelevant** |  | `irrelevant` |
 | `native-iced-wayland` | `wasm32-unknown-unknown` | **irrelevant** |  | `irrelevant` |
 | `native-iced-wayland` | `x86_64-pc-windows-msvc` | **irrelevant** |  | `irrelevant` |
-| `native-iced-wayland` | `x86_64-unknown-linux-gnu` | **supported** | native-runtime-smoke | `all-required-grades-passed` |
+| `native-iced-wayland` | `x86_64-unknown-linux-gnu` | **failed** | native-runtime-smoke | `native-runtime-smoke=failed` |
 | `native-terminal` | `aarch64-apple-darwin` | **missing** | compile, native-host-test, native-runtime-smoke | `compile=missing,native-host-test=missing,native-runtime-smoke=missing` |
 | `native-terminal` | `wasm32-unknown-unknown` | **irrelevant** |  | `irrelevant` |
 | `native-terminal` | `x86_64-pc-windows-msvc` | **missing** | compile, native-host-test, native-runtime-smoke | `compile=missing,native-host-test=missing,native-runtime-smoke=missing` |
