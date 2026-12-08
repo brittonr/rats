@@ -14,7 +14,7 @@ EXPECTED=6
   echo "usage: tools/check-iced-mounted-family-receipts.sh [check|write]" >&2
   exit 64
 }
-for command_name in cargo awk cmp grep sort wc dirname basename mkdir cp; do
+for command_name in cargo awk cmp grep head sort tr wc mktemp rm dirname basename mkdir cp; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "missing prerequisite $command_name" >&2
     exit 65
