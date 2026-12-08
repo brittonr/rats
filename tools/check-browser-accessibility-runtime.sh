@@ -69,6 +69,71 @@ jq -e '
   and .body.mounted_table_edit.caller_authority_effects == 0
 ' "$RECEIPT" >/dev/null
 
+jq -e '
+  .body.mounted_rich_icon.schema == "rats.rich-icon.browser.v1"
+  and .body.mounted_rich_icon.scenario == "rich-icon.multi-shape-status.v1"
+  and .body.mounted_rich_icon.target == "meteorite.chromium-linux"
+  and .body.mounted_rich_icon.shape_count == 3
+  and .body.mounted_rich_icon.geometry == "pass"
+  and .body.mounted_rich_icon.inherited_colour == "pass"
+  and .body.mounted_rich_icon.accessible_label == "pass"
+  and .body.mounted_rich_icon.decorative_naming_excluded == "pass"
+  and .body.mounted_rich_icon.control_name_unique == "pass"
+  and .body.mounted_rich_icon.status_text_icon_tone_independent == "pass"
+  and .body.mounted_rich_icon.unsupported_status_unclassified == "pass"
+  and .body.mounted_rich_icon.incomplete_fallback_diagnosed == "pass"
+  and .body.mounted_rich_icon.absent_fallback_deterministic == "pass"
+  and .body.mounted_rich_icon.diagnostic_count == 2
+  and .body.mounted_rich_icon.authorized_effects == 0
+' "$RECEIPT" >/dev/null
+
+jq -e '
+  .body.mounted_data_table.schema == "rats.data-table.browser.v1"
+  and .body.mounted_data_table.scenario == "data-table.rich-groups-activation.v1"
+  and .body.mounted_data_table.target == "meteorite.chromium-linux"
+  and .body.mounted_data_table.rich_headers == "pass"
+  and .body.mounted_data_table.rich_cells == "pass"
+  and .body.mounted_data_table.group_spans == "pass"
+  and .body.mounted_data_table.row_number_association == "pass"
+  and .body.mounted_data_table.diagnostics == "pass"
+  and .body.mounted_data_table.empty_state == "pass"
+  and .body.mounted_data_table.long_content == "pass"
+  and .body.mounted_data_table.row_identity_reorder == "pass"
+  and .body.mounted_data_table.row_identity_replacement == "pass"
+  and .body.mounted_data_table.nested_link_distinct == "pass"
+  and .body.mounted_data_table.nested_button_distinct == "pass"
+  and .body.mounted_data_table.row_click_distinct == "pass"
+  and .body.mounted_data_table.keyboard_activation_distinct == "pass"
+  and .body.mounted_data_table.modified_click == "pass"
+  and .body.mounted_data_table.copy_link_href_preserved == "pass"
+  and .body.mounted_data_table.wide_narrow_layout == "pass"
+  and .body.mounted_data_table.selection_accepted == "pass"
+  and .body.mounted_data_table.diagnostic_count == 5
+  and .body.mounted_data_table.authorized_effects == 0
+' "$RECEIPT" >/dev/null
+
+jq -e '
+  .body.mounted_record_views.schema == "rats.record-views.browser.v1"
+  and .body.mounted_record_views.scenario == "record-views.states-bounds-peek.v1"
+  and .body.mounted_record_views.target == "meteorite.chromium-linux"
+  and .body.mounted_record_views.fact_states == "pass"
+  and .body.mounted_record_views.record_states == "pass"
+  and .body.mounted_record_views.label_value_relationships == "pass"
+  and .body.mounted_record_views.disclosure_keyboard == "pass"
+  and .body.mounted_record_views.typed_copy_navigation == "pass"
+  and .body.mounted_record_views.bounds_depth_item_text == "pass"
+  and .body.mounted_record_views.activity_unknown_total == "pass"
+  and .body.mounted_record_views.activity_known_total == "pass"
+  and .body.mounted_record_views.activity_order == "pass"
+  and .body.mounted_record_views.peek_loading_empty_error_unavailable == "pass"
+  and .body.mounted_record_views.peek_loaded_nested_redacted_long == "pass"
+  and .body.mounted_record_views.peek_list_equivalence == "pass"
+  and .body.mounted_record_views.late_prior_subject_rejected == "pass"
+  and .body.mounted_record_views.narrow_light_dark == "pass"
+  and .body.mounted_record_views.late_rejected == 1
+  and .body.mounted_record_views.authorized_effects == 0
+' "$RECEIPT" >/dev/null
+
 if rg -n 'backendDOMNodeId|nodeId|process|timestamp|screenshot|user-data-dir|/home/|/tmp/|raw protocol|credential|ambient secret' "$RECEIPT"; then
   echo "volatile, private, or unbounded browser data entered the accessibility receipt" >&2
   exit 1

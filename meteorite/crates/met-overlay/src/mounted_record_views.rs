@@ -139,7 +139,7 @@ fn facts() -> Vec<Fact> {
         Fact::new("missing", "Missing", FactValue::Missing),
         Fact::new("secret", "Secret", FactValue::Redacted),
         Fact::new("gone", "Gone", FactValue::Unavailable("access denied".into())),
-        Fact::new("run", "Run", FactValue::Text("run-1".into())).with_href("/runs/run-1"),
+        Fact::new("run", "Run", FactValue::Text("run-1".into())).with_href("#run-1"),
     ]
 }
 
@@ -341,6 +341,9 @@ pub fn BrowserMountedRecordViewsFixture() -> Element {
                         let mut next = peek();
                         let request = next.selection.request();
                         next.deliver(&request);
+                        if matches!(next.state, RecordPeekState::Loaded { .. }) {
+                            next.open = true;
+                        }
                         peek.set(next);
                     },
                     "Deliver current result for B"
@@ -382,6 +385,16 @@ pub fn BrowserMountedRecordViewsFixture() -> Element {
                     fields: vec![
                         RecordField::new("narrow", "Narrow", RecordValue::Text("value".into())),
                         RecordField::new("narrow-long", "Narrow long", RecordValue::Text("n".repeat(40))),
+                        RecordField::new(
+                            "narrow-nested",
+                            "Narrow nested",
+                            RecordValue::Children(vec![RecordField::new(
+                                "narrow-leaf",
+                                "Narrow leaf",
+                                RecordValue::Text("leaf".into()),
+                            )]),
+                        )
+                        .collapsible(),
                     ],
                     bounds: FIXTURE_BOUNDS,
                     label: "Narrow record",
