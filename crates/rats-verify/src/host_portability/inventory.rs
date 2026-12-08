@@ -2205,7 +2205,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         BROWSER_SCAN,
-        1
+        2
     ),
     effect!(
         "effect.rat-ratzilla.browser-runtime-globals",
@@ -3177,6 +3177,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         TARGET_SCAN,
+        2
+    ),
+    effect!(
+        "effect.met-workbench.browser-global",
+        "met-workbench",
+        "meteorite/crates/met-workbench/src/lib.rs",
+        PRODUCTION,
+        BROWSER,
+        READ_WRITE,
+        MET_OWNER,
+        SHELL,
+        super::SCOPE_BROWSER_WASM,
+        INCLUDED,
+        "met-workbench.browser-portal",
+        CONFORMING,
+        None,
+        BROWSER_SCAN,
         2
     ),
     effect!(
