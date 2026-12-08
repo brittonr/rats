@@ -25,10 +25,12 @@
 //! ```
 
 pub mod fuzzy;
+pub mod mounted_palette;
 pub mod palette;
 
 pub use fuzzy::FuzzyScoreInput;
 pub use fuzzy::ScoredMatch;
 pub use fuzzy::fuzzy_score;
+pub use mounted_palette::BrowserMountedCommandPaletteFixture;
 pub use palette::CommandPalette;
 pub use palette::PaletteItem;
