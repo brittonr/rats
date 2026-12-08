@@ -577,3 +577,38 @@ and a checked 131-name golden fails if a moved test is renamed or removed.
 `docs/generated/check-parity/closeout.txt` still names the governance tasks as
 remaining because the parity lane owns its regeneration; that line predates
 this audit and is not evidence against the checked tasks.
+
+Wave 13 audit at `d86fe2d` flipped no split task boxes. Two delegated checks
+are now natively owned with recorded clean and planted-probe receipts:
+`showcase-coverage` (`d76107f`) and `host-portability` (`d86fe2d`). The ledger
+stays at 60 records with unchanged clean results (19 pass, 2 pass with a typed
+blocked scope, 3 fail, 17 blocked, 19 unverified); authority is now 15 native,
+28 script, 16 external, and 1 aggregate. `cargo xtask check host-portability`
+replaces the vacuous `cargo fmt --check -p ratcore` and
+`cargo test -p ratcore host_portability` filters with `-p rats-verify`, passes
+40 focused policy tests, and matches every generated package/effect inventory;
+its shell rail is deleted, both shell callers now invoke the xtask check, and
+hygiene rejects the retired path. `showcase-coverage` replaces the awk/find/grep
+extractor with native source parsing; its `--self-test` is replaced by extractor
+unit tests and a fixture that plants a missing example on each of the three
+front ends. The remaining 28 script-authority checks split into three groups.
+External artifact or private dependency absent: `starter` and
+`terminal-integrity` (live PTY), `iced-showcase` (X11/Wayland),
+`accessibility-evals` (fixture/browser rebuilds), `application-persistence`
+(pinned private Amethystate), `quality` (cargo-octet), and
+`host-portability-matrix` (fresh Windows/macOS direct receipts). Portable but
+not yet ported or executed under the shared build budget:
+`consumer-test-kit`, `performance-short`, `headless-components`,
+`headless-conformance`, `date-picker-model`, `mounted-tabs-policy`,
+`docking-identities`, `spreadsheet-addresses`, `text-selection`,
+`prompt-completion`, `reusable-host-effects`, `backend-neutral-input`,
+`wasm-library-coverage`, `host-portability-matrix-policy`,
+`terminal-image-boundary`, `editor-document-view-evaluation`,
+`component-inspection-evaluation`, and the three Arlan Vault rails whose
+scripts still call each other (`arlan-vault-port-catalog`,
+`arlan-vault-batches`, `arlan-vault-showcase`). `component-ir-pilot` currently
+fails on checked decision-evidence drift, so it must not be converted to a
+passing receipt. The per-check parity requirement and its scenario therefore
+remain unchecked; the exact next unit is the Arlan Vault cluster or the
+date-picker/docking text-scan profiles, both portable without a browser, PTY,
+or private dependency.

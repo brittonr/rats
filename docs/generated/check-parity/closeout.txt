@@ -1,6 +1,6 @@
 schema=rats-xtask-check-parity-v2
 verified_on=2026-12-07
-base_commit=d76107f96e435836e16bf31316a03ffd28461f8f
+base_commit=d86fe2d2f8441698014c1e3d82857f5572eb4327
 parity_manifest=docs/generated/check-parity/manifest.tsv
 parity_receipts=docs/generated/check-parity/receipts.tsv
 parity_records=60

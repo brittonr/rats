@@ -237,9 +237,10 @@ authoritative when a check is delegated. Native checks carry a native negative
 probe; delegated checks name their script-owned negative path; external checks
 carry a typed `blocked` receipt naming the missing prerequisite. A check whose
 clean run was not executed in the recording lane is recorded as `unverified`
-with the exact reason instead of a passing claim. The terminal-glyph row also
-records the retired shell rail's clean and planted-probe results before the
-script was deleted. `check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
+with the exact reason instead of a passing claim. The terminal-glyph,
+showcase-coverage, and host-portability rows also record the retired shell
+rail's clean and planted-probe results before the script was deleted.
+`check_parity_manifest_names_every_check_with_clean_and_negative_evidence`
 validates every row, receipt shape, exit code, authority, negative evidence,
 and retirement claim.
 
