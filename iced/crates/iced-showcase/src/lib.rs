@@ -9,6 +9,8 @@
 pub mod evidence;
 pub mod fixtures;
 pub mod gallery;
+#[cfg(feature = "splat-gpu")]
+pub mod gpu_smoke;
 pub mod posture;
 pub mod replay;
 pub mod runtime;

@@ -93,7 +93,7 @@ fn receipt_reports_the_cpu_fallback_only() {
     assert_eq!(
         iced_splat::gpu_path(),
         Some("wgpu-27"),
-        "the opt-in GPU shader widget must report itself"
+        "the opt-in GPU feature must report the wgpu 27 shader widget"
     );
     assert_eq!(iced_splat::sh_degree_supported(), 3);
 }

@@ -10,11 +10,13 @@ publish = false
 [features]
 default = []
 # Opt-in wgpu splat widget: enables `iced-splat/gpu` and therefore Iced's
-# wgpu renderer. Default builds keep the tiny-skia graph unchanged.
-splat-gpu = ["iced-splat/gpu"]
+# wgpu renderer, plus the compositor's adapter identity for the GPU receipt.
+# Default builds keep the tiny-skia graph unchanged.
+splat-gpu = ["iced-splat/gpu", "iced/sysinfo"]
 
 [dependencies]
 iced.workspace = true
+iced_runtime.workspace = true
 iced-widgets.workspace = true
 iced-splat.workspace = true
 ratcore.workspace = true

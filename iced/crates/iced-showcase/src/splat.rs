@@ -30,8 +30,14 @@ impl SplatDemo {
     /// Builds the fixture renderer, or `None` when the scene cannot pack.
     #[must_use]
     pub fn new() -> Option<Self> {
-        let scene = fixture::gaussian_cloud(SCENE_SEED, SCENE_COUNT);
-        let renderer = SplatRenderer::new(scene, OrbitCamera::default(), 900, 420).ok()?;
+        Self::with_count(SCENE_SEED, SCENE_COUNT, 900, 420)
+    }
+
+    /// Builds a renderer for `count` fixture Gaussians at a physical viewport.
+    #[must_use]
+    pub fn with_count(seed: u64, count: usize, width: u32, height: u32) -> Option<Self> {
+        let scene = fixture::gaussian_cloud(seed, count);
+        let renderer = SplatRenderer::new(scene, OrbitCamera::default(), width, height).ok()?;
         let primitive = renderer.primitive();
         Some(Self {
             renderer,
@@ -87,6 +93,43 @@ impl SplatDemo {
         }
         self.primitive = self.renderer.primitive();
         true
+    }
+
+    /// Repacks for a new physical viewport; returns whether the size changed.
+    pub fn resize(&mut self, width: u32, height: u32) -> bool {
+        match self.renderer.resize(width, height) {
+            Ok(changed) => {
+                if changed {
+                    self.primitive = self.renderer.primitive();
+                }
+                changed
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// GPU draws the Iced shader backend executed for every primitive revision.
+    #[must_use]
+    pub fn draws(&self) -> u64 {
+        self.renderer.draws()
+    }
+
+    /// Renderer counters for a receipt.
+    #[must_use]
+    pub fn stats(&self) -> iced_splat::gpu::RendererStats {
+        self.renderer.stats()
+    }
+
+    /// Packed Gaussian count of the current primitive.
+    #[must_use]
+    pub fn packed_gaussians(&self) -> u32 {
+        self.primitive.stats().gaussians
+    }
+
+    /// Number of accepted camera changes.
+    #[must_use]
+    pub fn camera_changes(&self) -> u64 {
+        self.camera_changes
     }
 
     /// The mounted shader widget.

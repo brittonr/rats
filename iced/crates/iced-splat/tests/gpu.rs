@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
 use iced::wgpu;
-use iced::widget::shader::Pipeline;
+use iced::widget::shader::{Pipeline, Primitive};
 use iced_splat::gpu::sh::{self, MAX_GPU_SH_PRIMITIVES};
 use iced_splat::gpu::sort::{self, GpuSort, SortBackend};
 use iced_splat::gpu::{self, Globals, PackStats, SplatBuffers, SplatPipeline, SplatPrimitive};
@@ -80,11 +80,7 @@ fn primitive(scene: &SplatScene, camera: &Camera, width: u32, height: u32) -> Sp
     let buffers =
         SplatBuffers::build(scene, camera, width, height, Some(sorted.orders())).expect("packs");
     let globals = Globals::new(camera, width, height).expect("globals");
-    SplatPrimitive {
-        buffers: Arc::new(buffers),
-        globals,
-        revision: 1,
-    }
+    SplatPrimitive::new(Arc::new(buffers), globals, 1)
 }
 
 /// Renders a primitive offscreen and returns straight RGBA8 bytes.
@@ -201,6 +197,53 @@ fn coverage(pixels: &[u8]) -> usize {
 fn gpu_path_is_reported_only_with_the_feature() {
     assert_eq!(iced_splat::gpu_path(), Some("wgpu-27"));
     assert_eq!(gpu::gpu_path(), "wgpu-27");
+}
+
+#[test]
+fn shader_primitive_counts_gpu_draws() {
+    let device = device();
+    let scene = fixture::tiny_gaussians();
+    let camera = Camera::look_at([0.0, 0.0, 3.0], [0.0, 0.0, 0.0]);
+    let packed = primitive(&scene, &camera, 32, 32);
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let texture = device.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("splat draw counter target"),
+        size: wgpu::Extent3d {
+            width: 32,
+            height: 32,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let mut pipeline = SplatPipeline::new(&device.device, &device.queue, format);
+    pipeline.prepare(&packed, &device.device, &device.queue, 32, 32);
+    assert_eq!(packed.draws(), 0);
+    let mut encoder = device
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+    packed.render(
+        &pipeline,
+        &mut encoder,
+        &view,
+        &iced::Rectangle {
+            x: 0,
+            y: 0,
+            width: 32,
+            height: 32,
+        },
+    );
+    device.queue.submit([encoder.finish()]);
+    device
+        .device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("poll");
+    assert_eq!(packed.draws(), 1);
 }
 
 #[test]

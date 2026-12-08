@@ -24,6 +24,7 @@ pub mod wgsl;
 
 use std::sync::Arc;
 use std::sync::mpsc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use iced::wgpu;
 use iced::wgpu::util::DeviceExt;
@@ -940,9 +941,28 @@ pub struct SplatPrimitive {
     pub globals: Globals,
     /// Revision of `buffers`; the pipeline re-uploads only when it changes.
     pub revision: u64,
+    /// GPU draws the widget backend has executed for this scene.
+    draws: Arc<AtomicU64>,
 }
 
 impl SplatPrimitive {
+    /// Builds a primitive, sharing one draw counter across the revisions of a renderer.
+    #[must_use]
+    pub fn new(buffers: Arc<SplatBuffers>, globals: Globals, revision: u64) -> Self {
+        Self {
+            buffers,
+            globals,
+            revision,
+            draws: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    /// Number of times the `shader` widget has drawn this primitive on the GPU.
+    #[must_use]
+    pub fn draws(&self) -> u64 {
+        self.draws.load(Ordering::Relaxed)
+    }
+
     /// An empty primitive, used before the first frame is packed.
     #[must_use]
     pub fn empty() -> Self {
@@ -950,6 +970,7 @@ impl SplatPrimitive {
             buffers: Arc::new(SplatBuffers::default()),
             globals: Globals::default(),
             revision: 0,
+            draws: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -982,6 +1003,7 @@ impl Primitive for SplatPrimitive {
         target: &wgpu::TextureView,
         clip_bounds: &Rectangle<u32>,
     ) {
+        let _ = self.draws.fetch_add(1, Ordering::Relaxed);
         pipeline.draw(encoder, target, *clip_bounds, &self.buffers.stats);
     }
 }
@@ -1111,6 +1133,7 @@ pub struct SplatRenderer {
     height: u32,
     orders: Vec<SortOrder>,
     primitive: Arc<SplatPrimitive>,
+    draws: Arc<AtomicU64>,
     worker: SortWorker,
     pending: Option<u64>,
     revision: u64,
@@ -1154,10 +1177,12 @@ impl SplatRenderer {
             Globals::new(&orbit.camera(), width, height).ok_or(SplatError::InvalidCamera {
                 detail: "camera basis, field of view, or clip range is degenerate",
             })?;
+        let draws = Arc::new(AtomicU64::new(0));
         let primitive = Arc::new(SplatPrimitive {
             buffers: Arc::new(buffers),
             globals,
             revision: 1,
+            draws: Arc::clone(&draws),
         });
         Ok(Self {
             scene,
@@ -1167,6 +1192,7 @@ impl SplatRenderer {
             height,
             orders,
             primitive,
+            draws,
             worker: SortWorker::new(),
             pending: None,
             revision: 1,
@@ -1297,6 +1323,7 @@ impl SplatRenderer {
             buffers: Arc::new(buffers),
             globals,
             revision: self.revision,
+            draws: Arc::clone(&self.draws),
         });
         self.stats.packs = self.stats.packs.saturating_add(1);
         Ok(true)
@@ -1306,6 +1333,12 @@ impl SplatRenderer {
     #[must_use]
     pub fn primitive(&self) -> Arc<SplatPrimitive> {
         Arc::clone(&self.primitive)
+    }
+
+    /// GPU draws executed for this renderer's primitives across every revision.
+    #[must_use]
+    pub fn draws(&self) -> u64 {
+        self.draws.load(Ordering::Relaxed)
     }
 
     /// Renderer counters for a receipt.
