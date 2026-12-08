@@ -27,8 +27,10 @@
 //! ```
 
 pub mod model;
+pub mod mounted_tree;
 pub mod tree;
 pub mod virtualization;
 
 pub use model::TreeItem;
+pub use mounted_tree::BrowserMountedTreeFixture;
 pub use tree::Tree;
