@@ -54,10 +54,11 @@ fades` means entry and exit must be composed with transforms, not alpha.
 | slider | 2 | 166 ms | 1 | 83 ms | 249 ms | 0 ms | yes | no |
 | toast | 4 | 333 ms | 2 | 166 ms | 499 ms | 0 ms | no | yes |
 
-The entry track always settles on `Pose::SETTLED`; exaggerated poses only
-overshoot before it. A one-pose direction is the settled pose for the whole
-hold. `MotionPlan::settled_pose()` is the reduced-motion and completed
-transition output.
+A direction with three or more drawings ends on `Pose::SETTLED`; a two-drawing
+direction holds its start and overshoot drawings for the declared duration and
+then completes to `Pose::SETTLED`. A one-pose direction is the settled pose for
+the whole hold. `MotionPlan::settled_pose()` is the reduced-motion and
+completed transition output.
 
 ## Ownership
 
@@ -117,6 +118,10 @@ the `switch` budget even though the issue's required story list omits it.
 - `ratcore/src/motion_twos.rs`: reducer, budgets, tracks, sampling, evidence.
 - `met-showcase/src/motion.rs`: story fixtures, identity strings, doc-budget
   identity test, default-off isolation test.
+- `met-widgets/src/mounted_motion.rs`: mounted story states, caller-owned
+  clocks, and bounded `data-motion-*` facts.
+- `tools/browser-accessibility-harness/src/harness/mounted_motion.rs`: pinned
+  Chromium frame-hash scenario and pose assertions.
 - `docs/motion-twos.md`: this contract; its budget and story rows are parsed by
   the fixture test.
 - `docs/showcase-component-coverage.md`: story count and route coverage.
