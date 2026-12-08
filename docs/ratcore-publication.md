@@ -97,7 +97,7 @@ r[ratcore.targets]
 only exact target triples whose `pure-core` cells are `Supported` at the
 release source hash. It declares `wasm32-unknown-unknown` and
 `x86_64-unknown-linux-gnu`, whose `pure-core` cells are `Supported` at source
-hash `afd1dbc6f17ec24c96884ce0b41b9d9677a09298`. The Windows and macOS cells
+hash `edf4f588de6f21bc81d761b8a0624d0a40a3836d`. The Windows and macOS cells
 remain `missing`, so declaring either would be a false claim.
 
 Readiness requires `cargo xtask matrix check --require-fresh pure-core` to
