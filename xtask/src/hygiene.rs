@@ -6,9 +6,10 @@ use rats_verify::graduation::{
 };
 use rats_verify::hygiene::{
     FacadePackageFacts, InventoryRow, PackageFacts, PackageSource, SourceFile, ambient_violations,
-    no_std_readiness, retired_script_violations, scan_ambient_sources, scan_simulation_sources,
-    simulation_violations, validate_dependency_direction, validate_facade_crates,
-    validate_rats_sim_inventory, validate_rats_sim_migration, validate_transitive_tool_exclusion,
+    governance_violations, no_std_readiness, retired_script_violations, scan_ambient_sources,
+    scan_simulation_sources, simulation_violations, validate_dependency_direction,
+    validate_facade_crates, validate_rats_sim_inventory, validate_rats_sim_migration,
+    validate_transitive_tool_exclusion,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -102,6 +103,7 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
         .collect::<Vec<_>>();
     print!("{}", no_std_readiness(&source_files).render());
     let ambient = ambient_violations(&scan_ambient_sources(&source_files));
+    let governance = governance_violations(&source_files);
     let simulation_root = root.join("crates/rats-sim/src");
     let simulation_sources = match read_source_tree(&simulation_root, root) {
         Ok(sources) => sources,
@@ -163,6 +165,7 @@ pub fn run(root: &Path, metadata_file: Option<&Path>, inventory_file: Option<&Pa
     violations.extend(facade);
     violations.extend(graduation);
     violations.extend(ambient);
+    violations.extend(governance);
     violations.extend(simulation);
     violations.extend(migration);
     violations.extend(inventory_rules);

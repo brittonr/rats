@@ -28,6 +28,26 @@ pub const RULE_FACADE_MEMBERSHIP: &str = "facade-membership";
 pub const RULE_FACADE_SURFACE: &str = "facade-surface";
 /// Rule identifier for references to retired shell rails.
 pub const RULE_RETIRED_SCRIPT_REFERENCE: &str = "retired-script-reference";
+/// Rule identifier for governance modules that must stay out of Ratcore.
+pub const RULE_RATCORE_GOVERNANCE_EVICTION: &str = "ratcore-governance-eviction";
+
+/// Governance module names that must never re-enter Ratcore.
+///
+/// `showcase_fixtures`, its renderer vocabulary (`showcase_renderers`), and
+/// `arlan_vault` are deliberately absent: Ratcore exposes them as public
+/// fixture-schema and runtime contracts consumed by `public-library` packages,
+/// so moving them would force the forbidden `ratcore -> rats-verify` edge.
+///
+/// `renderer_target_policy` never existed as a Ratcore module name; it is
+/// listed so that the governance-facing name cannot be introduced beside the
+/// retained `showcase_renderers` vocabulary.
+pub const FORBIDDEN_RATCORE_GOVERNANCE_MODULES: &[&str] = &[
+    "host_portability",
+    "renderer_parity",
+    "renderer_target_policy",
+    "ratatui_integration",
+    "snapshot_docs",
+];
 
 /// Shell rails retired in favour of `cargo xtask` checks.
 pub const RETIRED_SCRIPT_PATHS: &[&str] = &[
@@ -196,6 +216,18 @@ impl RuleViolation {
             subject: subject.to_string(),
             rule: RULE_RATS_SIM_BOUNDARY,
             message: format!("package '{package}' {message} (rule {RULE_RATS_SIM_BOUNDARY})"),
+        }
+    }
+
+    fn governance(package: &str, subject: &str, line: Option<usize>, detail: &str) -> Self {
+        let subject = line.map_or_else(|| subject.to_string(), |line| format!("{subject}:{line}"));
+        Self {
+            package: package.to_string(),
+            subject: subject.clone(),
+            rule: RULE_RATCORE_GOVERNANCE_EVICTION,
+            message: format!(
+                "package '{package}' {detail} at {subject} (rule {RULE_RATCORE_GOVERNANCE_EVICTION})"
+            ),
         }
     }
 }
@@ -926,6 +958,82 @@ pub fn validate_rats_sim_migration(sources: &[SourceFile<'_>]) -> Vec<RuleViolat
     violations
 }
 
+/// Validates that moved governance modules have not returned to Ratcore.
+///
+/// Ratcore must not export the moved modules, own their sources, or name the
+/// governance crates. The retained fixture schema under `showcase_fixtures`
+/// and its `showcase_renderers` vocabulary are not governance modules and
+/// stay in Ratcore for `public-library` consumers.
+#[must_use]
+pub fn governance_violations(sources: &[SourceFile<'_>]) -> Vec<RuleViolation> {
+    let mut violations = Vec::new();
+    for source in sources {
+        for module in FORBIDDEN_RATCORE_GOVERNANCE_MODULES {
+            let file = format!("ratcore/src/{module}.rs");
+            let directory = format!("ratcore/src/{module}/");
+            if source.path == file || source.path.starts_with(&directory) {
+                violations.push(RuleViolation::governance(
+                    "ratcore",
+                    source.path,
+                    None,
+                    &format!("still owns moved governance module '{module}'"),
+                ));
+            }
+        }
+        if source.path.starts_with("ratcore/src/") && source.contents.contains("rats_verify") {
+            for (index, line) in source.contents.lines().enumerate() {
+                if line.contains("rats_verify") {
+                    violations.push(RuleViolation::governance(
+                        "ratcore",
+                        source.path,
+                        Some(index + 1),
+                        "names the governance crate and would reverse the dependency direction",
+                    ));
+                }
+            }
+        }
+        if source.path != "ratcore/src/lib.rs" {
+            continue;
+        }
+        for (index, line) in source.contents.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("//") {
+                continue;
+            }
+            for module in FORBIDDEN_RATCORE_GOVERNANCE_MODULES {
+                if declares_module(trimmed, module) {
+                    violations.push(RuleViolation::governance(
+                        "ratcore",
+                        "ratcore/src/lib.rs",
+                        Some(index + 1),
+                        &format!("re-adds moved governance module '{module}'"),
+                    ));
+                }
+            }
+        }
+    }
+    violations.sort();
+    violations.dedup();
+    violations
+}
+
+fn declares_module(line: &str, module: &str) -> bool {
+    let mut rest = line;
+    while let Some(index) = rest.find("mod ") {
+        rest = &rest[index + 4..];
+        let name = rest
+            .trim_start()
+            .trim_start_matches("r#")
+            .chars()
+            .take_while(|character| character.is_alphanumeric() || *character == '_')
+            .collect::<String>();
+        if name == module {
+            return true;
+        }
+    }
+    false
+}
+
 /// One parsed `docs/package-inventory.tsv` row needed by the boundary rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InventoryRow {
@@ -1110,11 +1218,12 @@ mod tests {
         FacadePackageFacts, InventoryRow, NoStdBlocker, PackageFacts, PackageSource,
         RULE_FACADE_CONTENT, RULE_FACADE_MEMBERSHIP, RULE_FACADE_SURFACE,
         RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY, RULE_RATCORE_AMBIENT_EFFECT,
-        RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY, RULE_RETIRED_SCRIPT_REFERENCE,
-        RULE_VERIFY_RENDERER_DEPENDENCY, RULE_WORKBENCH_MODEL_DEPENDENCY, SourceFile,
-        no_std_readiness, retired_script_violations, scan_ambient_sources, scan_facade_source,
-        scan_simulation_sources, simulation_violations, validate_dependency_direction,
-        validate_facade_crates, validate_rats_sim_inventory, validate_rats_sim_migration,
+        RULE_RATCORE_GOVERNANCE_EVICTION, RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY,
+        RULE_RETIRED_SCRIPT_REFERENCE, RULE_VERIFY_RENDERER_DEPENDENCY,
+        RULE_WORKBENCH_MODEL_DEPENDENCY, SourceFile, no_std_readiness, retired_script_violations,
+        scan_ambient_sources, scan_facade_source, scan_simulation_sources, simulation_violations,
+        validate_dependency_direction, validate_facade_crates, validate_rats_sim_inventory,
+        validate_rats_sim_migration,
     };
     use std::collections::BTreeMap;
 
@@ -1308,6 +1417,72 @@ mod tests {
                 && violation.subject == "ratcore/src/lib.rs"
                 && violation.message.contains("re-exports")
         }));
+    }
+
+    #[test]
+    fn readded_host_portability_module_is_rejected() {
+        let source = SourceFile {
+            path: "ratcore/src/lib.rs",
+            contents: "//! kernel\npub mod host_portability;\n",
+        };
+        let violations = super::governance_violations(&[source]);
+        let violation = violations
+            .iter()
+            .find(|violation| violation.subject == "ratcore/src/lib.rs:2")
+            .unwrap_or_else(|| panic!("missing governance violation: {violations:#?}"));
+        assert_eq!(violation.package, "ratcore");
+        assert_eq!(violation.rule, RULE_RATCORE_GOVERNANCE_EVICTION);
+        assert!(violation.message.contains("host_portability"));
+        assert!(violation.message.contains(RULE_RATCORE_GOVERNANCE_EVICTION));
+    }
+
+    #[test]
+    fn moved_governance_source_under_ratcore_is_rejected() {
+        let sources = [
+            SourceFile {
+                path: "ratcore/src/renderer_parity.rs",
+                contents: "pub fn validate() {}\n",
+            },
+            SourceFile {
+                path: "ratcore/src/snapshot_docs/manifest.rs",
+                contents: "pub struct Manifest;\n",
+            },
+        ];
+        let violations = super::governance_violations(&sources);
+        assert_eq!(violations.len(), 2, "{violations:#?}");
+        for violation in &violations {
+            assert_eq!(violation.rule, RULE_RATCORE_GOVERNANCE_EVICTION);
+            assert!(
+                violation
+                    .message
+                    .contains("still owns moved governance module")
+            );
+        }
+    }
+
+    #[test]
+    fn ratcore_naming_the_governance_crate_is_rejected() {
+        let source = SourceFile {
+            path: "ratcore/src/catalog/core.rs",
+            contents: "use rats_verify::host_portability;\n",
+        };
+        let violations = super::governance_violations(&[source]);
+        assert_eq!(violations.len(), 1, "{violations:#?}");
+        assert_eq!(violations[0].subject, "ratcore/src/catalog/core.rs:1");
+        assert!(
+            violations[0]
+                .message
+                .contains("reverse the dependency direction")
+        );
+    }
+
+    #[test]
+    fn retained_fixture_schema_and_vocabulary_pass_the_governance_scan() {
+        let source = SourceFile {
+            path: "ratcore/src/lib.rs",
+            contents: "pub mod showcase_renderers;\npub mod showcase_fixtures {\n    pub use crate::catalog_core::*;\n}\npub mod arlan_vault {\n    pub use crate::vault_core::*;\n}\n",
+        };
+        assert!(super::governance_violations(&[source]).is_empty());
     }
 
     #[test]

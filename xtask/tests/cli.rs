@@ -196,6 +196,53 @@ fn iced_in_rats_verify_fails_with_package_and_rule() {
     );
 }
 
+#[test]
+fn readding_a_moved_governance_module_fails_the_hygiene_rail() {
+    let root = std::env::temp_dir().join(format!(
+        "rats-xtask-governance-eviction-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("ratcore/src")).expect("ratcore source directory");
+    std::fs::create_dir_all(root.join("crates/rats-sim/src")).expect("simulation source directory");
+    write_file(
+        &root,
+        "Cargo.toml",
+        "[workspace]\nmembers = []\nresolver = \"2\"\n",
+    );
+    write_file(
+        &root.join("crates/rats-sim/src"),
+        "lib.rs",
+        "//! Simulation contract.\n",
+    );
+    let (metadata, inventory) = hygiene_fixture(&root, "ratcore", "blake3", "public-library");
+    let args = [
+        "hygiene",
+        "--metadata-file",
+        metadata.to_str().expect("utf-8 path"),
+        "--inventory-file",
+        inventory.to_str().expect("utf-8 path"),
+    ];
+    write_file(&root.join("ratcore/src"), "lib.rs", "//! Kernel.\n");
+    let clean = combined(&run_in(&root, &args));
+    assert!(
+        !clean.contains("ratcore-governance-eviction"),
+        "the clean kernel source must pass the governance rule: {clean}"
+    );
+    write_file(
+        &root.join("ratcore/src"),
+        "lib.rs",
+        "//! Kernel.\npub mod host_portability;\n",
+    );
+    let output = run_in(&root, &args);
+    let text = combined(&output);
+    assert!(!output.status.success(), "{text}");
+    assert!(text.contains("ratcore-governance-eviction"), "{text}");
+    assert!(text.contains("host_portability"), "{text}");
+    assert!(text.contains("ratcore/src/lib.rs:2"), "{text}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn facade_fixture(
     directory: &Path,
     package: &str,
