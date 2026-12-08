@@ -566,6 +566,7 @@ fn run_terminal_integrity(root: &Path) -> u8 {
         Prerequisite::Command("cmp"),
         Prerequisite::Command("awk"),
         Prerequisite::Command("rg"),
+        Prerequisite::Command("sha256sum"),
         Prerequisite::Command("rustfmt"),
     ];
     if let Err(code) = preflight(root, "terminal-integrity", "runtime", command, REQUIREMENTS) {

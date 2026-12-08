@@ -24,7 +24,7 @@ usage() {
 
 [[ "$MODE" == "policy" || "$MODE" == "runtime" ]] || usage
 
-for command_name in cargo cmp awk rg rustfmt; do
+for command_name in cargo cmp awk rg rustfmt sha256sum; do
   command -v "$command_name" >/dev/null 2>&1 || fail "missing prerequisite: $command_name"
 done
 
