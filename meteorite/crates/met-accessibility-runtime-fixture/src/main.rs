@@ -3,8 +3,11 @@ use met_overlay::BrowserMountedRecordViewsFixture;
 use met_table::BrowserTableEditFixture;
 use met_widgets::BrowserAccessibilityFixture;
 use met_widgets::BrowserListboxFixture;
+use met_widgets::BrowserMountedCodeViewFixture;
 use met_widgets::BrowserMountedDataTableFixture;
+use met_widgets::BrowserMountedDiffViewFixture;
 use met_widgets::BrowserMountedKnowledgeGraphFixture;
+use met_widgets::BrowserMountedLogViewFixture;
 use met_widgets::BrowserMountedMotionFixture;
 use met_widgets::BrowserMountedRenderProgressFixture;
 use met_widgets::BrowserMountedRichIconFixture;
@@ -29,7 +32,6 @@ fn app() -> Element {
         BrowserTableEditFixture {}
         BrowserMountedTabsFixture {}
         BrowserMountedKnowledgeGraphFixture {}
-<<<<<<< HEAD
         BrowserMountedRichIconFixture {}
         BrowserMountedDataTableFixture {}
         BrowserMountedRecordViewsFixture {}
@@ -37,5 +39,8 @@ fn app() -> Element {
         BrowserMountedThemeScopeFixture {}
         met_showcase::mounted_story_comparison::BrowserMountedStoryComparisonFixture {}
         BrowserMountedMotionFixture {}
+        BrowserMountedCodeViewFixture {}
+        BrowserMountedDiffViewFixture {}
+        BrowserMountedLogViewFixture {}
     }
 }
