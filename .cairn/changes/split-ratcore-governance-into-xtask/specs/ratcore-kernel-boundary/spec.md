@@ -14,7 +14,7 @@ r[ratcore_kernel_boundary.governance_eviction] Ratcore MUST NOT export `host_por
 
 r[ratcore_kernel_boundary.governance_eviction.scenario]
 - GIVEN the workspace after the move
-- WHEN `cargo doc -p ratcore --no-deps` output and `ratcore/src/lib.rs` are scanned for the evicted module names
+- WHEN the checked `ratcore/public-api.tsv` baseline and `ratcore/src/lib.rs` are scanned for the evicted module names
 - THEN none MUST appear, a probe that re-adds any evicted `pub mod` to Ratcore MUST fail the hygiene rail, and the retained fixture, vocabulary, and Vault modules MUST pass the same rail.
 
 ### Requirement: Moved policy is behavior-preserving
