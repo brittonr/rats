@@ -3,12 +3,15 @@
 struct BrowserRuntimeCapture {
     browser_identity: Value,
     fixtures: Vec<Value>,
+    mounted_board: Value,
+    mounted_dependency_graph: Value,
     mounted_tabs: Value,
     mounted_knowledge_graph: Value,
     mounted_code_view: Value,
     mounted_diff_view: Value,
     mounted_log_view: Value,
     mounted_listbox: Value,
+    mounted_navigation_rail: Value,
     mounted_table_edit: Value,
     mounted_rich_icon: Value,
     mounted_data_table: Value,
@@ -41,6 +44,9 @@ fn capture_browser_runtime(
     let mounted_listbox = validate_mounted_listbox(cdp)?;
     let mounted_table_edit = validate_mounted_table_edit(cdp)?;
     let mounted_motion = validate_mounted_motion(cdp)?;
+    let mounted_navigation_rail = validate_mounted_navigation_rail(cdp)?;
+    let mounted_dependency_graph = validate_mounted_dependency_graph(cdp)?;
+    let mounted_board = validate_mounted_board(cdp)?;
     let mounted_rich_icon = validate_mounted_rich_icon(cdp)?;
     let mounted_data_table = validate_mounted_data_table(cdp)?;
     let mounted_record_views = validate_mounted_record_views(cdp)?;
@@ -57,12 +63,15 @@ fn capture_browser_runtime(
     Ok(BrowserRuntimeCapture {
         browser_identity,
         fixtures,
+        mounted_board,
+        mounted_dependency_graph,
         mounted_tabs,
         mounted_knowledge_graph,
         mounted_code_view,
         mounted_diff_view,
         mounted_log_view,
         mounted_listbox,
+        mounted_navigation_rail,
         mounted_table_edit,
         mounted_rich_icon,
         mounted_data_table,

@@ -16,6 +16,7 @@ use met_widgets::TopologyAvailability;
 
 const FIXTURE_ID: &str = "mounted-dependency-graph.meteorite.v1";
 const DEP_FIXTURE_CSS: &str = r#"
+.mounted-dep-fixture, .mounted-dep-fixture * { box-sizing: border-box; }
 .mounted-dep-fixture { display: flex; flex-direction: column; gap: 12px; max-width: 100%; overflow-x: auto; }
 .mounted-dep-instance { border: 1px solid #9aa4b2; padding: 12px; max-width: 100%; }
 .mounted-dep-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -53,11 +54,13 @@ pub fn BrowserMountedDependencyGraphFixture() -> Element {
     let scenario_name = scenario();
     let (input, availability, mode, limits) = dependency_scenario(&scenario_name);
     let selected_value = selected();
-    let selected_removed = selected_value
-        .as_ref()
-        .is_some_and(|id| !input.nodes.iter().any(|node| node.id == *id));
+    let selected_removed = selected_value.as_ref().is_some_and(|id| !input.nodes.iter().any(|node| node.id == *id));
     let pending_generation = pending().map(|intent| intent.generation().to_string());
-    let root_class = if dark() { "mounted-dep-instance mounted-dep-dark" } else { "mounted-dep-instance" };
+    let root_class = if dark() {
+        "mounted-dep-instance mounted-dep-dark"
+    } else {
+        "mounted-dep-instance"
+    };
 
     let mut switch = move |name: &str, first: Option<&str>| {
         scenario.set(name.to_string());
@@ -76,6 +79,7 @@ pub fn BrowserMountedDependencyGraphFixture() -> Element {
             div {
                 class: "{root_class}",
                 "data-dep-instance": "primary",
+                "data-dep-ready": "true",
                 "data-dep-scenario": "{scenario_name}",
                 "data-dep-generation": generation(),
                 "data-dep-selected": selected_value.clone().unwrap_or_default(),
@@ -169,9 +173,7 @@ fn node(id: &str, label: &str) -> DependencyNode {
     DependencyNode::new(id, label)
 }
 
-fn dependency_scenario(
-    name: &str,
-) -> (DependencyInput, TopologyAvailability, DependencyLayoutMode, DependencyLimits) {
+fn dependency_scenario(name: &str) -> (DependencyInput, TopologyAvailability, DependencyLayoutMode, DependencyLimits) {
     let (input, availability, limits) = match name {
         "graph" | "linear" => (
             DependencyInput::new(
@@ -237,10 +239,7 @@ fn dependency_scenario(
             DependencyLimits::default(),
         ),
         "dangling" => (
-            DependencyInput::new(
-                vec![node("a", "Alpha")],
-                vec![met_widgets::DependencyEdge::new("a", "missing")],
-            ),
+            DependencyInput::new(vec![node("a", "Alpha")], vec![met_widgets::DependencyEdge::new("a", "missing")]),
             TopologyAvailability::Available,
             DependencyLimits::default(),
         ),
@@ -272,7 +271,12 @@ fn dependency_scenario(
                 ],
             ),
             TopologyAvailability::Available,
-            DependencyLimits { max_nodes: 3, max_edges: 2, max_label_bytes: 12, max_parallel_width: 1 },
+            DependencyLimits {
+                max_nodes: 3,
+                max_edges: 2,
+                max_label_bytes: 12,
+                max_parallel_width: 1,
+            },
         ),
         "replaced" => (
             DependencyInput::new(
@@ -297,7 +301,11 @@ fn dependency_scenario(
             DependencyLimits::default(),
         ),
     };
-    let mode = if name == "graph" { DependencyLayoutMode::Graph } else { DependencyLayoutMode::Auto };
+    let mode = if name == "graph" {
+        DependencyLayoutMode::Graph
+    } else {
+        DependencyLayoutMode::Auto
+    };
     (input, availability, mode, limits)
 }
 

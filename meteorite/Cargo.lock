@@ -2425,6 +2425,7 @@ dependencies = [
  "dioxus",
  "dioxus-primitives",
  "met-core",
+ "met-layout",
  "rat-test-kit",
  "ratcore",
  "serde_json",

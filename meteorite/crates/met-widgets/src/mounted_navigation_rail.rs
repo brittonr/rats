@@ -11,12 +11,12 @@ use met_layout::NavigationRail;
 use met_layout::NavigationRailIntent;
 use met_layout::NavigationRailItem;
 use met_layout::NavigationRailLayout;
-use met_layout::NavigationRailVisual;
-use met_layout::navigation_rail_visual;
 
 const FIXTURE_ID: &str = "mounted-navigation-rail.meteorite.v1";
-const LONG_LABEL: &str = "Settings and organisation administration destination with a deliberately long label for wrapping evidence";
+const LONG_LABEL: &str =
+    "Settings and organisation administration destination with a deliberately long label for wrapping evidence";
 const NAV_FIXTURE_CSS: &str = r#"
+.mounted-nav-fixture, .mounted-nav-fixture * { box-sizing: border-box; }
 .mounted-nav-fixture { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; max-width: 100%; }
 .mounted-nav-instance { border: 1px solid #9aa4b2; padding: 12px; max-width: 100%; overflow-wrap: anywhere; }
 .mounted-nav-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; max-width: 340px; }
@@ -176,8 +176,8 @@ fn navigation_items(current_route: &str) -> Vec<NavigationRailItem> {
     ]
     .into_iter()
     .map(|(id, label, href)| {
-        let item = NavigationRailItem::new(id, label, href)
-            .with_icon(rsx! { span { class: "mounted-nav-icon-glyph", "◈" } });
+        let item =
+            NavigationRailItem::new(id, label, href).with_icon(rsx! { span { class: "mounted-nav-icon-glyph", "◈" } });
         if id == current_route { item.current() } else { item }
     })
     .collect()
@@ -186,6 +186,8 @@ fn navigation_items(current_route: &str) -> Vec<NavigationRailItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use met_layout::NavigationRailVisual;
+    use met_layout::navigation_rail_visual;
 
     #[test]
     fn fixture_routes_are_unique_real_links_with_one_current_page() {

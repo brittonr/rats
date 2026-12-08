@@ -2,6 +2,7 @@ include!("harness/core.rs");
 include!("harness/input.rs");
 include!("harness/validation.rs");
 include!("harness/capture.rs");
+<<<<<<< HEAD
 include!("harness/mounted_rich_icon.rs");
 include!("harness/mounted_data_table.rs");
 include!("harness/mounted_record_views.rs");
@@ -9,6 +10,9 @@ include!("harness/mounted_motion.rs");
 include!("harness/mounted_code_view.rs");
 include!("harness/mounted_diff_view.rs");
 include!("harness/mounted_log_view.rs");
+include!("harness/mounted_board.rs");
+include!("harness/mounted_dependency_graph.rs");
+include!("harness/mounted_navigation_rail.rs");
 include!("harness/normalization.rs");
 include!("harness/runtime.rs");
 include!("harness/self_test.rs");

@@ -18,8 +18,10 @@ use met_widgets::BoardView;
 use met_widgets::visible_selection;
 
 const FIXTURE_ID: &str = "mounted-board.meteorite.v1";
-const LONG_TITLE: &str = "A deliberately long board card title that must wrap without hiding its controls or collapsing the lane";
+const LONG_TITLE: &str =
+    "A deliberately long board card title that must wrap without hiding its controls or collapsing the lane";
 const BOARD_FIXTURE_CSS: &str = r#"
+.mounted-board-fixture, .mounted-board-fixture * { box-sizing: border-box; }
 .mounted-board-fixture { display: flex; flex-direction: column; gap: 12px; max-width: 100%; }
 .mounted-board-instance { border: 1px solid #9aa4b2; padding: 12px; max-width: 100%; overflow-wrap: anywhere; }
 .mounted-board-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -77,7 +79,11 @@ pub fn BrowserMountedBoardFixture() -> Element {
                 .map(|(lane, item)| (id.clone(), item.title.clone(), lane.title.clone(), raw_selected.contains(id)))
         })
         .collect::<Vec<_>>();
-    let board_class = if narrow() { "mounted-board-instance mounted-board-narrow" } else { "mounted-board-instance" };
+    let board_class = if narrow() {
+        "mounted-board-instance mounted-board-narrow"
+    } else {
+        "mounted-board-instance"
+    };
 
     rsx! {
         style { "{BOARD_FIXTURE_CSS}" }
@@ -89,6 +95,7 @@ pub fn BrowserMountedBoardFixture() -> Element {
             div {
                 class: "{board_class}",
                 "data-board-instance": "primary",
+                "data-board-ready": "true",
                 "data-board-generation": snapshot_value.generation.clone(),
                 "data-board-selected": raw_selected.join(","),
                 "data-board-visible-selected": visible.join(","),
@@ -243,7 +250,10 @@ fn request_summary(request: &BoardMoveRequest) -> String {
 }
 
 fn item_targets() -> Vec<BoardTarget> {
-    vec![BoardTarget::allowed("doing"), BoardTarget::disabled("done", "requires review")]
+    vec![
+        BoardTarget::allowed("doing"),
+        BoardTarget::disabled("done", "requires review"),
+    ]
 }
 
 fn base_snapshot() -> BoardSnapshot {
@@ -267,7 +277,10 @@ fn base_snapshot() -> BoardSnapshot {
             BoardLane::new(
                 "done",
                 "Done",
-                vec![BoardItem::new("d", "Done item").with_observation(BoardObservation::Unknown("provider pending".into()))],
+                vec![
+                    BoardItem::new("d", "Done item")
+                        .with_observation(BoardObservation::Unknown("provider pending".into())),
+                ],
             )
             .display_only(),
         ],
@@ -308,7 +321,9 @@ fn observations_snapshot() -> BoardSnapshot {
             "todo",
             "Todo",
             vec![
-                BoardItem::new("a", "Alpha item").with_observation(BoardObservation::Pending).with_targets(vec![BoardTarget::allowed("doing")]),
+                BoardItem::new("a", "Alpha item")
+                    .with_observation(BoardObservation::Pending)
+                    .with_targets(vec![BoardTarget::allowed("doing")]),
                 BoardItem::new("b", "Beta item").with_observation(BoardObservation::Unknown("transport lost".into())),
             ],
         )],
@@ -323,7 +338,8 @@ fn replaced_snapshot() -> BoardSnapshot {
                 "todo",
                 "Todo",
                 vec![
-                    BoardItem::new("a2", "Replacement at Alpha position").with_targets(vec![BoardTarget::allowed("doing")]),
+                    BoardItem::new("a2", "Replacement at Alpha position")
+                        .with_targets(vec![BoardTarget::allowed("doing")]),
                     BoardItem::new("b", "Beta item").with_targets(vec![BoardTarget::allowed("doing")]),
                 ],
             ),

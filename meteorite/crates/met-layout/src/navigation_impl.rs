@@ -107,7 +107,7 @@ fn navigation_drawer_focus_eval(instance: &str, open: bool) -> String {
     let selector = format!("[data-nav-rail-instance=\"{instance}\"]");
     if open {
         format!(
-            "(()=>{{const key='{instance}';window.__metNavRailFocus=window.__metNavRailFocus||{{}};window.__metNavRailFocus[key]=document.activeElement;const root=document.querySelector('{selector}');if(!root)return;root.focus();if(root.__metNavRailTrap)return;root.__metNavRailTrap=(event)=>{{if(event.key!=='Tab')return;const nodes=[...root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),[tabindex]:not([tabindex=\"-1\"])')].filter((element)=>element.tabIndex>=0);if(!nodes.length){{event.preventDefault();return;}}const current=nodes.indexOf(document.activeElement);const next=event.shiftKey?(current<=0?nodes.length-1:current-1):(current===nodes.length-1?0:current+1);event.preventDefault();nodes[next].focus();}};root.addEventListener('keydown',root.__metNavRailTrap);}})()"
+            "(()=>{{const key='{instance}';window.__metNavRailFocus=window.__metNavRailFocus||{{}};if(!window.__metNavRailFocus[key])window.__metNavRailFocus[key]=document.activeElement;const root=document.querySelector('{selector}');if(!root)return;root.focus();if(root.__metNavRailTrap)return;root.__metNavRailTrap=(event)=>{{if(event.key!=='Tab')return;const nodes=[...root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),[tabindex]:not([tabindex=\"-1\"])')].filter((element)=>element.tabIndex>=0);if(!nodes.length){{event.preventDefault();return;}}const current=nodes.indexOf(document.activeElement);const next=event.shiftKey?(current<=0?nodes.length-1:current-1):(current===nodes.length-1?0:current+1);event.preventDefault();nodes[next].focus();}};root.addEventListener('keydown',root.__metNavRailTrap);}})()"
         )
     } else {
         format!(
@@ -380,7 +380,10 @@ mod tests {
     fn drawer_focus_entry_traps_tab_and_restores_the_previous_element() {
         let open = navigation_drawer_focus_eval("met-nav-rail-instance-7", true);
         assert!(open.contains("[data-nav-rail-instance=\"met-nav-rail-instance-7\"]"));
-        assert!(open.contains("window.__metNavRailFocus[key]=document.activeElement"));
+        assert!(
+            open.contains("if(!window.__metNavRailFocus[key])window.__metNavRailFocus[key]=document.activeElement"),
+            "focusing the drawer re-renders the rail; an unconditional store would replace the opener with the drawer itself"
+        );
         assert!(open.contains("root.focus()"));
         assert!(open.contains("event.key!=='Tab'"));
         assert!(open.contains("addEventListener('keydown'"));

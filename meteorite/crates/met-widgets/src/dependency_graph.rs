@@ -1030,18 +1030,17 @@ mod tests {
 
     #[test]
     fn selected_node_refresh_reports_removal_without_selecting_a_replacement() {
-        let first = project(DependencyInput::new(
-            vec![node("a"), node("b"), node("c")],
-            vec![edge("a", "b"), edge("b", "c")],
-        ));
+        let first =
+            project(DependencyInput::new(vec![node("a"), node("b"), node("c")], vec![edge("a", "b"), edge("b", "c")]));
         let selected = "b";
         assert!(first.nodes.iter().any(|node| node.id == selected));
 
-        let replacement = project(DependencyInput::new(
-            vec![node("a"), node("z"), node("c")],
-            vec![edge("a", "z"), edge("z", "c")],
-        ));
-        assert!(replacement.nodes.iter().all(|node| node.id != selected), "the refresh removes the selected identity");
+        let replacement =
+            project(DependencyInput::new(vec![node("a"), node("z"), node("c")], vec![edge("a", "z"), edge("z", "c")]));
+        assert!(
+            replacement.nodes.iter().all(|node| node.id != selected),
+            "the refresh removes the selected identity"
+        );
         assert_eq!(replacement.nodes[1].id, "z", "a replacement occupies the same retained position");
         assert!(
             !replacement.nodes.iter().any(|node| node.id == selected),
