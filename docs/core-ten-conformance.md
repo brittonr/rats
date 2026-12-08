@@ -100,6 +100,20 @@ one `on_toggle` callback, selection from `on_select`, a leaf that refuses
 expansion, and remount reset. None of the four claims screen-reader behavior,
 submenu support, action authorization, drag-and-drop, or visual parity.
 
+The other four Chromium cells stay `partial` for exact reasons rather than an
+unmeasured pass:
+
+- The Virtualized Table/DataGrid family's existing `mounted_data_table` scenario
+  proves rich header, group, nested-link, activation, and diagnostic behavior,
+  but no mounted receipt proves windowed materialization, row recycling, or a
+  virtualized scroll window, so the cell is not promoted.
+- Docking/SplitPane has no browser-mounted production docking surface or checked
+  harness scenario; the `met-docking` models are layout/state evidence only.
+- Notifications/ActivityCenter has no browser-mounted production surface wired
+  to the shared notification/activity projector.
+- Date/Time/Validated Inputs has no browser-mounted date, time, or validated
+  scalar input fixture.
+
 `ratcore/examples/headless_mounted_family_receipts.rs` verifies the backing
 artifacts, validates all cells, and emits the checked tab-separated artifact. A
 complete cell without a backing receipt, a partial cell that cites a receipt, a
