@@ -1,5 +1,4 @@
 {
-  "artifact_hash": "ac62bd5f7a02501d2756f4315bfcf0fdcdd5d2ce7cc63075021fba5fb14ee425",
   "body": {
     "browser_product": "Chrome/149.0.7827.53",
     "facts": {
@@ -17,9 +16,9 @@
       "order_parity": "worker-equals-cpu",
       "pixels_non_background": 55518,
       "unmount_clean": true,
-      "wasm_baseline_bytes": 7421883,
-      "wasm_bytes": 7524568,
-      "wasm_delta_bytes": 102685,
+      "wasm_baseline_bytes": 7485541,
+      "wasm_bytes": 7587165,
+      "wasm_delta_bytes": 101624,
       "webgl2": true,
       "worker_orders": 25
     },
@@ -28,12 +27,5 @@
     "schema": "rats.splat-browser-runtime.v1",
     "target": "meteorite.chromium-linux"
   },
-  "limitations": [
-    "mounted WebGL2, worker sort, listener lifecycle and Canvas 2D fallback only",
-    "frame gaps measure the main-thread camera-change path (projection plus instance-buffer upload) on the one-million-Gaussian canvas; the software SwiftShader rasterizer is excluded because one million instanced quads take seconds per frame in the GPU process",
-    "frame-gap facts sample a fixed 24 frames, discard one warm-up run after mount, round the p95 to a 200 ms grid and the maximum to a 500 ms grid so the receipt is byte-reproducible",
-    "painted-frame and pixel facts use the checked 96-Gaussian 640x360 canvas because a software readPixels of one million quads exceeds the harness timeout",
-    "context loss and restore are a synthetic browser event lifecycle test, not a driver-induced fault",
-    "GPU visual parity with hardware WebGL2 remains unproven"
-  ]
+  "artifact_hash": "d7c1b09c42ea6e282c4dbb4a1f1c95412d8b53e9c98135aa35de7710a39d4336"
 }
