@@ -592,6 +592,12 @@ hygiene rejects the retired path. `showcase-coverage` replaces the awk/find/grep
 extractor with native source parsing; its `--self-test` is replaced by extractor
 unit tests and a fixture that plants a missing example on each of the three
 front ends. The remaining 28 script-authority checks split into three groups.
+The task's named `downstream-authority` check was already native: its shell
+rail was deleted at `d8fb164`, and
+`docs/generated/downstream-authority/script-parity.txt` records its matching
+clean and planted-probe runs (`4da3cc0`, `f097751`). The 16 external rows keep
+their typed blocked receipts for absent Android SDKs, trunk, Chromium, PTYs,
+`TILE_SOURCE`, `CHAOSCONTROL_SOURCE`, and `cargo-octet`.
 External artifact or private dependency absent: `starter` and
 `terminal-integrity` (live PTY), `iced-showcase` (X11/Wayland),
 `accessibility-evals` (fixture/browser rebuilds), `application-persistence`
