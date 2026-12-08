@@ -677,3 +677,36 @@ checked; the closeout ledger is 119 of 137 with 18 remaining.
   estimate can no longer overrun a 93×28 grid at `backend/dom.rs:321`. The
   bounded facts record `backend_size=93x28` with 28 grid rows, 93 columns, and
   2604 cells. `workbench_demo.portal.scenario` is checked.
+
+## Addendum: 2026-12-08 Wave 16
+
+Wave 16 closes the windowed and triangle-specific splat evidence:
+
+- **#31 is close-ready.** Both window paths have checked receipts from
+  `tools/run-iced-gpu-smoke.sh`: Wayland (niri) 76 real GPU draws, p50
+  129,699 µs / p95 233,348 µs; X11 (XWayland + xdotool) 82 draws, p50
+  73,754 µs / p95 152,057 µs. Both select RADV STRIX_HALO, pack 1,000,000
+  Gaussians, accept orbit and zoom, observe the ordered 700×520 then 900×650
+  resizes, and complete the fresh-device drill with 1782 covered pixels. The
+  resize observations now require the restored size after the small size.
+- **#34 is close-ready for its triangle-specific acceptance.** The scene
+  licence/provenance note is checked by a fixture walk; the GLSL soft-triangle
+  window and mesh colours are implemented; iced GPU offscreen receipts record
+  2M opaque and 64k soft-triangle frame times (1,266/1,353 µs and
+  1,439/1,606 µs on RADV); the WebGL2 mesh/soft canvases have checked browser
+  facts and Canvas 2D fallbacks. The remaining cells are shared infrastructure
+  tracked by #30 (live terminal protocol emission) and #31 (windowed swapchain),
+  and the browser path is WebGL2 rather than WebGL1-only.
+- **#32’s one-frame failure is fixed.** The 1M timing page now mounts only the
+  1M canvas (`splat_only=1m`); the merged receipt reports 60/60 60 Hz gaps,
+  p95/max 15 ms, 16 ms frame/uniform/upload/delivery buckets, zero
+  main-thread key work, and a 100 ms worker sort off-thread. The remaining #32
+  bullet is desktop/mobile shell fallback evidence, not the frame budget.
+
+Core-ten mounted coverage is 20 complete / 30 cells (6 new Iced families; PTY
+and Chromium cells from Waves 15–16). Parity is 25 pass / 13 unverified after
+terminal-image, text-selection, and consumer-test-kit ports. Host-portability
+is 4 supported / 19: the Wave 16 Wayland smoke failed a post-interaction frame
+callback in this session while X11 passed; the receipt records the failure, and
+the policy and publication dry-run still pass. Cairn remains 120/137 with 17
+remaining.
