@@ -14,11 +14,13 @@ checked rails that exist at `aba5212`.
 At the original audit (`aba5212`), GitHub reported **43 open issues**: #5, #6,
 #7, #10 through #49. Issues #8 and #9 were already closed.
 
-**Current snapshot (Wave 6 closeout, main `699ad3a`).** GitHub reports **26
-open issues**: #5, #13, #14, #16–#26, #28, #31–#37, #40, #41, #47, #48. Status:
-**0 close-ready**, **10 keep-open**, **16 blocked**. The tables below record the
-original `aba5212` audit and the `f485d85` addendum; the Wave 6 addendum at the
-end supersedes their status counts and gap statements.
+**Current snapshot (Wave 12 re-audit, main `23e2217`).** GitHub reports **22
+open issues**: #5, #13, #14, #16–#26, #28, #31–#36, #40. Status: **0
+close-ready**, **21 keep-open with reachable evidence work**, **1 keep-open
+with a downstream Kiln gate**, **0 blocked on an external artifact**. The
+tables below record the original `aba5212` audit and the `f485d85`/Wave 6
+addenda; the Wave 12 addendum at the end supersedes their status counts, gap
+statements, and the shared-blocker list.
 
 | Status (at `aba5212`) | Count | Meaning |
 | --- | ---: | --- |
@@ -370,3 +372,184 @@ the real-library hook requested by #37, #47, and #48. It does not change the
 default `terminal-integrity` receipt, which still records the reference oracle
 with `ghostty_vt=unavailable`. #40 remains a separate unmeasured Relax
 execution gap.
+
+## Addendum: 2026-12-07 Wave 12 re-audit at `23e2217`
+
+Re-audited the open issues affected by Wave 12 against main
+`23e22171ec8589b2880f90237d8532246c499be3`. This is a static
+source/test/doc audit: no test suite, build, PTY run, browser run, or GitHub
+action was executed, and no GitHub issue was closed, commented on, labelled,
+or edited. The Wave 11 addendum and the Wave 12 oracle note above remain the
+historical record; this section supersedes their open-issue status
+statements.
+
+Wave 12 commits reviewed: `4d72774` (checked dev-only libghostty-vt oracle),
+`a64007b` (`sha256sum` prerequisite), `2760c1d` (audit checkpoint citation),
+`cf659bc` (Relax live-edit receipt), `2a6a5fe`, `264b97d` and `67e4e61`
+(Chrome for Testing receipt binding and harness activation/package-source
+alignment), `7fbd18a` (committed searchable select), `023033b` (a missing
+build global stays unverified), `4a4ddcc` (Iced showcase renderer
+vocabulary), `7dcdc35` (fleet wasm browser receipts ingested), and `23e2217`
+(closeout link).
+
+GitHub reports **22 open issues** at `23e2217`: #5, #13, #14, #16–#26, #28,
+#31–#36, and #40. #37, #41, #47 and #48 were closed after the Wave 11
+addendum; the Wave 6 close-ready rows remain closed.
+
+| Status | Count | Issues |
+| --- | ---: | --- |
+| Close-ready | 0 | none |
+| Keep-open, reachable evidence work | 21 | #5, #13, #14, #16, #18–#26, #28, #31–#36, #40 |
+| Keep-open, downstream Kiln gate | 1 | #17 |
+| Blocked on an external artifact | 0 | none |
+
+No issue is newly close-ready. Wave 12 removed the "pinned Chromium cannot be
+obtained" blocker and added a real checked libghostty path, but the two
+candidate issues still miss a named acceptance item, and no browser issue has
+its component fixture. The browser-runtime class is therefore no longer
+externally blocked; its remaining work is in-repository fixture and receipt
+work.
+
+### Close-ready
+
+None.
+
+### #36 is not close-ready: the checked PTY case is reference-interpreted
+
+The Wave 12 oracle is real, checked, and pinned. The tools manifest
+(`tools/host-portability-terminal-smoke/Cargo.toml`) pins `libghostty-vt`
+exactly at `=0.2.2` behind `default = []`, `ghostty-vt` and
+`ghostty-typst-oracle`; `src/ghostty.rs` adapts `Terminal`, `RenderState`,
+`KittyGraphics` and `build_info`; `kitty-ghostty-oracle.rs` defines 11 named
+cases and `typst-ghostty-oracle.rs` runs the two-page typst page-change case.
+`docs/generated/libghostty-oracle/checked.txt` records `kitty.cases=11`,
+`kitty.pass=11`, `kitty.fail=0`, `kitty.pty_capture=pass`, and
+`typst.result=pass`, with the crate/sys checksums, Ghostty `a887df42`, Zig
+`0.15.2`, header hash and 965-symbol surface. `tools/check-ghostty-oracle.sh
+policy|runtime`, `nix develop .#ghostty-oracle`, and
+`docs/libghostty-vt-oracle-provisioning.md` record the dependency audit,
+devshell and default-build exclusion.
+
+The issue's acceptance sketch is not fully met:
+
+| Acceptance item | State at `23e2217` |
+| --- | --- |
+| Checked fixture corpus with expected terminal state | Present. The 11 cases and their image/placement/response expectations are in `tools/host-portability-terminal-smoke/src/bin/kitty-ghostty-oracle.rs`; `checked.txt` records the aggregate 11/11/0 result. |
+| Oracle-backed assertions on image count, placement rectangle and response bytes through the real PTY | **Missing for libghostty.** Ten cases call `GhosttyTerminal::vt_write`. The `pty-transmit` case (`kitty-ghostty-oracle.rs:113-158`) spawns a real PTY but asserts on `PtyOutcome.snapshot`; `PtySession` stores `terminal: ReferenceTerminal` (`src/pty.rs:52`), constructs `ReferenceTerminal::new(...)` (`:124`), and returns `self.terminal.snapshot()` (`:260`). `outcome.bytes` are never fed to `GhosttyTerminal`. `tools/check-ghostty-oracle.sh:253` then writes `kitty.pty_capture=pass` after the 11-case exit check. |
+| Cell read-back reusable by #27 scenarios | Partial. `GhosttyTerminal::snapshot` reads cells and scrollback through `RenderState`, `RowIterator` and `CellIterator` into `TerminalSnapshot` (`src/ghostty.rs:240-358`), but `PtySession` is not oracle-generic, so #27's resize/redraw/streaming PTY scenarios cannot select the libghostty backend without changing `pty.rs`. |
+| Dependency audit recorded | Present. `docs/libghostty-vt-oracle-provisioning.md` records crate/sys digests, Ghostty commit, Zig `0.15.2`, MSRV 1.90, the `ReleaseFast`/`baseline` build, the devshell and the root-workspace exclusion; the policy gate asserts each pin. |
+| Evidence states coverage and non-claims | Present. `docs/terminal-image-content-boundary.md` and the provisioning doc state the decoded-format/zero-counter limitations and disclaim visual correctness, non-oracle terminals, tmux and cross-platform support. |
+
+The repository-presence gap named in the Wave 11 addendum is closed; the
+real-PTY acceptance item is not. The PTY child is the oracle's own
+`--emit-kitty` emitter, not a Subwayrat terminal shell, so the issue body's
+"Subwayrat terminal shells' PTY output" clause is also unexercised. The
+smallest completion is to feed `outcome.bytes` into a `GhosttyTerminal` inside
+`pty_transmit_case` and assert that snapshot (or make `PtySession` generic over
+`TerminalStateOracle`), add a resize path usable by #27, rerun
+`tools/check-ghostty-oracle.sh runtime`, and regenerate `checked.txt`.
+
+### #40 narrowed but not close-ready
+
+Wave 12 adds a measured live-edit receipt.
+`docs/generated/relax-evaluation/live-edit.txt` records `target=rat-starter`,
+`target.pre_edit=Count: 3`,
+`target.post_edit=Tally: 4`, `target.state_preserved=yes`,
+`target.restart_observed=no`, a 92.2 ms function-body patch, restart-required
+struct-field and added-`macro_rules!` classes, and live patches for used-import,
+import-split, trait-default-method and function-signature edits.
+`docs/generated/relax-evaluation/execution.txt` and `targets.tsv` cover all
+three requested targets' execution/failure behavior, and `decision.txt`
+records `decision=no-go`, `blocker=none`, `execution=measured` and
+`release_ci_impact=none`. `tools/check-relax-evaluation.sh` verifies the
+receipts and rejects any Relax entry into the build or CI graph.
+
+The evaluation is not complete against its own receipt:
+
+- `decision.txt` records
+  `state_preservation=rat-starter-measured;rat-showcase-unmeasured;iced-showcase-unmeasured`.
+- `live-edit.txt` records `gap.rat-showcase=... /tmp ENOSPC ... state not
+  measured`, `gap.iced-showcase=... no live-edit or state-preservation test
+  was run in wave 12`, and
+  `gap.live_edit_classes_unmeasured=enum-layout,static-const,derive-attribute-change,proc-macro-definition,iced-and-rat-showcase-state`.
+- The final line says the two targets remain unmeasured.
+
+The issue asks whether function-body edits patch live with the Model preserved
+across `rat-starter`, `rat-showcase` and `iced-showcase`, and which edit kinds
+force a restart. Two of the three targets and five edit classes remain
+unmeasured. The no-go decision is recorded, but the evaluation cells are not
+all present. Remaining work: rerun the rat-showcase live edit with disk
+headroom, measure iced-showcase state preservation on a host with the required
+X11 libraries, and measure or explicitly scope out the five named classes.
+
+### Browser and mounted-component issues
+
+The Wave 12 accessibility receipt now proves the pinned runtime.
+`docs/generated/accessibility/browser-runtime-receipt.json` records
+`body.browser.package_source=chrome-for-testing`,
+`product=Chrome/149.0.7827.53`, `protocol_version=1.3`, and passing
+`mounted_tabs` (`tabs.horizontal-manual.v1`, selected/focused
+`tab.history`, cleanup/remount pass), `mounted_table_edit`
+(`table-edit.enter-escape-blur-composition.v1`, commit count 2, Escape cancel
+and composition pass), `mounted_knowledge_graph`
+(`knowledge-graph.keyboard-pointer.v1`, selected `third`, two activation
+intents, zero authorized effects) and `mounted_listbox`
+(`listbox.keyboard-pointer-blur-composition.v1`, final `Gamma`, callback count
+2). `docs/generated/headless/mounted-tabs-subwayrat-pty-receipt.txt` records
+the native PTY tabs receipt, and
+`docs/generated/arlan-vault/browser-runtime-receipt.json` plus
+`terminal-runtime-receipt.txt` record the 39-fixture Arlan mounted receipts
+with `Chrome/149.0.7827.53` and `cleanup=pass`.
+
+This is runtime-path evidence, not issue evidence. None of these fixtures
+mounts the components required by the open issues, so none of #5, #13, #14,
+#16–#26 or #35 becomes close-ready:
+
+| Issue | Mounted evidence still absent |
+| --- | --- |
+| #5 modal focus | A modal dialog scenario in the mounted harness with initial focus move, Tab/Shift+Tab trap, Escape close plus focus return, background-key isolation, and Meteorite assertions on `aria-modal`/trap/return. The harness has no modal scenario; `ratcore/src/headless/mounted.rs` remains tabs-only. |
+| #13 render progress | A mounted render-progress fixture covering actual image updates, keyboard access, accessible progress/status descriptions and responsive layout. No render-progress scenario exists in `tools/browser-accessibility-harness`. |
+| #14 story comparison | Mounted checks for two independent panes (pointer/keyboard, per-pane reset, DOM/ID/focus independence, narrow layout, cleanup) and cold-mount/accepted-interaction one-versus-two-pane timing. No comparison scenario exists. |
+| #16 theme isolation | A mounted context-only/scoped computed-style and geometry fixture, including host-root preservation and two-instance isolation. No theme scenario exists. |
+| #17 engineering recipes | A mounted cohort check for square geometry, flat surfaces, hard shadows and technical labels, plus Kiln #66's zero-unexplained-difference gate. No recipe scenario exists; the Kiln gate is downstream. |
+| #18 rich icons/status | A mounted fixture for SVG structure, dimensions, inherited colour, status text and accessible names. No icon/status scenario exists. |
+| #19 rich display table | A mounted `met_widgets::DataTable` fixture for rich cells/groups, classes and structure, header associations, geometry, selection, callbacks, empty and long content. The `mounted_table_edit` receipt is `met-table` edit sessions, not this component. |
+| #20 navigation rail | Mounted compact/expanded/pinned/drawer checks for Escape/backdrop, focus restoration, independent instances and modified-click links. No navigation-rail scenario exists. |
+| #21 code viewer | Mounted wrap/focus/scroll continuity, pointer/keyboard range selection and application-owned styling. No code-viewer scenario exists. |
+| #22 diff view | Mounted selection equivalence, focus/scroll continuity, annotation controls and application-owned styling. No diff-view scenario exists. |
+| #23 log view | Mounted controlled updates, cleanup, selection/copy and styled layout. No log-view scenario exists. |
+| #24 dependency graph | Mounted linear/branching/merging/disconnected/empty DAG fixtures, list-mode markers, narrow/dark/reduced-motion/long-label layouts and stale-selection behavior. The knowledge-graph receipt mounts a different document-identity projection. |
+| #25 board selection | Mounted empty/bounded/long-label/pending/narrow/keyboard fixtures and drag/drop parity. No board scenario exists. |
+| #26 fact/record/activity/peek | Mounted loading/empty/partial/error/redacted/nested/long-content fixtures in narrow/light/dark, including late-result rejection. No record-view scenario exists. |
+| #35 on-twos motion | Mounted default-off/opt-in motion-story pixels, pose counts and layout. `met-showcase/src/motion.rs` and `docs/motion-twos.md` exist, but no mounted motion scenario or receipt does. |
+
+The `met-showcase` fix `023033b` keeps a missing build global unverified; it
+strengthens #14's identity rule but does not add the mounted comparison
+scenario. `7fbd18a` fixes a committed `SearchableSelect` staying open; it is a
+component-state fix, not an open-issue acceptance item.
+
+### CI and ingest
+
+`7dcdc35` ingests fleet run 47956963532 on `caefaf0`: 9 exact wasm32 receipts
+accepted, 0 dropped. `docs/generated/host-portability-matrix/receipt.txt` now
+records `source_hash=6b8dda8f30419425dcd5b6b346966b09a42340eb`,
+`supported_cells=2`, `required_cells=19`, `verdict=BLOCKED`. The
+`meteorite-showcase-web`, `meteorite-web` and `ratzilla-web` browser-runtime
+cells are `failed` with `command-non-passing`; `reusable-subwayrat` compile is
+also failed. No open GitHub issue tracks this ingest. The
+`automate-portability-ci-and-unblock-iced-upstream` tasks (`fleet_runners`,
+`fleet_runners.scenario`, `fork_audit`, `tracking_decision`,
+`tracking_decision.scenario`, `portability_ci.ingest`) remain unchecked in
+`docs/cairn-closeout.md`. The ingest therefore closes no issue, and the failed
+browser-runtime cells cannot be cited as mounted-browser acceptance.
+
+### Unchanged
+
+#28 and #31–#34 keep their Wave 6 splat gaps. #28 remains the tracking issue;
+#31 still lacks the opt-in wgpu 27 shader widget, the iced-showcase mount,
+device-loss/resize handling and the 1M frame receipt; #32 still lacks the
+worker-sort main-thread timing, mounted context-loss/restore, wasm bundle-size
+and desktop/mobile fallback evidence; #33 still lacks GPU radix sort, CPU/GPU
+SH tolerance goldens, a SOG loader and the 5M-splat frame budget; #34 still
+lacks the GPU soft-triangle pipelines, per-backend opaque-mesh receipts and
+2M-triangle frame receipts. Wave 12 touched none of them.
