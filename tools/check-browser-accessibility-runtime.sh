@@ -187,6 +187,30 @@ jq -e '
   and .body.mounted_record_views.authorized_effects == 0
 ' "$RECEIPT" >/dev/null
 
+jq -e '
+  .body.mounted_motion.schema == "rats.motion-twos.browser.v1"
+  and .body.mounted_motion.scenario == "motion-twos.default-off-on-twos-reduced.v1"
+  and .body.mounted_motion.target == "meteorite.chromium-linux"
+  and .body.mounted_motion.frame_hash_algorithm == "blake3"
+  and .body.mounted_motion.frame_encoding == "png"
+  and .body.mounted_motion.pose_clock_fps == 12
+  and .body.mounted_motion.story_count == 8
+  and .body.mounted_motion.default_off_settled == "pass"
+  and .body.mounted_motion.on_twos_pose_count == "pass"
+  and .body.mounted_motion.on_twos_hold_stable == "pass"
+  and .body.mounted_motion.reduced_motion_settled == "pass"
+  and .body.mounted_motion.layout_stable == "pass"
+  and .body.mounted_motion.story_isolation == "pass"
+  and .body.mounted_motion.stage_width_px == 72
+  and .body.mounted_motion.stage_height_px == 48
+  and .body.mounted_motion.stories.dialog.enter_poses == 5
+  and .body.mounted_motion.stories.dialog.exit_poses == 3
+  and (.body.mounted_motion.stories | keys | sort == ["accordion","dialog","menu","popover","slider","tabs","toast","tooltip"])
+  and (.body.mounted_motion.stories | to_entries | map(.value) | all(.default_settled == "pass" and .reduced_settled == "pass" and .hold_stable == "pass" and .settles == "pass"))
+  and (.body.mounted_motion.stories | to_entries | all(.value as $story | ($story.enter_frame_hashes | length) == $story.enter_poses and ($story.exit_frame_hashes | length) == $story.exit_poses))
+  and (.body.mounted_motion.stories | to_entries | all(.value.enter_frame_hashes + .value.exit_frame_hashes | all(test("^[0-9a-f]{64}$"))))
+' "$RECEIPT" >/dev/null
+
 if rg -n 'backendDOMNodeId|nodeId|process|timestamp|screenshot|user-data-dir|/home/|/tmp/|raw protocol|credential|ambient secret' "$RECEIPT"; then
   echo "volatile, private, or unbounded browser data entered the accessibility receipt" >&2
   exit 1

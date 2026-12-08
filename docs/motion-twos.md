@@ -121,6 +121,30 @@ the `switch` budget even though the issue's required story list omits it.
   the fixture test.
 - `docs/showcase-component-coverage.md`: story count and route coverage.
 
-The remaining evidence gap is mounted-browser capture of the default-off and
-opt-in stories in the pinned Chromium runtime. The reducer tests, fixture
-identities, and doc identity do not claim browser pixels.
+## Mounted frame evidence
+
+`met_widgets::BrowserMountedMotionFixture` mounts every named story three times
+with caller-owned elapsed time and bounded `data-motion-*` facts: story id,
+resolved treatment, reduced-motion state, the declared 12 poses/s clock, the
+elapsed millisecond, the sampled pose index, and the declared pose count and
+duration. It starts no timer and writes no storage.
+
+The pinned headless Chromium harness samples the mounted stage only. For each
+story and direction it records BLAKE3 frame hashes of a small encoded-frame
+clip at every declared pose boundary and in the middle of each 83 ms hold. The
+`mounted_motion` receipt field carries schema
+`rats.motion-twos.browser.v1`. The scenario proves:
+
+- a default mount holds the settled end frame at every sampled clock value;
+- an opt-in mount exposes exactly the declared number of distinct pose frames
+  and completes to the settled frame the default mount shows immediately;
+- a sample inside one hold is byte-identical to that pose boundary, so a
+  continuous easing curve with fewer drawings cannot pass;
+- a reduced-motion mount renders only the settled end frame;
+- every mounted stage keeps the declared 72×48 px clip, and advancing one
+  story does not change another story's frame.
+
+Non-claims: this is a pinned Chromium encoded-frame class. It is not visual
+fidelity, human perceptual review, display frame pacing, hardware compositor
+behavior, cross-browser or cross-device delivery, or evidence of any
+application effect. The hashes cover the sampled stage clip only.
