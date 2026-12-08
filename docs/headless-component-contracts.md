@@ -106,7 +106,7 @@ The reviewed inventory is executable in `ratcore/src/headless/inventory.rs`.
 | Meteorite/Subwayrat | input/completion | excluded for this change | Depends on editor/session contracts and is reviewed by later Cairns |
 | Both | modal/popover/menu | renderer-owned or candidate | The production Meteorite dialog, context menu, palette, and tree have exact Chromium mounted receipts for their delivered roles and input; geometry, focus trapping, portals, ranking, and lifecycle remain adapter concerns |
 
-Ratcore's tabs row conforms for shared focus state and projection. The Meteorite and Subwayrat rows now also conform for their exact admitted mounted targets: pinned Chromium DOM focus and a Linux PTY Crossterm/Ratatui focused frame. The original byte-identical adapter receipt remains semantic evidence only; the separate bounded mounted receipts close only those exact focus cells. The Meteorite Dialog/Sheet, Menu/ContextMenu/Popover, CommandPalette, and Tree Chromium cells are complete behind their own mounted receipts; they prove delivered roles, refusal, and cleanup on the production surfaces, not shared reducer adoption.
+Ratcore's tabs row conforms for shared focus state and projection. The Meteorite and Subwayrat rows now also conform for their exact admitted mounted targets: pinned Chromium DOM focus and a Linux PTY Crossterm/Ratatui focused frame. The original byte-identical adapter receipt remains semantic evidence only; the separate bounded mounted receipts close only those exact focus cells. The Meteorite Dialog/Sheet, Menu/ContextMenu/Popover, CommandPalette, and Tree Chromium cells are complete behind their own mounted receipts; they prove delivered roles, refusal, and cleanup on the production surfaces, not shared reducer adoption. The Subwayrat Dialog/Sheet, Menu/ContextMenu/Popover, Listbox/Select/Combobox, CommandPalette, Tree, Notifications/ActivityCenter, and Docking/SplitPane PTY cells are complete behind their own bounded receipts from the production terminal adapters. Those receipts prove delivered keys, accepted frames, one refusal path, and cleanup in one real Linux PTY; they do not prove hardware input, screen-reader or terminal-native accessibility, geometry parity, or shared-reducer adoption outside the adapters that already delegate to Ratcore.
 
 Claims that a family is shared must name all required evidence roles. Unsupported claims, unknown families, duplicate rows, and adapter rows without evidence fail validation.
 
@@ -116,7 +116,7 @@ The Iced rows are `candidate`, not `conforming`. Keyboard, pointer, dynamic repl
 
 The tabs contract is retained as bounded shared behavior. It removes duplicated navigation, identity repair, caller-controlled selection, diagnostic, and semantic decisions from the two new adapters while preserving Dioxus composition and Ratatui styling/content ownership. It improves semantic parity by making both adapters consume the same named parts and emit byte-identical transition/semantic receipts.
 
-It does **not** authorize a universal component framework or a wholesale rewrite of existing primitives. Existing renderer-native tabs remain available where they provide stronger lifecycle or focus behavior. Mounted input and focus are direct only for the exact pinned Chromium tabs, dialog, menu, command palette, and tree paths and the exact Linux PTY tabs path, and no visual, hardware-input, screen-reader, terminal-native-accessibility, or cross-platform parity is claimed. Listbox/select authority reconciliation is the most plausible follow-up, but it requires a focused Cairn; overlays, menus, editors/completion, trees/tables, and date pickers keep their current explicit candidate, renderer-owned, divergent, or blocked classifications.
+It does **not** authorize a universal component framework or a wholesale rewrite of existing primitives. Existing renderer-native tabs remain available where they provide stronger lifecycle or focus behavior. Mounted input and focus are direct only for the exact pinned Chromium tabs, dialog, menu, command palette, and tree paths and the exact Linux PTY tabs, dialog, menu, listbox, command palette, tree, notifications/activity, and docking/split-pane paths, and no visual, hardware-input, screen-reader, terminal-native-accessibility, or cross-platform parity is claimed. Listbox/select authority reconciliation is the most plausible follow-up, but it requires a focused Cairn; overlays, menus, editors/completion, trees/tables, and date pickers keep their current explicit candidate, renderer-owned, divergent, or blocked classifications.
 
 ## Source audit and independent expression
 
@@ -131,13 +131,23 @@ Ratcore uses independently named Rust domain types and repository-native semanti
 ## Checked evidence
 
 - `docs/core-ten-conformance.md` describes the canonical Core 10 family
-  receipts, the thin-adapter source rail, and the mounted coverage rail: six
-  exact cells are complete and the other twenty-four cells are published
+  receipts, the thin-adapter source rail, and the mounted coverage rail:
+  thirteen exact cells are complete and the other seventeen cells are published
   partial with next actions.
 - `docs/generated/headless/tabs-fixtures.txt` covers normal, disabled, hidden, empty, replacement, narrow, manual, automatic, and invalid scenarios. It explicitly labels itself semantic behavior evidence, not visual evidence.
 - `docs/generated/headless/tabs-adapter-receipt.txt` is the byte-identical semantic receipt produced by the Meteorite and Subwayrat adapter examples.
 - `docs/generated/accessibility/browser-runtime-receipt.json` contains the exact pinned-Chromium mounted tabs DOM-focus receipt and the mounted Dialog, Menu, CommandPalette, and Tree role/refusal/cleanup receipts.
 - `docs/generated/headless/mounted-tabs-subwayrat-pty-receipt.txt` contains the exact Linux PTY Crossterm/Ratatui runtime receipt. See `docs/mounted-tabs-conformance.md` for source adoption, scenario, privacy, lifecycle, and non-claim details.
+- `docs/generated/headless/mounted-dialog-subwayrat-pty-receipt.txt`,
+  `mounted-menu-subwayrat-pty-receipt.txt`,
+  `mounted-listbox-subwayrat-pty-receipt.txt`, and
+  `mounted-command-palette-subwayrat-pty-receipt.txt` contain the exact Linux
+  PTY receipts for those four production terminal adapters.
+  `mounted-tree-subwayrat-pty-receipt.txt`,
+  `mounted-notifications-activity-subwayrat-pty-receipt.txt`, and
+  `mounted-docking-split-pane-subwayrat-pty-receipt.txt` do the same for the tree,
+  notification stack, and split pane. Each receipt is bounded to ordered pass
+  facts, one refusal path, cleanup, and canonical hashes.
 
 Regenerate and compare evidence with:
 

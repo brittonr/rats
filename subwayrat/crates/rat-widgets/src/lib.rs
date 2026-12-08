@@ -25,9 +25,7 @@ pub use command_history::{
     CommandHistoryDiagnostic, CommandHistoryLoadOutcome, CommandHistorySaveOutcome,
     CommandHistorySnapshot,
 };
-pub use command_palette::{
-    TerminalCommandPalette, TerminalPaletteKey, TerminalPaletteOutcome,
-};
+pub use command_palette::{TerminalCommandPalette, TerminalPaletteKey, TerminalPaletteOutcome};
 pub use confirm::ConfirmDialog;
 pub use grid_select::{GridItem, GridSelect, GridSelectModel};
 pub use input::{InputDialog, InputDialogModel};

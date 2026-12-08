@@ -16,8 +16,15 @@ fail() { printf 'mounted family PTY conformance error: %s\n' "$*" >&2; exit 65; 
 for command_name in cargo rg awk cmp script; do
   command -v "$command_name" >/dev/null 2>&1 || fail "missing prerequisite $command_name"
 done
-for family in dialog menu listbox command-palette; do
-  [[ -f "$CHECKED/mounted-$family-subwayrat-pty-receipt.txt" ]] \
+checked_receipt() {
+  case "$1" in
+    notifications) printf '%s' 'mounted-notifications-activity-subwayrat-pty-receipt.txt' ;;
+    docking) printf '%s' 'mounted-docking-split-pane-subwayrat-pty-receipt.txt' ;;
+    *) printf '%s' "mounted-$1-subwayrat-pty-receipt.txt" ;;
+  esac
+}
+for family in dialog menu listbox command-palette tree notifications docking; do
+  [[ -f "$CHECKED/$(checked_receipt "$family")" ]] \
     || fail "missing checked PTY receipt for $family"
 done
 
@@ -112,17 +119,60 @@ if [[ "$MODE" == runtime ]]; then
       printf 'q'
     } | script -qefc "$PTY_BIN --fixture command-palette $1" /dev/null >/dev/null
   }
+  run_tree() {
+    {
+      sleep 0.2
+      printf '\033[C'
+      sleep 0.1
+      printf '\033[B'
+      sleep 0.1
+      printf '\033[C'
+      sleep 0.1
+      printf '\033[B'
+      sleep 0.1
+      printf '\r'
+      sleep 0.1
+      printf '\033[C'
+      sleep 0.1
+      printf 'q'
+    } | script -qefc "$PTY_BIN --fixture tree $1" /dev/null >/dev/null
+  }
+  run_notifications() {
+    {
+      sleep 0.2
+      printf 'd'
+      sleep 0.1
+      printf 'd'
+      sleep 0.1
+      printf 'q'
+    } | script -qefc "$PTY_BIN --fixture notifications $1" /dev/null >/dev/null
+  }
+  run_split() {
+    {
+      sleep 0.2
+      printf '\033[C'
+      sleep 0.1
+      printf '\033[D'
+      sleep 0.1
+      printf 'm'
+      sleep 0.1
+      printf 'q'
+    } | script -qefc "$PTY_BIN --fixture split-pane $1" /dev/null >/dev/null
+  }
 
   for run in one two; do
     run_dialog "$TMP/dialog-$run.txt"
     run_menu "$TMP/menu-$run.txt"
     run_listbox "$TMP/listbox-$run.txt"
     run_palette "$TMP/command-palette-$run.txt"
+    run_tree "$TMP/tree-$run.txt"
+    run_notifications "$TMP/notifications-$run.txt"
+    run_split "$TMP/docking-$run.txt"
   done
-  for family in dialog menu listbox command-palette; do
+  for family in dialog menu listbox command-palette tree notifications docking; do
     cmp "$TMP/$family-one.txt" "$TMP/$family-two.txt" \
       || fail "$family PTY receipt is not deterministic"
-    cmp "$CHECKED/mounted-$family-subwayrat-pty-receipt.txt" "$TMP/$family-one.txt" \
+    cmp "$CHECKED/$(checked_receipt "$family")" "$TMP/$family-one.txt" \
       || fail "$family checked PTY receipt differs from the adapter run"
   done
 
@@ -135,4 +185,4 @@ if [[ "$MODE" == runtime ]]; then
   [[ ! -e "$regular" ]] || fail 'failed non-PTY execution left a stale receipt'
 fi
 
-printf 'mounted family %s conformance: pass (four closed Subwayrat PTY receipts)\n' "$MODE"
+printf 'mounted family %s conformance: pass (seven closed Subwayrat PTY receipts)\n' "$MODE"

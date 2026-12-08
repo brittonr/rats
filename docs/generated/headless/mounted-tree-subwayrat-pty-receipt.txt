@@ -1,0 +1,13 @@
+schema=rats.mounted-family.v1
+family=headless.tree.v1
+scenario=tree.expand-select-leaf-refusal.v1
+target=subwayrat.linux-pty
+adapter=rat-tree.tree-state.v1
+delivery=crossterm-pty
+facts=mounted:pass,root-expanded:pass,child-expanded:pass,traversal:pass,selection-committed:pass,leaf-expand-refused:pass
+refusal=leaf-expand
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+observation_hash=927c74ec802a8a2aff826d89f735346bb5c5c1a378fbe176e50fd968f2bb01ce
+body_hash=59021f1081f784844fbc500edeb090182f1e8431445a777f99ef83343e6b851d

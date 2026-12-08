@@ -63,10 +63,10 @@ cmp "$CHECKED_ICED_TABLE" "$TMP/iced-virtualized-table-scroll-receipt.txt" \
 
 complete_cells="$(awk -F '\t' 'NR > 1 && $3 == "complete"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
 partial_cells="$(awk -F '\t' 'NR > 1 && $3 == "partial"' "$CHECKED_MOUNTED" | wc -l | tr -d ' ')"
-[[ "$complete_cells" -eq 10 ]] \
-  || fail "expected 10 mounted cells with checked receipts, found $complete_cells"
-[[ "$partial_cells" -eq 20 ]] \
-  || fail "expected 20 partial mounted cells, found $partial_cells"
+[[ "$complete_cells" -eq 13 ]] \
+  || fail "expected 13 mounted cells with checked receipts, found $complete_cells"
+[[ "$partial_cells" -eq 17 ]] \
+  || fail "expected 17 partial mounted cells, found $partial_cells"
 awk -F '\t' 'NR > 1 && $3 == "complete" && $4 == "-" { exit 1 }' "$CHECKED_MOUNTED" \
   || fail 'a complete mounted cell has no checked receipt'
 awk -F '\t' 'NR > 1 && $3 == "partial" && $4 != "-" { exit 1 }' "$CHECKED_MOUNTED" \
@@ -81,12 +81,13 @@ for cell in \
   $'headless.dialog.v1\tsubwayrat.linux-pty\tcomplete\tmounted-dialog.subwayrat-pty.v1\t-' \
   $'headless.menu.v1\tsubwayrat.linux-pty\tcomplete\tmounted-menu.subwayrat-pty.v1\t-' \
   $'headless.listbox.v1\tsubwayrat.linux-pty\tcomplete\tmounted-listbox.subwayrat-pty.v1\t-' \
-  $'headless.command-palette.v1\tsubwayrat.linux-pty\tcomplete\tmounted-command-palette.subwayrat-pty.v1\t-'; do
+  $'headless.command-palette.v1\tsubwayrat.linux-pty\tcomplete\tmounted-command-palette.subwayrat-pty.v1\t-' \
+  $'headless.tree.v1\tsubwayrat.linux-pty\tcomplete\tmounted-tree.subwayrat-pty.v1\t-' \
+  $'headless.docking-split-pane.v1\tsubwayrat.linux-pty\tcomplete\tmounted-docking.subwayrat-pty.v1\t-' \
+  $'headless.notifications-activity.v1\tsubwayrat.linux-pty\tcomplete\tmounted-notifications.subwayrat-pty.v1\t-'; do
   grep -qF "$cell" "$CHECKED_MOUNTED" \
     || fail "the checked mounted cell is not published: $cell"
 done
-grep -q $'headless.tree.v1\tsubwayrat.linux-pty\tpartial\t-' "$CHECKED_MOUNTED" \
-  || fail 'the missing Tree PTY mounted cell is not published partial'
 grep -q $'headless.virtualized-table.v1\ticed.tiny-skia-offscreen\tpartial\t-' "$CHECKED_MOUNTED" \
   || fail 'the unmounted Iced table is not published partial'
 

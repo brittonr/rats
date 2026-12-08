@@ -200,12 +200,54 @@ pub const fn known_mounted_family_pty_scenarios() -> &'static [MountedFamilyPtyS
             ],
             refusal: "disabled-activation",
         },
+        MountedFamilyPtyScenario {
+            family: CoreTenFamily::Tree,
+            scenario: "tree.expand-select-leaf-refusal.v1",
+            adapter: "rat-tree.tree-state.v1",
+            facts: &[
+                "mounted",
+                "root-expanded",
+                "child-expanded",
+                "traversal",
+                "selection-committed",
+                "leaf-expand-refused",
+            ],
+            refusal: "leaf-expand",
+        },
+        MountedFamilyPtyScenario {
+            family: CoreTenFamily::NotificationsActivityCenter,
+            scenario: "notifications.dismiss-stale-refusal.v1",
+            adapter: "rat-widgets.notification-stack.v1",
+            facts: &[
+                "mounted",
+                "status-nodes",
+                "dismiss-committed",
+                "stale-dismiss-refused",
+                "cleanup",
+            ],
+            refusal: "stale-dismiss",
+        },
+        MountedFamilyPtyScenario {
+            family: CoreTenFamily::DockingSplitPane,
+            scenario: "docking.split-pane-divider-clamp.v1",
+            adapter: "rat-chrome.split-pane-model.v1",
+            facts: &[
+                "mounted",
+                "divider-moved",
+                "divider-returned",
+                "min-clamped",
+                "regions-stable",
+            ],
+            refusal: "divider-min-clamp",
+        },
     ]
 }
 
 /// Returns the closed PTY scenario for one family, when one is checked.
 #[must_use]
-pub fn mounted_family_pty_scenario(family: CoreTenFamily) -> Option<&'static MountedFamilyPtyScenario> {
+pub fn mounted_family_pty_scenario(
+    family: CoreTenFamily,
+) -> Option<&'static MountedFamilyPtyScenario> {
     known_mounted_family_pty_scenarios()
         .iter()
         .find(|scenario| scenario.family == family)
@@ -269,8 +311,8 @@ impl MountedFamilyPtyReceipt {
         diagnostics: &[&str],
         cleanup_complete: bool,
     ) -> Result<Self, MountedFamilyPtyReceiptIssue> {
-        let scenario =
-            mounted_family_pty_scenario(family).ok_or(MountedFamilyPtyReceiptIssue::UnknownFamily)?;
+        let scenario = mounted_family_pty_scenario(family)
+            .ok_or(MountedFamilyPtyReceiptIssue::UnknownFamily)?;
         if facts.len() > MOUNTED_FAMILY_PTY_MAX_FACTS
             || !diagnostics.is_empty()
             || !cleanup_complete
@@ -281,7 +323,10 @@ impl MountedFamilyPtyReceipt {
         if !mounted_family_hash(&observation_hash) {
             return Err(MountedFamilyPtyReceiptIssue::InvalidField);
         }
-        let facts = facts.iter().map(|fact| (*fact).to_string()).collect::<Vec<_>>();
+        let facts = facts
+            .iter()
+            .map(|fact| (*fact).to_string())
+            .collect::<Vec<_>>();
         let mut receipt = Self {
             family,
             scenario: scenario.scenario,
@@ -502,6 +547,24 @@ pub const fn known_mounted_family_receipt_artifacts() -> &'static [MountedFamily
             marker: "family=headless.command-palette.v1",
             pty_family: Some(CoreTenFamily::CommandPalette),
         },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-tree.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-tree-subwayrat-pty-receipt.txt",
+            marker: "family=headless.tree.v1",
+            pty_family: Some(CoreTenFamily::Tree),
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-notifications.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-notifications-activity-subwayrat-pty-receipt.txt",
+            marker: "family=headless.notifications-activity.v1",
+            pty_family: Some(CoreTenFamily::NotificationsActivityCenter),
+        },
+        MountedFamilyReceiptArtifact {
+            receipt: "mounted-docking.subwayrat-pty.v1",
+            path: "docs/generated/headless/mounted-docking-split-pane-subwayrat-pty-receipt.txt",
+            marker: "family=headless.docking-split-pane.v1",
+            pty_family: Some(CoreTenFamily::DockingSplitPane),
+        },
     ]
 }
 
@@ -541,6 +604,15 @@ pub fn built_in_mounted_family_cells() -> Vec<MountedFamilyCell> {
                 }
                 (CoreTenFamily::CommandPalette, MountedFamilyTarget::SubwayratPty) => {
                     Some("mounted-command-palette.subwayrat-pty.v1")
+                }
+                (CoreTenFamily::Tree, MountedFamilyTarget::SubwayratPty) => {
+                    Some("mounted-tree.subwayrat-pty.v1")
+                }
+                (CoreTenFamily::NotificationsActivityCenter, MountedFamilyTarget::SubwayratPty) => {
+                    Some("mounted-notifications.subwayrat-pty.v1")
+                }
+                (CoreTenFamily::DockingSplitPane, MountedFamilyTarget::SubwayratPty) => {
+                    Some("mounted-docking.subwayrat-pty.v1")
                 }
                 _ => None,
             };
@@ -595,6 +667,9 @@ pub fn known_mounted_family_receipts() -> &'static [&'static str] {
         "mounted-menu.subwayrat-pty.v1",
         "mounted-listbox.subwayrat-pty.v1",
         "mounted-command-palette.subwayrat-pty.v1",
+        "mounted-tree.subwayrat-pty.v1",
+        "mounted-notifications.subwayrat-pty.v1",
+        "mounted-docking.subwayrat-pty.v1",
     ]
 }
 
@@ -742,13 +817,13 @@ mod tests {
             .iter()
             .filter(|cell| cell.status == MountedFamilyStatus::Complete)
             .count();
-        assert_eq!(complete, 10);
+        assert_eq!(complete, 13);
         assert_eq!(
             cells
                 .iter()
                 .filter(|cell| cell.status == MountedFamilyStatus::Partial)
                 .count(),
-            20
+            17
         );
     }
 
@@ -850,10 +925,12 @@ mod tests {
                     && cell.target == MountedFamilyTarget::SubwayratPty
             })
             .expect("tree pty cell");
-        assert_eq!(tree_pty.status, MountedFamilyStatus::Partial);
-        assert!(tree_pty.next_action.as_deref().is_some_and(|action| {
-            action.contains("subwayrat.linux-pty") && action.contains("Tree")
-        }));
+        assert_eq!(tree_pty.status, MountedFamilyStatus::Complete);
+        assert_eq!(
+            tree_pty.receipt.as_deref(),
+            Some("mounted-tree.subwayrat-pty.v1")
+        );
+        assert!(tree_pty.next_action.is_none());
     }
 
     #[test]

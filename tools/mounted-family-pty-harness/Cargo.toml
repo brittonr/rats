@@ -13,3 +13,4 @@ ratatui = { version = "0.30", features = ["crossterm"] }
 ratcore = { path = "../../ratcore" }
 rat-widgets = { path = "../../subwayrat/crates/rat-widgets" }
 rat-chrome = { path = "../../subwayrat/crates/rat-chrome" }
+rat-tree = { path = "../../subwayrat/crates/rat-tree" }

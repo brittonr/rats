@@ -13,6 +13,9 @@ mod dialog;
 mod harness;
 mod listbox;
 mod menu;
+mod notifications;
+mod split_pane;
+mod tree;
 
 fn main() {
     if let Err(code) = run() {
@@ -52,6 +55,9 @@ fn run() -> Result<(), &'static str> {
         "menu" => menu::run()?,
         "listbox" => listbox::run()?,
         "command-palette" => command_palette::run()?,
+        "tree" => tree::run()?,
+        "notifications" => notifications::run()?,
+        "split-pane" => split_pane::run()?,
         _ => return Err("unknown-family"),
     };
     let pending = output.with_extension("pending");
@@ -63,5 +69,8 @@ fn self_test() -> Result<(), &'static str> {
     dialog::self_test()?;
     menu::self_test()?;
     listbox::self_test()?;
-    command_palette::self_test()
+    command_palette::self_test()?;
+    tree::self_test()?;
+    notifications::self_test()?;
+    split_pane::self_test()
 }

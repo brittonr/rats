@@ -1,0 +1,13 @@
+schema=rats.mounted-family.v1
+family=headless.notifications-activity.v1
+scenario=notifications.dismiss-stale-refusal.v1
+target=subwayrat.linux-pty
+adapter=rat-widgets.notification-stack.v1
+delivery=crossterm-pty
+facts=mounted:pass,status-nodes:pass,dismiss-committed:pass,stale-dismiss-refused:pass,cleanup:pass
+refusal=stale-dismiss
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+observation_hash=561618e803d14fd0d8eb74775048d072f76d4f7fbba7793c117be29384b2cd8c
+body_hash=1d0478e9d60d49ad8c8bea540500cb9f60ccdd12463c584df20a2b8dc3d71438

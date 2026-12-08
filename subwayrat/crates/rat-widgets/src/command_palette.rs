@@ -97,10 +97,7 @@ impl TerminalCommandPalette {
     /// Returns `None` when the palette is closed and the key is ignored, or
     /// when the key maps to no message. A rejected transition is returned with
     /// its stable diagnostic and the accepted model unchanged.
-    pub fn handle_key(
-        &mut self,
-        key: TerminalPaletteKey,
-    ) -> Option<CommandPaletteTransition> {
+    pub fn handle_key(&mut self, key: TerminalPaletteKey) -> Option<CommandPaletteTransition> {
         if !self.model.is_open() {
             return None;
         }
@@ -189,13 +186,14 @@ impl TerminalCommandPalette {
                 let label_style = if !candidate.is_enabled() {
                     Style::default().fg(theme.text_disabled)
                 } else if is_active {
-                    Style::default()
-                        .fg(theme.text)
-                        .add_modifier(Modifier::BOLD)
+                    Style::default().fg(theme.text).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(theme.text)
                 };
-                let mut spans = vec![marker, Span::styled(candidate.label().to_string(), label_style)];
+                let mut spans = vec![
+                    marker,
+                    Span::styled(candidate.label().to_string(), label_style),
+                ];
                 if !candidate.is_enabled() {
                     spans.push(Span::styled(
                         DISABLED_SUFFIX,
@@ -246,12 +244,7 @@ mod tests {
     }
 
     fn palette() -> TerminalCommandPalette {
-        TerminalCommandPalette::build(
-            candidates(),
-            CommandPaletteNavigationPolicy::Clamp,
-            true,
-        )
-        .0
+        TerminalCommandPalette::build(candidates(), CommandPaletteNavigationPolicy::Clamp, true).0
     }
 
     #[test]
@@ -272,9 +265,7 @@ mod tests {
         assert!(transition.accepted);
         assert_eq!(
             transition.output,
-            Some(CommandPaletteOutput::Select(ActionId::new(
-                "action.open"
-            )))
+            Some(CommandPaletteOutput::Select(ActionId::new("action.open")))
         );
         assert_eq!(
             palette.take_outcome(),
@@ -312,14 +303,13 @@ mod tests {
             .handle_key(TerminalPaletteKey::Escape)
             .expect("escape");
         assert!(transition.accepted);
-        assert_eq!(
-            palette.take_outcome(),
-            Some(TerminalPaletteOutcome::Closed)
-        );
+        assert_eq!(palette.take_outcome(), Some(TerminalPaletteOutcome::Closed));
         assert!(!palette.model().is_open());
-        assert!(palette
-            .handle_key(TerminalPaletteKey::Character('x'))
-            .is_none());
+        assert!(
+            palette
+                .handle_key(TerminalPaletteKey::Character('x'))
+                .is_none()
+        );
     }
 
     #[test]

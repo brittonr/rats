@@ -1,0 +1,13 @@
+schema=rats.mounted-family.v1
+family=headless.docking-split-pane.v1
+scenario=docking.split-pane-divider-clamp.v1
+target=subwayrat.linux-pty
+adapter=rat-chrome.split-pane-model.v1
+delivery=crossterm-pty
+facts=mounted:pass,divider-moved:pass,divider-returned:pass,min-clamped:pass,regions-stable:pass
+refusal=divider-min-clamp
+refusal_result=pass
+cleanup=pass
+diagnostics=none
+observation_hash=c412adf3aac15f8ba203824796aabca11b019537b3c9088acde84245aa1b15a4
+body_hash=2d5b7cf2505edc7ebcf1a63d47d238acd54b08253eedbe44217c89301b0a7a3e

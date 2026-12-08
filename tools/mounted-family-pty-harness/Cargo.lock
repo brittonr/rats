@@ -667,6 +667,7 @@ version = "0.1.0"
 dependencies = [
  "crossterm",
  "rat-chrome",
+ "rat-tree",
  "rat-widgets",
  "ratatui",
  "ratcore",
@@ -1005,8 +1006,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "rat-keymap"
+version = "0.1.0"
+dependencies = [
+ "ratcore",
+]
+
+[[package]]
 name = "rat-spinner"
 version = "0.1.0"
+
+[[package]]
+name = "rat-tree"
+version = "0.1.0"
+dependencies = [
+ "rat-keymap",
+ "ratatui",
+ "ratcore",
+ "unicode-width",
+]
 
 [[package]]
 name = "rat-widgets"
