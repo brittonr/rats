@@ -2188,7 +2188,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         BROWSER_SCAN,
-        4
+        5
     ),
     effect!(
         "effect.met-splat.probe-browser-global",
@@ -2959,6 +2959,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         3
     ),
     effect!(
+        "effect.iced-splat.gpu-triangle-receipt-clock",
+        "iced-splat",
+        "iced/crates/iced-splat/examples/gpu_triangle_receipt.rs",
+        super::SourceSurface::Example,
+        CLOCK,
+        READ,
+        ICED_OWNER,
+        HARNESS,
+        super::SCOPE_LINUX_X86_64,
+        NA,
+        "iced-splat.gpu-triangle-receipt",
+        EVIDENCE_ONLY,
+        None,
+        CLOCK_SCAN,
+        1
+    ),
+    effect!(
         "effect.met-showcase.scroll-executor",
         "met-showcase",
         "meteorite/crates/met-showcase/src/lib.rs",
@@ -3177,7 +3194,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         TARGET_SCAN,
-        9
+        11
     ),
     effect!(
         "effect.met-showcase.story-target-branch",
@@ -3211,7 +3228,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         TARGET_SCAN,
-        6
+        7
     ),
     effect!(
         "effect.met-widgets.dependency-graph-target-branch",
