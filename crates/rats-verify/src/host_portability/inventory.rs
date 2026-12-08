@@ -1271,6 +1271,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         3
     ),
     effect!(
+        "effect.iced.gpu-smoke.filesystem",
+        "iced-showcase",
+        "iced/crates/iced-showcase/src/gpu_smoke.rs",
+        super::SourceSurface::Evidence,
+        FILESYSTEM,
+        READ_WRITE,
+        ICED_OWNER,
+        HARNESS,
+        super::SCOPE_LINUX_X86_64,
+        NA,
+        "iced.gpu-smoke-receipt",
+        EVIDENCE_ONLY,
+        None,
+        FS_SCAN,
+        3
+    ),
+    effect!(
         "effect.iced.visual.filesystem",
         "iced-showcase",
         "iced/crates/iced-showcase/src/visual.rs",
@@ -1626,7 +1643,24 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         ENV_SCAN,
-        3
+        4
+    ),
+    effect!(
+        "effect.iced.gpu-smoke-present-mode",
+        "iced-showcase",
+        "iced/crates/iced-showcase/src/gpu_smoke.rs",
+        super::SourceSurface::Evidence,
+        ENVIRONMENT,
+        READ,
+        ICED_OWNER,
+        HARNESS,
+        super::SCOPE_LINUX_X86_64,
+        NA,
+        "iced.gpu-smoke-present-mode",
+        EVIDENCE_ONLY,
+        None,
+        ENV_SCAN,
+        1
     ),
     effect!(
         "effect.rat-showcase.arguments",
@@ -2205,7 +2239,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         CONFORMING,
         None,
         BROWSER_SCAN,
-        2
+        1
     ),
     effect!(
         "effect.rat-ratzilla.browser-runtime-globals",
@@ -2635,6 +2669,23 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         1
     ),
     effect!(
+        "effect.iced.gpu-smoke-paths",
+        "iced-showcase",
+        "iced/crates/iced-showcase/src/gpu_smoke.rs",
+        super::SourceSurface::Evidence,
+        PATH,
+        READ,
+        ICED_OWNER,
+        HARNESS,
+        super::SCOPE_LINUX_X86_64,
+        NA,
+        "iced.gpu-smoke-receipt",
+        EVIDENCE_ONLY,
+        None,
+        PATH_SCAN,
+        1
+    ),
+    effect!(
         "effect.iced.visual-paths",
         "iced-showcase",
         "iced/crates/iced-showcase/src/visual.rs",
@@ -2854,7 +2905,24 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         THREAD_SCAN,
-        1
+        2
+    ),
+    effect!(
+        "effect.iced.main.gpu-smoke-clock",
+        "iced-showcase",
+        "iced/crates/iced-showcase/src/main.rs",
+        PRODUCTION,
+        CLOCK,
+        READ,
+        ICED_OWNER,
+        SHELL,
+        super::SCOPE_LINUX_X86_64,
+        INCLUDED,
+        "iced.gpu-smoke-timing",
+        EVIDENCE_ONLY,
+        None,
+        CLOCK_SCAN,
+        3
     ),
     effect!(
         "effect.iced-splat.gpu-clock",
@@ -2888,7 +2956,7 @@ const EFFECT_SEEDS: &[EffectSeed] = &[
         EVIDENCE_ONLY,
         None,
         CLOCK_SCAN,
-        1
+        3
     ),
     effect!(
         "effect.met-showcase.scroll-executor",
