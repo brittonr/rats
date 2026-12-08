@@ -1573,26 +1573,34 @@ mod tests {
             RenderLimits::default(),
         )
         .expect("snapshot");
-        assert!(progress
-            .projection()
-            .allowed_intents
-            .contains(&RenderIntentKind::Cancel));
+        assert!(
+            progress
+                .projection()
+                .allowed_intents
+                .contains(&RenderIntentKind::Cancel)
+        );
 
         progress.observe_phase(RenderPhase::CancelAcknowledged);
         let acknowledged = progress.projection();
         assert_eq!(acknowledged.phase, RenderPhase::CancelAcknowledged);
-        assert!(!acknowledged
-            .allowed_intents
-            .contains(&RenderIntentKind::Cancel));
-        assert!(acknowledged
-            .allowed_intents
-            .contains(&RenderIntentKind::Export));
+        assert!(
+            !acknowledged
+                .allowed_intents
+                .contains(&RenderIntentKind::Cancel)
+        );
+        assert!(
+            acknowledged
+                .allowed_intents
+                .contains(&RenderIntentKind::Export)
+        );
 
         progress.observe_phase(RenderPhase::Uncertain);
-        assert!(progress
-            .projection()
-            .allowed_intents
-            .contains(&RenderIntentKind::Cancel));
+        assert!(
+            progress
+                .projection()
+                .allowed_intents
+                .contains(&RenderIntentKind::Cancel)
+        );
     }
 
     #[test]
