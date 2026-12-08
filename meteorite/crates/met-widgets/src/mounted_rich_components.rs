@@ -127,7 +127,10 @@ fn rich_columns() -> Vec<TableColumn> {
                     a {
                         href: "/columns/run",
                         "data-header-link": "run",
-                        onclick: move |event: MouseEvent| event.stop_propagation(),
+                    onclick: move |event: MouseEvent| {
+                        event.stop_propagation();
+                        event.prevent_default();
+                    },
                         "docs"
                     }
                 }
@@ -168,6 +171,7 @@ pub fn BrowserMountedDataTableFixture() -> Element {
                 "data-run-link": "{row_id}",
                 onclick: move |event: MouseEvent| {
                     event.stop_propagation();
+                    event.prevent_default();
                     if event.modifiers().ctrl() || event.modifiers().meta() {
                         modified_clicks += 1;
                     } else {
@@ -206,7 +210,10 @@ pub fn BrowserMountedDataTableFixture() -> Element {
             id: "run-1".into(),
             cells: vec![
                 TableCell::rich(link_cell("run-1")),
-                TableCell::rich(status_cell("run-1", version())),
+                TableCell::rich(rsx! {
+                    {status_cell("run-1", version())}
+                    {button_cell("run-1")}
+                }),
             ],
             selected: selected() == "run-1",
             class: "met-row-run-1".into(),
@@ -215,7 +222,10 @@ pub fn BrowserMountedDataTableFixture() -> Element {
             id: "run-2".into(),
             cells: vec![
                 TableCell::rich(link_cell("run-2")),
-                TableCell::rich(status_cell("run-2", version())),
+                TableCell::rich(rsx! {
+                    {status_cell("run-2", version())}
+                    {button_cell("run-2")}
+                }),
             ],
             selected: selected() == "run-2",
             class: String::new(),
@@ -279,7 +289,7 @@ pub fn BrowserMountedDataTableFixture() -> Element {
             class: String::new(),
         },
     ];
-    let long_text = "x".repeat(LONG_CELL_TEXT_CHARS);
+    let long_text = "long content segment ".repeat(LONG_CELL_TEXT_CHARS / 21 + 1);
 
     rsx! {
         section {
