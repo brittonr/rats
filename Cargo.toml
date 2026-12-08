@@ -84,3 +84,13 @@ met-splat = { path = "meteorite/crates/met-splat" }
 met-table = { path = "meteorite/crates/met-table" }
 met-tree = { path = "meteorite/crates/met-tree" }
 met-widgets = { path = "meteorite/crates/met-widgets" }
+
+# Ratzilla 0.3.1 mixes a window-sized terminal buffer with a parent-sized DOM
+# grid: `DomBackend::size` returned a window estimate while `DomBackend::draw`
+# re-measured the grid parent, so the first re-measure indexed past the
+# allocated cells (`backend/dom.rs:321`, len 2604 vs index 2604). The vendored
+# copy measures in `size()` instead, keeping the terminal buffer and the grid
+# in lockstep. Provenance and the exact diff are recorded in
+# vendor/ratzilla/PATCH.md.
+[patch.crates-io]
+ratzilla = { path = "vendor/ratzilla" }
