@@ -1300,7 +1300,7 @@ public final class AudioService extends Service
 
     private void handleEmpty(Chapter loaded, long serial, int block, int offset) {
         JSONObject decision = requestEmptyDecision(loaded);
-        String action = decision == null ? "fail" : decision.optString("action", "fail");
+        String action = decision == null ? "" : decision.optString("action", "");
         if ("error".equals(action)) {
             fail(loaded.error);
             return;
@@ -1322,8 +1322,12 @@ public final class AudioService extends Service
             finishBook(loaded);
             return;
         }
-        if (!"retry".equals(action)) {
+        if ("fail".equals(action)) {
             fail("the prepared audio is not available yet");
+            return;
+        }
+        if (!"retry".equals(action)) {
+            fail("the narration model did not resolve the empty chapter");
             return;
         }
         emptyRetries++;
@@ -1715,8 +1719,13 @@ public final class AudioService extends Service
         }
         releasePlayer();
         JSONObject decision = requestPartEndDecision(finished, loaded.parts.size());
-        if (decision != null && decision.optBoolean("play_next", false)) {
+        String action = decision == null ? "" : decision.optString("action", "");
+        if ("play_next".equals(action)) {
             playPart(decision.optInt("next"), 0);
+            return;
+        }
+        if (!"finish".equals(action)) {
+            fail("the narration model did not resolve the audio part");
             return;
         }
         finishSegment(loaded);
@@ -1845,38 +1854,52 @@ public final class AudioService extends Service
         }
         checkpoint(true);
         audible = false;
-        if (pendingSwitch != null) {
-            Anchor at = continuationAnchor(loaded);
-            if (at != null && attemptCommitSwitch(pendingSwitch, at)) {
+        JSONObject decision = requestSegmentEndDecision(loaded);
+        if (decision == null) {
+            fail("the narration model did not resolve the segment end");
+            return;
+        }
+        if (decision.optBoolean("commit_switch", false)) {
+            Anchor at = new Anchor(decision.optInt("switch_spine"),
+                decision.optInt("switch_block"), decision.optInt("switch_offset"));
+            if (attemptCommitSwitch(pendingSwitch, at)) {
                 return;
             }
         }
-        JSONObject decision = requestSegmentEndDecision(loaded);
-        int next = decision == null ? -1 : decision.optInt("spine", -1);
-        if (next >= 0) {
+        String action = decision.optString("action", "");
+        if ("continue".equals(action)) {
             long serial = loadSerial;
+            int next = decision.optInt("spine");
             int nextBlock = decision.optInt("block");
             int nextOffset = decision.optInt("offset");
             postAfter(loaded.afterMs,
                 () -> requestContinuation(next, nextBlock, nextOffset, loaded, serial));
             return;
         }
-        if (decision != null && decision.optBoolean("finish_book", false)) {
+        if ("finish".equals(action)) {
             finishBook(loaded);
-        } else {
-            retryEmpty(loaded);
+            return;
         }
+        if ("empty".equals(action)) {
+            retryEmpty(loaded);
+            return;
+        }
+        fail("the narration model did not resolve the segment end");
     }
 
     private void retryEmpty(Chapter loaded) {
         JSONObject decision = requestRetryEmptyDecision(loaded);
-        String action = decision == null ? "fail" : decision.optString("action", "fail");
+        String action = decision == null ? "" : decision.optString("action", "");
         if ("error".equals(action)) {
             fail(loaded.error);
             return;
         }
-        if (!"retry".equals(action)) {
+        if ("fail".equals(action)) {
             fail("the prepared audio is not available yet");
+            return;
+        }
+        if (!"retry".equals(action)) {
+            fail("the narration model did not resolve the empty retry");
             return;
         }
         emptyRetries++;
@@ -1914,9 +1937,13 @@ public final class AudioService extends Service
         requestOffset = offset;
         requestSentenceStart = false;
         JSONObject decision = requestContinuationDecision();
-        if (decision != null && decision.optBoolean("loading", false)) {
+        String action = decision == null ? "" : decision.optString("action", "");
+        if ("loading".equals(action)) {
             phase = Phase.LOADING;
             acquireWakeLock();
+        } else if (!"paused".equals(action)) {
+            fail("the narration model did not resolve the continuation");
+            return;
         }
         loadContinuation(expected.spine);
     }
@@ -2904,6 +2931,7 @@ public final class AudioService extends Service
             request.put("has_lines", hasLines);
             request.put("last_block", last == null ? 0 : last.block);
             request.put("last_end", last == null ? 0 : last.end);
+            request.put("pending_switch", pendingSwitch != null);
         } catch (JSONException error) {
             Log.w(TAG, "cannot build the segment end request", error);
             return null;

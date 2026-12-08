@@ -43,6 +43,8 @@ pub struct SegmentContext {
     pub last_block: usize,
     /// Byte offset of the end of the last confirmed cue.
     pub last_end: usize,
+    /// A prepared voice candidate is waiting to commit.
+    pub pending_switch: bool,
 }
 
 /// Result of one completed segment.
@@ -50,6 +52,10 @@ pub struct SegmentContext {
 pub struct SegmentDecision {
     /// Next destination, or `None` at the end of the book.
     pub next: Option<Anchor>,
+    /// Anchor a pending voice candidate commits at, if one exists.
+    pub switch_anchor: Option<Anchor>,
+    /// A pending voice candidate commits before the segment rolls over.
+    pub commit_switch: bool,
     /// The book ended.
     pub finish_book: bool,
     /// The segment has no continuation cue and must retry.
@@ -59,17 +65,22 @@ pub struct SegmentDecision {
 /// Decides the next destination for a completed segment.
 #[must_use]
 pub fn segment_end(context: SegmentContext) -> SegmentDecision {
+    let switch_anchor = segment_anchor(context);
     if context.complete {
         let next = context.spine.saturating_add(1);
         if next < context.count {
             return SegmentDecision {
                 next: Some(Anchor::new(next, 0, 0)),
+                switch_anchor,
+                commit_switch: context.pending_switch && switch_anchor.is_some(),
                 finish_book: false,
                 retry_empty: false,
             };
         }
         return SegmentDecision {
             next: None,
+            switch_anchor,
+            commit_switch: context.pending_switch && switch_anchor.is_some(),
             finish_book: true,
             retry_empty: false,
         };
@@ -81,15 +92,29 @@ pub fn segment_end(context: SegmentContext) -> SegmentDecision {
                 context.last_block,
                 context.last_end,
             )),
+            switch_anchor,
+            commit_switch: context.pending_switch && switch_anchor.is_some(),
             finish_book: false,
             retry_empty: false,
         };
     }
     SegmentDecision {
         next: None,
+        switch_anchor,
+        commit_switch: false,
         finish_book: false,
         retry_empty: true,
     }
+}
+
+fn segment_anchor(context: SegmentContext) -> Option<Anchor> {
+    if context.complete {
+        let next = context.spine.saturating_add(1);
+        return (next < context.count).then(|| Anchor::new(next, 0, 0));
+    }
+    context
+        .has_lines
+        .then(|| Anchor::new(context.spine, context.last_block, context.last_end))
 }
 
 /// Facts for an empty prepared chapter.
@@ -365,13 +390,7 @@ pub fn skip(context: SkipContext) -> SkipDecision {
 /// Decides the continuation anchor of a confirmed chapter.
 #[must_use]
 pub fn continuation_anchor(context: SegmentContext) -> Option<Anchor> {
-    if context.complete {
-        let next = context.spine.saturating_add(1);
-        return (next < context.count).then(|| Anchor::new(next, 0, 0));
-    }
-    context
-        .has_lines
-        .then(|| Anchor::new(context.spine, context.last_block, context.last_end))
+    segment_anchor(context)
 }
 
 /// Facts for the end of one prepared audio part.
@@ -424,7 +443,12 @@ pub fn decide_json(input: &str) -> String {
         EVENT_EMPTY => empty_json(&value),
         EVENT_RETRY_EMPTY => retry_empty_json(&value),
         EVENT_CONTINUATION => {
-            serde_json::json!({ "loading": continuation(flag_field(&value, "paused")) }).to_string()
+            let loading = continuation(flag_field(&value, "paused"));
+            serde_json::json!({
+                "action": if loading { "loading" } else { "paused" },
+                "loading": loading,
+            })
+            .to_string()
         }
         EVENT_ADVANCE => advance_json(&value),
         EVENT_SKIP => skip_json(&value),
@@ -436,7 +460,16 @@ pub fn decide_json(input: &str) -> String {
 
 fn segment_json(value: &serde_json::Value) -> String {
     let decision = segment_end(segment_context(value));
+    let action = if decision.next.is_some() {
+        "continue"
+    } else if decision.finish_book {
+        "finish"
+    } else {
+        "empty"
+    };
     let mut response = serde_json::json!({
+        "action": action,
+        "commit_switch": decision.commit_switch,
         "finish_book": decision.finish_book,
         "retry_empty": decision.retry_empty,
     });
@@ -444,6 +477,11 @@ fn segment_json(value: &serde_json::Value) -> String {
         response["spine"] = serde_json::json!(next.spine);
         response["block"] = serde_json::json!(next.block);
         response["offset"] = serde_json::json!(next.offset);
+    }
+    if let Some(anchor) = decision.switch_anchor {
+        response["switch_spine"] = serde_json::json!(anchor.spine);
+        response["switch_block"] = serde_json::json!(anchor.block);
+        response["switch_offset"] = serde_json::json!(anchor.offset);
     }
     response.to_string()
 }
@@ -533,6 +571,7 @@ fn part_end_json(value: &serde_json::Value) -> String {
         part_count: usize_field(value, "part_count"),
     });
     serde_json::json!({
+        "action": if decision.play_next { "play_next" } else { "finish" },
         "play_next": decision.play_next,
         "next": decision.next,
     })
@@ -547,6 +586,7 @@ fn segment_context(value: &serde_json::Value) -> SegmentContext {
         has_lines: flag_field(value, "has_lines"),
         last_block: usize_field(value, "last_block"),
         last_end: usize_field(value, "last_end"),
+        pending_switch: flag_field(value, "pending_switch"),
     }
 }
 
@@ -602,6 +642,7 @@ mod tests {
             has_lines: true,
             last_block: 7,
             last_end: 90,
+            pending_switch: false,
         }
     }
 
@@ -609,6 +650,8 @@ mod tests {
     fn an_incomplete_segment_continues_at_the_last_cue_end() {
         let decision = segment_end(segment());
         assert_eq!(decision.next, Some(Anchor::new(2, 7, 90)));
+        assert_eq!(decision.switch_anchor, Some(Anchor::new(2, 7, 90)));
+        assert!(!decision.commit_switch);
         assert!(!decision.finish_book);
         assert!(!decision.retry_empty);
     }
@@ -638,6 +681,93 @@ mod tests {
         });
         assert!(decision.retry_empty);
         assert_eq!(decision.next, None);
+    }
+
+    #[test]
+    fn a_pending_switch_commits_before_the_segment_rolls_over() {
+        let decision = segment_end(SegmentContext {
+            pending_switch: true,
+            ..segment()
+        });
+        assert!(decision.commit_switch);
+        assert_eq!(decision.switch_anchor, Some(Anchor::new(2, 7, 90)));
+        assert_eq!(decision.next, Some(Anchor::new(2, 7, 90)));
+        let empty = segment_end(SegmentContext {
+            has_lines: false,
+            pending_switch: true,
+            ..segment()
+        });
+        assert!(!empty.commit_switch);
+        assert_eq!(empty.switch_anchor, None);
+    }
+
+    #[test]
+    fn json_segment_and_part_end_carry_explicit_actions() {
+        let segment: serde_json::Value = serde_json::from_str(&super::decide_json(
+            &serde_json::json!({
+                "event": EVENT_SEGMENT_END,
+                "complete": true,
+                "spine": 1,
+                "count": 3,
+            })
+            .to_string(),
+        ))
+        .expect("decision is JSON");
+        assert_eq!(segment["action"], "continue");
+        assert_eq!(segment["spine"], 2);
+        let finish: serde_json::Value = serde_json::from_str(&super::decide_json(
+            &serde_json::json!({
+                "event": EVENT_SEGMENT_END,
+                "complete": true,
+                "spine": 2,
+                "count": 3,
+            })
+            .to_string(),
+        ))
+        .expect("decision is JSON");
+        assert_eq!(finish["action"], "finish");
+        let empty: serde_json::Value = serde_json::from_str(&super::decide_json(
+            &serde_json::json!({
+                "event": EVENT_SEGMENT_END,
+                "complete": false,
+                "spine": 1,
+                "count": 3,
+                "has_lines": false,
+            })
+            .to_string(),
+        ))
+        .expect("decision is JSON");
+        assert_eq!(empty["action"], "empty");
+        let part: serde_json::Value = serde_json::from_str(&super::decide_json(
+            &serde_json::json!({
+                "event": EVENT_PART_END,
+                "part_index": 0,
+                "part_count": 2,
+            })
+            .to_string(),
+        ))
+        .expect("decision is JSON");
+        assert_eq!(part["action"], "play_next");
+        assert_eq!(part["next"], 1);
+        let last: serde_json::Value = serde_json::from_str(&super::decide_json(
+            &serde_json::json!({
+                "event": EVENT_PART_END,
+                "part_index": 1,
+                "part_count": 2,
+            })
+            .to_string(),
+        ))
+        .expect("decision is JSON");
+        assert_eq!(last["action"], "finish");
+        let paused: serde_json::Value = serde_json::from_str(&super::decide_json(
+            &serde_json::json!({
+                "event": EVENT_CONTINUATION,
+                "paused": true,
+            })
+            .to_string(),
+        ))
+        .expect("decision is JSON");
+        assert_eq!(paused["action"], "paused");
     }
 
     #[test]
@@ -957,7 +1087,14 @@ mod tests {
         );
         let finish = body("private void finishSegment(Chapter loaded)");
         assert!(finish.contains("requestSegmentEndDecision("), "{finish}");
+        assert!(finish.contains("optString(\"action\""), "{finish}");
+        assert!(!finish.contains("decision == null ? -1"), "{finish}");
         assert!(!finish.contains("AudioCues.continuation("), "{finish}");
+        assert!(!finish.contains("switchWanted"), "{finish}");
+        assert!(!finish.contains("pendingSwitch != null"), "{finish}");
+        assert!(!finish.contains("continuationAnchor("), "{finish}");
+        assert!(finish.contains("optBoolean(\"commit_switch\""), "{finish}");
+        assert!(finish.contains("optBoolean(\"request_switch\""), "{finish}");
         let empty =
             body("private void handleEmpty(Chapter loaded, long serial, int block, int offset)");
         assert!(empty.contains("requestEmptyDecision("), "{empty}");
@@ -965,6 +1102,7 @@ mod tests {
         let retry = body("private void retryEmpty(Chapter loaded)");
         assert!(retry.contains("requestRetryEmptyDecision("), "{retry}");
         assert!(!retry.contains("MAX_EMPTY_RETRIES"), "{retry}");
+        assert!(!retry.contains("decision == null ? \"fail\""), "{retry}");
         let continuation =
             body("private void requestContinuation(int spine, int block, int offset,");
         assert!(
@@ -980,9 +1118,18 @@ mod tests {
         assert!(!anchor.contains("loaded.complete"), "{anchor}");
         let part = body("private void onPartComplete(int serial, MediaPlayer completed)");
         assert!(part.contains("requestPartEndDecision("), "{part}");
+        assert!(part.contains("optString(\"action\""), "{part}");
+        assert!(!part.contains("decision != null &&"), "{part}");
         assert!(
             !part.contains("finished + 1 < loaded.parts.size()"),
             "{part}"
+        );
+        let continuation =
+            body("private void requestContinuation(int spine, int block, int offset,");
+        assert!(continuation.contains("optString(\"action\""), "{continuation}");
+        assert!(
+            !continuation.contains("decision != null && decision.optBoolean(\"loading\""),
+            "{continuation}"
         );
     }
 }
