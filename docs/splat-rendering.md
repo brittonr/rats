@@ -146,6 +146,38 @@ SPLAT_BLESS=1 cargo test -p rat-splat --offline
 cargo test -p splat-core -p rat-splat --offline
 ```
 
+### Scene licence and provenance
+
+Every scene and checked-in image in this tree is generated in-repo by this
+workspace's MIT-licensed code. No scene asset is downloaded, captured from a
+device, converted from a training run, or copied from another repository. The
+only binary files under `splat/`, `subwayrat/crates/rat-splat/`,
+`iced/crates/iced-splat/` and `meteorite/crates/met-splat/` are the four golden
+PNGs listed below; `splat-core/tests/scene_licence.rs` walks those trees and
+refuses any other scene or image file.
+
+| Artifact | Generator | Producing test or example |
+| --- | --- | --- |
+| `mesh-grid-48x48.png` | `fixture::triangle_mesh(3, 4)` | `splat-core/tests/golden.rs::opaque_mesh_golden` |
+| `pixel-art-gaussians-48x48.png` | `fixture::pixel_art_grid(7)` | `splat-core/tests/golden.rs::blended_pixel_art_golden` |
+| `shaded-gaussians-32x32.png` | `fixture::shaded_gaussians` | `splat-core/tests/golden.rs::shaded_gaussian_golden` |
+| `soft-triangles-32x32.png` | `fixture::tiny_triangles` | `splat-core/tests/golden.rs::soft_triangle_golden` |
+| terminal receipt frames | `gaussian_cloud(7, 96)`, `soft_triangle_cloud(7, 24)`, `triangle_mesh(7, 12)` | `rat-showcase --splat-receipt` |
+| browser runtime frames | `gaussian_cloud(7, 96)`, `gaussian_cloud(7, 1_000_000)`, `soft_triangle_cloud(7, 96)`, `triangle_mesh(7, 12)` | `met-showcase` mounted in the browser harness |
+| CPU/GPU benchmark scenes | `gaussian_cloud(7, 100k/1M/5M)`, `soft_triangle_cloud(11, 65_536)`, `triangle_mesh(3, 1001)` | `rat-splat/examples/splat_bench.rs`, `iced-splat/examples/gpu_triangle_receipt.rs` |
+
+The generators are the seeded `splat_core::fixture` functions in
+`splat/crates/splat-core/src/fixture.rs`; the seed and count are part of every
+receipt's fixture line. The soft-triangle and mesh fixtures are synthetic
+geometry, not reconstructions of a photographed scene.
+
+The renderers are implemented from the papers' equations, not from their
+repositories. No code is copied from any repository that carries the
+Inria/MPII `LICENSE_GS.md` (`triangle-splatting`, `triangle-splatting2`,
+`mesh-splatting`, `diff-triangle-rasterization`); those repositories are cited
+for the window function, the `.off`/COFF and PLY conventions and reported
+numbers only. Reference viewers with no licence file are not vendored.
+
 ## CPU benchmarks
 
 `docs/generated/splat/benchmark-receipt.txt` is one local release-profile
