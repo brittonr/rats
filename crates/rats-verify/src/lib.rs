@@ -58,10 +58,11 @@ pub mod renderer_parity {
     pub use crate::parity_core::*;
 }
 
-/// Typed renderer families, targets, evidence adapters, scopes, and lifecycle policy.
-pub mod renderer_target_policy {
-    pub use ratcore::showcase_renderers::*;
-}
+// Ratcore retains the renderer identity, registry, scope, and validation
+// vocabulary because the public fixture schema exposes those values to
+// `public-library` consumers. Governance code reads the same vocabulary
+// through this private path; Rats Verify exposes no public alias.
+pub(crate) use ratcore::showcase_renderers as renderer_target_policy;
 
 /// Renderer-neutral interaction replay scripts, targets, and evidence bundles.
 pub mod interaction_replay;

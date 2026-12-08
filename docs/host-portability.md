@@ -18,7 +18,7 @@ The policy keeps these domains distinct:
 
 | Domain | Examples | Meaning |
 | --- | --- | --- |
-| renderer family / target | `subwayrat`; `subwayrat-terminal` | Existing nominal identities from `renderer_target_policy`; rendering identity is not host identity. |
+| renderer family / target | `subwayrat`; `subwayrat-terminal` | Existing nominal identities from `ratcore::showcase_renderers`; rendering identity is not host identity. |
 | host family | `host-independent`, `native-os`, `browser` | Broad classification only, never enough for support. A browser is not an OS receipt. |
 | exact Rust target | `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`, `aarch64-apple-darwin`, `wasm32-unknown-unknown` | Exact compile/execution coordinate; architecture is part of identity. |
 | target scope | `scope.native-unclaimed`, `scope.browser-wasm-implementation` | Inventory implementation scope. `classification-only` and implementation rows are not evidence. |

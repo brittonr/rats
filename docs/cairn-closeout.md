@@ -291,17 +291,23 @@ Meteorite non-pass while the model-receipt row passes.
 
 - `ratcore_kernel_boundary.governance_eviction`: `host_portability`,
   `renderer_parity`, `ratatui_integration`, `snapshot_docs`, and
-  `interaction_replay` now live in `rats-verify`, and `renderer_target_policy`
-  is a `rats-verify` re-export of `ratcore::showcase_renderers`. Wave 6
-  (`cc4c07c`) moved showcase fixture validation, parity summaries, and edge-case
-  policy to `rats_verify::showcase_fixtures`, but deliberately retained the
+  `interaction_replay` now live in `rats-verify`. Wave 6 (`cc4c07c`) moved
+  showcase fixture validation, parity summaries, and edge-case policy to
+  `rats_verify::showcase_fixtures`, but deliberately retained the
   renderer-neutral fixture schema and built-in catalog in
-  `ratcore::showcase_fixtures`; `ratcore::arlan_vault` is also still exported.
-  The signed requirement forbids both module names in Ratcore, so the eviction
-  is incomplete until either the exports move or a MODIFIED delta records the
-  accepted split.
-- `ratcore_kernel_boundary.governance_eviction.scenario`: no hygiene probe for a
-  re-added `pub mod host_portability`, and the moved-test name check is absent.
+  `ratcore::showcase_fixtures`; `ratcore::arlan_vault` and the
+  `ratcore::showcase_renderers` vocabulary are also still exported because the
+  public fixture catalog and `rat-ratzilla` consume them at runtime, and
+  `rats-verify` publishes no `renderer_target_policy` alias. The accepted
+  splits are recorded by MODIFIED deltas for `renderer-target-policy`,
+  `renderer-parity-matrix`, `ratatui-integration`, `arlan-vault-port-catalog`,
+  `subwayrat-web-renderer`, and `host-portability-evidence`.
+- `ratcore_kernel_boundary.governance_eviction.scenario`: `cargo xtask hygiene`
+  rejects a re-added `pub mod host_portability`, a leftover moved source tree,
+  and any Ratcore source naming `rats_verify`; the fixture probe re-adds the
+  module and a clean-kernel control proves the rule is the cause. Moved-test
+  names are unchanged and confirmed with `cargo test -p rats-verify -- --list`;
+  no automated name check is added.
 - `rats_xtask.check_parity`: all 53 named profiles declared in
   `tools/check-workspace.sh` (omitting the `all` aggregate) are ported to
   `cargo xtask check <name>`;
@@ -322,8 +328,10 @@ Meteorite non-pass while the model-receipt row passes.
   same commit. The parity manifest records the remaining delegated scripts as
   authoritative for their clean and negative paths; per-check planted-probe
   receipts beyond `downstream-authority` are not recorded.
-- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): no MODIFIED
-  deltas are authored for the seven accepted requirement files.
+- `ratcore_kernel_boundary.governance_eviction` (closeout deltas): MODIFIED
+  deltas are authored for the six capability files whose ownership changed;
+  `deterministic-simulation-hooks` remains out of scope because this change
+  does not move the simulation or replay runner.
 - `rats_xtask.check_parity` (closeout verification): `cargo test -p
   rats-xtask` passed 11 unit, 23 CLI, and 8 portability tests, and `cargo xtask
   hygiene` passed. The full `ratcore` and `rats-verify` test lists, the

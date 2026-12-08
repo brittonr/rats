@@ -1,6 +1,6 @@
 # Renderer target policy
 
-The internal `rats-verify` crate exposes the pure policy API as `rats_verify::renderer_target_policy`. It distinguishes a component **family**, a concrete runtime **target**, and an **evidence adapter** even when two identities contain the same text. The registry is a closed built-in vocabulary plus explicit in-memory policy values; it is not a runtime renderer plugin API or an availability detector.
+The pure policy API stays in `ratcore::showcase_renderers`: Ratcore distinguishes a component **family**, a concrete runtime **target**, and an **evidence adapter** even when two identities contain the same text, because the public showcase-fixture schema and `rat-ratzilla`'s browser index expose that vocabulary at runtime. The internal `rats-verify` crate consumes it without publishing a public alias. The registry is a closed built-in vocabulary plus explicit in-memory policy values; it is not a runtime renderer plugin API or an availability detector.
 
 ## Identity and hardcoded-label inventory
 

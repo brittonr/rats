@@ -371,4 +371,4 @@ not rerun.
 4. Synchronize Android system-bar appearance with the active theme and take
    inset values from the activity instead of CSS fallbacks.
 5. Decide whether the Android applications become maintained renderer targets
-   in `rats_verify::renderer_target_policy`; these first apps do not add them.
+   in `ratcore::showcase_renderers`; these first apps do not add them.
