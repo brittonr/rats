@@ -32,9 +32,7 @@ pub fn source_identity(root: &Path) -> Result<SourceIdentity, String> {
         .or_else(|| command_stdout(root, "git", &["rev-parse", "HEAD"]).ok())
         .ok_or_else(|| "cannot resolve the source revision (git rev-parse HEAD)".to_string())?;
     let hash = nonempty_env("RATS_SOURCE_HASH")
-        .or_else(|| {
-            command_stdout(root, "bash", &["tools/host-portability-source-hash.sh"]).ok()
-        })
+        .or_else(|| command_stdout(root, "bash", &["tools/host-portability-source-hash.sh"]).ok())
         .ok_or_else(|| {
             "cannot resolve the bounded source hash (tools/host-portability-source-hash.sh)"
                 .to_string()
@@ -101,7 +99,8 @@ pub fn write_view(root: &Path, path: &str, bytes: &[u8]) -> Result<(), String> {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
-    std::fs::write(&target, bytes).map_err(|error| format!("cannot write {}: {error}", target.display()))
+    std::fs::write(&target, bytes)
+        .map_err(|error| format!("cannot write {}: {error}", target.display()))
 }
 
 fn nonempty_env(name: &str) -> Option<String> {

@@ -1690,7 +1690,11 @@ fn run_reusable_host_effects(root: &Path) -> u8 {
         "boundaries",
         &["tools/check-reusable-host-effects.sh"]
     ));
-    next!(super::host_portability::run_scan(root, PROFILE, "portability"));
+    next!(super::host_portability::run_scan(
+        root,
+        PROFILE,
+        "portability"
+    ));
     next!(bash(
         root,
         PROFILE,

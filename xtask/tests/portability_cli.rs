@@ -4,11 +4,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use rats_verify::host_portability::{
-    EvidenceFreshness, HostEvidenceGrade, HostEvidenceMethod, HostEvidenceState,
-    MATRIX_NON_CLAIMS, PortabilityReceipt, PortabilityReceiptParts, RunnerHostScopeId,
-    RustTargetId, TARGET_WASM_BROWSER,
-    built_in_portability_matrix_requirements, built_in_portability_profiles,
-    built_in_matrix_policy_views, parse_portability_receipts_tsv, receipt_binding_hash,
+    EvidenceFreshness, HostEvidenceGrade, HostEvidenceMethod, HostEvidenceState, MATRIX_NON_CLAIMS,
+    PortabilityReceipt, PortabilityReceiptParts, RunnerHostScopeId, RustTargetId,
+    TARGET_WASM_BROWSER, built_in_matrix_policy_views, built_in_portability_matrix_requirements,
+    built_in_portability_profiles, parse_portability_receipts_tsv, receipt_binding_hash,
     render_portability_receipts_tsv,
 };
 
@@ -147,7 +146,11 @@ fn matrix_check_accepts_matching_fixture_and_requires_every_profile_cell() {
 
     let passing = run(&root, &["matrix", "check"], &[]);
     assert!(passing.status.success(), "{}", combined(&passing));
-    assert!(combined(&passing).contains("matrix check: policy valid"), "{}", combined(&passing));
+    assert!(
+        combined(&passing).contains("matrix check: policy valid"),
+        "{}",
+        combined(&passing)
+    );
 
     let fresh = run(
         &root,
@@ -196,7 +199,11 @@ fn matrix_check_refuses_policy_view_drift_and_malformed_receipts() {
     );
     let drift = run(&root, &["matrix", "check"], &[]);
     assert!(!drift.status.success(), "{}", combined(&drift));
-    assert!(combined(&drift).contains("policy view drift"), "{}", combined(&drift));
+    assert!(
+        combined(&drift).contains("policy view drift"),
+        "{}",
+        combined(&drift)
+    );
 
     write_policy_views(&root);
     write(
@@ -237,7 +244,11 @@ fn matrix_run_admits_the_exact_runner_and_records_a_blocked_mismatch() {
         &[],
     );
     assert_eq!(blocked.status.code(), Some(65), "{}", combined(&blocked));
-    assert!(combined(&blocked).contains("result=blocked"), "{}", combined(&blocked));
+    assert!(
+        combined(&blocked).contains("result=blocked"),
+        "{}",
+        combined(&blocked)
+    );
     let parsed = read_receipts(&root.join("target/portability-receipts/blocked.tsv"));
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].state, HostEvidenceState::Blocked);
@@ -290,10 +301,10 @@ fn matrix_run_admits_the_exact_runner_and_records_a_blocked_mismatch() {
         &[],
     );
     assert_eq!(missing.status.code(), Some(65), "{}", combined(&missing));
-    let parsed = parse_portability_receipts_tsv(&std::fs::read_to_string(
-        root.join("target/portability-receipts/missing.tsv"),
+    let parsed = parse_portability_receipts_tsv(
+        &std::fs::read_to_string(root.join("target/portability-receipts/missing.tsv"))
+            .expect("blocked receipt file"),
     )
-    .expect("blocked receipt file"))
     .receipts;
     assert_eq!(parsed[0].diagnostic, "missing-profile-runner-script");
     let _ = std::fs::remove_dir_all(&root);
@@ -321,11 +332,21 @@ fn matrix_ingest_dry_run_validates_without_writing_and_rejects_a_relabel() {
 
     let dry_run = run(
         &root,
-        &["matrix", "ingest", "--input", "target/downloaded", "--dry-run"],
+        &[
+            "matrix",
+            "ingest",
+            "--input",
+            "target/downloaded",
+            "--dry-run",
+        ],
         &[],
     );
     assert!(dry_run.status.success(), "{}", combined(&dry_run));
-    assert!(combined(&dry_run).contains("dry-run"), "{}", combined(&dry_run));
+    assert!(
+        combined(&dry_run).contains("dry-run"),
+        "{}",
+        combined(&dry_run)
+    );
     assert!(
         checked_receipts(&root).is_empty(),
         "dry-run must not write checked receipts"
@@ -355,7 +376,11 @@ fn matrix_ingest_dry_run_validates_without_writing_and_rejects_a_relabel() {
         &[],
     );
     assert_eq!(rejected.status.code(), Some(65), "{}", combined(&rejected));
-    assert!(combined(&rejected).contains("dropped receipt"), "{}", combined(&rejected));
+    assert!(
+        combined(&rejected).contains("dropped receipt"),
+        "{}",
+        combined(&rejected)
+    );
     let unchanged = checked_receipts(&root);
     assert_eq!(unchanged.len(), 1);
     assert_eq!(unchanged[0].id, receipt.id);
@@ -454,7 +479,11 @@ fn bless_checks_and_restores_semantic_and_replay_views() {
     let snapshot = run(&root, &["bless", "snapshot"], &[]);
     assert!(snapshot.status.success(), "{}", combined(&snapshot));
     let replay_written = run(&root, &["bless", "replay"], &[]);
-    assert!(replay_written.status.success(), "{}", combined(&replay_written));
+    assert!(
+        replay_written.status.success(),
+        "{}",
+        combined(&replay_written)
+    );
     let passing = run(&root, &["bless", "--check", "snapshot"], &[]);
     assert!(passing.status.success(), "{}", combined(&passing));
 
@@ -515,7 +544,11 @@ fn bless_refuses_a_visual_capture_bound_to_another_exact_target() {
     write(&root, path, "different-bytes");
     let drift = run(&root, &["bless", "--check", "visual"], &[]);
     assert!(!drift.status.success(), "{}", combined(&drift));
-    assert!(combined(&drift).contains("differ from manifest"), "{}", combined(&drift));
+    assert!(
+        combined(&drift).contains("differ from manifest"),
+        "{}",
+        combined(&drift)
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -531,7 +564,12 @@ fn matrix_usage_is_rejected_without_side_effects() {
         vec!["bless", "--unknown"],
     ] {
         let output = run(&root, &args, &[]);
-        assert_eq!(output.status.code(), Some(64), "{args:?}: {}", combined(&output));
+        assert_eq!(
+            output.status.code(),
+            Some(64),
+            "{args:?}: {}",
+            combined(&output)
+        );
     }
     let _ = std::fs::remove_dir_all(&root);
 }

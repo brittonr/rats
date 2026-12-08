@@ -754,15 +754,14 @@ fn showcase_fixture(directory: &Path) {
         "covered.rs",
         "#[component]\npub fn Covered() {}\n",
     );
-    write_file(
-        &showcase,
-        "lib.rs",
-        "pub fn demo() { Covered(); }\n",
-    );
+    write_file(&showcase, "lib.rs", "pub fn demo() { Covered(); }\n");
     write_file(
         &subwayrat,
         "lib.rs",
-        &format!("pub fn demo() {{ {} }}\n", SHOWCASE_RAT_COMPONENTS.join(" ")),
+        &format!(
+            "pub fn demo() {{ {} }}\n",
+            SHOWCASE_RAT_COMPONENTS.join(" ")
+        ),
     );
     let iced = SHOWCASE_ICED_MODULES
         .iter()
@@ -808,7 +807,10 @@ fn showcase_coverage_reports_a_planted_component_on_each_front_end() {
         text.contains("missing meteorite example: UncoveredShowcaseProbe"),
         "{text}"
     );
-    assert!(text.contains("blocker='1 missing showcase examples'"), "{text}");
+    assert!(
+        text.contains("blocker='1 missing showcase examples'"),
+        "{text}"
+    );
     std::fs::remove_file(directory.join("meteorite/crates/met-widgets/src/uncovered.rs"))
         .expect("probe removal");
 
@@ -832,7 +834,10 @@ fn showcase_coverage_reports_a_planted_component_on_each_front_end() {
     write_file(
         &subwayrat,
         "lib.rs",
-        &format!("pub fn demo() {{ {} }}\n", SHOWCASE_RAT_COMPONENTS.join(" ")),
+        &format!(
+            "pub fn demo() {{ {} }}\n",
+            SHOWCASE_RAT_COMPONENTS.join(" ")
+        ),
     );
     let gallery = directory.join("iced/crates/iced-showcase/src");
     let without_tabs = SHOWCASE_ICED_MODULES

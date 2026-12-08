@@ -40,7 +40,12 @@ const OVERCLAIMS: &[&str] = &[
     "Linux support: supported",
 ];
 
-const SCAN_ROOTS: &[&str] = &["ratcore/src", "subwayrat/crates", "meteorite/crates", "iced/crates"];
+const SCAN_ROOTS: &[&str] = &[
+    "ratcore/src",
+    "subwayrat/crates",
+    "meteorite/crates",
+    "iced/crates",
+];
 
 const SCAN_CLASSES: &[(&str, &str)] = &[
     (
@@ -68,7 +73,10 @@ const SCAN_CLASSES: &[(&str, &str)] = &[
         r"/dev/tty|std::io::stdout\(|crossterm::terminal::(size|enable_raw_mode|disable_raw_mode)|crossterm::execute!|crossterm::event::(read|poll)\(",
     ),
     ("browser-global", r"web_sys::window\("),
-    ("clock", r"(std::time::|web_time::)?(Instant|SystemTime)::now\("),
+    (
+        "clock",
+        r"(std::time::|web_time::)?(Instant|SystemTime)::now\(",
+    ),
     (
         "thread-executor",
         r"std::thread::spawn|thread::spawn|tokio::spawn|spawn_local\(|(^|[^[:alnum:]_])spawn\(async",
@@ -262,7 +270,11 @@ fn sorted_rows(rows: impl IntoIterator<Item = String>) -> BTreeSet<String> {
     rows.into_iter().collect()
 }
 
-fn compare_rows(label: &str, expected: &BTreeSet<String>, actual: &BTreeSet<String>) -> Result<(), String> {
+fn compare_rows(
+    label: &str,
+    expected: &BTreeSet<String>,
+    actual: &BTreeSet<String>,
+) -> Result<(), String> {
     if expected == actual {
         return Ok(());
     }
@@ -307,7 +319,11 @@ fn validate_package_inventory(root: &Path, metadata: &Value) -> Result<(), Strin
             default_features(package)
         ));
     }
-    compare_rows("host portability package inventory", &expected, &sorted_rows(rows))
+    compare_rows(
+        "host portability package inventory",
+        &expected,
+        &sorted_rows(rows),
+    )
 }
 
 fn validate_dependency_effects(root: &Path, metadata: &Value) -> Result<(), String> {
@@ -339,7 +355,9 @@ fn validate_dependency_effects(root: &Path, metadata: &Value) -> Result<(), Stri
                                 .get("features")
                                 .and_then(Value::as_array)
                                 .is_some_and(|features| {
-                                    features.iter().any(|feature| feature.as_str() == Some("crossterm"))
+                                    features
+                                        .iter()
+                                        .any(|feature| feature.as_str() == Some("crossterm"))
                                 }),
                             _ => false,
                         }
@@ -421,9 +439,11 @@ fn validate_source_effects(root: &Path) -> Result<(), String> {
         }
     }
 
-    let actual = sorted_rows(counts.into_iter().map(|((class, path), count)| {
-        format!("{class}\t{path}\t{count}")
-    }));
+    let actual = sorted_rows(
+        counts
+            .into_iter()
+            .map(|((class, path), count)| format!("{class}\t{path}\t{count}")),
+    );
     compare_rows(
         "host portability source effect inventory",
         &expected,
@@ -530,10 +550,12 @@ fn validate_generated_views(root: &Path) -> Result<(), String> {
         ),
     ];
     for (path, generated) in views {
-        let checked =
-            std::fs::read_to_string(root.join(path)).map_err(|error| format!("cannot read {path}: {error}"))?;
+        let checked = std::fs::read_to_string(root.join(path))
+            .map_err(|error| format!("cannot read {path}: {error}"))?;
         if checked != generated {
-            return Err(format!("stale generated host portability inventory: {path}"));
+            return Err(format!(
+                "stale generated host portability inventory: {path}"
+            ));
         }
     }
     Ok(())
@@ -556,7 +578,9 @@ fn validate_documentation(root: &Path) -> Result<(), String> {
     }
     for overclaim in OVERCLAIMS {
         if text.contains(overclaim) {
-            return Err(format!("host portability closeout overclaims support: {overclaim}"));
+            return Err(format!(
+                "host portability closeout overclaims support: {overclaim}"
+            ));
         }
     }
     Ok(())

@@ -224,10 +224,9 @@ fn check_views(
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                         failures.push(format!("{} is missing", entry.artifact_path));
                     }
-                    Err(error) => failures.push(format!(
-                        "{} cannot be read: {error}",
-                        entry.artifact_path
-                    )),
+                    Err(error) => {
+                        failures.push(format!("{} cannot be read: {error}", entry.artifact_path))
+                    }
                 }
             }
         }
