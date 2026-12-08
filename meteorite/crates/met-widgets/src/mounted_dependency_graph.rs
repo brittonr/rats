@@ -35,13 +35,6 @@ const DEP_FIXTURE_CSS: &str = r#"
 @media (max-width: 640px) { .mounted-dep-instance { width: 100%; } }
 "#;
 
-#[derive(Debug, Clone, PartialEq)]
-struct PendingIntent {
-    kind: String,
-    generation: String,
-    node_id: String,
-}
-
 /// Mounts the production graph over declared DAG and diagnostic cohorts.
 #[component]
 pub fn BrowserMountedDependencyGraphFixture() -> Element {
@@ -54,7 +47,7 @@ pub fn BrowserMountedDependencyGraphFixture() -> Element {
     let mut activate_count = use_signal(|| 0_usize);
     let mut accepted_count = use_signal(|| 0_usize);
     let mut stale_rejected = use_signal(|| 0_usize);
-    let mut pending = use_signal(|| None::<PendingIntent>);
+    let mut pending = use_signal(|| None::<DependencyIntent>);
     let mut dark = use_signal(|| false);
     let mut narrow = use_signal(|| false);
     let scenario_name = scenario();
@@ -63,7 +56,7 @@ pub fn BrowserMountedDependencyGraphFixture() -> Element {
     let selected_removed = selected_value
         .as_ref()
         .is_some_and(|id| !input.nodes.iter().any(|node| node.id == *id));
-    let pending_generation = pending().map(|intent| intent.generation);
+    let pending_generation = pending().map(|intent| intent.generation().to_string());
     let root_class = if dark() { "mounted-dep-instance mounted-dep-dark" } else { "mounted-dep-instance" };
 
     let mut switch = move |name: &str, first: Option<&str>| {
@@ -111,16 +104,16 @@ pub fn BrowserMountedDependencyGraphFixture() -> Element {
                     button { id: "dep-scenario-cycle", r#type: "button", onclick: move |_| switch("cycle", Some("a")), "Cycle" }
                     button { id: "dep-scenario-bounds", r#type: "button", onclick: move |_| switch("bounds", Some("a")), "Bounds and long labels" }
                     button { id: "dep-accept", r#type: "button", onclick: move |_| {
-                        if let Some(intent) = pending() && intent.generation == generation() && intent.kind == "select" {
-                            selected.set(Some(intent.node_id));
+                        if let Some(intent) = pending() && intent.applies_to_generation(&generation()) && matches!(intent, DependencyIntent::Select { .. }) {
+                            selected.set(Some(intent.node_id().to_string()));
                             accepted_count += 1;
                         }
                     }, "Accept pending selection" }
                     button { id: "dep-apply-stale", r#type: "button", onclick: move |_| {
                         if let Some(intent) = pending() {
-                            if intent.generation == generation() {
-                                if intent.kind == "select" {
-                                    selected.set(Some(intent.node_id.clone()));
+                            if intent.applies_to_generation(&generation()) {
+                                if matches!(intent, DependencyIntent::Select { .. }) {
+                                    selected.set(Some(intent.node_id().to_string()));
                                 }
                                 accepted_count += 1;
                             } else {
@@ -148,26 +141,17 @@ pub fn BrowserMountedDependencyGraphFixture() -> Element {
                         label: "Mounted dependency graph",
                         on_intent: move |intent| {
                             intents += 1;
-                            match intent {
+                            match &intent {
                                 DependencyIntent::Select { generation, node_id } => {
                                     select_count += 1;
                                     last_intent.set(format!("select:{generation}:{node_id}"));
-                                    pending.set(Some(PendingIntent {
-                                        kind: String::from("select"),
-                                        generation,
-                                        node_id,
-                                    }));
                                 }
                                 DependencyIntent::Activate { generation, node_id } => {
                                     activate_count += 1;
                                     last_intent.set(format!("activate:{generation}:{node_id}"));
-                                    pending.set(Some(PendingIntent {
-                                        kind: String::from("activate"),
-                                        generation,
-                                        node_id,
-                                    }));
                                 }
                             }
+                            pending.set(Some(intent));
                         },
                     }
                 }

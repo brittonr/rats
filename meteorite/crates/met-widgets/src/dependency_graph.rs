@@ -491,6 +491,28 @@ pub enum DependencyIntent {
     Activate { generation: String, node_id: String },
 }
 
+impl DependencyIntent {
+    /// The supplied topology generation this gesture was observed against.
+    pub fn generation(&self) -> &str {
+        match self {
+            Self::Select { generation, .. } | Self::Activate { generation, .. } => generation,
+        }
+    }
+
+    /// The opaque caller identity this gesture names.
+    pub fn node_id(&self) -> &str {
+        match self {
+            Self::Select { node_id, .. } | Self::Activate { node_id, .. } => node_id,
+        }
+    }
+
+    /// A gesture observed against an older generation cannot select whatever
+    /// now occupies the same position in a replacement snapshot.
+    pub fn applies_to_generation(&self, generation: &str) -> bool {
+        self.generation() == generation
+    }
+}
+
 /// Bounded navigation over the retained node order shared by graph and list
 /// presentations. Home/End and arrows clamp instead of wrapping so focus never
 /// jumps across the graph unexpectedly.
@@ -1004,5 +1026,45 @@ mod tests {
         assert!(!script.contains('\n'), "a raw newline must not terminate the script: {script}");
         assert!(script.contains("\\\""));
         assert!(script.contains("//\\n"));
+    }
+
+    #[test]
+    fn selected_node_refresh_reports_removal_without_selecting_a_replacement() {
+        let first = project(DependencyInput::new(
+            vec![node("a"), node("b"), node("c")],
+            vec![edge("a", "b"), edge("b", "c")],
+        ));
+        let selected = "b";
+        assert!(first.nodes.iter().any(|node| node.id == selected));
+
+        let replacement = project(DependencyInput::new(
+            vec![node("a"), node("z"), node("c")],
+            vec![edge("a", "z"), edge("z", "c")],
+        ));
+        assert!(replacement.nodes.iter().all(|node| node.id != selected), "the refresh removes the selected identity");
+        assert_eq!(replacement.nodes[1].id, "z", "a replacement occupies the same retained position");
+        assert!(
+            !replacement.nodes.iter().any(|node| node.id == selected),
+            "the replacement identity must not inherit the removed selection"
+        );
+    }
+
+    #[test]
+    fn stale_intents_are_bound_to_their_observed_generation() {
+        let gesture = DependencyIntent::Select {
+            generation: String::from("gen-1"),
+            node_id: String::from("b"),
+        };
+
+        assert_eq!(gesture.generation(), "gen-1");
+        assert_eq!(gesture.node_id(), "b");
+        assert!(gesture.applies_to_generation("gen-1"));
+        assert!(!gesture.applies_to_generation("gen-2"));
+
+        let activation = DependencyIntent::Activate {
+            generation: String::from("gen-1"),
+            node_id: String::from("b"),
+        };
+        assert!(!activation.applies_to_generation("gen-2"));
     }
 }

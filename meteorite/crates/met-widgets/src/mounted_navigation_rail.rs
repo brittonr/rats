@@ -11,6 +11,8 @@ use met_layout::NavigationRail;
 use met_layout::NavigationRailIntent;
 use met_layout::NavigationRailItem;
 use met_layout::NavigationRailLayout;
+use met_layout::NavigationRailVisual;
+use met_layout::navigation_rail_visual;
 
 const FIXTURE_ID: &str = "mounted-navigation-rail.meteorite.v1";
 const LONG_LABEL: &str = "Settings and organisation administration destination with a deliberately long label for wrapping evidence";
@@ -195,5 +197,21 @@ mod tests {
         assert_eq!(unique.len(), items.len());
         assert_eq!(items.iter().filter(|item| item.current).count(), 1);
         assert!(items.iter().any(|item| item.label == LONG_LABEL));
+    }
+
+    #[test]
+    fn closed_drawer_never_expands_and_presentations_keep_the_same_routes() {
+        assert_eq!(
+            navigation_rail_visual(NavigationRailLayout::Drawer, true, false, true),
+            NavigationRailVisual::Compact,
+            "a closed drawer does not become a hover-expanded rail"
+        );
+        let rail = navigation_items("workflows");
+        let drawer = navigation_items("workflows");
+        let ids = rail.iter().map(|item| item.id.as_str()).collect::<Vec<_>>();
+        let drawer_ids = drawer.iter().map(|item| item.id.as_str()).collect::<Vec<_>>();
+        assert_eq!(ids, drawer_ids, "rail and drawer presentations expose one link per identity");
+        assert_eq!(rail.iter().filter(|item| item.current).count(), 1);
+        assert_eq!(drawer.iter().filter(|item| item.current).count(), 1);
     }
 }

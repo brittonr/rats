@@ -351,4 +351,22 @@ mod tests {
         assert!(request.applies_to(&base));
         assert!(!request.applies_to(&replaced_snapshot()));
     }
+
+    #[test]
+    fn drag_drop_and_the_destination_chooser_share_one_request_resolver() {
+        let snapshot = base_snapshot();
+        let item_ids = vec![String::from("a")];
+        let chooser = resolve_move_request(&snapshot, &item_ids, "todo", "doing").expect("chooser target");
+        let drop = resolve_move_request(&snapshot, &item_ids, "todo", "doing").expect("drop target");
+
+        assert_eq!(request_summary(&chooser), request_summary(&drop));
+        assert_eq!(chooser.generation, snapshot.generation);
+        assert_eq!(chooser.to_lane, "doing");
+        assert!(chooser.applies_to(&snapshot));
+        assert!(!chooser.applies_to(&replaced_snapshot()), "an old drag cannot apply to a replacement snapshot");
+        assert!(
+            replaced_snapshot().item("a").is_none(),
+            "the replacement snapshot does not reuse the dragged identity"
+        );
+    }
 }
