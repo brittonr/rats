@@ -356,7 +356,7 @@ named `cargo publish --dry-run -p ratcore` verification build.
 - `rats_xtask.check_parity.scenario`: Wave 11 (`4da3cc0`, `f097751`) ports the
   terminal-glyph boundary check natively in `xtask/src/checks/glyph.rs`,
   records the retired shell rail's passing clean receipt and the `std::env`
-  planted-probe failure, deletes `tools/check-terminal-glyph-boundary.sh` in
+  planted-probe failure, deletes the terminal-glyph shell rail in
   the recording commit, and binds the ledger row to the native clean receipt.
   The prior downstream-authority record remains in
   `docs/generated/downstream-authority/script-parity.txt`. However,
