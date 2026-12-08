@@ -170,6 +170,11 @@ pub(crate) fn run_scan(root: &Path, profile: &str, scope: &str) -> u8 {
     }
 }
 
+/// Validates the host-portability inventories and sources without a receipt.
+pub(crate) fn validate_scan(root: &Path) -> Result<(), String> {
+    validate(root)
+}
+
 fn validate(root: &Path) -> Result<(), String> {
     let metadata = read_full_metadata(root)?;
     validate_package_inventory(root, &metadata)?;

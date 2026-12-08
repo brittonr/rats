@@ -54,6 +54,7 @@ pub const FORBIDDEN_RATCORE_GOVERNANCE_MODULES: &[&str] = &[
 /// Shell rails retired in favour of `cargo xtask` checks.
 pub const RETIRED_SCRIPT_PATHS: &[&str] = &[
     "tools/check-component-inspection-evaluation.sh",
+    "tools/check-consumer-test-kit.sh",
     "tools/check-docking-identities.sh",
     "tools/check-downstream-authority.sh",
     "tools/check-editor-document-view-evaluation.sh",
@@ -61,7 +62,9 @@ pub const RETIRED_SCRIPT_PATHS: &[&str] = &[
     "tools/check-prompt-completion.sh",
     "tools/check-showcase-components.sh",
     "tools/check-spreadsheet-addresses.sh",
+    "tools/check-terminal-image-boundary.sh",
     "tools/check-terminal-glyph-boundary.sh",
+    "tools/check-text-selection.sh",
     "subwayrat/check-application-runtime-boundaries.sh",
     "meteorite/check-command-model-boundaries.sh",
 ];

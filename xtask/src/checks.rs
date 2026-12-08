@@ -1,10 +1,13 @@
 //! Check registry and package-scoped check execution.
 
+mod backend_neutral;
 mod component_inspection;
+mod consumer_test_kit;
 mod docking;
 mod editor_document_view;
 mod format;
 mod glyph;
+mod host_effects;
 mod host_portability;
 mod native;
 mod profiles;
@@ -13,6 +16,8 @@ mod scan;
 mod showcase_coverage;
 mod spreadsheet;
 mod table;
+mod terminal_image;
+mod text_selection;
 
 use crate::hygiene;
 use crate::output::{
@@ -473,6 +478,9 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "host-portability-matrix-policy" => run_host_portability_matrix_policy(root),
         "host-portability-matrix" => run_host_portability_matrix(root),
         "terminal-glyph-boundary" => glyph::run(root),
+        "terminal-image-boundary" => terminal_image::run(root),
+        "consumer-test-kit" => consumer_test_kit::run(root),
+        "text-selection" => text_selection::run(root),
         "docking-identities" => docking::run(root),
         "spreadsheet-addresses" => spreadsheet::run(root),
         "prompt-completion" => prompt::run(root),

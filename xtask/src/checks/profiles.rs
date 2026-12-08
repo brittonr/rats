@@ -17,7 +17,6 @@ pub(crate) fn run(root: &Path, name: &str) -> Option<u8> {
         "met-showcase" => run_met_showcase(root),
         "rat-showcase" => run_rat_showcase(root),
         "starter" => run_starter(root),
-        "consumer-test-kit" => run_consumer_test_kit(root),
         "performance-short" => run_performance_short(root),
         "performance-extended" => run_performance_extended(root),
         "subwayrat-web" => run_subwayrat_web(root),
@@ -30,12 +29,10 @@ pub(crate) fn run(root: &Path, name: &str) -> Option<u8> {
         "date-picker-model" => run_date_picker_model(root),
         "mounted-tabs-policy" => run_mounted_tabs_policy(root),
         "mounted-tabs-runtime" => run_mounted_tabs_runtime(root),
-        "text-selection" => run_text_selection(root),
         "reusable-host-effects" => run_reusable_host_effects(root),
         "backend-neutral-input" => run_backend_neutral_input(root),
         "wasm-library-coverage" => run_wasm_library_coverage(root),
         "downstream-authority-compat" => run_downstream_authority_compat(root),
-        "terminal-image-boundary" => run_terminal_image_boundary(root),
         "arlan-vault-port-catalog" => run_arlan_vault_port_catalog(root),
         "arlan-vault-batches" => run_arlan_vault_batches(root),
         "arlan-vault-showcase" => run_arlan_vault_showcase(root),
@@ -283,94 +280,6 @@ fn run_starter(root: &Path) -> u8 {
         PROFILE,
         "runtime",
         &["tools/check-linux-terminal-starter.sh", "runtime", &binary],
-    )
-}
-
-fn run_consumer_test_kit(root: &Path) -> u8 {
-    const PROFILE: &str = "consumer-test-kit";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("rustfmt"),
-        Prerequisite::Command("jq"),
-        Prerequisite::Command("rg"),
-        Prerequisite::File("tools/check-consumer-test-kit.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "format",
-        "cargo fmt --check -p rat-test-kit -p rat-starter -p rat-showcase",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    next!(cargo(
-        root,
-        PROFILE,
-        "format",
-        &[
-            "fmt",
-            "--check",
-            "-p",
-            "rat-test-kit",
-            "-p",
-            "rat-starter",
-            "-p",
-            "rat-showcase",
-        ]
-    ));
-    next!(rustfmt(
-        root,
-        PROFILE,
-        "meteorite-format",
-        &[
-            "--edition",
-            "2024",
-            "--check",
-            "meteorite/crates/met-widgets/tests/test_kit_snapshot.rs",
-        ]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "subwayrat-tests",
-        &[
-            "test",
-            "-p",
-            "rat-test-kit",
-            "-p",
-            "rat-starter",
-            "-p",
-            "rat-showcase",
-        ]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "meteorite-projection",
-        &["test", "-p", "met-widgets", "--test", "test_kit_snapshot"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "clippy",
-        &[
-            "clippy",
-            "-p",
-            "rat-test-kit",
-            "--all-targets",
-            "--no-deps",
-            "--",
-            "-D",
-            "warnings",
-        ]
-    ));
-    bash(
-        root,
-        PROFILE,
-        "boundaries",
-        &["tools/check-consumer-test-kit.sh"],
     )
 }
 
@@ -1264,32 +1173,6 @@ fn run_mounted_tabs_runtime(root: &Path) -> u8 {
     )
 }
 
-fn run_text_selection(root: &Path) -> u8 {
-    const PROFILE: &str = "text-selection";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("awk"),
-        Prerequisite::File("tools/check-text-selection.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "contract",
-        "bash tools/check-text-selection.sh",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    bash(
-        root,
-        PROFILE,
-        "contract",
-        &["tools/check-text-selection.sh"],
-    )
-}
-
 fn run_reusable_host_effects(root: &Path) -> u8 {
     const PROFILE: &str = "reusable-host-effects";
     const REQUIREMENTS: &[Prerequisite] = &[
@@ -1301,7 +1184,6 @@ fn run_reusable_host_effects(root: &Path) -> u8 {
         Prerequisite::Command("awk"),
         Prerequisite::Command("base64"),
         Prerequisite::File("tools/check-reusable-host-effects.sh"),
-        Prerequisite::File("tools/check-terminal-image-boundary.sh"),
     ];
     if let Err(code) = preflight(
         root,
@@ -1501,12 +1383,7 @@ fn run_reusable_host_effects(root: &Path) -> u8 {
         PROFILE,
         "portability"
     ));
-    next!(bash(
-        root,
-        PROFILE,
-        "terminal-image",
-        &["tools/check-terminal-image-boundary.sh"]
-    ));
+    next!(super::terminal_image::run(root));
     crate::downstream::run(root)
 }
 
@@ -1611,39 +1488,6 @@ fn run_downstream_authority_compat(root: &Path) -> u8 {
         "tile-tui",
         &["tools/check-tile-compatibility.sh"],
         &[("TILE_SOURCE", source.as_str())],
-    )
-}
-
-fn run_terminal_image_boundary(root: &Path) -> u8 {
-    const PROFILE: &str = "terminal-image-boundary";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("find"),
-        Prerequisite::Command("grep"),
-        Prerequisite::Command("jq"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("awk"),
-        Prerequisite::Command("cmp"),
-        Prerequisite::Command("base64"),
-        Prerequisite::Command("sha256sum"),
-        Prerequisite::Command("sort"),
-        Prerequisite::File("tools/check-terminal-image-boundary.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "contract",
-        "bash tools/check-terminal-image-boundary.sh",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    bash(
-        root,
-        PROFILE,
-        "contract",
-        &["tools/check-terminal-image-boundary.sh"],
     )
 }
 

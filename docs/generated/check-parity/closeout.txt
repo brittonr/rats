@@ -1,15 +1,15 @@
 schema=rats-xtask-check-parity-v2
-verified_on=2026-12-07
-base_commit=4be3ec116f5817380ae218c93114d693464116f6
+verified_on=2026-12-08
+base_commit=3d8c4897658551da28227b43f50cf06c0d2b648c
 parity_manifest=docs/generated/check-parity/manifest.tsv
 parity_receipts=docs/generated/check-parity/receipts.tsv
 parity_format_toolchain=rustfmt 1.9.0-nightly (ac7f9ec7da 2026-03-20) from nightly-2026-03-21-x86_64-unknown-linux-gnu
 parity_records=60
-parity_result_pass=22
+parity_result_pass=25
 parity_result_pass_with_blocked_scope=2
 parity_result_fail=3
 parity_result_blocked=17
-parity_result_unverified=16
+parity_result_unverified=13
 parity_manifest_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence
 parity_receipt_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence
 focused_tests=cargo test -p rats-xtask
@@ -76,6 +76,27 @@ retired_script_negative_receipt=provider, renderer, executor, I/O, callback, or 
 native_replacement=cargo xtask check prompt-completion
 native_clean_receipt=profile=prompt-completion scope=evidence command='validate prompt inventories, adapters, replay, privacy, and boundaries' result=pass
 native_negative_receipt=profile=prompt-completion scope=evidence command='validate prompt inventories, adapters, replay, privacy, and boundaries' result=fail blocker='provider, renderer, executor, I/O, callback, or clock dependency entered Ratcore prompt'
+retired_script=tools/check-terminal-image-boundary.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=append `// std::env::` to subwayrat/crates/rat-image/src/boundary/mod.rs
+retired_script_negative_receipt=unbounded decode, ambient acquisition, stdout fallback, process/network, or async path found
+native_replacement=cargo xtask check terminal-image-boundary
+native_clean_receipt=profile=terminal-image-boundary scope=contract command='validate terminal image admission, protocols, writers, dependencies, and checked receipt' result=pass
+native_negative_receipt=profile=terminal-image-boundary scope=contract command='validate terminal image admission, protocols, writers, dependencies, and checked receipt' result=fail blocker='unbounded decode, ambient acquisition, stdout fallback, process/network, or async path found'
+retired_script=tools/check-text-selection.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=append `// std::env::` to subwayrat/crates/rat-selection/src/selection.rs
+retired_script_negative_receipt=renderer or host mechanism entered the pure selection model
+native_replacement=cargo xtask check text-selection
+native_clean_receipt=profile=text-selection scope=boundaries command='scan cell-aware text selection and host boundaries' result=pass
+native_negative_receipt=profile=text-selection scope=boundaries command='scan cell-aware text selection and host boundaries' result=fail blocker='renderer or host mechanism entered the pure selection model'
+retired_script=tools/check-consumer-test-kit.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=append `// std::env::` to subwayrat/crates/rat-test-kit/src/lib.rs
+retired_script_negative_receipt=consumer test-kit acquired a renderer, host resource, clock, thread, or executor
+native_replacement=cargo xtask check consumer-test-kit
+native_clean_receipt=profile=consumer-test-kit scope=boundaries command='validate consumer test-kit dependency, privacy, snapshot, and adoption boundaries' result=pass
+native_negative_receipt=profile=consumer-test-kit scope=boundaries command='validate consumer test-kit dependency, privacy, snapshot, and adoption boundaries' result=fail blocker='consumer test-kit acquired a renderer, host resource, clock, thread, or executor'
 completed=check_parity.manifest
 completed=rats_xtask.check_parity
 completed=rats_xtask.check_parity.scenario
@@ -83,36 +104,30 @@ fail=readme-quickstart:network access to the checked README clone command is una
 fail=host-portability-matrix:fresh direct host-portability evidence is missing
 fail=component-ir-pilot:checked decision evidence differs from the regenerated decision
 unverified=starter
-unverified=consumer-test-kit
 unverified=performance-short
 unverified=iced-showcase
 unverified=headless-components
 unverified=headless-conformance
 unverified=date-picker-model
 unverified=mounted-tabs-policy
-unverified=text-selection
 unverified=reusable-host-effects
 unverified=wasm-library-coverage
-unverified=terminal-image-boundary
 unverified=terminal-integrity
 unverified=application-persistence
 unverified=accessibility-evals
 unverified=all
 script_authority=starter:blocked:live-pty
-script_authority=consumer-test-kit:blocked:toolchain-format-drift
 script_authority=performance-short:blocked:release-perf-samples
 script_authority=iced-showcase:blocked:x11-wayland-smoke
 script_authority=headless-components:blocked:adapter-build-budget
 script_authority=headless-conformance:blocked:family-receipt-rebuild
 script_authority=date-picker-model:blocked:strict-clippy-drift
 script_authority=mounted-tabs-policy:blocked:package-test-build-budget
-script_authority=text-selection:blocked:toolchain-format-drift+script-call-chain
-script_authority=reusable-host-effects:blocked:script-call-chain
+script_authority=reusable-host-effects:blocked:fresh-windows-target
 script_authority=backend-neutral-input:blocked:missing-prerequisite:command:trunk
-script_authority=wasm-library-coverage:blocked:stale-generated-profiles
+script_authority=wasm-library-coverage:blocked:stale-generated-profiles+subwayrat-facade-not-wasm-buildable
 script_authority=host-portability-matrix-policy:blocked:matrix-policy-not-ported
 script_authority=host-portability-matrix:blocked:fresh-cross-platform-receipts
-script_authority=terminal-image-boundary:blocked:toolchain-format-drift+script-call-chain
 script_authority=terminal-integrity:blocked:live-pty
 script_authority=arlan-vault-port-catalog:blocked:script-call-chain
 script_authority=arlan-vault-batches:blocked:script-call-chain

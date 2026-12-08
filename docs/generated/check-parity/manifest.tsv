@@ -17,7 +17,7 @@ mobile-iced-android	external	record:docs/generated/check-parity/receipts.tsv#mob
 mobile-folio	external	record:docs/generated/check-parity/receipts.tsv#mobile-folio	record:docs/generated/check-parity/receipts.tsv#mobile-folio
 rat-showcase	native	record:docs/generated/check-parity/receipts.tsv#rat-showcase	record:docs/generated/check-parity/receipts.tsv#rat-showcase
 starter	delegated	record:docs/generated/check-parity/receipts.tsv#starter	record:docs/generated/check-parity/receipts.tsv#starter
-consumer-test-kit	delegated	record:docs/generated/check-parity/receipts.tsv#consumer-test-kit	record:docs/generated/check-parity/receipts.tsv#consumer-test-kit
+consumer-test-kit	native	record:docs/generated/check-parity/receipts.tsv#consumer-test-kit	record:docs/generated/check-parity/receipts.tsv#consumer-test-kit
 performance-short	delegated	record:docs/generated/check-parity/receipts.tsv#performance-short	record:docs/generated/check-parity/receipts.tsv#performance-short
 performance-extended	external	record:docs/generated/check-parity/receipts.tsv#performance-extended	record:docs/generated/check-parity/receipts.tsv#performance-extended
 subwayrat-web	external	record:docs/generated/check-parity/receipts.tsv#subwayrat-web	record:docs/generated/check-parity/receipts.tsv#subwayrat-web
@@ -32,7 +32,7 @@ mounted-tabs-policy	delegated	record:docs/generated/check-parity/receipts.tsv#mo
 mounted-tabs-runtime	external	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-runtime	record:docs/generated/check-parity/receipts.tsv#mounted-tabs-runtime
 docking-identities	native	record:docs/generated/check-parity/receipts.tsv#docking-identities	record:docs/generated/check-parity/receipts.tsv#docking-identities
 spreadsheet-addresses	native	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses
-text-selection	delegated	record:docs/generated/check-parity/receipts.tsv#text-selection	record:docs/generated/check-parity/receipts.tsv#text-selection
+text-selection	native	record:docs/generated/check-parity/receipts.tsv#text-selection	record:docs/generated/check-parity/receipts.tsv#text-selection
 prompt-completion	native	record:docs/generated/check-parity/receipts.tsv#prompt-completion	record:docs/generated/check-parity/receipts.tsv#prompt-completion
 host-portability	native	record:docs/generated/check-parity/receipts.tsv#host-portability	record:docs/generated/check-parity/receipts.tsv#host-portability
 reusable-host-effects	delegated	record:docs/generated/check-parity/receipts.tsv#reusable-host-effects	record:docs/generated/check-parity/receipts.tsv#reusable-host-effects
@@ -43,7 +43,7 @@ host-portability-matrix	delegated	record:docs/generated/check-parity/receipts.ts
 browser-accessibility-runtime	external	record:docs/generated/check-parity/receipts.tsv#browser-accessibility-runtime	record:docs/generated/check-parity/receipts.tsv#browser-accessibility-runtime
 downstream-authority	native	record:docs/generated/check-parity/receipts.tsv#downstream-authority	record:docs/generated/check-parity/receipts.tsv#downstream-authority
 downstream-authority-compat	external	record:docs/generated/check-parity/receipts.tsv#downstream-authority-compat	record:docs/generated/check-parity/receipts.tsv#downstream-authority-compat
-terminal-image-boundary	delegated	record:docs/generated/check-parity/receipts.tsv#terminal-image-boundary	record:docs/generated/check-parity/receipts.tsv#terminal-image-boundary
+terminal-image-boundary	native	record:docs/generated/check-parity/receipts.tsv#terminal-image-boundary	record:docs/generated/check-parity/receipts.tsv#terminal-image-boundary
 terminal-glyph-boundary	native	record:docs/generated/check-parity/receipts.tsv#terminal-glyph-boundary	record:docs/generated/check-parity/receipts.tsv#terminal-glyph-boundary
 terminal-integrity	delegated	record:docs/generated/check-parity/receipts.tsv#terminal-integrity	record:docs/generated/check-parity/receipts.tsv#terminal-integrity
 arlan-vault-port-catalog	delegated	record:docs/generated/check-parity/receipts.tsv#arlan-vault-port-catalog	record:docs/generated/check-parity/receipts.tsv#arlan-vault-port-catalog
