@@ -49,6 +49,7 @@ Non-claims: `not-all-os;not-other-architectures;not-release;not-downstream;not-s
 
 ## Rejected receipt/policy diagnostics
 
+- `PackageSetMismatch` / `receipt.meteorite-showcase-web.wasm32-unknown-unknown.browser-runtime`
 - `PackageSetMismatch` / `receipt.native-terminal.x86_64-unknown-linux-gnu.compile`
 - `PackageSetMismatch` / `receipt.native-terminal.x86_64-unknown-linux-gnu.native-host-test`
 - `PackageSetMismatch` / `receipt.native-terminal.x86_64-unknown-linux-gnu.native-runtime-smoke`
