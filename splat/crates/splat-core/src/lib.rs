@@ -27,7 +27,7 @@ pub mod primitive;
 pub mod raster;
 pub mod sort;
 
-pub use camera::{Camera, ProjectedPoint};
+pub use camera::{Camera, GaussianFootprint, ProjectedPoint, ViewBasis};
 pub use chunks::{ChunkLayout, ChunkSelectionStats, SetChunks};
 pub use error::SplatError;
 pub use format::{LoadLimits, SplatFormat, detect_format, load_scene};

@@ -365,43 +365,18 @@ impl Frame {
             view.position,
             max_sh_degree,
         );
-        let view_position = view.view_position(gaussian.position);
-        if !(view_position[2] > view.near) {
-            return;
-        }
-        let projected = view.project_view_position(view_position);
-        if !projected.x.is_finite() || !projected.y.is_finite() {
-            return;
-        }
-        let covariance = math::gaussian_covariance(
-            gaussian.scale,
-            math::normalize_quaternion(gaussian.rotation),
-        );
-        let Some(projected_covariance) = view.project_covariance(covariance, view_position) else {
+        let Some(footprint) =
+            view.gaussian_footprint(gaussian.position, gaussian.scale, gaussian.rotation)
+        else {
             return;
         };
-        let a = projected_covariance[0][0];
-        let b = projected_covariance[0][1];
-        let c = projected_covariance[1][1];
-        let determinant = a * c - b * b;
-        if !determinant.is_finite() || determinant <= 1.0e-9 {
-            return;
-        }
-        let inverse = [
-            [c / determinant, -b / determinant],
-            [-b / determinant, a / determinant],
-        ];
-        let trace = a + c;
-        let discriminant = ((a - c) * (a - c) + 4.0 * b * b).sqrt();
-        let largest_eigenvalue = 0.5 * (trace + discriminant);
-        if !largest_eigenvalue.is_finite() || largest_eigenvalue <= 0.0 {
-            return;
-        }
-        let radius = (3.0 * largest_eigenvalue.sqrt()).ceil();
-        let min_x = (projected.x - radius).floor() as i64;
-        let max_x = (projected.x + radius).ceil() as i64;
-        let min_y = (projected.y - radius).floor() as i64;
-        let max_y = (projected.y + radius).ceil() as i64;
+        let projected = footprint.center;
+        let inverse = footprint.conic;
+        let radius = footprint.radius.ceil();
+        let min_x = (projected[0] - radius).floor() as i64;
+        let max_x = (projected[0] + radius).ceil() as i64;
+        let min_y = (projected[1] - radius).floor() as i64;
+        let max_y = (projected[1] + radius).ceil() as i64;
         for y in min_y..=max_y {
             for x in min_x..=max_x {
                 let Some(index) = self.pixel_index(x, y, viewport) else {
@@ -410,12 +385,10 @@ impl Frame {
                 if self.transmittance[index] <= 1.0e-6 {
                     continue;
                 }
-                let dx = (x as f32 + 0.5) - projected.x;
-                let dy = (y as f32 + 0.5) - projected.y;
+                let dx = (x as f32 + 0.5) - projected[0];
+                let dy = (y as f32 + 0.5) - projected[1];
                 let power = -0.5
-                    * (inverse[0][0] * dx * dx
-                        + 2.0 * inverse[0][1] * dx * dy
-                        + inverse[1][1] * dy * dy);
+                    * (inverse[0] * dx * dx + 2.0 * inverse[1] * dx * dy + inverse[2] * dy * dy);
                 if power < -4.5 {
                     continue;
                 }
@@ -811,6 +784,27 @@ impl SoftTriangleWindow {
     #[must_use]
     pub const fn points(&self) -> [[f32; 2]; 3] {
         self.points
+    }
+
+    /// The 2D incenter, where coverage is exactly one.
+    #[must_use]
+    pub fn incenter(&self) -> [f32; 2] {
+        let lengths = [
+            distance(self.points[1], self.points[2]),
+            distance(self.points[2], self.points[0]),
+            distance(self.points[0], self.points[1]),
+        ];
+        let perimeter = lengths[0] + lengths[1] + lengths[2];
+        [
+            (self.points[0][0] * lengths[0]
+                + self.points[1][0] * lengths[1]
+                + self.points[2][0] * lengths[2])
+                / perimeter,
+            (self.points[0][1] * lengths[0]
+                + self.points[1][1] * lengths[1]
+                + self.points[2][1] * lengths[2])
+                / perimeter,
+        ]
     }
 
     /// Coverage in `[0, 1]`; zero on the edges and outside the triangle.

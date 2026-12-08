@@ -53,11 +53,49 @@ impl Camera {
         Some(view.project(world))
     }
 
+    /// Computes the screen-space footprint of a Gaussian for GPU instancing.
+    ///
+    /// Uses the same EWA covariance projection and low-pass term as the CPU
+    /// rasterizer, so a shader fed this footprint draws the same Gaussian.
+    /// Returns `None` for non-finite input, primitives at or behind the near
+    /// plane, or a degenerate (sub-1e-9 determinant) projection.
+    #[must_use]
+    pub fn gaussian_footprint(
+        &self,
+        position: [f32; 3],
+        scale: [f32; 3],
+        rotation: [f32; 4],
+        width: u32,
+        height: u32,
+    ) -> Option<GaussianFootprint> {
+        let view = self.view(width, height)?;
+        view.gaussian_footprint(position, scale, rotation)
+    }
+
     /// View-space depth of a world-space point, without clipping.
     #[must_use]
     pub fn view_depth(&self, world: [f32; 3]) -> Option<f32> {
         let view = self.view(1, 1)?;
         Some(view.view_position(world)[2])
+    }
+
+    /// The orthonormal view basis and projection scale for `width`x`height`.
+    ///
+    /// Returns `None` for a degenerate camera, field of view, clip range or
+    /// viewport, matching every other projection entry point.
+    #[must_use]
+    pub fn view_basis(&self, width: u32, height: u32) -> Option<ViewBasis> {
+        let view = self.view(width, height)?;
+        Some(ViewBasis {
+            position: view.position,
+            right: view.right,
+            up: view.up,
+            forward: view.forward,
+            focal: view.focal,
+            center: [view.center_x, view.center_y],
+            near: view.near,
+            far: self.far,
+        })
     }
 
     pub(crate) fn view(&self, width: u32, height: u32) -> Option<View> {
@@ -112,6 +150,66 @@ pub struct ProjectedPoint {
     pub x: f32,
     pub y: f32,
     pub depth: f32,
+}
+
+/// The camera's orthonormal view basis and projection scale.
+///
+/// Exposed so GPU backends transform vertices and build projection uniforms
+/// from the same numbers the CPU rasterizer uses.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewBasis {
+    /// Camera position in world space.
+    pub position: [f32; 3],
+    /// Unit screen-right axis.
+    pub right: [f32; 3],
+    /// Unit screen-up axis.
+    pub up: [f32; 3],
+    /// Unit view direction.
+    pub forward: [f32; 3],
+    /// Focal length in pixels.
+    pub focal: f32,
+    /// Image centre in pixels.
+    pub center: [f32; 2],
+    /// Near clip distance.
+    pub near: f32,
+    /// Far clip distance.
+    pub far: f32,
+}
+
+impl ViewBasis {
+    /// Transforms a world point into view space (`x` right, `y` up, `z` depth).
+    #[must_use]
+    pub fn view_position(&self, world: [f32; 3]) -> [f32; 3] {
+        let relative = [
+            world[0] - self.position[0],
+            world[1] - self.position[1],
+            world[2] - self.position[2],
+        ];
+        [
+            crate::math::dot(relative, self.right),
+            crate::math::dot(relative, self.up),
+            crate::math::dot(relative, self.forward),
+        ]
+    }
+}
+
+/// Screen-space instance data for one Gaussian.
+///
+/// This is the shared source of truth for the CPU rasterizer and the GPU
+/// instanced-quad path: `center`, `conic` and `radius` describe exactly the
+/// Gaussian the CPU raster evaluates, so a shader can reproduce it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GaussianFootprint {
+    /// Pixel-space centre, top-left origin with `y` growing downwards.
+    pub center: [f32; 2],
+    /// View depth in world units.
+    pub depth: f32,
+    /// Upper-triangular inverse screen covariance `(a, b, c)`; the fragment
+    /// exponent is `-0.5 * (a dx^2 + 2 b dx dy + c dy^2)`.
+    pub conic: [f32; 3],
+    /// Three-sigma radius of the largest eigenvalue, in pixels, before the
+    /// pixel-grid ceiling the CPU loop applies.
+    pub radius: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -201,5 +299,46 @@ impl View {
         projected[0][0] += 0.3;
         projected[1][1] += 0.3;
         Some(projected)
+    }
+
+    pub(crate) fn gaussian_footprint(
+        &self,
+        position: Vec3,
+        scale: Vec3,
+        rotation: [f32; 4],
+    ) -> Option<GaussianFootprint> {
+        if !math::is_finite3(position) || !math::is_finite3(scale) {
+            return None;
+        }
+        let view_position = self.view_position(position);
+        if !(view_position[2] > self.near) {
+            return None;
+        }
+        let projected = self.project_view_position(view_position);
+        if !projected.x.is_finite() || !projected.y.is_finite() {
+            return None;
+        }
+        let covariance =
+            math::gaussian_covariance(scale, math::normalize_quaternion(rotation));
+        let projected_covariance = self.project_covariance(covariance, view_position)?;
+        let a = projected_covariance[0][0];
+        let b = projected_covariance[0][1];
+        let c = projected_covariance[1][1];
+        let determinant = a * c - b * b;
+        if !determinant.is_finite() || determinant <= 1.0e-9 {
+            return None;
+        }
+        let trace = a + c;
+        let discriminant = ((a - c) * (a - c) + 4.0 * b * b).sqrt();
+        let largest_eigenvalue = 0.5 * (trace + discriminant);
+        if !largest_eigenvalue.is_finite() || largest_eigenvalue <= 0.0 {
+            return None;
+        }
+        Some(GaussianFootprint {
+            center: [projected.x, projected.y],
+            depth: view_position[2],
+            conic: [c / determinant, -b / determinant, a / determinant],
+            radius: 3.0 * largest_eigenvalue.sqrt(),
+        })
     }
 }
