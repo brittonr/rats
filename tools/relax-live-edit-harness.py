@@ -7,12 +7,19 @@ the raw stream to <out>.raw. Actions are applied from a JSON file:
    {"at": 30.0, "type": "write", "path": "...", "old": "...", "new": "..."},
    {"at": 40.0, "type": "signal", "signal": "SIGTERM"}]
 Timestamps are seconds after the child exec.
+
+`wait_for` blocks later actions until its pattern appears in the captured
+stream (`{"at": 20.0, "type": "wait_for", "pattern": "Count:", "timeout": 90}`),
+and `delay` holds later actions for `{"seconds": 1.0}` after it is reached.
+They make a timeline wait for a frame or a patch report instead of guessing
+how long the JIT takes.
 """
 import argparse
 import fcntl
 import json
 import os
 import pty
+import re
 import select
 import signal
 import struct
@@ -61,8 +68,10 @@ def main() -> int:
     raw_path = args.out + ".raw"
     trace = open(trace_path, "w", encoding="utf-8")
     raw = open(raw_path, "wb")
+    seen = bytearray()
     start = time.monotonic()
     next_action = 0
+    pending_wait = None
     status = None
     raw_bytes = 0
     while True:
@@ -70,8 +79,40 @@ def main() -> int:
         elapsed = now - start
         while next_action < len(by_at) and float(by_at[next_action]["at"]) <= elapsed:
             action = by_at[next_action]
-            next_action += 1
             kind = action["type"]
+            if kind == "wait_for":
+                if pending_wait is None:
+                    pending_wait = {"start": elapsed, "pattern": action["pattern"],
+                                    "regex": bool(action.get("regex", False))}
+                text = seen.decode("utf-8", "replace")
+                if pending_wait["regex"]:
+                    found = re.search(pending_wait["pattern"], text) is not None
+                else:
+                    found = pending_wait["pattern"] in text
+                waited = elapsed - pending_wait["start"]
+                if found or waited > float(action.get("timeout", 120.0)):
+                    trace.write(json.dumps({"t": round(elapsed, 3), "event": "wait-for",
+                                            "pattern": pending_wait["pattern"],
+                                            "waited_s": round(waited, 3),
+                                            "result": "found" if found else "timeout"}) + "\n")
+                    trace.flush()
+                    pending_wait = None
+                    next_action += 1
+                    continue
+                break
+            if kind == "delay":
+                if pending_wait is None:
+                    pending_wait = {"start": elapsed, "seconds": float(action["seconds"])}
+                remaining = pending_wait["seconds"] - (elapsed - pending_wait["start"])
+                if remaining > 0:
+                    break
+                trace.write(json.dumps({"t": round(elapsed, 3), "event": "delay",
+                                        "seconds": pending_wait["seconds"]}) + "\n")
+                trace.flush()
+                pending_wait = None
+                next_action += 1
+                continue
+            next_action += 1
             if kind == "key":
                 data = action["data"].encode()
                 try:
@@ -131,6 +172,9 @@ def main() -> int:
             if chunk:
                 raw.write(chunk)
                 raw.flush()
+                seen.extend(chunk)
+                if len(seen) > 4 * 1024 * 1024:
+                    del seen[: len(seen) - 4 * 1024 * 1024]
                 trace.write(json.dumps({"t": round(elapsed, 3), "event": "out",
                                         "bytes": len(chunk),
                                         "data": chunk.decode("utf-8", "replace")}) + "\n")
