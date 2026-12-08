@@ -485,7 +485,9 @@ pub fn validate_runtime_status(input: &str) -> RuntimeStatusReport {
                 WorkbenchEvidenceIssueCode::UnknownCell,
                 cell,
                 "cell",
-                format!("line {line_number}: cell is not registered in the Workbench evidence policy"),
+                format!(
+                    "line {line_number}: cell is not registered in the Workbench evidence policy"
+                ),
             ));
             continue;
         };
@@ -624,12 +626,7 @@ fn validate_row(
                 "the host-test cell requires a host test or test-backend receipt",
             );
         }
-        RuntimeCellRole::Runtime => validate_runtime_role(
-            report,
-            cell,
-            status,
-            evidence_kind,
-        ),
+        RuntimeCellRole::Runtime => validate_runtime_role(report, cell, status, evidence_kind),
     }
     if evidence_kind == RuntimeEvidenceKind::RuntimeReceipt && !has_sha256_digest(evidence) {
         report.issues.push(WorkbenchEvidenceIssue::new(
@@ -758,11 +755,7 @@ mod tests {
             issue.code == WorkbenchEvidenceIssueCode::ModelReceiptClaimsRuntime
                 && issue.cell == "meteorite-exact-chromium"
         }));
-        assert!(
-            report
-                .summary()
-                .contains("meteorite-exact-chromium")
-        );
+        assert!(report.summary().contains("meteorite-exact-chromium"));
     }
 
     #[test]
@@ -817,9 +810,11 @@ mod tests {
             "meteorite-exact-chromium\tblocked\tcargo xtask check workbench\tno mounted run\n",
         ));
         assert!(!report.is_valid());
-        assert!(report.issues.iter().any(|issue| {
-            issue.code == WorkbenchEvidenceIssueCode::RuntimeCellMustBeMissing
-        }));
+        assert!(
+            report.issues.iter().any(|issue| {
+                issue.code == WorkbenchEvidenceIssueCode::RuntimeCellMustBeMissing
+            })
+        );
         let admission = admit_runtime_cell(&RuntimeCellClaim {
             cell: "meteorite-exact-chromium",
             status: RuntimeCellStatus::Blocked,
@@ -833,13 +828,15 @@ mod tests {
     fn blocked_and_missing_cells_require_their_text() {
         let blocked = validate_runtime_status(&table("iced-linux-wayland\tblocked\t-\t\n"));
         assert!(blocked.issues.iter().any(|issue| {
-            issue.code == WorkbenchEvidenceIssueCode::MissingReason
-                && issue.subject == "blocker"
+            issue.code == WorkbenchEvidenceIssueCode::MissingReason && issue.subject == "blocker"
         }));
         let missing = validate_runtime_status(&table("iced-linux-wayland\tmissing\t-\t\n"));
-        assert!(missing.issues.iter().any(|issue| {
-            issue.code == WorkbenchEvidenceIssueCode::MissingNextAction
-        }));
+        assert!(
+            missing
+                .issues
+                .iter()
+                .any(|issue| { issue.code == WorkbenchEvidenceIssueCode::MissingNextAction })
+        );
     }
 
     #[test]
@@ -855,27 +852,38 @@ mod tests {
     #[test]
     fn unknown_cells_and_statuses_fail_closed() {
         let unknown_cell = validate_runtime_status(&table("made-up-cell\tpass\t-\t-\n"));
-        assert!(unknown_cell.issues.iter().any(|issue| {
-            issue.code == WorkbenchEvidenceIssueCode::UnknownCell
-        }));
+        assert!(
+            unknown_cell
+                .issues
+                .iter()
+                .any(|issue| { issue.code == WorkbenchEvidenceIssueCode::UnknownCell })
+        );
         let unknown_status = validate_runtime_status(&table(
             "iced-linux-x11\tsupported\ttarget/workbench-evidence/iced-workbench-x11.receipt sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\t-\n",
         ));
-        assert!(unknown_status.issues.iter().any(|issue| {
-            issue.code == WorkbenchEvidenceIssueCode::UnknownStatus
-        }));
+        assert!(
+            unknown_status
+                .issues
+                .iter()
+                .any(|issue| { issue.code == WorkbenchEvidenceIssueCode::UnknownStatus })
+        );
     }
 
     #[test]
     fn malformed_header_and_rows_are_reported() {
         let header = validate_runtime_status("cell\tstatus\n");
-        assert!(header.issues.iter().any(|issue| {
-            issue.code == WorkbenchEvidenceIssueCode::MalformedHeader
-        }));
+        assert!(
+            header
+                .issues
+                .iter()
+                .any(|issue| { issue.code == WorkbenchEvidenceIssueCode::MalformedHeader })
+        );
         let row = validate_runtime_status(&format!("{RUNTIME_STATUS_HEADER}\nbroken\n"));
-        assert!(row.issues.iter().any(|issue| {
-            issue.code == WorkbenchEvidenceIssueCode::MalformedRow
-        }));
+        assert!(
+            row.issues
+                .iter()
+                .any(|issue| { issue.code == WorkbenchEvidenceIssueCode::MalformedRow })
+        );
     }
 
     #[test]

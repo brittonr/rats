@@ -1,6 +1,6 @@
 schema=rats-xtask-check-parity-v2
 verified_on=2026-12-07
-base_commit=d0ae78b8e7b6fca6342b90161d393ab64a3e1f0a
+base_commit=d76107f96e435836e16bf31316a03ffd28461f8f
 parity_manifest=docs/generated/check-parity/manifest.tsv
 parity_receipts=docs/generated/check-parity/receipts.tsv
 parity_records=60
@@ -13,7 +13,7 @@ parity_manifest_test=check_parity_manifest_names_every_check_with_clean_and_nega
 parity_receipt_test=check_parity_manifest_names_every_check_with_clean_and_negative_evidence
 focused_tests=cargo test -p rats-xtask
 focused_tests_result=pass
-focused_tests_counts=13 unit, 23 cli, 8 portability
+focused_tests_counts=23 unit, 26 cli, 8 portability
 hygiene=cargo xtask hygiene
 hygiene_result=pass
 aggregate_without_chromium_exit=1
@@ -26,6 +26,20 @@ retired_script_negative_receipt=terminal-glyph boundary error: checked writer im
 native_replacement=cargo xtask check terminal-glyph-boundary
 native_clean_receipt=profile=terminal-glyph-boundary scope=contract result=pass
 native_negative_receipt=profile=terminal-glyph-boundary scope=contract result=fail blocker='1 writer-boundary findings'
+retired_script=tools/check-showcase-components.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=plant `#[component] pub fn UncoveredShowcaseProbe` in meteorite/crates/met-widgets/src/showcase_coverage_probe.rs
+retired_script_negative_receipt=missing meteorite example: UncoveredShowcaseProbe||showcase component coverage failed
+native_replacement=cargo xtask check showcase-coverage
+native_clean_receipt=profile=showcase-coverage scope=workspace command='cargo xtask check showcase-coverage' result=pass
+native_negative_receipt=profile=showcase-coverage scope=workspace command='scan showcase component sources' result=fail blocker='1 missing showcase examples'
+retired_script=tools/check-host-portability.sh
+retired_script_previous_clean=pass
+retired_script_negative_probe=plant std::fs::read_to_string in ratcore/src/host_portability_scan_probe.rs
+retired_script_negative_receipt=+filesystem ratcore/src/host_portability_scan_probe.rs 1||host portability source effects are new, removed, or altered without classification
+native_replacement=cargo xtask check host-portability
+native_clean_receipt=profile=host-portability scope=boundaries command='scan host-portability inventories and sources' result=pass
+native_negative_receipt=profile=host-portability scope=boundaries command='scan host-portability inventories and sources' result=fail blocker='host portability source effect inventory changed; missing=[] extra=[filesystem ratcore/src/host_portability_scan_probe.rs 1]'
 completed=check_parity.manifest
 completed=rats_xtask.check_parity
 completed=rats_xtask.check_parity.scenario

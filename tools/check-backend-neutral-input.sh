@@ -197,6 +197,6 @@ cargo test -p rat-showcase
 
 cargo clippy --locked -p rat-keymap -p rat-tree -p rat-leaderkey --no-deps -- -D warnings
 bash ratcore/check-renderer-target-policy.sh
-bash tools/check-host-portability.sh
+cargo run --quiet --package rats-xtask -- check host-portability
 
 echo "backend-neutral logical keymap, widget, adapter, dependency, and inventory boundaries passed"

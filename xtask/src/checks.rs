@@ -1,6 +1,7 @@
 //! Check registry and package-scoped check execution.
 
 mod glyph;
+mod host_portability;
 mod native;
 mod profiles;
 mod showcase_coverage;
@@ -464,6 +465,7 @@ pub fn run(root: &Path, name: &str) -> u8 {
         "host-portability-matrix-policy" => run_host_portability_matrix_policy(root),
         "host-portability-matrix" => run_host_portability_matrix(root),
         "terminal-glyph-boundary" => glyph::run(root),
+        "host-portability" => host_portability::run(root),
         "showcase-coverage" => showcase_coverage::run(root),
         "hygiene" => hygiene::run(root, None, None),
         _ => profiles::run(root, name)

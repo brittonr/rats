@@ -224,14 +224,14 @@ The focused command is:
 ./tools/check-workspace.sh host-portability
 ```
 
-It runs Ratcore formatting and focused policy tests, `tools/check-host-portability.sh`, Cargo metadata completeness/default-feature checks, source-effect and dependency baselines, Ratcore purity, generated TSV/Markdown freshness, and documentation markers. The checker launches no renderer, consults no downstream checkout, and detects no runtime capability.
+It runs `rats-verify` formatting and focused policy tests, `cargo xtask check host-portability`, Cargo metadata completeness/default-feature checks, source-effect and dependency baselines, Ratcore purity, generated TSV/Markdown freshness, and documentation markers. The checker launches no renderer, consults no downstream checkout, and detects no runtime capability.
 
 Direct equivalents:
 
 ```bash
-nix develop ./ratcore -c cargo fmt --check -p ratcore
-nix develop ./ratcore -c cargo test -p ratcore host_portability
-nix develop ./ratcore -c bash tools/check-host-portability.sh
+nix develop ./ratcore -c cargo fmt --check -p rats-verify
+nix develop ./ratcore -c cargo test -p rats-verify host_portability
+nix develop ./ratcore -c cargo xtask check host-portability
 ./tools/check-workspace.sh metadata hygiene
 cairn gate proposal define-rats-host-portability-boundaries --root .
 cairn gate design define-rats-host-portability-boundaries --root .

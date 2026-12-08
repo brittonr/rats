@@ -488,7 +488,7 @@ fn metadata_packages(root: &Path, profile: &str) -> Result<Vec<RuntimePackage>, 
     })
 }
 
-fn read_full_metadata(root: &Path) -> Result<Value, String> {
+pub(crate) fn read_full_metadata(root: &Path) -> Result<Value, String> {
     let output = Command::new("cargo")
         .args(["metadata", "--locked", "--format-version", "1"])
         .current_dir(root)

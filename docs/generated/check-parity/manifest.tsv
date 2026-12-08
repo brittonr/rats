@@ -34,7 +34,7 @@ docking-identities	delegated	record:docs/generated/check-parity/receipts.tsv#doc
 spreadsheet-addresses	delegated	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses	record:docs/generated/check-parity/receipts.tsv#spreadsheet-addresses
 text-selection	delegated	record:docs/generated/check-parity/receipts.tsv#text-selection	record:docs/generated/check-parity/receipts.tsv#text-selection
 prompt-completion	delegated	record:docs/generated/check-parity/receipts.tsv#prompt-completion	record:docs/generated/check-parity/receipts.tsv#prompt-completion
-host-portability	delegated	record:docs/generated/check-parity/receipts.tsv#host-portability	record:docs/generated/check-parity/receipts.tsv#host-portability
+host-portability	native	record:docs/generated/check-parity/receipts.tsv#host-portability	record:docs/generated/check-parity/receipts.tsv#host-portability
 reusable-host-effects	delegated	record:docs/generated/check-parity/receipts.tsv#reusable-host-effects	record:docs/generated/check-parity/receipts.tsv#reusable-host-effects
 backend-neutral-input	delegated	record:docs/generated/check-parity/receipts.tsv#backend-neutral-input	record:docs/generated/check-parity/receipts.tsv#backend-neutral-input
 wasm-library-coverage	delegated	record:docs/generated/check-parity/receipts.tsv#wasm-library-coverage	record:docs/generated/check-parity/receipts.tsv#wasm-library-coverage

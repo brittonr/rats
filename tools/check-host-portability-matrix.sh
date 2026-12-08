@@ -131,7 +131,7 @@ rustfmt --edition 2024 --check \
   xtask/src/commands/matrix.rs xtask/src/commands/matrix/dump.rs \
   tools/host-portability-host-semantics.rs \
   tools/host-portability-terminal-smoke/src/main.rs
-bash tools/check-host-portability.sh
+cargo run --quiet --package rats-xtask -- check host-portability
 
 if [[ "$MODE" == "gate" ]]; then
   run_matrix gate "$GENERATED/receipts.tsv" "$REVISION" "$SOURCE_HASH"

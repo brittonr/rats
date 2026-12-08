@@ -15,7 +15,9 @@ pub(crate) const EXPECTED_ARTIFACTS: &[ExpectedArtifact<'static>] = &[
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/dialog-basic.meteorite.html",
-        bytes: include_bytes!("../../../../../docs/generated/snapshots/dialog-basic.meteorite.html"),
+        bytes: include_bytes!(
+            "../../../../../docs/generated/snapshots/dialog-basic.meteorite.html"
+        ),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/chrome-shell.subwayrat.typ",
@@ -23,7 +25,9 @@ pub(crate) const EXPECTED_ARTIFACTS: &[ExpectedArtifact<'static>] = &[
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/chrome-shell.meteorite.html",
-        bytes: include_bytes!("../../../../../docs/generated/snapshots/chrome-shell.meteorite.html"),
+        bytes: include_bytes!(
+            "../../../../../docs/generated/snapshots/chrome-shell.meteorite.html"
+        ),
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/knowledge-workflow.subwayrat.typ",
@@ -43,7 +47,9 @@ pub(crate) const EXPECTED_ARTIFACTS: &[ExpectedArtifact<'static>] = &[
     },
     ExpectedArtifact {
         path: "docs/generated/snapshots/theme-tokens.meteorite.html",
-        bytes: include_bytes!("../../../../../docs/generated/snapshots/theme-tokens.meteorite.html"),
+        bytes: include_bytes!(
+            "../../../../../docs/generated/snapshots/theme-tokens.meteorite.html"
+        ),
     },
 ];
 

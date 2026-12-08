@@ -614,7 +614,7 @@ fn ported_checks_emit_typed_blocked_receipts_without_prerequisites() {
         ("spreadsheet-addresses", "missing-prerequisite:command:bash"),
         ("text-selection", "missing-prerequisite:command:bash"),
         ("prompt-completion", "missing-prerequisite:command:bash"),
-        ("host-portability", "missing-prerequisite:command:bash"),
+        ("host-portability", "missing-prerequisite:command:cargo"),
         ("reusable-host-effects", "missing-prerequisite:command:bash"),
         ("backend-neutral-input", "missing-prerequisite:command:bash"),
         ("wasm-library-coverage", "missing-prerequisite:command:bash"),

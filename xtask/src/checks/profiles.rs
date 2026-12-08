@@ -34,7 +34,6 @@ pub(crate) fn run(root: &Path, name: &str) -> Option<u8> {
         "spreadsheet-addresses" => run_spreadsheet_addresses(root),
         "text-selection" => run_text_selection(root),
         "prompt-completion" => run_prompt_completion(root),
-        "host-portability" => run_host_portability(root),
         "reusable-host-effects" => run_reusable_host_effects(root),
         "backend-neutral-input" => run_backend_neutral_input(root),
         "wasm-library-coverage" => run_wasm_library_coverage(root),
@@ -1485,47 +1484,6 @@ fn run_prompt_completion(root: &Path) -> u8 {
     )
 }
 
-fn run_host_portability(root: &Path) -> u8 {
-    const PROFILE: &str = "host-portability";
-    const REQUIREMENTS: &[Prerequisite] = &[
-        Prerequisite::Command("bash"),
-        Prerequisite::Command("cargo"),
-        Prerequisite::Command("jq"),
-        Prerequisite::Command("rg"),
-        Prerequisite::Command("awk"),
-        Prerequisite::Command("sort"),
-        Prerequisite::Command("cmp"),
-        Prerequisite::File("tools/check-host-portability.sh"),
-    ];
-    if let Err(code) = preflight(
-        root,
-        PROFILE,
-        "format",
-        "cargo fmt --check -p ratcore",
-        REQUIREMENTS,
-    ) {
-        return code;
-    }
-    next!(cargo(
-        root,
-        PROFILE,
-        "format",
-        &["fmt", "--check", "-p", "ratcore"]
-    ));
-    next!(cargo(
-        root,
-        PROFILE,
-        "tests",
-        &["test", "-p", "ratcore", "host_portability"]
-    ));
-    bash(
-        root,
-        PROFILE,
-        "boundaries",
-        &["tools/check-host-portability.sh"],
-    )
-}
-
 fn run_reusable_host_effects(root: &Path) -> u8 {
     const PROFILE: &str = "reusable-host-effects";
     const REQUIREMENTS: &[Prerequisite] = &[
@@ -1537,7 +1495,6 @@ fn run_reusable_host_effects(root: &Path) -> u8 {
         Prerequisite::Command("awk"),
         Prerequisite::Command("base64"),
         Prerequisite::File("tools/check-reusable-host-effects.sh"),
-        Prerequisite::File("tools/check-host-portability.sh"),
         Prerequisite::File("tools/check-terminal-image-boundary.sh"),
     ];
     if let Err(code) = preflight(
@@ -1733,12 +1690,7 @@ fn run_reusable_host_effects(root: &Path) -> u8 {
         "boundaries",
         &["tools/check-reusable-host-effects.sh"]
     ));
-    next!(bash(
-        root,
-        PROFILE,
-        "portability",
-        &["tools/check-host-portability.sh"]
-    ));
+    next!(super::host_portability::run_scan(root, PROFILE, "portability"));
     next!(bash(
         root,
         PROFILE,

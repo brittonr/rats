@@ -150,8 +150,7 @@ pub struct PublicationDecision {
 /// Returns a diagnostic naming the line when the header, a column count, a
 /// decision value, or a field is invalid.
 pub fn parse_publication_decisions(text: &str) -> Result<Vec<PublicationDecision>, String> {
-    const HEADER: &str =
-        "package\tdecision\tversion\towner\tdecided_on";
+    const HEADER: &str = "package\tdecision\tversion\towner\tdecided_on";
     let mut decisions = Vec::new();
     let mut saw_header = false;
     for (index, line) in text.lines().enumerate() {
@@ -557,9 +556,8 @@ fn publication_decision_violation(entry: &InventoryEntry, detail: &str) -> RuleV
 mod tests {
     use super::{
         APPROVED_CRITERIA, DECISION_HOLD, DECISION_PUBLISH, GraduationFacts, InventoryEntry,
-        MAINTAINED_CRITERIA, RULE_FACADE_MINIMUM, RULE_GRADUATION_CRITERIA,
-        RULE_GRADUATION_LADDER, RULE_PUBLICATION_DECISION, parse_publication_decisions,
-        validate_graduation,
+        MAINTAINED_CRITERIA, RULE_FACADE_MINIMUM, RULE_GRADUATION_CRITERIA, RULE_GRADUATION_LADDER,
+        RULE_PUBLICATION_DECISION, parse_publication_decisions, validate_graduation,
     };
 
     fn entry(package: &str, role: &str, maturity: &str, publication: &str) -> InventoryEntry {
@@ -773,7 +771,12 @@ mod tests {
     }
 
     fn published_entries() -> Vec<InventoryEntry> {
-        vec![entry("ratcore", "public-library", "maintained", "published")]
+        vec![entry(
+            "ratcore",
+            "public-library",
+            "maintained",
+            "published",
+        )]
     }
 
     #[test]

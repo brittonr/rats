@@ -5646,6 +5646,7 @@ dependencies = [
  "ratcore",
  "rats-sim",
  "rats-verify",
+ "regex",
  "serde",
  "serde_json",
 ]
