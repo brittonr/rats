@@ -9,6 +9,7 @@ use met_widgets::BrowserMountedDiffViewFixture;
 use met_widgets::BrowserMountedKnowledgeGraphFixture;
 use met_widgets::BrowserMountedLogViewFixture;
 use met_widgets::BrowserMountedMotionFixture;
+use met_widgets::BrowserMountedNavigationRailFixture;
 use met_widgets::BrowserMountedRenderProgressFixture;
 use met_widgets::BrowserMountedRichIconFixture;
 use met_widgets::BrowserMountedTabsFixture;
@@ -33,6 +34,7 @@ fn app() -> Element {
         BrowserTableEditFixture {}
         BrowserMountedTabsFixture {}
         BrowserMountedKnowledgeGraphFixture {}
+        BrowserMountedNavigationRailFixture {}
         BrowserMountedRichIconFixture {}
         BrowserMountedDataTableFixture {}
         BrowserMountedRecordViewsFixture {}

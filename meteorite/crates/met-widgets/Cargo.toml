@@ -9,6 +9,7 @@ description = "UI components for Dioxus: button, input, checkbox, select, slider
 dioxus = { workspace = true }
 dioxus-primitives = { workspace = true }
 met-core = { workspace = true }
+met-layout = { workspace = true }
 ratcore = { workspace = true }
 
 [features]
