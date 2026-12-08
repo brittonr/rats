@@ -3799,6 +3799,7 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "js-sys",
+ "met-overlay",
  "met-table",
  "met-widgets",
  "wasm-bindgen",
