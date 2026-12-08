@@ -568,3 +568,62 @@ and desktop/mobile fallback evidence; #33 still lacks GPU radix sort, CPU/GPU
 SH tolerance goldens, a SOG loader and the 5M-splat frame budget; #34 still
 lacks the GPU soft-triangle pipelines, per-backend opaque-mesh receipts and
 2M-triangle frame receipts. Wave 12 touched none of them.
+
+## Addendum: 2026-12-07 Wave 13 re-audit at `1ad62724`
+
+Wave 13 adds the combined mounted-browser receipt
+`docs/generated/accessibility/browser-runtime-receipt.json` with 18 mounted
+keys: `mounted_tabs`, `mounted_knowledge_graph`, `mounted_listbox`,
+`mounted_table_edit`, `mounted_motion`, `mounted_navigation_rail`,
+`mounted_dependency_graph`, `mounted_board`, `mounted_rich_icon`,
+`mounted_data_table`, `mounted_record_views`, `mounted_render_progress`,
+`mounted_story_comparison`, `mounted_theme_scope`, `mounted_code_view`,
+`mounted_diff_view`, `mounted_log_view`, and `mounted_modal`. Two harness runs
+are byte-identical (33,161 bytes), and
+`tools/check-browser-accessibility-runtime.sh` passes end to end, including
+the pinned `Chrome/149.0.7827.53` identity, manifest/matrix validation,
+stale-manifest and missing-browser refusal, and the receipt privacy scan.
+Focused tests at this tree: `met-widgets` 296, `met-showcase` 85, `met-overlay`
+32, `met-layout` 17, `met-core` 27, `ratcore` 649 plus integration suites,
+`iced-widgets` 162, `rats-xtask` 23+26+8, and `rats-verify` 252 plus the moved
+test-name rail. `cargo xtask check browser-accessibility-runtime hygiene
+headless-components mounted-tabs-policy backend-neutral-input iced-showcase
+ratcore host-portability host-portability-matrix-policy showcase-coverage`
+passes; the matrix aggregate remains `BLOCKED supported=0/19` because the
+cells are stale, not because the policy is invalid.
+
+### Close-ready after Wave 13
+
+| Issue | Wave 13 evidence |
+| --- | --- |
+| #5 modal focus | `mounted_modal` (`dialog.modal-focus-isolation.v1`) proves `role=dialog`, `aria-modal=true`, name/description, initial focus, Tab/Shift+Tab wrap, Escape close, focus return, background key/click isolation, backdrop close, sibling isolation, remount, and a named enabled dismiss; `met-overlay` 32 tests and the Iced non-claim test pin the wrapper contract. |
+| #13 render progress | `mounted_render_progress` (`render-progress.out-of-order-replay-retention.v1`) proves the painted union, duplicate/stale/replay/retention-gap/unavailable-artifact/completion/cancel distinctions, keyboard activation, narrow layout, and intent-only effects over the already-complete reducer suite. |
+| #14 story comparison | `mounted_story_comparison` (`story-comparison.two-pane-revision-reset.v1`) proves two distinct supplied identities, per-pane reset/isolation, no colliding DOM/accessibility IDs, keyboard reachability, narrow layout, cleanup, and observed one-vs-two-pane timing with browser identity. |
+| #16 theme ownership | `mounted_theme_scope` (`theme-scope.context-scope-external-portal.v1`) proves zero context-only style nodes, host root/computed-style/geometry preservation, scoped and two-instance variable isolation, external stylesheet/CSP path, dynamic delivery, lifecycle without duplicate callbacks, and portal scope; `docs/theme-context.md` records the contract and non-claims. |
+| #18 rich icons/status | `mounted_rich_icon` proves multi-shape SVG geometry, inherited colour, decorative/labelled naming, caller status text/icon/tone independence, unsupported-status non-classification, and deterministic incomplete/absent fallbacks. |
+| #19 rich display table | `mounted_data_table` proves rich headers/cells, group spans, header associations, row-number columns, diagnostics, same-node replacement/reorder identity, row vs nested link/button/Enter/Space separation, modified-click/copy-link, wide/narrow layout, and empty/long content. |
+| #20 navigation rail | `mounted_navigation_rail` proves compact icons, focus/hover expansion, pin precedence, controlled-prop behavior, rail/drawer selection, zero duplicate links/hidden targets, Escape/backdrop close, focus restore, independent instances, href/current, modified-click, copy-link, back/forward, long-label ellipsis, reduced motion, and wide/narrow. |
+| #21 code viewer | `mounted_code_view` proves exact text rejoin across tabs/empty/combining/astral/final-newline, malformed/overlapping/out-of-range/reversed span fallback, wrap isolation, pointer/keyboard range intents, caller-owned acceptance, generation replacement with focus/scroll preservation, stale rejection, and empty/binary/truncated/long states. |
+| #22 diff view | `mounted_diff_view` proves exact supplied coordinates/paths, added/deleted/renamed/empty/no-final-newline/long/Unicode/binary/truncated/unavailable states, unified/split coordinate equivalence, annotation-only requests, and stale-generation rejection. |
+| #23 log view | `mounted_log_view` proves chunk boundaries without invented/dropped newlines or split scalars, long lines, empty/complete states, inert HTML/ANSI, search marks, follow/scroll-away/resume, source gap, retention drop, selection/copy, lifecycle replacement, and late-update rejection. |
+| #24 dependency graph | `mounted_dependency_graph` proves linear/branching/merging/disconnected/empty layouts, unavailable/duplicate/dangling/cycle/bounds diagnostics with list fallback, identity retention, relationship inspection, keyboard/pointer intent parity, selected-node removal, stale-gesture rejection, and narrow/dark/reduced-motion/long-label states. |
+| #25 board selection | `mounted_board` proves selection retention across reorder/filter/removal, pointer/keyboard/drag destination parity, no membership change before acceptance, disabled/display-only reasons, Escape/cancel/reject/unmount clearing, snapshot-change rejection, range/embedded-control/IME coexistence, and empty/pending/unknown/long/narrow/keyboard-only states. |
+| #26 fact/record/activity/peek | `mounted_record_views` proves distinguishable empty/zero/false/missing/redacted/unavailable states, label/value relationships, disclosure/copy/navigation intents, bounds/truncation, unknown totals, list/peek equivalence, late prior-subject rejection, and narrow/light/dark presentations. |
+| #35 on-twos motion | The existing checked motion note, eight default-off stories, 12 fps pose budgets, reduced-motion path and isolation tests already met the issue; `mounted_motion` adds encoded-frame hashes for 8 stories × 2 directions × 3 treatments, with stable holds and no treatment leak. |
+| #36 libghostty oracle | `tools/check-ghostty-oracle.sh runtime` now reports `kitty.cases=13`, `kitty.pty_oracle=libghostty-vt-0.2.2`, PTY image/placement/response facts, a real `rat-starter` shell PTY at 40×12 resized to 60×20 with stale-cell detection, and a 20×4→40×8 resize readback; the checked receipt is regenerated and the default build still excludes libghostty. |
+| #40 Relax evaluation | `docs/generated/relax-evaluation` now measures state preservation on `rat-starter`, `rat-showcase`, and `iced-showcase`; enum-layout requires a restart, static-const/derive/function-body/used-import/import-split/trait-default-method/signature patches run live, proc-macro expansion is recorded as not applied live, and the decision remains `no-go` with no build/CI impact. |
+
+### Remaining open issues
+
+- #17 engineering recipes: the Kiln #66 zero-unexplained-difference adoption gate
+  is still downstream and external.
+- #28 Gaussian splat tracking remains the epic; its Wave 13 child work is
+  partial until the splat lane closes #31–#34.
+- #31–#34 keep the splat bullets that need measured GPU backends, browser
+  context loss, GPU SH parity, SOG integration, 5M-splat budgets, and
+  per-backend triangle receipts.
+
+The combined run also found a real production defect: with the Meteorite
+stylesheet present, a long `.met-nav-rail-label` overflowed the pinned rail.
+`rich_components.css` now truncates the label with an ellipsis and lets the
+item shrink; the mounted long-label scenario pins it.
