@@ -4157,6 +4157,7 @@ name = "met-workbench"
 version = "0.1.0"
 dependencies = [
  "dioxus",
+ "js-sys",
  "rat-workbench",
  "rats-sim",
  "rats-workbench",
@@ -5728,6 +5729,7 @@ dependencies = [
 name = "rat-workbench"
 version = "0.1.0"
 dependencies = [
+ "critical-section",
  "crossterm",
  "ratatui",
  "rats-workbench",
