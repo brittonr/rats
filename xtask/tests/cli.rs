@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use rats_verify::hygiene::FORBIDDEN_RATCORE_GOVERNANCE_MODULES;
+
 fn binary() -> &'static str {
     env!("CARGO_BIN_EXE_rats-xtask")
 }
@@ -224,23 +226,29 @@ fn readding_a_moved_governance_module_fails_the_hygiene_rail() {
         "--inventory-file",
         inventory.to_str().expect("utf-8 path"),
     ];
-    write_file(&root.join("ratcore/src"), "lib.rs", "//! Kernel.\n");
-    let clean = combined(&run_in(&root, &args));
-    assert!(
-        !clean.contains("ratcore-governance-eviction"),
-        "the clean kernel source must pass the governance rule: {clean}"
-    );
     write_file(
         &root.join("ratcore/src"),
         "lib.rs",
-        "//! Kernel.\npub mod host_portability;\n",
+        "//! Kernel.\npub mod showcase_renderers;\npub mod showcase_fixtures {\n    pub use crate::catalog_core::*;\n}\npub mod arlan_vault {\n    pub use crate::vault_core::*;\n}\n",
     );
-    let output = run_in(&root, &args);
-    let text = combined(&output);
-    assert!(!output.status.success(), "{text}");
-    assert!(text.contains("ratcore-governance-eviction"), "{text}");
-    assert!(text.contains("host_portability"), "{text}");
-    assert!(text.contains("ratcore/src/lib.rs:2"), "{text}");
+    let clean = combined(&run_in(&root, &args));
+    assert!(
+        !clean.contains("ratcore-governance-eviction"),
+        "the clean kernel and retained runtime contracts must pass the governance rule: {clean}"
+    );
+    for module in FORBIDDEN_RATCORE_GOVERNANCE_MODULES {
+        write_file(
+            &root.join("ratcore/src"),
+            "lib.rs",
+            &format!("//! Kernel.\npub mod {module};\n"),
+        );
+        let output = run_in(&root, &args);
+        let text = combined(&output);
+        assert!(!output.status.success(), "{text}");
+        assert!(text.contains("ratcore-governance-eviction"), "{text}");
+        assert!(text.contains(module), "{text}");
+        assert!(text.contains("ratcore/src/lib.rs:2"), "{text}");
+    }
     let _ = std::fs::remove_dir_all(&root);
 }
 

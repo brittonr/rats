@@ -33,14 +33,16 @@ pub const RULE_RATCORE_GOVERNANCE_EVICTION: &str = "ratcore-governance-eviction"
 
 /// Governance module names that must never re-enter Ratcore.
 ///
-/// `showcase_fixtures`, its renderer vocabulary (`showcase_renderers`), and
-/// `arlan_vault` are deliberately absent: Ratcore exposes them as public
-/// fixture-schema and runtime contracts consumed by `public-library` packages,
-/// so moving them would force the forbidden `ratcore -> rats-verify` edge.
+/// `showcase_fixtures` (fixture schema and built-in catalog),
+/// `showcase_renderers` (renderer identity and scope vocabulary), and
+/// `arlan_vault` (port catalog) are deliberately absent: Ratcore exposes them
+/// as public fixture-schema and runtime contracts consumed by `public-library`
+/// packages, so moving them would force the forbidden
+/// `ratcore -> rats-verify` edge while `rats-verify` owns their validation and
+/// parity policy.
 ///
-/// `renderer_target_policy` never existed as a Ratcore module name; it is
-/// listed so that the governance-facing name cannot be introduced beside the
-/// retained `showcase_renderers` vocabulary.
+/// `renderer_target_policy` is listed because the old governance-facing name
+/// must not be introduced beside the retained `showcase_renderers` vocabulary.
 pub const FORBIDDEN_RATCORE_GOVERNANCE_MODULES: &[&str] = &[
     "host_portability",
     "renderer_parity",
@@ -1218,9 +1220,9 @@ pub fn no_std_readiness(sources: &[SourceFile<'_>]) -> NoStdReadiness {
 #[cfg(test)]
 mod tests {
     use super::{
-        FacadePackageFacts, InventoryRow, NoStdBlocker, PackageFacts, PackageSource,
-        RULE_FACADE_CONTENT, RULE_FACADE_MEMBERSHIP, RULE_FACADE_SURFACE,
-        RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY, RULE_RATCORE_AMBIENT_EFFECT,
+        FORBIDDEN_RATCORE_GOVERNANCE_MODULES, FacadePackageFacts, InventoryRow, NoStdBlocker,
+        PackageFacts, PackageSource, RULE_FACADE_CONTENT, RULE_FACADE_MEMBERSHIP,
+        RULE_FACADE_SURFACE, RULE_PUBLIC_LIBRARY_TOOL_DEPENDENCY, RULE_RATCORE_AMBIENT_EFFECT,
         RULE_RATCORE_GOVERNANCE_EVICTION, RULE_RATCORE_PURE_DEPENDENCIES, RULE_RATS_SIM_BOUNDARY,
         RULE_RETIRED_SCRIPT_REFERENCE, RULE_VERIFY_RENDERER_DEPENDENCY,
         RULE_WORKBENCH_MODEL_DEPENDENCY, SourceFile, no_std_readiness, retired_script_violations,
@@ -1437,6 +1439,69 @@ mod tests {
         assert_eq!(violation.rule, RULE_RATCORE_GOVERNANCE_EVICTION);
         assert!(violation.message.contains("host_portability"));
         assert!(violation.message.contains(RULE_RATCORE_GOVERNANCE_EVICTION));
+    }
+
+    #[test]
+    fn every_forbidden_governance_module_is_rejected_when_readded() {
+        for module in FORBIDDEN_RATCORE_GOVERNANCE_MODULES {
+            let contents = format!("//! kernel\npub mod {module};\n");
+            let source = SourceFile {
+                path: "ratcore/src/lib.rs",
+                contents: &contents,
+            };
+            let violations = super::governance_violations(&[source]);
+            let violation = violations
+                .iter()
+                .find(|violation| violation.subject == "ratcore/src/lib.rs:2")
+                .unwrap_or_else(|| {
+                    panic!("missing governance violation for {module}: {violations:#?}")
+                });
+            assert_eq!(violation.package, "ratcore");
+            assert_eq!(violation.rule, RULE_RATCORE_GOVERNANCE_EVICTION);
+            assert!(violation.message.contains(module));
+            assert!(violation.message.contains(RULE_RATCORE_GOVERNANCE_EVICTION));
+        }
+    }
+
+    #[test]
+    fn checked_in_ratcore_lib_declares_no_forbidden_governance_module() {
+        let source = SourceFile {
+            path: "ratcore/src/lib.rs",
+            contents: include_str!("../../../ratcore/src/lib.rs"),
+        };
+        let violations = super::governance_violations(&[source]);
+        assert!(
+            violations.is_empty(),
+            "the checked-in kernel must pass the governance rail: {violations:#?}"
+        );
+    }
+
+    #[test]
+    fn moved_governance_tests_keep_their_pre_move_names() {
+        let moved_sources = [
+            include_str!("host_portability/tests.rs"),
+            include_str!("renderer/cap/tests.rs"),
+            include_str!("renderer/tests.rs"),
+            include_str!("manual/tests.rs"),
+            include_str!("showcase_fixtures/tests.rs"),
+            include_str!("showcase_fixtures/cases/tests.rs"),
+        ];
+        let moved_names = [
+            "built_in_taxonomy_inventory_roles_and_capabilities_are_valid",
+            "full_mouse_matrix_accepts_complete_and_partial_rows_with_evidence",
+            "malformed_rows_fail_with_deterministic_diagnostics",
+            "manifest_validates_with_matching_artifact_hash",
+            "valid_shared_fixture_reports_shared_coverage",
+            "valid_rows_name_visible_states",
+        ];
+        for name in moved_names {
+            assert!(
+                moved_sources
+                    .iter()
+                    .any(|source| source.contains(&format!("fn {name}("))),
+                "moved governance test lost its name: {name}"
+            );
+        }
     }
 
     #[test]
